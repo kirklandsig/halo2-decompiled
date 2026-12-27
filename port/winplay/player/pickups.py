@@ -12,11 +12,15 @@ from winplay.player.arms import WEAPON_ROUNDS, rounds_of
 from winplay.player.common import (
     LEVEL_ARMS_AT, LEVEL_ARMS_HOLD, LEVEL_ARMS_PUSHES, LEVEL_FIGHT_RANGE, LEVEL_SHIELD_FULL, OBJECT_WEAPON_TYPES,
     WAY_HIGH, WAY_HOPS, WAY_JOIN)
+from winplay.player.riding import VECTOR3
+from winplay.player.way_walk import first_file_index
 from winplay.player.weapons import lies_free, weapon_barred, weapon_charge, weapon_kind, weapon_kinds
 
+ROUND_COUNTS = struct.Struct("<2h")   # spare and loaded rounds
 NOTES_KEPT = 60                 # the walks to a weapon that the report keeps, of each kind
 # a unit with no more than FEW rounds in all, or LEAST in one of its weapons, looks for one near that has MORE than that one
 ARMS_FEW, ARMS_LEAST, ARMS_MORE, ARMS_FAR = 40, 10, 8, 6.0
+ARMS_PROGRESS = 0.1             # a push must beat the best distance by more than this to reset the count
 ARMS_VAIN = 4                   # so many pushes that came no nearer: a wall stands before it
 ARMS_TRIES = 2                  # so often the button is held over it
 ARMS_LET = 300.0                # then it is left alone for so long
@@ -32,6 +36,7 @@ FETCH_ROUND, FETCH_ROUND_LEAST = 3.0, 4.0
 FETCH_BY, FETCH_BY_MORE = 4.0, 16   # nearby weapons need a smaller gain
 FETCH_CALM = 9.0                # an enemy this close restricts fetching to nearby weapons with a healthy shield
 FETCH_AHEAD, FETCH_PASSED = 8, 1.0  # skip a detour if the next few waypoints pass close to the weapon
+FETCH_READ_DELAY = 0.2          # a fresh ammunition reading must be more than this many seconds past arrival
 FETCH_READ = 3.0                # seconds waited over the weapon for a new read of what the unit holds
 
 LyingArm = collections.namedtuple("LyingArm", "away index place rounds")
@@ -60,11 +65,12 @@ class Pickups:
         """The weapons that lie about with rounds, but those of the indices MINE: [LyingArm], the nearest first."""
         got, w = [], self.watcher
         for index, _, obj in w.objects(OBJECT_WEAPON_TYPES):
-            raw, at = w.read_at(obj + WEAPON_ROUNDS, 4), w.read_at(obj + UNIT_CENTRE, 12)
+            raw = w.read_at(obj + WEAPON_ROUNDS, ROUND_COUNTS.size)
+            at = w.read_at(obj + UNIT_CENTRE, VECTOR3.size)
             if raw is None or at is None or not lies_free(w, obj) or index in mine:
                 continue
-            at = struct.unpack("<3f", at)
-            rounds = sum(struct.unpack("<2h", raw)) or self.charge_of(obj) or 0
+            at = VECTOR3.unpack(at)
+            rounds = sum(ROUND_COUNTS.unpack(raw)) or self.charge_of(obj) or 0
             if rounds > 0 and not self.barred(index, obj, rounds):
                 got.append(LyingArm(flat(u, at), index, at, rounds))
         return sorted(got)
@@ -151,7 +157,7 @@ class Pickups:
             self._row(second, "%d rounds left: to a weapon with %d that lies %.2f away" % (
                 sum(rounds_of(x) for x in mine.values()), rounds, away), r)
         note = a["note"]
-        if a["best"] is None or away < a["best"] - 0.1:
+        if a["best"] is None or away < a["best"] - ARMS_PROGRESS:
             a["best"], a["vain"] = away, 0
         if note["pushes"] >= LEVEL_ARMS_PUSHES or note["holds"] >= ARMS_TRIES or a["vain"] >= ARMS_VAIN:
             self.arms_left[index] = second + ARMS_LET
@@ -292,7 +298,7 @@ class Pickups:
             self.walk_to(view, pad, now, second, r, f["place"],
                          "the level: the last steps to the weapon, {left} away ({reads})")
             return True
-        if f.setdefault("there", second) >= self.vital["second"] - 0.2 and second - f["there"] < FETCH_READ:
+        if f.setdefault("there", second) >= self.vital["second"] - FETCH_READ_DELAY and second - f["there"] < FETCH_READ:
             return True                         # (its rounds may be taken already)
         return self.fetch_take(view, pad, now, second, r, away)
 
@@ -341,7 +347,7 @@ class Pickups:
         back = way[min(len(way) - 1, f["came"])::-1]
         at, n = old["at"], len(back)
         hows = old.get("hows") or ["walk"] * len(old["places"])
-        file_from = old.get("file from", len(old["places"]) if old.get("planned") else 0)
+        file_from = first_file_index(old)
         kept = dict(old, places=[q for *q, _ in back] + old["places"][at:], hows=[how for *_, how in back] + hows[at:],
                     runs=[False] * n + old["runs"][at:], at=0, fails=0, backs=0, planned=True)
         kept["file from"] = n + max(0, file_from - at)

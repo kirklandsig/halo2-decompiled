@@ -118,11 +118,13 @@ def button_times():
     with mock.patch.object(pads.threading.Thread, "start"), mock.patch.object(pads.time, "monotonic", return_value=0):
         hands = pads.Pads()
         hands.do("+0 tap dpad-up", "+1 pad 2 tap a-button", "+1 press start-button", "+1 press b-button 0")
+    expected_release_grace_seconds = 5
     want = []
     for at, pad, button, hold in ((0, 1, "dpad-up", .2), (1, 2, "a-button", .9),
                                   (2, 1, "start-button", .5), (3, 1, "b-button", 0)):
-        want.extend([(at, pad, ["down", button]), (at + hold, pad, ["up", button, at + hold + 5])])
-    got = [(at, pad, event) for at, _, pad, event in sorted(hands.queue)]
+        release = at + hold
+        want.extend([(at, pad, ["down", button], None), (release, pad, ["up", button], release + expected_release_grace_seconds)])
+    got = [(a.when, a.pad, a.words, a.release_deadline) for a in sorted(hands.queue)]
     return check(got == want, "tap and press deadlines, including an immediate release", got)
 
 
@@ -169,7 +171,7 @@ def shared_starts(folder):
         game.state, game.tick = reading.SHARED, 100
 
         game.memory = SimpleNamespace(pid=-1)
-        game.sounds = lambda: (0,) * 6
+        game.sounds = lambda: (0, 0, 2, 1, 0, 7)
 
         def start(p):
             return p.shared_game([1, 2], 0, "round") if plan == "shared" else p.party_game([1, 2], 0, True)
@@ -179,7 +181,8 @@ def shared_starts(folder):
         stops = (folder / "out" / "stops.tsv").read_text().splitlines()
         first = dict(zip(stops[0].split("\t"), stops[1].split("\t"))) if len(stops) > 1 else {}
         bad += check(not fault and "GAME with players [1, 2] on map A" in events and first.get("second") == "13" and
-                     first.get("place") == place + " start" and first.get("settings") == "3/0/0 - - -",
+                     first.get("place") == place + " start" and first.get("settings") == "3/0/0 - - -" and
+                     first.get("total streams") == "7",
                      "record the start of a %s game" % plan, first)
     return bad
 

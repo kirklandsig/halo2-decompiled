@@ -6,6 +6,8 @@ program has (undefined.c): a line for each place once, and the function its map 
 the game of a menu path. test.py runs it."""
 
 import os
+import contextlib
+import io
 import re
 import signal
 import subprocess
@@ -117,6 +119,14 @@ def test_checkers(checks):
     except ValueError:
         refused = True
     check(refused, "command: a word --undefined does not know is refused")
+    said = io.StringIO()
+    with contextlib.redirect_stderr(said):
+        try:
+            checks.main(["--undefined=bool", "--command", "--", "true"])
+        except SystemExit as end:
+            said.write("exit %s" % end)
+    check("--command needs a checker" in said.getvalue() and said.getvalue().endswith("exit 2"),
+          "command: --command with none but the checks that it leaves out is refused", said.getvalue()[-300:])
 
 
 def test_reports(reports):
@@ -221,8 +231,10 @@ def test_known(reports):
     stale = []
     for row in rows:
         source = ROOT / row["file"]
-        name = row["function"].split("::")[-1]
-        if not source.is_file() or name not in source.read_text(errors="replace"):
+        # (a race has two functions, and the file is that of either. A macro may put together the name of a test's stand-in,
+        # as in port/runtime/test_rumble.h, whose file then has the beginning alone)
+        names = ["__wrap_" if name.startswith("__wrap_") else name.split("::")[-1] for name in row["function"].split(" and ")]
+        if not source.is_file() or not any(name in source.read_text(errors="replace") for name in names):
             stale.append("%s %s" % (row["file"], row["function"]))
     check(not stale, "list: each of known.tsv's %d rows names a function that is in its file" % len(rows),
           ", ".join(stale))
@@ -266,6 +278,10 @@ def test_menus(checks, log):
     check(p.returncode == 0 and not lacking and p.stdout.count("log_path=%s" % logs) == len(found["run"]) == 2,
           "menus: a path's game is built with both checkers, and their reports have the path's folder",
           "exit %d, without %s: %s" % (p.returncode, lacking, (p.stdout + p.stderr)[-300:]))
+    p = run([sys.executable, "-c", MENUS_RUNNER_WORDS % str(CHECKS)], log, timeout=60)
+    check(p.stdout.split() == ["--play-arg=--env=RACES_LOG=%s" % (OUT.parent / "menus-threads" / "settings" / "log")],
+          "menus: with --threads the game has the race detector alone, and its reports a folder of their own",
+          (p.stdout + p.stderr)[-300:])
     p = run([sys.executable, CHECKS / "menus_runner.py", "settings", "--windows", "--ready", "90", "--dry-run"], log, timeout=60)
     folder = OUT.parent / "menus-windows"
     check(p.returncode == 0 and "--port-out %s" % (folder / "programs") in p.stdout and "--out %s" % folder in p.stdout,
@@ -302,6 +318,16 @@ print("a path is played", flush=True)
 time.sleep(20)
 """
 
+
+# what menus_runner.py hands on of the checkers' own settings when menus.py was told --threads
+MENUS_RUNNER_WORDS = """import sys
+sys.path.insert(0, %r)
+import menus, menus_runner
+menus.play = lambda command: 0
+menus.report = lambda folder: 0
+menus.main(["--threads", "--list"])
+print("\\n".join(word for word in menus_runner.linux_words("settings") if "=--env=" in word))
+"""
 
 # menus.py on that stand-in, and slow to go on once it has started it, as on a loaded machine
 MENUS_ON_SUITE = """import pathlib, subprocess, sys, time

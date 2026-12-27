@@ -317,7 +317,9 @@ static void port_voice_speak(unsigned int talker, const unsigned char *frame)
 	short samples[PORT_VOICE_CODEC_SAMPLES];
 	if (talker >= PORT_VOICE_TALKERS)
 		return;
-	if (frame ? port_voice_scripted(frame, NULL, NULL) : !port_voice_speaker_started[talker])
+	if (frame && port_voice_scripted(frame, NULL, NULL))
+		return;
+	if (!frame && !port_voice_speaker_started[talker])
 		return;
 	if (!port_voice_speaker_started[talker])
 	{

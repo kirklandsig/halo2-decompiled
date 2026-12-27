@@ -196,6 +196,12 @@ static void port_window_press_read(struct port_window_press *press)
 	press->consumes_waiting_press = 0;
 }
 
+/* Return 1 if the game read the last state, either at hand-over or later through the runtime. */
+static inline __attribute__((always_inline)) int port_window_state_was_read(void)
+{
+	return port_window_player.given_to_read || port_gamepad_state_read(port_window_player.port);
+}
+
 /* Record a key or mouse button going down or coming up. A tap that ends
    before the next hand-over still reaches the game. Up to two presses
    can wait, or one if the game's last read already shows the button down.
@@ -209,8 +215,7 @@ static void port_window_pressed(struct port_window_press *press, int down, int s
 {
 	const int timed = port_window_player.message_timed && !scripted;
 	const int again = down && !press->held;
-	const int port = port_window_player.port;
-	if (port >= 0 && (port_window_player.given_to_read || port_gamepad_state_read(port)))
+	if (port_window_player.port >= 0 && port_window_state_was_read())
 		port_window_press_read(press);
 	if (!down && press->held)
 	{
@@ -433,8 +438,8 @@ static short port_window_stick(int plus, int minus, double mouse, double part)
 /* the pad to the runtime, in the game's own form */
 static void port_window_hand_over(const struct port_window_pad *pad)
 {
-	/* The walk key is the left stick's alone: the right one's keys push it to its end,
-	   and the mouse gives it its part pushes. The game's y is up */
+	/* The walk key limits only the left stick. Keys push the right stick all
+	   the way, and mouse speed sets its deflection. The game's y is up. */
 	const int *side = &pad->down[PORT_WINDOW_HALVES];
 	const double walk = pad->down[PORT_WINDOW_WALK] ? port_window_player.walk : 1.0;
 	const short left_x = port_window_stick(side[0], side[1], pad->axis[0], walk);
@@ -497,8 +502,7 @@ static void port_window_give_state(int from_read)
 		return;
 	clock.runs = port_window_level_ticks(&clock.count);
 	port_window_forget();
-	/* whether the game has read what it was given last */
-	seen = port_window_player.given_to_read || port_gamepad_state_read(port_window_player.port);
+	seen = port_window_state_was_read();
 	port_window_player.given_to_read = from_read;
 	away = port_window_player.game_read_at > 0 && now - port_window_player.game_read_at > PORT_WINDOW_AWAY;
 	if (seen || from_read)

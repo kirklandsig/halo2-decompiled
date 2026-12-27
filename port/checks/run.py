@@ -22,6 +22,11 @@ script, the seconds, the data, the player's executable).
              no check of the compiler's: "promises" has the macro in
              port/compat/msvc.h ask each promise of the game's own source
              (__assume), and promises.c report one that is broken.
+--threads    the race detector: memory that two threads use in no order.
+             The compiler puts a call before each access of a 32-bit program
+             too, but its library for them is for 64-bit ones: races.c has
+             the calls, and races_left_out.txt what is not looked at. By
+             itself, without the two others.
 
 How the program is made. port/link.py builds it, with nothing changed there:
 the compiler's driver reads its own setting for added options, which link.py
@@ -68,6 +73,12 @@ OUT = ROOT / "build" / "checks"
 # the files that mark the game's own memory for the address checker
 MARKS = tuple(CHECKS / name for name in ("checks.c", "pools.c", "page_caches.c", "heaps.c", "level_data.c"))
 THREAD_START = ("port/link/thread_start.c", "port/checks/host/thread_start.c")
+
+# --threads. The driver refuses the checker for a 32-bit program, so its words go past it to the compiler
+RACES = CHECKS / "races.c"
+RACES_WORDS = ["-Xclang", "-fsanitize=thread", "-mllvm", "-tsan-distinguish-volatile=1",
+               "-Xclang", "-fsanitize-ignorelist=%s" % (CHECKS / "races_left_out.txt")]
+RACES_SETTING = "RACES_LOG"
 
 # --undefined's words: clang's name for the check, and what it finds
 UNDEFINED = collections.OrderedDict([
@@ -140,6 +151,11 @@ def marked_names():
     return [name for path in MARKS for name in re.findall(r'^#define NAME_[A-Z_]+ "([^"]+)"', path.read_text(), re.M)]
 
 
+def host_calls():
+    """The host's calls that the linker is to bring to races.c."""
+    return re.findall(r"^RACES_HOST\([^,]+, (\w+),", RACES.read_text(), re.M)
+
+
 def link_name(name):
     """A name as port/link.py's copies of the objects have it for the linker."""
     return name.replace("@", "~")
@@ -170,15 +186,15 @@ def minimal_link():
     return options, dict(os.environ, **{OVERRIDE_SETTING: "# " + " ".join("+" + w for w in words)})
 
 
-def settings(address=False, undefined=None, pools=True, game_opt=None):
+def settings(address=False, undefined=None, pools=True, game_opt=None, threads=False):
     """What a build and a run with these checkers are given:
     {"override": the driver's setting or None, "link_args": port/link.py's,
-     "run": {the checkers' own settings for the run}, "tag": the folder's
-     ending}. With no checker all of it is empty, but for a --game-opt
-     that was asked for."""
+     "run": {the checkers' own settings for the run, each with LOG where the
+     reports go}, "tag": the folder's ending}. With no checker all of it is
+     empty, but for a --game-opt that was asked for."""
     checks = (["address"] if address else []) + [UNDEFINED[w][0] for w in undefined or () if UNDEFINED[w][0]]
     found = {"override": None, "link_args": ["--game-opt", game_opt] if game_opt else [], "run": {}, "tag": "plain"}
-    if not checks and not undefined:
+    if not checks and not undefined and not threads:
         return found
     words = ["-fsanitize=" + ",".join(checks), "-fsanitize-recover=all"] if checks else []
     link_args = ["--game-opt", game_opt or CHECKED_GAME_OPT] + ["--flag=" + f for f in CHECKED_GAME_FLAGS]
@@ -189,22 +205,36 @@ def settings(address=False, undefined=None, pools=True, game_opt=None):
             words.append("-Wno-unused-command-line-argument")
         link_args += ["--flag=" + f for f in ADDRESS_GAME_FLAGS]
         link_args += ["--source", "%s=%s" % THREAD_START]
-        found["run"]["ASAN_OPTIONS"] = ADDRESS_RUN
+        found["run"]["ASAN_OPTIONS"] = ADDRESS_RUN + ":log_path=LOG"
+    if threads:
+        words += RACES_WORDS + ["-Wl,--wrap=" + name for name in host_calls()] + ["-Wno-unused-command-line-argument"]
+        found["run"][RACES_SETTING] = "LOG"
     if undefined:
         if "overflow" in undefined:
             link_args.append("--flag=-fno-wrapv")
         if "promises" in undefined:
             link_args += ["--define", PROMISES_DEFINE]
-        found["run"]["UBSAN_OPTIONS"] = UNDEFINED_RUN
+        found["run"]["UBSAN_OPTIONS"] = UNDEFINED_RUN + ":log_path=LOG"
     # "#" first: the driver does not say each word again at every call
     found["override"] = "# " + " ".join("+" + w for w in words) if words else None
     found["link_args"] = link_args
-    found["tag"] = ("a" if address else "") + ("p" if address and pools else "") + \
+    found["tag"] = ("t" if threads else "") + ("a" if address else "") + ("p" if address and pools else "") + \
         ("" if not undefined else "u" if tuple(undefined) == UNDEFINED_DEFAULT else "u-" + "-".join(undefined))
     return found
 
 
 # -------------------------------------------------------------------- the run
+
+def clear_reports(folder, names="log*"):
+    """Deletes what the checkers left in a folder at the last run: the logs, and the programs that races.c kept beside them."""
+    for old in folder.glob(names):
+        old.unlink()
+
+
+def run_settings(found, folder):
+    """The checkers' own settings for a run whose reports go into the folder, each as NAME=VALUE."""
+    return ["%s=%s" % (name, value.replace("LOG", str(folder / "log"))) for name, value in sorted(found["run"].items())]
+
 
 def play_command(args, found, folder, rest):
     """port/play/run.py's command for this run, and its environment."""
@@ -213,21 +243,32 @@ def play_command(args, found, folder, rest):
     cmd = [sys.executable, str(PLAY), "--tag", tag, "--name", name, "--jobs", str(args.jobs)]
     for a in found["link_args"]:
         cmd.append("--link-arg=" + a)
-    log = str(folder / "log")
-    for setting, value in sorted(found["run"].items()):
-        cmd += ["--env", "%s=%s:log_path=%s" % (setting, value, log)]
+    for setting in run_settings(found, folder):
+        cmd += ["--env", setting]
     return cmd + list(rest), name
 
 
-def command_environment(address, undefined, folder):
+def command_environment(address, undefined, folder, threads=False):
     """The environment that puts the checkers into every compiler call of a command, and their reports into the folder."""
     kinds = [w for w in undefined or () if w not in COMMAND_LEAVES_OUT]
-    found = settings(address, kinds, pools=False)
-    words = found["override"].split()[1:] + ["+" + w for w in (ADDRESS_GAME_FLAGS if address else []) + COMMAND_WORDS]
-    env = dict(os.environ, **{OVERRIDE_SETTING: "# " + " ".join(words)})
-    for setting, value in found["run"].items():
-        env[setting] = "%s%s:log_path=%s" % (value, COMMAND_RUN, folder / "log")
+    found = settings(address, kinds, pools=False, threads=threads)
+    added = (ADDRESS_GAME_FLAGS if address else []) + (races_for_command(folder) if threads else []) + COMMAND_WORDS
+    env = dict(os.environ, **{OVERRIDE_SETTING: " ".join([found["override"]] + ["+" + word for word in added])})
+    for setting, value in (line.split("=", 1) for line in run_settings(found, folder)):
+        env[setting] = value + (COMMAND_RUN if setting != RACES_SETTING else "")
     return env
+
+
+def races_for_command(folder):
+    """races.c made ready for the programs of a command, which do not have the port's files, and the words by which each link
+    takes it in: the linker's own, which a call that only compiles leaves alone. A library that such a program loads gets it
+    too, and uses the program's (races.c), but for dlsym: what that finds depends on who asks."""
+    made = folder / "races.o"
+    folder.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["clang", "--target=i686-linux-gnu", "-O2", "-w", "-fPIC", "-ftls-model=initial-exec", "-mstackrealign",
+                    *RACES_WORDS, "-c", str(RACES), "-o", str(made)], check=True)
+    shared = ["__tsan_*"] + ["__wrap_" + name for name in host_calls() if name != "dlsym"]
+    return ["-Wl,%s" % made, *("-Wl,--export-dynamic-symbol=" + name for name in shared), "-ldl", "-lpthread"]
 
 
 def link_command(args, found):
@@ -245,6 +286,8 @@ def command_line():
     ap.add_argument("--undefined", nargs="?", const="", default=None, metavar="LIST",
                     help="the undefined-behaviour checker: %s; or a list of %s" % (
                         ", ".join(UNDEFINED_DEFAULT), ", ".join(UNDEFINED)))
+    ap.add_argument("--threads", action="store_true", help="the race detector, without the two others: memory that two "
+                    "threads use in no order")
     ap.add_argument("--no-pools", action="store_true", help="with --address: the game's own pools stay unmarked")
     ap.add_argument("--game-opt", choices=["1", "2", "3", "s"],
                     help="port/link.py's --game-opt (unset: %s with a checker, none without)" % CHECKED_GAME_OPT)
@@ -271,15 +314,18 @@ def main(argv=None):
         undefined = undefined_words(args.undefined)
     except ValueError as e:
         ap.error(str(e))
-    if args.command and not (rest and (args.address or undefined)):
-        ap.error("--command needs a checker, and the command behind --")
-    found = settings(args.address, undefined, not args.no_pools, args.game_opt)
+    if args.threads and (args.address or undefined):
+        ap.error("--threads goes by itself: it has not been made to work beside another checker")
+    if args.command and not (rest and (args.address or args.threads or set(undefined or ()) - set(COMMAND_LEAVES_OUT))):
+        ap.error("--command needs a checker, and the command behind --; of --undefined's checks it leaves out " +
+                 ", ".join(COMMAND_LEAVES_OUT))
+    found = settings(args.address, undefined, not args.no_pools, args.game_opt, args.threads)
     env = dict(os.environ)
     if found["override"]:
         env[OVERRIDE_SETTING] = found["override"]
     if args.command:
         folder, cmd = OUT / (args.name or "command"), rest
-        env = command_environment(args.address, undefined, folder)
+        env = command_environment(args.address, undefined, folder, args.threads)
     elif args.build_only:
         cmd, name = link_command(args, found)
         folder = OUT / (args.name or name)
@@ -291,12 +337,15 @@ def main(argv=None):
         print(" ".join(shlex.quote(c) for c in cmd))
         return 0
     folder.mkdir(parents=True, exist_ok=True)
-    for old in folder.glob("log.*"):
-        old.unlink()
+    clear_reports(folder)
     status = subprocess.run(cmd, cwd=ROOT, env=env).returncode
     if args.build_only or not found["run"]:
         return status
-    new = reports.report(folder, sorted(folder.glob("log.*")), args.known)
+    logs = sorted(folder.glob("log.*"))
+    new = reports.report(folder, logs, args.known)
+    if args.threads and not logs:
+        print("checks: no program wrote that it has the race detector in it, so nothing was looked at")
+        return status or 1
     if args.command and status:
         # (it takes address space, and moves what a test may look for: a test's own answer counts without it only)
         print("checks: the command ended with status %d, which may be the checker's doing; read above how far it came: what did "

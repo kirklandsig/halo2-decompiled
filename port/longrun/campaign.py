@@ -55,7 +55,8 @@ class Leave:
     """Saves and leaves at second AT, then closes the game as the window's close does."""
 
     def __init__(self, at, send, note):
-        self.at, self.send, self.note, self.began, self.out = at, send, note, None, None
+        self.at, self.send, self.note = at, send, note
+        self.began = self.close_wait_start = None
 
     def hold(self, seconds, state, lines, pid):
         """Takes over from the level driver to request a save and exit, then signals the game to close outside the campaign.
@@ -68,12 +69,12 @@ class Leave:
                 again = ["+0 tap b-button", "+2 tap b-button"] if self.began else []
                 self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"] + again + list(lines))
                 self.began = seconds
-        elif self.out is None:
-            self.out = seconds
-        elif seconds - self.out > PROFILE_WRITE_WAIT_SECONDS:
+        elif self.close_wait_start is None:
+            self.close_wait_start = seconds
+        elif seconds - self.close_wait_start > PROFILE_WRITE_WAIT_SECONDS:
             self.note("CLOSES the game from the menu")
             os.kill(pid, signal.SIGTERM)
-            self.out = seconds + CLOSE_RETRY_DELAY_SECONDS
+            self.close_wait_start = seconds + CLOSE_RETRY_DELAY_SECONDS
         return True
 
 

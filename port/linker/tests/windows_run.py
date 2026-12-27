@@ -274,14 +274,14 @@ class WinRequestAnswers(threading.Thread):
         threading.Thread.__init__(self, daemon=True)
         self.link, self.request, self.errs, self.image, self.marker = link, request_file, errs_file, image_file, marker
         self.skip, self.seen, self.written, self.done, self.base = set(skip), 0, 0, threading.Event(), None
-        self.left = False
+        self.skipping_request = False
 
     def run(self):
         while not self.done.wait(0.01):
             if not self.request.exists():
-                self.left = False
+                self.skipping_request = False
                 continue
-            if self.left:
+            if self.skipping_request:
                 continue
             if self.base is None:
                 found = self.link.windows_image_process(self.image, self.marker)
@@ -290,7 +290,8 @@ class WinRequestAnswers(threading.Thread):
                 self.base = found[1]
             self.seen += 1
             if self.seen in self.skip:
-                self.left = True
+                # Count this request only once, even if the sampler leaves the file in place for several polls.
+                self.skipping_request = True
                 continue
             self.written += 1
             with open(self.errs, "a") as f:
@@ -782,3 +783,18 @@ def check_windows_report(link, out):
     if run.rows or run.notes:
         faults.append("empty streams: %s, %s" % (run.rows, run.notes))
     return verdict("windows report", faults, "end messages and stream summaries in order")
+
+
+def check_windows_pending(link, out):
+    """A delayed answer fills the requesting sample even if another sample has arrived."""
+    folder = fresh(out / "windows-pending")
+    errors = request_log(folder)
+    requests = link.WindowsPlaceRequests(folder / "request", errors)
+    sampler = link.WindowsSampler(folder / "empty.map", 1, requests=requests)
+    sampler.take(lambda address, size: None, 1, 42)
+    sampler.take(lambda address, size: None, 2)
+    errors.write_text("\n".join(winrequest_lines(1, link.WINDOWS_BASE)) + "\n")
+    requests.file.unlink()
+    sampler.poll()
+    counts = [len(sample[1]) for sample in sampler.samples]
+    return verdict("windows pending", [] if counts == [2, 0] else [str(counts)], "only the requesting sample gets threads")

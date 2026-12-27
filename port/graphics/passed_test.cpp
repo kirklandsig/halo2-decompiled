@@ -19,11 +19,13 @@
    Every run prints three pixels on the "note pixel" line. test.py checks
    that counting leaves those three pixels unchanged. */
 
-#include "test_drawing.h"
+#include "test_scenes.h"
 
 enum
 {
-	WIDTH = 640, HEIGHT = 480
+	WIDTH = 640, HEIGHT = 480,
+	DRAW_AFTER_RENAME_US = 200000, DRAW_BEFORE_EXIT_US = 100000,
+	WIREFRAME_FILL = 0x1b01, UNKNOWN_BLEND_FACTOR = 0x309, UNKNOWN_RENDER_STATE = 0x60
 };
 
 /* a corner at a place of the window, with its colour and texture coordinates */
@@ -31,7 +33,7 @@ static void corner(float x, float y, DWORD color, float u, float v)
 {
 	D3DDevice_SetVertexDataColor(9, color);
 	D3DDevice_SetVertexData4f(2, u, v, 0.0f, 1.0f);
-	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (x - 320.0f) / 320.0f, (240.0f - y) / 240.0f, 0.5f, 1.0f);
+	send_position(D3DVSDE_VERTEX, x, y);
 }
 
 /* one draw: a square of 32 pixels in one colour, the texture once across it */
@@ -53,13 +55,13 @@ static D3DPIXELSHADERDEF g_def;
    READS no stage; COMPARE is its compare word */
 static void program(int reads, DWORD compare)
 {
-	DWORD const reg = reads ? 8 : 4;
+	DWORD const reg = reads ? FIRST_TEXTURE_REGISTER : VERTEX_COLOR_REGISTER;
 	memset(&g_def, 0, sizeof(g_def));
 	g_def.PSTextureModes = reads ? 1 : 0;
-	g_def.PSCombinerCount = 0x11100;
+	g_def.PSCombinerCount = FINAL_COMBINER_ONLY;
 	g_def.PSCompareMode = compare;
 	g_def.PSFinalCombinerInputsABCD = reg;
-	g_def.PSFinalCombinerInputsEFG = (0x10 | reg) << 8;
+	g_def.PSFinalCombinerInputsEFG = (ALPHA_INPUT | reg) << 8;
 	D3DDevice_SetPixelShaderProgram(&g_def);
 }
 
@@ -68,11 +70,13 @@ static void program(int reads, DWORD compare)
    texel, C the fog's colour) */
 static void fog_program(void)
 {
+	enum { FOG_REGISTER = 3 };
 	memset(&g_def, 0, sizeof(g_def));
 	g_def.PSTextureModes = 1;
-	g_def.PSCombinerCount = 0x11100;
-	g_def.PSFinalCombinerInputsABCD = (0x13u << 24) | (8u << 16) | (3u << 8);
-	g_def.PSFinalCombinerInputsEFG = 0x18u << 8;
+	g_def.PSCombinerCount = FINAL_COMBINER_ONLY;
+	g_def.PSFinalCombinerInputsABCD = ((ALPHA_INPUT | FOG_REGISTER) << 24) |
+		(FIRST_TEXTURE_REGISTER << 16) | (FOG_REGISTER << 8);
+	g_def.PSFinalCombinerInputsEFG = (ALPHA_INPUT | FIRST_TEXTURE_REGISTER) << 8;
 	D3DDevice_SetPixelShaderProgram(&g_def);
 }
 
@@ -144,11 +148,7 @@ static void set_scene(void)
 			((DWORD *)((BYTE *)r.pBits + y * r.Pitch))[x] = 0xff40c080u;
 	D3DTexture_UnlockRect(g_texture, 0);
 	/* (the third address mode is left as it is: a flat read does not use it) */
-	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
-	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_POINT);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
+	set_sampler_filters(0, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
 	D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
 	D3DDevice_SetTexture(0, g_texture);
 	program(1, 0);
@@ -158,8 +158,8 @@ static void set_scene(void)
 static void start_sample_scene(void)
 {
 	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff102030, 1.0f, 0);
-	D3DDevice_SetRenderState(D3DRS_FILLMODE, 0x1b01);
-	D3DDevice_SetRenderState(D3DRS_SRCBLEND, 0x309);
+	D3DDevice_SetRenderState(D3DRS_FILLMODE, WIREFRAME_FILL);
+	D3DDevice_SetRenderState(D3DRS_SRCBLEND, UNKNOWN_BLEND_FACTOR);
 	D3DDevice_SetTextureStageState(0, D3DTSS_COLORKEYOP, 1);
 	sheet(100, 100, 0xffffffff);
 }
@@ -202,7 +202,7 @@ static void three_kinds(void)
 	TEST_CHECK("passed", "the same state with another value: over", row_is(-1, D3DRS_LIGHTING, 0, 1, 0, 1, 0));
 	D3DDevice_SetRenderState(D3DRS_LIGHTING, 0);
 	/* triangles as lines (0x1b01) where the device fills them */
-	D3DDevice_SetRenderState(D3DRS_FILLMODE, 0x1b01);
+	D3DDevice_SetRenderState(D3DRS_FILLMODE, WIREFRAME_FILL);
 	TEST_CHECK("passed", "a state not read, with another value: over", row_is(-1, D3DRS_FILLMODE, 0, 0, 0, 1, 0));
 	sheet(100, 100, 0xffffffff);
 	TEST_CHECK("passed", "a draw under it is counted for it", row_is(-1, D3DRS_FILLMODE, 0, 0, 0, 1, 1) &&
@@ -242,10 +242,10 @@ static void states_never_set(void)
 	TEST_CHECK("passed", "once set, no draw more", port_passed_unset_of(-1, D3DRS_DEPTHCLIPCONTROL) == 2);
 	TEST_CHECK("passed", "with the depth test on, its function is read", port_passed_unset_of(-1, D3DRS_ZFUNC) == 1);
 	/* a state the game's source does not name */
-	D3DDevice_SetRenderState((D3DRENDERSTATETYPE)0x60, 7);
+	D3DDevice_SetRenderState((D3DRENDERSTATETYPE)UNKNOWN_RENDER_STATE, 7);
 	sheet(100, 100, 0xffffffff);
-	TEST_CHECK("passed", "a state with no rule: over, and its draws counted", row_is(-1, 0x60, 0, 0, 0, 1, 1));
-	D3DDevice_SetRenderState((D3DRENDERSTATETYPE)0x60, 0);
+	TEST_CHECK("passed", "a state with no rule: over, and its draws counted", row_is(-1, UNKNOWN_RENDER_STATE, 0, 0, 0, 1, 1));
+	D3DDevice_SetRenderState((D3DRENDERSTATETYPE)UNKNOWN_RENDER_STATE, 0);
 }
 
 /* Check that the device counts an unknown blend factor when it is set
@@ -255,7 +255,7 @@ static void values_and_switches(void)
 {
 	/* 0x309 is just past the recognised range 0x300 to 0x308.
 	   The blend uses its default factor of 1. */
-	D3DDevice_SetRenderState(D3DRS_SRCBLEND, 0x309);
+	D3DDevice_SetRenderState(D3DRS_SRCBLEND, UNKNOWN_BLEND_FACTOR);
 	TEST_CHECK("passed", "a read state with a value its reader does not know: value",
 		row_is(-1, D3DRS_SRCBLEND, 0, 0, 1, 0, 0));
 	sheet(100, 100, 0xffffffff);
@@ -388,9 +388,9 @@ static void picture_and_totals(void)
 		g_pixels[SAMPLE_TEXEL] == 0xff40c080 && g_pixels[SAMPLE_COLOUR] == 0xff0000ff &&
 		g_pixels[SAMPLE_CLEAR] == 0xff102030);
 	/* a clear of the depth alone, then one with a bit past the six known */
-	D3DDevice_Clear(0, NULL, 1, 0, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_DEPTH, 0, 1.0f, 0);
 	TEST_CHECK("passed", "a clear of known bits has no unknown one", totals_are(draws + 3, 3, 2, 1, 1, 0));
-	D3DDevice_Clear(0, NULL, 0x101, 0, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_DEPTH | 0x100, 0, 1.0f, 0);
 	TEST_CHECK("passed", "a clear with a bit the clear does not know", totals_are(draws + 3, 4, 2, 1, 1, 1));
 }
 
@@ -427,7 +427,7 @@ static void __cdecl put_aside(void)
 	char aside[1100];
 	sprintf(aside, "%s.last", path);
 	rename(path, aside);
-	usleep(200000);
+	usleep(DRAW_AFTER_RENAME_US);
 }
 
 extern "C" int __cdecl pthread_create(unsigned long *thread, void const *attributes,
@@ -449,7 +449,7 @@ static void fill_the_disk()
 /* In "beside" mode, exit from this thread while the main thread draws. */
 static void *__cdecl ends(void *)
 {
-	usleep(100000);
+	usleep(DRAW_BEFORE_EXIT_US);
 	port_vulkan_end();
 	exit(test_failures != 0);
 	return NULL;

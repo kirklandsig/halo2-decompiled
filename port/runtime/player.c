@@ -254,6 +254,26 @@ void port_player_keep(void)
 	errno = saved;
 }
 
+/* Opens the log again behind the lines it has, for a disk that was away. Does nothing where somebody reads
+   the lines or the log was never made. */
+void port_player_log_back(void)
+{
+	int file, taken;
+	if (__atomic_load_n(&port_player_lines, __ATOMIC_ACQUIRE) != PORT_LINES_FILE || !port_player_named)
+		return;
+	file = open(port_player_named, O_RDWR | O_CLOEXEC);
+	if (file < 0)
+		return;
+	taken = port_log_take(PORT_LOG_WAIT_MS);
+	lseek(file, 0, SEEK_END);
+	/* the old opening goes first, with its lock: a log still on its disk has one */
+	if (dup2(file, 2) >= 0 && port_player_named == port_player_log)
+		flock(2, LOCK_EX | LOCK_NB);
+	if (taken)
+		port_log_give();
+	close(file);
+}
+
 /* whether the standard error's other end is the system's log, whose socket
    has this name (journal.NAME for a log of its own that a group of services
    has) */
@@ -429,6 +449,13 @@ void port_player_crashed(void)
 		PORT_ASK_WITH("start make-report.sh, beside the game's program,") :
 		PORT_ASK_WITH("run sh check-pc.sh --report in a terminal (from the game's download, or port/runtime/linux of its source)"));
 	port_player_show(message);
+}
+
+#else
+
+/* On Windows the program that starts the game writes the log (launch_windows.c), so nothing is opened again here. */
+void port_player_log_back(void)
+{
 }
 
 #endif

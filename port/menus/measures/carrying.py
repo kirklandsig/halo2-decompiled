@@ -9,10 +9,11 @@ import struct
 
 from measures.game import (
     ASSAULT, BASES, BOUNDS_APART, CARRIED_POSITION, CARRIERS, CHARGE_AT, CLOCK_SLACK, CTF, FLAG_AWAY, GOALS_AT,
-    GOAL_BOUNDS, JUGGERNAUT, NEAR_RULES, NEUTRAL, ODDBALL, OWN_AT, Level, carries_something, engine_of, held_by,
+    GOAL_BOUNDS, JUGGERNAUT, NEAR_RULES, NEUTRAL, ODDBALL, OWN_AT, Level, carries_something, check_camouflage, held_by,
     player_at, read_game, settings_of, slot_state, unit_of)
 from measures.layout import ENGINE, SCENARIO, TICKS, WALK_MOST
 from measures.profile import FIRE, INTERACT
+from measures.variant import engine_of
 from measures.walking import Walker, button_for, center_sticks, explore, feet, ground_of, read_in_one_tick
 from runner.gamepads import PADS
 from runner.memory import read_block, read_word
@@ -33,7 +34,9 @@ IN_THE_OPEN = 22.0         # how far from the place where it was taken a thing i
 def may_take(engine, side, own):
     """Whether a player of side OWN picks up a thing of SIDE: a ball, a thing nobody owns, another side's flag, its own
     bomb."""
-    return engine == ODDBALL or side in (NEUTRAL, -1) or (side == own) == (engine == ASSAULT)
+    if engine == ODDBALL or side in (NEUTRAL, -1):
+        return True
+    return side == own if engine == ASSAULT else side != own
 
 
 def pick_up(probe, seconds):
@@ -51,9 +54,9 @@ def pick_up(probe, seconds):
             break
         had = carries_something(got, me)
         mine = level.carried(got["players"][me]["unit"])
-        if had or not mine:
-            if had:
-                break
+        if had:
+            break
+        if not mine:
             yield probe.ticks(10)
             continue
         engine = engine_of(got["variant"])
@@ -86,7 +89,7 @@ def pick_up(probe, seconds):
         out.append(("the carrier", "has it after %d s" % seconds, "so" if kept else "no", kept))
         if kept:
             out.append(("the carrier's camouflage", "setting 0x%x %s" % (CARRIERS[engine][1], "on" if hides else "off"),
-                        "%.2f" % body[1], body[1] > 0.5 if hides else body[1] < 0.05))
+                        *check_camouflage(body, hides)))
     probe.said(out)
 
 
@@ -107,6 +110,11 @@ def goals(probe, got, team, own):
                 out.append((struct.unpack("<3f", place),) +
                            struct.unpack_from("<3f", raw, OWN_AT + GOAL_BOUNDS + k * BOUNDS_APART + 12 * base))
     return out
+
+
+def nearest_goal(places, position):
+    """Return the goal whose center is closest to POSITION, keeping the first in a tie."""
+    return min(places, key=lambda goal: math.dist(goal[0], position))
 
 
 def let_fall(probe, walker, me, thing, side, units, look=lambda: False, back=None):
@@ -182,7 +190,7 @@ def set_out(probe, me, places):
     mine = level.carried(got["players"][me]["unit"]) if got and me in got["players"] else None
     if mine and places:
         position = mine[CARRIED_POSITION]
-        there = min((g[0] for g in places), key=lambda p: math.dist(p, position))
+        there = nearest_goal(places, position)[0]
         ground = ground_of(probe)
         if math.dist(there, position) > 2 * IN_THE_OPEN and not ground.route(position, there):
             yield from walk_out(probe, me, position)

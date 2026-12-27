@@ -4,7 +4,8 @@ and the lines added to it."""
 import json
 import os
 
-from winplay import follow_pad, pad_scripts, paths, watched
+from winplay import follow_pad, pad_scripts, paths, report, watched
+from winplay.player.view import ANSWER_LINE
 from winplay.tests.support import capture, check, scratch_folder
 from winplay.tests.stage import Stage
 from winplay.tests.test_pad_scripts import write_follow_source, written
@@ -52,8 +53,8 @@ def followed_pieces():
         lines.append((10.0, "port runtime: gamepad script: Z:%s: 1 lines, 1 steps; a gamepad in the first port; "
                             "the file is followed" % copy))
         assert pad.read_script_header(10.5, 1.5) and pad.ready and pad.followed and pad.found_at == 1.0
-        got = pad.play(11.0, [(100001, "stick", ["right", "0", "-1"], "look test 1: the view down"),
-                              (100002, "stick", ["left", "0", "0"], "look test 1: the view down")])
+        got = pad.play(11.0, [(ANSWER_LINE + 1, "stick", ["right", "0", "-1"], "look test 1: the view down"),
+                              (ANSWER_LINE + 2, "stick", ["left", "0", "0"], "look test 1: the view down")])
         assert got == [2, 3] and pad.where()["lines added"] == 2, (got, pad.where())
         with open(copy) as f:
             text = f.read().splitlines()
@@ -63,7 +64,8 @@ def followed_pieces():
         for by_hand, first, others in (("+0 stick left 0 1  # by hand\n+9 stick left 0 0  # by hand\n", 6, 2), ("+0 tap a-button", 8, 3)):
             with open(copy, "a") as f:
                 f.write(by_hand)
-            assert pad.play(12.0, [(100003, "tap", ["b-button"], "after it")]) == [first] and pad.by_others == others, pad.count
+            got = pad.play(12.0, [(ANSWER_LINE + 3, "tap", ["b-button"], "after it")])
+            assert got == [first] and pad.by_others == others, pad.count
         with open(copy) as f:
             text = f.read().splitlines()
         assert len(text) == 8 and text[5] == text[7] == "+0 tap b-button  # after it" and text[6] == "+0 tap a-button", text
@@ -72,6 +74,23 @@ def followed_pieces():
         assert other.read_script_header(2.0, 1.0) and other.followed is False and "does not say it follows" in \
             other.problem, other.where()
     return "2 rounds on the script's clock, 2 answer lines added, a reader that does not follow it named"
+
+
+@check
+def followed_actions():
+    """One press adds one action and produces two step notes, including in reports with the old key."""
+    with scratch_folder() as folder:
+        pad = follow_pad.FollowPad(written(folder, "pad.txt", ""), [], [])
+        pad.found_at, pad.followed = 0, True
+        pad.play(0, [(1, "press", ["a-button"], "")])
+        pad.notes_seen = 2
+        counts = pad.where()
+    assert counts["actions added"] == 1 and "steps added" not in counts
+    for key in ("actions added", "steps added"):
+        saved = counts.copy()
+        saved[key] = saved.pop("actions added")
+        line, = report.pad_text({"pad": "follow"}, {"followed script": saved})
+        assert "1 line (1 action)" in line and "2 notes of steps" in line
 
 
 def follow_stage(stage):

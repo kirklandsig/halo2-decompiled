@@ -722,7 +722,7 @@ void port_span_combine(struct port_pixel_plan const *plan, port_vec (*s)[4], por
 int port_pixel_wide_mode(void);
 void port_plan_wide_of(struct port_pixel_plan *plan, struct port_pixel_state const *state);
 void port_plan_alike_of(struct port_pixel_plan *plan, struct port_pixel_state const *state);
-void port_wide_band_begin(struct port_pixel_plan const *plan, unsigned band);
+void port_wide_band_begin(struct port_pixel_plan const *plan, unsigned band, struct port_pixel_state const *state);
 
 /* ---- a level's words (graphics_wide.c and graphics_kept.c read them) ---- */
 

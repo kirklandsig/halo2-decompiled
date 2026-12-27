@@ -921,6 +921,9 @@ static void *watch_maps(void *look)
 	for (;;)
 	{
 		nanosleep(&second, NULL);
+#ifdef PORT_APP
+		port_app_wait(); /* a game that the phone has paused opens no map and draws no picture */
+#endif
 		((void (*)(void))look)();
 	}
 	return NULL;

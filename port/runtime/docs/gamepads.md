@@ -35,9 +35,10 @@ buttons on each half's edge do nothing. A line for one half, as launchers hand o
 would play alone, with one stick. The player's own does (`HALO2_PORT_GAMEPAD_MAP` or its file).
 
 **A pad shown twice.** On Linux a program such as Steam can present a second, virtual copy of a real pad.
-A virtual pad beside a real one waits for a press that the real one does not share, and the log says so. It can take
-a silent pad's port. With no real pad it plays at once, until the same real one shares twelve presses in a row with it
-at a nearly constant delay: that one gets its port. A real pad that the program has closed is no fault.
+A virtual pad beside a real one waits for a press that the real one does not share, and the log says so. The port takes
+150 ms from the press to be sure of that, and then the game gets the press too. A virtual pad can take a silent pad's
+port. With no real pad it plays at once, until the same real one shares twelve presses in a row with it at a nearly
+constant delay: that one gets its port. A real pad that the program has closed is no fault.
 
 **A pad that goes** brings up the game's own dialog, which pauses the campaign and not a shared match. The keyboard can
 answer for its player with the next key. When three pads have the other ports, a fourth can share the keyboard's
@@ -53,6 +54,9 @@ answer for its player with the next key. When three pads have the other ports, a
 | start, back | bits 0x10, 0x20 | `BTN_START`, `BTN_SELECT` or `KEY_BACK` | the same |
 | left, right thumb | bits 0x40, 0x80 | `BTN_THUMBL`, `BTN_THUMBR` | the stick presses |
 | the sticks | x and y, -32768 to 32767, y up | `ABS_X`, `ABS_Y`, `ABS_RX`, `ABS_RY`; or `ABS_Z`, `ABS_RZ` for the right one, where the triggers are elsewhere or at rest on `ABS_RX`, `ABS_RY` | as they are |
+
+On Android the app reads the gamepads. There too the left bumper is white and the right one black, until the player
+[chooses other buttons](../../android/docs/playing.md#the-controllers-buttons).
 
 `HALO2_PORT_GAMEPAD_SWAP_XY=1` swaps X and Y. `0` leaves them alone. On Linux a map supplied by the player or
 a launcher takes precedence over this setting.
@@ -180,9 +184,10 @@ again.
   one it is or five seconds are over. Windows remembers pairs by device path for this run. A spare half can step in
   when one goes, but not one that came with a partner of its own. The left half has the strong motor. Each side of the
   charging grip is asked which half sits there.
-- **Shown twice.** If an Xbox pad already plays, such a pad waits for a press of its own, unless it had a port before
-  and the Xbox pad stayed while it was away. If the Xbox pad comes later, press times and sticks are compared: after
-  twelve matching presses at nearly the same delay, at least four with a stick pushed, the Xbox copy takes the port.
+- **Shown twice.** If an Xbox pad already plays, such a pad waits for a press of its own, which the game then gets,
+  unless it had a port before and the Xbox pad stayed while it was away. If the Xbox pad comes later, press times and
+  sticks are compared: after twelve matching presses at nearly the same delay, at least four with a stick pushed, the
+  Xbox copy takes the port.
 
 **Other pads and custom maps.** `gamepad_windows_maps.c` reads numbered controls through the Windows joystick
 calls. A map must match the maker and product. If it names a platform it must say `platform:Windows`.
@@ -196,5 +201,5 @@ For a pad with no line the port has maps of its own for 48 models
 in `gamepad_windows_known.h` (for the PlayStation 3, with a cable for the Switch, Logitech's with their switch at D,
 adapters for the PlayStation 2's pads), and the likely order of Gamepads once the sticks rest in the middle, which a
 flight stick's throttle and a wheel's pedals do not; the log says that this is a guess. This reader drives no motors. A
-new mapped pad joining library pads, or the reverse, waits for a button press, unless it had a port before. Presses
-within 150 ms of the other kind count as one.
+new mapped pad joining library pads, or the reverse, waits for a button press, unless it had a port before. The game
+gets that press too. Presses within 150 ms of the other kind count as one.

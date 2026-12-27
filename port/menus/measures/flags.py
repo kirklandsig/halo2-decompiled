@@ -2,10 +2,10 @@
 {game returns N} tests whether a dropped flag or bomb goes home on contact or when its timer runs out."""
 import math
 
-from measures.carrying import goals, set_out, step_aside
+from measures.carrying import goals, nearest_goal, set_out, step_aside
 from measures.game import (
-    ASSAULT, CTF, FLAG_AWAY, NEUTRAL, NEUTRAL_MODE, ONE_SIDED, Level, carries_something, held_by, player_at,
-    read_game, settings_of, slot_state)
+    ASSAULT, CARRIED_POSITION, CTF, FLAG_AWAY, NEUTRAL, NEUTRAL_MODE, ONE_SIDED, Level, carries_something, held_by,
+    player_at, read_game, settings_of, slot_state)
 from measures.layout import TICKS, WALK_MOST
 from measures.walking import Walker
 
@@ -36,9 +36,15 @@ def bring_home(probe, seconds):
         if not mine or not places:
             yield probe.ticks(10)
             continue
-        place = min((g[0] for g in places), key=lambda p: math.dist(p, mine[4]))
-        far, now = math.dist(place, mine[4]), got["flags"][team][0]
-        near, away = min(near, far), now if away is None or far >= GOAL_NEAR else away or now
+        position = mine[CARRIED_POSITION]
+        place = nearest_goal(places, position)[0]
+        far, now = math.dist(place, position), got["flags"][team][0]
+        near = min(near, far)
+        # Remember an absent flag for as long as the carrier stays near the goal.
+        if away is None or far >= GOAL_NEAR:
+            away = now
+        else:
+            away = away or now
         step_aside(probe, got, me, place, aside)
         if far < 0.8 * GOAL_NEAR:
             there = probe.tick if there is None else there
@@ -46,7 +52,7 @@ def bring_home(probe, seconds):
             if probe.tick - there >= seconds * TICKS:
                 break
         else:
-            walker.step(mine[4], walker.via(mine[4], place), 0.2)
+            walker.step(position, walker.via(position, place), 0.2)
         yield probe.ticks(3)
     for one in [walker] + list(aside.values()):
         one.stop()
@@ -81,8 +87,13 @@ def judge_point(values, away, has, stood, home):
 def lying_about(got, team, engine):
     """The flag of TEAM's own side, or the other side's bomb, that nobody carries: (its number, its side), or (-1, TEAM)
     where there is none."""
-    return next(((thing, side) for thing, side, who in got["objectives"]
-                 if who == -1 and side != NEUTRAL and (side == team) == (engine == CTF)), (-1, team))
+    for thing, side, who in got["objectives"]:
+        if who != -1 or side == NEUTRAL:
+            continue
+        can_return = side == team if engine == CTF else side != team
+        if can_return:
+            return thing, side
+    return -1, team
 
 
 def send_home(probe, seconds):
@@ -105,11 +116,12 @@ def send_home(probe, seconds):
         at, unit = level.place(thing), got["players"][me]["unit"]
         mine = level.carried(unit) if unit != -1 else None
         if at and mine:
-            if there is None and math.dist(at, mine[4]) < 0.7:
+            position = mine[CARRIED_POSITION]
+            if there is None and math.dist(at, position) < 0.7:
                 there, left = probe.tick, now
             if there is not None and probe.tick - there > seconds * TICKS:
                 break
-            walker.step(mine[4], walker.via(mine[4], at), 0.2)
+            walker.step(position, walker.via(position, at), 0.2)
         yield probe.ticks(3)
     walker.stop()
     touched = None if there is None else (probe.tick - there) / TICKS

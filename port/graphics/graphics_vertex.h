@@ -30,7 +30,8 @@ struct port_vertex_out
 /* D3DDevice_LoadVertexShaderProgram's words: the program goes into the
    program memory at that address and is the one selected */
 void port_program_load(DWORD const *program, DWORD address);
-/* a program's bytes: its first word, which has the instruction count, and its instructions */
+/* Return the bytes to copy for a queued load, including the header and four words per instruction.
+   Bits 16 through 23 give the full count. port_program_load clips it to the slots left at the destination. */
 static inline size_t port_program_bytes(DWORD const *program)
 {
 	return (1 + 4 * (size_t)((program[0] >> 16) & 0xffu)) * sizeof(*program);

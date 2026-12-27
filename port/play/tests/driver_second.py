@@ -176,6 +176,19 @@ def second_hops():
 
 
 @check
+def second_under_a_jump():
+    """The first one jumps on the spot and goes on. The second one that comes to stand right under that jump goes on too."""
+    spot = 13 * STEP
+
+    def first(t):
+        if t < 72:
+            return min(0.066 * t, spot), 0.0, 0.73 if t >= 60 else 0.0
+        return min(4.2 + 0.066 * (t - 72), 9.0), 0.0, 0.0
+    f = Follower(first).run(600)
+    assert f.apart() < other_player.NEAR, (f.at, f.two.trail[:3])
+
+
+@check
 def second_keeps_its_distance():
     """Near one that goes on it keeps off, and comes right up to one that stands: some of the levels' scripts wait for
     both in a volume. A first one that searches gets room, though there is a wall behind the second."""
@@ -271,6 +284,25 @@ def second_without_a_first():
     assert watches.triple((0.0, float("nan"), 1.0)) is None and watches.triple(None) is None
     drive = load_drive()
     assert all(w in drive.WATCHES for pad in (2, 3, 4) for w in watches.other_specs(pad))
+
+
+@check
+def second_goes_back_alone():
+    """The first one falls ahead of it and does not come back. After a while the second one goes back to where it began to
+    follow, and once the first is beside it again it goes on with that one."""
+    falls, comes, approach = 200, 1100, walks_to(12.0)
+
+    def first(t):
+        if t < falls:
+            return approach(t)
+        if t < falls + 40:
+            return 12.0, 0.0, -2.0 * (t - falls)            # (8.0 from look to look, as if it had been put there)
+        return None if t < comes else (1.0 + min(0.066 * (t - comes), 9.0), 0.0, 0.0)
+    ahead = Follower(first).run(falls + 40 + other_player.ALONE)
+    assert ahead.at[0] > 9.0 and ahead.stick == STILL, ahead.at
+    back = Follower(first).run(comes)
+    assert back.at[0] < 0.6 + other_player.NEAR and back.stick == STILL and back.told("goes back over"), (back.at, back.logs)
+    assert Follower(first).run(1500).at[0] > 7.0
 
 
 def shared_driver():

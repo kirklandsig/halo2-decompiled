@@ -309,17 +309,20 @@ def level5_ticks(text):
 def start_frame(reads):
     """The start's frame (its place in the world, its facing) from the two boxes of FRAME_BY, or None while
     they are unread."""
-    got = []
-    for n, mid in FRAME_BY:
-        b = box(reads, n)
-        if b is None:
+    centre_pairs = []
+    for n, local in FRAME_BY:
+        volume = box(reads, n)
+        if volume is None:
             return None
-        got.append((centre(b), mid))
-    (w1, m1), (w2, m2) = got
-    fa = math.atan2(w2[1] - w1[1], w2[0] - w1[0]) - math.atan2(m2[1] - m1[1], m2[0] - m1[0])
-    ca, sa = math.cos(fa), math.sin(fa)
-    return (w1[0] - m1[0] * ca + m1[1] * sa, w1[1] - m1[0] * sa - m1[1] * ca, w1[2] - m1[2]), \
-        math.atan2(sa, ca)
+        centre_pairs.append((centre(volume), local))
+    (world1, local1), (world2, local2) = centre_pairs
+    facing = (math.atan2(world2[1] - world1[1], world2[0] - world1[0]) -
+              math.atan2(local2[1] - local1[1], local2[0] - local1[0]))
+    cos_facing, sin_facing = math.cos(facing), math.sin(facing)
+    origin = (world1[0] - local1[0] * cos_facing + local1[1] * sin_facing,
+              world1[1] - local1[0] * sin_facing - local1[1] * cos_facing,
+              world1[2] - local1[2])
+    return origin, math.atan2(sin_facing, cos_facing)
 
 
 def door2(driver):

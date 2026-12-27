@@ -55,14 +55,13 @@ static float test_far(float least, float most)
 
 static void test_make_draw(struct test_draw *d)
 {
-	enum { TEST_CMP_LESS = 0x201, TEST_STENCIL_INCRSAT = 0x1e02, TEST_STENCIL_INVERT = 0x150a };
 	static DWORD const compare[] = { D3DCMP_LESSEQUAL, D3DCMP_LESSEQUAL, D3DCMP_LESSEQUAL, TEST_CMP_LESS,
 		D3DCMP_EQUAL, D3DCMP_GREATER, D3DCMP_ALWAYS, D3DCMP_GREATEREQUAL };
 	static DWORD const steps[] = { D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP,
 		D3DSTENCILOP_REPLACE, TEST_STENCIL_INCRSAT, TEST_STENCIL_INVERT };
 	struct port_pixel_state *p = &d->pixel;
-	unsigned kind = test_next(4), k, i, part;
-	float size = kind == 0 ? 400.0f : kind == 1 ? 60.0f : 14.0f, near = test_far(2.0f, 6.5f);
+	unsigned size_class = test_next(4), k, i, part;
+	float size = size_class == 0 ? 400.0f : size_class == 1 ? 60.0f : 14.0f, near = test_far(2.0f, 6.5f);
 	memset(d, 0, sizeof(*d));
 	d->set = test_next(5) == 0;
 	d->box[0] = (int)test_next(TEST_WIDTH);
@@ -72,7 +71,7 @@ static void test_make_draw(struct test_draw *d)
 	d->word = test_next(2) ? 0xffffff00u : (DWORD)test_far(1.5f, 6.5f) << 8 | test_next(256);
 	test_first_colour_alone(p);
 	p->counts = &test_counts;
-	p->depth = test_next(12) ? D3DZB_USEW : 1;
+	p->depth = test_next(12) ? D3DZB_USEW : TEST_DEPTH_Z;
 	p->depth_function = compare[test_next(8)];
 	p->writes_depth = test_next(3) != 0;
 	test_near_and_far(p);
@@ -94,7 +93,7 @@ static void test_make_draw(struct test_draw *d)
 		p->stencil_fail = steps[test_next(6)];
 		p->stencil_depth_fail = steps[test_next(6)];
 	}
-	d->count = kind == 0 ? 1 + test_next(3) : 8 + test_next(TEST_TRIANGLES - 8);
+	d->count = size_class == 0 ? 1 + test_next(3) : 8 + test_next(TEST_TRIANGLES - 8);
 	for (k = 0; k < d->count; k++)
 	{
 		struct port_triangle *t = &d->triangles[k];

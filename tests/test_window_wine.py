@@ -1,6 +1,7 @@
 """Check the Windows window test runner's output and settings without starting Wine."""
 
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -44,3 +45,30 @@ def test_thread_settings(runner, mode, own, thread):
         assert settings["HALO2_PORT_WINDOW_THREAD"] == thread
     assert ("PORT_WINDOW_TEST_SETTLE" in settings) == own
     assert modes.env == {}
+
+
+def test_fullscreen_modes_keep_separate_output(runner, tmp_path, monkeypatch):
+    """The full-screen run and its companion read only their own files, even on a retry."""
+    modes = runner.WineModes("wine", tmp_path / "test.exe", tmp_path, {}, [], None)
+    given = "fullscreen-display+own"
+    for suffix in (".out", ".err", ".status"):
+        (tmp_path / (given + suffix)).write_text("stale")
+    started = []
+
+    def start(command, **kwargs):
+        name = given if not started else "display"
+        started.append(name)
+        assert command[-1] == runner.windows_path(tmp_path / (name + ".bat"))
+        batch = (tmp_path / (name + ".bat")).read_text()
+        for suffix in (".out", ".err", ".status"):
+            output = tmp_path / (name + suffix)
+            assert runner.windows_path(output) in batch and not output.exists()
+        (tmp_path / (name + ".out")).write_text("NOTE display hold begins\ndone 0\n")
+        (tmp_path / (name + ".status")).write_text("status 0\n")
+        return Mock(wait=Mock(return_value=0))
+
+    monkeypatch.setattr(runner.subprocess, "Popen", start)
+    monkeypatch.setattr(runner.time, "sleep", lambda seconds: None)
+    assert modes.once(given) == "NOTE display hold begins\ndone 0\n"
+    assert started == [given, "display"]
+    assert [state for state, _, _ in modes.checks] == ["PASS", "PASS"]

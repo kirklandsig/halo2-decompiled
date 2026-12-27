@@ -20,6 +20,14 @@ static uint32_t port_shader_byte_of(struct port_spirv *s, uint32_t value)
 		port_const_f(s, 0.5f)));
 }
 
+/* Interpret a packed pair of bytes as a signed 16-bit component and divide by 32767. */
+static inline __attribute__((always_inline)) uint32_t port_shader_signed_component(struct port_spirv *s, uint32_t packed)
+{
+	return port_over_constant(s, port_select(s,
+		port_relation(s, OP_FGREATEREQUAL, packed, port_const_f(s, 32768.0f)),
+		port_sub(s, packed, port_const_f(s, 65536.0f)), packed), PORT_OVER_32767);
+}
+
 /* the vector a dot-product mode makes of a texel (graphics_pixel.c's
    port_dot_vector, mapping by mapping) */
 static void port_shader_dot_vector(struct port_spirv *s, uint32_t const texel[4], DWORD mapping, uint32_t out[3])
@@ -64,12 +72,8 @@ static void port_shader_dot_vector(struct port_spirv *s, uint32_t const texel[4]
 			out[2] = port_const_f(s, 1.0f);
 			return;
 		}
-		out[0] = port_over_constant(s, port_select(s,
-			port_relation(s, OP_FGREATEREQUAL, high, port_const_f(s, 32768.0f)),
-			port_sub(s, high, port_const_f(s, 65536.0f)), high), PORT_OVER_32767);
-		out[1] = port_over_constant(s, port_select(s,
-			port_relation(s, OP_FGREATEREQUAL, low, port_const_f(s, 32768.0f)),
-			port_sub(s, low, port_const_f(s, 65536.0f)), low), PORT_OVER_32767);
+		out[0] = port_shader_signed_component(s, high);
+		out[1] = port_shader_signed_component(s, low);
 		{
 			uint32_t rest = port_sub(s, port_sub(s, port_const_f(s, 1.0f), port_mul(s, out[0], out[0])),
 				port_mul(s, out[1], out[1]));
@@ -77,11 +81,6 @@ static void port_shader_dot_vector(struct port_spirv *s, uint32_t const texel[4]
 				port_const_f(s, 0.0f));
 		}
 	}
-}
-
-static uint32_t port_shader_dot3(struct port_spirv *s, uint32_t const a[3], uint32_t const b[3])
-{
-	return port_add(s, port_add(s, port_mul(s, a[0], b[0]), port_mul(s, a[1], b[1])), port_mul(s, a[2], b[2]));
 }
 
 /* an input's mapping (graphics_pixel_colour.c's port_map) */
@@ -143,9 +142,6 @@ static inline __attribute__((always_inline)) uint32_t port_shader_alpha_byte(str
 		port_mul(s, port_clamp_between(s, alpha, 0.0f, 1.0f), port_const_f(s, 255.0f)));
 }
 
-#define PORT_AB_BLUE_TO_ALPHA 0x80000u
-#define PORT_CD_BLUE_TO_ALPHA 0x40000u
-
 /* Emit one combiner product, replicating a dot product across all three color channels. */
 static inline void port_shader_product(struct port_spirv *s, uint32_t const a[3], uint32_t const b[3],
 	int n, int dot, uint32_t out[3])
@@ -170,7 +166,7 @@ static void port_shader_combiner_half(struct port_fragment *f, uint32_t next[16]
 	struct port_spirv *s = &f->s;
 	int n = alpha_portion ? 1 : 3, i;
 	uint32_t a[3], b[3], c[3], d[3], ab[3], cd[3], sum[3], choose = 0;
-	unsigned ab_out = (outputs >> 4) & 15, cd_out = outputs & 15, sum_out = (outputs >> 8) & 15;
+	struct port_plan_outputs const dest = port_plan_outputs_of(outputs);
 	unsigned mapping = (outputs >> 15) & 7;
 	int ab_dot = !alpha_portion && (outputs & 0x2000), cd_dot = !alpha_portion && (outputs & 0x1000);
 	int mux = (outputs & 0x4000) != 0;
@@ -203,27 +199,27 @@ static void port_shader_combiner_half(struct port_fragment *f, uint32_t next[16]
 	}
 	if (alpha_portion)
 	{
-		if (ab_out)
-			next[ab_out][3] = ab[0];
-		if (cd_out)
-			next[cd_out][3] = cd[0];
-		if (sum_out)
-			next[sum_out][3] = sum[0];
+		if (dest.ab)
+			next[dest.ab][3] = ab[0];
+		if (dest.cd)
+			next[dest.cd][3] = cd[0];
+		if (dest.sum)
+			next[dest.sum][3] = sum[0];
 		return;
 	}
 	for (i = 0; i < 3; i++)
 	{
-		if (ab_out)
-			next[ab_out][i] = ab[i];
-		if (cd_out)
-			next[cd_out][i] = cd[i];
-		if (sum_out)
-			next[sum_out][i] = sum[i];
+		if (dest.ab)
+			next[dest.ab][i] = ab[i];
+		if (dest.cd)
+			next[dest.cd][i] = cd[i];
+		if (dest.sum)
+			next[dest.sum][i] = sum[i];
 	}
-	if ((outputs & PORT_AB_BLUE_TO_ALPHA) && ab_out)
-		next[ab_out][3] = ab[2];
-	if ((outputs & PORT_CD_BLUE_TO_ALPHA) && cd_out)
-		next[cd_out][3] = cd[2];
+	if ((outputs & PORT_AB_BLUE_TO_ALPHA) && dest.ab)
+		next[dest.ab][3] = ab[2];
+	if ((outputs & PORT_CD_BLUE_TO_ALPHA) && dest.cd)
+		next[dest.cd][3] = cd[2];
 }
 
 /* the most the final combiner's V1 + R0 comes to where the program does not hold it at 1 (flag
@@ -344,25 +340,16 @@ static void port_fragment_stage(struct port_fragment *f, DWORD stage, uint32_t d
 	int c;
 	switch (mode)
 	{
-	case 1:
+	case 1:   /* flat */
+	case 2:   /* volume */
 		if (reads)
 		{
-			/* a depth texture: the shadow compare */
+			/* Both modes use a flat shadow map for depth comparisons. */
 			uint32_t over = port_fragment_over_q(s, coord[3]);
 			if (key->shadow_functions[stage])
 				port_shader_sample_shadow(f, stage, coord, over, t);
-			else
+			else if (mode == 1)
 				port_shader_sample_flat(f, stage, port_mul(s, coord[0], over), port_mul(s, coord[1], over), t);
-		}
-		break;
-	case 2:
-		if (reads)
-		{
-			/* a volume: the three coordinates over q; a depth texture: the
-			   shadow compare, as the game's light passes read their maps */
-			uint32_t over = port_fragment_over_q(s, coord[3]);
-			if (key->shadow_functions[stage])
-				port_shader_sample_shadow(f, stage, coord, over, t);
 			else if (port_light_filters(f, stage))
 			{
 				uint32_t const place[3] = { port_mul(s, coord[0], over), port_mul(s, coord[1], over),
@@ -370,8 +357,8 @@ static void port_fragment_stage(struct port_fragment *f, DWORD stage, uint32_t d
 				port_light_sample(f, stage, place, PORT_LIGHT_VOLUME, t);
 			}
 			else
-				port_shader_sample_lod(f, stage, 2, port_mul(s, coord[0], over), port_mul(s, coord[1], over),
-					port_mul(s, coord[2], over), t);
+				port_shader_sample_lod(f, stage, PORT_LIGHT_VOLUME, port_mul(s, coord[0], over),
+					port_mul(s, coord[1], over), port_mul(s, coord[2], over), t);
 		}
 		break;
 	case 3:
@@ -458,12 +445,12 @@ static void port_fragment_combine(struct port_fragment *f, uint32_t out[4])
 	{
 		uint32_t v1 = port_clamp_between(s, f->regs[PORT_REG_V1][c], 0.0f, 1.0f),
 			r0 = port_clamp_between(s, f->regs[PORT_REG_R0][c], 0.0f, 1.0f);
-		if (flags & 0x40)
+		if (flags & PORT_FINAL_INVERT_V1)
 			v1 = port_sub(s, port_const_f(s, 1.0f), v1);
-		if (flags & 0x20)
+		if (flags & PORT_FINAL_INVERT_R0)
 			r0 = port_sub(s, port_const_f(s, 1.0f), r0);
 		sum[c] = port_add(s, v1, r0);
-		if (flags & 0x80)
+		if (flags & PORT_FINAL_CLAMP_SUM)
 			sum[c] = port_clamp_between(s, sum[c], 0.0f, 1.0f);
 		ef[c] = port_mul(s, e[c], ff[c]);
 	}
@@ -584,11 +571,9 @@ void port_shader_blend(struct port_fragment *f, uint32_t out[4])
 {
 	struct port_spirv *s = &f->s;
 	struct port_shader_key const *key = f->key;
-	uint32_t image = port_load(s, f->t_subpass, f->target), pixel = port_new_id(s), origin = port_new_id(s);
+	uint32_t pixel = port_shader_attachment_pixel(f, f->target);
 	uint32_t source[4], d[4], k[4];
 	int c;
-	PORT_OP(s, &s->globals, OP_CONSTANT_COMPOSITE, f->t_ivec2, origin, port_const_index(s, 0), port_const_index(s, 0));
-	PORT_OP(s, &s->code, OP_IMAGE_READ, s->t_vec4, pixel, image, origin);
 	for (c = 0; c < 4; c++)
 	{
 		uint32_t byte = port_glsl1(s, GLSL_FLOOR,

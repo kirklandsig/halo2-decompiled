@@ -178,10 +178,8 @@ static int port_vk_draw_stencils(struct port_vk_draw *draw)
 static int port_vk_draw_pipeline(struct port_vk_draw *draw)
 {
 	struct port_vulkan_pipeline_key key;
-	/* Pass numbers in the pipeline key, as read by port_vk_states_of and port_vk_make_key_pipeline. */
-	enum { color_only, color_and_depth, depth_only, stencil_bytes };
-	int const pass = draw->stencils ? stencil_bytes : draw->depth_only ? depth_only :
-		draw->depth ? color_and_depth : color_only;
+	int const pass = draw->stencils ? PORT_VK_PASS_STENCIL_BYTES : draw->depth_only ? PORT_VK_PASS_DEPTH :
+		draw->depth ? PORT_VK_PASS_COLOUR_DEPTH : PORT_VK_PASS_COLOUR;
 	int shader;
 	port_vk_states_of(draw->pixel, pass, draw->write, draw->depth && draw->depth->over_w, &key);
 	/* most draws have the pipeline of the draw before: both its keys are

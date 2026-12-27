@@ -469,7 +469,7 @@ static void check_short_reports_give_stick_positions(HANDLE pad, int number)
 }
 
 /* Test a wireless pad that sends short reports but answers no commands. */
-static void check_wireless_without_orders()
+static void check_wireless_without_replies()
 {
 	check_wireless_commands_get_three_attempts();
 	HANDLE pad = check_first_press_gets_a_port();
@@ -556,7 +556,7 @@ static int run_switch_silent(const char *, void *library)
 		return 1;
 	check_silent_pad_waits_for_a_port();
 	check_answering_pad_gets_a_port();
-	check_wireless_without_orders();
+	check_wireless_without_replies();
 	check_reporting_pad_skips_greeting();
 
 	HANDLE pad = check_read_only_pad_uses_common_measures();
@@ -610,7 +610,7 @@ static void switch_end_checks()
 		g_switch_pads[0].stop_reports >= SWITCH_STOP_REPORTS && g_switch_pads[1].stop_reports >= SWITCH_STOP_REPORTS);
 	TEST_CHECK(call, "one without a cable is told to go back to its short reports, and nothing of what they were sent was wrong",
 		g_switch_pads[1].shortened == 1 && !g_switch_pads[1].full && g_switch_pads[0].full && g_switch_pads[0].wrong == 0 && g_switch_pads[1].wrong == 0);
-	printf("done %s\n", test_failures ? "with failures" : "ok");
+	test_done();
 	_flushall();
 }
 

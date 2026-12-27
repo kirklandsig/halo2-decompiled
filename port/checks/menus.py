@@ -4,32 +4,34 @@
     python3 port/checks/menus.py --part menus --data DIR        # the paths of one copy with no game
     python3 port/checks/menus.py settings 'profile-*' --data DIR
     python3 port/checks/menus.py --part menus --windows --data DIR      # on the Windows program, under Wine
+    python3 port/checks/menus.py --threads --part link-games --data DIR # with the race detector in the place of the two others
 
 What follows is port/menus/suite.py's own: its parts and paths, --copies, --resume. menus_runner.py puts the checkers into
 each game.
 
 The reports lie in build/checks/menus/, those of each group of paths in a folder with its first path's name, and findings.tsv
-and summary.txt beside them. The Windows program has the undefined-behaviour checker alone; build/checks/menus-windows/ has a
-folder for each path, whose stderr.txt holds its reports.
+and summary.txt beside them; those of --threads in build/checks/menus-threads/. The Windows program has the
+undefined-behavior checker alone; build/checks/menus-windows/ has a folder for each path, whose stderr.txt holds its reports.
 
 The exit status is 1 when a finding is new and the set's own otherwise. A path that goes wrong here and right without the
 checkers went wrong by their slowness."""
 
+import os
 import signal
 import subprocess
 import sys
 
-from menus_runner import CHECKS, FOLDER, WINDOWS, checks, windows_map
+from menus_runner import CHECKS, FOLDER, THREADS, THREADS_SETTING, WINDOWS, checks, windows_map
 
 SUITE = checks.ROOT / "port" / "menus" / "suite.py"
 PLAYS_NOTHING = {"--list", "--table", "--help", "-h"}
 
 
-def report(windows):
+def report(folder):
     """Sorts what the paths' programs wrote; the number of new findings."""
-    if windows:
+    if folder == WINDOWS:
         return checks.reports.report(WINDOWS, sorted(WINDOWS.glob("*/stderr.txt")), program_map=windows_map())
-    return checks.reports.report(FOLDER, sorted(FOLDER.glob("*/log.*")))
+    return checks.reports.report(folder, sorted(folder.glob("*/log.*")))
 
 
 def play(command):
@@ -51,12 +53,17 @@ def play(command):
 
 
 def main(words):
-    windows, plays = "--windows" in words, not PLAYS_NOTHING & set(words)
+    windows, threads, plays = "--windows" in words, "--threads" in words, not PLAYS_NOTHING & set(words)
+    if windows and threads:
+        sys.exit("menus.py: --threads is for the Linux program")
+    folder = WINDOWS if windows else THREADS if threads else FOLDER
+    if threads:
+        words = [word for word in words if word != "--threads"]
+        os.environ[THREADS_SETTING] = "1"
     if plays and "--resume" not in words:
-        for old in WINDOWS.glob("*/stderr.txt") if windows else FOLDER.glob("*/log.*"):
-            old.unlink()
+        checks.clear_reports(folder, "*/stderr.txt" if windows else "*/log*")
     status = play([sys.executable, str(SUITE), "--runner", str(CHECKS / "menus_runner.py")] + words)
-    return 1 if plays and report(windows) else status
+    return 1 if plays and report(folder) else status
 
 
 if __name__ == "__main__":

@@ -143,15 +143,23 @@ class FightWorld(FireWorld):
         n = max(geometry.flat(u, f), 0.01)
         return [u[0] + (f[0] - u[0]) / n, u[1] + (f[1] - u[1]) / n, u[2]]
 
+    def aim_off(self):
+        """Return the yaw and pitch errors in degrees and the horizontal range used for pitch and hit tolerance."""
+        away = max(geometry.flat(self.eye, self.foe), 0.2)
+        side = geometry.off(self.yaw, geometry.bearing(self.eye, self.foe))
+        tilt = self.math.degrees(self.math.atan2(self.foe[2] - self.eye[2], away))
+        return side, tilt - self.pitch, away
+
     def read(self):
         FireWorld.read(self)
         if not self.firing() or self.t >= self.foe_until:
             return
-        m, away = self.math, max(geometry.flat(self.eye, self.foe), 0.2)
-        near = max(7.0, m.degrees(m.atan2(0.3, away)))
-        tilt = m.degrees(m.atan2(self.foe[2] - self.eye[2], away))
         self.fired += 1
-        if self.wall or abs(geometry.off(self.yaw, geometry.bearing(self.eye, self.foe))) > near or abs(tilt - self.pitch) > near:
+        if self.wall:
+            return
+        side, up, away = self.aim_off()
+        near = max(7.0, self.math.degrees(self.math.atan2(0.3, away)))
+        if abs(side) > near or abs(up) > near:
             return
         self.hits += 1
         self.damage_foe(self.hit)
@@ -258,23 +266,15 @@ class RuleWorld(ClimbWorld):
             got[1] = self.picture[1]
         return got
 
-    def aim_off(self):
-        m, away = self.math, max(geometry.flat(self.eye, self.foe), 0.2)
-        return (geometry.off(self.yaw, geometry.bearing(self.eye, self.foe)),
-                m.degrees(m.atan2(self.foe[2] - self.eye[2], away)) - self.pitch)
-
-    def read(self):
-        a = self.pace / self.circle * self.t if self.circle else 0.0
-        self.foe[0] = self.middle[0] + self.circle * self.math.cos(a)
-        self.foe[1] = self.middle[1] + self.circle * self.math.sin(a)
-        self.wall = True                     # Only the narrower aim test below can score a hit.
-        ClimbWorld.read(self)
+    def apply_look(self):
+        """Turn the view by the look stick, slowing both axes near the enemy."""
         dead = look.game_look.DEAD
         part = [max(0.0, abs(v) - dead) / (1.0 - dead) for v in self.sticks["right"]]
         big, small = max(part), min(part)
         diagonal_scale = (1.0 + (small / big) ** 2) ** 0.5 if big > 0.0 else 1.0
         stick_scale = diagonal_scale * diagonal_scale if small > 0.1 * diagonal_scale else diagonal_scale
-        slow = 1.0 - self.AID[0] if max(abs(x) for x in self.aim_off()) <= 8.0 else 1.0
+        side, up, _ = self.aim_off()
+        slow = 1.0 - self.AID[0] if max(abs(side), abs(up)) <= 8.0 else 1.0
         turned = []
         for k, v in enumerate(part):
             v = min(1.0, v * stick_scale)
@@ -283,9 +283,16 @@ class RuleWorld(ClimbWorld):
             self.look_held[k] = self.look_held[k] + self.FRAME if v >= self.rule.threshold else 0.0
         self.yaw = geometry.off(0.0, self.yaw - turned[0])
         self.pitch = max(-85.0, min(85.0, self.pitch + turned[1]))
+
+    def read(self):
+        a = self.pace / self.circle * self.t if self.circle else 0.0
+        self.foe[0] = self.middle[0] + self.circle * self.math.cos(a)
+        self.foe[1] = self.middle[1] + self.circle * self.math.sin(a)
+        self.wall = True                     # Only the narrower aim test below can score a hit.
+        ClimbWorld.read(self)
+        self.apply_look()
         if self.firing() and self.t < self.foe_until:
-            side, up = self.aim_off()
-            away = max(geometry.flat(self.eye, self.foe), 0.2)
+            side, up, away = self.aim_off()
             if max(abs(side), abs(up)) <= self.math.degrees(self.math.atan2(0.25, away)) + 0.5:
                 self.hits += 1
                 self.first_hit_at = self.first_hit_at or self.t
@@ -320,7 +327,8 @@ class ArmsWorld(FightWorld):
         self.kept = kept                    # (KEPT: whether the one that lies is in another unit's keeping)
         self.fills, self.filled, self.tells = fills, 0, tells        # (TELLS: whether a blow takes anything)
         self.held_weapons = [[10, list(rounds[0])], [11, list(rounds[1])]]
-        self.slot, self.lying, self.buttons, self.blown, self.over, self.dry = 0, lying, {}, 0, 0, False
+        self.slot, self.lying, self.buttons = 0, lying, {}
+        self.melee_hits, self.x_held_reads, self.dry = 0, 0, False
 
     def firing(self):
         return not self.dry and FightWorld.firing(self)
@@ -344,15 +352,15 @@ class ArmsWorld(FightWorld):
             away = geometry.flat(self.unit(), self.foe)
             if self.t < self.foe_until and away <= 1.2 and \
                     abs(geometry.off(self.yaw, geometry.bearing(self.eye, self.foe))) <= 40.0:
-                self.blown += 1
+                self.melee_hits += 1
                 self.damage_foe(0.7 if self.tells else 0.0)
-        self.over = self.over + 1 if button == "x-button" else 0
-        if self.over == 1 and self.fills:
+        self.x_held_reads = self.x_held_reads + 1 if button == "x-button" else 0
+        if self.x_held_reads == 1 and self.fills:
             # a tap of it loads the weapon in hand: up to FILLS rounds
             rounds = self.held_weapons[self.slot][1]
             more = min(self.fills - rounds[0], rounds[1])
             rounds[0], rounds[1], self.filled = rounds[0] + more, rounds[1] - more, self.filled + (1 if more else 0)
-        if self.over == 8 and self.lying and geometry.flat(self.unit(), self.lying[0]) <= 0.6:
+        if self.x_held_reads == 8 and self.lying and geometry.flat(self.unit(), self.lying[0]) <= 0.6:
             self.held_weapons[self.slot], self.lying = [LOOSE_WEAPON_INDEX, list(self.lying[1])], None
 
 
@@ -396,12 +404,19 @@ def at_east(x, y=0.0):
     return {"unit centre": [x, y, 1.0], "point": [0.0, 0.0, 1.6], "direction": [1.0, 0.0, 0.0], "second": 10.0}
 
 
+def fight_answer():
+    """Build a level answer for direct calls in a fight at volume 9, without recording rows."""
+    w = FightWorld([0.0, 0.0, 1.6], {9: DEFAULT_BOXES[9]}, (9,))
+    lv = answer_of(w, FightWatcher)
+    lv._row = lambda *args: None
+    return lv
+
+
 def quiet_answer():
     """Return a level answer for tests that call it directly without running the world.
     It records no rows and sends no gamepad commands."""
-    w = FightWorld([0.0, 0.0, 1.6], {9: DEFAULT_BOXES[9]}, (9,))
-    lv = answer_of(w, FightWatcher)
-    lv._row, lv._push = lambda *args: None, lambda *args, **kw: None
+    lv = fight_answer()
+    lv._push = lambda *args, **kw: None
     return lv
 
 
@@ -410,11 +425,16 @@ def track_east(count, start=0.0):
     return [{"at": [x + start, 0.0, 1.0], "full": x == 0, "second": 1.0} for x in range(count)]
 
 
+def enemy_to_east(away, shield, body):
+    """Build the reading for enemy 4 standing AWAY units east of the player on the same floor."""
+    return {"distance": away, "kind": 0, "same team": False, "index": 4, "team": 0, "peace": False,
+            "height": 0.0, "at": [away, 0.0, 1.0], "body": body, "shield": shield}
+
+
 def beside_enemy(away, shield=0.0):
     """A quiet_answer() with one enemy AWAY to the east and volume 27 in its list of hops."""
     lv = quiet_answer()
     lv.last_second, lv.hops = 10.0, [{"index": 27}]
     lv.vital = {"second": 10.0, "body": 1.0, "shield": 1.0, "max shield": 1.0, "place": None}
-    lv.others = [{"distance": away, "kind": 0, "same team": False, "index": 4, "team": 0, "peace": False,
-                  "height": 0.0, "at": [away, 0.0, 1.0], "body": 1.0, "shield": shield}]
+    lv.others = [enemy_to_east(away, shield, body=1.0)]
     return lv

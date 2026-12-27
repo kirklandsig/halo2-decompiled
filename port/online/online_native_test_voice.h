@@ -268,7 +268,8 @@ static void voice_flood(XHVEngine *engine)
 	unsigned int elapsed = port_net_milliseconds() - began;
 	port_voice_heard after = test_ear(14);
 	unsigned int played = after.frames + after.unknown - before.frames - before.unknown;
-	/* The allowance includes a 512-frame burst and frames earned during the submission loop. */
+	/* The check's "10 seconds" is approximate. The decoder allows 512 frames
+	   (10.24 seconds) up front, plus frames earned during the loop. */
 	check(taken && within_decoder_allowance(played, elapsed), "voice flood: of 5,000 frames at once, 100 seconds of talk, no more than 10 seconds' are played");
 	port_test_sleep(100);
 	for (int i = 0; i < 3; i++)
@@ -291,7 +292,7 @@ static DWORD mail_recorded;                /* its frames */
 
 /* Runs count game updates. Waits 16 ms before each call to DoWork.
    A voice frame lasts 20 ms. */
-static void mail_frames(XHVEngine *engine, int count)
+static void mail_updates(XHVEngine *engine, int count)
 {
 	for (int i = 0; i < count; i++)
 	{
@@ -306,7 +307,7 @@ static void mail_frames(XHVEngine *engine, int count)
 static void mail_until_ready(XHVEngine *engine, DWORD ready)
 {
 	for (int i = 0; i < 60 && test_voice.ready == ready; i++)
-		mail_frames(engine, 1);
+		mail_updates(engine, 1);
 }
 
 /* what cannot be recorded */
@@ -329,7 +330,7 @@ static void mail_is_recorded(XHVEngine *engine)
 	check(FAILED(engine->VoiceMailRecord(0, 15000, sizeof(mail_message), mail_message)) && FAILED(engine->VoiceMailPlay(0, sizeof(mail_message), mail_message, TRUE)),
 		"voice mail: while it records, neither a second recording nor a play begins");
 	port_voice_talk(0, 1);
-	mail_frames(engine, 19);
+	mail_updates(engine, 19);
 	port_voice_talk(0, 0);
 	mail_recorded = port_voice_captured(0) - captured;
 	check(test_voice.frames[0] == chat && test_voice.mail_active[0] && mail_recorded >= 10 && mail_recorded <= 19,
@@ -380,7 +381,7 @@ static void mail_is_forced(XHVEngine *engine)
 	port_voice_heard before = test_ear(PORT_VOICE_MAIL_EAR + 1);
 	DWORD stopped = test_voice.stopped;
 	check(SUCCEEDED(engine->VoiceMailPlay(1, mail_size, mail_message, TRUE)), "voice mail: forced, it plays (voice_play_voice_mail 0x538e0 forces a port that cannot talk)");
-	mail_frames(engine, 5);
+	mail_updates(engine, 5);
 	check(SUCCEEDED(engine->VoiceMailStop(1)) && test_voice.stopped == stopped + 1 && test_voice.mail_port == 1,
 		"voice mail: VoiceMailStop ends a play and makes VoiceMailStopped");
 	port_voice_heard after = test_ear(PORT_VOICE_MAIL_EAR + 1);
@@ -407,7 +408,7 @@ static void mail_feeds_the_speakers(XHVEngine *engine)
 	for (DWORD i = 0; i < mail_size; i++)
 		speech[i] = i < MAIL_HEADER_BYTES ? mail_message[i] : 0x37;
 	check(SUCCEEDED(engine->VoiceMailPlay(1, mail_size, speech, TRUE)), "speakers: a message of speech sent to the speakers plays");
-	mail_frames(engine, 5);
+	mail_updates(engine, 5);
 	engine->VoiceMailStop(1);
 	frames = port_voice_speakers_fed(talker) - frames;
 	check(frames >= 2 && speakers->fed[talker] == fed + frames * PORT_VOICE_CODEC_SAMPLES && speakers->on[talker],
@@ -511,13 +512,6 @@ static void voice_mail(XHVEngine *engine)
 	check(SUCCEEDED(engine->VoiceMailRecord(0, 15000, sizeof(mail_message), mail_message)), "voice mail: a recording under way when the engine goes");
 }
 
-/* the secure layer started anew, so that the settings are read again */
-static void test_start_up(void)
-{
-	XNetStartupParams parameters = test_parameters();
-	XNetStartup(&parameters);
-}
-
 /* without a headset in the settings, as offline */
 static void voice_without_a_headset(void)
 {
@@ -525,7 +519,7 @@ static void voice_without_a_headset(void)
 	XUID talkers[30];
 	port_test_setenv("PORT_ONLINE_HEADSET", NULL);
 	port_test_setenv("PORT_ONLINE_HEADSET_TALK", NULL);
-	test_start_up();
+	restart_xnet();
 	XHVEngine *engine = test_voice_create(15);
 	check(engine != NULL, "voice: the engine is created");
 	if (!engine)
@@ -643,7 +637,7 @@ static void voice_on_the_speakers(XHVEngine *engine)
 	} bins = {3, pairs};
 	unsigned int routes = speakers->routes, enables = speakers->enables;
 	check(SUCCEEDED(engine->SetMixBinMapping(twelve, PORT_VOICE_SPEAKERS, &bins)) && speakers->routes == routes + 1 &&
-		speakers->route_talker == 12 && speakers->route_bins == (const void *)&bins &&
+		speakers->route_talker == 12 && speakers->route_bins == PORT_STORE(&bins) &&
 		SUCCEEDED(engine->SetMixBinMapping(twelve, 0, &bins)) && speakers->routes == routes + 1,
 		"speakers: SetMixBinMapping on port 4 hands the talker's bins to the speakers' voice (sound_voice_route); on a headset's port it does not");
 	unsigned int seen_bins[PORT_VOICE_SPEAKER_BINS] = {0};
@@ -670,7 +664,8 @@ static void voice_on_the_speakers(XHVEngine *engine)
 		"speakers: a frame of speech from a talker that is on is fed, decoded: 160 samples, 20 ms at 8,000 a second (sound_voice_feed)");
 	const unsigned int one_second = PORT_VOICE_CODEC_RATE;
 	check(port_voice_speakers_held(12) == (speakers->fed[12] < one_second ? speakers->fed[12] : one_second) &&
-		port_voice_speakers_held(12) >= PORT_VOICE_CODEC_SAMPLES && port_voice_speakers_held(20) == 0,
+		port_voice_speakers_held(12) >= PORT_VOICE_CODEC_SAMPLES &&
+		port_voice_speakers_held(PORT_VOICE_MAIL_EAR + PORT_VOICE_PORTS) == 0,
 		"speakers: what the voice source holds of the talker and has not played is the host side's to read (sound_voice_held; the stand-in has no mixer)");
 	check(SUCCEEDED(engine->SubmitIncomingVoicePacket(twelve, scripted, PORT_VOICE_FRAME_SIZE)) &&
 		speakers->fed[12] == fed + PORT_VOICE_CODEC_SAMPLES &&
@@ -826,13 +821,13 @@ static void voice_order(XHVEngine *engine)
 static void voice_headset_changes(XHVEngine *engine)
 {
 	port_test_setenv("PORT_ONLINE_HEADSET", NULL);
-	test_start_up();
+	restart_xnet();
 	engine->DoWork();
 	check(test_voice.updates == 1 && test_voice.last_port == 0 && test_voice.last_status == XHV_VOICE_COMMUNICATOR_STATUS_REMOVED,
 		"voice: a headset taken away is reported once (CommunicatorStatusUpdate 0x555b0)");
 	engine->DoWork();
 	port_test_setenv("PORT_ONLINE_HEADSET", "0,2");
-	test_start_up();
+	restart_xnet();
 	engine->DoWork();
 	check(test_voice.updates == 3 && test_headset(engine, 0) && test_headset(engine, 2) && !test_headset(engine, 1),
 		"voice: and two put in are reported, one update each");
@@ -844,7 +839,7 @@ static void voice(void)
 {
 	voice_without_a_headset();
 	port_test_setenv("PORT_ONLINE_HEADSET", "0");
-	test_start_up();
+	restart_xnet();
 	XHVEngine *engine = test_voice_create(15);
 	check(engine && test_headset(engine, 0) && !test_headset(engine, 1) && !test_headset(engine, 2) && !test_headset(engine, 3),
 		"voice: PORT_ONLINE_HEADSET=0 gives port 0 a headset and no other (voice_xhv_create 0x55810)");
@@ -869,7 +864,7 @@ static void voice(void)
 	if (engine)
 		engine->Release();
 	port_test_setenv("PORT_ONLINE_HEADSET", NULL);
-	test_start_up();
+	restart_xnet();
 }
 
 #endif

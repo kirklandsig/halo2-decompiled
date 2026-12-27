@@ -158,6 +158,10 @@ class Watch:
 
     # reading it
 
+    def refresh_screens(self):
+        """Keep the last reading if an extra check fails. Regular checks must show failures to the guard."""
+        self.screens = self.look_at_screens() or self.screens
+
     def look(self):
         """Read saves and game state when each is due and check whether the guard must stop the run.
         Read screens more often after a d-pad press. If the run can continue, give the driver a chance
@@ -172,7 +176,7 @@ class Watch:
             self.screens_read = now
             self.look_at_state(now)
         elif menus and now < self.closer_until:
-            self.screens = self.look_at_screens() or self.screens
+            self.refresh_screens()
         if self.screens is not None:
             self.last_screens_at = now
         elif self.guard and now - max(self.last_screens_at, self.start) > BLIND_AFTER and alive(self.game):
@@ -286,7 +290,7 @@ class Watch:
         for key, count in sorted(counts.items()):
             read = self.down.get(key)
             if count and read is None:
-                self.screens = self.look_at_screens() or self.screens
+                self.refresh_screens()
                 gamepad, button = key
                 self.down[key] = {"button": button, "gamepad": gamepad, "second": self.second(), "most": count,
                                   "top": top_screen(self.screens[0]) if self.screens else None, "before": before}

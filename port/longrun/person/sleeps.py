@@ -3,6 +3,8 @@
 from person import screens
 from rules.troubles import RATE, judge_card, judge_sleep
 
+MAX_GAME_SECONDS_DURING_SLEEP = 8
+
 
 class Sleeps:
     def sleeps(self, kept):
@@ -49,7 +51,7 @@ class Sleeps:
         self.run.sleep(self)
         yield
         woke, tick = self.now, self.game.tick
-        if tick is not None and before is not None and tick - before > RATE * 8:
+        if tick is not None and before is not None and tick - before > RATE * MAX_GAME_SECONDS_DURING_SLEEP:
             self.fault("%s: %d ticks went by in the sleep" % (place, tick - before))
         yield from self.wait(8)
         words = "SLEPT at %s: ticks %s before, %s at the waking, %s after %.1f s; %s sounds before, %s after" % (

@@ -28,6 +28,13 @@ FILLS = re.compile(r"(\w+),(?:\1|\[\1(?:\+eiz\*1)?\+0x0\])")
 RESULT = BITS["eax"] | BITS["xmm0"]
 
 
+def direct_target(word, operands):
+    """Return the address of a direct call or jump, or None for any other instruction."""
+    if word[0] in "cj" and re.fullmatch(r"0x[0-9a-f]+", operands):
+        return int(operands, 16)
+    return None
+
+
 def bits(text):
     """the registers that a text names"""
     found = 0
@@ -114,13 +121,14 @@ class Registers:
         """(registers read, registers written, where the code goes on) for one instruction"""
         if word == "ret":
             return 0, 0, ()
-        target = word[0] in "cj" and re.fullmatch(r"0x([0-9a-f]+)", operands)
-        if target and word == "call":
-            return self.taken_by(int(target.group(1), 16)), RESULT, (i + 1,)
-        if target:
-            to = places.get(int(target.group(1), 16))
+        target = direct_target(word, operands)
+        if target is not None:
+            if word == "call":
+                return self.taken_by(target), RESULT, (i + 1,)
             on = () if word == "jmp" else (i + 1,)
-            return (self.taken_by(int(target.group(1), 16)), 0, on) if to is None else (0, 0, on + (to,))
+            if target in places:
+                return 0, 0, on + (places[target],)
+            return self.taken_by(target), 0, on
         if word == "jmp":
             return bits(operands), 0, None
         return (*reads_and_writes(word, operands), (i + 1,))

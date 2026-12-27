@@ -22,8 +22,10 @@ import java.util.concurrent.*;
 public final class Play extends Activity implements SurfaceHolder.Callback {
     // Native game results from app.h and app_internal.h. LOAD_FAILED means Java could not load the library.
     static final int SUCCESS = 0, ADDRESS_IN_USE = 2, APP_FAILURE = 125, DISPLAY_FAILURE = 126;
-    // IMAGE_LOST means the player's disc image could not be opened any more.
-    static final int LOAD_FAILED = -2, IMAGE_LOST = -3;
+    // IMAGE_LOST means the player's disc image could not be opened any more. HEAP_TOO_NEAR means that the app ended the
+    // game as a precaution, because the Java heap may have come close to the game's memory (Bridge.heapTooNear).
+    static final int STOP_FAILED = -1, LOAD_FAILED = -2, IMAGE_LOST = -3, HEAP_TOO_NEAR = -4;
+    private static final int POLL_MS = 50;
 
     // The library belongs to the process. A new activity must queue behind
     // the previous one's stop, even when Android replaces the activity.
@@ -39,6 +41,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     private Surface surface;
     private boolean attached;
     private boolean audible, runRequested, leaving, filmTouch;
+    private boolean heapTooNear;
     // Only the control thread uses these. Even a failed start has a log to save.
     private boolean started, attempted;
     private final Runnable poll = this::tick;
@@ -73,7 +76,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         int wrap = FrameLayout.LayoutParams.WRAP_CONTENT;
         screen.addView(preparing, new FrameLayout.LayoutParams(wrap, wrap, Gravity.CENTER));
         setContentView(screen);
-        pads = new Pads(getSystemService(InputManager.class), overlay);
+        pads = new Pads(getSystemService(InputManager.class), overlay, ButtonChoice.read(getIntent().getStringExtra("buttons")));
         tilt = new Tilt(getSystemService(SensorManager.class), () -> getDisplay().getRotation());
         audio = new Sound(this);
         lastRun = new LastRun(getFilesDir());
@@ -223,15 +226,17 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     }
 
     // Poll the game, the motors and the gyroscope's use every 50 ms while the activity can play.
+    // End the game before the Java heap can reach its memory.
     private void tick() {
-        if (Bridge.stoppingOrEnded()) {
+        heapTooNear = Bridge.heapTooNear();
+        if (heapTooNear || Bridge.stoppingOrEnded()) {
             end();
             return;
         }
         preparing.setVisibility(Bridge.preparing() ? View.VISIBLE : View.GONE);
         pads.poll();
         tilt.poll();
-        ui.postDelayed(poll, 50);
+        ui.postDelayed(poll, POLL_MS);
     }
 
     // A film takes the whole gesture, even with a controller connected.
@@ -281,10 +286,10 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
 
             // Decide who ended the game before stop() changes its state.
             LastRun.Ending ending = LastRun.Ending.GAME;
-            if (started && !Bridge.stoppingOrEnded())
+            if (started && !heapTooNear && !Bridge.stoppingOrEnded())
                 ending = playerRequestedExit ? LastRun.Ending.PLAYER : LastRun.Ending.INTERRUPTED;
             int stopped = Bridge.stop();
-            int result = stopped == 0 ? Bridge.result() : -1;
+            int result = stopped != 0 ? STOP_FAILED : heapTooNear ? HEAP_TOO_NEAR : Bridge.result();
             started = false;
             closeImage();
             String log = lastRun.finish(ending, result);

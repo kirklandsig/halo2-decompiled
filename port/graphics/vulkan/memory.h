@@ -100,7 +100,7 @@ static int port_vk_room_hold(int hold, unsigned megabytes)
 	pthread_mutex_lock(&port_vk_room_lock);
 	if (port_vk_device)
 	{
-		PORT_VK_GO(vkFreeMemory, port_vk_room_held);
+		PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, port_vk_room_held);
 		held = !hold || port_vk_room_for(megabytes, &port_vk_room_held);
 	}
 	pthread_mutex_unlock(&port_vk_room_lock);

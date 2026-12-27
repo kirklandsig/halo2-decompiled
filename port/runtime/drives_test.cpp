@@ -178,44 +178,37 @@ static const struct
 	{"n:\\cache004.map", "d:\\maps\\other.map", true, true, false, "a copy of another map than the player has now loses its header"},
 	{"z:\\cache001.map", "d:\\maps\\none.map", false, false, true, "a copy whose map is not there stays"}};
 
+/* Replace a console file and return true if the entire buffer was written. */
+static bool write_console_file(const char *path, const char *bytes, DWORD size)
+{
+	DWORD count = 0;
+	HANDLE file = test_open(path, GENERIC_WRITE, CREATE_ALWAYS);
+	const bool good = file != INVALID_HANDLE_VALUE && WriteFile(file, bytes, size, &count, NULL) && count == size;
+	CloseHandle(file);
+	return good;
+}
+
 static bool put_header(const char *path, const char *map, char used, char date)
 {
 	static char bytes[MENU_COPY_SIZE];
-	DWORD count = 0;
 	test_fill(bytes, 'b', sizeof(bytes));
 	test_copy(bytes, "daeh");
 	test_copy(bytes + HEADER_PATH, map);
 	bytes[HEADER_USED] = used;
 	bytes[HEADER_DATE] = date;
-	HANDLE file = test_open(path, GENERIC_WRITE, CREATE_ALWAYS);
-	const bool good = file != INVALID_HANDLE_VALUE && WriteFile(file, bytes, sizeof(bytes), &count, NULL) && count == sizeof(bytes);
-	CloseHandle(file);
-	return good;
-}
-
-static bool leave(const char *path)
-{
-	DWORD count = 0;
-	HANDLE file = test_open(path, GENERIC_WRITE, CREATE_ALWAYS);
-	bool good = file != INVALID_HANDLE_VALUE && WriteFile(file, "left", 4, &count, NULL) && count == 4;
-	CloseHandle(file);
-	return good;
+	return write_console_file(path, bytes, sizeof(bytes));
 }
 
 static void an_earlier_start()
 {
-	bool good = true;
 	static char copy[MENU_COPY_SIZE];
 	char path[1100];
-	DWORD count = 0;
 	test_fill(copy, 'm', sizeof(copy));
-	HANDLE file = test_open(g_menu_copy, GENERIC_WRITE, CREATE_ALWAYS);
-	good = WriteFile(file, copy, sizeof(copy), &count, NULL) && count == sizeof(copy);
-	CloseHandle(file);
+	bool good = write_console_file(g_menu_copy, copy, sizeof(copy));
 	port_host_path(g_menu_copy, path, sizeof(path));
 	good = chmod(path, 0400) == 0 && good; /* as from a backup */
 	for (unsigned i = 0; i < sizeof(g_others) / sizeof(g_others[0]); i++)
-		good = leave(g_others[i]) && good;
+		good = write_console_file(g_others[i], "left", 4) && good;
 	CreateDirectoryA("d:\\maps", NULL);
 	for (const auto &sample : g_map_copy_cases)
 	{

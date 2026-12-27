@@ -39,7 +39,7 @@ WINE_C_LIBRARY = "msvcrt"
 WINE_TRIES = 3
 MOMENT_RE = re.compile(r"^MOMENT display ", re.M)
 WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm", "user32", "gdi32", "imm32")
-WINE_MODES = ("no-display", "frames", "input", "resize", "wide", "scale-auto", "fullscreen-display", "display-fail",
+WINE_MODES = ("no-display", "frames", "input", "resize", "wide", "stretch", "scale-auto", "fullscreen-display", "display-fail",
               "display-none", "cut", "script", "filter-linear", "filter-sharp", "vsync", "title", "close", "answer",
               "events", "keys", "changes", "walk", "walk-quarter", "pc", "pc-old", "pc-refused",
               "session-end", "text-window-front", "text-window-owner", "text-window-key", "text-window-late")
@@ -489,6 +489,10 @@ class WineModes:
         # that word; vsync: its frames mode with the wait asked for
         return "filter" if mode.startswith("filter-") else "frames" if mode == "vsync" else mode, ""
 
+    def file_path(self, mode, suffix):
+        """Return a mode's output path, keeping any +own suffix in its name."""
+        return self.out / (mode + suffix)
+
     def settings(self, mode, own):
         """the settings a mode is started with; own: with the window's own thread"""
         def script(name, text):
@@ -499,6 +503,8 @@ class WineModes:
             more = {"HALO2_PORT_WINDOW_FILTER": mode[len("filter-"):]}
         elif mode == "wide":
             more = {"HALO2_PORT_WIDESCREEN": "1", "HALO2_PORT_WINDOW_SCALE": "3"}
+        elif mode == "stretch":
+            more = {"HALO2_PORT_WINDOW_FIT": "stretch", "HALO2_PORT_WINDOW_SCALE": "3"}
         elif mode in ("scale-auto", "display-fail", "display-none"):
             more = {"HALO2_PORT_WINDOW_SCALE": "auto"}
         elif mode in ("title", "answer"):
@@ -526,8 +532,9 @@ class WineModes:
         if mode in ("frames", "no-display"):
             # the window's state at the first frame, in a file
             # named by its Windows path
-            (self.out / (mode + ".state")).unlink(missing_ok=True)
-            more[STATE_SETTING] = windows_path(self.out / (mode + ".state"))
+            state = self.file_path(mode, ".state")
+            state.unlink(missing_ok=True)
+            more[STATE_SETTING] = windows_path(state)
         if own:
             more["PORT_WINDOW_TEST_SETTLE"] = "1"
         thread = HELD_MODES.get(mode, None if own else "0")
@@ -540,15 +547,17 @@ class WineModes:
         The program ends itself (its watchdog at the latest), and finish waits for it"""
         own = given.endswith(OWN)
         mode = given[:-len(OWN)] if own else given
-        file = lambda end: self.out / (given + end)
+        batch = self.file_path(given, ".bat")
+        output = self.file_path(given, ".out")
+        errors = self.file_path(given, ".err")
+        status = self.file_path(given, ".status")
         word, more = self.words(mode)
-        file(".bat").write_text('@echo off\r\n"%s" %s "%s"%s 2> "%s"\r\necho status %%errorlevel%% > "%s"\r\n' % (
-            windows_path(self.exe), word, windows_path(file(".out")), more, windows_path(file(".err")),
-            windows_path(file(".status"))))
-        for end in (".out", ".err", ".status"):     # (a run before this one may have left them)
-            file(end).unlink(missing_ok=True)
-        cmd = [self.wine] + where + ["cmd", "/c", windows_path(file(".bat"))]
-        with open(file(".wine.out"), "wb") as o, open(file(".wine.err"), "wb") as e:
+        batch.write_text('@echo off\r\n"%s" %s "%s"%s 2> "%s"\r\necho status %%errorlevel%% > "%s"\r\n' % (
+            windows_path(self.exe), word, windows_path(output), more, windows_path(errors), windows_path(status)))
+        for path in (output, errors, status):
+            path.unlink(missing_ok=True)
+        cmd = [self.wine] + where + ["cmd", "/c", windows_path(batch)]
+        with self.file_path(given, ".wine.out").open("wb") as o, self.file_path(given, ".wine.err").open("wb") as e:
             process = subprocess.Popen(cmd, cwd=ROOT, env=self.settings(mode, own), stdin=subprocess.DEVNULL, stdout=o, stderr=e)
         return given, mode, cmd, process
 
@@ -556,10 +565,14 @@ class WineModes:
         """Waits for one mode and returns the test program's result text.
         Saves the checks and notes under the name used to start the mode."""
         given, mode, cmd, process = started
-        file = lambda end: self.out / (given + end)
-        read = lambda end: file(end).read_text(errors="replace").replace("\r", "") if file(end).exists() else ""
+
+        def read(suffix):
+            path = self.file_path(given, suffix)
+            return path.read_text(errors="replace").replace("\r", "") if path.exists() else ""
+
+        status_file = self.file_path(given, ".status")
         waited = 0.0
-        while not file(".status").exists() and waited < STANDS_STILL:
+        while not status_file.exists() and waited < STANDS_STILL:
             time.sleep(0.5)
             waited += 0.5
         time.sleep(0.2)
@@ -610,7 +623,7 @@ class WineModes:
         Wine prefix, the first program can briefly read the other desktop's size.
         Collects checks from both runs and returns the first program's result text.
         See docs/desktops.md, "Full screen and the display's size"."""
-        result, status_file = self.out / (mode + ".out"), self.out / (mode + ".status")
+        result, status_file = self.file_path(mode, ".out"), self.file_path(mode, ".status")
         holds = lambda: result.exists() and "hold begins" in result.read_text(errors="replace")
         waited = 0.0
         while waited < STANDS_STILL and not status_file.exists() and not holds():

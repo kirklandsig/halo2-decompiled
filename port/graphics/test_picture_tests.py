@@ -12,6 +12,12 @@ import picture_tests as pictures
 
 
 class PictureTests(unittest.TestCase):
+    def test_numbered_checksums(self):
+        lines = ["water 12 abcdef01", "combine 2 12345678", "water 0 12345678", "water 1 abcdef01",
+                 "water 1 1234567", "water 2 ABCDEF01", "water 3 12345678 more", "water ? 00000000"]
+        self.assertEqual(pictures.numbered_checksums(lines, "water"), ["abcdef01", "12345678", "abcdef01"])
+        self.assertEqual(pictures.numbered_checksums(lines, "spread"), [])
+
     def test_named_checks(self):
         result = dict(status=0, done=True, calls={"merge": [("PASS", "a"), ("FAIL", "b"), ("FAIL", "c")]})
         failures = ["  FAIL merge: b", "  FAIL merge: c"]
@@ -27,6 +33,53 @@ class PictureTests(unittest.TestCase):
         result = dict(status=0, done=True, calls={"other": [("PASS", "a")]})
         self.assertEqual(pictures.picture_check_results(result, pictures.OUTSIDE_TEST, 6),
                          (0, 0, ["outside_test.cpp: 0 checks, not the 6 it has"]))
+
+    @patch.dict(os.environ, HALO2_PORT_ROOT="build")
+    def test_scene_reports_and_skips(self):
+        for name, subject, scene, summary, frames in (
+                ("outside", "triangles outside the draw's rectangle",
+                 "outside 1: 4 triangles left out, 3 draws\noutside 2: 5 triangles left out, 1 draws",
+                 "triangles outside the draw's rectangle left out (outside_test.cpp, %s): "
+                 "9 triangles and 4 whole draws; 6 checks pass, 0 fail", 6),
+                ("stipple", "the stipple's holes", "stipple 12 holes",
+                 "the stipple's holes (stipple_test.cpp, %s): 6 checks pass, 0 fail; 12 holes", 60)):
+            runner = getattr(pictures, "run_%s_test" % name)
+            for compared, status in ((frames - 1, 1), (frames, 0)):
+                def run(test, objs, log, env, tag):
+                    backend = "vulkan" if tag == "vulkan-check" else "headless"
+                    output = "backend %s\n%s\nframes checked %d, different 0" % (backend, scene, compared)
+                    return dict(status=0, done=True, calls={name: [("PASS", "draw")] * 6}, output=output)
+
+                report = []
+                with patch.object(pictures, "run_test", run):
+                    self.assertEqual(runner([], [], report), status)
+                self.assertEqual(report, [
+                    summary % "headless",
+                    "%s (%s_test.cpp, vulkan): NOT RUN: no Vulkan here" % (subject, name),
+                    summary % "vulkan-check" + "; frames compared %d, different 0" % compared])
+            report = []
+            with patch.object(pictures, "run_test", return_value=None):
+                self.assertEqual(runner([], [], report), 1)
+            self.assertEqual(report, [name + "_test.cpp: did not build"])
+
+    @patch.dict(os.environ, HALO2_PORT_ROOT="build")
+    def test_incomplete_depth_and_water_reports(self):
+        result = dict(status=1, done=False, calls={"depth": [("FAIL", "surface")], "water": [("FAIL", "texel")]},
+                      output="backend headless\ndepth row 7\nwater 0 12345678\nbrought back 0")
+        report = []
+        with patch.object(pictures, "run_test", return_value=result), \
+                patch.object(pictures, "DEPTH_MODES", (("headless", None),)), patch.object(pictures, "DEPTH_SOFT_MODES", ()):
+            self.assertEqual(pictures.run_depth_test([], [], report), 1)
+        self.assertEqual(report, [
+            "equal-depth passes (depth_test.cpp, headless): 0 checks pass, 1 fail; FAIL 0 of 6 checks pass; "
+            "stopped early or failed (exit 1)", "  FAIL depth: surface", "    row 7"])
+        report = []
+        with patch.object(pictures, "build_test", return_value="test"), patch.object(pictures, "run_built", return_value=result), \
+                patch.object(pictures, "WATER_MODES", ("headless",)):
+            self.assertEqual(pictures.run_water_test([], [], report), 1)
+        self.assertEqual(report, [
+            "the water (water_test.cpp, headless): 0 checks pass, 1 fail; 1 pictures, 0 brought back",
+            "  FAIL water: texel", "water_test.cpp: stopped early or failed (exit 1)"])
 
     @patch.dict(os.environ, HALO2_PORT_ROOT="build", HALO2_PORT_VULKAN_DEVICE="test")
     def test_picture_modes(self):
@@ -61,6 +114,12 @@ class PictureTests(unittest.TestCase):
 
     @patch.dict(os.environ, HALO2_PORT_ROOT="build")
     def test_gamma_paths(self):
+        no_ramp = 1
+        gamma_0_9 = 2
+        gamma_1_0 = 3
+        first_slot_after_wrap = 64
+        expected_frames = (no_ramp, gamma_0_9, gamma_1_0, first_slot_after_wrap)
+
         def run(test, log, env, tag):
             if test == pictures.SIDES_TEST:
                 return dict(status=0, output=backend, calls={"twosided": [("PASS", "side")] * pictures.SIDES_CHECKS})
@@ -74,7 +133,7 @@ class PictureTests(unittest.TestCase):
             for backend, paths in (("backend headless", ["headless"]), ("backend vulkan", ["headless", "vulkan"])):
                 frames = []
                 self.assertEqual(pictures.run_sides_test([], [], []), 0)
-                self.assertCountEqual(frames, [f"{path}-{frame}" for path in paths for frame in (1, 2, 3, 64)])
+                self.assertCountEqual(frames, [f"{path}-{frame}" for path in paths for frame in expected_frames])
 
 
 if __name__ == "__main__":

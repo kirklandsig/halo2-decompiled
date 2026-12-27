@@ -315,6 +315,13 @@ def check_compiler(link):
     """Check the default compiler and the explicit choice of GCC."""
     if link.read_options([]).compiler != "clang" or link.read_options(["--compiler", "gcc"]).compiler != "gcc":
         return failed("compiler: expected clang by default and gcc on request")
+    source = "port/example/file.c"
+    for compiler in ("gcc", "clang"):
+        args = options_with(link, compiler=compiler)
+        with link.replaced(port_link_files=lambda: [source], folder_c_command=lambda folder: None):
+            command = link.port_command(args, [], source)
+            if link.port_c_compilers(args) != {command[0]: ["port/example"]} or command[0] != compiler:
+                return failed("compiler: tool check and default C command disagree for " + compiler)
     return passed("compiler: clang by default and gcc on request")
 
 
@@ -514,9 +521,7 @@ def check_tool_sources(link, out):
     root = fresh(out / "tool-sources")
     files = ("port/a/b.c", "port/a/a.c", "port/b/test.cpp", "port/runtime/backend.c",
              "port/skip/a_test.c", "port/skip/a_test_helper.c")
-    for name in files:
-        (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).touch()
+    made_files(root, *files)
     windows = link.WindowsFiles.__new__(link.WindowsFiles)
     windows.out, windows.args = root, options_with(link)
     windows.runtime = SimpleNamespace(WINDOWS_RUNTIME=[])
@@ -565,3 +570,24 @@ def check_windows_order(link, out):
     if [file for file, _ in files.port] != ["runtime", "layer", "a", "z", "cpp"] or files.how["a"] != "fallback":
         return failed("windows order: %s, %s" % (files.port, files.how))
     return passed("windows order: startup sources, build categories and object names")
+
+
+def check_windows_headers(link, out):
+    """Only the fallback command adds the stand-in include path, before the replacement's quoted includes."""
+    files = link.WindowsFiles.__new__(link.WindowsFiles)
+    files.out = out
+    files.args = options_with(link, port_opt="2", define=["CHECK=1"], online_native=True)
+    files.runtime = SimpleNamespace(WINDOWS_RUNTIME=["runtime.c"])
+    files.probe = SimpleNamespace(WINDOWS_HOST_HEADERS="headers")
+    files.command, files.c_commands = ["c++"], {"port": ["cc", "-O1"], "runtime": ["runtime-cc"]}
+    source = "port/online/net.c"
+    files.scratch = {source: "replacement.c"}
+    with link.replaced(port_link_files=lambda: [source, "port/runtime/runtime.c", "port/a/b.cpp"]):
+        job, runtime, cpp = files.port_jobs()
+    flags = ["cc", "-O2", "-DCHECK=1", link.ONLINE_NATIVE_DEFINE]
+    tail = ["-iquote", "port/online", "-c", "replacement.c", "-o", str(job[1])]
+    if job[2] != flags + tail or files.with_stand_in_headers(job) != flags + ["-Iheaders"] + tail:
+        return failed("windows headers: %s, %s" % (job[2], files.with_stand_in_headers(job)))
+    if any(files.with_stand_in_headers(other) is not None for other in (runtime, cpp)):
+        return failed("windows headers: retried the runtime or C++")
+    return passed("windows headers: fallback flags and source replacements in order")

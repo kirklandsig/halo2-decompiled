@@ -11,10 +11,11 @@ import struct
 from driver import levels, watches
 from driver.geometry import box_at, half_turn, heading
 from driver.levels import later, level3, level4, level6, level7
-from driver.objects import valid_place
+from driver.objects import (INDEX_MASK, NONE, PARENT, POOL_HEADER, POSITION_SIZE, WORLD_MIDDLE, strictly_inside_world,
+                            valid_place)
 from driver.watches import triple
 
-Actor = collections.namedtuple("Actor", "record squad team place sight left", defaults=(None, None))
+Actor = collections.namedtuple("Actor", "record squad team place sight left rides", defaults=(None, None, False))
 SWARM = "swarm"             # the squad of a small creature of a swarm (swarms.py)
 
 MAX_VITALITY_READING = 1e5  # ignore implausible body and shield readings
@@ -22,7 +23,8 @@ HUNT_FOR = 900              # ticks one enemy is gone to at most
 UNSEEN = 45                 # ticks an enemy must not have seen the unit before a fight passes over it
 IDLE = 300                  # ticks with nobody to go to before those left alone are enemies again
 AT_ITS_BACK = 5.0           # one so near that hits the unit is never left alone
-NONE, KNOWN_MOST = 0xffff, 4096             # the low half of an index to nothing; more than the actors can know of
+KNOWN_MOST = 4096           # more than the actors can know of
+HALF_HIGH = 0.35            # how far over its place the middle of a unit is
 
 
 class Enemies:
@@ -53,9 +55,34 @@ class Enemies:
                 left = None
                 if vitality and all(abs(x) <= MAX_VITALITY_READING for x in vitality):
                     left = vitality.body + vitality.shield
-                got.append(Actor(i, squad & 0xffff if isinstance(squad, int) else None, team & 0xffff, place,
-                                 sights.get(i), left))
+                got.append(self.seated_there(reads, Actor(
+                    i, squad & 0xffff if isinstance(squad, int) else None, team & 0xffff, place, sights.get(i), left)))
         return got
+
+    def actor_unit_address(self, reads, a):
+        """Where the record of an actor's unit lies in the game's memory, or None."""
+        unit, pool = reads.get(watches.actor_specs(a.record).unit), reads.get(watches.POOL)
+        if not isinstance(unit, int) or not isinstance(pool, int):
+            return None
+        head = self.memory(pool + POOL_HEADER.size * (unit & INDEX_MASK), POOL_HEADER.size)
+        return POOL_HEADER.unpack(head)[-1] if head else None
+
+    def world_middle(self, address):
+        """The center of the unit whose record lies at an address, in the world, or None. A unit that sits in something has
+        its own position counted from that."""
+        middle = triple(self.memory(address + WORLD_MIDDLE, POSITION_SIZE)) if address else None
+        return middle if strictly_inside_world(middle) else None
+
+    def seated_there(self, reads, a):
+        """An actor whose unit sits in a vehicle or at a mounted gun, marked as riding and with a place of the world, a
+        little below its center. If the center cannot be read its place stays the one counted from the vehicle. Any other
+        actor is returned as it is."""
+        address = self.actor_unit_address(reads, a)
+        raw = self.memory(address, PARENT + 4) if address else None
+        if raw is None or struct.unpack_from("<I", raw, PARENT)[0] & INDEX_MASK == NONE:
+            return a
+        middle = self.world_middle(address)
+        return a._replace(place=(*middle[:2], middle[2] - HALF_HIGH) if middle else a.place, rides=True)
 
     def sights(self, reads):
         """How well each actor sees the player's unit, by its record: 0 for not at all, -1 where it knows nothing of it.
@@ -234,10 +261,10 @@ class Enemies:
 
     def to_hunt(self, pos, reach):
         """The enemies that may be gone to: not those left alone where they stand, nor a swarm, which comes by itself,
-        and in the tower's rooms only those on floor the unit can reach."""
+        nor one in a vehicle, and in the tower's rooms only those on floor the unit can reach."""
         goal = self.goal
-        foes = [a for a in self.wanted(self.foes()) if a.squad != SWARM and math.dist(a.place, pos) <= reach and
-                not self.left_alone(a)]
+        foes = [a for a in self.wanted(self.foes()) if a.squad != SWARM and not a.rides and
+                math.dist(a.place, pos) <= reach and not self.left_alone(a)]
         room = level7.ROOMS.get(goal) if self.level == 7 else None
         if room:
             x0, x1, y0, y1 = room

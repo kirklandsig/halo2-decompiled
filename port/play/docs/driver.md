@@ -121,13 +121,17 @@ see the unit and usually keeps its target until another comes much closer.
 It leaves a target alone if four full bursts do no harm while the target stays
 in place. Where a script waits for the group to fall, the driver can try again.
 Within 2.2 the unit steps back, within 1.5 it strikes a blow. It throws grenades
-at groups or a strong enemy and steps from side to side under fire.
+at groups or a strong enemy and steps from side to side under fire. The game counts the
+place of whoever sits in a vehicle or at a mounted gun from there, so for these the
+driver takes the middle of the body. It fires at them and does not go to them on foot.
 
 **Swarms.** From the seventh level on small creatures come by the dozen, run at the unit
 and burst on it, each for a seventh of its shield on easy. A whole swarm is one actor
 without a unit, so `swarms.py` finds the creatures among the level's objects. The unit
 fires at them lower and at arm's length too, for a blow goes over them. It throws them no
-grenade and does not go to look for them.
+grenade and does not go to look for them. They head straight for their target and ask
+nothing about walls (`src/swarm_creature_steering.cpp`), so in a corner they run against
+one for as long as the target is behind it. That is the original's own.
 
 **Aim.** How the look stick turns the view is the game's own rule
 (`src/input_gamepads.cpp`, `input_gamepad_mapping.cpp` and `player_control_read_gamepad`
@@ -179,6 +183,14 @@ tips over, backs out when it is held, goes round what held it and round other ve
 slows before lips in the floor, and gets out when nothing helps. One that lies on its
 side beside the unit is turned up again with the action button. A seat it did not ask
 for (a gun on a stand) is left at once.
+
+The fourth level's vehicles turn with the view, so their guns fire ahead only.
+The fifth level's vehicle follows the move stick relative to the view. It can follow
+the road while its gun turns toward the nearest enemy in range that sees the unit,
+even one behind it. The driver waits at least 40 ticks between shots. It fires when
+the horizontal aim is within 2.5 degrees of the predicted target or within 0.35
+at the target's distance. It avoids shots closer than 5.5 because the blast can
+reach the unit.
 
 **Slow stretches.** The driver can look down during a quiet wait or walk to
 give the game less to draw. Outside fights `pace.py` measures the last 15 to

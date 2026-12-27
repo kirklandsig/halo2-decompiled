@@ -2,6 +2,7 @@
 
 crosses() takes a five-element surface (low corner, high corner, plane normal, plane distance, vertices)."""
 
+import itertools
 import math
 import struct
 
@@ -31,12 +32,30 @@ def moved(points, matrix):
     return [from_node(matrix, point) for point in points]
 
 
+def bounds_of_points(points):
+    """Return the low and high corners of the axis-aligned box enclosing the given vertices."""
+    # A whole mesh can be large. Consume its vertices once without making a flat copy.
+    points = iter(points)
+    first = next(points, None)
+    if first is None:
+        raise ValueError("no vertices, so no box around them")
+    low = [first[k] for k in range(3)]
+    high = low.copy()
+    for point in points:
+        for k in (0, 1, 2):
+            if point[k] < low[k]:
+                low[k] = point[k]
+            elif point[k] > high[k]:
+                high[k] = point[k]
+    return low, high
+
+
 def bounds(polygons, matrix):
     """Return the world-axis bounds of the polygons' local bounding box after applying MATRIX."""
-    low = [min(c[k] for corners, _ in polygons for c in corners) for k in range(3)]
-    high = [max(c[k] for corners, _ in polygons for c in corners) for k in range(3)]
-    ends = moved([[(low, high)[(i >> k) & 1][k] for k in range(3)] for i in range(8)], matrix)
-    return [min(c[k] for c in ends) for k in range(3)], [max(c[k] for c in ends) for k in range(3)]
+    vertices = itertools.chain.from_iterable(points for points, _ in polygons)
+    low, high = bounds_of_points(vertices)
+    corners = itertools.product(*zip(low, high))
+    return bounds_of_points(moved(corners, matrix))
 
 
 def flat_of(p):
@@ -48,8 +67,8 @@ def flat_of(p):
     if size <= 1e-9:
         return None
     n = [x / size for x in n]
-    return [min(c[k] for c in p) for k in range(3)], [max(c[k] for c in p) for k in range(3)], n, \
-        sum(n[k] * p[0][k] for k in range(3)), p
+    low, high = bounds_of_points(p)
+    return low, high, n, sum(n[k] * p[0][k] for k in range(3)), p
 
 
 def crosses(a, b, surface):

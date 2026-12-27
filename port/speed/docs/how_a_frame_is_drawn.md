@@ -13,8 +13,7 @@ triangles by their corners' numbers (`port_assemble_named` in
 348. It leaves out those that face away, those with two corners at one place
 (the game joins its strips with them, and they cover no pixels) and those
 wholly before the near plane. Only a triangle that reaches behind the eye or
-far outside the window is written out and cut, by itself. The rest are written
-out once, into the queue.
+far outside the window is written out and cut, by itself.
 
 The longer way writes the whole draw out first (`port_assemble`), then cuts it
 and drops what faces away (`port_cull`). It makes the draws the short way gives
@@ -37,7 +36,15 @@ copy, a wait for that memory) puts the held draw out first.
 ## The queue
 
 The draw is copied into a queue of 256 places, and the device's thread goes on
-with the game (`graphics_queue.c`). With the copy go the pixel state, the
+with the game (`graphics_queue.c`). Triangles that are given by the numbers of
+their corners stay so there: each vertex that one of them still has is copied
+once, 128 bytes on two cache lines (`graphics_queue_triangles.c`). Triangles
+that are given written out get a vertex for each corner. A frame of 60,000
+triangles has about as many such vertices, so 8 MB are copied where the
+triangles written out would be 21. A thread writes a triangle out when it comes to draw it, and mostly its
+colors and coordinates only once a pixel has passed the depth test. It needs
+them earlier where it draws a pixel at a time, where it counts, and where it
+looks whether all corners are alike. With the copy go the pixel state, the
 processor's rounding, the fog's colour, the [pattern of pixels to leave
 out](../../graphics/docs/picture_rules.md#the-stipple-pattern-which-bit-goes-with-which-pixel)
 and the numbers that move the water's texture reads. Later changes to these
@@ -54,7 +61,7 @@ that uses that memory. Later draws can stay in the queue. A full queue
 also makes it wait, until 32 places are free.
 
 On a 32-bit PC build addresses are scarce. The queue keeps up to 128 MB
-for triangle lists and can use up to 256 MB while draws are waiting.
+for the draws' triangles and can use up to 256 MB while draws are waiting.
 
 ## The bands
 
@@ -133,7 +140,11 @@ examples use the form that works on eight pixels at once.
 3. *Which pixels?* A pixel is drawn when its centre is inside. The corners
    lie on a grid of 1/256 of a pixel, so the edges are whole numbers and two
    triangles that share an edge never both draw a pixel or both miss one.
-4. *Depth and stencil,* eight pixels at once.
+4. *Depth and stencil,* eight pixels at once. Most of the game's draws that use
+   the stencil only mark the pixels they write: the test always passes, and a
+   hidden pixel keeps its mark. Their walk leaves the stencil test out
+   (`stencil_tests` in `graphics_raster_internal.h`). The mark is written with
+   the depth, as one word.
 5. *The rest of the set-up* is made at the first pixel that passes: many
    triangles have none.
 6. Pixels that passed go to the pixel stage in groups of eight. Those too few
@@ -169,9 +180,12 @@ neither file takes runs in C (`port_span_combine` in `graphics_plan_colour.c`).
 from one pixel to the next. It is not worked out where it cannot matter: where
 the changes over a triangle's box are bounded below one texel (level 0
 everywhere), where the texture has one level and one filter, and where an
-earlier texture of the draw has the same coordinates and size.
+earlier texture of the draw has the same coordinates and size. A level that is
+the same all over a triangle is set at its first group (`port_wide_triangle_begin`).
 
-*Reads.* `graphics_kept.c` caches frequently read texture levels as rows
+*Reads.* How each of a draw's textures is read is settled once for a band
+(`port_wide_band_begin`), so a group of pixels need not ask again.
+`graphics_kept.c` caches frequently read texture levels as rows
 of 32-bit colour texels. It keeps the original bytes and any palette beside
 them. When the game may have changed those bytes, the cache compares them
 with memory before using the level again. A wait for one resource calls for
@@ -193,9 +207,14 @@ the blend leaves the old colour alone. It tests single texels, pairs of
 texels and the corners' colours.
 
 Those inputs are read first. If every pixel in a group passes a zero
-test and the numbers are valid, the group skips the other texture reads
-and the color program. If the draw writes nothing but color, the group is
-only counted. Otherwise the usual blend, depth and stencil steps still run.
+test and the numbers are valid, the group skips the other texture reads,
+the color program and the blend. (Where only the
+[even rows are drawn](#fewer-pixels-when-asked) it skips the reads and the
+program, but not the blend: the row below gets a copy of the color too.) What
+the draw writes to the depth and the stencil is still written. Such groups lie
+side by side. So where the texels alone gave the answer, the next group is asked
+first whether its texels are 0 as they lie in memory, before any is weighed
+(`port_wide8_still_dark`).
 
 A [pass over the whole screen](#passes-over-the-whole-screen) looks at its
 texels as they lie in memory, before it weighs any, and passes over whole

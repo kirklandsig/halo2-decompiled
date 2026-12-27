@@ -53,9 +53,12 @@ int main()
 	reads = 0;
 	for (int i = 0; i < LIGHT_PIXELS; i++)
 		pixels[i] = 0xffffffff;
+	/* The pixel at (2, 1) still differs from the exact comparison above. */
+	char prefix[64];
+	snprintf(prefix, sizeof(prefix), "note the lighter way: %d pixels", LIGHT_PIXELS + 1);
 	TEST_CHECK("read", "the lighter check reports its own differences and updates the copy",
 		!drawn_as_expected("light") && reads == 1 && !memcmp(expected, pixels, sizeof(expected)) &&
-		strstr(diagnostic, "note the lighter way: 65 pixels") == diagnostic);
+		strstr(diagnostic, prefix) == diagnostic);
 	reads = 0;
 	diagnostic[0] = 0;
 	TEST_CHECK("read", "the next frame matches the updated copy", drawn_as_expected() && reads == 1 && !diagnostic[0]);

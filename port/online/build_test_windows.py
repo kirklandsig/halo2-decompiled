@@ -97,12 +97,9 @@ class WindowsBuild:
         if p.returncode and re.search(r"'[\w./]+' file not found", p.stderr):
             p, how = self.build.quiet(
                 cc + ["-I" + self.probe.WINDOWS_HOST_HEADERS] + rest), "over " + self.probe.WINDOWS_HOST_HEADERS
-        print("compile %s (Windows host, %s): exit %d" % (src, how, p.returncode))
-        text = (p.stdout + p.stderr).strip()
-        if text:
-            print(text[-4000:])
+        success = self.build.report_step("compile %s (Windows host, %s)" % (src, how), p)
         self.built[src] = obj
-        return p.returncode == 0
+        return success
 
     def compile_runtime(self):
         """Compile the C and POSIX host layer and the port's Windows start-up."""

@@ -23,6 +23,11 @@ DRY = {"alsa": "underrun", "pulse": "dry", "windows": "dry"}
 NOT_IN_PLAIN_CALLS = ("underrun", "dry", "recover", "pause", "restart", "late", "pace", "least")
 
 
+def wrapped_product_modulo(i, step, modulus):
+    """Multiply as unsigned 32-bit C integers before taking the remainder."""
+    return (i * step & 0xffffffff) % modulus
+
+
 def numbered(count):
     """Return COUNT stereo frames as bytes. The left sample holds the low 15 bits of the frame
     number and the right sample holds the rest. Numbering starts at zero."""
@@ -92,9 +97,9 @@ class OutputRun:
                 return int(match[1]), int(match[2])
         return 0, 0
 
-    def said_more(self, kind, dropped="0"):
-        """Whether it said anything but counts of underruns and DROPPED frames (a pattern)"""
-        return any(not re.fullmatch(rf"sound: {kind} output: \d+ underruns, {dropped} frames dropped", line)
+    def has_unexpected_messages(self, kind):
+        """Return True for any message except KIND's underrun counts with zero dropped frames."""
+        return any(not re.fullmatch(rf"sound: {kind} output: \d+ underruns, 0 frames dropped", line)
                    for line in self.stderr)
 
     def said(self):

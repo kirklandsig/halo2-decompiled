@@ -58,13 +58,18 @@ enum test_variation { TEST_UNIFORM, TEST_VARY_DEPTH, TEST_VARY_FOG, TEST_VARY_CO
 /* Choose the final colour calculation and its constant. */
 static inline __attribute__((always_inline)) void test_make_program(struct port_pixel_state *p, enum test_program program)
 {
-	/* The first colour times the texel, the fog blend, the first colour alone, or both colours. */
-	static DWORD const inputs[] = { 0x08040001, 0x13080300, 0x00000004, 0x05040800 };
-	p->on = p->program = 1;
-	p->definition.PSCombinerCount = 1;
 	p->fog = program == TEST_FOG;
-	p->definition.PSFinalCombinerInputsABCD = inputs[program];
-	p->definition.PSFinalCombinerInputsEFG = program == TEST_COLOUR_ONLY ? 0x00001400 : 0x00001800;
+	if (program == TEST_COLOUR_ONLY)
+		test_first_colour_alone(p);
+	else
+	{
+		static DWORD const inputs[] = {
+			[TEST_TEXTURED] = 0x08040001, [TEST_FOG] = 0x13080300, [TEST_BOTH_COLOURS] = 0x05040800 };
+		p->on = p->program = 1;
+		p->definition.PSCombinerCount = 1;
+		p->definition.PSFinalCombinerInputsABCD = inputs[program];
+		p->definition.PSFinalCombinerInputsEFG = 0x00001800;
+	}
 	p->final_constants[0] = test_next(3) ? 0 : test_next(1u << 24);
 	p->counts = &test_counts;
 }
@@ -72,14 +77,6 @@ static inline __attribute__((always_inline)) void test_make_program(struct port_
 /* Choose the blend and the alpha and depth tests, favouring addition and source alpha. */
 static inline __attribute__((always_inline)) void test_choose_states(struct port_pixel_state *p)
 {
-	enum
-	{
-		TEST_BLEND_ZERO = 0, TEST_BLEND_SRCCOLOR = 0x300, TEST_BLEND_INVSRCCOLOR = 0x301,
-		TEST_BLEND_DESTALPHA = 0x304, TEST_BLEND_INVDESTALPHA, TEST_BLEND_DESTCOLOR, TEST_BLEND_INVDESTCOLOR,
-		TEST_BLEND_SRCALPHASAT, TEST_BLEND_INVCONSTANTCOLOR = 0x8002,
-		TEST_BLEND_MIN = 0x8007, TEST_BLEND_MAX, TEST_BLEND_SUBTRACT = 0x800a, TEST_BLEND_REVSUBTRACT,
-		TEST_CMP_NEVER = 0x200
-	};
 	static DWORD const factors[] = {
 		TEST_BLEND_ZERO, D3DBLEND_ONE, TEST_BLEND_SRCCOLOR, TEST_BLEND_INVSRCCOLOR,
 		D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA,
@@ -100,7 +97,7 @@ static inline __attribute__((always_inline)) void test_choose_states(struct port
 		p->alpha_function = TEST_CMP_NEVER + test_next(8);
 		p->alpha_reference = test_next(256);
 	}
-	p->depth = test_next(5) ? 0 : D3DZB_USEW;
+	p->depth = test_next(5) ? TEST_DEPTH_OFF : D3DZB_USEW;
 	p->depth_function = D3DCMP_LESSEQUAL;
 	p->writes_depth = test_next(2);
 	test_near_and_far(p);
@@ -115,7 +112,7 @@ static inline __attribute__((always_inline)) void test_set_texture(struct test_d
 	d->texture = (int)test_next(TEST_TEXTURES);
 	if (program != TEST_COLOUR_ONLY)
 	{
-		p->texture_modes[0] = 1;
+		p->texture_modes[0] = PORT_MODE_FLAT;
 		s->on = 1;
 		s->kind = PORT_TEXEL_ARGB8888;
 		s->bits = (BYTE *)test_texels[d->texture];

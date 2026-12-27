@@ -35,6 +35,13 @@ def difficulty_by_its_screen():
             assert (got == text) == (name == "normal") and got.count("\n") == text.count("\n"), name
 
 
+def find_timed_choice(text, name, opens=script_copy.DIFFICULTY_DEFAULT):
+    """Return the changed lines and the index of the original difficulty press among them."""
+    press = for_difficulty(text)[0]
+    lines = script_copy.with_difficulty(text, name, opens).split("\n")
+    return lines, lines.index(press)
+
+
 @check
 def difficulty_by_taps():
     """Timed scripts move from the default difficulty, normal, with direction pad taps one second apart.
@@ -42,11 +49,9 @@ def difficulty_by_taps():
     for script in BY_SECONDS:
         text = kept(script)
         assert script_copy.with_difficulty(text, "normal") == text
-        press = for_difficulty(text)[0]
-        first = float(press.split()[0]) - script_copy.DIFFICULTY_LEAD
         for name, way, n in (("easy", "dpad-up", 1), ("heroic", "dpad-down", 1), ("legendary", "dpad-down", 2)):
-            got = script_copy.with_difficulty(text, name).split("\n")
-            i = got.index(press)
+            got, i = find_timed_choice(text, name)
+            first = float(got[i].split()[0]) - script_copy.DIFFICULTY_LEAD
             assert len(got) == len(text.split("\n")) + n
             for k, words in enumerate(l.split() for l in got[i - n:i]):
                 assert float(words[0]) == first + k and words[1:3] == ["tap", way], words
@@ -57,11 +62,9 @@ def difficulty_from_the_one_chosen_last():
     """The screen opens on the difficulty chosen last: the taps go from there to the one asked for."""
     for script in BY_SECONDS:
         text = kept(script)
-        press = for_difficulty(text)[0]
         for opens, _ in INDEXED_DIFFICULTIES:
             for goal, name in INDEXED_DIFFICULTIES:
-                got = script_copy.with_difficulty(text, name, opens).split("\n")
-                i = got.index(press)
+                got, i = find_timed_choice(text, name, opens)
                 taps = got[i - abs(goal - opens):i]
                 at = opens + sum({"dpad-up": -1, "dpad-down": 1}[l.split()[2]] for l in taps)
                 assert at == goal and len(got) == len(text.split("\n")) + len(taps), (opens, name, taps)

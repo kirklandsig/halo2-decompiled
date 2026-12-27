@@ -69,11 +69,11 @@ EXPORT VkResult vkCreateImage(VkDevice d, const VkImageCreateInfo *i, const void
 		chain++;
 	if (i->mipLevels > chain)
 		report("an image of more levels than its size has");
-	if (side > 4096)
+	if (side > LEAST_IMAGE_SIDE)
 		report("an image over 4096 a side (the least a card promises)");
 	if (option_layers && i->arrayLayers > option_layers)
 		report("an image of more layers than the device takes");
-	if (i->arrayLayers > 256)
+	if (i->arrayLayers > LEAST_IMAGE_LAYERS)
 		report("an image of over 256 layers (the least a card promises)");
 	if ((i->flags & VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT) && (i->extent.width != i->extent.height || i->arrayLayers < 6))
 		report("a cube image that is not square or has fewer than six layers");
@@ -361,7 +361,7 @@ EXPORT VkResult vkAllocateMemory(VkDevice d, const VkMemoryAllocateInfo *i, cons
 	if (++allocations_live > allocations_most)
 	{
 		allocations_most = allocations_live;
-		if (allocations_live == 4097)
+		if (allocations_live == LEAST_ALLOCATIONS + 1)
 			report("over 4096 allocations at once (the least a card promises)");
 	}
 	pthread_mutex_unlock(&watch_lock);
@@ -406,15 +406,18 @@ static int has_cached_coherent_host_memory(void)
 EXPORT VkResult vkMapMemory(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDeviceSize n, VkFlags f, void **p)
 {
 	struct object *o;
+	int can_map, hollow = 0;
 	FAIL_IF_ASKED(vkMapMemory);
 	pthread_mutex_lock(&watch_lock);
 	o = object_find(MEMORY, m);
+	can_map = o && (!memory_kind_count || (kind_flags(o->memory_kind) & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT));
 	if (!o)
 		report("memory mapped that is gone");
-	else if (memory_kind_count && !(kind_flags(o->memory_kind) & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT))
+	else if (!can_map)
 		report("memory the processor cannot see is mapped");
 	else
 	{
+		hollow = o->hollow;
 		if (o->mapped)
 			report("memory mapped that is mapped already");
 		if (at >= o->size || (n != VK_WHOLE_SIZE && n > o->size - at))
@@ -426,9 +429,9 @@ EXPORT VkResult vkMapMemory(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDev
 			report("a buffer copies go into (usage %x) in memory the processor reads uncached", o->copied_into);
 	}
 	pthread_mutex_unlock(&watch_lock);
-	if (!o || (memory_kind_count && !(kind_flags(o->memory_kind) & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)))
+	if (!can_map)
 		return NOT_MAPPED;
-	if (o->hollow)
+	if (hollow)
 	{
 		*p = (void *)(uintptr_t)-1;
 		return 0;
@@ -439,8 +442,10 @@ EXPORT VkResult vkMapMemory(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDev
 EXPORT void vkUnmapMemory(VkDevice d, VkDeviceMemory m)
 {
 	struct object *o;
+	int forward;
 	pthread_mutex_lock(&watch_lock);
 	o = object_find(MEMORY, m);
+	forward = o && !o->hollow;
 	if (!o)
 		report("memory unmapped that is gone");
 	else if (!o->mapped)
@@ -448,7 +453,7 @@ EXPORT void vkUnmapMemory(VkDevice d, VkDeviceMemory m)
 	if (o)
 		o->mapped = 0;
 	pthread_mutex_unlock(&watch_lock);
-	if (o && !o->hollow)
+	if (forward)
 		real_vkUnmapMemory(d, m);
 }
 

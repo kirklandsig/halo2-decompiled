@@ -55,9 +55,18 @@ if os.fork() == 0:
 # The program waits for the test to create IMAGE.over beside the executable.
 # The test creates it after finding the program's ELF header in memory.
 # The program's stderr and exit status identify what the runner must collect.
-IMAGE = "#include <stdio.h>\n#include <unistd.h>\nint main(int count, char **words)\n{\n\tchar over[4096];\n" \
-        "\tsnprintf(over, sizeof(over), \"%s.over\", words[0]);\n\tfprintf(stderr, \"it runs\\n\");\n" \
-        "\twhile (count == 1 && access(over, F_OK) != 0)\n\t\tusleep(10000);\n\treturn 7;\n}\n"
+IMAGE = r"""#include <stdio.h>
+#include <unistd.h>
+int main(int count, char **words)
+{
+	char over[4096];
+	snprintf(over, sizeof(over), "%s.over", words[0]);
+	fprintf(stderr, "it runs\n");
+	while (count == 1 && access(over, F_OK) != 0)
+		usleep(10000);
+	return 7;
+}
+"""
 
 
 def wait(poll, seconds=120.0):

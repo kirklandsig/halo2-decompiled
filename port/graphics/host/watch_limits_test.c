@@ -12,8 +12,6 @@
 #include "vulkan_watch.h"
 #include <unistd.h>
 
-enum { TEST_REFUSED = -3 };
-
 #define TEST_NAME "watch"
 #include "host_test.h"
 
@@ -102,8 +100,8 @@ static void test_watch_fences(void)
 	struct object *first = object_make(FENCE, fences[0]);
 	first->pending = 1;
 	first->submission = submission_recorded;
-	test_check("reset stops at the missing fence", vkResetFences(NULL, 3, fences) == TEST_REFUSED && first->pending);
-	test_check("wait stops at the missing fence", vkWaitForFences(NULL, 3, fences, 1, 0) == TEST_REFUSED &&
+	test_check("reset stops at the missing fence", vkResetFences(NULL, 3, fences) == REFUSED && first->pending);
+	test_check("wait stops at the missing fence", vkWaitForFences(NULL, 3, fences, 1, 0) == REFUSED &&
 		submission_finished < first->submission);
 	object_drop(FENCE, fences[0]);
 }
@@ -119,6 +117,11 @@ static void test_copy_queries(VkCommandBuffer c, VkQueryPool q, uint32_t f, uint
 	VkDeviceSize offset, VkDeviceSize stride, VkFlags flags)
 {
 	copies++;
+}
+
+/* A draw needs only the watch's record of the buffer read. */
+static void test_draw(VkCommandBuffer c, uint32_t vertices, uint32_t instances, uint32_t first, uint32_t instance)
+{
 }
 
 /* Check the dispatch with and without a descriptor set and the exact ranges the commands accessed. */
@@ -148,6 +151,26 @@ static void test_buffer_accesses(void)
 	vkCmdCopyQueryPoolResults(NULL, 1, 0, 2, 1, 32, 8, VK_QUERY_RESULT_64_BIT);
 	test_check("query results write the destination range", copies == 1 && buffer->count == 2 &&
 		buffer->list[1].access == VK_ACCESS_TRANSFER_WRITE_BIT && buffer->list[1].start == 32 && buffer->list[1].end == 48);
+	submissions_end(submission_recorded++);
+	compute_set->slots[0].offset = 8;
+	compute_set->slots[0].range = VK_WHOLE_SIZE;
+	vkCmdDispatch(NULL, 1, 1, 1);
+	test_check("a whole storage range ends at the buffer end", buffer->count == 1 &&
+		buffer->list[0].start == 8 && buffer->list[0].end == buffer->size);
+	submissions_end(submission_recorded++);
+
+	real_vkCmdDraw = test_draw;
+	bound = (struct bound_state){ compute_pipeline, compute_set, S_PIPELINE | S_SET | S_VIEWPORT | S_SCISSOR };
+	bound.set->slots[0].serial = buffer->serial;
+	in_pass = 1;
+	vkCmdDraw(NULL, 3, 1, 0, 0);
+	bound.set->slots[0].range = 16;
+	vkCmdDraw(NULL, 3, 1, 0, 0);
+	test_check("draws read the remaining bytes or the exact range from the offset", buffer->count == 2 &&
+		buffer->list[0].start == 8 && buffer->list[0].end == buffer->size &&
+		buffer->list[1].start == 8 && buffer->list[1].end == 24);
+	in_pass = 0;
+	bound = (struct bound_state){ 0 };
 	compute_set = NULL;
 	submissions_end(submission_recorded++);
 	object_drop(SET, 1);
@@ -280,7 +303,7 @@ static void test_bindings(void)
 	buffer->usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 	memory->size = 32;
 	test_check("a missing allocation leaves both resources unbound",
-		vkBindImageMemory(NULL, 1, 2, 0) == TEST_REFUSED && vkBindBufferMemory(NULL, 1, 2, 16) == TEST_REFUSED &&
+		vkBindImageMemory(NULL, 1, 2, 0) == REFUSED && vkBindBufferMemory(NULL, 1, 2, 16) == REFUSED &&
 		!image->memory && !buffer->memory);
 	test_check("bindings retain the allocation serial and copy usage",
 		!vkBindImageMemory(NULL, 1, 1, 0) && !vkBindBufferMemory(NULL, 1, 1, 16) &&
@@ -294,7 +317,7 @@ static void test_bindings(void)
 /* Return a distinct result to show that the optional call received the whole range. */
 static VkResult test_range(VkDevice device, uint32_t count, VkMappedMemoryRange const *ranges)
 {
-	return count == 1 && ranges->memory == 1 && ranges->size == VK_WHOLE_SIZE ? TEST_REFUSED : VK_SUCCESS;
+	return count == 1 && ranges->memory == 1 && ranges->size == VK_WHOLE_SIZE ? REFUSED : VK_SUCCESS;
 }
 
 /* Missing optional calls still update the watch's record of which writes are visible. */
@@ -310,8 +333,8 @@ static void test_mapped_ranges(void)
 		!vkInvalidateMappedMemoryRanges(NULL, 1, &range) && !memory->card_wrote);
 	real_vkFlushMappedMemoryRanges = real_vkInvalidateMappedMemoryRanges = test_range;
 	test_check("both optional calls return the driver result",
-		vkFlushMappedMemoryRanges(NULL, 1, &range) == TEST_REFUSED &&
-		vkInvalidateMappedMemoryRanges(NULL, 1, &range) == TEST_REFUSED);
+		vkFlushMappedMemoryRanges(NULL, 1, &range) == REFUSED &&
+		vkInvalidateMappedMemoryRanges(NULL, 1, &range) == REFUSED);
 	memory->mapped = 0;
 	object_drop(MEMORY, 1);
 }
@@ -438,6 +461,164 @@ static void test_limit_reports(char const *path)
 		!strstr(text, "in another order"));
 }
 
+/* The watch records the attachment accesses. The driver has no work to do. */
+static void test_begin_pass(VkCommandBuffer c, VkRenderPassBeginInfo const *info, uint32_t contents)
+{
+}
+
+static void test_end_pass(VkCommandBuffer c)
+{
+}
+
+/* Check both ends of a pass with a layout change, then with just an explicit dependency. */
+static void test_pass_dependencies(void)
+{
+	struct object *pass = object_make(PASS, 1), *frame = object_make(FRAMEBUFFER, 1);
+	struct object *view = object_make(VIEW, 1), *image = object_make(IMAGE, 1), *memory = object_make(MEMORY, 1);
+	VkRenderPassBeginInfo begin = { .renderPass = 1, .framebuffer = 1 };
+	uint32_t const colour = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	uint32_t const transfer = VK_PIPELINE_STAGE_TRANSFER_BIT;
+	real_vkCmdBeginRenderPass = test_begin_pass;
+	real_vkCmdEndRenderPass = test_end_pass;
+	pass->attachment_count = frame->view_count = 1;
+	frame->views[0] = view->handle;
+	frame->view_serials[0] = view->serial;
+	view->image_handle = image->handle;
+	view->image_serial = image->serial;
+	image->memory = memory->handle;
+	image->memory_serial = memory->serial;
+	pass->subpass_layouts[0] = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+	pass->attachments[0].initialLayout = image->layout = VK_IMAGE_LAYOUT_GENERAL;
+	pass->attachments[0].finalLayout = VK_IMAGE_LAYOUT_GENERAL;
+	vkCmdBeginRenderPass(NULL, &begin, 0);
+	test_check("the initial layout change precedes the load", image->layout == pass->subpass_layouts[0] &&
+		image->count == 2 && !image->list[0].pass && image->list[1].pass == pass_number);
+	vkCmdEndRenderPass(NULL);
+	test_check("the final layout change replaces the store", image->layout == VK_IMAGE_LAYOUT_GENERAL &&
+		image->count == 1 && !image->list[0].pass && image->list[0].avail);
+	submissions_end(submission_recorded++);
+
+	pass->subpass_layouts[0] = VK_IMAGE_LAYOUT_GENERAL;
+	pass->has_in = pass->has_out = 1;
+	pass->in = (VkSubpassDependency){ VK_SUBPASS_EXTERNAL, 0, transfer, colour,
+		VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_COLOR_ATTACHMENT_READ_BIT, 0 };
+	pass->out = (VkSubpassDependency){ 0, VK_SUBPASS_EXTERNAL, colour, transfer,
+		VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, 0 };
+	access_check(image, transfer, VK_ACCESS_TRANSFER_WRITE_BIT, 1, 0, VK_WHOLE_SIZE, "test upload");
+	vkCmdBeginRenderPass(NULL, &begin, 0);
+	test_check("the load sees the upload without a layout change", image->count == 2 &&
+		image->list[0].seen_access == VK_ACCESS_COLOR_ATTACHMENT_READ_BIT);
+	vkCmdEndRenderPass(NULL);
+	test_check("a copy sees the store without a layout change", image->count == 2 &&
+		image->list[1].seen_access == VK_ACCESS_TRANSFER_READ_BIT);
+	submissions_end(submission_recorded++);
+	pass->has_in = pass->has_out = 0;
+	vkCmdBeginRenderPass(NULL, &begin, 0);
+	vkCmdEndRenderPass(NULL);
+	test_check("no implicit order without a layout change", image->count == 2 && !image->list[1].avail);
+	submissions_end(submission_recorded++);
+	object_drop(PASS, 1);
+	object_drop(FRAMEBUFFER, 1);
+	object_drop(VIEW, 1);
+	object_drop(IMAGE, 1);
+	object_drop(MEMORY, 1);
+}
+
+/* Count calls that reach the driver for an ordinary mapping. */
+static unsigned maps, unmaps;
+static VkResult test_map_memory(VkDevice device, VkDeviceMemory m, VkDeviceSize at, VkDeviceSize n,
+	VkFlags flags, void **p)
+{
+	maps++;
+	*p = &maps;
+	return VK_SUCCESS;
+}
+
+static void test_unmap_memory(VkDevice device, VkDeviceMemory m)
+{
+	unmaps++;
+}
+
+/* Missing and invisible allocations fail. Hollow allocations succeed without calling the driver. */
+static void test_mapping_paths(void)
+{
+	enum { TEST_MAP_FAILED = -5 };
+	struct object *memory = object_make(MEMORY, 1);
+	void *p = NULL;
+	real_vkMapMemory = test_map_memory;
+	real_vkUnmapMemory = test_unmap_memory;
+	option_kinds = 1;
+	kinds_set();
+	memory->size = 64;
+	test_check("gone and device-only memory cannot be mapped",
+		vkMapMemory(NULL, 2, 0, VK_WHOLE_SIZE, 0, &p) == TEST_MAP_FAILED &&
+		vkMapMemory(NULL, 1, 0, VK_WHOLE_SIZE, 0, &p) == TEST_MAP_FAILED && !memory->mapped && !maps);
+	memory->memory_kind = 1;
+	memory->hollow = 1;
+	test_check("hollow memory has no usable address", !vkMapMemory(NULL, 1, 16, VK_WHOLE_SIZE, 0, &p) &&
+		p == (void *)(uintptr_t)-1 && memory->mapped && memory->mapped_end == 64 && !maps);
+	vkUnmapMemory(NULL, 1);
+	test_check("the watch alone unmaps hollow memory", !memory->mapped && !unmaps);
+	memory->hollow = 0;
+	test_check("a visible subrange reaches the driver", !vkMapMemory(NULL, 1, 16, 8, 0, &p) &&
+		p == &maps && memory->mapped && memory->mapped_end == 24 && maps == 1);
+	vkUnmapMemory(NULL, 1);
+	test_check("the driver unmaps ordinary memory", !memory->mapped && unmaps == 1);
+	option_kinds = 0;
+	kinds_set();
+	object_drop(MEMORY, 1);
+}
+
+/* Accept a stream containing only the SPIR-V instructions the watch needs for this check. */
+static VkResult test_shader_module(VkDevice device, VkShaderModuleCreateInfo const *info,
+	void const *allocator, VkShaderModule *module)
+{
+	*module = 1;
+	return VK_SUCCESS;
+}
+
+/* Fill both tables and offer one extra entry to each. Only member 33 of block 8 should
+   count as writable. The watch tracks 32 read-only members and ignores block 9. */
+static void test_shader_capacity(char const *path)
+{
+	enum { ENTRY = 15, STRUCTURE = 30, MEMBER_DECORATE = 72, BUFFER_BLOCK = 3, NON_WRITABLE = 24 };
+	uint32_t words[256] = { 0 }, n = WORDS_HEAD, i;
+	VkShaderModuleCreateInfo info = { .pCode = words };
+	VkShaderModule module;
+	char text[4096];
+	words[ID_BOUND_WORD] = 10;
+	words[n++] = 2u << 16 | ENTRY;
+	words[n++] = 0;   /* vertex stage */
+	for (i = 1; i <= 9; i++)
+	{
+		words[n++] = 3u << 16 | OP_DECORATE;
+		words[n++] = i;
+		words[n++] = BUFFER_BLOCK;
+	}
+	for (i = 0; i < 33; i++)
+	{
+		words[n++] = 4u << 16 | MEMBER_DECORATE;
+		words[n++] = 8;
+		words[n++] = i;
+		words[n++] = NON_WRITABLE;
+	}
+	words[n++] = 35u << 16 | STRUCTURE;
+	words[n++] = 8;
+	n += 33;
+	words[n++] = 3u << 16 | STRUCTURE;
+	words[n++] = 9;
+	n++;
+	info.codeSize = n * sizeof(words[0]);
+	open_device = (VkDevice)1;
+	real_vkCreateShaderModule = test_shader_module;
+	VkResult const result = vkCreateShaderModule(open_device, &info, NULL, &module);
+	open_device = NULL;
+	test_read_report(path, text, sizeof(text));
+	test_check("shader block and read-only member tables stop at their limits",
+		!result && strstr(text, "REPORT 1 x a shader that may write a buffer in this stage"));
+	object_drop(MODULE, 1);
+}
+
 int main(void)
 {
 	char path[] = "build/watch-limits-XXXXXX";
@@ -452,11 +633,14 @@ int main(void)
 	test_buffer_accesses();
 	test_barrier_sources();
 	test_watch_copies();
+	test_pass_dependencies();
 	test_watch_reports(path);
 	test_failure_slots();
 	test_object_links();
 	test_bindings();
+	test_mapping_paths();
 	test_mapped_ranges();
+	test_shader_capacity(path);
 	test_unwritten_image();
 	test_pool_bounds();
 	test_submission_limit();

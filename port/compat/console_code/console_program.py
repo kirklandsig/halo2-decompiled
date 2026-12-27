@@ -8,7 +8,7 @@ import struct
 import subprocess
 
 import same_code
-from registers import Registers
+from registers import Registers, direct_target
 
 MATHEMATICS = re.compile(r"__CI\w+|__ftol2?|_fmod")     # the C library's, as the console's compiler calls them
 FLOAT_ARITHMETIC = re.compile(r"(?:mul|add|sub|div|sqrt)ss|f(?:mul|add|sub|div|sqrt|sin|cos|patan|imul|iadd|idiv|isub)\w*")
@@ -110,18 +110,16 @@ class Console:
         calls, variables, float_operations, ends = set(), set(), 0, set()
         for _, word, operands in self.code[start]:
             float_operations += bool(FLOAT_ARITHMETIC.fullmatch(word))
-            target = word[0] in "cj" and re.fullmatch(r"0x([0-9a-f]+)", operands)       # (a call or a jump)
+            target = direct_target(word, operands)
             if word == "ret":
                 ends.add(int(operands or "0", 16) // 4)
             if (NOT_ALONE.fullmatch(word) or "fs:" in operands or
-                    (word == "call" and not target) or
-                    (word == "jmp" and not target and "*4" not in operands)):
+                    (word == "call" and target is None) or
+                    (word == "jmp" and target is None and "*4" not in operands)):
                 calls = None
                 break
-            if target:
-                destination = int(target.group(1), 16)
-                if word == "call" or self.function_at(destination) != start:
-                    calls.add(destination)
+            if target is not None and (word == "call" or self.function_at(target) != start):
+                calls.add(target)
             for candidate in ADDRESS.findall(operands):
                 address = int(candidate, 16)
                 if any(address in part for part in self.variables):

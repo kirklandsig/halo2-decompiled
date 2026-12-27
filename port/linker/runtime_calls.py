@@ -5,7 +5,7 @@ import re
 
 from .common import ROOT, plural, say
 from .link_copies import assembled
-from .names import C_DECORATED_RE, c_name
+from .names import c_name
 from .objects import STACK_NOTE, STRONG_TYPES, UNDEF_TYPES, read_symbols
 
 
@@ -91,8 +91,7 @@ def sound_work_call():
 def work_call_name(name, work):
     """Whether an object's name is the work call's (work, a plain name): a plain C name, a Microsoft-decorated one (_name@N,
     @name@N) or an Itanium one."""
-    return bool(work) and (name == work or (C_DECORATED_RE.match(name) is not None and c_name(name) == work) or
-                           re.match(r"_Z%d%sv$" % (len(work), work), name) is not None)
+    return bool(work) and (c_name(name) == work or re.match(r"_Z%d%sv$" % (len(work), work), name) is not None)
 
 
 def work_call_plan(tables, built, link_names, work=None):

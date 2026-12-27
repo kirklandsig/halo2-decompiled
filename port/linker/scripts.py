@@ -16,6 +16,7 @@ from .common import ROOT, find_tool
 # the globals that hold the game's script runtime, and the offsets its headers give (include/hs_scheduler.h, data_array.h,
 # globals.h, hs.h)
 SCRIPT_GLOBALS = ("g_hs_threads", "g_hs_expression_nodes", "g_game_time_globals", "g_hs_functions_table")
+SCRIPT_DATA_TYPES = "BbDdGgSs"      # nm letters for writable data, including local symbols
 POOL_SIZE, POOL_HIGH_WATER, POOL_DATA = 0x24, 0x38, 0x44       # s_record_pool's size, high_water_index, data
 HS_THREAD_SIZE, HS_NODE_SIZE = 0x418, 0x14                     # s_hs_thread, s_hs_expression_node
 HS_THREAD_STACK = 0x18                                         # s_hs_thread::stack, the bottom frame
@@ -58,7 +59,7 @@ def script_globals(image):
     got = {}
     for line in p.stdout.splitlines():
         parts = line.split()
-        if len(parts) != 3 or parts[1] not in "BbDdGgSs":
+        if len(parts) != 3 or parts[1] not in SCRIPT_DATA_TYPES:
             continue
         m = re.match(r"^\??(g_\w+?)(?:$|@@|[^\w])", parts[2])
         if m and (m.group(1) in SCRIPT_GLOBALS or m.group(1) == SCENARIO_GLOBAL):
@@ -67,8 +68,13 @@ def script_globals(image):
 
 
 def node_kind_and_flags(node):
-    """Read the flags and the field they identify as a function index, script index or constant type."""
+    """Return the function index, script index or constant type followed by the flags that distinguish them."""
     return struct.unpack_from("<h", node, HS_NODE_KIND)[0], node[HS_NODE_FLAGS]
+
+
+def next_node_index(node):
+    """Return the next argument's index, or -1 at the end of the list or if the node is unreadable."""
+    return struct.unpack_from("<i", node, HS_NODE_NEXT)[0] if node else -1
 
 
 def hs_expression(node_at, evaluator, index, depth, budget, arguments=None):
@@ -85,14 +91,14 @@ def hs_expression(node_at, evaluator, index, depth, budget, arguments=None):
     if node is None:
         return ("...",)
     budget[0] -= 1
-    kind, flags = node_kind_and_flags(node)
+    kind_index, flags = node_kind_and_flags(node)
     value = struct.unpack_from("<i", node, HS_NODE_VALUE)[0]
     if flags & HS_PRIMITIVE:
-        return ("global", value & 0xffff) if flags & HS_GLOBAL_REFERENCE else ("value", kind, value & 0xffffffff)
+        return ("global", value & 0xffff) if flags & HS_GLOBAL_REFERENCE else ("value", kind_index, value & 0xffffffff)
     args = []
     if depth > 0:
-        name = node_at(value)
-        nxt = struct.unpack_from("<i", name, HS_NODE_NEXT)[0] if name else -1
+        name_node = node_at(value)
+        nxt = next_node_index(name_node)
         seen = set()
         while nxt != -1 and nxt not in seen:
             if len(args) >= most:
@@ -101,12 +107,12 @@ def hs_expression(node_at, evaluator, index, depth, budget, arguments=None):
             seen.add(nxt)
             args.append(hs_expression(node_at, evaluator, nxt, depth - 1, budget, arguments))
             argument_node = node_at(nxt)
-            nxt = struct.unpack_from("<i", argument_node, HS_NODE_NEXT)[0] if argument_node else -1
+            nxt = next_node_index(argument_node)
     else:
         args.append(("...",))
     if flags & HS_SCRIPT_CALL:
-        return ("script", kind, args)
-    return ("call", kind, evaluator(kind), args)
+        return ("script", kind_index, args)
+    return ("call", kind_index, evaluator(kind_index), args)
 
 
 def signed32(value):

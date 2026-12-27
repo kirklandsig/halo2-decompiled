@@ -3,18 +3,23 @@
 
     python3 port/winplay/test.py            # every check
     python3 port/winplay/test.py -k stop    # the checks whose name has 'stop'
+    python3 port/winplay/test.py -j 8       # eight at once and not four
 
 The checks live in tests/. Whole runs expect stand-ins for port/link.py and Wine from winplay.tests.stage.
 The player walks and fights in simulated levels (tests/worlds.py, level_worlds.py and fight_worlds.py).
 
-The runner clears inherited HALO2_PORT_* settings. Each check keeps scratch files under build/winplay.
+The runner clears inherited HALO2_PORT_* settings. Each check has a process of its own, and some of them run side by side.
+It keeps its scratch files under build/winplay.
 The stand-in Wine's prefix goes beside the harness's own prefix, outside the checkout.
 Both temporary folders are removed when the check ends. Python 3, standard library only."""
 
 import argparse
+import collections
 import importlib
+import multiprocessing
 import os
 import sys
+from multiprocessing import connection
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = os.path.dirname(HERE)
@@ -35,26 +40,54 @@ for _file in sorted(os.listdir(os.path.join(HERE, "tests"))):
         importlib.import_module("winplay.tests." + _file[:-3])
 
 
+# A check's process ends with the number of its outcome here. Python itself ends with 1 after an error that nobody caught, so
+# 1 has to be a failure.
+OUTCOMES = ("PASS", "FAIL", "SKIP")
+
+
+def one_check(fn):
+    """Run a check, print its line and end the process with its outcome."""
+    how, note = "PASS", None
+    try:
+        note = fn()
+    except Skip as e:
+        how, note = "SKIP", e
+    except (Exception, SystemExit) as e:        # (whatever it is, the check has its line)
+        how, note = "FAIL", "%s: %s" % (type(e).__name__, str(e)[:1500])
+    print("%s  %s%s" % (how, fn.__name__, ": %s" % note if note else ""), flush=True)
+    sys.exit(OUTCOMES.index(how))
+
+
+def side_by_side(checks, max_jobs):
+    """Run the checks in processes of their own, max_jobs at once, and return their outcomes.
+    They are forked from here: a Pool forks from a thread, while another may hold a lock that the child needs."""
+    fork, pending_checks, running, outcomes = multiprocessing.get_context("fork"), collections.deque(checks), [], []
+    while pending_checks or running:
+        while pending_checks and len(running) < max_jobs:
+            check = pending_checks.popleft()
+            process = fork.Process(target=one_check, args=(check,), name=check.__name__)
+            process.start()
+            running.append(process)
+        connection.wait([process.sentinel for process in running])
+        for process in [process for process in running if process.exitcode is not None]:
+            running.remove(process)
+            if process.exitcode in range(len(OUTCOMES)):
+                outcomes.append(OUTCOMES[process.exitcode])
+            else:
+                outcomes.append("FAIL")
+                print("FAIL  %s: its process ended with %d" % (process.name, process.exitcode), flush=True)
+    return outcomes
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("-k", help="only the checks whose name has this text")
+    ap.add_argument("-k", default="", help="only the checks whose name has this text")
+    ap.add_argument("-j", type=int, default=4, help="how many checks run side by side (4)")
     args = ap.parse_args()
     test_settings.own(os.path.join(OUT, "test-root"))
-    failed = 0
-    for fn in CHECKS:
-        if args.k and args.k not in fn.__name__:
-            continue
-        try:
-            note = fn()
-            print("PASS  %s%s" % (fn.__name__, ": " + note if note else ""))
-        except Skip as e:
-            print("SKIP  %s: %s" % (fn.__name__, e))
-        except Exception as e:                  # (whatever it is, the other checks still run)
-            failed += 1
-            print("FAIL  %s: %s: %s" % (fn.__name__, type(e).__name__, str(e)[:1500]))
-    print("port/winplay/test.py: %s" % ("%d check%s failed" % (failed, "" if failed == 1 else "s") if failed
-                                        else "every check passed"))
-    return 1 if failed else 0
+    outcomes = side_by_side([fn for fn in CHECKS if args.k in fn.__name__], max(1, args.j))
+    print("port/winplay/test.py: %d passed, %d failed, %d skipped" % tuple(map(outcomes.count, OUTCOMES)))
+    return 1 if "FAIL" in outcomes or not outcomes else 0
 
 
 if __name__ == "__main__":

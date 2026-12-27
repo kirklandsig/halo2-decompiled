@@ -198,13 +198,13 @@ static void folds()
     bins = (DSMIXBINS){1, &pair};
     DSBUFFERDESC desc = buffer_desc(NULL, 0);
     desc.dwFlags = DSBCAPS_FXIN2;
-    desc.dwInputMixBin = 15;
+    desc.dwInputMixBin = _mixbin_first_reverb_output;
     LPDIRECTSOUNDBUFFER bus = NULL;
     device->CreateSoundBuffer(&desc, &bus, NULL);
-    pair.dwMixBin = 6;
+    pair.dwMixBin = _mixbin_front_left;
     bus->SetMixBins(&bins);
     bus->SetVolume(-600);
-    pair.dwMixBin = 15;
+    pair.dwMixBin = _mixbin_first_reverb_output;
     pair.lVolume = -2000;
     b->SetMixBins(&bins);
     bus->Play(0, 0, 0);
@@ -320,8 +320,9 @@ static void timed_flush()
 {
     WAVEFORMATEX wave = pcm(16, 1, 48000);
     LPDIRECTSOUNDSTREAM s = open_stream(device, &wave, 1);
-    short data[600];
-    for (unsigned i = 0; i < 600; ++i) data[i] = 4000;
+    enum { packet_samples = 600 };
+    short data[packet_samples];
+    for (unsigned i = 0; i < packet_samples; ++i) data[i] = 4000;
     DWORD done, status;
     XMEDIAPACKET p = {data, sizeof(data), &done, &status, NULL, NULL};
     s->SetVolume(-2000);
@@ -331,8 +332,10 @@ static void timed_flush()
     envelope.dwRelease = 1;
     IDirectSoundStream_SetEG(s, &envelope);
     IDirectSoundStream_FlushEx(s, 0, DSSTREAMFLUSHEX_ASYNC | DSSTREAMFLUSHEX_ENVELOPE);
-    render("flush_deadline", 516);
-    CHECK(test.flush_boundary, done == 1024 && (LONG)status < 0 && status != XMEDIAPACKET_STATUS_PENDING);
+    enum { release_frames = 512, extra_frames = 4 };
+    render("flush_deadline", release_frames + extra_frames);
+    CHECK(test.flush_boundary, done == release_frames * sizeof(data[0]) && (LONG)status < 0 &&
+          status != XMEDIAPACKET_STATUS_PENDING);
     s->Process(&p, NULL);
     IDirectSoundStream_FlushEx(s, 0, DSSTREAMFLUSHEX_ASYNC);
     CHECK(test.zero_flush, stream_status(s) == DSSTREAMSTATUS_READY && !done &&

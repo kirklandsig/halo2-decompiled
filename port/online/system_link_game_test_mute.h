@@ -50,7 +50,8 @@ enum
 	MUTE_SETTLE = 3000,	/* until every copy has the marks: they come with the players' records, up to two seconds later */
 	MUTE_TALK = 2500,
 	MUTE_LISTEN = 1000,
-	MUTE_PART = MUTE_SETTLE + MUTE_TALK + MUTE_LISTEN + 500
+	MUTE_GAP_MS = 500,	/* from the end of listening to the next part */
+	MUTE_PART = MUTE_SETTLE + MUTE_TALK + MUTE_LISTEN + MUTE_GAP_MS
 };
 static bool mute_asked;
 static long muted_in_the_map = NONE;	/* on the first client: the host's player */
@@ -199,7 +200,7 @@ static void check_mute_silence(const s_mute_part *part, dword all, long own)
 		voice_since(&part->mark, i, &heard);
 		bool silent = muted_pair(own, i) || voice_is_off(own) || voice_is_off(i);
 		bool as_it_should = silent ? heard.frames == 0 && part->shown[i] == 0 :
-			heard.frames * 10 > (unsigned int)(MUTE_TALK / PORT_VOICE_FRAME_MILLISECONDS) * 9 && part->shown[i] * 2 > part->count;
+			more_than_nine_tenths(heard.frames, MUTE_TALK) && part->shown[i] * 2 > part->count;
 		printf("%s  player %ld: %s: heard %u frames of %d; the game took it as talking in %ld of %ld frames%s\n", who, i,
 			silent ? "must be silent" : "must be heard", heard.frames, MUTE_TALK / PORT_VOICE_FRAME_MILLISECONDS, part->shown[i], part->count,
 			as_it_should ? "" : " - NOT as it should be");

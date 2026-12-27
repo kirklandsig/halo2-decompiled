@@ -1,7 +1,7 @@
 # port/checks: the game under the compiler's own checkers
 
-This folder builds the game with clang's two run-time checkers and plays it under them, to find faults in the game's
-code that a PC shows and the console hid:
+This folder builds the game with run-time checkers and plays it under them, to find faults in the game's code that a PC
+shows and the console hid. Two are clang's own, and the third has its calls from clang and the rest from this folder:
 
 - the **address checker**: a read or a write past the end of a block of memory, of a variable on the stack or of one
   of the port's globals; a use of memory after it was freed; a use of a function's variable after it returned; and,
@@ -10,16 +10,19 @@ code that a PC shows and the console hid:
 - the **undefined-behaviour checker**: a shift by the type's width or more, a signed sum that does not fit, a division
   by zero, a use of a null pointer, an index past the end of an array, a float too large for the whole number it is
   turned into, a bool that holds neither 0 nor 1; and, by name, a value at an address its type does not allow. With it
-  go the promises of the game's own source (`__assume`), which no compiler checks.
+  go the promises of the game's own source (`__assume`), which no compiler checks;
+- the **race detector**: memory that two threads use with nothing between them that puts the two in an order. The console
+  had one processor, on which two threads were seldom in each other's way; a PC runs both at once.
 
     python3 port/checks/run.py --address --undefined -- --script title --seconds 150 --data DIR
+    python3 port/checks/run.py --threads -- --script title --seconds 150 --data DIR
     python3 port/checks/run.py --address --undefined --build-only       # the program alone
     python3 port/checks/run.py --sort LOG...                            # sort reports that are there
     python3 port/checks/states.py --data DIR                            # two builds of the game, compared tick by tick
     python3 port/checks/menus.py --part menus --data DIR                # the menus' paths under the checkers
 
 What follows `--` goes to `port/play/run.py` as it is. The exit status is 0 when every finding is in the list of known
-ones, 1 when one is new. With neither checker asked for, the program is the port's own.
+ones, 1 when one is new. With no checker asked for, the program is the port's own.
 
 ## How it works
 
@@ -38,6 +41,7 @@ puts a function in front of each game function that hands such memory out or tak
 | `reports.py`, `known.tsv` | reads the checkers' reports and sorts them against the list of what is known |
 | `states.py`, `states_compare.py`, `states_windows.py` | the same play on two builds, or once on a checked one; the comparison; the Windows program |
 | `checks.c`, `marks.h`; `pools.c`, `page_caches.c`, `heaps.c`, `level_data.c` | how the address checker starts; the marks on the game's own memory, a file for each kind |
+| `races.c`, `race_reports.py`, `races_left_out.txt` | the race detector, the reader of its reports, and the files it does not look at |
 | `promises.c`, `undefined.c` | the reports of broken promises, and of the checker in a Windows program |
 | `host/` | what is linked into some of these games only: the state writer (`states.cpp`), its gamepads and menu presses, the thread start |
 | `test.py`, `*_test.py`, `*_test*.c*`, `testing.py` | the tests, a file for each subject, and what they share |
@@ -48,6 +52,7 @@ puts a function in front of each game function that hands such memory out or tak
 | --- | --- |
 | `--address` | the address checker, and the game's own pools, page caches, heaps and level data marked for it |
 | `--undefined[=LIST]` | the undefined-behaviour checker: `shift`, `overflow`, `divide`, `null`, `bounds`, `float`, `bool`, `promises`, or the list given. Three more by name only: `alignment` and `shift-base` (a value at an odd address, a negative number shifted left: every x86 does both as the console did, so in the game's files they go to [a table by function](docs/odd_addresses.md) and not to the list) and `return` (a function that ends without a value: the checker stops the program there) |
+| `--threads` | [the race detector](docs/how_it_works.md#two-threads-at-once), by itself: it has not been made to work beside another checker |
 | `--no-pools` | with `--address`: none of the game's own memory is marked, and the link stays as it is |
 | `--game-opt L` | the game files' optimisation level (1 with a checker: [why](docs/how_it_works.md#how-the-checked-game-is-made)) |
 | `--tag T`, `--name N`, `--jobs J` | the build's folder under `build/port`, the run's under `build/checks` and `build/play`, files compiled at once (6). Two runs at once need a tag each |
@@ -64,6 +69,7 @@ order. The tests of `runtime/`, `online/` and the other folders send the rest. W
 is, with the checkers in each of its compiler calls, and the reports of all its programs are sorted as a game's are:
 
     python3 port/checks/run.py --address --undefined --command -- python3 port/runtime/test.py
+    python3 port/checks/run.py --threads --command -- python3 port/runtime/test.py
 
 The exit status says whether a finding is new. The test's own answer counts without the checkers only: the address
 checker takes half a gigabyte of a 32-bit program's addresses, which a test may count, and changes the instructions that
@@ -81,8 +87,8 @@ port starts a thread past the address checker. A checked game has `host/thread_s
 
 In `port/window/test.py` the runs on a made-up window library end at once with status -11 and no report. The test
 has the linker put its own `dlsym` in front of every call, and the address checker, which asks for it before the program
-has begun, gets that one too. Nothing of those runs is looked at. The test's two programs for the compiler's race
-detector do not build beside the address checker.
+has begun, gets that one too. Nothing of those runs is looked at. Under the race detector they run. The test's two
+programs for the compiler's own race detector do not build beside a checker.
 
 ## Tests
 
@@ -104,7 +110,7 @@ fields that `host/states.cpp` reads must all be in the game's source.
 
 | Page | What it has |
 | --- | --- |
-| [How the checked game works](docs/how_it_works.md) | [How the checked game is made](docs/how_it_works.md#how-the-checked-game-is-made), [The game's own memory](docs/how_it_works.md#the-games-own-memory), [What a run leaves, and the list](docs/how_it_works.md#what-a-run-leaves-and-the-list), [The Windows program checked](docs/how_it_works.md#the-windows-program-checked), [The menus](docs/how_it_works.md#the-menus) |
+| [How the checked game works](docs/how_it_works.md) | [How the checked game is made](docs/how_it_works.md#how-the-checked-game-is-made), [The game's own memory](docs/how_it_works.md#the-games-own-memory), [Two threads at once](docs/how_it_works.md#two-threads-at-once), [What a run leaves, and the list](docs/how_it_works.md#what-a-run-leaves-and-the-list), [The Windows program checked](docs/how_it_works.md#the-windows-program-checked), [The menus](docs/how_it_works.md#the-menus) |
 | [Two builds compared](docs/two_builds.md) | `states.py`: two optimisation levels, or Linux and Windows, tick by tick |
 | [Values at odd addresses](docs/odd_addresses.md) | which functions read them, and which of them would stop an ARM processor |
 | [What has been played under the checkers, and what they cost](docs/played.md) | [What it costs](docs/played.md#what-it-costs) |
@@ -123,9 +129,10 @@ fields that `host/states.cpp` reads must all be in the game's source.
 - The Windows program under the address checker. Under the other it has played the campaign for two and for four and the
   games of four, by the tick, 15 menu paths of one copy and 12 pairs of two, and nothing was found that Linux had not
   found.
+- The race detector is for Linux on an x86. The Windows program's own thread code has been under none, and ARM's looser
+  order of writes shows only in what the detector finds here.
 - The menus draw 5 to 8 frames a second in a run: a script for these runs makes each move a tap.
 - Never played: the parts of the levels between the stretches in [the list of what was played](docs/played.md), but for
-  the trigger volumes that `states.py --tour` came to; most of `port/menus`' paths of one copy that start a game, and
-  half of the variants' options.
+  the trigger volumes that `states.py --tour` came to.
 - On a loaded machine one check of the online part's test, that a client has the players where the host has them, fails
   in some checked runs and passes in the next. The checkers found nothing in either.

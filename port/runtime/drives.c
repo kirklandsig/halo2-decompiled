@@ -28,6 +28,8 @@
      has gone (a drive unplugged, a network down), a disk that fails. Each
      reason is said once for the game's data, for the copies of the maps
      and for the saved games;
+   - port_drive_back, when a folder that had gone is there again
+     (lost_files.c): the game goes on;
    - port_drives_want_room, as the game asks for the console's page on
      which a player made room for saves. The port has no such page and
      ends (console.c), so the player is told which folder it is about, how
@@ -191,6 +193,19 @@ static int port_folder_trial(const char *folder)
 	return e;
 }
 
+/* Returns whether errno's number e says that a network failed, for a folder on another PC whose own entry the system may
+   still know. Windows has no such numbers here: a call that fails for these reasons gives EIO. */
+static int port_network_error(int e)
+{
+#ifdef _WIN32
+	(void)e;
+	return 0;
+#else
+	return e == ETIMEDOUT || e == EHOSTDOWN || e == EHOSTUNREACH || e == ENETDOWN || e == ENETUNREACH || e == ENOTCONN ||
+		e == ECONNABORTED || e == ECONNRESET;
+#endif
+}
+
 /* which reason a failed call has; PORT_KIND_NONE for one that is no fault
    of the disk's (a file that is not there, a name that exists) */
 static enum port_drive_kind port_kind_of(char drive, const char *folder, int e, enum port_drive_use use)
@@ -226,68 +241,68 @@ static enum port_drive_kind port_kind_of(char drive, const char *folder, int e, 
 #endif
 		return PORT_KIND_FAILS;
 	default:
-		return PORT_KIND_NONE;
+		return port_network_error(e) ? PORT_KIND_FAILS : PORT_KIND_NONE;
 	}
 }
+
+/* The bit in port_said that stands for this reason and this kind of folder. */
+static unsigned port_said_bit(enum port_drive_group group, enum port_drive_kind kind)
+{
+	return 1u << (group * PORT_KINDS + kind);
+}
+
+/* what the player reads of a reason, by what the folder (%s) holds. A row that has no words of its own for the player's
+   copy of the game has those for the copies of the maps */
+static const char *const port_fault_words[PORT_KINDS][PORT_GROUPS] = {
+	[PORT_KIND_FULL] = {
+		[PORT_GROUP_COPIES] = "the disk of %s is full: the game could not write its copy of a map, its settings or a level's "
+			"checkpoint there. Its own words for the first are a dirty or damaged disc, or in a lobby that you failed to load the "
+			"map; your copy of the game is not to blame. Without the checkpoint a death begins the level anew. Make room (it keeps "
+			"up to 1.5 GB there) and start it again.",
+		[PORT_GROUP_SAVES] = "the disk of %s is full: the profile or the saved game could not be written, whatever reason the game "
+			"gives. Make room and save again."},
+	[PORT_KIND_FORBIDDEN] = {
+		[PORT_GROUP_COPIES] = "the game may not write in %s, where it keeps its settings and its copies of the maps. Its own words "
+			"for that are a dirty or damaged disc; your copy of the game is not to blame. Give your account the right to write "
+			"there, or move the game's folder to a place of your own.",
+		[PORT_GROUP_SAVES] = "the game may not write in %s, so it can keep no profile and no saved game, whatever reason it gives "
+			"(too many profiles). Give your account the right to write there, or move the game's folder to a place of your own."},
+	[PORT_KIND_GONE] = { /* (for the player's copy of the game see port_own_copy_gone_words) */
+		[PORT_GROUP_COPIES] = "the folder %s is no longer there: its drive was unplugged, or its network is down. The game stands "
+			"still until it is back: plug it in again, and it goes on.",
+		[PORT_GROUP_SAVES] = "the folder %s is no longer there: its drive was unplugged, or its network is down. The game cannot "
+			"save anything until it is back: plug it in again, then save again."}
+};
+/* the same for the player's own copy of the game: whether it is a folder or an image, then its name */
+static const char port_own_copy_gone_words[] = "the %s, %s, is no longer there: its drive was unplugged, or its network is "
+	"down. Plug it in again, and start the game again if it does not go on.";
 
 /* a reason's line, the first time it is met */
 static void port_say_fault(enum port_drive_group group, enum port_drive_kind kind, const char *folder, int e,
 	enum port_drive_use use)
 {
 	char line[PORT_LINE_SIZE], shown[PORT_PATH_SIZE];
-	unsigned bit = 1u << (group * PORT_KINDS + kind);
+	const char *const *const row = port_fault_words[kind];
+	const char *words = row[group] ? row[group] : row[PORT_GROUP_COPIES];
+	const unsigned bit = port_said_bit(group, kind);
 	if (__atomic_fetch_or(&port_said, bit, __ATOMIC_RELAXED) & bit)
 		return;
 	port_shown(folder, shown, sizeof(shown));
-	line[0] = 0;
-	switch (kind)
-	{
-	case PORT_KIND_FULL:
-		if (group == PORT_GROUP_SAVES)
-			snprintf(line, sizeof(line), "the disk of %s is full: the profile or the saved game could not be "
-				"written, whatever reason the game gives. Make room and save again.", shown);
-		else
-			snprintf(line, sizeof(line), "the disk of %s is full: the game could not write its copy of a map, "
-				"its settings or a level's checkpoint there. Its own words for the first are a dirty or damaged disc, "
-				"or in a lobby that you failed to load the map; your copy of the game is not to blame. Without the "
-				"checkpoint a death begins the level anew. Make room (it keeps up to 1.5 GB there) and start it "
-				"again.", shown);
-		break;
-	case PORT_KIND_FORBIDDEN:
-		if (group == PORT_GROUP_SAVES)
-			snprintf(line, sizeof(line), "the game may not write in %s, so it can keep no profile and no saved "
-				"game, whatever reason it gives (too many profiles). Give your account the right to write there, or "
-				"move the game's folder to a place of your own.", shown);
-		else
-			snprintf(line, sizeof(line), "the game may not write in %s, where it keeps its settings and its "
-				"copies of the maps. Its own words for that are a dirty or damaged disc; your copy of the game is "
-				"not to blame. Give your account the right to write there, or move the game's folder to a place of "
-				"your own.", shown);
-		break;
-	case PORT_KIND_HELD:
-		snprintf(line, sizeof(line), "a file in %s could not be opened for %s: another program holds it, or "
-			"your account has no right to it. End programs that copy or sync that folder (but leave a virus scanner "
-			"on). If it comes again, give your account the right to the folder.", shown,
-			use == PORT_DRIVE_READ ? "reading" : "writing");
-		break;
-	case PORT_KIND_GONE:
-		if (group == PORT_GROUP_DATA)
-			snprintf(line, sizeof(line), "the %s, %s, is no longer there: its drive was unplugged, or its network is down. "
-				"Plug it in again, and start the game again if it does not go on.", port_disc_in_image(folder) ?
-				"image of your disc" : "folder of your copy of the game", shown);
-		else
-			snprintf(line, sizeof(line), "the folder %s is no longer there: its drive was unplugged, or its "
-				"network is down. The game cannot save anything until it is back: plug it in again, then save "
-				"again.", shown);
-		break;
-	case PORT_KIND_FAILS:
-		snprintf(line, sizeof(line), "%s %s: %s. The drive was unplugged, its network is down, or it is "
-			"failing. Plug it in again and start the game again. If it comes again, copy what is on it to another "
-			"drive.", shown, use == PORT_DRIVE_READ ? "cannot be read" : "cannot be written to", strerror(e));
-		break;
-	default:
+	if (kind == PORT_KIND_GONE && group == PORT_GROUP_DATA)
+		snprintf(line, sizeof(line), port_own_copy_gone_words,
+			port_disc_in_image(folder) ? "image of your disc" : "folder of your copy of the game", shown);
+	else if (words)
+		snprintf(line, sizeof(line), words, shown);
+	else if (kind == PORT_KIND_HELD)
+		snprintf(line, sizeof(line), "a file in %s could not be opened for %s: another program holds it, or your account has no "
+			"right to it. End programs that copy or sync that folder (but leave a virus scanner on). If it comes again, give your "
+			"account the right to the folder.", shown, use == PORT_DRIVE_READ ? "reading" : "writing");
+	else if (kind == PORT_KIND_FAILS)
+		snprintf(line, sizeof(line), "%s %s: %s. The drive was unplugged, its network is down, or it is failing. Plug it in again "
+			"and start the game again. If it comes again, copy what is on it to another drive.", shown,
+			use == PORT_DRIVE_READ ? "cannot be read" : "cannot be written to", strerror(e));
+	else
 		return;
-	}
 	port_say(line);
 }
 
@@ -302,6 +317,18 @@ void port_drive_fault(char drive, int e, enum port_drive_use use)
 			port_say_fault(port_group_of(drive), kind, folder, e, use);
 	}
 	errno = saved;
+}
+
+/* Returns 1 if a call that failed with errno's number e shows that the drive's disk is away or fails.
+   Says nothing to the player and leaves errno alone. */
+int port_drive_lost(char drive, int e)
+{
+	char folder[PORT_PATH_SIZE];
+	const int saved = errno;
+	const enum port_drive_kind kind = port_drive_folder(drive, folder, sizeof(folder)) == 0 ?
+		port_kind_of(drive, folder, e, PORT_DRIVE_READ) : PORT_KIND_NONE;
+	errno = saved;
+	return kind == PORT_KIND_GONE || kind == PORT_KIND_FAILS;
 }
 
 /* Estimate how many more bytes a map copy may take on disk.
@@ -585,6 +612,14 @@ static void port_drives_let_go(void)
 	}
 }
 
+/* Notes the lock that this program has on one of its folders, for port_drives_have. */
+static void port_drives_record_lock(int i, const char *folder, intptr_t lock)
+{
+	port_drives_locks[i].number = port_folder_number(folder);
+	port_drives_locks[i].identified = port_host_folder_identity(folder, port_drives_locks[i].identity) == 0;
+	__atomic_store_n(&port_drives_locks[i].lock, lock, __ATOMIC_RELEASE);
+}
+
 /* takes the folders: 0, or the drive whose folder another program has after
    3 seconds of waiting in all (a copy that was closed a moment ago may still
    be ending). A folder that cannot be made or locked counts as free; without
@@ -608,13 +643,47 @@ static char port_drives_in_use(int make)
 				return port_drives_own[i];
 			nanosleep(&pause, NULL);
 		}
-		if (answer != 1)
-			continue;
-		port_drives_locks[i].number = port_folder_number(folder);
-		port_drives_locks[i].identified = port_host_folder_identity(folder, port_drives_locks[i].identity) == 0;
-		__atomic_store_n(&port_drives_locks[i].lock, lock, __ATOMIC_RELEASE);
+		if (answer == 1)
+			port_drives_record_lock(i, folder, lock);
 	}
 	return 0;
+}
+
+/* Tries to lock each folder again once a disk is back, since a lock goes with its disk. A folder that cannot be locked
+   keeps the lock it has: either that one still holds, because the folder's disk was never away, or another copy of the
+   game was faster. */
+static void port_drives_lock_again(void)
+{
+	int i;
+	for (i = 0; i < PORT_DRIVES_OWN; i++)
+	{
+		char folder[PORT_PATH_SIZE];
+		const intptr_t before = port_drives_locks[i].lock;
+		intptr_t lock;
+		if (before == -1 || port_drive_folder(port_drives_own[i], folder, sizeof(folder)) != 0 ||
+			port_host_folder_take(folder, &lock) != 1)
+			continue;
+		port_drives_record_lock(i, folder, lock);
+		port_host_folder_let_go(before);
+	}
+}
+
+/* Locks the folders again once a lost drive is back, sends the log on, and tells the player if the loss was told. */
+void port_drive_back(char drive)
+{
+	char folder[PORT_PATH_SIZE], line[PORT_LINE_SIZE], shown[PORT_PATH_SIZE];
+	const enum port_drive_group group = port_group_of(drive);
+	const unsigned lost = port_said_bit(group, PORT_KIND_GONE) | port_said_bit(group, PORT_KIND_FAILS);
+	if (port_drive_folder(drive, folder, sizeof(folder)) != 0)
+		return;
+	port_drives_lock_again();
+	/* should it go away once more, the player is to hear of it again. Of two calls that waited one tells of the return */
+	if (!(__atomic_fetch_and(&port_said, ~lost, __ATOMIC_RELAXED) & lost))
+		return;
+	port_player_log_back(); /* it lies with the saves */
+	port_shown(folder, shown, sizeof(shown));
+	snprintf(line, sizeof(line), "the folder %s is there again, and the game goes on.", shown);
+	port_host_player_note(PREFIX, line);
 }
 
 static void port_say_in_use(char drive, int ends)

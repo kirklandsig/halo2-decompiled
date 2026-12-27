@@ -139,8 +139,17 @@ static int port_evdev_hat(const struct port_evdev_pad *pad, int axis, int value)
 
 static void port_evdev_abs(struct port_evdev_pad *pad, int code, int value)
 {
-	if (pad->turned && !pad->z_is_stick)
-		code = code == ABS_Z ? ABS_RX : code == ABS_RZ ? ABS_RY : code == ABS_RX ? ABS_Z : code == ABS_RY ? ABS_RZ : code;
+	/* port_evdev_rest has already exchanged the ranges of these axes. */
+	if (pad->turned)
+	{
+		switch (code)
+		{
+		case ABS_Z:  code = ABS_RX; break;
+		case ABS_RX: code = ABS_Z;  break;
+		case ABS_RZ: code = ABS_RY; break;
+		case ABS_RY: code = ABS_RZ; break;
+		}
+	}
 	switch (code)
 	{
 	case ABS_X: pad->sticks[0] = port_stick(pad, PORT_AXIS_LEFT_X, value, 0); break;
@@ -335,13 +344,13 @@ static void port_evdev_sync_axes(struct port_evdev_pad *pad)
 	for (j = 0; pad->binds && j < pad->bind_count; j++)
 	{
 		const int code = pad->binds[j].code;
-		int hat;
+		int hat_axis;
 
 		if (pad->binds[j].input == PORT_BIND_AXIS && !pad->silent && ioctl(pad->fd, EVIOCGABS(code), &info) >= 0)
 			port_map_abs(pad, code, info.value);
-		for (hat = 0; hat < 2 && pad->binds[j].input == PORT_BIND_HAT; hat++)
-			if (ioctl(pad->fd, EVIOCGABS(ABS_HAT0X + 2 * code + hat), &info) >= 0)
-				port_map_hat(pad, code, hat, info.value);
+		for (hat_axis = 0; hat_axis < 2 && pad->binds[j].input == PORT_BIND_HAT; hat_axis++)
+			if (ioctl(pad->fd, EVIOCGABS(ABS_HAT0X + 2 * code + hat_axis), &info) >= 0)
+				port_map_hat(pad, code, hat_axis, info.value);
 	}
 	for (i = 0; !pad->binds && pad->described && i < PORT_AXIS_COUNT; i++)
 	{

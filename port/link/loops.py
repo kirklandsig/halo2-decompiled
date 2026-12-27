@@ -394,6 +394,13 @@ def registers_written(m, ops):
     return out
 
 
+def combine_findings(first, second):
+    """Prefer an endless path to a wait, and either to no finding."""
+    if first == "endless" or second == "endless":
+        return "endless"
+    return first or second
+
+
 class Walk:
     """One loop followed from one entry. found: "endless", "wait" or None;
     gave_up: whether the walk ran out of steps or gave up without finding a cycle. joins: the
@@ -439,8 +446,7 @@ class Walk:
             if before == key:
                 reads = set().union(*[reads for _, reads, _ in path[i:]])
                 waits = any(mentions(test, reads) for _, _, tests in path[i:] for test in tests)
-                if not waits or self.found is None:
-                    self.found = "wait" if waits else "endless"
+                self.found = combine_findings(self.found, "wait" if waits else "endless")
                 return None
         whole = (key, frozenset(state.went.items()))
         if whole in self.seen:
@@ -454,8 +460,6 @@ class Walk:
         _, reads, tests = path[-1]
         after = self.succ[at]
         if m.startswith("j") and m != "jmp":
-            if len(after) < 2:
-                raise GiveUp()
             return self.decide(state, condition(m, "j"), path, lambda state, yes: after[0] if yes else after[1])
         if m.startswith(("set", "cmov")):
             def taken(state, yes):
@@ -464,7 +468,7 @@ class Walk:
             self.decide(state, condition(m, "set" if m[0] == "s" else "cmov"), path, taken)
         elif m != "jmp":
             step(state, m, ops, reads)
-        return after[0] if after else -1
+        return after[0]
 
     def decide(self, state, cond, path, go):
         """Goes one way of a condition, and leaves the other for later where it may
@@ -552,6 +556,7 @@ def function_loops(name, code):
         if m.startswith("j"):
             t = re.match(r"^([0-9a-f]+)\b", ops[0]) if ops else None
             target = [index[int(t.group(1), 16)]] if t and int(t.group(1), 16) in index else []
+            # A conditional jump needs both edges. An instruction without successors cannot belong to a loop.
             succ.append(target if m == "jmp" else (target + after if target and after else []))
         elif m.startswith(("call", "ret", "int3", "hlt", "ud2", "iret")):
             succ.append([])
@@ -580,8 +585,7 @@ def function_loops(name, code):
         for e in (entries or loop[:1]):
             walk = Walk(code, succ, joins, loop, e).run()
             given_up |= walk.gave_up
-            if walk.found == "endless" or (walk.found and kind is None):
-                kind = walk.found
+            kind = combine_findings(kind, walk.found)
         if kind:
             listing = [(code[i][1] + " " + ",".join(code[i][2])).strip() for i in loop[:MAX_LISTING_INSTRUCTIONS]]
             rows.append((kind, name, code[loop[0]][0], len(loop), " | ".join(listing)))

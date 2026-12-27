@@ -188,13 +188,17 @@ def read_rows(path):
 
 
 def write_png(path, rows):
+    """Write rows of RGB bytes as a non-interlaced PNG."""
+    bit_depth, rgb_color_type = 8, 2
+    deflate_compression, standard_filters, no_interlace = 0, 0, 0
     raw = b"".join(b"\0" + r for r in rows)
 
     def chunk(kind, body):
         return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
     with open(path, "wb") as f:
         f.write(b"\x89PNG\r\n\x1a\n" +
-                chunk(b"IHDR", struct.pack(">IIBBBBB", len(rows[0]) // 3, len(rows), 8, 2, 0, 0, 0)) +
+                chunk(b"IHDR", struct.pack(">IIBBBBB", len(rows[0]) // 3, len(rows), bit_depth, rgb_color_type,
+                                          deflate_compression, standard_filters, no_interlace)) +
                 chunk(b"IDAT", zlib.compress(raw, 6)) +
                 chunk(b"IEND", b""))
 
@@ -216,8 +220,8 @@ def main(argv=None):
     ap.add_argument("second", help="the other run's (Windows)")
     ap.add_argument("--most", type=int, default=PAIRS_A_SCREEN, help="pairs compared for each screen (%d)" %
                     PAIRS_A_SCREEN)
-    ap.add_argument("--apart", type=float, default=0.5, help="the part of a line missing or extra from which a "
-                    "screen is called different (0.5)")
+    ap.add_argument("--apart", type=float, default=0.5, help="mark a pair different if the fraction of missing or "
+                    "extra writing in the worst sampled band reaches this value (0.5)")
     ap.add_argument("--sheets", metavar="FOLDER", help="write the pairs side by side, four a sheet, as PNG")
     ap.add_argument("--jobs", type=int, default=4)
     args = ap.parse_args(argv)

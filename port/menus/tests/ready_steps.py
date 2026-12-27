@@ -10,28 +10,36 @@ import tempfile
 import textwrap
 
 from films import ALLOW_DURING_MAP_COPY, SKIPPABLE, read_film
+from measures.layout import TICKS
 from measures.probe import Probe
 from measures.words import measurement_faults
 from runner import MENUS
 from runner.path_faults import path_faults
-from runner.presses import press_rows
+from runner.presses import press_rows, released_read
 from runner.ready import READY_END, ReadyClock, ready_steps, ready_times, ready_words
+from runner.screens import GAMES_LIST, MAIN_MENU, SESSION_LOBBY, TITLE_SCREEN
 from runner.scripts import CAMPAIGN, level_offsets, read_steps, script_settings
 from runner.step_driver import (
     READY_BLIND, READY_FRAMES, READY_LEVEL, READY_PAUSED, READY_ROW, READY_SCREEN, READY_SHOWN, READY_STILL,
     StepDriver)
 from tests.common import PLAY, check, scratch_root, script_header, steps_of, written
 from tests.made_up import BASE_FILM_FLAGS, FakeMemory
-from tests.script_links import scripts_by_name
+from tests.script_links import MP_PAUSE, scripts_by_name
 
 
-def ready_drive(drivers, show, until, step=0.02):
+CLOCK_STEP_SECONDS = 0.02
+# Lower bounds on coverage of the full script collection.
+MIN_SCRIPT_STEPS = 2001
+MIN_LEVEL_STARTS = 40
+
+
+def ready_drive(drivers, show, until):
     """Plays StepDrivers on a clock of its own, no game: SHOW(name, second, lines added so far by all as [(second,
     name, text)]) gives (screen on top, [row, rows] or None, tick, the newest picture (frame, black) or None). Replaces
     each driver's add and returns the lines added."""
     added = []
-    for i in range(int(until / step) + 1):
-        now = i * step
+    for i in range(int(until / CLOCK_STEP_SECONDS) + 1):
+        now = i * CLOCK_STEP_SECONDS
         for d in drivers:
             top, row, tick, picture = show(d.who, now, added)
             before = d.count
@@ -49,7 +57,7 @@ def write_ready_script(folder, name, text):
     return written(os.path.join(folder, name + ".txt"), "# a copy\n# menus: --seconds 60\n" + textwrap.dedent(text))
 
 
-def ready_drivers(texts, most=20.0, ends=6):
+def ready_drivers(texts, most=20.0):
     """StepDrivers of the scripts TEXTS (a list of (name, text) pairs), one game's copies."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         paths = [write_ready_script(d, name, text) for name, text in texts]
@@ -59,9 +67,21 @@ def ready_drivers(texts, most=20.0, ends=6):
             steps, problems = ready_steps(PLAY, path)
             assert not problems, problems
             name = os.path.basename(path)[:-4]
-            out.append(StepDriver(name, steps, times, clock, 0, None, most, ends))
+            out.append(StepDriver(name, steps, times, clock, 0, None, most, MAIN_MENU))
             clock.begin(name, 0.0)
         return out
+
+
+@check
+def a_tap_release_can_precede_the_logged_tap_by_half_a_second():
+    """Ignore earlier releases and limit the row lookup to the time the runner could have made the tap."""
+    press = {"line": 1, "what": "a-button tap", "run second": 2.0}
+    releases = {(1, "a-button"): [1.49]}
+    assert released_read(press, releases, {}) is None
+    releases[1, "a-button"].append(1.5)
+    read = released_read(press, releases, {1: 1.0})
+    assert read["second"] == read["before"] == 1.5, read
+    assert released_read(press, releases, {1: 1.75})["before"] == 1.75
 
 
 @check
@@ -149,18 +169,32 @@ def ready_steps_count_from_the_levels_own_start():
         +8    tap b-button            # pause screen [0xc3]: B
     """)]
 
-    def show(name, now, added, begins={"host": 40.0, "guest": 43.0}, slow=30.0, dark=None):
-        mine = [(t, text) for t, who, text in added if who == name]
-        level = now >= begins[name]
-        starts = [t for t, text in mine if text == "+0 tap start-button"]
-        if level and len(starts) == 2:
-            top = 0xc3 if not any("b-button" in text for _, text in mine) else 6
+    def show(name, now, added, begins={"host": 40.0, "guest": 43.0}, frames_per_second=TICKS, dark=None):
+        """Show each copy in the menus or its level, counting pictures across the change of clock."""
+        buttons = [text for _, who, text in added if who == name]
+        starts = buttons.count("+0 tap start-button")
+        # The menu clock is already 100 seconds into its level. Only ticks reset at the next level.
+        if now < begins[name]:
+            if not starts:
+                top, row = TITLE_SCREEN, None
+            elif name == "host":
+                top, row = SESSION_LOBBY, [1, 4]
+            else:
+                top, row = GAMES_LIST, [2, 2]
+            tick = frame = int((now + 100) * TICKS)
         else:
-            top = None if level else 9 if not starts else 0xe if name == "host" else 0xd
-        return top, [1, 4] if top == 0xe else [2, 2] if top == 0xd else None, \
-            int((now - begins[name] if level else now + 100) * 30), \
-            (int((begins[name] + 100) * 30 + (now - begins[name]) * slow) if level else int((now + 100) * 30),
-             bool(dark and dark[0] <= now < dark[1]))
+            top, row = None, None
+            if starts == 2:
+                top = MAIN_MENU if any("b-button" in text for text in buttons) else MP_PAUSE
+            elapsed = now - begins[name]
+            tick = int(elapsed * TICKS)
+            frame = int((begins[name] + 100) * TICKS + elapsed * frames_per_second)
+        black = bool(dark and dark[0] <= now < dark[1])
+        return top, row, tick, (frame, black)
+
+    def find_host_start_in_level(added):
+        """Return the time of the host's first Start tap in the level, after the one on the title screen."""
+        return [t for t, who, text in added if who == "host" and text == "+0 tap start-button"][1]
 
     host, guest = ready_drivers(texts)
     added = ready_drive([host, guest], show, 200)
@@ -177,15 +211,15 @@ def ready_steps_count_from_the_levels_own_start():
     # a level that presents two frames a second: the first press waits for its frames, and until one of them can have
     # been kept
     host, guest = ready_drivers(texts, most=60.0)
-    added = ready_drive([host, guest], lambda *a: show(*a, slow=2.0), 300)
-    first = [t for t, who, text in added if who == "host" and text == "+0 tap start-button"][1]
+    added = ready_drive([host, guest], lambda *a: show(*a, frames_per_second=2.0), 300)
+    first = find_host_start_in_level(added)
     shown = 40 + READY_FRAMES / 2.0 + READY_SHOWN
     assert shown - 0.1 <= first <= shown + 1, first
     # a black picture (from 44 to 60 s here, in both copies' levels) keeps the next step back until a lit one can have
     # been kept
     host, guest = ready_drivers(texts, most=60.0)
     added = ready_drive([host, guest], lambda *a: show(*a, dark=(44.0, 60.0)), 300)
-    first = [t for t, who, text in added if who == "host" and text == "+0 tap start-button"][1]
+    first = find_host_start_in_level(added)
     assert 60 + READY_SHOWN - 0.1 <= first <= 61 + READY_SHOWN, first
     # no level at all
     host, guest = ready_drivers(texts)
@@ -216,13 +250,22 @@ def ready_holds_a_second_games_start_until_its_level():
     second = {"host": 71.0, "guest": 72.0}      # (the first game from 20 s, the menus' level from 50 s)
 
     def show(name, now, added):
-        began = second[name] if now >= second[name] else 50.0 if now >= 50 else 20.0 if now >= 20 else -9.0
-        starts = [t for t, who, text in added if who == name and "start-button" in text]
-        if now >= 50:
-            top = 0xe if now < second[name] + 0.4 else 0xe7 if now < second[name] + joining else None
+        """Reset ticks at each level change while the lobby and joining screens can still cover the new game."""
+        if now < 20:
+            began = -9.0
+            started = any(who == name and "start-button" in text for _, who, text in added)
+            top = SESSION_LOBBY if started else TITLE_SCREEN
+        elif now < 50:
+            began, top = 20.0, MP_PAUSE
         else:
-            top = 0xc3 if now >= 20 else 0xe if starts else 9
-        return top, [1, 2], int((now - began) * 30), (int((now + 9) * 30), False)
+            began = 50.0 if now < second[name] else second[name]
+            if now < second[name] + 0.4:
+                top = SESSION_LOBBY
+            elif now < second[name] + joining:
+                top = 0xe7  # joining screen
+            else:
+                top = None
+        return top, [1, 2], int((now - began) * TICKS), (int((now + 9) * TICKS), False)
 
     for joining in (1.0, 20.0):     # (the joining screen: a moment, and long after the level's first frames)
         pair = ready_drivers(texts, most=60.0)
@@ -297,19 +340,20 @@ def ready_plays_every_script_in_its_groups_order():
             for s in steps:
                 assert s["level"] or s["text"].startswith("+0 "), s
                 assert not s["press"] or " tap " in s["text"], s
-                if s["press"] and s["button"] == "a-button" and s["screen"] == 0xe and \
+                if s["press"] and s["button"] == "a-button" and s["screen"] == SESSION_LOBBY and \
                         "on the start entry" in notes[s["line"]]["note"]:
                     starts.append(at[s["line"]])
                 if s["level"]:
                     levels.append((at[s["line"]], path))
-            steps_seen += len(steps) if path not in seen else 0
-            seen.add(path)
+            if path not in seen:
+                steps_seen += len(steps)
+                seen.add(path)
         for level, path in levels:
             if starts and CAMPAIGN not in script_settings(path)[0]:     # (a campaign's own entry starts one too)
                 assert min(starts) < level, "%s waits for its level at %g s, the first A on start comes at %g s" % (
                     path, level, min(starts))
                 starts_seen += 1
-    assert steps_seen > 2000 and starts_seen >= 40, (steps_seen, starts_seen)
+    assert steps_seen >= MIN_SCRIPT_STEPS and starts_seen >= MIN_LEVEL_STARTS, (steps_seen, starts_seen)
 
 
 def make_press_driver(button, screens, times=None, *, clock=None, fields=None, **settings):

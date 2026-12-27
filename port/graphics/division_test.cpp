@@ -63,16 +63,15 @@ static D3DSurface target_surface;   /* and as a target to clear */
    draw_target fills the colour squares. fill_shadow_map writes the depths. */
 static void make_linear_textures(void)
 {
-	enum { TEXTURE_HEADER = PORT_COMMON_TYPE_TEXTURE | 1 };
 	target_memory = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 	surface_at(&target_surface, target_memory->Data, COLOR_SURFACE, SIDE, SIDE);
-	target.Common = TEXTURE_HEADER;
+	target.Common = TEXTURE_ONE_REFERENCE;
 	target.Data = target_surface.Data;
 	target.Format = target_surface.Format;
 	target.Size = target_surface.Size;
 
 	map_memory = D3DDevice_CreateTexture2(MAP, MAP, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
-	map.Common = TEXTURE_HEADER;
+	map.Common = TEXTURE_ONE_REFERENCE;
 	map.Data = map_memory->Data;
 	map.Format = DEPTH_SURFACE;
 	map.Size = map_memory->Size;  /* Both views use the same four-byte pixels and row pitch. */
@@ -133,36 +132,29 @@ static void draw_target(void)
 		}
 }
 
-static void sampler_states(DWORD stage, DWORD mip, DWORD address)
+/* Use point sampling and apply the same address mode to all three volume coordinates. */
+static inline __attribute__((always_inline)) void sampler_states(DWORD stage, DWORD mip, DWORD address)
 {
-	D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSU, address);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSV, address);
+	set_sampler_states(stage, D3DTEXF_POINT, 0, mip, address, address);
 	D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSW, address);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_MAGFILTER, D3DTEXF_POINT);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_MINFILTER, D3DTEXF_POINT);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_MIPFILTER, mip);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_MAXANISOTROPY, 0);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_MIPMAPLODBIAS, 0);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_MAXMIPLEVEL, 0);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_COLORSIGN, 0);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_ALPHAKILL, 0);
 }
 
 /* Each stage gets its own pair of constants. R0's high alpha bit chooses between products. */
-enum { FIRST_TEXEL = 8, STAGE_CONSTANTS = 0x11000, SELECT_BY_HIGH_BIT = 0x100 };
+enum { STAGE_CONSTANTS = 0x11000, SELECT_BY_HIGH_BIT = 0x100 };
+enum { T0 = FIRST_TEXTURE_REGISTER, T1 = T0 + 1, R0 = 12, R1 = 13 };
 
 /* Show the texel from stage `shown` after mapping texels to vectors for dot products.
    show_register selects its program immediately, so these stages need their mapping set here first. */
 static inline __attribute__((always_inline)) void show_dot_stage(D3DPIXELSHADERDEF &program, DWORD modes,
 	DWORD mappings, DWORD shown)
 {
-	DWORD const texel_register = FIRST_TEXEL + shown;
+	DWORD const texel_register = T0 + shown;
 	memset(&program, 0, sizeof(program));
 	program.PSTextureModes = modes;
 	program.PSDotMapping = mappings;
-	program.PSCombinerCount = STAGE_CONSTANTS | SELECT_BY_HIGH_BIT;
+	program.PSCombinerCount = FINAL_COMBINER_ONLY;
 	program.PSFinalCombinerInputsABCD = texel_register;
-	program.PSFinalCombinerInputsEFG = (0x10 | texel_register) << 8;
+	program.PSFinalCombinerInputsEFG = (ALPHA_INPUT | texel_register) << 8;
 	D3DDevice_SetPixelShaderProgram(&program);
 }
 
@@ -172,8 +164,10 @@ static inline __attribute__((always_inline)) void show_dot_stage(D3DPIXELSHADERD
    zero through mappings - 1. */
 static DWORD any_input(DWORD mappings)
 {
-	static DWORD const registers[9] = { 0, 1, 2, 4, 5, 8, 9, 12, 13 };
-	DWORD const from = registers[next() % 9], alpha = next() % 4 == 0;
+	enum { ZERO = 0, C0 = 1, C1 = 2, V0 = VERTEX_COLOR_REGISTER, V1 = V0 + 1 };
+	static DWORD const registers[] = { ZERO, C0, C1, V0, V1, T0, T1, R0, R1 };
+	DWORD const from = registers[next() % (sizeof(registers) / sizeof(registers[0]))];
+	DWORD const alpha = next() % 4 == 0;
 	return from | alpha << 4 | next() % mappings << 5;
 }
 
@@ -196,7 +190,7 @@ static void use_any_combiners(void)
 	enum
 	{
 		STAGES = 3, DOT_PRODUCT_AB = 0x2000, SELECT_PRODUCT = 0x4000, OUTPUT_MAPPING_SHIFT = 15,
-		R0 = 12, R1 = 13, ALPHA = 0x10, FINAL_ALPHA_FROM_R0 = (ALPHA | R0) << 8,
+		FINAL_ALPHA_FROM_R0 = (ALPHA_INPUT | R0) << 8,
 		THREE_STAGE_MAPPING = 0xfffff210u,  /* low nibbles map stages 0, 1 and 2 to constants 0, 1 and 2 */
 		FINAL_CONSTANT_SETTINGS = 0x1ff
 	};
@@ -227,12 +221,13 @@ static void use_any_combiners(void)
    Mode 6 offsets flat texture coordinates by the previous texel. Mode 17 saves a dot product without a texture
    read. Mode 9 uses two dot products as flat texture coordinates. Mode 12 uses three to reflect the eye vector
    and read a cube map. */
-static void use_kind(DWORD kind, DWORD mapping)
+static void use_kind(DWORD kind, DWORD mapping, bool tests_mip_level)
 {
+	enum { MAPPING_1_STAGES_1_TO_3 = 0x111 };
 	static D3DPIXELSHADERDEF program;
 	D3DBaseTexture *read[4] = { NULL, NULL, NULL, NULL };
 	for (DWORD stage = 0; stage < 4; stage++)
-		sampler_states(stage, kind >= LEVEL ? D3DTEXF_POINT : D3DTEXF_NONE,
+		sampler_states(stage, tests_mip_level || kind == COMBINED ? D3DTEXF_POINT : D3DTEXF_NONE,
 			kind == SHADOW || ((kind == PUSHED || kind == CUBE || kind == CUBE_LEVEL) && stage == 0) ? D3DTADDRESS_CLAMP :
 			D3DTADDRESS_WRAP);
 	for (DWORD stage = 0; stage < 2 && (kind == BLENDED || kind == COMBINED); stage++)
@@ -250,19 +245,19 @@ static void use_kind(DWORD kind, DWORD mapping)
 	{
 	case FLAT: case ONE_W: case BLENDED: case LEVEL: case FAR_LEVEL:
 		read[0] = (D3DBaseTexture *)flat;
-		show_register(&program, 1, FIRST_TEXEL);
+		show_register(&program, 1, T0);
 		break;
 	case VOLUME:
 		read[0] = (D3DBaseTexture *)volume;
-		show_register(&program, 2, FIRST_TEXEL);
+		show_register(&program, 2, T0);
 		break;
 	case CUBE: case CUBE_LEVEL:
 		read[0] = (D3DBaseTexture *)cube;
-		show_register(&program, 3, FIRST_TEXEL);
+		show_register(&program, 3, T0);
 		break;
 	case SHADOW:
 		read[0] = (D3DBaseTexture *)&map;
-		show_register(&program, 2, FIRST_TEXEL);
+		show_register(&program, 2, T0);
 		break;
 	case PRODUCTS:
 		/* stage 0's texel a vector, stage 2 read at the products of stage
@@ -274,7 +269,7 @@ static void use_kind(DWORD kind, DWORD mapping)
 	case REFLECTED: case MIRROR_LEVEL:
 		read[0] = (D3DBaseTexture *)up;
 		read[3] = (D3DBaseTexture *)cube;
-		show_dot_stage(program, 1 | 17 << 5 | 17 << 10 | 12 << 15, 0x111, 3);
+		show_dot_stage(program, 1 | 17 << 5 | 17 << 10 | 12 << 15, MAPPING_1_STAGES_1_TO_3, 3);
 		break;
 	case COMBINED:
 		read[0] = read[1] = (D3DBaseTexture *)flat;
@@ -291,7 +286,7 @@ static void use_kind(DWORD kind, DWORD mapping)
 		D3DDevice_SetTextureStageState(1, D3DTSS_BUMPENVMAT01, *(DWORD const *)&numbers[1]);
 		D3DDevice_SetTextureStageState(1, D3DTSS_BUMPENVMAT10, *(DWORD const *)&numbers[2]);
 		D3DDevice_SetTextureStageState(1, D3DTSS_BUMPENVMAT11, *(DWORD const *)&numbers[3]);
-		show_register(&program, 1 | 6 << 5, FIRST_TEXEL + 1);
+		show_register(&program, 1 | 6 << 5, T1);
 	}
 	}
 	for (DWORD stage = 0; stage < 4; stage++)
@@ -356,7 +351,7 @@ static void level_corner(draw_numbers const &d, corner_of &c)
 		c.w = d.w * (c.right ? 2.0f : 1.0f) * (c.low ? 1.5f : 1.0f);
 	else
 		c.w = c.right && !c.low ? d.w * 1.0000005f : d.w;
-	if (d.kind < CUBE_LEVEL)
+	if (d.kind == LEVEL || d.kind == FAR_LEVEL)
 	{
 		float const away = d.kind == FAR_LEVEL ? 8000.0f : 0.0f;
 		s[0] = u + away;
@@ -507,6 +502,9 @@ static void fill_shadow_map(float depth)
 
 static void random_draw(DWORD kind)
 {
+	bool const cube_mip = kind == CUBE_LEVEL || kind == MIRROR_LEVEL;
+	bool const starts_at_60 = cube_mip || kind == COMBINED;
+	bool const tests_mip_level = cube_mip || kind == LEVEL || kind == FAR_LEVEL;
 	draw_numbers d;
 	corner_of corners[4];
 	d.kind = kind;
@@ -515,8 +513,8 @@ static void random_draw(DWORD kind)
 	d.flip = next() % 2;
 	/* Start the cube mip tests and COMBINED at 60 by 60 pixels.
 	   ONE_W adds a random fraction to each dimension. */
-	d.wide = kind >= CUBE_LEVEL ? 60.0f : (float)(30 + next() % 200) + (kind == ONE_W ? between(0.0f, 1.0f) : 0.0f);
-	d.high = kind >= CUBE_LEVEL ? 60.0f : (float)(20 + next() % 160) + (kind == ONE_W ? between(0.0f, 1.0f) : 0.0f);
+	d.wide = starts_at_60 ? 60.0f : (float)(30 + next() % 200) + (kind == ONE_W ? between(0.0f, 1.0f) : 0.0f);
+	d.high = starts_at_60 ? 60.0f : (float)(20 + next() % 160) + (kind == ONE_W ? between(0.0f, 1.0f) : 0.0f);
 	d.x0 = (float)(next() % 520);
 	d.y0 = (float)(next() % 400);
 	d.lines[0] = line_of(kind == VOLUME ? SOLID : SIDE);
@@ -525,8 +523,8 @@ static void random_draw(DWORD kind)
 	d.w = between(100.0f, 2000.0f);
 	d.depth = (float)(1000 + next() % 16000000);
 	d.rate = between(0.6f, 1.6f);
-	use_kind(kind, d.mapping);
-	if (kind >= LEVEL && kind <= MIRROR_LEVEL)
+	use_kind(kind, d.mapping, tests_mip_level);
+	if (tests_mip_level)
 	{
 		/* the bias that puts the level of so many texels a pixel half-way
 		   between two */

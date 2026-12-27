@@ -9,6 +9,11 @@ from rules.troubles import RATE
 FLOORS = ("g_loaded_level_section", "g_structure_collision_bsp")        # what menu_fight.py reads a map's floors from
 MAX_PLACES_TO_SEARCH = 400000
 WALK_TIMEOUT_FACTOR = 6         # Real seconds allowed per second of game time.
+MIN_PROGRESS = 0.3
+STUCK_GAME_SECONDS = 4
+SIDESTEP_SECONDS_PER_ATTEMPT = 0.6
+STEERING_TOLERANCE_DEGREES = 4
+FORWARD_TOLERANCE_DEGREES = 30
 
 
 def turn(off):
@@ -44,17 +49,17 @@ class Walking:
             far = math.dist(place[:2], at.place[:2])
             if far < near or until():
                 break
-            if far < best - 0.3:
+            if far < best - MIN_PROGRESS:
                 best, since = far, clock()
-            elif clock() > since + 4:
+            elif clock() > since + STUCK_GAME_SECONDS:
                 stuck += 1
-                aside = 0.6 * stuck
+                aside = SIDESTEP_SECONDS_PER_ATTEMPT * stuck
                 self.say("+0 tap space", "+0 press %s %.1f" % ("ad"[stuck % 2], aside))
                 yield from self.wait(aside)
                 best, since = 1e9, clock()
             off = off_to(place, at)
-            self.say("+0 mouse %d 0" % (0 if abs(off) < 4 else turn(off)))
-            if (abs(off) < 30) != walking:
+            self.say("+0 mouse %d 0" % (0 if abs(off) < STEERING_TOLERANCE_DEGREES else turn(off)))
+            if (abs(off) < FORWARD_TOLERANCE_DEGREES) != walking:
                 walking = not walking
                 self.say("+0 %s w" % ("down" if walking else "up"))
             yield from self.wait(0.35)

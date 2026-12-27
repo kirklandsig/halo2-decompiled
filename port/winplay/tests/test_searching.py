@@ -57,28 +57,32 @@ class DeckWorld(WallWorld):
 
 def check_stair_grid():
     """Check how the fine and wide grids weigh failed approaches to a stair."""
+    target = (12, 0, 0)
+
+    def fail_diagonals(search):
+        """Record both failed diagonal approaches before trying the straight step."""
+        for start in ((11, 1, 0), (11, -1, 0)):
+            search.fail(start, target[:2])
+
     extents = [2.0, 2.0, 1.5]
     box = volume_box([6.0, 0.0, 3.0], 0.0, extents)
     grid = ([0.0, 0.0, 1.0], *box, extents)
-    g = way_search.WaySearch(*grid, cell=0.5, reach=40, floor=0.5, near=2.0, climb=3.0, every_side=True)
-    assert g.within((12, 0)) and g.within((6, 0)) and not g.within((4, 0)) and not g.within((12, 8)), g.round
-    assert g.floors == [3, 4, 5] and g.climb == 3.0 and g.summary()["near"] == 2.0, (g.floors, g.climb)
+    fine = way_search.WaySearch(*grid, cell=0.5, reach=40, floor=0.5, near=2.0, climb=3.0, every_side=True)
+    assert fine.within((12, 0)) and fine.within((6, 0)) and not fine.within((4, 0)) and not fine.within((12, 8)), fine.round
+    assert fine.floors == [3, 4, 5] and fine.climb == 3.0 and fine.summary()["near"] == 2.0, (fine.floors, fine.climb)
     for x in (10, 11):
         for y in (-1, 0, 1):
-            g.stand([0.5 * x, 0.5 * y, 1.0])
-    target = (12, 0, 0)
-    for a_ in ((11, 1, 0), (11, -1, 0)):
-        g.fail(a_, target[:2])
-    assert not g.solid(target), "given up before the straight side was tried"
-    assert g.doubt(target, True) == -way_search.FINE_SETTLE and g.doubt(target) == way_search.SEARCH_DOUBT and \
-        g.doubt((12, 3, 0), True) == 0.0 and g.doubt((12, 3, 0)) == 0.0
-    g.fail((11, 0, 0), target[:2])
-    assert g.solid(target)
-    g.stand([6.0, 0.5, 1.0])            # a cell beside it stood in later: its side is tried before it is solid
-    assert not g.solid(target)
+            fine.stand([0.5 * x, 0.5 * y, 1.0])
+    fail_diagonals(fine)
+    assert not fine.solid(target), "given up before the straight side was tried"
+    assert fine.doubt(target, True) == -way_search.FINE_SETTLE and fine.doubt(target) == way_search.SEARCH_DOUBT and \
+        fine.doubt((12, 3, 0), True) == 0.0 and fine.doubt((12, 3, 0)) == 0.0
+    fine.fail((11, 0, 0), target[:2])
+    assert fine.solid(target)
+    fine.stand([6.0, 0.5, 1.0])            # a cell beside it stood in later: its side is tried before it is solid
+    assert not fine.solid(target)
     wide = way_search.WaySearch(*grid, cell=0.5)
-    for a_ in ((11, 1, 0), (11, -1, 0)):
-        wide.fail(a_, target[:2])
+    fail_diagonals(wide)
     assert wide.doubt(target, True) == 2 * way_search.SEARCH_DOUBT and not wide.solid(target)
     wide.fail((11, 0, 0), target[:2])
     assert wide.solid(target) and wide.within((40, 40)) and not wide.within((49, 0))

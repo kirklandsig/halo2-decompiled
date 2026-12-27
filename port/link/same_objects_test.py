@@ -205,9 +205,22 @@ def differences(before, after):
     for side, all_ in ((old, before), (new, after)):
         for name, what in all_:
             side[name].append(what)
-    got = [("another" if name in old and name in new else "gone" if name in old else "new", name)
-           for name in dict.fromkeys([n for n, _ in after] + [n for n, _ in before]) if old.get(name) != new.get(name)]
-    return got or ([("order", "")] if [n for n, _ in before] != [n for n, _ in after] else [])
+    before_names = [name for name, _ in before]
+    after_names = [name for name, _ in after]
+    changes = []
+    for name in dict.fromkeys(after_names + before_names):
+        if old.get(name) == new.get(name):
+            continue
+        if name not in old:
+            change = "new"
+        elif name not in new:
+            change = "gone"
+        else:
+            change = "another"
+        changes.append((change, name))
+    if not changes and before_names != after_names:
+        return [("order", "")]
+    return changes
 
 
 # ---- the comparison ----
@@ -275,7 +288,8 @@ def told(build, found):
     shown = demangle_all(sorted({name for rows in found.differ.values() for _, name in rows if name.startswith("?")}))
     for name, rows in sorted(found.differ.items()):
         # a function's own table (a switch's) goes with the function
-        rows = [(how, part) for how, part in rows if not (part.startswith(".") and part.split(".", 2)[-1] in {p for _, p in rows})]
+        changed_parts = {part for _, part in rows}
+        rows = [(how, part) for how, part in rows if not (part.startswith(".") and part.split(".", 2)[-1] in changed_parts)]
         if rows[0][0] == "order":
             lines.append("  %s: the same functions and variables, in another order" % name)
             continue

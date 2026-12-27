@@ -213,10 +213,12 @@ static int port_addresses(const char *text, int most)
 	return 0;
 }
 
+enum { PORT_SETTING_PATH = 2, PORT_ADDRESS_LIMIT = 16 };
+
 /* Checks the value against one of the alternatives separated by | in the
-   table. Returns 0 for a mismatch, 1 for a match or 2 for a file or folder
-   name. Only environment variables use open-ended ranges or a second number.
-   This function does not check those forms. */
+   table. Returns 0 for a mismatch, 1 for a match or PORT_SETTING_PATH
+   for a file or folder name. Only environment variables use open-ended
+   ranges or a second number. This function does not check those forms. */
 static int port_part_takes(const char *part, size_t length, const char *value)
 {
 	double low, high, number;
@@ -224,11 +226,11 @@ static int port_part_takes(const char *part, size_t length, const char *value)
 	if (length == 1 && *part == '*')
 		return 1;
 	if ((length == 4 && strncmp(part, "file", 4) == 0) || (length == 6 && strncmp(part, "folder", 6) == 0))
-		return 2;
+		return PORT_SETTING_PATH;
 	if (length == 7 && strncmp(part, "address", 7) == 0)
 		return port_address(value) == strlen(value);
 	if (length == 9 && strncmp(part, "addresses", 9) == 0)
-		return port_addresses(value, 16);
+		return port_addresses(value, PORT_ADDRESS_LIMIT);
 	if (!port_range(part, length, &low, &high, &point))
 		return strlen(value) == length && strncmp(part, value, length) == 0;
 	number = port_number(value, strlen(value), point);
@@ -694,12 +696,15 @@ const char *port_settings_differing(int *at, const char **value, enum port_setti
 	{
 		const struct port_setting_row *row = &port_setting_rows[*at];
 		const char *now = row->kind == PORT_ROW_SETTING ? port_setting(row->text) : NULL;
-		/* (a line of the player's file counts with the usual value too: a
-		   start file may choose another one, as the graphics card) */
-		if (!now || (strcmp(now, row->usual) == 0 && port_settings_from(row->text) != PORT_SETTING_FILE))
+		enum port_setting_from source;
+		if (!now)
+			continue;
+		source = port_settings_from(row->text);
+		/* Report an explicit default in the player's file because it can override a launcher's choice. */
+		if (source != PORT_SETTING_FILE && strcmp(now, row->usual) == 0)
 			continue;
 		*value = port_value_shown(row, now);
-		*from = port_settings_from(row->text);
+		*from = source;
 		++*at;
 		return row->text;
 	}
@@ -833,8 +838,7 @@ static void port_setting_take(const struct port_line *line, int number)
 	}
 #endif
 
-	/* port_part_takes returns 2 for a file or folder that needs path expansion. */
-	if (good == 2)
+	if (good == PORT_SETTING_PATH)
 		port_path_put(&whole, letters ? letters : value.data);
 	else if (good)
 		port_text_put(&whole, letters ? letters : value.data);

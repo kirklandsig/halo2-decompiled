@@ -72,11 +72,12 @@ def game_command(args, probe):
         added = ["-O" + args.game_opt] + GAME_OPT_FLAGS[args.compiler]
         command += added
         source += ", optimised (--game-opt %s: %s)" % (args.game_opt, " ".join(added))
-    command += ["-D" + define for define in args.define] + list(args.flag)
+    defines = ["-D" + define for define in args.define]
+    command += defines + list(args.flag)
     if args.flag:
         source += ", with " + " ".join(args.flag)
-    if args.define:
-        source += ", with " + " ".join("-D" + define for define in args.define)
+    if defines:
+        source += ", with " + " ".join(defines)
     return command, source
 
 

@@ -19,8 +19,14 @@
 #include "host_test.h"
 
 /* One header word followed by four words per instruction. */
-enum { TEST_MAX_INSTRUCTIONS = 32, TEST_PROGRAM_WORDS = 1 + 4 * TEST_MAX_INSTRUCTIONS };
+enum
+{
+	TEST_MAX_INSTRUCTIONS = 32,
+	TEST_INSTRUCTION_WORDS = 4,
+	TEST_PROGRAM_WORDS = 1 + TEST_INSTRUCTION_WORDS * TEST_MAX_INSTRUCTIONS
+};
 
+#define TEST_PROGRAM_SEED 88172645463325252ull
 #define TEST_PROGRAMS 4000               /* random programs (the seeds are fixed: every run has the same) */
 #define TEST_ROUNDS 4                    /* the runs of each, on other vertices */
 #define TEST_TURNS 500                   /* threes of programs loaded in turn (test_turns) */
@@ -61,6 +67,7 @@ enum { SCALAR_MOVE = 1, RECIPROCAL = 2, INVERSE_ROOT = 4, POWER_OF_TWO = 5, LOGA
    number separately. The swizzle selects a source component for each result component. Read its four
    pairs of bits from high to low for x, y, z and w. Each pair selects x, y, z or w with 0, 1, 2 or 3. */
 enum { TEMPORARY = 1, INPUT = 2, CONSTANT = 3 };
+enum { OUTPUT_TO_REGISTER = 1u << 11 };   /* Clear for a write to a constant. */
 enum { AS_IT_IS = 0x1b, ALL_X = 0x00, ALL_Y = 0x55, ALL_W = 0xff, XZXZ = 0x22 };
 struct test_operand
 {
@@ -72,9 +79,9 @@ struct test_operand
    The vector result goes to temporary RESULT. The scalar result goes there too unless a vector
    operation runs with it, in which case the scalar result goes to temporary 1.
    FROM_SCALAR selects which result goes to the output. In a mask, 8 selects x and 1 selects w. */
-static void test_step(DWORD w[4], DWORD vector_op, DWORD scalar_op, DWORD constant, struct test_operand a,
-	struct test_operand b, struct test_operand c, DWORD result, DWORD vector_mask, DWORD scalar_mask, DWORD output,
-	DWORD output_mask, DWORD from_scalar, DWORD flags)
+static void test_step(DWORD w[TEST_INSTRUCTION_WORDS], DWORD vector_op, DWORD scalar_op, DWORD constant,
+	struct test_operand a, struct test_operand b, struct test_operand c, DWORD result, DWORD vector_mask, DWORD scalar_mask,
+	DWORD output, DWORD output_mask, DWORD from_scalar, DWORD flags)
 {
 	DWORD const input = a.kind == INPUT ? a.number : b.kind == INPUT ? b.number : c.kind == INPUT ? c.number : 0;
 	w[0] = 0;
@@ -83,7 +90,7 @@ static void test_step(DWORD w[4], DWORD vector_op, DWORD scalar_op, DWORD consta
 		((b.kind == TEMPORARY ? b.number : 0) << 13) | (b.kind << 11) | (c.swizzle << 2) |
 		((c.kind == TEMPORARY ? c.number : 0) >> 2);
 	w[3] = ((c.kind == TEMPORARY ? c.number & 3 : 0) << 30) | (c.kind << 28) | (vector_mask << 24) | (result << 20) |
-		(scalar_mask << 16) | (output_mask << 12) | (1u << 11) | (output << 3) | (from_scalar << 2) | flags;
+		(scalar_mask << 16) | (output_mask << 12) | OUTPUT_TO_REGISTER | (output << 3) | (from_scalar << 2) | flags;
 }
 
 /* Tests the program on one vertex, four vertices and full blocks with generated code disabled and then enabled
@@ -97,9 +104,9 @@ static int test_known(DWORD const *steps, DWORD count, float const input[2][4], 
 	float const (*in[PORT_PROGRAM_BLOCK])[4];
 	struct port_vertex_out *out[PORT_PROGRAM_BLOCK];
 	int way, l, good = 1;
-	memcpy(words, steps, (1 + 4 * count) * sizeof(words[0]));
+	memcpy(words, steps, (1 + TEST_INSTRUCTION_WORDS * count) * sizeof(words[0]));
 	words[0] = count << 16;
-	words[4 * count] |= 1u;              /* (the last instruction) */
+	words[TEST_INSTRUCTION_WORDS * count] |= 1u;              /* (the last instruction) */
 	port_program_load(words, 0);
 	port_program_select(0);
 	for (l = 0; l < PORT_PROGRAM_BLOCK; l++)
@@ -325,12 +332,12 @@ static void test_random_words(DWORD *words, DWORD most, int kinds)
 	words[0] = count << 16;
 	for (i = 0; i < count; i++)
 	{
-		DWORD *w = &words[1 + 4 * i];
+		DWORD *w = &words[1 + TEST_INSTRUCTION_WORDS * i];
 		DWORD const vector_op = test_next() % 14;
 		w[0] = 0;
 		w[1] = (test_next() & 0x0fffffffu & ~(0xfu << 21)) | (vector_op << 21);
 		w[2] = test_next();
-		w[3] = (test_next() & ~1u) | (1u << 11);
+		w[3] = (test_next() & ~1u) | OUTPUT_TO_REGISTER;
 		if ((kinds & CLEAR_SOME_OUTPUT_MASKS) && test_next() % 3 == 0)
 			w[3] &= ~(0xfu << 12);
 		if ((kinds & TARGET_POSITION_SOMETIMES) && test_next() % 5 == 0)
@@ -385,13 +392,15 @@ static void test_checked(unsigned long *checked, unsigned long *different)
 
 /* Check that each vertex in a four-lane run matches the interpreter
    bit for bit. Check that the plans include both scalar steps that run
-   on all four lanes at once and steps that run one lane at a time. */
+   on all four lanes at once and steps that run one lane at a time.
+   The counts do not identify the operations. Some powers and logarithms
+   count as wide steps when the program skips the full result in z. */
 static void test_fours(void)
 {
 	static float inputs[4][PORT_VERTEX_REGISTERS][4];
 	unsigned long checked, different, runs0, lanes0, runs, lanes, wide, lane_steps, refused = 0;
 	int p, round;
-	test_state = 88172645463325252ull;
+	test_state = TEST_PROGRAM_SEED;
 	port_program_four_counts(&runs0, &lanes0);
 	test_checked(&checked, &different);
 	for (p = 0; p < TEST_PROGRAMS; p++)
@@ -405,11 +414,13 @@ static void test_fours(void)
 		}
 		for (round = 0; round < TEST_ROUNDS; round++)
 		{
-			struct port_vertex_out outs[4];
+			struct port_vertex_out outs[4], spare;
 			struct test_block b;
+			int n;
 			test_random_inputs(inputs, 4);
-			test_block_set(&b, inputs, outs, NULL, 4, 4);
-			port_program_run_four(b.in, b.out, 1 + (int)(test_next() % 4));
+			n = 1 + (int)(test_next() % 4);
+			test_block_set(&b, inputs, outs, &spare, n, 4);
+			port_program_run_four(b.in, b.out, n);
 		}
 	}
 	test_checked(&checked, &different);
@@ -433,7 +444,7 @@ static void test_alone(void)
 	static float inputs[1][PORT_VERTEX_REGISTERS][4];
 	unsigned long checked, different;
 	int p, round;
-	test_state = 88172645463325252ull ^ 0x5bd1e995u;
+	test_state = TEST_PROGRAM_SEED ^ 0x5bd1e995u;
 	for (p = 0; p < TEST_PROGRAMS / 4; p++)
 	{
 		test_random_program(24, 0);
@@ -459,7 +470,7 @@ static void test_blocks(void)
 	static struct port_vertex_out block_outs[PORT_PROGRAM_BLOCK], four_outs[PORT_PROGRAM_BLOCK], spare;
 	unsigned long checked, different, vertices = 0, fours_different = 0, blocks = port_program_block_count();
 	int p, round, l, g;
-	test_state = 88172645463325252ull ^ 0x2545f491u;
+	test_state = TEST_PROGRAM_SEED ^ 0x2545f491u;
 	for (p = 0; p < TEST_PROGRAMS / 2; p++)
 	{
 		test_random_program(24, CLEAR_SOME_OUTPUT_MASKS);
@@ -614,7 +625,7 @@ static void test_rows(void)
 	struct row_totals totals = { 0 };
 	struct row_counts const before = read_row_counts();
 	int p, round;
-	test_state = 88172645463325252ull ^ 0x6a09e667u;
+	test_state = TEST_PROGRAM_SEED ^ 0x6a09e667u;
 	for (p = 0; p < TEST_PROGRAMS / 2; p++)
 	{
 		test_random_program(TEST_MAX_INSTRUCTIONS, CLEAR_SOME_OUTPUT_MASKS | TARGET_POSITION_SOMETIMES);
@@ -638,7 +649,9 @@ static void test_rows(void)
 
 /* Check that three programs loaded in turn give the same results as their plan loops.
    When the cache finds a program again by its instruction words, it must also restore
-   which rows the program initializes and which outputs it writes. */
+   which rows the program initializes and which outputs it writes.
+   Only the block results are checked here. All rounds can use the loops.
+   check_row_counts checks cache hits separately when code is generated. */
 static void test_turns(void)
 {
 	static float inputs[PORT_PROGRAM_BLOCK][PORT_VERTEX_REGISTERS][4];
@@ -651,8 +664,8 @@ static void test_turns(void)
 		test_random_inputs(inputs, PORT_PROGRAM_BLOCK);
 		for (t = 0; t < 3; t++)
 			test_random_words(words[t], 8, 0);
-			/* Run all three programs once through the loops. Repeat three
-			   times with generated code enabled where available. */
+		/* Run all three programs once through the loops. Repeat three
+		   times with generated code enabled where available. */
 		for (way = 0; way < 4; way++)
 		{
 			port_program_code_choose(way ? 1 : 0);
@@ -720,7 +733,7 @@ static void test_exponents(void)
 	unsigned long wide0, lanes0, wide, lanes, blocks = 0, different = 0;
 	int k, l;
 	DWORD from;
-	test_state = 88172645463325252ull;
+	test_state = TEST_PROGRAM_SEED;
 	port_program_wide_counts(&wide0, &lanes0);
 	for (k = 0; k < 4; k++)
 	{

@@ -34,7 +34,10 @@ static void part_follow(void)
 {
 	const char *name = file_of("+0 tap space\n+0 ta");
 	static const char tap_line[] = "+0 tap space\n";
-	enum { TAPS_PER_BATCH = 200, TAP_LENGTH = sizeof(tap_line) - 1 };
+	static const char prefix[] = "+0 press space 3r # ";
+	enum { TAPS_PER_BATCH = 200, TAP_LENGTH = sizeof(tap_line) - 1, BATCHES = 11, LONG_LINE_LENGTH = 700 };
+	/* Two completed taps, the press and tap after an hour, and the press with a long remark. */
+	enum { EARLIER_STEPS = 5, EXPECTED_STEPS = EARLIER_STEPS + BATCHES * TAPS_PER_BATCH };
 	char lines[TAPS_PER_BATCH * TAP_LENGTH + 1];
 	int i;
 	struct port_window_status status;
@@ -49,25 +52,25 @@ static void part_follow(void)
 	check("follow", "lines written an hour later are made at once, one that cannot be read said by its number",
 		play_on(1) == 4 && said("line 4 left out") == 1);
 	/* a remark longer than the reader's 511 letters, its end written later */
-	memset(lines, 'x', 700);
-	memcpy(lines, "+0 press space 3r # ", 20);
-	lines[700] = 0;
+	memset(lines, 'x', LONG_LINE_LENGTH);
+	memcpy(lines, prefix, sizeof(prefix) - 1);
+	lines[LONG_LINE_LENGTH] = 0;
 	add_line(name, lines);
 	check("follow", "a step with a long remark is left until its line is whole too", play_on(1) == 0);
 	add_line(name, " x\n");
 	check("follow", "and is one step then", play_on(1) == 3 && said(" left out: ") == 1);
-	/* Append 2200 taps in batches of 200. Let each batch finish so the
-	   script can reuse its 2048 step slots (window_script.c). */
+	/* Append more taps than the script has slots (2048 in window_script.c).
+	   Let each batch finish so the next can reuse those slots. */
 	for (i = 0; i < TAPS_PER_BATCH; i++)
 		strcpy(lines + i * TAP_LENGTH, tap_line);
-	for (i = 0; i < 11; i++)
+	for (i = 0; i < BATCHES; i++)
 	{
 		add_line(name, lines);
 		play_on(15);
 	}
 	port_window_read_status(&status);
-	check("follow", "a script followed for an evening has no last place", status.key_script_steps == 2205 &&
-		status.key_script_made == 2205 && status.key_script_refused == 1);
+	check("follow", "a script followed for an evening has no last place", status.key_script_steps == EXPECTED_STEPS &&
+		status.key_script_made == EXPECTED_STEPS && status.key_script_refused == 1);
 	add_line(name, "+0 close\n+0 tap space\n");
 	check("follow", "its close is the window's", play_on(1) == 0 && interrupts == 1);
 	unlink(name);

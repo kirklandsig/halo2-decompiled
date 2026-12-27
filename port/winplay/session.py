@@ -13,7 +13,7 @@ import subprocess
 import time
 
 from winplay.drives import data_state, drive_counts, drop_side, file_state, make_side, saves_folder
-from winplay.options import executable_paths
+from winplay.options import executable_paths, frames_requested
 from winplay.paths import HIDDEN, ROOT, refuse
 from winplay.image import (
     MISSING_FLAG, Stopped, build_image, image_files, image_left_out, image_map_path, image_names_missing, image_ready,
@@ -39,6 +39,7 @@ from winplay.player.view import ANSWER_ROW_KEYS
 from winplay.player.device import DEVICE_ROW_KEYS
 from winplay.player.volume import VOLUME_ROW_KEYS
 from winplay.report import NAMES_MISSING_SHOWN, write_report, write_table
+from winplay.report_words import plural
 from winplay.run_summary import kept_frames, summarise
 from winplay.title_times import TITLE_TIMES_NAME, auto_delay, first_press, note_title_time, read_title_times
 
@@ -154,7 +155,7 @@ class Attempt:
             self.play_pad(now, second)
         if self.run.frame_file:
             self.look_at_frames(second)
-            if self.first_press_lost(second):
+            if self.should_restart_for_first_press(second):
                 return True
         # (the program ends itself at its limit: this is for one that is there long after it)
         limit, grace = self.run.args.seconds, self.run.args.grace
@@ -205,7 +206,7 @@ class Attempt:
         if self.keeper.wanted():
             self.keeper.poll(second)
 
-    def first_press_lost(self, second):
+    def should_restart_for_first_press(self, second):
         """Whether the run is to be started again: its first press is over, and the title screen cannot have taken it."""
         run = self.run
         if not run.auto_delay or self.first_press_judged or not self.title or \
@@ -230,7 +231,7 @@ class Run:
         self.dir = os.path.join(args.out, name)
         self.root, self.live, self.work = (self.path(d) for d in SCRATCH)
         self.side = self.path("side") if args.xbe_beside else None
-        self.frame_file = os.path.join(self.live, "frame.bmp") if args.frames or args.every or args.at else None
+        self.frame_file = os.path.join(self.live, "frame.bmp") if frames_requested(vars(args)) else None
         self.follow = args.pad == "follow"
         if args.image:
             self.image, self.map_file = args.image, image_map_path(args.image)
@@ -356,8 +357,8 @@ class Run:
             text += ": %s; with %s the harness has it link the image without them, for a scratch run only" % (refusal, flag)
         missing = [m for m in link_missing_lines(log) if m[0] == "image-%s.exe" % self.library]
         if missing:
-            text += "; this image lacks %d name%s: %s" % (len(missing), "" if len(missing) == 1 else "s", ", ".join(
-                "%s (%s)" % (name, group) for _, name, group in missing[:NAMES_MISSING_SHOWN]))
+            names = ", ".join("%s (%s)" % (name, group) for _, name, group in missing[:NAMES_MISSING_SHOWN])
+            text += "; this image lacks %d %s: %s" % (len(missing), plural(len(missing), "name"), names)
         return text
 
     def find_wine(self):
@@ -416,6 +417,8 @@ class Run:
             f.write("seconds\tframe (the newest the device wrote)\n")
             for second, number in a.progress:
                 f.write("%.1f\t%d\n" % (second, number))
+        # A live attempt can supply the title frame and press times directly. --report-only
+        # reconstructs them from frame notes and saved steps and reads rounded samples from the watch table.
         menu = a.menu_presses()
         title = (a.title or title_frame(a.progress, second_down(menu))) if args.data else None
         # (a run whose own script presses nothing stays out of the table: the pause found may be any map's)

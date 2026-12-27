@@ -28,6 +28,7 @@ from person.walking import FLOORS                                               
 from rules import presses, progress                                                                         # noqa: E402
 from starts import command                                                                                  # noqa: E402
 
+KEY_CASE_TIMEOUT_SECONDS = 2700
 LEVEL = 3                       # the row of the campaign's list with a level that begins with two weapons
 RIDE_MAP, SWITCH_MAP = 2, 4     # rows on in the lobby's list of maps, to one with vehicles near the start and to one with a switch
 NAMES = reading.NAMES + (progress.STORE,) + body.NAMES + (BODIES,) + FLOORS             # the game's records that the player reads
@@ -68,6 +69,11 @@ class KeyCases(AtTheKeyboard):
         yield from self.pad_pulled()
         yield from self.close_the_window()
 
+    def from_title_to_lobby(self):
+        """Start at the title with a fresh profile check and enter the lobby alone."""
+        yield from self.begin(Kept())
+        yield from self.to_lobby()
+
     def shared_with(self, step=0):
         """From the lobby into a split screen game of one player, on the map STEP rows on in the lobby's list."""
         if step:
@@ -76,8 +82,7 @@ class KeyCases(AtTheKeyboard):
         yield from self.wait(2)
 
     def shared_keys(self):
-        yield from self.begin(Kept())
-        yield from self.to_lobby()
+        yield from self.from_title_to_lobby()
         yield from self.lobby_keys()
         yield from self.shared_with()
         yield from self.one_by_one(presses.LIST)
@@ -96,8 +101,7 @@ class KeyCases(AtTheKeyboard):
             self.judged(inputs, rule and rule(None, None, Shown(self.game)))
 
     def switch_keys(self):
-        yield from self.begin(Kept())
-        yield from self.to_lobby()
+        yield from self.from_title_to_lobby()
         yield from self.shared_with(SWITCH_MAP)
         for _, handle, place in self.about(body.SWITCH, max_height_difference=50):
             if (yield from self.by_the_floors(place)):
@@ -111,8 +115,7 @@ class KeyCases(AtTheKeyboard):
         yield from self.close_the_window()
 
     def ride_keys(self):
-        yield from self.begin(Kept())
-        yield from self.to_lobby()
+        yield from self.from_title_to_lobby()
         yield from self.shared_with(RIDE_MAP)
         yield from self.ride()
         yield from self.close_the_window()
@@ -148,7 +151,7 @@ class Keys(command.Case):
         return with_keys(super().kind())
 
     def play(self):
-        run = self.start(KeyCases, CASES[self.name], 2700)
+        run = self.start(KeyCases, CASES[self.name], KEY_CASE_TIMEOUT_SECONDS)
         self.judge_end(run, "level" if self.name in ("keys-campaign", "keys-own") else "")
         tried = run.player.tried if run.player else []
         run.told.append("%d presses of %d keys and buttons, %d of them wrong" % (

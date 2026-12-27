@@ -72,6 +72,7 @@ import struct
 import subprocess
 import sys
 import tarfile
+import textwrap
 import time
 import zipfile
 
@@ -93,7 +94,9 @@ BUILT_OF, NOT_BUILT = ("port", "src", "include"), re.compile(r"\.md$|_test[._]|(
 PAGE, LICENCE, BUILT_FROM = "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt"
 WINDOWS_IMAGE = "image-msvcrt.exe"         # as the link names it
 WINDOWS_PROGRAM, LINUX_PROGRAM = "halo2-port.exe", "halo2-port"
-WINDOWS_START = "play.cmd"
+WINDOWS_START, WINDOWS_REPORT = "play.cmd", "make-report.cmd"
+# port_folder_settings in runtime/launch_windows.c includes the marker and terminating zero.
+WINDOWS_SETTINGS_CAPACITY = 1024
 LAUNCHER = ROOT / "recomplauncher.json"    # the folder as RecompLauncher installs it (port/window/docs/demo.md)
 WINDOWS_CHECK, BY_HAND = "check-pc.exe", "by-hand.txt"
 # what a Linux program may be linked with: both are of the C library's package, whose version is 2.35 on Ubuntu 22.04 and
@@ -386,6 +389,16 @@ Whoever wants to help to try the port: by-hand.txt lists what only a person at a
 real PC can see.
 """
 
+
+def report_instructions(command):
+    """Wrap the help paragraph for the player's page with this system's command."""
+    return textwrap.fill(
+        "To ask for help, " + command + " and send the file it leaves here, report.txt: which build this is, "
+        "the settings you changed, what the last two games said, and the check's answer. Your name, your folders "
+        "and network addresses are left out of it, and so is everything of the game's own files. Read it before "
+        "you send it. Make it before you play twice more: the words of two games are kept.", width=82)
+
+
 WINDOWS_PAGE = {
     "SYSTEM": "Windows", "START": "halo2-port.exe",
     "UNPACK": """\
@@ -402,11 +415,7 @@ it stays and says what. (A start by play.cmd is the same, and keeps it open alwa
 Double-click check-pc.exe. In half a minute it says what this PC lacks and what to
 do about it, and leaves the same in pc-check.txt.
 
-To ask for help, double-click make-report.cmd and send the file it leaves here,
-report.txt: which build this is, the settings you changed, what the last two games
-said, and the check's answer. Your name, your folders and network addresses are
-left out of it, and so is everything of the game's own files. Read it before you
-send it. Make it before you play twice more: the words of two games are kept.
+""" + report_instructions("double-click make-report.cmd") + """
 
 If a virus scanner takes the program away: this is a new program that few PCs
 have, so a scanner may guess. Leave the scanner on. Before you take anything back
@@ -473,12 +482,7 @@ command to install something:
 4. When it asks whether to go on, answer y and press Enter.
 5. Start the game again.
 
-To ask for help, right-click make-report.sh and choose "Run as a Program", and
-send the file it leaves here, report.txt: which build this is, the settings you
-changed, what the last two games said, and the check's answer. Your name, your
-folders and network addresses are left out of it, and so is everything of the
-game's own files. Read it before you send it. Make it before you play twice more:
-the words of two games are kept.""",
+""" + report_instructions('right-click make-report.sh and choose "Run as a Program",'),
     "MUSIC": """\
 The music and the films need the system's decoder for them, libavcodec, in its
 32-bit form. Without it the game plays, silent where the music is, and passes the
@@ -621,30 +625,32 @@ def settled(image):
     if len(image) < whole.ELF_HEADER_SIZE or image[:5] != b"\x7fELF\x01" or \
             struct.unpack_from("<H", image, whole.ELF_MACHINE_OFFSET)[0] != whole.ELF_I386:
         raise Refused("The link's program for Linux is no 32-bit program.")
-    image, number = bytearray(image), None
+    image, build_id_slice = bytearray(image), None
     sections = whole.elf_sections(image)
     for name, section in zip(whole.elf_titles(image, sections), sections):
         end = section.start + section.length
         if name == ".note.gnu.build-id":
             # The note starts with three words and the four-byte name GNU.
-            number = slice(section.start + 16, end)
-            image[number] = bytes(number.stop - number.start)
+            build_id_slice = slice(section.start + 16, end)
+            build_id_size = build_id_slice.stop - build_id_slice.start
+            image[build_id_slice] = bytes(build_id_size)
         elif name == ".gnu_debuglink":
             image[end - 4:end] = bytes(4)
-    if number:
-        image[number] = hashlib.sha256(image).digest()[:number.stop - number.start]
+    if build_id_slice:
+        image[build_id_slice] = hashlib.sha256(image).digest()[:build_id_size]
     return bytes(image)
 
 
 def with_settings(image, settings):
     """a Windows program with a folder's settings in it, where its start for a player looks for them
     (port/runtime/launch_windows.c). One without that start is refused: a double click on it would do nothing a player wants"""
-    mark, room = b"port folder settings:", 1024
+    mark = b"port folder settings:"
+    available = WINDOWS_SETTINGS_CAPACITY - len(mark) - 1
     words, at = "|".join("%s=%s" % pair for pair in sorted(settings.items())).encode("ascii"), image.find(mark) + len(mark)
     if image.count(mark) != 1:
         raise Refused("The program for Windows has no start for a player in it (port/runtime/launch_windows.c): it is not one of this tree's.")
-    if len(mark) + len(words) >= room:
-        raise Refused("--set's settings are too long for the program for Windows: %d letters, and %d fit." % (len(words), room - len(mark) - 1))
+    if len(words) > available:
+        raise Refused("--set's settings are too long for the program for Windows: %d letters, and %d fit." % (len(words), available))
     return image[:at] + words + image[at + len(words):]
 
 
@@ -728,13 +734,6 @@ def machine_in(files, places, names, known=in_the_source):
     return sorted(found)
 
 
-def report_files(folder):
-    """Return the name and bytes of make-report.cmd in a dictionary.
-    The Windows PC check build supplies this script. It makes report.txt."""
-    script = folder / "make-report.cmd"
-    return {script.name: script.read_bytes()}
-
-
 def version_file(commit):
     """version.txt, which goes into the build section of report.txt (port/runtime/build_version.py)"""
     module = load_file(ROOT / "port" / "runtime" / "build_version.py", "port_build_version")
@@ -765,21 +764,35 @@ def encode_player_texts(words, programs, commit, command, build, newline):
     return {name: (text.replace("\n", newline).encode("utf-8"), False) for name, text in texts.items()}
 
 
-def windows_files(program, check, listed, commit, command, films=None, build=None, report=None):
+def windows_scripts(start, folder=None):
+    """Encode play.cmd and include make-report.cmd when given the Windows PC check folder."""
+    play = start.replace("\n", "\r\n").encode("utf-8")
+    report = (folder / WINDOWS_REPORT).read_bytes() if folder is not None else None
+    return play, report
+
+
+def windows_files(program, check, listed, commit, command, films=None, build=None, scripts=None):
     """{name: (bytes, whether it is a program)} of a Windows PC's folder"""
     programs = [(WINDOWS_PROGRAM, stamped(program, commit.time)), (WINDOWS_CHECK, stamped(check, commit.time))]
     music = WINDOWS_PAGE["MUSIC"].replace("@FILMS@", FILMS[bool(films)])
-    files = {WINDOWS_START: (windows_start(build).replace("\n", "\r\n").encode("utf-8"), False)}
+    play, report = scripts if scripts is not None else windows_scripts(windows_start(build))
+    files = {WINDOWS_START: (play, False)}
     files.update(encode_player_texts(dict(WINDOWS_PAGE, MUSIC=music), programs, commit, command, build, "\r\n"))
     files[BY_HAND] = (listed, False)
-    files.update((file, (data, False)) for file, data in (report or {}).items())
+    if report is not None:
+        files[WINDOWS_REPORT] = (report, False)
     files[LAUNCHER.name] = (LAUNCHER.read_bytes(), False)
     files.update((name, (data, True)) for name, data in programs)
     files.update(films or {})
     return files
 
 
-def linux_files(program, settings, commit, command, build=None):
+def linux_folder_start(settings, build):
+    """Apply the folder's settings over the Linux defaults for play.sh."""
+    return linux_start(dict(LINUX_SETTINGS, **settings), build)
+
+
+def linux_files(program, settings, commit, command, build=None, start=None):
     program = settled(program)
     libraries, version = linux_needs(program)
     more = sorted(libraries - LINUX_LIBRARIES)
@@ -789,7 +802,9 @@ def linux_files(program, settings, commit, command, build=None):
                           ", ".join(more) if more else "version 2.%d of it, and 2.%d is the newest that Ubuntu 22.04 and Debian 12 "
                           "both have" % (version, LINUX_VERSION)))
     files = encode_player_texts(LINUX_PAGE, [(LINUX_PROGRAM, program)], commit, command, build, "\n")
-    files["play.sh"] = (linux_start(dict(LINUX_SETTINGS, **settings), build).encode("utf-8"), True)
+    if start is None:
+        start = linux_folder_start(settings, build)
+    files["play.sh"] = (start.encode("utf-8"), True)
     for name, runs in (("check-pc.sh", True), ("make-report.sh", True), (BY_HAND, False)):
         files[name] = ((ROOT / "port" / "runtime" / "linux" / name).read_bytes(), runs)
     files[LINUX_PROGRAM] = (program, True)
@@ -865,7 +880,10 @@ def settings_of(words):
 
 def read_options(words):
     """(the options, those after "--" for port/link.py, [(system, its folder)])"""
-    more = words[words.index("--") + 1:] if "--" in words else []
+    more = []
+    if "--" in words:
+        separator = words.index("--")
+        words, more = words[:separator], words[separator + 1:]
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], epilog="-- OPTION ...: more options for port/link.py")
     ap.add_argument("--windows", metavar="DIR", help="the folder for a Windows PC; DIR.zip is the same as one file")
     ap.add_argument("--linux", metavar="DIR", help="the folder for a Linux PC; DIR.tar.gz is the same as one file")
@@ -875,7 +893,7 @@ def read_options(words):
     ap.add_argument("--jobs", type=int, default=0, help="compiles at once (0: as many as the PC has processors)")
     ap.add_argument("--built", metavar="TAG", help="no build: the programs that lie in build/port/TAG")
     ap.add_argument("--dry-run", action="store_true", help="says what would be done")
-    args = ap.parse_args(words[:len(words) - len(more) - 1] if "--" in words else words)
+    args = ap.parse_args(words)
     asked = [(system, pathlib.Path(os.path.abspath(folder))) for system, folder in
              (("windows", args.windows), ("linux", args.linux)) if folder]
     if not asked or len({folder for _, folder in asked}) != len(asked):
@@ -912,7 +930,7 @@ def link_programs(args, more, systems):
         raise Refused("The build ended with status %d (its lines above say why), so no folder was made." % status)
 
 
-def folder_files(system, args, settings, commit, command, films):
+def folder_files(system, args, settings, commit, command, films, start):
     """The files of one system's folder, {name: (bytes, whether it is a program)}."""
     out = ROOT / "build" / "port" / (args.built or TAG)
     program = out / "windows" / WINDOWS_IMAGE if system == "windows" else out / "image-run.elf"
@@ -922,9 +940,9 @@ def folder_files(system, args, settings, commit, command, films):
             raise Refused("%s was linked before %s changed, so it is not of the commit the folder would name. Link it again, or "
                           "leave --built out." % (os.path.relpath(program, ROOT), changed))
         if system == "linux":
-            return linux_files(program.read_bytes(), settings, commit, command, args.build_name)
+            return linux_files(program.read_bytes(), settings, commit, command, args.build_name, start)
         return windows_files(with_settings(program.read_bytes(), settings), *pc_check(out / "pc-check"), commit, command, films,
-                             args.build_name, report_files(out / "pc-check"))
+                             args.build_name, windows_scripts(start, out / "pc-check"))
     except FileNotFoundError as e:
         raise Refused("The build has not made %s, so no folder was made." % e.filename)
 
@@ -950,16 +968,20 @@ def main():
     try:
         settings, commit = settings_of(args.set), Commit()
         command = command_again(args, more, systems, settings)
-        # Report a changed start file before the build.
-        windows_start(args.build_name)
-        linux_start(settings, args.build_name)
+        # Check both templates before the build. Only a Linux folder needs the extra defaults.
+        starts = {"windows": windows_start(args.build_name)}
+        if args.linux and not args.dry_run:
+            starts["linux"] = linux_folder_start(settings, args.build_name)
+        else:
+            linux_start(settings, args.build_name)
         films = films_of(demo_module(), args.film_decoder)
         for system, folder in asked:
             print("player folder: for %s, %s and %s" % (system.capitalize(), folder, archive_name(folder, system).name))
         if not args.built:
             link_programs(args, more, systems)
         for system, folder in asked if not args.dry_run else ():
-            make_folder(system, folder, folder_files(system, args, settings, commit, command, films), commit)
+            files = folder_files(system, args, settings, commit, command, films, starts[system])
+            make_folder(system, folder, files, commit)
         if commit.changes and not args.dry_run:
             print("  built from commit %s with %d changed files, which built-from.txt lists: a build to try. Commit them "
                   "before you hand one on" % (commit.name[:12], len(commit.changes)))

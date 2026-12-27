@@ -230,8 +230,8 @@ static int port_vk_host_buffer(VkDeviceSize size, VkFlags usage, int use, VkBuff
 		port_vk_allocate(&requirements, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, memory)) ||
 		!port_vk_bind_and_map(*buffer, *memory, VK_WHOLE_SIZE, &mapped))
 	{
-		PORT_VK_GO(vkDestroyBuffer, *buffer);
-		PORT_VK_GO(vkFreeMemory, *memory);
+		PORT_VK_DESTROY_AND_CLEAR(vkDestroyBuffer, *buffer);
+		PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, *memory);
 		return 0;
 	}
 	*bytes = mapped;

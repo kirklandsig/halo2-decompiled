@@ -70,7 +70,7 @@ class Hands:
         A pause or a tick below the starting tick also ends the extra wait."""
         tick = self.game.tick or 0
         if not (yield from self.until(true, seconds)):
-            yield from self.until(lambda: true() or self.tick_wait_over(tick, 60), 60)
+            yield from self.until(lambda: true() or self.tick_wait_over(tick, 2 * RATE), 60)
         return true()
 
     def asked_for(self):
@@ -100,6 +100,11 @@ class Hands:
                 self.lost += 1
                 self.note("LOST press %d of %s on pad %d" % (turn + 1, button, pad))
         raise GaveUp("screen %s did not come after %s" % ("/".join("0x%x" % i for i in ids), button))
+
+    def start_profile_save(self):
+        """Back out to the profile editor, then press B again to start saving without waiting for completion."""
+        yield from self.press("b-button", screens.EDIT)
+        self.tap("b-button")
 
     def row(self, target, pad=1, most=14):
         """Move to target with pad, using the frontmost list on each attempt. Check again after 0.8 seconds

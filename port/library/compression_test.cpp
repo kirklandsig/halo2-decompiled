@@ -16,7 +16,13 @@ long zlib_inflate_stream_free(s_inflate_stream *);
 // More than one stored block (65,535 bytes) and more than two windows (32 KB).
 static byte source[70001], decoded[sizeof(source) + 1], wire[sizeof(source) + 128];
 enum { header_bytes = 2, checksum_bytes = 4, container_bytes = header_bytes + checksum_bytes };
+enum { deflate_32k_window = 0x78, preset_dictionary = 0x20, header_divisor = 31 };
 enum { stored_limit = 65535, stored_header = 5 };
+// The low bit marks the last block. The next two give its type.
+enum { block_header_mask = 7, nonfinal_stored = 0, final_stored = 1, final_fixed = 3, final_reserved = 7 };
+
+static const byte abc[] = {65, 66, 67};
+static const byte stored_abc[] = {deflate_32k_window, 0x01, final_stored, 3, 0, 0xfc, 0xff, 65, 66, 67, 1, 0x8d, 0, 0xc7};
 
 // Match the game's packing and unpacking pools.
 static byte game_pool[0x4b000] __attribute__((aligned(16)));
@@ -24,7 +30,6 @@ static byte read_pool[0x10000] __attribute__((aligned(16)));
 
 static void sums()
 {
-	byte abc[] = {65, 66, 67};
 	CHECK("initial sum", zlib_output_checksum_update(0, 0, 0) == 1);
 	CHECK("empty span keeps seed", zlib_output_checksum_update(0x00080004, abc, 0) == 0x00080004);
 	// The first sums are 66, 132, 199. Their running totals are 66, 198, 397.
@@ -59,9 +64,9 @@ static void round_trip(int level)
 		loop_allocator_zalloc, loop_allocator_zfree, &pool);
 	CHECK("game pool encoder success", status == 0);
 	CHECK("match coding reduces a repeated network block", used > container_bytes && used < (long)sizeof(source) / 10);
-	CHECK("level hint and header check", wire[0] == 0x78 && (wire[1] >> 6) == (level == 3 ? 1 : 3) &&
-		(256 * wire[0] + wire[1]) % 31 == 0 && !(wire[1] & 0x20));
-	CHECK("fixed code block", (wire[header_bytes] & 7) == 3);
+	CHECK("level hint and header check", wire[0] == deflate_32k_window && (wire[1] >> 6) == (level == 3 ? 1 : 3) &&
+		(256 * wire[0] + wire[1]) % header_divisor == 0 && !(wire[1] & preset_dictionary));
+	CHECK("fixed code block", (wire[header_bytes] & block_header_mask) == final_fixed);
 	CHECK("encoder returned its workspace", pool->free == pool->size && !pool->first && !pool->last);
 	if (status || used < container_bytes || used >= (long)sizeof(wire))
 		return;
@@ -93,14 +98,13 @@ static void round_trip(int level)
 	CHECK("short buffer releases workspace", pool->free == pool->size);
 }
 
-static const byte stored_abc[] = {0x78, 0x01, 1, 3, 0, 0xfc, 0xff, 65, 66, 67, 1, 0x8d, 0, 0xc7};
-static const byte empty_stream[] = {0x78, 0x01, 3, 0, 0, 0, 0, 1};
+static const byte empty_stream[] = {deflate_32k_window, 0x01, final_fixed, 0, 0, 0, 0, 1};
 
 // Literal widths 4 on symbols 64 through 71, width 2 on 256 and 257,
 // and one distance of width 1. Repeats 16, 17 and 18 describe the trees.
 // A literal A followed by length 3 at distance 1 makes four As.
 // The first sums 66, 131, 196, 261 add to 654.
-static const byte dynamic_stream[] = {0x78, 0x01, 0x0d, 0xc0, 0xb7, 0x01, 0x00, 0x00, 0x0c, 0x80,
+static const byte dynamic_stream[] = {deflate_32k_window, 0x01, 0x0d, 0xc0, 0xb7, 0x01, 0x00, 0x00, 0x0c, 0x80,
 	0xa0, 0xd7, 0xd2, 0xf3, 0xff, 0x3b, 0x9b, 0x92, 0x02, 0x02, 0x8e, 0x01, 0x05};
 
 // Callbacks that give no memory and count their calls.
@@ -124,7 +128,6 @@ static void examples()
 	length = sizeof(wire);
 	CHECK("encode empty input", zlib_pack_buffer(wire, &length, 0, 0, 1, 0, 0, 0) == 0 &&
 		length == sizeof(empty_stream) && !memcmp(wire, empty_stream, length));
-	const byte abc[] = {65, 66, 67};
 	length = sizeof(wire);
 	CHECK("manual entire stored container", zlib_pack_buffer(wire, &length, abc, 3, 0, 0, 0, 0) == 0 &&
 		length == sizeof(stored_abc) && !memcmp(wire, stored_abc, length));
@@ -151,10 +154,10 @@ static void examples()
 	memcpy(wire, stored_abc, sizeof(stored_abc));
 	wire[header_bytes + 3] ^= 1;
 	CHECK("bad stored length", zlib_unpack_buffer(decoded, &room, wire, sizeof(stored_abc), 0, 0, 0) == _zlib_data_error);
-	wire[header_bytes] = 7;
+	wire[header_bytes] = final_reserved;
 	CHECK("reserved block", zlib_unpack_buffer(decoded, &room, wire, sizeof(stored_abc), 0, 0, 0) == _zlib_data_error);
 	// Fixed length three and distance one before any literal.
-	wire[header_bytes] = 3;
+	wire[header_bytes] = final_fixed;
 	wire[header_bytes + 1] = 2;
 	wire[header_bytes + 2] = 0;
 	CHECK("distance before start",
@@ -214,17 +217,18 @@ static void large_blocks()
 	long used = sizeof(wire);
 	long length = sizeof(source);
 	CHECK("stored fallback",
-		zlib_pack_buffer(wire, &used, source, sizeof(source), 3, 0, 0, 0) == 0 && (wire[header_bytes] & 7) == 0);
+		zlib_pack_buffer(wire, &used, source, sizeof(source), 3, 0, 0, 0) == 0 &&
+		(wire[header_bytes] & block_header_mask) == nonfinal_stored);
 	const long block_count = (sizeof(source) + stored_limit - 1) / stored_limit;
 	const long stored_bytes = sizeof(source) + container_bytes + block_count * stored_header;
-	CHECK("second stored block", used == stored_bytes && wire[header_bytes + stored_header + stored_limit] == 1);
+	CHECK("second stored block", used == stored_bytes && wire[header_bytes + stored_header + stored_limit] == final_stored);
 	CHECK("multiple stored blocks decode", zlib_unpack_buffer(decoded, &length, wire, used, 0, 0, 0) == 0 &&
 		length == sizeof(source) && !memcmp(decoded, source, length));
 
 	// A nonfinal stored block fills the window. A final fixed block copies
 	// 258 bytes from distance 32768, then ends before two spare input bytes.
 	const byte suffix[] = {0x1b, 0xbd, 0xff, 0x1f, 0, 0xa5, 0x5a};
-	const byte begin[] = {0, 0, 0x80, 0xff, 0x7f};
+	const byte begin[] = {nonfinal_stored, 0, 0x80, 0xff, 0x7f};
 	enum { window_size = 1 << k_zlib_max_window_bits, short_window_bits = k_zlib_max_window_bits - 1 };
 	enum { match_length = 258, copied = 5 };
 	const unsigned suffix_offset = sizeof(begin) + window_size;

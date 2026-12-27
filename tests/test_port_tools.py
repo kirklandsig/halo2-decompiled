@@ -117,13 +117,38 @@ def test_android_test_selection(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(android, "ROOT", tmp_path)
     monkeypatch.setattr(android, "load", lambda name, path: None)
+    device_steps = ["run_device_tests", "run_surface_test"]
+    all_steps = device_steps + ["check_exports", "play_on_loan", "compare_bionic_pictures"]
     steps = []
-    for step in ("run_device_tests", "run_surface_test", "check_exports", "compare_bionic_pictures"):
+    for step in all_steps:
         monkeypatch.setattr(android, step, lambda *args, step=step: steps.append(step))
     monkeypatch.setattr(sys, "argv", ["test.py", "ndk", "--devices"])
     android.main()
-    assert steps == ["run_device_tests", "run_surface_test"]
+    assert steps == device_steps
     steps.clear()
     sys.argv.pop()
     android.main()
-    assert steps == ["run_device_tests", "run_surface_test", "check_exports", "compare_bionic_pictures"]
+    assert steps == all_steps
+
+
+def test_android_hashes_the_picture_it_compared(monkeypatch, tmp_path, capsys):
+    from hashlib import sha256
+    from port.android import test as android
+
+    # Stand in for the compiler and the two runs of the Android library.
+    monkeypatch.setattr(android.subprocess, "run", lambda *args, **kwargs: None)
+    answers = SimpleNamespace(one_processor=lambda: [])
+
+    def run_test(out, name, command):
+        size = name.removeprefix("bionic-")
+        return f"Bionic page size {size}\nthere is no mainmenu.map "
+
+    monkeypatch.setattr(android, "run_test", run_test)
+    pictures = {"bionic-4096.bmp": b"first", "link-start.bmp": b"first",
+                "bionic-16384.bmp": b"second", "link-moved.bmp": b"second"}
+    # Each file can be read only once.
+    monkeypatch.setattr(Path, "read_bytes", lambda path: pictures.pop(path.name))
+    android.compare_bionic_pictures(tmp_path, tmp_path, tmp_path, answers)
+    assert not pictures
+    assert capsys.readouterr().out.splitlines() == [
+        "PASS same BMP sha256 " + sha256(data).hexdigest() for data in (b"first", b"second")]

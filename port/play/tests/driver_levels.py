@@ -244,9 +244,14 @@ def driver_shut_in():
     It sends no commands while the pause menu is open."""
     drive = load_drive()
 
-    def stay(ticks, step=0.0, **more):
+    def make_driver_with_batches():
+        """Return the driver, its command batches and its log so the check can inspect a whole pause sequence."""
         sent, logs = [], []
         d = drive.Driver(sent.append, lambda: "", logs.append)
+        return d, sent, logs
+
+    def stay(ticks, step=0.0, **more):
+        d, sent, logs = make_driver_with_batches()
         d.s.update(dict({"level": 4, "origin": level4.START, "start_facing": 0.0, "checkpoint": 900}, **more))
         gone = []
         for i in range(ticks // 30):
@@ -264,8 +269,7 @@ def driver_shut_in():
                       ("no volume", {"goal_": "waves4"}), ("the way up the core, with its waves", {"goal_": 4035})):
         assert not stay(6000, **more)[0], why
     # while the pause screen is up nothing is sent, and the walk goes on when no set back comes
-    logs, sent = [], []
-    d = drive.Driver(sent.append, lambda: "", logs.append)
+    d, sent, logs = make_driver_with_batches()
     place = at4(64.0, 170.0, -5.0)
     d.begin_level(1.0, 5000, place, 1050, "a check")
     reads = level_reads(place, level4.VOLUMES)

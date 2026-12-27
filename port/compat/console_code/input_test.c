@@ -93,7 +93,7 @@ static void check_blocks(void)
 	{
 		make_input(&f, i, &t);
 		assert(t.arguments[0] == (unsigned)block_at(0) && t.arguments[4] == (unsigned)block_at(1));
-		printf("%08x %08x %08x\n", t.arguments[1], t.words[0], t.words[3 * NUMBERS - 1]);
+		printf("%08x %08x %08x\n", t.arguments[1], t.words[0], t.words[3 * WORDS_PER_BLOCK - 1]);
 	}
 	block_at(2)[0] = 42;
 	copy_globals(&f, 0, 0);
@@ -111,7 +111,7 @@ static void check_trial_spacing(void)
 	shape.blocks = 0;
 	assert((void *)trial_at(tests, 1) == tests[0].words);
 	shape.blocks = 1;
-	assert((void *)trial_at(tests, 1) == &tests[0].words[NUMBERS]);
+	assert((void *)trial_at(tests, 1) == &tests[0].words[WORDS_PER_BLOCK]);
 	shape.blocks = BLOCKS;
 	assert(trial_at(tests, 1) == &tests[1]);
 }

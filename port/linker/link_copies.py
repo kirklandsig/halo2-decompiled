@@ -190,6 +190,10 @@ def assembled(link, source, text):
     return None
 
 
+# The report uses "V" for every definition made weak here, including functions.
+REPORT_WEAK_DEFINITION = "V"
+
+
 def copy_objects(link):
     """Make the object copies and update the symbol tables used for reports.
     Reports keep the original names for private copies, counted calls and names containing '@' except renamed data."""
@@ -216,9 +220,8 @@ def copy_objects(link):
         for row in link.replaced:
             if row[3] == link.file_of(key) and row[5].startswith("replaced"):
                 row[5] = "not replaced: objcopy could not copy the game file's object"
-    # The report uses "V" for every definition made weak here, including functions.
     for key, names in renames.weak.items():
-        update_symbols(key, lambda n, t, s: (n, "V" if n in names and t in STRONG_TYPES else t, s))
+        update_symbols(key, lambda n, t, s: (n, REPORT_WEAK_DEFINITION if n in names and t in STRONG_TYPES else t, s))
     for key in tables if renames.data else ():
         update_symbols(key, lambda n, t, s: (renames.data.get(n, n), t, s))
     for key, calls in renames.calls.items():

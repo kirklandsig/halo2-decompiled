@@ -18,7 +18,7 @@ static struct
 	void *context;                       /* the awareness asked for, and whether it is refused */
 	int refused, contexts, plain_aware;
 	uint32_t window_density, first_density, last_density;
-	int adjusts, ghosts;
+	int adjusts, disable_ghosting_calls;
 	unsigned char down[256];             /* the keys down now, by virtual key */
 	int last_key_mapping;
 	uint32_t raw_flags;
@@ -77,7 +77,7 @@ static int TEST_SYSTEM_CALL pc_adjust(struct test_rect *rect, uint32_t style, in
 
 static void TEST_SYSTEM_CALL pc_no_ghost(void)
 {
-	pc.ghosts++;
+	pc.disable_ghosting_calls++;
 }
 
 static int16_t TEST_SYSTEM_CALL pc_key_now(int key)
@@ -714,7 +714,7 @@ static void pc_displays(void)
 {
 	struct pc_display_checks checks;
 	int turn;
-	fake.monitor_info = READ_GIVE;
+	fake.monitor_info_fails = 0;
 	port_window_system_stand_in("MonitorFromWindow", (void *)pc_monitor_of);
 	port_window_system_stand_in("GetMonitorInfoA", (void *)fake_monitor_info);
 	for (turn = 1; !pc_displays_turn(&checks) && turn < PC_TURNS; turn++)
@@ -780,11 +780,21 @@ static void pc_densities(void)
 		"the eye", checks.restored_apparent_size);
 }
 
+/* Check focus, capture and input with or without scan-code lookup. */
+static void pc_check_input(int old)
+{
+	struct port_window_status status;
+	port_window_read_status(&status);
+	test_check("pc", "the window has the focus and the mouse", status.focused == 1 && status.captured == 1);
+	pc_keys(old);
+	pc_mouse();
+	pc_pointer();
+}
+
 #define PC_PER_MONITOR_AWARE_V2 ((void *)(intptr_t)-4)
 
 static void mode_pc(void)
 {
-	struct port_window_status status;
 	pc_stand_ins(0);
 	pc.first_density = 120;
 	pc.window_density = 144;
@@ -795,12 +805,8 @@ static void mode_pc(void)
 	test_check("densities", "and works the window's frame out for the density of the display it opened on",
 		pc.adjusts > 1 && pc.last_density == 144 && client_is(640, 480));
 	test_check("answers", "the system is told once to put no picture of its own over a window slow to answer",
-		pc.ghosts == 1);
-	port_window_read_status(&status);
-	test_check("pc", "the window has the focus and the mouse", status.focused == 1 && status.captured == 1);
-	pc_keys(0);
-	pc_mouse();
-	pc_pointer();
+		pc.disable_ghosting_calls == 1);
+	pc_check_input(0);
 	pc_answers();
 	pc_displays();
 	pc_densities();
@@ -812,17 +818,12 @@ static void mode_pc(void)
    and scan-code lookup and check input and full-screen switching again. */
 static void mode_pc_old(void)
 {
-	struct port_window_status status;
 	pc_stand_ins(1);
 	if (!pc_open())
 		return;
 	test_check("densities", "without the newer calls the process is marked aware of the main display's density",
 		pc.contexts == 0 && pc.plain_aware == 1 && client_is(640, 480));
-	port_window_read_status(&status);
-	test_check("pc", "the window has the focus and the mouse", status.focused == 1 && status.captured == 1);
-	pc_keys(1);
-	pc_mouse();
-	pc_pointer();
+	pc_check_input(1);
 	/* calls missing altogether, from now on */
 	port_window_system_stand_in("GetKeyState", PORT_WINDOW_SYSTEM_LACKS);
 	port_window_system_stand_in("GetClipCursor", PORT_WINDOW_SYSTEM_LACKS);
@@ -942,7 +943,9 @@ static int TEST_SYSTEM_CALL text_window_to_front(void *window)
 	return !text_window.refuses;
 }
 
-/* a second later: how often the window has asked to be in front */
+enum { PC_FRONT_RETRY_MS = 250, PC_FRONT_LIMIT_MS = 30000 };
+
+/* Count requests to bring the game to the front over one second. */
 static int text_window_asks(void *front)
 {
 	const int before = text_window.asked;
@@ -950,7 +953,7 @@ static int text_window_asks(void *front)
 	text_window.front = front;
 	for (i = 0; i < 4; i++)
 	{
-		text_window.later += 250;
+		text_window.later += PC_FRONT_RETRY_MS;
 		present_test_frame();
 	}
 	return text_window.asked - before;
@@ -991,7 +994,7 @@ static void mode_text_window(const char *how)
 	}
 	if (strcmp(how, "late") == 0)
 	{
-		text_window.later += 30000;
+		text_window.later += PC_FRONT_LIMIT_MS;
 		test_check("text window", "after the first seconds it is left in front too", text_window_asks(text) == 0);
 		return;
 	}

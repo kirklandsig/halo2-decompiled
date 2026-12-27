@@ -36,9 +36,12 @@ enum port_piece
 	PORT_PIECE_STREAM,
 	PORT_PIECES = PORT_PIECE_STREAM + PORT_CALL_STREAMS
 };
-/* where the game has each piece now, NULL where it set none; and the streams' three words as it gave them */
-extern void const *port_looked_of[PORT_PIECES];
-extern DWORD port_looked_streams[PORT_CALL_STREAMS][3];
+/* The original addresses, or NULL for pieces the game has not set. */
+extern void const *port_game_piece_addresses[PORT_PIECES];
+
+/* Keep the game's three stream words before replacing the buffer address for the drawing thread. */
+enum { PORT_CALL_STREAM_BUFFER, PORT_CALL_STREAM_STRIDE, PORT_CALL_STREAM_OFFSET, PORT_CALL_STREAM_WORDS };
+extern DWORD port_looked_streams[PORT_CALL_STREAMS][PORT_CALL_STREAM_WORDS];
 
 /* with the check, a draw is queued: sums are kept for the vertex range given by START and COUNT or
    spanned by INDICES (COUNT 0: none), and for the textures and palettes set on its stages */

@@ -117,8 +117,10 @@ LATER_PACKS = [
     ("d/content/zip in a folder", FILES["none"], 0, ["1 packed file, such as a ZIP, beside the packs. The game reads only what is "
                                                      "unpacked."], "packed"),
     ("t/content", FILES["alone"], 1, [letters_line("u", 0)], None)]
-# (23 of them come behind the 38 maps that the menu has places for)
-MANY_PACKS = [("t/content/many %02d" % i, FILES["alone"], 1, [record_line(80000 + i)], None if i < 17 else "no place") for i in range(40)]
+# One of the first 22 maps replaces a disc map, so only 21 use a new place.
+REMAINING_PLACES = 38 - 21
+MANY_PACKS = [("t/content/many %02d" % i, FILES["alone"], 1, [record_line(80000 + i)],
+               None if i < REMAINING_PLACES else "no place") for i in range(40)]
 
 NO_PACKS_LINES = [
     "none found. Each needs a folder of its own in the folder content, with all its files in it: patch.lvl, patch_v3.lvl where it has "
@@ -223,16 +225,16 @@ def make_look_pack(folder, number=0):
     struct.pack_into("5s", record, PATCH_MAP_PATH, b"a_map")
     struct.pack_into("<I", record, PATCH_MAP_ID, 70001 + number)
     struct.pack_into("<I", record, PATCH_SUM, binascii.crc32(record) ^ 0xffffffff)
-    made = bytearray(4096)
-    struct.pack_into("4s", made, 0, b"daeh")
-    struct.pack_into("<I", made, MAP_VERSION, 8)
-    struct.pack_into("<I", made, MAP_LENGTH, len(made))
-    struct.pack_into("14s", made, MAP_BUILD, b"02.09.27.09809")
-    made[MAP_NEEDS + SHARED_MAP] = 1  # requires shared.map with timestamp zero
-    struct.pack_into("4s", made, MAP_FOOTER, b"toof")
+    map_bytes = bytearray(4096)
+    struct.pack_into("4s", map_bytes, 0, b"daeh")
+    struct.pack_into("<I", map_bytes, MAP_VERSION, 8)
+    struct.pack_into("<I", map_bytes, MAP_LENGTH, len(map_bytes))
+    struct.pack_into("14s", map_bytes, MAP_BUILD, b"02.09.27.09809")
+    map_bytes[MAP_NEEDS + SHARED_MAP] = 1  # requires shared.map with timestamp zero
+    struct.pack_into("4s", map_bytes, MAP_FOOTER, b"toof")
     folder.mkdir(parents=True)
     (folder / "patch.lvl").write_bytes(record)
-    (folder / "a_map.map").write_bytes(made)
+    (folder / "a_map.map").write_bytes(map_bytes)
 
 
 def many_pack_lines(lines):

@@ -260,6 +260,12 @@ static void film_poll_stream(struct film *film)
     film_stream_call(film->stream, status)(film->stream, &status);
 }
 
+/* Return the slot after the pending packets while the caller holds the film lock. */
+static inline __attribute__((always_inline)) unsigned film_next_slot(const struct film *film)
+{
+    return (film->first + film->pending) % film_slots;
+}
+
 /* Submits the samples in the current slot to the sound device.
    Returns 1 if the device accepts the packet. Failure ends the sound.
    Keep both PORT_STORE calls here so the app names film_sound_send
@@ -271,7 +277,7 @@ static int film_sound_send(struct film *film)
     HRESULT result;
     memset(&packet, 0, sizeof(packet));
     pthread_mutex_lock(&film->lock);
-    slot = (film->first + film->pending) % film_slots;
+    slot = film_next_slot(film);
     packet.pvBuffer = PORT_STORE(film->filling);
     packet.dwMaxSize = film->filled * film->channels * 2;
     packet.pdwStatus = PORT_STORE(&film->status[slot]);
@@ -300,7 +306,7 @@ static int16_t *film_wait_for_slot(struct film *film)
         film_retire_slots(film);
         stop = film->stop;
         pending = film->pending;
-        slot = (film->first + film->pending) % film_slots;
+        slot = film_next_slot(film);
         pthread_mutex_unlock(&film->lock);
         if (stop)
             return NULL;

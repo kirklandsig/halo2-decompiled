@@ -9,9 +9,9 @@ import time
 import types
 from pathlib import Path
 
-import first_start_test as first
 import player_folder as maker
 import whole
+from first_start_tests import common as first
 
 ROOT = Path(__file__).resolve().parents[3]
 COMMIT = types.SimpleNamespace(name="0123456789" * 4, time=1800000000, changes=[])

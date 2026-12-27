@@ -15,12 +15,12 @@ from test_bench import Recording, c_source_names, linux_link_command
 from test_build import LINK
 from test_clock import device_problems, sound_problems, split_devices, threads_match
 from test_levels import first_audible_frame
-from test_lost_hosts import LOST_FRAMES, Steps, found_line, lost_device, lost_line
+from test_lost_hosts import LOST_FRAMES, UNANSWERED, Steps, found_line, left_behind, lost_device, lost_line, write_held_up
 from test_numbers import count_returns, decay_time
-from test_outputs import replay_problems
-from test_queue import Drifted, sent_in_order, split_dry_spells
+from test_outputs import check_silent_outputs, mixer_through, replay_problems, start_follow_tests
+from test_queue import Drifted, reported, sent_in_order, split_dry_spells
 from test_reference import PHASE_UNIT, check_spans, interpolated_tone
-from test_runs import LONGEST_HOLD_UP_US, numbered
+from test_runs import Checks, LONGEST_HOLD_UP_US, OutputRun, numbered, wrapped_product_modulo
 from test_speakers import first_nonzero
 from test_windows import WindowsBench
 
@@ -43,6 +43,16 @@ class SoundChecks(unittest.TestCase):
             self.assertEqual(sound_problems(b + a + c), (["the sounds out of order"], 0))
             self.assertEqual(sound_problems(a + a + b + c[:43]), (["a twice", "c not whole (10 of 12 frames)"], 1))
             self.assertEqual(sound_problems(b"")[1], 3)
+
+    def test_unsigned_product_wraps_before_remainder(self):
+        self.assertEqual(wrapped_product_modulo(65536, 65537, 1000), 536)
+
+    def test_optional_clock_change(self):
+        cases = ((0, 60, "off", None), (-1000, 120, "on", "asleep:60"))
+        bench = SimpleNamespace(start=lambda name, args: args)
+        with patch("test_outputs.FOLLOW_CASES", cases):
+            self.assertEqual(start_follow_tests(bench), [(cases[0], [0, 60, "off"]),
+                                                         (cases[1], [-1000, 120, "on", "asleep:60"])])
 
     def test_device_cut_stops_at_last_matching_frame(self):
         minimum = 450 * 48  # 450 ms on the first device
@@ -77,6 +87,50 @@ class SoundChecks(unittest.TestCase):
         steps = Steps(run, "alsa")
         steps.expect_active_writes()
         self.assertEqual(steps.problems, ["opened, then active: [True, True, False], not [True, True, True]"])
+
+    def test_playback_through_second_write(self):
+        writes = ["WROTE 1 0 48001 1", "WROTE 1 48001 48003 1"]
+        for frames, whole, passes in (([], False, False), ([0, 48002], False, False), ([1, 48002], False, True),
+                                      ([1, 48002], True, False), ([48001], False, False), ([48001, 48002], True, True)):
+            run = SimpleNamespace(stdout=writes, numbers=lambda: frames, counts=lambda kind: (0, 0), stderr=[])
+            steps = Steps(run, "alsa")
+            steps.plays_through_second_write(whole)
+            self.assertEqual(not steps.problems, passes, (frames, whole))
+
+    def test_held_write_with_and_without_a_third_device(self):
+        lines = ["OPEN 1 1 0 2", "WROTE 1 0 2 1", "CLOSE 1 3000", "OPEN 2 0 0 2"]
+        for plays in (False, True):
+            third = ["OPEN 3 1 0 2", "WROTE 3 2 4 1"] if plays else []
+            run = SimpleNamespace(stdout=lines + third, numbers=lambda: [0, 1, 2, 3] if plays else [0, 1],
+                                  counts=lambda kind: (0, 0), stderr=[left_behind("alsa"), UNANSWERED])
+            steps = Steps(run, "alsa")
+            write_held_up(steps, plays)
+            self.assertEqual(steps.problems, [])
+
+    def test_only_zero_drops_on_the_selected_output_are_allowed(self):
+        counts = "sound: alsa output: 2 underruns, 0 frames dropped"
+        with patch.object(OutputRun, "taken", return_value=None):
+            run = OutputRun("", counts, Path("unused"), 0)
+        self.assertEqual(reported(run, "alsa"), [])
+        self.assertEqual(reported(run, "pulse"), ["said " + counts])
+        run.stderr.append(counts.replace("0 frames", "1 frames"))
+        self.assertEqual(reported(run, "alsa"), ["said " + " | ".join(run.stderr)])
+
+    def test_off_reports_an_open_output_once(self):
+        check = Checks("outputs")
+        off = SimpleNamespace(stderr=[], value=lambda key: ["1"])
+        nowhere = SimpleNamespace(stderr=[
+            "sound: no output named nowhere, using silence. HALO2_PORT_SOUND_OUTPUT takes auto, pulse or alsa"])
+        runs = SimpleNamespace(check=check, run=lambda output, *args: off if output == "off" else nowhere)
+        check_silent_outputs(runs)
+        self.assertEqual(len(check.results), 2)
+        self.assertEqual(check.failed, ["off is silence, and nothing is said of it: an output opened"])
+
+    def test_mixer_replay_rejects_a_bad_wave_header(self):
+        bench = SimpleNamespace(start=lambda *args, **kwargs: SimpleNamespace(finish=lambda: None))
+        with patch.object(Path, "exists", return_value=True), patch.object(Path, "read_bytes", return_value=bytes(48)):
+            with self.assertRaisesRegex(RuntimeError, "no wave file"):
+                mixer_through(bench, None, "alsa")
 
     def test_return_threshold(self):
         self.assertEqual(count_returns([], 0), 0)

@@ -204,7 +204,7 @@ static void test_random_state(struct test_memory *m, struct port_pixel_state *p,
 	for (k = 0; k < stages; k++)
 	{
 		struct test_place of = test_next(2) ? before : test_place(test_next(8) == 0);
-		p->texture_modes[k] = 1;
+		p->texture_modes[k] = PORT_MODE_FLAT;
 		test_texture(&p->samplers[k], m->words, of);
 	}
 }

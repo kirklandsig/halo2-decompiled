@@ -119,13 +119,14 @@ def retreat_with_one_at_its_side():
 @check
 def no_retreat_beside_the_goal():
     """Beside the goal's box the unit goes on in, whatever its shield, but not from under the box."""
-    for below, shielded in ((0.0, 0), (3.0, 1)):
+    for box_bottom_z, expected_shield_calls in ((0.0, 0), (3.0, 1)):
         d, log = low_on_shield(16, [], [], vitality=Vitality(1.0, 1.0, 1.0, 0.1))
         in_play(d, 46)
         calls = []
         d.shield, d.fight = lambda *a: calls.append(a) or True, lambda *a, **k: False
-        d.play(50.0, 1000, box_reads({16: ((1.0, -1.0, below), (1.0, 2.0, 2.0))}), None, ORIGIN, AHEAD)
-        assert len(calls) == shielded, (below, calls, log)
+        reads = box_reads({16: ((1.0, -1.0, box_bottom_z), (1.0, 2.0, 2.0))})
+        d.play(50.0, 1000, reads, None, ORIGIN, AHEAD)
+        assert len(calls) == expected_shield_calls, (box_bottom_z, calls, log)
 
 
 # ---- places out of the enemies' sight

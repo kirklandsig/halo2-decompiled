@@ -3,8 +3,8 @@
 The planner answers asynchronously. If the unit has moved too far, joining the first waypoint could
 take it across an obstacle. A new request includes places where earlier walks got stuck."""
 
-from winplay.geometry import flat, frame_to_world
-from winplay.player.common import PLAN_HUNTS, PLAN_WAIT, STAND_FAR, STAND_FARTHER
+from winplay.geometry import flat
+from winplay.player.common import PLAN_HUNTS, PLAN_WAIT
 from winplay.player.way_files import way_name
 
 PLAN_LEFT, PLAN_STALES = 1.0, 3     # distance from the requested start, and consecutive answers we may discard
@@ -84,8 +84,7 @@ class Plans:
         short = PLAN_HUNT_SHORT if volume is None else flat(r["unit centre"], self.centre) - PLAN_GAINS
         if not answer.get("whole") and answer["left"] > short:
             return None
-        farther = STAND_FARTHER if self.nobody(second) >= STAND_FAR else 1.0
-        if volume is None and answer["length"] > PLAN_HUNT_LONG * farther:
+        if volume is None and answer["length"] > PLAN_HUNT_LONG * self.hunt_distance_factor(second):
             note["why"] = "%.0f long" % answer["length"]
             return None
         return way
@@ -160,8 +159,8 @@ class Plans:
         b = self.box
         ways = self.ways_here(b.get("volume count"))
         # If the box is unreachable, the planner can aim for the furthest reachable point on the file's way.
-        self.plan_via = [frame_to_world(self.frame, q) for q in ways["ways"].get(self.index) or ()] \
-            if ways and self.frame is not None else []
+        self.plan_via = self.way_places(self.index) \
+            if ways and self.frame is not None and ways["ways"].get(self.index) else []
         return self.ask_plan(self.target, {
             "box": dict((k, b["volume " + k]) for k in ("position", "forward", "up", "extents")),
             "avoid": self.avoided() + list(self.things.values()), "via": self.plan_via}, second, r)

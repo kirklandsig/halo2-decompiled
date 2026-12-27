@@ -11,12 +11,15 @@ from winplay.player import deck, level, volume
 from winplay.player.common import VOLUME_NONE
 from winplay.tests.support import check
 from winplay.tests.test_goals import way_text
-from winplay.tests.worlds import level_report_text
+from winplay.tests.worlds import last_rows, level_report_text
 from winplay.tests.level_worlds import with_planner
 from winplay.tests.fight_worlds import FightWatcher, FightWorld, fire_world_run
 
 # where the tables, the object and its definition lie in the stand-in's memory
+NAMES_POINTER, TAGS_POINTER, SCENARIO_POINTER = 0x800000, 0x800004, 0x800008
 NAMES, TAGS, SCENARIO, VOLUMES, MODEL, NODES, SHIP, DEFINITION = (0x900000 + 0x10000 * k for k in range(8))
+SHIP_NAME_INDEX, SHIP_INDEX = 102, 7
+SHIP_MATRIX_OFFSET, SHIP_NODE_NAME = 0x200, 0x1234
 # the object's frame: its front toward the start, its middle 10 from it, its upper floor at the world's
 MATRIX = (1.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 10.0, -2.31)
 UPRIGHT = (1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0)
@@ -28,23 +31,25 @@ class DeckWatcher(FightWatcher):
 
     def __init__(self, world):
         FightWatcher.__init__(self, world)
-        self.addresses = {"g_object_indices_by_name": 0x800000, "g_tag_instances": 0x800004, "g_scenario": 0x800008}
+        self.addresses = {memory.NAMED_OBJECTS: NAMES_POINTER, "g_tag_instances": TAGS_POINTER, "g_scenario": SCENARIO_POINTER}
 
     def object_address(self, handle):
-        return SHIP if handle & 0xffff == 7 else FightWatcher.object_address(self, handle)
+        return SHIP if handle & 0xffff == SHIP_INDEX else FightWatcher.object_address(self, handle)
 
     def read_at(self, address, size):
-        if address < 0x800000:
+        if address < NAMES_POINTER:
             return FightWatcher.read_at(self, address, size)
-        _, _, tag_byte_count, tag_data = memory.WATCH_RECORDS["!"]
-        known = {0x800000: ("<I", NAMES), 0x800004: ("<I", TAGS), 0x800008: ("<I", SCENARIO),
+        known = {NAMES_POINTER: ("<I", NAMES), TAGS_POINTER: ("<I", TAGS), SCENARIO_POINTER: ("<I", SCENARIO),
                  SCENARIO + carriers.VOLUMES: ("<I", VOLUMES),
-                 VOLUMES + carriers.VOLUME_SIZE * 9 + carriers.VOLUME_NODE: ("<i", 0x1234),
-                 NAMES + 4 * 102: ("<i", 0x120007), SHIP: ("<I", 0xe1230005),
-                 SHIP + carriers.CARRIER_MATRICES: ("<h", 0x200), SHIP + 0x200: ("<13f",) + MATRIX,
-                 TAGS + tag_byte_count * 5 + tag_data: ("<I", DEFINITION), DEFINITION + carriers.CARRIER_MODEL: ("<i", 0x770006),
-                 TAGS + tag_byte_count * 6 + tag_data: ("<I", MODEL), MODEL + carriers.NODE_COUNT: ("<i", 1),
-                 MODEL + carriers.NODES: ("<I", NODES), NODES: ("<i", 0x1234)}
+                 VOLUMES + carriers.VOLUME_SIZE * 9 + carriers.VOLUME_NODE: ("<i", SHIP_NODE_NAME),
+                 NAMES + 4 * SHIP_NAME_INDEX: ("<i", 0x120000 | SHIP_INDEX), SHIP: ("<I", 0xe1230005),
+                 SHIP + carriers.CARRIER_MATRICES: ("<h", SHIP_MATRIX_OFFSET),
+                 SHIP + SHIP_MATRIX_OFFSET: ("<13f",) + MATRIX,
+                 TAGS + memory.TAG_ENTRY_SIZE * 5 + memory.TAG_DEFINITION: ("<I", DEFINITION),
+                 DEFINITION + carriers.CARRIER_MODEL: ("<i", 0x770006),
+                 TAGS + memory.TAG_ENTRY_SIZE * 6 + memory.TAG_DEFINITION: ("<I", MODEL),
+                 MODEL + carriers.NODE_COUNT: ("<i", 1), MODEL + carriers.NODES: ("<I", NODES),
+                 NODES: ("<i", SHIP_NODE_NAME)}
         raw = struct.pack(*known[address]) if address in known else None
         return raw if raw is not None and len(raw) == size else None
 
@@ -63,11 +68,11 @@ def carried_box_axes():
     """A scaled node moves the box and turns its axes without changing their lengths."""
     class ScaledDeck(DeckWatcher):
         def read_at(self, address, size):
-            if address == SHIP + 0x200:
+            if address == SHIP + SHIP_MATRIX_OFFSET:
                 return struct.pack("<13f", 2, *MATRIX[1:10], 0, 10, -2)
             return super().read_at(address, size)
 
-    box = {"volume object": 102, "volume position": [1, 2, 3], "volume forward": [1, 0, 0], "volume up": [0, 0, 1]}
+    box = {"volume object": SHIP_NAME_INDEX, "volume position": [1, 2, 3], "volume forward": [1, 0, 0], "volume up": [0, 0, 1]}
     placed = carriers.carried_box(ScaledDeck(None), 9, box)
     assert placed["volume position"] == [4, 8, 4] and box["volume position"] == [1, 2, 3]
     assert placed["volume forward"] == [0, -1, 0] and placed["volume up"] == [0, 0, 1]
@@ -141,7 +146,8 @@ LINES = "level 30\ngoals 9 12\ndeck 9  -6 -2.9 0.95  7 2.9 5.65\ndeck 9 post  0.
     "deck 9 post 3.7 0.6 3.31  4 0 3.31\ndeck 9 down  4 0 3.31  2 0 3.31  -0.6 0 3.31  -2.6 0 2.39  -3.3 0 1.9  -4 0 1.55\n" \
     "deck 9 call  4 0 3.31  2 0 3.31  -0.5 0 3.31\ndeck 9 foot  -4.3 0 1.3\ndeck 9 face  -1.2 0 3.55\n"
 ROOF = "deck 9 roof  3.4 1.5 3.31  0.8 1.6 3.31  -0.5 1.6 3.31\n"
-BOXES = {9: ((0.0, 0.0, 0.0), 0.0, (1.98, 3.41, 1.84), 102), 12: ((-6.0, -6.0, 0.8), 30.0, (1.2, 0.8, 2.0), VOLUME_NONE)}
+BOXES = {9: ((0.0, 0.0, 0.0), 0.0, (1.98, 3.41, 1.84), SHIP_NAME_INDEX),
+         12: ((-6.0, -6.0, 0.8), 30.0, (1.2, 0.8, 2.0), VOLUME_NONE)}
 
 
 def read_lines(text):
@@ -158,7 +164,7 @@ def go(ways, limit, hurt=None, below=None):
         def __init__(self, *a, **k):
             DeckWorld.__init__(self, *a, **k)
             self.hurt, self.below = hurt, below
-            self.boxes[9] = ([-4.91, -1.74, 1.18], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.98, 3.41, 1.84], 102)
+            self.boxes[9] = ([-4.91, -1.74, 1.18], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.98, 3.41, 1.84], SHIP_NAME_INDEX)
     w, lv = with_planner(eyes, lambda: fire_world_run(
         watcher=DeckWatcher, kind=World, foe_until=1e9, fight=True, foe=(0.0, 3.0, 1.0),
         boxes=BOXES, ways=ways, shield=0.02, foe_shield=0.2, limit=limit))
@@ -168,7 +174,9 @@ def go(ways, limit, hurt=None, below=None):
 @check
 def deck_lines():
     """The deck lines are read, and one with an unknown word or a number too few is refused."""
-    assert set(read_lines(LINES + ROOF)["decks"][9]) == {"box", "post", "down", "call", "foot", "face", "roof"}
+    ways = read_lines(LINES + ROOF)
+    assert ways["file"] == "way.txt" and ways["path"] is None
+    assert set(ways["decks"][9]) == {"box", "post", "down", "call", "foot", "face", "roof"}
     for bad in ("deck 9 aft 1 2 3\n", "deck 9 post 1 2 3\n", "deck 9 1 2 3 4 5\n"):
         try:
             read_lines("level 30\n" + bad)
@@ -224,7 +232,7 @@ def deck_hurt_on_slope():
     w, lv, _ = go(read_lines(LINES), 480.0, below="slope")
     d = lv.summary()["on board"]
     assert isinstance(w.below, float) and d[0]["ups"] == 1 and [q[0] for q in w.passed] == [9, 12] and w.deaths == 0, (
-        w.below, d, w.passed, [r["what"] for r in lv.rows][-25:])
+        w.below, d, w.passed, last_rows(lv, 25))
 
 
 def level_on_board():
@@ -275,7 +283,7 @@ def stubbed():
     """level_on_board() at the ship's own frame, whose walks and errands are only written down: (the answer, the list)."""
     lv, said = level_on_board(), []
     lv.centre = None                            # (no volume is gone for)
-    lv.carrier = {"matrix": UPRIGHT, "volume": 9, "by": 7, "lines": {
+    lv.carrier = {"matrix": UPRIGHT, "volume": 9, "by": SHIP_INDEX, "lines": {
         "box": [-9.0] * 3 + [9.0] * 3, "post": [[2.0, 0.0, 3.31], [4.0, 0.0, 3.31]]}}
     lv.crew, lv.in_hand, lv.fight_step, lv.load_step = lambda: [], lambda: None, lambda *a: False, lambda *a: False
 
@@ -295,6 +303,12 @@ def aboard(lv, phase):
     lv.deck.update({"phase": phase, "on at": 9.9, "post at": 5.0, "fought": 2.0})
 
 
+def step_on_deck(lv, x):
+    """Return the deck decision at ten seconds for a unit facing along the upper deck at X."""
+    reading = {"unit centre": [x, 0.0, 3.31], "direction": [1.0, 0.0, 0.0]}
+    return lv.deck_step(None, None, 0.0, 10.0, reading, None)
+
+
 @check
 def deck_errands():
     """Check when the unit fetches a weapon instead of returning to its post.
@@ -305,13 +319,12 @@ def deck_errands():
     for arm, hit in ((None, None), ({"index": 12}, None), ({"index": 12}, 9.5)):
         aboard(lv, "post")
         lv.arm, lv.hit_at, lv.last_second = arm, hit, 10.0
-        assert lv.deck_step(None, None, 0.0, 10.0, {"unit centre": [1.0, 0.0, 3.31], "direction": [1.0, 0.0, 0.0]}, None)
+        assert step_on_deck(lv, 1.0)
     assert said == ["post", "weapon", "post"], said
     lv.deck, lv.deck_height, told = None, (8.0, 3.31), len(said)
     for back, on in ((10.0 - 0.5 * deck.DECK_STALE, False), (10.0 - 2.0 * deck.DECK_STALE, True)):
         lv.back_at, lv.deck_height = back, (8.0, 3.31)
-        assert lv.deck_step(None, None, 0.0, 10.0, {"unit centre": [1.0, 0.0, 3.31], "direction": [1.0, 0.0, 0.0]}, None) == on and \
-            (lv.deck is not None) == on, (back, on, lv.deck)
+        assert step_on_deck(lv, 1.0) == on and (lv.deck is not None) == on, (back, on, lv.deck)
     assert len(said) == told + 1, said
 
 
@@ -325,7 +338,7 @@ def deck_hide():
     for x, foe in ((4.0, [-1.3, -0.6, 3.4]), (4.0, [-1.3, -0.6, 1.6]), (4.0, [-1.3, -1.8, 3.4]), (0.0, [-1.3, -0.6, 3.4])):
         lv.crew, lv.hit_at = (lambda: [foe]), 9.5
         aboard(lv, "watch")
-        lv.deck_step(None, None, 0.0, 10.0, {"unit centre": [x, 0.0, 3.31], "direction": [1.0, 0.0, 0.0]}, None)
+        step_on_deck(lv, x)
         got.append((lv.deck["phase"], said[-1], lv.deck["note"]["hides"]))
     assert got == [("hide", "hide", 1), ("roof", "roof", 0), ("roof", "roof", 0), ("roof", "roof", 0)], got
 

@@ -27,12 +27,12 @@ ENTRY(IDirectSoundBuffer_Release, 4);
 ENTRY(IDirectSound_Release, 4);
 
 enum { rate = sound_output_rate, step_ms = 10, most_ms = 6000, click_ms = 1000, returns = 4,
-       first_return = 15, first_positional = 6, /* bins */
+       first_return = 15, first_positional = bin_front_left,
        early_frames = 336, late_frames = 528, level = 4096, rumble_hz = 35 };
 
 static int16_t sound[most_ms * (rate / 1000)];
 
-static void make(const char *kind, unsigned frames)
+static void fill_noise(const char *kind, unsigned frames)
 {
     double part = 1 - exp(-2 * 3.14159265358979323846 * rumble_hz / rate), kept[4] = {0};
     uint32_t noise = 12345;
@@ -48,14 +48,14 @@ static void make(const char *kind, unsigned frames)
     }
 }
 
-static int room_on(int early, int late, unsigned decay_ms)
+static int room_on(int early, unsigned decay_ms)
 {
     if (!test_load_effects(first_room_effect))
         return 0;
     test_set_room(first_room_effect, &(const port_dsi3dl2reverb){
         .flDecayTime = (float)decay_ms / 1000, .flDecayHFRatio = 1,
         .lReflections = early ? 0 : -10000, .flReflectionsDelay = (float)early_frames / rate,
-        .lReverb = late ? 0 : -10000, .flReverbDelay = (float)(late_frames - early_frames) / rate,
+        .lReverb = early ? -10000 : 0, .flReverbDelay = (float)(late_frames - early_frames) / rate,
         .flDiffusion = 100, .flDensity = 100, .flHFReference = 5000});
     return 1;
 }
@@ -85,11 +85,11 @@ int main(int argc, char **argv)
     if (click)
         sound[0] = 3 * level;
     else
-        make(kind, frames);
+        fill_noise(kind, frames);
     test_clock(1000);
     LPDIRECTSOUND device = NULL;
     if (DirectSoundCreate(NULL, &device, NULL) != S_OK || !device ||
-        !room_on(early, !early, (unsigned)atoi(argv[2]))) {
+        !room_on(early, (unsigned)atoi(argv[2]))) {
         printf("FAIL no device or no room\n");
         return 1;
     }
@@ -97,7 +97,7 @@ int main(int argc, char **argv)
     for (unsigned i = 0; i < returns; ++i)
         made[i] = room_return(i);
     static WAVEFORMATEX format = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
-    DSMIXBINVOLUMEPAIR pairs[2] = {{10, 0}, {2, 0}};
+    DSMIXBINVOLUMEPAIR pairs[2] = {{bin_rooms, 0}, {bin_centre, 0}};
     DSMIXBINS bins = {sound_output_channels() == 6 ? 2 : 1, pairs};
     DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), 0, 0, &format, &bins, 0};
     DirectSoundCreateBuffer(&desc, &made[returns]);

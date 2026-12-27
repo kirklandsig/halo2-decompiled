@@ -355,8 +355,8 @@ DROPS(vkDestroyDescriptorPool, VkDescriptorPool)
 MAKES(vkCreateQueryPool, VkQueryPoolCreateInfo, VkQueryPool)
 DROPS(vkDestroyQueryPool, VkQueryPool)
 
-/* Give each pipeline its own handle, in the order requested. */
-static void make_pipeline_handles(uint32_t count, VkPipeline *out)
+/* Give each pipeline or descriptor set its own handle, in the order requested. */
+static inline __attribute__((always_inline)) void make_handles(uint32_t count, uint64_t *out)
 {
 	while (count--)
 		*out++ = handle();
@@ -367,7 +367,7 @@ VkResult vkCreateGraphicsPipelines(VkDevice d, VkPipelineCache c, uint32_t count
 {
 	(void)d; (void)c; (void)info; (void)a;
 	COUNT(vkCreateGraphicsPipelines);
-	make_pipeline_handles(count, out);
+	make_handles(count, out);
 	return VK_SUCCESS;
 }
 VkResult vkCreateComputePipelines(VkDevice d, VkPipelineCache c, uint32_t count, const VkComputePipelineCreateInfo *info,
@@ -375,7 +375,7 @@ VkResult vkCreateComputePipelines(VkDevice d, VkPipelineCache c, uint32_t count,
 {
 	(void)d; (void)c; (void)info; (void)a;
 	COUNT(vkCreateComputePipelines);
-	make_pipeline_handles(count, out);
+	make_handles(count, out);
 	return VK_SUCCESS;
 }
 VkResult vkGetPipelineCacheData(VkDevice d, VkPipelineCache c, size_t *size, void *out)
@@ -393,11 +393,9 @@ VkResult vkResetDescriptorPool(VkDevice d, VkDescriptorPool p, VkFlags f)
 }
 VkResult vkAllocateDescriptorSets(VkDevice d, const VkDescriptorSetAllocateInfo *info, VkDescriptorSet *out)
 {
-	uint32_t i;
 	(void)d;
 	COUNT(vkAllocateDescriptorSets);
-	for (i = 0; i < info->descriptorSetCount; i++)
-		out[i] = handle();
+	make_handles(info->descriptorSetCount, out);
 	return VK_SUCCESS;
 }
 void vkUpdateDescriptorSets(VkDevice d, uint32_t writes, const VkWriteDescriptorSet *w, uint32_t copies, const void *c)

@@ -6,7 +6,7 @@ from driver.flying import LEAD
 from driver.geometry import flat, half_turn, heading
 from driver.later_steps import SLOW, SLOW_SPEED
 from driver.look import LET_GO, move_stick
-from driver.objects import INDEX_MASK, NONE, POOL_HEADER, POSITION_SIZE, WORLD_MIDDLE, strictly_inside_world
+from driver.objects import INDEX_MASK, NONE
 from driver.other_player import OWN_APPROACH_TICKS, OWN_SIDES, SEAT_BEHIND, offered_seat
 from driver.planned_walk import RUN
 from driver.watches import parked_specs, triple
@@ -15,6 +15,7 @@ RUN_UP, IN_AIR = 130, 100   # ticks a run-up and the jump after it may take
 # ticks of the way round it to a side, and of the stand there, before the next side
 ROUND_FOR, BESIDE_FOR = 400, 120
 OFFER = watches.other_specs(1).offer
+CAR_PREFERENCE = 8.0        # subtract this distance from the car already being pursued
 ON_CAR = 3.4                # how near the middle of a car the action button takes the unit onto it
 
 
@@ -171,17 +172,8 @@ class LaterRides:
     # ---- cars of enemies
 
     def middle_of_actor(self, reads, a):
-        """Return the world position of the center of the actor's unit, or a.place if the read fails.
-        A seated unit's own position is relative to its vehicle."""
-        unit, pool = reads.get(watches.actor_specs(a.record).unit), reads.get(watches.POOL)
-        if not isinstance(unit, int) or not isinstance(pool, int):
-            return a.place
-        head = self.memory(pool + POOL_HEADER.size * (unit & INDEX_MASK), POOL_HEADER.size)
-        if not head:
-            return a.place
-        *_, at = POOL_HEADER.unpack_from(head)
-        got = triple(self.memory(at + WORLD_MIDDLE, POSITION_SIZE))
-        return got if strictly_inside_world(got) else a.place
+        """Return the world position of the center of the actor's unit, or a.place if it cannot be read."""
+        return self.world_middle(self.actor_unit_address(reads, a)) or a.place
 
     def later_board(self, seconds, tick, reads, pos, fw, squads):
         """Onto the car of one of these squads with the action button, beside it, and blows from there
@@ -190,7 +182,7 @@ class LaterRides:
         if on and on > tick:
             on = s["on_car_since"] = None
         if s.get("seat"):
-            self.on_car(seconds, tick, reads, pos, squads, on)
+            self.on_car(seconds, tick, pos, squads, on)
             return
         if on:
             s["on_car_since"] = None
@@ -202,7 +194,7 @@ class LaterRides:
         elif not self.later_hunt(seconds, tick, reads, pos, fw):
             self.later_stop()
 
-    def on_car(self, seconds, tick, reads, pos, squads, on):
+    def on_car(self, seconds, tick, pos, squads, on):
         """Attack from the car at intervals of at least 40 ticks.
         After 100 ticks aboard, use a grenade instead of a blow in odd 40-tick intervals counted
         from boarding. A tank needs a grenade placed inside it.
@@ -212,8 +204,7 @@ class LaterRides:
         if not on:
             on = s["on_car_since"] = tick
             self.log("%.1f s t%d: on the car, seat %d, at %s" % (seconds, tick, s["seat"]["seat"], self.where(pos)))
-        crew = any(a.squad in squads and math.dist(self.middle_of_actor(reads, a), pos) < 7.0
-                   for a in s.get("actors") or ())
+        crew = any(a.squad in squads and math.dist(a.place, pos) < 7.0 for a in s.get("actors") or ())
         if not crew and s.get("actors") and tick - on > 60:
             if not 0 <= tick - s.get("used_at", -1000) < 90:
                 s["used_at"], button = tick, ("x-button", "a-button")[tick // 90 % 2]
@@ -228,8 +219,8 @@ class LaterRides:
         """To the nearest of these cars (or the one gone to already, as long as it is not much farther),
         and the button beside it."""
         s = self.s
-        far = [math.dist(at, pos) - (8.0 if record == s.get("later_car") else 0.0) for record, at in cars]
-        record, at = cars[far.index(min(far))]
+        current = s.get("later_car")
+        record, at = min(cars, key=lambda car: math.dist(car[1], pos) - (CAR_PREFERENCE if car[0] == current else 0.0))
         s["later_car"] = record
         if flat(pos, at) > ON_CAR or abs(pos[2] - at[2]) > 2.5:
             w = s.get("later_way")

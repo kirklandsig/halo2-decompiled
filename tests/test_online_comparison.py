@@ -100,3 +100,80 @@ def test_crate_fall_begins_after_seventy_seconds():
     from port.online import full_house_compare_test as cases
 
     assert [cases.falls(t) for t in (69000, 70000, 70500, 71000)] == [0, 0, 1.25, 5]
+
+
+def test_build_reports_last_output_after_header_retry(monkeypatch, tmp_path, capsys):
+    import subprocess
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "port" / "online"))
+    import build_test as build
+    import build_test_windows as windows
+
+    def completed(status, out="", err=""):
+        return subprocess.CompletedProcess([], status, out, err)
+
+    results = iter([completed(0), completed(1, err="'stdio.h' file not found"),
+                    completed(2, "discard" + "x" * 3999, "!\n"), completed(1, err="bad type")])
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        return next(results)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    test = build.Build.__new__(build.Build)
+    test.tree, test.out, test.env, test.log = str(tmp_path), str(tmp_path), {}, []
+    test.probe = SimpleNamespace(WINDOWS_PORT_CC=["clang"], WINDOWS_HOST_HEADERS="headers")
+    test.args = SimpleNamespace(windows_library="msvcrt")
+    host = windows.WindowsBuild(test)
+    assert test.step("empty", ["command"])
+    assert not host.compile_host_file("first.c")
+    assert not host.compile_host_file("second.c")
+    assert ["-Iheaders" in cmd for cmd in calls] == [False, False, True, False]
+    assert len(test.log) == 4 and "file not found" in test.log[1]
+    assert capsys.readouterr().out.splitlines() == [
+        "empty: exit 0", "compile first.c (Windows host, over headers): exit 2", "x" * 3999 + "!",
+        "compile second.c (Windows host, the compiler's own headers): exit 1", "bad type"]
+
+
+def test_name_rule_labels_clashes_and_lists_all_references(monkeypatch, tmp_path, capsys):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "port" / "online"))
+    import build_test as build
+
+    refs = {"host.c": ["__imp__shared@8", "other"]}
+    assert not build.name_rule(tmp_path, {"shared"}, refs, ("Windows host objects", "windows/host-names.txt"))
+    assert (tmp_path / "host-names.txt").read_text() == "host.c: __imp__shared@8 other\n"
+    assert capsys.readouterr().out.splitlines() == [
+        "name rule: the game side defines 1 C names; the Windows host objects refer to 1 of them (windows/host-names.txt)",
+        "host.c refers to __imp__shared@8"]
+
+
+def test_comparison_files_and_unexpected_agreement():
+    from port.online import full_house_compare_test as cases
+
+    def compare_files(folder, names):
+        assert tuple(names) == cases.COPIES
+        assert [(Path(folder) / (name + "-words")).read_text() for name in names] == ["one", "two", ""]
+        print("unexpected agreement")
+        return True
+
+    assert cases.lists_judged_right("-words", ("one", "two", ""), compare_files, False) == (
+        False, "unexpected agreement\n")
+
+
+def test_objective_and_ride_records_keep_their_own_clocks():
+    from port.online import full_house_compare_test as cases
+
+    assert cases.format_objective([(99, 2, 7), (33, 0, 1)]).splitlines() == [
+        "33 1 0 1", "99 3 2 7", f"{cases.END} {cases.END // 33} -1 0"]
+    key = compare.BOARD_VEHICLE + cases.VEHICLE_SLOT
+    assert cases.format_rides([(99, 1), (33, 0)]).splitlines() == [
+        "0 0 0 -1", f"99 0 {key} 1", f"33 0 {key} 0", "50000 0 -1 0"]
+
+
+def test_flag_displacement_starts_and_ends_at_the_third_stop():
+    from port.online import full_house_compare_test as cases
+
+    place = (3, 7, 1)
+    assert [cases.displace_flag(t, place) for t in (39999, 40000, 59999, 60000)] == [
+        place, (5, 7, 1), (5, 7, 1), place]

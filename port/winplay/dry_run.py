@@ -1,13 +1,12 @@
 """port/winplay/dry_run.py: what a run would do, in words (--dry-run)."""
 
 import json
-import os
 
 from winplay.follow_pad import FOLLOW_SETTING
 from winplay.paths import tidy
 from winplay.image import link_command
 from winplay.wine import LOADER_SETTING
-from winplay.report import then_text
+from winplay.report import hold_text, then_text
 
 
 def environment_text(env, beside):
@@ -18,12 +17,11 @@ def environment_text(env, beside):
                      if k.startswith("HALO2_PORT_") or k in ("WINEPREFIX", "WINEDEBUG", "WINEDLLOVERRIDES"))
 
 
-def level_words(args):
+def level_words(args, way):
     """Describe how the player finds a route in levels after the second."""
     text = ""
-    if args.level_way:
-        text += "; the ways, holds, stand places and avoided places of the way file %s first" % ", ".join(
-            os.path.basename(w) for w in args.level_way)
+    if way:
+        text += "; the ways, holds, stand places and avoided places of the way file %s first" % way
     if not args.level_cell:
         return text + "; no search for a way round"
     fine = ", a finer one (%g) near a box on another floor" % args.level_fine if args.level_fine else ""
@@ -31,8 +29,9 @@ def level_words(args):
                    "its table of structure changes" % (args.level_cell, fine))
 
 
-def answers_words(args):
+def answers_words(run):
     """What the answers do, in their order."""
+    args = run.args
     text = "the view answer's steps"
     if args.answer_device:
         text += " and the device answer's"
@@ -40,7 +39,7 @@ def answers_words(args):
         text += ", then the volume answer's"
         if args.answer_level:
             text += "; then, in another level, the level answer's (its waits on a trigger volume, read from its script " \
-                "threads%s)" % level_words(args)
+                "threads%s)" % level_words(args, run.settings["answer_level"]["way"])
     if args.answer_revert:
         text += "; after a revert in the tests' level, the look tests again"
     return text
@@ -49,7 +48,7 @@ def answers_words(args):
 def gamepad_text(run):
     """Who plays the gamepad, when it is not the run's own script alone."""
     args = run.args
-    added = answers_words(args) if args.answer_view else "the second script a round at a time" if run.then else "nothing"
+    added = answers_words(run) if args.answer_view else "the second script a round at a time" if run.then else "nothing"
     return "gamepad: port/runtime's script reader follows the run's copy (%s=1); the harness adds %s to it as the run " \
         "goes" % (FOLLOW_SETTING, added)
 
@@ -63,8 +62,7 @@ def dry_run_text(run):
              "run environment: %s" % environment_text(run.env, run.side),
              "no display: %s" % ("NO" if "DISPLAY" in run.env or "WAYLAND_DISPLAY" in run.env else "yes"),
              "script delay: %g s%s" % (run.delay, " (%s)" % run.delay_why if run.delay_why else ""),
-             "script hold: %s" % ("every press %g s or longer" % args.script_hold if args.script_hold else
-                                  "the script's own")]
+             "script hold: %s" % (hold_text(args.script_hold) if args.script_hold else "the script's own")]
     if args.scripts:
         lines.append("script threads: read every %g s with port/link.py's reader%s" % (
             args.scripts, ", with every script's body" if args.script_bodies else ""))

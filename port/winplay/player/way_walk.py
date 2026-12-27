@@ -7,6 +7,7 @@ The zero-based index "at" selects the next place. Without "hows", every leg is a
 Each entry in "runs" selects a walk (False), a run (True) or a dash ("dash")."""
 
 import collections
+import math
 
 from winplay.geometry import angles, bearing, flat, off, off_leg
 from winplay.player.common import (
@@ -76,15 +77,31 @@ def is_planned_leg(way, index):
     return bool(way.get("planned")) and index < first_file_index(way)
 
 
-def nearby_places(u, places):
-    """Return (horizontal distance, index) pairs for places the unit at U can rejoin."""
-    near = []
+def places_at_height(u, places):
+    """Yield (horizontal distance, index) for each waypoint within WAY_HIGH of the unit's height."""
     for j, q in enumerate(places):
         if abs(u[2] - q[2]) <= WAY_HIGH:
-            away = flat(u, q)
-            if away <= WAY_JOIN:
-                near.append((away, j))
-    return near
+            yield flat(u, q), j
+
+
+def nearest_place(candidates):
+    """Return the shortest distance and earliest index, or (infinity, None) if there are no candidates."""
+    return min(candidates, default=(math.inf, None))
+
+
+def nearby_places(u, places):
+    """Return (horizontal distance, index) pairs for places the unit at U can rejoin."""
+    return [(away, j) for away, j in places_at_height(u, places) if away <= WAY_JOIN]
+
+
+def rejoin_way(k, candidates):
+    """Reset the walk at the nearest waypoint and return True if it is within reach."""
+    away, at = nearest_place(candidates)
+    if away <= WAY_JOIN:
+        k["at"], k["fails"], k["backs"] = at, 0, 0
+        k["note"]["rejoined"] = k["note"].get("rejoined", 0) + 1
+        return True
+    return False
 
 
 class WayWalk:
@@ -230,14 +247,12 @@ class WayWalk:
         if self.planner is None or not at or self.retreat is not None or flat(places[at - 1], places[at]) > LEVEL_TRACK_GAP or \
                 min(flat(u, places[at]), flat(u, places[at - 1])) <= WAY_FLUNG:
             return False
-        near = nearby_places(u, places)
-        if not near:
-            self.keep_rest(k)
-            self.end_way("pushed off it, %.1f from place %d" % (flat(u, places[at]), at + 1), second, r)
-            return True
-        k["at"], k["fails"], k["backs"] = min(near)[1], 0, 0
-        k["note"]["rejoined"] = k["note"].get("rejoined", 0) + 1
-        return False
+        # After a shove, discard out-of-range and unreadable distances before picking the nearest.
+        if rejoin_way(k, nearby_places(u, places)):
+            return False
+        self.keep_rest(k)
+        self.end_way("pushed off it, %.1f from place %d" % (flat(u, places[at]), at + 1), second, r)
+        return True
 
     def off_height(self, k, u, moved_on, second, r):
         """Look for a nearby place at the unit's height when it misses the height of its leg.
@@ -258,12 +273,16 @@ class WayWalk:
                 u[2] - goal[2], at + 1, j + 1, away), r)
             note["rejoined"] = note.get("rejoined", 0) + 1
         elif back and again:
-            # (a place at the unit's own height before one part way up)
-            j = -min((away + 2.0 * abs(u[2] - places[j][2]), -j) for away, j in back)[1]
+            # Count height twice and prefer the later waypoint on a tie.
+            def rank(pair):
+                away, index = pair
+                return away + 2.0 * abs(u[2] - places[index][2]), -index
+
+            away, j = min(back, key=rank)
             k["falls"] = k.get("falls", 0) + 1
             note["falls"] = note.get("falls", 0) + 1
             self._row(second, "the unit is %.2f off the height of place %d of the way: again from place %d, %.2f away" % (
-                u[2] - goal[2], at + 1, j + 1, flat(u, places[j])), r)
+                u[2] - goal[2], at + 1, j + 1, away), r)
         else:
             return
         k["at"], k["fails"] = j, 0

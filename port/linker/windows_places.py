@@ -17,13 +17,13 @@ WINDOWS_CRASH_RE = re.compile(r"port windows: crash: exception 0x([0-9a-f]+) at 
 WINDOWS_FRAMES_RE = re.compile(r"^port windows: the frames at the crash:((?: 0x[0-9a-f]{8})+)$", re.M)
 
 # the exceptions the Windows run's summary names
-WINDOWS_EXCEPTION_WORDS = (("c0000005", "an access violation"), ("c00000fd", "a stack overflow"))
+WINDOWS_EXCEPTION_WORDS = {"c0000005": "an access violation", "c00000fd": "a stack overflow"}
 
 
 def windows_exception_words(code):
     """The words for a crash line's exception code (its hex digits), or ""."""
     try:
-        return dict(WINDOWS_EXCEPTION_WORDS).get("%08x" % int(code, 16), "")
+        return WINDOWS_EXCEPTION_WORDS.get("%08x" % int(code, 16), "")
     except ValueError:
         return ""
 
@@ -51,6 +51,7 @@ WINDOWS_PLACE_RE = re.compile(
     r"0x([0-9a-f]{8})\); stack pointer 0x([0-9a-f]{8}), top (0x[0-9a-f]{8}|unknown)(?:; stack words:(?:((?: "
     r"0x[0-9a-f]{8})+)| none \(([^)]*)\)))?| (could not be opened \(.*\))| at (an unknown place \(.*\)))$", re.M)
 WINDOWS_PLACE_FRAMES = 24           # the callers a thread's row gives at most, as the Linux run's
+WINDOWS_SUMMARY_FRAMES = 8          # callers shown in the thread summary
 WINDOWS_STACK_WORDS_SETTING = "HALO2_PORT_WINDOWS_STACK_WORDS"   # the start-up's words a thread (at most 4,096)
 
 # The same on request, which is how a sample reads the threads of a Windows program without stopping it: a thread of the
@@ -168,7 +169,7 @@ class ThreadPlaces:
         chain = thread.call_chain(self.code)
         frames = [frame for frame, _ in itertools.groupby(self.code.place(caller - 1) for caller, _ in chain)]
         where = "at " + (self.code.place(thread.pc) or "0x%08x (outside the image)" % thread.pc)
-        shown = ", called from (innermost first): %s" % " <- ".join(frames[:8]) if frames else ""
+        shown = ", called from (innermost first): %s" % " <- ".join(frames[:WINDOWS_SUMMARY_FRAMES]) if frames else ""
         if crashed:
             who = "the main thread" if thread.main else label
             self.crashed = "the thread that crashed (%s) %s%s" % (who, where, shown)

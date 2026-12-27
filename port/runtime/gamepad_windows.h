@@ -69,10 +69,10 @@ struct port_joypad
    itself (SDL_GAMECONTROLLER_IGNORE_DEVICES, which a launcher that shows the
    pad a second time sets) */
 int port_joypad_mapped(unsigned long model);
-/* whether a pad of a model that the port could read by its own reports
-   (gamepad_reports.c) is not to be read so: a line in HALO2_PORT_GAMEPAD_MAP
-   or its file says how it is read, or another program keeps it for itself */
-int port_joypad_chosen(unsigned long model);
+/* Return 1 if gamepad_reports.c must skip this model. The player supplied
+   a map through HALO2_PORT_GAMEPAD_MAP or its file, or another program
+   keeps the pad for itself. */
+int port_joypad_skip_reports(unsigned long model);
 /* whether the map of a model is a guess: the port does not know the model, and
    takes the usual order of pads with its buttons and sticks */
 int port_joypad_guessed(unsigned long model);

@@ -109,13 +109,17 @@ def report_calls(log, functions, every):
     calls = sorted({(m.group(1), int(m.group(2)), int(m.group(3), 16), m.group(4)) for m in CALL.finditer(log)})
     functions.read_names(address for _, _, address, _ in calls)
     rows = collections.defaultdict(list)
+    by_site_and_type = collections.defaultdict(set)
     no_detected_difference = unreadable_types = 0
     for where, line, address, through in calls:
-        differences = call_differences(functions.name(address), through)
+        function = functions.name(address)
+        if every:
+            by_site_and_type[where, line, through].add(function)
+        differences = call_differences(function, through)
         if differences is None:
             unreadable_types += 1
         elif differences:
-            rows[where, line, "; ".join(differences)].append(functions.name(address))
+            rows[where, line, "; ".join(differences)].append(function)
         else:
             no_detected_difference += 1
     yield ("calls through a pointer of another type: %d pairs of place and function; %d differ in names only, %d not "
@@ -124,11 +128,8 @@ def report_calls(log, functions, every):
     for (where, line, what), called in sorted(rows.items()):
         yield "  %s:%d %s: %s%s" % (where, line, what, called[0], " and %d more" % (len(called) - 1) if called[1:] else "")
     if every:
-        places = collections.defaultdict(set)
-        for where, line, address, through in calls:
-            places[where, line, through].add(functions.name(address))
-        yield "every place of such a call: %d" % len(places)
-        for (where, line, through), called in sorted(places.items()):
+        yield "every place of such a call: %d" % len(by_site_and_type)
+        for (where, line, through), called in sorted(by_site_and_type.items()):
             yield "  %s:%d through %s: %s" % (where, line, through, "; ".join(sorted(called)))
 
 

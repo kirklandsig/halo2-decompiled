@@ -36,6 +36,14 @@ SCRIPT_MAP = """ image
 
 CALL_NODE, VALUE_NODE = 0, 1
 GLOBAL_NODE = VALUE_NODE | 4
+GAME_CLOCK = 0x500000
+THREAD_SALT = 0x1234           # high half of the thread ID, with pool index 0 in the low half
+THREAD_ID = f"0x{THREAD_SALT << 16:08x}"
+
+
+def set_game_tick(link, mem, tick):
+    """Set the simulated game clock to the tick the script reader should see."""
+    mem.word(GAME_CLOCK + link.GAME_TIME_OFFSET, tick)
 
 
 def script_world(link, mem, base, waiting=True):
@@ -47,8 +55,8 @@ def script_world(link, mem, base, waiting=True):
     addresses = dict((n, a + delta) for n, a in (
         ("g_hs_threads", 0x410000), ("g_hs_expression_nodes", 0x410004), ("g_game_time_globals", 0x410008),
         (link.SCENARIO_GLOBAL, 0x410010), ("g_hs_functions_table", 0x410100)))
-    mem.word(addresses["g_game_time_globals"], 0x500000)
-    mem.word(0x500000 + link.GAME_TIME_OFFSET, 900)
+    mem.word(addresses["g_game_time_globals"], GAME_CLOCK)
+    set_game_tick(link, mem, 900)
 
     # Call 0 points to name 1, which links to arguments 2 and 3.
     # Call 4 points to name 5, which links to argument 6. Node 7 is unused.
@@ -70,11 +78,10 @@ def script_world(link, mem, base, waiting=True):
     mem.word(0x530000 + link.POOL_DATA, 0x540000)
     frame = 0x540000 + link.HS_THREAD_STACK
     thread = bytearray(link.HS_THREAD_SIZE)
-    salt = 0x1234     # high half of the thread ID, with pool index 0 in the low half
     kind, flags, script = 0, 0, 7
     sleep_until, saved_sleep_until = (0 if waiting else 960), 0
     previous_frame, root_node = 0, (0 if waiting else 4)
-    struct.pack_into("<hBBiiiI", thread, 0, salt, kind, flags, script, sleep_until, saved_sleep_until, frame)
+    struct.pack_into("<hBBiiiI", thread, 0, THREAD_SALT, kind, flags, script, sleep_until, saved_sleep_until, frame)
     struct.pack_into("<Ii", thread, link.HS_THREAD_STACK, previous_frame, root_node)
     mem.put(0x540000, bytes(thread))
     # the function table: the global itself, each entry's evaluator at +4
@@ -160,21 +167,21 @@ def script_reader():
         bodies, samples = stage.written("script-bodies.txt"), stage.written("samples.tsv")
     assert got["reads"] == 3 and got["faults"] == 0 and got["bodies"] and samples, got
     idx, kind, script, sleep, frames, expr = got["last"][0]
-    assert (idx, kind, script) == ("0x12340000", "script", 7) and sleep.startswith("until tick 960"), got["last"]
+    assert (idx, kind, script) == (THREAD_ID, "script", 7) and sleep.startswith("until tick 960"), got["last"]
     assert "function_test_sleep" in frames and "(function 12)" in frames and \
         re.search(r"function_test_sleep\S* \(function 12\)\[0x3c\]$", expr), (frames, expr)
     assert got["spans"] == [[7, "script", 1.0, 5.0, 3]], got["spans"]
     assert len(rows) == 3 and re.search(r"function_test_inside\S* \(function 34\)\[0x3, global 5\]", rows[1]) \
         and "due" in rows[1] and "until tick 960" in rows[2], rows
     # (as the run goes: the thread's first read and its change, not the read between them that saw the same)
-    assert len(live_rows) == 3 and live_rows[1].startswith("1.0\t900\t0x12340000\tscript\t7\tdue\t") and \
-        "(function 34)[0x3, global 5]" in live_rows[1] and live_rows[2].startswith("5.0\t900\t0x12340000") and \
+    assert len(live_rows) == 3 and live_rows[1].startswith(f"1.0\t900\t{THREAD_ID}\tscript\t7\tdue\t") and \
+        "(function 34)[0x3, global 5]" in live_rows[1] and live_rows[2].startswith(f"5.0\t900\t{THREAD_ID}") and \
         "until tick 960" in live_rows[2], live_rows
     assert bodies.count("== script ") == 2 and "short_integer 3" in bodies and "global 0x5" in bodies and \
         "long_integer 60" in bodies, bodies
     text = "\n".join(script_threads.scripts_text(got))
     assert "3 reads" in text and "script 7, script: 1.0 to 5.0 s, 3 reads" in text and \
-        "0x12340000 script, script 7, until tick 960" in text, text
+        f"{THREAD_ID} script, script 7, until tick 960" in text, text
     return "3 reads, a thread's wait and its change, 2 bodies"
 
 
@@ -186,7 +193,7 @@ def script_time_back():
         stage = ReaderStage(d)
         reader = stage.reader()
         for second, tick in ((11.0, 900), (13.0, 2), (15.0, 40)):
-            stage.mem.word(0x500000 + stage.link.GAME_TIME_OFFSET, tick)
+            set_game_tick(stage.link, stage.mem, tick)
             stage.poll(reader, second, stage.mem)
         got = reader.write(d)
     assert got["reads"] == 3 and got["game time back"] == [[13.0, 900, 2]], got

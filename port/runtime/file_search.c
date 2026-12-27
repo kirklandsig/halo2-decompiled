@@ -16,12 +16,13 @@
 #include "runtime.h"
 
 #define PORT_PATH_SIZE 1024
+#define PORT_FIND_PATTERN_SIZE 256
 
 struct port_find
 {
 	struct port_disc_folder *directory; /* on any drive; d: can be the disc's image */
 	char folder[PORT_PATH_SIZE];
-	char pattern[256];
+	char pattern[PORT_FIND_PATTERN_SIZE];
 };
 
 /* Close the directory and free the search, whether or not it received a handle. */
@@ -77,7 +78,8 @@ static int port_find_next(struct port_find *find, WIN32_FIND_DATA *data)
 	const char *name;
 	while ((name = port_disc_folder_next(find->directory)) != NULL)
 	{
-		char path[PORT_PATH_SIZE + 256];
+		/* The slash takes the place of the folder's terminating zero. */
+		char path[sizeof(find->folder) + sizeof(data->cFileName)];
 		struct port_disc_status status;
 		if (strcmp(find->pattern, "*.*") != 0 && !port_find_matches(find->pattern, name))
 			continue;

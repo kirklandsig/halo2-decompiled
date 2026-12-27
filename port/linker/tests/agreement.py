@@ -423,6 +423,17 @@ REACH_EXPECTED = {
 }
 
 
+def reach_function_name(name):
+    """Extract the test function's name from a Microsoft or Linux symbol or a readable signature."""
+    return re.search(r"port_test_\w+?(?=@|\(|v$|i$|$)", name).group()
+
+
+def reach_variable_name(name):
+    """Strip compiler decorations from the three test globals and keep local names unchanged."""
+    match = re.search(r"port_test_(?:head|own|flat)", name)
+    return match.group() if match else name
+
+
 def check_reach(link, compile_cmd, out, compiler):
     """Checks that after_global distinguishes neighbors at their original offsets from those the link moved.
     With clang, also checks that port/link/reach.py reports reads and writes past the ends of variables
@@ -445,13 +456,13 @@ def check_reach(link, compile_cmd, out, compiler):
         rows, note = link.reach_rows(commands, rdir, 2)
         if rows is None:
             return failed("reach: " + note)
-        found = set((r[0], r[1], re.search(r"port_test_\w+?(?=@|\(|v$|i$|$)", r[3]).group(0),
-                     (re.search(r"port_test_(?:head|own|flat)", r[4]) or re.match(".*", r[4])).group(0), r[5], r[6])
-                    for r in rows)
+        found = {(r.kind, r.access, reach_function_name(r.function), reach_variable_name(r.variable), r.size, r.reached)
+                 for r in rows}
         if found != REACH_EXPECTED:
             bad.append("missing %s, not expected %s" % (sorted(REACH_EXPECTED - found), sorted(found - REACH_EXPECTED)))
-        if not all("callee.cpp:" in r[7] and ("caller.cpp:" in r[8] or r[8] == "its own code" and r[1] == "read") for r in rows):
-            bad.append("places: %s" % [r[7:] for r in rows])
+        if not all("callee.cpp:" in r.at and ("caller.cpp:" in r.calls or r.calls == "its own code" and r.access == "read")
+                   for r in rows):
+            bad.append("places: %s" % [(r.at, r.calls) for r in rows])
         said = "%d of %d short variables listed (%s), none of the right size, none reached at an offset known only " \
             "when the program runs and none through a pointer that is set again" % (
             len(found & REACH_EXPECTED), len(REACH_EXPECTED), ", ".join("%s %d of %d" % (f[3], f[5], f[4]) for f in sorted(found)))
@@ -488,8 +499,8 @@ def check_game_reach(link, probe, args, out):
     words, state = link.reach_against_known(drows, known, set(files))
     with open(rdir / "reach.tsv", "w") as f:
         f.write("kind\taccess\tfile\tfunction\tvariable\tsize\treached\tat\tcalls\tin the known list\n")
-        for d, word in zip(drows, words):
-            f.write("\t".join(d[:5] + (str(d[5]), str(d[6])) + d[7:9] + (word,)) + "\n")
+        for row, word in zip(drows, words):
+            f.write("\t".join(map(str, (*row, word))) + "\n")
     m = re.search(r"(\d+) files read, (\d+) not", note)
     unread = int(m.group(2)) if m else None
     bad = []
@@ -504,14 +515,14 @@ def check_game_reach(link, probe, args, out):
         bad.append(names_said)
     if unread != 0:
         bad.append("%s of %d game files not read (%s)" % (unread if unread is not None else "some", len(files), note))
-    for d, word in zip(drows, words):
-        if state.get(link.reach_key(d[0], d[2], d[3], d[4])) in ("new", "farther") and \
-                not word.startswith("listed"):
+    keys = [link.reach_key(r.kind, r.file, r.function, r.variable) for r in drows]
+    for row, key, word in zip(drows, keys, words):
+        if state.get(key) in ("new", "farther") and not word.startswith("listed"):
             bad.append("%s %s %s in %s (%s): %d bytes, reached to %d at %s, %s" % (
-                word.split(":")[0].split(" (")[0], d[0], d[4], link.bare_name(d[3]), d[2], d[5], d[6], d[7],
-                d[8]))
+                word.split(":")[0].split(" (")[0], row.kind, row.variable, link.bare_name(row.function), row.file,
+                row.size, row.reached, row.at, row.calls))
     said = "%d rows for %d variables over %d game files (%s, %s; %.0f s; %s)" % (
-        len(drows), len(set(link.reach_key(d[0], d[2], d[3], d[4]) for d in drows)), len(files),
+        len(drows), len(set(keys)), len(files),
         args.target, source, time.monotonic() - t0, note)
     if bad:
         print("FAIL gamereach: %s; %s" % (link.reach_known_note(state, known), "; ".join(bad[:12])))
@@ -610,7 +621,7 @@ def loops_kept(ldir, bad):
     return "--kept: an unchanged object is not read again (3 of 3, 2 of 3 with one changed), the rows the same"
 
 
-def check_work_list(link):
+def check_work_list(link, out):
     """Check that platform_work lists missing platform names in order of decreasing reference count.
     It skips a weak reference from the port alone and keeps one the game also makes.
     Check that optional_line names only rows marked OPTIONAL_WHERE and returns None when none have that mark."""
@@ -632,6 +643,17 @@ def check_work_list(link):
         return failed("worklist: singular and plural optional names: %s, %s" % (said, multiple))
     if none is not None or "port_made (called by port/made/up.c)" not in said or said.count("called by") != 1:
         return failed("worklist: a function of the port's that no file gives: %s, %s" % (said, none))
+    # Check the marker at its source, including a weak reference supplied by the host.
+    symbols = link.Symbols({"port.o": [("optional", "w", 0), ("host", "w", 0), ("needed", "U", 0), ("shared", "w", 0)],
+                            "game.o": [("shared", "w", 0)]})
+    made = small_link(fresh(out / "work-list"), [("game.o", "game.cpp")], [("port.o", "port.c")], symbols=symbols)
+    made.readable = lambda names: {name: name for name in names}
+    groups = SimpleNamespace(group_of=lambda name: ("runtime" if name == "host" else "platform", ""))
+    with link.replaced(Grouping=lambda _: groups):
+        link.group_missing(made)
+    marked = [r.name for r in made.rows if r.where == link.OPTIONAL_WHERE]
+    if marked != ["optional"] or [r.name for r in link.platform_work(made.rows)] != ["shared", "needed"]:
+        return failed("worklist: optional names in undefined.tsv: %s" % (made.rows,))
     return passed("worklist: the platform's names by how many objects reference them; a weak name of the port's own code alone "
                   "is left out, and the summary names it")
 
@@ -882,21 +904,22 @@ def check_joined_lists(link, out):
     step = small_link(folder)
     path = folder / "past.tsv"
 
-    def interrupted(*args):
-        raise OSError("scan failed")
+    def scan_raises():
+        """Return True if the unoptimized link passes the scan error on to its caller."""
+        try:
+            link.list_past(step)
+        except OSError:
+            return True
+        return False
 
-    for level in ("2", None):
-        step.args.game_opt = level
-        path.write_text("old")
-        with patch.object(link.past, "outside", interrupted):
-            try:
+    with patch.object(link.past, "outside", side_effect=OSError("scan failed")):
+        for level in ("2", None):
+            step.args.game_opt = level
+            path.write_text("old")
+            if level:
                 link.list_past(step)
-            except OSError:
-                if step.args.game_opt:
-                    raise
-            else:
-                if not step.args.game_opt:
-                    return failed("joined lists: missing scan failure")
+            elif not scan_raises():
+                return failed("joined lists: missing scan failure")
             if path.exists():
                 return failed("joined lists: stale past.tsv")
     return passed("joined lists: verdicts, source names and stale report removal")

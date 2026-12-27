@@ -1,10 +1,12 @@
-"""A Windows player: the program started directly and through play.cmd, under Wine."""
+"""A Windows player: the program started directly and through play.cmd, under Wine. Start at check_windows."""
 
 import collections
 import concurrent.futures
 import os
 import shutil
 import subprocess
+
+from first_start_tests.windows import build_windows, windows_path
 
 from .common import GIVEN_NONE, ROOT, first, maker
 
@@ -67,7 +69,7 @@ class WindowsPlayer:
         self.left = {start.name: self.what_it_left(start) for start in starts}
 
     def starts(self):
-        w, whole = first.windows_path, first.windows_path(self.whole)
+        w, whole = windows_path, windows_path(self.whole)
         chosen, own_place, temp = {"PORT_TEST_SETTINGS": "|".join(CHOSEN)}, {"HALO2_PORT_ROOT": ""}, {"TEMP": w(self.base)}
         copied = dict(own_place, **first.COPIED)
         return [
@@ -115,7 +117,7 @@ class WindowsPlayer:
         if name != "itself zipped":
             build = "test build 8" if name == "another build" else WINDOWS_BUILD
             (folder / "play.cmd").write_bytes(maker.windows_start(build).replace("\n", "\r\n").encode("ascii"))
-        saves, own = self.base / name / "saves", {"another in the settings": "HALO2_PORT_DRIVE_D = " + first.windows_path(self.faulty),
+        saves, own = self.base / name / "saves", {"another in the settings": "HALO2_PORT_DRIVE_D = " + windows_path(self.faulty),
                                                   "the processor by the settings": "HALO2_PORT_GRAPHICS = software"}
         if name in own:
             saves.mkdir()
@@ -125,7 +127,7 @@ class WindowsPlayer:
 
     def run(self, start):
         """One start, by a batch file of its own. Wait for Wine for up to 15 minutes, then stop it."""
-        w, top, at = first.windows_path, self.base / (start.again or start.name), self.base / start.name
+        w, top, at = windows_path, self.base / (start.again or start.name), self.base / start.name
         command = w(top / "halo2 (new)" / ("halo2-port.exe" if start.how == "itself" else "play.cmd"))
         screen, status = w(at.with_name(start.name + ".screen")), w(at.with_name(start.name + ".status"))
         env = {k: v for k, v in first.test_settings.fresh(windows=True).items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
@@ -160,11 +162,11 @@ class WindowsPlayer:
         """the game ran with this folder, and the player saw these words"""
         left = self.left[name]
         return left.status == "0" and GIVEN_NONE not in left.screen and all(words in left.screen for words in screen) and \
-            left.output.strip().replace("\\", "/") == "main ran [%s]" % first.windows_path(folder).replace("\\", "/")
+            left.output.strip().replace("\\", "/") == "main ran [%s]" % windows_path(folder).replace("\\", "/")
 
     def remembers(self, folder, copy):
         """the saves' folder says which copy the next start takes"""
-        return first.windows_path(copy) in self.text(folder / "data-folder.txt")
+        return windows_path(copy) in self.text(folder / "data-folder.txt")
 
 
 def check_start_file(player, check):
@@ -221,7 +223,7 @@ def check_chosen_settings(player, check):
     program's."""
     for name, mine in (("chosen", {}), ("the player's", {"HALO2_PORT_GRAPHICS": "software", "HALO2_PORT_VULKAN_DEVICE": "mine"}),
                        ("itself chosen", {})):
-        want = dict(CHOSEN, HALO2_PORT_WINDOW_STATE_FILE=first.windows_path(player.folder(name) / "window.txt"), **mine)
+        want = dict(CHOSEN, HALO2_PORT_WINDOW_STATE_FILE=windows_path(player.folder(name) / "window.txt"), **mine)
         want["HALO2_PORT_FILE_FIRST"] = {one for one in NAMED if one not in mine}
         got = dict(line.split("=", 1) for line in player.left[name].output.splitlines() if "=" in line)
         got["HALO2_PORT_FILE_FIRST"] = set(got.get("HALO2_PORT_FILE_FIRST", "").split())
@@ -263,7 +265,7 @@ def check_looks_ended(player, check):
 
 
 def check_windows(check):
-    exe, wine = first.build_windows(ROOT / "port", ['-DPORT_BUILD_NAME="%s"' % WINDOWS_BUILD])
+    exe, wine = build_windows(ROOT / "port", ['-DPORT_BUILD_NAME="%s"' % WINDOWS_BUILD])
     if exe is None:
         return "skipped (%s)" % wine
     player = WindowsPlayer(exe, wine)

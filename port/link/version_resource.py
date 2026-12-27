@@ -18,6 +18,7 @@ LANGUAGE, CODE_PAGE = 0x0409, 1200          # English, UTF-16
 SIGNATURE, STRUCTURE_VERSION = 0xFEEF04BD, 0x10000
 FLAG_MASK, PRERELEASE = 0x3F, 0x2
 WINDOWS32, APPLICATION = 0x4, 0x1
+FILE_SUBTYPE, FILE_DATE_HIGH, FILE_DATE_LOW = 0, 0, 0
 SOURCE = "https://github.com/kirklandsig/halo2-decompiled"
 
 
@@ -46,7 +47,7 @@ def version_info(build, program):
     a, b, c, d = numbers(build)
     version = a << 16 | b, c << 16 | d
     fixed = struct.pack("<13I", SIGNATURE, STRUCTURE_VERSION, *version, *version,
-                        FLAG_MASK, PRERELEASE, WINDOWS32, APPLICATION, 0, 0, 0)
+                        FLAG_MASK, PRERELEASE, WINDOWS32, APPLICATION, FILE_SUBTYPE, FILE_DATE_HIGH, FILE_DATE_LOW)
     texts = (("CompanyName", "the halo2-decompiled project (not affiliated with the game's makers)"),
              ("FileDescription", "Halo 2, a native port made from the project's own source"),
              ("FileVersion", build), ("InternalName", program.rsplit(".", 1)[0]),

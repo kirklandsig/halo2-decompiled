@@ -77,13 +77,18 @@ static void input_keys()
 	TEST_CHECK("keyboard", "all up again", read_pad(g_pad) && nothing_held());
 }
 
+/* Queue a complete left click before the next gamepad read. */
+static void push_left_click()
+{
+	push_button(1, true);
+	push_button(1, false);
+}
+
 static void input_taps()
 {
 	/* a tap: down and up again before the state is next handed over */
-	push_key(KEY_SPACE, true);
-	push_key(KEY_SPACE, false);
-	push_button(1, true);
-	push_button(1, false);
+	push_key_tap(KEY_SPACE);
+	push_left_click();
 	TEST_CHECK("keyboard", "a key and a button tapped between two reads still read as held at the next one",
 		read_pad(g_pad) && analog_is(255, 0, 0, 0, 0, 0, 0, 255));
 	TEST_CHECK("keyboard", "and as let go at the read after it", read_pad(g_pad) && nothing_held());
@@ -91,8 +96,7 @@ static void input_taps()
 	   with no read, a frame's events hand the state over themselves; a tap
 	   they show must still be there for the read that follows */
 	host_usleep(600000);
-	push_key(KEY_Q, true);
-	push_key(KEY_Q, false);
+	push_key_tap(KEY_Q);
 	present_test_frame();
 	TEST_CHECK("keyboard", "a tap a frame's events handed over while the reads had paused is still held at the next "
 		"read", read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0));
@@ -105,12 +109,9 @@ static void input_presses()
 	bool presses_match = true;
 	for (int i = 0; i < 2; i++)
 	{
-		push_key(KEY_W, true);
-		push_key(KEY_W, false);
-		push_key(KEY_Q, true);
-		push_key(KEY_Q, false);
-		push_button(1, true);
-		push_button(1, false);
+		push_key_tap(KEY_W);
+		push_key_tap(KEY_Q);
+		push_left_click();
 	}
 	for (int i = 0; i < 5; i++)
 	{
@@ -149,10 +150,8 @@ static void input_film()
 	bool all_released = true;
 	/* An analog button, Start or Back can skip a film. Discard completed presses
 	   when the film starts or reads resume after loading, but keep buttons still held. */
-	push_key(KEY_Q, true);
-	push_key(KEY_Q, false);
-	push_button(1, true);
-	push_button(1, false);
+	push_key_tap(KEY_Q);
+	push_left_click();
 	push_wheel(1);
 	push_wheel(1);
 	present_test_frame();
@@ -161,8 +160,7 @@ static void input_film()
 		all_released = read_pad(g_pad) && nothing_held() && all_released;
 	TEST_CHECK("film", "a key, a mouse button and the wheel's notches that were over before a film began are none",
 		all_released);
-	push_key(KEY_Q, true);
-	push_key(KEY_Q, false);
+	push_key_tap(KEY_Q);
 	TEST_CHECK("film", "a key tapped while it is shown is a press",
 		read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0) &&
 		read_pad(g_pad) && nothing_held());
@@ -173,8 +171,7 @@ static void input_film()
 		read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0));
 	push_key(KEY_Q, false);
 	read_pad(g_pad);
-	push_button(1, true);
-	push_button(1, false);
+	push_left_click();
 	for (int i = 0; i < 12; i++)
 	{
 		present_test_frame();
@@ -317,10 +314,8 @@ static void mode_late_input()
 	push_key(KEY_W, false);
 	present_test_frame();
 	TEST_CHECK("late-input", "the key let go: nothing held after the next frame", read_pad(g_pad) && nothing_held());
-	push_key(KEY_Q, true);
-	push_key(KEY_Q, false);
-	push_button(1, true);
-	push_button(1, false);
+	push_key_tap(KEY_Q);
+	push_left_click();
 	present_test_frame();
 	TEST_CHECK("late-input", "a key and a button tapped within one frame read as held for that frame",
 		read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 255));
@@ -736,8 +731,7 @@ static void check_other_controls(int key)
 static void check_walk_tap(int key, int high)
 {
 	push_key(KEY_W, true);
-	push_key(key, true);
-	push_key(key, false);
+	push_key_tap(key);
 	TEST_CHECK("walk", "the walk key tapped between two reads while W is down: that read has the stick part of "
 		"the way", read_pad(g_pad) && sticks_are(0, high, 0, 0));
 	TEST_CHECK("walk", "and the read after it at its end", read_pad(g_pad) && sticks_are(0, 32767, 0, 0));

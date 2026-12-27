@@ -9,6 +9,7 @@ import re
 import tempfile
 
 from runner import PLAY_RUN, ROOT
+from runner.screens import GAMES_LIST, POSTGAME_RESULTS, SESSION_LOBBY, SIGN_IN
 from runner.scripts import CAMPAIGN, DEFAULTS, GAME_START, expected_screen, level_offsets, read_steps, script_settings
 from tests.common import PLAY, check, presses, read_file, scratch_root, scripts, steps_of, written
 
@@ -49,9 +50,11 @@ class LobbyRules:
         """Update the lobby focus and sign-in state for one script press.
         Record unsafe presses in self.problems."""
         screen, button, pad = expected_screen(press["note"]), press["words"][0], press.get("pad", 1)
-        if pad != 1:
+        if screen == SESSION_LOBBY and button == "x-button":
+            self.refuse(press, "X on the lobby (it sets the session's countdown)")
+        elif pad != 1:
             self.other_gamepad(press, screen, button, pad)
-        elif screen == 0xe:
+        elif screen == SESSION_LOBBY:
             self.on_lobby(press, button)
         elif screen == 0x17:
             self.on_squad_settings(press, button)
@@ -63,9 +66,7 @@ class LobbyRules:
             self.downs = 0      # (B on the game options opens them afresh: c_variant_category_options_screen)
 
     def on_lobby(self, press, button):
-        if button == "x-button":
-            self.refuse(press, "X on the lobby (it sets the session's countdown)")
-        elif button.startswith("dpad-"):
+        if button.startswith("dpad-"):
             self.focus = SQUAD if button == "dpad-right" and self.focus == START else UNKNOWN
         elif button == "b-button":
             self.focus = START
@@ -98,12 +99,10 @@ class LobbyRules:
             if button == "a-button" and pad in self.on_sign_out:
                 self.signed_in.discard(pad)
             self.on_sign_out.discard(pad)
-        elif screen == 0xe and button == "x-button":
-            self.refuse(press, "X on the lobby (it sets the session's countdown)")
-        elif screen == 0xe and button == "b-button":
+        elif screen == SESSION_LOBBY and button == "b-button":
             self.signed_in.discard(pad)
             self.focus = UNKNOWN
-        elif screen == 0xe and pad in self.signed_in:
+        elif screen == SESSION_LOBBY and pad in self.signed_in:
             if button.startswith("dpad-"):
                 self.focus = UNKNOWN
             else:
@@ -164,13 +163,19 @@ def make_lobby_focus_cases():
     return good, bad
 
 
+SECOND_PAD_SIGN_IN = [
+    "press a-button 8 # sign-in [0x1e]: A",
+    "pad 2 press a-button 8 # lobby [0xe]: pad 2's A",
+    "pad 2 press a-button 8 # choose profile [0xa]: A",
+]
+
+
 def add_other_gamepad_cases(good, bad):
     """Add cases where another pad signs in, signs out or moves the lobby focus.
     A on the lobby opens sign-in for a signed-out pad. After a press on the profile choice or name keyboard,
     A there is refused until B on the lobby or a move and A on the sign-out dialog signs the pad out."""
-    joined = ["press a-button 8 # sign-in [0x1e]: A", "pad 2 press a-button 8 # lobby [0xe]: pad 2's A",
-              "pad 2 press a-button 8 # choose profile [0xa]: A", "pad 2 press start-button 8 # keyboard [0xa7]: start",
-              "pad 2 press b-button 8 # edit menu [0x26]: B"]
+    joined = SECOND_PAD_SIGN_IN + ["pad 2 press start-button 8 # keyboard [0xa7]: start",
+                                   "pad 2 press b-button 8 # edit menu [0x26]: B"]
     good.append(joined + ["pad 2 press b-button 8 # lobby [0xe]: B signs it out",
                           "pad 2 press a-button 8 # lobby [0xe]: A again"])
     good.append(joined + ["pad 2 press dpad-right 8 # lobby [0xe]: right", "press b-button 8 # lobby [0xe]: B"])
@@ -191,16 +196,14 @@ def add_other_gamepad_cases(good, bad):
 def add_lobby_sign_out_cases(good, bad):
     """Add cases where the second pad signs in again or the first player leaves the lobby to the second.
     After signing in again, the second pad can sign out with B again but cannot press A on the lobby."""
-    from_lobby = ["press a-button 8 # sign-in [0x1e]: A", "pad 2 press a-button 8 # lobby [0xe]: pad 2's A",
-                  "pad 2 press a-button 8 # choose profile [0xa]: A signs it in"]
-    twice = (from_lobby +
+    twice = (SECOND_PAD_SIGN_IN +
              ["pad 2 press b-button 8 # lobby [0xe]: B signs it out", "pad 2 press a-button 8 # lobby [0xe]: A again",
               "pad 2 press a-button 8 # choose profile [0xa]: A"])
     good.append(twice +
                 ["pad 2 press b-button 8 # lobby [0xe]: B signs it out again", "press b-button 8 # lobby [0xe]: B"])
     bad.append(twice + ["pad 2 press a-button 8 # lobby [0xe]: A, signed in again"])
     # The first pad's B signs out only the first player (lobby-hand-over.txt). No one has read the focus since.
-    second_alone = from_lobby + ["press b-button 8 # lobby [0xe]: B signs the first player out"]
+    second_alone = SECOND_PAD_SIGN_IN + ["press b-button 8 # lobby [0xe]: B signs the first player out"]
     good.append(second_alone + ["pad 2 press b-button 8 # lobby [0xe]: B leaves"])
     bad.append(second_alone + ["press a-button 8 # lobby [0xe]: the first pad's A"])
 
@@ -228,7 +231,8 @@ def game_start_allows_a_but_still_refuses_x(folder):
     for i, lines in enumerate([["press a-button 8 # lobby [0xe]: A starts the game"],
                                ["press x-button 8 # lobby [0xe]: X"]]):
         steps = read_lobby_case(os.path.join(folder, "start%d.txt" % i), "# a game start rule check\n", lines)
-        assert bool(lobby_problems(steps, True)) == (i == 1), (i, lobby_problems(steps, True))
+        problems = lobby_problems(steps, True)
+        assert bool(problems) == (i == 1), (i, problems)
         assert lobby_problems(steps), i
 
 
@@ -253,14 +257,12 @@ def native_network_stays_on_loopback():
     its_bases = read_file(os.path.join(ROOT, "port", "play", "docs", "running.md"))
     its_bases += read_file(PLAY_RUN)
     taken = set(int(x) for x in re.findall(r"\b(4[5-9]\d\d\d)\b", its_bases))
-    native = 0
-    bases_by_tag, others = {}, []
+    bases_by_tag, network_scripts = {}, []
     for path in scripts():
         own, _ = script_settings(path)
         env = dict(v.partition("=")[::2] for v in own.get("--env", []))
         assert "PORT_ONLINE_PORT_BASE" not in env and "PORT_ONLINE_ADDRESS" not in env, os.path.basename(path)
         if "--online-loopback" in own:
-            native += 1
             bases = PLAY.online_loopback(own["--online-loopback"][-1])
             assert bases[0] not in taken, "%s: base %d is port/play's" % (os.path.basename(path), bases[0])
             assert own.get("--tag", [""])[-1] != DEFAULTS["tag"], "a copy that plays with others needs its own tag"
@@ -270,10 +272,10 @@ def native_network_stays_on_loopback():
                 os.path.basename(path), tag)
             assert list(bases_by_tag.values()).count(bases[0]) == 1, "%s: base %d is another tag's" % (
                 os.path.basename(path), bases[0])
-            others.append((os.path.basename(path), bases))
-    assert native >= 2, native
+            network_scripts.append((os.path.basename(path), bases))
+    assert len(network_scripts) >= 2, len(network_scripts)
     # a copy that names another copy's base names one a script here runs on
-    for name, bases in others:
+    for name, bases in network_scripts:
         for other in bases[1:]:
             assert other in bases_by_tag.values(), "%s names base %d, which no script runs on" % (name, other)
 
@@ -291,17 +293,18 @@ def later_lobby_press(mine):
     After up and A on the sign-out dialog, a press marked "(not signed in)" asks for a profile
     wherever the lobby focus is."""
     found = [(expected_screen(s["note"]), s["words"][0]) for s in mine]
-    if found[-1] == (0xd, "a-button"):
-        return None if found[-2:-1] == [(0xd, "dpad-down")] else "A on the games list with no move to a game"
-    if found[-1] != (0xe, "a-button"):
+    if found[-1] == (GAMES_LIST, "a-button"):
+        return None if found[-2:-1] == [(GAMES_LIST, "dpad-down")] else "A on the games list with no move to a game"
+    if found[-1] != (SESSION_LOBBY, "a-button"):
         return "not an A on a lobby"
-    if found[-2:-1] == [(0x10, "b-button")] or found[-3:-1] == [(0x10, "b-button"), (0xe, "dpad-right")]:
+    back = (POSTGAME_RESULTS, "b-button")
+    if found[-2:-1] == [back] or found[-3:-1] == [back, (SESSION_LOBBY, "dpad-right")]:
         return None
-    if found[-3:-1] == [(0xd0, "a-button"), (0xe, "dpad-left")]:
+    if found[-3:-1] == [(0xd0, "a-button"), (SESSION_LOBBY, "dpad-left")]:
         return None
-    if found[-2:-1] == [(0x1e, "a-button")]:
+    if found[-2:-1] == [(SIGN_IN, "a-button")]:
         return None                 # the sign-in opens the lobby afresh
-    if found[-3:-1] == [(0xe, "dpad-right"), (0xe, "dpad-left")]:
+    if found[-3:-1] == [(SESSION_LOBBY, "dpad-right"), (SESSION_LOBBY, "dpad-left")]:
         return None                 # right, then left: back to the entry that had the focus
     if found[-2:-1] == [(0xce, "a-button")]:
         return None                 # a map that was picked leaves the second entry focused too
@@ -313,7 +316,7 @@ def later_lobby_press(mine):
 def starts_here(steps, lines):
     """Return True if a press on one of LINES names the lobby's start entry.
     The caller supplies the line numbers of the first gamepad's A presses on the lobby or games list."""
-    return any(expected_screen(s["note"]) == 0xe and "start entry" in s["note"] for s in presses(steps)
+    return any(expected_screen(s["note"]) == SESSION_LOBBY and "start entry" in s["note"] for s in presses(steps)
                if s["line"] in lines)
 
 
@@ -347,7 +350,7 @@ def game_start_scripts():
         assert not lobby_problems(steps, True), name
         # the first pad's A on the lobby or the games list (a copy may join another's game or make its own)
         lobby_a = [s["line"] for s in presses(steps) if s["words"][0] == "a-button" and s.get("pad", 1) == 1
-                   and expected_screen(s["note"]) in (0xe, 0xd)]
+                   and expected_screen(s["note"]) in (SESSION_LOBBY, GAMES_LIST)]
         campaign = CAMPAIGN in own
         assert mark is not None and (campaign or lobby_a and lobby_a[0] < mark), (name, mark, lobby_a)
         # an A on a lobby after the mark may start another game, open the squad settings or ask for a profile.

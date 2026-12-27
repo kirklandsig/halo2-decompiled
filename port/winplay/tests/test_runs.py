@@ -3,6 +3,7 @@
 Start with whole_run_to_the_limit for a complete run. The first checks also verify the names other programs
 import and the messages and exit statuses in the Windows startup source."""
 
+import argparse
 import ast
 import glob
 import importlib.util
@@ -14,7 +15,8 @@ import subprocess
 import sys
 import time
 
-from winplay import faults, frame_compare, image, options, paths, report, title_times, wine
+from winplay import faults, frame_compare, image, options, paths, report, session, title_times, wine
+from winplay.dry_run import gamepad_text
 from winplay.paths import ROOT
 from winplay.tests.support import HERE, Skip, capture, check, scratch_folder
 from winplay.tests.stage import Stage
@@ -123,11 +125,32 @@ def dry_run_fields(out):
 
 
 @check
+def dry_run_ways():
+    """Report the names prepared by the run, including absent and multiple way files."""
+    args = options.parser("").parse_args(["--answer-view", "--answer-volume", "--answer-level"])
+    for way in (None, "one.txt, two.txt"):
+        run = argparse.Namespace(args=args, settings={"answer_level": {"way": way}})
+        text = gamepad_text(run)
+        assert ("way file " in text) == bool(way)
+        if way:
+            assert "way file %s first" % way in text
+
+
+@check
 def frame_requests():
-    """Both report sections recognise every way to request frames and ignore empty selections."""
+    """The answer defaults and both report sections recognise all frame requests and ignore empty selections."""
+    def parsed(*words, **more):
+        args = options.parser("").parse_args(words)
+        vars(args).update(more)
+        return args
     for option in ({"frames": [1]}, {"every": 2}, {"at": [0.0]}, {"frames": [], "every": 0, "at": []}, {}):
         lines = report.reached_text(dict(option, script="test", data=True), {"reached": {"frames": 7}})
         counted = any(option.values())
+        args = parsed("--answer-view", **option)
+        options.add_answer_watches(args)
+        assert args.every == (option.get("every") if counted else options.ANSWER_FRAME_EVERY)
+        run = session.Run(parsed("--no-data", "--rebuild", **option), None, "msvcrt", "test", None, [])
+        assert (run.frame_file is not None) == counted, option
         assert ("reached: frame 7 " in lines[0]) == counted, lines
         assert ("the frame notes show no pause" in lines[1]) == counted, lines
 
@@ -463,8 +486,8 @@ def stopped_from_outside():
 def comparison():
     """Two runs' frames side by side, a port/play run's report among them: the same number and the same picture, and a
     picture both saw under different numbers; a run's stop line at the time limit, its own end and a signal's."""
-    def frame(number, crc, lit=10, second=1.0):
-        return {"number": number, "second": second, "size": "8 x 4", "lit": lit, "pixels": 32, "colours": 2,
+    def frame(number, crc, lit=10):
+        return {"number": number, "second": 1.0, "size": "8 x 4", "lit": lit, "pixels": 32, "colours": 2,
                 "crc": crc, "why": "test"}
     windows = {"settings": {"name": "w"}, "frames": [frame(1, "aa"), frame(5, "bb"), frame(9, "cc")],
                "summary": {"reached": {"frames": 9, "frames_last_changed": 2.0},

@@ -35,7 +35,6 @@ It is 1 if a check fails, including when some objects have partners and others d
 import argparse
 import collections
 import concurrent.futures
-import importlib.util
 import itertools
 import json
 import os
@@ -47,9 +46,12 @@ import sys
 import tempfile
 from pathlib import Path
 
-import whole
-
+sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "port"))
+from linker.commands import load_probe  # noqa: E402
+import whole  # noqa: E402
+
 SAME_AT_LEAST = 0.98
 ELF_RESERVED_SECTION = 0xff00      # first section index reserved for special meanings
 IMAGE_REL_I386_REL32 = 20          # distance from the end of a four-byte field
@@ -201,7 +203,8 @@ def read_pair(job):
         theirs = [to for _, to in sorted(named[name].items())]
         # A number can look like a resolved call. For the order check, require its target anywhere in this
         # Windows function. Requiring the same offset here would hide changes in order.
-        ours = {**left_open[name], **{at: to for at, to in filled[name].items() if to & set(theirs)}}
+        targets = set(theirs)
+        ours = {**left_open[name], **{at: to for at, to in filled[name].items() if to & targets}}
         first = first_turned([to for _, to in sorted(ours.items())], theirs, job[2])
         if first:
             turned[name] = first
@@ -279,9 +282,7 @@ def order_left_out(folder):
 
 def compile_command(target, level="-O2"):
     """the probe's own command for a game file of this target, with the requested optimization level (default: -O2)"""
-    spec = importlib.util.spec_from_file_location("probe", ROOT / "port" / "probe.py")
-    probe = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(probe)
+    probe = load_probe()
     return [w for w in probe.command(probe.settings(target=target), "", ROOT)
             if w and w != "-fsyntax-only" and not (w.startswith("-O") and level != "-O2")] + [level]
 

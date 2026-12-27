@@ -10,7 +10,7 @@ from winplay import geometry, memory
 from winplay.player import arms, common, riding, scripts_read, switches, weapons
 from winplay.tests.support import check, put_back
 from winplay.tests.test_goals import way_text
-from winplay.tests.worlds import DEFAULT_BOXES, DeviceWorld, level_report_text, stand_in_ways
+from winplay.tests.worlds import DEFAULT_BOXES, EYE_ABOVE_CENTRE, DeviceWorld, level_report_text, stand_in_ways
 from winplay.tests.level_worlds import LevelWorld, answer_of, level_world_run
 from winplay.tests.fight_worlds import (
     FAR, LOOSE_WEAPON_INDEX, ArmsWatcher, ArmsWorld, FightWatcher, FightWorld,
@@ -277,7 +277,7 @@ class FlyWorld(RuleWorld):
             ahead, d = self.sticks["left"][1], self.direction()
             self.car = [c + x * ahead * self.SPEED_AIR * self.FRAME for c, x in zip(self.car, d)]
             self.car[2] = max(1.0, self.car[2])
-            self.eye = [self.car[0], self.car[1], self.car[2] + 0.6]
+            self.eye = [self.car[0], self.car[1], self.car[2] + EYE_ABOVE_CENTRE]
         elif self.eye[0] > 8.0 and was[0] <= 8.0 and self.left_car is None:
             self.eye[0] = 8.0           # (a cliff: nobody goes on from there on foot)
         if not self.inside_car and self.left_car is not None and self.eye[2] > 1.6:
@@ -291,9 +291,6 @@ class FlyWorld(RuleWorld):
                 self.done, self.inside_car, self.taken = True, True, self.t
 
 
-OBJECT_SIBLING, OBJECT_CHILD = 0x0c, 0x10
-
-
 class FlyWatcher(RuleWatcher):
     """RuleWatcher with the vehicle, and three nobody can take: one driven (41), a wreck (42), one on its back (43)."""
     VEHICLE_INDEX, DRIVER_INDEX = 40, 50
@@ -304,11 +301,13 @@ class FlyWatcher(RuleWatcher):
     THINGS = {DRIVEN: [2.5, 3.0, 1.0], WRECK: [3.0, 2.2, 1.0], OVERTURNED: [3.0, 3.8, 1.0]}
 
     def objects(self, types=memory.OBJECT_UNIT_TYPES, most=memory.OBJECT_MOST):
-        return (RuleWatcher.objects(self, types, most) if 0 in types else []) + (
-            [(k, 1, self.object_address(k)) for k in self.VEHICLES] if 1 in types else [])
+        objects = RuleWatcher.objects(self, types, most) if riding.OBJECT_BIPED in types else []
+        if riding.OBJECT_VEHICLE in types:
+            objects = objects + [(k, riding.OBJECT_VEHICLE, self.object_address(k)) for k in self.VEHICLES]
+        return objects
 
     def object_type(self, handle):
-        return 1 if (handle & 0xffff) in self.VEHICLES else 0
+        return riding.OBJECT_VEHICLE if (handle & 0xffff) in self.VEHICLES else riding.OBJECT_BIPED
 
     def read_at(self, address, size):
         w = self.world
@@ -322,7 +321,7 @@ class FlyWatcher(RuleWatcher):
         if idx not in self.VEHICLES:
             return RuleWatcher.read_at(self, address, size)
         raw = bytearray(riding.VEHICLE_READ_SIZE)
-        struct.pack_into("<2i", raw, OBJECT_CHILD, self.DRIVER_HANDLE if idx == self.DRIVEN else -1, -1)
+        struct.pack_into("<2i", raw, riding.FIRST_CHILD, self.DRIVER_HANDLE if idx == self.DRIVEN else -1, -1)
         struct.pack_into("<3f", raw, memory.UNIT_CENTRE, *(w.car if idx == self.VEHICLE_INDEX else self.THINGS[idx]))
         struct.pack_into("<3f", raw, riding.VEHICLE_FACING, 1.0, 0.0, 0.0)
         struct.pack_into("<3f", raw, riding.VEHICLE_UP, 0.0, 0.0, -1.0 if idx == self.OVERTURNED else 1.0)
@@ -497,10 +496,10 @@ def level_vehicles():
     """Each vehicle near the unit is kept once, as first read: its place, whether anybody sits in it (its children in the
     object list), whether it is a wreck or closed to the player; one further off is not, until the unit is near; and the
     report tells how many could be driven."""
-    def raw(child=0xffff, parent=0xffff, wreck=False, closed=False):
+    def raw(child=0xffff, wreck=False, closed=False):
         got = bytearray(riding.VEHICLE_READ_SIZE)
         struct.pack_into("<I", got, 0, 0xe0000030)
-        struct.pack_into("<II", got, OBJECT_CHILD, 0xffff0000 | child, 0xffff0000 | parent)
+        struct.pack_into("<Ii", got, riding.FIRST_CHILD, 0xffff0000 | child, -1)  # no parent
         struct.pack_into("<3f", got, riding.VEHICLE_UP, 0.0, 0.0, 1.0)
         for flag, (offset, mask) in ((wreck, riding.VEHICLE_WRECK), (closed, riding.VEHICLE_CLOSED)):
             if flag:
@@ -509,22 +508,26 @@ def level_vehicles():
     things = {10: raw(), 11: raw(child=20), 12: raw(wreck=True), 13: raw(closed=True), 14: raw()}
 
     class Pool:
-        def objects(self, types=(0, 1), most=0):
-            return [(i, 1, i << 16) for i in things if 1 in types] + ([(21, 0, 21 << 16)] if 0 in types else [])
+        def objects(self, types=memory.OBJECT_UNIT_TYPES, most=0):
+            vehicles = [(i, riding.OBJECT_VEHICLE, i << 16) for i in things if riding.OBJECT_VEHICLE in types]
+            driver = [(21, riding.OBJECT_BIPED, 21 << 16)] if riding.OBJECT_BIPED in types else []
+            return vehicles + driver
 
         def object_address(self, handle):
             return (handle & 0xffff) << 16
 
         def read_at(self, address, size):
             i, at = address >> 16, address & 0xffff
-            if at == OBJECT_SIBLING:
+            if at == riding.NEXT_CHILD:
                 # (a weapon rides first, then the driver, then nothing)
                 return struct.pack("<I", {20: 0xffff0015}.get(i, 0xffffffff))
             return things.get(i) if size == riding.VEHICLE_READ_SIZE else None
     w = FightWorld([0.0, 0.0, 1.6], {9: DEFAULT_BOXES[9]}, (9,))
     lv = answer_of(w, FightWatcher)
-    seen = lambda i, d: {"index": i, "kind": 1, "distance": d, "height": 0.5, "at": [d, 0.0, 1.0], "peace": True}
-    lv.others = [seen(i, 5.0 * (i - 9)) for i in (10, 11, 12, 13)] + [seen(14, 60.0), dict(seen(15, 3.0), kind=0)]
+    seen = lambda i, d: {"index": i, "kind": riding.OBJECT_VEHICLE, "distance": d, "height": 0.5,
+                         "at": [d, 0.0, 1.0], "peace": True}
+    lv.others = [seen(i, 5.0 * (i - 9)) for i in (10, 11, 12, 13)] + [
+        seen(14, 60.0), dict(seen(15, 3.0), kind=riding.OBJECT_BIPED)]
     lv.note_vehicles(Pool(), 10.0)
     lv.others = [seen(10, 30.0), seen(14, 20.0)]
     lv.note_vehicles(Pool(), 20.0)

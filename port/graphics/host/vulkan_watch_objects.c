@@ -263,7 +263,8 @@ static char const *stage_name(uint32_t s)
 		s & VK_PIPELINE_STAGE_HOST_BIT ? "host" : "?";
 }
 
-char const *resource_name(struct object *o)
+/* Give the resource kind for a diagnostic, distinguishing images by their use. */
+char const *resource_description(struct object const *o)
 {
 	return o->kind == BUFFER ? "buffer" : o->depth ? "depth image" :
 		o->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT ? "colour image" : "texture image";
@@ -346,7 +347,7 @@ void access_check(struct object *o, uint32_t stage, uint32_t access, int write, 
 		else
 			safe = (a->chain & stage) != 0;
 		if (!safe)
-			report("no order: %s, %s (%s) after %s", resource_name(o), what, stage_name(stage), a->what);
+			report("no order: %s, %s (%s) after %s", resource_description(o), what, stage_name(stage), a->what);
 	}
 	/* A write replaces earlier accesses whose entire range it covers. Keep those in the current pass. */
 	if (write)
@@ -403,7 +404,7 @@ void image_change_layout(struct object *o, uint32_t src, uint32_t sa, uint32_t d
 		int const ordered = ((a->stage | a->chain) & s) != 0;
 		int const safe = ordered && (!a->write || write_available(a, src, sa));
 		if (!safe)
-			report("no order: %s, %s after %s", resource_name(o), what, a->what);
+			report("no order: %s, %s after %s", resource_description(o), what, a->what);
 	}
 	o->count = 0;
 	access_add(o, 0, 0, 1, 0, ~0ull, what);

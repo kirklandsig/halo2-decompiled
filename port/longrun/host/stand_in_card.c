@@ -50,8 +50,8 @@ static char end_folder[600];
 
 /* Ignore up to MAX_LEFTOVER_NAMES unfinished saves already in the folder
    when the watch starts. A program that ends during a save leaves its file behind. */
-#define LEFT_MOST 16
-static char left_there[LEFT_MOST][300];
+#define MAX_LEFTOVER_NAMES 16
+static char left_there[MAX_LEFTOVER_NAMES][300];
 static int left_count;
 
 /* Return 1 if the name marks a save in progress and is absent from the list
@@ -65,7 +65,7 @@ static int is_new(const char *name, int keep)
 	for (i = 0; i < left_count; i++)
 		if (strcmp(left_there[i], name) == 0)
 			return 0;
-	if (keep && left_count < LEFT_MOST)
+	if (keep && left_count < MAX_LEFTOVER_NAMES)
 		snprintf(left_there[left_count++], sizeof(left_there[0]), "%s", name);
 	return 1;
 }

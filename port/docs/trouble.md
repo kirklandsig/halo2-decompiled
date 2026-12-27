@@ -22,7 +22,8 @@ crashed, from that report and your build ([how](../link/docs/running.md#reading-
 | a black window and no more | the game cannot use your copy of its files. Its lines, "port link: game data: ...", say which file is missing, cut short or of another build |
 | the menus work and the game stops as a level begins | `default.xbe` is not beside the `maps` folder ("Physics library start-up values were not found") |
 | the picture stands still for some seconds, mostly the first time a level or a match begins on this PC | the graphics driver may be making shaders. [The log](../graphics/docs/slow_frames.md) says what took the time. Sound goes on except during scenes. To quit, [close the window once and wait](../window/docs/closing.md#closed-in-a-campaign-level). In system link a PC silent for more than 22 seconds drops out of the match and can join again |
-| the picture stands still for good | wait a quarter of a minute, so that the log gets the places where the game is. Then end the game and send `report.txt` |
+| the picture stands still and stays so, and a line says that a folder is no longer there | the stick or drive with the game's copies of the maps, its settings and its checkpoints was pulled out, or its network is down. They are in the same folder as [your saves](saves.md) unless you moved them. The game waits: plug the drive in again and it goes on from there |
+| the picture stands still for good | wait 15 seconds, so that the log gets the places where the game is. Then end the game: on Windows close its text window, on Linux press Ctrl+C where you started it or let the desktop end it. The next start still has the log. Send `report.txt` |
 | a second or more for each picture | look for "graphics: Vulkan backend" in the log. Both "off" and "on (llvmpipe" mean the processor draws. Run the PC check to see whether a 32-bit program can use the card's Vulkan driver |
 | the picture is jerky everywhere, on a PC whose graphics chip is part of the processor | the chip may be too slow for the exact way of drawing. `HALO2_PORT_VULKAN_LIGHT = 1` in `settings.txt` draws nearly the same picture with a small part of the work |
 | the game says that the disc is dirty or damaged, that you failed to load the map, or that there are too many profiles | look for "port runtime: drives:" in the log. It names a full disk, a folder the game cannot write to or a drive that has gone away. In system link also check that everyone has the [map pack](map_packs.md) |
@@ -35,7 +36,7 @@ crashed, from that report and your build ([how](../link/docs/running.md#reading-
 | the first start asks for your copy again and again | read the reason above the question. Choose the disc image or `default.xbe` beside the `maps` folder. If you play from an image, keep it in its place: if you moved it, choose it where it is now. If copying stopped halfway through, choose the same image again. The game keeps the files it finished ([the first start](../link/docs/first_start.md)) |
 | "a fixed place of the program was taken" | another program, often one that draws over games, sits where the game needs its memory. The game starts again by itself and mostly gets it. Where it does not, end that program |
 | "The game's program ... is not the one of ..." | `play.cmd` or `play.sh` and the program are of two builds: one stayed from an older version, or a virus scanner took the new program away. Unpack the whole file into a new folder |
-| black bars beside the picture, and above and below a scene | no fault: a console that was told nothing else shows 4:3, and its scenes have bars. `HALO2_PORT_WIDESCREEN = 1` in `settings.txt` is the console's wide picture, without either |
+| black bars beside the picture, and above and below a scene | no fault: a console that was told nothing else shows 4:3, and its scenes have bars. `HALO2_PORT_WIDESCREEN = 1` in `settings.txt`, or **Wide picture** on the Android app's page Settings, is the console's wide picture, without either on a display of 16:9. On a longer phone narrow bars stay, and **Stretch over the whole screen** on the same page takes them away |
 | in split screen, flat and pale patches with straight edges on rock and walls, which come and go with the distance; or a large machine that is one flat grey shape in the second window | no fault of the port: from two players on the console draws a wall in a cheaper form until it is large in its window, and lights a machine for the first window alone. `HALO2_PORT_SPLIT_SCREEN_DETAIL = 1` in `settings.txt` draws both as for one player |
 | the picture tears | an X11 desktop on Linux that shows windows as they are drawn: `HALO2_PORT_WINDOW_VSYNC=1 sh play.sh` has each picture wait for the display |
 | a setting does nothing | remove the `#` at the start of its line in [settings.txt](saves.md) and restart the game. The file with the saves counts, not one beside the program. Check the settings near the start of the log and look for "port runtime: settings:". A value set in the environment can override the file |
@@ -53,10 +54,11 @@ belongs to another build.
 | 2 | another copy runs on one of the same folders, or a fixed place in memory could not be had |
 | 3 | a crash, on Windows |
 | 4 | no window could be opened |
-| 5 | a time limit that was asked for |
+| 5 | a time limit that was asked for. On Linux also a request to end, by the desktop's list of programs for one |
 | 6 | no copy of the game's files was given |
 | 99 | a fault on Linux, or a call to a missing function in a test build |
 | 130, or -1073741510 on Windows | you ended it, by its window or by Ctrl+C |
+| 137, on Linux | it was ended by force: by you, by the desktop, or by Linux for want of memory |
 
 ## When a virus scanner takes the program away
 

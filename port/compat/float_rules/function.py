@@ -9,7 +9,7 @@ import re
 
 from float_rules.forms import (
     BINARY, CALL, CALLEE, CHOICE, COMPARE, DOUBLED, EDGE, EDGES, FROM_INTEGER, INTRINSIC, IN_DOUBLE, IN_PLACE, LABEL,
-    LIBRARY, LOW_BYTE, MATHS, MERGED, NARROW, NEGATE, PHI, RESULT, RETURN, TOKEN, TO_INTEGER, TURNS, WIDEN, gives_rounded,
+    LIBRARY, LOW_BYTE, MATHS, MERGED, NARROW, NEGATE, PHI, PLACE, RESULT, RETURN, TOKEN, TO_INTEGER, TURNS, WIDEN, gives_rounded,
     is_call, is_vector_root, plain)
 
 
@@ -42,7 +42,9 @@ class Function:
         self.block_count, self.written_block, self.whole = number + 1, list(self.block), whole
         # the blocks that end in a conditional branch or a switch
         self.forks = {self.block[i] for i, line in enumerate(lines) if line.startswith(("  br i1 ", "  switch "))}
-        self.defined, self.uses, self.known = {}, {}, {}
+        self.defined, self.uses = {}, {}
+        self.bypass_paths = {}   # (start, block to avoid) -> whether a path leads past that block
+        self.loop_blocks = {}    # (block to avoid, long loops only) -> blocks on those loops
         self.arguments = set(TOKEN.findall(head[head.index("("):])) if "(" in head else set()
         self.steps = {}          # line -> (kind, match)
         for i, line in enumerate(lines[1:], 1):
@@ -77,6 +79,14 @@ class Function:
         """The lines that use the value of line i."""
         m = RESULT.match(self.lines[i])
         return self.uses.get(m.group(1), []) if m else []
+
+    def base_pointer(self, pointer):
+        """Follow field and array addresses back to the pointer they were computed from."""
+        while True:
+            m = PLACE.match(self.lines[self.defined.get(pointer, 0)])
+            if not m or m.group(1) != pointer:
+                return pointer
+            pointer = m.group(2)
 
     def phi_sources(self, line, name):
         """Return the predecessor blocks that supply name to the phi on this line."""
@@ -125,8 +135,15 @@ class Function:
 
     def from_call(self, i):
         """Is the value of line i made of what a call has returned in the same basic block, through steps used only once"""
-        return any(self.steps[d][0] == "call" or len(self.uses[x]) == 1 and self.from_call(d)
-                   for x in self.operands(i) for d in [self.defined.get(x)] if d in self.steps and self.block[d] == self.block[i])
+        for name in self.operands(i):
+            definition = self.defined.get(name)
+            if definition not in self.steps or self.block[definition] != self.block[i]:
+                continue
+            if self.steps[definition][0] == "call":
+                return True
+            if len(self.uses[name]) == 1 and self.from_call(definition):
+                return True
+        return False
 
     def sink(self):
         """Assign an eligible operation to the block of its only use when the console computes it there.
@@ -151,7 +168,7 @@ class Function:
     def leads_past(self, start, to):
         """Return true if a path avoids block to and reaches the function's end or returns to start.
         A path back to start must pass through at least one other block."""
-        if (start, to, "past") not in self.known:
+        if (start, to) not in self.bypass_paths:
             successors = {}
             for b, before in enumerate(self.predecessors()):
                 for source in before:
@@ -162,15 +179,15 @@ class Function:
                 past = b not in successors or start in successors[b] and b != start
                 todo += successors.get(b, set()) - seen
                 seen |= successors.get(b, set())
-            self.known[start, to, "past"] = past
-        return self.known[start, to, "past"]
+            self.bypass_paths[start, to] = past
+        return self.bypass_paths[start, to]
 
     def loops(self, outside, long=True):
         """Return the blocks on loops that avoid block outside.
         If long is true, skip loops that the console's compiler appears to unroll because they run a
         small, fixed number of times. The pass estimates this by looking for a comparison against
         1 through 8 in the blocks reached while following predecessors."""
-        if (outside, long) not in self.known:
+        if (outside, long) not in self.loop_blocks:
             predecessors, found = self.predecessors(), set()
             for b in range(self.block_count):
                 seen, todo = set(), [b]
@@ -181,8 +198,8 @@ class Function:
                 if b in seen and not (long and any(self.block[i] in seen and TURNS.match(line)
                                                    for i, line in enumerate(self.lines))):
                     found.add(b)
-            self.known[outside, long] = found
-        return self.known[outside, long]
+            self.loop_blocks[outside, long] = found
+        return self.loop_blocks[outside, long]
 
     def predecessors(self):
         """By basic block: the blocks that branch to it."""

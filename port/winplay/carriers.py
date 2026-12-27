@@ -8,7 +8,7 @@ import struct
 
 from winplay.geometry import from_node, rotate_from_node
 from winplay.image import IMAGE_BASE
-from winplay.memory import NAMED_MOST, NAMED_OBJECTS, TAG_DEFINITION, TAG_ENTRY_SIZE
+from winplay.memory import NAMED_MOST, NAMED_OBJECTS, TAG_RECORD, record_offset
 
 VOLUMES, VOLUME_SIZE, VOLUME_NODE = 0x10c, 0x44, 8      # volume table offset, bytes per volume, node name offset
 CARRIER_MODEL, CARRIER_MATRICES = 0x38, 0x116   # model field in the definition, matrix offset field in the object
@@ -34,7 +34,7 @@ class Reader:
 
     def definition(self, tags, handle):
         """The address of the definition of a handle, in the table TAGS."""
-        return None if handle in (None, -1) else self.pointer(tags + TAG_ENTRY_SIZE * (handle & 0xffff) + TAG_DEFINITION)
+        return None if handle in (None, -1) else self.pointer(tags + record_offset(TAG_RECORD, handle))
 
 
 def node_matrix(watcher, tags, obj, name):

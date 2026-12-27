@@ -62,6 +62,26 @@ class GraphicsToolsTest(unittest.TestCase):
             self.assertEqual(run.call_count, 2)
             self.assertEqual(said.getvalue(), "%s: %s failed\nerror\n" % (label, name))
 
+    def test_only_host_build_rejects_warnings(self):
+        with patch.object(tools, "game_cxx", return_value=["cxx"]), \
+                patch.object(tools, "run", side_effect=[self.warning, self.clean, self.warning]) as run, \
+                contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertEqual(tools.build_test("game.cpp", [], self.log), tools.OUT / "game")
+            self.assertIsNone(tools.run_host_test("host/example.c", [], self.log, "-stops"))
+        self.assertEqual(run.call_count, 3)
+        run.assert_called_with(tools.RUNTIME_CC + ["-c", "port/graphics/host/example.c", "-o",
+                                                   str(tools.OUT / "example-stops.o")], self.log)
+        self.assertEqual(said.getvalue(), "host/example.c: the test did not compile cleanly\nwarning\n")
+
+    def test_compile_failure_skips_link(self):
+        for build, suffix in ((tools.build_test, ""), (tools.run_host_test, " cleanly")):
+            with patch.object(tools, "game_cxx", return_value=[]), \
+                    patch.object(tools, "run", return_value=self.failed) as run, \
+                    contextlib.redirect_stdout(io.StringIO()) as said:
+                self.assertIsNone(build("example.c", [], self.log))
+            self.assertEqual(run.call_count, 1)
+            self.assertEqual(said.getvalue(), "example.c: the test did not compile%s\nerror\n" % suffix)
+
     def test_link_failure_stops_both_builders(self):
         for build in (tools.build_test, tools.run_host_test):
             with patch.object(tools, "game_cxx", return_value=[]), \

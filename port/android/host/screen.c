@@ -24,11 +24,11 @@ static struct ANativeWindow *current;     /* the window that the driver draws to
 static struct ANativeWindow *next;        /* NULL for a pending removal */
 static int replacement_pending;
 static int frame_late;                    /* the driver has held a frame for too long */
-static atomic_int code_late;              /* it owes the renderer an answer */
+static atomic_int renderer_waiting_for_driver;
 
 void port_android_screen_driver(int answers)
 {
-	atomic_store(&code_late, !answers);
+	atomic_store(&renderer_waiting_for_driver, !answers);
 }
 
 /* Return 1 if a frame is still overdue or the renderer still needs an
@@ -38,7 +38,7 @@ static int driver_is_late(void)
 {
 	if (frame_late && port_surface_idle(0))
 		frame_late = 0;
-	return frame_late || atomic_load(&code_late);
+	return frame_late || atomic_load(&renderer_waiting_for_driver);
 }
 
 static void replace_window(void)

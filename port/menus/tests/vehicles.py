@@ -27,6 +27,9 @@ from tests.made_up import PlayedGame, advance_steps, walking_sticks
 from tests.things_carried import failed_measurement_names
 
 BOARD_HOLD_TICKS = 15
+ATTEMPTS_PER_VEHICLE = 8
+BOARD_SEARCH_SECONDS = 500
+BOARD_SIMULATION_TICKS = 4200
 FIRST_VEHICLE, LOWER_VEHICLE = 0x10001, 0x10002
 
 
@@ -53,6 +56,16 @@ class MadeUpRoad:
         self.game.put(0xa00 + NEAR_BY, "<f", self.near)
         probe.mem, probe.pad_line, probe.control = self.game, self.line, lambda pad=None: (1, 0.0, 0.0)
 
+    def within_boarding_distance(self):
+        """Return whether the player is close enough for a seat offer or a boarding attempt."""
+        return abs(self.me[0] - self.car[0]) < 3
+
+    def offer_seat(self):
+        """Offer a seat to a player on foot, marking it unusable when boarding is barred."""
+        if self.sits or not self.within_boarding_distance():
+            return None
+        return FIRST_VEHICLE, not self.bars
+
     def line(self, text, pad=None):
         words = text.split()
         if words[0] == "stick" and words[1] == "left":
@@ -63,7 +76,7 @@ class MadeUpRoad:
             self.held = None
             if self.sits:
                 self.sits, self.me = False, [self.car[0] + 2, 0.0]
-            elif not self.bars and abs(self.me[0] - self.car[0]) < 3:
+            elif not self.bars and self.within_boarding_distance():
                 self.sits = True
 
     def step(self, tick):
@@ -81,16 +94,16 @@ class MadeUpRoad:
         if tick % TICKS:
             return
         off = abs(self.car[0]) if self.objects.get(self.vehicle_now) is self.car else 0
+        player_near = self.sits or abs(self.me[0] - self.car[0]) < self.near
         if self.respawn_on_destruction:
-            near = self.sits or abs(self.me[0] - self.car[0]) < self.near or off <= 10
-            self.alone = 0 if near else self.alone + 1
+            self.alone = 0 if player_near or off <= 10 else self.alone + 1
             if self.wait >= 0 and self.alone > self.goes_after:
                 self.count, self.alone = 1, 0
         elif self.count == 0 and off > 1:
             self.count = self.wait
         if self.count > 0:
             self.count -= 1
-            if self.count == 0 and (self.sits or abs(self.me[0] - self.car[0]) < self.near):
+            if self.count == 0 and player_near:
                 self.count = 1
             elif self.count == 0:
                 if not self.stays:
@@ -131,8 +144,7 @@ class MadeUpRoad:
                       sits_in=lambda level, unit: FIRST_VEHICLE if self.sits else -1,
                       seat_of=lambda level, unit: "driver" if self.sits else None, feet=walking_sticks,
                       player_at=lambda probe, pad=None: 0, carries_something=lambda got, player: True,
-                      offered=lambda probe, level: (FIRST_VEHICLE, not self.bars) if not self.sits and abs(
-                          self.me[0] - self.car[0]) < 3 else None,
+                      offered=lambda probe, level: self.offer_seat(),
                       Walker=type("Walker", (Walker,), {"astray": lambda this: None})):
             # Give the step one extra tick per second to finish reporting after its time limit.
             for tick in range(int(PROBE_MOST * (TICKS + 1))):
@@ -232,9 +244,9 @@ class BoardingTrial:
                       sits_in=lambda level, unit: FIRST_VEHICLE if self.sits else -1,
                       carries_something=lambda got, player: False, seat_of=lambda level, unit: self.sits,
                       feet=walking_sticks, offered=lambda probe, level: level.offer()):
-            way = Boarding(probe, self, Walker(probe, 0), lambda: 1, 8, total)
-            steps = way.run(500)
-            for tick in range(4200):
+            way = Boarding(probe, self, Walker(probe, 0), lambda: 1, ATTEMPTS_PER_VEHICLE, total)
+            steps = way.run(BOARD_SEARCH_SECONDS)
+            for tick in range(BOARD_SIMULATION_TICKS):
                 probe.tick = self.tick = tick
                 probe.now = tick / TICKS
                 self.move_player()
@@ -242,8 +254,8 @@ class BoardingTrial:
                 if wait is None:
                     drives = way.drives()
                     break
-        assert (drives == (self.driver_side is not None) and self.tries <= 8 and self.nearest_below > 4
-                and (total or not self.passenger_boardings)), (
+        assert (drives == (self.driver_side is not None) and self.tries <= ATTEMPTS_PER_VEHICLE
+                and self.nearest_below > 4 and (total or not self.passenger_boardings)), (
                     self.low, total, self.driver_side, tick, vars(self), drives)
 
 
@@ -267,7 +279,7 @@ def a_vehicle_is_tried_from_every_side():
     # The last two cases offer a passenger seat on the way to the driver or as the only seat.
     ways = ([(math.radians(a), None) for a in range(0, 360, 40)] +
             [(None, None), (math.radians(120), math.radians(24)), (None, math.radians(24))])
-    for low, total, (driver_side, passenger_side) in itertools.product((False, True), (8, None), ways):
+    for low, total, (driver_side, passenger_side) in itertools.product((False, True), (ATTEMPTS_PER_VEHICLE, None), ways):
         if driver_side is None and total is None:
             continue  # Without a driver seat or a try limit the search runs until time expires.
         BoardingTrial(low, driver_side, passenger_side).run(total)
@@ -328,6 +340,13 @@ def check_drive(road, wrong, *case):
 def the_vehicle_steps_judge_a_made_up_level():
     """Check that {game drives N} detects late, forbidden or missing replacements and an old vehicle
     that stays behind. Check that {game boards N} enforces each game type's rule for objective carriers."""
+    road = MadeUpRoad(SLAYER, {})
+    for distance in (-3, 3):
+        road.me[0] = distance
+        assert road.offer_seat() is None
+        road.me[0] = math.copysign(2.99, distance)
+        assert road.offer_seat() == (FIRST_VEHICLE, True)
+
     # Neither a missing vehicle nor its replacement at the same position starts the original's timer.
     road = MadeUpRoad(SLAYER, {})
     road.car[0] = 8.0

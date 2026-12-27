@@ -81,8 +81,8 @@ static struct
 	PORT_PIECE_FOUR(streams, 12)
 };
 
-void const *port_looked_of[PORT_PIECES];
-DWORD port_looked_streams[PORT_CALL_STREAMS][3];
+void const *port_game_piece_addresses[PORT_PIECES];
+DWORD port_looked_streams[PORT_CALL_STREAMS][PORT_CALL_STREAM_WORDS];
 /* the pieces as they were sent last */
 static struct port_looked_at port_looked_sent;
 /* the device's: the copies its draws read, and the textures' headers they stand for */
@@ -90,9 +90,9 @@ static struct port_looked_at port_looked_copy;
 static struct D3DBaseTexture *port_looked_textures[PORT_TEXTURE_STAGES];
 
 /* what the device is given in place of a piece of the game's: the copy, or none */
-static void *port_piece_copy(unsigned piece, void const *of)
+static void *port_piece_copy(unsigned piece, void const *original)
 {
-	return of ? (unsigned char *)&port_looked_copy + port_pieces[piece].at : NULL;
+	return original ? (unsigned char *)&port_looked_copy + port_pieces[piece].at : NULL;
 }
 
 void const *port_calls_header_of(void const *header)
@@ -106,13 +106,14 @@ void const *port_calls_header_of(void const *header)
 
 /* a stream's three words: the first names its buffer's header, or nothing the device can read.
    Replace the header's address with the copy's */
-static void port_calls_stream(unsigned stream, DWORD words[3])
+static void port_calls_stream(unsigned stream, DWORD words[PORT_CALL_STREAM_WORDS])
 {
-	void const *header = words[0] < PORT_STREAM_HEADER_MIN ? NULL : (void const *)PORT_LOAD(void const *, words[0]);
+	DWORD const address = words[PORT_CALL_STREAM_BUFFER];
+	void const *header = address < PORT_STREAM_HEADER_MIN ? NULL : (void const *)PORT_LOAD(void const *, address);
 	memcpy(port_looked_streams[stream], words, sizeof(port_looked_streams[stream]));
-	port_looked_of[PORT_PIECE_STREAM + stream] = header;
+	port_game_piece_addresses[PORT_PIECE_STREAM + stream] = header;
 	if (header)
-		words[0] = (DWORD)PORT_STORE(port_piece_copy(PORT_PIECE_STREAM + stream, header));
+		words[PORT_CALL_STREAM_BUFFER] = (DWORD)PORT_STORE(port_piece_copy(PORT_PIECE_STREAM + stream, header));
 }
 
 struct port_call_piece
@@ -126,6 +127,8 @@ static void port_run_piece(void const *at)
 	struct port_call_piece const *call = at;
 	memcpy((unsigned char *)&port_looked_copy + port_pieces[call->piece].at, call->words, port_pieces[call->piece].bytes);
 }
+
+#define PORT_SSE_EXCEPTION_FLAGS 0x3fu
 
 /* the second thread rounds as the game's does */
 struct port_call_rounding
@@ -145,7 +148,7 @@ static void port_run_rounding(void const *at)
 static void port_calls_round(void)
 {
 	/* Ignore the SSE exception flags when comparing rounding controls. */
-	unsigned const now[2] = { _mm_getcsr() & ~0x3fu, port_raster_x87_control() };
+	unsigned const now[2] = { _mm_getcsr() & ~PORT_SSE_EXCEPTION_FLAGS, port_raster_x87_control() };
 	struct port_call_rounding *call;
 	if (!memcmp(now, port_rounding_sent, sizeof(now)))
 		return;
@@ -162,13 +165,13 @@ static void port_calls_look(void)
 	port_calls_round();
 	for (piece = 0; piece < PORT_PIECES; piece++)
 	{
-		void const *of = port_looked_of[piece];
+		void const *original = port_game_piece_addresses[piece];
 		unsigned char *sent = (unsigned char *)&port_looked_sent + port_pieces[piece].at;
 		size_t const bytes = port_pieces[piece].bytes;
 		struct port_call_piece *call;
-		if (!of || !memcmp(sent, of, bytes))
+		if (!original || !memcmp(sent, original, bytes))
 			continue;
-		memcpy(sent, of, bytes);
+		memcpy(sent, original, bytes);
 		call = port_second_call(port_run_piece, sizeof(*call) + bytes);
 		call->piece = piece;
 		memcpy(call->words, sent, bytes);
@@ -201,21 +204,21 @@ static void port_calls_give(void)
 	memcpy(port_calls_states.stage, D3D__TextureState, sizeof(port_calls_states.stage));
 	port_calls_states.viewport = port_graphics.viewport;
 	memset(port_calls_tests, 0, sizeof(port_calls_tests));
-	memset(port_looked_of, 0, sizeof(port_looked_of));
+	memset(port_game_piece_addresses, 0, sizeof(port_game_piece_addresses));
 	for (i = 0; i < PORT_TEXTURE_STAGES; i++)
 	{
-		port_looked_of[PORT_PIECE_TEXTURE + i] = port_looked_textures[i] = port_graphics.textures[i];
+		port_game_piece_addresses[PORT_PIECE_TEXTURE + i] = port_looked_textures[i] = port_graphics.textures[i];
 		port_graphics.textures[i] = port_piece_copy(PORT_PIECE_TEXTURE + i, port_graphics.textures[i]);
-		port_looked_of[PORT_PIECE_PALETTE + i] = port_graphics.palettes[i];
+		port_game_piece_addresses[PORT_PIECE_PALETTE + i] = port_graphics.palettes[i];
 		port_graphics.palettes[i] = port_piece_copy(PORT_PIECE_PALETTE + i, port_graphics.palettes[i]);
 	}
-	port_looked_of[PORT_PIECE_TARGET] = port_graphics.render_target;
+	port_game_piece_addresses[PORT_PIECE_TARGET] = port_graphics.render_target;
 	port_graphics.render_target = port_piece_copy(PORT_PIECE_TARGET, port_graphics.render_target);
-	port_looked_of[PORT_PIECE_DEPTH] = port_graphics.depth_target;
+	port_game_piece_addresses[PORT_PIECE_DEPTH] = port_graphics.depth_target;
 	port_graphics.depth_target = port_piece_copy(PORT_PIECE_DEPTH, port_graphics.depth_target);
-	port_looked_of[PORT_PIECE_TABLE] = port_attributes;
+	port_game_piece_addresses[PORT_PIECE_TABLE] = port_attributes;
 	port_attributes = port_piece_copy(PORT_PIECE_TABLE, port_attributes);
-	port_looked_of[PORT_PIECE_PATTERN] = port_graphics.stipple;
+	port_game_piece_addresses[PORT_PIECE_PATTERN] = port_graphics.stipple;
 	port_graphics.stipple = port_piece_copy(PORT_PIECE_PATTERN, port_graphics.stipple);
 	for (i = 0; i < port_graphics.stream_count; i++)
 		port_calls_stream(i, port_graphics.streams[i]);
@@ -241,16 +244,17 @@ void port_calls_finish(void)
 	port_calls_away = 0;
 	for (i = 0; i < PORT_TEXTURE_STAGES; i++)
 	{
-		port_graphics.textures[i] = (struct D3DBaseTexture *)port_looked_of[PORT_PIECE_TEXTURE + i];
-		port_graphics.palettes[i] = (struct D3DPalette *)port_looked_of[PORT_PIECE_PALETTE + i];
+		port_graphics.textures[i] = (struct D3DBaseTexture *)port_game_piece_addresses[PORT_PIECE_TEXTURE + i];
+		port_graphics.palettes[i] = (struct D3DPalette *)port_game_piece_addresses[PORT_PIECE_PALETTE + i];
 	}
-	port_graphics.render_target = (struct D3DSurface *)port_looked_of[PORT_PIECE_TARGET];
-	port_graphics.depth_target = (struct D3DSurface *)port_looked_of[PORT_PIECE_DEPTH];
-	port_attributes = port_looked_of[PORT_PIECE_TABLE];
-	port_graphics.stipple = (DWORD *)port_looked_of[PORT_PIECE_PATTERN];
+	port_graphics.render_target = (struct D3DSurface *)port_game_piece_addresses[PORT_PIECE_TARGET];
+	port_graphics.depth_target = (struct D3DSurface *)port_game_piece_addresses[PORT_PIECE_DEPTH];
+	port_attributes = port_game_piece_addresses[PORT_PIECE_TABLE];
+	port_graphics.stipple = (DWORD *)port_game_piece_addresses[PORT_PIECE_PATTERN];
 	for (i = 0; i < port_graphics.stream_count; i++)
-		if (port_looked_of[PORT_PIECE_STREAM + i])
-			port_graphics.streams[i][0] = (DWORD)PORT_STORE(port_looked_of[PORT_PIECE_STREAM + i]);
+		if (port_game_piece_addresses[PORT_PIECE_STREAM + i])
+			port_graphics.streams[i][PORT_CALL_STREAM_BUFFER] =
+				(DWORD)PORT_STORE(port_game_piece_addresses[PORT_PIECE_STREAM + i]);
 	if (port_second_mode() == PORT_SECOND_CHECK)
 		port_calls_check_done();
 }
@@ -555,7 +559,7 @@ void WINAPI port_game_D3DDevice_LoadVertexShaderProgram(DWORD const *program, DW
 static D3DVERTEXATTRIBUTEFORMAT *port_game_table(D3DVERTEXATTRIBUTEFORMAT const *attributes)
 {
 	if (attributes)
-		port_looked_of[PORT_PIECE_TABLE] = attributes;
+		port_game_piece_addresses[PORT_PIECE_TABLE] = attributes;
 	return port_piece_copy(PORT_PIECE_TABLE, attributes);
 }
 
@@ -587,7 +591,7 @@ struct port_call_streams
 {
 	D3DVERTEXATTRIBUTEFORMAT *table;
 	UINT count;
-	DWORD streams[][3];
+	DWORD streams[][PORT_CALL_STREAM_WORDS];
 };
 
 static void port_run_streams(void const *at)
@@ -614,7 +618,7 @@ void WINAPI port_game_D3DDevice_SetVertexShaderInputDirect(D3DVERTEXATTRIBUTEFOR
 	for (i = 0; i < given; i++)
 		port_calls_stream(i, room->streams[i]);
 	for (; given && i < PORT_CALL_STREAMS; i++)
-		port_looked_of[PORT_PIECE_STREAM + i] = NULL;
+		port_game_piece_addresses[PORT_PIECE_STREAM + i] = NULL;
 }
 
 /* ---- textures, palettes, targets, the stipple ---- */
@@ -652,7 +656,7 @@ static int port_game_stage(unsigned first, DWORD stage, void *header, void (*run
 		port_calls_finish();
 		return 0;
 	}
-	before = port_looked_of[first + stage];
+	before = port_game_piece_addresses[first + stage];
 	if (before == header)
 		return 1;
 	if (before && !(before->Common & PORT_COMMON_REFCOUNT_MASK))
@@ -663,7 +667,7 @@ static int port_game_stage(unsigned first, DWORD stage, void *header, void (*run
 	room = port_second_call(run, sizeof(*room));
 	room->stage = stage;
 	room->header = header;
-	port_looked_of[first + stage] = header;
+	port_game_piece_addresses[first + stage] = header;
 	return 1;
 }
 
@@ -698,8 +702,8 @@ static void port_game_targets(struct D3DSurface *target, struct D3DSurface *dept
 		port_D3DDevice_SetRenderTarget(target, depth);
 		return;
 	}
-	port_looked_of[PORT_PIECE_TARGET] = target;
-	port_looked_of[PORT_PIECE_DEPTH] = depth;
+	port_game_piece_addresses[PORT_PIECE_TARGET] = target;
+	port_game_piece_addresses[PORT_PIECE_DEPTH] = depth;
 	if (port_second_mode() == PORT_SECOND_CHECK)
 	{
 		port_calls_check_target((struct D3DPixelContainer const *)target);
@@ -733,7 +737,7 @@ void WINAPI port_game_D3DDevice_SetStipple(DWORD *pattern)
 		port_D3DDevice_SetStipple(pattern);
 		return;
 	}
-	port_looked_of[PORT_PIECE_PATTERN] = pattern;
+	port_game_piece_addresses[PORT_PIECE_PATTERN] = pattern;
 	*room = port_piece_copy(PORT_PIECE_PATTERN, pattern);
 }
 

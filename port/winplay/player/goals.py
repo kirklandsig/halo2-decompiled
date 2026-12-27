@@ -344,7 +344,7 @@ class Goals:
         The delay ends when the global tests pass or the time limit expires.
         Ignore the rule for a volume the player has passed. Another script may ask for it after
         the globals reset."""
-        rule = self.ways["afters"].get(vol) if self.ways and not self.ways_off else None
+        rule = self.rules("afters").get(vol)
         if rule is None or vol in self.went or vol in [v for _, v in self.passed] or self.past_by_way(vol):
             return False
         ok, _ = self.globals_read(rule["tests"])

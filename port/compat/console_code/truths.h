@@ -52,7 +52,7 @@ static void limit_to_truths(struct trial *input, int to)
 static int learn_truth(struct function const *f, struct trial const *input)
 {
 	static struct trial limited;
-	int differ = 0, agree = shape.blocks * NUMBERS, byte;
+	int differ = 0, agree = shape.blocks * WORDS_PER_BLOCK, byte;
 	memcpy(&limited, input, trial_size());
 	limit_to_truths(&limited, agree);
 	if (compare_with_best_way(f, &limited) != SAME)

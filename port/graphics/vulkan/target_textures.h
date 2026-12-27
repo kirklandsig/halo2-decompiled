@@ -2,6 +2,8 @@
    to the memory.
    Part of graphics_vulkan.c. */
 
+enum { PORT_VK_LINEAR_ARGB8888 = 0x12, PORT_VK_LINEAR_XRGB8888 = 0x1e };
+
 /* Creates a texture view of the target image for reads in the format of s.
    The target keeps ownership of the image. The format argument is the linear
    equivalent of s->format. Format 0x1e reads alpha as 1.
@@ -14,16 +16,9 @@ static struct port_vulkan_texture *port_vk_target_view(struct port_sampler const
 	if (!texture)
 		return NULL;
 	memset(texture, 0, sizeof(*texture));
-	memset(&view_info, 0, sizeof(view_info));
-	view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-	view_info.image = held->image;
-	view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
-	view_info.format = VK_FORMAT_B8G8R8A8_UNORM;
-	if (format == 0x1e)
+	view_info = port_vk_describe_view(held->image, VK_FORMAT_B8G8R8A8_UNORM, VK_IMAGE_ASPECT_COLOR_BIT);
+	if (format == PORT_VK_LINEAR_XRGB8888)
 		view_info.components.a = VK_COMPONENT_SWIZZLE_ONE;
-	view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-	view_info.subresourceRange.levelCount = 1;
-	view_info.subresourceRange.layerCount = 1;
 	if (port_vk_create_view(&view_info, &texture->view) != VK_SUCCESS)
 	{
 		texture->view = VK_NULL_HANDLE;
@@ -73,7 +68,7 @@ static struct port_vulkan_texture *port_vk_target_texture(struct port_sampler co
 		}
 		return port_vk_depth_colour(s, held, draw, PORT_SHADOW_FORMAT);
 	}
-	if (s->palette || (format != 0x12 && format != 0x1e))
+	if (s->palette || (format != PORT_VK_LINEAR_ARGB8888 && format != PORT_VK_LINEAR_XRGB8888))
 		return NULL;
 	/* the depth buffer read as colours: in rows alone */
 	if (held->depth)

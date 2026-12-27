@@ -83,7 +83,7 @@ PAD_MAP_PLAYSTATION = "030000004c050000e60c000000000000,Pad,a:b1,b:b2,platform:W
 # and one for the right half of a gamepad in two
 PAD_MAP_HALF = "030000007e0500000720000000000000,Pad,a:b1,b:b2,platform:Windows,"
 # its pictures stop, and come again
-STOPPED = "port link: no new picture for 10 s. Where the game's threads are:\n"
+STOPPED = "port link: no new picture for 10 s\n"
 GOES_ON = "port link: a new picture again, after 12 s\n"
 LOG_KEYS = "port window: map: \"lefttriger:f\" is left out: the part before the colon is no button of the gamepad.\n"
 LOG_KEYS_FILE = "port window: map: the file C:\\Users\\@USER@\\keys.txt cannot be read, so its keys do not count.\n"

@@ -10,7 +10,7 @@ from winplay import geometry
 from winplay.player import choosing, common, level, way_files
 from winplay.tests.support import capture, check, put_back, scratch_folder
 from winplay.tests.stage import Stage
-from winplay.tests.worlds import DEFAULT_BOXES, level_report_text, stand_in_ways
+from winplay.tests.worlds import DEFAULT_BOXES, last_rows, level_report_text, stand_in_ways
 from winplay.tests.level_worlds import LevelWorld, StandWorld, StructureWorld, level_world_run, still_answer
 from winplay.tests.fight_worlds import FightWatcher, SquadWorld, fire_world_run
 
@@ -166,10 +166,7 @@ def level_goal_too_early():
     a later request. It does not stop to wait for the previous script or another volume.
     If no script requests an intermediate goal, the player counts it as complete when already inside
     its box. Otherwise the player waits for a request."""
-    class LongStand(StandWorld):
-        def __init__(self, start, boxes, waits, scene_end, also, **kw):
-            StandWorld.__init__(self, start, boxes, waits, 170.0, 99.0, scene_end=scene_end, also=also, **kw)
-    long = dict(waits=(9, "machine", 15), also=(42, 12), kind=LongStand)
+    long = dict(waits=(9, "machine", 15), also=(42, 12), kind=StandWorld, seconds=170.0, stay=99.0)
     w, lv, went = goal_run("9 12\nafter 12  global 3 not 0  most 60", {15: GOAL_BOXES[7]}, 180.0, **long)
     note, stood = lv.earlies[0], [(s["from"], s["to"]) for s in lv.stands]
     assert went == [9, 12] and note["volume"] == 12 and 60.0 <= note["to"] - note["from"] <= 65.0 and \
@@ -181,7 +178,7 @@ def level_goal_too_early():
         boxes = {15: GOAL_BOXES[7], 13: ((x, 1.0, 0.3), 0.0, (3.0, 3.0, 3.0), common.VOLUME_NONE)}
         _, lv, went = goal_run("9 13 12", boxes, 120.0, **long)
         said = any("stands in volume 13, and no script asks for it" in r["what"] for r in lv.rows)
-        assert went == ([9, 12] if inside else [9]) and said == inside, (x, went, [r["what"] for r in lv.rows][-6:])
+        assert went == ([9, 12] if inside else [9]) and said == inside, (x, went, last_rows(lv, 6))
     return "gone for %.0f s after it was asked for" % (note["to"] - note["from"])
 
 
@@ -220,7 +217,7 @@ def level_saved_wait():
     told = [r for r in lv.rows if "the save had passed that wait" in r["what"]]
     assert len(told) == 1 and "in volume 9's box" in told[0]["what"] and w.opened is not None and \
         w.foe_gone is not None and [p[0] for p in w.passed] == [12] and lv.summary()["stands"][0]["onward"] == 25, (
-            told, w.opened, w.foe_gone, w.passed, [r["what"] for r in lv.rows][-12:])
+            told, w.opened, w.foe_gone, w.passed, last_rows(lv))
     for place, rules in (([0.0, 0.0], {9: (25, 20.0)}), ([3.0, 2.0], {})):
         w2, lv2 = go(place, rules)
         assert w2.opened is None and not w2.passed and not [r for r in lv2.rows if "had passed" in r["what"]], (
@@ -314,6 +311,9 @@ def level_after_again():
     routes = {12: [[1.0, 0.0, 0.0], [3.0, 2.0, 0.0]], 25: [[3.5, 2.5, 0.0], [6.0, 5.0, 0.0]]}
     lv.ways = stand_in_ways(routes, afters={12: {"tests": [(3, "not", 0)], "most": 50.0}})
     lv.watch_value, lv.frame = lambda spec: 0, ((0.0, 0.0, 0.0), 0.0)
+    lv.ways_off = "another level"
+    assert not lv.too_early(43, 12, 250.0) and not lv.early
+    lv.ways_off = None
     lv.passed = [(40, 12)]
     assert not lv.too_early(43, 12, 250.0) and not lv.early
     lv.passed = [(40, 9)]

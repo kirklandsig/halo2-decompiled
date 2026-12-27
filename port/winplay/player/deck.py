@@ -25,6 +25,7 @@ DECK_STALE = 4.0                # seconds after a set back in which no place rea
 DECK_OFF = 1.5                  # seconds out of the box until it is off board again
 DECK_AT, DECK_HIGH = 0.45, 0.9  # a place of the lines is come to: this near, flat and in height
 DECK_RATE = 0.22                # the least a read of a push there is taken to move the unit, to avoid running past its place
+DECK_MIN_GAIN = 0.1             # beat the best distance by more than this to clear the blocked count
 DECK_HELD, DECK_LEFT = 3, 7     # pushes that gained nothing: a jump goes with the next ones; the place is passed over
 # Join a line at the point with the smallest horizontal distance plus twice the height difference.
 # Consider points at most DECK_CLIMB above the unit, or all points if none qualify.
@@ -34,6 +35,10 @@ DECK_CLIMB, DECK_BESIDE = 0.75, 0.6
 DECK_DOWN = 6                   # reads at least of a push to a place further down than DECK_HIGH: over the edge, with no jump
 DECK_BACK = 1.1                 # further from the post than this the unit goes back to it
 DECK_LOW = 3.0                  # lower than this in the object's frame is under the post's floor
+ROOF_HEIGHT_MARGIN = 0.3        # how far below the roof exit the unit can still take that route
+SLOPE_HALF_WIDTH = 0.7
+POST_FLOOR_DROP = 0.1           # farther below the post floor, return up the slope from either side
+CREW_BOX_MARGIN = 0.4           # extra room on each side of the deck box when counting enemies
 CREW_BELOW_POST = 0.3           # count crew this far below the post floor when choosing a side
 CREW_OFF_CENTRE = 0.8           # minimum distance from the centre line to count toward either side
 DECK_HIT = 2.0                  # hurt: the shield low, and hit in the last so many seconds
@@ -45,7 +50,8 @@ DECK_AIM = 5.0                  # degrees off: the view is on a line's place
 DECK_BURSTS = 8                 # a weapon seen loaded with at most this many rounds is taken for one whose shots burst
 DECK_LOADED = 0.7               # between two fights a weapon with less than this part of its most loaded is loaded
 DECK_BELOW = 20.0               # seconds to stand for a script's wait on the way down before going back up
-DECK_UP = 8.0                   # and at most on the way up from there with a low shield
+DECK_HUNT_TIME = 3.0 * DECK_BELOW  # seconds to seek the remaining crew below the post
+DECK_UP = 8.0                   # seconds allowed to return to the post with a low shield
 DECK_ROOF_AGAIN, DECK_ROOF_REST = 20.0, 5.0     # seconds before another way to the roof, and to rest up there after arrival or a hit
 # the roof is not gone to by a unit within HIDE of the hide line's last place past one of the crew within PAST of the way to
 # it, unless that one stands lower than HEAD, far enough under the way
@@ -114,7 +120,7 @@ class Deck:
         for o in self.others:
             if o["kind"] == OBJECT_BIPED and not o["peace"] and o["body"] >= LEVEL_FIGHT_LEAST:
                 at = to_node(c["matrix"], o["at"])
-                if all(low[k] - 0.4 <= at[k] <= high[k] + 0.4 for k in range(3)):
+                if all(low[k] - CREW_BOX_MARGIN <= at[k] <= high[k] + CREW_BOX_MARGIN for k in range(3)):
                     got.append(at)
         return got
 
@@ -350,7 +356,7 @@ class Deck:
         if d["waits"] and stood < DECK_BELOW:
             self.deck_face(*push, "foot")
             return True
-        if self.crew() and not d["for wait"] and stood < 3.0 * DECK_BELOW and self.plan_hunt(second, r) or \
+        if self.crew() and not d["for wait"] and stood < DECK_HUNT_TIME and self.plan_hunt(second, r) or \
                 self.kept is not None:
             return True
         d.update(phase="post", walk=None, calls=0, called=None, **{"foot at": None})
@@ -373,9 +379,10 @@ class Deck:
         if name != "post":
             return [list(q) for q in lines[name]]
         down, end = [list(q) for q in lines["down"]], [list(lines["post"][-1])]
-        if lines.get("off") and at[2] >= lines["off"][0][2] - 0.3:
+        if lines.get("off") and at[2] >= lines["off"][0][2] - ROOF_HEIGHT_MARGIN:
             return [list(q) for q in lines["off"]] + end            # (off the roof's front)
-        if at[0] < down[1][0] and abs(at[1]) <= 0.7 or at[2] < DECK_LOW - 0.1:
+        on_slope = at[0] < down[1][0] and abs(at[1]) <= SLOPE_HALF_WIDTH
+        if on_slope or at[2] < DECK_LOW - POST_FLOOR_DROP:
             return down[::-1] + end                                 # (up the slope again)
         return [[x, y * side, z] for x, y, z in lines["post"][:-1]] + end
 
@@ -402,7 +409,7 @@ class Deck:
             advance_waypoint(w)
         if w["at"] < len(places):
             left = flat(at, places[w["at"]])
-            if w["best"] is None or left < w["best"] - 0.1:
+            if w["best"] is None or left < w["best"] - DECK_MIN_GAIN:
                 w["best"], w["held"] = left, 0
             else:
                 w["held"] += 1

@@ -161,7 +161,9 @@ struct port_evdev_pad
 	unsigned down;    /* what was down at its last report (port_evdev_down) */
 	uint64_t stirred[PORT_EVDEV_STIRS]; /* when a real pad had its last presses, in turn */
 	unsigned stirs;   /* how many it has had */
-	uint64_t pressed; /* the press of a program's pad that is looked at, or 0 */
+	uint64_t pressed; /* the press of a program's pad that is looked at, or 0, */
+	unsigned short press_buttons; /* and the buttons that were down then */
+	unsigned char press_analog[PORT_ANALOG_COUNT];
 	int used;         /* a program's pad has been pressed */
 	int shares;       /* its presses in a row that one real pad shared, */
 	struct port_evdev_pad *like; /* this one */

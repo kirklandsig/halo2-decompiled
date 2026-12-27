@@ -22,6 +22,7 @@ MACHINES, MACHINE_SIZE, TYPES, TYPE_SIZE = 0xa8, 0x48, 0xb0, 0x28
 TYPE_TAG_INDEX = 4
 WEAPONS, WEAPON_SIZE = 0x90, 0x54       # (a placed one begins as a machine does: type, script object, flags, place)
 VOLUMES, VOLUME_CARRIER = 0x108, 4
+BOX_FIELD_SIZE = struct.calcsize("<3f")
 STRUCTURES, STRUCTURE_SIZE = 0x210, 0x44
 LOADED_SECTION_POINTER, COLLISION_MESH_POINTER = 4, 0x18
 # Placement fields shared by machines and weapons (include/scenario_object_placement.h).
@@ -101,7 +102,7 @@ class MapFile:
     def boxes(self):
         """The trigger volumes as drive.py's watches read them."""
         n, a = self.list(self.scenario + VOLUMES)
-        return n, dict((box_spec(i, f), self.bytes(a + VOLUME_SIZE * i + f, 12))
+        return n, dict((box_spec(i, f), self.bytes(a + VOLUME_SIZE * i + f, BOX_FIELD_SIZE))
                        for i in range(n) for f in BOX_FIELDS)
 
     def carrier(self, index):

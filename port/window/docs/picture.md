@@ -17,16 +17,22 @@ resized by its edges and maximised, F11 or Alt+Enter switch full screen, and the
 gives the window the size and place it had, maximised or not.
 
 - The picture keeps its shape: as large as the window holds, centred, with black bars
-  on two sides. `HALO2_PORT_WINDOW_FIT=whole` uses the largest whole multiple of the
-  frame's height that fits, with the width that keeps the picture's shape. If none fits,
-  the usual rule applies.
+  on two sides. This is `HALO2_PORT_WINDOW_FIT = any` in `settings.txt`, and its other two
+  words follow here.
+- `HALO2_PORT_WINDOW_FIT = whole` uses the largest whole multiple of the frame's height that
+  fits, with the width that keeps the picture's shape. If none fits, the usual rule applies.
+- `HALO2_PORT_WINDOW_FIT = stretch` draws the picture over the whole window, whatever its
+  shape. No bars stay between the picture and the window's edges, and things look wider or
+  taller than they are. The bars that the game draws in a story scene are a part of the
+  picture and stay. You see a difference wherever the window has another shape than the
+  picture. It opens at the picture's shape, so that is mostly after a resize or in full screen.
 - A frame of another size changes the window's size while the window still has the size
   the frames gave it. Once the player has given it another, that stays.
 - A window resized or uncovered shows the last frame again at once.
-- The display's mode is never changed, and the picture is never stretched out of shape.
+- The display's mode is never changed, and only `stretch` draws the picture out of its shape.
 
-With the default `nearest` filter, picture column `x`, counting from 0 inside the bars,
-shows frame column `floor((2*x + 1) * frame_width / (2 * picture_width))`.
+With the `nearest` filter, the default on a PC, picture column `x`, counting from 0
+inside the bars, shows frame column `floor((2*x + 1) * frame_width / (2 * picture_width))`.
 The same rule gives the row.
 
 `auto` chooses the largest whole scale up to 16 that fits the desktop after allowing for
@@ -41,7 +47,8 @@ in `settings.txt` is the console's own setting for a wide television, which lay 
 game and was off on a new console. The game asks for it once, as it starts. It goes on drawing
 640 x 480 dots, but for a picture of 16:9, and the television stretched them. The port's setting
 does both: the game draws so, and the window shows each frame a third wider, at its first size,
-resized and in full screen, by each way to draw. With the usual fit, full screen on a 16:9 display has no bars.
+resized and in full screen, by each way to draw. (With `stretch` the window's shape decides.)
+With the usual fit, full screen on a 16:9 display has no bars.
 
 | | The normal picture | The wide one |
 | --- | --- | --- |
@@ -51,6 +58,9 @@ resized and in full screen, by each way to draw. With the usual fit, full screen
 | three | the first has the upper half | the first has the left half |
 | four | a quarter each | the same |
 | the menus, the letters, the display over a level, the films | as they were drawn | the same dots, a third wider |
+
+On Android the app's page Settings has [a box for it](../../android/docs/playing.md#the-wide-picture), and one that
+[stretches either picture over the whole screen](../../android/docs/playing.md#stretch-over-the-whole-screen).
 
 The last row is the console's too. In a half-screen view the game does use a smaller layout for the
 bottom right of the player's display. The port draws the sea a little wider where the console's

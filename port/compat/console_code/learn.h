@@ -33,7 +33,7 @@ static int is_start_of_fault(struct function const *f, int at)
    Leave its index in *at and return 1, or return 0 if there is none. */
 static int next_pointer(struct function const *f, int *at)
 {
-	for (; *at < shape.blocks * NUMBERS; ++*at)
+	for (; *at < shape.blocks * WORDS_PER_BLOCK; ++*at)
 		if (shape.kind[*at] != POINTER && fault_at - learning.words[*at] < FAR && is_start_of_fault(f, *at))
 			return 1;
 	return 0;
@@ -51,7 +51,7 @@ static int learn_pointer(struct function const *f, unsigned number)
 	for (at = 0; next_pointer(f, &at); at++)
 	{
 		const unsigned char kind = shape.kind[at];
-		const int after = before + 1 + (int)((was - learning.words[at]) / (NUMBERS * sizeof(unsigned)));
+		const int after = before + 1 + (int)((was - learning.words[at]) / (WORDS_PER_BLOCK * sizeof(unsigned)));
 		if (after >= BLOCKS)
 			continue;
 		shape.blocks = after;
@@ -90,8 +90,8 @@ static void swap_non_pointer_kinds(int from, int to, unsigned char *held)
    smaller groups wherever the call still makes progress. Return the number of new WHOLE words. */
 static int learn_whole_numbers(struct function const *f, unsigned number)
 {
-	static unsigned char held[BLOCKS * NUMBERS];
-	const int count = shape.blocks * NUMBERS;
+	static unsigned char held[BLOCKS * WORDS_PER_BLOCK];
+	const int count = shape.blocks * WORDS_PER_BLOCK;
 	int size, at, found = 0;
 	memset(held, WHOLE, sizeof(held));
 	swap_non_pointer_kinds(0, count, held);
@@ -125,7 +125,7 @@ static int learn_index(struct function const *f, unsigned number)
 	if (port_runs(f, number) || fault_at == CALL_TIMED_OUT)
 		return 0;
 	const unsigned was = fault_at;
-	for (at = 0; at < shape.blocks * NUMBERS; at++)
+	for (at = 0; at < shape.blocks * WORDS_PER_BLOCK; at++)
 	{
 		const unsigned word = learning.words[at];
 		unsigned result;
@@ -149,9 +149,9 @@ static int learn_index(struct function const *f, unsigned number)
 static int learn_length(void)
 {
 	const unsigned past = fault_at - (unsigned)room_end;
-	if (past >= (BLOCKS - 1 - shape.blocks) * NUMBERS * sizeof(unsigned))
+	if (past >= (BLOCKS - 1 - shape.blocks) * WORDS_PER_BLOCK * sizeof(unsigned))
 		return 0;
-	shape.blocks += 1 + past / (NUMBERS * sizeof(unsigned));
+	shape.blocks += 1 + past / (WORDS_PER_BLOCK * sizeof(unsigned));
 	return 1;
 }
 

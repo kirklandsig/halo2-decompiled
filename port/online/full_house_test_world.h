@@ -3,7 +3,8 @@
    Start at world_frame and world_ends for the records of vehicles, crates,
    loose weapons and grenades, scenery and machines such as a wheel or gate.
    For the switch, start at switch_frame and follow the player's input in
-   switch_pad. Only full_house_test.cpp includes this file.
+   switch_pad. full_house_test.cpp runs both parts. full_house_plans_test.cpp
+   checks the ground under a crate in a made-up world.
 
    A session gives each such object a number that every copy knows it by
    (network_entity_index, include/simulation_objects.h), so what two copies say
@@ -55,15 +56,17 @@ static void world_anew(void)
 	world_seen_until = 0;
 }
 
-/* ground within one under a crate's middle, which is its place, and under its
-   sides: one on the rim of a pit may tip over */
+/* Return true if the crate has ground within one unit below its centre
+   and all four sides. A crate on the rim of a pit may tip over. */
 static bool world_on_ground(long thing, const real *at)
 {
-	bool all = ground_below(thing, at[0], at[1], at[2], 1.0f);
-	for (long side = 0; all && side < 4; side++)
-		all = ground_below(thing, at[0] + (side == 0 ? 0.4f : side == 1 ? -0.4f : 0.0f),
-			at[1] + (side == 2 ? 0.4f : side == 3 ? -0.4f : 0.0f), at[2], 1.0f);
-	return all;
+	static const real offsets[][2] = {
+		{0.0f, 0.0f}, {0.4f, 0.0f}, {-0.4f, 0.0f}, {0.0f, 0.4f}, {0.0f, -0.4f}
+	};
+	for (const auto &offset : offsets)
+		if (!ground_below(thing, at[0] + offset[0], at[1] + offset[1], at[2], 1.0f))
+			return false;
+	return true;
 }
 
 /* Return the object and its handle for a live slot, or NULL for an empty slot. */

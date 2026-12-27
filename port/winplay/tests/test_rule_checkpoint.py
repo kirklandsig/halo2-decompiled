@@ -162,8 +162,7 @@ def driven_checkpoint_not():
 @check
 def driven_checkpoint_carried():
     """On a car that comes on faster than a unit walks the unit does not go back by the places it came by, which are in the air
-    behind the car, neither during the ride nor soon after it, and they are forgotten. At a goal with edges beside it, by the
-    driver's list, it gives up the stop rather than go back among enemies."""
+    behind the car, neither during the ride nor soon after it, and they are forgotten."""
     foe = [Actor(5, 58, 7, (12.0, 0.0, 0.0), 3, 1.0)]
     for speed, rides in ((0.12, True), (WALK_PER_TICK, False)):
         unit = WithRule()
@@ -174,10 +173,6 @@ def driven_checkpoint_carried():
         at = (speed * 100, 0.0, 0.0)
         assert unit.asked_at(1100, at) is not rides and bool(unit.s.get("retreat_path")) is not rides, (speed, unit.s)
         assert bool(unit.s.get("trail")) is not rides, speed
-    edge = WithRule()
-    edge.s["actors"], edge.later_level = foe, lambda: {"waits": {}, "edges": (9000,)}
-    edge.asked_at(1000, (1.0, 0.0, 0.0))
-    assert not edge.s.get("retreat_path") and "keeping" not in edge.s, edge.s
 
 
 @check

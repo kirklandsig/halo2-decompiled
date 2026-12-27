@@ -1,7 +1,9 @@
 """Exercise the graphics tests' reports and their runs of cards and caches with small logs, without a Vulkan driver."""
 
 import importlib.util
+import subprocess
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -24,6 +26,12 @@ def test_vulkan_defaults_and_overrides(monkeypatch):
     env["LP_NUM_THREADS"] = "2"
     graphics.set_vulkan_environment(env)
     assert env["HALO2_PORT_VULKAN_DEVICE"] == "other" and env["LP_NUM_THREADS"] == "2"
+
+
+def test_checks_in_call_order():
+    checks = {"z": [("PASS", "first"), ("FAIL", "second")], "empty": [], "a": [("PASS", "last")]}
+    assert graphics.all_checks(checks) == [("PASS", "first"), ("FAIL", "second"), ("PASS", "last")]
+    assert graphics.all_checks({}) == []
 
 
 def test_counts_and_early_exit():
@@ -320,3 +328,40 @@ def test_cache_loader_and_recovery_arguments(runners, tmp_path, monkeypatch):
         assert runs.environment(tmp_path, log, {})["LD_LIBRARY_PATH"] == str(tmp_path) + (":" + path if path else "")
     assert code.recovery_args(losses=1, reopenings=1, backend_active=True, pause_ms=50) == ("again", 1, 1, 1, 50)
     assert code.recovery_args(losses=1, reopenings=0, backend_active=False, pause_ms=0) == ("again", 1, 0, 0, 0)
+
+
+def test_rules_share_one_run_per_card_regardless_of_setting_order(runners, monkeypatch):
+    cards, _ = runners
+    calls = []
+    rules = [("sample", {"WATCH_CARDS": "red", "WATCH_LOST": "1"}, "bad call"),
+             ("sample", {"WATCH_LOST": "1", "WATCH_CARDS": "red"}, -3),
+             ("sample", {"WATCH_CARDS": "blue"}, None)]
+
+    def run_rule(args, env):
+        calls.append(env["WATCH_CARDS"])
+        if env["WATCH_CARDS"] == "red":
+            Path(env["WATCH_LOG"]).write_text("REPORT bad call\n")
+            return "result -3\ndone sample\n", "", 0
+        return "done sample\n", "", 0
+
+    monkeypatch.setattr(cards, "RULES", rules)
+    monkeypatch.setattr(cards, "run", lambda args, log: subprocess.CompletedProcess(args, 0, stderr=""))
+    monkeypatch.setattr(cards, "run_test_program", run_rule)
+    report = []
+    assert cards.run_rules_test([], [], report) == 0
+    assert sorted(calls) == ["blue", "red"]
+    assert report[0].endswith("2 runs, 2 rules and refusals told, 1 runs that keep every rule and are reported for nothing, 0 wrong")
+
+
+def test_cache_counts_keep_the_first_report_and_failure_text(runners, tmp_path, monkeypatch):
+    _, code = runners
+    runs = code.CodeRuns(tmp_path, {"plain": "unused"})
+    monkeypatch.setattr(code.subprocess, "Popen", MagicMock())
+    monkeypatch.setattr(runs, "finish", lambda process, until: 0)
+    logs = iter([[], ["CODE compiled 5, found 2, bytes given 64, asked for 3 times", "CODE 0 0 0 0"], ["CODE compiled 4,"]])
+    monkeypatch.setattr(code, "watch_lines", lambda path: next(logs))
+    assert runs.go(tmp_path, "missing")["code"] == [0, 0, 0, 0]
+    got = runs.go(tmp_path, "first")
+    runs.first_of("first", got)
+    assert runs.wrong == ["first: a first start that compiled nothing or was given code: [5, 2, 64, 3]"]
+    assert runs.go(tmp_path, "interrupted")["code"] == [4]

@@ -91,7 +91,7 @@ static void sound_settings(XHVEngine *engine, const char *microphone, const char
 {
 	port_test_setenv("PORT_ONLINE_HEADSET_MICROPHONE", microphone);
 	port_test_setenv("PORT_ONLINE_HEADSET_EARPIECE", earpiece);
-	test_start_up();
+	restart_xnet();
 	if (engine)
 		test_headset(engine, 0);
 }
@@ -259,7 +259,7 @@ static BYTE message[sizeof(mail_message)];  /* same capacity as the scripted hea
 static DWORD message_size;
 
 /* Drive the engine for the requested time, starting immediately.
-   The scripted headset's mail_frames waits a frame before its first call. */
+   The scripted headset's mail_updates waits a frame before its first call. */
 static void sound_work_for(XHVEngine *engine, unsigned int milliseconds)
 {
 	unsigned int start = port_net_milliseconds();
@@ -316,7 +316,7 @@ static void sound_of_mail_elsewhere(XHVEngine *engine)
 		unsigned int talker = PORT_VOICE_MAIL_EAR + plays[i].port;
 		unsigned int fed = port_voice_speakers_fed(talker), frames = test_ear(talker).frames;
 		bool taken = SUCCEEDED(engine->VoiceMailPlay(plays[i].port, message_size, message, plays[i].speakers));
-		mail_frames(engine, 40);
+		mail_updates(engine, 40);
 		engine->VoiceMailStop(plays[i].port);
 		sound_settings(engine, spoken, NULL);
 		port_test_sound_size(heard, TEST_WAV_HEADER_BYTES, &sounding);

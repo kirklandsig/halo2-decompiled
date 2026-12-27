@@ -22,6 +22,7 @@ import java.util.concurrent.*;
 import java.util.function.LongSupplier;
 
 public final class Main extends Activity {
+    private static final int PROGRESS_UPDATE_MS = 200;
     private static final int PICK = 1, PLAY = 2, PICK_PACKS = 3, PICK_IMAGE = 4;
     // The unfinished copy: the folder or the image it is from, and which kind it is.
     private static final String COPY_TREE = "tree", COPY_PACKS = "packs", COPY_IMAGE = "image-copy";
@@ -38,7 +39,7 @@ public final class Main extends Activity {
     private Copy copy;
     private Uri playFrom;       // the disc image that the game plays from, or null for the copied files
     private boolean installed, busy;
-    private String last = "", message, decoder;
+    private String last = "", pendingMessage, decoder;
     private long nextUpdate;
 
     protected void onCreate(Bundle state) {
@@ -121,7 +122,7 @@ public final class Main extends Activity {
         show(R.id.extract, !busy && playFrom != null);
         show(R.id.packs, !busy && installed);
         show(R.id.resume, !busy && partial && parent != null);
-        show(R.id.delete, !busy && parent != null && (partial || new File(parent, "game").exists()));
+        show(R.id.delete, !busy && parent != null && (partial || Copy.gameFolder(parent).exists()));
         show(R.id.settings, !busy);
         show(R.id.share, !busy);
         show(R.id.stop, busy && copy != null);
@@ -139,7 +140,7 @@ public final class Main extends Activity {
     private static final class State {
         boolean ready;
         Uri image;
-        String note;
+        String installationStatus;
     }
 
     private void check() {
@@ -148,23 +149,23 @@ public final class Main extends Activity {
         checking();
         worker.execute(() -> {
             State state = new State();
-            state.note = getString(R.string.instructions) + " "
+            state.installationStatus = getString(R.string.instructions) + " "
                     + getString(decoder.isEmpty() ? R.string.no_decoder : R.string.films);
             try {
                 if (parent == null)
-                    state.note = getString(R.string.unavailable);
+                    state.installationStatus = getString(R.string.unavailable);
                 else
                     inspect(state);
             } catch (IOException | RuntimeException error) {
                 state.ready = false;
-                state.note = getString(R.string.failed);
+                state.installationStatus = getString(R.string.failed);
             }
             runOnUiThread(() -> {
                 busy = false;
                 installed = state.ready;
                 playFrom = state.ready ? state.image : null;
-                status.setText(message != null ? message : state.note);
-                message = null;
+                status.setText(pendingMessage != null ? pendingMessage : state.installationStatus);
+                pendingMessage = null;
                 buttons();
             });
         });
@@ -180,24 +181,24 @@ public final class Main extends Activity {
         Uri document = image.document();
         if (document != null) {
             try {
-                state.note = describe(document, copied && files.missing() == null);
+                state.installationStatus = describe(document, copied && files.missing() == null);
                 state.image = document;
                 state.ready = true;
             } catch (IOException | LinkageError gone) {
-                state.note = getString(R.string.image_gone);
-                lost = state.note + "\n\n";
+                state.installationStatus = getString(R.string.image_gone);
+                lost = state.installationStatus + "\n\n";
             }
         }
         if (!state.ready && copied) {
             String missing = files.missing();
             state.ready = missing == null;
-            state.note = lost + (state.ready ? getString(R.string.ready) : missingFile(missing));
+            state.installationStatus = lost + (state.ready ? getString(R.string.ready) : missingFile(missing));
         }
         if (state.ready && files != null) {
             int packCount = files.packs().size();
             if (packCount > 0)
-                state.note += " " + getString(R.string.packs_ready, packCount);
-            state.note += leftOut(files);
+                state.installationStatus += " " + getString(R.string.packs_ready, packCount);
+            state.installationStatus += leftOut(files);
         }
     }
 
@@ -344,13 +345,13 @@ public final class Main extends Activity {
                 // The port keeps working maps and saves on internal storage.
                 long reserve = 2L << 30;
                 LongSupplier available = () -> parent.getUsableSpace() - reserve;
-                if (packs)
-                    copy.add(source, tree.toString(), available, this::progress);
-                else
-                    copy.run(source, tree.toString(), available, this::progress);
-                // The game plays from the new files, and no image is needed any more.
-                if (!packs)
+                if (packs) {
+                    copy.installPacks(source, tree.toString(), available, this::progress);
+                } else {
+                    copy.installGame(source, tree.toString(), available, this::progress);
+                    // The game plays from the new files, and no image is needed any more.
                     image.forget();
+                }
                 remember(null, Kind.GAME);
                 if (!source.leftOut.isEmpty())
                     note = getString(R.string.packs_left_out, source.packs().size()) + leftOut(source);
@@ -367,7 +368,7 @@ public final class Main extends Activity {
         long now = SystemClock.uptimeMillis();
         if (now < nextUpdate && left > 0)
             return;
-        nextUpdate = now + 200;
+        nextUpdate = now + PROGRESS_UPDATE_MS;
         runOnUiThread(() -> {
             progress.setIndeterminate(false);
             // The progress bar in the launcher layout has 1,000 steps.
@@ -391,7 +392,7 @@ public final class Main extends Activity {
 
     private void done(String note) {
         runOnUiThread(() -> {
-            message = note;
+            pendingMessage = note;
             check();
         });
     }
@@ -399,12 +400,12 @@ public final class Main extends Activity {
     // Starts the game with the copied files, or with the disc image and the map packs beside it.
     private void play() {
         last = "";
-        File game = new File(parent, "game");
+        File game = Copy.gameFolder(parent);
         List<String> choices = new ArrayList<>(Arrays.asList(settings.forGame()));
         if (playFrom != null)
             choices.addAll(Arrays.asList("HALO2_PORT_CONTENT", new File(game, GameFiles.content).getPath()));
         startActivityForResult(new Intent(this, Play.class).putExtra("game", game.getPath()).putExtra("image", playFrom)
-                .putExtra("settings", choices.toArray(new String[0])), PLAY);
+                .putExtra("settings", choices.toArray(new String[0])).putExtra("buttons", settings.buttons()), PLAY);
     }
 
     protected void onActivityResult(int request, int result, Intent data) {
@@ -425,18 +426,21 @@ public final class Main extends Activity {
             last = data.getStringExtra("log");
             int code = data.getIntExtra("result", -1);
             switch (code) {
-                case Play.SUCCESS: message = getString(R.string.ended); break;
-                case Play.ADDRESS_IN_USE: message = getString(R.string.address); break;
-                case Play.APP_FAILURE: message = getString(R.string.loader); break;
-                case Play.DISPLAY_FAILURE: message = getString(R.string.display); break;
-                case Play.LOAD_FAILED: message = getString(R.string.native_error); break;
-                case Play.IMAGE_LOST: message = getString(R.string.image_gone); break;
-                default: message = getString(R.string.error, code);
+                case Play.SUCCESS: pendingMessage = getString(R.string.ended); break;
+                case Play.ADDRESS_IN_USE:
+                    pendingMessage = getString(Report.javaHeapInTheWay(last) ? R.string.address_heap : R.string.address);
+                    break;
+                case Play.HEAP_TOO_NEAR: pendingMessage = getString(R.string.heap_too_near); break;
+                case Play.APP_FAILURE: pendingMessage = getString(R.string.loader); break;
+                case Play.DISPLAY_FAILURE: pendingMessage = getString(R.string.display); break;
+                case Play.LOAD_FAILED: pendingMessage = getString(R.string.native_error); break;
+                case Play.IMAGE_LOST: pendingMessage = getString(R.string.image_gone); break;
+                default: pendingMessage = getString(R.string.error, code);
             }
             String packs = data.getStringExtra("packs");
             if (packs != null && !packs.isEmpty())
-                message += "\n\n" + getString(R.string.packs_faults) + packs;
-            status.setText(message);
+                pendingMessage += "\n\n" + getString(R.string.packs_faults) + packs;
+            status.setText(pendingMessage);
         }
     }
 

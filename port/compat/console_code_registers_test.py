@@ -54,7 +54,8 @@ FUNCTIONS = {
 
 
 def assembled(folder):
-    """The code of FUNCTIONS as registers.py wants it, and where each function starts."""
+    """Return the code of FUNCTIONS as registers.py wants it, {start: [(address, instruction, operands)]}, and where each
+    function starts, {name: address}."""
     source, program = folder / "functions.s", folder / "functions"
     source.write_text(".intel_syntax noprefix\n" + "".join(
         ".globl %s\n%s:\n%s\n" % (name, name, code.replace("; ", "\n")) for name, (_, code, _) in FUNCTIONS.items()))
@@ -71,6 +72,7 @@ def assembled(folder):
 
 
 def main():
+    """Print a line for each function of FUNCTIONS. Return 1 if one is found to take other registers than its row says."""
     with tempfile.TemporaryDirectory() as folder:
         code, starts = assembled(Path(folder))
     registers, failed = Registers(code), 0

@@ -52,6 +52,7 @@
 
 #include "graphics_target.h"
 #include "graphics_passed.h"
+#include "graphics_shapes.h"
 
 /* -1 until the setting is read, then 0 or 1 */
 int port_passed_on = -1;
@@ -210,7 +211,6 @@ static struct port_passed_rule const port_passed_stage_rules[] = {
 };
 
 #define PASSED_VALUES 6
-#define PASSED_STAGE_STATES 32
 
 struct port_passed_row
 {
@@ -236,7 +236,7 @@ static struct
 	   alone), and next after so many more */
 	unsigned long every, until_write;
 	struct port_passed_row render[PORT_RENDER_STATE_COUNT];
-	struct port_passed_row stage[PORT_TEXTURE_STAGES][PASSED_STAGE_STATES];
+	struct port_passed_row stage[PORT_TEXTURE_STAGES][PORT_TEXTURE_STATE_COUNT];
 	/* how many rows hold a value of the last two kinds now: a draw looks
 	   at the rows only when some do or some read states are still unset */
 	unsigned render_wrong, stage_wrong;
@@ -291,10 +291,10 @@ static int port_passed_kind(struct port_passed_rule const *rule, DWORD stage, DW
 	case HOW_OPERATION:
 		return port_pixel_blend_known(value) ? PASSED_DONE : PASSED_VALUE;
 	case HOW_STENCIL:
-		/* After zero, keep and replace come saturating increment and decrement,
-		   invert, then wrapping increment and decrement (port_pixel_stencil_word). */
 		return value == 0 || value == D3DSTENCILOP_KEEP || value == D3DSTENCILOP_REPLACE ||
-			value == 0x1e02 || value == 0x1e03 || value == 0x150a || value == 0x8507 || value == 0x8508 ?
+			value == PORT_PIXEL_STENCIL_INCREMENT_SATURATE || value == PORT_PIXEL_STENCIL_DECREMENT_SATURATE ||
+			value == PORT_PIXEL_STENCIL_INVERT || value == PORT_PIXEL_STENCIL_INCREMENT_WRAP ||
+			value == PORT_PIXEL_STENCIL_DECREMENT_WRAP ?
 			PASSED_DONE : PASSED_VALUE;
 	case HOW_CULL:
 		return value == 0 || value == D3DCULL_CW || value == D3DCULL_CCW ? PASSED_DONE : PASSED_VALUE;
@@ -430,7 +430,7 @@ void port_passed_render_state(DWORD state, DWORD value)
 
 void port_passed_stage_state(DWORD stage, DWORD state, DWORD value)
 {
-	if (port_passed.ready && stage < PORT_TEXTURE_STAGES && state < PASSED_STAGE_STATES)
+	if (port_passed.ready && stage < PORT_TEXTURE_STAGES && state < PORT_TEXTURE_STATE_COUNT)
 		port_passed_set(&port_passed.stage[stage][state], &port_passed.stage_wrong, &port_passed.stage_unset[stage], stage,
 			value);
 }
@@ -600,7 +600,7 @@ static void port_passed_draw_stage(unsigned stage)
 		port_passed.sign_draws[(texture->Format >> 8) & 0xff]++;
 	if (!port_passed.stage_wrong && !port_passed.stage_unset[stage])
 		return;
-	for (state = 0; state < PASSED_STAGE_STATES; state++)
+	for (state = 0; state < PORT_TEXTURE_STATE_COUNT; state++)
 	{
 		struct port_passed_row *row = &port_passed.stage[stage][state];
 		/* (a state with no rule is counted whatever the read) */
@@ -663,7 +663,7 @@ static struct port_passed_row const *port_passed_find_row(int stage, DWORD state
 		return NULL;
 	if (stage < 0)
 		return state < PORT_RENDER_STATE_COUNT ? &port_passed.render[state] : NULL;
-	if (stage >= (int)PORT_TEXTURE_STAGES || state >= PASSED_STAGE_STATES)
+	if (stage >= (int)PORT_TEXTURE_STAGES || state >= PORT_TEXTURE_STATE_COUNT)
 		return NULL;
 	return &port_passed.stage[stage][state];
 }
@@ -725,7 +725,7 @@ static char const *const port_passed_words[4] = {
 };
 
 /* the rows of both tables, one after another: the render states (stage -1), then each stage's states */
-enum { PASSED_ROWS = PORT_RENDER_STATE_COUNT + PORT_TEXTURE_STAGES * PASSED_STAGE_STATES };
+enum { PASSED_ROWS = PORT_RENDER_STATE_COUNT + PORT_TEXTURE_STAGES * PORT_TEXTURE_STATE_COUNT };
 static struct port_passed_row const *port_passed_row_at(unsigned i, int *stage, unsigned *state)
 {
 	if (i < PORT_RENDER_STATE_COUNT)
@@ -735,8 +735,8 @@ static struct port_passed_row const *port_passed_row_at(unsigned i, int *stage, 
 		return &port_passed.render[i];
 	}
 	i -= PORT_RENDER_STATE_COUNT;
-	*stage = (int)(i / PASSED_STAGE_STATES);
-	*state = i % PASSED_STAGE_STATES;
+	*stage = (int)(i / PORT_TEXTURE_STATE_COUNT);
+	*state = i % PORT_TEXTURE_STATE_COUNT;
 	return &port_passed.stage[*stage][*state];
 }
 

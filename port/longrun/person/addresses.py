@@ -31,32 +31,32 @@ def process(pid):
 
 def pieces(pid):
     """A 32-bit program's addresses as it holds them now: [(start, end, access, file or "")], in order, below 4 GB."""
-    got = []
+    mappings = []
     try:
         with open("/proc/%d/maps" % pid) as f:
             for line in f:
                 part = line.split(None, 5)
                 start, end = (int(x, 16) for x in part[0].split("-"))
                 if start < 2 ** 32:
-                    got.append((start, end, part[1], part[5].strip() if len(part) > 5 else ""))
+                    mappings.append((start, end, part[1], part[5].strip() if len(part) > 5 else ""))
     except (OSError, ValueError):
         pass
-    return got
+    return mappings
 
 
-def room(got):
+def room(mappings):
     """(MB of addresses taken, MB of the largest free piece) of pieces()."""
     end = hole = taken = 0
-    for start, stop, _, _ in got:
+    for start, stop, _, _ in mappings:
         hole, end, taken = max(hole, start - end), max(end, stop), taken + stop - start
     return taken >> 20, max(hole, 2 ** 32 - end) >> 20
 
 
-def kinds(got):
+def kinds(mappings):
     """Group mappings by kind and size range. Return {(kind, size range): (count, total bytes)}.
     File names help determine the kind but do not appear in the result."""
     out = {}
-    for start, stop, access, name in got:
+    for start, stop, access, name in mappings:
         if name.startswith("["):
             kind = "the first heap" if name == "[heap]" else "the stack and the system's own"
         elif name:

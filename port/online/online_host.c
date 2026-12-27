@@ -168,6 +168,8 @@ int PORT_NET_CALL port_net_wait(int count, const int *sockets, const unsigned ch
 
 /* ---- the settings for broadcasts ---- */
 
+#define PORT_NET_IPV4_MAX_CHARS 15  /* four groups of three digits and three dots */
+
 void port_net_report_unread(int *said, const char *setting, int parts, const char *wanted)
 {
 	if (*said || !parts)
@@ -190,9 +192,8 @@ static void port_net_read_broadcast_settings(void)
 	port_net_named_count = 0;
 	while (names && *names && port_net_named_count < PORT_NET_NAMED_MAX)
 	{
-		/* one entry; its blanks go, and one too long to be an address
-		   does not read */
-		char text[17];
+		/* Allow one excess character to detect overlong entries, then the terminating zero. */
+		char text[PORT_NET_IPV4_MAX_CHARS + 1 + 1];
 		size_t length = 0;
 		for (; *names && *names != ','; names++)
 		{
@@ -200,7 +201,7 @@ static void port_net_read_broadcast_settings(void)
 				text[length++] = *names;
 		}
 		text[length] = 0;
-		if (length && length < sizeof(text) - 1 && port_net_host_ipv4(text, port_net_named[port_net_named_count]))
+		if (length && length <= PORT_NET_IPV4_MAX_CHARS && port_net_host_ipv4(text, port_net_named[port_net_named_count]))
 			port_net_named_count++;
 		else if (length)
 			unread++;
@@ -287,8 +288,8 @@ static void port_net_take_address(void)
 		hash ^= hash >> 32;
 		for (i = 0; i < PORT_NET_NAME; i++)
 			port_net_name[i] = (unsigned char)(hash >> (8 * i));
-			/* Mark the generated hardware address as locally administered
-			   by setting bit 1 and as an individual address by clearing bit 0. */
+		/* Mark the generated hardware address as locally administered
+		   by setting bit 1 and as an individual address by clearing bit 0. */
 		port_net_name[0] = (unsigned char)((port_net_name[0] & 0xfc) | 2);
 	}
 	port_net_other_addresses(port_net_newest_cards(), port_net_others);
@@ -484,14 +485,22 @@ static void port_net_take_given(const char *text)
 	said = 1;
 }
 
+/* Choose the best available card and update the machine's name and other addresses. */
+static void port_net_choose_address(const struct port_net_card_list *list)
+{
+	port_net_address_found = port_net_best_address(list, port_net_address_bytes) == 0;
+	port_net_address_missed = 0;
+	port_net_take_address();
+}
+
 /* reads the settings at the first call, and at the first one after each
    start of the network (port_net_reload) */
 void port_net_know_settings(void)
 {
-	const char *text = port_net_address_setting();
-	int reason = port_net_host_last_reason(), detail = port_net_host_last_detail();
 	if (port_net_settings_read)
 		return;
+	const char *text = port_net_address_setting();
+	int reason = port_net_host_last_reason(), detail = port_net_host_last_detail();
 	/* a copy with the network turned off chooses no ports */
 	if (!text || strcmp(text, "off"))
 		port_net_choose_base();
@@ -500,17 +509,18 @@ void port_net_know_settings(void)
 	port_net_lag_read_settings();
 	port_voice_read_settings();
 	port_net_address_given = text != NULL;
-	port_net_address_found = 0;
 	if (port_net_address_given)
+	{
+		port_net_address_found = 0;
 		port_net_take_given(text);
+		port_net_take_address();
+	}
 	else
 	{
 		const struct port_net_card_list *list = port_net_newest_cards();
-		port_net_address_found = port_net_best_address(list, port_net_address_bytes) == 0;
 		port_net_looked = list->look;
-		port_net_address_missed = 0;
+		port_net_choose_address(list);
 	}
-	port_net_take_address();
 	port_net_settings_read = 1;
 }
 
@@ -537,9 +547,7 @@ static void port_net_look(void)
 	clock_gettime(CLOCK_MONOTONIC, &now);
 	if (!port_net_address_found)
 	{
-		port_net_address_found = port_net_best_address(list, port_net_address_bytes) == 0;
-		port_net_address_missed = 0;
-		port_net_take_address();
+		port_net_choose_address(list);
 		return;
 	}
 	if (port_net_card_of(list, port_net_address_bytes) || (port_net_address_kept && list->count > 0))

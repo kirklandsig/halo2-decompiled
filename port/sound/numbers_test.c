@@ -27,6 +27,11 @@
                                   ratios in thousandths, DIFFUSION and DENSITY
                                   in hundredths)
 
+     radio [LEVEL HZ GAIN QUALITY HZ GAIN QUALITY]
+                                  the radio's bin with its distortion, or with
+                                  none set (LEVEL and QUALITY in thousandths,
+                                  GAIN in decibels)
+
    HZ 0 is one click in place of the sine. The device is on the test clock,
    with the output and the channels the environment names, and gets the game's
    work call every 10 ms. The first frame of the recording is the sound's
@@ -59,6 +64,7 @@ ENTRY(IDirectSound_Release, 4);
 enum { step_ms = 10, loud = 8000, most_numbers = 11 };
 
 static long number[most_numbers];
+static int numbers;
 
 /* A sine of HZ, sampled RATE times a second, or for 0 one click. */
 static int16_t *make_test_sound(unsigned rate, double hz, unsigned frames)
@@ -103,6 +109,38 @@ static int room_on(void)
     return 1;
 }
 
+/* Loads the effects, and returns 1 if the image with them loads. Then it
+   describes the radio's distortion as sound_effect_build_component_block
+   does: its kind, then the seven numbers of the command line. Without
+   numbers the effect stays as the game finds it. */
+static int radio_on(void)
+{
+    enum { radio_effect = 1, distortion_kind = 4, distortion_numbers = 7 };
+    union {
+        DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION whole;
+        struct { DWORD kind; float number[distortion_numbers]; } part;
+    } description;
+    if (!test_load_effects(first_room_effect))
+        return 0;
+    if (!numbers)
+        return 1;
+    memset(&description, 0, sizeof(description));
+    description.part.kind = distortion_kind;
+    /* the level and the two qualities, every third number, are in thousandths */
+    for (int i = 0; i < distortion_numbers; ++i)
+        description.part.number[i] = (float)number[i] / (i % 3 ? 1 : 1000);
+    XAudioSetEffectData(radio_effect, &description.whole, NULL);
+    return 1;
+}
+
+/* Sends the voice to one bin alone, at LEVEL hundredths of a decibel. */
+static void send_to_bin(LPDIRECTSOUNDSTREAM s, DWORD bin, long level)
+{
+    DSMIXBINVOLUMEPAIR pair = {bin, level};
+    DSMIXBINS bins = {1, &pair};
+    IDirectSoundStream_SetMixBins(s, &bins);
+}
+
 /* Applies the requested settings before the voice's first frame.
    Returns 1 if WHAT names a known test and any required input buffer
    and room are ready. The test measures the effect of the settings
@@ -115,9 +153,7 @@ static int apply_voice_settings(const char *what, LPDIRECTSOUNDSTREAM s)
     } else if (!strcmp(what, "volume")) {
         IDirectSoundStream_SetVolume(s, number[0]);
     } else if (!strcmp(what, "send")) {
-        DSMIXBINVOLUMEPAIR pair = {(DWORD)number[0], number[1]};
-        DSMIXBINS bins = {1, &pair};
-        IDirectSoundStream_SetMixBins(s, &bins);
+        send_to_bin(s, (DWORD)number[0], number[1]);
         return 1;
     } else if (!strcmp(what, "filter")) {
         DSFILTERDESC d = filter_of(number);
@@ -145,11 +181,12 @@ static int apply_voice_settings(const char *what, LPDIRECTSOUNDSTREAM s)
         d.dwSustain = 255;
         IDirectSoundStream_SetEG(s, &d);
     } else if (!strcmp(what, "room")) {
-        DSMIXBINVOLUMEPAIR pair = {bin_rooms, 0};
-        DSMIXBINS bins = {1, &pair};
-        IDirectSoundStream_SetMixBins(s, &bins);
+        send_to_bin(s, bin_rooms, 0);
         /* the front left return alone, so that the front left speaker has one echo */
         return room_on() && input(DSBCAPS_FXIN2, 15, 6) != NULL;
+    } else if (!strcmp(what, "radio")) {
+        send_to_bin(s, bin_radio, 0);
+        return radio_on() && input(DSBCAPS_FXIN2, bin_radio, 0) != NULL;
     } else if (!strcmp(what, "source")) {
         if ((b = input(DSBCAPS_MIXIN | DSBCAPS_CTRL3D, 0, 0)) == NULL)
             return 0;
@@ -194,6 +231,7 @@ int main(int argc, char **argv)
         return 2;
     }
     unsigned rate = (unsigned)atoi(argv[2]), lasts_ms = (unsigned)atoi(argv[4]);
+    numbers = argc - 5;
     for (int i = 5; i < argc; ++i)
         number[i - 5] = strtol(argv[i], NULL, 0);
     /* nine times as long: at the highest pitch a voice reads four times the output's 48,000 frames a second, and the

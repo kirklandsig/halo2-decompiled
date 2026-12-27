@@ -17,7 +17,7 @@ struct s_port_block
 static s_port_block port_blocks[64];
 static int port_block_count;
 static long port_room[0x4000];
-static long port_used;
+static long port_bytes_used;
 
 class c_port_memory : public c_havok_memory_allocator
 {
@@ -25,14 +25,14 @@ public:
 	virtual void *allocate_block(long size, long tag)
 	{
 		s_port_block &block = port_blocks[port_block_count++];
-		block.start = (unsigned char *)port_room + port_used;
+		block.start = (unsigned char *)port_room + port_bytes_used;
 		block.size = size;
 		block.tag = tag;
 		if (size > 0)
 			memset(block.start, 0xcd, size);
 		long const alignment = 16, gap = 16;
 		long const rounded_size = (size + alignment - 1) & ~(alignment - 1);
-		port_used += rounded_size + gap;
+		port_bytes_used += rounded_size + gap;
 		return block.start;
 	}
 };

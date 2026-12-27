@@ -126,6 +126,8 @@ struct port_report_pad
 	unsigned presses;  /* press count for this place in the table */
 	unsigned ahead;    /* library count minus this pad's count at the first match */
 	long long pressed; /* start time of the press under comparison, or 0 */
+	struct port_report_state press; /* the state at that press */
+	int by_press;      /* and it is what brings the pad into a port */
 	unsigned down;     /* the buttons of the last report */
 	unsigned long model;
 	void *file;

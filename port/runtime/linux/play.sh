@@ -249,6 +249,26 @@ fi
 
 # ---- after the game ----
 
+# whether this game kept a log: one that did not has left that of the game before
+log=$saves/log.txt
+log_before=$(ls -i "$log" 2> /dev/null)
+kept_a_log()
+{
+	[ -r "$log" ] && [ "$(ls -i "$log")" != "$log_before" ]
+}
+
+# Tells the player that the game's pictures had stopped when it was ended.
+# Succeeds once that is said. Fails where the pictures went on or this game
+# kept no log, so the caller can say something else. The log's lines are those
+# of port/link/standstill.c. A player ends such a game by Ctrl+C, in the
+# desktop's list of programs or by force.
+told_of_standstill()
+{
+	kept_a_log && [ "$(grep -a -c '^port link: no new picture for ' "$log")" -gt \
+		"$(grep -a -c '^port link: a new picture again, after ' "$log")" ] || return
+	say "The game had shown no new picture for a while when it was ended. To ask for help, start make-report.sh and send the file it makes, report.txt: it says where the game was."
+}
+
 # what the game's log says of one thing: under a heading, each line once and
 # five at most, without the words that say which part of the program wrote it
 part()
@@ -269,9 +289,7 @@ after_game()
 {
 	read_by_somebody && return
 	case " ${HALO2_PORT_FILE_FIRST:-} " in *" HALO2_PORT_WINDOW "*) ;; *) return ;; esac
-	log=$saves/log.txt
-	# (a game that kept no log has left the one of the game before)
-	[ -r "$log" ] && [ "$(ls -i "$log")" != "$log_before" ] || return
+	kept_a_log || return
 	silent=', using silence\|silence, as no way to the speakers opened'
 	[ "$(grep -a -c 'output: no sound device now' "$log")" -le "$(grep -a -c 'output: a sound device opened' "$log")" ] ||
 		silent="$silent\\|output: no sound device now"
@@ -290,20 +308,25 @@ after_game()
 The game's log: $log") &
 }
 
-log_before=$(ls -i "$saves/log.txt" 2> /dev/null)
-
 # When a program is ended for want of memory, many desktops (systemd's rule for
 # each start of a program) ask all that was started with it to end too: this
 # file stays to say why the game is gone
 trap ':' TERM
 # 126 and 127: the kernel or the loader could not start it; 4, its own: it
-# had no window to open; 137: it was killed, and could not say so itself
+# had no window to open; 137: it was ended by force, and could not say so itself
 "$program"
 status=$?
 case $status in
-0 | 130)
-	# (the game's own end, its window's close or Ctrl+C)
+0)
 	after_game
+	;;
+130)
+	# (its window's close or Ctrl+C)
+	told_of_standstill || after_game
+	;;
+5)
+	# (asked to end, by the desktop's list of programs for one: port/link/time_limit.c)
+	told_of_standstill
 	;;
 4 | 99 | 126 | 127)
 	# (99 is a fault, which the log has. One of them the check knows more of:
@@ -324,14 +347,8 @@ case $status in
 	# (the message in a group of its own, which nobody asks to end)
 	group="systemd-run --user --scope --quiet --collect"
 	$group true 2> /dev/null && apart=$group
-	log="$saves/log.txt"
-	# (a player ends a game so whose pictures have stopped: port/link/standstill.c has a line for that)
-	if [ -r "$log" ] && [ "$(grep -a -c '^port link: no new picture for ' "$log")" -gt "$(grep -a -c '^port link: a new picture again, after ' "$log")" ]
-	then
-		say "The game had shown no new picture for a while when it was ended. To ask for help, start make-report.sh and send the file it makes, report.txt: it says where the game was."
-	else
-		say "The system ended the game at once, as it does when the PC has no memory left. Close other programs, a web browser first, and start the game again."
-	fi
+	told_of_standstill ||
+		say "The game was ended by force. If that was not you, the PC most likely had no memory left: close other programs, a web browser first, and start the game again. If its picture stood still, wait 15 seconds the next time before you end it: then its log says where it was."
 	;;
 esac
 exit $status

@@ -3,8 +3,8 @@
 
     python3 port/checks/test.py
 
-Its parts are the pools under the address checker (pools_test.py), the command, the reports and the list (command_test.py)
-and the two builds compared (states_test.py). Here are the three that are left:
+Its parts are the pools under the address checker (pools_test.py), the race detector (races_test.py), the command, the
+reports and the list (command_test.py) and the two builds compared (states_test.py). Here are the three that are left:
 
 The thread start. A program that starts a thread, linked with the port's thread start as the game is: it ends at once under
 the address checker, and runs with this folder's form of that file.
@@ -27,6 +27,7 @@ import sys
 sys.dont_write_bytecode = True
 import command_test  # noqa: E402
 import pools_test  # noqa: E402
+import races_test  # noqa: E402
 import states_test  # noqa: E402
 from testing import (  # noqa: E402
     CHECKS, HOST_CC, HOST_LINK, OUT, ROOT, check, checked_words, failed, game_command, link_copy, load, must, run)
@@ -118,6 +119,8 @@ def rows_of_parts(checks, states, probe, log):
     return (
         [(pools_test.test_pools, checks, probe, log)],
         [(test_thread, log), (command_test.test_other_command, log)],
+        [(races_test.test_races, checks, reports, log), (races_test.test_no_room, checks, reports, log),
+         (races_test.test_races_command, log), (races_test.test_waits_followed, checks)],
         [(test_faults, checks, probe, log), (test_promises, checks, probe, log)],
         [(command_test.test_names, checks, states), (command_test.test_checkers, checks),
          (command_test.test_reports, reports), (command_test.test_function_names, reports), (command_test.test_list, reports),

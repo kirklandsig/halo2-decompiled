@@ -72,6 +72,21 @@ struct port_sampler
 	struct port_sampler_level mips[PORT_SAMPLER_LEVELS];
 };
 
+/* Stencil operations beyond zero, keep and replace. Saturating operations stop
+   at 0 and 255. Wrapping operations keep the low byte of the result. */
+enum
+{
+	PORT_PIXEL_STENCIL_INCREMENT_SATURATE = 0x1e02,
+	PORT_PIXEL_STENCIL_DECREMENT_SATURATE = 0x1e03,
+	PORT_PIXEL_STENCIL_INVERT = 0x150a,
+	PORT_PIXEL_STENCIL_INCREMENT_WRAP = 0x8507,
+	PORT_PIXEL_STENCIL_DECREMENT_WRAP = 0x8508
+};
+
+/* Input G of the final combiner supplies alpha. PORT_INPUT_ALPHA
+   selects a register's alpha channel instead of its blue channel. */
+enum { PORT_INPUT_ALPHA = 0x10, PORT_FINAL_G_SHIFT = 8 };
+
 /* Pixel blend factors and operations in addition to those in graphics_device.h. */
 enum
 {
@@ -97,6 +112,10 @@ static inline __attribute__((always_inline)) int port_pixel_blend_known(DWORD op
 		operation == PORT_BLEND_OP_SUBTRACT || operation == PORT_BLEND_OP_REVERSE_SUBTRACT;
 }
 
+/* The console's texture modes in which a stage uses its own coordinates: they read a flat texture, a volume or a cube map,
+   or are the stage's answer themselves. The higher modes go by an earlier stage's texel. */
+enum port_texture_mode { PORT_MODE_FLAT = 1, PORT_MODE_VOLUME, PORT_MODE_CUBE, PORT_MODE_COORDINATES };
+
 /* what a draw's pixels go through, taken from the device's state when the
    draw starts */
 struct port_pixel_state
@@ -105,7 +124,7 @@ struct port_pixel_state
 	int program;                 /* a pixel program is set */
 	D3DPIXELSHADERDEF definition;
 	DWORD final_constants[2];
-	DWORD texture_modes[PORT_TEXTURE_STAGES];
+	DWORD texture_modes[PORT_TEXTURE_STAGES];   /* enum port_texture_mode, and higher ones */
 	/* the dot-product modes: how each stage maps the texel it reads to a
 	   vector (PSDotMapping), and which earlier stage's texel it reads
 	   (PSInputTexture) */
@@ -176,6 +195,9 @@ enum
 	PORT_LEVEL_INTERFACE_PICTURE = 16
 };
 
+/* The font and some interface pictures use four bits per channel in linear rows. */
+enum { PORT_DEVICE_ARGB4444_LINEAR = 0x1d };
+
 /* Representative textures used to prepare pixel programs before a draw (graphics_level_tables.c). */
 void port_level_header_swizzled(DWORD format, int type, int levels, DWORD *header, DWORD *size);
 void port_level_bind_texture(struct D3DBaseTexture *headers, DWORD stage, DWORD format, DWORD size);
@@ -220,11 +242,20 @@ int port_pixel_lods(struct port_pixel_state const *state, float const dtdx[4][4]
 	float lods[PORT_TEXTURE_STAGES]);
 /* the same, kept in the state for the triangle's pixels */
 int port_pixel_triangle(struct port_pixel_state *state, float const dtdx[4][4], float const dtdy[4][4]);
-/* whether a stage's mode reads a texel (0 none, 4 the coordinates
-   themselves, 17 a dot product alone) */
+
+/* Return 1 for modes that compute the lookup position at each pixel.
+   A cube map uses the stage's coordinates (3), three dot products (11)
+   or the eye's reflection (12). A flat texture uses two dot products (9). */
+static inline __attribute__((always_inline)) int port_pixel_mode_looks_up(DWORD mode)
+{
+	return mode == 3 || mode == 9 || mode == 11 || mode == 12;
+}
+
+/* Return 1 if the stage reads a texel. Mode 0 disables the stage,
+   mode 4 gives the coordinates and mode 17 gives only a dot product. */
 static inline __attribute__((always_inline)) int port_pixel_mode_reads(DWORD mode)
 {
-	return (mode >= 1 && mode <= 3) || mode == 6 || mode == 9 || mode == 11 || mode == 12;
+	return mode == 1 || mode == 2 || mode == 6 || port_pixel_mode_looks_up(mode);
 }
 
 /* Returns 1 if a general combiner stage reads the fog register (3) in
@@ -249,13 +280,6 @@ static inline __attribute__((always_inline)) int port_pixel_reads_fog(D3DPIXELSH
 	return 0;
 }
 
-/* whether a texture mode works the place it reads out at the pixel: a
-   cube map at the stage's coordinates (3), a flat texture at two dot
-   products (9), a cube map at three (11) or at the eye's reflection (12) */
-static inline __attribute__((always_inline)) int port_pixel_mode_looks_up(DWORD mode)
-{
-	return mode == 3 || mode == 9 || mode == 11 || mode == 12;
-}
 /* the stages whose coordinates such reads need at the pixel (a bit a
    stage), from the four texture modes and the stages that read a texture
    (a bit a stage): the stage itself for mode 3, stages 1 and 2 for mode

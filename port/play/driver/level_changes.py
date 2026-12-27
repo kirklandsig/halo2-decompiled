@@ -6,6 +6,7 @@ from driver.levels import level3, level4, level5, level6, level7
 
 # seconds without a scene after the button that skips the third level's opening one: the play is on
 SCENE_OVER = 4.0
+MIN_PREVIOUS_TICK, MAX_TICK_GAP = 200, 300  # exclusive bounds after a load
 FIRST_SCENE, OPENING, CLOSING = "first level's scene", "third level's opening scene", "closing scene"
 # what is kept as a new level begins: the run's own state, not the last level's
 KEPT = ("difficulty", "last_log", "newest_tick", "least_interval", "level_seen_at", "level_seen_tick", "no_level_looks",
@@ -16,7 +17,8 @@ WALK = ("pending", "search", "inside_since", "straight_fail", "no_way_said", "tr
 def ready_after_load(pos, prev_tick, tick):
     """Return True when the unit has a position and two tick readings show play advancing after a load.
     The earlier tick must exceed 200. The later tick must advance by fewer than 300 ticks."""
-    return pos is not None and prev_tick is not None and tick is not None and 200 < prev_tick < tick < prev_tick + 300
+    return (pos is not None and prev_tick is not None and tick is not None
+            and MIN_PREVIOUS_TICK < prev_tick < tick < prev_tick + MAX_TICK_GAP)
 
 
 class LevelChanges:

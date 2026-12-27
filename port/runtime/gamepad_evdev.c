@@ -140,21 +140,21 @@ int port_evdev_claim(const struct port_evdev_identity *who)
    found second waits until its events distinguish it from a copy. */
 int port_evdev_choose_port(int is_virtual, const struct port_evdev_identity *who)
 {
-	int i, waits = 0;
+	int i;
 	for (i = 0; i < PORT_EVDEV_MAX; i++)
 	{
 		struct port_evdev_pad *other = &port_evdev_pads[i];
 		if (other->fd < 0 || other->port < 0 || other->is_virtual == is_virtual)
 			continue;
 		if (is_virtual)
-			waits = 1;
-		else if (!other->used)
+			return PORT_EVDEV_WAITS;
+		if (!other->used)
 		{
 			port_gamepad_disconnect(other->port);
 			other->port = -1;
 		}
 	}
-	return waits ? PORT_EVDEV_WAITS : port_evdev_claim(who);
+	return port_evdev_claim(who);
 }
 
 static struct port_evdev_pad *port_evdev_free_entry(void)

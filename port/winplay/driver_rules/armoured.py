@@ -5,12 +5,14 @@ grenades at it, which it fetches where they lie. With nobody else to fight, or w
 
 import collections
 import math
+import struct
 
 from winplay.driver_rules import Rule, goal_now
 from winplay.driver_rules.arms import (
     LOOK_EVERY, PLACE_AT, WALK_STEPS, WAY_TICKS, beside, lately, loose, no_nearer, since_when, step_of, straight)
 from winplay.driver_rules.stretches import NEAR
 
+EQUIPMENT_READ_SIZE = PLACE_AT + struct.calcsize("<3f")
 EQUIPMENT_KIND = 3              # the kind of what is taken up by walking over it, grenades above all, in the list of objects
 
 # which squads count as armoured. The pair in the twelfth level's last hall needs no trial: {goal: its squad}
@@ -76,7 +78,8 @@ class Armoured(Rule):
             s["bomb"] = None
         elif self.looks_again("bombs_looked", tick):
             went, was = s.setdefault("bombs_went", {}), s.get("bomb")
-            near = [Grenade(handle, place) for handle, place, _ in loose(self, reads, EQUIPMENT_KIND, PLACE_AT + 12)
+            equipment = loose(self, reads, EQUIPMENT_KIND, EQUIPMENT_READ_SIZE)
+            near = [Grenade(handle, place) for handle, place, _ in equipment
                     if beside(place, pos) and not lately(went, handle, tick)]
             g = s["bomb"] = min(near, key=lambda g: math.dist(g.place, pos), default=None)
             if g and (not was or was.handle != g.handle):

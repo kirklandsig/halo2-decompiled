@@ -12,7 +12,8 @@ write, a label that interrupts the search, or a missing write.
     python3 port/compat/assembly_carry_test.py          # two seconds
     python3 port/compat/assembly_carry_test.py -v       # a line for each register checked
 
-Requires Clang. The first test checks that the search reports a problem in PLANT."""
+Requires clang. The search is first tried on PLANT, where it has to report a problem. The exit status is 1 if it does
+not, if a file does not compile, if a register does not arrive or if there is none to check."""
 
 import concurrent.futures
 import re
@@ -24,6 +25,11 @@ from pathlib import Path
 import game_tests
 
 ROOT = Path(__file__).resolve().parents[2]
+FILES_AT_ONCE = 6
+ERROR_LETTERS = 1000        # how much of the end of a compiler's errors is printed
+
+# The first block leaves its answer in ecx for the second. At -O2 clang uses ecx for the sum in the line between them, so the
+# second block reads that sum.
 PLANT = """int f(int *a, int b)
 {
     int bit;
@@ -34,26 +40,29 @@ PLANT = """int f(int *a, int b)
 }
 """
 
-FULL = {part: whole for whole, parts in {"eax": "eax ax al ah", "ebx": "ebx bx bl bh", "ecx": "ecx cx cl ch",
-                                         "edx": "edx dx dl dh", "esi": "esi si", "edi": "edi di"}.items()
-        for part in parts.split()}
-FULL.update({name + str(i): name + str(i) for name in ("xmm", "mm") for i in range(8)})
-REGISTER = re.compile(r"\b(" + "|".join(sorted(FULL, key=len, reverse=True)) + r")\b", re.I)
+# The name of each register's part, with the name of the whole register
+WHOLE = {part: whole for whole, parts in {"eax": "eax ax al ah", "ebx": "ebx bx bl bh", "ecx": "ecx cx cl ch",
+                                          "edx": "edx dx dl dh", "esi": "esi si", "edi": "edi di"}.items()
+         for part in parts.split()}
+WHOLE.update({name + str(i): name + str(i) for name in ("xmm", "mm") for i in range(8)})
+REGISTER = re.compile(r"\b(" + "|".join(sorted(WHOLE, key=len, reverse=True)) + r")\b", re.I)
+# A called function may leave anything in these.
+LOST_IN_A_CALL = {"eax", "ecx", "edx"} | {"xmm%d" % i for i in range(8)}
 # Treat the first register operand as write-only for these instructions.
 # movhlps, punpcklwd and punpckhwd keep some old bits that the game shifts out or ignores.
 WRITES = re.compile(r"(mov(?!s$|sb|sd$)\w*|movsd|lea|pop|cvt\w+|r?sqrt\w+|rcp\w+|bs[fr]|set\w+|pshuf\w+|punpck[lh]wd)$")
+# These write none of the registers that they name.
 READS = re.compile(r"(cmp|test|u?comis\w|j\w+|bt|prefetch\w*|f\w+|nop|ret|mul|div|idiv)$")
 
 
 def effect(line):
-    """Return the sets of registers the search treats as read and written.
-    Count a partial register as its whole register. Treat a call as overwriting
-    eax, ecx, edx and the eight xmm registers. Ignore pushes."""
+    """Return the sets of registers that one instruction reads and writes, as the search treats them.
+    Count a partial register as its whole register, and leave pushes out."""
     word, _, rest = line.strip().lower().partition(" ")
-    operands = [o.strip() for o in rest.split(",")] if rest else []
-    found = [{FULL[name] for name in REGISTER.findall(o)} for o in operands]
+    operands = [operand.strip() for operand in rest.split(",")] if rest else []
+    found = [{WHOLE[name] for name in REGISTER.findall(operand)} for operand in operands]
     if word == "call":
-        return set(), {"eax", "ecx", "edx"} | {"xmm%d" % i for i in range(8)}
+        return set(), set(LOST_IN_A_CALL)
     if word == "rdtsc":
         return set(), {"eax", "edx"}
     if word == "cdq":
@@ -73,56 +82,59 @@ def effect(line):
             reads.clear()
         elif not WRITES.match(word):
             reads |= found[0]
+    # With one operand, these work on eax, or on edx and eax together.
     if word in ("mul", "div", "idiv") or word == "imul" and len(operands) == 1:
         reads, writes = reads | {"eax"} | ({"edx"} if "div" in word else set()), {"eax", "edx"}
     return reads, writes
 
 
 def unset(lines):
-    """The registers a block reads before it has set them."""
-    done, need = set(), []
+    """Return the registers a block reads before it has set them, in the order in which it needs them."""
+    written, needed = set(), []
     for line in lines:
         reads, writes = effect(line)
-        need += [r for r in sorted(reads) if r not in done and r not in need]
-        done |= writes
-    return need
+        needed += [register for register in sorted(reads) if register not in written and register not in needed]
+        written |= writes
+    return needed
 
 
 def blocks(text):
     """Return one instruction list per assembly block in the source.
-    Group consecutive unbraced statements as the compiler does.
+    Group consecutive statements without braces as the compiler does.
     """
     text = re.sub(r"/\*.*?\*/|//[^\n]*", " ", text.replace("\\\n", "\n"), flags=re.S)
-    got, at = [], 0
-    for found in re.finditer(r"\b_?_asm\b\s*(\{([^}]*)\}|[^\n{]*)", text):
-        lines = (found[2] if found[2] is not None else found[1]).replace(";", "\n").replace("__asm", "\n").split("\n")
-        lines = [" ".join(l.split()) for l in lines if l.strip() and not l.strip().startswith("#")]
-        if found[2] is None and got and not got[-1][1] and not text[at:found.start()].strip():
-            got[-1][0].extend(lines)
+    found, joins, end = [], False, 0    # joins: the last block had no braces, so a statement right behind it belongs to it
+    for statement in re.finditer(r"\b_?_asm\b\s*(\{([^}]*)\}|[^\n{]*)", text):
+        in_braces = statement[2] is not None
+        code = statement[2] if in_braces else statement[1]
+        lines = [" ".join(line.split()) for line in code.replace(";", "\n").replace("__asm", "\n").split("\n")]
+        lines = [line for line in lines if line and not line.startswith("#")]
+        if joins and not in_braces and not text[end:statement.start()].strip():
+            found[-1].extend(lines)
         else:
-            got.append((lines, found[2] is not None))
-        at = found.end()
-    return [lines for lines, _ in got]
+            found.append(lines)
+        joins, end = not in_braces, statement.end()
+    return found
 
 
 def candidates():
-    """The source files with a block that reads a register it has not set, or that include a header with one."""
-    own, headers = set(), set()
-    for path in sorted(list(ROOT.glob("src/*.cpp")) + list(ROOT.glob("include/*.h"))):
+    """Return the source files with a block that reads a register it has not set, or that include a header with one."""
+    sources, headers = set(), set()
+    for path in [*ROOT.glob("src/*.cpp"), *ROOT.glob("include/*.h")]:
         text = path.read_text(errors="replace")
-        if "_asm" in text and any(unset(b) for b in blocks(text)):
-            (own if path.suffix == ".cpp" else headers).add(path)
-    names = re.compile(r'#include\s*"(%s)"' % "|".join(re.escape(h.name) for h in headers)) if headers else None
-    if names:
-        own |= {p for p in ROOT.glob("src/*.cpp") if names.search(p.read_text(errors="replace"))}
-    return sorted(str(p.relative_to(ROOT)) for p in own)
+        if "_asm" in text and any(unset(block) for block in blocks(text)):
+            (sources if path.suffix == ".cpp" else headers).add(path)
+    if headers:
+        includes_one = re.compile(r'#include\s*"(%s)"' % "|".join(re.escape(header.name) for header in headers))
+        sources |= {path for path in ROOT.glob("src/*.cpp") if includes_one.search(path.read_text(errors="replace"))}
+    return sorted(str(path.relative_to(ROOT)) for path in sources)
 
 
 def functions(listing):
-    """An assembly listing as {function: [(what, text)]}, in its order. WHAT is "block" for the instructions of an inline
-    assembly block, which come as one list, "label" for a place that a jump may lead to, and "own" for one of the
-    compiler's own instructions."""
-    got, rows, block = {}, [], None
+    """Return an assembly listing as {function: [(what, text)]}, in its order. what is "block" for an inline assembly block,
+    whose text is a list of instructions, "label" for a place that a jump may lead to, and "own" for one of the compiler's
+    own instructions."""
+    found, rows, block = {}, [], None
     for line in listing.split("\n"):
         text = " ".join(line.split())
         if text in ("#APP", "# InlineAsm Start"):
@@ -135,17 +147,17 @@ def functions(listing):
             if block is not None:
                 block.append(text)
             elif text.endswith(":") and not text.startswith((".L", "LBB")):
-                rows = got.setdefault(text.strip('":'), [])
+                rows = found.setdefault(text.strip('":'), [])
             elif text.endswith(":"):
                 rows.append(("label", text))
             elif text[0] != ".":
                 rows.append(("own", text))
-    return got
+    return found
 
 
 def last_writer(register, before):
-    """Search backward through BEFORE for the last write to REGISTER.
-    Return None if an inline assembly block wrote it last. Otherwise report
+    """Search the rows before a block backward for the last write to a register.
+    Return None if an inline assembly block wrote it last. Otherwise say in words what is wrong:
     a compiler write, a label that interrupts the search, or no write at all."""
     for what, text in reversed(before):
         if what == "label":
@@ -161,50 +173,72 @@ def judge(listing):
     Return (function, register, problem) for each check. A problem of None means the value survived.
     Skip a block if it is the first row of the function. Skip esi if an earlier
     compiler instruction sets it to esp as a pointer to the local variables."""
-    got = []
+    checks = []
     for function, rows in functions(listing).items():
         for i, (what, block) in enumerate(rows):
             if what != "block" or not i:
                 continue
             before = rows[:i]
             frame = ("own", "mov esi, esp") in before
-            got += [(function, register, last_writer(register, before))
-                    for register in unset(block) if not (frame and register == "esi")]
-    return got
+            checks += [(function, register, last_writer(register, before))
+                       for register in unset(block) if not (frame and register == "esi")]
+    return checks
+
+
+def listing_of(compiler, folder, source, target, flags):
+    """Compile a source file to an assembly listing in Intel's syntax, on standard output.
+    target takes the place of the Linux target in the game's compiler command, unless it is None."""
+    command = [target if target and word.startswith("--target=") else word for word in compiler.command(source, folder)]
+    return subprocess.run(command[:-1] + flags + ["-S", "-mllvm", "-x86-asm-syntax=intel", "-o", "-", command[-1]],
+                          capture_output=True, text=True, errors="replace")
+
+
+def finds_the_planted_problem(compiler, folder):
+    """Whether the search reports the register that the compiler overwrites in PLANT. Print what is wrong otherwise."""
+    plant = Path(folder) / "plant.cpp"
+    plant.write_text(PLANT)
+    done = listing_of(compiler, folder, str(plant), None, compiler.levels["-O2"])
+    if done.returncode:
+        print("FAIL the check itself: its planted file does not compile\n%s" % done.stderr[-ERROR_LETTERS:])
+        return False
+    if not any(wrong for _, _, wrong in judge(done.stdout)):
+        print("FAIL the check itself: it does not see a register that the compiler writes")
+        return False
+    return True
+
+
+def report(build, listing, list_all):
+    """Print the registers that do not arrive in one build of a file, or every one of them if asked.
+    Return the numbers of registers checked and of those that do not arrive."""
+    checks = judge(listing)
+    for function, register, wrong in checks:
+        if wrong or list_all:
+            print("%s %s, %s: %s: %s" % ("FAIL" if wrong else "ok  ", build, function.split("@@")[0], register,
+                                         wrong or "arrives as it was left"))
+    return len(checks), sum(bool(wrong) for _, _, wrong in checks)
 
 
 def main():
-    compiler = game_tests.Compiler()
+    compiler, list_all = game_tests.Compiler(), "-v" in sys.argv[1:]
     systems = (("Linux", None), ("Windows", "--target=i686-pc-windows-msvc"))
     uncompiled = failed = total = 0
-    with tempfile.TemporaryDirectory() as folder, concurrent.futures.ThreadPoolExecutor(6) as pool:
-        def compiled(source, target, flags):
-            command = [target if target and c.startswith("--target=") else c for c in compiler.command(source, folder)]
-            return subprocess.run(command[:-1] + flags +
-                                  ["-S", "-mllvm", "-x86-asm-syntax=intel", "-o", "-", command[-1]],
-                                  capture_output=True, text=True, errors="replace")
-        plant = Path(folder) / "plant.cpp"
-        plant.write_text(PLANT)
-        if not any(wrong for _, _, wrong in judge(compiled(str(plant), None, compiler.levels["-O2"]).stdout)):
-            print("FAIL the check itself: it does not see a register that the compiler writes")
+    with tempfile.TemporaryDirectory() as folder, concurrent.futures.ThreadPoolExecutor(FILES_AT_ONCE) as pool:
+        if not finds_the_planted_problem(compiler, folder):
             return 1
-        runs = [(source, system, level, pool.submit(compiled, source, target, flags)) for source in candidates()
-                for system, target in systems for level, flags in compiler.levels.items()]
-        for source, system, level, run in runs:
+        runs = [("%s, %s, %s" % (source, system, level), pool.submit(listing_of, compiler, folder, source, target, flags))
+                for source in candidates() for system, target in systems for level, flags in compiler.levels.items()]
+        for build, run in runs:
             done = run.result()
             if done.returncode:
                 uncompiled += 1
-                print("FAIL %s, %s, %s: does not compile\n%s" % (source, system, level, done.stderr[-1000:]))
+                print("FAIL %s: does not compile\n%s" % (build, done.stderr[-ERROR_LETTERS:]))
                 continue
-            for function, register, wrong in judge(done.stdout):
-                total += 1
-                failed += bool(wrong)
-                if wrong or "-v" in sys.argv[1:]:
-                    print("%s %s, %s, %s, %s: %s: %s" %
-                          ("FAIL" if wrong else "ok  ", source, system, level, function.split("@@")[0],
-                           register, wrong or "arrives as it was left"))
+            checked, wrong = report(build, done.stdout, list_all)
+            total, failed = total + checked, failed + wrong
     print("registers that an assembly block takes over from the one before: %d of %d arrive as they were left, counted in "
           "each build%s" % (total - failed, total, "; %d builds do not compile" % uncompiled if uncompiled else ""))
+    if not total:
+        print("FAIL there is no such register: the search no longer finds the game's assembly blocks")
     return 1 if failed or uncompiled or not total else 0
 
 

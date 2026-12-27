@@ -120,13 +120,19 @@ static struct {
 } device = {.lock = PTHREAD_MUTEX_INITIALIZER, .speed = 1.0};
 static int the_device; /* what the game would hand over as its sound device */
 
+/* A sound frame holds one 16-bit sample per channel. */
+static inline __attribute__((always_inline)) unsigned bytes_per_frame(LPDIRECTSOUNDSTREAM s)
+{
+    return sizeof(int16_t) * s->channels;
+}
+
 static void finish(LPDIRECTSOUNDSTREAM s, DWORD status)
 {
     XMEDIAPACKET *p = &s->queue[s->first];
     if (status == 0) {
         if (device.played)
             fwrite(p->pvBuffer, 1, p->dwMaxSize, device.played);
-        device.played_frames += p->dwMaxSize / (2 * s->channels);
+        device.played_frames += p->dwMaxSize / bytes_per_frame(s);
     } else {
         ++device.flushed_packets;
     }
@@ -153,7 +159,7 @@ static void step(LPDIRECTSOUNDSTREAM s)
             past = 0;
         s->position += past * device.speed * s->rate;
         while (s->count) {
-            double frames = s->queue[s->first].dwMaxSize / (2 * s->channels);
+            double frames = s->queue[s->first].dwMaxSize / bytes_per_frame(s);
             if (s->position < frames)
                 break;
             s->position -= frames;
@@ -197,12 +203,12 @@ static HRESULT METHOD stream_submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XME
     pthread_mutex_lock(&device.lock);
     step(s);
     if (in && !out && in->pvBuffer && in->dwMaxSize && s->count < s->capacity && s->count < most_packets &&
-        in->dwMaxSize % (2 * s->channels) == 0 && (!device.refuse_first || device.refused)) {
+        in->dwMaxSize % bytes_per_frame(s) == 0 && (!device.refuse_first || device.refused)) {
         s->queue[(s->first + s->count++) % most_packets] = *in;
         if (in->pdwStatus)
             __atomic_store_n(in->pdwStatus, XMEDIAPACKET_STATUS_PENDING, __ATOMIC_RELEASE);
         ++device.packets;
-        device.frames += in->dwMaxSize / (2 * s->channels);
+        device.frames += in->dwMaxSize / bytes_per_frame(s);
         result = S_OK;
         step(s);
     } else {
@@ -315,11 +321,13 @@ void WINAPI IDirectSoundStream_SetMixBinVolumes(LPDIRECTSOUNDSTREAM s, const DSM
 
 /* ---- the game's memory, made up: counted, and refusing on request ---- */
 
+enum { max_held_blocks = 16 };
+
 static struct {
     unsigned taken, given, refused, refuse_at;
     size_t bytes, most;
-    void *held[16];
-    size_t sizes[16];
+    void *held[max_held_blocks];
+    size_t sizes[max_held_blocks];
 } memory;
 
 static void *__stdcall take(unsigned long bytes)
@@ -330,10 +338,10 @@ static void *__stdcall take(unsigned long bytes)
         ++memory.refused;
         return NULL;
     }
-    for (i = 0; i < 16 && memory.held[i]; ++i)
+    for (i = 0; i < max_held_blocks && memory.held[i]; ++i)
         ;
     /* three bytes off a boundary, to show that the player sets its own */
-    block = i < 16 ? malloc(bytes + 8) : NULL;
+    block = i < max_held_blocks ? malloc(bytes + 8) : NULL;
     if (!block) {
         ++memory.refused;
         return NULL;
@@ -350,9 +358,9 @@ static void *__stdcall take(unsigned long bytes)
 static void __stdcall give(void *block)
 {
     unsigned i;
-    for (i = 0; i < 16 && memory.held[i] != block; ++i)
+    for (i = 0; i < max_held_blocks && memory.held[i] != block; ++i)
         ;
-    if (i == 16) {
+    if (i == max_held_blocks) {
         printf("memory given back that was not taken\n");
         return;
     }
@@ -510,7 +518,7 @@ static uint8_t *allocate_surface(const struct record *r)
 }
 
 struct play_times {
-    double decode_seconds, copy_seconds;
+    double decode_seconds, advance_and_copy_seconds;
     unsigned steps_with_skips;
 };
 
@@ -524,7 +532,7 @@ static void play_picture(struct record *movie, unsigned shown, double began, str
     int copied = film_copy(movie, surface, surface_pitch, surface_rows, options.x, options.y, copy_32bit_high_bit);
     if (times) {
         times->decode_seconds += between - before;
-        times->copy_seconds += worked() - between;
+        times->advance_and_copy_seconds += worked() - between;
         times->steps_with_skips += (unsigned)skipped_any;
     }
     show(movie, shown, movie->last_number, skipped_any, began, copied);
@@ -551,7 +559,7 @@ static void report_play(const struct record *r, unsigned shown, int finished, do
     printf("end shown=%u number=%u last=%u finished=%d seconds=%.4f decode_ms=%.4f copy_ms=%.4f passed=%u\n", shown,
            r->number, r->last_number, finished, seconds() - began,
            shown > 1 ? times->decode_seconds * 1e3 / (shown - 1) : 0,
-           shown > 1 ? times->copy_seconds * 1e3 / (shown - 1) : 0, times->steps_with_skips);
+           shown > 1 ? times->advance_and_copy_seconds * 1e3 / (shown - 1) : 0, times->steps_with_skips);
 }
 
 /* Play one film and show the first picture immediately. Wait before each later picture.

@@ -13,8 +13,7 @@ from test_runs import first_difference
 BLOCK_BYTES, BYTES_A_SECOND, BLOCK_PAIRS = 743, 16000, 2048
 PACKET_BYTES = {"whole": 790, "several": 2400, "parts": 620, "streams": 790}
 OBJECT_HEADER_BYTES, CONTAINER_HEADER_BYTES, DATA_HEADER_BYTES = 24, 30, 50
-PADDING_FIELD_BYTES = 2
-TIME_FIELDS_BYTES = 6  # four bytes for the send time and two for the duration
+PACKET_FIELDS = struct.Struct("<HIH")  # padding length, send time and duration
 DURATION_MS = 46
 # ASF packet fields read by next_packet and payload in music.c.
 ERROR_CORRECTION = 0x82  # two bytes follow
@@ -27,7 +26,7 @@ INTERLEAVED_S16, INTERLEAVED_FLOAT, PLANAR_S16 = "1", "3", "6"
 SETTINGS = bytes.fromhex("00880000170000000000")
 SILENT_PAIRS = BLOCK_BYTES * 44100 // BYTES_A_SECOND       # the time of a block that is left out
 LASTS_MS, BEFORE_MS = 1857, 1579        # a length that a header gives, and the time it counts before the start
-NAMES = {name: bytes.fromhex(text) for name, text in {
+ASF_OBJECT_IDS = {name: bytes.fromhex(text) for name, text in {
     "container": "3026b2758e66cf11a6d900aa0062ce6c", "file": "a1dcab8c47a9cf118ee400c00c205365",
     "stream": "9107dcb7b7a9cf118ee600c00c205365", "audio": "409e69f84d5bcf11a8fd00805f5c442b",
     "spread": "50cdc3bf8f61cf118bb200aa00b4e220", "data": "3626b2758e66cf11a6d900aa0062ce6c",
@@ -63,7 +62,8 @@ def music_packets(blocks, layout, size):
     def payload(part):
         """Pack one block or fragment, including its length only in a multi-payload packet."""
         stream, number, whole, at, data = part
-        header = struct.pack("<BBIBII", stream | KEY_FRAME, number & 255, at, 8, whole, 0)
+        extra_header = struct.pack("<II", whole, 0)  # whole block size and presentation time
+        header = struct.pack("<BBIB", stream | KEY_FRAME, number & 255, at, len(extra_header)) + extra_header
         return header + (struct.pack("<H", len(data)) if group else b"") + data
 
     flags = PADDING_LENGTH_16 | (MULTIPLE_PAYLOADS if group else 0)
@@ -73,8 +73,8 @@ def music_packets(blocks, layout, size):
         body = b"".join(map(payload, pieces))
         if group:
             body = bytes([len(pieces) | PAYLOAD_LENGTH_16]) + body
-        padding = size - len(head) - PADDING_FIELD_BYTES - TIME_FIELDS_BYTES - len(body)
-        packets.append(head + struct.pack("<HIH", padding, i * DURATION_MS, DURATION_MS) + body + bytes(padding))
+        padding = size - len(head) - PACKET_FIELDS.size - len(body)
+        packets.append(head + PACKET_FIELDS.pack(padding, i * DURATION_MS, DURATION_MS) + body + bytes(padding))
     return b"".join(packets)
 
 
@@ -84,21 +84,23 @@ def music_file(blocks, layout="whole", channels=2, rate=44100, span=1, kind=0x16
     """
     size = PACKET_BYTES[layout]
     packets = music_packets(blocks, layout, size)
-    wave = struct.pack("<HHIIHHH", kind, channels, rate, BYTES_A_SECOND, BLOCK_BYTES, 16, 10) + SETTINGS
+    wave = struct.pack("<HHIIHHH", kind, channels, rate, BYTES_A_SECOND, BLOCK_BYTES, 16, len(SETTINGS)) + SETTINGS
     spread = struct.pack("<BHHHB", span, BLOCK_BYTES, BLOCK_BYTES, 1, 0)
 
     def piece(name, body):
-        return NAMES[name] + struct.pack("<Q", OBJECT_HEADER_BYTES + len(body)) + body
+        """Prefix an ASF object with its identifier and total byte count."""
+        return ASF_OBJECT_IDS[name] + struct.pack("<Q", OBJECT_HEADER_BYTES + len(body)) + body
+
     objects = [piece("file", bytes(16) + struct.pack("<QQQQQQIIII", 0, 0, len(packets) // size,
                                                      (lasts + lead_ms) * 10000 if lasts else 0, 0,
                                                      lead_ms if lasts else 0, 2, size, size, BYTES_A_SECOND * 8)),
                piece("other", bytes(33)),
-               piece("stream", NAMES["audio"] + NAMES["spread"] +
+               piece("stream", ASF_OBJECT_IDS["audio"] + ASF_OBJECT_IDS["spread"] +
                      struct.pack("<QIIHI", 0, len(wave), len(spread), 1, 0) + wave + spread)]
     body = b"".join(objects)
-    header = NAMES["container"] + struct.pack("<QIBB", CONTAINER_HEADER_BYTES + len(body), len(objects), 1, 2) + body
-    return header + NAMES["data"] + struct.pack("<Q", DATA_HEADER_BYTES + len(packets)) + bytes(16) + \
-        struct.pack("<QH", len(packets) // size, 0x101) + packets
+    header = ASF_OBJECT_IDS["container"] + struct.pack("<QIBB", CONTAINER_HEADER_BYTES + len(body), len(objects), 1, 2)
+    data = ASF_OBJECT_IDS["data"] + struct.pack("<Q", DATA_HEADER_BYTES + len(packets)) + bytes(16)
+    return header + body + data + struct.pack("<QH", len(packets) // size, 0x101) + packets
 
 
 def music_pairs(numbers, channels=2):

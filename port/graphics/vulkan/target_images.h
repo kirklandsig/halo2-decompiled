@@ -50,37 +50,40 @@ static void port_vk_image_destroy(struct port_vulkan_image *image)
 	memset(image, 0, sizeof(*image));
 }
 
+/* Describe a single-level 2D image. Textures can add levels, layers or volume slices. */
+PORT_VK_INLINE VkImageCreateInfo port_vk_describe_image(uint32_t format, uint32_t width, uint32_t height, VkFlags usage)
+{
+	VkImageCreateInfo info = { .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D,
+		.format = format, .extent = { width, height, 1 }, .mipLevels = 1, .arrayLayers = 1,
+		.samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL, .usage = usage,
+		.sharingMode = VK_SHARING_MODE_EXCLUSIVE, .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED };
+	return info;
+}
+
 /* Creates the target image and binds its memory. Returns 1 on success.
    On failure, the caller destroys any image and memory created so far. */
 static int port_vk_image_picture(struct port_vulkan_image *image, uint32_t format)
 {
-	VkImageCreateInfo info;
+	VkFlags usage = image->depth ? PORT_VK_DEPTH_USES : PORT_VK_COLOUR_USES;
 	VkMemoryRequirements requirements;
-	memset(&info, 0, sizeof(info));
-	info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-	info.imageType = VK_IMAGE_TYPE_2D;
-	info.format = format;
-	info.extent.width = image->width;
-	info.extent.height = image->height;
-	info.extent.depth = 1;
-	info.mipLevels = 1;
-	info.arrayLayers = 1;
-	info.samples = VK_SAMPLE_COUNT_1_BIT;
-	info.tiling = VK_IMAGE_TILING_OPTIMAL;
-	/* a colour image is read by the shaders that blend themselves too, as
-	   an input attachment (port_vk_blend_reads) */
-	info.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
-		(image->depth ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
-			(port_vk_depth_reads ? VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT : 0) :
-			VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
-			(port_vk_blend_reads ? VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT : 0));
-	info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-	info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	/* The early depth test and shader blending read their attachments during the pass. */
+	if (image->depth ? port_vk_depth_reads : port_vk_blend_reads)
+		usage |= VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;
+	VkImageCreateInfo info = port_vk_describe_image(format, image->width, image->height, usage);
 	if (!port_vk_image_make(&info, &image->image))
 		return 0;
 	vkGetImageMemoryRequirements(port_vk_device, image->image, &requirements);
 	return port_vk_allocate(&requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &image->image_memory) &&
 		vkBindImageMemory(port_vk_device, image->image, image->image_memory, 0) == VK_SUCCESS;
+}
+
+/* Describe a 2D view of the selected channels in the first level and layer. */
+PORT_VK_INLINE VkImageViewCreateInfo port_vk_describe_view(VkImage image, uint32_t format, VkFlags aspects)
+{
+	VkImageViewCreateInfo view = { .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = image,
+		.viewType = VK_IMAGE_VIEW_TYPE_2D, .format = format,
+		.subresourceRange = { .aspectMask = aspects, .levelCount = 1, .layerCount = 1 } };
+	return view;
 }
 
 /* Creates an image view and returns the result of vkCreateImageView.
@@ -111,17 +114,10 @@ static VkResult port_vk_create_view(VkImageViewCreateInfo const *info, VkImageVi
    Returns 1 if it creates all the views and the framebuffer. */
 static int port_vk_image_attachment(struct port_vulkan_image *image, uint32_t format)
 {
-	VkImageViewCreateInfo view;
-	VkFramebufferCreateInfo framebuffer;
-	memset(&view, 0, sizeof(view));
-	view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-	view.image = image->image;
-	view.viewType = VK_IMAGE_VIEW_TYPE_2D;
-	view.format = format;
-	view.subresourceRange.aspectMask = image->depth ? VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT :
+	VkFlags const aspects = image->depth ? VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT :
 		VK_IMAGE_ASPECT_COLOR_BIT;
-	view.subresourceRange.levelCount = 1;
-	view.subresourceRange.layerCount = 1;
+	VkImageViewCreateInfo view = port_vk_describe_view(image->image, format, aspects);
+	VkFramebufferCreateInfo framebuffer;
 	if (port_vk_create_view(&view, &image->view) != VK_SUCCESS)
 		return 0;
 	if (image->depth && port_vk_depth_reads)

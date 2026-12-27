@@ -308,6 +308,8 @@ static void answer_long_frame()
 	printf("NOTE answer: unanswered: the longest stretch between two takings so far %lu us, %lu of half a second or "
 		"more; the test's longest turn in the answered frame %.0f us\n", status.unanswered_longest_microseconds,
 		status.unanswered_half_seconds, longest_turn * 1e6);
+	/* Excuse a 500 ms gap between polls if the host delayed a single
+	   turn of this loop by more than 400 ms. */
 	const double host_delay_allowance = 0.4; /* seconds */
 	TEST_CHECK("answer", "a frame of 2.5 s answered every 20 ms: the window counts no stretch of half a second "
 		"unanswered in it (unless this host held the test itself up that long)",
@@ -335,12 +337,9 @@ static void answer_taps()
 	push_window(LIBRARY_FOCUS_GAINED);
 	present_test_frame();
 	read_pad(g_pad);
-	push_key(KEY_W, true);
-	push_key(KEY_W, false);
-	push_key(KEY_Q, true);
-	push_key(KEY_Q, false);
-	push_button(1, true);
-	push_button(1, false);
+	push_key_tap(KEY_W);
+	push_key_tap(KEY_Q);
+	push_left_click();
 	push_wheel(1);
 	push_wheel(1);
 	push_motion(300, 0);

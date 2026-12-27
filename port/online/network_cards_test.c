@@ -155,6 +155,11 @@ static void first_list(void)
 {
 	check(frame_has(1) && asked_by_game == 1 && !seen(&asked_by_thread),
 		"the first list is there when the game asks for it: the game's own thread has asked, once");
+	/* Asking again with settings already known must leave the last error alone. */
+	port_net_set_last(PORT_NET_ERROR_OTHER, 42);
+	port_net_know_settings();
+	check(port_net_last_reason() == PORT_NET_ERROR_OTHER && port_net_last_detail() == 42 && asked_by_game == 1,
+		"the cached settings leave the last network error and the first card list alone");
 	/* as in a session, in which a card that comes does not change the address */
 	port_net_keep(1);
 }
@@ -162,11 +167,11 @@ static void first_list(void)
 /* the system takes three seconds over a list, in which a card has come */
 static void slow_answer(void)
 {
-	const int three = FRAMES_IN(3000);
+	const int frames_in_three_seconds = FRAMES_IN(3000);
 	int asked, i;
 	put(&held, 1);
 	asked = plays_until_asked(1);
-	check(asked && frames_have(1, three) == three && seen(&waiting),
+	check(asked && frames_have(1, frames_in_three_seconds) == frames_in_three_seconds && seen(&waiting),
 		"the asking takes three seconds, and the game's frames go on with the cards it knows");
 	check(asked_by_game == 1 && seen(&asked_by_thread) == 1, "none of them asks for itself, and nobody asks twice meanwhile");
 	put(&cards_there, 2);

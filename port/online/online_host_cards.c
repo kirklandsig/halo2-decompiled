@@ -72,7 +72,7 @@ static unsigned long long port_net_hardware;
    six bytes of each hardware address with FNV-1a, including any zeros.
    For a zero sum use a random number, or the process ID and time if
    the random source fails. Replace a final zero with one. */
-static unsigned long long port_net_sum_hardware(void)
+static unsigned long long port_net_compute_hardware_sum(void)
 {
 	enum { address_bytes = 6 };
 	unsigned long long sum = 0;
@@ -98,7 +98,7 @@ void port_net_ask_for_cards(struct port_net_card_list *list)
 		memset(list->way_out, 0, 4);
 	/* (the same system answers this, and can take as long) */
 	if (list->count > 0 && !port_net_hardware)
-		port_net_hardware = port_net_sum_hardware();
+		port_net_hardware = port_net_compute_hardware_sum();
 }
 
 /* the sum that came with the first list with a card in it */

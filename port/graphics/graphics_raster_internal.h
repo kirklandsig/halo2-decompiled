@@ -154,6 +154,10 @@ struct port_raster_carry
 	long left, right, top, bottom;
 };
 
+/* Among the groups of four parts that a pixel's inputs have (port_raster_wide.groups), a bit a group: the coordinates of the
+   four texture stages. Bit 0 is the second color. */
+#define PORT_COORDINATE_GROUPS 0x1eu
+
 /* whether a pass's triangle leaves groups of pixels as they are: none, some, by its texels
    (port_wide8_even_unchanged), or all, by its corners' colors */
 enum port_raster_dark { PORT_DARK_NONE, PORT_DARK_SOME, PORT_DARK_ALL };
@@ -164,15 +168,21 @@ struct port_raster_wide
 	struct port_target const *target;
 	struct port_pixel_state *pixel;
 	struct port_pixel_plan *plan;
-	struct port_triangle const *triangle;
+	struct port_band_triangles const *triangles;
+	unsigned at;                      /* index of the current triangle in TRIANGLES */
+	struct port_triangle *triangle;   /* the walk's copy, initially just the corner positions */
+	int inputs_loaded;                /* 1 once port_raster_corner_inputs fills in the colors, texture coordinates and fog */
 	struct port_lod_planes *planes;   /* its levels worked out at each pixel, or none */
 	unsigned band, bands, reads, test_bits;
+	int stencil_tests;        /* whether the stencil can leave a pixel out, or change where the depth does. Most of
+	                             the game's draws with a stencil only mark the pixels they write: 0 for those */
 	DWORD mask;
 	float blend_constant[4];   /* the blend's own color, 0 to 1 */
 	long left, right, top, bottom;
 	long const *x, *y;
 	int const *order;
-	int perspective, group_count, fog_used;
+	int perspective, fog_used;
+	int group_count, weighed_count;   /* the groups of parts that are read, and those of them that the lanes weigh */
 	int const *groups;
 	float fx, fy, depth0, dddx, dddy;
 	/* what only a pixel's inputs, levels and colour need is worked out at
@@ -195,11 +205,8 @@ struct port_raster_wide
 	int color_alone;     /* a pixel past its tests has nothing written but its color, to its own place */
 	int half;             /* 1, every second row worked out, and written to two (port_raster_half_of);
 	                         2, every second column of those too, each pixel written to four */
-	/* the groups of coordinates no pixel needs (a bit each: a stage of one
-	   color), and whether the stages can reuse texture reads, for the groups
-	   of eight that start from column EVEN_LEAST to EVEN_MOST
-	   (port_wide8_even_begin) */
-	unsigned skip;
+	/* whether the stages can reuse texture reads, for the groups of eight that
+	   start from column EVEN_LEAST to EVEN_MOST (port_wide8_even_begin) */
 	int even;
 	long even_least, even_most;
 	enum port_raster_dark even_dark;           /* whether groups of it may stay as they are */
@@ -211,15 +218,24 @@ struct port_raster_wide
 	float still_out[4], still_adds[4], still_keeps[4];
 };
 
+/* the colors, coordinates and fog of the corners of the triangle the walk is at. They are written out only for a triangle
+   that comes to need them: of many no pixel passes its tests */
+static inline __attribute__((always_inline)) void port_raster_corner_inputs(struct port_raster_wide *w)
+{
+	if (!w->inputs_loaded)
+		port_band_triangle_inputs(w->triangle, w->triangles, w->at);
+	w->inputs_loaded = 1;
+}
+
 /* what a band's triangles share, and the triangle the walk is at */
 struct port_raster_walk
 {
 	struct port_raster_wide w;                 /* the numbers its rows need, side by side or not */
 	struct port_raster_carry carry;
-	struct port_triangle const *triangles;
+	struct port_triangle whole;                /* w.triangle's */
 	struct port_raster_corners const *list;    /* the draw's list of its triangles' corners, or none */
 	unsigned const *masks;                     /* the half of each triangle's mask of bands with this band's BIT */
-	unsigned count, bit;
+	unsigned bit;
 	unsigned after, sent;                      /* the band's next triangle, and the one whose rows were sent for (~0: none) */
 	DWORD x0, y0, x1, y1;                      /* the draw's rectangle */
 	long x[3], y[3];

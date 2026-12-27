@@ -25,12 +25,16 @@ VOLUME_INDEX = 0                # the trigger volume
 VOLUME_GLOBAL = 43              # the script global whose change begins the walk; -1: at once
 VOLUME_WAIT_MOST = 600.0        # seconds after the device test at most before the walk begins all the same
 VOLUME_SPACING = 0.5            # the way's points: the player's own path, a point every this far (flat)
+VOLUME_CENTRE_TOLERANCE = 0.05  # omit the box centre if the last waypoint is this close horizontally
 VOLUME_JUMP = 1.5               # two reads this far apart are no walk: the path begins again after them
 VOLUME_AT = 0.3                 # within this of a way point (flat): on to the next
 VOLUME_CROSS = 0.4              # a later way point this near the player: the way's loop between is left out
+VOLUME_ASIDE_AFTER = 2          # consecutive blocked walks before stepping aside
 VOLUME_AIM = 15.0               # degrees: turn before walking if farther off, unless already close to the way point
 VOLUME_WALK_READS = 8           # the most reads of a walk push
-VOLUME_STALL = 60.0             # seconds without gaining more than 0.1 before advancing or retrying the last waypoint
+VOLUME_PROGRESS = 0.1           # a larger gain toward the waypoint restarts the stall timer
+VOLUME_STALL = 60.0             # seconds without progress before advancing or retrying the last waypoint
+VOLUME_LIFT_CHANGE = 0.05       # minimum height change that restarts the wait for the lift to stop
 VOLUME_LIFT_STILL = 10.0        # carried up out of the box's top: the height still this long is the lift's end
 VOLUME_MOST = 16                # the volumes watched (the second level has 7)
 VOLUME_FLOOR = 1.0              # a box the unit's centre is no more than this below or above
@@ -158,7 +162,7 @@ class VolumeAnswer(DeviceAnswer):
         if points:
             j = min(range(len(points)), key=lambda i: (flat(points[i], self.centre), -i))
             way = [list(q) for q in reversed(points[j:])]
-        if not way or flat(way[-1], self.centre) > 0.05:
+        if not way or flat(way[-1], self.centre) > VOLUME_CENTRE_TOLERANCE:
             way.append([self.centre[0], self.centre[1], r["point"][2]])
         self.way, self.at = way, 0
         self.began, self.began_why, self.state = round(second, 1), why, "walk"
@@ -232,6 +236,12 @@ class VolumeAnswer(DeviceAnswer):
             self.facts["centre to the flag"] = round(flat(r["flag"], self.centre), 2)
         return True
 
+    def not_inside(self, r):
+        """Add the completed stay to the time inside the trigger volume."""
+        if self.inside_since is not None:
+            self.inside_seconds += r["second"] - self.inside_since
+            self.inside_since = None
+
     def note_place(self, second, r):
         """Where the unit is, against the box; how it came out of it, if it did."""
         inside, local = volume_inside(r["unit centre"], *box_parts(r))
@@ -239,12 +249,11 @@ class VolumeAnswer(DeviceAnswer):
         if inside and self.state != "inside":
             self.came_in(second, r, local)
         elif not inside and self.state == "inside":
-            self.inside_seconds += r["second"] - self.inside_since
-            self.inside_since = None
+            self.not_inside(r)
             self.came_out(second, r, local)
         if self.state == "carried":
             self.carry_most = max(self.carry_most, flat(r["unit centre"], self.centre))
-        elif self.state == "lifted" and abs(local[2] - self.lift_height) >= 0.05:
+        elif self.state == "lifted" and abs(local[2] - self.lift_height) >= VOLUME_LIFT_CHANGE:
             self.lift_height, self.lift_still = local[2], r["second"]
             self.lift_top = max(self.lift_top, local[2])
 
@@ -345,7 +354,7 @@ class VolumeAnswer(DeviceAnswer):
             self.next_point(second, self.at + 1)
         goal = self.way[self.at] if self.way else self.centre
         left = flat(p, goal)
-        if self.goal_best is None or left < self.goal_best - 0.1:
+        if self.goal_best is None or left < self.goal_best - VOLUME_PROGRESS:
             self.goal_best, self.goal_best_at = left, second
         elif second - self.goal_best_at > VOLUME_STALL:
             self.stalls += 1
@@ -355,7 +364,7 @@ class VolumeAnswer(DeviceAnswer):
             self.blocked = 0
             return
         want = off(angles(r["direction"])[1], bearing(p, goal))
-        if self.blocked >= 2:
+        if self.blocked >= VOLUME_ASIDE_AFTER:
             self.sweep += 1
             self.steps_aside += 1
             self.step_aside(view, pad, now, second, r, ASIDE_SIDES[(self.sweep - 1) % len(ASIDE_SIDES)], ASIDE_READS)
@@ -373,9 +382,14 @@ class VolumeAnswer(DeviceAnswer):
         if p["kind"] == "walk" and self.blocked == 0:
             self.sweep = 0
 
+    def time_inside(self):
+        """Return the seconds inside the trigger volume for the report, including an unfinished stay."""
+        elapsed = self.inside_seconds
+        if self.inside_since is not None:
+            elapsed += max(0.0, self.last_second - self.inside_since)
+        return round(elapsed, 1)
+
     def summary(self):
-        inside = self.inside_seconds + (0.0 if self.inside_since is None else
-                                        max(0.0, self.last_second - self.inside_since))
         return {"index": self.index, "state at the end": self.state, "global": self.global_index,
                 "global first": self.base, "global changes": self.global_changes,
                 "device answered at run second": None if self.first_polled_at is None
@@ -384,7 +398,7 @@ class VolumeAnswer(DeviceAnswer):
                 "way points": len(self.way), "path points": self.path_points, "loops cut": self.loops_cut,
                 "walks": self.walks, "turns": self.turns, "steps aside": self.steps_aside, "stalls": self.stalls,
                 "row count": len(self.rows), "inside at run second": self.inside_at, "times inside": self.times_inside,
-                "seconds inside": round(inside, 1), "volume": self.facts,
+                "seconds inside": self.time_inside(), "volume": self.facts,
                 "lifted at run second": self.lifted_at, "another level at run second": self.level_changed_at,
                 "lift top": None if self.lift_top is None else round(self.lift_top, 2),
                 "carried at run second": self.carried_at,

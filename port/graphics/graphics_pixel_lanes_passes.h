@@ -386,18 +386,18 @@ int PORT_W(even_begin)(struct port_pixel_plan const *plan, unsigned band, struct
    stages must have their vectors in their registers.
    Return 1 with the texels in stage 2's register. Return 0 without
    updating the counts if the flat reader cannot handle the coordinates. */
-static inline __attribute__((always_inline)) int PORT_W(even_move)(struct port_pixel_plan const *plan, struct port_pixel_state *state,
+static inline __attribute__((always_inline)) int PORT_W(even_move)(struct port_pixel_state *state,
 	unsigned band, wide_vec const *in, wide_vec (*s)[4])
 {
-	struct port_plan_texture const *t = &plan->textures[2];
-	wide_vec vector[3], place[2], lod = port_w_splat(0.0f);
+	struct port_wide_read const *r = &port_wide_bands[band].reads[2];
+	wide_vec vector[3], place[2];
 	PORT_W(dot_vector)((wide_vec const *)s[PORT_REG_T0 + state->input_textures[1]], state->dot_mappings[1], 0, vector);
 	place[0] = PORT_W(dot)(&in[8 + 4 * 1], vector);
 	/* (most often the same vector) */
 	if (state->input_textures[2] != state->input_textures[1] || state->dot_mappings[2] != state->dot_mappings[1])
 		PORT_W(dot_vector)((wide_vec const *)s[PORT_REG_T0 + state->input_textures[2]], state->dot_mappings[2], 0, vector);
 	place[1] = PORT_W(dot)(&in[8 + 4 * 2], vector);
-	if (!PORT_W(flat)(state, t, &state->samplers[2], t->level, place[0], place[1], &lod, (1 << PORT_WIDE_LANES) - 1, band, 2,
+	if (!PORT_W(flat)(r, r->texture->level, place[0], place[1], port_w_splat(0.0f), PORT_W_ALL,
 			s[PORT_REG_T0 + 2]))
 		return 0;
 	state->counts->dot_lookups += PORT_WIDE_LANES;
@@ -652,8 +652,8 @@ static inline __attribute__((always_inline)) void PORT_W(even_read_channels)(str
 	}
 }
 
-/* Fill the four-pixel combiners' registers with the channels and constant colours
-   the eight-pixel program supplies itself. */
+/* Fill the four-pixel combiners' registers with the channels the eight-pixel
+   program supplies itself. */
 static inline __attribute__((always_inline)) void PORT_W(even_complete_registers)(struct port_wide_even const *e,
 	struct port_pixel_plan const *plan, wide_vec (*s)[4])
 {
@@ -666,10 +666,6 @@ static inline __attribute__((always_inline)) void PORT_W(even_complete_registers
 		if (plan->textures[e->stage[k].slot - PORT_REG_T0].alpha_one)
 			out[3] = port_w_splat(1.0f);
 	}
-	for (k = 0; plan->alike >> k; k++)
-		if (plan->alike >> k & 1)
-			for (part = 0; part < 4; part++)
-				s[PORT_REG_T0 + k][part] = port_w_splat(plan->alike_value[k][part]);
 }
 
 /* Return 1 if the texels of one stage leave all eight pixels from COLUMN on as they are
@@ -733,7 +729,7 @@ enum port_even_end PORT_W(even_shade)(struct port_pixel_plan *plan, unsigned ban
 		PORT_W(even_read_rgba)(e, column, s, small);
 	else
 		PORT_W(even_read_channels)(e, column, s, small);
-	if (e->moved && !PORT_W(even_move)(plan, state, band, in, s))
+	if (e->moved && !PORT_W(even_move)(state, band, in, s))
 		return PORT_EVEN_REFUSED;
 
 	state->counts->shaded += PORT_WIDE_LANES;

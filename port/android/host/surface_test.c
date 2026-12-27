@@ -113,12 +113,12 @@ static VkResult swapchain(VkDevice device, const VkSwapchainCreateInfoKHR *info,
 }
 
 static uint32_t acquired;
-static VkResult skip;
+static VkResult acquire_error;
 static VkResult acquire(VkDevice device, VkSwapchainKHR chain, uint64_t timeout, VkSemaphore semaphore,
 	VkFence fence, uint32_t *index)
 {
-	if (skip)
-		return skip;
+	if (acquire_error != VK_SUCCESS)
+		return acquire_error;
 	VkResult result = vkAcquireNextImageKHR(device, chain, timeout, semaphore, fence, index);
 	if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR)
 		acquired = *index;
@@ -252,16 +252,16 @@ static void check(int window_width, int window_height, unsigned width, unsigned 
 	struct port_window_picture p;
 	port_window(&window);
 	/* A timeout leaves the surface open for the filter tests below. */
-	skip = VK_TIMEOUT;
+	acquire_error = VK_TIMEOUT;
 	assert(!show_small_frame(small, &p));
-	skip = VK_SUCCESS;
+	acquire_error = VK_SUCCESS;
 	assert(view.extent.width == (unsigned)window_width && view.extent.height == (unsigned)window_height);
 	for (int filter = PORT_WINDOW_NEAREST; filter <= PORT_WINDOW_SHARP; filter++)
 		picture(width, height, filter);
-	skip = VK_ERROR_OUT_OF_DATE_KHR;
+	acquire_error = VK_ERROR_OUT_OF_DATE_KHR;
 	assert(!show_small_frame(small, &p));
 	assert(!view.device && window.refs == 1);
-	skip = VK_SUCCESS;
+	acquire_error = VK_SUCCESS;
 	/* Reuse both slots and detach without any readback waits. */
 	for (int i = 0; i < 8; i++)
 	{
@@ -276,6 +276,45 @@ static void check(int window_width, int window_height, unsigned width, unsigned 
 	keeps_frames = 0;
 	assert(!show_small_frame(small, &p));
 	assert(!view.device && !window.refs && window.hints == 2);
+}
+
+/* The player's two choices for the picture: how much the game shows, and whether it keeps its shape on the screen. */
+enum shown { NORMAL, WIDE };
+enum shape { FITTED, STRETCHED };
+
+/* Draw the game's frame on one screen in the shape that the player chose, and check where its picture lies. */
+static void check_choice(enum shown shown, enum shape shape, const struct port_window_picture *expected)
+{
+	struct port_window_picture place;
+	port_window_view.wide = shown == WIDE;
+	port_window_view.stretched = shape == STRETCHED;
+	port_window_fit(640, 480, expected->area_width, expected->area_height, &place);
+	assert(!memcmp(&place, expected, sizeof(place)));
+	check(expected->area_width, expected->area_height, 640, 480);
+	port_window_view.wide = port_window_view.stretched = 0;
+}
+
+/* What the player can choose for the picture, on screens of 20:9, 16:9 and 4:3. The wide one is 16:9 on each, whole and
+   as large as fits, with bars where the screen has another shape. The normal and the wide one, stretched, fill each.
+   No dot of these screens lies exactly between two of the frame's, where the filter that takes the nearest one could
+   take either. */
+static void choices(void)
+{
+	static const struct port_window_picture wide[] = {
+		{2560, 1152, 256, 0, 2048, 1152},
+		{2048, 1152, 0, 0, 2048, 1152},
+		{2048, 1536, 0, 192, 2048, 1152}
+	};
+	for (unsigned i = 0; i < sizeof(wide) / sizeof(*wide); i++)
+	{
+		const unsigned width = wide[i].area_width, height = wide[i].area_height;
+		const struct port_window_picture whole_screen = {width, height, 0, 0, width, height};
+		check_choice(WIDE, FITTED, &wide[i]);
+		check_choice(NORMAL, STRETCHED, &whole_screen);
+		check_choice(WIDE, STRETCHED, &whole_screen);
+	}
+	puts("PASS the wide picture is 16:9 on screens of 20:9, 16:9 and 4:3");
+	puts("PASS stretched, the normal and the wide picture fill the same three screens");
 }
 
 int main(void)
@@ -294,7 +333,7 @@ int main(void)
 	port_window(&rotated);
 	reject_chain = 1;
 	assert(!open_surface(&rotated));
-	assert(!view.chain);
+	assert(!view.chain && !view.count && !view.ready);
 	port_window(NULL);
 	assert(!view.device && !rotated.refs);
 	reject_chain = 0;
@@ -305,6 +344,7 @@ int main(void)
 	check(192, 72, 32, 24);
 	check(43, 29, 79, 59);
 	check(2992, 1344, 640, 480);
+	choices();
 	port_window_view.whole = 1;
 	check(173, 121, 40, 30);
 	puts("PASS acquire timeout, out of date, reopen, repeated submissions, frame resize and detach");

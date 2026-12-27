@@ -60,12 +60,13 @@ def released_read(press, releases, made):
     at = press.get("run second")
     if at is None or not press["what"].endswith(" tap"):
         return None
-    up = next((t for t in releases.get((press["line"], press_button(press)), []) if t >= at - 0.5), None)
+    # Allow half a second for the harness to log a tap.
+    earliest_tap = at - 0.5
+    up = next((t for t in releases.get((press["line"], press_button(press)), []) if t >= earliest_tap), None)
     if up is None:
         return None
-    # (what was on top is held to the reading before the tap. The tap's own second is known to half a second at worst,
-    # and the row it led to can be read before it; but no tap comes before the runner made it)
-    earliest = max(made[press["line"]], at - 0.5) if press["line"] in made else at
+    # The row can move before the tap is logged, but the tap cannot precede the runner's own press.
+    earliest = max(made[press["line"]], earliest_tap) if press["line"] in made else at
     return {"second": up, "most": 1, "top": None, "before": min(earliest, at - READ_LOOKBACK_SECONDS),
             "up": up, "by": "runtime"}
 

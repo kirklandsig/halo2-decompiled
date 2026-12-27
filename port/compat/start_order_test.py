@@ -36,6 +36,7 @@ from same_code import CONSTRUCTOR_PREFIX, elf_sections
 ROOT = Path(__file__).resolve().parents[2]
 TRACE_ME, CONTINUE, NO_RANDOM_PLACES = 0, 7, 0x0040000
 BREAKPOINT = b"\xcc"
+COMPARE_BLOCK_BYTES = 4096
 LIBC = ctypes.CDLL(None, use_errno=True)
 LIBC.ptrace.argtypes = [ctypes.c_long, ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p]
 
@@ -134,10 +135,14 @@ class Program:
         or to the first variable if none starts that low."""
         names = set()
         for (start, a), (_, b) in zip(one, other):
-            for i in range(0, len(a), 4096):
-                if a[i:i + 4096] != b[i:i + 4096]:
-                    names |= {self.variables[max(bisect.bisect_right(self.starts, start + j) - 1, 0)][1]
-                              for j in range(i, min(i + 4096, len(a))) if a[j] != b[j]}
+            for i in range(0, len(a), COMPARE_BLOCK_BYTES):
+                end = min(i + COMPARE_BLOCK_BYTES, len(a))
+                if a[i:end] == b[i:end]:
+                    continue
+                for j in range(i, end):
+                    if a[j] != b[j]:
+                        index = bisect.bisect_right(self.starts, start + j) - 1
+                        names.add(self.variables[max(index, 0)][1])
         return names
 
 

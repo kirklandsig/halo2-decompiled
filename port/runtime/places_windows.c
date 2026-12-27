@@ -85,16 +85,18 @@ PORT_IMPORT long __stdcall NtClose(void *handle);
 
 /* ---- what sits in a place ---- */
 
-/* what sits in a range, in words: the first part of it that has a name,
-   a library's or a file's, without its folder (letters outside ASCII
-   become a "?"), or else that there is other memory or nothing there.
-   (Wine calls a free stretch up there reserved, so the first part that
-   is not free may be nothing at all.) The name is asked of
-   ntdll.dll, as the crash report asks it (windows/start_crash.h): kernel32.dll's
-   call for it came with Windows 7, and a program that imports it does not
-   start on an older one. */
-static void port_holder_in(void *process, const void *start, size_t length, char *words, size_t size)
+/* Describe what occupies this range in the current process. Report the
+   first library or file by name, dropping the folder and replacing characters
+   outside printable ASCII with '?'. Otherwise report other memory or an
+   empty range.
+
+   Keep looking past unnamed reservations because Wine can mark free
+   space as reserved. Ask ntdll.dll for the name, as the crash report
+   does (windows/start_crash.h). Importing the equivalent kernel32.dll
+   call would prevent the program from starting before Windows 7. */
+void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, char *words, size_t size)
 {
+	void *process = GetCurrentProcess();
 	uintptr_t at = (uintptr_t)start, end = at + length;
 	struct port_memory_part part;
 	/* the name's length and room in bytes, where it is, and the name */
@@ -125,11 +127,6 @@ static void port_holder_in(void *process, const void *start, size_t length, char
 		name[i] = file.text[last + i] >= 0x20 && file.text[last + i] < 0x7f ? (char)file.text[last + i] : '?';
 	name[i] = 0;
 	snprintf(words, size, part.kind == PART_IMAGE ? "the library %s sits there" : "the file %s sits there", name);
-}
-
-void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, char *words, size_t size)
-{
-	port_holder_in(GetCurrentProcess(), start, length, words, size);
 }
 
 /* whether a range is one reservation from its start to its end, as the

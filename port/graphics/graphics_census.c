@@ -237,7 +237,7 @@ void port_census_draw(struct port_pipe_draw const *d, unsigned long written, str
 	if (row)
 	{
 		row->draws++;
-		row->triangles += q->count;
+		row->triangles += q->triangles.band_list.count;
 		if (d->x1 > q->x0 && d->y1 > q->y0)
 			row->rectangle += (unsigned long long)(d->x1 - q->x0) * (d->y1 - q->y0);
 		row->written += written;

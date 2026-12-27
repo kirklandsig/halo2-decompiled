@@ -210,7 +210,7 @@ def pressed(what):
     def centred(later):
         n = STICK_RE.match(later)
         return bool(n) and n.group("stick") == m.group("stick") and not float(n.group("x")) and not float(n.group("y"))
-    return "%s stick %s %s" % (m.group("stick"), m.group("x"), m.group("y")), centred
+    return m.group(0), centred
 
 
 def held_frames(pad, progress, around=PACE_WINDOW):

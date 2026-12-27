@@ -15,7 +15,7 @@ to the hardware, the port follows public descriptions when it can.
 
 **From the game's numbers:** pitch, volume, every send's level, the low-pass, a
 source's highs behind a wall, a room's level, delays, decay and highs, the
-oscillator, the envelope, and the times at which the game is told that a sound is
+radio's level and equalizers, the oscillator, the envelope, and the times at which the game is told that a sound is
 over. [The sound tests](../README.md#build-and-test) check each of them.
 
 **From public descriptions of the console's hardware:**
@@ -43,6 +43,8 @@ what the hardware did:
 - that a level the game moves glides to its new value, and for how long;
 - the shape of a room's echo: how many returns there are and where they fall (the
   game's numbers set its level, delays, decay and highs);
+- the curve that distorts [speech by radio](#speech-by-radio), and with it how rough
+  and how loud such a line is;
 - the oscillators' wave, the straight rise and fall of the envelope, and the
   peaking filter;
 - the straight line between two samples of a sound played at another rate;
@@ -78,8 +80,9 @@ the sums are floating point and become 16 bits once, at the end.
 | 3: low frequency | 1/2 to each side |
 | 4 or 8, 5 or 9: rear left, rear right | that side, 0.7071; for a sound that has a front bin too, see [Placed sounds](#placed-sounds) |
 | 10: the rooms' send | nothing by itself |
+| 13: speech by radio | what the input that reads the bin makes of it, behind [the distortion](#speech-by-radio) |
 | 14: the curves the game plays into itself | 1/2 to each side |
-| 11 to 13, 15 to 30 | what the inputs assigned to that bin make of it |
+| 11, 12, 15 to 30 | what the inputs assigned to that bin make of it |
 | 31 | the voice a stream is given to, with that voice's level, place and room |
 
 A mono sound goes to every bin in its list. A stereo sound sends its left and
@@ -154,6 +157,20 @@ and a fall after the game lets go of a sound.
 The game sets the [oscillators](../../../src/sound_driver_channels.cpp) and
 the [envelope](../../../src/sound_stream_codecs.cpp). The mixer applies both
 in `modulation.c`.
+
+## Speech by radio
+
+The scripts of ten levels play some lines by radio. The game sends them through a low-pass at 1,200 Hz to
+bin 13. There one of the console's effect programs distorted the sound. The game describes the effect in seven
+numbers ([its writer](../../../src/sound_transmission_and_effects.cpp)): a level, and the middle, the gain and the
+quality of an equalizer before the distortion and of one behind it. The lines by radio ask for a level of 0.25 or 0.2,
+for 30 dB less around 120 Hz before the distortion and for 30 dB less around 80 Hz behind it. The input that reads the
+bin plays to all six speaker bins at full level.
+
+`distortion.c` uses these numbers. What the console's program did to the wave between the two equalizers is not known.
+The port divides each sample, of a wave of 1 at full scale, by the square root of its size plus 1/256. That gives the
+speech overtones above the low-pass and leaves a line about as loud by radio as without. The 1/256 is the port's own
+choice: without it the least noise in a pause would be as loud as the speech.
 
 ## Rooms
 

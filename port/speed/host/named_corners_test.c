@@ -43,7 +43,7 @@
 #include "test_random.h"
 #include "test_target.h"
 
-enum { TEST_DEPTH_OFF = 0, TEST_DEPTH_Z = 1, TEST_DEPTH_MODES = D3DZB_USEW + 1 };
+enum { TEST_DEPTH_MODES = D3DZB_USEW + 1 };
 /* port_depth_culled clips window Z for both 0 and 1. Only 0x10 requests clamping here. */
 enum { TEST_CLIP_DEFAULT = 0, TEST_CLIP_ENABLED = 1, TEST_CLAMP_DEPTH = 0x10 };
 
@@ -232,8 +232,15 @@ static void test_random_draw(struct test_draw *d)
 	test_random_corners(d, odd, behind, spread);
 	for (i = 0; i < d->count; i++)
 	{
-		d->order[i] = !d->by_name ? i : i > 2 && test_next(3) ? d->order[i - 1 - test_next(3)] : test_next(d->different);
-		d->list[i] = d->corners[d->order[i]];
+		unsigned index;
+		if (!d->by_name)
+			index = i;
+		else if (i > 2 && test_next(3))
+			index = d->order[i - 1 - test_next(3)];
+		else
+			index = test_next(d->different);
+		d->order[i] = index;
+		d->list[i] = d->corners[index];
 	}
 	D3D__RenderState[D3DRS_CULLMODE] = test_next(3) == 0 ? 0 : test_next(2) ? D3DCULL_CW : D3DCULL_CCW;
 	D3D__RenderState[D3DRS_ZENABLE] = (DWORD)d->depth;

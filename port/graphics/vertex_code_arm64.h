@@ -382,7 +382,9 @@ static inline void port_value_store_row(struct port_state const *s, int row)
 }
 
 /* Store all four parts of the whole outputs in register order, then fog and point size.
-   This order determines the order of stores for outputs that share a value. */
+   This order determines the order of stores for outputs that share a value.
+   The ARM64 writer selects rows by value availability, including initial values.
+   The x86 writer checks the position and the outputs that the program writes for NaNs. */
 static void port_values_stores(struct port_state const *s)
 {
 	static unsigned char const whole[] = { 0, 3, 4, 7, 8, 9, 10, 11, 12 };
@@ -828,8 +830,8 @@ static int port_row_code_write(unsigned char *at, size_t room, int count, unsign
 	port_a64(0);
 	port_a64(0xaa0003f3u);                  /* mov x19, x0 */
 	port_a64(0x2a0103f4u);                  /* mov w20, w1 */
-	port_a64(0x4f000400u | PORT_V_NAN);
-	port_a64(0x4f000400u | (PORT_V_NAN + 1));
+	port_a64(0x4f000400u | PORT_V_NAN);     /* movi v30.4s, #0 */
+	port_a64(0x4f000400u | (PORT_V_NAN + 1)); /* movi v31.4s, #0 */
 	port_a64_bases();
 	loop = p->at;
 	for (k = 0; k < p->count && !p->refused; k++)
@@ -854,16 +856,16 @@ static int port_row_code_write(unsigned char *at, size_t room, int count, unsign
 	/* a NaN among the maxima sets the invalid-operation flag */
 	port_a64_2(0x6e30f800u, 0, PORT_V_NAN);                                   /* fmaxv s0, v30.4s */
 	port_a64(0x1e202010u);                                                    /* fcmpe s0, s0 */
-	port_a64_2(0x6e30f800u, 0, PORT_V_NAN + 1);
-	port_a64(0x1e202010u);
+	port_a64_2(0x6e30f800u, 0, PORT_V_NAN + 1);                               /* fmaxv s0, v31.4s */
+	port_a64(0x1e202010u);                                                    /* fcmpe s0, s0 */
 	port_a64(0x910003bfu);                  /* mov sp, x29 */
-	port_a64(0x6d4127e8u);
-	port_a64(0x6d422feau);
-	port_a64(0x6d4337ecu);
-	port_a64(0x6d443feeu);
-	port_a64(0xa94553f3u);
+	port_a64(0x6d4127e8u);                  /* ldp d8, d9, [sp, #16] */
+	port_a64(0x6d422feau);                  /* ldp d10, d11, [sp, #32] */
+	port_a64(0x6d4337ecu);                  /* ldp d12, d13, [sp, #48] */
+	port_a64(0x6d443feeu);                  /* ldp d14, d15, [sp, #64] */
+	port_a64(0xa94553f3u);                  /* ldp x19, x20, [sp, #80] */
 	port_a64(0xa8c67bfdu);                  /* ldp x29, x30, [sp], #96 */
-	port_a64(0xd65f03c0u);
+	port_a64(0xd65f03c0u);                  /* ret */
 	frame = 16 * (size_t)(p->slots + 2);
 	if (p->refused || frame >= 1u << 16)
 		return 0;

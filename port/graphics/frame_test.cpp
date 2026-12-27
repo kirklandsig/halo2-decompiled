@@ -21,7 +21,7 @@
 #include "graphics_core.h"   /* the two views of video memory */
 
 static DWORD const PHYSICAL_ADDRESS_MASK = 0x0fffffffu;
-enum { BUFFER_PIXELS = 720 * 480 };   /* room for the larger size after Reset */
+enum { BUFFER_PIXELS = 720 * 480, BUFFER_BYTES = BUFFER_PIXELS * sizeof(DWORD) };   /* room for the larger size after Reset */
 
 static void *g_device;            /* the game's g_render_device */
 static D3DSurface *g_back;        /* g_frame_buffer_surfaces[0] */
@@ -42,6 +42,12 @@ static int g_frames;
 static DWORD *g_depth_expected;
 
 /* ---- the test's own copy ---- */
+
+/* Return the bytes in one frame at the current width, which changes on Reset. */
+static unsigned current_frame_bytes(void)
+{
+	return g_width * g_height * sizeof(DWORD);
+}
 
 /* Replace the selected bits inside the rectangle, clipped to the current buffer size. */
 static void fill_masked_rectangle(DWORD *buffer, DWORD x, DWORD y, DWORD width, DWORD height, DWORD mask, DWORD word)
@@ -158,7 +164,7 @@ static void present(void)
 	D3DDevice_SetBackBufferScale(1.0f, 1.0f);
 	g_frames++;
 	printf("frame %d %lu %lu %08lx\n", g_frames, (unsigned long)g_width, (unsigned long)g_height,
-		(unsigned long)checksum((unsigned char const *)g_expected, g_width * g_height * 4));
+		(unsigned long)checksum((unsigned char const *)g_expected, current_frame_bytes()));
 	/* the flip: the frame presented is the front buffer's now, and the
 	   back buffer is the memory shown before it */
 	DWORD *shown = g_shown;
@@ -172,7 +178,7 @@ static void present(void)
    against the test's copy, byte for byte */
 static bool backend_holds_expected(void)
 {
-	unsigned bytes = g_width * g_height * 4;
+	unsigned bytes = current_frame_bytes();
 	return port_backend_read_back_buffer(g_read, bytes) == bytes && memcmp(g_read, g_expected, bytes) == 0;
 }
 
@@ -206,7 +212,7 @@ static bool shown_holds_expected(void)
    device's memory) against the test's copy */
 static bool depth_holds_expected(void)
 {
-	unsigned bytes = g_width * g_height * 4;
+	unsigned bytes = current_frame_bytes();
 	return port_backend_read_depth_buffer(g_read, bytes) == bytes && memcmp(g_read, g_depth_expected, bytes) == 0;
 }
 
@@ -425,7 +431,7 @@ static void fifth_frame(void)
 	for (int i = 0; i < 40; i++)
 	{
 		DWORD x = next_random(700), y = next_random(520);
-		float z = (float)next_random(0x1000001) / 16777216.0f;
+		float z = (float)next_24_bits(g_seed) / 16777216.0f;
 		clear_depth(x, y, next_random(400), next_random(300), 1 + next_random(3), z, next_random(256));
 		if (!depth_holds_expected())
 			all_same = false;
@@ -519,9 +525,8 @@ static void other_targets(void)
 	TEST_CHECK("frame", "and leaves the back buffer as it was", backend_holds_expected());
 	/* that memory is the depth buffer's: its words are now the
 	   colour view's, and a depth clear after it starts from them */
-	for (DWORD y = 0; y < 480; y++)
-		for (DWORD x = 0; x < 640; x++)
-			g_depth_expected[y * 640 + x] = (x >= 8 && x < 24 && y >= 8 && y < 24) ? 0xa1b2c3d4 : 0x01020304;
+	fill_masked_rectangle(g_depth_expected, 0, 0, g_width, g_height, 0xffffffffu, 0x01020304);
+	fill_masked_rectangle(g_depth_expected, 8, 8, 16, 16, 0xffffffffu, 0xa1b2c3d4);
 	TEST_CHECK("depth", "the depth buffer holds what the colour view cleared", depth_holds_expected());
 	D3DDevice_SetRenderTarget(&view, g_depth);
 	clear_depth(16, 16, 32, 32, CLEAR_DEPTH, 0.5f, 0);
@@ -545,9 +550,10 @@ static inline __attribute__((always_inline)) DWORD next_user_word(DWORD i)
    XPhysicalProtect tells Vulkan to discard the image. */
 static void memory_handed_on(void)
 {
-	DWORD const size = 640 * 480 * 4;
-	DWORD *block = (DWORD *)port_video_alloc(size, 4096);
-	DWORD *elsewhere = (DWORD *)port_video_alloc(8192, 4096);
+	DWORD const size = current_frame_bytes();
+	DWORD const other_size = 2 * PORT_VIDEO_PAGE;
+	DWORD *block = (DWORD *)port_video_alloc(size, PORT_VIDEO_PAGE);
+	DWORD *elsewhere = (DWORD *)port_video_alloc(other_size, PORT_VIDEO_PAGE);
 	static D3DSurface lent;
 	D3DVIEWPORT8 saved;
 	D3DDevice_GetViewport(&saved);
@@ -584,15 +590,15 @@ static void memory_handed_on(void)
 	set_viewport(8, 8, 16, 16);
 	D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xa1b2c3d4, 1.0f, 0);
 	D3DDevice_SetRenderTarget(g_back, g_depth);
-	XPhysicalProtect(elsewhere, 8192, PAGE_READWRITE);
+	XPhysicalProtect(elsewhere, other_size, PAGE_READWRITE);
 	TEST_CHECK("frame", "a page-protection call over other memory leaves the image",
 		port_vulkan_images_dropped() == taken_back);
 	D3DSurface_LockRect(&lent, &locked, NULL, 0);
 	bool again = block != NULL;
-	for (DWORD y = 0; again && y < 480; y++)
-		for (DWORD x = 0; again && x < 640; x++)
+	for (DWORD y = 0; again && y < g_height; y++)
+		for (DWORD x = 0; again && x < g_width; x++)
 		{
-			DWORD i = y * 640 + x;
+			DWORD i = y * g_width + x;
 			again = block[i] == ((x >= 8 && x < 24 && y >= 8 && y < 24) ? 0xa1b2c3d4u : next_user_word(i));
 		}
 	TEST_CHECK("frame", "a surface made there again: its clear over what the memory held, through a lock", again);
@@ -619,13 +625,13 @@ static void frames_in_any_order(void)
 			if (kind < 4)
 			{
 				DWORD x = next_random(700), y = next_random(520);
-				clear_viewport(x, y, next_random(400), next_random(300), CLEAR_COLOR, next_random(0x1000000) * 251u + frame);
+				clear_viewport(x, y, next_random(400), next_random(300), CLEAR_COLOR, next_24_bits(g_seed) * 251u + frame);
 			}
 			else if (kind == 4)
 			{
 				DWORD flags = (1 + next_random(14)) << 4;
 				DWORD x = next_random(600), y = next_random(440);
-				clear_viewport(x, y, 1 + next_random(300), 1 + next_random(200), flags, next_random(0x1000000) * 253u);
+				clear_viewport(x, y, 1 + next_random(300), 1 + next_random(200), flags, next_24_bits(g_seed) * 253u);
 			}
 			else if (kind == 5)
 				clear_whole_picture();
@@ -757,10 +763,10 @@ int main()
 
 	g_width = 640;
 	g_height = 480;
-	g_expected = (DWORD *)malloc(BUFFER_PIXELS * sizeof(DWORD));
-	g_shown = (DWORD *)malloc(BUFFER_PIXELS * sizeof(DWORD));
-	g_read = (unsigned char *)malloc(BUFFER_PIXELS * sizeof(DWORD));
-	g_depth_expected = (DWORD *)malloc(BUFFER_PIXELS * sizeof(DWORD));
+	g_expected = (DWORD *)malloc(BUFFER_BYTES);
+	g_shown = (DWORD *)malloc(BUFFER_BYTES);
+	g_read = (unsigned char *)malloc(BUFFER_BYTES);
+	g_depth_expected = (DWORD *)malloc(BUFFER_BYTES);
 	clear_expected_buffers();
 
 	/* frame_buffers_create: the frame buffers */

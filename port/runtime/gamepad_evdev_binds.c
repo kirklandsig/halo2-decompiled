@@ -316,6 +316,8 @@ void port_map_abs(struct port_evdev_pad *pad, int code, int raw)
 		port_map_hat(pad, (code - ABS_HAT0X) / 2, (code - ABS_HAT0X) % 2, raw);
 		return;
 	}
+	/* An invalid range leaves the last binding in effect. Unlike port_stick,
+	   this step keeps SDL's Y direction until port_map_state reads the stick. */
 	range = (long long)pad->abs_maximum[code] - pad->abs_minimum[code];
 	if (range <= 0)
 		return;

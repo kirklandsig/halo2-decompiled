@@ -1,6 +1,7 @@
 # port/checks/known.tsv: what the checkers find that is known, for port/checks/run.py.
-# One line for a place: the checker (address or undefined), the kind of finding, the file,
-# the function, what it is (console: the console does the same; harmless: harmless on a PC;
+# One line for a place: the checker (address, undefined or threads), the kind of finding, the
+# file, the function (of a race both: "one and other"), what it is (console: the console does
+# the same; harmless: harmless on a PC;
 # port: the port's own code, for its folder; open: the port answers differently from the
 # console and nothing is mended yet) and the reason. Tabs between them. A row holds for its
 # kind of finding in its function alone: there is no row for a kind or for a file.
@@ -46,3 +47,32 @@ undefined	null	port/compat/msvc_runtime_test.cpp	null_this::get	port	the member 
 undefined	bool	port/compat/msvc_runtime_test.cpp	main	port	the test loads bytes that are no bool on purpose, to see that the runtime says so (run.py --command)
 undefined	undefined	port/compat/msvc_runtime_test.cpp	main	port	the test calls a function through a pointer of another type on purpose, to see that the runtime says so (run.py --command)
 address	stack-buffer-overflow	port/compat/msvc_runtime_test.cpp	stack_check_fill	port	the test writes past an array on purpose, to see that the stack check ends the program (run.py --command)
+threads	race	src/texture_cache_bitmaps.cpp	async_work_loop and texture_cache_entry_busy	console	the flag that a texture has arrived, which the file thread sets as volatile and this function reads as a plain value: an x86 keeps the order of the reads, and what the flag announces is read later, elsewhere. For ARM the flag is declared volatile (port/compat/not_x86/source.py)
+threads	race	src/texture_cache_bitmaps.cpp	async_work_loop and texture_cache_bitmap_get_texture	console	the same flag of a texture
+threads	race	src/texture_cache_bitmaps.cpp	async_work_loop and texture_cache_bitmap_request	console	the same flag of a texture
+threads	race	src/texture_cache_bitmaps.cpp	async_work_loop and texture_cache_bitmap_fetch_texture	console	the same flag of a texture
+threads	race	src/texture_cache_bitmaps.cpp	async_work_loop and texture_cache_level_fetch_texture	console	the same flag of a texture
+threads	race	src/geometry_cache_blocks.cpp	async_work_loop and geometry_cache_block_acquire	console	the flag that a piece of geometry has arrived, which the file thread sets as volatile and this function reads as a plain value: an x86 keeps the order of the reads, and what the flag announces is read later, elsewhere. For ARM the flag is declared volatile (port/compat/not_x86/source.py)
+threads	race	src/geometry_cache_blocks.cpp	async_work_loop and geometry_cache_block_busy	console	the same flag of a piece of geometry
+threads	race	src/geometry_cache_blocks.cpp	async_work_loop and geometry_cache_count_loading_blocks	console	the same flag of a piece of geometry
+threads	race	src/animation_cache.cpp	animation_cache_block_busy and async_work_loop	console	the flag that an animation has arrived, which the file thread sets as volatile and this function reads as a plain value: an x86 keeps the order of the reads, and what the flag announces is read later, elsewhere. For ARM the flag is declared volatile (port/compat/not_x86/source.py)
+threads	race	src/animation_cache.cpp	animation_cache_count_pending_loads and async_work_loop	console	the same flag of an animation
+threads	race	src/animation_cache.cpp	animation_cache_load_wait and async_work_loop	console	the same flag of an animation
+threads	race	src/loading.cpp	async_work_loop and map_request_and_wait	console	the flag that a piece of a map's copy has arrived, which the file thread sets as volatile and this function reads as a plain value: an x86 keeps the order of the reads, and what the flag announces is read later, elsewhere. For ARM the flag is declared volatile (port/compat/not_x86/source.py)
+threads	race	src/loading.cpp	async_work_loop and loading_progress_draw_when_due	console	the same flag of a piece of a map's copy
+threads	race	src/cache_copy_requests.cpp	async_work_loop and cache_copy_buffer_reclaim	console	the same flag of a piece of a map's copy
+threads	race	src/main_loop_frame.cpp	async_work_loop and main_loop_run_frame	console	the same flag of a piece of a map's copy
+threads	race	src/async_file_tasks.cpp	async_read_task_step and async_task_should_run_before	console	a new task is put into the queue by the place on the disc of those in it, while the file thread moves its own task's place on after each piece it has read: the new one may come to stand before or behind another, which changes the order of two reads and nothing else
+threads	race	src/scenario_structure_change.cpp	render_device_count_vblanks and structure_change	console	the count of the display's blanks, copied while the display's thread counts on (on the console an interrupt did): one blank more or less. The two halves of the 64-bit count could only be read apart once in two years of blanks
+threads	race	src/game_state_memory.cpp	game_state_write_next_copy and render_device_count_vblanks	console	the same copy of the count of blanks
+threads	race	src/main_frame_timing.cpp	main_frame_timing_reset and main_vblank_callback	console	the start clears the history of 15 blank intervals after it has given the display's thread the function that writes it: at worst one interval of the start is in it, always inside the table
+threads	race	port/link/start.cpp	cache_files_reset_and_open and look_at_maps	port	the look, now and then, at which maps the game gave up reads a record that the game's thread may be writing: a record that is just taken over for another map could name that one once in the log, and nothing else reads it here
+threads	race	port/runtime/gamepad_script_levels.h	game_time_globals_allocate and port_script_game_look	port	a script of gamepad presses that counts the level's ticks looks at the game's clock from its own thread; the look is an atomic one, and what it may see too early or too late is one tick, which the next look puts right. No player's program reads a script
+threads	race	port/runtime/gamepad_script_levels.h	game_time_globals_initialize and port_script_game_look	port	the same look of a script's at the game's clock, as a level begins
+threads	race	port/runtime/gamepad_script_levels.h	game_loop_tick and port_script_game_look	port	the same look of a script's at the game's clock, as a tick is counted
+threads	race	port/runtime/gamepad_script_levels.h	game_time_stop and port_script_game_look	port	the same look of a script's at the game's clock, as a level ends
+threads	race	port/runtime/test_rumble.h	__wrap___ioctl_time64 and main	port	the test's stand-in for a gamepad counts what the port's thread sends it, and the test reads the counts once the event behind them has come through a socket, which the race detector does not follow (run.py --command)
+threads	race	port/sound/observe_test.c	__wrap_sound_now and test_advance	port	the tests of the sound move their made-up clock on while the mixer's thread may read it (run.py --command)
+threads	race	port/sound/clock_test.c	main and sound_mix_update	port	the test reads the device's place in time without its lock, to see that it moves by itself (run.py --command)
+threads	race	port/link/start_test.py	port_test_game and slow	port	the test's stand-in for the game sets the number of its case, which the thread of the time limit may still read (run.py --command)
+threads	race	port/link/start_test.py	port_link_map_given_up and port_test_game	port	the same number of the test's case

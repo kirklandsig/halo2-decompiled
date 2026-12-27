@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 
 from winplay.driver_rules import boarding, stretches, with_rules
+from winplay.tests.arms_worlds import SWARM
 
 HERE = (0.0, 0.0, 0.0)
 CAR, HALL, OTHER_CAR, PLAIN, YARD = 1, 0, 2, 3, 4       # indexes into Driver.goals
@@ -91,7 +92,7 @@ def parts():
     later = SimpleNamespace(LEVELS={boarding.LEVEL: {"goals": goals, "waits": {}},
                                     79: {"goals": (8000,)}},
                             ALL_GOALS=())
-    return SimpleNamespace(levels=SimpleNamespace(later=later))
+    return SimpleNamespace(enemies=SimpleNamespace(SWARM=SWARM), levels=SimpleNamespace(later=later))
 
 
 def unit(*rules, **state):

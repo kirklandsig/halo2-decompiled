@@ -24,6 +24,7 @@
 #include <string.h>
 
 #include "graphics_plan.h"
+#include "graphics_shader_internal.h"   /* combiner words */
 
 /* an input's mapping (the input byte's bits 5 to 7) */
 static inline __attribute__((always_inline)) float port_map(float value, unsigned mapping)
@@ -69,7 +70,7 @@ static inline __attribute__((always_inline)) int port_r0_selects_cd(float alpha,
 struct port_alpha_out
 {
 	float ab, cd, sum;
-	unsigned ab_out, cd_out, sum_out;
+	struct port_plan_outputs dest;
 };
 
 /* Compute the alpha products and their sum or choice before scaling any of them. */
@@ -77,15 +78,16 @@ static inline __attribute__((always_inline)) void port_combiner_alpha(float cons
 	DWORD inputs, DWORD outputs, int mux_msb, struct port_alpha_out *out)
 {
 	unsigned mapping = (outputs >> 15) & 7;
-	out->ab_out = (outputs >> 4) & 15;
-	out->cd_out = outputs & 15;
-	out->sum_out = (outputs >> 8) & 15;
-	/* Destination register 0 discards the result. */
-	if (out->ab_out || out->sum_out)
+	struct port_plan_outputs const dest = port_plan_outputs_of(outputs);
+	/* Separate stores let 32-bit Clang keep the alpha destinations in registers. */
+	out->dest.ab = dest.ab;
+	out->dest.cd = dest.cd;
+	out->dest.sum = dest.sum;
+	if (out->dest.ab || out->dest.sum)
 		out->ab = port_alpha_input(registers, inputs >> 24) * port_alpha_input(registers, (inputs >> 16) & 0xff);
-	if (out->cd_out || out->sum_out)
+	if (out->dest.cd || out->dest.sum)
 		out->cd = port_alpha_input(registers, (inputs >> 8) & 0xff) * port_alpha_input(registers, inputs & 0xff);
-	if (out->sum_out)
+	if (out->dest.sum)
 	{
 		float sum;
 		if (outputs & 0x4000)
@@ -94,9 +96,9 @@ static inline __attribute__((always_inline)) void port_combiner_alpha(float cons
 			sum = out->ab + out->cd;
 		out->sum = port_clamp(port_scale(sum, mapping), -1.0f, 1.0f);
 	}
-	if (out->ab_out)
+	if (out->dest.ab)
 		out->ab = port_clamp(port_scale(out->ab, mapping), -1.0f, 1.0f);
-	if (out->cd_out)
+	if (out->dest.cd)
 		out->cd = port_clamp(port_scale(out->cd, mapping), -1.0f, 1.0f);
 }
 
@@ -131,7 +133,7 @@ static inline __attribute__((always_inline)) port_vec port_vinput(float const re
 struct port_rgb_out
 {
 	port_vec ab, cd, sum;
-	unsigned ab_out, cd_out, sum_out;
+	struct port_plan_outputs dest;
 	DWORD outputs;
 };
 
@@ -151,12 +153,10 @@ static void port_combiner_rgb(float const registers[16][4], DWORD inputs, DWORD 
 	int ab_dot = (outputs & 0x2000) != 0, cd_dot = (outputs & 0x1000) != 0, mux = (outputs & 0x4000) != 0;
 	int need_ab, need_cd;
 	port_vec bias = port_vsplat(port_scale_bias[mapping]), factor = port_vsplat(port_scale_factor[mapping]);
-	out->ab_out = (outputs >> 4) & 15;
-	out->cd_out = outputs & 15;
-	out->sum_out = (outputs >> 8) & 15;
+	out->dest = port_plan_outputs_of(outputs);
 	out->outputs = outputs;
-	need_ab = out->ab_out || out->sum_out;
-	need_cd = out->cd_out || out->sum_out;
+	need_ab = out->dest.ab || out->dest.sum;
+	need_cd = out->dest.cd || out->dest.sum;
 	if (need_ab)
 	{
 		port_vec p = port_vinput(registers, (inputs >> 24) & 0xff) * port_vinput(registers, (inputs >> 16) & 0xff);
@@ -167,7 +167,7 @@ static void port_combiner_rgb(float const registers[16][4], DWORD inputs, DWORD 
 		port_vec p = port_vinput(registers, (inputs >> 8) & 0xff) * port_vinput(registers, inputs & 0xff);
 		out->cd = cd_dot ? port_vsplat(p[0] + p[1] + p[2]) : p;
 	}
-	if (out->sum_out)
+	if (out->dest.sum)
 	{
 		port_vec sum;
 		if (mux)
@@ -189,31 +189,31 @@ static inline __attribute__((always_inline)) void port_combiner_write_rgb(float 
 	struct port_rgb_out const *out)
 {
 	int i;
-	if (out->ab_out)
+	if (out->dest.ab)
 		for (i = 0; i < 3; i++)
-			next[out->ab_out][i] = out->ab[i];
-	if (out->cd_out)
+			next[out->dest.ab][i] = out->ab[i];
+	if (out->dest.cd)
 		for (i = 0; i < 3; i++)
-			next[out->cd_out][i] = out->cd[i];
-	if (out->sum_out)
+			next[out->dest.cd][i] = out->cd[i];
+	if (out->dest.sum)
 		for (i = 0; i < 3; i++)
-			next[out->sum_out][i] = out->sum[i];
-	if ((out->outputs & 0x80000) && out->ab_out)
-		next[out->ab_out][3] = out->ab[2];
-	if ((out->outputs & 0x40000) && out->cd_out)
-		next[out->cd_out][3] = out->cd[2];
+			next[out->dest.sum][i] = out->sum[i];
+	if ((out->outputs & PORT_AB_BLUE_TO_ALPHA) && out->dest.ab)
+		next[out->dest.ab][3] = out->ab[2];
+	if ((out->outputs & PORT_CD_BLUE_TO_ALPHA) && out->dest.cd)
+		next[out->dest.cd][3] = out->cd[2];
 }
 
 /* Alpha writes replace any blue copied by the colour half. The last write wins. */
 static inline __attribute__((always_inline)) void port_combiner_write_alpha(float next[16][4],
 	struct port_alpha_out const *out)
 {
-	if (out->ab_out)
-		next[out->ab_out][3] = out->ab;
-	if (out->cd_out)
-		next[out->cd_out][3] = out->cd;
-	if (out->sum_out)
-		next[out->sum_out][3] = out->sum;
+	if (out->dest.ab)
+		next[out->dest.ab][3] = out->ab;
+	if (out->dest.cd)
+		next[out->dest.cd][3] = out->cd;
+	if (out->dest.sum)
+		next[out->dest.sum][3] = out->sum;
 }
 
 /* G reads the register itself, even for the two special RGB inputs.
@@ -291,12 +291,12 @@ void port_combine(struct port_pixel_state const *state, float registers[16][4], 
 	f = port_vfinal_input((float const (*)[4])registers, (def->PSFinalCombinerInputsEFG >> 16) & 0xff, sum, ef);
 	v1 = port_vclamp(port_vload(registers[PORT_REG_V1]), 0.0f, 1.0f);
 	r0 = port_vclamp(port_vload(registers[PORT_REG_R0]), 0.0f, 1.0f);
-	if (flags & 0x40)
+	if (flags & PORT_FINAL_INVERT_V1)
 		v1 = port_vsplat(1.0f) - v1;
-	if (flags & 0x20)
+	if (flags & PORT_FINAL_INVERT_R0)
 		r0 = port_vsplat(1.0f) - r0;
 	sum = v1 + r0;
-	if (flags & 0x80)
+	if (flags & PORT_FINAL_CLAMP_SUM)
 		sum = port_vclamp(sum, 0.0f, 1.0f);
 	ef = e * f;
 	a = port_vfinal_input((float const (*)[4])registers, (def->PSFinalCombinerInputsABCD >> 24) & 0xff, sum, ef);

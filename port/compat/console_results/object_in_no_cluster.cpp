@@ -12,7 +12,8 @@ static s_structure_bsp_tag port_map;
 static s_object_common_datum port_object;
 static s_record_pool port_objects;
 static s_object_header_datum port_header;
-static int port_given, port_asked;
+static bool port_object_returned;
+static int port_lookup_count;
 s_record_pool *g_object_headers = &port_objects;
 s_object_search_marks g_object_search_marks;
 s_record_pool *g_clumps = &port_clumps;
@@ -26,16 +27,16 @@ extern "C" void __cdecl port_qsort(void *, size_t, size_t, int (__cdecl *)(void 
 /* one object, in no cluster (index -1) */
 s_object *object_advance_walk(s_object_table_cursor *iterator)
 {
-	if (port_given)
+	if (port_object_returned)
 		return NULL;
-	port_given = 1;
-	iterator->object_index = 0x10000; /* Slot zero with a nonzero identifier in the upper half. */
+	port_object_returned = true;
+	iterator->object_index = 1 << k_record_pool_salt_shift; /* Slot zero with a nonzero identifier in the upper half. */
 	return (s_object *)&port_object;
 }
 
 s_object *object_try_get(long, dword)
 {
-	port_asked++;
+	port_lookup_count++;
 	return NULL;
 }
 
@@ -51,10 +52,11 @@ static void port_test(void)
 	port_clump.minimum_prop_priority = k_prop_default_priority;
 	for (int value = 0; value < 2; value++)
 	{
-		port_given = port_asked = 0;
+		port_object_returned = false;
+		port_lookup_count = 0;
 		port_fill_stack<byte, 0xc00>(value ? 0xff : 0);
 		clump_update_prop_list(0);
-		printf("an object in no cluster is looked at %d times (the console once)\n", port_asked);
-		port_check(port_asked == 1, "an object in no cluster is looked at");
+		printf("an object in no cluster is looked at %d times (the console once)\n", port_lookup_count);
+		port_check(port_lookup_count == 1, "an object in no cluster is looked at");
 	}
 }

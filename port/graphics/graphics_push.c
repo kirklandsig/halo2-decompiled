@@ -38,13 +38,19 @@ DWORD port_push_segment_size = 0x8000;
 
 /* ---- the buffer ---- */
 
+/* The game can write one slack region past push_limit. Keep a second
+   region beyond that, outside the space port_push_reserve hands out. */
+#define PORT_PUSH_LIMIT_GAP (2 * PORT_PUSH_SLACK_WORDS)
+#define PORT_PUSH_EXTRA_WORDS (4 * PORT_PUSH_SLACK_WORDS)   /* added on creation or growth */
+#define PORT_PUSH_CHECK_WORDS 1u   /* push_buffer_reserve checks one word beyond the request */
+
 int port_push_create(void)
 {
 	DWORD size = port_graphics.push_buffer_size ? port_graphics.push_buffer_size : PORT_PUSH_DEFAULT_SIZE;
 	DWORD words = size / 4;
 	struct port_device_words *device = port_device_words();
 	/* at least two segments and the slack past the limit */
-	DWORD const minimum_words = 2 * (port_push_segment_size / 4) + 4 * PORT_PUSH_SLACK_WORDS;
+	DWORD const minimum_words = 2 * (port_push_segment_size / 4) + PORT_PUSH_EXTRA_WORDS;
 	if (words < minimum_words)
 		words = minimum_words;
 	port_graphics.push_start = calloc(words, sizeof(DWORD));
@@ -52,7 +58,7 @@ int port_push_create(void)
 		return 0;
 	port_graphics.push_words = words;
 	device->push = PORT_STORE(port_graphics.push_start);
-	device->push_limit = PORT_STORE(port_graphics.push_start + words - 2 * PORT_PUSH_SLACK_WORDS);
+	device->push_limit = PORT_STORE(port_graphics.push_start + words - PORT_PUSH_LIMIT_GAP);
 	port_record_open();
 	port_record_start();
 	port_push_resync();
@@ -83,20 +89,21 @@ DWORD *port_push_reserve(DWORD words)
 	end = port_graphics.push_start + port_graphics.push_words - PORT_PUSH_SLACK_WORDS;
 	if (PORT_LOAD(DWORD *, device->push) < port_graphics.push_start || PORT_LOAD(DWORD *, device->push) > end)
 		device->push = PORT_STORE(port_graphics.push_start);
-	if (words + 1 > (DWORD)(end - PORT_LOAD(DWORD *, device->push)) || PORT_LOAD(DWORD *, device->push) >= PORT_LOAD(DWORD *, device->push_limit))
+	if (words + PORT_PUSH_CHECK_WORDS > (DWORD)(end - PORT_LOAD(DWORD *, device->push)) ||
+		PORT_LOAD(DWORD *, device->push) >= PORT_LOAD(DWORD *, device->push_limit))
 	{
-		if (words + 1 + PORT_PUSH_SLACK_WORDS > port_graphics.push_words)
+		if (words + PORT_PUSH_CHECK_WORDS + PORT_PUSH_SLACK_WORDS > port_graphics.push_words)
 		{
 			/* a request larger than the buffer: a larger buffer (nothing in
 			   the old one is still needed: the game has handed it over) */
-			DWORD grown = words + 4 * PORT_PUSH_SLACK_WORDS;
+			DWORD grown = words + PORT_PUSH_EXTRA_WORDS;
 			DWORD *bigger = calloc(grown, sizeof(DWORD));
 			if (!bigger)
 				return NULL;
 			free(port_graphics.push_start);
 			port_graphics.push_start = bigger;
 			port_graphics.push_words = grown;
-			device->push_limit = PORT_STORE(bigger + grown - 2 * PORT_PUSH_SLACK_WORDS);
+			device->push_limit = PORT_STORE(bigger + grown - PORT_PUSH_LIMIT_GAP);
 		}
 		device->push = PORT_STORE(port_graphics.push_start);
 		port_graphics.push_wraps++;
@@ -365,7 +372,7 @@ static void port_push_method(DWORD method, DWORD value)
 			port_draw_begin((D3DPRIMITIVETYPE)value);
 		else
 			port_draw_end();
-		port_inline_count = 0;
+		port_push_vertex_anew();
 	}
 	else if (method == D3DPUSH_INLINE_ARRAY)
 	{
@@ -380,7 +387,7 @@ static void port_push_method(DWORD method, DWORD value)
 		if (port_inline_count >= size)
 		{
 			port_inline_vertex();
-			port_inline_count = 0;
+			port_push_vertex_anew();
 		}
 	}
 	else if (method >= 0x1a00 && method < 0x1b00)

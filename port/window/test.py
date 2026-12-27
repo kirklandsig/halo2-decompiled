@@ -1003,7 +1003,9 @@ def size_runs(exe, log, checks):
     scaled = {"HALO2_PORT_WINDOW_SCALE": "2"}
     for label, name, extra in (("resize-dummy", "dummy", {}), ("resize-offscreen", "offscreen", {}),
                                ("resize-whole", "dummy", {"HALO2_PORT_WINDOW_FIT": "whole"}),
-                               ("resize-wide", "dummy", {"HALO2_PORT_WIDESCREEN": "1"})):
+                               ("resize-wide", "dummy", {"HALO2_PORT_WIDESCREEN": "1"}),
+                               ("resize-stretch", "dummy", {"HALO2_PORT_WINDOW_FIT": "stretch"}),
+                               ("resize-stretch-offscreen", "offscreen", {"HALO2_PORT_WINDOW_FIT": "stretch"})):
         c, out, err = run_mode(exe, label, ["resize"], dict(driver(name), **scaled, **extra), log)
         checks += label_checks(c, "resize", label)
     for label, name, mode, extra in (

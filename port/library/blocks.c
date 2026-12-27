@@ -390,6 +390,7 @@ static int read_codes(struct reader *reader, struct s_block_state *block, struct
    out, or invalid_block. */
 static int read_blocks(struct reader *reader, struct s_block_state *block, struct s_inflate_stream *stream)
 {
+	enum { block_type_stored = 0, block_type_fixed = 1, block_type_dynamic = 2 };
 	for (;;) {
 		int result;
 		switch (reader->step) {
@@ -398,15 +399,15 @@ static int read_blocks(struct reader *reader, struct s_block_state *block, struc
 				return 0;
 			block->last = take_bits(block, 1);
 			switch (take_bits(block, 2)) {
-			case 0:
+			case block_type_stored:
 				take_bits(block, block->bit_count % 8); /* the length begins with a new byte */
 				reader->step = stored_length;
 				break;
-			case 1:
+			case block_type_fixed:
 				fixed_trees(reader);
 				reader->step = next_symbol;
 				break;
-			case 2:
+			case block_type_dynamic:
 				reader->step = dynamic_counts;
 				break;
 			default:

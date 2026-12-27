@@ -35,14 +35,14 @@ written against ([Windows](docs/windows.md)).
 | --- | --- |
 | `runtime.h`, `handles.c`, `errors.c` | the names the game asks for; the one table of handles; the last error |
 | `clock_threads.c`, `times.c`, `game_waits.c` | clock, threads, waits; file times; how long the game waited in its own loops |
-| `files.c`, `file_search.c`, `paths.c`, `drives.c`, `map_copies.c` | files and searches; console paths; what is wrong with a drive; the copies of the maps |
+| `files.c`, `file_search.c`, `paths.c`, `drives.c`, `lost_files.c`, `map_copies.c` | files and searches; console paths; what is wrong with a drive; files whose disk went away and came back; the copies of the maps |
 | `disc_files.c`, `disc_image.c` | the disc drive `d:`, whether it is a folder or [an image of the disc](docs/files.md#the-disc-drive-as-a-folder-or-an-image); the one reader of an image |
 | `saves.c`, `save_*.c` | saves: written, renamed, searched, signed |
 | `map_packs.c`, `map_pack_records.c` | the player's own [map packs](../docs/map_packs.md): the search for them, and what one of them holds |
 | `memory.c`, `memory_*.h`, `code_memory.c`, `places_*.c` | the console's memory, pages for written code, the fixed places |
 | `sse_fixup.c`, `arm_faults.c` | unaligned moves done for the game; the report of a crash on Linux |
 | `crash_frames.h` | who called the place of a crash, from the thread's stack, for both systems' reports |
-| `input.c`, `input_presses.h`, `stick_reach.h`, `gamepad_*.c`, `gamepad_script_*.h` | the four ports; which presses a read of the game's sees; how far a stick reaches; the gamepads of each system; the scripted one, its file and the screens it waits for |
+| `input.c`, `input_presses.h`, `stick_reach.h`, `gamepad_*.c`, `gamepad_script_*.h` | the four ports; which presses a read of the game's sees; how far a stick reaches; the gamepads of each system; the scripted one, its file, the screens it waits for and the levels it counts |
 | `console.c` | language, video standard, region, launch |
 | `settings_table.h`, `settings.c`, `settings.py` | [every setting](../docs/settings.md), read by the game and by Python programs |
 | `player.c`, `log_limit.c` | the log, the messages for a player |
@@ -87,6 +87,7 @@ could not use Wine. For `pc_check_test.py` check for `0 not checked`.
 | `disc_files_test.cpp`, `disc_checks.py` | drive `d:` as a folder and as an image of the same made-up disc: every file call gives the same answer; writing is refused; six threads read at once; an image that goes, comes back or is another one; map packs beside an image |
 | `files_test.cpp`, `game_files_test.cpp`, `game_async_test.cpp` | files, searches, names in another case, two handles on one file, files of the start that another program holds, a mark against writing, times to 100 ns; a user Windows names no folder for; the game's file code |
 | `map_copies_test.cpp` | a map's copy: its length and its flushes on a quick disk, a slow one, one that is held up, that fails or that writes empty room out; the game's waits by their file |
+| `lost_files_test.cpp` | a disk that goes away while the game has files open on it, and its return: what is read on, what is written again and what is not trusted; a disk that is there and fails; another disk in its place; the disc's image on such a disk |
 | `memory_test.cpp` | blocks, the physical memory, one block at two addresses, written code |
 | `places_test.cpp` | something put into a fixed place before the program's first instruction |
 | `console_test.cpp` | settings, saved games, two copies at one save, signatures, launching |

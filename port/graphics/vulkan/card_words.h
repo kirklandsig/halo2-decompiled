@@ -128,8 +128,8 @@ static int port_vk_words_make(VkDeviceSize bytes, VkBuffer *buffer, VkDeviceMemo
 	if (port_vk_allocate(&requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, memory) &&
 		vkBindBufferMemory(port_vk_device, *buffer, *memory, 0) == VK_SUCCESS)
 		return 1;
-	PORT_VK_GO(vkDestroyBuffer, *buffer);
-	PORT_VK_GO(vkFreeMemory, *memory);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyBuffer, *buffer);
+	PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, *memory);
 	return 0;
 }
 
@@ -152,12 +152,12 @@ static int port_vk_words_room(VkDeviceSize bytes)
 	/* (commands that are still out may use the smaller one, and the set) */
 	if (port_vk_words_buffer && !port_vk_flush(PORT_DRAIN_BUFFER))
 	{
-		PORT_VK_GO(vkDestroyBuffer, buffer);
-		PORT_VK_GO(vkFreeMemory, memory);
+		PORT_VK_DESTROY_AND_CLEAR(vkDestroyBuffer, buffer);
+		PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, memory);
 		return 0;
 	}
-	PORT_VK_GO(vkDestroyBuffer, port_vk_words_buffer);
-	PORT_VK_GO(vkFreeMemory, port_vk_words_memory);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyBuffer, port_vk_words_buffer);
+	PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, port_vk_words_memory);
 	port_vk_words_buffer = buffer;
 	port_vk_words_memory = memory;
 	port_vk_words_size = bytes;

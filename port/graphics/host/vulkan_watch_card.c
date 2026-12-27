@@ -240,14 +240,15 @@ static struct cards
    followed by a colon and the list to use once the delay expires. */
 static void cards_read(struct cards *list)
 {
+	enum { DISCRETE_ID = 3, SECOND_DISCRETE_ID = 6 };
 	static struct { char const *name; uint32_t type, device; } const types[] = {
 		{ "other", DEVICE_OTHER, 1 },
 		{ "integrated", VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, 2 },
-		{ "discrete", VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, 3 },
+		{ "discrete", VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, DISCRETE_ID },
 		{ "virtual", DEVICE_VIRTUAL, 4 },
 		{ "software", VK_PHYSICAL_DEVICE_TYPE_CPU, 5 },
-		{ "renamed", VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, 3 },
-		{ "second", VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, 6 } };
+		{ "renamed", VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, DISCRETE_ID },
+		{ "second", VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, SECOND_DISCRETE_ID } };
 	char const *v = getenv(first_loss_at && getenv("WATCH_CARDS_LOST") ? "WATCH_CARDS_LOST" : "WATCH_CARDS");
 	char const *back = getenv("WATCH_CARDS_BACK");
 	unsigned k;
@@ -401,17 +402,17 @@ static void limit_sides(port_vk_limits_start *l, uint32_t side)
 static void least_limits(port_vk_limits_start *l)
 {
 	int k;
-	limit_sides(l, 4096);
+	limit_sides(l, LEAST_IMAGE_SIDE);
 	AT_MOST(maxImageDimension3D, 256);
 	AT_MOST(maxImageDimensionCube, 4096);
-	AT_MOST(maxImageArrayLayers, 256);
+	AT_MOST(maxImageArrayLayers, LEAST_IMAGE_LAYERS);
 	AT_MOST(maxUniformBufferRange, LEAST_UNIFORM_BUFFER_BYTES);
 	AT_MOST(maxStorageBufferRange, LEAST_STORAGE_BUFFER_BYTES);
 	AT_MOST(maxPushConstantsSize, LEAST_PUSH_CONSTANT_BYTES);
-	AT_MOST(maxMemoryAllocationCount, 4096);
-	AT_MOST(maxSamplerAllocationCount, 4000);
+	AT_MOST(maxMemoryAllocationCount, LEAST_ALLOCATIONS);
+	AT_MOST(maxSamplerAllocationCount, LEAST_SAMPLERS);
 	AT_LEAST(bufferImageGranularity, 131072);
-	AT_MOST(maxBoundDescriptorSets, 4);
+	AT_MOST(maxBoundDescriptorSets, LEAST_BOUND_SETS);
 	AT_MOST(maxPerStageDescriptorSamplers, 16);
 	AT_MOST(maxPerStageDescriptorUniformBuffers, 12);
 	AT_MOST(maxPerStageDescriptorStorageBuffers, 4);
@@ -423,8 +424,8 @@ static void least_limits(port_vk_limits_start *l)
 	AT_MOST(maxVertexInputBindings, LEAST_VERTEX_BINDINGS);
 	AT_MOST(maxVertexInputAttributeOffset, LEAST_ATTRIBUTE_OFFSET);
 	AT_MOST(maxVertexInputBindingStride, LEAST_VERTEX_STRIDE);
-	AT_MOST(maxVertexOutputComponents, 64);
-	AT_MOST(maxFragmentInputComponents, 64);
+	AT_MOST(maxVertexOutputComponents, LEAST_STAGE_COMPONENTS);
+	AT_MOST(maxFragmentInputComponents, LEAST_STAGE_COMPONENTS);
 	AT_MOST(maxFragmentCombinedOutputResources, 4);
 	AT_MOST(maxComputeWorkGroupInvocations, 128);
 	AT_MOST(maxComputeWorkGroupSize[0], 128);
@@ -435,8 +436,8 @@ static void least_limits(port_vk_limits_start *l)
 	AT_MOST(maxSamplerAnisotropy, 1.0f);
 	AT_LEAST(viewportBoundsRange[0], -8192.0f);
 	AT_MOST(viewportBoundsRange[1], 8191.0f);
-	AT_LEAST(minUniformBufferOffsetAlignment, 256);
-	AT_LEAST(minStorageBufferOffsetAlignment, 256);
+	AT_LEAST(minUniformBufferOffsetAlignment, SET_BUFFER_ALIGNMENT);
+	AT_LEAST(minStorageBufferOffsetAlignment, SET_BUFFER_ALIGNMENT);
 }
 
 /* WATCH_CARD: the limits of the made-up card */
@@ -446,7 +447,7 @@ static void card_limits(port_vk_limits_start *l)
 	limit_sides(l, side);
 	/* what they have in common */
 	AT_MOST(maxImageArrayLayers, 2048);
-	AT_MOST(maxMemoryAllocationCount, 4096);
+	AT_MOST(maxMemoryAllocationCount, LEAST_ALLOCATIONS);
 	AT_MOST(maxVertexOutputComponents, 128);
 	AT_MOST(subPixelPrecisionBits, 8);
 	AT_MOST(maxSamplerAnisotropy, 16.0f);
@@ -456,7 +457,7 @@ static void card_limits(port_vk_limits_start *l)
 	{
 		AT_MOST(maxUniformBufferRange, 65536);
 		AT_MOST(maxPushConstantsSize, 256);
-		AT_MOST(maxSamplerAllocationCount, 4000);
+		AT_MOST(maxSamplerAllocationCount, LEAST_SAMPLERS);
 		AT_LEAST(bufferImageGranularity, 1024);
 		AT_MOST(maxBoundDescriptorSets, 32);
 		AT_MOST(maxFragmentInputComponents, 128);
@@ -476,17 +477,17 @@ static void card_limits(port_vk_limits_start *l)
 		AT_MOST(maxStorageBufferRange, LEAST_STORAGE_BUFFER_BYTES);
 		AT_MOST(maxUniformBufferRange, 65536);
 		AT_MOST(maxPushConstantsSize, card_played == POWER ? 256 : LEAST_PUSH_CONSTANT_BYTES);
-		AT_MOST(maxBoundDescriptorSets, 4);
+		AT_MOST(maxBoundDescriptorSets, LEAST_BOUND_SETS);
 		AT_MOST(maxFragmentInputComponents, card_played == MALI ? 128 : 124);
 		AT_MOST(maxComputeWorkGroupInvocations, card_played == MALI ? 384 : 512);
-		AT_MOST(maxSamplerAllocationCount, 4000);
+		AT_MOST(maxSamplerAllocationCount, LEAST_SAMPLERS);
 		AT_LEAST(minUniformBufferOffsetAlignment, 64);
 		AT_LEAST(minStorageBufferOffsetAlignment, 64);
 	}
 	if (card_played == BLUE)
 	{
 		AT_MOST(maxPushConstantsSize, 256);
-		AT_MOST(maxSamplerAllocationCount, 4000);
+		AT_MOST(maxSamplerAllocationCount, LEAST_SAMPLERS);
 		AT_MOST(maxBoundDescriptorSets, 8);
 		AT_MOST(maxFragmentInputComponents, 116);
 		AT_LEAST(minUniformBufferOffsetAlignment, 64);
@@ -667,7 +668,7 @@ EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, 
 			info.pQueueCreateInfos = &queue;
 		}
 		/* Under WATCH_LEAST, report any request for an extension or for a feature
-   beyond the first one. Every card has that first feature. */
+		   beyond the first one. Every card has that first feature. */
 		if (option_least && i->pEnabledFeatures)
 		{
 			VkBool32 const *asked = i->pEnabledFeatures;

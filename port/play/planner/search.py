@@ -15,6 +15,10 @@ JUMP_PENALTY, STEEP_PENALTY = 3.0, 15.0
 LIFT_RADIUS_SQUARED = 50                   # squared distance in grid columns, exclusive
 LIFT_APPROACH_PENALTY, LIFT_RIDE_COST = 2.0, 3.0
 EDGE_WEIGHT, FALL_WEIGHT = 0.15, 0.8       # extra cost per unit of travel
+FALL_MAX_RISE, FALL_MAX_DROP = 1.3, 3.0    # nearby floors that count when scoring a fall
+STEP_MARGIN = 0.4                          # clearance from shut doors and kill volumes
+SHORTCUT_MARGIN = 0.3                      # clearance from shut doors alone
+SHORTCUT_LIMIT = 50                        # exclusive upper bound on the route index difference
 INITIAL_COST_LIMIT = 1e9                   # a first route to a place must cost less than this
 SIDES = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
 
@@ -85,7 +89,7 @@ class Grid(menu_fight.Ways):
                     column = (place[0] + dx * k, place[1] + dy * k)
                     if mesh.solid.get(column, 0) & body:
                         break                       # (a wall)
-                    if not any(-1.3 <= z - h <= 3.0 for h in mesh.floors.get(column, ())):
+                    if not any(-FALL_MAX_DROP <= h - z <= FALL_MAX_RISE for h in mesh.floors.get(column, ())):
                         got += 1.0 if k < 3 else 0.4
                         break
             self.falls[place] = got
@@ -201,7 +205,7 @@ class Search:
                 if how == "walk" and point[2] - base[2] > max(0.5, STEEP * math.dist(point[:2], base[:2])):
                     candidate_cost += STEEP_PENALTY
                 if candidate_cost < cost.get(other, INITIAL_COST_LIMIT):
-                    if within(point, self.barred, 0.4):
+                    if within(point, self.barred, STEP_MARGIN):
                         done.add(other)
                         continue
                     cost[other], came[other] = candidate_cost, (place, how)
@@ -232,7 +236,7 @@ class Search:
             if place is None or grid.deep(place) > most:
                 return False
             z = grid.height(place)
-            if within((x, y, z), self.doors, 0.3):
+            if within((x, y, z), self.doors, SHORTCUT_MARGIN):
                 return False
         return True
 
@@ -243,7 +247,7 @@ class Search:
         while i < len(found) - 1:
             j = i + 1
             if found[j][1] == "walk":
-                for k in range(j + 1, min(len(found), i + 50)):
+                for k in range(j + 1, min(len(found), i + SHORTCUT_LIMIT)):
                     if found[k][1] != "walk":
                         break
                     if self.grid.straight(found[i][0], found[k][0]) and self.safe(found, i, k):

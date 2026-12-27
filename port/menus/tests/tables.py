@@ -233,7 +233,8 @@ def level_mark_by_the_runtime():
                          "+15   tap b-button            # pause screen [0xc3]: B\n")
         line, = dry_run(script, "--menus-out", os.path.join(d, "menus"))
         assert " --script %s " % script in line and FOLLOW_ENV not in line, line
-    assert RUNTIME_LEVEL_COUNT in read_file(os.path.join(ROOT, "port", "runtime", "gamepad_script.c"))
+    level_source = read_file(os.path.join(ROOT, "port", "runtime", "gamepad_script_levels.h"))
+    assert RUNTIME_LEVEL_COUNT in level_source
     # port/play's report: the runtime's level lines, its making of the mark
     report = {"summary": {"gamepad": [
         {"what": "start.txt: 6 lines, 4 steps; a gamepad in the first port (at 0.1 s of the run)"},
@@ -265,7 +266,7 @@ def level_mark_by_the_runtime():
            "seen set up), 527.2: level 2 (its tick count gone back: the last level's end not seen)" in text, text
     assert "steps in the game: on the runtime's own level mark (line 4), made at 527.2 s" in text, text
     # the game restores the state saved at a level's start as the opening ends: neither of the other two kinds
-    assert RUNTIME_LEVEL_RESTORED in read_file(os.path.join(ROOT, "port", "runtime", "gamepad_script.c"))
+    assert RUNTIME_LEVEL_RESTORED in level_source
     levels = runtime_levels({"summary": {"gamepad": [
         {"what": "97.40 s: level 2 began (the game's tick count back to 4 from 2210 in 0.050 s, within a level's first 30 "
                  "ticks: %s, the play's start after an opening; 2210 ticks counted) (at 97.5 s of the run)" %

@@ -12,9 +12,9 @@ from menu_plans import CHANGE_WAIT, END_RETRIES, END_SETTLE, END_WAIT, PRESSES
 from menu_screens import (ChoiceDialog, DIALOG_END_GAME, DIALOG_LEAVE, DIALOG_QUIT, DIALOG_SCREEN, LOBBY_SCREEN,
                           PAUSE_END_GAME, PAUSE_QUIT, PAUSE_SCREEN, PauseList, RESULTS_REVIEW, RESULTS_SCREEN,
                           SESSION_IN_GAME, SESSION_MARK, SESSION_POST_GAME, SESSION_PRE_GAME, Session,
-                          session_state)
+                          has_focused_item, session_state)
 
-PAUSE_CLOSE_TAPS = 3
+END_STEP_TAPS = 3
 
 
 def focus_move_limit(view):
@@ -26,7 +26,7 @@ def focus_move_limit(view):
 def read_focused_view(read, reader):
     """Return the view and its description once both items and focus are readable."""
     view = read() if read else None
-    if view is None or not view["items"] or view["focus"] is None:
+    if not has_focused_item(view):
         return None, None
     return view, reader.describe(view)
 
@@ -188,9 +188,9 @@ class EndSteps:
         end-if-leader, press B and wait for the pause screen to close.
         Otherwise stop the plan."""
         number, name = item
-        targets = [i for i, one in enumerate(view["items"]) if one["item"] == number]
-        if targets:
-            return targets[0], name
+        for position, entry in enumerate(view["items"]):
+            if entry["item"] == number:
+                return position, name
         if view["data"] > len(view["items"]):
             return len(view["items"]), name         # more items than the list shows: down, to scroll
         if if_leader:
@@ -257,7 +257,7 @@ class EndSteps:
             return True
         _, at, count = closing
         if t - at >= wait:
-            if count >= PAUSE_CLOSE_TAPS:
+            if count >= END_STEP_TAPS:
                 self.give_up(t, "the pause screen stays after %d taps of B" % count)
             else:
                 self.tap(t, "b-button", "step %d, %s" % (self.index + 1, retry))
@@ -317,7 +317,7 @@ class EndSteps:
                 self.results_asked = [t, 0]
         elif RESULTS_SCREEN in screens and after_game and t - self.results[0] >= CHANGE_WAIT:
             count = self.results[1]
-            if count >= 3:
+            if count >= END_STEP_TAPS:
                 self.give_up(t, "the results stay after %d taps of B" % count)
                 return
             self.tap(t, "b-button", "step %d, the results: B again" % (self.index + 1))
@@ -361,7 +361,7 @@ class EndSteps:
                      "session, and stays)" % (self.index + 1))
             self.results_asked = [t, 1]
         elif t - self.results_asked[0] >= CHANGE_WAIT / 2:
-            if self.results_asked[1] >= 3:
+            if self.results_asked[1] >= END_STEP_TAPS:
                 self.give_up(t, "the dialog stays after %d taps of B" % self.results_asked[1])
                 return
             self.tap(t, "b-button", "step %d, the dialog: B again" % (self.index + 1))
@@ -395,7 +395,7 @@ class EndSteps:
             if PAUSE_SCREEN in screens:
                 self.look = ["shown", t, 0]
             elif t - at >= END_WAIT:
-                if count >= 3:
+                if count >= END_STEP_TAPS:
                     self.note(t, "no pause screen after %d taps of START: the look is left out (step %d)" % (count, n))
                     self.look = None
                     self.index += 1
@@ -451,7 +451,7 @@ class EndSteps:
         if phase == "asked" and DIALOG_SCREEN not in screens:
             if t - at < CHANGE_WAIT / 2:
                 return
-            if count >= 3 or RESULTS_SCREEN not in screens or not post_game:
+            if count >= END_STEP_TAPS or RESULTS_SCREEN not in screens or not post_game:
                 self.give_up(t, "no dialog after B on the results")
                 return
             self.tap(t, "b-button", "step %d, the results: leave, again" % (self.index + 1))
@@ -520,7 +520,7 @@ class EndSteps:
                 self.note(t, "the results screen again, as the lobby's review (its flag at +0x%x set)" % RESULTS_REVIEW)
                 self.review = ["shown", t, 0]
             elif t - at >= CHANGE_WAIT / 2:
-                if count >= 3:
+                if count >= END_STEP_TAPS:
                     self.give_up(t, "no results screen after %d taps of the white button" % count)
                     return
                 self.tap(t, "white-button", "step %d, the lobby: again" % n)
@@ -543,7 +543,7 @@ class EndSteps:
                 self.review = None
                 self.index += 1
             elif t - at >= CHANGE_WAIT:
-                if count >= 3 or (self.read_review() if self.read_review else None) is not True:
+                if count >= END_STEP_TAPS or (self.read_review() if self.read_review else None) is not True:
                     self.give_up(t, "the review stays after B")
                     return
                 self.tap(t, "b-button", "step %d, the review: close, again" % n)

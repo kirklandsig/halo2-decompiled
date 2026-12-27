@@ -27,17 +27,17 @@ static void port_test(void)
 		0xfffff, 0x5fffff };
 	int const count = NUMBEROF(value);
 	static_assert(NUMBEROF(value) == NUMBEROF(console), "each parameter needs a console result");
-	int wrong = 0, left = 0, lost = 0;
+	int wrong = 0, changed_tags = 0, wrong_later_results = 0;
 
 	for (int i = 0; i < count; i++)
 	{
 		unsigned int before = port_tags();
 		wrong += sound_dsp_encode_fixed24(value[i]) != console[i];
-		left += port_tags() != before;
-		lost += port_twice_indirect(1.5f) != 3.0f;
+		changed_tags += port_tags() != before;
+		wrong_later_results += port_twice_indirect(1.5f) != 3.0f;
 	}
 	printf("%d of %d results wrong, %d of %d calls leave a value on the float unit's stack, %d of %d later results lost\n",
-		wrong, count, left, count, lost, count);
+		wrong, count, changed_tags, count, wrong_later_results, count);
 	port_check(!wrong, "a sound effect's parameter in fixed point");
-	port_check(!left && !lost, "the float unit's stack after it");
+	port_check(!changed_tags && !wrong_later_results, "the float unit's stack after it");
 }

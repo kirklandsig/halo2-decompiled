@@ -566,14 +566,14 @@ static inline __m128 port_row_unit(__m128 v)
 	return _mm_andnot_ps(below, _mm_or_ps(_mm_and_ps(above, one), _mm_andnot_ps(above, v)));
 }
 
-/* four floats to the same place in each of the four vertices' results */
-static inline void port_rows_place(struct port_vertex_out *const lanes[4], size_t place, __m128 x, __m128 y, __m128 z,
-	__m128 w)
+/* After the transpose, each lane holds all four components for one vertex. */
+static inline void port_rows_place(struct port_vertex_out *const lanes[4], size_t place,
+	__m128 lane0, __m128 lane1, __m128 lane2, __m128 lane3)
 {
-	_mm_storeu_ps((float *)((char *)lanes[0] + place), x);
-	_mm_storeu_ps((float *)((char *)lanes[1] + place), y);
-	_mm_storeu_ps((float *)((char *)lanes[2] + place), z);
-	_mm_storeu_ps((float *)((char *)lanes[3] + place), w);
+	_mm_storeu_ps((float *)((char *)lanes[0] + place), lane0);
+	_mm_storeu_ps((float *)((char *)lanes[1] + place), lane1);
+	_mm_storeu_ps((float *)((char *)lanes[2] + place), lane2);
+	_mm_storeu_ps((float *)((char *)lanes[3] + place), lane3);
 }
 
 /* Copies the output rows into the results of four vertices.

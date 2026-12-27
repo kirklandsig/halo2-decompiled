@@ -65,19 +65,22 @@ VkResult PORT_VKAPI vkCreateInstance(const VkInstanceCreateInfo *info, const voi
 	return VK_SUCCESS;
 }
 
+/* Without a buffer, report the device count. Otherwise *count is
+   the capacity on entry and the number written on return. */
 VkResult PORT_VKAPI vkEnumeratePhysicalDevices(VkInstance instance, uint32_t *count, VkPhysicalDevice *devices)
 {
-	uint32_t there = read_devices(), i;
+	const uint32_t available_count = read_devices();
+	uint32_t i;
 	if (!devices)
 	{
-		*count = there;
+		*count = available_count;
 		return VK_SUCCESS;
 	}
-	for (i = 0; i < there && i < *count; i++)
+	for (i = 0; i < available_count && i < *count; i++)
 		devices[i] = (VkPhysicalDevice)&made_up[i];
-	if (*count < there)
+	if (*count < available_count)
 		return VK_INCOMPLETE;
-	*count = there;
+	*count = available_count;
 	return VK_SUCCESS;
 }
 

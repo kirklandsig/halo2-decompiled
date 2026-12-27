@@ -64,6 +64,8 @@ def windows_run_log(outs, errs, wine_errs=None):
 
 
 WINDOWS_TIME_STATUS = 5            # the start-up's exit status when HALO2_PORT_WINDOWS_SECONDS ends a run
+WINDOWS_STACK_WORD_BYTES = 4       # the Windows program has a 32-bit stack
+WINDOWS_CRASH_CALLERS = 4          # callers in the crash summary. The report lists them all.
 
 
 def windows_end_kind(missing, crashed, interrupted, waited_out, status, said_still):
@@ -152,7 +154,7 @@ class WindowsRun:
         env = dict(os.environ, **run_settings(self.args, self.root, script, self.picture))
         env.update(WINEDEBUG="-all", LC_ALL="C.UTF-8", HALO2_PORT_ROOT="Z:%s" % self.root,
                    HALO2_PORT_WINDOWS_SECONDS=str(self.seconds))
-        env.setdefault(WINDOWS_STACK_WORDS_SETTING, str(THREAD_STACK_BYTES // 4))
+        env.setdefault(WINDOWS_STACK_WORDS_SETTING, str(THREAD_STACK_BYTES // WINDOWS_STACK_WORD_BYTES))
         if self.requests is not None:
             env[WINDOWS_PLACES_FILE_SETTING] = str(self.requests.file)
         return windows_run_env(env)
@@ -285,7 +287,7 @@ class WindowsRun:
         callers = [self.place(caller - 1, base) for caller, _ in self.code.callers_by_frames(stack, frames, at)]
         for caller in callers:
             self.row("stack", "", caller)
-        return said + ("; called from (innermost first): " + " <- ".join(callers[:4]) if callers else "")
+        return said + ("; called from (innermost first): " + " <- ".join(callers[:WINDOWS_CRASH_CALLERS]) if callers else "")
 
     def say_end(self):
         """What ended the run."""

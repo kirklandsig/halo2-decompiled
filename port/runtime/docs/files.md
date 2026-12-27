@@ -98,16 +98,32 @@ in the Windows terminal or a Linux message when nobody reads the log.
 | the profiles' folder may not be written to | too many profiles | the folder, and that the game's reason is not the true one |
 | the profiles' folder may not be listed | no profile and no saved game | that your account has no right to it, or that another program holds it |
 | the folder of the game's files, or the disc image, goes away | problems reading the disc; that map is not tried again until the next start | that the folder or the image is no longer there |
+| the folder of the maps' copies goes away | the last picture, until the folder is back; then the game goes on | that the game waits for it, and that it is there again |
 | too little room for a save, and the player takes the game's offer to make some (its first choice) | nothing more: the program ends | which folder's disk is full, how much the game wants, how much is free and missing, and how many saves lie there and their size |
 | the same page, for as many saves as the game can list (4,096) | the same | their number, and how to get rid of some |
 | another copy of the game has one of the folders | nothing: this copy ends with status 2 | which folder, and which setting gives this copy another one |
 
 Each reason is said once for the game's files (`d:`), once for the copies of the maps and the settings (`z:`, `n:`),
-and once for the rest, with what to do. A missing file is no fault. Reporting a failed file call leaves its result
+and once for the rest, with what to do. The game waits for the disk of the maps' copies: when that one comes back and
+goes away again, it is named again. A missing file is no fault. Reporting a failed file call leaves its result
 unchanged.
 
 **Room for the checkpoints.** The two files for a level's checkpoints have their room (4.2 MB each) from the game's
 start if there is room. A disk that fills up later still has room for those checkpoints.
+
+**A disk that comes back.** The game has its copies of the maps, its settings and its checkpoints open for as long
+as it runs, and does not ask whether a read of them went well: on the console their disk is always there. A file
+that was open when its disk went stays dead when the disk is back. So a call on such a file waits for the disk,
+however long that takes, and opens the file anew (`lost_files.c`). What was written shortly before may be lost:
+
+- The copies of the maps are on the disk before the game reads them, so it reads on. A copy in the making is made again.
+- A checkpoint is read on when the disk that is back has it as it was written (`port_file_is_whole`). Else it is not
+  trusted, and going back to it ends in the main menu.
+- The player's own maps on `d:`, in a folder or in the disc's image, are opened anew too, but not waited for by
+  themselves, since the game reads them only to copy one. When the disk of the copies is away too, as on a stick that
+  holds everything, they wait with it.
+- A read or a write that fails on a disk that is there is not waited for. If the file cannot even be opened again,
+  as on a disk that still fails, the game waits until it can.
 
 **One copy per folder.** To protect maps and saves the game locks `z:`, `n:` and `u:` until exit. Linux locks the
 folder, Windows a hidden `port~saves.lock` file. A second copy waits three seconds for the first to finish, then ends.

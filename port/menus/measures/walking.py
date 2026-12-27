@@ -21,7 +21,7 @@ def feet(probe, pad=None):
     profile = read_pad_profile(probe, probe.pad if pad is None else pad)
     wanted = wanted_preferences(profile)
     names = AXES[wanted["sticks"]]
-    return dict((what, AXIS_STEPS[names.index(what)]) for what in names), wanted
+    return dict(zip(names, AXIS_STEPS)), wanted
 
 
 def button_for(probe, action):
@@ -161,6 +161,7 @@ ROUTE_REFRESH_TICKS, ROUTE_RETRY_TICKS = 300, 30
 BLOCKED_ROUTE_TICKS, STATIONARY_TICKS, STALLED_APPROACH_TICKS = 120, 90, 60
 HEADING_CHECK_TICKS = 20
 EXPLORATION_STALL_TICKS = 75
+RESTART_TURN_DEGREES = 137.5
 
 
 class Walker:
@@ -298,7 +299,7 @@ def explore(probe, done, most):
             if trail:               # (a life is lost, or the level is back at its save)
                 high = [place for _, place in trail if place[2] > trail[-1][1][2] + 2]
                 edges += high[-1:]
-                heading, trail = heading + math.radians(137.5), []
+                heading, trail = heading + math.radians(RESTART_TURN_DEGREES), []
         if tick is not None and raw is not None:
             mine = struct.unpack("<3f", raw)
             heading = control[1] if heading is None else heading

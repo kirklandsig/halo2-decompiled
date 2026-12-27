@@ -101,6 +101,19 @@ def stopped_to_be_read(pid):
     return True
 
 
+def sample_reader(memory):
+    """Return a reader for the process's memory file. Keep short reads and return None when a read fails."""
+    def read(address, size):
+        if memory is None or address is None or address <= 0 or size <= 0:
+            return None
+        try:
+            memory.seek(address)
+            return memory.read(size)
+        except (OSError, ValueError, OverflowError):
+            return None
+    return read
+
+
 class MemorySampler(WatchList):
     """Linux and Windows read the same scripts, watches and frame file once a sample is due."""
 
@@ -168,6 +181,7 @@ class Sampler(MemorySampler):
             open(module_log, "w").close()
 
     def take(self, pid, seconds, may_stop):
+        """Record threads and memory, stopping the game when possible. Resume it before finding callers."""
         self.begin_sample(seconds)
         stack_bytes = self.stack_copy(pid)
         began = time.monotonic()
@@ -208,16 +222,8 @@ class Sampler(MemorySampler):
         except OSError:
             memory = contextlib.nullcontext()
 
-        def read(address, size):
-            if mem is None or address <= 0 or size <= 0:
-                return None
-            try:
-                mem.seek(address)
-                return mem.read(size)
-            except (OSError, ValueError, OverflowError):
-                return None
         with memory as mem:
-            return self.sample_memory(read, seconds)
+            return self.sample_memory(sample_reader(mem), seconds)
 
     def mapping_ends(self, pid):
         """Where the run's mappings end, in order, read before a sample stops it when the thread list changes or cannot

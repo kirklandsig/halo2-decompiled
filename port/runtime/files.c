@@ -8,7 +8,7 @@
    Calls that would change something there are refused, as on a disc.
 
    saves.c handles save replacement and recovery. map_copies.c handles the special rules for map
-   copies. file_search.c handles searches. */
+   copies. lost_files.c handles a disk that goes away and comes back. file_search.c handles searches. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -33,6 +33,7 @@
 #include "monotonic.h"
 #include "save_files.h"
 #include "map_copies.h"
+#include "lost_files.h"
 
 /* null in a test's program without map_packs.c */
 #pragma weak port_map_pack_start
@@ -183,6 +184,7 @@ void port_file_close(void *object)
 	free(file->gathered);
 	free(file->save_target);
 	free(file->delete_path);
+	free(file->lasting_path);
 	free(file);
 	port_work_end();
 }
@@ -339,6 +341,7 @@ static int port_open_in_image(struct port_file *file, const char *host_path, int
 		return -1;
 	}
 	file->descriptor = file->disc.descriptor;
+	port_file_lasts(file, open_flags);
 	return 0;
 }
 
@@ -378,15 +381,9 @@ static int port_open_descriptor(struct port_file *file, const char *host_path, i
 		return -1;
 	file->descriptor = descriptor;
 	if (file->unbuffered && (open_flags & (O_WRONLY | O_RDWR)))
-#ifdef _WIN32
-		/* Open the file again for background flushes. Windows handles one
-		   call at a time on an open file, so a write would otherwise wait
-		   for the flush. If this open fails, the writer handles flushes
-		   itself when enough bytes accumulate (map_copies.c). */
-		file->beside = open(host_path, O_RDWR | O_CLOEXEC);
-#else
-		file->beside = descriptor;
-#endif
+		file->beside = port_behind_open(host_path, descriptor);
+	if (file->lasting_path)
+		port_file_lasts(file, open_flags);
 	if (file->copy_length && (open_flags & O_RDWR))
 		port_copy_promise(file);
 	if (file->save_target && !file->side_target && file->before != PORT_WAS_ABSENT &&
@@ -406,17 +403,19 @@ static struct port_file *port_file_new(const char *path, const char *host_path, 
 	file->unbuffered = (flags & FILE_FLAG_NO_BUFFERING) != 0;
 	file->copy_length = file->unbuffered ? (off_t)port_copy_length(path) : 0;
 	file->work = port_file_work_of(file, path);
-	if ((flags & FILE_FLAG_DELETE_ON_CLOSE) && !(file->delete_path = strdup(host_path)))
+	if (((flags & FILE_FLAG_DELETE_ON_CLOSE) && !(file->delete_path = strdup(host_path))) ||
+		(file->drive != 'u' && !(file->lasting_path = strdup(host_path))))
 	{
+		free(file->delete_path);
 		free(file);
 		return NULL;
 	}
 	return file;
 }
 
-PORT_EXPORT(CreateFileA, "_CreateFileA@28");
-HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode, void *security,
-	DWORD creation_disposition, DWORD flags, HANDLE template_file)
+/* Opens a file for the game. AGAIN: one of the player's own maps may be tried once more, after a wait
+   for the disk that it shares with the copies of the maps. */
+static HANDLE port_open_file(const char *path, DWORD access, DWORD creation_disposition, DWORD flags, int again)
 {
 	char host_path[PORT_PATH_SIZE];
 	int open_flags;
@@ -424,11 +423,10 @@ HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode,
 	DWORD error;
 	struct port_file *file;
 	HANDLE handle;
-	(void)share_mode; /* see docs/calls.md: sharing is not enforced */
-	(void)security;
-	(void)template_file;
 	if (port_host_path(path, host_path, sizeof(host_path)) != 0)
 	{
+		if (again && port_copies_waited(port_path_drive(path), PORT_DRIVE_READ))
+			return port_open_file(path, access, creation_disposition, flags, 0);
 		port_drive_fault(port_path_drive(path), errno, PORT_DRIVE_READ); /* a folder that cannot be listed */
 		return INVALID_HANDLE_VALUE;
 	}
@@ -451,6 +449,11 @@ HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode,
 	}
 	if (port_open_descriptor(file, host_path, open_flags) != 0)
 	{
+		if (again && port_copies_waited(file->drive, PORT_DRIVE_READ))
+		{
+			port_handle_close(handle);
+			return port_open_file(path, access, creation_disposition, flags, 0);
+		}
 		if (errno != EISDIR)
 			port_drive_fault(file->drive, errno, open_flags & (O_WRONLY | O_RDWR) ? PORT_DRIVE_WRITE : PORT_DRIVE_READ);
 		error = errno == EEXIST ? PORT_ERROR_ALREADY_EXISTS : port_error_from_errno(errno, port_parent_exists(host_path));
@@ -464,6 +467,16 @@ HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode,
 		lseek(file->descriptor, start, SEEK_SET);
 	port_set_error(ERROR_SUCCESS);
 	return handle;
+}
+
+PORT_EXPORT(CreateFileA, "_CreateFileA@28");
+HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode, void *security,
+	DWORD creation_disposition, DWORD flags, HANDLE template_file)
+{
+	(void)share_mode; /* see docs/calls.md: sharing is not enforced */
+	(void)security;
+	(void)template_file;
+	return port_open_file(path, access, creation_disposition, flags, 1);
 }
 
 /* Reads on from where the file stands, as read does. */
@@ -497,12 +510,20 @@ static off_t port_move(struct port_file *file, off_t offset, int whence)
 	return -1;
 }
 
+/* Returns whether a read or a write of the file that failed may be made once more, since its lost disk is back.
+   *TRIES counts the times for one call of the game's, which has PORT_FOUND_AGAIN_MOST of them. */
+static int port_file_retry(struct port_file *file, enum port_drive_use use, int *tries)
+{
+	return (*tries)++ < PORT_FOUND_AGAIN_MOST && port_file_found_again(file, use);
+}
+
 PORT_EXPORT(ReadFile, "_ReadFile@20");
 BOOL WINAPI port_ReadFile(HANDLE handle, void *buffer, DWORD size, DWORD *bytes_read, void *overlapped)
 {
 	struct port_file *file = port_file_hold(handle);
 	DWORD total = 0;
 	BOOL result = TRUE;
+	int tries = 0;
 	(void)overlapped; /* the game passes NULL */
 	if (bytes_read)
 		*bytes_read = 0;
@@ -511,10 +532,11 @@ BOOL WINAPI port_ReadFile(HANDLE handle, void *buffer, DWORD size, DWORD *bytes_
 	port_work_begin(file->work);
 	while (total < size)
 	{
-		ssize_t n = port_read_on(file, (char *)buffer + total, size - total);
+		const ssize_t n = port_file_usable(file, PORT_DRIVE_READ) ?
+			port_read_on(file, (char *)buffer + total, size - total) : -1;
 		if (n < 0)
 		{
-			if (errno == EINTR)
+			if (errno == EINTR || port_file_retry(file, PORT_DRIVE_READ, &tries))
 				continue;
 			port_drive_fault(file->drive, errno, PORT_DRIVE_READ);
 			port_set_error(port_error_from_errno(errno, 1));
@@ -560,16 +582,22 @@ static BOOL port_write_owes_nothing(struct port_file *file)
 /* Writes the remaining bytes of the buffer to the host file. *TOTAL counts bytes written so far. */
 static BOOL port_write_host(struct port_file *file, const char *buffer, DWORD size, DWORD *total)
 {
+	int tries = 0;
 	while (*total < size)
 	{
-		const ssize_t n = write(file->descriptor, buffer + *total, size - *total);
+		const ssize_t n = port_file_usable(file, PORT_DRIVE_WRITE) ?
+			write(file->descriptor, buffer + *total, size - *total) : -1;
 		if (n > 0)
+		{
+			port_file_wrote(file, buffer + *total, (DWORD)n);
 			*total += (DWORD)n;
+		}
 		else
 		{
 			if (!n)
 				errno = EIO;
-			if (errno == EINTR || (errno == ENOSPC && port_save_release_room(file)))
+			if (errno == EINTR || (errno == ENOSPC && port_save_release_room(file)) ||
+				port_file_retry(file, PORT_DRIVE_WRITE, &tries))
 				continue;
 			__atomic_store_n(&file->failed, 1, __ATOMIC_RELAXED);
 			return port_write_fails(file);
@@ -756,6 +784,7 @@ void WINAPI port_FlushFileBuffers(HANDLE handle)
 		/* A disk may report a write error only once. A later successful
 		   close must not put that save in place. */
 		__atomic_store_n(&file->failed, 1, __ATOMIC_RELAXED);
+		port_file_flush_failed(file, e);
 		port_drive_fault(file->drive, e, PORT_DRIVE_WRITE);
 	}
 	port_work_end();

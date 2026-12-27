@@ -35,6 +35,10 @@ from .runtime_calls import GAME_RUNTIME_PREFIX
 
 LINUX_NAMES_ARITY = 24      # the most parameters a checked declaration may have
 
+# Each compiler check ends with a fixed word after its three classification values.
+ABI_CHECK_WORDS = 4
+ABI_CHECK_FINAL_WORD = 1
+
 CC_CDECL, CC_STDCALL, CC_FASTCALL, CC_MEMBER, CC_DATA = 1, 2, 3, 4, 5
 CC_NAMES = {CC_CDECL: "__cdecl", CC_STDCALL: "__stdcall", CC_FASTCALL: "__fastcall",
             CC_MEMBER: "a member call", CC_DATA: "data"}
@@ -106,7 +110,8 @@ def virtual_bases():
                     continue
                 path = os.path.join(dirpath, nm)
                 try:
-                    text = open(path, errors="replace").read()
+                    with open(path, errors="replace") as source:
+                        text = source.read()
                 except OSError:
                     continue
                 for m in VIRTUAL_BASE_RE.finditer(text):
@@ -346,11 +351,12 @@ class Bridge:
             name = name if "::" in name or c.kind == "C" else "::" + name
             line_of[first + number] = c
             if c.kind == "data":
-                values = "%d, (int)sizeof(%s), 0, 1" % (CC_DATA, name)
+                values = "%d, (int)sizeof(%s), 0" % (CC_DATA, name)
             else:
                 form = "port_link_abi::of<__typeof__(%s%s)>::" % ("&" if c.convention == CC_MEMBER else "", name)
-                values = "%sport_cc, %sport_bytes, %sport_aggregate, 1" % (form, form, form)
-            lines.append('extern "C" const int port_link_abi_check_%d[4] = { %s };' % (number, values))
+                values = "%sport_cc, %sport_bytes, %sport_aggregate" % (form, form, form)
+            lines.append('extern "C" const int port_link_abi_check_%d[%d] = { %s, %d };' % (
+                number, ABI_CHECK_WORDS, values, ABI_CHECK_FINAL_WORD))
         source.write_text("\n".join(lines) + "\n")
         return line_of
 
@@ -365,8 +371,8 @@ class Bridge:
         got = dict((c, (file, "not classified")) for c in wanted)
         text = listing.read_text(errors="replace")
         for m in re.finditer(r"^port_link_abi_check_(\d+):.*\n(?=((?:.*\n){1,7}))", text, re.M):
-            values = [int(v) for v in re.findall(r"^\s*\.long\s+(-?\d+)", m.group(2), re.M)][:4]
-            if len(values) == 4:
+            values = [int(v) for v in re.findall(r"^\s*\.long\s+(-?\d+)", m.group(2), re.M)][:ABI_CHECK_WORDS]
+            if len(values) == ABI_CHECK_WORDS:
                 got[wanted[int(m.group(1))]] = (file, values)
         return got
 
@@ -389,7 +395,7 @@ class Bridge:
             self.rows[c.name] = Row(c.name, c.plain, target_name, checked_in=file, answer=answer,
                                     status="not bridged: the check did not classify it (%s)" % answer)
             return
-        convention, size, aggregate, _ = answer
+        convention, size, aggregate, _final_word = answer
         words = "%s, %d bytes%s" % (CC_NAMES.get(convention, "convention %d" % convention), size,
                                     ", returns a class or union" if aggregate else "")
         want, wanted_size, why = CC_NAMES.get(c.convention, ""), "", ""

@@ -377,7 +377,8 @@ static void test_push(DWORD const *words, int count)
 static void test_push_order(void)
 {
 	/* register 9 as four bytes (immediate_draw_line_strip's word), and as floats */
-	static DWORD const color[2] = { 0x41964, 0xff804020 }, other[2] = { 0x41964, 0xff0000ff };
+	enum { PUSH_VERTEX_4UB = 0x1940, PUSH_COLOR_9 = D3DPUSH_ENCODE(PUSH_VERTEX_4UB + 9 * 4, 1) };
+	static DWORD const color[2] = { PUSH_COLOR_9, 0xff804020 }, other[2] = { PUSH_COLOR_9, 0xff0000ff };
 	unsigned long read0, read1, passed;
 	float const *nine = port_graphics.vertex_registers[9];
 	int good;
@@ -463,6 +464,21 @@ static void test_set_and_released(void)
 	port_D3DResource_Release((struct D3DResource *)surface);
 	test_check("they go once no stage has them, and the memory is as before",
 		kept && gone && !port_resource_lookup(next) && test_video_used() == before);
+}
+
+/* A refused size must restore all three buffers and select the old drawing targets again. */
+static void test_refused_reset(void)
+{
+	D3DPRESENT_PARAMETERS parameters = test_parameters();
+	struct port_resource *back = port_graphics.back_buffer, *front = port_graphics.front_buffer;
+	struct port_resource *depth = port_graphics.depth_buffer;
+	port_graphics.render_target = port_graphics.depth_target = NULL;
+	parameters.BackBufferWidth = 4097;
+	port_D3DDevice_Reset(&parameters);
+	test_check("a refused reset restores the buffers and selects the back and depth surfaces",
+		back && front && depth && port_graphics.back_buffer == back && port_graphics.front_buffer == front &&
+		port_graphics.depth_buffer == depth && port_graphics.render_target == &back->header.surface &&
+		port_graphics.depth_target == &depth->header.surface);
 }
 
 static void test_video_memory_reuse(void)
@@ -780,20 +796,21 @@ static void test_record(void)
 /* Give both kinds of target exactly two 64-byte rows at the end of video memory. */
 static void test_target_rows(void)
 {
+	enum { TEST_LINEAR_ARGB = 0x12 };
 	struct D3DPixelContainer surface = { 0 };
 	struct port_target target;
 	surface.Size = (1u << 12) | 15;
 	surface.Data = PORT_VIDEO_PHYSICAL_END - 128;
-	surface.Format = 0x12u << 8;
+	surface.Format = TEST_LINEAR_ARGB << 8;
 	test_check("a colour target fits exactly", port_target_describe(&surface, &target) &&
-		!target.depth && !target.swizzled && target.format == 0x12 && target.pitch == 64 &&
+		!target.depth && !target.swizzled && target.format == TEST_LINEAR_ARGB && target.pitch == 64 &&
 		target.width == 16 && target.height == 2 && !port_depth_describe(&surface, &target));
 	surface.Format = PORT_SHADOW_FORMAT << 8;
 	test_check("a shadow target uses depth words", port_depth_describe(&surface, &target) &&
 		target.depth && !target.swizzled && target.format == PORT_DEPTH_FORMAT && !port_target_describe(&surface, &target));
 	surface.Data++;
 	test_check("the last byte of a depth target must fit", !port_depth_describe(&surface, &target));
-	surface.Format = 0x12u << 8;
+	surface.Format = TEST_LINEAR_ARGB << 8;
 	test_check("the last byte of a colour target must fit", !port_target_describe(&surface, &target));
 	surface.Data--;
 	surface.Size++;
@@ -824,6 +841,7 @@ int main(void)
 	test_pixel_shader();
 	test_set_and_released();
 	test_video_memory_reuse();
+	test_refused_reset();
 	test_no_blank();
 	test_addresses();
 	test_no_drawing_threads();

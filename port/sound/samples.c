@@ -7,7 +7,7 @@
 
 /* The sizes of the steps, and how a code moves the index into them, from the
    public recommendation for this packed form. */
-static const int steps[89] = {
+static const int steps[] = {
     7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31,
     34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143,
     157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544,
@@ -16,6 +16,7 @@ static const int steps[89] = {
     5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635,
     13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767
 };
+enum { last_step_index = sizeof(steps) / sizeof(steps[0]) - 1, step_index_offset = sizeof(int16_t) };
 static const int adjust[8] = {-1, -1, -1, -1, 2, 4, 6, 8};
 
 /* Returns true if the mixer can read this mono or stereo format.
@@ -71,7 +72,7 @@ struct sound_span sound_span(const struct sound_format *format, const BYTE *data
     if (value > 32767) value = 32767; \
     if (value < -32768) value = -32768; \
     index += adjust[(code) & 7]; \
-    if (index > 88) index = 88; \
+    if (index > last_step_index) index = last_step_index; \
     if (index < 0) index = 0; \
 } while (0)
 
@@ -84,9 +85,9 @@ static void decode_block(const BYTE *data, unsigned channels, unsigned count, st
     unsigned whole = (count - 1) / 8;
     for (unsigned ch = 0; ch < channels; ++ch) {
         int value = (int16_t)sound_le16(data + 4 * ch);
-        int index = data[4 * ch + 2];
-        if (index > 88)
-            index = 88;
+        int index = data[4 * ch + step_index_offset];
+        if (index > last_step_index)
+            index = last_step_index;
         block->sample[0][ch] = value;
         const BYTE *word = data + 4 * (channels + ch);
         unsigned i = 1, codes = 0;
@@ -155,28 +156,10 @@ static inline void read_pcm(const struct sound_format *format, const BYTE *data,
     }
 }
 
-/* One frame, silent past the span's end. */
-void sound_sample(const struct sound_format *format, const struct sound_span *span,
-                  uint64_t frame, struct sound_block *block, int16_t out[2])
-{
-    unsigned channels = format->wave.nChannels;
-    if (frame >= span->frames) {
-        out[0] = out[1] = 0;
-        return;
-    }
-    if (format->samples_per_block) {
-        unsigned offset = (unsigned)(frame % sound_packed_frames);
-        uint64_t index = frame / sound_packed_frames;
-        const BYTE *data = span->data + (size_t)index * format->wave.nBlockAlign;
-        read_block(data, channels, span->frames - frame, offset, 1, block, (int16_t (*)[2])out);
-    } else {
-        read_pcm(format, span->data + (size_t)frame * format->wave.nBlockAlign, 1, (int16_t (*)[2])out);
-    }
-}
-
 /* COUNT frames from FIRST on, all of them inside the span. */
-void sound_samples(const struct sound_format *format, const struct sound_span *span, uint64_t first,
-                   unsigned count, struct sound_block *block, int16_t (*out)[2])
+static inline __attribute__((always_inline))
+void read_frames(const struct sound_format *format, const struct sound_span *span, uint64_t first,
+                 unsigned count, struct sound_block *block, int16_t (*out)[2])
 {
     unsigned channels = format->wave.nChannels, align = format->wave.nBlockAlign;
     if (format->samples_per_block) {
@@ -194,4 +177,21 @@ void sound_samples(const struct sound_format *format, const struct sound_span *s
     } else {
         read_pcm(format, span->data + (size_t)first * align, count, out);
     }
+}
+
+/* One frame, silent past the span's end. */
+void sound_sample(const struct sound_format *format, const struct sound_span *span,
+                  uint64_t frame, struct sound_block *block, int16_t out[2])
+{
+    if (frame >= span->frames) {
+        out[0] = out[1] = 0;
+        return;
+    }
+    read_frames(format, span, frame, 1, block, (int16_t (*)[2])out);
+}
+
+void sound_samples(const struct sound_format *format, const struct sound_span *span, uint64_t first,
+                   unsigned count, struct sound_block *block, int16_t (*out)[2])
+{
+    read_frames(format, span, first, count, block, out);
 }

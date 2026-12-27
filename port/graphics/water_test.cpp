@@ -9,7 +9,7 @@
    Parts two through five print checksums. picture_tests.py runs the program on the software
    path, on the backend and on the backend with its comparison enabled. The sums must agree. */
 
-#include "test_drawing.h"
+#include "test_scenes.h"
 
 /* the random frames and the draws in each; a texture's side and its levels */
 enum { WIDTH = 640, HEIGHT = 480, FRAMES = 6, DRAWS = 48, SIDE = 64, LEVELS = 3 };
@@ -19,13 +19,11 @@ enum { WIDTH = 640, HEIGHT = 480, FRAMES = 6, DRAWS = 48, SIDE = 64, LEVELS = 3 
 enum
 {
 	PAIRS_SWIZZLED = 0x28, PAIRS_IN_ROWS = 0x17, COMPRESSED = 0x0c,
-	SWIZZLED = D3DFMT_A8R8G8B8, SWIZZLED_NO_ALPHA = 0x07, IN_ROWS = 0x12, IN_ROWS_NO_ALPHA = 0x1e
+	SWIZZLED = D3DFMT_A8R8G8B8, SWIZZLED_NO_ALPHA = 0x07, IN_ROWS = LINEAR_ARGB, IN_ROWS_NO_ALPHA = 0x1e
 };
 
 /* Indices in the array filled by port_backend_counts. */
 enum { BACKEND_DOWNLOADS = 4, BACKEND_FRAMES_CHECKED = 6, BACKEND_FRAMES_DIFFERENT = 7 };
-
-#define VERTEX_COLOR 0xff0055aau   /* what a path without the pixel program draws: no texel of colors has its blue */
 
 static unsigned long g_quads;      /* the draws made so far, each of one quad */
 
@@ -37,34 +35,17 @@ static void use_pixel_program(DWORD stages, DWORD two, DWORD three, DWORD shown)
 {
 	static D3DPIXELSHADERDEF program;
 	/* show_register submits the program immediately. Water also needs the input stages set before submission. */
-	enum { BUMP_ENV_MAP = 6, MODE_BITS = 5 };
-	DWORD modes = 1;
+	DWORD modes = PROJECT_2D;
 	for (DWORD stage = 1; stage < 4; stage++)
 		if (stages & (1u << stage))
-			modes |= BUMP_ENV_MAP << (MODE_BITS * stage);
+			modes |= BUMP_ENV_MAP << (TEXTURE_MODE_BITS * stage);
 	memset(&program, 0, sizeof(program));
 	program.PSTextureModes = modes;
 	program.PSInputTexture = (two << 16) | (three << 20);
-	program.PSCombinerCount = 0x11100;
+	program.PSCombinerCount = FINAL_COMBINER_ONLY;
 	program.PSFinalCombinerInputsABCD = FIRST_TEXTURE_REGISTER + shown;
-	program.PSFinalCombinerInputsEFG = (0x10 | program.PSFinalCombinerInputsABCD) << 8;
+	program.PSFinalCombinerInputsEFG = (ALPHA_INPUT | program.PSFinalCombinerInputsABCD) << 8;
 	D3DDevice_SetPixelShaderProgram(&program);
-}
-
-/* how a stage reads its texture: the filter within a level and between
-   levels, the address modes; leaves the four numbers alone */
-static void sampler_states(DWORD stage, DWORD filter, DWORD mip, DWORD address_u, DWORD address_v)
-{
-	D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSU, address_u);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSV, address_v);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_MAGFILTER, filter);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_MINFILTER, filter);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_MIPFILTER, mip);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_MAXANISOTROPY, 0);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_MIPMAPLODBIAS, 0);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_MAXMIPLEVEL, 0);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_COLORSIGN, 0);
-	D3DDevice_SetTextureStageState(stage, D3DTSS_ALPHAKILL, 0);
 }
 
 /* the four numbers of a stage, as the words the game sets them by */
@@ -76,28 +57,10 @@ static void push_numbers(DWORD stage, float const m[4])
 	D3DDevice_SetTextureStageState(stage, D3DTSS_BUMPENVMAT11, *(DWORD const *)&m[3]);
 }
 
-/* a corner at a window place with its w and its four texture coordinates */
-struct corner_of { float x, y, w, sets[4][4]; };
-
-/* gives the device a corner: its coordinates in the registers that
-   textures_program passes on, its colour, and its place last, which ends the
-   corner. The place undoes what set_window_constants has the program do */
-static void corner(corner_of const &c)
+/* Count quads so the test can check how many draws reached the backend. */
+static inline __attribute__((always_inline)) void quad(texture_test_corner const corners[4])
 {
-	float const half_width = WIDTH * 0.5f, half_height = HEIGHT * 0.5f;
-	for (int i = 0; i < 4; i++)
-		D3DDevice_SetVertexData4f(textures_program[i].from, c.sets[i][0], c.sets[i][1], c.sets[i][2], c.sets[i][3]);
-	D3DDevice_SetVertexDataColor(9, VERTEX_COLOR);
-	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (c.x - (half_width + 0.5f)) * c.w / half_width,
-		(c.y - (half_height + 0.5f)) * c.w / -half_height, 0.0f, c.w);
-}
-
-static void quad(corner_of const corners[4])
-{
-	D3DDevice_Begin(D3DPT_QUADLIST);
-	for (int i = 0; i < 4; i++)
-		corner(corners[i]);
-	D3DDevice_End();
+	draw_textured_quad(corners);
 	g_quads++;
 }
 
@@ -202,7 +165,7 @@ static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD signed_par
 	DWORD low = lows[number % 5], high = highs[number % 5];
 	D3DTexture *texture = kind == BLOCKS ? one_block : kind == WORDS ? one_word : one_pair;
 	float const s = 0.3f + 0.05f * number, t = 0.7f - 0.03f * number, m[4] = { 0.31f, -0.17f, 0.23f, 0.41f };
-	corner_of corners[4];
+	texture_test_corner corners[4];
 	D3DLOCKED_RECT locked;
 
 	/* the pair all over stage 0's texture */
@@ -231,7 +194,7 @@ static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD signed_par
 	D3DDevice_SetTexture(0, texture);
 	D3DDevice_SetTexture(stage, colors[stage - 1]);
 	for (DWORD i = 0; i < 4; i++)
-		sampler_states(i, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
+		set_sampler_states(i, D3DTEXF_POINT, 0, D3DTEXF_NONE, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
 	D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, signed_parts << 28);
 	push_numbers(stage, m);
 	use_pixel_program(1u << stage, 0, 0, stage);
@@ -239,7 +202,7 @@ static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD signed_par
 	/* the rectangle from (100, 100) to (120, 120), the stage's place with a q of 2 */
 	for (int i = 0; i < 4; i++)
 	{
-		corner_of &c = corners[i];
+		texture_test_corner &c = corners[i];
 		c.x = i == 1 || i == 2 ? 120.0f : 100.0f;
 		c.y = i < 2 ? 100.0f : 120.0f;
 		c.w = 1000.0f;
@@ -256,9 +219,7 @@ static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD signed_par
 	D3DDevice_SetTexture(stage, NULL);
 
 	/* the pixel in its middle */
-	D3DSurface_LockRect(back, &locked, NULL, 0);
-	DWORD const pixel = ((DWORD const *)((BYTE const *)locked.pBits + 110 * locked.Pitch))[110];
-	D3DSurface_UnlockRect(back);
+	DWORD const pixel = surface_word_at(back, 110, 110);
 	DWORD const wanted = color_texel(stage, wrapped(s + m[0] * a + m[2] * b), wrapped(t + m[1] * a + m[3] * b));
 	bool const rgb_matches = ((pixel ^ wanted) & 0xffffff) == 0;
 	if (!rgb_matches)
@@ -279,7 +240,7 @@ static void random_draw(void)
 {
 	DWORD const in_rows = next() % 2, stages = 2u | (next() & 12u), two = next() % 2, three = next() % 3;
 	DWORD shown;
-	corner_of corners[4];
+	texture_test_corner corners[4];
 	float const x0 = between(0.0f, 520.0f), y0 = between(0.0f, 400.0f), x1 = x0 + between(30.0f, 260.0f),
 		y1 = y0 + between(20.0f, 200.0f);
 	do
@@ -293,7 +254,7 @@ static void random_draw(void)
 		DWORD const filter = next() % 2 ? D3DTEXF_LINEAR : D3DTEXF_POINT;
 		if (stage)
 			D3DDevice_SetTexture(stage, stages & (1u << stage) ? colors[stage - 1] : NULL);
-		sampler_states(stage, filter, next() % 3, stage || !in_rows ? 1 + next() % 4 : D3DTADDRESS_CLAMP,
+		set_sampler_states(stage, filter, 0, next() % 3, stage || !in_rows ? 1 + next() % 4 : D3DTADDRESS_CLAMP,
 			stage || !in_rows ? 1 + next() % 4 : D3DTADDRESS_CLAMP);
 		if (stage)
 		{
@@ -309,7 +270,7 @@ static void random_draw(void)
 	/* the corners: a texture in rows has its places in texels */
 	for (int i = 0; i < 4; i++)
 	{
-		corner_of &c = corners[i];
+		texture_test_corner &c = corners[i];
 		c.x = (i == 1 || i == 2 ? x1 : x0) + between(-15.0f, 15.0f);
 		c.y = (i < 2 ? y0 : y1) + between(-15.0f, 15.0f);
 		c.w = between(100.0f, 2000.0f);
@@ -332,6 +293,7 @@ static void random_draw(void)
    Both must give the same picture. Reading a drawn texture must require no copy
    back to the processor. The Vulkan comparison run may copy images back to check them. */
 
+enum fill_method { DRAWN, WRITTEN, FILL_METHODS };
 enum { KINDS = 4, KINDS_IN_ROWS = 2 };      /* the first two are in rows */
 static DWORD const drawn_formats[KINDS] = { IN_ROWS, IN_ROWS_NO_ALPHA, SWIZZLED, SWIZZLED_NO_ALPHA };
 static D3DTexture *noise;                   /* random words, in rows */
@@ -372,10 +334,10 @@ static void make_noise_textures(void)
    the other stages' from 0 to 1 */
 static void plain_quad(float x, float y, float side, float whole)
 {
-	corner_of corners[4];
+	texture_test_corner corners[4];
 	for (int i = 0; i < 4; i++)
 	{
-		corner_of &c = corners[i];
+		texture_test_corner &c = corners[i];
 		bool const right = i == 1 || i == 2, low = i >= 2;
 		c.x = x + (right ? side : 0.0f);
 		c.y = y + (low ? side : 0.0f);
@@ -402,7 +364,7 @@ static void draw_noise(void)
 		set_viewport(0, 0, SIDE, SIDE);
 		D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff112233, 1.0f, 0);
 		D3DDevice_SetTexture(0, noise);
-		sampler_states(0, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
+		set_sampler_states(0, D3DTEXF_POINT, 0, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
 		use_pixel_program(0, 0, 0, 0);
 		plain_quad(0.0f, 0.0f, (float)SIDE, (float)SIDE);
 		D3DDevice_SetTexture(0, NULL);
@@ -425,8 +387,8 @@ static void read_noise(D3DTexture *const textures[KINDS])
 				DWORD const filter = (signed_parts ^ k) & 1 ? D3DTEXF_LINEAR : D3DTEXF_POINT;
 				D3DDevice_SetTexture(0, textures[k]);
 				D3DDevice_SetTexture(1, shown ? colors[0] : NULL);
-				sampler_states(0, filter, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
-				sampler_states(1, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
+				set_sampler_states(0, filter, 0, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
+				set_sampler_states(1, D3DTEXF_POINT, 0, D3DTEXF_NONE, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
 				D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, signed_parts << 28);
 				push_numbers(1, noise_displacement);
 				use_pixel_program(shown ? 2 : 0, 0, 0, shown);
@@ -470,7 +432,7 @@ static void begin_shared_target(D3DSurface *target, DWORD width, DWORD height)
 	D3DDevice_SetRenderTarget(target, NULL);
 	set_viewport(0, 0, width, height);
 	D3DDevice_SetTexture(0, noise);
-	sampler_states(0, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
+	set_sampler_states(0, D3DTEXF_POINT, 0, D3DTEXF_NONE, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
 	use_pixel_program(0, 0, 0, 0);
 }
 
@@ -496,31 +458,31 @@ static void shared_draw(int k, int first, int frame)
    The light that water throws on a wall is a picture the game draws once for each of its levels and reads as one texture.
    Two such pictures are read in one draw, and again after one level alone was drawn over. */
 enum { PICTURES = 2, STEPS = 3 };
-static D3DTexture *leveled[2][PICTURES];   /* drawn into, and the same words written into the memory */
+static D3DTexture *leveled[FILL_METHODS][PICTURES];   /* drawn into, and the same words written into the memory */
 
 static void leveled_make(void)
 {
-	for (int way = 0; way < 2; way++)
+	for (int method = DRAWN; method < FILL_METHODS; method++)
 		for (int k = 0; k < PICTURES; k++)
-			leveled[way][k] = D3DDevice_CreateTexture2(SIDE, SIDE, 1, LEVELS, 0,
+			leveled[method][k] = D3DDevice_CreateTexture2(SIDE, SIDE, 1, LEVELS, 0,
 				(D3DFORMAT)(k ? SWIZZLED_NO_ALPHA : SWIZZLED), D3DRTYPE_TEXTURE);
 }
 
 /* Fill one mip level from the noise texture, starting at (from, from)
    and wrapping at its edges. The offset depends on the picture, level
-   and step. Draw the texels for way 0 and copy them directly for way 1. */
-static void level_fill(int way, int k, int level, int step)
+   and step. DRAWN renders the texels and WRITTEN copies them directly. */
+static void level_fill(fill_method method, int k, int level, int step)
 {
 	int const side = SIDE >> level, from = 1 + 5 * k + 3 * level + 7 * step;
 	D3DLOCKED_RECT source, locked;
-	if (!way)
+	if (method == DRAWN)
 	{
-		D3DSurface *const surface = D3DTexture_GetSurfaceLevel2(leveled[way][k], level);
+		D3DSurface *const surface = D3DTexture_GetSurfaceLevel2(leveled[DRAWN][k], level);
 		begin_shared_target(surface, side, side);
-		corner_of corners[4];
+		texture_test_corner corners[4];
 		for (int i = 0; i < 4; i++)
 		{
-			corner_of const at = { i == 1 || i == 2 ? (float)side : 0.0f, i >= 2 ? (float)side : 0.0f, 1.0f, { { 0 } } };
+			texture_test_corner const at = { i == 1 || i == 2 ? (float)side : 0.0f, i >= 2 ? (float)side : 0.0f, 1.0f, { { 0 } } };
 			corners[i] = at;
 			corners[i].sets[0][0] = at.x + from;
 			corners[i].sets[0][1] = at.y + from;
@@ -532,12 +494,12 @@ static void level_fill(int way, int k, int level, int step)
 		return;
 	}
 	D3DTexture_LockRect(noise, 0, &source, NULL, 0);
-	D3DTexture_LockRect(leveled[way][k], level, &locked, NULL, 0);
+	D3DTexture_LockRect(leveled[WRITTEN][k], level, &locked, NULL, 0);
 	for (int y = 0; y < side; y++)
 		for (int x = 0; x < side; x++)
 			((DWORD *)locked.pBits)[swizzled(x, y, side, side)] = ((DWORD const *)((BYTE const *)source.pBits +
 				((y + from) % SIDE) * source.Pitch))[(x + from) % SIDE];
-	D3DTexture_UnlockRect(leveled[way][k], level);
+	D3DTexture_UnlockRect(leveled[WRITTEN][k], level);
 	D3DTexture_UnlockRect(noise, 0);
 }
 
@@ -545,17 +507,17 @@ static void level_fill(int way, int k, int level, int step)
    Each draw shows one stage. The first stage shifts the second stage's texture coordinates.
    One stage uses the nearest mip level and the other blends two levels. After ten draws
    they exchange mip filters. */
-static void leveled_read(int way, int step)
+static void leveled_read(fill_method method, int step)
 {
 	static float const sides[5] = { 64.0f, 45.0f, 27.0f, 16.0f, 9.0f };
-	D3DDevice_SetTexture(0, leveled[way][0]);
-	D3DDevice_SetTexture(1, leveled[way][1]);
+	D3DDevice_SetTexture(0, leveled[method][0]);
+	D3DDevice_SetTexture(1, leveled[method][1]);
 	for (int i = 0; i < 20; i++)
 	{
 		int const shown = i / 5 % 2;
-		sampler_states(0, i & 1 ? D3DTEXF_LINEAR : D3DTEXF_POINT, i < 10 ? D3DTEXF_POINT : D3DTEXF_LINEAR,
+		set_sampler_states(0, i & 1 ? D3DTEXF_LINEAR : D3DTEXF_POINT, 0, i < 10 ? D3DTEXF_POINT : D3DTEXF_LINEAR,
 			D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
-		sampler_states(1, i & 1 ? D3DTEXF_POINT : D3DTEXF_LINEAR, i < 10 ? D3DTEXF_LINEAR : D3DTEXF_POINT,
+		set_sampler_states(1, i & 1 ? D3DTEXF_POINT : D3DTEXF_LINEAR, 0, i < 10 ? D3DTEXF_LINEAR : D3DTEXF_POINT,
 			D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
 		push_numbers(1, noise_displacement);
 		use_pixel_program(2, 0, 0, shown);
@@ -631,29 +593,37 @@ static unsigned long download_count(void)
 	return counts[BACKEND_DOWNLOADS];
 }
 
+/* Present each frame and return false if the written texture differs from its drawn counterpart.
+   Count downloads before the checksum reads the pixels back. */
+static inline __attribute__((always_inline)) bool finish_texture_frame(fill_method method, unsigned long before,
+	DWORD sums[FILL_METHODS])
+{
+	g_brought += download_count() - before;
+	sums[method] = checksum(g_back, WIDTH, HEIGHT);
+	D3DDevice_Swap(0);
+	D3DResource_Release(g_back);
+	return method == DRAWN || sums[DRAWN] == sums[WRITTEN];
+}
+
 /* part three checks that drawing into a texture gives the same picture as writing the same words into its memory.
    The second comparison draws into the textures again after they have been read. */
 static void reads_what_was_drawn(void)
 {
-	DWORD sums[2] = { 0, 0 };
+	DWORD sums[FILL_METHODS] = { 0, 0 };
 	bool same = true;
 	make_noise_textures();
 	for (int frame = 0; frame < 4; frame++)
 	{
+		fill_method const method = frame & 1 ? WRITTEN : DRAWN;
 		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_back);
 		unsigned long const before = download_count();
-		if (!(frame & 1))
+		if (method == DRAWN)
 			draw_noise();
 		begin_picture();
-		read_noise(frame & 1 ? written : drawn_into);
-		g_brought += download_count() - before;
-		sums[frame & 1] = checksum(g_back, WIDTH, HEIGHT);
-		if (frame & 1)
-			same = same && sums[0] == sums[1];
-		D3DDevice_Swap(0);
-		D3DResource_Release(g_back);
+		read_noise(method == WRITTEN ? written : drawn_into);
+		same &= finish_texture_frame(method, before, sums);
 	}
-	printf("water %d %08lx\n", FRAMES, (unsigned long)sums[0]);
+	printf("water %d %08lx\n", FRAMES, (unsigned long)sums[DRAWN]);
 	TEST_CHECK("water", "a texture that was drawn into gives, under each of the 16 colour signs, in rows and "
 		"swizzled, with and without its alpha, what the same words in the memory give", same);
 }
@@ -662,7 +632,7 @@ static void reads_what_was_drawn(void)
    It prints a checksum of the frames and another of the words left in memory. */
 static void reads_in_shared_memory(void)
 {
-	DWORD sum = 2166136261u, words = 2166136261u;
+	DWORD sum = PORT_HASH32, words = PORT_HASH32;
 	shared_make();
 	for (int frame = 0; frame < 3; frame++)
 	{
@@ -674,13 +644,13 @@ static void reads_in_shared_memory(void)
 		for (int k = 0; k < SHAPES; k++)
 		{
 			D3DDevice_SetTexture(0, shared[k]);
-			sampler_states(0, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
+			set_sampler_states(0, D3DTEXF_POINT, 0, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
 			use_pixel_program(0, 0, 0, 0);
 			plain_quad(k * 140.0f, 0.0f, 128.0f, 1.0f);
 		}
 		D3DDevice_SetTexture(0, NULL);
 		g_brought += download_count() - before;
-		sum = (sum ^ checksum(g_back, WIDTH, HEIGHT)) * 16777619u;
+		sum = checksum_step(sum, checksum(g_back, WIDTH, HEIGHT));
 		D3DDevice_Swap(0);
 		D3DResource_Release(g_back);
 	}
@@ -689,7 +659,7 @@ static void reads_in_shared_memory(void)
 		D3DLOCKED_RECT locked;
 		D3DTexture_LockRect(shared[k], 0, &locked, NULL, 0);
 		for (int i = 0; i < shared_sizes[k][0] * shared_sizes[k][1]; i++)
-			words = (words ^ ((DWORD const *)locked.pBits)[i]) * 16777619u;
+			words = checksum_step(words, ((DWORD const *)locked.pBits)[i]);
 		D3DTexture_UnlockRect(shared[k], 0);
 	}
 	printf("water %d %08lx\nwater %d %08lx\n", FRAMES + 1, (unsigned long)sum, FRAMES + 2, (unsigned long)words);
@@ -699,12 +669,12 @@ static void reads_in_shared_memory(void)
    draws all levels, or one of one picture alone, and reads both */
 static void reads_levels_that_were_drawn(void)
 {
-	DWORD sums[2] = { 0, 0 };
+	DWORD sums[FILL_METHODS] = { 0, 0 };
 	bool same = true;
 	leveled_make();
 	for (int frame = 0; frame < 4; frame++)
 	{
-		int const way = frame & 1;
+		fill_method const method = frame & 1 ? WRITTEN : DRAWN;
 		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_back);
 		unsigned long const before = download_count();
 		begin_picture();
@@ -713,18 +683,14 @@ static void reads_levels_that_were_drawn(void)
 			for (int k = 0; k < PICTURES; k++)
 				for (int level = 0; level < LEVELS; level++)
 					if (!step || (k == step - 1 && level == step))
-						level_fill(way, k, level, step + frame / 2);
+						level_fill(method, k, level, step + frame / 2);
 			D3DDevice_SetRenderTarget(g_back, g_depth);
 			D3DDevice_SetViewport(&g_view);
-			leveled_read(way, step);
+			leveled_read(method, step);
 		}
-		g_brought += download_count() - before;
-		sums[way] = checksum(g_back, WIDTH, HEIGHT);
-		same = same && (!way || sums[0] == sums[1]);
-		D3DDevice_Swap(0);
-		D3DResource_Release(g_back);
+		same &= finish_texture_frame(method, before, sums);
 	}
-	printf("water %d %08lx\nbrought back %lu\n", FRAMES + 3, (unsigned long)sums[0], g_brought);
+	printf("water %d %08lx\nbrought back %lu\n", FRAMES + 3, (unsigned long)sums[DRAWN], g_brought);
 	TEST_CHECK("water", "a picture drawn a level at a time and read with its levels gives what the same words in the memory "
 		"give, two of them in one draw, and after one level was drawn over", same);
 }

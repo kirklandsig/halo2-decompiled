@@ -22,8 +22,13 @@ final class Copy {
     private final byte[] buffer = new byte[256 * 1024];
     volatile boolean stopRequested;
 
+    // Return the installation path without recovering or changing anything on disk.
+    static File gameFolder(File parent) {
+        return new File(parent, "game");
+    }
+
     Copy(File parent) {
-        game = new File(parent, "game");
+        game = gameFolder(parent);
         old = new File(parent, "previous");
         incoming = new File(parent, "incoming");
         ready = new File(incoming, "ready");
@@ -182,7 +187,7 @@ final class Copy {
 
     // The game's files in place of the ones that are there. Packs that were
     // added to those stay, unless the new files bring their own.
-    void run(GameFiles source, String location, LongSupplier space, Progress bar) throws IOException {
+    void installGame(GameFiles source, String location, LongSupplier space, Progress bar) throws IOException {
         if (source.missing() != null)
             throw new IOException();
         fetch(source, location, space, bar);
@@ -198,7 +203,7 @@ final class Copy {
 
     // Map packs beside the maps that are there, or alone, for a game that plays from a disc image.
     // A same-named folder in content is replaced in full.
-    void add(GameFiles source, String location, LongSupplier space, Progress bar) throws IOException {
+    void installPacks(GameFiles source, String location, LongSupplier space, Progress bar) throws IOException {
         if (source.packs().isEmpty())
             throw new IOException();
         fetch(source, location, space, bar);

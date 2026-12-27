@@ -118,34 +118,41 @@ def level_leap_run():
     boxes = {9: ((5.5, 0.0, 0.8), 0.0, (0.8, 1.0, 2.0), common.VOLUME_NONE)}
     places = [[1.0, 0.0, 0.0], [2.1, 0.0, 0.0], [4.3, 0.0, 0.0], [5.5, 0.0, 0.0]]
     base = stand_in_ways({9: places}, file="a way", runs=[9])
-    w, a = level_world_run(limit=120.0, boxes=boxes, waits=(9,), kind=GapWorld,
-                           ways=dict(base, leaps={9: [([4.3, 0.0, 0.0], 0.6)]}))
-    rows = [r["what"] for r in a.level.rows]
-    assert w.passed and not w.falls and len(w.leaps) == 1 and any("a run of " in r and "and a jump" in r for r in rows), (
-        w.passed, w.falls, w.leaps, [r for r in rows if "way" in r][-12:])
+    run_world, run_answer = level_world_run(
+        limit=120.0, boxes=boxes, waits=(9,), kind=GapWorld, ways=dict(base, leaps={9: [([4.3, 0.0, 0.0], 0.6)]}))
+    rows = [r["what"] for r in run_answer.level.rows]
+    assert run_world.passed and not run_world.falls and len(run_world.leaps) == 1 and \
+        any("a run of " in r and "and a jump" in r for r in rows), (
+            run_world.passed, run_world.falls, run_world.leaps, [r for r in rows if "way" in r][-12:])
     # a landing short of its place: the rest is walked, not leapt, and nothing leads back over the gap
     far = {9: [[1.0, 0.0, 0.0], [2.1, 0.0, 0.0], [4.9, 0.0, 0.0], [5.5, 0.0, 0.0]]}
-    s, e = level_world_run(limit=120.0, boxes=boxes, waits=(9,), kind=GapWorld,
-                           ways=dict(base, ways=far, leaps={9: [([4.9, 0.0, 0.0], 0.6)]}))
-    n = first_walk(e)
-    assert s.passed and not s.falls and len(s.leaps) == 1 and n["leaps landed"] == 1, (s.passed, s.falls, s.leaps, n)
+    short_world, short_answer = level_world_run(
+        limit=120.0, boxes=boxes, waits=(9,), kind=GapWorld,
+        ways=dict(base, ways=far, leaps={9: [([4.9, 0.0, 0.0], 0.6)]}))
+    short_walk = first_walk(short_answer)
+    assert short_world.passed and not short_world.falls and len(short_world.leaps) == 1 and \
+        short_walk["leaps landed"] == 1, (short_world.passed, short_world.falls, short_world.leaps, short_walk)
 
     # Without the settling interval, a falling unit still at landing height counts as having landed.
     keep, landed = way_walk.WAY_LEAP_WAIT, []
     with put_back():
         for wait in (keep, 0.0):
             change(WAY_LEAP_WAIT=wait)
-            _, f = level_world_run(limit=60.0, boxes=boxes, waits=(9,), kind=SlowGapWorld,
-                                   ways=dict(base, ways=far, leaps={9: [([4.9, 0.0, 0.0], 0.0)]}))
-            landed.append(sum(n.get("leaps landed", 0) for n in f.level.summary()["way file"]["walked"]))
+            _, slow_answer = level_world_run(
+                limit=60.0, boxes=boxes, waits=(9,), kind=SlowGapWorld,
+                ways=dict(base, ways=far, leaps={9: [([4.9, 0.0, 0.0], 0.0)]}))
+            walks = slow_answer.level.summary()["way file"]["walked"]
+            landed.append(sum(walk.get("leaps landed", 0) for walk in walks))
     assert landed[0] == 0 and landed[1] >= 1, landed
-    c, b = level_world_run(limit=60.0, boxes=boxes, waits=(9,), kind=GapWorld, ways=dict(base, jumps={9: [[4.3, 0.0, 0.0]]}))
-    assert not c.passed and c.falls >= 1 and any("was not up" in r["what"] for r in b.level.rows), (c.passed, c.falls)
+    crouch_world, crouch_answer = level_world_run(
+        limit=60.0, boxes=boxes, waits=(9,), kind=GapWorld, ways=dict(base, jumps={9: [[4.3, 0.0, 0.0]]}))
+    assert not crouch_world.passed and crouch_world.falls >= 1 and \
+        any("was not up" in r["what"] for r in crouch_answer.level.rows), (crouch_world.passed, crouch_world.falls)
     lines = "level 30\nway 9  1 0 0  2.1 0 0  4.3 0 0  5.5 0 0\nleap 9  4.3 0 0  0.6\nleap 9: 5.5 0 0\n"
     got = way_text(lines, "way.txt")["leaps"]
     assert got == {9: [([4.3, 0.0, 0.0], 0.6), ([5.5, 0.0, 0.0], common.WAY_LEAP_RUN)]}, got
     return "over at %.1f s, jumped at %.2f after a run from %.2f; %d falls with a crouched jump from standing" % (
-        w.landed, w.leaps[0][1], w.leaps[0][0], c.falls)
+        run_world.landed, run_world.leaps[0][1], run_world.leaps[0][0], crouch_world.falls)
 
 
 class ThingWorld(WallWorld):

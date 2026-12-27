@@ -104,39 +104,49 @@ class FaultPlaces:
         return next((f for f in self.record["files"] if f.start <= address < f.end), None)
 
     def kind(self, address):
-        """image, file, memory or none, with the file's name for a file."""
+        """Return the category and the matching file or memory range, if any."""
         if 0 <= address - self.base < self.extent:
             return "image", None
         file = self.file_at(address)
         if file:
-            return "file", file.name
-        return ("memory", None) if self.range_at(address) else ("none", None)
+            return "file", file
+        region = self.range_at(address)
+        return ("memory", region) if region else ("none", None)
 
     def words(self, address):
         """The kind of an address in a few words, for a count of the threads."""
-        kind, name = self.kind(address)
-        return {"image": "the image", "memory": "memory no file backs", "none": "no mapped range"}.get(kind) or self.name(name)
+        kind, mapping = self.kind(address)
+        if kind == "file":
+            return self.name(mapping.name)
+        return {"image": "the image", "memory": "memory no file backs", "none": "no mapped range"}[kind]
 
-    def where(self, address):
-        """Where an address lies, in full."""
-        kind, name = self.kind(address)
+    def mapped_where(self, address):
+        """Describe the mapping containing ADDRESS, or return None for an unmapped value."""
+        kind, mapping = self.kind(address)
         if kind == "image":
             at = address - self.base + IMAGE_BASE
             self.places.learn([at])
             return "in the image, %s" % self.places.where(at)["text"]
         if kind == "file":
-            start, _, offset, _ = self.file_at(address)
+            name = mapping.name
             first = min(f.start for f in self.record["files"] if f.name == name)
             # Look up the function by file offset. Report the distance from the file's first mapping.
             function = self.host.name(
-                name, address - start + offset) if name.startswith("/") and not self.hidden(name) else None
+                name, address - mapping.start + mapping.offset) if name.startswith("/") and not self.hidden(name) else None
             return "in %s, 0x%x above where its first mapped range begins%s" % (
                 self.name(name), address - first, "" if function is None else ": %s" % function)
-        r = self.range_at(address)
-        if r:
+        if kind == "memory":
+            r = mapping
             flags = "".join(c if r.flags & bit else "-" for c, bit in (("r", 4), ("w", 2), ("x", 1)))
             return "in memory no file backs (a range of 0x%x bytes, %s, 0x%x into it)" % (
                 r.end - r.start, flags, address - r.start)
+        return None
+
+    def where(self, address):
+        """Describe the address or, for a gap, its distances to the neighbouring ranges."""
+        mapped = self.mapped_where(address)
+        if mapped:
+            return mapped
         i, near = bisect.bisect_right(self.starts, address), []
         if i > 0:
             near.append("0x%x above the end of the range under it" % (address - self.record["ranges"][i - 1].end))

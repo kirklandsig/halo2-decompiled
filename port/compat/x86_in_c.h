@@ -238,12 +238,17 @@ X86_BODY void x86_transform_product(float const *a, float const *b, float *resul
 
 /* ---- rotations: four numbers, i j k w ---- */
 
-/* Scale the rotation to approximately unit length using the reciprocal square root.
-   Pair the squares of i and k, then j and w, to preserve the assembly block's rounding. */
-X86_BODY void x86_normalize4(float const *q, float *result)
+/* Return the rotation's squared length, pairing i with k and j with w to preserve the assembly's rounding. */
+X86_BODY __attribute__((always_inline)) float x86_squared_length4(float const *q)
 {
 	const float ii = q[0] * q[0], jj = q[1] * q[1], kk = q[2] * q[2], ww = q[3] * q[3];
-	const float scale = port_reciprocal_root((ii + kk) + (jj + ww));
+	return (ii + kk) + (jj + ww);
+}
+
+/* Scale the rotation to approximately unit length using the reciprocal square root. */
+X86_BODY void x86_normalize4(float const *q, float *result)
+{
+	const float scale = port_reciprocal_root(x86_squared_length4(q));
 	for (int i = 0; i < 4; i++)
 		result[i] = q[i] * scale;
 }
@@ -310,9 +315,7 @@ X86_BODY void x86_rotation_product(float const *a, float const *b, float *result
 X86_BODY void x86_orientation_to_matrix(float const *orientation, float epsilon, float one, float *matrix)
 {
 	float *const rows = matrix + 1;
-	const float ii = orientation[0] * orientation[0], jj = orientation[1] * orientation[1];
-	const float kk = orientation[2] * orientation[2], ww = orientation[3] * orientation[3];
-	const float length_squared = (ii + kk) + (jj + ww);
+	const float length_squared = x86_squared_length4(orientation);
 	if (!(length_squared > epsilon))
 	{
 		for (int i = 0; i < 9; i++)

@@ -65,7 +65,7 @@ and over after --levels TICKS.
 With --checked nothing is compared: the same is played once, on a build with
 both checkers of run.py, and their reports are sorted as run.py does. With
 --windows that is the Windows program, with the undefined-behaviour checker
-in its smallest form (undefined.c).
+in its smallest form (undefined.c). --threads does it with the race detector.
 
 Each run also writes its whole state once, after the tick --whole names, and
 the words in which the two builds' states differ, and the two runs of one
@@ -195,7 +195,7 @@ def run_command(args, name, other, rest):
 
 def checked_folder(args):
     """Where --checked leaves its reports; the build's folder under build/port has the same name."""
-    return checks.OUT / (args.tag + "-checked" + ("-windows" if args.windows else ""))
+    return checks.OUT / (args.tag + ("-threads" if args.threads else "-checked") + ("-windows" if args.windows else ""))
 
 
 def windows_image(args, tag):
@@ -236,8 +236,9 @@ def windows_play(args, name, rest, image, log, whole=None):
 
 
 def checked_command(args, rest):
-    """The one run of --checked on Linux, on a build with both checkers: (the command, its environment)."""
-    found = checks.settings(address=True, undefined=checks.UNDEFINED_DEFAULT)
+    """The one run of --checked on Linux, on a build with both checkers or with the race detector: (the command, its
+    environment)."""
+    found = checks.settings(threads=True) if args.threads else checks.settings(address=True, undefined=checks.UNDEFINED_DEFAULT)
     folder = checked_folder(args)
     build = argparse.Namespace(tag=folder.name, name=folder.name, jobs=args.jobs)
     cmd, _ = checks.play_command(build, found, folder, play_words(args, "checked", rest))
@@ -248,8 +249,7 @@ def checked(args, rest):
     """Plays once under the checkers; the status is run.py's: 1 when a finding is new."""
     folder, program_map = checked_folder(args), None
     folder.mkdir(parents=True, exist_ok=True)
-    for old in folder.glob("log.*"):
-        old.unlink()
+    checks.clear_reports(folder)
     if args.windows:
         image = checked_windows_image(args)
         program_map = image.with_suffix(".map")
@@ -342,6 +342,8 @@ def command_line():
     ap.add_argument("--checked", action="store_true", help="compare nothing: the play once, on a build with the address and "
                     "the undefined-behaviour checker, whose reports are sorted as run.py sorts them; with --windows on the "
                     "Windows program with the second checker alone, in a smaller form")
+    ap.add_argument("--threads", action="store_true", help="as --checked, on a build with the race detector in the place of "
+                    "those two (run.py --threads)")
     ap.add_argument("--flag", action="append", default=[], help="an option of the compiler's for the other build's "
                     "game files (repeatable)")
     ap.add_argument("--data", default=os.environ.get("HALO2_PORT_DRIVE_D"), help="the player's game data")
@@ -354,6 +356,9 @@ def command_line():
 
 def settled(ap, args):
     """The options with what follows from them; ends the program with a word on two that do not go together."""
+    if args.threads and args.windows:
+        ap.error("--threads: for the Linux program")
+    args.checked = args.checked or args.threads
     if args.windows and (args.game_opt or args.flag):
         ap.error("--windows: both programs are the player's, at one level and with no --flag")
     if args.checked and (args.rounded or args.game_opt or args.flag):

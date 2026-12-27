@@ -35,16 +35,19 @@ def find_then(name):
 
 
 def timed_script(play, script):
-    """Return SCRIPT unless it waits for screens or players. In that case return NAME-timed.txt
-    beside it, or refuse the run if that file is missing. The harness needs times in seconds
-    to delay and extend presses and schedule later steps. delayed_script writes the changes."""
-    if not script or not any(s.get("wait") for s in play.read_script(script)[0]):
-        return script
+    """Return the selected path, steps and problems, using NAME-timed.txt for a script with waits.
+    Refuse the run if that file is missing. The harness needs times in seconds to delay and
+    extend presses and schedule later steps. delayed_script writes the changes."""
+    if not script:
+        return script, [], []
+    steps, problems = play.read_script(script)
+    if not any(s.get("wait") for s in steps):
+        return script, steps, problems
     timed = re.sub(r"\.txt$", "", script) + "-timed.txt"
     if not os.path.isfile(timed):
         refuse("%s waits for the game's screens and has no seconds, which this harness goes by (and there is no %s)" % (
             os.path.basename(script), os.path.basename(timed)))
-    return timed
+    return timed, *play.read_script(timed)
 
 
 def step_in_ticks(step):
@@ -117,7 +120,8 @@ def then_plan(args, script, steps, delay):
     at = args.then_at if args.then_at is not None else end + THEN_GAP if steps else 0.0
     rounds, planned_line = 1, 1
     if args.then_repeat and length >= THEN_MIN_REPEAT_SECONDS:
-        rounds = max(1, min(THEN_ROUNDS, int(max(0.0, args.seconds - at - delay) // length) + 1))
+        remaining = max(0.0, args.seconds - at - delay)
+        rounds = min(THEN_ROUNDS, int(remaining // length) + 1)
     if script:
         with open(script) as f:
             planned_line = sum(1 for _ in f) + 1

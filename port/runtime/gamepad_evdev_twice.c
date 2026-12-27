@@ -70,6 +70,10 @@ static void port_evdev_play(struct port_evdev_pad *pad)
 		return;
 	if (!pad->is_virtual && pad->port < PORT_EVDEV_PORTS)
 		port_evdev_last[pad->port].spoke = 1; /* its press brought it here */
+	/* The press that was looked at may be over, and one given before
+	   port_gamepad_device waits for the game's read */
+	if (pad->pressed)
+		port_gamepad_set_state(pad->port, pad->press_buttons, pad->press_analog, 0, 0, 0, 0);
 	port_gamepad_device(pad->port);
 	port_evdev_publish(pad);
 	fprintf(stderr, "port runtime: gamepads: the gamepad %04x:%04x plays in port %d now%s\n", pad->who.id.vendor, pad->who.id.product,
@@ -191,7 +195,11 @@ void port_evdev_look(struct port_evdev_pad *pad)
 		if (other != pad->like && port_evdev_try_share(pad, other, when))
 			return;
 	if (!pad->pressed)
+	{
+		short sticks[4];
 		pad->pressed = when;
+		port_evdev_state(pad, &pad->press_buttons, pad->press_analog, sticks);
+	}
 }
 
 /* Gives a program's pad a chance to claim a port once its press has gone
@@ -213,11 +221,11 @@ int port_evdev_settle(void)
 			waiting_for_match = 1;
 			continue;
 		}
-		pad->pressed = 0;
 		pad->shares = 0;
 		pad->apart = real; /* (with none there it may be the copy of one that sleeps) */
 		if (pad->port < 0)
 			port_evdev_play(pad);
+		pad->pressed = 0;
 	}
 	return waiting_for_match;
 }

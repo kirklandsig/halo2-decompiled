@@ -184,6 +184,13 @@ static int port_report_is_early(const struct port_report_pad *pad)
 	return 0;
 }
 
+/* hands a state to the pad's port */
+static void port_report_give(const struct port_report_pad *pad, const struct port_report_state *state)
+{
+	port_gamepad_set_state(pad->port, state->buttons, state->analog, state->stick[0], state->stick[1], state->stick[2],
+		state->stick[3]);
+}
+
 /* a port for a pad that has none: whether it has one now. Table locked */
 static int port_report_claim(struct port_report_pad *pad)
 {
@@ -196,13 +203,17 @@ static int port_report_claim(struct port_report_pad *pad)
 	if (pad->port < 0)
 		return 0;
 	pad->last_port = pad->port;
+	/* (a press given before port_gamepad_device waits for the game's read) */
+	if (pad->by_press)
+		port_report_give(pad, &pad->press);
 	port_gamepad_device(pad->port);
 	return 1;
 }
 
 /* Send the pad's state to the game when it gets a port or its state
    changes. If it has no port, try to claim one only when the duplicate
-   check allows it. Send nothing if it still has no port. */
+   check allows it. Send nothing if it still has no port. Forget the
+   press that was to bring it in, except while the pad waits in line. */
 static void port_report_publish(struct port_report_pad *pad, const struct port_report_state *state)
 {
 	int claimed_port = 0, warn_possible_duplicate = 0, may_play;
@@ -214,11 +225,12 @@ static void port_report_publish(struct port_report_pad *pad, const struct port_r
 	pad->in_line = 0;
 	if (pad->port < 0 && may_play)
 		claimed_port = port_report_claim(pad);
+	if (!pad->in_line)
+		pad->by_press = 0;
 	if (pad->port >= 0 && (claimed_port || memcmp(state, &pad->last, sizeof(*state)) != 0))
 	{
 		pad->last = *state;
-		port_gamepad_set_state(pad->port, state->buttons, state->analog, state->stick[0], state->stick[1], state->stick[2],
-			state->stick[3]);
+		port_report_give(pad, state);
 	}
 	if (claimed_port && pad->other_half)
 		fprintf(stderr, "port runtime: gamepads: the two halves of a gamepad (%04lx:%04lx and %04lx:%04lx) play in port %d\n",
@@ -513,7 +525,7 @@ void port_report_pads_search(void *library)
 	{
 		const struct port_report_kind *kind = port_report_kind_of(pads[i].model);
 		struct port_report_pad *pad;
-		if (!kind || port_joypad_chosen(pads[i].model) || !port_report_load(library))
+		if (!kind || port_joypad_skip_reports(pads[i].model) || !port_report_load(library))
 			continue;
 		pad = port_report_new(&pads[i], kind, swap && swap[0] == '1');
 		if (pad && port_report_open(pad) == 0)

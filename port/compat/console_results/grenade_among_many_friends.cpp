@@ -9,6 +9,7 @@
 
 #include "../../../src/ai_projectile_clearance.cpp"
 #include "actor_datum.h"
+#include "bit_vector.h"
 #include "game_allegiances.h"
 #include "game_loop.h"
 #include "globals.h"
@@ -22,7 +23,9 @@
 enum
 {
 	k_friend_limit = 32, k_friends = 40, k_most_players = 4,
-	k_units = k_friends + k_most_players, k_actor_salt = 0x10000
+	k_units = k_friends + k_most_players,
+	/* The salt identifies this use of a slot in the actor pool. */
+	k_actor_salt_bits = 1 << k_record_pool_salt_shift
 };
 
 static s_record_pool actors, clumps, players, objects;
@@ -61,7 +64,7 @@ void __stdcall biped_get_collision_capsule(long object_index, point3f *center, r
 	*height = 0.0f;
 	*radius = 0.25f;
 }
-bool bit_vector_has_bit(dword const *bits, long index) { return bits[index >> 5] >> (index & 31) & 1; }
+bool bit_vector_has_bit(dword const *bits, long index) { return bit_vector_test(bits, index); }
 long actor_resolve_object_prop(long, long, bool) { return NONE; }
 bool __stdcall collision_trace_line(long, point3f const *, vector3f const *, long, long, s_collision_test_result *)
 {
@@ -83,7 +86,7 @@ static void throw_beside(long player_count)
 	players.high_water_index = players.actual_count = player_count;
 	player_bits = (1 << player_count) - 1;
 	capsule_tests = player_capsule_tests = 0;
-	bool is_clear = ai_projectile_path_is_clear(k_actor_salt | k_friends, &origin, &velocity,
+	bool is_clear = ai_projectile_path_is_clear(k_actor_salt_bits | k_friends, &origin, &velocity,
 		k_projectile_step_seconds, -1.0f, NONE, false);
 	port_check(is_clear, "nobody is in the grenade's way");
 	port_check(capsule_tests == k_friend_limit + player_count && player_capsule_tests == player_count,
@@ -103,10 +106,10 @@ static void port_test(void)
 	players.bitmap = &player_bits;
 
 	/* Link all 40 friends into the thrower's clump. The thrower occupies the last actor slot. */
-	group.first_actor_index = k_actor_salt;
+	group.first_actor_index = k_actor_salt_bits;
 	for (long i = 0; i <= k_friends; i++)
 	{
-		friends[i].next_clump_actor_index = i < k_friends ? k_actor_salt | (i + 1) : NONE;
+		friends[i].next_clump_actor_index = i < k_friends ? k_actor_salt_bits | (i + 1) : NONE;
 		friends[i].unit_index = i < k_friends ? i : NONE;
 		friends[i].vehicle_index = friends[i].first_prop_ref_index = NONE;
 	}

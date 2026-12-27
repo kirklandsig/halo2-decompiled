@@ -74,6 +74,7 @@ int port_host_nanosleep(const struct timespec *wait, struct timespec *left)
 /* Check the command and handles, the final read, truncation before CR removal and the parent's timeout. */
 static int test_part_output(void)
 {
+	enum { PART_LIMIT_SECONDS = 1, PARENT_ALLOWANCE_SECONDS = 10 };
 	static const port_wide program[] = L"a b.exe", expected[] = L"\"a b.exe\" --part memory";
 	port_wide line[64];
 	struct port_start_up start;
@@ -89,7 +90,7 @@ static int test_part_output(void)
 	prepare_handles(&start, OUTPUT_HANDLE, -1);
 	CHECK(!start.errors && inherited[OUTPUT_HANDLE] && !inherited[ERROR_HANDLE]);
 
-	CHECK(collect_output(NULL, 0, &out, &status, 1) == 0);
+	CHECK(collect_output(NULL, 0, &out, &status, PART_LIMIT_SECONDS) == 0);
 	CHECK(status == 7 && polls == 2 && !*pending && out.used == sizeof(text) - 1);
 	remove_carriage_returns(text, out.used);
 	CHECK(!strcmp(text, "a\nbc"));
@@ -98,8 +99,24 @@ static int test_part_output(void)
 	elapsed_ms = polls = 0;
 	out.used = 0;
 	out.size = 1;
-	CHECK(collect_output(NULL, 0, &out, &status, 1) == 1);
-	CHECK(elapsed_ms == 11000 && status == STILL_RUNNING && !*pending && !*text);
+	CHECK(collect_output(NULL, 0, &out, &status, PART_LIMIT_SECONDS) == 1);
+	CHECK(elapsed_ms == (PART_LIMIT_SECONDS + PARENT_ALLOWANCE_SECONDS) * 1000 &&
+		status == STILL_RUNNING && !*pending && !*text);
+	return 0;
+}
+
+/* Test the report's 17-column label and the split of a word that exceeds the remaining 79 columns. */
+static int test_wrapping(void)
+{
+	char text[81], lines[160];
+	size_t used = 0;
+	add_wrapped(lines, sizeof(lines), &used, "ok", "  one   two ");
+	CHECK(!strcmp(lines, "  ok             one two\n"));
+	memset(text, 'x', sizeof(text) - 1);
+	text[sizeof(text) - 1] = 0;
+	used = 0;
+	add_wrapped(lines, sizeof(lines), &used, "", text);
+	CHECK(!memcmp(lines + 17, text, 79) && !strcmp(lines + 96, "\n                 x\n"));
 	return 0;
 }
 
@@ -115,7 +132,12 @@ int main(void)
 	int failure = test_part_output();
 	if (failure)
 		return failure;
-	CHECK(up_to("", " ") == 0 && up_to("a b", "") == 3 && up_to("a\rb\n", "\r\n") == 1);
+	failure = test_wrapping();
+	if (failure)
+		return failure;
+	CHECK(!on_the_net(NOT_THERE) && !on_the_net(0x80));
+	CHECK(on_the_net(0x1000) && on_the_net(0x40000) && on_the_net(0x400000));
+	CHECK(strcspn("", " ") == 0 && strcspn("a b", "") == 3 && strcspn("a\rb\n", "\r\n") == 1);
 	note_again(partial);
 	CHECK(taken_at_first.starts == 1 && taken_at_first.most == 1 && !*taken_at_first.who);
 	tell_part(&example, lines, 0, 1);

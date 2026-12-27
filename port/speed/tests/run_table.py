@@ -135,6 +135,7 @@ def threads_busy():
     def made(*records):
         return {thread: {"name": name, "rows": readings} for thread, name, *readings in records}
 
+    ticks_per_second = 100
     name = folders.PROGRAM
     some = made((1000, name, (0, 0, None), (2000, 100, None), (4000, 200, None)),       # the main thread, 50%
                 (1001, name, (0, 0, None), (2000, 40, None), (4000, 80, None)),         # 20%
@@ -142,11 +143,12 @@ def threads_busy():
                 (1003, name, (0, 0, None), (4000, 0, None)),                            # idle
                 (1004, "llvmpipe-0", (0, 0, None), (2000, 200, None), (4000, 400, None)),       # a full processor
                 (1005, name, (4000, 0, None)))                                          # one row: left out
-    busy = threads.threads_busy(some, 0, 4, 100)
+    busy = threads.threads_busy(some, 0, 4, ticks_per_second=ticks_per_second)
     shares = [(thread, round(share, 3)) for thread, _, share, _ in busy]
     check("threads busy: each thread's share, the busiest first, one-row threads left out",
           shares == [(1004, 1.0), (1000, 0.5), (1002, 0.35), (1001, 0.2), (1003, 0.0)], shares)
-    late = {thread: round(share, 3) for thread, _, share, _ in threads.threads_busy(some, 2, 4, 100)}
+    second_half = threads.threads_busy(some, 2, 4, ticks_per_second=ticks_per_second)
+    late = {thread: round(share, 3) for thread, _, share, _ in second_half}
     check("threads busy: a part of the run alone", late.get(1002) == 0.4 and late.get(1000) == 0.5, late)
     groups = threads.busy_groups(busy, 1000)
     rounded = [row[:3] + tuple(round(x, 6) for x in row[3:7]) for row in groups]
@@ -157,7 +159,7 @@ def threads_busy():
                   (2001, name, (0, 0, 100), (2000, 60, 600), (4000, 120, 1300)),        # 30%
                   (2002, name, (0, 0, 0), (2000, 20, 200), (4000, 40, 300)),            # 7.5%
                   (2003, name, (0, 0, 0), (4000, 0, 0)))                                # idle
-    busy = threads.threads_busy(waited, 0, 4, 100)
+    busy = threads.threads_busy(waited, 0, 4, ticks_per_second=ticks_per_second)
     waits = {thread: round(waiting, 4) for thread, _, _, waiting in busy}
     check("threads busy: each thread's wait for a processor over the seconds covered",
           waits == {2000: 0.5, 2001: 0.3, 2002: 0.075, 2003: 0.0}, waits)
@@ -215,11 +217,11 @@ def queue_notes():
         return ("raster notes, waits of the device's thread: ms since the queue began %d, ms waited for every draw %d, "
                 "ms waited for a free place %d\nraster notes, threads: at work %d, ms awake %d, "
                 "ms awake without a processor %d\n" % (clock, every, place, at_work, awake, without))
-    times = drawing_log.read_notes(made_run("notes", log=notes(10000, 100, 200, 16, 1000, 10) + "other output\n" + notes(
+    snapshots = drawing_log.read_notes(made_run("notes", log=notes(10000, 100, 200, 16, 1000, 10) + "other output\n" + notes(
         50000, 1100, 4200, 24, 200000, 9000) + notes(90000, 2100, 8200, 30, 500000, 20000)))
-    check("the notes: each time's counts, in order", len(times) == 3 and times[1]["threads"] == {
-        "at work": 24, "ms awake": 200000, "ms awake without a processor": 9000}, times)
-    whole, part = ("\n".join(drawing_log.note_lines(times, span)) for span in (None, (40.0, 100.0)))
+    check("the notes: each time's counts, in order", len(snapshots) == 3 and snapshots[1]["threads"] == {
+        "at work": 24, "ms awake": 200000, "ms awake without a processor": 9000}, snapshots)
+    whole, part = ("\n".join(drawing_log.note_lines(snapshots, span)) for span in (None, (40.0, 100.0)))
     check("the notes: over a run, its last counts and the shares they come to",
           "| threads | at work | 30 |" in whole and "for a free place 9.1% of the time" in whole and
           "The drawing threads had no processor 4.0% of the time they were awake." in whole, whole)
@@ -231,14 +233,14 @@ def queue_notes():
     runs = programs.host_test("the queue's notes", "waiting_bands_test.c", [
         (2, ("notes", {"HALO2_PORT_RASTER_THREADS": "3", "HALO2_PORT_RASTER_QUEUE": "notes"}))])
     said = runs[0].text if runs else ""
-    times = drawing_log.read_notes(made_run("own-notes", log=said))
-    counts = [name for subject in times[-1].values() for name in subject] if times else []
+    snapshots = drawing_log.read_notes(made_run("own-notes", log=said))
+    counts = [name for subject in snapshots[-1].values() for name in subject] if snapshots else []
     printed = [number for line in said.splitlines() if line.startswith("raster notes, ")
                for number in re.findall(r"\d+(?=, |$)", line)]
     check("the notes: every count that the queue prints is read", len(printed) > 40 and len(counts) == len(printed) and
-          times[-1]["queue"]["draws queued"] > 400 and times[-1]["threads"]["started"] == 3,
+          snapshots[-1]["queue"]["draws queued"] > 400 and snapshots[-1]["threads"]["started"] == 3,
           "%d printed, %d read: %s" % (len(printed), len(counts), counts))
-    waits = times[-1][drawing_log.WAITS] if times else {}
+    waits = snapshots[-1][drawing_log.WAITS] if snapshots else {}
     check("the notes: of the waits of a kind, no more found draws than there were",
           waits and waits["of them with draws in the queue"] <= waits["for every draw"] and
           waits["of them for queued draws on it"] <= waits["for some memory alone"], waits)

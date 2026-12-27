@@ -102,6 +102,13 @@ void port_raster_coarse_begin(unsigned band)
 	}
 }
 
+/* Keep the larger signed 32-bit integer in each lane using SSE2 operations. */
+static inline __attribute__((always_inline)) __m128i port_signed_maximum(__m128i a, __m128i b)
+{
+	__m128i take_a = _mm_cmpgt_epi32(a, b);
+	return _mm_or_si128(_mm_and_si128(take_a, a), _mm_andnot_si128(take_a, b));
+}
+
 /* Return the largest 24-bit depth in block (ACROSS, DOWN), ignoring
    pixels outside the depth buffer and dropping the stencil byte. */
 static __attribute__((noinline)) DWORD port_raster_block_far(struct port_pixel_state const *pixel,
@@ -121,14 +128,10 @@ static __attribute__((noinline)) DWORD port_raster_block_far(struct port_pixel_s
 		{
 			__m128i a = _mm_xor_si128(_mm_loadu_si128((__m128i const *)(void const *)at), turn);
 			__m128i b = _mm_xor_si128(_mm_loadu_si128((__m128i const *)(void const *)(at + 16)), turn);
-			__m128i over = _mm_cmpgt_epi32(a, most), past = _mm_cmpgt_epi32(b, other);
-			most = _mm_or_si128(_mm_and_si128(over, a), _mm_andnot_si128(over, most));
-			other = _mm_or_si128(_mm_and_si128(past, b), _mm_andnot_si128(past, other));
+			most = port_signed_maximum(a, most);
+			other = port_signed_maximum(b, other);
 		}
-		{
-			__m128i over = _mm_cmpgt_epi32(most, other);
-			most = _mm_or_si128(_mm_and_si128(over, most), _mm_andnot_si128(over, other));
-		}
+		most = port_signed_maximum(most, other);
 		_mm_store_si128((__m128i *)(void *)out, _mm_xor_si128(most, turn));
 		for (column = 0; column < 4; column++)
 			far = out[column] > far ? out[column] : far;

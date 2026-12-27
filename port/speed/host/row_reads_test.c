@@ -101,12 +101,15 @@ static void test_texture(unsigned which)
    (mode 17). Stage 2 uses both results as its coordinates (mode 9). */
 static void test_move(void)
 {
-	static float const none[] = { 1.0e9f, -3.0e12f };
-	unsigned stage, part, k, i, odd = test_next(8) == 0, at = 1 + test_next(2), of = test_next(3);
+	enum { TEST_MODE_DOT_PRODUCT = 17, TEST_MODE_DOT_LOOKUP = 9 };
+	static float const extreme_values[] = { 1.0e9f, -3.0e12f };
+	unsigned stage, part, k, i;
+	int const use_extreme_coordinate = test_next(8) == 0;
+	unsigned const affected_stage = 1 + test_next(2), affected_component = test_next(3);
 	struct port_sampler *s = &test_pixel.samplers[2];
-	test_pixel.texture_modes[0] = 1;
-	test_pixel.texture_modes[1] = 17;
-	test_pixel.texture_modes[2] = 9;
+	test_pixel.texture_modes[0] = PORT_MODE_FLAT;
+	test_pixel.texture_modes[1] = TEST_MODE_DOT_PRODUCT;
+	test_pixel.texture_modes[2] = TEST_MODE_DOT_LOOKUP;
 	test_pixel.samplers[1].on = test_next(2);
 	if (!s->on || test_next(2))
 		*s = test_textures[test_next(TEST_TEXTURES)];
@@ -127,11 +130,16 @@ static void test_move(void)
 		{
 			float base = unit * (2.0f * test_part() - 1.0f), along = test_next(2) ? unit * 0.02f * test_part() : 0.0f,
 				down = test_next(2) ? unit * 0.02f * test_part() : 0.0f;
+			int const extreme = use_extreme_coordinate && stage == affected_stage && part == affected_component;
 			for (k = 0; k < test_count; k++)
 				for (i = 0; i < 3; i++)
-					test_triangles[k].texture[i][stage][part] = odd && stage == at && part == of ?
-						test_next(3) ? none[test_next(2)] : __builtin_nanf("") :
-						base + along * test_triangles[k].x[i] + down * test_triangles[k].y[i];
+				{
+					float *coordinate = &test_triangles[k].texture[i][stage][part];
+					if (extreme)
+						*coordinate = test_next(3) ? extreme_values[test_next(2)] : __builtin_nanf("");
+					else
+						*coordinate = base + along * test_triangles[k].x[i] + down * test_triangles[k].y[i];
+				}
 		}
 	}
 	test_moved = 1;
@@ -149,8 +157,6 @@ struct test_pass
 	float from[4][2], step[4][2];
 };
 static float const test_powers[] = { 0.25f, 0.25f, 0.5f, 4.0f, 0.125f, 2.0f, 8.0f, 1.0f };
-
-enum { TEST_CMP_LESS = 0x201, TEST_ADDRESS_MIRROR = 2 };
 
 static void test_random_depth(void)
 {
@@ -179,20 +185,25 @@ static void test_random_stage(struct test_pass *pass, unsigned stage)
 	s->address_v = address[test_next(choices)];
 	s->address_w = D3DTADDRESS_WRAP;
 	s->border = test_next(0x10000) * 0x10001u;
-	/* Favour linear magnification for row reads. Usually use the same filter for minification. */
-	s->mag_filter = test_next(4) ? D3DTEXF_LINEAR : D3DTEXF_POINT;
-	s->min_filter = test_next(4) ? s->mag_filter : D3DTEXF_POINT + D3DTEXF_LINEAR - s->mag_filter;
-	s->mip_reads = s->mip_levels > 1 && test_next(4);
-	s->mip_filter = s->mip_reads ? D3DTEXF_POINT + test_next(2) : D3DTEXF_NONE;
-	s->lod_bias = test_next(3) ? 0.0f : 3.0f * test_part() - 0.5f;
-	test_pixel.texture_modes[stage] = 1;
+	/* Favour linear magnification for row reads. */
+	test_set_filters(s, test_next(4) ? D3DTEXF_LINEAR : D3DTEXF_POINT);
+	test_pixel.texture_modes[stage] = PORT_MODE_FLAT;
 	for (part = 0; part < 2; part++)
 	{
 		float *from = &pass->from[stage][part];
-		pass->step[stage][part] = straight && pass->scaled ? test_glow || test_next(8) ? pass->both : test_powers[test_next(8)] :
-			straight || test_next(2) ? 1.0f : 0.25f + 2.0f * test_part();
+		if (straight && pass->scaled)
+			pass->step[stage][part] = test_glow || test_next(8) ? pass->both : test_powers[test_next(8)];
+		else if (straight || test_next(2))
+			pass->step[stage][part] = 1.0f;
+		else
+			pass->step[stage][part] = 0.25f + 2.0f * test_part();
 		*from = (float)test_next(8);
-		*from += test_next(2) ? taps[test_next(8)] : straight || test_next(2) ? (float)test_next(512) / 256.0f : test_part();
+		if (test_next(2))
+			*from += taps[test_next(8)];
+		else if (straight || test_next(2))
+			*from += (float)test_next(512) / 256.0f;
+		else
+			*from += test_part();
 		/* (just before a texel: some steps further on it rounds to it) */
 		if (!test_glow && test_next(8) == 0)
 			*from = (float)(1 + test_next(3)) - (test_next(2) ? 0.5f : 0.0f) - 1.0f / 4194304.0f;

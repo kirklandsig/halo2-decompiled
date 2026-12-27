@@ -294,7 +294,7 @@ static void many(int count, DWORD color)
 
 static void room_part(void)
 {
-	/* Allow 16 MiB above graphics_queue.c's peak limit and 8 MiB above its retained limit. */
+	/* Allow 16 MiB above the queue's peak limit (graphics_queue.h) and 8 MiB above its retained limit. */
 	unsigned long const peak_limit = (256ul + 16) << 20;
 	unsigned long const retained_limit = (128ul + 8) << 20;
 	unsigned long after[2], again[2];

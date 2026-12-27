@@ -28,8 +28,8 @@ from runner.linux_program import symbol_address
 from runner.processes import end_game
 from runner.screen_names import screen_names
 from runner.screens import (
-    DIALOG_ID, ITEM_DATUM, LIST_DATA, MANAGER, POOL_BITMAP, POOL_DATA, POOL_HIGH_WATER, POOL_MAXIMUM, POOL_SIZE,
-    SCREEN_ID, WIDGET_CHILD, WIDGET_NEXT, WIDGET_PARENT, WIDGET_TYPE, WINDOWS, WINDOW_FOCUS, read_focus)
+    DIALOG_ID, ITEM_DATUM, LIST_DATA, MANAGER, NO_DATUM, POOL_BITMAP, POOL_DATA, POOL_HIGH_WATER, POOL_MAXIMUM,
+    POOL_SIZE, SCREEN_ID, WIDGET_CHILD, WIDGET_NEXT, WIDGET_PARENT, WIDGET_TYPE, WINDOWS, WINDOW_FOCUS, read_focus)
 from runner.scripts import expected_screen
 from runner.session import (
     MANAGER_INITIALIZED, MANAGER_SESSION, MANAGER_STATE, PLAYER_RECORD_ASKED, PLAYER_RECORD_COUNT,
@@ -39,6 +39,7 @@ from runner.session import (
     SESSION_PLAYER_RECORDS, SESSION_STATE, SLOT_FLAGS, SLOT_OWNER, SLOT_PROFILE, SLOT_SESSION_USER, SLOT_SIGNED_IN,
     SLOT_SIZE, guard_words, read_session, session_players_words, session_start)
 from runner.source_numbers import named_numbers, source_in_numbers
+from runner.watch import Watch
 from runner.windows_program import WindowsProgram
 from tests.common import (
     PLAY, Skip, build_stand_in, check, hold_places, place_read, read_file, scratch_root, scripts,
@@ -197,20 +198,13 @@ def image_symbols_come_from_one_nm():
         images = [link("one", 64), link("two", 4096)]
         want = dict((i, [direct(i, n) for n in (MANAGER, INPUT)]) for i in images)
         assert want[images[0]] != want[images[1]], want
-        calls, real = [], subprocess.run
-
-        def counted(cmd, *args, **kw):
-            calls.append(cmd[0])
-            return real(cmd, *args, **kw)
-        subprocess.run = counted
-        try:
+        with patch("subprocess.run", wraps=subprocess.run) as run_process:
             for _ in range(3):
                 for image in images:
                     assert [symbol_address(image, n) for n in (MANAGER, INPUT)] == want[image]
                     assert symbol_address(image, "no_such_global") is None
-            assert calls == ["nm", "nm"], calls
-        finally:
-            subprocess.run = real
+        calls = [call.args[0][0] for call in run_process.call_args_list]
+        assert calls == ["nm", "nm"], calls
         link("one", 8192)
         assert symbol_address(images[0], INPUT) == direct(images[0], INPUT) != want[images[0]][1]
 
@@ -471,7 +465,7 @@ def the_row_with_the_focus_from_a_stand_in_memory():
     mem.put(data + 8 * 34, 0x8200, 2)
     row = focus(items[1])
     assert row is None, row
-    mem.put(items[1] + ITEM_DATUM, 0xffffffff)
+    mem.put(items[1] + ITEM_DATUM, NO_DATUM)
     row = focus(items[1])
     assert row == [window, 0xce, 0, 6], row
     rows = focus(lst), focus(screen), focus(0)
@@ -533,6 +527,28 @@ def session_in_memory():
             mem.put(at + block + PROPERTIES_TEAM, team, 1)
             mem.put(at + block + PROPERTIES_HANDICAP, handicap, 1)
     return mem, addrs, window
+
+
+@check
+def extra_screen_checks_keep_the_last_reading():
+    """A failed check after a move or button press keeps the screen. A failed regular check clears it."""
+    watch = Watch(None)
+    watch.mem, watch.at, _ = session_in_memory()
+    watch.at[INPUT] = 0x30000
+    watch.start = 0
+    watch.look_at_state(0)
+    previous = watch.screens
+    assert previous and previous[0]
+    with patch("runner.watch.read_screens", return_value=None), patch("runner.watch.time.time", return_value=1):
+        watch.closer_until = 2
+        watch.screens_read = 1
+        watch.look()
+        assert watch.screens == previous
+        watch.mem.put(watch.at[INPUT] + INPUT_STATES + ANALOG_FRAMES, 1, 1)
+        watch.look_at_buttons()
+        assert watch.screens == previous and watch.reads[0]["top"] == 0xde, watch.reads
+        watch.look_at_state(1)
+        assert watch.screens is None
 
 
 # Check that even the four local player slots are empty in zeroed memory.

@@ -6,7 +6,7 @@ For files that also use SSE, follow Beside.held. It assigns whole expressions to
 and repeats the analysis as it finds more values that must be stored or used only on the float unit."""
 
 import float_order
-from float_rules.forms import EDGE, FIELD, IN_DOUBLES, LOADED, PLACE, RESULT, STORE, TOKEN, VARIABLE, plain
+from float_rules.forms import EDGE, FIELD, IN_DOUBLES, LOADED, RESULT, STORE, TOKEN, VARIABLE, plain
 from float_rules.waiting import reaches
 
 
@@ -130,15 +130,13 @@ class Beside:
     def expression(self, root):
         """(the lines of the expression that ends at line root, what kinds of value it starts from)"""
         f = self.f
-        lines, more = {root}, True
-        while more:
-            more = False
-            for i in list(lines):
-                for x in f.operands(i):
-                    d = f.defined.get(x)
-                    if d is not None and d not in lines and self.arithmetic(d) and f.block[d] == f.block[root] and self.once(d):
-                        lines.add(d)
-                        more = True
+        lines, todo = {root}, [root]
+        while todo:
+            for x in f.operands(todo.pop()):
+                d = f.defined.get(x)
+                if d is not None and d not in lines and f.block[d] == f.block[root] and self.arithmetic(d) and self.once(d):
+                    lines.add(d)
+                    todo.append(d)
         return lines, {self.start(d, i, root) for i in lines for d in map(f.defined.get, f.operands(i))
                        if d is not None and d not in lines}
 
@@ -293,11 +291,6 @@ class Beside:
 
 def on_the_stack(function, place):
     """Is an address that of a variable of the function itself, or of a part of one (not of one an assembly block names)"""
-    while True:
-        line = function.lines[function.defined.get(place, 0)]
-        if " = alloca " in line:
-            return not any(" asm " in function.lines[u] for u in function.uses.get(place, ()))
-        m = PLACE.match(line)
-        if not m or m.group(1) != place:
-            return False
-        place = m.group(2)
+    base = function.base_pointer(place)
+    line = function.lines[function.defined.get(base, 0)]
+    return " = alloca " in line and not any(" asm " in function.lines[u] for u in function.uses.get(base, ()))

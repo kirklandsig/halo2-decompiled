@@ -1,4 +1,4 @@
-/* Test the sound headset's speech detection, playback delay and shutdown.
+/* Test speech detection, playback delay, lost frames and headset shutdown.
    The test feeds voice_sound.c blocks at chosen levels without waiting for
    a device. headset_server_test.py builds and runs it. */
 #include "voice_sound.c"
@@ -37,6 +37,38 @@ static int earpiece_runs_dry(void)
 	ear->playing = 1;
 	earpiece_block(samples);
 	return ear->lead == 20 && port_voice_sound_left(0) == 0;
+}
+
+/* Check that adding to a full queue wraps the head, then mixing takes the next block. */
+static int earpiece_drops_oldest(void)
+{
+	struct port_voice_ear *ear = &port_voice_sound_ears[1];
+	unsigned char frame[PORT_VOICE_CODEC_BYTES] = {0};
+	short samples[BLOCK];
+	port_voice_decoder_start(&ear->decoder);
+	ear->used = ear->playing = 1;
+	ear->count = EAR_ROOM;
+	ear->first = EAR_ROOM - 1;
+	ear->lead = port_voice_lead_least;
+	ear->block[0][0] = 1;
+	ear_block(ear, frame);
+	if (ear->first != 0 || ear->count != EAR_ROOM)
+		return 0;
+	earpiece_block(samples);
+	int kept = ear->lead + port_voice_extra_blocks;
+	return samples[0] == 1 && ear->count == kept && ear->first == EAR_ROOM - kept;
+}
+
+/* A missing frame can extend speech only after the first frame starts the decoder. */
+static int speakers_handle_loss(void)
+{
+	unsigned char speech[PORT_VOICE_HEADSET_SIZE] = {0};
+	port_voice_play(0, NULL);
+	if (port_voice_speakers_fed(0) != 0)
+		return 0;
+	port_voice_play(0, speech);
+	port_voice_play(0, NULL);
+	return port_voice_speakers_fed(0) == 2;
 }
 
 /* A final partial block keeps its samples and fills the rest with silence. */
@@ -83,6 +115,16 @@ int main(void)
 	if (!earpiece_runs_dry())
 	{
 		puts("FAIL: a break in speech should add two blocks of lead up to twenty");
+		bad = 1;
+	}
+	if (!earpiece_drops_oldest())
+	{
+		puts("FAIL: the full queue should drop its oldest block and trim the pause after mixing");
+		bad = 1;
+	}
+	if (!speakers_handle_loss())
+	{
+		puts("FAIL: only a loss after the first speech frame should feed the speakers");
 		bad = 1;
 	}
 	port_voice_sound_end();

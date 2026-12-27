@@ -22,7 +22,7 @@
    checks the files and reports any problem. Then the game plays from the
    image where it lies (port/runtime/disc_files.c), or its files are copied:
    the maps folder, the films folder if present and the executable, to the
-   folder d beside the saves (take_image). HALO2_PORT_COPY_IMAGE says which;
+   folder d beside the saves (copy_image). HALO2_PORT_COPY_IMAGE says which;
    without it a player who has just chosen the image is asked once.
 
    Both paths set HALO2_PORT_DRIVE_D to the folder or the image for this run.
@@ -220,17 +220,6 @@ static void remember(const struct game_copy *copy)
 		unlink(part);
 }
 
-static void set_drive_d(const char *name)
-{
-#ifdef _WIN32
-	char setting[NAME + 32];
-	snprintf(setting, sizeof(setting), DATA_SETTING "=%s", name);
-	_putenv(setting);
-#else
-	setenv(DATA_SETTING, name, 1);
-#endif
-}
-
 /* ---- taking what was given ---- */
 
 static int last_reported_percent;
@@ -271,6 +260,19 @@ static void make_whole(char *name, size_t size)
 		strcat(strcat(whole, "/"), name);
 		strcpy(name, whole);
 	}
+#endif
+}
+
+/* Use the chosen copy as drive D, making its name absolute when possible. */
+static void set_drive_d(struct game_copy *chosen)
+{
+	make_whole(chosen->name, sizeof(chosen->name));
+#ifdef _WIN32
+	char setting[NAME + 32];
+	snprintf(setting, sizeof(setting), DATA_SETTING "=%s", chosen->name);
+	_putenv(setting);
+#else
+	setenv(DATA_SETTING, chosen->name, 1);
 #endif
 }
 
@@ -408,18 +410,20 @@ static int copy_tree(const char *from, const char *to)
 		while (!failed && (entry = readdir(directory)) != NULL)
 		{
 			char *names;
-			size_t size = strlen(from) + strlen(to) + 2 * strlen(entry->d_name) + 4, half = strlen(from) + strlen(entry->d_name) + 2;
+			size_t suffix_size = strlen(entry->d_name) + 2; /* slash, name and terminating zero */
+			size_t from_size = strlen(from) + suffix_size;
+			size_t to_size = strlen(to) + suffix_size;
 			/* the lock a running game has there is its own */
 			if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0 || strcasecmp(entry->d_name, "port~saves.lock") == 0)
 				continue;
-			names = malloc(size);
+			names = malloc(from_size + to_size);
 			if (!names)
 				failed = 1;
 			else
 			{
-				snprintf(names, half, "%s/%s", from, entry->d_name);
-				snprintf(names + half, size - half, "%s/%s", to, entry->d_name);
-				failed = copy_tree(names, names + half) != 0;
+				snprintf(names, from_size, "%s/%s", from, entry->d_name);
+				snprintf(names + from_size, to_size, "%s/%s", to, entry->d_name);
+				failed = copy_tree(names, names + from_size) != 0;
 			}
 			free(names);
 		}
@@ -448,6 +452,7 @@ static void find_saves(const char *folder, int depth, char *found, size_t size, 
 {
 	DIR *directory = opendir(folder);
 	struct dirent *entry;
+	enum { SUFFIX_ROOM = 16 }; /* room for "/drives/u" or "/play.cmd" and the terminating zero */
 	int count = 0;
 	while (directory && (entry = readdir(directory)) != NULL && count++ < 1000)
 	{
@@ -456,8 +461,8 @@ static void find_saves(const char *folder, int depth, char *found, size_t size, 
 		size_t length;
 		if (entry->d_name[0] == '.')
 			continue;
-		length = (size_t)snprintf(path, sizeof(path) - 16, "%s/%s", folder, entry->d_name);
-		if (length >= sizeof(path) - 16 || !is_folder(path))
+		length = (size_t)snprintf(path, sizeof(path) - SUFFIX_ROOM, "%s/%s", folder, entry->d_name);
+		if (length >= sizeof(path) - SUFFIX_ROOM || !is_folder(path))
 			continue;
 		strcpy(path + length, "/drives/u");
 		if (stat(path, &status) == 0 && S_ISDIR(status.st_mode))
@@ -711,8 +716,7 @@ static void start_with_file(const char *name)
 			return;
 		no_copy(why);
 	}
-	make_whole(copy.name, sizeof(copy.name));
-	set_drive_d(copy.name);
+	set_drive_d(&copy);
 }
 
 /* Finds the player's copy of the game and remembers it for the next start.
@@ -737,8 +741,7 @@ static void start_with_question(const char *name)
 		say_first();
 	if (answer != 0)
 		ask_for_copy();
-	make_whole(copy.name, sizeof(copy.name));
-	set_drive_d(copy.name);
+	set_drive_d(&copy);
 	if (strcmp(copy.name, last.name) != 0 || strcmp(copy.mark, last.mark) != 0)
 		remember(&copy);
 }

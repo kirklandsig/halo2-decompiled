@@ -13,13 +13,17 @@ GRAPHICS = os.path.join(ROOT, "port", "graphics")
 # the software drawing's files
 DRAWING_FILES = ["graphics_%s.c" % name for name in (
     "triangles", "triangles_cut", "triangles_named", "planes", "raster", "raster_plain", "raster_list", "raster_hidden",
-    "queue", "bands", "meets", "threads", "census", "pixel", "samplers", "texel_reads", "pixel_colour", "plan",
-    "plan_colour", "plan_levels", "plan_unchanged", "wide", "combiners", "combiners_eight", "kept", "texels")]
+    "queue", "queue_triangles", "queue_state", "queue_rows", "queue_visibility", "bands", "meets", "threads", "census",
+    "pixel", "samplers", "texel_reads", "pixel_colour", "plan", "plan_colour", "plan_levels", "plan_unchanged", "wide",
+    "combiners", "combiners_eight", "kept", "texels")]
 # and the one of the device's other files that it takes a hash from
 SHARED_FILES = ["graphics_files.c"]
-# its steps for several pixels at once, which two of those files take in
-DRAWING_LANES = ["graphics_raster_lanes.h", "graphics_pixel_lanes.h"] + [
-    "graphics_pixel_lanes_%s.h" % name for name in ("reads", "flat", "levels", "dots", "passes")]
+# what three of those files take in: the steps for several pixels at once, the wide file's texels and passes, and the
+# ways a color program for eight is written and kept
+DRAWING_LANES = ["graphics_%s.h" % name for name in (
+    "raster_lanes", "raster_lanes_finish", "raster_lanes_spans", "pixel_lanes", "pixel_lanes_reads", "pixel_lanes_flat",
+    "pixel_lanes_levels", "pixel_lanes_dots", "pixel_lanes_passes", "wide_texels", "wide_passes",
+    "combiners_eight_code", "combiners_eight_list", "combiners_eight_kept")]
 STAND_INS = "stand_ins.c"       # in place of the rest of the port
 CFLAGS = ["-std=c99", "-w", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-ffunction-sections", "-fdata-sections",
           "-I" + os.path.join(ROOT, "port", "platform")]

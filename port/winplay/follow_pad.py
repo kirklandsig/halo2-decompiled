@@ -172,5 +172,5 @@ class FollowPad:
     def where(self):
         """What the report says of the pad."""
         return {"found at run second": self.found_at, "followed": self.followed, "lines added": self.added,
-                "steps added": self.actions_added, "rounds added": self.rounds, "step notes": self.notes_seen,
+                "actions added": self.actions_added, "rounds added": self.rounds, "step notes": self.notes_seen,
                 "problem": self.problem}

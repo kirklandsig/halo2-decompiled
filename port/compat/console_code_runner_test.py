@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Test the comparison runner in console_code/test.c. One pair of functions agrees and
-the others differ on a packed color, however the console's one takes its arguments.
-Without time for a single input none counts as compared. Invalid input counts and
-simulated system call failures must make the runner report an error.
+"""Test console_code/test.c, the program that compares the console's functions with the port's.
+
+    python3 port/compat/console_code_runner_test.py
+
+It gets four pairs of functions. One pair agrees, and the others differ on a packed color, however the console's one takes
+its arguments. Without time for a single input none counts as compared. A wrong count of inputs and a system call that
+fails must make the program end with an error.
 Needs clang with a 32-bit host C library."""
 
 import re
@@ -11,6 +14,8 @@ import tempfile
 from pathlib import Path
 
 SOURCE = Path(__file__).parent / "console_code" / "test.c"
+INPUTS = "500"
+SECONDS = 30        # for one run, which takes less than one
 # Supply functions.h directly. Both sides call local functions, so the loader needs just one byte from a file.
 # After the name and two addresses, each row gives the argument types, result type,
 # calling convention, stack words popped, input register mask, globals and their count.
@@ -114,35 +119,60 @@ static pid_t wait_once_interrupted(int *status)
 #define setitimer(...) (getenv("FAIL_TIMER") ? (errno = EINVAL, -1) : setitimer(__VA_ARGS__))
 """
 
+# A row of the program's output has the function's name, the changes that its output showed, the differences and the inputs
+# tried. -4 stands for "no time" in the place of the differences.
+SOME, NO_TIME = r"[1-9]\d*", "-4"
+
+
+def rows_match(result, differences, tried):
+    """Whether the program succeeded and wrote one row for each function, with the differences given by their names."""
+    rows = sorted(result.stdout.splitlines())
+    return result.returncode == 0 and len(rows) == len(differences) and all(
+        re.fullmatch(rf"{name}\t{SOME}\t{differences[name]}\t{tried}", row) for name, row in zip(sorted(differences), rows))
+
+
+def compares(result):
+    return rows_match(result, {"identity": "0", "pixel": SOME, "guarded": SOME, "left": SOME}, INPUTS)
+
+
+def compares_nothing(result):
+    return rows_match(result, dict.fromkeys(("identity", "pixel", "guarded", "left"), NO_TIME), "0")
+
+
+def refuses(result):
+    return result.returncode == 2 and bool(result.stderr)
+
+
+# The count of inputs that the program is given, the variable that brings about a fault (FAULTS), and what has to come of it
+RUNS = ((INPUTS, "", compares), (INPUTS, "NO_TIME", compares_nothing),
+        ("0", "", refuses), (str((1 << 32) + 1), "", refuses), ("-1", "", refuses), (None, "", refuses),
+        (INPUTS, "FAIL_FORK", refuses), (INPUTS, "FAIL_STACK", refuses), (INPUTS, "FAIL_LIMIT", refuses),
+        (INPUTS, "FAIL_TIMER", refuses), (INPUTS, "FAIL_OUTPUT", refuses))
+
+
+def build(folder):
+    """Build the program with FUNCTIONS and FAULTS in it. Return it and a file of which it reads one byte."""
+    header, faults, program = (Path(folder) / name for name in ("functions.h", "faults.h", "runner"))
+    header.write_text(FUNCTIONS)
+    faults.write_text(FAULTS)
+    subprocess.run(["clang", "--target=i686-linux-gnu", "-msse2", "-mfpmath=sse", "-O1", "-w", "-no-pie",
+                    "-include", faults, "-I", folder, SOURCE, "-lm", "-o", program], check=True)
+    return program, header
+
 
 def main():
+    failed = 0
     with tempfile.TemporaryDirectory() as folder:
-        header, faults, program = (Path(folder) / name for name in ("functions.h", "faults.h", "runner"))
-        header.write_text(FUNCTIONS)
-        faults.write_text(FAULTS)
-        subprocess.run(["clang", "--target=i686-linux-gnu", "-msse2", "-mfpmath=sse", "-O1", "-w", "-no-pie",
-                        "-include", faults, "-I", folder, SOURCE, "-lm", "-o", program], check=True)
-        failed = 0
-        for count, fault in (("500", ""), ("500", "NO_TIME"), ("0", ""), (str((1 << 32) + 1), ""), ("500", "FAIL_FORK"),
-                             ("500", "FAIL_STACK"), ("500", "FAIL_LIMIT"), ("500", "FAIL_TIMER"),
-                             ("500", "FAIL_OUTPUT"), (None, ""), ("-1", "")):
-            command = [program, header] + ([count] if count else [])
-            result = subprocess.run(command, env={fault: "1"} if fault else {}, capture_output=True,
-                                    text=True, timeout=30)
-            if fault == "NO_TIME":
-                good = result.returncode == 0 and re.fullmatch(r"(?:\w+\t[1-9]\d*\t-4\t0\n){4}", result.stdout)
-            elif fault or count != "500":
-                good = result.returncode == 2 and bool(result.stderr)
-            else:
-                rows = sorted(result.stdout.splitlines())
-                counts = ("guarded", "[1-9]\\d*"), ("identity", "0"), ("left", "[1-9]\\d*"), ("pixel", "[1-9]\\d*")
-                good = result.returncode == 0 and len(rows) == len(counts) and all(
-                    re.fullmatch(rf"{name}\t[1-9]\d*\t{count}\t500", row) for (name, count), row in zip(counts, rows))
+        program, one_byte = build(folder)
+        for count, fault, good_result in RUNS:
+            result = subprocess.run([program, one_byte] + ([count] if count else []), env={fault: "1"} if fault else {},
+                                    capture_output=True, text=True, timeout=SECONDS)
+            good = good_result(result)
             print(f"{fault or count or 'missing count'}: {'ok' if good else 'FAIL'}")
             if not good:
                 print(result.stdout + result.stderr, end="")
             failed += not good
-        return int(bool(failed))
+    return int(bool(failed))
 
 
 if __name__ == "__main__":

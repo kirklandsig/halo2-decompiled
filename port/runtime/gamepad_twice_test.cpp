@@ -184,6 +184,18 @@ static bool a_in(int port, bool down)
 	return right;
 }
 
+/* whether the game's next read of a port has A down and the one after it up:
+   the press was over before the pad had the port */
+static bool one_press_in(int port)
+{
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL);
+	XINPUT_STATE first, second;
+	const bool read = pad && SUCCEEDED(XInputGetState(pad, &first)) && SUCCEEDED(XInputGetState(pad, &second));
+	if (pad)
+		XInputClose(pad);
+	return read && first.Gamepad.bAnalogButtons[0] == 0xff && second.Gamepad.bAnalogButtons[0] == 0;
+}
+
 static bool plays(int port)
 {
 	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL);
@@ -404,6 +416,7 @@ static void check_program_first(void)
 	send(copy, EV_KEY, BTN_A, 1, now() - 1000);
 	send(copy, EV_KEY, BTN_A, 0, now() - 900);
 	TEST_CHECK(g_call, "it plays again with its next press once the real one is gone", told(2, 0, 3000));
+	TEST_CHECK(g_call, "and the game has that press too, though it is over by then", one_press_in(1));
 	pad = make(0x045e, 0x02ea);
 	port = plug(pad);
 	TEST_CHECK(g_call, "a real pad that comes later has a port of its own, so a friend does not take the player's", port == 0 && told(1, 0, 3000));

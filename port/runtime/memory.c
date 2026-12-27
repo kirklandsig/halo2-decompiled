@@ -201,7 +201,7 @@ BOOL WINAPI port_VirtualFree(LPVOID address, SIZE_T size, DWORD free_type)
    there the first place ends at the last boundary (0x83140000) and the
    second holds the game's last 0x5000 bytes with the graphics memory. */
 
-#define PORT_VIEW_START 0x3145000u /* the graphics memory (port/graphics/graphics_memory.c) */
+#define PORT_VIEW_START PORT_PHYSICAL_END /* the graphics memory (port/graphics/graphics_memory.c) */
 #define PORT_VIEW_END 0x4000000u
 #define PORT_SECOND_BASE 0xf0000000u
 #define PORT_VIEW_UNIT (PORT_VIEW_START & ~(PORT_HOST_UNIT - 1))

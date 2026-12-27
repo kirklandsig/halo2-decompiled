@@ -1,8 +1,8 @@
 /* port/graphics/graphics_queue.h: the software drawing queue and the
    threads that draw from it. Shared by these files:
 
-     graphics_queue.c     the device thread queues draws, clears and copies
-                          and waits for them to finish
+     graphics_queue.c     the device thread queues draws and waits for them;
+                          graphics_queue_internal.h names its other files
      graphics_bands.c     drawing the queue one band of rows at a time
      graphics_meets.c     which earlier draws a draw must wait for because
                           they share memory
@@ -20,8 +20,7 @@
 #define PORT_PIPE_DRAWS 128           /* the most draws in flight: graphics_plan.h's PORT_PLAN_POOL */
 #define PORT_PIPE_THREADS_AT_MOST 32
 
-/* ---- one place in the queue ---- */
-
+/* what a place in the queue holds */
 enum port_queued_kind
 {
 	PORT_QUEUED_DRAW,
@@ -31,12 +30,44 @@ enum port_queued_kind
 	PORT_QUEUED_SWIZZLE       /* and back into the swizzled order */
 };
 
+/* ---- a queued draw's triangles (graphics_queue_triangles.c) ---- */
+
+struct port_queued_triangles
+{
+	struct port_band_triangles band_list;   /* what the bands read, all of it in MEMORY */
+	unsigned used;                          /* its vertices */
+	BYTE *memory;                           /* as malloc gave it */
+	size_t room;                            /* its bytes from the first cache line's start on */
+};
+
+/* port_queued_triangles_put replaces the list in Q. Pass the maximum combined
+   triangle count in MOST to reserve space for more corner indices. Pass 0
+   if no other draw can join this one.
+   port_queued_triangles_add appends a small draw. The caller must keep the
+   combined count within MOST. Each draw that joins has at most 32 triangles.
+   Both calls return 1 on success and 0 if allocation fails. An append also
+   returns 0 if growing the buffer would exceed PORT_QUEUED_MOST.
+   A failed append leaves the original list intact. */
+int port_queued_triangles_put(struct port_queued_triangles *q, struct port_triangle_list const *list, unsigned most);
+int port_queued_triangles_add(struct port_queued_triangles *q, struct port_triangle_list const *list);
+void port_queued_triangles_free(struct port_queued_triangles *q);
+
+/* Current and peak capacity in bytes of the queue slots' triangle buffers
+   and the device thread's buffer for immediate draws. The opening comment
+   in graphics_queue_triangles.c explains the two limits. */
+extern unsigned long port_queued_bytes, port_queued_bytes_most;
+#define PORT_QUEUED_KEPT (128u << 20)
+#define PORT_QUEUED_MOST (256u << 20)
+/* every place's memory but this one's given back, once the queue is drawn (graphics_queue.c) */
+void port_raster_lists_empty(struct port_queued_triangles const *but);
+
+/* ---- a place in the queue ---- */
+
 struct port_raster_queued
 {
 	enum port_queued_kind kind;
 	struct port_target target;
-	struct port_triangle *triangles;
-	unsigned count, room;
+	struct port_queued_triangles triangles;   /* none for a clear or a copy */
 	DWORD x0, y0, x1, y1, mask;
 	int pixel_on;
 	/* (at the start of a cache line, for port_raster_state_keep) */

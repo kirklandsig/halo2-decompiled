@@ -33,11 +33,10 @@ void __fastcall breakable_surface_mark_changed(long, long) {}
 /* The bits of all surfaces, and around them what else the game keeps. */
 static struct { byte before[64]; s_breakable_surface_state state; byte behind[64]; } memory;
 
-/* What a hit takes away: the number of a bit of the level's own surfaces or of its pieces', or one of these. */
-enum { NOTHING = -1, ANOTHERS = -2 };
+enum { NOTHING = -1, MULTIPLE_OR_OUTSIDE_ROW = -2 };
 
-/* Hits a surface of a piece, or of the level itself (NONE), and returns which of their bits is taken away. ANOTHERS stands
-   for more than one, and for one outside the bits of this part. */
+/* Hit a piece or the level itself (NONE) and return the index of the cleared bit in its row.
+   Return NOTHING if no bit changed, or MULTIPLE_OR_OUTSIDE_ROW if several changed or one was outside the row. */
 static long broken_by(long part, long piece, long surface)
 {
 	byte const *row = piece == NONE ? memory.state.structure_bits[part] : memory.state.instance_bits[part];
@@ -54,7 +53,7 @@ static long broken_by(long part, long piece, long surface)
 	for (long i = 0; i < (long)sizeof(memory) * 8; i++)
 	{
 		if (!(((byte const *)&memory)[i / 8] >> i % 8 & 1))
-			found = found == NOTHING && i >= first && i < first + count ? i - first : ANOTHERS;
+			found = found == NOTHING && i >= first && i < first + count ? i - first : MULTIPLE_OR_OUTSIDE_ROW;
 	}
 	return found;
 }

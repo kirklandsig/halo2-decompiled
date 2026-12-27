@@ -14,24 +14,13 @@
 #include "sound_mixbins.h"
 #include "sound_driver.h"
 #include "sound_driver_initialization.h"
+#include "sound_effect_impulses.h"
 #include "sound_effects_image.h"
 #include "network_voice.h"
 #include "physical_memory.h"
 #include "tag_data.h"
 
-struct s_looping_impulse_parameters {
-    short index, mixbin;
-    dword unused;
-    const s_tag_data *curve;
-    long identifier;
-};
-void sound_driver_dispose();
-void sound_driver_begin_frame();
-void sound_driver_pause_impulses();
-void sound_driver_resume_impulses();
-void __stdcall sound_driver_trigger_impulse(const s_looping_impulse_parameters *);
 void sound_wma_allocate_packets(s_sound_wma_codec_view *codec);
-void sound_driver_apply_effect_blocks(dword size, const dword *data);
 
 /* Storage normally installed by the surrounding game's startup. */
 s_static_memory_pool g_static_memory_pool;
@@ -102,9 +91,10 @@ static void impulse_playback(s_sound_driver_globals *driver, bool capture)
     sound_driver_trigger_impulse(&params);
     void *data;
     DWORD size;
-    IDirectSoundBuffer_Lock(b, 0, 1000, &data, &size, NULL, NULL, 0);
-    CHECK(test.impulse, driver->impulse_ids[0] == 27 && size == 1000 &&
-          ((byte *)data)[0] == 0 && ((byte *)data)[500] == 128 && ((byte *)data)[999] == 255);
+    enum { samples = k_sound_driver_impulse_buffer_size }; /* one byte per sample */
+    IDirectSoundBuffer_Lock(b, 0, samples, &data, &size, NULL, NULL, 0);
+    CHECK(test.impulse, driver->impulse_ids[0] == 27 && size == samples &&
+          ((byte *)data)[0] == 0 && ((byte *)data)[samples / 2] == 128 && ((byte *)data)[samples - 1] == 255);
     CHECK(test.impulse, (byte *)data >= pool && (byte *)data + size <= pool + sizeof(pool));
     DWORD initial = test_cursor(b), start = GetTickCount();
     do {
@@ -286,16 +276,25 @@ int main(int argc, char **)
     CHECK(test.driver, started && g_sound_driver_globals);
     if (!started) return finish();
     s_sound_driver_globals *driver = SOUND_DRIVER_GLOBALS;
-    CHECK(test.driver, driver->is_initialized && !driver->surround && driver->channel_count == 82 &&
-          driver->standard_voice_count == k_sound_driver_standard_voice_count && driver->voice_count == 52 &&
-          test_stream_count() == 82);
+    /* The effects image adds one submix voice. Each send gets both a plain and a spatial buffer. */
+    enum { channels = mono_channels + stereo_channels + wma_channels,
+           voices = k_sound_driver_standard_voice_count + 1,
+           send_buffers = 2 * k_sound_effect_send_count,
+           reverb_buffers = k_sound_driver_reverb_count * k_reverb_output_count,
+           buffers = voices + send_buffers + reverb_buffers + k_sound_driver_impulse_count };
+    CHECK(test.driver, driver->is_initialized && !driver->surround && driver->channel_count == channels &&
+          driver->standard_voice_count == k_sound_driver_standard_voice_count && driver->voice_count == voices &&
+          test_stream_count() == channels);
     CHECK(test.driver, g_sound_effects_image &&
           g_sound_effects_image->description->dwEffectCount == k_image_effect_count &&
-          driver->effects && test_buffer_count() == 68 && g_static_memory_pool.size < (long)sizeof(pool));
+          driver->effects && test_buffer_count() == buffers && g_static_memory_pool.size < (long)sizeof(pool));
     enum { required_stream_flag = 0x20000000 };
     CHECK(IDirectSound_CreateSoundStream, test_stream_flags(driver->channels[0].stream) == required_stream_flag);
     const DWORD effect = _image_effect_front_left, offset = 0x20, byte_count = sizeof(DWORD);
-    DWORD block[] = {0, 1ul << effect, 0, (byte_count << 16) | offset, 0x31570246};
+    /* The driver walks the payload by byte size, so the component count can stay zero. */
+    const DWORD component_count = 0, effect_mask = 1ul << effect, flags = 0;
+    const DWORD size_and_offset = (byte_count << 16) | offset, test_value = 0x31570246;
+    DWORD block[] = {component_count, effect_mask, flags, size_and_offset, test_value};
     sound_driver_apply_effect_blocks(sizeof(block), block);
     DWORD readback;
     IDirectSound_GetEffectData(driver->direct_sound, effect, offset, &readback, byte_count);

@@ -1,2 +1,5 @@
-"""The checks of port/link/player_folder_test.py, a file for each of its parts. A part's check_... function of the part's own name
-takes first_start_test.Checks and gives a word on what it had, or None. common.py has what several of them make up."""
+"""Each file tests one part of port/link/player_folder_test.py.
+
+For a part named NAME, check_NAME takes a Checks object from first_start_tests.common
+and records its results there. It returns a summary string or None.
+common.py supplies the programs, folders and systems that several parts simulate."""

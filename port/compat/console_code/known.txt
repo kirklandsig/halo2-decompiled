@@ -118,6 +118,7 @@ last digits: the console keeps a number unrounded on the float unit, or rounds i
 	camera_free_on_update
 	camera_view_update_projection
 	cloth_get_wind
+	collision_trace_shapes
 	light_build_projection_constants
 	light_shape_compute_extents
 	looping_sound_choose_offset

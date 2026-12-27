@@ -99,6 +99,7 @@ static const axis *axis_of(const kind *k, int code)
 	return 0;
 }
 
+/* Match a pseudoterminal by its path and a socket by its descriptor, even if readlink fails. */
 static stand_in *stand_in_of(int fd)
 {
 	char path[32], file[64];
@@ -297,13 +298,16 @@ static bool is_act(const act *one)
 	return right;
 }
 
-static bool has(HANDLE pad, const act *one, long most = 1500)
+enum { PAD_POLL_MS = 2, STABLE_READS = 40, ACT_READ_LIMIT = 300, DEFAULT_MAX_READS = 1500 };
+
+/* Return true as soon as the game reports the expected act within the read limit. */
+static bool wait_for_act(HANDLE pad, const act *one, long max_reads = DEFAULT_MAX_READS)
 {
-	for (long i = 0; i < most; i++)
+	for (long i = 0; i < max_reads; i++)
 	{
 		if (SUCCEEDED(XInputGetState(pad, &g_state)) && is_act(one))
 			return true;
-		Sleep(2);
+		Sleep(PAD_POLL_MS);
 	}
 	return false;
 }
@@ -312,10 +316,10 @@ static bool has(HANDLE pad, const act *one, long most = 1500)
 static bool stays(HANDLE pad, const act *one)
 {
 	bool right = true;
-	for (long i = 0; i < 40 && right; i++)
+	for (long i = 0; i < STABLE_READS && right; i++)
 	{
 		right = SUCCEEDED(XInputGetState(pad, &g_state)) && is_act(one);
-		Sleep(2);
+		Sleep(PAD_POLL_MS);
 	}
 	return right;
 }
@@ -330,7 +334,7 @@ static int wrong_acts(stand_in *pad, HANDLE game, int *count)
 	{
 		const axis *moved = one->type == EV_ABS ? axis_of(pad->model, one->code) : 0;
 		report(pad, one->type, one->code, one->value);
-		if (!has(game, one, 300) || !stays(game, one))
+		if (!wait_for_act(game, one, ACT_READ_LIMIT) || !stays(game, one))
 		{
 			const BYTE *analog = g_state.Gamepad.bAnalogButtons;
 			const short *stick = &g_state.Gamepad.sThumbLX;
@@ -340,7 +344,7 @@ static int wrong_acts(stand_in *pad, HANDLE game, int *count)
 				analog[3], analog[4], analog[5], analog[6], analog[7], stick[0], stick[1], stick[2], stick[3]);
 		}
 		report(pad, one->type, one->code, moved ? moved->rest : 0);
-		has(game, 0, 300);
+		wait_for_act(game, 0, ACT_READ_LIMIT);
 	}
 	printf("NOTE  %s: %d of %d acts right\n", pad->model->name, *count - wrong, *count);
 	return wrong;

@@ -59,6 +59,7 @@ static void set(unsigned char *bits, unsigned size, unsigned bit)
 }
 
 /* the questions' numbers: what a device has, one for each kind of event; then an axis's range, one for each axis */
+#define INPUT_REQUEST_TYPE _IOC_TYPE(EVIOCGID)
 #define FIRST_KIND_QUESTION _IOC_NR(EVIOCGBIT(0, 0))
 #define FIRST_AXIS_QUESTION _IOC_NR(EVIOCGABS(0))
 
@@ -68,7 +69,7 @@ static int answer(const char *who, unsigned long request, void *out)
 	static const unsigned short keys[] = {BTN_A, BTN_B, BTN_X, BTN_Y, BTN_TL, BTN_TR, BTN_SELECT, BTN_START, BTN_THUMBL, BTN_THUMBR};
 	static const unsigned short axes[] = {ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ, ABS_HAT0X, ABS_HAT0Y};
 	unsigned kind = _IOC_NR(request), size = _IOC_SIZE(request), i;
-	if (_IOC_TYPE(request) != 'E' || _IOC_DIR(request) != _IOC_READ)
+	if (_IOC_TYPE(request) != INPUT_REQUEST_TYPE || _IOC_DIR(request) != _IOC_READ)
 		return -1;
 
 	/* an axis's range: the directional pad's, a trigger's, a stick's */
@@ -77,8 +78,21 @@ static int answer(const char *who, unsigned long request, void *out)
 		struct input_absinfo *info = out;
 		unsigned axis = kind - FIRST_AXIS_QUESTION;
 		memset(info, 0, sizeof(*info));
-		info->minimum = axis == ABS_HAT0X || axis == ABS_HAT0Y ? -1 : axis == ABS_Z || axis == ABS_RZ ? 0 : -32768;
-		info->maximum = axis == ABS_HAT0X || axis == ABS_HAT0Y ? 1 : axis == ABS_Z || axis == ABS_RZ ? 255 : 32767;
+		if (axis == ABS_HAT0X || axis == ABS_HAT0Y)
+		{
+			info->minimum = -1;
+			info->maximum = 1;
+		}
+		else if (axis == ABS_Z || axis == ABS_RZ)
+		{
+			info->minimum = 0;
+			info->maximum = 255;
+		}
+		else
+		{
+			info->minimum = -32768;
+			info->maximum = 32767;
+		}
 		return 0;
 	}
 
@@ -121,7 +135,7 @@ static int asked(const char *name, int fd, unsigned long request, void *argument
 {
 	struct stat status;
 	char who[64] = "";
-	if (_IOC_TYPE(request) == 'E' && terminal(fd, &status))
+	if (_IOC_TYPE(request) == INPUT_REQUEST_TYPE && terminal(fd, &status))
 		return read_address(&status, who, sizeof(who)) ? answer(who, request, argument) : -1;
 	return ((ioctl_call)dlsym(RTLD_NEXT, name))(fd, request, argument);
 }

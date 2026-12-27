@@ -269,16 +269,17 @@ static int __stdcall fake_close(test_socket s)
 	return real_close(s);
 }
 
-/* the last address that was asked for the way there; and the address the
-   system sends from to member, which a private network joins one by one */
-static unsigned char asked[4];
-static const unsigned char member[4] = { 198, 51, 100, 212 }, *member_way;
+/* fake_connect remembers the destination so fake_own can return the
+   source address of a route that serves just one peer on a private network. */
+static unsigned char last_destination[4];
+static const unsigned char private_peer[4] = { 198, 51, 100, 212 };
+static const unsigned char *private_peer_source;
 
 static int __stdcall fake_connect(test_socket s, const void *address, int length)
 {
 	(void)s;
 	(void)length;
-	memcpy(asked, (const char *)address + ADDRESS_OFFSET, 4);
+	memcpy(last_destination, (const char *)address + ADDRESS_OFFSET, sizeof(last_destination));
 	set_error(0);
 	if (way_out)
 		return 0;
@@ -293,7 +294,10 @@ static int __stdcall fake_own(test_socket s, void *address, int *length)
 	set_error(0);
 	memset(address, 0, IPV4_ADDRESS_SIZE);
 	memcpy(address, &family, 2);
-	memcpy((char *)address + ADDRESS_OFFSET, member_way && !memcmp(asked, member, 4) ? member_way : way_out, 4);
+	const unsigned char *source = way_out;
+	if (private_peer_source && !memcmp(last_destination, private_peer, sizeof(private_peer)))
+		source = private_peer_source;
+	memcpy((char *)address + ADDRESS_OFFSET, source, sizeof(last_destination));
 	*length = IPV4_ADDRESS_SIZE;
 	return 0;
 }
@@ -382,16 +386,17 @@ static void stand_in(const char *name, void *call, void *was)
    address. Returns -1 if all 200 attempts to bind fail. */
 static int bound_socket(struct port_net_address *address)
 {
+	enum { first_port = 21000, port_count = 20000, process_stride = 131, attempt_stride = 7, bind_attempts = 200 };
 	static unsigned int turn;
 	int tries, s = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM);
 	memset(address, 0, sizeof(*address));
 	address->family = PORT_NET_FAMILY_IPV4;
 	address->address[0] = 127;
 	address->address[3] = 1;
-	for (tries = 0; tries < 200; tries++)
+	for (tries = 0; tries < bind_attempts; tries++)
 	{
-		unsigned int port = 21000 + ((unsigned int)port_net_host_process() * 131u +
-			__atomic_add_fetch(&turn, 1, __ATOMIC_RELAXED) * 7u) % 20000;
+		unsigned int port = first_port + ((unsigned int)port_net_host_process() * process_stride +
+			__atomic_add_fetch(&turn, 1, __ATOMIC_RELAXED) * attempt_stride) % port_count;
 		address->port[0] = (unsigned char)(port >> 8);
 		address->port[1] = (unsigned char)port;
 		if (!port_net_bind(s, address))
@@ -599,12 +604,13 @@ static void restore_socket_calls(void)
    sockets block. It has room for 256 sockets. */
 static void test_many_sockets(void)
 {
-	static int many[400];
+	enum { socket_attempts = 400 };
+	static int many[socket_attempts];
 	int count = 0, last, i;
 	install_socket_stand_ins();
 	sockets_left = 1000;
 	sockets_open = 0;
-	while (count < 400 && (many[count] = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM)) >= 0)
+	while (count < socket_attempts && (many[count] = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM)) >= 0)
 		count++;
 	check(count == 256 && port_net_last_reason() == PORT_NET_ERROR_OTHER && port_net_last_detail() == NO_MORE_SOCKETS,
 		"256 sockets at once, and one more is refused as by a system that has no more");
@@ -813,13 +819,13 @@ static void test_tunnel(void)
 	check(!best_address(address) && !memcmp(address, own, 4),
 		"a tunnel that cannot broadcast is not taken, though it is the way out: no search for games would get through");
 	check(holds_address(through) && holds_address(own), "an address is held while an adapter that is up has it");
-	check(place_becomes(through, PORT_NET_PLACE_OWN) && port_net_place(member) == PORT_NET_PLACE_FAR,
+	check(place_becomes(through, PORT_NET_PLACE_OWN) && port_net_place(private_peer) == PORT_NET_PLACE_FAR,
 		"through a way that takes everything, everybody is far");
 	give_adapters(private_network, 2, own);
-	member_way = through;
-	check(place_becomes(member, PORT_NET_PLACE_NEAR) && port_net_place(tunnel) == PORT_NET_PLACE_FAR,
+	private_peer_source = through;
+	check(place_becomes(private_peer, PORT_NET_PLACE_NEAR) && port_net_place(tunnel) == PORT_NET_PLACE_FAR,
 		"a PC that the system has a way of its own to is near, and any other far one is not");
-	member_way = NULL;
+	private_peer_source = NULL;
 	give_adapters(private_network, 1, through);
 	check(!holds_address(own), "and not once it has gone");
 	check(!best_address(address) && !memcmp(address, through, 4), "a tunnel is taken when there is no other");
@@ -947,10 +953,20 @@ static long heard_bytes(void)
 	return bytes;
 }
 
+/* Playback succeeds if the writes succeeded and the device recorded more
+   than 20 blocks. Keep the comparison signed so a failed size check fails too. */
+static int playback_heard(int elapsed_ms)
+{
+	enum { block_threshold = 20 };
+	const long bytes = block_threshold * BLOCK * sizeof(short);
+	return elapsed_ms >= 0 && heard_bytes() > bytes;
+}
+
 static void test_headset(void)
 {
 	/* With no device, 30 blocks of 20 ms should still take about 600 ms. */
 	enum { timed_blocks = 30, min_elapsed_ms = 450, max_elapsed_ms = 3000 };
+	enum { close_limit_ms = 4000, recovery_limit_ms = 6000 };
 	struct port_voice_device *device;
 	unsigned int start;
 	int took;
@@ -974,9 +990,9 @@ static void test_headset(void)
 
 	/* one that hangs */
 	_putenv("PORT_TEST_WAVE_GONE=stuck");
-	check(device && read_until(device, 0, 6000) > 0, "a microphone that hangs is let go, and the reads go on");
+	check(device && read_until(device, 0, recovery_limit_ms) > 0, "a microphone that hangs is let go, and the reads go on");
 	_putenv("PORT_TEST_WAVE_GONE=");
-	check(device && read_until(device, 1, 6000) > 0, "and one that works is found after it");
+	check(device && read_until(device, 1, recovery_limit_ms) > 0, "and one that works is found after it");
 	check(device && read_until(device, 1, 1000) == 1, "whose blocks the first one's late end does not touch");
 	_putenv("PORT_TEST_WAVE_GONE=stuck");
 	start = port_net_milliseconds();
@@ -984,7 +1000,7 @@ static void test_headset(void)
 		port_voice_device_close(device);
 	took = (int)(port_net_milliseconds() - start);
 	/* Once one outstanding block times out, close stops waiting for the rest. */
-	check(device && took < 4000, "a device that hangs holds up its close for one patience, not one a block");
+	check(device && took < close_limit_ms, "a device that hangs holds up its close for one patience, not one a block");
 	_putenv("PORT_TEST_WAVE_GONE=");
 
 	/* an earpiece plugged in after the start */
@@ -996,14 +1012,14 @@ static void test_headset(void)
 	check(took >= min_elapsed_ms && took < max_elapsed_ms && heard_bytes() == -1, "whose blocks take their time and go nowhere");
 	_putenv("PORT_TEST_WAVE_GONE=");
 	took = device ? write_blocks(device, 150) : -1;
-	check(took >= 0 && heard_bytes() > 20 * BLOCK * 2, "and are heard once something is plugged in");
+	check(playback_heard(took), "and are heard once something is plugged in");
 	_putenv("PORT_TEST_WAVE_GONE=stuck");
 	took = device ? write_blocks(device, 20) : -1;
-	check(took >= 0 && took < 6000, "one that hangs is let go");
+	check(took >= 0 && took < recovery_limit_ms, "one that hangs is let go");
 	_putenv("PORT_TEST_WAVE_GONE=");
 	remove(HEARD);
 	took = device ? write_blocks(device, 200) : -1;
-	check(took >= 0 && heard_bytes() > 20 * BLOCK * 2, "and the next one is heard");
+	check(playback_heard(took), "and the next one is heard");
 	if (device)
 		port_voice_device_close(device);
 	remove(SPOKEN);

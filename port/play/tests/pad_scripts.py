@@ -173,6 +173,7 @@ def scripts_end_the_film():
     assert script_copy.film_files(data)
     os.rename(os.path.join(data, "other", "made-up.bik"), os.path.join(data, "other", "MADE-UP.BIK"))
     assert script_copy.film_files(data), "a name in capitals, as some copies of a disc have them"
+    unchanged = ("clock", "pad", "action", "words", "note")
     paths = scripts()
     assert len(paths) >= 13, [os.path.basename(path) for path in paths]
     for path in paths:
@@ -194,8 +195,7 @@ def scripts_end_the_film():
         assert len(rest) == len(old), name
         for a, b in zip(old, rest):
             moved = 0.0 if a["time"] is None or a["clock"] != "seconds" else title - old[0]["time"]
-            assert [a[k] for k in ("clock", "pad", "action", "words",
-                                   "note")] == [b[k] for k in ("clock", "pad", "action", "words", "note")], (name, a, b)
+            assert all(a[k] == b[k] for k in unchanged), (name, a, b)
             assert (b["time"] is None) == (a["time"] is None) and \
                     (a["time"] is None or abs(b["time"] - a["time"] - moved) < 1e-3), (name, a, b)
     other = "# no such screen\n10 press a-button\n+5 tap b-button\n"
@@ -296,6 +296,14 @@ def runtime_steps(steps):
     return sum(2 if s["action"] == "press" else 1 for s in steps)
 
 
+def write_script(folder, name, text):
+    """Write a gamepad script in the test folder and return its path."""
+    path = os.path.join(folder, name)
+    with open(path, "w") as f:
+        f.write(text)
+    return path
+
+
 @check
 def scripts_runtime_reader():
     """Build the runtime's C reader and compare its step count with the Python reader's for each script.
@@ -326,21 +334,13 @@ def scripts_runtime_reader():
                            capture_output=True, text=True)
         if p.returncode:
             raise Skip("the reader's check does not link here: %s" % p.stderr.strip()[-200:])
-        bad = os.path.join(work, "bad.txt")
-        with open(bad, "w") as f:
-            f.write("1 press a-button\n2 press z-button\nlater press a-button\n3 press a-button 0\n"
-                    "4 stick left 2 0\n5 jump\n6 down left-trigger 0.5\n+1 up left-trigger\n")
-        reads = os.path.join(work, "reads.txt")
-        with open(reads, "w") as f:
-            f.write(READ_FORMS_GOOD)
-        pads = os.path.join(work, "pads.txt")
-        with open(pads, "w") as f:
-            f.write(PAD_FORMS_GOOD)
-        paths = scripts() + [bad, reads, pads]
-        waits = os.path.join(work, "waits.txt")
-        with open(waits, "w") as f:
-            f.write(WAIT_FORMS_GOOD + WAIT_FORMS_BAD)
-        paths.append(waits)
+        bad = write_script(work, "bad.txt",
+                           "1 press a-button\n2 press z-button\nlater press a-button\n3 press a-button 0\n"
+                           "4 stick left 2 0\n5 jump\n6 down left-trigger 0.5\n+1 up left-trigger\n")
+        reads = write_script(work, "reads.txt", READ_FORMS_GOOD)
+        pads = write_script(work, "pads.txt", PAD_FORMS_GOOD)
+        waits = write_script(work, "waits.txt", WAIT_FORMS_GOOD + WAIT_FORMS_BAD)
+        paths = scripts() + [bad, reads, pads, waits]
         p = subprocess.run([exe] + paths, capture_output=True, text=True)
         assert p.returncode == 0, "the runtime reader exited with %d: %s" % (p.returncode, p.stderr)
         counts = [int(x) for x in p.stdout.split()]
@@ -357,10 +357,7 @@ def scripts_runtime_reader():
 def temporary_script(text):
     """Write a script and remove it and its directory when the reader is done."""
     with tempfile.TemporaryDirectory(prefix="reader-", dir=scratch()) as work:
-        path = os.path.join(work, "s.txt")
-        with open(path, "w") as f:
-            f.write(text)
-        yield path
+        yield write_script(work, "s.txt", text)
 
 
 @check

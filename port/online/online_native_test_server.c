@@ -140,7 +140,7 @@ void stand_in_clock(int tests)
 	pthread_mutex_unlock(&stand_in_clock_lock);
 }
 
-static int stand_in_all_wait(int streams)
+static int stand_in_waiting_count_matches(int streams)
 {
 	int i, waiting = 0;
 	for (i = 0; i < STAND_IN_STREAMS; i++)
@@ -167,7 +167,7 @@ int stand_in_go_on(int milliseconds, int streams)
 	pthread_mutex_lock(&stand_in_clock_lock);
 	stand_in_moment += (long long)milliseconds * 1000000;
 	pthread_mutex_unlock(&stand_in_clock_lock);
-	while (!stand_in_all_wait(streams))
+	while (!stand_in_waiting_count_matches(streams))
 	{
 		if (stand_in_pc_time() > most)
 			return -1;

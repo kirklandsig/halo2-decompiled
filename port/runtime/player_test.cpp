@@ -17,6 +17,7 @@
    - say, note: a line for the player, with and without a message;
    - window: the game's window cannot be opened;
    - hold: the game's begin, and the end once the standard input ends;
+   - log-back: the log's disk goes away for one line, and is back;
    - crash, crash-library, crash-driver, crash-nowhere, crash-thread, divide,
      abort: the ends by a fault; with PORT_TEST_HANDLER the program has its own handler
      of a bad address, put in before the runtime's. */
@@ -39,6 +40,9 @@ extern "C" test_handler __cdecl signal(int number, test_handler taker);
 extern "C" int __cdecl dladdr(const void *address, void *information);
 extern "C" void *__cdecl dlsym(void *library, const char *name);
 extern "C" int __cdecl port_root_folder(char *folder, unsigned long size);
+extern "C" void __cdecl port_player_log_back(void);
+extern "C" int __cdecl open(const char *path, int flags, ...);
+extern "C" int __cdecl dup2(int from, int to);
 
 /* the runtime's question for the other end of its standard error (the
    linker's --wrap): PORT_TEST_PEER is the answer, so no test needs the
@@ -288,6 +292,14 @@ int main()
 		}
 		else if (mode_is("note"))
 			port_host_player_note("port test: ", message);
+		else if (mode_is("log-back"))
+		{
+			line("before the log's disk went");
+			dup2(open("/dev/full", 1 /* to write */), 2);
+			line("while it was away");
+			port_player_log_back();
+			line("once it was back");
+		}
 		else if (mode_is("hold"))
 		{
 			char byte;

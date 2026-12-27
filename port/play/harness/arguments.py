@@ -89,8 +89,8 @@ def parser(about):
     other = ap.add_argument_group("instead of a run")
     other.add_argument("--dry-run", action="store_true", help="print the command and settings; no build, no run")
     other.add_argument("--report-only", action="store_true", help="write the report again from the last run")
-    other.add_argument("--clean", action="store_true", help="delete every kept frame, scratch root, cache drive and "
-                       "saved game, then stop")
+    other.add_argument("--clean", action="store_true", help="delete kept saves, floor grids, unused caches and "
+                       "finished runs' frames and scratch roots, then stop")
     other.add_argument("--out", default=PLAY_OUT, help=argparse.SUPPRESS)
     return ap
 

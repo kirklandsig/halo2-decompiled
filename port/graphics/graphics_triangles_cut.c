@@ -140,6 +140,17 @@ static unsigned port_clip_pieces(struct port_triangle const *triangle, int const
 	return made;
 }
 
+/* Mark the corners at or beyond the plane and return 1 if all three are inside.
+   A NaN fails the comparison even when the other corners are inside. */
+static inline __attribute__((always_inline)) int port_triangle_at_or_beyond(struct port_triangle const *t,
+	float near, int inside[3])
+{
+	inside[0] = t->w[0] >= near;
+	inside[1] = t->w[1] >= near;
+	inside[2] = t->w[2] >= near;
+	return inside[0] && inside[1] && inside[2];
+}
+
 /* the cut at the plane where w is NEAR, each triangle cut counted in CUTS */
 static unsigned port_clip_w(struct port_triangle const *triangles, unsigned count, struct port_triangle *out, float near,
 	unsigned long *cuts)
@@ -148,8 +159,8 @@ static unsigned port_clip_w(struct port_triangle const *triangles, unsigned coun
 	for (t = 0; t < count; t++)
 	{
 		struct port_triangle const *triangle = &triangles[t];
-		int const inside[3] = { triangle->w[0] >= near, triangle->w[1] >= near, triangle->w[2] >= near };
-		if (inside[0] && inside[1] && inside[2])
+		int inside[3];
+		if (port_triangle_at_or_beyond(triangle, near, inside))
 		{
 			out[made++] = *triangle;
 			continue;
@@ -190,8 +201,8 @@ int port_eye_cut_needed(struct port_triangle const *triangles, unsigned count)
 	unsigned t;
 	for (t = 0; t < count; t++)
 	{
-		float const *w = triangles[t].w;
-		if (!(w[0] >= PORT_EYE_NEAR && w[1] >= PORT_EYE_NEAR && w[2] >= PORT_EYE_NEAR) ||
+		int inside[3];
+		if (!port_triangle_at_or_beyond(&triangles[t], PORT_EYE_NEAR, inside) ||
 			!port_triangle_placed(&triangles[t]))
 			return 1;
 	}

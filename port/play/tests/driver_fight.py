@@ -157,12 +157,19 @@ def fight_steps_on_known_floor():
         d.s.update({"goal": level3.GOALS.index(goal), "trail": [trail + (0.0,)]})
         f = {"steps": 0}
         d.step_back(f, (1.0, 0.0, 0.0), ORIGIN, 1000)
-        assert (way is None) == ("step" not in f) and (way is None or
-                                                       abs(geometry.half_turn(math.degrees(
-                                                               f["step"]["way"]) - way)) < 0.01), (goal, trail, f)
+        if way is None:
+            assert "step" not in f, (goal, trail, f)
+        else:
+            assert "step" in f, (goal, trail, f)
+            degrees = math.degrees(f["step"]["way"])
+            assert abs(geometry.half_turn(degrees - way)) < 0.01, (goal, trail, f)
         assert d.footing(ORIGIN, 0.0) == (goal == 40)
     # past a friend to one side, to the other where only that one has a footing, or not at all
     d.s["goal"] = level3.GOALS.index(35)
+    # Even for a wide dodge, test the trail at the ordinary step distance of 0.6.
+    for x, z, safe in ((0.1, 0.6, True), (0.09, 0.6, False), (0.1, -0.61, False)):
+        d.s["trail"] = [(x, 0.0, z)]
+        assert d.footing(ORIGIN, 0.0, 1.15) == safe
     for y, way in ((-0.6, -90.0), (0.6, 90.0), (3.0, None)):
         d.s["trail"], f = [(0.0, y, 0.0)], {"steps": 0}
         d.step_past(f, 1000, ORIGIN, 0.0)
@@ -395,14 +402,14 @@ def fight_target():
         return [Actor(0, 60, 3, (0.0, distance, 0.0), near_sight, 2.0),
                 Actor(1, 61, 3, (4.0, -2.0, 0.0), far_sight, 2.0)]
 
-    for foes, aim in ((make_foes(0, 3), 1), (make_foes(2, 3), 0),
-                      (make_foes(0, 3, distance=1.5), 0), (make_foes(0, 0), 0)):
+    for foes, aim in ((make_foes(0, 3), 1), (make_foes(0, 3, distance=1.5), 0), (make_foes(0, 0), 0)):
         d, _, _ = fighter(foes)
         d.s["hit_at"] = 1000
         assert d.fight(1.0, 1000, ORIGIN, AHEAD) and d.s["fight"]["target"] == aim, (foes, d.s["fight"])
-    d, _, _ = fighter(make_foes(2, 3))
+    foes = make_foes(2, 3)
+    d, _, _ = fighter(foes)
     d.s["hit_at"] = 1000
-    assert d.fight(1.0, 1000, ORIGIN, AHEAD) and d.s["fight"]["target"] == 0
+    assert d.fight(1.0, 1000, ORIGIN, AHEAD) and d.s["fight"]["target"] == 0, (foes, d.s["fight"])
     d.s["actors"] = make_foes(0, 3)
     assert d.fight(1.6, 1050, ORIGIN, AHEAD) and d.s["fight"]["target"] == 1, d.s["fight"]
 

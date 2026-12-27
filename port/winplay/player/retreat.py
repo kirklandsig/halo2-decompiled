@@ -12,7 +12,8 @@ import math
 from winplay.geometry import angles, bearing, flat, frame_to_world, off, world_to_frame
 from winplay.player.common import (
     LEVEL_FIGHT_AIM, LEVEL_FIGHT_RANGE, LEVEL_HUNT_AFTER, LEVEL_HUNT_MOVED, LEVEL_RETREAT_MOST, LEVEL_SEARCH_READS,
-    LEVEL_SHIELD_FULL, LEVEL_SHIELD_LOW, LEVEL_THROW_FAR, LEVEL_TRACK_GAP, LEVEL_VITALS_EVERY, WAY_HIGH, WAY_JOIN)
+    LEVEL_SHIELD_FULL, LEVEL_SHIELD_LOW, LEVEL_THROW_FAR, LEVEL_TRACK_GAP, LEVEL_VITALS_EVERY)
+from winplay.player.way_walk import places_at_height, rejoin_way
 
 TRACK_LOOP = 0.7                # two places of the track this near are one: what lies between is a loop, and is left out
 LEVEL_RETREAT_MIN = 4.0         # without a cover line it goes back so far at least,
@@ -296,8 +297,5 @@ class Retreat:
     def join_nearest(k, u):
         """Rejoin route K at the point nearest U in horizontal distance among points within WAY_HIGH in height.
         Leave the route unchanged if no such point is within WAY_JOIN."""
-        near = [(flat(u, q), j) for j, q in enumerate(k["places"]) if abs(u[2] - q[2]) <= WAY_HIGH]
-        away, at = min(near) if near else (math.inf, None)
-        if away <= WAY_JOIN:
-            k["at"], k["fails"], k["backs"] = at, 0, 0
-            k["note"]["rejoined"] = k["note"].get("rejoined", 0) + 1
+        # Check reach after selection. A first distance of NaN leaves the retreat's route unchanged.
+        rejoin_way(k, places_at_height(u, k["places"]))

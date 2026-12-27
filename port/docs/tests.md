@@ -45,7 +45,7 @@ your copy of the game.
 | `python3 port/link/first_start_test.py`, `port/link/player_folder_test.py` | choosing a copy of the game and testing both player folders, including simulated Linux PCs |
 | `port/play/test.py`, `port/winplay/test.py`, `port/menus/test.py`, `port/speed/test.py` | the programs that play |
 | `port/longrun/test.py`, `port/longrun/evening_test.py` | counters that come round; the made-up player that plays an evening, closes the window, pulls gamepads out and presses every key |
-| `python3 port/checks/test.py` | the checkers' marks on the game's pools, page caches, heaps and level data, their reports, the table of values at odd addresses and the list of known places, the comparison of two builds, and each fault mended |
+| `python3 port/checks/test.py` | the checkers' marks on the game's pools, page caches, heaps and level data, the race detector, their reports, the table of values at odd addresses and the list of known places, the comparison of two builds, and each fault mended |
 
 **To play the menus on your own copy**, run `python3 port/menus/run.py --data copy` with the folder
 that holds `maps` in place of `copy`. Status 1 means a path through the menus differed from its script.

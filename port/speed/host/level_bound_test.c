@@ -88,18 +88,18 @@ static unsigned long test_levels(struct port_lod_planes const *planes, long cons
 		if (port_form() != PORT_FORM_FOUR && !(n & 7))
 		{
 			int __attribute__((aligned(32))) columns[8], rows[8];
-			port_wideh_vec eight[PORT_TEXTURE_STAGES];
+			float const *eight;
 			int lane;
 			for (lane = 0; lane < 8; lane++)
 			{
 				columns[lane] = (int)(column + lane <= box[1] ? column + lane : box[1]);
 				rows[lane] = (int)row;
 			}
-			if (!PORT_FORM_OF_EIGHT(lods)(&test_plan, planes, columns, rows, (void *)eight))
-				failures++;
-			else
-				for (lane = 0; lane < 8; lane++)
-					failures += ((float const *)&eight[0])[lane] != 0.0f;
+			port_wide_triangle_begin(&test_plan, 0, &test_pixel, planes);
+			eight = (float const *)PORT_FORM_OF_EIGHT(levels)(&test_plan, 0, columns, rows);
+			for (lane = 0; eight && lane < 8; lane++)
+				failures += eight[lane] != 0.0f;
+			failures += !eight;
 		}
 #endif
 		++*pixels;
@@ -187,6 +187,7 @@ int main(int argc, char **argv)
 	unsigned long cases = test_count_of(argc, argv, 20000), c, edges = 0, close = 0, pixels = 0, wrong = 0, other = 0;
 	test_cubes = argc > 2 && strcmp(argv[2], "cubes") == 0;
 	test_plan.cube_lods = test_cubes;
+	test_plan.used_count = 1;   /* (stage 0) */
 	test_pixel.counts = &test_counts;
 	for (c = 0; c < cases; c++)
 	{

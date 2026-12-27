@@ -342,6 +342,12 @@ def walk_push_durations():
         assert d.round_block(9, way, [way], ORIGIN, AHEAD, 200, False)
         assert d.s["pending"]["n"] == ticks and d.s["pending"]["why"] == "detour"
     assert not d.round_block(9, way, [way], ORIGIN, AHEAD, 300, False)
+    # Over the shaft, leave a tenth of a unit of floor beyond the end of the step.
+    d.s["detours"] = 0
+    d.in_shaft = lambda pos: True
+    d.footing = lambda pos, side, reach: reach == 0.9
+    assert d.round_block(9, way, [way], ORIGIN, AHEAD, 300, False)
+    assert math.dist(d.s["pending"]["target"], (0.0, -0.8, 0.0)) < 1e-6
     for jump, distance, ticks in ((False, 0.1, 6), (True, 0.1, 12), (False, 5.0, 60), (True, 5.0, 60)):
         d.s.pop("pending", None)
         d.o["cell"] = distance
@@ -351,6 +357,15 @@ def walk_push_durations():
             search["jump_next"] = (0, 0), (1, 0), 0
         d.search_step(9, FAR_BOX, ORIGIN, AHEAD, 400, 4.0)
         assert d.s["pending"]["n"] == ticks and bool(d.s["pending"].get("jump")) == jump
+
+
+@check
+def search_step_reasons():
+    """Label a step by its route, including exploration when the volume has no goal cells."""
+    for target, why in (((3, 0, 0), "plan"), ((3.5, 0.5, 0), "explore")):
+        d, _, _ = fighter([], face=-1)
+        d.search_step(9, geometry.box_at(target, 0.2), ORIGIN, AHEAD, 100, 1.0)
+        assert d.s["pending"]["why"] == why
 
 
 @check

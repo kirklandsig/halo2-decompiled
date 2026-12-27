@@ -80,6 +80,16 @@ int PORT_TEST_CALL port_test_send_raw(unsigned short port, const void *data, int
 	return port_test_send_from(0x7f000001u, port, data, length, 1);
 }
 
+/* Sum the squared samples in a decoder frame or a stretch of recorded sound. */
+static double port_test_energy(const short *samples, int count)
+{
+	double energy = 0;
+	int i;
+	for (i = 0; i < count; i++)
+		energy += (double)samples[i] * samples[i];
+	return energy;
+}
+
 /* Check whether a voice decoder recovers after a minute of the frame
    that adds the most to its own output. Feed the same encoded tone to
    this decoder and a fresh one. Return 1 if the fresh decoder produces
@@ -106,11 +116,11 @@ int PORT_TEST_CALL port_test_codec_recovers(void)
 			speech[i] = (short)(8000 * sin((n * PORT_VOICE_CODEC_SAMPLES + i) * 6.28318530718 * 200 / PORT_VOICE_CODEC_RATE));
 		port_voice_encode(&encoder, speech, frame);
 		port_voice_decode(&spoiled, frame, heard);
-		for (i = 0; n >= frames_per_second && i < PORT_VOICE_CODEC_SAMPLES; i++)
-			after += (double)heard[i] * heard[i];
+		if (n >= frames_per_second)
+			after += port_test_energy(heard, PORT_VOICE_CODEC_SAMPLES);
 		port_voice_decode(&fresh, frame, heard);
-		for (i = 0; n >= frames_per_second && i < PORT_VOICE_CODEC_SAMPLES; i++)
-			alone += (double)heard[i] * heard[i];
+		if (n >= frames_per_second)
+			alone += port_test_energy(heard, PORT_VOICE_CODEC_SAMPLES);
 	}
 	return alone > 0 && after > alone / 2 && after < alone * 2;
 }
@@ -204,7 +214,8 @@ void PORT_TEST_CALL port_test_sleep(int milliseconds)
 
 /* ---- sound files for the sound headset ---- */
 
-#define PORT_TEST_RATE 8000
+#define PORT_TEST_RATE PORT_VOICE_CODEC_RATE
+#define PORT_TEST_WAV_HEADER_BYTES 44
 
 /* words in the made speech: where each begins and ends, in milliseconds */
 static const int port_test_words[2][2] = { { 400, 1300 }, { 2200, 3000 } };
@@ -220,9 +231,11 @@ int PORT_TEST_CALL port_test_speech(const char *name, int rate)
 	static const double vowels[4][3] = { { 730, 1090, 2440 }, { 270, 2290, 3010 }, { 300, 870, 2240 }, { 530, 1840, 2480 } };
 	static const double widths[3] = { 70, 100, 150 };
 	static double sound[PORT_TEST_SPEECH * PORT_TEST_RATE / 1000];
+	const int samples_per_vowel = PORT_TEST_RATE / 5;
 	const int count = (int)(sizeof(sound) / sizeof(sound[0]));
 	double place[3] = { 730, 1090, 2440 }, memory[3][2], phase = 0, before = 0, most = 1e-9;
-	unsigned char header[44] = { 'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0, 0, 0, 1, 0, 1, 0,
+	unsigned char header[PORT_TEST_WAV_HEADER_BYTES] = {
+		'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0, 0, 0, 1, 0, 1, 0,
 		0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 16, 0, 'd', 'a', 't', 'a' };
 	const unsigned int sample_bytes = 2 * (unsigned int)count;
 	FILE *file;
@@ -231,7 +244,7 @@ int PORT_TEST_CALL port_test_speech(const char *name, int rate)
 	for (i = 0; i < count; i++)
 	{
 		double time = i * 1000.0 / PORT_TEST_RATE, loud = 0, pulse, value;
-		const double *vowel = vowels[(i / 1600) % 4];
+		const double *vowel = vowels[(i / samples_per_vowel) % 4];
 		for (word = 0; word < 2; word++)
 		{
 			double in = time - port_test_words[word][0], out = port_test_words[word][1] - time;
@@ -261,7 +274,7 @@ int PORT_TEST_CALL port_test_speech(const char *name, int rate)
 	file = fopen(name, "wb");
 	if (!file)
 		return -1;
-	port_write_le32(header + 4, 36 + sample_bytes);  /* RIFF size excludes the first eight bytes */
+	port_write_le32(header + 4, sizeof(header) - 8 + sample_bytes);  /* RIFF size excludes the first eight bytes */
 	port_write_le32(header + 24, (unsigned int)rate);
 	port_write_le32(header + 28, 2 * (unsigned int)rate);
 	port_write_le32(header + 40, sample_bytes);
@@ -289,16 +302,6 @@ static int port_test_sound(const char *name, int skip, short *samples, int room)
 		samples[count++] = (short)(low | high << 8);
 	fclose(file);
 	return count;
-}
-
-/* Sum the squared samples once for a stretch compared at many delays. */
-static double port_test_energy(const short *samples, int count)
-{
-	double energy = 0;
-	int i;
-	for (i = 0; i < count; i++)
-		energy += (double)samples[i] * samples[i];
-	return energy;
 }
 
 /* Return the normalized correlation of two stretches. The first energy
@@ -330,7 +333,8 @@ static double port_test_correlation(const short *a, const short *b, int count, d
 int PORT_TEST_CALL port_test_heard(const char *spoken, const char *heard, int skip, int word, int *later, int *alike, int *loud)
 {
 	static short a[PORT_TEST_RATE * 8], b[PORT_TEST_RATE * 12];
-	int count_a = port_test_sound(spoken, 44, a, PORT_TEST_RATE * 8), count_b = port_test_sound(heard, skip, b, PORT_TEST_RATE * 12);
+	int count_a = port_test_sound(spoken, PORT_TEST_WAV_HEADER_BYTES, a, PORT_TEST_RATE * 8);
+	int count_b = port_test_sound(heard, skip, b, PORT_TEST_RATE * 12);
 	int from = port_test_words[word][0] * (PORT_TEST_RATE / 1000), to = port_test_words[word][1] * (PORT_TEST_RATE / 1000);
 	double best = -2, own;
 	int lag;

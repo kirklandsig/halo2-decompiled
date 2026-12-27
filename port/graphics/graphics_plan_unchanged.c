@@ -8,10 +8,14 @@
 
    PORT_W(textures_dark) tests these inputs as it reads a span. If every
    live lane passes a zero test and PORT_W(numbers) accepts its inputs,
-   the span skips the remaining optional texture reads and the combiners. The
-   blend is skipped too where the draw writes no depth and no stencil. Else the
-   usual steps take a color of zero. A pass that goes by rows is asked for
-   whole runs of such spans, before any texel is weighed (PORT_W(even_unchanged)).
+   the span skips the remaining optional texture reads and the combiners.
+   The rasterizer skips the blend but still writes depth and stencil
+   where required. When one row supplies two rows, it runs the usual
+   finishing steps with a source color of zero.
+
+   For a screen pass, PORT_W(even_unchanged) finds whole runs of spans
+   whose colors stay unchanged. A pass that caches filtered rows can
+   fill that cache during the test.
 
    The zero tests rely on multiplication by zero giving zero. The
    constants are finite, but vertex inputs and texture samples derived

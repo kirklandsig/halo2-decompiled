@@ -46,6 +46,7 @@ FAMILIES = [
     ("files", "files_test.cpp"),
     ("drive d: as the image of a disc", "disc_files_test.cpp"),
     ("the copies of the maps", "map_copies_test.cpp"),
+    ("a disk that goes away and comes back", "lost_files_test.cpp"),
     ("the drives' folders", "drives_test.cpp"),
     ("saves at the program's end", "finish_test.cpp"),
     ("a save cut off", "saves_test.cpp"),
@@ -219,7 +220,7 @@ HOST_TEST_LIBRARY = ("port_host_layer_library.dll", "-DPORT_HOST_LAYER_LIBRARY",
 STRICT = ("windows/strict_system.h", "-DPORT_STRICT_SYSTEM", "windows/strict_system.c")
 STRICT_LINK = ["/IGNORE:4217"]
 # the calls a test puts its own in place of: log_test.cpp makes the one that cuts the log slow, files_test.cpp has Windows
-# name no folder for the user, map_copies_test.cpp a disk that is slow, fails or has no room
+# name no folder for the user, map_copies_test.cpp a disk that is slow, fails or has no room, lost_files_test.cpp one that goes away
 CLOCK_WRAPS = ["/WRAP:port_host_clock_gettime", "/WRAP:port_host_nanosleep"]     # test_clock.h
 WRAPS = {"gamepad_script_test.cpp": CLOCK_WRAPS, "gamepad_windows_test.cpp": CLOCK_WRAPS,
          "saves_test.cpp": ["/WRAP:" + call for call in saves_test.WINDOWS_WRAPS],
@@ -229,7 +230,9 @@ WRAPS = {"gamepad_script_test.cpp": CLOCK_WRAPS, "gamepad_windows_test.cpp": CLO
          "settings_file_test.cpp": ["/WRAP:_commit", "/WRAP:_close", "/WRAP:port_host_ftruncate"],
          "files_test.cpp": ["/WRAP:port_host_user_folder", "/WRAP:port_host_opendir"],
          "map_copies_test.cpp": ["/WRAP:_write", "/WRAP:_commit", "/WRAP:port_host_clock_gettime", "/WRAP:port_host_ftruncate",
-                                 "/WRAP:port_host_disk_fills_room", "/WRAP:port_copies_fit"]}
+                                 "/WRAP:port_host_disk_fills_room", "/WRAP:port_copies_fit"],
+         "lost_files_test.cpp": ["/WRAP:port_host_open", "/WRAP:_read", "/WRAP:_write", "/WRAP:_commit", "/WRAP:port_host_stat",
+                                "/WRAP:port_host_read_at"]}
 # the C library's calls that take a file's name as bytes, or have a fault of their own (host_windows_files.c, "names"): no file of
 # the runtime's may call one
 PLAIN_FILE_CALLS = ("fopen", "remove", "rename", "_open", "_unlink", "_mkdir", "_rmdir", "_chsize", "_chsize_s",

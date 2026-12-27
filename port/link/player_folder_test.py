@@ -6,9 +6,10 @@ Start at main. PARTS names the parts, each a file in folder_tests with the funct
     python3 port/link/player_folder_test.py [PART ...] [--no-wine]
     python3 port/link/player_folder_test.py game --program FILE --data COPY [--xbe FILE] [--only NAME,NAME]
 
-By default, all parts except game run with stand-ins and made-up game files. The first-start tests use the small
-program from first_start_test.py. It links the port's first_start.c, disc_image.c and data_folder.c to find
-and check the player's copy.
+By default, all parts except game run with stand-ins and made-up game files.
+The first-start tests use first_start_tests/stand_in_game.c in place of the game.
+In that folder, common.build and windows.build_windows link it with the port's code
+for finding and checking the player's copy, including first_start.c, disc_image.c and data_folder.c.
 Only game needs a program built by port/link.py and the player's own files. No test opens a window.
 Commands that run different parts can run at the same time.
 
@@ -43,10 +44,12 @@ import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-import first_start_test as first  # noqa: E402
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "port"))
+from first_start_tests import common as first  # noqa: E402
 from folder_tests.game import GAME_SECONDS, LACKS, OTHERS, check_game  # noqa: E402
 
-OUT = Path(__file__).resolve().parents[2] / "build" / "port" / "player-folder-test"      # (a folder in it for each part)
+OUT = ROOT / "build" / "port" / "player-folder-test"      # (a folder in it for each part)
 PARTS = ("folders", "linux", "windows", "shells", "pc", "other")        # each a file in folder_tests, as game is
 
 
@@ -76,7 +79,6 @@ def main():
         if part != "game":
             shutil.rmtree(first.OUT, ignore_errors=True)
         (first.OUT / "cases").mkdir(parents=True, exist_ok=True)
-        (first.OUT / "host.c").write_text(first.HOST)
         check, began = first.Checks(), time.time()
         if part == "game":
             more = check_game(check, args.program, args.data, args.xbe, only, args.seconds)

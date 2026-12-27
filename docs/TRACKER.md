@@ -58,8 +58,9 @@ there and what should stand there. The next batch works on those reasons, and
 then a new reader marks the file again.
 
 **A file is finished when two different readers give it a 5.** The readers are
-AI models, not people: the first is OpenAI's, the second Google's. A file that
-is changed later is read again, so a number here can also go down. Ten files of
+AI models, not people, and each starts without any memory of the work: the
+first is OpenAI's, the second Google's or Anthropic's. A file that is changed
+later is read again, so a number here can also go down. Ten files of
 the source and 74 of the port are not in the counts yet.
 
 ## The game's source

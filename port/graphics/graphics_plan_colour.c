@@ -36,6 +36,7 @@
 #include <string.h>
 
 #include "graphics_plan.h"
+#include "graphics_shader_internal.h"   /* combiner words */
 
 /* ---- the program decoded, once a draw ---- */
 
@@ -100,19 +101,6 @@ static void port_plan_inputs_of(struct port_plan_stage *st, DWORD stage, DWORD r
 	}
 }
 
-/* the registers a half's word names for its outputs: the product AB, CD, and
-   their sum or choice (0: none) */
-struct port_plan_outputs
-{
-	unsigned ab, cd, sum;
-};
-
-static struct port_plan_outputs port_plan_outputs_of(DWORD word)
-{
-	struct port_plan_outputs const out = { (word >> 4) & 15, word & 15, (word >> 8) & 15 };
-	return out;
-}
-
 /* Finds which result each register lane holds after a stage. It follows the
    plain way's write order, colour before alpha, keeps only the last result
    written to each lane, and groups the surviving writes by register and
@@ -133,9 +121,9 @@ static void port_plan_writes_of(struct port_plan_stage *st, DWORD rgb_out, struc
 	if (color.sum)
 		for (lane = 0; lane < 3; lane++)
 			from[color.sum][lane] = PORT_PLAN_SUM;
-	if ((rgb_out & 0x80000) && color.ab)
+	if ((rgb_out & PORT_AB_BLUE_TO_ALPHA) && color.ab)
 		from[color.ab][3] = PORT_PLAN_AB_BLUE;
-	if ((rgb_out & 0x40000) && color.cd)
+	if ((rgb_out & PORT_CD_BLUE_TO_ALPHA) && color.cd)
 		from[color.cd][3] = PORT_PLAN_CD_BLUE;
 	if (alpha.ab)
 		from[alpha.ab][3] = PORT_PLAN_AB;
@@ -287,7 +275,8 @@ static void port_plan_known_of(struct port_plan_stage *st, port_vec const *r)
 }
 
 /* Read a final combiner input from a register, V1 + R0, E times F or
-   zero. Clamp it to [0, 1] before applying any inversion. */
+   zero. Clamp it to [0, 1] before applying any inversion. port_final_sum_open
+   leaves programs that need sums above 1 to the plain path. */
 static inline __attribute__((always_inline)) port_vec port_plan_final_read(port_vec const *r,
 	struct port_plan_final_input in, port_vec sum, port_vec ef)
 {
@@ -409,9 +398,9 @@ void port_plan_program_of(struct port_pixel_plan *plan, struct port_pixel_state 
 	plan->g_slot = port_plan_final_slot(g & 15);
 	plan->g_lane = (g >> 4) & 1 ? 3 : 2;
 	plan->g_invert = (g >> 5) & 1;
-	plan->v1_invert = (flags & 0x40) != 0;
-	plan->r0_invert = (flags & 0x20) != 0;
-	plan->sum_clamp = (flags & 0x80) != 0;
+	plan->v1_invert = (flags & PORT_FINAL_INVERT_V1) != 0;
+	plan->r0_invert = (flags & PORT_FINAL_INVERT_R0) != 0;
+	plan->sum_clamp = (flags & PORT_FINAL_CLAMP_SUM) != 0;
 	/* (nothing sets the fog's colour while a draw is drawn) */
 	plan->fog_color = port_plan_color(port_pixel_fog_word() | 0xff000000u);
 	port_plan_constants_of(plan, state);
@@ -483,12 +472,27 @@ static inline __attribute__((always_inline)) port_vec port_plan_final_input(stru
 	return plan->final_known[k] ? plan->final_value[k] : port_plan_final_read(r, plan->final[k], sum, ef);
 }
 
+/* Add the clamped inputs after any inversions. A lane holds a channel or a pixel. */
+static inline __attribute__((always_inline)) port_vec port_plan_v1_r0(struct port_pixel_plan const *plan,
+	port_vec v1, port_vec r0)
+{
+	port_vec sum;
+	v1 = port_vclamp(v1, 0.0f, 1.0f);
+	r0 = port_vclamp(r0, 0.0f, 1.0f);
+	if (plan->v1_invert)
+		v1 = port_vsplat(1.0f) - v1;
+	if (plan->r0_invert)
+		r0 = port_vsplat(1.0f) - r0;
+	sum = v1 + r0;
+	return plan->sum_clamp ? port_vclamp(sum, 0.0f, 1.0f) : sum;
+}
+
 /* Run the stages on one pixel's registers in r. The final combiner
    computes A * B + (1 - A) * C + D for RGB and uses G for alpha.
    It clamps each result to [0, 1] and writes it to out. */
 void port_plan_combine(struct port_pixel_plan const *plan, port_vec *r, float out[4])
 {
-	port_vec zero = port_vsplat(0.0f), e, f, v1, r0, sum = zero, ef = zero, a, b, c, d, rgb;
+	port_vec zero = port_vsplat(0.0f), e, f, sum = zero, ef = zero, a, b, c, d, rgb;
 	float g;
 	DWORD i;
 	for (i = 0; i < plan->count; i++)
@@ -502,17 +506,7 @@ void port_plan_combine(struct port_pixel_plan const *plan, port_vec *r, float ou
 		ef = e * f;
 	}
 	if (plan->needs_sum)
-	{
-		v1 = port_vclamp(r[PORT_REG_V1], 0.0f, 1.0f);
-		r0 = port_vclamp(r[PORT_REG_R0], 0.0f, 1.0f);
-		if (plan->v1_invert)
-			v1 = port_vsplat(1.0f) - v1;
-		if (plan->r0_invert)
-			r0 = port_vsplat(1.0f) - r0;
-		sum = v1 + r0;
-		if (plan->sum_clamp)
-			sum = port_vclamp(sum, 0.0f, 1.0f);
-	}
+		sum = port_plan_v1_r0(plan, r[PORT_REG_V1], r[PORT_REG_R0]);
 	d = port_plan_final_input(plan, r, 5, sum, ef);
 	g = port_clamp(r[plan->g_slot][plan->g_lane], 0.0f, 1.0f);
 	if (plan->g_invert)
@@ -704,7 +698,8 @@ static inline __attribute__((always_inline)) void port_span_stage_run(struct por
 	}
 }
 
-/* port_plan_final_read's and port_plan_final_input's, on one part */
+/* Read one component for the span. All PORT_PLAN_FINAL_ZERO inputs were
+   evaluated by port_plan_final_known_of, including any inversion. */
 static inline __attribute__((always_inline)) port_vec port_span_final_input(struct port_pixel_plan const *plan,
 	port_vec (*s)[4], int k, int part, port_vec sum, port_vec ef)
 {
@@ -716,7 +711,6 @@ static inline __attribute__((always_inline)) port_vec port_span_final_input(stru
 	{
 	case PORT_PLAN_FINAL_SUM: value = sum; break;
 	case PORT_PLAN_FINAL_EF: value = ef; break;
-	case PORT_PLAN_FINAL_ZERO: value = port_vsplat(0.0f); break;
 	default: value = s[in.slot][in.alpha ? 3 : part]; break;
 	}
 	value = port_vclamp(value, 0.0f, 1.0f);
@@ -742,17 +736,7 @@ void port_span_combine(struct port_pixel_plan const *plan, port_vec (*s)[4], por
 			ef = e * f;
 		}
 		if (plan->needs_sum)
-		{
-			port_vec v1 = port_vclamp(s[PORT_REG_V1][part], 0.0f, 1.0f);
-			port_vec r0 = port_vclamp(s[PORT_REG_R0][part], 0.0f, 1.0f);
-			if (plan->v1_invert)
-				v1 = port_vsplat(1.0f) - v1;
-			if (plan->r0_invert)
-				r0 = port_vsplat(1.0f) - r0;
-			sum = v1 + r0;
-			if (plan->sum_clamp)
-				sum = port_vclamp(sum, 0.0f, 1.0f);
-		}
+			sum = port_plan_v1_r0(plan, s[PORT_REG_V1][part], s[PORT_REG_R0][part]);
 		d = port_span_final_input(plan, s, 5, part, sum, ef);
 		if (plan->abc_known)
 			out[part] = port_vclamp(plan->span_abc[part] + d, 0.0f, 1.0f);

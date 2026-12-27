@@ -8,6 +8,24 @@
 
 #include "../../graphics/graphics.h"
 
+/* Console values shared by the draw tests. Window Z uses the depth after projection. */
+enum { TEST_DEPTH_OFF = 0, TEST_DEPTH_Z = 1 };
+enum { TEST_LINEAR_ARGB8888 = 0x12 };
+enum { TEST_CMP_NEVER = 0x200, TEST_CMP_LESS = 0x201 };
+enum { TEST_STENCIL_ZERO = 0, TEST_STENCIL_INCRSAT = 0x1e02, TEST_STENCIL_INVERT = 0x150a };
+
+enum
+{
+	TEST_BLEND_ZERO = 0, TEST_BLEND_SRCCOLOR = 0x300, TEST_BLEND_INVSRCCOLOR,
+	TEST_BLEND_DESTALPHA = 0x304, TEST_BLEND_INVDESTALPHA, TEST_BLEND_DESTCOLOR, TEST_BLEND_INVDESTCOLOR,
+	TEST_BLEND_SRCALPHASAT, TEST_BLEND_INVCONSTANTCOLOR = 0x8002,
+	TEST_BLEND_MIN = 0x8007, TEST_BLEND_MAX, TEST_BLEND_UNUSED, TEST_BLEND_SUBTRACT, TEST_BLEND_REVSUBTRACT
+};
+
+/* In PSCombinerCount: each stage of the color program has a first and a second constant of its own. The low byte gives
+   the number of stages */
+enum { TEST_SEPARATE_CONSTANTS = 0x1000 | 0x10000 };
+
 /* WORDS as a target of 32-bit colours in rows */
 static struct port_target test_target_of(DWORD *words, unsigned width, unsigned height)
 {
@@ -17,7 +35,7 @@ static struct port_target test_target_of(DWORD *words, unsigned width, unsigned 
 	target.width = width;
 	target.height = height;
 	target.pitch = width * 4;
-	target.format = 0x12;                   /* four channels of 8 bits, in rows */
+	target.format = TEST_LINEAR_ARGB8888;
 	return target;
 }
 
@@ -68,7 +86,7 @@ static DWORD test_levels_in_memory(struct port_sampler *s, unsigned unit)
 static void test_near_and_far(struct port_pixel_state *p)
 {
 	p->depth_near = 10.0f;
-	p->depth_near_test = 10.0f - 10.0f / 1024.0f;
+	p->depth_near_test = p->depth_near - p->depth_near / 1024.0f;
 	p->depth_far = 16777215.0f;
 }
 
@@ -110,7 +128,7 @@ static void test_whole_target(struct port_triangle t[2], unsigned width, unsigne
 }
 
 /* a program whose last step gives the first colour and its alpha */
-static void test_first_colour_alone(struct port_pixel_state *p)
+static inline __attribute__((always_inline)) void test_first_colour_alone(struct port_pixel_state *p)
 {
 	p->on = p->program = 1;
 	p->definition.PSCombinerCount = 1;

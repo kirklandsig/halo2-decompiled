@@ -2,9 +2,10 @@
    graphics card's image takes, a host C test of port/speed/test.py's. It takes
    graphics_texels.c in whole.
 
-   Each level has random bytes, a random kind and size: in the swizzled order,
-   in rows with room between them, or in compressed blocks, whose last ones may
-   lie half outside. Its bytes over their divisors must be the numbers
+   Each level has random bytes, a random kind and size. Its texels are in
+   swizzled order (interleaved column and row bits), in rows with padding
+   or in compressed blocks that may extend past the edges.
+   Its bytes over their divisors must be the numbers
    port_sampler_decode gives, to the bit; no byte past the level may be
    written; and the same texels four together (port_texels_fours) must be each
    texel, the one after it, the one below and the one below and after. A kind
@@ -83,22 +84,23 @@ static double test_now(void)
 /* how long each kind takes a texel, decoded and straight to bytes */
 static void test_time(void)
 {
+	enum { side = 256, texels = side * side, decode_runs = 8, byte_runs = 64 };
 	struct port_sampler s;
 	unsigned i;
 	int k;
 	for (i = 0; i < TEST_KINDS; i++)
 	{
 		double begun, decoded, given;
-		test_sampler(&s, i, test_kinds[i].bytes != 0, 256, 256);
+		test_sampler(&s, i, test_kinds[i].bytes != 0, side, side);
 		begun = test_now();
-		for (k = 0; k < 8; k++)
+		for (k = 0; k < decode_runs; k++)
 			port_sampler_decode(&s, 0, 0, test_values);
 		decoded = test_now();
-		for (k = 0; k < 64; k++)
+		for (k = 0; k < byte_runs; k++)
 			port_sampler_bytes(&s, 0, 0, test_kinds[i].over, test_out);
 		given = test_now();
-		printf("kind %d: decoded %.2f ns a texel, straight to bytes %.2f\n", test_kinds[i].kind, (decoded - begun) / 8 / 65536,
-			(given - decoded) / 64 / 65536);
+		printf("kind %d: decoded %.2f ns a texel, straight to bytes %.2f\n", test_kinds[i].kind,
+			(decoded - begun) / decode_runs / texels, (given - decoded) / byte_runs / texels);
 	}
 }
 
@@ -177,9 +179,10 @@ int main(int argc, char **argv)
 	{
 		struct port_sampler s;
 		unsigned which = test_random() % TEST_KINDS;
-		int const swizzled = test_kinds[which].bytes && test_random() % 3, whole = swizzled || !test_kinds[which].bytes;
-		DWORD width = whole ? 1u << test_random() % 9 : 1 + test_random() % 200;
-		DWORD height = whole ? 1u << test_random() % 9 : 1 + test_random() % 60, level, face;
+		int const swizzled = test_kinds[which].bytes && test_random() % 3;
+		int const power_of_two_dimensions = swizzled || !test_kinds[which].bytes;
+		DWORD width = power_of_two_dimensions ? 1u << test_random() % 9 : 1 + test_random() % 200;
+		DWORD height = power_of_two_dimensions ? 1u << test_random() % 9 : 1 + test_random() % 60, level, face;
 		float other[4];
 		test_sampler(&s, which, swizzled, width, height);
 		level = test_random() % s.mip_levels;

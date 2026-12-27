@@ -448,13 +448,6 @@ struct s_voice_sum
 	long muted, muted_near, muted_silent;              /* one that a mute keeps apart; of them, near enough to be heard */
 };
 
-/* so many frames are more than nine in ten of a turn's talk */
-static bool most_of_a_talk(unsigned int frames)
-{
-	const unsigned int talk_frames = (VOICE_TALK_TO - VOICE_TALK_FROM) / PORT_VOICE_FRAME_MILLISECONDS;
-	return frames * 10 > talk_frames * 9;
-}
-
 /* tells of a turn of this copy's own player, and counts it when it is whole */
 static void voice_own_turn(long k, const s_voice_turn *turn, bool whole, s_voice_sum *sum)
 {
@@ -464,7 +457,7 @@ static void voice_own_turn(long k, const s_voice_turn *turn, bool whole, s_voice
 	if (whole)
 	{
 		sum->own_turns++;
-		sum->own_given += most_of_a_talk(turn->given);
+		sum->own_given += more_than_nine_tenths(turn->given, VOICE_MAP_TALK);
 		sum->own_marked += turn->marked * 2 > turn->frames;
 	}
 }
@@ -510,13 +503,13 @@ static void voice_count_turn(const s_voice_turn *turn, e_voice_distance where, s
 	else if (where == VOICE_INSIDE)
 	{
 		sum->inside++;
-		sum->inside_heard += most_of_a_talk(turn->heard.frames);
+		sum->inside_heard += more_than_nine_tenths(turn->heard.frames, VOICE_MAP_TALK);
 		sum->inside_shown += turn->marked * 2 > turn->frames;
 	}
 	else if (where == VOICE_OUTSIDE && turn->radio && turn->one_team)
 	{
 		sum->mates++;
-		sum->mates_heard += most_of_a_talk(turn->heard.frames);
+		sum->mates_heard += more_than_nine_tenths(turn->heard.frames, VOICE_MAP_TALK);
 		sum->mates_shown += turn->marked * 2 > turn->frames;
 	}
 	else if (where == VOICE_OUTSIDE && turn->radio)

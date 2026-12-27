@@ -68,7 +68,7 @@ talker's place.
 | Tests of the calls | |
 | --- | --- |
 | `test_checks.h` | How the C++ tests count their checks. |
-| `build_test.py`, `build_test_windows.py` | Build and run the programs below, down to `network_cards_test.c`, and `menu_pad_test.c`; the second has the Windows part. |
+| `build_test.py`, `build_test_windows.py` | Build and run the programs below, down to `network_cards_test.c`, and `menu_pad_test.c` and `online_windows_parts_test.c`; the second has the Windows part. |
 | `online_offline_test.cpp` | Every stand-in's answer, and the record of online service calls. |
 | `online_native_test.cpp`, with `online_native_test_sockets.h`, `_probes.h`, `_strangers.h`, `_voice.h`, `_sound.h`, `_lag.h` | The native families on the loopback interface, called as the game's callers call them. |
 | `online_native_test_host.c`, with `_posix.h`, `_windows.h` | That test's host side: the far end of a connection, a second process, sound files. |
@@ -80,6 +80,7 @@ talker's place.
 | `changing_network_test.py`, `.cpp`, `changing_network_test_host.c` | A network that changes, and one that a stranger fills, on made-up cards. |
 | `headset_server_test.py`, `.c`, `headset_server_test_stand_in.c`, `microphone_test.c` | A sound server that comes and goes; what the microphone takes for speech. |
 | `menu_pad_test.c` | The scripted gamepads. |
+| `online_windows_parts_test.c` | The Windows route lookup and the state a second process is given, checked on Linux with stand-in calls. |
 
 | Tests of the whole game | |
 | --- | --- |

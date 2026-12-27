@@ -176,14 +176,15 @@ static void lightmap_palettes(void)
 	static s_lightmap_tag_view tag;
 	static s_structure_bsp_reference references[2];
 	static s_loaded_scenario globals;
+	enum { LIGHTMAP_INSTANCE = 5 };
 	static s_tag_instance instances[8];
 	lightmap.palette_count = 3;
 	lightmap.palettes = base;
 	tag.count = 1;
 	tag.lighting = &lightmap;
-	references[1].lightmap_tag_index = 0x10005;
+	references[1].lightmap_tag_index = (1 << 16) | LIGHTMAP_INSTANCE;
 	globals.structure_references = references;
-	instances[5].bytes = (byte *)&tag;
+	instances[LIGHTMAP_INSTANCE].bytes = (byte *)&tag;
 	g_scenario_loaded_structure = 1;
 	g_scenario = &globals;
 	g_tag_instances = instances;

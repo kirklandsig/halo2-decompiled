@@ -5,7 +5,13 @@
 #include <string.h>
 #include "check.h"
 
-static unsigned char port_room[0x10000];
+/* Check the bytes beyond the distribution too, up to the end of the 64 KiB buffer. */
+enum
+{
+	port_spare_bytes = 0x5f3c,
+	port_buffer_bytes = sizeof(s_simulation_distribution) + port_spare_bytes
+};
+static unsigned char port_room[port_buffer_bytes];
 char port_network[sizeof(c_lifecycle_network)] __asm__("?g_network_runtime_objects@@3Vc_lifecycle_network@@A");
 char port_heap[sizeof(s_network_heap_globals)] __asm__("?g_network_heap@@3Us_network_heap_globals@@A");
 

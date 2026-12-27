@@ -98,6 +98,7 @@ static port_row_code_entry *port_row_code;  /* the selected program's (port_row_
 /* ---- the programs kept ---- */
 
 #define PORT_ROW_CODE_BYTES (2u << 20)      /* the mapping: each program's words and code in turn */
+#define PORT_ROW_CODE_ALIGNMENT 64u         /* byte alignment of the next entry after generated code */
 #define PORT_ROW_CODE_MOST 512u             /* programs kept */
 #define PORT_ROW_CODE_SLOTS 1024u           /* the table's places, a power of two above it */
 /* Reserve this many bytes per step and one extra share for the entry
@@ -155,6 +156,7 @@ static struct port_row_kept *port_row_kept_find(DWORD const *words, DWORD count,
 static void port_row_kept_write(struct port_row_kept *kept, DWORD const *words, unsigned char const *end)
 {
 	size_t const bytes = sizeof(port_program_memory[0]) * kept->count;
+	uintptr_t const mask = PORT_ROW_CODE_ALIGNMENT - 1;
 	unsigned char *code_end;
 	kept->words = (DWORD const *)(void const *)port_row_code_next;
 	memcpy(port_row_code_next, words, bytes);
@@ -162,7 +164,7 @@ static void port_row_kept_write(struct port_row_kept *kept, DWORD const *words, 
 	if (port_row_code_write(port_row_code_next, (size_t)(end - port_row_code_next), (int)kept->count, &code_end))
 	{
 		kept->code = (port_row_code_entry *)(void *)port_row_code_next;
-		port_row_code_next = (unsigned char *)(((uintptr_t)code_end + 63) & ~(uintptr_t)63);
+		port_row_code_next = (unsigned char *)(((uintptr_t)code_end + mask) & ~mask);
 		port_row_code_counted[PORT_CODE_WRITTEN]++;
 	}
 	else

@@ -16,7 +16,7 @@ from .progress import progress_summary
 from .run_endings import SIGNAL_END_LINE_RE, STOP_EXIT, TIME_GRACE, TIME_LINE_RE, TIME_SIGNAL, TIME_STATUS
 from .run_files import companion_file, drive_summary, files_summary, frame_numbers, remove_run_files, traced_files, write_run_log
 from .run_names import RunNames
-from .run_threads import WAIT_WORDS, census_summary, census_thread_words
+from .run_threads import census_summary, census_thread_words, linux_thread_state
 from .sample_report import write_samples
 
 # the lines of the program's own that a report quotes
@@ -117,13 +117,18 @@ class Report:
             if name is not None and not name.startswith("port_link_"):
                 yield self.where(word - 1)
 
+    def missing_caller(self, call):
+        """Name the call site just before a missing function's return address, or leave it blank if absent."""
+        address = call.group(4)
+        return self.where(int(address, 16) - 1) if address else ""
+
     def say_missing(self):
         """Add missing-function reports in call order and return the last match, or None.
         With --run-through, a returning stand-in reports only its first call.
         run-order.tsv includes only missing-function rows, numbered from one."""
         calls = list(MISSING_RE.finditer(self.run.err))
         for call in calls:
-            self.row("missing", *call.group(1, 2, 3), self.where(int(call.group(4), 16) - 1) if call.group(4) else "")
+            self.row("missing", *call.group(1, 2, 3), self.missing_caller(call))
         if self.args.run_through:
             platform = [call.group(2) for call in calls if call.group(1) == "platform"]
             self.notes.append("the run went through %d missing functions (%d platform; first: %s)" % (
@@ -148,10 +153,11 @@ class Report:
         goes_on = self.args.run_through and last is not None and \
             any(f[0] == last.group(3) and f[3] is not None for f in self.link.functions)
         if last is not None and run.status == STOP_EXIT and not goes_on:
+            caller = self.missing_caller(last)
             self.end("missing function", "the run stopped at %s: %s (%s)%s" % (
                 "a missing function whose stand-in cannot return" if self.args.run_through else "the first missing function",
                 last.group(2), last.group(1),
-                ", called from " + self.where(int(last.group(4), 16) - 1) if last.group(4) else ""))
+                ", called from " + caller if caller else ""))
         elif fault:
             self.say_fault(fault)
         elif run.status is None:
@@ -204,8 +210,7 @@ class Report:
             for frame in self.code_on_stack(words):
                 if frames[-1:] != [frame]:
                     frames.append(frame)
-            doing = "running" if call is None else "running (read with the run stopped)" if call == -1 else \
-                WAIT_WORDS.get(call, "in system call %d" % call)
+            doing = linux_thread_state(call, "running (read with the run stopped)")
             short = doing
             if place is not None:
                 doing += " at %s" % self.where(place)

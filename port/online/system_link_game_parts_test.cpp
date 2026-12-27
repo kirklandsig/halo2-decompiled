@@ -77,7 +77,7 @@ static struct { long state; } owner;
 
 /* ---- the world ---- */
 
-enum { FRAME = 33 };
+enum { FRAME = 33, FILE_SLOTS = 8 };
 
 static unsigned int world_clock = 1000000;	/* milliseconds */
 static unsigned int long_frame_from;		/* the first frame from this time on takes long_frame, or 0 */
@@ -86,7 +86,7 @@ static bool microphone_on;
 static unsigned int microphone_gave;
 static bool disk_is_full;
 static void (*on_frame)(void);
-static char files_there[8][64];			/* the files in the shared folder */
+static char files_there[FILE_SLOTS][64];		/* the files in the shared folder */
 
 static void frame(void)
 {
@@ -113,7 +113,7 @@ void PORT_LINK_TEST_CALL port_link_test_sleep(int) {}
 /* Simulates a write to the shared folder by recording only the file's name. */
 int PORT_LINK_TEST_CALL port_link_test_write(const char *path, const void *, int)
 {
-	for (long i = 0; i < 8 && !disk_is_full; i++)
+	for (long i = 0; i < FILE_SLOTS && !disk_is_full; i++)
 		if (!files_there[i][0])
 		{
 			strcpy(files_there[i], name_in(path));
@@ -125,7 +125,7 @@ int PORT_LINK_TEST_CALL port_link_test_write(const char *path, const void *, int
 /* Simulates a read by checking whether the shared folder has a file of that name. */
 int PORT_LINK_TEST_CALL port_link_test_read(const char *path, void *, int)
 {
-	for (long i = 0; i < 8; i++)
+	for (long i = 0; i < FILE_SLOTS; i++)
 		if (strcmp(files_there[i], name_in(path)) == 0)
 			return 1;
 	return -1;
@@ -257,17 +257,22 @@ static void begin_as(const char *copy)
 	g_voice_xhv.initialized = g_voice_xhv.communicator_present[0] = true;
 }
 
+/* Start as the host with the client's voice-ready file already in the shared folder. */
+static void begin_with_client_ready(void)
+{
+	begin_as("(host) ");
+	port_link_test_write("DIR/client-voice-ready", "", 0);
+}
+
 /* the host speaks its file in the lobby, and one frame takes longer than the listen */
 static void the_microphone_goes_off(void)
 {
 	speak_milliseconds = 2000;
-	begin_as("(host) ");
-	port_link_test_write("DIR/client-voice-ready", "", 0);
+	begin_with_client_ready();
 	speak_in_the_lobby("DIR");
 	expect(failures == 0 && !microphone_on, "the host speaks its file in the lobby, and is silent after it");
 
-	begin_as("(host) ");
-	port_link_test_write("DIR/client-voice-ready", "", 0);
+	begin_with_client_ready();
 	long_frame_from = world_clock + 1500;
 	long_frame = 4000;
 	speak_in_the_lobby("DIR");
@@ -319,8 +324,7 @@ static void who_is_missing_is_told(void)
 	voice_wait_in_the_lobby("DIR");
 	expect(failures == 1, "and a client when the host never said when");
 
-	begin_as("(host) ");
-	port_link_test_write("DIR/client-voice-ready", "", 0);
+	begin_with_client_ready();
 	voice_wait_in_the_lobby("DIR");
 	expect(failures == 0 && strstr(said, "every copy is ready") && !strstr(said, "not every"), "with everybody there nothing is wrong");
 }
@@ -410,14 +414,18 @@ static void ground_and_shots(void)
 	misses = probes + 1;
 	expect(!ground_on_way(&from, &way, -1.0f, point) && point[0] == 8.0f && point[1] == -1.0f && point[2] == 2.0f,
 		"a missing individual place uses the row height");
+	const int expected_rows = FIRE_DISTANCES * WAY_TURNS * WAY_SHIFTS;
+	expect(FIRE_DISTANCES == 3 && WAY_TURNS == 8 && WAY_SHIFTS == 3,
+		"the survey covers three distances, eight directions and three shifts");
 	s_survey survey;
 	probes = 0;
 	misses = 1;
 	survey_front_of_vehicle(&from, along.n, 0, &survey);
-	expect(probes == 72 && survey.tried == 71, "survey passes over missing ground and visits the last row");
+	expect(probes == expected_rows && survey.tried == expected_rows - 1,
+		"survey passes over missing ground and visits the last row");
 	probes = 0;
-	misses = 72;
-	expect(!find_way_out(&party, false, NULL, &way) && probes == 72 && way.shift == 2.0f,
+	misses = expected_rows;
+	expect(!find_way_out(&party, false, NULL, &way) && probes == expected_rows && way.shift == 2.0f,
 		"when no row has ground the caller keeps its fallback");
 	misses = 0;
 	static s_loaded_scenario scenario;
@@ -563,6 +571,25 @@ static void seat_entry(void)
 	g_object_headers = g_player_records = NULL;
 }
 
+/* Check which seat tries carry over from a window with a rider and one without. */
+static void check_seat_windows(void)
+{
+	first_count = 3;
+	window_tries_at[1] = 2;
+	window_tries_at[2] = 1;
+	window_ridden[2] = 1;
+	close_seat_window();
+	expect(counted_at[1] == 0 && counted_at[2] == 1 && unentered_tries == 2 &&
+		unentered_windows == 1 && unentered_vehicle == 1 && !unentered_counted,
+		"only tries at the ridden vehicle count, and an untried vehicle is skipped");
+
+	window_tries_at[1] = 3;
+	close_seat_window();
+	expect(counted_at[1] == 3 && counted_at[2] == 1 && unentered_counted == 3 &&
+		unentered_windows == 1 && unentered_tries == 2,
+		"the next window starts empty and counts all tries when nobody rides");
+}
+
 /* Keep a live target, then choose the nearest remaining unit, in slot order on a tie. */
 static void aim_choices(void)
 {
@@ -586,10 +613,8 @@ static void aim_choices(void)
 	g_object_headers = g_player_records = NULL;
 }
 
-/* Checks lobby headsets, the speaker queue, voice turns and what listeners
-   hear in the map. The timing checks cover the radio before speech and
-   the quiet part at the end of a turn. */
-static void voice_checks(void)
+/* Check that both headset configurations need a running voice engine. */
+static void check_lobby_headsets(void)
 {
 	begin_as("(host) ");
 	check_lobby_headset(true);
@@ -599,6 +624,11 @@ static void voice_checks(void)
 	g_voice_xhv.initialized = false;
 	check_lobby_headset(false);
 	expect(failures == 1, "even speakers need a running voice engine");
+}
+
+/* Check that a silent frame preserves the peak queue and the count of frames with speakers on. */
+static void check_speaker_queue(void)
+{
 	begin_as("(host) ");
 	long on_frames = 0;
 	unsigned int most = 0;
@@ -609,7 +639,11 @@ static void voice_checks(void)
 	speakers_held = 0;
 	observe_speakers(1, on_frames, most);
 	expect(on_frames == 1 && most == 320, "the speaker count and peak queue survive a silent frame");
+}
 
+/* Check when the radio opens, speech starts and the quiet tail counts. */
+static void check_voice_turn_timing(void)
+{
 	s_game_time_globals clock = {};
 	g_game_time_globals = &clock;
 	const long turn_ticks = VOICE_TURN * TICKS_A_SECOND / 1000;
@@ -629,7 +663,20 @@ static void voice_checks(void)
 	expect(!voice_radio_down && !microphone_on && voice_turns[4].quiet == 1, "the quiet tail is counted separately");
 	g_game_time_globals = NULL;
 	voice_radio = false;
+}
 
+/* Check the strict frame threshold for both whole and fractional cutoffs. */
+static void check_voice_coverage(void)
+{
+	expect(!more_than_nine_tenths(180, VOICE_LOBBY_TALK) && more_than_nine_tenths(181, VOICE_LOBBY_TALK),
+		"exactly nine in ten frames is too few in the lobby");
+	expect(!more_than_nine_tenths(112, MUTE_TALK) && more_than_nine_tenths(113, MUTE_TALK),
+		"the shorter mute test requires the first whole frame above nine in ten");
+}
+
+/* Check which listeners should hear a talker given distance, team and mute settings. */
+static void check_voice_distances(void)
+{
 	s_voice_sum sum = {};
 	s_voice_turn turn = {};
 	turn.farthest = -1.0f;
@@ -651,7 +698,11 @@ static void voice_checks(void)
 	voice_others_turn(6, &turn, 10, true, &sum);
 	expect(sum.others_silent == 1 && sum.mates == 1 && sum.muted_near == 1 && sum.muted_silent == 1,
 		"radio separates teams and a mute takes precedence inside reach");
+}
 
+/* Check which talker the map test judges and when silence is a failure. */
+static void check_map_speakers(void)
+{
 	speak_map.wanted = speak_map.ended = true;
 	speak_map.marked[1] = 1;
 	speak_map.marked[2] = 10;
@@ -777,8 +828,14 @@ extern "C" int __cdecl parts_test_main(void)
 	ground_and_shots();
 	seat_choices();
 	seat_entry();
+	check_seat_windows();
 	aim_choices();
-	voice_checks();
+	check_lobby_headsets();
+	check_speaker_queue();
+	check_voice_turn_timing();
+	check_voice_coverage();
+	check_voice_distances();
+	check_map_speakers();
 	clock_after_loss();
 	session_changes();
 	printf("%d of %d checks pass\n", parts_checked - parts_wrong, parts_checked);

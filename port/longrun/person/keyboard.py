@@ -73,7 +73,7 @@ class AtTheKeyboard(Vehicles, Things, Walking, Careful):
         # (a throw, a weapon that is loaded, and a fall take a second or two of the game's time)
         tick, end = self.game.tick or 0, self.now + 40
         yield from self.wait(1.5)
-        while self.now < end and not self.game.paused and (self.game.tick or 0) < tick + 75:
+        while self.now < end and not self.game.paused and (self.game.tick or 0) < tick + 2.5 * RATE:
             yield
             seen.append(Reading(self.game))
         # Ticks stop during a pause. Wait for a change of screen or focused row instead.

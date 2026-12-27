@@ -16,9 +16,9 @@ from .common import ROOT, run
 from .progress import PROGRESS_FIELDS, PROGRESS_INTERVAL
 from .run_names import host_place
 from .run_threads import read_maps
-from .samples import MemorySampler
+from .samples import MemorySampler, sample_reader
 from .scripts import SCENARIO_GLOBAL, SCRIPT_GLOBALS
-from .watches import watch_moved
+from .watches import move_watches
 from .windows_objects import (
     WINDOWS_BASE, WINDOWS_MAPPED_SUFFIXES, WindowsCode, coff_section, index_windows_symbols, windows_map_symbols
 )
@@ -102,8 +102,8 @@ class WindowsSampler(MemorySampler):
         super().__init__(every, frame_file, script_addrs, bodies)
         self.start_watches(None, names, watch, watch_file, watch_log)
         self.delta = 0
-        # self.out points to the pending sample's thread list so poll() can fill it in later.
-        self.requests, self.maps, self.out = requests, [], None
+        self.requests, self.maps = requests, []
+        self.pending_threads = None
 
     @property
     def threads(self):
@@ -132,8 +132,7 @@ class WindowsSampler(MemorySampler):
         self.script_addrs = dict((n, (a + delta) & 0xffffffff) for n, a in self.script_addrs.items())
         with self.watch_lock:
             self.watch_shift = delta            # the watches added later are moved as they come
-            self.watches = [(spec,) + watch_moved(addr, steps, delta) + (kind,)
-                            for spec, addr, steps, kind in self.watches]
+            self.watches = move_watches(self.watches, delta)
 
     def take(self, read_mem, seconds, pid=None):
         """Record one sample. If a request for thread locations starts, poll() fills them in later.
@@ -141,23 +140,23 @@ class WindowsSampler(MemorySampler):
         self.begin_sample(seconds)
         rows = []
         if self.requests is not None and self.requests.begin():
-            self.out = rows
+            self.pending_threads = rows
         scripts = self.sample_memory(read_mem, seconds)
         self.samples.append((seconds, rows, scripts, self.picture()))
 
     def poll(self, pid=None, last=False):
         """Checks once for the requested thread locations and adds them to the sample that asked for them.
         The memory map of pid identifies addresses outside the program. With last, the wait ends here."""
-        if self.requests is None or self.out is None:
+        if self.requests is None or self.pending_threads is None:
             return
         answer = self.requests.answer(last)
         if answer is None:
             return
         if answer:
-            self.out.extend(self.places(answer))
+            self.pending_threads.extend(self.places(answer))
             if pid:
                 self.maps = read_maps(pid) or self.maps
-        self.out = None
+        self.pending_threads = None
 
     def where(self, addr):
         """An address outside the program's names: the DLL or library mapped there, and the offset in it."""
@@ -181,16 +180,8 @@ class WindowsProgressReader(threading.Thread):
         self.pid, self.problem = None, "the run's process was not found"
 
     def run(self):
+        """Poll counters and take samples until stopped or a counter or image header can no longer be read."""
         mem, last, searched, base = None, None, 0.0, None
-
-        def read_mem(addr, n):
-            if addr is None or addr <= 0 or n <= 0:
-                return None
-            try:
-                mem.seek(addr)
-                return mem.read(n)
-            except (OSError, ValueError, OverflowError):
-                return None
         try:
             while not self.done.wait(PROGRESS_INTERVAL):
                 if mem is None:
@@ -208,6 +199,7 @@ class WindowsProgressReader(threading.Thread):
                         return
                     if self.sampler is not None:
                         self.sampler.at(base)
+                        read_mem = sample_reader(mem)
 
                 # Read the image header even when there are no counters. Discard it before recording the values.
                 values, why = [], ""
@@ -234,7 +226,7 @@ class WindowsProgressReader(threading.Thread):
                 if self.sampler is not None:
                     self.sampler.poll(self.pid)
                     if self.sampler.due(time.monotonic()):
-                        self.sampler.take(read_mem, time.monotonic() - self.t0, self.pid)
+                        self.sampler.take(read_mem, time.monotonic() - self.t0)
         finally:
             if self.sampler is not None:
                 self.sampler.poll(self.pid, True)

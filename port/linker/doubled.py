@@ -14,8 +14,9 @@ import whole
 from .commands import compiler_version
 from .common import MISSING_FLAG, MISSING_STATUS, ROOT, plural
 from .names import bare_name, demangle_all
-from .objects import STRONG_TYPES, UNDEF_TYPES, WEAK_TYPES
+from .objects import STRONG_TYPES, WEAK_TYPES
 from .run_threads import THREAD_ENTRY
+from .runtime_calls import defined_names
 
 PLAIN_NAME_RE = re.compile(r"\?(\w+)@@")          # a Microsoft name that is in no class, up to its type
 
@@ -221,7 +222,7 @@ def choose_definitions(link):
     link.doubled_known, link.missing_known = whole_known()
     if not link.microsoft:
         link.doubled_known = known_as_spelled(link.doubled_known, link.doubles)
-    defined = set(n for symbols in tables.values() for n, kind, _ in symbols if kind not in UNDEF_TYPES)
+    defined = defined_names(tables)
     nowhere = set(n for r in link.built for n, kind, _ in tables[r["object"]]
                   if kind == "U" and n not in defined and n not in link.host.runtime and n not in link.host.helper)
     # the program begins at its main, and at what the PC's libraries call in it

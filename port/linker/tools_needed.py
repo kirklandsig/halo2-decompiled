@@ -27,7 +27,8 @@ def port_c_compilers(args):
     seen = {}
     folders = dict.fromkeys(os.path.dirname(file) for file in port_link_files() if file.endswith(".c"))
     for folder in folders:
-        cc = (folder_c_command(folder) or ["gcc" if args.compiler == "gcc" else "clang"])[0]
+        command = folder_c_command(folder)
+        cc = command[0] if command else args.compiler
         seen.setdefault(cc, []).append(folder)
     return seen
 
@@ -54,7 +55,7 @@ def add_linux_tools(tools, args, game):
     tools.add("g++", "finds the host's 32-bit libraries (g++ -m32)")
     for cc, folders in sorted(port_c_compilers(args).items()):
         tools.add(cc, "compiles the port's C files (%s)" % ", ".join(folders[:4] + (["..."] if len(folders) > 4 else [])))
-    tools.add("gcc" if args.compiler == "gcc" else "clang", "assembles the run image's stand-ins")
+    tools.add(args.compiler, "assembles the run image's stand-ins")
     if microsoft_names(args):
         tools.add("ld.bfd", "links the objects: GNU ld (ld itself when it is GNU ld), as the objects carry "
                   "Microsoft names, which ld.lld cannot link", path=gnu_ld() or "")

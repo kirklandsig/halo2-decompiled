@@ -22,7 +22,7 @@ from measures.layout import (
     MAP_LANGUAGE, OBJECTS, POOL_MAXIMUM, PROFILE_SIZE, RULES_DATA, RULES_OBJECTS, RULES_TAG, SCENARIO, TICKS)
 from measures.places import (
     ANY, CHOICES, NOTHING, PLACES, PLACE_GROUP, PLACE_KIND, PLACE_SECONDS, PLACE_SIZE, RESPAWN_AT, STATES_AT,
-    STATE_SIZE, named_things, respawn_seconds, wait_right, watch_map_places)
+    STATE_SIZE, SavedPlace, named_things, respawn_seconds, wait_right, watch_map_places)
 from measures.probe import Probe, probe_name
 from measures.profile import (
     BUTTONS_AT, FLAGS_AT, KEPT_FILE, LAYOUTS, MASK_AT, OFFLINE_AT, OUTPUT_AT, SPEEDS_ACROSS, SPEEDS_UP, SPEED_AT,
@@ -252,6 +252,19 @@ def a_variant_is_held_to_the_one_that_was_kept():
 
 
 @check
+def each_stick_layout_assigns_all_four_axes():
+    """The walker must use the physical stick and direction at each position in the layout."""
+    for layout, names in enumerate(AXES):
+        level = PlayedLevel(sticks=layout)
+        probe = Probe(None, level.names.get, None)
+        probe.mem = level
+        axes, _, _ = walking_controls(probe)
+        assert set(axes) == {"side", "ahead", "turn", "look"}
+        assert [axes[name] for name in names] == [
+            ("left", 1, 0), ("left", 0, 1), ("right", 1, 0), ("right", 0, 1)]
+
+
+@check
 def writing_a_variant_bit_preserves_its_neighbours():
     """Check both changes of a shared word and the value read back after an ignored write."""
     game = PlayedLevel()
@@ -269,6 +282,7 @@ def writing_a_variant_bit_preserves_its_neighbours():
     probe.done("variant puts 14-1 14-0 14-1")
     probe.look(game, None, 0)
     probe.look(game, None, 1)
+    assert probe.results[0]["variant"] == "14-1"
     assert writes == [0x80000003, 0x80000001, 0x80000003], writes
     assert probe.results[0]["puts"] == [[0x14, 1, 0, 1], [0x14, 0, 1, 0], [0x14, 1, 0, 0]]
 
@@ -323,20 +337,24 @@ def every_value_put_into_a_variant_is_one_the_game_keeps():
     of_flag = re.findall(r"pin_value\(&settings->(\w+), (\w+), (\w+)\)", flags)
     assert len(pinned) > 30 and len(of_flag) > 2, (pinned, of_flag)
     places = field_places("game_variant_validation.h", "s_game_variant",
-                          [row[0] for row in pinned] + ["flag." + row[0] for row in of_flag])
+                          [row[0] for row in pinned] + ["flag." + row[0] for row in of_flag] + ["king.mode_parameter"])
     for name, part, least, most in pinned:
         for engine in engines[part] or tuple(OFFERED):
             ranges[engine, places[name]] = number(least), number(most)
     king_limits = re.findall(r"king_settings_verify\(&variant->king, (\w+), (\w+)\)", body)
     assert [(number(mask), number(limit)) for mask, limit in king_limits] == [(0x1f, 0x7fff), (0x7f, 2)]
+    # King uses this field for the seconds between hill moves and Juggernaut uses it for speed.
+    mode_parameter = places["king.mode_parameter"]
+    assert mode_parameter == FIELDS[0x28][1] == FIELDS[0x60][1]
     for engine, (_, limit) in zip((KING, JUGGERNAUT), king_limits):
-        ranges[engine, 0xf4] = 0, number(limit)
+        ranges[engine, mode_parameter] = 0, number(limit)
     for name, least, most in of_flag:
         for engine in (CTF, ASSAULT):
             ranges[engine, places["flag." + name]] = number(least), number(most)
-    lost = [(engine, hex(i)) for engine, own in OFFERED.items() for i in EVERY + own
-            if FIELDS[i][0] != "bit" and (engine, FIELDS[i][1]) not in ranges]
-    assert not lost, lost
+    settings_without_ranges = [
+        (engine, hex(i)) for engine, own in OFFERED.items() for i in EVERY + own
+        if FIELDS[i][0] != "bit" and (engine, FIELDS[i][1]) not in ranges]
+    assert not settings_without_ranges, settings_without_ranges
 
     def faults(engine, puts):
         for word in puts.split():
@@ -484,9 +502,12 @@ def measure_places(choices, respawn=0, faults=(), comes=None):
     return PlaceReading(measurement_faults(probe.results), again)
 
 
+EMPTY_PLACE_CHOICES = [7, 7, 4, 4, 4, 6, 6]
+
+
 def the_requested_objects_and_waits_are_accepted():
     """Check the choices for all seven kinds of place under each respawn setting."""
-    for choices in ([0] * 7, [1] * 7, [2] * 7, [7, 7, 4, 4, 4, 6, 6], [6, 6, 3, 3, 3, 5, 5], [7, 1, 0, 4, 2, 6, 3]):
+    for choices in ([0] * 7, [1] * 7, [2] * 7, EMPTY_PLACE_CHOICES, [6, 6, 3, 3, 3, 5, 5], [7, 1, 0, 4, 2, 6, 3]):
         for respawn in range(4):
             wrong = measure_places(choices, respawn).faults
             assert not wrong, (choices, respawn, wrong)
@@ -498,9 +519,9 @@ def a_wrong_vehicle_is_reported():
     assert len(wrong) == 1 and wrong[0].startswith("places 1, ") and "1 not as asked" in wrong[0], wrong
 
 
-def a_vehicle_in_an_empty_place_is_reported(nothing):
+def a_vehicle_in_an_empty_place_is_reported():
     """Check that the second place is named when it holds a vehicle despite its setting."""
-    wrong = measure_places(nothing, 2, ("there",)).faults
+    wrong = measure_places(EMPTY_PLACE_CHOICES, 2, ("there",)).faults
     assert len(wrong) == 1 and wrong[0].startswith("places 2, "), wrong
 
 
@@ -510,34 +531,35 @@ def the_extra_place_counts_only_when_this_game_uses_it():
     assert len(wrong) == 1 and wrong[0].startswith("places 1, ") and "1 not as asked" in wrong[0], wrong
 
 
-def a_doubled_wait_is_reported(nothing):
+def a_doubled_wait_is_reported():
     """Check that doubling the requested waits produces one respawn fault."""
-    wrong = measure_places(nothing, 3, ("wait",)).faults
+    wrong = measure_places(EMPTY_PLACE_CHOICES, 3, ("wait",)).faults
     assert len(wrong) == 1 and wrong[0].startswith("respawn, "), wrong
 
 
-def a_return_near_the_requested_time_is_accepted(nothing):
+def a_return_near_the_requested_time_is_accepted():
     """Check that eight seconds is close enough to both half waits (10 and 6) and that respawn can be off."""
-    assert not measure_places(nothing, 2, comes=8).faults and not measure_places(nothing, 1).faults
+    assert not measure_places(EMPTY_PLACE_CHOICES, 2, comes=8).faults
+    assert not measure_places(EMPTY_PLACE_CHOICES, 1).faults
 
 
-def a_return_at_the_wrong_time_is_reported(nothing):
+def a_return_at_the_wrong_time_is_reported():
     """Check that the fault gives the arrival time for a late, early or disabled respawn."""
     for respawn, comes in ((2, 16), (0, 8), (1, 8)):
-        wrong = measure_places(nothing, respawn, comes=comes).faults
+        wrong = measure_places(EMPTY_PLACE_CHOICES, respawn, comes=comes).faults
         assert len(wrong) == 1 and wrong[0].startswith("respawn, ") and " came, after %.1f" % comes in wrong[0], wrong
 
 
-def an_empty_place_restarts_its_wait_when_it_runs_out(nothing):
+def an_empty_place_restarts_its_wait_when_it_runs_out():
     """Check when each countdown begins again if there is nothing to place."""
     for respawn, again in ((0, [12, 20]), (1, []), (2, [6, 10]), (3, [24, 40])):
-        reading = measure_places(nothing, respawn)
+        reading = measure_places(EMPTY_PLACE_CHOICES, respawn)
         assert not reading.faults and reading.restart_seconds == again, (respawn, reading.restart_seconds)
 
 
-def an_early_restart_is_reported(nothing):
+def an_early_restart_is_reported():
     """Check that the fault names both waits that began again too soon."""
-    wrong = measure_places(nothing, 2, ("cut",)).faults
+    wrong = measure_places(EMPTY_PLACE_CHOICES, 2, ("cut",)).faults
     assert len(wrong) == 1 and " began again, after 3.0, " in wrong[0] and " 5.0 s" in wrong[0], wrong
 
 
@@ -549,28 +571,31 @@ def a_long_wait_is_judged_by_the_time_left():
         assert wait_right(asks, seen, tick) == right, (asks, seen, tick)
 
 
-@check
-def every_place_holds_what_its_setting_asks():
-    """Check the objects at the level's places and the respawn times of empty places."""
-    the_requested_objects_and_waits_are_accepted()
-    a_wrong_vehicle_is_reported()
-    nothing = [7] * 2 + [4] * 3 + [6] * 2
-    # A long countdown uses only the real clock, even when the level runs far ahead.
-    game = make_level_with_places(nothing, 0, ())
+def a_long_countdown_uses_real_seconds():
+    """Check that a fast level clock cannot shorten the wait for a long countdown."""
+    game = make_level_with_places(EMPTY_PLACE_CHOICES, 0, ())
     probe = Probe(None, game.names.get, None)
     probe.mem, probe.tick = game, 0
-    places = [(0, 1, 200, None, 199)]
+    places = [SavedPlace(index=0, kind=1, seconds=200, stands=None, wait=199)]
     with replaced(map_places=lambda probe: places):
         waiting = next(watch_map_places(probe))
         probe.tick, probe.now = 300 * TICKS, 149
         assert not waiting()
         probe.now = 150
         assert waiting()
-    a_vehicle_in_an_empty_place_is_reported(nothing)
+
+
+@check
+def every_place_holds_what_its_setting_asks():
+    """Check the objects at the level's places and the respawn times of empty places."""
+    the_requested_objects_and_waits_are_accepted()
+    a_wrong_vehicle_is_reported()
+    a_long_countdown_uses_real_seconds()
+    a_vehicle_in_an_empty_place_is_reported()
     the_extra_place_counts_only_when_this_game_uses_it()
-    a_doubled_wait_is_reported(nothing)
-    a_return_near_the_requested_time_is_accepted(nothing)
-    a_return_at_the_wrong_time_is_reported(nothing)
-    an_empty_place_restarts_its_wait_when_it_runs_out(nothing)
-    an_early_restart_is_reported(nothing)
+    a_doubled_wait_is_reported()
+    a_return_near_the_requested_time_is_accepted()
+    a_return_at_the_wrong_time_is_reported()
+    an_empty_place_restarts_its_wait_when_it_runs_out()
+    an_early_restart_is_reported()
     a_long_wait_is_judged_by_the_time_left()

@@ -67,6 +67,11 @@ NAME = r'(?:"(?:[^"\\]|\\.)*"|[-\w$.]+)'
 
 # ------------------------------------------------------------ types
 
+def align_up(size, alignment):
+    """Round a byte count up to the next multiple of alignment, keeping exact multiples."""
+    return (size + alignment - 1) // alignment * alignment
+
+
 class Types:
     """The sizes and alignments of a module's types, from its text."""
 
@@ -116,6 +121,20 @@ class Types:
             i = j
         return out
 
+    def lay_out_struct(self, body, packed):
+        """Lay out members in order, including padding between members and at the end."""
+        offset, struct_alignment, members = 0, 1, []
+        for member in self.parts(body):
+            member_layout = self.info(member)
+            if not member_layout:
+                return None
+            member_alignment = 1 if packed else member_layout[1]
+            offset = align_up(offset, member_alignment)
+            members.append((offset, member))
+            offset += member_layout[0]
+            struct_alignment = max(struct_alignment, member_alignment)
+        return align_up(offset, struct_alignment), struct_alignment, ("struct", members)
+
     def info(self, t):
         """Return None if the size is unknown, otherwise (size, alignment, form).
         The form is ("array", element, stride) for arrays and vectors,
@@ -124,73 +143,67 @@ class Types:
         if t in self.cache:
             return self.cache[t]
         self.cache[t] = None
-        r = None
+        layout = None
         if t.startswith("%"):
             body = self.named.get(t[1:])
-            r = self.info(body) if body else None
-        elif t.startswith("["):
-            m = re.match(r"\[(\d+) x ", t)
-            e = self.info(t[m.end():-1])
-            if e:
-                r = (e[0] * int(m.group(1)), e[1], ("array", t[m.end():-1], e[0]))
+            layout = self.info(body) if body else None
         elif t.startswith("<{") or t.startswith("{"):
             packed = t.startswith("<")
-            off, al, members, good = 0, 1, [], True
-            for p in self.parts(t[2:-2] if packed else t[1:-1]):
-                e = self.info(p)
-                if not e:
-                    good = False
-                    break
-                a = 1 if packed else e[1]
-                off = (off + a - 1) // a * a
-                members.append((off, p))
-                off += e[0]
-                al = max(al, a)
-            if good:
-                r = ((off + al - 1) // al * al, al, ("struct", members))
+            layout = self.lay_out_struct(t[2:-2] if packed else t[1:-1], packed)
+        elif t.startswith("["):
+            match = re.match(r"\[(\d+) x ", t)
+            element = t[match.end():-1]
+            element_layout = self.info(element)
+            if element_layout:
+                stride, alignment, _ = element_layout
+                layout = (stride * int(match.group(1)), alignment, ("array", element, stride))
         elif t.startswith("<"):
-            m = re.match(r"<(\d+) x ", t)
-            e = self.info(t[m.end():-1]) if m else None
-            if e:
-                size = e[0] * int(m.group(1))
-                r = (size, size, ("array", t[m.end():-1], e[0]))
+            # Only fixed-length vectors have a known size. They align to the whole vector.
+            match = re.match(r"<(\d+) x ", t)
+            if match:
+                element = t[match.end():-1]
+                element_layout = self.info(element)
+                if element_layout:
+                    stride = element_layout[0]
+                    size = stride * int(match.group(1))
+                    layout = (size, size, ("array", element, stride))
         elif t in self.align:
             size = {"i1": 1, "i8": 1, "i16": 2, "half": 2, "i32": 4, "float": 4, "ptr": 4, "i64": 8, "double": 8}.get(t)
             if t == "x86_fp80":
-                size = (10 + self.align[t] - 1) // self.align[t] * self.align[t]
-            r = (size, self.align[t], None)
+                size = align_up(10, self.align[t])
+            layout = (size, self.align[t], None)
         else:
             m = re.match(r"i(\d+)$", t)
             if m:
-                n = (int(m.group(1)) + 7) // 8
-                a = min(4, 1 << max(0, n - 1).bit_length())
-                r = ((n + a - 1) // a * a, a, None)
-        self.cache[t] = r
-        return r
+                size = (int(m.group(1)) + 7) // 8
+                alignment = min(4, 1 << max(0, size - 1).bit_length())
+                layout = (align_up(size, alignment), alignment, None)
+        self.cache[t] = layout
+        return layout
 
     def size(self, t):
-        e = self.info(t)
-        return e[0] if e else None
+        layout = self.info(t)
+        return layout[0] if layout else None
 
     def offset(self, t, indices):
         """The byte offset of a getelementptr's fixed indices, or None."""
-        e = self.info(t)
-        if not e:
+        layout = self.info(t)
+        if not layout:
             return None
-        off = indices[0] * e[0]
+        off = indices[0] * layout[0]
         for i in indices[1:]:
-            form = e[2]
+            form = layout[2]
             if not form:
                 return None
             if form[0] == "array":
                 off += i * form[2]
-                e = self.info(form[1])
+                layout = self.info(form[1])
             else:
                 if not 0 <= i < len(form[1]):
                     return None
                 off += form[1][i][0]
-                e = self.info(form[1][i][1])
-            if not e:
+                layout = self.info(form[1][i][1])
+            if not layout:
                 return None
         return off
 
@@ -354,15 +367,15 @@ class File:
 
     def function(self, head, body):
         internal = bool(re.search(r"\b(internal|private)\b", head.group(1)))
-        now = Function(*self.parameters(split_args(head.group(3))))
+        function = Function(*self.parameters(split_args(head.group(3))))
         for l in body:
             m = RESULT.match(l)
             result, op = (m.group(1), m.group(2)) if m else (None, l.strip())
             if op.startswith("alloca "):
-                self.local(op[len("alloca "):], result, now)
+                self.local(op[len("alloca "):], result, function)
             else:
-                self.instruction(re.sub(r", !.*$", "", op), result, l, now)
-        self.functions[unquote(head.group(2))] = (internal, now.variables, now.accesses, now.calls)
+                self.instruction(re.sub(r", !.*$", "", op), result, l, function)
+        self.functions[unquote(head.group(2))] = (internal, function.variables, function.accesses, function.calls)
 
     def parameters(self, args):
         """(variables, values) as a function begins: the pointers it is given, and the structures passed by value."""
@@ -381,7 +394,7 @@ class File:
                 values[m.group(2)] = ((("a", m.group(2)), 0),)
         return variables, values
 
-    def local(self, text, result, now):
+    def local(self, text, result, function):
         """An alloca: a variable of the function's own."""
         text = text[len("inalloca "):] if text.startswith("inalloca ") else text
         end = self.types.cut(text)
@@ -389,28 +402,28 @@ class File:
         if count and size is not None:
             size = size * int(count.group(1)) if count.group(1).isdigit() else None
         if size is not None:
-            now.variables[result] = ("local", size)
-            now.values[result] = ((("a", result), 0),)
+            function.variables[result] = ("local", size)
+            function.values[result] = ((("a", result), 0),)
 
-    def instruction(self, op, result, line, now):
+    def instruction(self, op, result, line, function):
         read = READ_POINTER.match(op)
         if read:
-            now.values[result] = ((("s", unquote(read.group(1))), 0),)
+            function.values[result] = ((("s", unquote(read.group(1))), 0),)
         elif "@" in op and not READ_GLOBAL.match(op):
             self.loose.update(unquote(n) for n in NAMED.findall(op))
 
         def touch(operand, size, kind, l):
             if size:
-                for base, off in self.pointer(operand, now.values):
-                    now.accesses.append((base, off, off + size, kind, self.where(l)))
+                for base, off in self.pointer(operand, function.values):
+                    function.accesses.append((base, off, off + size, kind, self.where(l)))
         if op.startswith("getelementptr "):
-            now.values[result] = self.step(split_args(STEP.sub("", op, count=1)), now.values)
+            function.values[result] = self.step(split_args(STEP.sub("", op, count=1)), function.values)
         elif op.startswith("phi ptr "):
-            now.values[result] = self.any_of(re.findall(r"\[ (.*?), %%%s \]" % NAME, op), now.values)
+            function.values[result] = self.any_of(re.findall(r"\[ (.*?), %%%s \]" % NAME, op), function.values)
         elif op.startswith("select "):
             parts = split_args(op)
             if len(parts) == 3 and parts[1].startswith("ptr "):
-                now.values[result] = self.any_of([parts[1][4:], parts[2][4:]], now.values)
+                function.values[result] = self.any_of([parts[1][4:], parts[2][4:]], function.values)
         elif op.startswith(("load ", "store ")):
             kind, text = re.match(r"(load|store) (?:atomic )?(?:volatile )?(.*)$", op).groups()
             end = self.types.cut(text)
@@ -419,7 +432,7 @@ class File:
         elif "call " in op or op.startswith("invoke "):
             m = CALL.match(op)
             if m:
-                self.call(unquote(m.group(2)), split_args(m.group(3)), now.values, touch, now.calls, line)
+                self.call(unquote(m.group(2)), split_args(m.group(3)), function.values, touch, function.calls, line)
 
     def any_of(self, operands, values):
         """Return all distinct addresses the operands may give this pointer.
@@ -541,7 +554,7 @@ def stack_bytes(signature):
             continue
         m = re.match(r"(?:byval|inalloca) (\d+)$", p)
         n = int(m.group(1)) if m else {"double": 8, "i64": 8, "x86_fp80": 12}.get(p.split(" ")[-1], 4)
-        total += (n + 3) // 4 * 4
+        total += align_up(n, 4)
     return total, registers
 
 
@@ -624,6 +637,12 @@ def text_form(job):
 
 
 # ------------------------------------------------------------ the whole program
+
+def keep_farthest(rows, key, row):
+    """Keep the first row with the largest absolute offset for this key."""
+    if key not in rows or abs(row[1]) > abs(rows[key][1]):
+        rows[key] = row
+
 
 class Program:
     """Every file's functions together: how far each parameter's fixed
@@ -729,10 +748,11 @@ class Program:
     @staticmethod
     def judge(out, what, home, function, v, size, r):
         for kind, (first, last) in r.items():
-            for worst in ([first] if first[0] < 0 else []) + ([last] if last[0] > size else []):
-                key = (what, kind, home, function, v)
-                if key not in out or abs(out[key][1]) < abs(worst[0]):
-                    out[key] = (size, *worst)
+            key = (what, kind, home, function, v)
+            if first[0] < 0:
+                keep_farthest(out, key, (size, *first))
+            if last[0] > size:
+                keep_farthest(out, key, (size, *last))
 
 
 def main():
@@ -773,8 +793,7 @@ def main():
         if i == 0:
             print("%d pointers that keep their start value" % len(program.held), file=sys.stderr)
         for key, row in program.rows(form).items():
-            if key not in rows or abs(rows[key][1]) < abs(row[1]):
-                rows[key] = row
+            keep_farthest(rows, key, row)
         if i == 0:
             variables = sum(len(f[1]) for _, (_, fs, _, _) in form for f in fs.values())
             named = set((s if linkage == "internal" else "", n) for s, (g, _, _, _) in form for n, (_, linkage) in g.items())

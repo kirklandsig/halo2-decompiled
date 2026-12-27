@@ -6,7 +6,7 @@
    Part of test.c. */
 
 enum { SMALL_INTEGER_LIMIT = 6 };
-enum { BLOCKS = 60, NUMBERS = 256 };
+enum { BLOCKS = 60, WORDS_PER_BLOCK = 256 };
 enum { PAGE_BYTES = 4096, PAGE_OFFSET_MASK = PAGE_BYTES - 1 };
 enum { BOOL_BYTE_MASK = 0x01010101 };  /* low bit of each byte */
 enum { NUMBER, WHOLE, POINTER }; /* what a word of a block is; WHOLE: a small whole number */
@@ -32,8 +32,9 @@ struct function
 /* what is known of the blocks, for each word */
 static struct
 {
-	unsigned char kind[BLOCKS * NUMBERS], to[BLOCKS * NUMBERS]; /* to: the block that a pointer points to */
-	unsigned truths[BLOCKS * NUMBERS]; /* 1 in each byte that is a bool */
+	unsigned char kind[BLOCKS * WORDS_PER_BLOCK];
+	unsigned char to[BLOCKS * WORDS_PER_BLOCK]; /* The block that a pointer points to. */
+	unsigned truths[BLOCKS * WORDS_PER_BLOCK]; /* 1 in each byte that is a bool */
 	int blocks;
 } shape;
 static int only_truths; /* restrict every byte of NUMBER words to 0 or 1 while trying calling conventions */
@@ -41,18 +42,18 @@ static int only_truths; /* restrict every byte of NUMBER words to 0 or 1 while t
 struct trial
 {
 	unsigned arguments[ARGUMENTS];
-	unsigned words[BLOCKS * NUMBERS];
+	unsigned words[BLOCKS * WORDS_PER_BLOCK];
 };
 static size_t trial_size(void)
 {
-	return offsetof(struct trial, words) + sizeof(unsigned) * NUMBERS * (size_t)shape.blocks;
+	return offsetof(struct trial, words) + sizeof(unsigned) * WORDS_PER_BLOCK * (size_t)shape.blocks;
 }
 
 /* Each call works on a copy of the input ending at room_end. The memory beyond it
    is inaccessible, so an oversized count can cause a fault that learn.h can use. */
 static struct trial *working_trial;
 static char *room_end;
-static unsigned *block_at(int number) { return &working_trial->words[number * NUMBERS]; }
+static unsigned *block_at(int number) { return &working_trial->words[number * WORDS_PER_BLOCK]; }
 
 static int make_room(void)
 {
@@ -84,11 +85,11 @@ static float random_fraction(void)
 /* Fill the block with floats in [-scale, scale). If directions is set, normalize each complete triple. */
 static void make_numbers(unsigned *block, float scale, int directions)
 {
-	float number[NUMBERS];
+	float number[WORDS_PER_BLOCK];
 	int i;
-	for (i = 0; i < NUMBERS; i++)
+	for (i = 0; i < WORDS_PER_BLOCK; i++)
 		number[i] = scale * (2.0f * random_fraction() - 1.0f);
-	for (i = 0; directions && i + 2 < NUMBERS; i += 3)
+	for (i = 0; directions && i + 2 < WORDS_PER_BLOCK; i += 3)
 	{
 		float *v = &number[i], length = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
 		v[0] /= length;
@@ -134,8 +135,8 @@ static void make_input(struct function const *f, unsigned number, struct trial *
 			t->arguments[i] = next() % (kind == 'b' ? 2 : SMALL_INTEGER_LIMIT);
 	}
 	for (i = 0; i < shape.blocks; i++)
-		make_numbers(&t->words[i * NUMBERS], scale, directions);
-	for (i = 0; i < shape.blocks * NUMBERS; i++)
+		make_numbers(&t->words[i * WORDS_PER_BLOCK], scale, directions);
+	for (i = 0; i < shape.blocks * WORDS_PER_BLOCK; i++)
 		if (shape.kind[i] == WHOLE)
 			t->words[i] = small(t->words[i]);
 		else if (shape.kind[i] == POINTER)

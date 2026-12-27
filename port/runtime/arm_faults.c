@@ -119,7 +119,7 @@ static void port_fault_handler(int signal, siginfo_t *info, void *context)
 	   If reading the stack faults again, the signal is blocked here, so the
 	   process ends as it would on the first fault. */
 	port_fault_say(&line, "port runtime: on the stack:");
-	for (i = 0; i < 4096 && said < 40 && ((uintptr_t)(stack + i) & 0xfff || !i); i++)
+	for (i = 0; said < 40 && (i == 0 || ((uintptr_t)(stack + i) & 0xfff)); i++)
 		if (etext && stack[i] >= (uintptr_t)__executable_start && stack[i] < (uintptr_t)etext)
 		{
 			port_fault_hex(&line, " ", stack[i]);

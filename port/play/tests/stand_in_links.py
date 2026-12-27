@@ -18,18 +18,18 @@ here = os.path.dirname(os.path.abspath(__file__))
 out = os.path.join(here, "port-out", opt("--tag"))
 rdir = os.path.join(out, "run")
 os.makedirs(out, exist_ok=True)
-kept = os.environ.get("HALO2_PORT_DRIVE_N")
+kept_n = os.environ.get("HALO2_PORT_DRIVE_N")
 kept_z = os.environ.get("HALO2_PORT_DRIVE_Z")
 with open(os.path.join(here, "seen.json"), "w") as f:
     json.dump({"args": args, "drive": os.environ.get("HALO2_PORT_DRIVE_D"),
                "graphics": os.environ.get("HALO2_PORT_GRAPHICS"),
-               "cache": [kept_z, kept], "keeps": os.environ.get("HALO2_PORT_KEEP_COPIES"),
-               "cached": sorted(os.listdir(kept)) if kept and os.path.isdir(kept) else None,
+               "cache": [kept_z, kept_n], "keeps": os.environ.get("HALO2_PORT_KEEP_COPIES"),
+               "cached": sorted(os.listdir(kept_n)) if kept_n and os.path.isdir(kept_n) else None,
                "cached z": sorted(os.listdir(kept_z)) if kept_z and os.path.isdir(kept_z) else None,
                "preferences": open(os.path.join(kept_z, "preferences.dat")).read()
                if kept_z and os.path.isfile(os.path.join(kept_z, "preferences.dat")) else None}, f)
-if kept:
-    with open(os.path.join(kept, "cache000.map"), "w") as f:   # a stand-in for a copy on n:
+if kept_n:
+    with open(os.path.join(kept_n, "cache000.map"), "w") as f:   # a stand-in for a copy on n:
         f.write("x")
 if kept_z and os.path.isdir(kept_z):
     for name in ("preferences.dat", "cache001.map"):           # what the game writes on z: as a game starts

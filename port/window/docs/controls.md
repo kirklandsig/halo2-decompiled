@@ -60,6 +60,10 @@ them to the game. Scripts play on.
 
 ## Your own keys
 
+This is about the keyboard and the mouse. For a gamepad on a PC see
+[Maps for pads](../../runtime/docs/gamepads.md#maps-for-pads-with-another-layout). In the Android app you choose
+[the controller's buttons](../../android/docs/playing.md#the-controllers-buttons) on a page of its own.
+
 Open `settings.txt` in [the folder of your saves](../../docs/saves.md).
 Find `HALO2_PORT_WINDOW_MAP`, remove the `#` in front and give it a
 list of changes. Write the gamepad button first, then a colon and the

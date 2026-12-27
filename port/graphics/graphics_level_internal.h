@@ -16,7 +16,7 @@
    Without any one of them, the port cannot prepare shapes from the
    level before drawing. The light map and render globals supply
    textures. A missing light map can use a bitmap from the render globals.
-   See port/runtime/gamepad_script.c for why these symbols need weak
+   See port/runtime/gamepad_script_levels.h for why these symbols need weak
    definitions. */
 extern volatile port_game_address port_level_tags __asm__("?g_tag_instances@@3PAUs_tag_instance@@A");
 extern volatile port_game_address port_level_lightmap __asm__("?g_level_baked_lighting@@3PAUs_lightmap_tag_view@@A");

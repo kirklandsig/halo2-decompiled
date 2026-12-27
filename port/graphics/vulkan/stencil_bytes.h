@@ -54,10 +54,10 @@ static void port_vk_stencils_forget(struct port_vulkan_image *depth)
 	depth->stencils_apart = 0;
 	if (!bytes)
 		return;
-	PORT_VK_GO(vkDestroyFramebuffer, bytes->both_framebuffer);
-	PORT_VK_GO(vkDestroyImageView, bytes->view);
-	PORT_VK_GO(vkDestroyImage, bytes->image);
-	PORT_VK_GO(vkFreeMemory, bytes->image_memory);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyFramebuffer, bytes->both_framebuffer);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyImageView, bytes->view);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyImage, bytes->image);
+	PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, bytes->image_memory);
 	free(bytes);
 }
 

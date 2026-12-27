@@ -170,22 +170,14 @@ PORT_W_INLINE struct PORT_W(lod_place) PORT_W(locate_pixels)(struct port_lod_pla
 	return at;
 }
 
-/* Copy an earlier stage's levels and sample steps if its u and v planes also match.
-   port_wide_like_of has already checked the level settings and maximum read count. */
-PORT_W_INLINE int PORT_W(reuse_lod)(struct port_plan_texture const *t, struct port_lod_planes const *planes,
-	DWORD stage, wide_vec lods[PORT_PIXEL_LEVELS])
+/* STAGE's levels, and its count and steps of several reads, from an earlier stage that has the same. */
+PORT_W_INLINE void PORT_W(copy_lod)(struct port_plan_texture const *t, DWORD stage, int source_stage,
+	wide_vec lods[PORT_PIXEL_LEVELS])
 {
-	int like = t->like - 1, k;
-	if (like >= 0 && (planes->stages & (1u << like)) &&
-		memcmp(planes->p[like], planes->p[stage], 2 * sizeof(planes->p[stage][0])) == 0)
-	{
-		lods[stage] = lods[like];
-		if (t->most > 1)
-			for (k = 0; k < 3; k++)
-				lods[PORT_PIXEL_SPREAD(stage) + k] = lods[PORT_PIXEL_SPREAD(like) + k];
-		return 1;
-	}
-	return 0;
+	int k;
+	lods[stage] = lods[source_stage];
+	for (k = 0; k < 3 && t->most > 1; k++)
+		lods[PORT_PIXEL_SPREAD(stage) + k] = lods[PORT_PIXEL_SPREAD(source_stage) + k];
 }
 
 /* Choose the sample count and direction for each lane and return the
@@ -241,43 +233,39 @@ PORT_W_INLINE int PORT_W(all_magnified)(wide_vec rho, float const n[PORT_LOD_FIE
 	return n[PORT_LOD_BIAS] == 0.0f && !(n[PORT_LOD_HELD] > 0.5f) && !port_w_bits(rho > port_w_splat(1.0f));
 }
 
-/* Compute the levels that vary from pixel to pixel, one vector per stage.
-   LODS has room for PORT_PIXEL_LEVELS vectors. Stages with several reads
+/* Compute the levels that vary from pixel to pixel in the band's triangle, one vector per stage,
+   beside those that hold all over it (port_wide_triangle_begin). Stages with several reads
    also store the count and the steps in u and v at PORT_PIXEL_SPREAD(stage).
    Return 0 if a selected squared distance or a cube direction or its change is NaN.
    The caller then falls back to the pixel-by-pixel path. */
-static __attribute__((noinline)) int PORT_W(lods)(struct port_pixel_plan const *plan,
-	struct port_lod_planes const *planes,
-	int const *columns, int const *rows, wide_vec lods[PORT_PIXEL_LEVELS])
+static __attribute__((noinline)) int PORT_W(lods)(struct port_pixel_plan const *plan, struct port_wide_band *b,
+	int const *columns, int const *rows)
 {
-	DWORD stage, cubes = plan->cube_lods & planes->needs & ~(planes->needs >> PORT_LOD_NEAR_CUBES);
-	wide_ivec odd = { 0 };
+	struct port_lod_planes const *planes = b->planes;
 	struct PORT_W(lod_place) at = PORT_W(locate_pixels)(planes, columns, rows);
-	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	wide_vec *lods = (wide_vec *)(void *)b->levels;
+	wide_ivec odd = { 0 };
+	unsigned left;
+	for (left = b->varies; left; left &= left - 1)
 	{
+		DWORD const stage = (DWORD)__builtin_ctz(left);
 		struct port_plan_texture const *t = &plan->textures[stage];
 		float const *n = t->numbers;
 		wide_vec rho;
-		if (((planes->stages | cubes) & (1u << stage)) && t->any_level)
+		if (b->like[stage])
 		{
-			/* Only level 0 is read and both filters agree. Even for a cube
-			   map, port_level_free excludes this read from the minification counts. */
-			lods[stage] = port_w_splat(0.0f);
+			PORT_W(copy_lod)(t, stage, b->like[stage] - 1, lods);
 			continue;
 		}
 		if (planes->stages & (1u << stage))
 		{
 			struct PORT_W(footprint) footprint;
-			if (PORT_W(reuse_lod)(t, planes, stage, lods))
-				continue;
 			rho = PORT_W(measure_flat)(&at, planes->p[stage], n, &footprint);
 			if (t->most > 1)
 				rho = PORT_W(plan_spread)(&footprint, rho, (int)t->most, &lods[PORT_PIXEL_SPREAD(stage)], &odd);
 		}
-		else if (cubes & (1u << stage))
-			rho = PORT_W(measure_cube)(&at, planes->p[stage], n, &odd);
 		else
-			continue;
+			rho = PORT_W(measure_cube)(&at, planes->p[stage], n, &odd);
 		odd |= rho != rho;
 		lods[stage] = PORT_W(all_magnified)(rho, n) ? port_w_splat(0.0f) : PORT_W(choose_lod)(rho, n);
 	}
@@ -289,10 +277,10 @@ static __attribute__((noinline)) int PORT_W(lods)(struct port_pixel_plan const *
    Return a bit for each lane whose face coordinates fall outside the
    vector reader's range at either level. A cube map that always reads
    lanes separately sets bits only for those exceptions. */
-PORT_W_INLINE int PORT_W(cube)(struct port_pixel_state const *state, struct port_plan_texture const *t,
-	struct port_sampler const *sampler, wide_vec const direction[3], wide_vec const *lod, int live, unsigned band,
-	DWORD stage, wide_vec out[4])
+static __attribute__((noinline)) int PORT_W(cube)(struct port_wide_read const *r, wide_vec const direction[3],
+	wide_vec const *lod, int live, wide_vec out[4])
 {
+	struct port_plan_texture const *t = r->texture;
 	struct port_plan_level const *base[PORT_WIDE_LANES];
 	int __attribute__((aligned(32))) face[PORT_WIDE_LANES];
 	wide_vec index, place[3];
@@ -304,7 +292,7 @@ PORT_W_INLINE int PORT_W(cube)(struct port_pixel_state const *state, struct port
 #if PORT_WIDE_LANES == 8
 	/* one face in every lane */
 	if (t->flat && port_w_bits(*(wide_ivec *)face == port_w_splati(face[0])) == PORT_W_ALL &&
-		PORT_W(flat)(state, t, sampler, t->faces[face[0]], place[0], place[1], lod, counted, band, stage, out))
+		PORT_W(flat)(r, t->faces[face[0]], place[0], place[1], *lod, counted, out))
 	{
 		odd = 0;
 		goto read;
@@ -312,13 +300,13 @@ PORT_W_INLINE int PORT_W(cube)(struct port_pixel_state const *state, struct port
 #endif
 	for (lane = 0; lane < PORT_WIDE_LANES; lane++)
 		base[lane] = t->faces[face[lane]];
-	odd = PORT_W(sample)(state, t, sampler, base, place, lod, counted, band, stage, out);
+	odd = PORT_W(sample)(r, base, place, lod, counted, out);
 #if PORT_WIDE_LANES == 8
 read:
 #endif
 	for (part = 0; part < 4; part++)
 		out[part] = (wide_vec)((wide_ivec)out[part] & valid);
-	state->counts->cube_lookups += (unsigned long)__builtin_popcount((unsigned)counted);
+	r->state->counts->cube_lookups += (unsigned long)__builtin_popcount((unsigned)counted);
 	return odd;
 }
 
@@ -338,17 +326,16 @@ PORT_W_INLINE void PORT_W(count_lod)(struct port_pixel_state const *state, wide_
    coordinates fall outside the vector reader's range on any read.
    A texture that always reads lanes separately sets bits only for
    those exceptions. */
-static __attribute__((noinline)) int PORT_W(spread)(struct port_pixel_state const *state,
-	struct port_plan_texture const *t,
-	struct port_sampler const *sampler, wide_vec const place[2], wide_vec const *lod, wide_vec const how[3], int live,
-	unsigned band, DWORD stage, wide_vec out[4])
+static __attribute__((noinline)) int PORT_W(spread)(struct port_wide_read const *r, wide_vec const place[2],
+	wide_vec const *lod, wide_vec const how[3], int live, wide_vec out[4])
 {
+	struct port_plan_texture const *t = r->texture;
 	struct port_plan_level const *base[PORT_WIDE_LANES];
 	wide_ivec count = (wide_ivec)how[0], on = port_w_splati(-1);
 	wide_vec read[4], sum[4], at[3], over;
 	int part, lane, i, odd = 0;
 #if PORT_WIDE_LANES == 8
-	if (t->flat && t->together && PORT_W(flat_spread)(state, t, sampler, place, lod, how, live, band, stage, out))
+	if (t->flat && t->together && PORT_W(flat_spread)(r, place, lod, how, live, out))
 		return 0;
 #endif
 	for (lane = 0; lane < PORT_WIDE_LANES; lane++)
@@ -364,10 +351,9 @@ static __attribute__((noinline)) int PORT_W(spread)(struct port_pixel_state cons
 		at[0] = place[0] + how[1] * along;
 		at[1] = place[1] + how[2] * along;
 #if PORT_WIDE_LANES == 8
-		if (!(t->flat && PORT_W(flat)(state, t, sampler, t->level, at[0], at[1], lod, live & port_w_bits(on), band, stage,
-				to)))
+		if (!(t->flat && PORT_W(flat)(r, t->level, at[0], at[1], *lod, live & port_w_bits(on), to)))
 #endif
-			odd |= PORT_W(sample)(state, t, sampler, base, at, lod, live & port_w_bits(on), band, stage, to);
+			odd |= PORT_W(sample)(r, base, at, lod, live & port_w_bits(on), to);
 		if (i)
 			for (part = 0; part < 4; part++)
 				if ((t->held >> part) & 1)
@@ -553,23 +539,23 @@ PORT_W_INLINE void PORT_W(retry_shadow)(struct port_pixel_state const *state, st
 /* Read a shadow map at AT = (u, v, reference, q), comparing depths before filtering.
    Return a bit for each lane sampled separately because its columns wrap apart
    or its projected coordinates are out of range. */
-static __attribute__((noinline)) int PORT_W(shadow)(struct port_pixel_state const *state,
-	struct port_plan_texture const *t, struct port_sampler const *s, wide_vec const at[4], wide_vec const *lod, int live,
-	wide_vec out[4])
+static __attribute__((noinline)) int PORT_W(shadow)(struct port_wide_read const *r, wide_vec const at[4],
+	wide_vec const *lod, int live, wide_vec out[4])
 {
+	struct port_sampler const *s = r->sampler;
 	DWORD function = s->shadow_function;
 	struct PORT_W(shadow_input) in = { at, lod };
 	struct PORT_W(shadow_filter) filter;
 	wide_vec c[4];
-	PORT_W(project_shadow)(t, s, &in, &filter);
+	PORT_W(project_shadow)(r->texture, s, &in, &filter);
 	PORT_W(compare_shadow_texels)(s, function, &filter, c);
 	out[0] = PORT_W(filter_channel)(c[0], c[1], c[2], c[3], filter.a, filter.b);
 	out[1] = out[2] = out[3] = out[0];
 	if (filter.borders)
 		PORT_W(apply_shadow_border)(s, &filter, c, out);
 	if (__builtin_expect(filter.odd, 0))
-		PORT_W(retry_shadow)(state, s, &in, filter.odd, out);
-	state->counts->shadow_lookups += (unsigned long)__builtin_popcount((unsigned)live);
+		PORT_W(retry_shadow)(r->state, s, &in, filter.odd, out);
+	r->state->counts->shadow_lookups += (unsigned long)__builtin_popcount((unsigned)live);
 	return filter.odd;
 }
 

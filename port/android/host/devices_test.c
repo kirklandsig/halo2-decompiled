@@ -190,12 +190,15 @@ static void start_game(void)
 enum { start_mask = 0x10 };
 enum { pressure_a = 0, pressure_x = 2, pressure_y = 3, left_trigger = 6, right_trigger = 7 };
 
+enum { FRAME_MS = 33, TILT_WANTED_MS = 500, LOADING_MS = 600 };
+static const uint64_t NS_PER_MS = 1000000;
+
 /* Advance the clock by the given milliseconds and read the first pad for the next picture.
    Return 1 with the turn in radians in right and down, or 0 with both set to zero. */
 static int tilt_picture(HANDLE device, unsigned milliseconds, int may_turn, int zoomed, float *right, float *down)
 {
 	XINPUT_STATE got;
-	set_clock += milliseconds * 1000000ull;
+	set_clock += milliseconds * NS_PER_MS;
 	assert(!XInputGetState(device, &got));
 	return port_gamepad_tilt(0, may_turn, zoomed, right, down);
 }
@@ -205,7 +208,7 @@ static int tilt_picture(HANDLE device, unsigned milliseconds, int may_turn, int 
 static int tilt_turns(HANDLE device, int zoomed, float right, float down)
 {
 	float x, y, again_x, again_y;
-	int turns = tilt_picture(device, 33, 1, zoomed, &x, &y);
+	int turns = tilt_picture(device, FRAME_MS, 1, zoomed, &x, &y);
 	assert(!port_gamepad_tilt(0, 1, zoomed, &again_x, &again_y) && !again_x && !again_y);
 	return turns == (right || down) && fabsf(x - right) < 1e-6f && fabsf(y - down) < 1e-6f;
 }
@@ -226,7 +229,7 @@ static void tilt_settings(HANDLE device, const char *mode, const char *speed, co
 static void tilt_settings_test(HANDLE device)
 {
 	float x, y;
-	assert(!tilt_picture(device, 33, 1, 1, &x, &y) && !port_tilt(1, 1));
+	assert(!tilt_picture(device, FRAME_MS, 1, 1, &x, &y) && !port_tilt(1, 1));
 	tilt_settings(device, "off", "3", "1", "1");
 	assert(!port_tilt(1, 1) && tilt_turns(device, 1, 0, 0) && !port_tilt(0, 0));
 	tilt_settings(device, "always", "", "0", "0");
@@ -244,7 +247,7 @@ static void tilt_settings_test(HANDLE device)
 	tilt_settings(device, "sometimes", "1", "0", "0");
 	assert(!port_tilt(.02f, .04f));
 	static const char *const speeds[] = {"fast", "0", "11", "nan", "-1"};
-	for (int i = 0; i < 5; i++)
+	for (size_t i = 0; i < sizeof(speeds) / sizeof(speeds[0]); i++)
 	{
 		tilt_settings(device, "always", speeds[i], "0", "0");
 		assert(port_tilt(.02f, .04f) && tilt_turns(device, 0, .02f, .04f));
@@ -257,15 +260,17 @@ static void tilt_play_test(HANDLE device)
 {
 	float x, y;
 	tilt_settings(device, "always", "1", "0", "0");
-	assert(port_tilt(.5f, .5f) && !tilt_picture(device, 33, 0, 0, &x, &y) && tilt_turns(device, 0, 0, 0));
+	assert(port_tilt(.5f, .5f) && !tilt_picture(device, FRAME_MS, 0, 0, &x, &y) && tilt_turns(device, 0, 0, 0));
 	assert(port_tilt(.5f, .5f));
 	assert(!XInputGetState(device, &(XINPUT_STATE){0}) && tilt_turns(device, 0, 0, 0));
-	/* A menu reads the pad and wants no turn, and a loading reads nothing, so the app can stop the gyroscope. */
-	for (int i = 0; i < 15; i++)
-		assert(port_tilt(.5f, .5f) && !tilt_picture(device, 33, 0, 0, &x, &y));
-	assert(!tilt_picture(device, 33, 0, 0, &x, &y) && !port_tilt(.5f, .5f));
+	/* A menu reads the pad without asking for a turn. Step past the
+	   last full frame within app.c's TILT_WANTED_NS. */
+	for (int i = 0; i < TILT_WANTED_MS / FRAME_MS; i++)
+		assert(port_tilt(.5f, .5f) && !tilt_picture(device, FRAME_MS, 0, 0, &x, &y));
+	assert(!tilt_picture(device, FRAME_MS, 0, 0, &x, &y) && !port_tilt(.5f, .5f));
 	assert(tilt_turns(device, 0, 0, 0) && port_tilt(0, 0));
-	set_clock += 600000000;
+	/* Loading lets the same limit expire without any pad reads. */
+	set_clock += LOADING_MS * NS_PER_MS;
 	assert(!port_tilt(.5f, .5f) && tilt_turns(device, 0, 0, 0));
 	/* A slow picture has the whole turn. A game that stood still has none. */
 	assert(port_tilt(.1f, 0) && tilt_picture(device, 200, 1, 0, &x, &y) && fabsf(x - .1f) < 1e-6f);
@@ -304,7 +309,7 @@ static void tilt_app_pause_test(HANDLE device)
 /* The phone's turn on its way from the app to the picture it is for. */
 static void tilt_test(void)
 {
-	HANDLE device = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, 0, NULL);
+	HANDLE device = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
 	struct timespec now;
 	assert(device && !clock_gettime(CLOCK_MONOTONIC, &now));
 	set_clock = now.tv_sec * 1000000000ull + now.tv_nsec;
@@ -315,14 +320,11 @@ static void tilt_test(void)
 	XInputClose(device);
 }
 
-int main(void)
+/* Check pad discovery, button and stick input, rumble and removal.
+   The app supplies four pads and an out-of-range slot.
+   The game sees no pads until the setting allows them. */
+static void gamepad_test(void)
 {
-	start_game();
-	window_test();
-	late_driver_test();
-
-	/* The app supplies four pads and an out-of-range slot.
-	   The game sees no pads until the setting allows them. */
 	enum { all_slots = (1u << 4) - 1, slot_three = 1u << 3 };
 	DWORD added, gone;
 	setenv("HALO2_PORT_GAMEPADS", "0", 1);
@@ -358,8 +360,14 @@ int main(void)
 	assert(XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &added, &gone) && !added && gone == slot_three);
 	assert(!port_rumble(3).left && XInputGetState(device, &got));
 	XInputClose(device);
-	/* A film tap lasts until the next state read on slot zero or the film ends. */
-	device = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+}
+
+/* A film tap lasts until the next state read on slot zero or the film ends. */
+static void film_tap_test(void)
+{
+	DWORD added, gone;
+	XINPUT_STATE got;
+	HANDLE device = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
 	assert(device && !port_film(1));
 	port_gamepad_film(1);
 	assert(port_film(0));
@@ -374,12 +382,12 @@ int main(void)
 	assert(!port_film(1));
 	XInputClose(device);
 	puts("PASS a tap presses A once during a film and never carries over");
-	tilt_test();
-	assert(!port_stop() && !port_tilt(0, 0));
-	puts("PASS four pads, disable, swap, trigger threshold, sticks, motors and disconnect");
+}
 
-	/* With a failed worker, stop must time out and a new start
-	   must fail until the old game thread exits. */
+/* With a failed worker, stop must time out and a new start
+   must fail until the old game thread exits. */
+static void failed_worker_test(void)
+{
 	stalled = 1;
 	start_game();
 	pthread_mutex_lock(&session->lock);
@@ -392,5 +400,19 @@ int main(void)
 	pthread_mutex_unlock(&session->lock);
 	assert(!port_stop());
 	puts("PASS failed worker bounds stop and keeps a live image until joined");
+}
+
+int main(void)
+{
+	start_game();
+	window_test();
+	late_driver_test();
+	gamepad_test();
+	film_tap_test();
+	tilt_test();
+	assert(!port_stop() && !port_tilt(0, 0));
+	puts("PASS four pads, disable, swap, trigger threshold, sticks, motors and disconnect");
+
+	failed_worker_test();
 	return 0;
 }

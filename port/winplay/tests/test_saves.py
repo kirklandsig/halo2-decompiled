@@ -1,4 +1,6 @@
-"""Test how the player saves and resumes a game and copies the profile drives."""
+"""Test saves, resumes and profile copies, and check the campaign's way files.
+
+Start with level_saves for the save cycle and level_kept_files for the levels and rules in the way files."""
 
 import os
 

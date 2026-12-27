@@ -9,7 +9,7 @@ import re
 from test_bench import wave_data, wave_samples
 from test_outputs import ENDED, OPENED
 from test_queue import reported, split_dry_spells
-from test_runs import first_difference, hold_up_problems, hold_up_text
+from test_runs import first_difference, hold_up_problems, hold_up_text, wrapped_product_modulo
 
 # clock_test.c plays three known sounds. Each pause between work calls exceeds the default queue's lead.
 # The clock thread must keep the sound playing. Only the game's work call may deliver packet completions.
@@ -31,18 +31,14 @@ def stereo_sound(count, left, right):
     return samples.tobytes()
 
 
-def part(i, step, count):
-    return (i * step & 0xffffffff) % count
-
-
 def clock_sounds():
     """The three sounds of clock_test.c"""
-    return {"the 2 s buffer": stereo_sound(96000, lambda i: 1000 + part(i, 7919, 20000),
-                                          lambda i: -(1000 + part(i, 104729, 16000))),
-            "the stream's four packets": stereo_sound(96000, lambda i: -(2000 + part(i, 3571, 15000)),
-                                                      lambda i: 2000 + part(i, 65537, 12000)),
-            "the 1 s buffer": stereo_sound(48000, lambda i: 3000 + part(i, 48611, 9000),
-                                          lambda i: 3000 + part(i, 86243, 10000))}
+    return {"the 2 s buffer": stereo_sound(96000, lambda i: 1000 + wrapped_product_modulo(i, 7919, 20000),
+                                                  lambda i: -(1000 + wrapped_product_modulo(i, 104729, 16000))),
+            "the stream's four packets": stereo_sound(96000, lambda i: -(2000 + wrapped_product_modulo(i, 3571, 15000)),
+                                                             lambda i: 2000 + wrapped_product_modulo(i, 65537, 12000)),
+            "the 1 s buffer": stereo_sound(48000, lambda i: 3000 + wrapped_product_modulo(i, 48611, 9000),
+                                                  lambda i: 3000 + wrapped_product_modulo(i, 86243, 10000))}
 
 
 def sound_offset(data, sound, start=0):
@@ -171,9 +167,12 @@ LEAST_SHARE, SLACK_US = 0.95, 100000
 
 def order_sounds():
     """The three sounds of order_test.c"""
-    return {1: stereo_sound(192000, lambda i: 1500 + part(i, 6007, 18000), lambda i: -(1500 + part(i, 92821, 14000))),
-            2: stereo_sound(24000, lambda i: -(2500 + part(i, 4099, 13000)), lambda i: 2500 + part(i, 77003, 11000)),
-            3: stereo_sound(192000, lambda i: 3500 + part(i, 52361, 8000), lambda i: 3500 + part(i, 81019, 9000))}
+    return {1: stereo_sound(192000, lambda i: 1500 + wrapped_product_modulo(i, 6007, 18000),
+                                    lambda i: -(1500 + wrapped_product_modulo(i, 92821, 14000))),
+            2: stereo_sound(24000, lambda i: -(2500 + wrapped_product_modulo(i, 4099, 13000)),
+                                   lambda i: 2500 + wrapped_product_modulo(i, 77003, 11000)),
+            3: stereo_sound(192000, lambda i: 3500 + wrapped_product_modulo(i, 52361, 8000),
+                                    lambda i: 3500 + wrapped_product_modulo(i, 81019, 9000))}
 
 
 def silence_end(data, start=0):

@@ -10,7 +10,7 @@ from winplay.player import common, device, level, saves, scripts_read, structure
 from winplay.script_threads import LevelThread
 from winplay.tests.support import put_back
 from winplay.tests.worlds import (
-    DEFAULT_BOXES, DEVICE_COLS, IF, PLAYER_UNITS, VOLUME_COLS, VOLUME_HAS_ALL,
+    BOX_BEYOND_DOOR, DEFAULT_BOXES, DEVICE_COLS, IF, PLAYER_UNITS, TICKS_PER_SECOND, VOLUME_COLS, VOLUME_HAS_ALL,
     DeviceWorld, VolumeWorld, script_call, script_volume_test, structure_comparison, volume_box)
 
 
@@ -180,7 +180,7 @@ def with_planner(stub, go, begun=None):
 
 def still_answer():
     """A level answer of no run, to ask by hand; it keeps no rows."""
-    lv = answer_of(LevelWorld([0.0, 0.0, 1.6], {15: ((8.0, -3.0, 0.8), 0.0, (1.0, 1.0, 2.0), common.VOLUME_NONE)}, (15,)))
+    lv = answer_of(LevelWorld([0.0, 0.0, 1.6], {15: BOX_BEYOND_DOOR}, (15,)))
     lv._row = lambda *args: None
     return lv
 
@@ -471,7 +471,7 @@ class BackWorld(LevelWorld):
         return LevelWorld.values(self)
 
     def game_time(self):
-        return int((self.t - self.base) * 30)
+        return int((self.t - self.base) * TICKS_PER_SECOND)
 
 
 class SaveWorld(BackWorld):

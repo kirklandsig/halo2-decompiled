@@ -1,6 +1,7 @@
 """These checks compare a simulated game's behavior with its variant settings and the game's source.
 Start at the_games_readings_are_where_the_source_keeps_them for memory offsets and tables.
-See a_running_game_shows_what_its_variant_sets and the two checks after it for players and map objects.
+Start with a_running_game_shows_what_its_variant_sets for players and the_things_of_a_type_are_those_its_variant_sets
+for game objectives. See what_stands_in_the_map_goes_by_the_variant for map objects.
 The network checks begin at a_game_of_two_copies_ends_the_same_on_both.
 See a_game_is_held_to_its_variant for rounds, lives, waits and game endings."""
 import math
@@ -20,11 +21,12 @@ from measures.game import (
     ROUNDS_AT, ROUND_BEGAN,
     ROUND_NUMBER, ROUND_STATE, SCORES, SCORE_SIZE, SCORE_TABLE, SCORE_WORDS, STATE_AT, TEAM_SCORES,
     TEAM_SCORE_SIZE, TERRITORIES_AT, THINGS, THINGS_MOST, THING_SIZE, UNIT_CAMOUFLAGE, WEAPONS_LISTED, WINS, Level,
-    has_teams, read_game, start_choices, weapon_choices)
+    check_camouflage, has_teams, placed, read_game, start_choices, weapon_choices)
 from measures.hill import hill_points, stand_in_hill
 from measures.layout import (
     DIFFICULTY, ENGINE, HEADER_SIZE, MAP_GLOBALS, MAP_NAME, OBJECTS, PLAYER_SIZE, PLAYER_UNIT, SCENARIO,
     STORE_SAVED, STORE_TIME, TICKS, UNIT_GRENADES, UNIT_LIFE)
+from measures.lives import judge_active
 from measures.places import PLACES, PLACE_SIZE, STATES_AT, STATE_SIZE, MapPlace
 from measures.probe import Probe
 from measures.results import PAGES, PAGE_AT
@@ -244,6 +246,15 @@ def judge_map(values, *places):
 
 
 @check
+def a_weapon_can_be_kept_replaced_or_removed():
+    """A missing setting or mapping keeps the weapon. Zero is a valid replacement."""
+    choices = {1: -1, 2: 0, 3: {5: 0, 6: -1}}
+    assert [placed(choices, setting, 5) for setting in range(4)] == [5, -1, 0, 0]
+    assert placed(choices, 3, 6) == -1
+    assert placed(choices, 3, 7) == 7
+
+
+@check
 def what_stands_in_the_map_goes_by_the_variant():
     """Check the weapons, grenades and powers at the map's places against the variant's settings.
     An object that the rules do not name (20) always stands."""
@@ -265,6 +276,16 @@ def what_stands_in_the_map_goes_by_the_variant():
     # An empty weapon slot should have 27 seconds left after three seconds of a 30-second wait.
     assert judge_map({0x53: 1}, (WEAPON_PLACE, [1], None, 27)) == []
     assert judge_map({0x53: 1}, (WEAPON_PLACE, [1], None, 12)) == ["weapon respawn"]
+
+
+@check
+def camouflage_has_separate_limits_for_hidden_and_visible_players():
+    """Partial camouflage on either threshold and a missing player give no proof."""
+    assert check_camouflage(None, True) == ("no player", False)
+    for amount, hidden, visible in ((0.04, False, True), (0.05, False, False), (0.5, False, False), (0.51, True, False)):
+        body = (1.0, amount, [], [], (0, 0, 0))
+        assert check_camouflage(body, True) == ("%.2f" % amount, hidden)
+        assert check_camouflage(body, False) == ("%.2f" % amount, visible)
 
 
 @check
@@ -725,6 +746,19 @@ def check_respawn_queue():
     game.most = 2
     game.run(wait / TICKS)
     assert game.waits == {1: wait}, game.waits
+
+
+@check
+def the_last_reading_counts_until_respawn_or_game_end():
+    """A place free on the only reading stays free until the wait ends."""
+    players = [(0, 0, False), (0, 1, False)]
+    game = {"alive": [(0, 0, players)], "over": 200}
+    for back, right in ((100, True), (0, False), (None, False)):
+        death = {"player": 0, "team": 0, "tick": 0, "asked": 100, "back": back}
+        # Both died together. Player 0 has first claim on the only place.
+        other = dict(death, player=1, back=None)
+        verdict, = judge_active(game, [death, other], {0x5a: 1}, False)
+        assert verdict[-1] == right, verdict
 
 
 @check

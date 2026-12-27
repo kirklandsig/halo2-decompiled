@@ -43,10 +43,15 @@ OFFERED = {2: (0x2, 0x1c, 0x1d, 0x1e, 0x5b, 0x17, 0x16, 0x6f),
 NOT_OFFERED = {9: (0x5f,)}
 
 
+def engine_of(raw):
+    """Return the game type from the full variant bytes."""
+    return struct.unpack_from("<i", raw, VARIANT_ENGINE)[0]
+
+
 def variant_values(raw):
     """Each setting a variant's type offers and its value, from its bytes."""
     out = {}
-    for setting in EVERY + OFFERED.get(struct.unpack_from("<i", raw, VARIANT_ENGINE)[0], ()):
+    for setting in EVERY + OFFERED.get(engine_of(raw), ()):
         kind, at = FIELDS[setting][:2]
         value, = struct.unpack_from({"bit": "<I", "long": "<i", "word": "<h", "byte": "<B"}[kind], raw, at)
         out[setting] = value >> FIELDS[setting][2] & 1 if kind == "bit" else value

@@ -12,7 +12,9 @@ from winplay.geometry import flat, frame_to_world
 from winplay.player.common import LEVEL_FINE_REACH, WAY_HIGH
 from winplay.player.way_search import WaySearch
 
-SEARCH_AFTER = 3                # walks in a row that gained under 0.1 on the box's middle: the search begins
+SEARCH_BLOCKED = 2              # consecutive blocked walks that start a search
+SEARCH_AFTER = 3                # consecutive walks below the minimum gain that start a search
+SEARCH_MIN_GAIN = 0.1           # minimum progress toward the box centre or a waypoint
 SEARCH_GAIN = 0.3               # a step that gained less than this share of a free walk's distance failed
 SEARCH_SLID = 0.75              # so did one that ended in a third cell with less than this share of it: it slid along a wall
 SEARCH_TRIES = 4                # and one whose cell the unit is not in after this many pushes
@@ -27,6 +29,11 @@ LEVEL_FINE_MOST = 1200.0        # time limit for the fine search in seconds
 TRAIL_MOST = 20000              # the places kept of where the unit stood during a search
 # Distance to rejoin a way in the file, maximum attempts per wait until the way changes, and seconds before trying.
 SEARCH_TO_WAY, SEARCH_JOINS, SEARCH_JOIN_AFTER = 1.5, 2, 8.0
+
+
+def required_gain(free):
+    """Return the minimum progress toward a waypoint or grid cell for a free walk of length FREE."""
+    return max(SEARCH_MIN_GAIN, SEARCH_GAIN * free)
 
 
 def start_search_record(second, unit, centre):
@@ -56,7 +63,7 @@ class Searching:
 
     def search_wanted(self):
         return self.search is None and self.kept is None and self.cell > 0 and bool(self.box) and (
-            self.blocked >= 2 or self.no_gain >= SEARCH_AFTER)
+            self.blocked >= SEARCH_BLOCKED or self.no_gain >= SEARCH_AFTER)
 
     def begin_search(self, second, r):
         box, u = self.box, r["unit centre"]
@@ -286,7 +293,7 @@ class Searching:
             return
         key = start_place, target_cell
         tries = grid.tries[key] = grid.tries.get(key, 0) + 1
-        if gain < max(0.1, SEARCH_GAIN * free):
+        if gain < required_gain(free):
             why = "%.2f nearer of %.2f" % (gain, free)
         elif there[:2] != start_place[:2] and gain < SEARCH_SLID * free:
             why = "a slide into cell %d,%d, %.2f nearer of %.2f" % (there[0], there[1], gain, free)

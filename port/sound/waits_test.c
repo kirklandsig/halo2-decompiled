@@ -25,7 +25,8 @@ void sound_game_update_waiting(void)
     if (work_call_inside)
         sound_waits_here(); /* the game's routine makes the work call as well */
     if (slow) {
-        const struct timespec moment = {0, 60000000};
+        enum { slow_update_ms = 60, nanoseconds_per_ms = 1000000 };
+        const struct timespec moment = {0, slow_update_ms * nanoseconds_per_ms};
         nanosleep(&moment, NULL);
         together |= __atomic_load_n(&came_back, __ATOMIC_SEQ_CST);
     }

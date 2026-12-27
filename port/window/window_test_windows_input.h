@@ -196,6 +196,12 @@ static void input_mouse(void)
 	test_check("mouse", "two notches the other way: two presses of Y", presses == 2);
 }
 
+/* Return true when W pushes the left stick up and the left mouse button pulls the right trigger. */
+static int w_and_left_held(void)
+{
+	return test_pad.left_y == 32767 && test_pad.analog[PAD_RIGHT_TRIGGER] == 255;
+}
+
 static void input_focus(void)
 {
 	struct port_window_status status;
@@ -204,8 +210,7 @@ static void input_focus(void)
 	post_key(SCAN_W, 1, 0);
 	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
 	read_pad();
-	test_check("focus", "held: W and the left button",
-		test_pad.left_y == 32767 && test_pad.analog[PAD_RIGHT_TRIGGER] == 255);
+	test_check("focus", "held: W and the left button", w_and_left_held());
 	system_set_focus(NULL);
 	read_pad();
 	port_window_read_status(&status);
@@ -263,8 +268,8 @@ static void mode_script(void)
 	test_check("script", "the first frame opens the window", present_test_frame() == 1);
 	port_window_read_status(&status);
 	test_check("script", "the script's file is found by its Windows path: port 0 plugged in for the script, the "
-		"window in port 1", status.port == 1 && status.script_port == 0 && test_pad.plugged == 3u &&
-		test_pad.claims == 1 && test_pad.port == 1);
+		"window in port 1", status.port == 1 && status.script_port == 0 &&
+		test_pad.plugged == ((1u << 0) | (1u << 1)) && test_pad.claims == 1 && test_pad.port == 1);
 	for (i = 0; i < 10; i++)
 	{
 		present_test_frame();

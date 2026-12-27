@@ -497,6 +497,5 @@ int port_triangle_lod_planes(struct port_triangle const *triangle, struct port_p
 
 int port_triangle_perspective(struct port_triangle const *triangle)
 {
-	return triangle->w[0] > 0.0f && triangle->w[1] > 0.0f && triangle->w[2] > 0.0f &&
-		!(triangle->w[0] == triangle->w[1] && triangle->w[1] == triangle->w[2]);
+	return port_weighs_perspective(triangle->w[0], triangle->w[1], triangle->w[2]);
 }

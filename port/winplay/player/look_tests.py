@@ -12,10 +12,10 @@ from winplay.geometry import angles, distance, turn
 from winplay.memory import short16
 from winplay.player.common import DEVICE_LOST
 from winplay.player.pushes import SETTLE, held, reads_for
+from winplay.player.scripts_read import script_global_spec
 
-# script globals 17 (normal) and 18 (inverted): global N is in slot 0x41d + N of their pool, eight bytes a slot, its value (a
-# short) at +4
-LOOK_COUNTS = ("g_hs_global_values->0x44->0x2174:i32", "g_hs_global_values->0x44->0x217c:i32")
+# The counts are signed shorts in script globals 17 (normal) and 18 (inverted).
+LOOK_COUNTS = (script_global_spec(17), script_global_spec(18))
 LOOK_ORDER = (1, -1, 1, -1)     # the four tests' view directions: up, down, up, down
 LOOK_NORMAL_AT = 2              # global 17 at this or more after the four: the normal path (18 so: inverted)
 LOOK_DEFLECT = 0.75             # the look stick's deflection for a tap
@@ -231,16 +231,16 @@ class LookTests:
         self.short_tap = False
         if abs(change) < LOOK_WAY_MOVED or turned >= LOOK_HELD or not t["quiet"]:
             return
-        way = (change > 0) != (t["stick"] > 0)
-        if way != self.inverted and not self.way_known:
+        observed_inverted = (change > 0) != (t["stick"] > 0)
+        if observed_inverted != self.inverted and not self.way_known:
             self.against += 1
             if self.against >= LOOK_WAY_TAPS:
-                self.inverted, self.against = way, 0
+                self.inverted, self.against = observed_inverted, 0
                 row["way"] = "; ".join(([row["way"]] if row.get("way") else []) + [
-                    "the stick's way %s" % ("inverted" if way else "normal")])
+                    "the stick's way %s" % ("inverted" if observed_inverted else "normal")])
         else:
             self.against = 0
-        if way == self.inverted and abs(angles(after.direction)[0]) < LOOK_PITCH_LIMIT:
+        if observed_inverted == self.inverted and abs(angles(after.direction)[0]) < LOOK_PITCH_LIMIT:
             self.look_rate = learn_turn_rate(self.look_rate, change, t["reads"], LOOK_RATE_MAX)
 
     def judge_turn(self, t, after, row):

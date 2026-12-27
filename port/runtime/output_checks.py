@@ -167,7 +167,7 @@ def console_line_checks(output, errors, mode):
 
 
 # ---------------------------------------------------------------------------
-# drives_test.cpp and files_test.cpp
+# drives_test.cpp, files_test.cpp and lost_files_test.cpp
 
 # what to do, in the lines of DRIVES_LINES that drives.c writes
 DRIVES_NEXT = r"\. (Make room|Give your account|End programs|Plug it in|Close the other)|until it is back: plug it in"
@@ -349,6 +349,38 @@ def drives_line_checks(output, errors, mode):
     checks.append(("PASS" if len(lines) == len(want) else "FAIL", "port_drive_fault",
                    "says each reason once: %d lines of %d" % (len(lines), len(want))))
     return checks
+
+
+# what the player reads as a disk goes away and comes back (lost_files_test.cpp), each once for every time it does
+LOST_DISK_LINES = {
+    "goes": re.compile(r"^the folder \S.*[/\\]n is no longer there: its drive was unplugged, or its network is down\. "
+                       r"The game stands still until it is back: plug it in again, and it goes on\.$"),
+    "returns": re.compile(r"^the folder \S.*[/\\]n is there again, and the game goes on\.$"),
+    "own": re.compile(r"^the folder of your copy of the game, \S.*[/\\]data, is no longer there: "),
+    "fails": re.compile(r"^\S.*[/\\]n cannot be (?:read|written to): .* or it is failing\. ")}
+
+
+def lost_disk_line_checks(output, errors, mode):
+    """The player hears of the disk each time that the game waits for it and goes on, and once of one that fails until
+    the next return: a disk that was away and back before the game asked for anything counts as that too."""
+    said = [next((what for what, line in LOST_DISK_LINES.items() if line.search(text[len(DRIVES_PREFIX):])), text)
+            for text in errors.replace("\r", "").splitlines()
+            if text.startswith(DRIVES_PREFIX) and " free, and the game may take " not in text]
+    waited = ["goes", "returns"]
+    want = [                      # by the test's functions, in the order of its main:
+        *waited,                  # copy_is_read_on
+        *waited, *waited,         # copy_in_the_making_begins_anew
+        "fails",                  # writes_that_only_seem_to_work
+        *waited, "fails",         # checkpoint_is_not_trusted
+        "own", *waited, *waited,  # own_files_wait_with_the_copies
+        *waited,                  # image_waits_with_the_copies
+        *waited,                  # dead_file_seems_to_work
+        "fails"]                  # failing_disk
+    if "this copy's own again" in output:
+        want += waited            # folder_is_locked_again, which Linux alone has
+    good = said == want
+    return [("PASS" if good else "FAIL", "port_drive_back", "the player hears each time that the disk is away and that it is back, "
+             "and once each of the player's own files and of a disk that fails%s" % ("" if good else " (it says: %s)" % "; ".join(said)))]
 
 
 def user_folder_line_checks(output, errors, mode):
@@ -964,5 +996,6 @@ ERROR_CHECKS = {"memory_test.cpp": written_code_report_checks, "places_test.cpp"
                 "sse_fixup_test.cpp": fixup_report_checks, "console_test.cpp": console_line_checks,
                 "map_packs_test.cpp": map_pack_checks.pack_line_checks, "disc_files_test.cpp": disc_checks.image_line_checks,
                 "drives_test.cpp": drives_line_checks, "files_test.cpp": user_folder_line_checks,
+                "lost_files_test.cpp": lost_disk_line_checks,
                 "gamepad_windows_test.cpp": gamepad_line_checks, "gamepad_test.cpp": closed_gamepad_checks,
                 "gamepad_twice_test.cpp": closed_gamepad_checks, "gamepad_map_test.cpp": map_line_checks}

@@ -108,12 +108,12 @@ final class DiscTest {
         try (DiscImage image = open(new File(discs, "whole.iso"))) {
             long all = image.files().bytes();
             try {
-                copy.run(image.files(), "an image", () -> 1000, (total, rest) -> {});
+                copy.installGame(image.files(), "an image", () -> 1000, (total, rest) -> {});
                 throw new AssertionError();
             } catch (Copy.NoRoom expected) {
                 assert expected.shortfall == all - 1000;
             }
-            copy.run(image.files(), "an image", () -> PLENTY, (total, rest) -> {
+            copy.installGame(image.files(), "an image", () -> PLENTY, (total, rest) -> {
                 assert total == all;
                 left[0] = rest;
                 copy.stopRequested = rest < all / 2;
@@ -125,7 +125,7 @@ final class DiscTest {
         // The app was closed meanwhile, and the document is opened anew.
         try (DiscImage image = open(new File(discs, "whole.iso"))) {
             long[] first = {-1};
-            new Copy(parent).run(image.files(), "an image", () -> left[0], (total, rest) -> {
+            new Copy(parent).installGame(image.files(), "an image", () -> left[0], (total, rest) -> {
                 if (first[0] < 0)
                     first[0] = rest;
             });
@@ -144,7 +144,7 @@ final class DiscTest {
         for (String name : new String[] {"patch.lvl", "x.map"})
             Files.write(new File(chosen, name).toPath(), new byte[] {1});
         GameFiles packs = GameFiles.packs(GameFiles.disk(), new File(parent, "chosen").getPath());
-        new Copy(parent).add(packs, "packs", () -> PLENTY, (total, rest) -> {});
+        new Copy(parent).installPacks(packs, "packs", () -> PLENTY, (total, rest) -> {});
         GameFiles installed = GameFiles.installed(new Copy(parent).installed());
         assert installed.onlyPacks() && installed.packs().equals(Collections.singleton("content/one"));
         new Copy(parent).delete();

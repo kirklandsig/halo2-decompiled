@@ -93,9 +93,10 @@ driver's log names those that play.
   next one comes whole. So the car goes before its guards while it is in reach, and on it the unit does nothing but
   strike.
 - `stretches.py`: **hard stretches**, by what the level's own script does there. Where it sends in new enemies until
-  the player has reached the next volume, the unit runs, armed first where a weapon lies near. At other places it
-  beats everybody near it first but armoured ones, or waits a step back for those who come. The twelfth level's last
-  fight it waits out.
+  the player has reached the next volume, the unit runs, armed first where a weapon lies near. It stops only for an
+  enemy at arm's length that holds it up, and never for the small creatures of a swarm. At other places it beats
+  everybody near it first but armoured ones, or waits a step back for those who come. The twelfth level's last fight it
+  waits out.
 - `checkpoint.py`: a script asks for a checkpoint once, and the game then has eight seconds to find the player safe
   three times in a row. While it waits the unit stands still, or goes back once by the places it came by, out of the
   sight of whoever is in the way; for a request without an end it stops no longer than for another. A unit that walks on

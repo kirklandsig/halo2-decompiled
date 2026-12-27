@@ -25,9 +25,8 @@ static int receive_datagram(char *buffer, int size)
 /* the link as PORT_ONLINE_LAG has it */
 static void lag_of(const char *setting)
 {
-	XNetStartupParams parameters = test_parameters();
 	port_test_setenv("PORT_ONLINE_LAG", setting);
-	XNetStartup(&parameters);
+	restart_xnet();
 }
 
 /* a delay alone: nothing before it, everything in order after it. By the test's clock, and
@@ -134,7 +133,7 @@ static void lag_loss(void)
 /* Check that the delay queue holds at most 4,096 datagrams. The rest
    wait in the host's socket buffer. Check that closing the socket
    frees room for datagrams on its replacement. */
-static void lag_most(void)
+static void lag_queue_capacity(void)
 {
 	port_net_lag before, after;
 	char buffer[64];
@@ -194,7 +193,7 @@ static void lag(void)
 	lag_delay();
 	lag_jitter();
 	lag_loss();
-	lag_most();
+	lag_queue_capacity();
 	lag_not_set();
 	closesocket(lag_test.receiver);
 	closesocket(lag_test.sender);

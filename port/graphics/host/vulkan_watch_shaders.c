@@ -175,7 +175,7 @@ static void driver_compiles(VkPipelineCache c, const VkGraphicsPipelineCreateInf
 	pthread_mutex_lock(&watch_lock);
 	for (k = 0; k < i->stageCount; k++)
 		if ((m = object_find(MODULE, i->pStages[k].module)))
-			mark = bytes_hash(mark, &m->words, sizeof(m->words));
+			mark = bytes_hash(mark, &m->shader_hash, sizeof(m->shader_hash));
 	if (i->pColorBlendState && i->pColorBlendState->attachmentCount)
 		mark = bytes_hash(mark, i->pColorBlendState->pAttachments, sizeof(*i->pColorBlendState->pAttachments));
 	if (i->pDepthStencilState)
@@ -234,7 +234,7 @@ static void shader_mark(struct shader_read *s, uint32_t const *word)
 		s->bindings |= 1u << word[3];
 	else if (mark == MARK_NO_CONTRACTION && s->no_contraction_bits && name < s->id_bound)
 		s->no_contraction_bits[name / 32] |= 1u << name % 32;
-	else if (mark == MARK_BUFFER_BLOCK && s->block_count < 8)
+	else if (mark == MARK_BUFFER_BLOCK && s->block_count < sizeof(s->blocks) / sizeof(s->blocks[0]))
 		s->blocks[s->block_count++] = name;
 	else if (mark == MARK_LOCATION && option_least && word[3] >= 16)
 		report("a location past those this card has");
@@ -342,7 +342,7 @@ static void shader_instruction(struct shader_read *s, uint32_t const *word, uint
 		shader_mark(s, word);
 		break;
 	case OP_MEMBER_DECORATE:
-		if (word[3] == MARK_READ_ONLY && s->read_only_count < 32)
+		if (word[3] == MARK_READ_ONLY && s->read_only_count < sizeof(s->read_only) / sizeof(s->read_only[0]))
 		{
 			s->read_only[s->read_only_count][0] = word[1];
 			s->read_only[s->read_only_count++][1] = word[2];
@@ -407,10 +407,10 @@ EXPORT VkResult vkCreateShaderModule(VkDevice d, const VkShaderModuleCreateInfo 
 	}
 	if (count >= 2 && words[1] > SPIRV_VERSION_1_0 && asked_version < VK_API_VERSION_1_1)
 		report("a shader of a later SPIR-V than an instance of Vulkan 1.0 takes");
-	if (option_least && read.parts > 64)
+	if (option_least && read.parts > LEAST_STAGE_COMPONENTS)
 		report("more parts from one shader to the next than this card passes");
 	o = object_make(MODULE, *m);
-	o->words = bytes_hash(HASH_INITIAL, i->pCode, i->codeSize);
+	o->shader_hash = bytes_hash(HASH_INITIAL, i->pCode, i->codeSize);
 	o->bindings = read.bindings;
 	pthread_mutex_unlock(&watch_lock);
 	free(read.no_contraction_bits);
@@ -432,7 +432,7 @@ EXPORT VkResult vkCreatePipelineLayout(VkDevice d, const VkPipelineLayoutCreateI
 	VkPushConstantRange const *pushed = i->pPushConstantRanges;
 	uint32_t k;
 	FAIL_IF_ASKED(vkCreatePipelineLayout);
-	if (i->setLayoutCount > (own_limits.maxBoundDescriptorSets ? own_limits.maxBoundDescriptorSets : 4))
+	if (i->setLayoutCount > (own_limits.maxBoundDescriptorSets ? own_limits.maxBoundDescriptorSets : LEAST_BOUND_SETS))
 		report("a pipeline layout of more sets than this card binds (%u)", i->setLayoutCount);
 	for (k = 0; k < i->pushConstantRangeCount; k++)
 		if (pushed[k].offset + pushed[k].size > (own_limits.maxPushConstantsSize ? own_limits.maxPushConstantsSize :

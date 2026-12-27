@@ -16,6 +16,7 @@ import link
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 APP = HERE / "app"
+BRIDGE = [APP / name for name in ("bridge.c", "heap_loan.c", "low_map.c", "driver.c")]
 # The app looks at a disc image with the game's own reader, before the game starts.
 DISC_READER = [ROOT / "port" / name for name in
                ("link/disc_copy.c", "link/map_file.c", "runtime/disc_image.c", "runtime/disc_files.c")]
@@ -97,7 +98,7 @@ def build_bridge(run, cc, temp, game):
     bridge = temp / "libbridge.so"
     run(cc, "--target=aarch64-linux-android" + link.MIN_API, "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC",
         "-shared", "-Wl,-z,defs,-z,max-page-size=%d" % link.PAGE_BYTES, "-I", HERE.parent / "compat/not_x86",
-        APP / "bridge.c", APP / "driver.c", *DISC_READER, game, "-landroid", "-lvulkan", "-o", bridge)
+        *BRIDGE, *DISC_READER, game, "-landroid", "-lvulkan", "-o", bridge)
     link.check(cc, bridge, {"libgame.so": game})
     return bridge
 

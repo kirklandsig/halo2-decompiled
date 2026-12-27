@@ -30,7 +30,7 @@ Move t1 to the end only if t3 ranks above t1. Further rules depend on the produc
 FILE.ll is what clang writes with -O2 -Xclang -disable-llvm-passes -S -emit-llvm -fno-discard-value-names.
 
 float_rules/compiling.py calls before() while each expression is still intact in clang's intermediate code.
-Two temporary flags carry information across optimisation.
+Two temporary flags carry information across optimization.
 
 - SQUARE marks the first product and the additions of a sum of squares. After inlining,
   after() can tell whether the values still come from memory.
@@ -45,11 +45,19 @@ These rules reproduce the console compiler's order in about 19 out of 20 sums in
 import re
 import sys
 
+# A pointer or a value is followed back through at most so many steps. Behind that it counts as a value of its own.
 MAX_LOOKUP_DEPTH = 20
+
+# clang's flags on a float instruction. OWN is on the arithmetic of the game's own lines (compat/msvc.h). The other two mean
+# nothing to this code: they are free to carry marks (see above).
+OWN = "contract"
+SQUARE, READS_FIELD = "afn", "arcp"
+
+# LLVM's text: the name of a value, a name or a number, and the lines that are looked at.
+# The groups of STEP: the value, the operation, its flags, the two operands and the rest of the line.
+# The groups of READER: the line up to its flags, the line from there on, and in that the two operands.
 NAME = r'%(?:"[^"]*"|[-\w$.]+)'
 VALUE = r'(?:%s|[-+.\w]+)' % NAME
-OWN = "contract"        # clang's flag on the arithmetic of the game's own lines
-SQUARE, READS_FIELD = "afn", "arcp"
 FLAGS = r'(?:(?:nnan|ninf|nsz|arcp|contract|afn|reassoc|fast) )*'
 STEP = re.compile(r'^  (%s) = (fadd|fmul) (%s)float (%s), (%s)(.*)$' % (NAME, FLAGS, VALUE, VALUE))
 LOAD = re.compile(r'^  (%s) = load (?:volatile )?[^,]+, ptr (%s|@(?:"[^"]*"|[-\w$.]+))' % (NAME, NAME))
@@ -58,13 +66,18 @@ ANY = re.compile(r'^  (%s) = ' % NAME)
 STORE = re.compile(r'^  store (?:volatile )?[^,]+, ptr (%s)' % NAME)
 READER = re.compile(r'^(  %s = (?:fadd|fsub|fmul) %s)(float (%s), (%s).*)$' % (NAME, FLAGS, VALUE, VALUE))
 FLAGGED = re.compile(r'^(  %s = f(?:add|sub|mul) )(%s)' % (NAME, FLAGS), re.M)
+# The attributes of functions marked for inlining
 INLINE = re.compile(r'^attributes (#\d+) = \{[^}]*\b(?:alwaysinline|inlinehint)\b', re.M)
 TYPE = re.compile(r'^(%(?:"[^"]*"|[-\w$.]+)) = type (.*)$', re.M)
+# One word or bracket of a type
 PIECE = re.compile(r'\s*(<\{|\}>|[{}\[\],]|x(?=\s)|%(?:"[^"]*"|[-\w$.]+)|[\w.]+)')
 
 
 class Types:
-    """Compute type sizes, alignments and member offsets for 32-bit Windows."""
+    """Compute type sizes, alignments and member offsets for 32-bit Windows.
+
+    texts has the struct types of the file, as they are written. known has the layouts that read has worked out for them."""
+    # (size, alignment) of the simple types
     SIZES = {"float": (4, 4), "double": (8, 8), "ptr": (4, 4), "i1": (1, 1), "i8": (1, 1), "i16": (2, 2), "i32": (4, 4),
              "i64": (8, 8), "half": (2, 2), "x86_mmx": (8, 8)}
 
@@ -86,9 +99,9 @@ class Types:
             return self.known[word], at
         if word == "[":
             count = PIECE.match(text, at)
-            one, at = self.read(text, PIECE.match(text, count.end()).end())
+            one, at = self.read(text, PIECE.match(text, count.end()).end())      # (behind the count stands an x)
             return (one[0] * int(count.group(1)), one[1], one[0], one), PIECE.match(text, at).end()
-        if word in ("{", "<{"):
+        if word in ("{", "<{"):                 # (<{ is a struct without gaps)
             places, members, size, most = [], [], 0, 1
             while True:
                 m = PIECE.match(text, at)
@@ -137,21 +150,24 @@ def definition_lines(lines):
 
 
 class Body:
-    """One function: what each of its values is made of."""
+    """One function: what each of its values is made of.
+
+    line has the index of the line that makes a value, first_store that of the first line that stores to a variable, by the
+    variable's name. changed has the variables that are stored to more than once, and goes_on the sums to which another
+    product is added."""
 
     def __init__(self, lines, types):
         self.lines, self.types = lines, types
         self.line = definition_lines(lines)
-        self.given = {}         # a variable's place: the line that first gives it a value
-        self.changed = set()    # the variables that get more than one
+        self.first_store, self.changed = {}, set()
         for i, line in enumerate(lines):
             m = STORE.match(line)
-            if m and self.given.setdefault(m.group(1), i) != i:
+            if m and self.first_store.setdefault(m.group(1), i) != i:
                 self.changed.add(m.group(1))
-        # the sums to which another product is added
         self.goes_on = {m.group(4) for m in map(self.addition, range(len(lines))) if m and product(self, m.group(5))}
 
     def text(self, value):
+        """The line that makes a value, or "" if it is a number or comes from outside the function."""
         return self.lines[self.line[value]] if value in self.line else ""
 
     def where(self, pointer, depth=0):
@@ -172,7 +188,8 @@ class Body:
         return self.what(pointer, depth + 1), 0
 
     def what(self, value, depth=0):
-        """a value by what it is read from, so that two reads of one variable are the same"""
+        """Return a value as what it is read from, so that two reads of one variable are the same. Look through a change of
+        width. A value that is not read from memory stands for itself."""
         line = self.text(value)
         m = LOAD.match(line)
         if m and depth < MAX_LOOKUP_DEPTH:
@@ -181,63 +198,67 @@ class Body:
         return self.what(m.group(2), depth + 1) if m and depth < MAX_LOOKUP_DEPTH else value
 
     def higher(self, a, b):
-        """whether the factor A ranks above B; None when this cannot be told"""
+        """Whether factor a ranks above factor b, or None if this cannot be told."""
         a, b = LOAD.match(self.text(a)), LOAD.match(self.text(b))
         if not a or not b:
             return None
-        (root, offset_a), (other, offset_b) = self.where(a.group(2)), self.where(b.group(2))
-        if root == other:
+        (base_a, offset_a), (base_b, offset_b) = self.where(a.group(2)), self.where(b.group(2))
+        if base_a == base_b:
             return None if offset_a == offset_b else offset_a > offset_b
-        if root in self.given and other in self.given:
-            return self.given[root] > self.given[other]
+        if base_a in self.first_store and base_b in self.first_store:
+            return self.first_store[base_a] > self.first_store[base_b]
         return None
 
     def above(self, a, b):
-        """Does product A rank above B? Compare first factors, then second factors.
-        If neither decides, accept a crosswise comparison in A's favour unless the other contradicts it."""
-        first, second, one, other = (self.higher(a.group(i), b.group(k)) for i, k in ((4, 4), (5, 5), (4, 5), (5, 4)))
-        for straight in (first, second):
+        """Whether product a ranks above product b. Compare the first factors, then the second factors.
+        If neither decides, one crosswise comparison in favor of a is enough, unless the other favors b."""
+        for a_factor, b_factor in zip(a.group(4, 5), b.group(4, 5)):
+            straight = self.higher(a_factor, b_factor)
             if straight is not None:
                 return straight
-        return bool(one and other is not False or other and one is not False)
+        crosswise = self.higher(a.group(4), b.group(5)), self.higher(a.group(5), b.group(4))
+        return True in crosswise and False not in crosswise
 
     def reads_field(self, value):
-        """whether a value is read through a pointer"""
+        """Whether a value is read through a pointer."""
         m = LOAD.match(self.text(value))
         return bool(m and self.where(m.group(2))[0][0] == "read")
 
     def ranks_last(self, steps):
-        """whether the last of these products ranks above the first, and in a longer sum each above the one before it"""
+        """Whether the last of these products ranks above the first, and in a longer sum each above the one before it."""
         if len(steps) > 3:
             return all(self.above(b, a) for a, b in zip(steps, steps[1:]))
         return self.above(steps[2], steps[0])
 
     def begins_with_the_first(self, steps):
-        """whether the console adds these products in the source's order, whatever the last one's rank"""
+        """Whether the console adds these products in the source's order, whatever the last one's rank."""
         first, second, third = steps[:3]
         return self.above(second, third) or self.behind_one_pointer(first, second) or \
             self.at_changed(first.group(4)) or self.at_changed(first.group(5))
 
     def behind_one_pointer(self, a, b):
-        """whether the first factors of two products lie behind one pointer, that of A further on"""
+        """Whether the first factors of two products lie behind one pointer, that of a further on."""
         return self.reads_field(a.group(4)) and bool(self.higher(a.group(4), b.group(4)))
 
     def at_changed(self, value):
-        """whether a factor is read from the very place that a pointer variable holds, and the variable changes"""
+        """Whether a factor is read from offset zero through a pointer variable that is assigned more than once."""
         m = LOAD.match(self.text(value))
-        root, distance = self.where(m.group(2)) if m else ("", 1)
-        return not distance and root[0] == "read" and root[1] in self.changed
+        if not m:
+            return False
+        base, offset = self.where(m.group(2))
+        return not offset and base[0] == "read" and base[1] in self.changed
 
     def mark_readers(self, lines):
-        """gives READS_FIELD to the steps that read one number from a field and have the other from elsewhere"""
+        """Put READS_FIELD on the steps that read one number from a field and have the other from elsewhere."""
         for i, line in enumerate(self.lines):
             m = READER.match(line)
             if m and OWN in line and self.reads_field(m.group(3)) != self.reads_field(m.group(4)):
                 lines[i] = m.group(1) + READS_FIELD + " " + m.group(2)
 
     def whole_sum(self, i):
-        """The sum that ends at line i: the lines of its additions, the innermost first, and what they add, in the source's order.
-        Two empty lists for a sum to which another product is added: the longer sum has it."""
+        """Return the sum that ends at line i: the lines of its additions, the innermost first, and what they add, in the
+        source's order. Return two empty lists if the line is no such addition, or if another product is added to its sum:
+        then this is a part of the longer one."""
         step = self.addition(i)
         if not step or step.group(1) in self.goes_on:
             return [], []
@@ -251,30 +272,35 @@ class Body:
         return additions, [first] + terms
 
     def addition(self, i):
-        """the match of line i if it is an addition of the game's own lines"""
+        """Return the match of line i if it is an addition of the game's own lines, else None. i may be None too."""
         m = STEP.match(self.lines[i]) if i is not None else None
         return m if m and m.group(2) == "fadd" and OWN in m.group(3) else None
 
     def square(self, step):
+        """Whether both factors of a product are the same value."""
         return self.what(step.group(4)) == self.what(step.group(5))
 
 
 def product(body, value):
+    """Return the match of the line that makes a value if it is a product of the game's own lines, else None."""
     m = STEP.match(body.text(value))
     return m if m and m.group(2) == "fmul" and OWN in m.group(3) else None
 
 
 def with_mark(line):
+    """Put SQUARE on a float instruction."""
     return FLAGGED.sub(lambda m: m.group(0) + SQUARE + " ", line)
 
 
 def without_marks(text):
+    """Take SQUARE and READS_FIELD from every float instruction."""
     return FLAGGED.sub(lambda m: m.group(1) + m.group(2).replace(SQUARE + " ", "").replace(READS_FIELD + " ", ""), text)
 
 
 def last_is_first(lines, additions, products):
-    """Rewrite (first + second) + third as (second + third) + first, and a longer sum in the same way: from its last two products
-    back to its first. ADDITIONS has the lines, the innermost first. They move next to the last, where all products are there."""
+    """Rewrite (first + second) + third as (second + third) + first, and a longer sum in the same way: from its last two
+    products back to its first. additions has the indices of the lines, the innermost first. All move to the place of the
+    last one, where every product has been made."""
     steps, text = [STEP.match(lines[i]) for i in additions], []
     left, rest = products[-2], [products[-1]] + products[-3::-1]
     for step, right in zip(steps, rest):
@@ -286,7 +312,8 @@ def last_is_first(lines, additions, products):
 
 
 def functions(text, work):
-    """Apply work to each function containing fadd. Return the edited text, omitting lines set to None."""
+    """Call work with the lines of each function that adds floats. It changes the list in place, and sets a line to None to
+    leave it out. Return the whole text with these changes."""
     lines, out, at = text.split("\n"), [], 0
     while at < len(lines):
         if lines[at].startswith("define ") and lines[at].endswith("{"):
@@ -301,14 +328,23 @@ def functions(text, work):
     return "\n".join(out)
 
 
+def times_named(value, text):
+    """How often a value's name stands in a text."""
+    return len(re.findall(re.escape(value) + r'(?![-\w$.])', text))
+
+
+# Moving an inner sum is safe only if its name stands where it is made and in the next addition, and nowhere else.
+NAMED_IN_ONE_SUM = 2
+
+
 def before(text):
-    """Reorder sums of three and more products to match the console compiler's addition order before optimisation.
+    """Reorder sums of three and more products to match the console compiler's addition order before optimization.
     Mark eligible sums of squares for after()."""
     types, inline = Types(text), set(INLINE.findall(text))
 
     def work(lines):
         body = Body(list(lines), types)
-        used = "\n".join(lines)
+        whole_text = "\n".join(lines)
         # (an inline function's pointer may lead to a variable of its caller, which is no field)
         inlined = " linkonce_odr " in lines[0] or bool(inline & set(re.findall(r"#\d+", lines[0])))
         if not inlined:
@@ -318,8 +354,8 @@ def before(text):
             steps = [product(body, value) for value in products]
             if len(steps) < 3 or not all(steps):
                 continue
-            # Moving the inner sums is safe only if each of their names occurs once at definition and once at use.
-            if any(len(re.findall(re.escape(STEP.match(lines[k]).group(1)) + r'(?![-\w$.])', used)) != 2 for k in additions[:-1]):
+            inner_sums = [STEP.match(lines[k]).group(1) for k in additions[:-1]]
+            if any(times_named(value, whole_text) != NAMED_IN_ONE_SUM for value in inner_sums):
                 continue
             if all(body.square(step) for step in steps):
                 from_memory = not inlined and all(body.reads_field(step.group(4)) for step in steps)
@@ -333,8 +369,10 @@ def before(text):
 
 
 def marked_sum(marked, name):
-    """The sum of squares that ends in the value NAME: the names of its additions, the innermost first, and its products in the
-    source's order. The optimiser can swap the sides of an addition; the mark tells the first product and the additions."""
+    """Return the sum of squares that ends in the value name: the names of its additions, the innermost first, and its
+    products in the source's order. marked has the matches of the marked lines by the values they make: the first product
+    and the additions. By them the two sides of an addition are told apart, since the optimizer can swap them.
+    The first product is None if neither side of an addition is marked."""
     additions, products = [], []
     while name in marked and marked[name].group(2) == "fadd":
         additions.insert(0, name)
@@ -345,7 +383,7 @@ def marked_sum(marked, name):
 
 
 def after(text):
-    """Reorder marked sums of squares after optimisation unless all their numbers are loads."""
+    """Reorder the sums of squares that before() has marked, after optimization, unless all their numbers are loads."""
     if " %s " % SQUARE not in text:
         return text
 
@@ -365,8 +403,8 @@ def after(text):
             squares = [STEP.match(lines[at[value]]) if value in at else None for value in products]
             if all(m and LOAD.match(lines[at[m.group(4)]] if m.group(4) in at else "") for m in squares):
                 continue
-            uses = [sum(len(re.findall(re.escape(value) + r'(?![-\w$.])', line)) for line in lines if line) for value in additions[:-1]]
-            if all(count == 2 for count in uses):
+            whole_text = "\n".join(line for line in lines if line)
+            if all(times_named(value, whole_text) == NAMED_IN_ONE_SUM for value in additions[:-1]):
                 last_is_first(lines, [at[value] for value in additions], products)
 
     return functions(text, work)

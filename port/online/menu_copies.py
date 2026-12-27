@@ -16,7 +16,7 @@ import sys
 import time
 import zlib
 
-from menu_screens import Names, image_symbols, mapped_base
+from menu_screens import Names, image_symbols, mapped_base, read_gamertag, read_wide_text
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
@@ -200,8 +200,8 @@ def profile_accounts(root):
             continue
         if len(data) < PROFILE_FILE_ACCOUNT + 16:
             continue
-        name = data[PROFILE_FILE_NAME:PROFILE_FILE_ACCOUNT].decode("utf-16-le", "replace").split("\0")[0]
-        account = data[PROFILE_FILE_ACCOUNT:PROFILE_FILE_ACCOUNT + 16].split(b"\0")[0].decode("ascii", "replace")
+        name = read_wide_text(data, PROFILE_FILE_NAME, 32)
+        account = read_gamertag(data, PROFILE_FILE_ACCOUNT)
         out.append((name, account))
     return out
 

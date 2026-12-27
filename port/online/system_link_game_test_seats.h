@@ -258,24 +258,27 @@ static void count_vehicle_riders(void)
    When nobody rode any vehicle, all the tries count */
 static void close_seat_window(void)
 {
-	long ridden = 0, apart = 0;
-	for (long k = 0; k < first_count; k++)
-		if (window_ridden[k] > 0)
-			ridden++;
+	bool any_ridden = false;
+	for (long k = 0; k < first_count && !any_ridden; k++)
+		any_ridden = window_ridden[k] > 0;
+
+	long apart = 0;
 	for (long k = 0; k < first_count; k++)
 	{
-		if (window_ridden[k] > 0 || !ridden)
-			counted_at[k] += window_tries_at[k];
-		if (window_ridden[k] > 0 || window_tries_at[k] == 0)
-			continue;
-		if (!ridden)
+		long tries = window_tries_at[k];
+		if (window_ridden[k] > 0)
+			counted_at[k] += tries;
+		else if (!any_ridden)
 		{
-			unentered_counted += window_tries_at[k];
-			continue;
+			counted_at[k] += tries;
+			unentered_counted += tries;
 		}
-		apart += window_tries_at[k];
-		if (unentered_vehicle == NONE)
-			unentered_vehicle = k;
+		else if (tries)
+		{
+			apart += tries;
+			if (unentered_vehicle == NONE)
+				unentered_vehicle = k;
+		}
 	}
 	if (apart)
 	{

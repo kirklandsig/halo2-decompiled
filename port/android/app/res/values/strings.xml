@@ -56,8 +56,54 @@
     <string name="pack_no_list">%1$s: this folder has maps but no patch.lvl. Copy the pack again, with all its files.</string>
     <string name="pack_no_map">%1$s: this pack has no map in it. Copy the pack again, with all its files.</string>
     <string name="settings">Settings</string>
+    <string name="settings_about">A change counts from the next start of the game.</string>
+    <string name="wide_picture">Wide picture, 16:9</string>
+    <string name="wide_picture_about">A level shows more to the sides, and menus and letters get wider, as on the console.</string>
+    <string name="stretched_picture">Stretch over the whole screen</string>
+    <string name="stretched_picture_about">The picture fills the screen without bars around it, and on a long phone everything in it looks wider. The bars of a story scene stay, unless the picture is wide too.</string>
+    <string name="controller_buttons">Controller buttons</string>
+    <string name="controller_buttons_about">Tap a line, then press the button on your controller that you want for it. If that button stood for another one, the two change places. The directions, the way the sticks move and the buttons on the screen stay as they are. This holds for every controller, from the next start of the game.</string>
+    <string name="white_and_black">The console’s controller had a white and a black button, and today’s controllers do not. The left shoulder button, L1 or LB, stands for white and the right one, R1 or RB, for black, until you change them here.</string>
+    <!-- A button of the console's, and the one of the player's controller that stands for it. -->
+    <string name="button_line">%1$s\n%2$s</string>
+    <string name="press_button">Press a button on the controller…</string>
+    <string name="default_buttons">Restore default buttons</string>
+    <!-- In the order of ConsoleButton, with what each does in the game's own layout. -->
+    <string-array name="console_buttons">
+        <item>A: jump, choose</item>
+        <item>B: melee, go back</item>
+        <item>X: use, reload</item>
+        <item>Y: change weapon</item>
+        <item>White: light</item>
+        <item>Black: next grenade</item>
+        <item>Left trigger: grenade, left weapon</item>
+        <item>Right trigger: fire</item>
+        <item>Left stick pressed: crouch</item>
+        <item>Right stick pressed: zoom</item>
+        <item>Start: pause</item>
+        <item>Back: scores</item>
+    </string-array>
+    <!-- In the order of Android's key codes, from BUTTON_A to BUTTON_MODE. -->
+    <string-array name="controller_buttons">
+        <item>A</item>
+        <item>B</item>
+        <item>C</item>
+        <item>X</item>
+        <item>Y</item>
+        <item>Z</item>
+        <item>Left shoulder button (L1, LB)</item>
+        <item>Right shoulder button (R1, RB)</item>
+        <item>Left trigger (L2, LT)</item>
+        <item>Right trigger (R2, RT)</item>
+        <item>Left stick pressed (L3, LS)</item>
+        <item>Right stick pressed (R3, RS)</item>
+        <item>Start (Menu, Options)</item>
+        <item>Back (Select, View, Share)</item>
+        <item>Mode (the button in the middle)</item>
+    </string-array>
+    <string name="numbered_button">Button %1$d</string>
     <string name="tilt">Aim by tilting the phone</string>
-    <string name="tilt_about">The view turns as you turn the phone, together with your thumb or a gamepad. The gyroscope runs only while you play a level. A change counts from the next start of the game.</string>
+    <string name="tilt_about">The view turns as you turn the phone, together with your thumb or a gamepad. The gyroscope runs only while you play a level.</string>
     <string name="tilt_missing">This phone has no gyroscope, so the game cannot tell how you turn it.</string>
     <string name="tilt_off">Off</string>
     <string name="tilt_always">Always</string>
@@ -83,7 +129,9 @@
     <string name="resume">Resume</string>
     <string name="exit">End game</string>
     <string name="ended">The game ended.</string>
-    <string name="address">Android uses the memory that the game needs. Restart the phone and try again. If it stays like this, please share a report.</string>
+    <string name="address">Something else in this app uses the memory that the game needs. Restart the phone and try again. If it stays like this, please share a report.</string>
+    <string name="address_heap">The game cannot start on this phone yet. Android keeps its own memory for apps just where the game needs to be, and here the game cannot share it. Restarting the phone or copying the files again seldom changes that. Please share a report, so that we can look for a way.</string>
+    <string name="heap_too_near">The app ended the game as a precaution, because Android’s own memory in the app may have come too close to the game’s. The game goes on from its last save. Start it again, and if this happens more often, please share a report.</string>
     <string name="loader">The phone could not load the game into memory. Restart the app and try again.</string>
     <string name="display">The graphics driver could not show the game on this screen.</string>
     <string name="error">The game stopped unexpectedly (code %1$d). Check the game files or share a report.</string>

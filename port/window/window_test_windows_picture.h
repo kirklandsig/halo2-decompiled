@@ -60,13 +60,11 @@ static inline __attribute__((always_inline)) void unpack_pixel(uint32_t pixel, u
 }
 
 /* Compare the three visible bytes, ignoring the frame's fourth byte. */
-static inline __attribute__((always_inline)) void compare_pixel(uint32_t pixel, const unsigned char *frame,
-	long *wrong)
+static inline __attribute__((always_inline)) int pixel_differs(uint32_t pixel, const unsigned char *frame)
 {
 	unsigned char got[3];
 	unpack_pixel(pixel, got);
-	if (got[2] != frame[2] || got[1] != frame[1] || got[0] != frame[0])
-		(*wrong)++;
+	return got[2] != frame[2] || got[1] != frame[1] || got[0] != frame[0];
 }
 
 /* Return true for a pixel in the black bars around the fitted picture. */
@@ -97,7 +95,7 @@ static long compare_window(unsigned width, unsigned height, unsigned pitch, unsi
 				wrong = -1;
 				break;
 			}
-			compare_pixel(pixel, f, &wrong);
+			wrong += pixel_differs(pixel, f);
 		}
 	}
 	system_release_dc(test_window, dc);
@@ -110,13 +108,15 @@ static int client_is(int width, int height)
 	return system_client(test_window, &rect) && rect.right - rect.left == width && rect.bottom - rect.top == height;
 }
 
-static int test_wide; /* frames are shown a third wider (mode_wide) */
+static int test_wide;      /* frames are shown a third wider (mode_wide) */
+static int test_stretched; /* and over the whole window (mode_stretch) */
 
 enum fit_result { FIT_UNREADABLE, FIT_MISMATCH, FIT_MATCH };
 
 /* Check the reported size and picture against the largest centered frame
    that fits the window. In wide mode the picture is a third wider for
-   the same height. Keep both readings for the mismatch diagnostic. */
+   the same height, and a stretched one fills the window. Keep both readings
+   for the mismatch diagnostic. */
 static enum fit_result check_fit(unsigned width, unsigned height, struct port_window_picture *fit,
 	struct port_window_status *status)
 {
@@ -128,7 +128,12 @@ static enum fit_result check_fit(unsigned width, unsigned height, struct port_wi
 	fit->area_width = area_width = (unsigned)(rect.right - rect.left);
 	fit->area_height = area_height = (unsigned)(rect.bottom - rect.top);
 	const unsigned long long across = test_wide ? 4 * width : width, down = test_wide ? 3 * height : height;
-	if (area_width * down <= area_height * across)
+	if (test_stretched)
+	{
+		fit->width = area_width;
+		fit->height = area_height;
+	}
+	else if (area_width * down <= area_height * across)
 	{
 		fit->width = area_width;
 		fit->height = (unsigned)((area_width * down * 2 + across) / (2 * across));
@@ -146,6 +151,62 @@ static enum fit_result check_fit(unsigned width, unsigned height, struct port_wi
 	return FIT_MATCH;
 }
 
+#include "window_test_filter.h"
+
+/* Count a mismatch against the source pixel at this position in the fitted picture. */
+static inline __attribute__((always_inline)) int fitted_pixel_differs(const struct filter_frame *frame,
+	unsigned x, unsigned y, uint32_t pixel, double *unused)
+{
+	const unsigned char *source = frame->pixels + (y * frame->height / frame->down) * frame->pitch +
+		(x * frame->width / frame->across) * 4;
+	return pixel_differs(pixel, source);
+}
+
+/* Count a pixel once if any channel misses the blend by more than half a rounding step. */
+static inline __attribute__((always_inline)) int filtered_pixel_differs(const struct filter_frame *frame,
+	unsigned x, unsigned y, uint32_t pixel, double *most)
+{
+	unsigned char got[3];
+	int c, out = 0;
+	unpack_pixel(pixel, got);
+	for (c = 0; c < 3; c++)
+	{
+		double want = filtered_byte(frame, x, y, c);
+		double off = got[c] > want ? got[c] - want : want - got[c];
+		if (off > *most)
+			*most = off;
+		if (off > 0.5 + 1e-6)
+			out = 1;
+	}
+	return out;
+}
+
+/* Count nonblack bar pixels and picture mismatches, or return -1 on a failed read.
+   Release the drawing context even if a pixel cannot be read. */
+static inline __attribute__((always_inline)) long scan_picture(void *dc, const struct port_window_picture *fit,
+	const struct filter_frame *frame, int (*differs)(const struct filter_frame *, unsigned, unsigned, uint32_t, double *),
+	double *most)
+{
+	unsigned x, y;
+	long wrong = 0;
+	for (y = 0; y < fit->area_height && wrong >= 0; y++)
+		for (x = 0; x < fit->area_width; x++)
+		{
+			uint32_t pixel;
+			if (!read_window_pixel(dc, x, y, &pixel))
+			{
+				wrong = -1;
+				break;
+			}
+			if (in_black_bar(fit, x, y))
+				wrong += (pixel & 0xffffff) != 0;
+			else
+				wrong += differs(frame, x - fit->x, y - fit->y, pixel, most);
+		}
+	system_release_dc(test_window, dc);
+	return wrong;
+}
+
 /* Count pixels that differ from the fitted frame or its black bars.
    The tests use whole scale factors so the expected colours are exact.
    A mismatch in the reported window size or picture rectangle counts
@@ -155,9 +216,8 @@ static long compare_fitted(unsigned width, unsigned height, unsigned pitch)
 	struct port_window_status status;
 	struct port_window_picture fit;
 	enum fit_result result;
-	unsigned x, y;
 	void *dc;
-	long wrong = 0;
+	long wrong;
 	result = check_fit(width, height, &fit, &status);
 	if (result == FIT_UNREADABLE)
 		return -1;
@@ -171,28 +231,12 @@ static long compare_fitted(unsigned width, unsigned height, unsigned pitch)
 		test_line("NOTE", "picture", text);
 		return (long)fit.area_width * fit.area_height;
 	}
+	struct filter_frame frame = {.pixels = test_frame, .width = width, .height = height, .pitch = pitch,
+		.across = fit.width, .down = fit.height};
 	dc = system_get_dc(test_window);
 	if (!dc)
 		return -1;
-	for (y = 0; y < fit.area_height && wrong >= 0; y++)
-		for (x = 0; x < fit.area_width; x++)
-		{
-			uint32_t pixel;
-			if (!read_window_pixel(dc, x, y, &pixel))
-			{
-				wrong = -1;
-				break;
-			}
-			if (in_black_bar(&fit, x, y))
-				wrong += (pixel & 0xffffff) != 0;
-			else
-			{
-				const unsigned char *f = test_frame + ((y - fit.y) * height / fit.height) * pitch +
-					((x - fit.x) * width / fit.width) * 4;
-				compare_pixel(pixel, f, &wrong);
-			}
-		}
-	system_release_dc(test_window, dc);
+	wrong = scan_picture(dc, &fit, &frame, fitted_pixel_differs, NULL);
 	if (wrong)
 	{
 		char text[160];
@@ -313,8 +357,6 @@ static void mode_frames(void)
 /* ---- the picture's filter (docs/picture.md, "Sharp or smooth pixels"), worked
    out here again from its rule ---- */
 
-#include "window_test_filter.h"
-
 /* Read the filter setting, defaulting to nearest for any other word. */
 static int filter_asked(void)
 {
@@ -332,10 +374,9 @@ static long compare_filtered(unsigned width, unsigned height, unsigned pitch, do
 	struct port_window_status status;
 	struct port_window_picture fit;
 	enum fit_result result;
-	unsigned x, y;
-	int filter = filter_asked(), c;
+	int filter = filter_asked();
 	void *dc;
-	long wrong = 0;
+	long wrong;
 	*most = 0;
 	result = check_fit(width, height, &fit, &status);
 	if (result == FIT_UNREADABLE)
@@ -347,35 +388,7 @@ static long compare_filtered(unsigned width, unsigned height, unsigned pitch, do
 	dc = system_get_dc(test_window);
 	if (!dc)
 		return -1;
-	for (y = 0; y < fit.area_height && wrong >= 0; y++)
-		for (x = 0; x < fit.area_width; x++)
-		{
-			uint32_t pixel;
-			unsigned char got[3];
-			int out = 0;
-			if (!read_window_pixel(dc, x, y, &pixel))
-			{
-				wrong = -1;
-				break;
-			}
-			if (in_black_bar(&fit, x, y))
-			{
-				wrong += (pixel & 0xffffff) != 0;
-				continue;
-			}
-			unpack_pixel(pixel, got);
-			for (c = 0; c < 3; c++)
-			{
-				double want = filtered_byte(&frame, x - fit.x, y - fit.y, c);
-				double off = got[c] > want ? got[c] - want : want - got[c];
-				if (off > *most)
-					*most = off;
-				if (off > 0.5 + 1e-6)
-					out = 1;
-			}
-			wrong += out;
-		}
-	system_release_dc(test_window, dc);
+	wrong = scan_picture(dc, &fit, &frame, filtered_pixel_differs, most);
 	if (wrong)
 	{
 		char text[200];

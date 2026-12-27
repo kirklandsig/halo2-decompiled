@@ -11,8 +11,9 @@ from winplay.player.common import (
     LEVEL_SHIELD_FULL, LEVEL_TRACK_GAP, LEVEL_VITALS_EVERY, MOVER_EVERY, MOVER_FAR, MOVER_FAST, OBJECT_PARENT, OBJECT_TEAM,
     OBJECT_VITALITY, PLAYER_UNIT_HANDLE, TEAMS, TEAMS_AT_PEACE, TEAMS_AT_PEACE_AT)
 from winplay.player.riding import (
-    CHILD_LIMIT, FIRST_CHILD, NEXT_CHILD, OBJECT_BIPED, OBJECT_VEHICLE, VEHICLE_CLOSED, VEHICLE_READ_SIZE, VEHICLE_UP,
-    VEHICLE_WRECK, vehicle_flag)
+    CHILD_LIMIT, FIRST_CHILD, NEXT_CHILD, OBJECT_BIPED, OBJECT_HANDLE, OBJECT_VEHICLE, VECTOR3, VEHICLE_CLOSED,
+    VEHICLE_READ_SIZE, VEHICLE_UP, VEHICLE_WRECK, vehicle_flag)
+from winplay.player.saves import GAME_TICKS_PER_SECOND
 
 FIGHT_EVERY, AIM_EVERY = 0.4, 0.1   # seconds between two reads of the units in a fight, and while the aim follows one
 LEVEL_NEAR_UNITS, NEAR_KEPT = 25.0, 6   # the enemies a read keeps the places of: this near, so many
@@ -21,9 +22,12 @@ SHIELD_CHANGE = 0.05            # minimum shield change for a reading in the rep
 SHIELD_DROP = 0.02              # minimum shield loss to restart the hit timer
 HIT_DROP = 0.1                  # minimum shield loss for a hit in the report
 ROWS_KEPT, HITS_KEPT, RECENT_KEPT = 800, 400, 6     # the reads and the hits the report keeps; the reads kept for a death's record
-# the game keeps up to four attackers in the unit itself: the game time, how much in all, the object, the player.
-# The largest contributor keeps its place. The reads go on after the loss for so many seconds, by the handle it had
-UNIT_STRIKES, UNIT_STRIKE_SIZE, STRIKE_AFTER = 0x2f0, 16, 6.0
+VITALITY = struct.Struct("<4f")
+TEAM_NUMBER = struct.Struct("<h")
+# The unit keeps up to four attackers. The largest contributor keeps its place.
+UNIT_STRIKES, STRIKE_COUNT = 0x2f0, 4
+STRIKE_RECORD = struct.Struct("<ifii")   # game time, total damage, object handle, player
+STRIKE_AFTER = 6.0              # seconds to keep checking the unit's last handle after its loss
 DEATH_CUTOFF_ALLOWANCE = 0.05   # seconds allowed past the cutoff for rounded reading times
 DEATH_BODY_TOLERANCE = 0.01     # how far above the lowest body reading still counts
 DEATH_STRIKE_AGE = 15.0         # maximum age of the attacker record in seconds
@@ -33,36 +37,60 @@ VEHICLE_NEAR, VEHICLES_KEPT = 40.0, 200    # maximum distance and number of vehi
 STRIKE_KINDS = {OBJECT_VEHICLE: "a vehicle", OBJECT_BIPED: "a biped"}
 
 
+def strike_source(q):
+    """Describe the attacker, including its object index and definition when known."""
+    if q["itself"]:
+        return "itself or its fall"
+    if q["index"] is None:
+        return "nobody known"
+    kind = STRIKE_KINDS.get(q["kind"], "object")
+    definition = "-" if q["definition"] is None else "0x%x" % q["definition"]
+    return "%s %d (definition %s)" % (kind, q["index"], definition)
+
+
+def strike_description(q):
+    """Describe one attacker's damage and how long before the latest strike it occurred."""
+    words = strike_source(q)
+    if q["away"] is not None:
+        words += " %.1f away" % q["away"]
+    if q["peace"]:
+        words += " of its own side"
+    words += " %.2f in all" % q["amount"]
+    if q["ago"]:
+        words += " %.1f s before" % (q["ago"] / GAME_TICKS_PER_SECOND)
+    return words
+
+
 def strike_words(strike):
     """Who hurt a unit last (Vitals.read_strikes), in words."""
     if not strike or not strike["by"]:
         return ""
-    return "; hurt last by " + ", ".join("%s%s%s %.2f in all%s" % (
-        "itself or its fall" if q["itself"] else "nobody known" if q["index"] is None else
-        "%s %d (definition %s)" % (STRIKE_KINDS.get(q["kind"], "object"), q["index"],
-                                   "-" if q["definition"] is None else "0x%x" % q["definition"]),
-        "" if q["away"] is None else " %.1f away" % q["away"], " of its own side" if q["peace"] else "", q["amount"],
-        "" if not q["ago"] else " %.1f s before" % (q["ago"] / 30.0)) for q in strike["by"][:4]) + (
-            " (body %.2f, shield %.2f then)" % (strike["body"], strike["shield"]))
+    attackers = ", ".join(strike_description(q) for q in strike["by"][:STRIKE_COUNT])
+    return "; hurt last by %s (body %.2f, shield %.2f then)" % (attackers, strike["body"], strike["shield"])
 
 
 def read_vitality(watcher, obj):
     """Return maximum body and shield followed by current body and shield, or None if unreadable."""
-    raw = watcher.read_at(obj + OBJECT_VITALITY, 16)
-    return struct.unpack("<4f", raw) if raw is not None else None
+    raw = watcher.read_at(obj + OBJECT_VITALITY, VITALITY.size)
+    return VITALITY.unpack(raw) if raw is not None else None
 
 
 def read_team(watcher, obj):
     """Return the object's team number or None if unreadable."""
-    raw = watcher.read_at(obj + OBJECT_TEAM, 2)
-    return struct.unpack("<h", raw)[0] if raw else None
+    raw = watcher.read_at(obj + OBJECT_TEAM, TEAM_NUMBER.size)
+    return TEAM_NUMBER.unpack(raw)[0] if raw else None
+
+
+def peace_mask_spec(team):
+    """Return the watch for TEAM's 16-bit mask of allies, one bit per team."""
+    return TEAMS_AT_PEACE % (TEAMS_AT_PEACE_AT + 2 * team)
 
 
 def peace_mask(watch_value, team):
     """Read the bit mask of teams at peace with TEAM, or return None if unknown."""
     if team is None or not 0 <= team < TEAMS:
         return None
-    return watch_value(TEAMS_AT_PEACE % (TEAMS_AT_PEACE_AT + 2 * team))
+    return watch_value(peace_mask_spec(team))
 
 
 def at_peace(team, other_team, mask):
@@ -110,11 +138,11 @@ class Vitals:
                 self.read_strikes(w, w.object_address(last_handle), second, True)
             return
         vitality = read_vitality(w, me)
-        at, team = w.read_at(me + UNIT_CENTRE, 12), read_team(w, me)
+        at, team = w.read_at(me + UNIT_CENTRE, VECTOR3.size), read_team(w, me)
         if vitality is None or at is None:
             return
         most_body, most_shield, body, shield = vitality
-        centre = list(struct.unpack("<3f", at))
+        centre = list(VECTOR3.unpack(at))
         self.read_arms(me, second)
         self.others = self.read_others(w, handle & 0xffff, centre, team)
         self.note_movers(second)
@@ -150,18 +178,18 @@ class Vitals:
         for index, kind, obj in w.objects():
             if index == mine:
                 continue
-            at, vitality = w.read_at(obj + UNIT_CENTRE, 12), read_vitality(w, obj)
+            at, vitality = w.read_at(obj + UNIT_CENTRE, VECTOR3.size), read_vitality(w, obj)
             if at is None or vitality is None:
                 continue
-            at = list(struct.unpack("<3f", at))
+            at = list(VECTOR3.unpack(at))
             _, _, body, shield = vitality
             if not body > 0.0 and index not in self.finish:
                 continue
             other_team = read_team(w, obj)
-            held = w.read_at(obj + OBJECT_PARENT, 4) if kind == OBJECT_BIPED else None
+            held = w.read_at(obj + OBJECT_PARENT, OBJECT_HANDLE.size) if kind == OBJECT_BIPED else None
             same = other_team is not None and other_team == team
             others.append({"distance": flat(centre, at), "kind": kind, "same team": same, "index": index, "team": other_team,
-                           "rides": held is not None and struct.unpack("<i", held)[0] != -1,
+                           "rides": held is not None and OBJECT_HANDLE.unpack(held)[0] != -1,
                            "peace": at_peace(team, other_team, peace),
                            "height": at[2] - centre[2], "at": at, "body": body, "shield": shield})
         return sorted(others, key=lambda o: o["distance"])
@@ -229,21 +257,22 @@ class Vitals:
                 "height": round(o["height"], 1), "kind": struct.unpack_from("<I", raw)[0] & 0xffff, "sit in it": sits,
                 "carried": parent != 0xffff, "wreck": vehicle_flag(raw, VEHICLE_WRECK),
                 "closed": vehicle_flag(raw, VEHICLE_CLOSED),
-                "upright": round(struct.unpack_from("<3f", raw, VEHICLE_UP)[2], 2), "peace": o["peace"],
+                "upright": round(VECTOR3.unpack_from(raw, VEHICLE_UP)[2], 2), "peace": o["peace"],
                 "speed": round(m.get("speed", 0.0), 1), "after": self.last_passed()}
 
     def read_strikes(self, w, me, second, after):
         """Record the attackers of the unit at ME, most recent first.
         AFTER is true when the current unit cannot be found and ME comes from its previous handle.
         In that case, save the reading even if the attacker list is empty."""
-        raw, vitality = (w.read_at(me + UNIT_STRIKES, 4 * UNIT_STRIKE_SIZE), read_vitality(w, me)) \
+        raw, vitality = (w.read_at(me + UNIT_STRIKES, STRIKE_COUNT * STRIKE_RECORD.size), read_vitality(w, me)) \
             if me else (None, None)
         if raw is None or vitality is None:
             return
-        got = [struct.unpack_from("<ifii", raw, UNIT_STRIKE_SIZE * k) for k in range(4)]
-        got = sorted(((time, amount, handle, more) for time, amount, handle, more in got if time > 0 and 0.0 < amount < 1e6),
-                     reverse=True)
-        known, by, newest = dict((o["index"], o) for o in self.others), [], max((time for time, *_ in got), default=0)
+        records = (STRIKE_RECORD.unpack_from(raw, STRIKE_RECORD.size * k) for k in range(STRIKE_COUNT))
+        got = sorted(((time, amount, handle, player) for time, amount, handle, player in records
+                      if time > 0 and 0.0 < amount < 1e6), reverse=True)
+        newest = got[0][0] if got else 0
+        known, by = {o["index"]: o for o in self.others}, []
         own, _ = self.unit_was or (None, None)
         for time, amount, handle, _ in got:
             index = None if handle == -1 else handle & 0xffff

@@ -35,7 +35,13 @@ def built(folder, name):
     return program
 
 
+REQUESTED_WAIT_SECONDS = 0.1  # wait_ns in waits_by_the_clock.c
+WAIT_LIMIT_SECONDS = 2
+CLOCK_JUMP_TOLERANCE_SECONDS = 20
+
+
 def clock(folder):
+    """Check the clock jump and the duration of each wait on both sides of it."""
     ask = folder / "clock.txt"
     ask.write_text("0\n")
     p = subprocess.Popen([str(built(folder, "waits_by_the_clock"))], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
@@ -50,7 +56,8 @@ def clock(folder):
         rest = p.communicate()[0].split()
     # The program prints three waits and "go", then how far the clock jumped and the three waits again, in seconds.
     waits = [float(w) for w in first[:3] + rest[1:]]
-    return check(len(waits) == 6 and all(0.1 <= w < 2 for w in waits) and abs(float(rest[0]) - CLOCK_NIGHT) < 20,
+    return check(len(waits) == 6 and all(REQUESTED_WAIT_SECONDS <= w < WAIT_LIMIT_SECONDS for w in waits)
+                 and abs(float(rest[0]) - CLOCK_NIGHT) < CLOCK_JUMP_TOLERANCE_SECONDS,
                  "a night on the steady clock, and waits as long as before", "%s %s" % (first, rest))
 
 
@@ -89,7 +96,9 @@ def card(folder):
         ended = p.wait(20)
     except subprocess.TimeoutExpired:
         p.kill()
-        ended = p.wait()
+        # The cleanup kill gives the same status as the stand-in's kill.
+        p.wait()
+        ended = "timed out"
     return bad + check(early is None and ended == -signal.SIGKILL and not ask.exists(),
                        "a program that is gone in the middle of a save", "%s, then %s" % (early, ended))
 
@@ -193,12 +202,18 @@ def small_disk(folder):
     return bad
 
 
+def symbol_address(index):
+    """Return the address of the four-byte global at INDEX in a simulated symbol table."""
+    return 0x500000 + index * 4
+
+
 def linux_names():
     """Check symbol addresses from a Linux image's symbol table, for '@' and each sign that link.py can write in its place.
     A member of a class with a global's name is another variable."""
     names, wrong = sorted(reading.NAMES), []
+    expected = {name: symbol_address(i) for i, name in enumerate(names)}
     for sign in "@" + LINK_NAME_CHARS:
-        table = "".join("%08x B %s\n" % (0x500000 + i * 4, n if n == reading.SOUND else ("?%s@@3HA" % n).replace("@", sign))
+        table = "".join("%08x B %s\n" % (symbol_address(i), n if n == reading.SOUND else ("?%s@@3HA" % n).replace("@", sign))
                         for i, n in enumerate(names))
         table = ("00400000 B ?%s@c_other@@2HA\n" % reading.TIME).replace("@", sign) + table
         with mock.patch.object(reading.subprocess, "run", return_value=SimpleNamespace(stdout=table)):
@@ -206,7 +221,7 @@ def linux_names():
                 got = reading.symbols("image-run.elf", names)
             except SystemExit as e:
                 got = e
-        if got != {n: 0x500000 + i * 4 for i, n in enumerate(names)}:
+        if got != expected:
             wrong.append("with '%s': %s" % (sign, got))
     return check(not wrong, "the names of a Linux image from its symbol table", "; ".join(wrong))
 
@@ -216,9 +231,9 @@ def windows_names(folder):
     Then distinguish a process running an executable from one that only maps it for reading."""
     image, names = folder / "image.exe", sorted(set(trouble.NAMES))
     image.with_suffix(".map").write_text(" Address         Publics by Value              Rva+Base       Lib:Object\n\n" + "".join(
-        " 0003:%08x       %s 00000000%08x     one.obj\n" % (i * 4, "?%s@@3HA" % n if i % 2 else "_" + n, 0x500000 + i * 4)
+        " 0003:%08x       %s 00000000%08x     one.obj\n" % (i * 4, "?%s@@3HA" % n if i % 2 else "_" + n, symbol_address(i))
         for i, n in enumerate(names)))
-    bad = check(windows_symbols(image, names) == {n: 0x500000 + i * 4 for i, n in enumerate(names)},
+    bad = check(windows_symbols(image, names) == {n: symbol_address(i) for i, n in enumerate(names)},
                 "the names of a Windows image from its map file")
     program = folder / "one image.exe"
     shutil.copy(os.path.realpath(sys.executable), program)

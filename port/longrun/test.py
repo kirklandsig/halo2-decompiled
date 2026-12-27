@@ -36,6 +36,7 @@ import signal
 import subprocess
 import sys
 import time
+from itertools import zip_longest
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -182,17 +183,17 @@ def stopped(program):
         return None
 
 
-def from_zero(plain):
+def from_zero(reference_runs):
     """Return the faults in the reference runs that start from zero.
-    PLAIN maps each choice of Vulkan or software to its exit status and output lines.
+    REFERENCE_RUNS maps each choice of Vulkan or software to its exit status and output lines.
     Each reference run must finish because two incomplete runs can give identical
     empty results. A Vulkan run must pass if the backend starts.
     Three checks apply only to Vulkan, so the software run may finish with
     status 0 or 1. We do not check which tests fail in that run. Runs near
     the edge must match its status and results."""
     unfit = []
-    for vulkan, (status, lines) in plain.items():
-        if vulkan and not vulkan_there(plain):
+    for vulkan, (status, lines) in reference_runs.items():
+        if vulkan and not vulkan_there(reference_runs):
             continue
         if status is None:
             unfit.append((vulkan, "it never ended"))
@@ -202,22 +203,24 @@ def from_zero(plain):
     return ["%s: %s" % ("Vulkan" if vulkan else "no picture", what) for vulkan, what in unfit]
 
 
-def vulkan_there(plain):
-    return any(line.startswith("backend vulkan") for line in plain[True][1])
+def vulkan_there(reference_runs):
+    return any(line.startswith("backend vulkan") for line in reference_runs[True][1])
 
 
-def fault_at(program, status, lines, plain):
-    """What is wrong with a run near an edge, or None. Only drawing runs are held against PLAIN."""
+def fault_at(program, status, lines, reference_run):
+    """What is wrong with a run near an edge, or None. Only drawing runs are held against REFERENCE_RUN."""
     if status is None:
         return "the run never ended"
     if program == PACE:
         if status == 0:
             return None
         return lines[-1] if lines else "exit %s" % status
-    if status != plain[0] or not whole(status, lines):
+    reference_status, reference_lines = reference_run
+    if status != reference_status or not whole(status, lines):
         return "exit status %d after %d lines" % (status, len(lines))
-    first, now = results(plain[1]), results(lines)
-    return None if now == first else "%d results differ" % sum(1 for line in now if line not in first)
+    pairs = zip_longest(results(reference_lines), results(lines))
+    differences = sum(expected != actual for expected, actual in pairs)
+    return "%d results differ" % differences if differences else None
 
 
 def run_edges(programs, jobs):
@@ -225,20 +228,20 @@ def run_edges(programs, jobs):
     Return the runs from zero, the faults for each edge and the blank count after
     the stop. A Vulkan edge gets None if the reference run does not report Vulkan."""
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
-        plain = {vulkan: pool.submit(run, programs[MERGE], vulkan, {}) for vulkan in (True, False)}
+        reference_jobs = {vulkan: pool.submit(run, programs[MERGE], vulkan, {}) for vulkan in (True, False)}
         near = [(edge, program, vulkan, left, pool.submit(run, programs[program], vulkan, {"LONGRUN_" + edge: str(left)}))
                 for edge, program, vulkan, lefts in RUNS for left in lefts]
         stop = pool.submit(stopped, programs[PACE])
-        plain = {vulkan: job.result() for vulkan, job in plain.items()}
+        reference_runs = {vulkan: job.result() for vulkan, job in reference_jobs.items()}
         faults = {}
         for edge, program, vulkan, left, job in near:
             status, lines = job.result()
-            if vulkan and not vulkan_there(plain):
+            if vulkan and not vulkan_there(reference_runs):
                 faults[edge] = None
                 continue
-            fault = fault_at(program, status, lines, plain[vulkan])
+            fault = fault_at(program, status, lines, reference_runs[vulkan])
             faults.setdefault(edge, []).extend(["from %d below, %s" % (left, fault)] if fault else [])
-        return plain, faults, stop.result()
+        return reference_runs, faults, stop.result()
 
 
 def tell(what, runs, faults):
@@ -268,8 +271,8 @@ def main():
     if programs is None:
         print("the device or its test programs did not build (build/port/longrun/build.log)")
         return 1
-    plain, faults, blanks = run_edges(programs, args.jobs)
-    unfit = from_zero(plain)
+    reference_runs, faults, blanks = run_edges(programs, args.jobs)
+    unfit = from_zero(reference_runs)
     if unfit:
         print("the run from zero did not reach its end, so no edge is told (%s)" % "; ".join(unfit))
         return 1

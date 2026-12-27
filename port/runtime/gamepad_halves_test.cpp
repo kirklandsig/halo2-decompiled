@@ -222,7 +222,7 @@ static void check_two_players(void)
 	TEST_CHECK(g_call, "from then on they are the ones that find each other", plug_in(&g_pads[5], &g_right) == first && ports_stay(one));
 	report(&g_pads[6], EV_KEY, BTN_DPAD_UP, 1);
 	game = XInputOpen(XDEVICE_TYPE_GAMEPAD, first, XDEVICE_NO_SLOT, NULL);
-	TEST_CHECK(g_call, "and not the one from before", has(game, &g_left.acts[0]));
+	TEST_CHECK(g_call, "and not the one from before", wait_for_act(game, &g_left.acts[0]));
 	XInputClose(game);
 	for (int i = 4; i < 7; i++)
 		pull_out(&g_pads[i]);
@@ -282,7 +282,7 @@ static void check_copy(void)
 	}
 	HANDLE game = shown >= 0 ? XInputOpen(XDEVICE_TYPE_GAMEPAD, shown, XDEVICE_NO_SLOT, NULL) : NULL;
 	report(&g_pads[6], EV_KEY, BTN_DPAD_UP, 1);
-	TEST_CHECK(g_call, "once it is known as their copy they play in its port", shown >= 0 && ports(there) == there && has(game, &g_left.acts[0]));
+	TEST_CHECK(g_call, "once it is known as their copy they play in its port", shown >= 0 && ports(there) == there && wait_for_act(game, &g_left.acts[0]));
 	if (game)
 		XInputClose(game);
 	pull_out(&g_pads[2]);

@@ -194,26 +194,35 @@ def status_checks(shell):
         if report.exists():
             report.unlink()
     log.unlink()
-    words = "The system ended the game at once, as it does when the PC has no memory left."
+    by_force = "The game was ended by force. If that was not you, the PC most likely had no memory left"
+    stood_still = "The game had shown no new picture for a while when it was ended."
     play.game(137)
     check("status 137, a game that the system killed: the start file says so", play.start().status == 137 and
-          play.said.startswith(words) and not report.exists(), play)
+          play.said.startswith(by_force) and not report.exists(), play)
     check("and with no terminal it is a message window", play.start(errors=subprocess.DEVNULL).status == 137 and
-          "--text=" + words in play.window_text, play)
-    log.write_text("port link: no new picture for 10 s. Where the game's threads are:\n")
-    check("and when its pictures had stopped, that and not the memory", play.start().status == 137 and
-          play.said.startswith("The game had shown no new picture for a while when it was ended."), play)
+          "--text=" + by_force in play.window_text, play)
+    stopped, again = "port link: no new picture for 10 s", "port link: a new picture again, after 12 s"
+    for status, ended in ((130, "by Ctrl+C"), (5, "by a request to end"), (137, "by force")):
+        play.game(status, log=[stopped, again, stopped])
+        check("a game whose pictures had stopped, ended %s: the start file says so" % ended, play.start().status == status and
+              play.said.startswith(stood_still), play)
+        play.game(status, log=[stopped, again])
+        check("and nothing of it where they had come again", play.start().status == status and
+              (play.said.startswith(by_force) if status == 137 else not play.said), play)
+    log.write_text(stopped + "\n")
+    play.game(137)
+    check("nor by the last game's log, where this one kept none", play.start().status == 137 and play.said.startswith(by_force), play)
     log.unlink()
     # the desktop asks the start file to end too, as systemd does with all of a start when one of its programs lacked memory
     script(play.folder / "halo2-port", "kill -TERM $PPID\nkill -KILL $$\n")
     apart = play.base / "apart.txt"
     script(play.tools / "systemd-run", "while case $1 in --*) ;; *) false ;; esac; do shift; done\necho \"$1\" >> '%s'\nexec \"$@\"\n" % apart)
     check("and so it is when the start file was asked to end with the game: the window is in a group of its own",
-          play.start(errors=subprocess.DEVNULL).status == 137 and "--text=" + words in play.window_text and
+          play.start(errors=subprocess.DEVNULL).status == 137 and "--text=" + by_force in play.window_text and
           apart.read_text() == "true\nzenity\n", play)
     script(play.tools / "systemd-run", "exit 1\n")
     check("and with no such groups on this PC, a window like any other",
-          play.start(errors=subprocess.DEVNULL).status == 137 and "--text=" + words in play.window_text, play)
+          play.start(errors=subprocess.DEVNULL).status == 137 and "--text=" + by_force in play.window_text, play)
     return check
 
 

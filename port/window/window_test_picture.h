@@ -36,13 +36,16 @@ static unsigned int nearest(double x)
 
 /* the largest picture of the shape that fits the area (with
    HALO2_PORT_WINDOW_FIT=whole: the frame's height times the largest whole
-   factor that fits, when one does), centred */
+   factor that fits, when one does), centered. With HALO2_PORT_WINDOW_FIT=stretch
+   the whole area */
 static fit expected_fit(unsigned int frame_width, unsigned int frame_height, unsigned int area_width,
 	unsigned int area_height)
 {
 	unsigned int across, down, width = 0, height = 0;
 	shape_of(frame_width, frame_height, &across, &down);
 	const char *how = host_getenv("HALO2_PORT_WINDOW_FIT");
+	if (how && test_same(how, "stretch"))
+		return { 0, 0, area_width, area_height };
 	if (how && test_same(how, "whole"))
 		for (unsigned int k = area_height / frame_height; k >= 1 && !height; k--)
 			if (nearest((double)frame_height * k * across / down) <= area_width)

@@ -235,22 +235,30 @@ def check_port_objects(link, out):
         form.write_text("int port_test_reuse_form(void) { return %s; }\n" % answer)
         os.utime(form, (10 ** 9, 10 ** 9))
 
-    def build(where=own, reuse=True, **more):
+    faults = []
+
+    def expect_build(what, want, where=own, reuse=True, **more):
+        """Build both files and compare their statuses in source order, blocks first and checksum second."""
         link.STATES.clear()
         rows = build_these(link, names, where, scratch_sources={names[0]: rel(form)}, jobs=2, reuse=reuse, **more)
-        return tuple("kept" if r.get("reused") else r["status"] for r in rows)
+        got = tuple("kept" if r.get("reused") else r["status"] for r in rows)
+        if got != want:
+            faults.append("built and kept: %s, expected %s (%s)" % (got, want, what))
+
     write_form(1)
-    got = [build(), build(), build(reuse=False)]
-    shutil.copytree(own, folder / "copied")
-    got += [build(folder / "copied"), build(define=["PORT_TEST_REUSE=1"]), build()]
+    expect_build("first build", ("built", "built"))
+    expect_build("unchanged files", ("kept", "kept"))
+    expect_build("without --reuse", ("built", "built"), reuse=False)
+    copied = shutil.copytree(own, folder / "copied")
+    expect_build("copied build folder", ("kept", "kept"), where=copied)
+    expect_build("added definition", ("built", "built"), define=["PORT_TEST_REUSE=1"])
+    expect_build("original command restored", ("built", "built"))
     (own / "port" / "port__library__checksum.cmd").unlink()
-    got.append(build())
-    for answer in (2, "no_such_name"):
-        write_form(answer)
-        got.append(build())
-    want = [("built", "built"), ("kept", "kept"), ("built", "built"), ("kept", "kept"), ("built", "built"), ("built", "built"),
-            ("kept", "built"), ("built", "kept"), ("failed", "kept")]
-    faults = [] if got == want else ["built and kept: %s, expected %s" % (got, want)]
+    expect_build("checksum record removed", ("kept", "built"))
+    write_form(2)
+    expect_build("blocks source changed", ("built", "kept"))
+    write_form("no_such_name")
+    expect_build("blocks source no longer compiles", ("failed", "kept"))
     if (own / "port" / "port__library__blocks.o").exists():
         faults.append("a file that no longer compiles left its last object")
     shutil.rmtree(folder)
@@ -606,8 +614,8 @@ def check_source_record(link, out):
         if pid == 0:
             os._exit(1)
         tree.expect(not index.beside_done(pid), "a reader that failed counts as done")
-    return verdict("source record", tree.faults, "a record of another link.py's, of another shape or cut off is read past and "
-                   "written again; a process of its own leaves the same one")
+    return verdict("source record", tree.faults, "a record with a different source_index.py hash, of another shape or cut off "
+                   "is read past and written again; a process of its own leaves the same one")
 
 
 class Counted:
@@ -630,7 +638,7 @@ class Counted:
 def check_kept_or_built(link):
     """Check how kept_or_built divides work among threads and orders the results.
     The calling thread checks for reuse one file at a time. Worker threads compile the remaining files.
-    The largest file starts first, but results come back in input order.
+    With size estimates, the linker submits the largest files first. Results come back in input order.
     Two pools share the link's limit on simultaneous compilations. A stopped link starts no more work."""
     here, asked, made, faults = threading.get_ident(), [], [], []
 
@@ -933,3 +941,19 @@ def check_declarations(link):
             index.var_decls["pointer"] != [(src, 3, "int *pointer")]:
         return failed("declarations: wrong linkage or type for constant or pointer")
     return passed("declarations: definitions, local and included declarations, types and linkage")
+
+
+def check_aggregate_declarations(link):
+    """Keep the names after a type body, including array bounds and brace initializers."""
+    index = link.SourceIndex()
+    src = "src/types.cpp"
+    index.scan_file(src, """struct Forward;
+struct Empty {};
+struct Pair { int x, y; } first = {1, 2}, *second, array[3];
+union { int word; } value;""")
+    expected = {"first": "struct Pair {} first", "second": "struct Pair {} *second",
+                "array": "struct Pair {} array[3]", "value": "union {} value"}
+    got = {name: rows[0].type_or_qualified_name for name, rows in index.defs.items()}
+    if got != expected or index.decls["Forward"] != [(src, 1, "type")] or index.decls["Empty"] != [(src, 2, "type")]:
+        return failed("aggregate declarations: %s, %s" % (got, index.decls))
+    return passed("aggregate declarations: forward declarations, types alone and several names after a body")

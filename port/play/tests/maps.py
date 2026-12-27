@@ -60,6 +60,17 @@ def ways_over_made_up_map():
     assert code == 0 and \
             "machine 0: type 0, script object 7, at (6.00, 0.00, 0.00), 5.0 across, not by itself" in text, text
     assert "volume 1: (1.00, 0.00, 0.00)" in text and "1.00 high" in text, text
+    code, text = told("--boxes", "2,1", "--machines", "0,0", "--", "0.5,-1.5,0", "11.5,0,1")
+    assert code == 0 and text.index("volume 2:") < text.index("volume 1:") and "the machines' 2 kept" in text, text
+    for option in ("--boxes", "--machines"):
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            try:
+                told(option, "0,,1")
+            except SystemExit as e:
+                assert e.code == 2 and option in errors.getvalue(), errors.getvalue()
+            else:
+                raise AssertionError(option + " accepted an empty number")
     # the weapons the level keeps, those in the region only
     code, text = told("--weapons")
     assert code == 0 and text == "weapon 0: type 1, script object -1, at (3.00, -1.00, 0.20)\n", text

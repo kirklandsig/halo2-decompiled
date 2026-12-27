@@ -11,8 +11,9 @@ import math
 
 from driver import levels
 from driver.geometry import SPEED, box_at, centre, flat, heading, inside, local
-from driver.levels import level3, level4, level7
+from driver.levels import level3, level7
 from driver.look import move_stick
+from driver.steps import project_step
 
 NEAR, NEAR_JUMP = 0.45, 0.15                # how near a place counts as come to, and one that a jump begins at
 SEARCH_FOR = 1200                           # ticks of a search before the known way is tried once more
@@ -104,7 +105,7 @@ class Walk:
     def stand_at(self, goal, place, seconds, tick, pos, fw, near=1.0, floor=None):
         """Follow the goal's known route to place in the start's frame and stand within near units of it.
         If floor is given, the unit must also be within that many units of the target height to stand."""
-        spot = self.unframe(place) + (level4.START[2] + place[2],)
+        spot = self.world(place)
         if goal == "aboard5" and self.off_curb(tick, pos, fw):
             return
         if flat(pos, spot) <= near and (floor is None or abs(pos[2] - spot[2]) <= floor):
@@ -235,8 +236,8 @@ class Walk:
             return [way]
         lines = [way] + [list(lead) + list(way[j:]) for lead, j in levels.LEADS[goal]]
         near = [line[self.nearest_point(line, pos)] for line in lines]
-        far = [self.off_place(w, pos) for w in near]
-        best, height = near[far.index(min(far))], self.frame(pos)[2]
+        best_index = min(range(len(near)), key=lambda i: self.off_place(near[i], pos))
+        best, height = near[best_index], self.frame(pos)[2]
         now = near[s["known_line"]] if "known_point" in s and s.get("known_line", len(lines)) < len(lines) else None
         if now and len(best) > 2 and len(now) > 2 and height < now[2] - 1.2 and abs(height - best[2]) < 0.6:
             self.log("t%d fallen under the known way to volume %s at %s: by another line onto it" % (
@@ -244,7 +245,7 @@ class Walk:
             del s["known_point"]
             now = None
         if now is None:
-            s["known_line"] = far.index(min(far))
+            s["known_line"] = best_index
         return lines
 
     def way_after_search(self, goal, tick):
@@ -454,8 +455,7 @@ class Walk:
                     self.log("t%d the known way to volume %s blocked before its point %d at %s, over the shaft: a step "
                              "%+d degrees" % (
                         tick, goal, s["known_point"] + 1, self.where(pos), turn))
-                    self.push(pos, fw, (pos[0] + 0.8 * math.cos(side), pos[1] + 0.8 * math.sin(side), pos[2]), 14,
-                              tick, "detour")
+                    self.push(pos, fw, project_step(pos, side, 0.8), 14, tick, "detour")
                     break
             return True
         if done >= DETOUR_LIMIT:

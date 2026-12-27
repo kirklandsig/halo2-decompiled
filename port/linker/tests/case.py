@@ -125,6 +125,11 @@ def built_files(link, folder, files):
     return results
 
 
+def read_test_symbols(link, keys):
+    """Read each object's symbol table under the same repository-relative path the linker uses as its key."""
+    return {key: link.read_symbols(ROOT / key) for key in keys}
+
+
 def linked_program(link, drv, image, objects, *more):
     """Link the objects into image, allowing unresolved symbols. Run it and return (exit status, stripped stdout)."""
     q = link.run(drv + ["-no-pie", "-o", rel(image)] + [rel(o) for o in objects] +
@@ -223,7 +228,7 @@ class Case:
         Choose one replacement character unused across all the objects' symbol tables.
         Renaming deletes folder and everything in it, then creates an empty folder for the new copies."""
         keys = [rel(obj) for obj in objects]
-        tables = dict((key, self.link.read_symbols(ROOT / key)) for key in keys)
+        tables = read_test_symbols(self.link, keys)
         names = self.link.link_name_map(tables)[0] if self.ms_names else {}
         return self.link.rename_objects(objects, keys, tables, names, folder, 1)[0] if names else objects
 

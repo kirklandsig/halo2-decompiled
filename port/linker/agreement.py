@@ -42,13 +42,14 @@ class ObjectBodies:
         self.relocs, self.placed = collections.defaultdict(list), collections.defaultdict(list)
         for h in self.heads:
             if h.kind == SHT_REL:
-                self.relocs[h.of] += [(at, info & 255, info >> 8) for at, info in ELF_REL.iter_unpack(
+                # An ELF32 relocation packs the symbol index above the low byte that gives its type.
+                self.relocs[h.of] += [(at, info & 0xff, info >> 8) for at, info in ELF_REL.iter_unpack(
                     data[h.start:h.start + h.length])]
         for v in self.relocs.values():
             v.sort()
-        for name, value, size, bind, kind, shndx in self.symbols:
+        for _, value, size, _, kind, shndx in self.symbols:
             if kind in (STT_OBJECT, STT_FUNC) and size and 0 < shndx < shnum:
-                self.placed[shndx].append((value, size, name))
+                self.placed[shndx].append((value, size))
 
     def text(self, table, off):
         at = self.heads[table].start + off
@@ -92,7 +93,7 @@ class ObjectBodies:
         if self.heads[shndx].flags & SHF_EXECINSTR:
             # The assembler can resolve a local call without a relocation. Compare the target's contents
             # so that moving the two functions apart does not count as a change.
-            starts = {start for start, _, _ in self.placed[shndx]}
+            starts = {start for start, _ in self.placed[shndx]}
             i = raw.find(b"\xe8")
             while 0 <= i <= len(raw) - 5:
                 to = at + i + 5 + struct.unpack_from("<i", raw, i + 1)[0]
@@ -108,7 +109,7 @@ class ObjectBodies:
         definitions. This stops cycles and limits how far the comparison follows references."""
         if (shndx, start) in way or len(way) > MAX_REFERENCE_DEPTH:
             return "again", off
-        length = max(n for at, n, _ in self.placed[shndx] if at == start)
+        length = max(n for at, n in self.placed[shndx] if at == start)
         return off, self.holds(shndx, start, length, way + ((shndx, start),))
 
     def refers(self, symbol, addend, how, shndx, at, size, way):
@@ -136,7 +137,7 @@ class ObjectBodies:
         if target_section_name.startswith(CONSTANT_SECTION_PREFIX):
             width = int(re.match(r"\d+", target_section_name[len(CONSTANT_SECTION_PREFIX):]).group(0))
             return "constant", to % width, self.bytes_at(target, to - to % width, width)
-        for start, length, _ in self.placed[target]:
+        for start, length in self.placed[target]:
             if start <= to < start + length:
                 return self.local(target, start, to - start, way)
         # a table with no name of its own (a switch's): its first words

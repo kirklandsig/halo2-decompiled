@@ -7,7 +7,7 @@ import collections
 
 from .call_chains import WINDOWS_IN_IMAGE
 from .common import plural, write_table
-from .run_threads import WAIT_WORDS
+from .run_threads import linux_thread_state
 from .scripts import (
     HS_BODY_ARGUMENTS, HS_BODY_DEPTH, HS_BODY_NODES, HS_THREAD_KINDS, SCENARIO_GLOBAL, hs_type_names,
     script_body_lines, sleep_words
@@ -121,8 +121,7 @@ class SampleReport:
     @staticmethod
     def doing(call):
         """What a thread did, by its system call; a Windows sample has the words there."""
-        return call if isinstance(call, str) else "running" if call is None else "running (stopped)" if call == -1 else \
-            WAIT_WORDS.get(call, "in system call %d" % call)
+        return call if isinstance(call, str) else linux_thread_state(call, "running (stopped)")
 
     def how_taken(self):
         """How the samples were taken, in words."""
@@ -274,7 +273,7 @@ class SampleReport:
         first, again, last_reported_repeat = {}, [], None
         pictures = [(seconds, picture[0]) for seconds, _, _, picture in self.sampler.samples if picture]
         for seconds, checksum in pictures:
-            if checksum in first and (not again or last_reported_repeat != checksum):
+            if checksum in first and last_reported_repeat != checksum:
                 again.append((seconds, first[checksum]))
                 last_reported_repeat = checksum
             first.setdefault(checksum, seconds)

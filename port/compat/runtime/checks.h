@@ -22,12 +22,24 @@ static char *port_line_number(char *end, unsigned int line)
 	return end;
 }
 
+/* "port runtime: WHAT at FILE:LINE" into message (at least 300 bytes) */
+static void port_place_text(char *message, const char *what, const char *file, unsigned int line)
+{
+	char digits[12];
+	strcpy(message, "port runtime: ");
+	strcat(message, what);
+	strcat(message, " at ");
+	strncat(message, file ? file : "?", 200);
+	strcat(message, ":");
+	strcat(message, port_line_number(digits + sizeof(digits), line));
+}
+
 void port_assume_reached(const char *file, int line, const char *function)
 {
 	const char *wanted = port_setting("HALO2_PORT_ASSUME_STOP");
 	int stop = wanted && wanted[0] && strcmp(wanted, "0") != 0;
 	int i, suppress = 0;
-	char message[700], digits[12];
+	char message[700];
 	unsigned int value = line > 0 ? (unsigned int)line : 0;
 	port_spin_lock(&port_assume_lock);
 	for (i = 0; i < port_assume_count && !suppress; i++)
@@ -41,10 +53,7 @@ void port_assume_reached(const char *file, int line, const char *function)
 	__sync_lock_release(&port_assume_lock);
 	if (suppress && !stop)
 		return;
-	strcpy(message, "port runtime: __assume(0) reached at ");
-	strncat(message, file, 200);
-	strcat(message, ":");
-	strcat(message, port_line_number(digits + sizeof(digits), value));
+	port_place_text(message, "__assume(0) reached", file, value);
 	strcat(message, " (");
 	strncat(message, function ? function : "?", 120);
 	strcat(message, "): the game's source says this place is never reached; the console's "
@@ -88,18 +97,6 @@ static struct {
 void __ubsan_handle_load_invalid_value(struct port_type_place *place, unsigned long value);
 void __ubsan_handle_function_type_mismatch(struct port_type_place *place, unsigned long function);
 
-/* "port runtime: WHAT at FILE:LINE" into message (at least 300 bytes) */
-static void port_place_text(char *message, const char *what, const struct port_type_place *place)
-{
-	char digits[12];
-	strcpy(message, "port runtime: ");
-	strcat(message, what);
-	strcat(message, " at ");
-	strncat(message, place->file ? place->file : "?", 200);
-	strcat(message, ":");
-	strcat(message, port_line_number(digits + sizeof(digits), place->line));
-}
-
 static void port_hex_text(char *message, unsigned long value, int digits)
 {
 	char *p = message + strlen(message);
@@ -122,7 +119,7 @@ void __ubsan_handle_load_invalid_value(struct port_type_place *place, unsigned l
 	              : __sync_lock_test_and_set(&place->column, PORT_REPORT_DONE) == PORT_REPORT_DONE)
 		return;
 	__sync_fetch_and_add(&port_bool_count, 1);
-	port_place_text(message, "bool read", place);
+	port_place_text(message, "bool read", place->file, place->line);
 	strcat(message, " holds ");
 	port_hex_text(message, value & 255, 2);
 	strcat(message, value & 1 ? ": true on the console and here\n"
@@ -152,7 +149,7 @@ void __ubsan_handle_function_type_mismatch(struct port_type_place *place, unsign
 	__sync_lock_release(&port_call_lock);
 	if (suppress)
 		return;
-	port_place_text(message, "call", place);
+	port_place_text(message, "call", place->file, place->line);
 	strcat(message, " of ");
 	port_hex_text(message, function, 8);
 	strcat(message, " through ");
@@ -218,7 +215,7 @@ void __ubsan_handle_float_cast_overflow(struct port_cast_place *place, unsigned 
 	if (!((console ^ here) & mask) || __sync_lock_test_and_set(&place->at.column, PORT_REPORT_DONE) == PORT_REPORT_DONE)
 		return;
 	__sync_fetch_and_add(&port_cast_count, 1);
-	port_place_text(message, "float to integer", &place->at);
+	port_place_text(message, "float to integer", place->at.file, place->at.line);
 	port_print(message + strlen(message), 200, " of %.9g to %d bits: 0x%x in the console's x87 code, 0x%x here\n",
 	           number, width, console & mask, here & mask);
 	port_tell(message);

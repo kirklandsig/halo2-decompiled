@@ -18,6 +18,8 @@ typedef uintptr_t port_test_socket;
 #define PORT_TEST_NONE (~(port_test_socket)0)
 #define PORT_TEST_WINSOCK_VERSION_2_2 0x0202
 #define PORT_TEST_IPV4 2
+#define PORT_TEST_IPV4_SOCKET_ADDRESS_BYTES 16
+#define PORT_TEST_IPV4_ADDRESS_OFFSET 4
 #define PORT_TEST_STREAM 1
 #define PORT_TEST_DATAGRAM 2
 
@@ -98,7 +100,7 @@ static int port_test_ready(void)
 static void port_test_address(unsigned char *address, unsigned int host, unsigned int port)
 {
 	unsigned short family = PORT_TEST_IPV4;
-	memset(address, 0, 16);
+	memset(address, 0, PORT_TEST_IPV4_SOCKET_ADDRESS_BYTES);
 	memcpy(address, &family, 2);
 	port_write_be16(address + 2, port);
 	address[4] = (unsigned char)(host >> 24);
@@ -117,7 +119,7 @@ static int port_test_number(port_test_socket s)
    order */
 static port_test_socket port_test_bound(int type, unsigned short *port)
 {
-	unsigned char address[16];
+	unsigned char address[PORT_TEST_IPV4_SOCKET_ADDRESS_BYTES];
 	int length = (int)sizeof(address);
 	port_test_socket s;
 	if (!port_test_ready())
@@ -203,7 +205,7 @@ int PORT_TEST_CALL port_test_close(int s)
 
 static int port_test_udp_free(unsigned int port)
 {
-	unsigned char address[16];
+	unsigned char address[PORT_TEST_IPV4_SOCKET_ADDRESS_BYTES];
 	port_test_socket s;
 	int result;
 	if (!port_test_ready() || port > 0xffff)
@@ -222,7 +224,7 @@ static int port_test_udp_free(unsigned int port)
    0 when all are sent */
 int PORT_TEST_CALL port_test_send_from(unsigned int host, unsigned short port, const void *data, int length, int times)
 {
-	unsigned char address[16];
+	unsigned char address[PORT_TEST_IPV4_SOCKET_ADDRESS_BYTES];
 	port_test_socket s;
 	int sent = -1;
 	if (!port_test_ready())
@@ -310,8 +312,19 @@ int PORT_TEST_CALL port_test_second(const void *state, int size)
 	return process > 0 && process < 0x7fffffff ? (int)process : -1;
 }
 
+/* Read one lowercase hexadecimal digit, returning -1 for any other character. */
+static int port_test_hex_digit(char c)
+{
+	if (c >= '0' && c <= '9')
+		return c - '0';
+	if (c >= 'a' && c <= 'f')
+		return c - 'a' + 10;
+	return -1;
+}
+
 /* 1 in a process port_test_second started, with the state it was given;
-   removes that state from the environment */
+   removes that state from the environment. A bad digit leaves the
+   setting intact and the preceding digits written, even half a byte. */
 int PORT_TEST_CALL port_test_is_second(void *state, int size)
 {
 	const char *text = getenv(PORT_TEST_SECOND);
@@ -319,15 +332,16 @@ int PORT_TEST_CALL port_test_is_second(void *state, int size)
 	int i;
 	if (!text || size < 0 || strlen(text) != 2 * (size_t)size)
 		return 0;
-	for (i = 0; i < 2 * size; i++)
+	for (i = 0; i < size; i++)
 	{
-		int digit = text[i] >= '0' && text[i] <= '9' ? text[i] - '0' : text[i] >= 'a' && text[i] <= 'f' ? text[i] - 'a' + 10 : -1;
-		if (digit < 0)
+		int high = port_test_hex_digit(text[2 * i]);
+		int low = port_test_hex_digit(text[2 * i + 1]);
+		if (high < 0)
 			return 0;
-		if (i & 1)
-			bytes[i / 2] = (unsigned char)(bytes[i / 2] | digit);
-		else
-			bytes[i / 2] = (unsigned char)(digit << 4);
+		bytes[i] = (unsigned char)(high << 4);
+		if (low < 0)
+			return 0;
+		bytes[i] |= (unsigned char)low;
 	}
 	port_test_setenv(PORT_TEST_SECOND, NULL);
 	return 1;

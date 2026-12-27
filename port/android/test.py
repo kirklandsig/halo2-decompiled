@@ -2,6 +2,7 @@
 """Headless tests of the Android link and its device adapters."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import os
 from pathlib import Path
@@ -16,6 +17,8 @@ sys.path.insert(0, str(ROOT / "port/compat/not_x86"))
 from link_arm import HERE, IMAGE_PAGES, load
 
 HOST = "port/android/host/"
+# The page sizes a phone can have, each with the name of family_test.py's start whose picture has to be the same.
+PAGE_SIZES = ((4096, "start"), (16384, "moved"))
 # Both window tests link these parts. The surface test includes window.c and window_draw.c itself.
 WINDOW_PARTS = ["port/window/window_%s.c" % part for part in ("counts", "map", "player", "script", "title")]
 
@@ -96,6 +99,41 @@ def check_exports(tools, base):
     print("PASS eleven app exports")
 
 
+def same_picture(frame, linux, name, what):
+    """Return the picture that a start has written, or exit if it is not the one of family_test.py's start called name.
+    linux is the folder of the Linux library, and what says in the message which picture it was."""
+    picture = frame.read_bytes()
+    if picture != (linux / "tests" / ("link-%s.bmp" % name)).read_bytes():
+        sys.exit("%s differs from Linux" % what)
+    return picture
+
+
+def play_on_loan(out, answers):
+    """Play the game's start in addresses on loan from a stand-in Java heap, at both page sizes at once.
+    The pictures have to be family_test.py's.
+    """
+    _, cc, flags, qemu = answers.KINDS["arm64-32"]
+    program = out / "heap-loan"
+    subprocess.run(["clang", *cc, *flags, IMAGE_PAGES, "-O2", "-Wall", "-Wextra", "-fPIE", "-pie", "-I" + HERE,
+                    HOST + "heap_loan_game_test.c", "port/android/app/heap_loan.c", "port/android/app/low_map.c",
+                    "-pthread", "-ldl", "-o", program], check=True)
+    linux = out.parents[1] / "arm64-app"
+
+    def play(size, name):
+        """Play at one page size and compare the picture."""
+        with tempfile.TemporaryDirectory(dir=out) as folder:
+            root = Path(folder)
+            (root / "d").mkdir()
+            frame = root / "frame.bmp"
+            run_test(out, "heap-loan-%d" % size, answers.one_processor() + qemu +
+                     ["-p", str(size), program, linux / "libgame.so", root, root / "d", frame])
+            same_picture(frame, linux, name, "the picture on loan")
+
+    with ThreadPoolExecutor() as pool:
+        list(pool.map(play, *zip(*PAGE_SIZES)))
+    print("PASS the picture in addresses on loan, at both page sizes")
+
+
 def compare_bionic_pictures(tools, base, out, answers):
     """Compare pictures from Android's C library (Bionic) with Linux at each page size."""
     # Link the same image.s and imports.s into a static Bionic test program.
@@ -108,8 +146,8 @@ def compare_bionic_pictures(tools, base, out, answers):
 
     # An empty drive gives a reproducible error picture. Compare it with
     # family_test.py's Linux run at the same page size.
-    linux = base.parent / "arm64-app/tests"
-    for size, name in ((4096, "start"), (16384, "moved")):
+    linux = base.parent / "arm64-app"
+    for size, name in PAGE_SIZES:
         with tempfile.TemporaryDirectory(dir=out) as folder:
             root = Path(folder)
             (root / "d").mkdir()
@@ -119,16 +157,15 @@ def compare_bionic_pictures(tools, base, out, answers):
                              ["qemu-aarch64", "-p", str(size), program, root, root / "d", frame])
             if "Bionic page size %d\n" % size not in lines or "there is no mainmenu.map " not in lines:
                 sys.exit("missing page size or disc diagnostic")
-            if frame.read_bytes() != (linux / ("link-" + name + ".bmp")).read_bytes():
-                sys.exit("picture differs from Linux")
-            print("PASS same BMP sha256", hashlib.sha256(frame.read_bytes()).hexdigest())
+            picture = same_picture(frame, linux, name, "the picture")
+            print("PASS same BMP sha256", hashlib.sha256(picture).hexdigest())
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ndk", type=Path)
     parser.add_argument("--tag", default="arm64-android")
-    parser.add_argument("--devices", action="store_true", help="only the Linux stand-ins")
+    parser.add_argument("--devices", action="store_true", help="only the parts that need no library: the device stand-ins and the window on this PC")
     args = parser.parse_args()
     tools = args.ndk.resolve() / "toolchains/llvm/prebuilt/linux-x86_64"
     os.chdir(ROOT)
@@ -144,6 +181,7 @@ def main():
     run_surface_test(out, common)
     if not args.devices:
         check_exports(tools, base)
+        play_on_loan(out, answers)
         compare_bionic_pictures(tools, base, out, answers)
 
 

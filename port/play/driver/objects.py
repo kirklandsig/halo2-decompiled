@@ -8,16 +8,18 @@ from driver import levels, watches
 from driver.geometry import flat
 from driver.levels import level4
 from driver.pace import TICKS_PER_SECOND
-from driver.watches import triple
+from driver.watches import (CHARGE_SPENT, DEFINITION_ENTRY_SIZE, DEFINITION_POINTER_OFFSET, LOADED, PARTS,
+                            ROUNDS, triple)
 
 # Each pool entry holds the handle's high half, flags, object type, four bytes the driver skips and the object pointer.
 POOL_HEADER = struct.Struct("<HBBII")
-DEFINITION_ENTRY_SIZE, DEFINITION_POINTER_OFFSET = 16, 8
 VEHICLE_TYPE_SIZE, VEHICLE_TAG_OFFSET = 0x28, 4
 VEHICLE_READ_BYTES = 0x138
+MAX_CHILDREN, CHILD_READ_BYTES = 16, 0x200
+STANDING_READ_BYTES = 0x100
 FORWARD, UP, VELOCITY = 0x70, 0x7c, 0x88  # three vectors in the vehicle record
 WORLD_LIMIT = 1e5          # largest plausible magnitude of a world coordinate
-POSITION_SIZE = struct.calcsize("<3f")
+POSITION_SIZE = struct.calcsize("<3f")      # a position, direction or box extent
 WORLD_MIDDLE = 0x30         # offset of the object's center in world coordinates, even when seated
 INDEX_MASK = 0xffff         # a handle's low half selects a pool entry
 NONE = INDEX_MASK           # all ones in that half means no object
@@ -25,18 +27,15 @@ UNIT, VEHICLE, WEAPON = 0, 1, 2             # sorts of an object
 STANDING = (0, 1, 6, 7, 11)                 # units, vehicles, scenery, machines and crates
 PLACE, PARENT, CHILD, NEXT, SEAT = 0x64, 0x14, 0x10, 0xc, 0x1fc             # fields of an object's record
 WRECK, CLOSED = (0x10a, 4), (0x135, 0x10)   # a wreck, or closed to players (vehicle_seat_can_take_unit)
-# The weapon record holds the fraction of charge spent and two round counts.
-# The weapon definition (include/weapon_definition.h) holds the following fields.
+# Weapon definition fields (include/weapon_definition.h) in addition to those shared with watches.py.
 # FLAGS locates the flags. PAIRS marks a weapon the player can hold alongside another.
-# PARTS locates the count and address of each of the magazine, trigger and barrel lists.
-# LOADED locates the maximum number of loaded rounds in a magazine record.
 # BEHAVIOR locates the trigger behavior and the barrel number that follows it.
 # ONE_SHOT lists the behaviors that fire once per pull.
-# BARREL gives the size of a barrel record. RECOVERY locates its recovery time in seconds.
-CHARGE_SPENT, ROUNDS = 0x184, 0x22a
+# RECOVERY locates the barrel's recovery time in seconds.
 FLAGS, PAIRS = 0x12c, 1 << 22
-PARTS, LOADED = 0x2c0, 0xa
-BEHAVIOR, ONE_SHOT, BARREL, RECOVERY = 6, (1, 2, 4, 5), 0xec, 0x20
+WEAPON_LISTS = struct.Struct("<iIiIiI")     # (count, pointer) for magazines, triggers and barrels at PARTS
+BEHAVIOR, ONE_SHOT = 6, (1, 2, 4, 5)
+BARREL_SIZE, RECOVERY = 0xec, 0x20
 RECOVERY_CAP = 60.0         # ticks of barrel recovery at most
 ROUNDING_ALLOWANCE = 0.01   # tolerate a small fraction of a tick before rounding up
 EXTRA_TICKS = 2             # wait this long after recovery before pulling again
@@ -57,6 +56,12 @@ def valid_place(place):
 def strictly_inside_world(place):
     """Return True for a place strictly inside the limits. Ground weapons and actor centers exclude the endpoints."""
     return place is not None and all(abs(x) < WORLD_LIMIT for x in place)
+
+
+def has_parent(raw):
+    """Return True if the parent handle's low half names another object in the pool."""
+    parent, = struct.unpack_from("<I", raw, PARENT)
+    return parent & INDEX_MASK != NONE
 
 
 def ammunition_left(raw, make):
@@ -97,7 +102,7 @@ class Objects:
             if raw is None:
                 continue
             tag = struct.unpack_from("<I", raw)[0]
-            if tag not in kinds or struct.unpack_from("<I", raw, PARENT)[0] & INDEX_MASK != NONE:
+            if tag not in kinds or has_parent(raw):
                 continue
             kind, place = kinds[tag], struct.unpack_from("<3f", raw, PLACE)
             ahead, up, speed = (struct.unpack_from("<3f", raw, o) for o in (FORWARD, UP, VELOCITY))
@@ -120,7 +125,7 @@ class Objects:
         got, table = [], reads.get(watches.DEFINITIONS)
         for _, object_active, sort, at in self.pool(reads) if isinstance(table, int) else ():
             raw = self.memory(at, ROUNDS + 4) if object_active and sort == WEAPON and at else None
-            if raw is None or struct.unpack_from("<I", raw, PARENT)[0] & INDEX_MASK != NONE:
+            if raw is None or has_parent(raw):
                 continue
             place = struct.unpack_from("<3f", raw, PLACE)
             make = self.make_of(struct.unpack_from("<I", raw)[0], table)
@@ -142,11 +147,11 @@ class Objects:
         if kind not in makes:
             entry = self.memory(table + DEFINITION_ENTRY_SIZE * (kind & INDEX_MASK) + DEFINITION_POINTER_OFFSET, 4)
             at = struct.unpack("<I", entry)[0] if entry else 0
-            parts = self.memory(at + PARTS, 24) if at else None
+            parts = self.memory(at + PARTS, WEAPON_LISTS.size) if at else None
             if parts is None:
                 return None
             flags = self.memory(at + FLAGS, 4)
-            magazines, first, triggers, trigger, barrels, barrel = struct.unpack("<iIiIiI", parts)
+            magazines, first, triggers, trigger, barrels, barrel = WEAPON_LISTS.unpack(parts)
             fires = triggers > 0 and barrels > 0
             makes[kind] = Make(fires, magazines <= 0 or self.memory(first + LOADED, 2) == bytes(2),
                                self.pull_of(trigger, barrel, barrels) if fires else None,
@@ -157,7 +162,7 @@ class Objects:
         """The ticks from one pull of this trigger to the next, for a weapon that fires once a pull; else None."""
         raw = self.memory(trigger + BEHAVIOR, 4)
         behavior, n = struct.unpack("<2h", raw) if raw else (0, 0)
-        time = self.memory(barrel + BARREL * n + RECOVERY, 4) if behavior in ONE_SHOT and 0 <= n < barrels else None
+        time = self.memory(barrel + BARREL_SIZE * n + RECOVERY, 4) if behavior in ONE_SHOT and 0 <= n < barrels else None
         if not time:
             return None
         seconds, = struct.unpack("<f", time)
@@ -173,9 +178,9 @@ class Objects:
     def seats_taken(self, pool, child):
         """The seats of those who sit in a vehicle, from the first of the objects it carries on."""
         seats, n = [], 0
-        while child & INDEX_MASK < len(pool) and n < 16:
+        while child & INDEX_MASK < len(pool) and n < MAX_CHILDREN:
             _, _, sort, at = pool[child & INDEX_MASK]
-            raw = self.memory(at, 0x200) if at else None
+            raw = self.memory(at, CHILD_READ_BYTES) if at else None
             if raw is None:
                 break
             if sort == UNIT:
@@ -194,8 +199,10 @@ class Objects:
         first, by sort and place."""
         got = []
         for handle, object_active, sort, at in self.pool(reads):
-            raw = self.memory(at, 0x100) if object_active and at and sort in STANDING and handle != own else None
-            if raw is None or struct.unpack_from("<I", raw, PARENT)[0] & INDEX_MASK != NONE:
+            if not object_active or not at or sort not in STANDING or handle == own:
+                continue
+            raw = self.memory(at, STANDING_READ_BYTES)
+            if raw is None or has_parent(raw):
                 continue
             place = struct.unpack_from("<3f", raw, PLACE)
             if any(math.isnan(x) for x in place):

@@ -14,9 +14,11 @@ def game_groups(paths):
     A script with no base forms its own group."""
     groups, seen = {}, {}
     for path in paths:
-        bases = script_settings(path)[0].get("--online-loopback", [""])[-1].split(",")
+        # Group by spelling. An empty value stands alone here, but bases_of must reject it as a port number.
+        loopback = script_settings(path)[0].get("--online-loopback", [""])[-1]
         key = (path,)
-        if bases != [""]:
+        if loopback:
+            bases = loopback.split(",")
             nth = seen[bases[0]] = seen.get(bases[0], 0) + 1
             key = (nth,) + tuple(sorted(bases))
         groups.setdefault(key, []).append(path)

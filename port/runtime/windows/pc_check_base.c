@@ -6,8 +6,6 @@
 #include "pc_check.h"
 #include "../disc_files.h"
 
-#define UTF_8 65001u
-
 /* ---- results ---- */
 
 /* a part's result, on its pipe */
@@ -89,12 +87,6 @@ int holds(const char *text, const char *name)
 	return 0;
 }
 
-/* the letters before the first of some marks, or before the text's end */
-size_t up_to(const char *text, const char *marks)
-{
-	return strcspn(text, marks);
-}
-
 /* four numbers with dots between them */
 static int holds_address(const char *text)
 {
@@ -128,8 +120,11 @@ const char *outside_words(char *to, size_t size, const char *from)
 	size_t i, out = 0;
 	int bad = strchr(from, '\\') || strchr(from, '/') || strchr(from, ':') || strchr(from, '@') || holds_address(from);
 	for (i = 0; i < sizeof(settings) / sizeof(settings[0]); i++)
-		if (getenv(settings[i]) && holds(from, getenv(settings[i])))
+	{
+		const char *name = getenv(settings[i]);
+		if (name && holds(from, name))
 			bad = 1;
+	}
 	if (GetComputerNameW(wide, &length))
 	{
 		narrow(computer, sizeof(computer), wide);
@@ -301,15 +296,24 @@ int find_image(char *image, size_t size)
 	return *image != 0;
 }
 
-/* a file whose bytes are on the net until they are read (a synced
-   folder's): the system's marks for recalled at the open, recalled at the
-   read, and off line */
-int on_the_net(unsigned long marks) { return marks != NOT_THERE && (marks & 0x441000) != 0; }
+/* Return true if Windows may have to fetch a synced file when it is opened or read. */
+int on_the_net(unsigned long marks)
+{
+	enum
+	{
+		FILE_ATTRIBUTE_OFFLINE = 0x1000,
+		FILE_ATTRIBUTE_RECALL_ON_OPEN = 0x40000,
+		FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS = 0x400000
+	};
+	return marks != NOT_THERE &&
+		(marks & (FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_OPEN | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS)) != 0;
+}
 
 /* ---- Windows's settings (the registry, read only) ---- */
 
 #define HKEY_LOCAL_MACHINE ((void *)(uintptr_t)0x80000002u)
 #define HKEY_CURRENT_USER ((void *)(uintptr_t)0x80000001u)
+enum { ERROR_MORE_DATA = 234 };
 enum { KEY_READ = 0x20019, KEY_WOW64_64KEY = 0x0100 };
 enum { REG_SZ = 1, REG_EXPAND_SZ = 2, REG_DWORD = 4 };
 
@@ -439,7 +443,7 @@ int setting_at(int of_pc, const char *key, const char *name, unsigned long index
 		answer = calls->each(opened, index, wide, &letters, NULL, &kind, data, &bytes);
 	if (answer == 0)
 		value_text(text, size, kind, data, bytes);
-	/* Error 234 means the value exists but does not fit. When listing values,
+	/* ERROR_MORE_DATA means the value exists but does not fit. When listing values,
 	   skip its contents so the caller can still reach later firewall rules. */
-	return answer == 0 || (!name && answer == 234);
+	return answer == 0 || (!name && answer == ERROR_MORE_DATA);
 }

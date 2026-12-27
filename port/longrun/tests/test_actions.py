@@ -7,25 +7,63 @@ It also checks memory classifications and the result of the pace test.
 From port/longrun run python3 -B -m unittest tests.test_actions.
 """
 
+import signal
 import struct
+import subprocess
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock, call, patch
+from unittest.mock import MagicMock, Mock, call, patch
 
 import test as counters
 from keys import KeyCases, Shown
 from pads import LinuxPads, WindowsPads
-from person import addresses, body, reading
+from person import addresses, body, reading, screens
 from person.hands import GaveUp
 from person.things import Things
 from person.troubled import Troubled
 from person.vehicles import LINEAR_VELOCITY, ANGULAR_VELOCITY, Vehicles
 from rules import keys, presses
+from rules.troubles import RATE
+from tests import gamepads, program_starts
 from tests.key_presses import Read
 from tests.made_up import Lobby, heard
 
 
 class Actions(unittest.TestCase):
+    def test_lobby_start(self):
+        """Each lobby case starts at the title with its own profile check before entering the lobby."""
+        player = KeyCases.__new__(KeyCases)
+        player.begin = lambda kept: [kept]
+        player.to_lobby = lambda: ["lobby"]
+        player.lobby_keys = lambda: ["settings"]
+        player.shared_with = lambda step: ["map"]
+        starts = []
+        for case, after in ((player.shared_keys, "settings"), (player.switch_keys, "map"), (player.ride_keys, "map")):
+            steps = case()
+            kept = next(steps)
+            self.assertFalse(kept.player)
+            starts.append(kept)
+            self.assertEqual((next(steps), next(steps)), ("lobby", after))
+        self.assertEqual(len(set(starts)), 3)
+
+    def test_profile_save(self):
+        """Closing during a save and saving to a blocked folder both leave the editor with the second B."""
+        player = Troubled.__new__(Troubled)
+        player.game, player.run = Lobby(), Mock(told=[])
+        player.to_menu = player.to_controller = player.new_look_speed = lambda: ()
+        player.stop = Mock()
+        player.wait = lambda seconds: [seconds]
+        player.press = lambda button, page: [(button, page)]
+        player.tap = Mock()
+        self.assertEqual(list(player.settings_changed(False, Mock())), [])
+        player.tap.assert_not_called()
+        for steps, waits in ((player.settings_changed(True, Mock()), []), (player.settings_blocked(), [6])):
+            player.tap.reset_mock()
+            self.assertEqual(next(steps), ("b-button", screens.EDIT))
+            player.tap.assert_not_called()
+            self.assertEqual(list(steps), waits)
+            player.tap.assert_called_once_with("b-button")
+
     def test_walk_stops(self):
         """Arrival, an offer or loss of the player's body stops the walk and releases the keys."""
         player = KeyCases.__new__(KeyCases)
@@ -43,8 +81,8 @@ class Actions(unittest.TestCase):
         weapons = [(i, i, (i, 0, 0)) for i in range(1, 10)]
         searches = []
 
-        def lying(flag=0, carried=False):
-            searches.append((flag, carried))
+        def lying(flag=0, exclude_carried_kinds=False):
+            searches.append((flag, exclude_carried_kinds))
             return weapons
 
         player.lying = lying
@@ -81,6 +119,24 @@ class Actions(unittest.TestCase):
         player.one_by_one = lambda actions: [actions]
         self.assertEqual(list(player.swap_at_one()), [(first, None, 25, False), 1, (rolled, 0.3, 15, True), True, presses.SWAPS])
 
+    def test_vehicle_offers(self):
+        """Both checks require a body and the right offer. Only a matching seat offer needs the target test."""
+        player = Vehicles()
+        player.game = Mock()
+        wanted = Mock(side_effect=lambda at: at.target == 7)
+        matches, offered = player.offer_checks(body.FREE_SEAT, wanted)
+        self.assertFalse(matches(SimpleNamespace(there=False)))
+        flip = SimpleNamespace(there=True, offer=body.TURN_OVER)
+        self.assertFalse(matches(flip))
+        wanted.assert_not_called()
+        seats = [SimpleNamespace(there=True, offer=body.FREE_SEAT, target=t) for t in (8, 7)]
+        with patch("person.vehicles.Reading", side_effect=[*seats, flip]):
+            self.assertFalse(offered())
+            self.assertTrue(offered())
+            matches, offered = player.offer_checks(body.TURN_OVER)
+            self.assertTrue(matches(flip))
+            self.assertTrue(offered())
+
     def test_vehicle_route(self):
         """Only a failed walk with no offer calls for a route over the floors."""
         player = Vehicles()
@@ -112,7 +168,7 @@ class Actions(unittest.TestCase):
         player.things = Mock(return_value=[(3, 0, bytes(body.PARENT) + struct.pack("<I", armed))])
         player.fault = Mock()
 
-        def sit(near, wanted, actions):
+        def sit(candidates, wanted, actions):
             if actions in (presses.DRIVES, (presses.GETS_IN,)):
                 for seat, target in ((0, signed_target), (1, signed_target), (0, 3), (0, 2)):
                     yield wanted(SimpleNamespace(seat=seat, target=target))
@@ -175,16 +231,16 @@ class Actions(unittest.TestCase):
         say.assert_called_once_with(*lines)
         self.assertEqual(game.side, 1)
         game.look()
-        self.assertEqual(game.stands, 4)
+        self.assertEqual(game.frozen_looks_left, 4)
         game.tapped("dpad-up")
-        self.assertEqual((game.side, game.stands), (1, 5))
+        self.assertEqual((game.side, game.frozen_looks_left), (1, 5))
 
 
 def advance_clocks(player):
     """Give the player a wait that advances both clocks without suspending the test."""
     def wait(seconds):
         player.now += seconds
-        player.game.tick += seconds * 30
+        player.game.tick += seconds * RATE
         return ()
     return wait
 
@@ -195,6 +251,28 @@ class Readings(unittest.TestCase):
         game = SimpleNamespace(top=Mock(side_effect=[("5.4", 7), (None, None)]), rows={"5.4": 3})
         first, empty = Shown(game), Shown(game)
         self.assertEqual((first.screen, first.row, empty.screen, empty.row), (7, 3, None, None))
+
+    def test_object_headers(self):
+        """A scan and a lookup by handle find the same object in the second slot of the table."""
+        player, memory = Things(), Mock()
+        player.game = SimpleNamespace(memory=memory)
+        table, address = 100, 200
+        headers = bytes(12) + struct.pack("<HxB4xI", 7, body.WEAPON, address)
+        memory.pointed.side_effect = [table, 2]
+        memory.bytes.side_effect = lambda at, size: headers[at - table:at - table + size] if at < address else b"weapon"
+        memory.word.side_effect = lambda at: struct.unpack_from("<I", headers, at - table)[0]
+        handle = 7 << 16 | 1
+        self.assertEqual(list(player.things(body.WEAPON)), [(handle, address, b"weapon")])
+        self.assertEqual(body.thing(memory, table, handle), address)
+        self.assertIsNone(body.thing(memory, table, -1))
+        self.assertIsNone(body.thing(memory, None, handle))
+
+    def test_definition_address(self):
+        """The low half of the index selects the tag whose data pointer the object uses."""
+        memory = Mock()
+        memory.word.side_effect = [100, 200]
+        self.assertEqual(body.definition(memory, struct.pack("<I", 0x80000003)), 200)
+        memory.word.assert_called_with(100 + 3 * 16 + 8)
 
     def test_watched_object(self):
         """Check that the roof and switch readings use the same address for the watched object.
@@ -257,7 +335,9 @@ class Readings(unittest.TestCase):
         resume, start = player.goes_on(), player.in_level()
         next(resume)
         next(start)
-        player.game.state, player.game.tick, player.now = reading.CAMPAIGN, 0, 420
+        campaign_start_timeout_seconds = 420
+        player.game.state, player.game.tick = reading.CAMPAIGN, 0
+        player.now = campaign_start_timeout_seconds
         with self.assertRaises(StopIteration) as stopped:
             next(resume)
         self.assertIsNone(stopped.exception.value)
@@ -327,6 +407,39 @@ class Readings(unittest.TestCase):
         mappings = [(0, 4, "r-xp", "/dev/shm/code.so"), (4, 8, "r-xp", "/data"), (8, 12, "r-xp", "[stack]")]
         kinds = ("libraries and programs", "other files", "the stack and the system's own")
         self.assertEqual(addresses.kinds(mappings), {(kind, "to 64 KB"): (1, 4) for kind in kinds})
+
+    def test_counter_results(self):
+        """Count differing positions even when every line also occurs in the reference run."""
+        reference = (0, ["PASS a", "PASS b", "done 2"])
+        for lines, expected in ((["PASS a (line 7)", "PASS b"], None),
+                                (["PASS b", "PASS a"], "2 results differ"),
+                                (["PASS a"], "1 results differ"),
+                                (["PASS a", "PASS b", "PASS b"], "1 results differ"),
+                                (["PASS a", "FAIL b"], "1 results differ")):
+            self.assertEqual(counters.fault_at(counters.MERGE, 0, lines + ["done 2"], reference), expected)
+
+    def test_gamepad_polling(self):
+        """Stop on the first ready reading or at the deadline, without another poll."""
+        for times, answers in (([0, 0, 0.01], [False, True]), ([0, 0, 10], [False])):
+            ready = Mock(side_effect=answers)
+            with patch.object(gamepads.time, "time", side_effect=times), patch.object(gamepads.time, "sleep") as sleep:
+                gamepads.wait_until(ready)
+            self.assertEqual(ready.call_count, len(answers))
+            sleep.assert_called_once_with(0.01)
+
+    def test_card_timeout(self):
+        """A kill during cleanup cannot prove that the card stopped the save."""
+        folder, child = MagicMock(), Mock()
+        (folder / "card.txt").exists.return_value = False
+        child.poll.return_value = None
+        child.wait.side_effect = [subprocess.TimeoutExpired("save", 20), -signal.SIGKILL]
+        recovered = subprocess.CompletedProcess([], 0, "lost at 5\nback after 300\n", "")
+        with patch.object(program_starts, "built"), patch.object(program_starts.time, "sleep"), \
+                patch.object(subprocess, "run", return_value=recovered), patch.object(subprocess, "Popen", return_value=child), \
+                patch("builtins.print"):
+            self.assertEqual(program_starts.card(folder), 1)
+        child.kill.assert_called_once_with()
+        self.assertEqual(child.wait.call_args_list, [call(20), call()])
 
     def test_pace_result(self):
         """Use the last diagnostic if present and the status otherwise, even for a silent failure."""

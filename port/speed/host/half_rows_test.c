@@ -8,6 +8,9 @@
    target of 400 rows, the least the setting works on. They are queued: a group
    with the setting off, then the same group with it on.
 
+   A fourth of the draws are lights: a texture, half of it black, added to the
+   picture, so that many spans leave the colors as they were.
+
    The setting applies to draws with a pixel stage and a depth test unless
    the run uses "whole". In row mode the even rows must match the first draw
    in color, depth and stencil. Each odd row must match the even row above it.
@@ -31,6 +34,7 @@
    words separately. */
 
 #include "../../graphics/graphics_raster.c"
+#include "../../graphics/graphics_plan.h"
 #define TEST_WIDTH 96
 #define TEST_HEIGHT 400
 #include "test_plain_draws.h"
@@ -95,11 +99,58 @@ static void test_again(struct test_memory const *m)
    rows, or their even columns (the top bit is column 0) */
 static DWORD test_rows[32];
 
+/* Makes the draw just made a light's: a texture in rows added to the picture. Every other stretch of 32 texels is black.
+   There red, green and blue stay as they are, while the alpha, a depth or a stencil may still be written, in both rows.
+   test_weighing_program in test_twice.h explains the words of a color program. */
+static void test_as_light(void)
+{
+	static DWORD __attribute__((aligned(64))) texels[64 * 64];
+	struct port_sampler *s = &test_pixel.samplers[0];
+	D3DPIXELSHADERDEF *p = &test_pixel.definition;
+	unsigned k, i;
+	for (k = 0; k < 64 * 64; k++)
+		texels[k] = k & 32 ? 0xff000000u : 0xff404040u + k;
+	memset(s, 0, sizeof(*s));
+	s->on = 1;
+	s->kind = PORT_TEXEL_ARGB8888;
+	s->bits = (BYTE *)texels;
+	s->linear = 1;
+	s->bytes = 4;
+	s->width = s->height = 64;
+	s->depth = 1;
+	s->mip_levels = 1;
+	test_levels_in_memory(s, 4);
+	s->address_u = s->address_v = s->address_w = D3DTADDRESS_CLAMP;
+	s->mag_filter = s->min_filter = D3DTEXF_POINT;
+	test_pixel.texture_modes[0] = PORT_MODE_FLAT;
+	memset(p, 0, sizeof(*p));
+	p->PSCombinerCount = TEST_SEPARATE_CONSTANTS | 1;
+	p->PSRGBInputs[0] = 0x08200000;        /* the texel by 1, */
+	p->PSRGBOutputs[0] = 0xc0;             /* into R0 */
+	p->PSFinalCombinerInputsABCD = 0x0c;   /* the pixel's color is R0's, */
+	p->PSFinalCombinerInputsEFG = 0x3000;  /* its alpha is 1 */
+	test_pixel.alpha_test = 0;
+	test_pixel.blend = 1;
+	test_pixel.source_factor = test_pixel.destination_factor = D3DBLEND_ONE;
+	test_pixel.operation = D3DBLENDOP_ADD;
+	test_plain = 0;
+	for (k = 0; k < test_count; k++)
+		for (i = 0; i < 3; i++)
+		{
+			struct port_triangle *t = &test_triangles[k];
+			t->texture[i][0][0] = 64.0f * test_part();
+			t->texture[i][0][1] = 64.0f * test_part();
+			t->texture[i][0][3] = 1.0f;
+		}
+}
+
 /* Save a random draw and give both runs the same matching pairs of rows and, if requested, columns. */
 static inline __attribute__((always_inline)) void test_prepare_draw(struct test_memory *m)
 {
 	unsigned w;
 	test_draw(TEST_WIDTH - 8, TEST_HEIGHT - 8);
+	if (test_next(4) == 0)
+		test_as_light();
 	memcpy(m->triangles, test_triangles, sizeof(m->triangles));
 	m->pixel = test_pixel;
 	m->mask = test_mask;
@@ -114,9 +165,7 @@ static inline __attribute__((always_inline)) void test_prepare_draw(struct test_
 			m->before[1][w] = m->before[1][above];
 			continue;
 		}
-		m->before[0][w] = test_state >> 9 & 0xffffffffu;
-		test_next(2);
-		m->before[1][w] = ((DWORD)(w * 2654435761u) & 0xffffff00u) | (w & 0xff);
+		test_initial_pixel(m->before, w);
 	}
 	memcpy(m->whole, m->before, sizeof(m->whole));
 	memcpy(m->half, m->before, sizeof(m->half));

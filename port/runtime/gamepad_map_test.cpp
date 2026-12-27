@@ -719,7 +719,7 @@ static void halves_triggers(int halves_end, HANDLE second, DWORD *second_counter
 	TEST_CHECK("port_evdev_attach", "the line rules a kernel-layout pad: BTN_B (b1) is A; KEY_BACK, below BTN_JOYSTICK, is b8 (back); guide is nothing",
 		g_state.Gamepad.wButtons == 0x20 && g_state.Gamepad.bAnalogButtons[0] == 0xff && g_state.Gamepad.bAnalogButtons[1] == 0);
 	TEST_CHECK("port_evdev_attach", "-a2 at its end is the left trigger fully pressed, the right at rest",
-		g_state.Gamepad.bAnalogButtons[6] == 255 && g_state.Gamepad.bAnalogButtons[7] == 0);
+		triggers(255, 0));
 	send_event(halves_end, EV_KEY, BTN_B, 0);
 	send_event(halves_end, EV_KEY, KEY_BACK, 0);
 	send_event(halves_end, EV_KEY, BTN_SELECT, 0);
@@ -730,7 +730,7 @@ static void halves_triggers(int halves_end, HANDLE second, DWORD *second_counter
 	send_event(halves_end, EV_ABS, ABS_Z, -16384);
 	report(halves_end, second, second_counter);
 	TEST_CHECK("port_evdev_attach", "-a2 halfway: the left trigger half pressed (127), the right at rest",
-		g_state.Gamepad.bAnalogButtons[6] == 127 && g_state.Gamepad.bAnalogButtons[7] == 0);
+		triggers(127, 0));
 }
 
 /* an axis turned round, and buttons as an axis */
@@ -980,7 +980,7 @@ static void test_twins_come_back()
    still rules */
 static void test_buttons_by_position()
 {
-	static const struct { unsigned short vendor, product; const char *swap; bool left_is_x; const char *name; } kinds[] = {
+	static const struct { unsigned short vendor, product; const char *swap; bool swap_xy; const char *name; } kinds[] = {
 		{0x054c, 0x0ce6, NULL, true, "a PlayStation pad's left button is X and its upper one Y"},
 		{0x057e, 0x2009, NULL, true, "a Nintendo pad's left button is X and its upper one Y"},
 		{0x045e, 0x02ea, NULL, false, "an Xbox pad's X is X and its Y is Y"},
@@ -1001,11 +1001,11 @@ static void test_buttons_by_position()
 		count = g_state.port_change_count;
 		send_event(end, EV_KEY, BTN_Y, 1);
 		right = right && report(end, handle, &count) &&
-			(kinds[k].left_is_x ? analog_only(0, 0, 0xff, 0, 0, 0, 0, 0) : analog_only(0, 0, 0, 0xff, 0, 0, 0, 0));
+			(kinds[k].swap_xy ? analog_only(0, 0, 0xff, 0, 0, 0, 0, 0) : analog_only(0, 0, 0, 0xff, 0, 0, 0, 0));
 		send_event(end, EV_KEY, BTN_Y, 0);
 		send_event(end, EV_KEY, BTN_X, 1);
 		right = right && report(end, handle, &count) &&
-			(kinds[k].left_is_x ? analog_only(0, 0, 0, 0xff, 0, 0, 0, 0) : analog_only(0, 0, 0xff, 0, 0, 0, 0, 0));
+			(kinds[k].swap_xy ? analog_only(0, 0, 0, 0xff, 0, 0, 0, 0) : analog_only(0, 0, 0xff, 0, 0, 0, 0, 0));
 		TEST_CHECK("port_evdev_attach", kinds[k].name, right);
 		XInputClose(handle);
 		stand_in *const gone[1] = {kind};
@@ -1093,6 +1093,18 @@ static const char *stranger_path(char *path, const char *input, int i)
 	return join(path, input, name);
 }
 
+/* Open a pseudo-terminal and keep its master open so the search sees no end of file. */
+static int open_test_master()
+{
+	return open("/dev/ptmx", HOST_O_RDWR | HOST_O_NOCTTY);
+}
+
+/* Return true if the slave was unlocked and its path fits in the buffer. */
+static bool terminal_slave_path(int master, char *slave, unsigned long size)
+{
+	return master >= 0 && unlockpt(master) == 0 && ptsname_r(master, slave, size) == 0;
+}
+
 /* Checks that the search opens 70 devices that are not gamepads once
    each, in number order. It must check a device again when its entry
    disappears and comes back. */
@@ -1105,8 +1117,7 @@ static void test_strangers(const char *input)
 	int made = 0, asked_before = g_strangers_asked, in_order = 0;
 	for (int i = 0; i < STRANGERS; i++)
 	{
-		int master = open("/dev/ptmx", HOST_O_RDWR | HOST_O_NOCTTY);
-		if (master >= 0 && unlockpt(master) == 0 && ptsname_r(master, slave, sizeof(slave)) == 0 &&
+		if (terminal_slave_path(open_test_master(), slave, sizeof(slave)) &&
 			symlink(slave, stranger_path(path, input, i)) == 0)
 			made++;
 		test_copy(slaves[i], slave);
@@ -1145,8 +1156,8 @@ static void test_two_found_together(const char *input)
 	bool right = device_change(&insertions, &removals) && removals == (1u << 2);
 	for (int k = 0; k < 2; k++)
 	{
-		int master = open("/dev/ptmx", HOST_O_RDWR | HOST_O_NOCTTY);
-		right = right && master >= 0 && unlockpt(master) == 0 && ptsname_r(master, slaves[k], sizeof(slaves[k])) == 0;
+		const int master = open_test_master();
+		right = right && terminal_slave_path(master, slaves[k], sizeof(slaves[k]));
 		stand_in *pad = new_pad(slaves[k], 0x7777, 0x0001, 0, "Pair pad");
 		add_key(pad, BTN_A);
 		add_axis(pad, ABS_RX, -32768, 32767, 1000 + k);

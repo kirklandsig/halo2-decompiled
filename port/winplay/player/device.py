@@ -13,13 +13,13 @@ import math
 import re
 
 from winplay.geometry import angles, bearing, flat, off, off_leg, turn
-from winplay.memory import HEADER_SIZE, HEADER_TYPE, OBJECT_HEADERS, POOL_DATA, UNIT_CENTRE, WATCH_RECORDS, watch_specs
+from winplay.memory import (
+    DEVICE_GROUP_SIZE, HEADER_DATA, HEADER_SIZE, HEADER_TYPE, OBJECT_HEADERS, POOL_DATA, UNIT_CENTRE, watch_specs)
 from winplay.player.common import DEVICE_FLAG, DEVICE_PRESS_READS, DEVICE_TURN_READS, LEVEL_TURN_GAIN
 from winplay.player.look import fast_turned, fast_weight
 from winplay.player.look_tests import PUSH_RATE_MIN, TURN_MIN_DEGREES
 from winplay.player.pushes import Pushes, held, reads_for
 
-HEADER_OBJECT_AT = WATCH_RECORDS["@"][3]   # offset of the object pointer in each header
 DEVICE_OBJECT = 79              # the control's object index in the first level
 DEVICE_GROUP = 6                # the device group it sets
 DEVICE_TYPE = 8                 # an object header's type for a control
@@ -41,6 +41,7 @@ DEVICE_FACE = 6.0               # degrees of turn from the control's centre for 
 DEVICE_PITCH = 8.0              # and degrees up or down
 DEVICE_WALK_READS = 8           # the most reads of a walk push
 DEVICE_DEFLECT = 0.75           # how far the look stick goes to begin with (a quarter turns nothing)
+FAST_TURN_MIN_DEGREES = 5.0     # smallest measured turn used to learn the full-stick rate
 AXIS_DEFLECT_STEP = 0.1         # push the stick this much farther after a turn below TURN_MIN_DEGREES
 DEVICE_STUCK = 0.03             # a walk push that moved the player less than this was blocked
 DEVICE_BLOCKED_PUSHES = 2       # try a sidestep or face a control already in reach
@@ -57,12 +58,12 @@ DEVICE_ROW_KEYS = ("run second", "what", "answered", "turned", "up-down change",
 
 def group_watch(index, field=4, kind="f32"):
     """Format a watch for a field in the 12-byte device group record at INDEX."""
-    return "g_device_groups->0x44->0x%x:%s" % (field + 12 * index, kind)
+    return "g_device_groups->0x%x->0x%x:%s" % (POOL_DATA, field + DEVICE_GROUP_SIZE * index, kind)
 
 
 def object_watch(index):
     """Return the watch path to the object at header INDEX."""
-    return "%s->0x%x->0x%x" % (OBJECT_HEADERS, POOL_DATA, HEADER_SIZE * index + HEADER_OBJECT_AT)
+    return "%s->0x%x->0x%x" % (OBJECT_HEADERS, POOL_DATA, HEADER_SIZE * index + HEADER_DATA)
 
 
 def device_specs(obj=DEVICE_OBJECT, group=DEVICE_GROUP, flag=DEVICE_FLAG):
@@ -378,7 +379,7 @@ class DeviceAnswer(Pushes):
             row["turned"] = round(got, 1)
             if p.get("fast"):
                 # (the stick right over, in a fight, has a rate of its own)
-                if abs(got) >= 5.0:
+                if abs(got) >= FAST_TURN_MIN_DEGREES:
                     rate = self.turn_fast or LEVEL_TURN_GAIN * max(self.turn_rate, PUSH_RATE_MIN)
                     went = fast_turned(got, p["want"], p["reads"], rate) / fast_weight(p["reads"])
                     self.turn_fast = 0.5 * (self.turn_fast or went) + 0.5 * went

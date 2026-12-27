@@ -258,17 +258,22 @@ static bool same_saves(const char *wanted, const char *got)
 
 /* ---- the two starts ---- */
 
-enum e_way { WAY_NONE, WAY_HELD, WAY_HELD_FAST, WAY_NEITHER, WAY_UNTOLD, WAY_UNLISTED, WAY_LIST_ENDS, WAY_LISTED_ONCE, WAYS };
+/* unread() tries open failures on files, listing failures on folders and status failures on both. */
+enum e_way
+{
+	WAY_NONE, WAY_HELD, WAY_HELD_FAST, WAY_OPEN_AND_STATUS_REFUSED,
+	WAY_STATUS_REFUSED, WAY_UNLISTED, WAY_LIST_ENDS, WAY_LISTED_ONCE, WAYS
+};
 static const char *const g_ways[WAYS] = {"", "cannot be opened", "is held", "can neither be opened nor told of", "cannot be told of",
 	"cannot be listed", "cannot be listed to its end", "can be listed only once"};
 
 static void out_of_reach(const char *path, int way)
 {
-	if (way >= WAY_HELD && way <= WAY_NEITHER)
+	if (way >= WAY_HELD && way <= WAY_OPEN_AND_STATUS_REFUSED)
 		g_held = path;
 	g_held_fast = way == WAY_HELD_FAST;
-	if (way == WAY_NEITHER || way == WAY_UNTOLD)
-		g_untold = path;
+	if (way == WAY_OPEN_AND_STATUS_REFUSED || way == WAY_STATUS_REFUSED)
+		g_refused_status_suffix = path;
 	if (way >= WAY_UNLISTED)
 		g_unlisted = path;
 	g_lists_left = way == WAY_LISTED_ONCE;
@@ -363,7 +368,7 @@ static void unread(int row)
 			for (int way = WAY_NONE + 1; way < WAYS; way++)
 			{
 				const bool folder = !strstr(paths[at] + 1, "/");
-				if (folder ? way < WAY_UNTOLD : way > WAY_UNTOLD)
+				if (folder ? way < WAY_STATUS_REFUSED : way > WAY_STATUS_REFUSED)
 					continue;
 				two_starts(g_states[i], paths[at], way, got, trial_counts);
 				const bool hidden = (trial_counts[0] < baseline_counts[0] && !unlisted[at][way]) ||

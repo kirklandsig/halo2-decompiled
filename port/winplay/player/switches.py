@@ -19,6 +19,7 @@ USE_TRIES, USE_REST = 4, 60.0   # presses per switch in reach, then seconds from
 # A change greater than PRESS_MOVED in its position counts as a response.
 OBJECT_SWITCH = 8
 PRESS_ROUND, PRESS_MOVED = 14.0, 0.01
+PRESS_MOVES_KEPT = 4            # first objects whose movement the report and log describe
 PRESS_BACK = 1.0                # a unit this far from the way's place beside the switch goes back to it
 OTHER_WAYS = 12                 # so often in a life the way to a volume is changed for another at a shut door
 
@@ -101,18 +102,19 @@ class Switches:
                     self._row(second, "back to place %d of the way, for the switch beside it" % (j + 1), r)
                     return False
                 if flat(u, k["places"][j]) > PRESS_BACK:
-                    k["at"] = min(k["at"], j)
+                    k["at"] = j
                     return False
             note, on = self.press_note(k, at, second), self.moved_by(at)
             note.setdefault("was", on)
             moved = [i for i, share in on.items() if i in note["was"] and abs(share - note["was"][i]) > PRESS_MOVED]
             if note["presses"] and moved or note["over"]:
-                note["moved"] = moved[:4]
+                note["moved"] = moved[:PRESS_MOVES_KEPT]
                 self.pressed.add(at)
                 k["fails"] = k["stuck"] = k["tries"] = 0
                 self._row(second, "the switch beside the way was used %d time%s: %s" % (
                     note["presses"], "" if note["presses"] == 1 else "s", "; ".join("object %d went from %.2f to %.2f" % (
-                        i, note["was"][i], on[i]) for i in moved[:4]) or "nothing near it has moved, the way goes on"), r)
+                        i, note["was"][i], on[i]) for i in note["moved"]) or
+                    "nothing near it has moved, the way goes on"), r)
                 continue
             if self.work_switch(view, pad, now, second, r, [at], note):
                 return True

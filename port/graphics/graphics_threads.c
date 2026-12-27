@@ -8,7 +8,8 @@
    already looking. It selects the most recent addition to the idle list first.
 
    Each worker registers as idle before its final check for work. A worker
-   that takes a band wakes another if work remains and nobody is looking.
+   that takes a band of pixel rows wakes another if work remains and no
+   worker is looking.
    Together these rules keep work from waiting while every worker sleeps.
 
    The device's thread, when it has to wait for the queue, is one of the
@@ -159,7 +160,11 @@ static unsigned char port_pipe_sleeping[PORT_PIPE_THREADS_AT_MOST + 1];   /* wor
 static unsigned port_pipe_active = PORT_PIPE_THREADS_AT_MOST;
 static unsigned port_pipe_floor;
 static pthread_cond_t port_pipe_unpark = PTHREAD_COND_INITIALIZER;
-static int port_pipe_follow_value = -1;   /* 0 off, 1 following, 2 the test's cycle */
+enum port_pipe_policy
+{
+	PORT_PIPE_UNSET = -1, PORT_PIPE_FIXED, PORT_PIPE_AUTOMATIC, PORT_PIPE_SHAKE
+};
+static enum port_pipe_policy port_pipe_follow_value = PORT_PIPE_UNSET;
 static unsigned long long port_pipe_follow_at;
 /* for the notes: the looks, those that put more threads to work, fewer, and
    those that changed nothing, with those of them that found the threads mostly
@@ -183,12 +188,13 @@ static unsigned long long port_pipe_worker_cpu_ns(struct port_pipe_worker const 
 	return (unsigned long long)now.tv_sec * 1000000000ull + (unsigned long long)now.tv_nsec;
 }
 
-static int port_pipe_follow(void)
+static enum port_pipe_policy port_pipe_follow(void)
 {
-	if (port_pipe_follow_value < 0)
+	if (port_pipe_follow_value == PORT_PIPE_UNSET)
 	{
 		char const *asked = getenv("HALO2_PORT_RASTER_FOLLOW");
-		port_pipe_follow_value = asked && !strcmp(asked, "0") ? 0 : asked && !strcmp(asked, "shake") ? 2 : 1;
+		port_pipe_follow_value = asked && !strcmp(asked, "0") ? PORT_PIPE_FIXED :
+			asked && !strcmp(asked, "shake") ? PORT_PIPE_SHAKE : PORT_PIPE_AUTOMATIC;
 	}
 	return port_pipe_follow_value;
 }
@@ -197,7 +203,7 @@ static int port_pipe_follow(void)
    asleep kept for the looks */
 static void port_pipe_sleeps(unsigned self)
 {
-	if (port_pipe_follow_value == 1)
+	if (port_pipe_follow_value == PORT_PIPE_AUTOMATIC)
 		port_pipe_workers[self].asleep_since = port_steady_ns();
 }
 
@@ -236,7 +242,7 @@ void port_pipe_follow_look(unsigned long number)
 {
 	unsigned long long now, span, awake = 0, waited = 0;
 	unsigned i, active, next;
-	if (port_pipe_follow_value == 2)
+	if (port_pipe_follow_value == PORT_PIPE_SHAKE)
 	{
 		/* the test's cycle: 2, 3, 5, 9, ... up to all, then all, then again */
 		unsigned step = (unsigned)(number % 7), count = 1 + (1u << step);
@@ -246,7 +252,7 @@ void port_pipe_follow_look(unsigned long number)
 		pthread_mutex_unlock(&port_pipe_lock);
 		return;
 	}
-	if (port_pipe_follow_value != 1 || (number & 15) || port_pipe_threads <= port_pipe_floor)
+	if (port_pipe_follow_value != PORT_PIPE_AUTOMATIC || (number & 15) || port_pipe_threads <= port_pipe_floor)
 		return;
 	if (port_steady_ns() - port_pipe_follow_at < PORT_PIPE_FOLLOW_NS)
 		return;
@@ -313,6 +319,15 @@ static unsigned port_pipe_number(char const *name, unsigned usual)
 	return number < 0 ? 0 : (unsigned)number;
 }
 
+/* With port_pipe_lock held, count the worker removed from the idle list as
+   looking for work immediately, even if the host takes a while to run it. */
+static inline __attribute__((always_inline)) void port_pipe_mark_called(unsigned self)
+{
+	__atomic_store_n(&port_pipe_idle, port_pipe_idle - 1, __ATOMIC_SEQ_CST);
+	__atomic_add_fetch(&port_pipe_looking, 1, __ATOMIC_SEQ_CST);
+	port_pipe_workers[self].called = 1;
+}
+
 void port_pipe_call(unsigned pieces)
 {
 	unsigned looking = __atomic_load_n(&port_pipe_looking, __ATOMIC_SEQ_CST), called = 0, i;
@@ -324,11 +339,7 @@ void port_pipe_call(unsigned pieces)
 	while (pieces-- && port_pipe_idle)
 	{
 		unsigned self = port_pipe_sleeping[port_pipe_idle - 1];
-		__atomic_store_n(&port_pipe_idle, port_pipe_idle - 1, __ATOMIC_SEQ_CST);
-		/* (it looks from now on, though the host may take a while to run
-		   it: the next piece calls another) */
-		__atomic_add_fetch(&port_pipe_looking, 1, __ATOMIC_SEQ_CST);
-		port_pipe_workers[self].called = 1;
+		port_pipe_mark_called(self);
 		who[called++] = (unsigned char)self;
 	}
 	port_pipe_called += called;
@@ -411,11 +422,7 @@ void port_pipe_device_told(void)
 		else
 			port_pipe_sleeping[i - found] = port_pipe_sleeping[i];
 	if (found)
-	{
-		__atomic_store_n(&port_pipe_idle, port_pipe_idle - 1, __ATOMIC_SEQ_CST);
-		__atomic_add_fetch(&port_pipe_looking, 1, __ATOMIC_SEQ_CST);
-		port_pipe_workers[PORT_PIPE_DEVICE].called = 1;
-	}
+		port_pipe_mark_called(PORT_PIPE_DEVICE);
 	pthread_mutex_unlock(&port_pipe_lock);
 	if (found)
 		pthread_cond_signal(&port_pipe_workers[PORT_PIPE_DEVICE].more);
@@ -494,8 +501,9 @@ static void *port_pipe_thread(void *argument)
 int port_pipe_start(void)
 {
 	char const *asked = getenv("HALO2_PORT_RASTER_THREADS");
-	int const counted = asked && *asked, follow = port_pipe_follow();
-	long const most = counted || follow ? PORT_PIPE_THREADS_AT_MOST : PORT_PIPE_THREADS_FLOOR;
+	int const counted = asked && *asked;
+	enum port_pipe_policy const follow = port_pipe_follow();
+	long const most = counted || follow != PORT_PIPE_FIXED ? PORT_PIPE_THREADS_AT_MOST : PORT_PIPE_THREADS_FLOOR;
 	long wanted = counted ? strtol(asked, NULL, 10) : port_raster_threads_worth();
 	unsigned made;
 	wanted = wanted < 1 ? 1 : wanted > most ? most : wanted;
@@ -504,10 +512,10 @@ int port_pipe_start(void)
 	port_pipe_take = port_pipe_number("HALO2_PORT_RASTER_PIPE_TAKE", port_pipe_take);
 	/* the count at work before any thread looks at it (the test's cycle goes
 	   on with a count asked for, too) */
-	if (counted && follow == 1)
-		port_pipe_follow_value = 0;
-	port_pipe_floor = follow == 2 ? 2 : PORT_PIPE_THREADS_FLOOR;
-	if (port_pipe_follow_value && wanted > (long)port_pipe_floor)
+	if (counted && follow == PORT_PIPE_AUTOMATIC)
+		port_pipe_follow_value = PORT_PIPE_FIXED;
+	port_pipe_floor = follow == PORT_PIPE_SHAKE ? 2 : PORT_PIPE_THREADS_FLOOR;
+	if (port_pipe_follow_value != PORT_PIPE_FIXED && wanted > (long)port_pipe_floor)
 		port_pipe_active = port_pipe_floor;
 	for (made = 0; made <= PORT_PIPE_THREADS_AT_MOST; made++)
 		pthread_cond_init(&port_pipe_workers[made].more, NULL);

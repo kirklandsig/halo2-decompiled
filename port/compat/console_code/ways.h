@@ -34,12 +34,18 @@ static int near_word(unsigned a, unsigned b)
 
 static int show; /* so many differences are still to be told */
 
+/* Print a word's one-based block number and byte offset within the block. */
+static void tell_block_position(int word)
+{
+	printf("# block %d, +0x%x: ", word / WORDS_PER_BLOCK + 1, word % WORDS_PER_BLOCK * 4);
+}
+
 static void tell(int word, unsigned console, unsigned port)
 {
 	if (word < 0)
 		printf("# result: ");
 	else
-		printf("# block %d, +0x%x: ", word / NUMBERS + 1, word % NUMBERS * 4);
+		tell_block_position(word);
 	printf("the console %08x (%.9g), the port %08x (%.9g)\n",
 		console, *(float const *)&console, port, *(float const *)&port);
 }
@@ -49,7 +55,7 @@ static void tell(int word, unsigned console, unsigned port)
 static int compare(struct function const *f, struct way const *console, struct trial const *input, unsigned *kinds)
 {
 	static struct trial ours;
-	const int words = shape.blocks * NUMBERS;
+	const int words = shape.blocks * WORDS_PER_BLOCK;
 	unsigned port_result, console_result;
 	int i, worst = SAME;
 	if (!run(f, NULL, input, &port_result))
@@ -137,13 +143,13 @@ static int leaves_out_the_end(struct way const *way, int count)
 	return 0;
 }
 
-/* The first search must use all registers in the free mask and may leave out spare arguments.
+/* The first search must use all allowed registers and may leave out spare arguments.
    The fallback search may use any registers but must pass every argument. */
 struct search
 {
 	struct function const *f;
 	struct trial *tests;
-	unsigned free;
+	unsigned allowed_registers;
 	int all_used;
 };
 
@@ -164,7 +170,7 @@ static void try_ways(struct search const *s, struct way *console, int i, unsigne
 	if (!kind)
 	{
 		if ((f->convention == 'A' ? !leaves_out_the_end(console, i) : on_stack == f->on_stack) &&
-			(!s->all_used || taken == s->free))
+			(!s->all_used || taken == s->allowed_registers))
 			score(f, s->tests, console);
 		return;
 	}
@@ -174,7 +180,7 @@ static void try_ways(struct search const *s, struct way *console, int i, unsigne
 		try_ways(s, console, i + 1, taken, on_stack + 1, spare);
 	}
 	for (r = 0; r < count; r++)
-		if ((s->free & ~taken) >> (first + r) & 1)
+		if ((s->allowed_registers & ~taken) >> (first + r) & 1)
 		{
 			console->where[i] = kind == 'f' ? FIRST_VECTOR_REGISTER + r : r;
 			try_ways(s, console, i + 1, taken | 1u << (first + r), on_stack, spare);
@@ -200,7 +206,7 @@ static void find_way(struct function const *f)
 	try_ways(&s, &console, 0, 0, 0, (int)strlen(f->arguments) - f->on_stack - __builtin_popcount(f->registers));
 	if (best.score <= 0)
 	{
-		s.free = ~0u;
+		s.allowed_registers = ~0u;
 		s.all_used = 0;
 		try_ways(&s, &console, 0, 0, 0, 0);
 	}

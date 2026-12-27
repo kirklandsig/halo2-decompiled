@@ -164,6 +164,21 @@ struct sound_biquad {
     double b0, b1, b2, a1, a2;
     double x1, x2, y1, y2;
 };
+/* Filters one sample: gives the output, and keeps the last two inputs and outputs for the next step.
+   Inline for the same reason as sound_low_band. */
+static inline double sound_biquad_step(struct sound_biquad *s, double x)
+{
+    double y = s->b0 * x + s->b1 * s->x1 + s->b2 * s->x2 - s->a1 * s->y1 - s->a2 * s->y2;
+    s->x2 = s->x1;
+    s->x1 = x;
+    s->y2 = s->y1;
+    s->y1 = y;
+    return y;
+}
+void sound_peak_set(struct sound_biquad *s, double hz, double gain, double quality);
+void sound_biquad_settle(struct sound_biquad *s);
+int sound_biquad_rings(const struct sound_biquad *s);
+
 struct sound_filter {
     DSFILTERDESC applied;
     double shift;
@@ -173,6 +188,16 @@ struct sound_filter {
 void sound_filter_apply(struct sound_filter *filter, const DSFILTERDESC *desc, unsigned channels,
                         double shift, struct sound_pair *samples, unsigned frames);
 int sound_filter_tail(const struct sound_filter *filter);
+
+/* distortion.c: what speech by radio goes through, ON once the game has set it */
+struct sound_distortion {
+    int on;
+    double level;
+    struct sound_biquad equalizer[2];   /* before the curve and behind it */
+};
+void sound_distortion_set(struct sound_distortion *distortion, const DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION *desc);
+void sound_distortion_apply(struct sound_distortion *distortion, struct sound_pair *samples, unsigned frames);
+int sound_distortion_tail(const struct sound_distortion *distortion);
 
 /* What an input buffer takes in during a block (bus.c), for its direct path
    and for its way to the rooms. While every input brings the same block for
@@ -256,6 +281,7 @@ struct sound_image {
     DSEFFECTIMAGELOC location;
     DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION settings[effect_count];
     struct sound_reverb *rooms[sound_rooms];
+    struct sound_distortion distortion;
     DWORD state[effect_count][state_bytes / sizeof(DWORD)];
 };
 struct IDirectSound {

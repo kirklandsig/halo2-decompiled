@@ -35,6 +35,8 @@ enum
 	MOST = 24      /* frames of pass 2 */
 };
 
+static double const MIN_WAIT_MS = 10.0;
+
 static void vertex(float x, float y, DWORD color)
 {
 	D3DDevice_SetVertexDataColor(9, color);
@@ -81,7 +83,7 @@ static double fill(D3DTexture *texture, DWORD color)
 static void textured_quad(D3DTexture *texture)
 {
 	static D3DPIXELSHADERDEF program;
-	show_register(&program, 1, 8);
+	show_register(&program, 1, FIRST_TEXTURE_REGISTER);
 	D3DDevice_SetTexture(0, texture);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_Begin(D3DPT_QUADLIST);
@@ -146,7 +148,7 @@ static void present_pass(DWORD const sums[SCENES])
 {
 	double last_ms = 0;
 	int drawn = 0;
-	while (drawn < MOST && (drawn < 2 || last_ms < 10.0))
+	while (drawn < MOST && (drawn < 2 || last_ms < MIN_WAIT_MS))
 	{
 		double began;
 		if (drawn)
@@ -160,7 +162,7 @@ static void present_pass(DWORD const sums[SCENES])
 	}
 	printf("behind %d present(s) of pass 2, the last %d ms\n", drawn, (int)last_ms);
 	TEST_CHECK("behind", "a present of pass 2 waited (10 ms or more) for the copy queued at the one before, so the "
-		"drawing thread was behind when that copy was handed on", last_ms >= 10.0 && drawn > 1);
+		"drawing thread was behind when that copy was handed on", last_ms >= MIN_WAIT_MS && drawn > 1);
 	/* the device's memory, once every draw is drawn, holds the last scene:
 	   pass 2 drew what pass 1 did */
 	TEST_CHECK("behind", "the last frame of pass 2 is pass 1's, byte for byte",
@@ -177,7 +179,7 @@ static void lock_pass(D3DSurface *back)
 	/* the geometry cache's header of a block: kind 0, a count of 1 */
 	D3DResource block = D3DResource();
 	block.Common = 1;
-	block.Data = port_video_physical(port_video_alloc(0x1000, 0x1000));
+	block.Data = port_video_physical(port_video_alloc(PORT_VIDEO_PAGE, PORT_VIDEO_PAGE));
 	for (int turn = 0; turn < 8 && pixels_preserved && !wait_observed; turn++)
 	{
 		D3DLOCKED_RECT locked;
@@ -191,7 +193,7 @@ static void lock_pass(D3DSurface *back)
 		D3DResource_IsBusy(&block);
 		unrelated_ms += now_ms() - began;
 		texture_wait_ms = fill(read, 0xffffffff);
-		wait_observed = texture_wait_ms >= 10.0 && unrelated_ms < texture_wait_ms / 2;
+		wait_observed = texture_wait_ms >= MIN_WAIT_MS && unrelated_ms < texture_wait_ms / 2;
 		D3DSurface_LockRect(back, &locked, NULL, 0);
 		for (int y = 100; y < 200; y += 33)
 		{

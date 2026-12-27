@@ -7,8 +7,6 @@
 #include "pc_check.h"
 #include "../host_memory.h"
 
-#define UTF_8 65001u
-
 /* ---- Windows and the game's memory ---- */
 
 void part_system(void)
@@ -166,6 +164,7 @@ static int count_temporary_names(const char *folder)
    This test overwrites and deletes one.bin and two.bin in folder. */
 static void look_at_files(const char *folder)
 {
+	enum { SMALL_FILE_COUNT = 200, SLOW_FILE_MS = 250 };
 	char one[PATH_ROOM + 40], two[PATH_ROOM + 40], back[16];
 	struct timespec start;
 	long slowest = 0, took;
@@ -199,7 +198,7 @@ static void look_at_files(const char *folder)
 		result(FAILED, "The files' second names (port~...) stayed behind. "
 			"With no game running they can be deleted.");
 	/* many small files: a virus scanner looks at each */
-	for (i = 0; i < 200; i++)
+	for (i = 0; i < SMALL_FILE_COUNT; i++)
 	{
 		clock_gettime(CLOCK_MONOTONIC, &start);
 		if (put_file(two, "a small file") || rename(two, one) != 0 || (i % 2 && unlink(one) != 0))
@@ -212,7 +211,7 @@ static void look_at_files(const char *folder)
 		result(FAILED, "%d of 200 small files could not be written, renamed or deleted (the last error %d): another program "
 			"holds them. End programs that copy or sync the folder, or copy it to a place of your own. A virus scanner can do it "
 			"too: leave that one on, and send this file when you ask for help.", failed, errno);
-	else if (slowest > 250)
+	else if (slowest > SLOW_FILE_MS)
 		result(TO_KNOW, "200 small files were written, but one took %ld ms: a virus scanner may be looking at each. That "
 			"is no fault; the game may stand still for a moment when it saves.", slowest);
 	else
@@ -300,7 +299,7 @@ static void look_at_drive(const char *folder, const char *root, int place)
 		else
 			result(PASSED, "There is room for the game's copies and saves (about 1,500 MB; %lu GB are free).", free_mb >> 10);
 		if (place == SAVES_USERS && free_mb >= COPIES_MB && free_mb < COPIES_MB + IMAGE_MB &&
-			!(getenv("HALO2_PORT_DRIVE_D") && *getenv("HALO2_PORT_DRIVE_D")) && !remembered_copy(copy, sizeof(copy)))
+			!port_setting("HALO2_PORT_DRIVE_D") && !remembered_copy(copy, sizeof(copy)))
 			result(TO_KNOW, "If you want the files of your disc's image copied, they go there too: that takes about 5 GB more, and "
 				"%lu MB are free. The game can also play from the image where it lies, or from a folder with the disc's files.",
 				free_mb);
@@ -454,9 +453,9 @@ void part_drives(void)
 		look_at_drive(folder, root, kind);
 		if (rmdir(folder) != 0)
 		{
-			int no = errno;
+			const int saved_errno = errno;
 			result(TO_KNOW, "The check's own folder, its name beginning with pc-check, could not be taken away (error %d): delete "
-				"it by hand, in %s.", no, saves_words(kind));
+				"it by hand, in %s.", saved_errno, saves_words(kind));
 		}
 	}
 	if (!was_there)
@@ -481,9 +480,13 @@ static unsigned long pc_time(void)
 	return (unsigned long)now.tv_sec * 1000 + (unsigned long)(now.tv_nsec / 1000000);
 }
 
-/* the first copy: takes the lock, says so and since when, and is gone half a
-   second later without letting go, as a copy ended from the task list is */
 #define LOCK_HELD_MS 500
+#define HOLDER_START_TIMEOUT_MS 10000
+#define LOCK_RELEASE_TIMEOUT_MS 5000
+#define LOCK_ATTEMPTS 3
+
+/* Take the lock, report when it was acquired and terminate half a second
+   later without releasing it, as if stopped from the task list. */
 void part_lock_holder(void)
 {
 	char folder[PATH_ROOM], line[40];
@@ -529,7 +532,7 @@ void part_lock(void)
 	}
 	/* A PC with much to do may look only when the other process is gone again:
 	   the lock is free by then, and that shows nothing. So it is tried anew */
-	for (turn = 0; turn < 3 && (!turn || late); turn++)
+	for (turn = 0; turn < LOCK_ATTEMPTS && (!turn || late); turn++)
 	{
 		memset(&holder, 0, sizeof(holder));
 		answer = refused = late = 0;
@@ -537,12 +540,12 @@ void part_lock(void)
 			return;
 		clock_gettime(CLOCK_MONOTONIC, &start);
 		/* until the other process has it; then until it is gone */
-		while (milliseconds_since(&start) < 10000 && !strstr(holder.text, "."))
+		while (milliseconds_since(&start) < HOLDER_START_TIMEOUT_MS && !strstr(holder.text, "."))
 			pause_ms(5);
 		if (stands_in("busy"))
 			pause_ms(2 * LOCK_HELD_MS);
 		clock_gettime(CLOCK_MONOTONIC, &start);
-		while (milliseconds_since(&start) < 5000 && (answer = port_host_folder_take(folder, &lock)) == 0)
+		while (milliseconds_since(&start) < LOCK_RELEASE_TIMEOUT_MS && (answer = port_host_folder_take(folder, &lock)) == 0)
 		{
 			refused = 1;
 			pause_ms(1);

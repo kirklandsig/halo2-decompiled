@@ -1,12 +1,14 @@
-"""Drive along the level's road, steer around obstacles and fire at enemies ahead.
+"""Drive along the road, steer around obstacles and fire at enemies.
 Start at ride, which handles one sample at the wheel. way_on chooses the heading.
+On level four the vehicle turns with the view. On level five gun_target can turn
+the view toward an enemy beside or behind the vehicle while it follows the road.
 wheel controls forward and reverse motion. tips and gets_out decide when to release the stick or leave the vehicle."""
 import math
 
 from driver.boarding import ON_FOOT, WALKED, nearest_road_point, nearest_segment, point_on_segment
 from driver.geometry import bearing, box, flat, half_turn, heading, inside, off_line, road_ahead
 from driver.levels import level4, level5
-from driver.look import LET_GO
+from driver.look import LET_GO, move_stick
 
 # Release the stick when the vehicle starts to tip. Watch the vertical component of its upward axis.
 # Below 0.8, watch for a fall below TIP, a reading below TIP_LOST or a fall that reaches TIP_LOST
@@ -21,6 +23,13 @@ HELD_MOST = 7               # so often held in one place it is left
 SIGHT, SHOT = 25.0, 22.0    # how near an enemy the view goes up or down to, and how near one is fired at
 MAX_STEER = 60.0           # degrees of yaw or pitch to correct in one sample before scaling by the gain
 SHOT_EVERY = 40             # ticks from shot to shot of the fifth level's vehicle, whose gun fires once a pull
+SHOT_NEAR = 5.5             # and no nearer than this: the burst reaches back to the unit
+SHOT_LEAD = 6               # ticks from a look to the shot that it leads to
+MAX_LEAD_SAMPLE_TICKS = 30  # two looks at a target farther apart than this do not tell where it goes
+MAX_TARGET_HEIGHT_DIFFERENCE = 4.0
+# how far beside its target a gun may point as it is fired: in degrees, or as a distance at the target where that is more.
+# First a gun that fires on, then that vehicle's
+AIMED, AIMED_SHOT = (6.0, 0.8), (2.5, 0.35)
 
 
 def round_bumps(at, aim, bumps, clear=2.2):
@@ -51,8 +60,10 @@ def round_bumps(at, aim, bumps, clear=2.2):
 class Driving:
     """The unit in a driver's seat, in s["ride"]: "i" the end of the stretch of road it is on, "went" the way
     driven, "slow" and "idle" how long it has stood, "held" how often something held it, "back" the tick until which
-    it goes backward, "bumps" what held it. Where it drives the move stick only goes ahead or back: the vehicle
-    turns the way the view does."""
+    it goes backward, "bumps" what held it. In the fourth level the move stick only goes ahead or back: the vehicle
+    turns the way the view does. The fifth level's goes where the stick points, counted from the view
+    (vehicle_update_direct_steering in src/vehicles.cpp), so its gun can point elsewhere: "aimed" is what at,
+    as (record, tick, place)."""
 
     def ride(self, seconds, tick, reads, pos):
         """One sample at the wheel, on a level with a road. True while the unit drives."""
@@ -80,8 +91,9 @@ class Driving:
             return True
         speed = math.hypot(*seat["speed"][:2])
         yaw, pitch = s.get("view") or self.view(s["facing"])
-        want = self.way_on(tick, reads, r, at, road, along, speed)
-        err, turn = half_turn(want - yaw), half_turn(want - bearing((0.0, 0.0), seat["forward"]))
+        want, foe = self.way_on(tick, reads, r, at, road, along, speed), self.gun_target(tick, r, pos)
+        err = half_turn((bearing(pos, foe.place) if foe else want) - yaw)
+        turn = half_turn(want - bearing((0.0, 0.0), seat["forward"]))
         self.learn_gain(r, yaw)
         stick = self.wheel(tick, reads, pos, r, seat, road, at, turn, off, along, ticks, moved)
         if self.tips(r, tick, seat["up"][2], stick, speed):
@@ -89,10 +101,12 @@ class Driving:
         stick = self.gets_out(tick, pos, r, seat, at, stick, ticks, moved)
         if stick is None:
             return True
-        up, fire = self.gun(pos, yaw, pitch)
+        up, fire = self.gun(pos, yaw, pitch, foe)
         yaw_push, pitch_push = (max(-MAX_STEER, min(MAX_STEER, e)) for e in (err, up))
         r["push"] = yaw, yaw_push
-        lines = [(0, "stick left 0 %.3f" % stick), (50, "stick left 0 0")]
+        aside = math.radians(half_turn(want - yaw)) if self.level == 5 else 0.0
+        lines = [(0, "stick left %.3f %.3f" % move_stick(-stick * math.sin(aside), stick * math.cos(aside))),
+                 (50, "stick left 0 0")]
         lines += self.steer_view(yaw_push * r["gain"], pitch_push * r["gain"], ticks, 3.0)
         lines += self.gun_lines(tick, r, fire)
         self.send_timed(lines, self.running_pace(), {})
@@ -308,16 +322,33 @@ class Driving:
 
     # ---- the gun
 
-    def gun(self, pos, yaw, pitch):
-        """How many degrees the view goes up, a little down along the road or to the nearest enemy if ahead,
-        and whether to fire at that one."""
-        foe = min(self.foes(pos, SIGHT), key=lambda a: math.dist(a.place, pos), default=None)
+    def gun_target(self, tick, r, pos):
+        """The enemy that the fifth level's vehicle turns its gun to as it drives on, in the place where the shot will find
+        it: the nearest that sees the unit, or None. Those it has passed go on shooting at the unit from beside and
+        behind. In other levels the gun turns with the vehicle and has no target of its own."""
+        if self.level != 5:
+            r["aimed"] = None
+            return None
+        near = [a for a in self.foes(pos, SHOT, MAX_TARGET_HEIGHT_DIFFERENCE)
+                if self.sees(a) and flat(a.place, pos) >= SHOT_NEAR]
+        foe = min(near, key=lambda a: flat(a.place, pos), default=None)
+        record, then, was = r.get("aimed") or (None, tick, None)
+        r["aimed"] = foe and (foe.record, tick, foe.place)
+        if foe is None or foe.record != record or not 0 < tick - then <= MAX_LEAD_SAMPLE_TICKS:
+            return foe
+        lead_fraction = SHOT_LEAD / (tick - then)       # (of the way that it went between the two looks)
+        return foe._replace(place=tuple(b + lead_fraction * (b - a) for a, b in zip(was, foe.place)))
+
+    def gun(self, pos, yaw, pitch, foe=None):
+        """How many degrees the view goes up, a little down along the road or to foe, else to the nearest enemy if
+        ahead, and whether to fire at that one."""
+        foe = foe or min(self.foes(pos, SIGHT), key=lambda a: math.dist(a.place, pos), default=None)
         if foe is None:
             return -4.0 - pitch, False
         far, aside = flat(foe.place, pos), abs(half_turn(bearing(pos, foe.place) - yaw))
         up = math.degrees(math.atan2(foe.place[2] - pos[2] - 0.2, max(0.5, far))) if aside <= 25.0 else -4.0
-        near = 3.5 if self.level == 5 else 0.0              # (that one's shot bursts)
-        return up - pitch, aside <= max(6.0, math.degrees(math.atan2(0.8, max(0.5, far)))) and near <= far <= SHOT
+        near, (degrees, way) = (SHOT_NEAR, AIMED_SHOT) if self.level == 5 else (0.0, AIMED)
+        return up - pitch, aside <= max(degrees, math.degrees(math.atan2(way, max(0.5, far)))) and near <= far <= SHOT
 
     def gun_lines(self, tick, r, fire):
         """The trigger held while the gun is to fire, told again at each sample, or its lines would let it go; pulled

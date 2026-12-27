@@ -16,6 +16,13 @@ from winplay.player.common import (
 from winplay.player.look import LOOK_HELD, LOOK_VIEW, read_look
 from winplay.player.pushes import toward
 
+# Indices in both the current fight's aim counts and the level totals in tracks.
+AIM_READS, AIM_ON_TARGET_READS, AIM_FIRING_READS = range(3)
+MAX_YAW_RADIANS, MAX_PITCH_RADIANS = 10.0, 1.6  # reject readings at or beyond these limits
+MAX_HELD_SECONDS = 5.0
+LAG_SAMPLE_WEIGHT = 0.1
+SLOWDOWN_SAMPLE_WEIGHT = 0.15
+MAX_LAG_SECONDS = 0.5
 LOOK_LAG = 0.12                 # seconds from the aim's steps to the runtime's making of them, until that is learnt
 AIM_MIN_DISTANCE = 0.3          # minimum horizontal distance used to calculate pitch
 MAX_LEAD_SECONDS = 0.5          # how far ahead to predict the enemy's position
@@ -82,17 +89,20 @@ class Aim:
         return max(LOOK_LEAST, LOOK_LEAST_FRAMES * view.frame_time)
 
     def look_now(self):
-        """Where the player looks now, as angles() gives a direction, from the control record; None when it is not read or is
-        no such thing."""
+        """Return pitch and yaw in degrees from the control record, or None for missing or invalid angles.
+        The record stores yaw first and uses radians."""
         v = self.watch_value(LOOK_VIEW)
-        if not isinstance(v, (list, tuple)) or len(v) != 2 or not (abs(v[0]) < 10.0 and abs(v[1]) < 1.6):
+        if not isinstance(v, (list, tuple)) or len(v) != 2 or not (
+                abs(v[0]) < MAX_YAW_RADIANS and abs(v[1]) < MAX_PITCH_RADIANS):
             return None
         return math.degrees(v[1]), off(0.0, math.degrees(v[0]))
 
     def look_held(self):
         """How long each axis has been held past its threshold."""
         held = self.watch_value(LOOK_HELD)
-        return [min(5.0, max(0.0, h)) if h == h else 0.0 for h in held] if held else [0.0, 0.0]
+        if not held:
+            return [0.0, 0.0]
+        return [0.0 if math.isnan(h) else min(MAX_HELD_SECONDS, max(0.0, h)) for h in held]
 
     def look_stick(self, view, v):
         """Where the look stick goes for the deflections V to the left and up."""
@@ -193,7 +203,8 @@ class Aim:
         begun, ended = (made.get(n) for n in last["lines"])
         if begun is not None and not last.get("told"):
             last["told"] = True
-            self.look_lag = 0.9 * self.look_lag + 0.1 * min(0.5, max(0.0, begun.at - last["at"]))
+            lag = min(MAX_LAG_SECONDS, max(0.0, begun.at - last["at"]))
+            self.look_lag = (1.0 - LAG_SAMPLE_WEIGHT) * self.look_lag + LAG_SAMPLE_WEIGHT * lag
         begins = (begun.at if begun is not None else last["at"] + self.look_lag) + frame
         ends = ended.at + frame if ended is not None else begins + last["push_seconds"]
         left = min(ends, now + self.look_lag + frame) - max(begins, seen)
@@ -207,7 +218,8 @@ class Aim:
             if ran > 0.0 and last["near"]:
                 due = self.rule.turn(k, abs(v), ran, last["held"][k])
                 if due >= MIN_LEARN_TURN:
-                    estimate = 0.85 * slow[k] + 0.15 * way * (went - last["remaining_turn"][k]) / due
+                    measured = went - last["remaining_turn"][k]
+                    estimate = (1.0 - SLOWDOWN_SAMPLE_WEIGHT) * slow[k] + SLOWDOWN_SAMPLE_WEIGHT * way * measured / due
                     slow[k] = min(MAX_TURN_FACTOR, max(MIN_TURN_FACTOR, estimate))
             if left > 0.0:
                 remaining_turn[k] = way * self.rule.turn(k, abs(v), left, held[k]) * (slow[k] if last["near"] else 1.0)
@@ -254,15 +266,19 @@ class Aim:
         return lines
 
     def note_aim(self, second, r, s, off_it, on, firing):
-        """The read counted, and a row of the report now and then."""
+        """Counts this read for the fight and for the whole level: whether the view was on the enemy, and whether the unit
+        fired. Now and then a row of the report says how much of the fight's time the view was on it."""
         f, o = self.fight, s.enemy
-        n = f["note"].setdefault("aim", [0, 0, 0])
-        for k, one in enumerate((1, 1 if on else 0, 1 if firing else 0)):
-            n[k] += one
-            self.tracks[k] += one
+        fight_counts = f["note"].setdefault("aim", [0, 0, 0])
+        for counts in (fight_counts, self.tracks):
+            counts[AIM_READS] += 1
+            if on:
+                counts[AIM_ON_TARGET_READS] += 1
+            if firing:
+                counts[AIM_FIRING_READS] += 1
         if second - f.get("aim told", -1e9) >= LOOK_TOLD:
             f["aim told"] = second
-            reads, on_it, _ = n
+            reads, on_it = fight_counts[AIM_READS], fight_counts[AIM_ON_TARGET_READS]
             self._row(second, "the fight, the view kept on an enemy %.2f away (body %.2f, shield %.2f; %.1f and %.1f degrees "
                               "off; on it at %d of %d reads)%s" % (
                                   (o["distance"], o["body"], o["shield"]) + off_it + (on_it, reads) + (

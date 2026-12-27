@@ -14,6 +14,7 @@ Needs clang with a 32-bit host C library; no game data."""
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 import game_tests
 
@@ -46,13 +47,14 @@ def main():
     failed = 0
     with tempfile.TemporaryDirectory() as folder:
         game, stand, image = folder + "/game.o", folder + "/stand.o", folder + "/image"
-        open(folder + "/stand.c", "w").write(STAND_IN)
+        stand_source = Path(folder, "stand.c")
+        stand_source.write_text(STAND_IN)
         steps = (compiler.command("src/zlib_deflate_block.cpp", folder) + ["-O2", "-c", "-o", game],
-                 ["clang", "--target=i686-linux-gnu", "-w", "-c", folder + "/stand.c", "-o", stand],
+                 ["clang", "--target=i686-linux-gnu", "-w", "-c", stand_source, "-o", stand],
                  ["clang", "--target=i686-linux-gnu", "-no-pie", "-Wl,--allow-multiple-definition",
                   "-Wl,--unresolved-symbols=ignore-all", game, stand, "-o", image])
         for step in steps:
-            p = subprocess.run(step, capture_output=True, text=True, errors="replace")
+            p = game_tests.run(step)
             if p.returncode:
                 print("FAIL: a step of the build: %s" % (p.stdout + p.stderr)[-600:])
                 return 1

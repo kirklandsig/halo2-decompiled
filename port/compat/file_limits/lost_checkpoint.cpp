@@ -12,21 +12,10 @@ enum { ON_DISK = 0x07070707, HALF = k_game_state_size / 2, READS_BEYOND_TIMEOUT 
 static s_arena_header on_disk;                  /* the header that the file holds */
 static dword readable;                          /* so many of the file's bytes can be read */
 static long bad_reads;                          /* so many reads bring another header first */
-static long menus, loads, told;
-static s_current_game running;
+static long menus;
 
-s_current_game *g_current_game = &running;
-s_main_globals main_globals;
-
-bool __stdcall version_is_compatible(char const *) { return true; }
-bool __stdcall session_options_are_valid(s_game_options const *) { return true; }
-bool __stdcall session_options_match(s_game_options const *, s_game_options const *) { return true; }
-bool __stdcall structure_change(short, bool) { return true; }
-void game_state_modules_call_before_load(dword) { loads++; }
-void game_state_modules_call_after_load(dword) {}
 void network_session_manager_reset(void) {}
 void __stdcall main_menu_request(long) { menus++; }
-extern "C" void __cdecl port_game_note(char const *) { told++; }
 void file_path_append_name(char *, char const *) {}
 void file_path_string_cut_last_part(char *) {}
 char *__cdecl csprintf_1024(char *buffer, char const *, ...) { return buffer; }
@@ -64,8 +53,7 @@ static void begin(void)
 {
 	on_disk = *begin_level();
 	readable = k_game_state_size;
-	bad_reads = menus = loads = told = 0;
-	running.is_running = true;
+	bad_reads = menus = 0;
 	main_globals.reset_map = false;
 	g_game_state_globals.has_selected_save = true;
 	g_game_state_globals.saved_headers[0] = on_disk;

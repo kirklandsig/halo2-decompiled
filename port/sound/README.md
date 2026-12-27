@@ -28,6 +28,7 @@ In the order a sound goes through them:
 | The device, its lock and its records | `device.c`, `common.c`, `state.h` |
 | The game's calls on buffers, streams, the music's decoder object and the rooms | `buffer.c`, `stream.c`, `decoder.c`, `effects.c` |
 | One sound: its samples, oscillators and envelope, filters, walls | `samples.c`, `bytes.h`, `modulation.c`, `filter.c`, `environment.c` |
+| The distortion of speech by radio | `distortion.c` |
 | Its way to the speakers, the inputs that sounds play into, the rooms' echo | `routing.c`, `bus.c`, `routing.h`, `reverb.c` |
 | The clock, and the mix to 16 bits | `mixer.c` |
 | Which output, and the wave file | `output.c`, `output.h`, `wave_file.c`, `wave_file.h` |
@@ -90,7 +91,7 @@ music's decoder.
 | Page | What it has |
 | --- | --- |
 | [From the mixer to the sound card](docs/output.md) | [The device's clock](docs/output.md#the-devices-clock), [Six speakers](docs/output.md#six-speakers), [What the game may rely on](docs/output.md#what-the-game-may-rely-on) |
-| [How a sound is mixed](docs/mixing.md) | [What the port knows and what it chose](docs/mixing.md#what-the-port-knows-and-what-it-chose), [Samples and pitch](docs/mixing.md#samples-and-pitch), [Levels and the way to the speakers](docs/mixing.md#levels-and-the-way-to-the-speakers), [Placed sounds](docs/mixing.md#placed-sounds), [Filters, oscillators and envelopes](docs/mixing.md#filters-oscillators-and-envelopes), [Rooms](docs/mixing.md#rooms) |
+| [How a sound is mixed](docs/mixing.md) | [What the port knows and what it chose](docs/mixing.md#what-the-port-knows-and-what-it-chose), [Samples and pitch](docs/mixing.md#samples-and-pitch), [Levels and the way to the speakers](docs/mixing.md#levels-and-the-way-to-the-speakers), [Placed sounds](docs/mixing.md#placed-sounds), [Filters, oscillators and envelopes](docs/mixing.md#filters-oscillators-and-envelopes), [Speech by radio](docs/mixing.md#speech-by-radio), [Rooms](docs/mixing.md#rooms) |
 | [The game's music](docs/music.md) | the decoder on each system, the packages of each Linux release, why music may stop for a moment |
 | [Voices of other players](docs/voices.md) | the five calls the voice engine makes, how a talk is kept whole |
 
@@ -100,6 +101,7 @@ The device's settings begin with `HALO2_PORT_SOUND_` and are in [Settings](../do
 
 - Nobody has compared the port with a console, by ear or by a recording. A recording of the opening scene from a console
   would settle the cut at full scale, the lowest tones, the rooms, the rear speakers and what two speakers get of them.
+  One of the third level's lines by radio would settle [their distortion](docs/mixing.md#speech-by-radio).
 - The port supplies [its own echo](docs/mixing.md#rooms).
 - The outputs were tried with a real sound server and made-up speakers, six too, and the Windows output through Wine. No
   test here has had a real sound card, a wireless headset or a Windows PC.

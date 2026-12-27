@@ -33,6 +33,12 @@ def divisions(lines, repeated, divisors):
     return quotients.text()
 
 
+def replacement_product(division, left, right):
+    """Multiply the factors with the division's result name, flags, type and trailing metadata."""
+    result, flags, kind, _, _, suffix = division.groups()
+    return "  %s = fmul %s%s %s, %s%s" % (result, flags, kind, left, right, suffix)
+
+
 def by_variables(lines):
     """The divisions by a variable: {(its name, the type): [(line, match)]}. In place of one by a constant its line gets the
     product with the inverse."""
@@ -50,7 +56,7 @@ def by_variables(lines):
                 inverse = written(1.0 / divisor, m.group(3))
             except (ZeroDivisionError, OverflowError):
                 continue
-            lines[i] = "  %s = fmul %s%s %s, %s%s" % (m.group(1), m.group(2), m.group(3), m.group(4), inverse, m.group(6))
+            lines[i] = replacement_product(m, m.group(4), inverse)
     return found
 
 
@@ -81,7 +87,7 @@ class Quotients:
         self.f, self.over = function, dominators(function.block_count, function.predecessors())
         self.new = {}            # by line: what stands in its place
         self.gone = set()        # the lines whose work a product has taken over
-        self.places = re.findall(r"float [^,()]*?(%s)(?=[,)])" % NAME, function.lines[0])
+        self.float_parameters_in_order = re.findall(r"float [^,()]*?(%s)(?=[,)])" % NAME, function.lines[0])
 
     def text(self):
         out = []
@@ -120,18 +126,18 @@ class Quotients:
         first, then the inverse, parameters and constants."""
         parts, steps = self.factors(m.group(4), i)
         if len(parts) == 1:
-            return ["  %s = fmul %s%s %s, %s%s" % (m.group(1), m.group(2), m.group(3), m.group(4), inverse, m.group(6))]
+            return [replacement_product(m, m.group(4), inverse)]
         self.gone |= set(steps)
         arguments = self.f.arguments
         early = [x for x in parts if x.startswith("%") and x not in arguments]
-        order = early + [inverse] + sorted((x for x in parts if x in arguments), key=self.places.index) + [
-            x for x in parts if not x.startswith("%")]
+        parameters = sorted((x for x in parts if x in arguments), key=self.float_parameters_in_order.index)
+        order = early + [inverse] + parameters + [x for x in parts if not x.startswith("%")]
         out, have = [], order[0]
         for n, x in enumerate(order[1:-1]):
             step = '%%"%s.%d"' % (plain(m.group(1)), n)
             out.append("  %s = fmul %s%s %s, %s" % (step, m.group(2), m.group(3), have, x))
             have = step
-        return out + ["  %s = fmul %s%s %s, %s%s" % (m.group(1), m.group(2), m.group(3), have, order[-1], m.group(6))]
+        return out + [replacement_product(m, have, order[-1])]
 
     def factors(self, name, user):
         """(the factors of a product that serves line user alone, the lines that work it out)"""

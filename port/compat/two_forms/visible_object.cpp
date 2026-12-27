@@ -17,10 +17,10 @@ static bool port_seen;
 void visibility_move_lit_models_first(s_visibility_query *) {}
 dword visibility_get_geometry_flags(s_visibility_query const *, word flags) { return flags * 3; }
 
-void object_get_distance_fades(long, real distance, byte *level, byte *other)
+void object_get_distance_fades(long, real distance, byte *object_opacity, byte *shadow_opacity)
 {
-	*level = 1 + (byte)(distance * 0.01f);
-	*other = 0;
+	*object_opacity = 1 + (byte)(distance * 0.01f);
+	*shadow_opacity = 0;
 }
 
 /* Prepares a test batch with one first-person model and no overlays. */

@@ -23,6 +23,7 @@ import subprocess
 import threading
 import time
 import tty
+from typing import NamedTuple, Optional
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # How many seconds a tap is held. The game reads a gamepad once a frame, and the runtime forgets a press that began and
@@ -30,7 +31,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TAP = 0.9
 STEP = 0.2              # on the direction pad: the game takes a longer one for two steps in a list
 LONGEST = 5             # and no longer than this past its time for a game that does not read it
+DEFAULT_PRESS_SECONDS = 0.5
+RELEASE_RETRY_SECONDS = 0.02
 FULL_STICK = 32767
+
+
+class ScheduledAction(NamedTuple):
+    """Run at WHEN, in script order for ties. Only a tap or press can delay its release until RELEASE_DEADLINE."""
+    when: float
+    order: int
+    pad: int
+    words: list
+    release_deadline: Optional[float] = None
 
 
 class Pads:
@@ -58,7 +70,8 @@ class Pads:
     def release(self, pad):
         raise NotImplementedError
 
-    def make(self, pad, words):
+    def execute_action(self, pad, words):
+        """Apply one gamepad command immediately."""
         action = words[0]
         if action in ("down", "up"):
             self.button(pad, words[1], action == "down")
@@ -80,35 +93,36 @@ class Pads:
                 if words[0] == "pad":
                     pad, words = int(words[1]), words[2:]
                 if words[0] not in ("press", "tap"):
-                    self.later(at, pad, words)
+                    self.queue_action(at, pad, words)
                     continue
                 button = words[1]
                 if words[0] == "tap":
                     hold = STEP if button.startswith("dpad") else TAP
                 else:
-                    hold = float(words[2]) if len(words) > 2 else 0.5
+                    hold = float(words[2]) if len(words) > 2 else DEFAULT_PRESS_SECONDS
                 release = at + hold
-                self.later(at, pad, ["down", button])
-                self.later(release, pad, ["up", button, release + LONGEST])
+                self.queue_action(at, pad, ["down", button])
+                self.queue_action(release, pad, ["up", button], release_deadline=release + LONGEST)
             self.wake.notify()
 
-    def later(self, when, pad, what):
-        """Queue action WHAT for gamepad PAD at time WHEN. The caller must hold the queue's lock."""
+    def queue_action(self, when, pad, words, release_deadline=None):
+        """Queue WORDS for gamepad PAD at time WHEN. The caller must hold the queue's lock."""
         self.order += 1
-        heapq.heappush(self.queue, (when, self.order, pad, what))
+        heapq.heappush(self.queue, ScheduledAction(when, self.order, pad, words, release_deadline))
 
     def run(self):
         while True:
             with self.wake:
-                while not self.queue or self.queue[0][0] > time.monotonic():
-                    self.wake.wait(None if not self.queue else max(0.001, self.queue[0][0] - time.monotonic()))
-                _, _, pad, what = heapq.heappop(self.queue)
+                while not self.queue or self.queue[0].when > time.monotonic():
+                    self.wake.wait(None if not self.queue else max(0.001, self.queue[0].when - time.monotonic()))
+                action = heapq.heappop(self.queue)
             now = time.monotonic()
-            if what[0] == "up" and len(what) > 2 and now < what[2] and not self.read(pad, what[1]):
+            deadline = action.release_deadline
+            if deadline is not None and now < deadline and not self.read(action.pad, action.words[1]):
                 with self.wake:
-                    self.later(now + 0.02, pad, what)
+                    self.queue_action(now + RELEASE_RETRY_SECONDS, action.pad, action.words, deadline)
             else:
-                self.make(pad, what)
+                self.execute_action(action.pad, action.words)
 
 
 def build(folder):

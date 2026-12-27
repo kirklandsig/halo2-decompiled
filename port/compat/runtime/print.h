@@ -410,13 +410,15 @@ int port_values_sprintf(char *buffer, const char *format, port_values values)
 	return port_format(buffer, 0, (size_t)0x7fffffff, format, values);
 }
 
+#define PORT_PRINTF_MAX_BYTES (64 * 1024 * 1024)
+
 int port_values_printf(const char *format, port_values values)
 {
 	size_t room = 1024;
 	char *text = malloc(room);
 	int length = -1;
 	/* port_format says -1 as long as the text does not fit */
-	while (text && (length = port_format(text, 0, room, format, values)) < 0 && room < 0x4000000) {
+	while (text && (length = port_format(text, 0, room, format, values)) < 0 && room < PORT_PRINTF_MAX_BYTES) {
 		free(text);
 		room *= 4;
 		text = malloc(room);

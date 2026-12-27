@@ -163,7 +163,8 @@ static const fake_device port_fake_devices[] = {
 fake_joypad port_fake_joypads[16];
 long port_fake_anew; /* how often the program had the system look again */
 
-/* JOYCAPSA */
+/* Windows requires this size independently of the stand-in's layout. */
+enum { JOYCAPSA_BYTES = 404 };
 struct fake_joy_caps
 {
 	unsigned short maker, model;
@@ -181,7 +182,7 @@ unsigned int __stdcall port_fake_joy_caps(unsigned long id, fake_joy_caps *caps,
 		while (port_fake_joypads[id].checking)
 			port_fake_wait_hook();
 	}
-	if (id >= 16 || !port_fake_joypads[id].plugged_in || size != sizeof(*caps) || size != 404)
+	if (id >= 16 || !port_fake_joypads[id].plugged_in || size != sizeof(*caps) || size != JOYCAPSA_BYTES)
 		return 165;
 	caps->maker = port_fake_joypads[id].maker;
 	caps->model = port_fake_joypads[id].model;
@@ -265,7 +266,7 @@ unsigned int __stdcall port_fake_device_list(fake_listed *list, unsigned int *co
 
 /* GetRawInputDeviceInfoA: a device's name (0x20000007, RIDI_DEVICENAME) or what it is
    (0x2000000b, RIDI_DEVICEINFO, in a RID_DEVICE_INFO of 32 bytes) */
-unsigned int __stdcall port_fake_device_told(void *device, unsigned int what, void *data, unsigned int *size)
+unsigned int __stdcall port_fake_device_info(void *device, unsigned int what, void *data, unsigned int *size)
 {
 	const fake_device &one = port_fake_devices[(unsigned long)device - FAKE_DEVICE_BASE];
 	if (what == 0x20000007) /* its name */
@@ -376,7 +377,7 @@ static void fake_switch_state(const fake_switch_pad &pad, volatile unsigned char
 static void fake_switch_answers(fake_switch_pad &pad, unsigned char order,
 	const volatile unsigned char *more, int size, bool done = true)
 {
-	for (int i = 0; i < 64; i++)
+	for (unsigned i = 0; i < sizeof(pad.answers); i++)
 		pad.answers[i] = 0;
 	pad.answers[0] = FAKE_REPLY_REPORT;
 	fake_switch_state(pad, pad.answers);
@@ -546,7 +547,7 @@ static void fake_switch_short(const fake_switch_pad &pad, unsigned char *report)
 		report[1] = pad.keys[pad.device_type == 1 ? 2 : 0] & 0x3f;
 		report[2] = pad.keys[1] & 0x3f;
 		report[3] = 8;
-		for (int i = 4; i < 12; i++)
+		for (unsigned i = 4; i < sizeof(pad.sent); i++)
 			report[i] = i & 1 ? 0x80 : 0;
 		return;
 	}
@@ -575,7 +576,7 @@ static int fake_switch_read(int which, unsigned char *to, unsigned long size, un
 			continue;
 		if (__atomic_load_n(&pad.answer, __ATOMIC_SEQ_CST))
 		{
-			for (int i = 0; i < 64; i++)
+			for (unsigned i = 0; i < sizeof(pad.answers); i++)
 				to[i] = pad.answers[i];
 			*got = fake_switch_report_length(pad);
 			__atomic_store_n(&pad.answer, 0, __ATOMIC_SEQ_CST);
@@ -585,21 +586,21 @@ static int fake_switch_read(int which, unsigned char *to, unsigned long size, un
 			break;
 		if (!pad.wireless)
 			continue; /* not a word before it is asked */
-		unsigned char report[12];
+		unsigned char report[sizeof(pad.sent)];
 		bool same = true;
 		fake_switch_short(pad, report);
-		for (int i = 0; i < 12; i++)
+		for (unsigned i = 0; i < sizeof(pad.sent); i++)
 			same = same && report[i] == pad.sent[i];
 		if (same || !pad.sent[0])
 		{
 			/* Save the initial state. Short reports begin with the first change. */
-			for (int i = 0; i < 12; i++)
+			for (unsigned i = 0; i < sizeof(pad.sent); i++)
 				pad.sent[i] = report[i];
 			continue;
 		}
-		for (int i = 0; i < 12; i++)
+		for (unsigned i = 0; i < sizeof(pad.sent); i++)
 			to[i] = pad.sent[i] = report[i];
-		*got = 12;
+		*got = sizeof(pad.sent);
 		__atomic_add_fetch(&pad.reads, 1, __ATOMIC_SEQ_CST);
 		return 1;
 	}
@@ -631,7 +632,8 @@ void *__stdcall port_fake_open(const unsigned short *path, unsigned long access,
 	for (int i = 0; i < FAKE_SWITCH_PADS; i++)
 	{
 		fake_switch_pad &pad = port_fake_switch_pads[i];
-		if (!fake_same_path(path, port_fake_devices[i < FAKE_HALF_LEFT ? FAKE_FIRST_SWITCH + i : FAKE_FIRST_HALF + i - FAKE_HALF_LEFT].name))
+		const int device_index = i < FAKE_HALF_LEFT ? FAKE_FIRST_SWITCH + i : FAKE_FIRST_HALF + (i - FAKE_HALF_LEFT);
+		if (!fake_same_path(path, port_fake_devices[device_index].name))
 			continue;
 		if (!pad.here || (out && pad.out_kept))
 			return (void *)-1;

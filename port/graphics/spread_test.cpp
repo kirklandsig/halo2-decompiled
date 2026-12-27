@@ -16,7 +16,7 @@
    mip level a different gray so the result reveals which levels the
    filter samples. */
 
-#include "test_drawing.h"
+#include "test_scenes.h"
 
 enum
 {
@@ -31,8 +31,6 @@ enum
 /* D3DTSS_MINFILTER's value for several reads along the slant (D3DTSS_MAXANISOTROPY: how many at most) */
 #define FILTER_SEVERAL 3
 
-#define VERTEX_COLOR 0xff0055aau      /* no draw here shows it */
-
 /* Selects a pixel program that reads 2D textures and multiplies the RGB values of stages `one` and `two`.
    When the stages match it uses `one` alone. Alpha always comes from `one`. */
 static void use_pixel_program(DWORD one, DWORD two)
@@ -40,31 +38,12 @@ static void use_pixel_program(DWORD one, DWORD two)
 	static D3DPIXELSHADERDEF program;
 	memset(&program, 0, sizeof(program));
 	for (DWORD stage = 0; stage < 4; stage++)
-		program.PSTextureModes |= 1u << (5 * stage);
+		program.PSTextureModes |= PROJECT_2D << (TEXTURE_MODE_BITS * stage);
 	program.PSCombinerCount = FINAL_COMBINER_ONLY;
 	DWORD const a = FIRST_TEXTURE_REGISTER + one, b = FIRST_TEXTURE_REGISTER + two;
 	program.PSFinalCombinerInputsABCD = one == two ? a : (a << 24) | (b << 16);
 	program.PSFinalCombinerInputsEFG = (ALPHA_INPUT | a) << 8;
 	D3DDevice_SetPixelShaderProgram(&program);
-}
-
-/* a corner at a window place with its w and its four texture coordinates */
-struct corner_of { float x, y, w, sets[4][4]; };
-
-static void corner(corner_of const &c)
-{
-	static int const registers[4] = { 8, 10, 11, 12 };
-	for (int i = 0; i < 4; i++)
-		D3DDevice_SetVertexData4f(registers[i], c.sets[i][0], c.sets[i][1], c.sets[i][2], c.sets[i][3]);
-	set_colored_window_vertex(c.x, c.y, 0.0f, c.w, VERTEX_COLOR);
-}
-
-static void quad(corner_of const corners[4])
-{
-	D3DDevice_Begin(D3DPT_QUADLIST);
-	for (int i = 0; i < 4; i++)
-		corner(corners[i]);
-	D3DDevice_End();
 }
 
 static D3DTexture *colors[4];      /* one for each stage */
@@ -96,7 +75,7 @@ static void random_draw(void)
 {
 	DWORD const one = next() % 4, two = next() % 2 ? one : next() % 4;
 	bool const same_depth = next() % 3 == 0;
-	corner_of corners[4];
+	texture_test_corner corners[4];
 	float const x0 = between(0.0f, 520.0f), y0 = between(0.0f, 400.0f), x1 = x0 + between(30.0f, 260.0f),
 		y1 = y0 + between(20.0f, 200.0f);
 	float const w = between(100.0f, 2000.0f);
@@ -117,7 +96,7 @@ static void random_draw(void)
 	use_pixel_program(one, two);
 	for (int i = 0; i < 4; i++)
 	{
-		corner_of &c = corners[i];
+		texture_test_corner &c = corners[i];
 		c.x = (i == 1 || i == 2 ? x1 : x0) + between(-15.0f, 15.0f);
 		c.y = (i < 2 ? y0 : y1) + between(-15.0f, 15.0f);
 		/* a floor: near below, far above; or all of it as far away */
@@ -137,7 +116,7 @@ static void random_draw(void)
 			corners[i].sets[set][3] = 1.0f;
 		}
 	}
-	quad(corners);
+	draw_textured_quad(corners);
 }
 
 /* t alone, on stage 0 */
@@ -151,10 +130,10 @@ static void set_only_texture(D3DTexture *t)
 static inline __attribute__((always_inline)) void draw_sample_rectangle(float x, float y, float width, float height,
 	float right, float top, float bottom)
 {
-	corner_of corners[4];
+	texture_test_corner corners[4];
 	for (int i = 0; i < 4; i++)
 	{
-		corner_of &c = corners[i];
+		texture_test_corner &c = corners[i];
 		bool const far_x = i == 1 || i == 2;
 		c.x = far_x ? x + width : x;
 		c.y = i < 2 ? y : y + height;
@@ -167,7 +146,7 @@ static inline __attribute__((always_inline)) void draw_sample_rectangle(float x,
 			c.sets[set][3] = 1.0f;
 		}
 	}
-	quad(corners);
+	draw_textured_quad(corners);
 }
 
 /* Checks each pixel of a strip against the mean of evenly spaced texture reads along its width.

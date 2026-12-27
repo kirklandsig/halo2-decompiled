@@ -11,14 +11,24 @@ import textwrap
 
 from tests.common import Skip, compile_stand_in, raise_build_failure
 
+# Keep the options in harness order so --help and argument errors list them in the same order.
+HARNESS_ARGUMENTS = textwrap.dedent('''\
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--script")
+    ap.add_argument("--name")
+    ap.add_argument("--tag")
+    ap.add_argument("--seconds")
+    ap.add_argument("--no-trace", action="store_true")
+    ap.add_argument("--every")
+''')
+PICTURE_ARGUMENTS = HARNESS_ARGUMENTS + 'ap.add_argument("--png", action="store_true")\n'
+OUTPUT_ARGUMENT = 'ap.add_argument("--out")\n'
+
 # a stand-in for port/play/run.py: writes the report and the frame folder a run writes, for one script, under --out; it
 # starts no game
-STAND_IN = textwrap.dedent('''\
-    import argparse, json, os, sys
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--script"); ap.add_argument("--name"); ap.add_argument("--tag")
-    ap.add_argument("--seconds"); ap.add_argument("--no-trace", action="store_true")
-    ap.add_argument("--every"); ap.add_argument("--png", action="store_true"); ap.add_argument("--out")
+STAND_IN = PICTURE_ARGUMENTS + OUTPUT_ARGUMENT + textwrap.dedent('''\
+    import json, os, sys
     ap.add_argument("--clean", action="store_true")
     ap.add_argument("--env", action="append"); ap.add_argument("--link-arg", action="append")
     a = ap.parse_args()
@@ -104,12 +114,8 @@ GAME_C = CLOCK_C + SIMPLE_SCREEN_C + textwrap.dedent('''\
 # is gone or MENUS_TEST_LIMIT seconds (90 by default) have passed, so a test that fails or is stopped leaves
 # no stand-in behind;
 # it never waits on the game without a time limit
-GUARD_PLAY = textwrap.dedent('''\
-    import argparse, os, signal, subprocess, sys, time
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--script"); ap.add_argument("--name"); ap.add_argument("--tag")
-    ap.add_argument("--seconds"); ap.add_argument("--no-trace", action="store_true")
-    ap.add_argument("--every"); ap.add_argument("--png", action="store_true"); ap.add_argument("--out")
+GUARD_PLAY = PICTURE_ARGUMENTS + OUTPUT_ARGUMENT + textwrap.dedent('''\
+    import os, signal, subprocess, time
     a, _ = ap.parse_known_args()
     parent = os.getppid()
     if os.environ.get("MENUS_TEST_SAVES"):
@@ -147,12 +153,9 @@ GUARD_SCRIPT = textwrap.dedent('''\
 ''')
 # a stand-in for port/play/run.py for the taps: starts the stand-in game and writes the report a run writes, with the
 # runtime's steps at the script's lines; it notes its --script and --env for the check, ends its game and ends
-TAP_PLAY = textwrap.dedent("""\
-    import argparse, json, os, signal, subprocess, sys, time
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--script"); ap.add_argument("--name"); ap.add_argument("--tag")
-    ap.add_argument("--seconds"); ap.add_argument("--no-trace", action="store_true")
-    ap.add_argument("--every"); ap.add_argument("--out"); ap.add_argument("--env", action="append", default=[])
+TAP_PLAY = HARNESS_ARGUMENTS + OUTPUT_ARGUMENT + textwrap.dedent("""\
+    import json, os, signal, subprocess, time
+    ap.add_argument("--env", action="append", default=[])
     a, _ = ap.parse_known_args()
     with open(a.script) as f:
         first = f.read()
@@ -423,11 +426,27 @@ HELD_SCRIPT = textwrap.dedent("""\
 # The scripted games give each screen a list of rows and a focused item that the runner can read.
 MENU_C = CLOCK_C + WINDOW_MANAGER_C + textwrap.dedent("""\
     #include <string.h>
-    struct widget { long v, type, flags, value0c; struct widget *parent, *child, *next, *previous;
-                    char rest[0x70 - 0x20]; long at70; };
+    enum { LIST_OF_WIDGETS = 1, WIDGET_ITEM = 2 };
+    struct widget {
+        long v, type, flags, value0c;
+        struct widget *parent, *child, *next, *previous;
+        char rest[SCREEN_ID - 0x20];
+        union {
+            struct record_pool *pool;
+            long record_index;
+            long screen_id;
+        };
+    };
     static struct widget shown, list, items[5];
-    static struct { char name[0x20]; long maximum, size; char gap[0x10]; long high; char gap2[8]; void *data;
-                    unsigned long *bitmap; } pool;
+    static struct record_pool {
+        char name[0x20];
+        long maximum, size;
+        char gap[0x10];
+        long high;
+        char gap2[8];
+        void *data;
+        unsigned long *bitmap;
+    } pool;
     static short data[8][2];
     static unsigned long bitmap[1];
     volatile unsigned char g_input_globals[0x1b0];
@@ -445,18 +464,18 @@ MENU_C = CLOCK_C + WINDOW_MANAGER_C + textwrap.dedent("""\
         pool.bitmap = bitmap;
         bitmap[0] = ((1ul << rows) - 1) << 1;
         shown.child = &list;
-        list.type = 1;
+        list.type = LIST_OF_WIDGETS;
         list.parent = &shown;
         list.child = items;
-        list.at70 = (long)&pool;
+        list.pool = &pool;
         for (i = 0; i < 5; i++) {
-            items[i].type = 2;
+            items[i].type = WIDGET_ITEM;
             items[i].parent = &list;
             items[i].next = i < 4 ? &items[i + 1] : 0;
-            items[i].at70 = i < rows ? (data[i + 1][0] << 16) | (i + 1) : -1;
+            items[i].record_index = i < rows ? (data[i + 1][0] << 16) | (i + 1) : -1;
         }
         *(struct widget **)(g_window_manager + SHARED_WINDOW + WINDOW_FOCUS) = &items[at - 1];
-        shown.at70 = screen;
+        shown.screen_id = screen;
         *(struct widget **)(g_window_manager + SHARED_WINDOW) = &shown;
     }
 """)
@@ -667,7 +686,7 @@ READY_GAME_C = FOLLOW_SCRIPT_C + textwrap.dedent("""\
 # a stand-in for port/play/run.py and link.py that starts READY_GAME_C on the script it is given and reports what the
 # game read, and how the run ended
 READY_PLAY = textwrap.dedent("""\
-    import argparse, json, os, signal, subprocess, sys
+    import argparse, json, os, signal, subprocess
     ap = argparse.ArgumentParser()
     for o in ("--name", "--tag", "--out", "--script", "--seconds"):
         ap.add_argument(o)

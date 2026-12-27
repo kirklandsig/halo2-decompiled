@@ -27,6 +27,9 @@ enum
 	ADDED = 0x301008     /* what the pixel program adds to a texel's colour */
 };
 
+/* Write enables use the low bit of each ARGB byte. Clear flags use four adjacent bits. */
+enum { WRITE_EXCEPT_RED = WRITE_ALL & ~0x00010000, CLEAR_RED_BLUE = 0x10 | 0x40 };
+
 /* the parts of the state that change, each one of two values */
 enum
 {
@@ -71,10 +74,11 @@ static void read_with(DWORD filter)
 /* Multiply the texture by the vertex colour, add a constant and keep the vertex alpha. */
 static inline __attribute__((always_inline)) void init_texture_program(D3DPIXELSHADERDEF &program, DWORD mode, DWORD added)
 {
+	enum { CONSTANT_COLOR_REGISTER = 1 };
 	program.PSTextureModes = mode;
-	program.PSCombinerCount = 0x11100;
-	program.PSFinalCombinerInputsABCD = 0x08040001;
-	program.PSFinalCombinerInputsEFG = 0x1400;
+	program.PSCombinerCount = FINAL_COMBINER_ONLY;
+	program.PSFinalCombinerInputsABCD = FIRST_TEXTURE_REGISTER << 24 | VERTEX_COLOR_REGISTER << 16 | CONSTANT_COLOR_REGISTER;
+	program.PSFinalCombinerInputsEFG = (ALPHA_INPUT | VERTEX_COLOR_REGISTER) << 8;
 	program.PSFinalCombinerConstant0 = added;
 }
 
@@ -125,7 +129,7 @@ static void set_part(int part, int value)
 		D3DDevice_SetRenderState(D3DRS_STENCILENABLE, value);
 		break;
 	default:   /* PART_CHANNELS */
-		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, value ? 0x1000101 : WRITE_ALL);
+		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, value ? WRITE_EXCEPT_RED : WRITE_ALL);
 		break;
 	}
 }
@@ -187,7 +191,7 @@ static int scene(DWORD number, DWORD *counted)
 			/* a clear of a small rectangle: every channel, or two */
 			D3DVIEWPORT8 view = { 60 + next() % 400, 50 + next() % 300, 24, 16, 0.0f, 1.0f };
 			D3DDevice_SetViewport(&view);
-			D3DDevice_Clear(0, NULL, what == 20 ? 0xf0 : 0x50, 0xff000000u | (next() >> 8), 1.0f, 0);
+			D3DDevice_Clear(0, NULL, what == 20 ? CLEAR_COLOR : CLEAR_RED_BLUE, 0xff000000u | (next() >> 8), 1.0f, 0);
 			set_part(PART_VIEWPORT, state[PART_VIEWPORT]);
 			after = false;
 		}
@@ -255,13 +259,20 @@ static inline __attribute__((always_inline)) void paint(D3DTexture *texture, DWO
 	D3DTexture_UnlockRect(texture, 0);
 }
 
+/* Locate the top left pixel of a 2 by 2 square in a small render target. */
+static inline __attribute__((always_inline)) void texture_square_origin(int i, int &x, int &y)
+{
+	enum { ACROSS = SMALL / 2 };
+	x = i % ACROSS * 2;
+	y = i / ACROSS * 2;
+}
+
 /* Draw count single-color textures into 2 by 2 squares of small_texture[target].
    Start at square first and draw up to frame textures per present.
    Large draws keep the host busy. Return true if the top-left pixel of
    every square has its texture's color plus ADDED. */
 static bool many_textures(int target, int first, int count, int frame)
 {
-	enum { ACROSS = SMALL / 2 };
 	static D3DTexture *many[1024];
 	static DWORD colors[1024];
 	D3DLOCKED_RECT locked;
@@ -286,7 +297,8 @@ static bool many_textures(int target, int first, int count, int frame)
 		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 		for (int k = i; k < i + frame && k < count; k++)
 		{
-			float const x = (float)((first + k) % ACROSS * 2), y = (float)((first + k) / ACROSS * 2);
+			int x, y;
+			texture_square_origin(first + k, x, y);
 			D3DDevice_SetTexture(0, many[k]);
 			quad(x, y, x + 2, y + 2, 0.5f, 0xffffffffu);
 		}
@@ -297,7 +309,8 @@ static bool many_textures(int target, int first, int count, int frame)
 	D3DTexture_LockRect(small_texture[target], 0, &locked, NULL, 0);
 	for (int i = 0; i < count; i++)
 	{
-		DWORD const x = (DWORD)((first + i) % ACROSS * 2), y = (DWORD)((first + i) / ACROSS * 2);
+		int x, y;
+		texture_square_origin(first + i, x, y);
 		right = right && ((DWORD *)locked.pBits)[swizzled(x, y, SMALL, SMALL)] == colors[i] + ADDED;
 	}
 	D3DTexture_UnlockRect(small_texture[target], 0);
@@ -636,14 +649,23 @@ static void clears_in_a_row(bool counts)
 	D3DDevice_Swap(0);
 	passes_since();
 	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff102030, 1.0f, 7);
-	D3DDevice_Clear(0, NULL, 1, 0, 0.0f, 9);
+	D3DDevice_Clear(0, NULL, CLEAR_DEPTH, 0, 0.0f, 9);
 	begun = passes_since();
 	DWORD const depths_alone = surface_word_at(depth, FAR_X, FAR_Y);
-	D3DDevice_Clear(0, NULL, 2, 0, 1.0f, 9);
+	D3DDevice_Clear(0, NULL, CLEAR_STENCIL, 0, 1.0f, 9);
 	TEST_CHECK("merge", "a clear of the depths alone keeps the stencils, and one of the stencils the depths",
 		(!counts || begun <= 1) && depths_alone == 0x00000007 && surface_word_at(depth, FAR_X, FAR_Y) == 0x00000009 &&
 		surface_word_at(back, FAR_X, FAR_Y) == 0xff102030);
 }
+
+/* A counted quad must cover at least one pixel and cannot cover more than the frame. */
+static constexpr bool valid_pixel_count(UINT pixels)
+{
+	return pixels > 0 && pixels <= WIDTH * HEIGHT;
+}
+
+static_assert(!valid_pixel_count(0) && valid_pixel_count(1) && valid_pixel_count(WIDTH * HEIGHT) &&
+	!valid_pixel_count(WIDTH * HEIGHT + 1) && !valid_pixel_count(0xfffffffeu), "Visibility count bounds and failed query");
 
 static void counted_draws(bool counts)
 {
@@ -660,7 +682,7 @@ static void counted_draws(bool counts)
 	begun = passes_since();
 	int seen = 0;
 	for (int i = 0; i < DRAWS_COUNTED; i++)
-		seen += count_of(20 + i) - 1 < WIDTH * HEIGHT;
+		seen += valid_pixel_count(count_of(20 + i));
 	TEST_CHECK("merge", "forty draws counted by a visibility test each, with others between: one pass, and a count of each",
 		(!counts || !port_vulkan_queries_precise() || begun == 1) && seen == DRAWS_COUNTED);
 }
@@ -684,7 +706,7 @@ static void clears_of_other_targets(void)
 	/* a depth buffer larger than the target drawn with it */
 	D3DDevice_Swap(0);
 	set_part(PART_DEPTH_TEST, 1);
-	D3DDevice_Clear(0, NULL, 3, 0, 1.0f, 5);
+	D3DDevice_Clear(0, NULL, CLEAR_DEPTH | CLEAR_STENCIL, 0, 1.0f, 5);
 	D3DDevice_SetRenderTarget(small_level[0], depth);
 	D3DDevice_SetViewport(&little_view);
 	quad(0, 0, 10, 10, 0.5f, 0xffffffff);

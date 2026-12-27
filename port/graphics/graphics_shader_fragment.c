@@ -112,23 +112,25 @@ void port_shader_nearest_told(int on)
    For depth on w (2), evaluate the 1/w plane in inputs 7 and 8, recover w and clip it before adding the offset.
    For depth on z (1), input 22 holds the window z plane with the offset included. graphics_target_draw.c
    clips triangles to the depth range when requested. */
-static uint32_t port_shader_depth_word(struct port_fragment *f, uint32_t loaded[PORT_FRAGMENT_INPUTS][4],
-	uint32_t frag_coord)
+static uint32_t port_shader_depth_word(struct port_fragment *f)
 {
 	struct port_spirv *s = &f->s;
-	uint32_t zero = port_const_f(s, 0.0f), depth, whole, maximum;
-	uint32_t place = port_load(s, s->t_vec4, frag_coord);
+	int use_w = f->key->depth == D3DZB_USEW;
+	uint32_t const *plane = f->loaded[use_w ? PORT_SHADER_W_INPUT : PORT_SHADER_Z_INPUT];
+	uint32_t zero = port_const_f(s, 0.0f), whole, maximum;
+	uint32_t place = port_load(s, s->t_vec4, f->frag_coord);
 	uint32_t column = port_sub(s, port_extract(s, place, 0), port_const_f(s, 0.5f));
 	uint32_t row = port_sub(s, port_extract(s, place, 1), port_const_f(s, 0.5f));
-	if (f->key->depth == D3DZB_USEW)
+	/* Both planes use the same first corner as their origin. */
+	uint32_t across = port_mul(s, plane[1], port_sub(s, column, f->loaded[PORT_SHADER_W_INPUT][3]));
+	uint32_t down = port_mul(s, plane[2], port_sub(s, row, f->loaded[PORT_SHADER_ORIGIN_Y_INPUT][0]));
+	uint32_t depth = port_add(s, port_add(s, plane[0], across), down);
+	if (use_w)
 	{
-		uint32_t across = port_mul(s, loaded[7][1], port_sub(s, column, loaded[7][3]));
-		uint32_t down = port_mul(s, loaded[7][2], port_sub(s, row, loaded[8][0]));
-		uint32_t over = port_add(s, port_add(s, loaded[7][0], across), down);
-		uint32_t positive = port_relation(s, OP_FGREATER, over, zero);
+		uint32_t positive = port_relation(s, OP_FGREATER, depth, zero);
 		uint32_t w, inside;
 		/* Level calculations need the reciprocal even where the depth test uses zero. */
-		f->w = port_inverse(s, over);
+		f->w = port_inverse(s, depth);
 		w = port_select(s, positive, f->w, zero);
 		inside = port_binary_bool(s, OP_AND,
 			port_relation(s, OP_FGREATEREQUAL, w, port_uniform(f, PORT_U_TESTS, 1)),
@@ -136,12 +138,6 @@ static uint32_t port_shader_depth_word(struct port_fragment *f, uint32_t loaded[
 		port_discard_if(s, port_not(s, inside));
 		/* the depth offset of what is laid on a surface; 0 without one */
 		depth = port_add(s, w, port_uniform(f, PORT_U_TESTS, 3));
-	}
-	else
-	{
-		uint32_t across = port_mul(s, loaded[22][1], port_sub(s, column, loaded[7][3]));
-		uint32_t down = port_mul(s, loaded[22][2], port_sub(s, row, loaded[8][0]));
-		depth = port_add(s, port_add(s, loaded[22][0], across), down);
 	}
 	whole = port_glsl1(s, GLSL_FLOOR, port_add(s, depth, port_const_f(s, 0.5f)));
 	maximum = port_const_f(s, (float)PORT_DEPTH_MAX);
@@ -176,10 +172,8 @@ uint32_t port_shader_stipple(struct port_fragment *f, uint32_t frag_coord)
 static void port_shader_early_depth_test(struct port_fragment *f, uint32_t whole)
 {
 	struct port_spirv *s = &f->s;
-	uint32_t image = port_load(s, f->t_subpass, f->depth_target), pixel = port_new_id(s), origin = port_new_id(s);
+	uint32_t pixel = port_shader_attachment_pixel(f, f->depth_target);
 	uint32_t stored, difference, margin = port_const_f(s, (float)PORT_DEPTH_READ_MARGIN), fails;
-	PORT_OP(s, &s->globals, OP_CONSTANT_COMPOSITE, f->t_ivec2, origin, port_const_index(s, 0), port_const_index(s, 0));
-	PORT_OP(s, &s->code, OP_IMAGE_READ, s->t_vec4, pixel, image, origin);
 	/* the fraction times the steps in it */
 	stored = port_glsl1(s, GLSL_ROUND_EVEN, port_mul(s, port_extract(s, pixel, 0),
 		port_const_f(s, port_shader_float_depth ? 16777216.0f : (float)PORT_DEPTH_MAX)));
@@ -479,7 +473,7 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 		port_shader_stipple(f, f->frag_coord);
 	if (key->depth)
 	{
-		whole = port_shader_depth_word(f, f->loaded, f->frag_coord);
+		whole = port_shader_depth_word(f);
 		if (key->depth_read)
 			port_shader_early_depth_test(f, whole);
 	}

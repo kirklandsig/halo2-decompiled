@@ -73,6 +73,7 @@ def aim_in_a_made_up_fight():
 
 # ---- on the move
 
+PASSING_SHOTS_GOAL = 4030   # Level 7 allows firing on the move here.
 PUSH = {"t0": 100, "n": 20, "target": (9.0, 0.0, 0.0)}          # a push ahead that is under way
 
 
@@ -92,8 +93,9 @@ def on_the_move(**state):
 def fire_on_the_move():
     """The view turns at the enemy, the feet go on the same way in the world as it turns, and the trigger is held once
     it is on it, and let go when there is none left."""
-    d, sent = on_the_move()
+    d, sent = on_the_move(tilt={}, turn={})
     assert d.moving(106, ORIGIN) and sent[0] == "+0 drop" and "+0 stick left 0.000 1.000" in sent, sent
+    assert "tilt" not in d.s and "turn" not in d.s and d.s["moving_at"] == 106
     turn = [l for l in sent if l.startswith("+0 stick right")]
     assert len(turn) == 1 and float(turn[0].split()[3]) < -0.9 and sent[-1].endswith("stick left 0 0"), sent
     assert not any("trigger" in l for l in sent), sent
@@ -143,7 +145,7 @@ def no_fire_on_the_move():
     for name in levels.NO_PASSING_SHOTS:
         d, sent = on_the_move(level=7, goal=level7.GOALS.index(name), actors=[Actor(3, 60, 4, (0.0, 4.0, 0.0), 2, 2.0)])
         assert d.goal == name and not d.moving(106, ORIGIN) and not sent, (name, sent)
-        d.s["goal"] = level7.GOALS.index(4030)
+        d.s["goal"] = level7.GOALS.index(PASSING_SHOTS_GOAL)
         assert d.moving(106, ORIGIN) and sent, name
 
 
@@ -175,7 +177,9 @@ def up_to_one_for_a_blow():
                               vitality=Vitality(30.0, 70.0, 1.0, 0.1), hit_at=95, trail=[(-3.0, 0.0, 0.0), ORIGIN])
         f = d.s["fight"] = dict(on=True, since=90, bursts=2, harm=0.0, dry=3, pushes=1, none=0, at_it=0, blows=0,
                                 steps=0, dodges=0)
+        d.s.update(tilt={}, turn={})
         d.aim_and_fire(f, 100, ORIGIN, 0.0, -3.6, 1.4, d.s["actors"][0], d.s["actors"])
+        assert "tilt" not in d.s and "turn" not in d.s
         feet = [float(l.split()[4]) for l in sent if l.startswith("+0 stick left") and not l.endswith(" 0 0")]
         assert (bool(feet) and feet[-1] > 0.9) == up, (rounds, sent)
 

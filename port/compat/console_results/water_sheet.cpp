@@ -38,7 +38,8 @@ static void look_through(long window, long windows, double degrees)
 	s_camera_placement player = {};
 	player.position.z = 1.0f;
 	player.forward.i = player.up.k = 1.0f;
-	player.vertical_field_of_view = (real)(2.0 * atan2(tan(degrees * 3.14159265 / 360.0) * 0.75, 1.0));
+	player.vertical_field_of_view = (real)(2.0 * atan2(tan(degrees * 3.14159265 / 360.0) *
+		k_standard_aspect_height_over_width, 1.0));
 	s_render_camera_viewport camera = {};
 	view_camera_from_placement((s_view_camera_fields *)&camera, &player, &span, &grid);
 	split_screen_get_view_bounds(&place, &grid, &span,

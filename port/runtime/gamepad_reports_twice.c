@@ -5,8 +5,10 @@
    Compare the timing of button presses and the positions of the sticks
    to tell whether the library pad is a copy.
    - When a library pad is already playing, a new pad waits for a press
-     that no library pad shares. After the comparison it can claim a port
-     and send its current state. A short press may already be over.
+     that no library pad shares. After the comparison it can claim a port.
+     If it gets one at once, the game gets that press first, since a short
+     one may already be over, and then the pad's current state. A pad that
+     has to wait for a free port can lose that press to a later one.
    - A returning pad can try to reclaim its port immediately if it has
      already shown that it is separate or if no library pad has arrived
      since it left. A library pad that stayed connected the whole time
@@ -53,6 +55,7 @@ static unsigned port_report_down(const struct port_report_state *state)
 void port_report_forget_presses(struct port_report_pad *pad)
 {
 	pad->pressed = 0;
+	pad->by_press = 0;
 	pad->down = 0;
 	pad->shared = pad->pushed = 0;
 }
@@ -97,6 +100,7 @@ int port_report_compare(struct port_report_pad *pad, const struct port_report_st
 		if (!pad->pressed)
 		{
 			pad->pressed = now;
+			pad->press = *state;
 			pad->like = -1;
 		}
 	}
@@ -118,7 +122,10 @@ int port_report_compare(struct port_report_pad *pad, const struct port_report_st
 	{
 		pad->shared = pad->pushed = 0;
 		if (__atomic_load_n(&port_report_beside, __ATOMIC_RELAXED))
+		{
+			pad->by_press = !pad->apart;
 			__atomic_store_n(&pad->apart, 1, __ATOMIC_RELAXED);
+		}
 		return 0;
 	}
 	port_report_count_shared(pad);

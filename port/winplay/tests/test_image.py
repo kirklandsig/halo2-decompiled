@@ -57,6 +57,9 @@ def missing_name_limit():
         run.library = "msvcrt"
         text = run.no_image_text(4, log)
         assert "this image lacks 13 names" in text and "name_11 (platform)" in text and "name_12" not in text
+        with open(log, "w") as f:
+            f.write("missing from image-msvcrt.exe: only (platform)\n")
+        assert run.no_image_text(4, log).endswith("this image lacks 1 name: only (platform)")
 
 
 @check

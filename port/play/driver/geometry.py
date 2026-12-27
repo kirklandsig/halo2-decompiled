@@ -11,6 +11,7 @@ DEEP, TO_THE_RIM = 1.5, 1.2
 # a box in space: its three ways, one of its corners, and how far it reaches from there along each of them
 Box = collections.namedtuple("Box", "forward left up corner extent")
 Axes = collections.namedtuple("Axes", "forward left up place")     # what a thing of the game stands by, and where
+UNIT_MIDDLE = 0.39       # how high the middle of a standing unit is over its feet
 
 
 def flat(a, b):
@@ -76,6 +77,13 @@ def local(p, b):
 def inside(p, b):
     loc = local(p, b)
     return all(0.0 <= loc[k] <= b.extent[k] for k in range(3))
+
+
+def unit_inside(p, b):
+    """Return True if both the unit's feet at p and its estimated center are inside the volume.
+    The game checks the center in trigger_volume_contains_object. The driver also checks
+    the feet because it uses their position to find the floors leading into the volume."""
+    return inside(p, b) and inside((p[0], p[1], p[2] + UNIT_MIDDLE), b)
 
 
 def centre(b):

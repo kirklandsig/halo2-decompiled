@@ -38,6 +38,8 @@
 #include <string.h>
 
 #include "../graphics.h"
+#include "../graphics_triangles_internal.h"   /* PORT_DEPTH_WINDOW_Z */
+#include "../graphics_shader_internal.h"   /* OP_MODE and PORT_SHADER_COMPARE_NEVER */
 
 #define TEST_NAME "wide"
 #include "host_test.h"
@@ -74,9 +76,21 @@ static float test_odd(void)
 	}
 }
 
+/* Texture operations from graphics_pixel.c. Give the common flat read four chances. */
+enum
+{
+	TEST_TEXTURE_OFF = 0, TEST_TEXTURE_FLAT = 1, TEST_TEXTURE_VOLUME_OR_SHADOW = 2, TEST_TEXTURE_CUBE = 3,
+	TEST_TEXTURE_COORDINATES = 4, TEST_TEXTURE_DOT_FLAT = 9, TEST_TEXTURE_DOT_CUBE = 11,
+	TEST_TEXTURE_REFLECTION = 12, TEST_TEXTURE_DOT = 17
+};
+
 static void test_draw_state(struct port_pixel_state *state)
 {
-	static DWORD const modes[] = { 0, 1, 1, 1, 1, 2, 3, 4, 9, 11, 12, 17 };
+	static DWORD const modes[] = {
+		TEST_TEXTURE_OFF, TEST_TEXTURE_FLAT, TEST_TEXTURE_FLAT, TEST_TEXTURE_FLAT, TEST_TEXTURE_FLAT,
+		TEST_TEXTURE_VOLUME_OR_SHADOW, TEST_TEXTURE_CUBE, TEST_TEXTURE_COORDINATES, TEST_TEXTURE_DOT_FLAT,
+		TEST_TEXTURE_DOT_CUBE, TEST_TEXTURE_REFLECTION, TEST_TEXTURE_DOT
+	};
 	static float const biases[] = { 0.0f, 0.0f, 0.0f, -0.0f, 0.5f, -0.5f, 1.0f, -3.0f, 0.25f, 16.0f };
 	DWORD stage;
 	memset(state, 0, sizeof(*state));
@@ -113,7 +127,7 @@ static void test_triangle(struct port_triangle *triangle, struct port_pixel_stat
 	{
 		triangle->x[i] = cx + test_between(-reach, reach);
 		triangle->y[i] = cy + test_between(-reach, reach);
-		triangle->z[i] = test_between(0.0f, 16777215.0f);
+		triangle->z[i] = test_between(0.0f, (float)PORT_DEPTH_MAX);
 		triangle->w[i] = test_between(0.1f, 200.0f);
 		triangle->fog[i] = test_between(0.0f, 1.0f);
 		for (k = 0; k < 4; k++)
@@ -288,7 +302,7 @@ static float test_depth_word(float const plane[5], int x, int y, float offset)
 {
 	float const over = plane[0] + plane[1] * ((float)x - plane[3]) + plane[2] * ((float)y - plane[4]);
 	float const w = (over > 0.0f ? 1.0f / over : 0.0f) + offset;
-	return w >= 16777215.0f ? 16777215.0f : w <= 0.0f ? 0.0f : floorf(w + 0.5f);
+	return w >= (float)PORT_DEPTH_MAX ? (float)PORT_DEPTH_MAX : w <= 0.0f ? 0.0f : floorf(w + 0.5f);
 }
 
 /* Counts the pixels of a triangle that lie before its corners' own depth, and those of a level one that lie more than a
@@ -337,6 +351,8 @@ static void test_pixels(struct port_triangle const *triangle, float offset, floa
 		}
 }
 
+enum { TEST_SPIRV_HEADER_WORDS = 5, TEST_DEPTH_GREATER = 14 };
+
 /* Returns whether the shader of a draw with this depth says that no pixel lies before its corners: it then has an
    OpExecutionMode of three words, the last of them DepthGreater. */
 static int test_says_nearest(int depth)
@@ -348,8 +364,8 @@ static int test_says_nearest(int depth)
 	memset(&key, 0, sizeof(key));
 	key.depth = depth;
 	words = port_shader_fragment(&key, &count);
-	for (at = 5; words && at + 2 < count && words[at] >> 16; at += words[at] >> 16)
-		said |= words[at] == (3u << 16 | 16u) && words[at + 2] == 14u;
+	for (at = TEST_SPIRV_HEADER_WORDS; words && at + 2 < count && words[at] >> 16; at += words[at] >> 16)
+		said |= words[at] == (3u << 16 | OP_MODE) && words[at + 2] == TEST_DEPTH_GREATER;
 	free(words);
 	return said;
 }
@@ -357,20 +373,21 @@ static int test_says_nearest(int depth)
 /* Check the key even for an unset function or a value outside the usual comparison range. */
 static void test_alpha_key(void)
 {
-	static DWORD const functions[] = { 0, D3DCMP_ALWAYS, D3DCMP_EQUAL, 0x200, 0xffffffffu };
+	static DWORD const functions[] = { 0, D3DCMP_ALWAYS, D3DCMP_EQUAL, PORT_SHADER_COMPARE_NEVER, 0xffffffffu };
 	static struct port_pixel_state state;
 	struct port_shader_key key;
 	unsigned i;
 	int good = 1;
 	for (i = 0; i < sizeof(functions) / sizeof(functions[0]); i++)
 	{
+		int const always_passes = functions[i] == 0 || functions[i] == D3DCMP_ALWAYS;
 		state.alpha_function = functions[i];
 		state.alpha_test = 0;
 		port_shader_key_of(&state, &key);
 		good &= key.alpha_function == 0;
 		state.alpha_test = 1;
 		port_shader_key_of(&state, &key);
-		good &= key.alpha_function == (i < 2 ? 0 : functions[i]);
+		good &= key.alpha_function == (always_passes ? 0 : functions[i]);
 	}
 	test_check("disabled, unset and always-pass alpha tests share a key, other comparisons keep their value", good);
 }
@@ -381,16 +398,10 @@ static void test_alpha_key(void)
 static void test_nearest_told(void)
 {
 	test_check("the shader of a draw on w tells the card that no pixel lies before its corners, one on z does not",
-		test_says_nearest(2) && !test_says_nearest(1));
+		test_says_nearest(D3DZB_USEW) && !test_says_nearest(PORT_DEPTH_WINDOW_Z));
 	port_shader_nearest_told(0);
-	test_check("and with the early test off no shader does", !test_says_nearest(2));
+	test_check("and with the early test off no shader does", !test_says_nearest(D3DZB_USEW));
 	port_shader_nearest_told(1);
-}
-
-/* Return the first 16-byte-aligned record in room, which includes four extra floats. */
-static float *test_aligned_record(float *room)
-{
-	return (float *)(((uintptr_t)room + 15) & ~(uintptr_t)15);
 }
 
 /* Check the corners' depth of each random triangle against the depth at
@@ -402,11 +413,12 @@ static void test_corners_depth(void)
 	unsigned long pixels = 0, before = 0, behind = 0, uneven = 0;
 	long d;
 	memset(&state, 0, sizeof(state));
-	state.depth = 2;
+	state.depth = D3DZB_USEW;
 	for (d = 0; d < TEST_DEPTHS; d++)
 	{
 		struct port_triangle triangle;
-		float room[PORT_PIXEL_TRIANGLE_FLOATS + 4], *record = test_aligned_record(room), corners;
+		float record[PORT_PIXEL_TRIANGLE_FLOATS] __attribute__((aligned(16)));
+		float corners;
 		unsigned long counts[TEST_RECORD_COUNTS];
 		int i;
 		test_deep_triangle(&triangle);
@@ -446,12 +458,14 @@ struct test_tally
 	unsigned long light, light_different;      /* the lighter way's triangles within the planes, and wrong ones */
 };
 
+typedef float test_draw_records[TEST_MOST * PORT_PIXEL_TRIANGLE_FLOATS] __attribute__((aligned(16)));
+
 /* Compare records from whole triangles and from indexed vertices with each recording method.
    FIRST is the first corner's offset in floats. */
-static void test_record_both_ways(struct test_draw const *draw, size_t first, float *const way[TEST_RECORD_WAYS],
+static void test_record_both_ways(struct test_draw const *draw, size_t first, test_draw_records way[TEST_RECORD_WAYS],
 	unsigned long counts[TEST_RECORD_WAYS][TEST_RECORD_COUNTS], struct test_tally *tally)
 {
-	static float from_places[TEST_MOST * PORT_PIXEL_TRIANGLE_FLOATS + 4];
+	static test_draw_records from_places;
 	size_t const bytes = (size_t)draw->count * PORT_PIXEL_TRIANGLE_FLOATS * sizeof(float);
 	int k;
 	for (k = 0; k < TEST_RECORD_WAYS; k++)
@@ -466,7 +480,8 @@ static void test_record_both_ways(struct test_draw const *draw, size_t first, fl
 	}
 }
 
-/* the lighter way's corners of the draw by the short rule and by the full one, with a near and a far plane */
+/* Compare the lighter path's fast and full rules between the clip planes.
+   A zero result skips the triangle. A negative result counts a mismatch. */
 static void test_light_corners(struct test_draw *draw, float depth_far, struct test_tally *tally)
 {
 	unsigned t;
@@ -479,15 +494,15 @@ static void test_light_corners(struct test_draw *draw, float depth_far, struct t
 	}
 	for (t = 0; t < draw->count; t++)
 	{
-		int const same = port_vulkan_light_test(&draw->state, draw->vertices, draw->places[t]);
-		tally->light += same != 0;
-		tally->light_different += same < 0;
+		int const comparison_result = port_vulkan_light_test(&draw->state, draw->vertices, draw->places[t]);
+		tally->light += comparison_result != 0;
+		tally->light_different += comparison_result < 0;
 	}
 }
 
 /* Compare the wide and scalar records and their counts of triangles past level 0.
    Report the first five count differences and the first five triangles with different floats. */
-static void test_compare_ways(struct test_draw const *draw, long number, float *const way[TEST_RECORD_WAYS],
+static void test_compare_ways(struct test_draw const *draw, long number, test_draw_records way[TEST_RECORD_WAYS],
 	unsigned long counts[TEST_RECORD_WAYS][TEST_RECORD_COUNTS], struct test_tally *tally)
 {
 	DWORD const needs = port_pixel_lookup_needs(draw->state.texture_modes, counts[TEST_SCALAR][ACTIVE_STAGES]);
@@ -510,15 +525,11 @@ static void test_compare_ways(struct test_draw const *draw, long number, float *
 static void test_random_draws(void)
 {
 	static struct test_draw draw;
-	static float room[TEST_RECORD_WAYS][TEST_MOST * PORT_PIXEL_TRIANGLE_FLOATS + 4];
+	static test_draw_records way[TEST_RECORD_WAYS];
 	struct test_tally tally = { 0 };
-	float *way[TEST_RECORD_WAYS];
 	unsigned t;
 	long d;
-	int k;
 	test_state = 0x243f6a8885a308d3ull;
-	for (k = 0; k < TEST_RECORD_WAYS; k++)
-		way[k] = test_aligned_record(room[k]);
 	for (d = 0; d < TEST_DRAWS; d++)
 	{
 		unsigned long counts[TEST_RECORD_WAYS][TEST_RECORD_COUNTS];
@@ -530,7 +541,7 @@ static void test_random_draws(void)
 			test_triangle(&draw.triangles[t], &draw.state);
 		test_places(draw.triangles, draw.count, draw.vertices, draw.places);
 		test_record_both_ways(&draw, first, way, counts, &tally);
-		test_light_corners(&draw, d & 1 ? 100.0f : 16777215.0f, &tally);
+		test_light_corners(&draw, d & 1 ? 100.0f : (float)PORT_DEPTH_MAX, &tally);
 		tally.total += draw.count;
 		tally.past += counts[TEST_SCALAR][PAST_LEVEL_ZERO];
 		tally.wide += counts[TEST_WIDE][WIDE_TRIANGLES];

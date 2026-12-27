@@ -17,7 +17,7 @@ from winplay.tests.support import check, put_back, scratch_folder
 from winplay.tests.test_goals import way_text
 from winplay.tests.worlds import (
     BOX_BEYOND_DOOR, DEFAULT_BOXES, PLAYER_UNITS, TICKS_PER_SECOND, DeviceWorld, VolumeWorld,
-    last_rows, level_report_text, script_volume_test, stand_in_ways, way_to_door)
+    first_walk_in, last_rows, level_report_text, script_volume_test, stand_in_ways, way_to_door)
 from winplay.tests.level_worlds import (
     LevelWatcher, LevelWorld, SaveWorld, StandWorld, WallWorld, level_world_run, waiting_thread)
 from winplay.tests.fight_worlds import FightWatcher, FightWorld, FireWorld, UnitWatcher, fire_world_run
@@ -310,7 +310,7 @@ def level_run():
 
     w, lv = go({12})
     s = lv.summary()
-    n = s["way file"]["walked"][0]
+    n = first_walk_in(s)
     assert [p[0] for p in w.passed] == [9, 12] and n.get("chained", 0) >= 3 and n.get("run from") and \
         n["reached"] >= n["places"] - 1, (w.passed, n)
     while_run = [f for f in s["vitality"]["fights"] if n["run from"][0] <= f["run second"] <= (n["to"] or 1e9)]
@@ -318,7 +318,7 @@ def level_run():
     text = level_report_text(s, lv.rows)
     assert "run to 12" in text and "in one push" in text and "the way is run from place" in text, text
     w2, lv2 = go(set())
-    n2 = lv2.summary()["way file"]["walked"][0]
+    n2 = first_walk_in(lv2.summary())
     assert not n2.get("chained") and (not w2.passed[1:] or w.passed[1][1] < w2.passed[1][1] - 5.0), (
         w.passed, w2.passed)
     # a place out of sight beside it: gone to with the shield low, the enemy near fought from there, and the way run on once the shield is whole
@@ -354,7 +354,7 @@ def level_dash():
 
     (w, lv), (w2, lv2) = go({12}), go(set())
     s = lv.summary()
-    n, n2 = s["way file"]["walked"][0], lv2.summary()["way file"]["walked"][0]
+    n, n2 = first_walk_in(s), first_walk_in(lv2.summary())
     assert [p[0] for p in w.passed] == [9, 12] == [p[0] for p in w2.passed], (w.passed, w2.passed, n, n2)
     spent = lambda q: q["to"] - q["run from"][0]
     assert n.get("dashed", 0) >= 3 and not n2.get("dashed") and n["reached"] >= n["places"] - 1 and \
@@ -372,16 +372,17 @@ def level_dash():
     w3, lv3 = fire_world_run(boxes=boxes, watcher=FightWatcher, kind=FightWorld, foe_until=1e9, wall=True, fight=True,
                              walk=0.15, foe=(-3.0, 7.4, 1.0), reach=6.4, shield=0.4, body=0.02,
                              ways=dash_with_rest())
-    n3 = lv3.summary()["way file"]["walked"][0]
+    s3 = lv3.summary()
+    n3 = first_walk_in(s3)
     assert [p[0] for p in w3.passed] == [9, 12] and w3.deaths == 0 and len(n3.get("rested") or []) == 1 and \
         n3["rested"][0][1] - n3["rested"][0][0] > 1.0 and n3["rested"][0][2] == 12 and n3["dashed"] >= 3, (w3.passed, n3)
-    text = level_report_text(lv3.summary(), lv3.rows)
+    text = level_report_text(s3, lv3.rows)
     assert "a rest at place 12 of the way" in text and "rests on the way to 12" in text, text
     # struck where it rests, it goes on at once, not after RUN_REST seconds of it
     w4, lv4 = fire_world_run(boxes=boxes, watcher=FightWatcher, kind=FightWorld, foe_until=1e9, wall=True, fight=False, retreat=False,
                              walk=0.15, foe=(-3.0, 7.4, 1.0), reach=8.2, shield=0.09, body=0.02,
                              ways=dash_with_rest())
-    n4 = lv4.summary()["way file"]["walked"][0]
+    n4 = first_walk_in(lv4.summary())
     assert [p[0] for p in w4.passed] == [9, 12] and n4.get("struck at rest") == 1 and len(n4["rested"]) == 1 and \
         n4["rested"][0][1] - n4["rested"][0][0] < 4.0, (w4.passed, n4)
     return "%d places in %.1f s with the stick kept over (%d pushes), %.1f s only run (%d pushes); a rest of %.1f s, one of %.1f s " \

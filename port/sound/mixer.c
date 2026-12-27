@@ -368,14 +368,16 @@ void sound_mix_update(int callbacks)
         return;
     uint64_t now = sound_now();
     uint64_t ns = now >= last_ns ? now - last_ns : 0;
-    if (tick_ms && ns > asleep_s * 1000000000ull)
+    const uint64_t ns_per_second = 1000000000;
+    if (tick_ms && ns > asleep_s * ns_per_second)
         ns = 0;
-    if (ns > most_elapsed_s * 1000000000ull)
-        ns = most_elapsed_s * 1000000000ull;
+    if (ns > most_elapsed_s * ns_per_second)
+        ns = most_elapsed_s * ns_per_second;
     last_ns = now;
-    uint64_t fraction = (ns % 1000000000) * sound_output_rate + clock_fraction;
-    uint64_t frames = ns / 1000000000 * sound_output_rate + fraction / 1000000000;
-    clock_fraction = fraction % 1000000000;
+    /* The elapsed time cap keeps the product within 64 bits. */
+    uint64_t scaled = ns * sound_output_rate + clock_fraction;
+    uint64_t frames = scaled / ns_per_second;
+    clock_fraction = scaled % ns_per_second;
     unsigned active_session = session;
     rendering = 1;
     if (callbacks || sound_device.flush_due) {

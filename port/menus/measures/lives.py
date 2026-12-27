@@ -1,4 +1,6 @@
 """Whether the players of a game that is over came back as its variant says: each death's wait and what follows it."""
+from itertools import pairwise
+
 from measures.game import BACK_SLACK, WAIT_SLACK
 from measures.layout import TICKS
 
@@ -103,14 +105,15 @@ def judge_active(game, deaths, values, teams):
         return sum(active for player_side, _, active in players if side in (None, player_side))
 
     for side, most in sorted(looks[-1][2].items(), key=str):
-        grew = [active_count(b, side) for (_, a, _), (_, b, caps) in zip(looks, looks[1:])
+        grew = [active_count(b, side) for (_, a, _), (_, b, caps) in pairwise(looks)
                 if side in caps and active_count(b, side) > active_count(a, side)]
         side_deaths = [d for d in deaths if side in (None, d["team"])]
         delayed_count, wrong = 0, []
         for d in side_deaths:
             end = game["over"] if d["back"] is None else d["back"]
             ticks_with_room = 0
-            for (tick, players, caps), after in zip(looks, [look[0] for look in looks[1:]] + [end]):
+            # The last reading lasts until the player returns or the game ends.
+            for (tick, players, caps), (after, _, _) in pairwise([*looks, (end, None, None)]):
                 died = dict((o["player"], o["tick"]) for o in deaths if o["tick"] <= tick)
                 players_ahead = [i for player_side, i, active in players
                                  if not active and i != d["player"] and side in (None, player_side)

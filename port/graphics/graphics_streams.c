@@ -207,7 +207,7 @@ static int port_stream_plan(void)
 				port_stream_last = (DWORD)last;
 		}
 	}
-	if (port_stream_plan_mode)
+	if (port_stream_plan_mode != PORT_STREAM_OFF)
 		port_stream_planned_draws++;
 	return 1;
 }
@@ -338,21 +338,25 @@ static void port_stream_plan_check(UINT index, float const registers[PORT_VERTEX
 	}
 }
 
+/* Read one vertex and return 0 if a stream cannot be read. With a plan the caller
+   has already copied the default registers, once per lane for a block draw. */
+static inline __attribute__((always_inline)) int port_stream_read_inputs(UINT index, float registers[PORT_VERTEX_REGISTERS][4])
+{
+	if (port_stream_plan_mode == PORT_STREAM_OFF)
+		return port_stream_registers(index, registers);
+	port_stream_read_vertex(index, registers);
+	if (port_stream_plan_mode == PORT_STREAM_CHECK)
+		port_stream_plan_check(index, (float const (*)[4])registers);
+	return 1;
+}
+
 static int port_stream_vertex(UINT index, struct port_vertex_out *out)
 {
 	float registers[PORT_VERTEX_REGISTERS][4];
-	if (port_stream_plan_mode == PORT_STREAM_OFF)
-	{
-		if (!port_stream_registers(index, registers))
-			return 0;
-	}
-	else
-	{
+	if (port_stream_plan_mode != PORT_STREAM_OFF)
 		memcpy(registers, port_graphics.vertex_registers, sizeof(registers));
-		port_stream_read_vertex(index, registers);
-		if (port_stream_plan_mode == PORT_STREAM_CHECK)
-			port_stream_plan_check(index, (float const (*)[4])registers);
-	}
+	if (!port_stream_read_inputs(index, registers))
+		return 0;
 	return port_program_run((float const (*)[4])registers, out);
 }
 
@@ -857,7 +861,7 @@ static int port_stream_run_blocks(UINT count, UINT start, WORD const *indices, i
 		block = (int)(count & ~3u);
 	/* the lanes' registers the streams do not give, once a
 	   draw (each vertex then reads its attributes over them) */
-	if (port_stream_plan_mode && !filled)
+	if (port_stream_plan_mode != PORT_STREAM_OFF && !filled)
 		for (k = 0; k < (UINT)block; k++)
 			memcpy(port_stream_lanes[k], port_graphics.vertex_registers, sizeof(port_stream_lanes[k]));
 	for (i = 0; i < count; i++)
@@ -870,13 +874,7 @@ static int port_stream_run_blocks(UINT count, UINT start, WORD const *indices, i
 		}
 		if (filled)
 			from[pending] = index;
-		else if (port_stream_plan_mode)
-		{
-			port_stream_read_vertex(index, port_stream_lanes[pending]);
-			if (port_stream_plan_mode == PORT_STREAM_CHECK)
-				port_stream_plan_check(index, (float const (*)[4])port_stream_lanes[pending]);
-		}
-		else if (!port_stream_registers(index, port_stream_lanes[pending]))
+		else if (!port_stream_read_inputs(index, port_stream_lanes[pending]))
 		{
 			if (pending)
 				port_stream_block(at, pending);
@@ -952,7 +950,7 @@ static inline __attribute__((always_inline)) int port_stream_start_reuse(UINT co
 
 /* Run the draw's vertices and return 1 on success. Only a named draw sets *used to its distinct vertex count. */
 static inline __attribute__((always_inline)) int port_stream_run_vertices(UINT count, UINT start,
-	WORD const *indices, int passed, UINT *used)
+	WORD const *indices, UINT *used)
 {
 	int const reuse = port_stream_start_reuse(count, indices);
 	int block, filled;
@@ -963,7 +961,7 @@ static inline __attribute__((always_inline)) int port_stream_run_vertices(UINT c
 	block = port_program_block_lanes();
 	filled = port_stream_plan_mode == PORT_STREAM_ON && port_stream_rows_mode_get() != PORT_STREAM_OFF &&
 		port_program_rows_ready();
-	if (filled && reuse && port_stream_reuse == PORT_STREAM_ON && !passed && port_stream_named_for(count))
+	if (filled && reuse && port_stream_reuse == PORT_STREAM_ON && port_stream_named_for(count))
 	{
 		*used = port_stream_run_named(count, indices, block);
 		return *used != 0;
@@ -1016,7 +1014,7 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 		port_stream_note_past_end();
 		return;
 	}
-	run = port_stream_run_vertices(count, start, indices, passed, &used);
+	run = port_stream_run_vertices(count, start, indices, &used);
 	port_time_leave();
 	if (!run)
 	{

@@ -46,7 +46,8 @@ sys.path += [str(folder) for folder in pathlib.Path(__file__).resolve().parents[
 import graphics_tools  # noqa: E402
 import test_settings  # noqa: E402  (port/test_settings.py)
 from card_tests import (
-    run_cardless_test, run_layer_test, run_least_test, run_light_test, run_made_test, run_rules_test, run_told_test)
+    run_cardless_test, run_layer_test, run_least_test, run_light_test, run_made_test, run_rules_test, run_told_test,
+    vulkan_line)
 from code_tests import run_code_test
 from frame_tests import run_frame_tests
 from graphics_tools import (
@@ -54,10 +55,10 @@ from graphics_tools import (
     build_runtime_files, build_test, build_watch, build_window_archive, game_cxx, run, run_host_test, run_test,
     run_test_program, symbols)
 from picture_tests import (
-    run_combine_test, run_depth_test, run_division_test, run_merge_test, run_outside_test, run_sides_test,
+    backend_name, run_combine_test, run_depth_test, run_division_test, run_merge_test, run_outside_test, run_sides_test,
     run_spread_test, run_stipple_test, run_water_test)
 from second_tests import run_race_test, run_second_test
-from shape_tests import run_levels_test, run_own_test, run_shapes_test
+from shape_tests import run_levels_test, run_own_test, run_shapes_test, shape_vulkan_settings
 from watch_tests import run_behind_test, run_frames_test, run_room_test, run_watch_test
 
 # the settings of the caller's these tests take: the host device they run on, and the second thread for the drawing, with
@@ -282,8 +283,7 @@ def run_stops_tests(objs, log, report):
 
 def set_vulkan_environment(env):
     """Select the requested Vulkan device and keep any thread limit set by the caller."""
-    env["HALO2_PORT_GRAPHICS"] = "vulkan"
-    env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
+    env.update(shape_vulkan_settings())
     env.setdefault("LP_NUM_THREADS", "4")
 
 
@@ -333,8 +333,7 @@ def run_faults_test(objs, log, report):
     for mode in FAULTS_PARTS:
         lines, bad = [], []
         passed = failed_checks = 0
-        backends = [next((line[len("backend "):] for line in got[mode, part][0].splitlines()
-                          if line.startswith("backend ")), "none") for part in FAULTS_PARTS[mode]]
+        backends = [backend_name(got[mode, part][0].splitlines()) for part in FAULTS_PARTS[mode]]
         if mode == "vulkan" and not any(b.startswith("vulkan") for b in backends):
             report.append("single places in the drawing (%s, vulkan): NOT RUN: no Vulkan here" % FAULTS_TEST)
             continue
@@ -571,7 +570,7 @@ def run_passed_test(objs, log, report):
         return 1
     for mode in PASSED_MODES:
         runs = run_passed_cases(exe, mode)
-        if mode == "vulkan" and not any("\nbackend vulkan" in "\n" + out for out, _, _ in runs.values()):
+        if mode == "vulkan" and not any(vulkan_line(out) for out, _, _ in runs.values()):
             report.append("what the device passes over (%s, vulkan): NOT RUN: no Vulkan here" % PASSED_TEST)
             continue
         if report_passed_runs(mode, runs, report):
@@ -591,6 +590,11 @@ def failures(name, checks):
     return ["  FAIL %s: %s" % (name, what) for state, what in checks if state != "PASS"]
 
 
+def all_checks(calls):
+    """Return every check in call order, preserving the order within each call."""
+    return [check for checks in calls.values() for check in checks]
+
+
 def run_calls_test(objs, log, report):
     """Check the device's exports against the game's source and declarations, then run device_test.cpp.
     Return 0 if every name occurs in the game's source or headers, every symbol matches,
@@ -607,7 +611,7 @@ def run_calls_test(objs, log, report):
         report.append("%s: did not build" % CALLS_TEST)
         return 1
     calls = result["calls"]
-    checks = [check for call in calls for check in calls[call]]
+    checks = all_checks(calls)
     fine = judged(CALLS_TEST, result, checks, report)
     failing = sorted(call for call in calls if counted(calls[call])[1])
     for call in failing:
@@ -671,7 +675,7 @@ def run_game_tests(objs, log, report):
             report.append("%s: did not build" % test)
             continue
         calls = result["calls"]
-        checks = [check for function in calls for check in calls[function]]
+        checks = all_checks(calls)
         good, bad = counted(checks)
         report.append("%s (the game's %s on the device): %d checks pass, %d fail; functions: %s" % (
             test, " and ".join(sources), good, bad, ", ".join(

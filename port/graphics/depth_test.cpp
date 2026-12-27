@@ -108,7 +108,7 @@ static void equal_pass(DWORD depth_mode)
 	D3DDevice_SetRenderState(D3DRS_ALPHAREF, 16);
 }
 
-enum { SLANTS = 12 };
+enum { SLANTS = 12, MIN_SLANTED_PIXELS = 150000 };
 
 /* Draw a grid of slanted rectangles. ON_Z keeps w at 1 and varies z
    from a base depth by the listed steps per pixel across and down.
@@ -244,6 +244,15 @@ static counts end_frame(D3DSurface *back)
 
 static D3DSurface *g_depth;
 
+/* Draw the slanted rectangles in white and return the back buffer for the next pass or readback. */
+static D3DSurface *begin_white_frame(DWORD mode)
+{
+	D3DSurface *back = begin_frame(g_depth);
+	white_pass(mode);
+	slanted(mode, WHITE);
+	return back;
+}
+
 /* surfaces drawn, then drawn again where the depth is equal (ON_Z or ON_W); and the words read back */
 static void drawn_then_equal(DWORD mode)
 {
@@ -251,14 +260,10 @@ static void drawn_then_equal(DWORD mode)
 	char const *const name = mode == ON_Z ? "z" : "w";
 	counts alone, both;
 	DWORD sum;
-	back = begin_frame(g_depth);
-	white_pass(mode);
-	slanted(mode, WHITE);
+	back = begin_white_frame(mode);
 	sum = checksum(g_depth, WIDTH, HEIGHT);
 	alone = end_frame(back);
-	back = begin_frame(g_depth);
-	white_pass(mode);
-	slanted(mode, WHITE);
+	back = begin_white_frame(mode);
 	equal_pass(mode);
 	slanted(mode, RED);
 	both = end_frame(back);
@@ -266,7 +271,7 @@ static void drawn_then_equal(DWORD mode)
 		alone.white, both.white, both.red, (unsigned long)sum);
 	TEST_CHECK("depth", mode == ON_Z ? "drawn on z, then equal: every pixel drawn again" :
 		"drawn on w, then equal: every pixel drawn again",
-		alone.white > 150000 && both.white == 0 && both.red == alone.white);
+		alone.white > MIN_SLANTED_PIXELS && both.white == 0 && both.red == alone.white);
 }
 
 /* Read back the cells and check that every red rectangle and no blue one passed. */
@@ -317,10 +322,8 @@ static void moved_by_the_offset(bool with_program)
 	unsigned long drawn;
 	DWORD sum;
 	if (with_program)
-		show_register(&program, 0, 4);
-	back = begin_frame(g_depth);
-	white_pass(ON_W);
-	slanted(ON_W, WHITE);
+		show_register(&program, 0, VERTEX_COLOR_REGISTER);
+	back = begin_white_frame(ON_W);
 	keep(g_depth, plain[0], WIDTH, HEIGHT);
 	end_frame(back);
 	back = begin_frame(g_depth);
@@ -336,7 +339,7 @@ static void moved_by_the_offset(bool with_program)
 		with_program ? ", with a pixel program" : "", drawn, m.moved, m.still, m.other, (unsigned long)sum);
 	TEST_CHECK("depth", with_program ? "the offset on w, with a pixel program: every word 200 of its own steps lower" :
 		"the offset on w: every word 200 of its own steps lower",
-		drawn > 150000 && m.moved == drawn && m.still == 0 && m.other == 0);
+		drawn > MIN_SLANTED_PIXELS && m.moved == drawn && m.still == 0 && m.other == 0);
 }
 
 int main()

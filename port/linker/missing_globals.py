@@ -24,7 +24,9 @@ from .source_index import strip_source
 # gives its complete type. For an array without a bound or a failed measurement, the stand-in covers the highest
 # constant offset found in the objects and at least GLOBAL_FLOOR bytes.
 GLOBAL_FLOOR = 4096
-GLOBAL_ALIGN = 16
+GLOBAL_ALIGN = 16               # Alignment of the stand-in's address.
+GLOBAL_SIZE_MULTIPLE = 4        # Round the reserved byte count up to a whole word.
+GLOBAL_SIZE_PASSES = 3          # Try whole variables, retry rejected ones as elements, then compile the survivors.
 GLOBAL_OFFSET_LIMIT = 1 << 24   # Ignore offsets at or above this exclusive bound.
 UNMEASURED_ACCESS_BYTES = 16    # Reserve room for a load or store at the highest known offset.
 GLOBAL_TRIES = 4        # game files tried for one global's size, in order
@@ -93,7 +95,7 @@ def sizes_in(compile_cmd, src, unit, names):
     Returns {mangled name: (bytes, 'whole' or 'element', src)} for successful measurements."""
     head, forms, logs = GLOBAL_UNIT_HEAD % (src, str(ROOT / src)), dict((m, "whole") for m, _ in names), []
     first, obj = head.count("\n") + 1, unit.with_suffix(".o")
-    for attempt in range(3):
+    for attempt in range(GLOBAL_SIZE_PASSES):
         live = [(m, "(::%s)" % q if forms[m] == "whole" else "((::%s)[0])" % q) for m, q in names if forms[m]]
         if not live:
             break
@@ -256,10 +258,11 @@ def stand_in_globals(link, missing):
     tops = data_offsets([ROOT / o for m, *_ in wanted for o in link.symbols.asked_by[m]], [m for m, *_ in wanted])
     groups = dict((r.mangled, r.group) for r in link.rows)
     found, rows = [], []
+    mask = GLOBAL_SIZE_MULTIPLE - 1
     for mangled, plain, _, ident, users in wanted:
         measured = sizes.get(mangled, (None, None, None))
         size, how = stand_in_size(measured, tops.get(mangled), users, len(tries.get(mangled, ())[:GLOBAL_TRIES]))
-        size = (size + 3) & ~3
+        size = (size + mask) & ~mask
         found.append((mangled, size))
         rows.append((groups.get(mangled, "unknown"), plain, mangled, size, how, *declared_at(link, ident, users, measured[2]),
                      len(users), ", ".join(users[:6])))

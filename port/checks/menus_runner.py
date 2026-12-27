@@ -3,8 +3,9 @@
 for their reports. menus.py names it to port/menus/suite.py, which calls it in the place of port/menus/run.py; what follows
 it is that file's own.
 
-On Linux the game has both checkers. On Windows it has the one that undefined.c is for, in a program that is laid where
-port/menus looks for its own; the suite asks for it by --relink before the first path."""
+On Linux the game has both checkers, or the race detector where menus.py was asked for it. On Windows it has the one that
+undefined.c is for, in a program that is laid where port/menus looks for its own; the suite asks for it by --relink before the
+first path."""
 
 import argparse
 import json
@@ -22,6 +23,8 @@ import run as checks  # noqa: E402
 
 RUNNER = checks.ROOT / "port" / "menus" / "run.py"
 FOLDER = checks.OUT / "menus"           # the reports of a group: in the folder with its first path's name
+THREADS = checks.OUT / "menus-threads"  # the same from a game with the race detector,
+THREADS_SETTING = "PORT_CHECKS_MENUS_THREADS"   # which menus.py asks for by this, since the suite's words are its own
 WINDOWS = checks.OUT / "menus-windows"  # those of a path: in what its program wrote to the standard error
 WINDOWS_PROGRAMS = WINDOWS / "programs"
 WINDOWS_TAG = "checks-menus-windows"
@@ -58,14 +61,15 @@ def windows_map():
 
 
 def linux_words(group):
-    """port/menus/run.py's options for a group on a game with both checkers."""
-    found = checks.settings(address=True, undefined=checks.UNDEFINED_DEFAULT)
-    folder = FOLDER / group
+    """port/menus/run.py's options for a group on a game with both checkers, or with the race detector."""
+    threads = THREADS_SETTING in os.environ
+    found = checks.settings(threads=True) if threads else checks.settings(address=True, undefined=checks.UNDEFINED_DEFAULT)
+    folder = (THREADS if threads else FOLDER) / group
     folder.mkdir(parents=True, exist_ok=True)
     os.environ[checks.OVERRIDE_SETTING] = found["override"]
     # (a Vulkan driver that draws on the processor needs a second a frame with the checkers, and the addresses they need)
     more = ["--graphics", "software"] + ["--link-arg=" + word for word in found["link_args"]]
-    more += ["--env=%s=%s:log_path=%s" % (name, value, folder / "log") for name, value in sorted(found["run"].items())]
+    more += ["--env=" + setting for setting in checks.run_settings(found, folder)]
     return ["--play-arg=" + word for word in more]
 
 

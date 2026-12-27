@@ -31,8 +31,8 @@ def read_amount(word):
 
 
 def read_when(word):
-    """Parse a step's time as (value, clock, relative). Raise ValueError on invalid input.
-    relative is False for an absolute time or levelN, True for +amount or the next level.
+    """Parse a step's time as (value, clock, timing_mode). Raise ValueError on invalid input.
+    timing_mode is False for an absolute time or levelN, True for +amount or the next level.
     "now" counts from when the runtime reads the line. "wait" gives a screen ID or player count."""
     if ":" in word:
         m = WAIT_RE.match(word)
@@ -49,8 +49,8 @@ def read_when(word):
         if not word[5:].isdigit() or int(word[5:]) < 1:
             raise ValueError(word)
         return int(word[5:]), "levels", False
-    relative = word.startswith("+")
-    return read_amount(word[1:] if relative else word) + (relative,)
+    timing_mode = word.startswith("+")
+    return read_amount(word[1:] if timing_mode else word) + (timing_mode,)
 
 
 def wrong_words(action, words, clock, pad):
@@ -110,13 +110,13 @@ def script_steps(lines):
         if not words:
             continue
         try:
-            value, clock, relative = read_when(words[0])
+            value, clock, timing_mode = read_when(words[0])
         except ValueError:
             problems.append((number, NO_TIME % words[0]))
             continue
-        if relative in ("now", "wait"):
+        if timing_mode in ("now", "wait"):
             at = None
-        elif not relative or not steps:     # (the script's start is 0 on every clock)
+        elif timing_mode is False or not steps:     # (the script's start is 0 on every clock)
             at = value
         else:
             at = previous + value if previous_clock == clock and previous is not None else None
@@ -139,7 +139,7 @@ def script_steps(lines):
             continue
         previous, previous_clock = at, clock
         steps.append({"line": number, "time": at, "clock": clock, "pad": pad, "action": rest[0], "words": rest[1:],
-                      "note": note.strip(), "wait": when if relative == "wait" else None})
+                      "note": note.strip(), "wait": when if timing_mode == "wait" else None})
     return steps, problems
 
 

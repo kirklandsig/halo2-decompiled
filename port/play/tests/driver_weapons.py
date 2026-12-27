@@ -45,6 +45,12 @@ def weapons_are_read():
         assert (watches.weapon_held(reads), watches.weapon_held(reads, watches.LEFT)) == (right, left), hex(held)
     assert watches.weapon_held({}) is None
     drive = load_drive()
+    weapon = "g_object_headers->0x44->8+[wp1&0xffff]*12->"
+    assert watches.weapon_specs(1)[1:] == (weapon + "0x22a", weapon + "0x184:float")
+    definition = "g_tag_instances->8+[wd1&0xffff]*16->"
+    assert watches.magazine_specs(1)[1:] == [definition + "0x2c0", definition + "0x2c4->0xa:2"]
+    assert watches.RIDE_ROOM[1:] == ["g_tag_instances->8+[ridekind&0xffff]*16->0x1c8",
+                                     "g_tag_instances->8+[ridekind&0xffff]*16->0x1cc"]
     for spec in [*carried(0), CHARGE] + [w for i in range(4) for w in watches.magazine_specs(i)]:
         assert spec in drive.WATCHES, spec
 
@@ -77,19 +83,21 @@ class LyingAbout:
 
     def __init__(self, *weapons):
         header = objects.POOL_HEADER
-        self.parts = {self.POOL: bytearray(header.size * watches.POOL_SIZE), self.TABLE: bytearray(16 * 5)}
-        for kind, (magazines, most, triggers, behavior, recovery) in enumerate((
-                (1, 36, 1, 0, 0.1), (1, 0, 1, 3, 0.1), (0, 0, 0, 0, 0.0), (1, 12, 1, 1, 0.3), (1, 12, 1, 1, 0.1))):
+        kinds = ((1, 36, 1, 0, 0.1), (1, 0, 1, 3, 0.1), (0, 0, 0, 0, 0.0), (1, 12, 1, 1, 0.3), (1, 12, 1, 1, 0.1))
+        self.parts = {self.POOL: bytearray(header.size * watches.POOL_SIZE),
+                      self.TABLE: bytearray(objects.DEFINITION_ENTRY_SIZE * len(kinds))}
+        for kind, (magazines, most, triggers, behavior, recovery) in enumerate(kinds):
             at = self.KINDS + 0x1000 * kind
-            struct.pack_into("<I", self.parts[self.TABLE], 16 * kind + 8, at)
+            pointer = objects.DEFINITION_ENTRY_SIZE * kind + objects.DEFINITION_POINTER_OFFSET
+            struct.pack_into("<I", self.parts[self.TABLE], pointer, at)
             self.parts[at] = bytearray(objects.PARTS + 24)
-            struct.pack_into("<I", self.parts[at], objects.FLAGS, 0 if kind % 3 else objects.PAIRS)
+            struct.pack_into("<I", self.parts[at], objects.FLAGS, objects.PAIRS if kind in (0, 3) else 0)
             struct.pack_into("<iIiIiI", self.parts[at], objects.PARTS, magazines, at + 0x800, triggers, at + 0x900,
                              2 * triggers, at + 0xa00)
             self.parts[at + 0x800] = struct.pack("<10x2h", most, 0)
             self.parts[at + 0x900] = struct.pack("<6x2h", behavior, 1)          # (the second of its barrels)
-            self.parts[at + 0xa00] = bytearray(2 * objects.BARREL)
-            struct.pack_into("<f", self.parts[at + 0xa00], objects.BARREL + objects.RECOVERY, recovery)
+            self.parts[at + 0xa00] = bytearray(2 * objects.BARREL_SIZE)
+            struct.pack_into("<f", self.parts[at + 0xa00], objects.BARREL_SIZE + objects.RECOVERY, recovery)
         rows = [(w, objects.WEAPON, 0xffffffff) for w in weapons]
         extra = ((1.0, 0.0, 0.0), 90, 30, 0.0, 0)
         rows += [(extra, objects.VEHICLE, 0xffffffff), (extra, objects.WEAPON, 0xe1000005)]
@@ -148,17 +156,17 @@ def blade_by_need():
     for held, spare, cutting, away, more in (
             (0, 40, 0, True, {}), (0, 0, 0, False, {}), (0, 40, 990, False, {}), (1, 40, 0, False, {}), (1, 1, 0, False, {}),
             (1, 0, 0, True, {}), (1, 0, 0, False, {"later": 112}), (1, 0, 0, False, {"swapped": 900}),
-            (1, 0, 0, False, {"fresh": 0xe1000004}), (1, 40, 0, False, {"fresh": 0xe1000004})):
+            (1, 0, 0, False, {"fresh": HANDLES[1]}), (1, 40, 0, False, {"fresh": HANDLES[1]})):
         d, sent, _ = fighter([])
         d.s.update(more)
         d.memory = there.memory
         reads = dict(there.reads, **{watches.HELD: RIGHT_SLOT_1 if held else RIGHT_SLOT_0})
-        for i, (handle, both, kind) in enumerate(((0xe1000003, 0, 0xab0002), (0xe1000004, spare, 0xab0003))):
+        for i, (handle, both, kind) in enumerate(((HANDLES[0], 0, 0xab0002), (HANDLES[1], spare, 0xab0003))):
             reads.update(zip(watches.weapon_specs(i), (handle, both, as_read(0.0))))
             reads.update(zip(watches.magazine_specs(i), (kind, 1 if i else 0, 12)))
         d.s["cutting"] = cutting
         d.weapon_in_hand(1000, reads)
-        assert d.s["blades"] == [0xe1000003] and d.single() == bool(held), d.s
+        assert d.s["blades"] == [HANDLES[0]] and d.single() == bool(held), d.s
         assert d.s["rounds"] == ((spare, 0) if held else (0, spare)), d.s["rounds"]
         assert sent == (["+0 " + weapons.OTHER_WEAPON] if away else []), (held, spare, cutting, sent)
         assert ("fresh" in d.s) == ("fresh" in more and not spare), (spare, more)
@@ -529,13 +537,13 @@ def position_limits():
 def nearby_objects_in_order():
     """The log includes the nearest objects first and skips unreadable coordinates and other floors."""
     d, _, _ = fighter([])
-    places = [(3, 0, 0), (math.nan, 0, 0), (0, 0, 5), (0, 2, 0)]
+    places = [(3, 0, 0), (math.nan, 0, 0), (0, 0, 5), (0, 2, 0), (1, 0, 0)]
     d.pool = lambda reads: [(i, True, objects.UNIT, i) for i in range(1, len(places) + 1)]
 
     def memory(at, size):
-        """Return an unparented unit record at the requested place."""
+        """Only the last unit has a parent, in slot zero. The high half never selects a slot."""
         raw = bytearray(size)
-        struct.pack_into("<I", raw, objects.PARENT, objects.NONE)
+        struct.pack_into("<I", raw, objects.PARENT, 0xabcd0000 if at == len(places) else 0xabcdffff)
         struct.pack_into("<3f", raw, objects.PLACE, *places[at - 1])
         return raw
 

@@ -1,4 +1,5 @@
-"""One path of a pass: its script's run on the Linux or the Windows program, and its table."""
+"""Run one menu script through the Linux or Windows harness and write its table.
+Start with PathRun.run for a new run or PathRun.table_again to reuse the last run's readings."""
 import os
 import shlex
 import shutil
@@ -71,7 +72,7 @@ class PathRun:
         return shlex.join(self.command)
 
     def run(self, names):
-        """Plays the path and writes its table; the table's data. NAMES are the screens' names."""
+        """Play the path, write its table and return the table data. NAMES gives the screen names."""
         self.say("menus/run.py: %s: %s" % (self.name, self.command_words()))
         since, saves = time.time(), self.settings["saves"]
         if saves:

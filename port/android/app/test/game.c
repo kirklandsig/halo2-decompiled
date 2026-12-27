@@ -10,8 +10,11 @@
 static struct port_progress status;
 static int connected, film;
 
+static const uint64_t WAIT_START_NS = 1000000000;
+static const uint64_t PREPARATION_DUE_NS = 3000000000;
+
 /* Bridge.start supplies the game folder, save folder and online setting.
-   The second start adds the player's tilt choices. */
+   The second start adds the player's choices for tilting and the picture. */
 static const struct port_setting_pair expected_settings[] = {
 	{"HALO2_PORT_DRIVE_D", "/game/🎮"},
 	{"HALO2_PORT_ROOT", "/saves"},
@@ -19,7 +22,9 @@ static const struct port_setting_pair expected_settings[] = {
 	{"HALO2_PORT_TILT_AIM", "zoomed"},
 	{"HALO2_PORT_TILT_AIM_SPEED", "2.5"},
 	{"HALO2_PORT_TILT_AIM_INVERT_HORIZONTAL", "0"},
-	{"HALO2_PORT_TILT_AIM_INVERT_VERTICAL", "1"}
+	{"HALO2_PORT_TILT_AIM_INVERT_VERTICAL", "1"},
+	{"HALO2_PORT_WIDESCREEN", "1"},
+	{"HALO2_PORT_WINDOW_FIT", "stretch"}
 };
 enum { bridge_settings = 3, all_settings = sizeof(expected_settings) / sizeof(expected_settings[0]) };
 
@@ -33,8 +38,8 @@ int port_start(const struct port_setting_pair *settings, size_t count)
 		assert(!strcmp(settings[i].value, expected_settings[i].value));
 	}
 	film = 0;
-	status = (struct port_progress){.state = PORT_RUNNING, .frames = 17, .nanoseconds = 2999999999,
-		.pictures = {.menus = {3, 51000000}, .levels = {2, 67000000}, .programs = 5, .waiting_since = 1000000000,
+	status = (struct port_progress){.state = PORT_RUNNING, .frames = 17, .nanoseconds = PREPARATION_DUE_NS - 1,
+		.pictures = {.menus = {3, 51000000}, .levels = {2, 67000000}, .programs = 5, .waiting_since = WAIT_START_NS,
 			.game = 32000000, .vertex = 7000000, .draw = 35000000, .wait = 15000000,
 			.driver = 22000000, .show = 6000000, .pace = 1000000, .still = 11000000, .held = 14,
 			.files = {[PORT_WORK_NONE] = 8000000, [PORT_WORK_CHECKPOINT] = 3000000,
@@ -50,8 +55,8 @@ int port_film(int tap)
 	   message. The next starts a film, which hides the message. */
 	if (tap)
 	{
-		film = status.nanoseconds == 3000000000;
-		status.nanoseconds = 3000000000;
+		film = status.nanoseconds == PREPARATION_DUE_NS;
+		status.nanoseconds = PREPARATION_DUE_NS;
 	}
 	return status.state == PORT_RUNNING && film;
 }

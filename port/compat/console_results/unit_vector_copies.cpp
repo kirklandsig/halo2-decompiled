@@ -29,13 +29,14 @@ static void port_test(void)
 		{ 0x3f240b78, 0x3ee75f40, 0x3f48bbc9, 0x3f5135c5, 0x3f138979 },
 		{ 0x3e9c946c, 0xbee8588b, 0x3f0c1745, 0x3f0f10d6, 0xbf544aed },
 	};
+	int const pair_count = NUMBEROF(pairs);
 	int wrong_normalizations = 0, wrong_magnitudes = 0;
 
 	port_normal(port_with_fallback, "a vector made unit length, or the fallback");
 	port_normal(normalize3d, "the shared header's copy");
 	port_normal(normalize_inline, "the copy for files that expand it");
 
-	for (int i = 0; i < (int)(sizeof(pairs) / sizeof(pairs[0])); i++)
+	for (int i = 0; i < pair_count; i++)
 	{
 		point2f p = *(point2f const *)pairs[i];
 		real volatile length = magnitude2d((vector2f const *)pairs[i]);
@@ -43,6 +44,6 @@ static void port_test(void)
 		length = planar_normalize(&p);
 		wrong_normalizations += *(unsigned long *)&length != pairs[i][2] || memcmp(&p, &pairs[i][3], sizeof(p));
 	}
-	printf("%d and %d of 8 pairs otherwise than the console's\n", wrong_normalizations, wrong_magnitudes);
+	printf("%d and %d of %d pairs otherwise than the console's\n", wrong_normalizations, wrong_magnitudes, pair_count);
 	port_check(!wrong_normalizations && !wrong_magnitudes, "the same in a plane");
 }

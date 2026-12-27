@@ -23,7 +23,7 @@ def written_folders(base):
     for turn in (1, 2):
         # another time of the linker's, another folder of the machine's
         files = {"windows": maker.windows_files(windows_program(turn), windows_program(turn + 5), b"list\r\n", COMMIT, "a command",
-                                                report=maker.report_files(base)),
+                                                scripts=maker.windows_scripts(maker.windows_start(), base)),
                  "linux": maker.linux_files(linux_program(turn), {}, COMMIT, "a command")}
         for system in files:
             folder = base / str(turn) / ("halo2 " + system)

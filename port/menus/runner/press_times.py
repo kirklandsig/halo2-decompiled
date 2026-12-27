@@ -226,6 +226,15 @@ def frame_rows(samples, first, last, parts):
     return got
 
 
+def sum_timings(timings):
+    """Return the total seconds for each part named in the timing dictionaries."""
+    totals = {}
+    for parts in timings:
+        for name, seconds in parts.items():
+            totals[name] = totals.get(name, 0.0) + seconds
+    return totals
+
+
 def press_frames(samples, parts, press, read, turn, target, until):
     """Return frame counts and timings from a press to its finished screen, or None if samples are missing.
     PRESS, READ and TURN are run seconds when the button goes down, the game reads it and the watch sees a change.
@@ -253,10 +262,7 @@ def press_frames(samples, parts, press, read, turn, target, until):
     frames = frame_rows(samples, first, shown, parts)
     whole = samples[shown]
     moving = [s for s in samples[change:rest + 1] if s.moving]
-    total = {}
-    for f in frames:
-        for name, x in f["parts"].items():
-            total[name] = total.get(name, 0.0) + x
+    total = sum_timings(f["parts"] for f in frames)
 
     elapsed = whole.second - press
     drawing = dict((n, round(x, 4)) for n, x in total.items() if n not in (GAME, PACE))
@@ -275,15 +281,19 @@ def press_frames(samples, parts, press, read, turn, target, until):
 def timed_presses(rows, turns, samples, parts):
     """Adds timings through the finished screen to each press's row. TURNS gives the run second of each change
     the runner sees. Look for a change before the next press with a recorded read. Use that press's read time
-    if its press time is missing. Leave the timings empty if there is no change in that interval."""
+    if its press time is missing or zero. Leave the timings empty if there is no change in that interval."""
     reads = press_read_times(rows)
     for i, r in enumerate(rows):
         r["frames"] = None
         if reads[i] is None or r.get("run second") is None:
             continue
         after = next((k for k in range(i + 1, len(rows)) if reads[k] is not None), None)
-        until = rows[after].get("run second") or reads[after] if after is not None else float("inf")
-        target = rows[after]["read"].get("on") if after is not None else r.get("top after")
+        if after is None:
+            until = float("inf")
+            target = r.get("top after")
+        else:
+            until = rows[after].get("run second") or reads[after]
+            target = rows[after]["read"].get("on")
         since = r["read"].get("before", reads[i] - READ_LOOKBACK_SECONDS)
         turn = next((t for t in turns if since < t < until), None)
         if turn is not None:
@@ -306,10 +316,7 @@ def frame_lines(rows, most=10):
         return []
     got = [r["frames"] for r in timed]
     moved = [g for g in got if g["moves"]]
-    drawing = {}
-    for g in got:
-        for name, x in g["drawing"].items():
-            drawing[name] = drawing.get(name, 0.0) + x
+    drawing = sum_timings(g["drawing"] for g in got)
     whole = sum(drawing.values()) + sum(g["game"] + g["pace"] for g in got)
     out = ["press to finished screen: %d presses, median %d frames and %.2f s, most %d frames and %.2f s; %d of them "
            "changed the screen, with a median of %d frames in which one moves" % (

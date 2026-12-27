@@ -300,14 +300,16 @@ static void copy_lengths()
 
 /* Unbuffered map copies on three kinds of disk and an ordinary buffered file. */
 enum copy_case { QUICK, BUFFERED_FILE, SLOW, STOPPED, COPY_CASES };
-enum { BEGINS = 4, MOST = 32 }; /* megabytes: a flush's least, and a write's wait for its end */
-enum { WAITED = 500 };
+enum { FLUSH_START_MB = 4, MAX_PENDING_MB = 32 };
+/* A held flush covers the first batch. One more megabyte after this makes the writer wait. */
+enum { BEFORE_WAIT_MB = FLUSH_START_MB + MAX_PENDING_MB - 1 };
+enum { WRITE_WAIT_THRESHOLD_MS = 500 };
 
 struct copy_run
 {
 	int background_flushes, game_thread_flushes; /* during the writes */
 	int final_flushes, unflushed_mb; /* calls by the game at the end and data still pending afterwards */
-	DWORD longest;                /* milliseconds of the longest write; one of WAITED waits for the disk */
+	DWORD longest;                /* longest write in milliseconds */
 	bool wrote;
 };
 static int g_begun_by_a_write, g_done_with_it; /* flushes on the quick disk; those that were done when the write returned */
@@ -324,11 +326,18 @@ static bool write_copy(HANDLE file, DWORD size)
 	return WriteFile(file, g_piece, size, &count, NULL) && count == size;
 }
 
+/* Write just enough of the copy to request a background flush. */
+static void start_flush(HANDLE file)
+{
+	for (int i = 0; i < FLUSH_START_MB; i++)
+		write_copy(file, sizeof(g_piece));
+}
+
 /* the megabytes of a copy, and the game's flush at its end */
 static void fill_copy(HANDLE file, copy_case which, copy_run *run)
 {
 	/* (the held disk: up to the last write that may go on without it) */
-	const int pieces = which == STOPPED ? BEGINS + MOST - 1 : 30;
+	const int pieces = which == STOPPED ? BEFORE_WAIT_MB : 30;
 	g_flushes = g_flushes_here = g_flushes_done = g_written = g_on_disk = 0;
 	g_flush_ms = which == SLOW ? 600 : which == QUICK ? 20 : 0;
 	g_flush_held = which == STOPPED;
@@ -362,8 +371,7 @@ static void fill_copy(HANDLE file, copy_case which, copy_run *run)
 static void failed_flush_on_the_way(HANDLE file)
 {
 	g_fail_flush = true;
-	for (int i = 0; i < BEGINS; i++)
-		write_copy(file, sizeof(g_piece));
+	start_flush(file);
 	bool failed = false;
 	for (int i = 0; i < 12000 && !failed; i++)
 	{
@@ -403,7 +411,7 @@ static void copies_on_each_disk()
 		fill_copy(file, which, &run);
 		/* (a busy PC may hold up one write in a copy: a runtime that waits does so in each) */
 		const bool slow_disk = which == SLOW || which == STOPPED;
-		for (int again = 0; again < 4 && slow_disk && run.wrote && run.longest >= WAITED; again++)
+		for (int again = 0; again < 4 && slow_disk && run.wrote && run.longest >= WRITE_WAIT_THRESHOLD_MS; again++)
 			fill_copy(file, which, &run);
 		wrote = wrote && run.wrote;
 		if (which == QUICK)
@@ -420,7 +428,8 @@ static void copies_on_each_disk()
 			!quick.game_thread_flushes && !slow.game_thread_flushes && !stopped.game_thread_flushes);
 	/* (more than half: a busy PC may make a quick flush a slow one) */
 	TEST_CHECK("WriteFile", "a quick disk: the write that begins a flush returns when that is done", g_begun_by_a_write >= 5 && 2 * g_done_with_it > g_begun_by_a_write);
-	TEST_CHECK("WriteFile", "no write waits for a slow disk's flush, also when the calendar's clock is set back, nor for one that never ends", slow.longest < WAITED && stopped.longest < WAITED);
+	TEST_CHECK("WriteFile", "no write waits for a slow disk's flush, also when the calendar's clock is set back, nor for one that never ends",
+		slow.longest < WRITE_WAIT_THRESHOLD_MS && stopped.longest < WRITE_WAIT_THRESHOLD_MS);
 	TEST_CHECK("FlushFileBuffers", "the game's own flush: once more, and nothing is behind the disk after it",
 		quick.final_flushes == 1 && slow.final_flushes == 1 && stopped.final_flushes == 1 &&
 			!quick.unflushed_mb && !slow.unflushed_mb && !stopped.unflushed_mb);
@@ -435,7 +444,7 @@ static void copy_ahead_of_its_disk()
 	bool wrote = true;
 	g_flush_ms = 0;
 	g_flush_held = true;
-	for (int i = 0; i < BEGINS + MOST - 1; i++)
+	for (int i = 0; i < BEFORE_WAIT_MB; i++)
 		wrote = write_copy(file, sizeof(g_piece)) && wrote;
 	const DWORD begun = GetTickCount();
 	HANDLE disk = CreateThread(NULL, 0, disk_goes_on, NULL, 0, NULL);
@@ -459,8 +468,7 @@ static void flush_beside_a_failing_one(bool write_fails)
 	g_flushes = 0;
 	g_flush_ms = 0;
 	g_flush_held = g_held_fails = true;
-	for (int i = 0; i < BEGINS; i++)
-		write_copy(file, sizeof(g_piece));
+	start_flush(file);
 	for (int i = 0; i < 1000 && !g_flushes; i++)
 		Sleep(1);
 	if (write_fails)
@@ -495,8 +503,7 @@ static DWORD WINAPI write_a_copy_that_flushes(void *file)
 {
 	const DWORD begun = GetTickCount();
 	g_file_work_begun = true;
-	for (int i = 0; i < BEGINS; i++)
-		write_copy((HANDLE)file, sizeof(g_piece));
+	start_flush((HANDLE)file);
 	g_flush_left = g_flushes == 1 && !g_flushes_done;
 	g_write_ms = GetTickCount() - begun;
 	g_file_work_done = true;
@@ -626,7 +633,7 @@ static void game_waits()
 }
 
 /* the longest that a write waits for the flush it began, in milliseconds (map_copies.c, PORT_FLUSH_WAIT_MS) */
-enum { MOST_WAIT = 150 };
+enum { FLUSH_WAIT_LIMIT_MS = 150 };
 
 /* Checks that a map write stops waiting for its background flush when
    the game waits for the file thread. The game's final flush still waits
@@ -651,11 +658,11 @@ static void copy_gives_way_to_the_game()
 	{
 		FlushFileBuffers(copy);
 		g_flushes_done = g_flushes = 0;
-		g_flush_ms = MOST_WAIT - 10;
+		g_flush_ms = FLUSH_WAIT_LIMIT_MS - 10;
 		waited_for(write_a_copy_that_flushes, copy, &whole);
-		went_on = g_flush_left && g_write_ms < MOST_WAIT;
+		went_on = g_flush_left && g_write_ms < FLUSH_WAIT_LIMIT_MS;
 	}
-	printf("     a write that begins a flush of 60 ms: %lu ms; one of %d ms with the game waiting: %lu ms\n", alone, MOST_WAIT - 10, g_write_ms);
+	printf("     a write that begins a flush of 60 ms: %lu ms; one of %d ms with the game waiting: %lu ms\n", alone, FLUSH_WAIT_LIMIT_MS - 10, g_write_ms);
 	TEST_CHECK("WriteFile", "the write that begins a flush waits for it while the game does not wait", alone >= 55);
 	TEST_CHECK("WriteFile", "and goes on without it when the game stands and waits", went_on);
 	/* the flush runs to its end, and the game's own waits for all of it */

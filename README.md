@@ -693,6 +693,8 @@ People who took part without a merged pull request of their own:
   changed (#2509). Both are made and come with the next Android build.
 - [rockman6554](https://github.com/rockman6554): found the phones on which the
   Android app cannot start yet (#2512), with the list of memory that shows why.
+- [michaelmouton](https://github.com/michaelmouton): the first two levels on a
+  laptop chip (Iris Xe), and a clear list of wishes for Windows
 
 If you took part and are not named here, or your entry leaves something out,
 open an issue and it will be put right.

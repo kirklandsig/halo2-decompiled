@@ -74,6 +74,8 @@ static float port_vk_past_from(float const numbers[PORT_LOD_FIELDS], int *never)
 	return kept[slot].from;
 }
 
+enum { PORT_VK_X87_ROUND_MASK = 0x0c00u, PORT_VK_SSE_ROUND_MASK = 0x6000u };
+
 /* Prepares the texture stage masks and resets the triangle counts for one draw.
    Enables the wide writer only if requested and both x87 and SSE round to nearest.
    For that writer, it also computes the shared plane mask, texture levels and
@@ -95,7 +97,7 @@ static void port_vk_recording_begin(struct port_vk_recording *draw, struct port_
 #else
 	control = port_x87_control_word();   /* port/compat/not_x86 */
 #endif
-	draw->wide = wide && !(control & 0x0c00u) && !(_mm_getcsr() & 0x6000u);
+	draw->wide = wide && !(control & PORT_VK_X87_ROUND_MASK) && !(_mm_getcsr() & PORT_VK_SSE_ROUND_MASK);
 	if (!draw->wide)
 		return;
 	draw->make = draw->stages.flat_on | draw->stages.needs;
@@ -214,16 +216,30 @@ struct port_vk_wide
 	__m128 dx01, dx20, dy01, dy20, inverse, over_w[3];
 };
 
+enum { PORT_VK_ALL_CORNERS = 7, PORT_VK_ADJACENT_PAIRS = 3 };
+
+/* Did all three corners pass the comparison? Ignore the spare fourth lane. */
+PORT_VK_WIDE int port_vk_all_corners(__m128 comparison)
+{
+	return (_mm_movemask_ps(comparison) & PORT_VK_ALL_CORNERS) == PORT_VK_ALL_CORNERS;
+}
+
+/* Comparing corners 0 with 1 and 1 with 2 suffices to tell if all three w values are equal. */
+PORT_VK_WIDE int port_vk_equal_w(__m128 w)
+{
+	__m128 const next = _mm_shuffle_ps(w, w, _MM_SHUFFLE(3, 0, 2, 1));
+	return (_mm_movemask_ps(_mm_cmpeq_ps(w, next)) & PORT_VK_ADJACENT_PAIRS) == PORT_VK_ADJACENT_PAIRS;
+}
+
 /* whether every w is above 0, not all three the same (port_vk_perspective), and every place within
    port_vk_from_step's reach */
 PORT_VK_WIDE int port_vk_wide_fits(struct port_vk_corners const *from)
 {
 	__m128 const magnitude_mask = _mm_castsi128_ps(_mm_set1_epi32(0x7fffffff));
-	__m128 const limit = _mm_set1_ps(32768.0f), w = from->w;
+	__m128 const limit = _mm_set1_ps(PORT_VK_SNAP_LIMIT), w = from->w;
 	__m128 const near = _mm_and_ps(_mm_cmplt_ps(_mm_and_ps(from->x, magnitude_mask), limit),
 		_mm_cmplt_ps(_mm_and_ps(from->y, magnitude_mask), limit));
-	return (_mm_movemask_ps(_mm_and_ps(_mm_cmpgt_ps(w, _mm_setzero_ps()), near)) & 7) == 7 &&
-		(_mm_movemask_ps(_mm_cmpeq_ps(w, _mm_shuffle_ps(w, w, _MM_SHUFFLE(3, 0, 2, 1)))) & 3) != 3;
+	return port_vk_all_corners(_mm_and_ps(_mm_cmpgt_ps(w, _mm_setzero_ps()), near)) && !port_vk_equal_w(w);
 }
 
 /* the corners' places in steps (port_raster_snap_corners), and one over each w and over the area's size in those

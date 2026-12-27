@@ -20,11 +20,14 @@
    A group is one after another rather than each step over every group: no lane reads another's numbers, and the address
    register is a row of the group's own. */
 
-/* the numbers the code reads, a lane each */
-static union { DWORD words[4]; __m128 v; } const port_row_code_sign = { { 0x80000000u, 0x80000000u, 0x80000000u, 0x80000000u } };
-static union { float f[4]; __m128 v; } const port_row_code_one = { { 1.0f, 1.0f, 1.0f, 1.0f } },
-	port_row_code_least = { { 5.42101e-20f, 5.42101e-20f, 5.42101e-20f, 5.42101e-20f } },
-	port_row_code_most = { { 1.884467e19f, 1.884467e19f, 1.884467e19f, 1.884467e19f } };
+/* Each constant has the same value in all four lanes.
+   The two limits clamp the reciprocal's magnitude as in port_row_rcc. */
+#define PORT_RC_LANES(value) { { value, value, value, value } }
+static union { DWORD words[4]; __m128 v; } const port_row_code_sign = PORT_RC_LANES(0x80000000u);
+static union { float f[4]; __m128 v; } const port_row_code_one = PORT_RC_LANES(1.0f),
+	port_row_code_least = PORT_RC_LANES(5.42101e-20f),
+	port_row_code_most = PORT_RC_LANES(1.884467e19f);
+#undef PORT_RC_LANES
 
 /* the packed operations (the byte after 0x0f) */
 enum
@@ -613,7 +616,7 @@ static void port_rc_step(struct port_row_writer *c)
    different registers can run independently. */
 static void port_rc_look(struct port_row_writer *c)
 {
-	/* Match port_row_results in graphics_program_rows.c, followed by the two single parts. */
+	/* Follow port_row_results in graphics_program_rows.c. Only fog and point size use a single part. */
 	static unsigned char const results[] = { 0, 3, 4, 9, 10, 11, 12, 7, 8, PORT_OUTPUT_FOG, PORT_OUTPUT_POINT_SIZE };
 	enum { RESULTS = sizeof(results) / sizeof(results[0]), WHOLE = RESULTS - 2 };
 	int k, i, n = 0;

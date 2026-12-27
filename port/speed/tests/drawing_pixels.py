@@ -38,7 +38,7 @@ def unchanged_pixels():
                               ("turned off", {"HALO2_PORT_PIXEL_DARK": "0"})])
     faults = ("the alpha forgotten", "another blend", "any program", "one of two", "a corner's red alone")
     runs = host_test(what, "unchanged_pixels_test.c",
-                     forms + [(3000, 1, n, (fault, {})) for n, fault in enumerate(faults, 1)])
+                     forms + [(6000, 1, n, (fault, {})) for n, fault in enumerate(faults, 1)])
     if not runs:
         return
     # draws, with such a texel or corner color, passes by rows of that kind, pixels shaded, left as they were, wrong

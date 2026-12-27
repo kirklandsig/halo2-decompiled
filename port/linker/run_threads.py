@@ -20,6 +20,8 @@ from .objects import STRONG_TYPES
 # since a waiting thread has the libraries' and the device's frames above the game's.
 THREAD_STACK_BYTES = 16384
 SNAPSHOT_TRIES = 25
+WAITID_POLL_SECONDS = 0.0005
+THREAD_STATE_POLL_SECONDS = 0.002
 # what a thread in one of these 32-bit system calls does, in words
 WAIT_WORDS = {240: "waiting (a futex)", 422: "waiting (a futex)", 267: "sleeping", 407: "sleeping",
               162: "sleeping", 168: "polling", 414: "polling", 309: "polling", 142: "waiting on files",
@@ -28,10 +30,24 @@ WAIT_WORDS = {240: "waiting (a futex)", 422: "waiting (a futex)", 267: "sleeping
               29: "paused"}
 
 
+def linux_thread_state(call, stopped):
+    """Describe a thread by its system call, using the report's wording for a thread stopped while running."""
+    if call is None:
+        return "running"
+    if call == -1:
+        return stopped
+    return WAIT_WORDS.get(call, "in system call %d" % call)
+
+
+def read_thread_ids(pid):
+    """Read thread IDs in directory order, letting a failed scan end stand_still immediately."""
+    return (int(t) for t in os.listdir("/proc/%d/task" % pid))
+
+
 def thread_ids(pid):
     """Return the process's thread IDs in order, or an empty list if /proc cannot supply them."""
     try:
-        return sorted(int(t) for t in os.listdir("/proc/%d/task" % pid))
+        return sorted(read_thread_ids(pid))
     except (OSError, ValueError):
         return []
 
@@ -127,7 +143,11 @@ def image_exports(image, name):
     """Whether a program's dynamic symbol table defines a name."""
     p = subprocess.run([find_tool("nm") or "nm", "-D", "--defined-only", str(image)], capture_output=True,
                        text=True, errors="replace")
-    return any(l.split()[-1].split("@")[0] == name for l in p.stdout.splitlines() if l.split())
+    for line in p.stdout.splitlines():
+        parts = line.split()
+        if parts and parts[-1].split("@")[0] == name:
+            return True
+    return False
 
 
 # port/link/thread_start.c records the kernel thread id and the flags below. port/link/start.cpp
@@ -331,22 +351,22 @@ def stand_still(pid, seconds=1.0):
         while os.waitid(os.P_PID, pid, os.WSTOPPED | os.WNOWAIT | os.WNOHANG) is None:
             if time.monotonic() > until:
                 return
-            time.sleep(0.0005)
+            time.sleep(WAITID_POLL_SECONDS)
         return
     except OSError:
         pass
     while time.monotonic() < until:
         try:
             states = []
-            for t in os.listdir("/proc/%d/task" % pid):
-                with open("/proc/%d/task/%s/stat" % (pid, t)) as f:
+            for tid in read_thread_ids(pid):
+                with open("/proc/%d/task/%d/stat" % (pid, tid)) as f:
                     st = f.read()
                 states.append(st[st.rindex(")") + STATE_AFTER_NAME])
         except (OSError, ValueError):
             return
         if states and all(state in STOPPED_STATES for state in states):
             return
-        time.sleep(0.002)
+        time.sleep(THREAD_STATE_POLL_SECONDS)
 
 
 def stop_and_snapshot(pid, snap):

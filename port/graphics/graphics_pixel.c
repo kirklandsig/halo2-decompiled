@@ -142,8 +142,6 @@ static void port_pixel_begin_stage(struct port_pixel_state *state, DWORD stage)
 	}
 }
 
-enum { PORT_INPUT_ALPHA = 0x10, PORT_FINAL_G_SHIFT = 8 };
-
 /* Mark each active texture stage that reads a texel with alpha kill
    enabled (D3DTSS_ALPHAKILL 4). Alpha kill discards a pixel when the
    filtered alpha rounds to byte 0, whatever the texture mode.
@@ -903,15 +901,14 @@ float port_stage_lod(float rho, float half_log, float const numbers[PORT_LOD_FIE
 	return nearest >= 1.0f ? nearest : 0.25f;
 }
 
-/* HALO2_PORT_RASTER_SETUP (graphics_planes.c, "the two forms"):
-   unset or 1, a triangle's levels take the base 2 logarithm only
-   where the stage's rule reads it (port_stage_lod reads half_log where the
-   level bias is not 0, for the minifying test, and where a stage that
-   reads its levels is minified; for any other stage, a stage that is off
-   among them, the level is 0 or 0.25 whatever it is); 0, at every stage
-   whose level is worked out for the triangle;
-   check, both, compared (the counts on the error output, "graphics:
-   triangle levels check: ...") */
+/* HALO2_PORT_RASTER_SETUP controls which triangle levels need a logarithm.
+   With 1 or the default, compute it for a nonzero bias or a minified stage
+   that reads mip levels. Otherwise port_stage_lod can choose 0 or 0.25
+   without it, even for an inactive stage. With 0, compute it for every
+   stage whose level is set here. With check, compare both results and
+   report the counts on stderr under "graphics: triangle levels check".
+   The plane checks in graphics_planes.c register their own report on
+   first use so either check can run alone. */
 static int port_lods_mode_value = -1;
 static unsigned long port_lods_counts[3];   /* triangles compared, different, logs left out */
 
@@ -1158,11 +1155,11 @@ DWORD port_pixel_stencil_word(struct port_pixel_state const *state, DWORD operat
 	{
 	case D3DSTENCILOP_REPLACE: value = state->stencil_reference; break;
 	case 0: value = 0; break;
-	case 0x1e02: value = old < 255 ? old + 1 : 255; break;
-	case 0x1e03: value = old > 0 ? old - 1 : 0; break;
-	case 0x150a: value = ~old; break;
-	case 0x8507: value = old + 1; break;
-	case 0x8508: value = old - 1; break;
+	case PORT_PIXEL_STENCIL_INCREMENT_SATURATE: value = old < 255 ? old + 1 : 255; break;
+	case PORT_PIXEL_STENCIL_DECREMENT_SATURATE: value = old > 0 ? old - 1 : 0; break;
+	case PORT_PIXEL_STENCIL_INVERT: value = ~old; break;
+	case PORT_PIXEL_STENCIL_INCREMENT_WRAP: value = old + 1; break;
+	case PORT_PIXEL_STENCIL_DECREMENT_WRAP: value = old - 1; break;
 	default: return word;                       /* keep (D3DSTENCILOP_KEEP), and any other */
 	}
 	return (word & ~state->stencil_write_mask) | (value & state->stencil_write_mask);

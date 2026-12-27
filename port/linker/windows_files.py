@@ -194,14 +194,16 @@ class WindowsFiles:
     def port_object(self, file):
         return self.out / "port" / (port_object_stem(file) + ".obj")
 
-    def source_words(self, file):
-        """The compiler's words for a port file, or for its scratch form with the file's folder in reach of its includes."""
+    def source_words(self, file, obj):
+        """Name the source and output, keeping the original include directory for a replacement source."""
         flags, source = source_built(file, self.scratch)
-        return flags + ["-c", source]
+        return flags + ["-c", source, "-o", str(obj)]
 
-    def c_command(self, kind, file):
-        return with_port_opt(self.c_commands[kind], self.args.port_opt) + ["-D" + define for define in self.args.define] + \
-            self.online(file)
+    def c_command(self, kind, file, obj, headers=()):
+        """Build the C command with any fallback headers before the source's own include flags."""
+        command = with_port_opt(self.c_commands[kind], self.args.port_opt)
+        command.extend("-D" + define for define in self.args.define)
+        return command + self.online(file) + list(headers) + self.source_words(file, obj)
 
     def online(self, file):
         return [ONLINE_NATIVE_DEFINE] if self.args.online_native and file.startswith("port/online/") else []
@@ -211,26 +213,27 @@ class WindowsFiles:
         self.runtime_files, jobs = ["port/runtime/" + f for f in self.runtime.WINDOWS_RUNTIME], []
         for file in port_link_files():
             obj = self.port_object(file)
-            made = self.source_words(file) + ["-o", str(obj)]
             if file == COMPILER_LAYER:
                 jobs.append((file, obj, self.c_commands["layer"], LAYER))
             elif file in self.runtime_files:
-                jobs.append((file, obj, self.c_command("runtime", file) + made, RUNTIME))
+                jobs.append((file, obj, self.c_command("runtime", file, obj), RUNTIME))
             elif file.startswith("port/runtime/"):
                 self.not_built[file] = "a Linux backend (not in the runtime's Windows list)"
             elif file.endswith(".cpp"):
-                jobs.append((file, obj, self.command + self.online(file) + made, CPP))
+                jobs.append((file, obj, self.command + self.online(file) + self.source_words(file, obj), CPP))
             else:
-                jobs.append((file, obj, self.c_command("port", file) + made, PORT))
+                jobs.append((file, obj, self.c_command("port", file, obj), PORT))
         return jobs
 
     def with_stand_in_headers(self, job):
         """Return a fallback command that adds the runtime's stand-in headers, or None for jobs other than PORT."""
         file, obj, _, how = job
-        return self.c_command("port", file) + ["-I" + self.probe.WINDOWS_HOST_HEADERS] + self.source_words(file) + \
-            ["-o", str(obj)] if how == PORT else None
+        if how != PORT:
+            return None
+        return self.c_command("port", file, obj, ["-I" + self.probe.WINDOWS_HOST_HEADERS])
 
     def keep_port_file(self, job):
+        """Reuse the object if either header search matches its record, logging the command that built it."""
         file, obj, command, how = job
         second = self.with_stand_in_headers(job)
         record = self.kept(obj, [(command, "")] + ([(second, "")] if second else []), made_of(self.scratch.get(file, file)))
@@ -242,6 +245,7 @@ class WindowsFiles:
         return file, obj, record["kind"] or how, None
 
     def compile_port_file(self, job):
+        """Compile one file, retrying with the runtime's headers only if the compiler reports a missing header."""
         file, obj, command, how = job
         source, record = self.scratch.get(file, file), obj.with_suffix(".cmd")
         made, second = made_of(source), self.with_stand_in_headers(job)
@@ -336,8 +340,8 @@ class WindowsFiles:
         self.start = {}
         for key, file in self.start_sources():
             obj = self.out / ("start_%s.obj" % key)
-            if self.run(self.c_commands["runtime"] + (details if key == "start" else []) + self.source_words(file) +
-                        ["-o", str(obj)]).returncode:
+            command = self.c_commands["runtime"] + (details if key == "start" else []) + self.source_words(file, obj)
+            if self.run(command).returncode:
                 raise NotMade("the start-up's %s does not compile (windows/link.log)" % file)
             self.start[key] = obj
             self.source_of[obj.name] = file

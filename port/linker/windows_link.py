@@ -413,13 +413,14 @@ def windows_work_call(win, wrun, nm, game_objects, port_objects, work=None):
             callers[n].add(obj)
     if not callers:
         return {}, [], "not counted (no game object calls %s)" % work
-    defined = set(n for d, u in coff_symbols_of(nm, port_objects).values() for n in d)
-    names = sorted(n for n in callers if n in defined)
+    # Only a port object can supply the Windows entry's target. The Linux plan considers the whole link.
+    defined = {name for definitions, _ in coff_symbols_of(nm, port_objects).values() for name in definitions}
+    names = defined.intersection(callers)
     if len(names) != 1:
         return {}, [], "not counted (%s defined by a port object)" % (
             "none of its names (%s) is" % ", ".join(sorted(callers)) if not names else
             "%d of its names are" % len(names))
-    name = names[0]
+    name, = names
     if '"' in name or not name.isprintable():
         return {}, [], "not counted (its name %s cannot be named in the entry)" % name
     objcopy = find_tool("llvm-objcopy")

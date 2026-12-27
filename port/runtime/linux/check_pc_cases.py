@@ -93,7 +93,7 @@ GAME_LOG = "port build: 5\nport runtime: this game's settings: HALO2_PORT_GRAPHI
 # the line that every game ends with, but for one that crashed or was ended from outside
 END_LINE = "port link: sse fix-up: 0 moves made unaligned in the run, at 0 places\n"
 # its pictures stop, and come again
-STOPPED = "port link: no new picture for 10 s. Where the game's threads are:\n"
+STOPPED = "port link: no new picture for 10 s\n"
 GOES_ON = "port link: a new picture again, after 12 s\n"
 SHORT_LOG = GAME_LOG + "port window: 100 frames shown (29.97 a second over the last 100), 2 events\n"
 GOOD_LOG = GAME_LOG + "graphics: Vulkan backend on (A Card), depth buffer: 24-bit depth\n" + "".join(

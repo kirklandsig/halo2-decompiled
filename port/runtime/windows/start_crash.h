@@ -201,13 +201,10 @@ static char *port_text_whose(char *at, unsigned long address)
    the report of a crash asks the system for as little as it can */
 static int port_report_there;
 
-/* Store up to PORT_REPORT_FRAMES return addresses of a thread that is held
-   still in CALLERS and return how many there are. crash_frames.h follows
-   the thread's stack frames. In a library, port_library_caller looks for
-   the return address of the call from the program into the library. If
-   found, that address comes first.
-   REGISTERS belong to that thread. STACK_LIMIT and STACK_UPPER have the
-   same meaning as in port_crash_line. */
+/* Finds the callers of a thread that is held still, or of the one that crashed: puts up to PORT_REPORT_FRAMES return
+   addresses into CALLERS and returns how many. crash_frames.h follows the thread's stack frames. For a thread inside a
+   library, port_library_caller looks for the program's call into that library, and its return address comes first.
+   REGISTERS belong to that thread. STACK_LIMIT and STACK_UPPER have the same meaning as in port_crash_line. */
 #define PORT_REPORT_FRAMES 32
 static int port_thread_callers(const struct port_registers *registers, unsigned long stack_limit,
 	unsigned long stack_upper, uint32_t callers[PORT_REPORT_FRAMES])

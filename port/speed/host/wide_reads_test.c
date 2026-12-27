@@ -330,8 +330,8 @@ static int test_cached_texel_matches(struct port_sampler const *s)
 }
 
 /* Check that the cache can recognize repeated reads of a level while
-   port_kept_now stays fixed, as on a loading screen. Return the number
-   of failed checks, including any change to port_kept_now.
+   port_kept_epoch stays fixed, as on a loading screen. Return the number
+   of failed checks, including any change to port_kept_epoch.
 
    Each draw advances port_kept_beats. The cache builds a level after
    four reads spaced at least PORT_KEPT_APART beats apart. Reads on
@@ -345,7 +345,7 @@ static unsigned long test_beats(void)
 	struct port_sampler s;
 	struct port_plan_level l;
 	struct port_kept_level const *k = port_kept_none;
-	unsigned long wrong = 0, now = port_kept_now;
+	unsigned long wrong = 0, now = port_kept_epoch;
 	unsigned i, beat;
 	memset(&s, 0, sizeof(s));
 	s.on = s.swizzled = 1;
@@ -397,7 +397,7 @@ static unsigned long test_beats(void)
 	}
 	port_kept_beats += ~0ul / 4 * 3;
 	wrong += !test_cached_texel_matches(&s);
-	return wrong + (now != port_kept_now);
+	return wrong + (now != port_kept_epoch);
 }
 
 /* Set up a random volume for the first stage. Choose among formats
@@ -471,11 +471,12 @@ TEST_STEPS static unsigned test_volume_span(struct port_sampler const *s, struct
 {
 	TEST_W(vec) in[TEST_INPUT_COUNT], lods[PORT_TEXTURE_STAGES], got[16][4];
 	port_wide4_vec in4[TEST_INPUT_COUNT], lods4[PORT_TEXTURE_STAGES], got4[2][16][4];
+	struct port_wide_read const *read = &port_wide_bands[0].reads[0];
 	unsigned lane, part, k, bad = 0;
 	test_random_span(s, in, lods);
 	memset(test_counts, 0, sizeof(test_counts));
 	test_pixel.counts = &test_counts[0];
-	TEST_W(texture)(&test_plan, &test_pixel, in, lods, 255, 0, 0, 2, got);
+	TEST_W(texture)(read, in, lods, 255, got);
 	test_pixel.counts = &test_counts[1];
 	for (k = 0; k < 2; k++)
 	{
@@ -484,7 +485,7 @@ TEST_STEPS static unsigned test_volume_span(struct port_sampler const *s, struct
 		for (part = TEST_STAGE0_U; part <= TEST_STAGE0_Q; part++)
 			memcpy(&in4[part], (float *)&in[part] + 4 * k, sizeof(in4[0]));
 		memcpy(&lods4[0], (float *)&lods[0] + 4 * k, sizeof(lods4[0]));
-		port_wide4_texture(&test_plan, &test_pixel, in4, lods4, 15, 0, 0, 2, got4[k]);
+		port_wide4_texture(read, in4, lods4, 15, got4[k]);
 	}
 	test_pixel.counts = &test_counts[2];
 	for (lane = 0; lane < 8; lane++)
@@ -529,12 +530,13 @@ static unsigned long test_volumes(unsigned long *spans, unsigned long *bordered)
 		unsigned span;
 		memset(&test_pixel, 0, sizeof(test_pixel));
 		test_random_volume(s);
-		test_pixel.texture_modes[0] = 2;
+		test_pixel.texture_modes[0] = PORT_MODE_VOLUME;
 		if (!test_plan_of() || !t->fetch_volume)
 			return wrong + 1;
 		t->parts = t->held = test_next(3) ? 15 : 1 + 2 * test_next(8);
 		t->held |= (t->alpha_one ? 8 : 0) | (t->grey == 4 ? 15 : t->grey == 3 ? 7 : 0);
 		t->own = port_wide_own(t);
+		port_wide_band_begin(&test_plan, 0, &test_pixel);
 		for (span = 0; span < 12; span++, ++*spans)
 		{
 			unsigned const bad = test_volume_span(s, t, bordered);
@@ -608,13 +610,28 @@ static int test_alike(TEST_W(vec) const a[16][4], TEST_W(vec) const b[16][4], st
 	return memcmp(a[PORT_REG_T0], b[PORT_REG_T0], sizeof(a[0])) == 0 && memcmp(of_a, of_b, sizeof(*of_a)) == 0;
 }
 
+/* whether a cube map's eight reads were counted by their levels LODS, as a pixel alone counts them (port_lookup_lod) */
+static int test_counted(TEST_W(vec) const *lods, struct port_pixel_counts const *counts)
+{
+	unsigned lane, minified = 0, past = 0;
+	for (lane = 0; lane < 8; lane++)
+	{
+		float const lod = ((float const *)lods)[lane];
+		minified += lod > 0.0f;
+		past += lod > 0.25f;
+	}
+	return counts->lookups_minified == minified && counts->lookups_past_level0 == past;
+}
+
 /* the counts of the spans taken: a flat texture's by its kind of read (enum port_flat_read), and cube maps' */
 enum { TEST_CUBES = PORT_FLAT_PAIRS + 1, TEST_WAYS };
 
-/* Read one span three ways and return how many of the other two
-   results differ from the general reader's direct memory reads.
-   Compare both the texels and the counts. The first path can read
-   eight pixels at once. The third can use cached levels.
+/* Read one span three ways and return how many comparisons fail.
+   Two of them compare the texels and the counts of the first and the
+   third way with the second, the general reader's direct memory reads.
+   For a cube map one more compares the first way's counts with the
+   levels of the eight pixels. The first way can read eight pixels at
+   once. The third can use cached levels.
    TAKEN counts successful eight-pixel reads by kind and cube map
    spans that can try them. For non-cube textures with a flat read
    available, *KEPT counts spans where the level selected by the
@@ -635,19 +652,19 @@ TEST_STEPS static unsigned test_span(struct test_line *line, int fresh, struct p
 		t->flat = way ? PORT_FLAT_NONE : flat;
 		if (way)
 			test_kept(t, way == 2);
-		TEST_W(texture)(&test_plan, &test_pixel, in, lods, 255, way, 0, test_pixel.texture_modes[0], got[way]);
+		TEST_W(texture)(&port_wide_bands[way].reads[0], in, lods, 255, got[way]);
 	}
 	t->flat = flat;
 	/* (before the read below, which counts too) */
 	wrong = !test_alike(got[0], got[1], &test_counts[0], &test_counts[1]) +
-		!test_alike(got[2], got[1], &test_counts[2], &test_counts[1]);
+		!test_alike(got[2], got[1], &test_counts[2], &test_counts[1]) + (s->cube && !test_counted(&lods[0], &test_counts[0]));
 	if (flat && s->cube)
 		taken[TEST_CUBES]++;
 	else if (flat)
 	{
 		struct port_kept_level const *level = t->level[(int)((float *)&lods[0])[0]].kept;
-		taken[flat] += TEST_W(flat)(&test_pixel, t, s, t->level, in[TEST_STAGE0_U], in[TEST_STAGE0_V],
-			&lods[0], 255, 0, 0, got[0][0]) != 0;
+		taken[flat] += TEST_W(flat)(&port_wide_bands[0].reads[0], t->level, in[TEST_STAGE0_U], in[TEST_STAGE0_V],
+			lods[0], 255, got[0][0]) != 0;
 		*kept += level && level->texels;
 	}
 	return wrong;
@@ -694,7 +711,8 @@ static unsigned long test_draws(unsigned long draws)
 		/* every part read, whatever the program */
 		t->parts = t->held = 15;
 		t->own = port_wide_own(t);
-		port_wide_band_begin(&test_plan, 0);
+		for (i = 0; i < 3; i++)
+			port_wide_band_begin(&test_plan, i, &test_pixel);   /* (a band for each way) */
 		test_new_line(&line);
 		for (i = 0; i < 24; i++, spans++)
 			wrong += test_span(&line, i % 8 == 0, t, taken, &kept);

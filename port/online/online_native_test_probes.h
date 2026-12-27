@@ -185,18 +185,27 @@ static void qos_most_listeners(void)
 	check(all, "every listener stopped");
 }
 
+/* Request one probe with a key identifier that has no listener.
+   Return 0 if the lookup starts and 1 if it fails to start.
+   On success, the caller must release the result with XNetQosRelease.
+   On failure, the lookup clears the result pointer. */
+static int lookup_without_listener(XNQOS **result)
+{
+	const XNKID *nobody[] = { &qos_test.stranger };
+	return XNetQosLookup(1, qos_test.addresses, nobody, qos_test.keys, 0, 0, 0, 1, 16384, 0, 0, result);
+}
+
 static void qos_most_lookups(void)
 {
 	static XNQOS *lookups[33];
 	bool all = true;
-	const XNKID *nobody[1] = { &qos_test.stranger };
 	for (int i = 0; i < 32; i++)
-		all = XNetQosLookup(1, qos_test.addresses, nobody, qos_test.keys, 0, 0, 0, 1, 16384, 0, 0, &lookups[i]) == 0 && lookups[i] && all;
+		all = lookup_without_listener(&lookups[i]) == 0 && lookups[i] && all;
 	check(all, "32 lookups at once");
-	check(XNetQosLookup(1, qos_test.addresses, nobody, qos_test.keys, 0, 0, 0, 1, 16384, 0, 0, &lookups[32]) != 0 && !lookups[32],
+	check(lookup_without_listener(&lookups[32]) != 0 && !lookups[32],
 		"a 33rd is refused, with no result");
-	check(XNetQosRelease(lookups[5]) == 0 &&
-		XNetQosLookup(1, qos_test.addresses, nobody, qos_test.keys, 0, 0, 0, 1, 16384, 0, 0, &lookups[5]) == 0, "one released, and the next has room");
+	check(XNetQosRelease(lookups[5]) == 0 && lookup_without_listener(&lookups[5]) == 0,
+		"one released, and the next has room");
 	all = true;
 	for (int i = 0; i < 32; i++)
 		all = XNetQosRelease(lookups[i]) == 0 && all;
@@ -258,8 +267,7 @@ static void qos_port_taken(void)
 	long other = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
 	test_socket_address probe_port = test_ipv4(0, 1002);
 	check(other != -1 && bind(other, (const sockaddr *)&probe_port, test_ipv4_size) == 0, "another socket has the probe port");
-	XNetStartupParams parameters = test_parameters();
-	XNetStartup(&parameters);
+	restart_xnet();
 	check(XNetRegisterKey(&qos_test.kid, &qos_test.key) == 0 &&
 		XNetQosListen(&qos_test.kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0 &&
 		XNetQosListen(&qos_test.kid, (const BYTE *)test_description, sizeof(test_description), 0, qos_with_data) == 0,

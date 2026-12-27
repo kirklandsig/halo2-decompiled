@@ -86,7 +86,7 @@ static void quad(float x0, float y0, float x1, float y1, DWORD color)
 	for (int i = 0; i < 4; i++)
 	{
 		D3DDevice_SetVertexDataColor(9, color);
-		D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (xs[i] - 320.0f) / 320.0f, (240.0f - ys[i]) / 240.0f, 0.5f, 1.0f);
+		send_position(D3DVSDE_VERTEX, xs[i], ys[i]);
 	}
 	D3DDevice_End();
 }
@@ -105,10 +105,7 @@ static void stream_quad(float x0, float y0, float x1, float y1, DWORD color)
 		vertices = (stream_vertex *)port_video_alloc(4096, 4096);
 	for (int i = 0; i < 4; i++)
 	{
-		vertices[i].place[0] = (xs[i] - 320.0f) / 320.0f;
-		vertices[i].place[1] = (240.0f - ys[i]) / 240.0f;
-		vertices[i].place[2] = 0.5f;
-		vertices[i].place[3] = 1.0f;
+		window_position(xs[i], ys[i], vertices[i].place);
 		vertices[i].color = color;
 	}
 	header.Common = 1;
@@ -308,6 +305,18 @@ static int plain_frames(void)
 /* the places of the water's test and of a flare's */
 enum { WAIT_SLOT = SLOT + 20, WATER = SLOT + 40, FLARE = SLOT + 41 };
 
+/* Retry a visibility read until either count arrives. Return the last result on timeout.
+   The caller supplies the initial read because it can come from another index in the slot. */
+static UINT wait_for_count(DWORD index, UINT got, UINT expected, int retries = 1000, int alternative = -1)
+{
+	for (int k = 0; k < retries && got != expected && (alternative < 0 || got != (UINT)alternative); k++)
+	{
+		usleep(5000);
+		got = answer(index);
+	}
+	return got;
+}
+
 /* Checks the frame buffers and visibility counts when drawing one frame in four is requested.
    The buffers swap at every present, so graphics_frames.c rounds the interval up to five
    to keep the last drawn frame in front when the next one is drawn. */
@@ -337,11 +346,8 @@ static void one_in_four(void)
 		/* a drawn frame's count comes once its draws are finished; from
 		   then on it is what each frame left out answers */
 		UINT got = answer(index);
-		for (int k = 0; k < 2000 && drawn && got != pixels_of(frame); k++)
-		{
-			usleep(5000);
-			got = answer(index);
-		}
+		if (drawn)
+			got = wait_for_count(index, got, pixels_of(frame), 2000);
 		if (got != pixels_of(newest))
 		{
 			printf("frame %lu: %u pixels, not %u\n", (unsigned long)(frame - first), got, pixels_of(newest));
@@ -655,28 +661,12 @@ static void test_given_and_one_not(void)
 	begin_frame();
 	visibility(index, 420);
 	{
-		UINT got = answer(index + 1);
-		for (int k = 0; k < 1000 && got != 410 && got != 420; k++)
-		{
-			usleep(5000);
-			got = answer(index);
-		}
+		UINT const got = wait_for_count(index, answer(index + 1), 410, 1000, 420);
 		printf("the slot's count with a test given and one not: %u\n", got);
 		TEST_CHECK("frames", "a count that comes after its index went to a later test, itself still out, is the slot's",
 			got == 410 || (got == 420 && !port_vulkan_on()));
 	}
 	present();
-}
-
-/* Poll up to 1,000 times for the expected count and return the last result, even on timeout. */
-static UINT wait_for_count(DWORD index, UINT got, UINT expected)
-{
-	for (int k = 0; k < 1000 && got != expected; k++)
-	{
-		usleep(5000);
-		got = answer(index);
-	}
-	return got;
 }
 
 /* Check both immediate and delayed visibility results with waiting enabled and disabled. */
@@ -804,6 +794,12 @@ static void water_test(void)
 	water_without_a_wait();
 }
 
+/* Vary the rectangle in steps of ten pixels so a late read can detect a different frame or test. */
+static inline __attribute__((always_inline)) UINT visibility_pixels(int frame, int test)
+{
+	return (UINT)((frame * 7 + test * 13) % 50 + 1) * 10;
+}
+
 /* Returns true if every visibility result read two frames later matches
    the original test's pixel count. The game reads results this way in
    visibility_slots_read_results. A passing run issues 480 tests and reads 456.
@@ -817,10 +813,10 @@ static bool tests_of_two_frames_before(void)
 		begin_frame();
 		draw_busy_quads(10);
 		for (int t = 0; t < TESTS; t++)
-			visibility(visibility_index(SLOT + 1 + t, i), (UINT)((i * 7 + t * 13) % 50 + 1) * 10);
+			visibility(visibility_index(SLOT + 1 + t, i), visibility_pixels(i, t));
 		/* visibility_slots_read_results's read: the tests of two frames before */
 		for (int t = 0; t < TESTS && i >= 2; t++)
-			own = own && answer(visibility_index(SLOT + 1 + t, i - 2)) == (UINT)(((i - 2) * 7 + t * 13) % 50 + 1) * 10;
+			own = own && answer(visibility_index(SLOT + 1 + t, i - 2)) == visibility_pixels(i - 2, t);
 		present();
 	}
 	return own;
@@ -852,9 +848,11 @@ static void more_tests_than_places(void)
 static void finished_count_read_at_once(void)
 {
 	bool const vulkan = port_vulkan_on();
+	enum { TRIALS = 5, REST_TO_READ_RATIO = 4 };
+	double const total_read_limit_ms = 5.0;
 	double read = 0, rest = 0;
 	bool own = true;
-	for (int i = 0; i < 5; i++)
+	for (int i = 0; i < TRIALS; i++)
 	{
 		begin_frame();
 		visibility(visibility_index(WAIT_SLOT, 0), 610 + 10 * (UINT)i);
@@ -871,9 +869,9 @@ static void finished_count_read_at_once(void)
 		read += answered - start;
 		present();
 	}
-	printf("a finished count read in %.2f ms while the frame after it takes %.2f ms more\n", read / 5, rest / 5);
+	printf("a finished count read in %.2f ms while the frame after it takes %.2f ms more\n", read / TRIALS, rest / TRIALS);
 	TEST_CHECK("frames", "a finished test's count does not wait for the frame after it", own &&
-		(!vulkan || read < 5.0 || read * 4 < rest));
+		(!vulkan || read < total_read_limit_ms || read * REST_TO_READ_RATIO < rest));
 }
 
 /* Checks how much work Vulkan waits for when reading visibility counts.

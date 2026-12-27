@@ -3,6 +3,7 @@ speaker, and prints what the device answers to the game's question for its speak
 import array
 
 from test_bench import wave_data
+from test_runs import wrapped_product_modulo
 
 SOUND_FRAMES = 24000
 SURROUND_FLAG, SURROUND_LOW_WORD = 0x10000, 2
@@ -10,6 +11,8 @@ ANSWER = {2: "SPEAKERS 0 0", 6: f"SPEAKERS 0 {SURROUND_FLAG | SURROUND_LOW_WORD}
 SIX = tuple(range(6))
 # The output channel at each position in ALSA's order is front left, front right, rear left,
 # rear right, center and low frequency.
+KERNEL_ORDER = (0, 1, 4, 5, 2, 3)
+
 # The opening calls below use each stand-in's field order.
 # ALSA gives format (2 for signed 16-bit little-endian samples), access (3 for interleaved writes),
 # channels, frames per second, permission to resample and latency in microseconds.
@@ -17,8 +20,6 @@ SIX = tuple(range(6))
 # little-endian samples), frames per second, channels, channel map and target buffer size in bytes.
 # Windows gives the format tag (1 for PCM or 65534 for the extended format), channels,
 # frames per second, bytes per second, bytes per frame, bits per sample and extra format bytes.
-KERNEL_ORDER = (0, 1, 4, 5, 2, 3)
-
 ALSA_PAIR_OPENED = "shape 2 3 2 48000 1 100000"
 ALSA_SIX_OPENED = "shape 2 3 6 48000 1 100000"
 PULSE_OPENED = "play Halo 2|-|Game sound 3 48000 "
@@ -37,7 +38,8 @@ def answer_problems(lines, channels):
 def speaker_sound(c):
     """surround_test.c's sound C"""
     step, sign = 7919 + 104729 * c, -1 if c % 2 else 1
-    return array.array("h", (sign * (1000 * (c + 1) + (i * step & 0xffffffff) % 3000) for i in range(SOUND_FRAMES)))
+    return array.array("h", (sign * (1000 * (c + 1) + wrapped_product_modulo(i, step, 3000))
+                             for i in range(SOUND_FRAMES)))
 
 
 def first_nonzero(samples):

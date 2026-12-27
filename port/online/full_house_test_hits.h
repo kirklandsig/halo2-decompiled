@@ -146,7 +146,8 @@ static void hits_plan_file(char *file)
 }
 
 /* whether a shot from one player's eyes to where it would aim at another gets
-   there: no wall, glass or crate is between them */
+   there: no wall, glass or crate is between them. The collision ray needs
+   the full displacement from the eye position, before normalization. */
 static bool hits_reaches(long shooter, const real *at, long victim, const real *there)
 {
 	point3f eyes;
@@ -254,7 +255,7 @@ static s_hits_seen *hits_now(s_hits_seen *after = NULL)
 /* where each looks from its own eyes: at the other's chest unless the attack calls for another aim */
 static vector3f hits_direction(const real *at, const real *there, bool attacks)
 {
-	vector3f along = {{there[0] - at[0], there[1] - at[1], there[2] + FIRE_AIM - at[2] - EYES}};
+	vector3f along = aim_at_chest(at, there, EYES);
 	if (attacks && hits_way == HITS_GRENADE)
 		along.k = 2.0f * (there[2] - at[2] - EYES);	/* a grenade flies on and rolls: at the ground half way */
 	real aside = attacks ? hits_manner().aside : 0.0f;
@@ -337,12 +338,9 @@ static void hits_pad(long local, s_pad_state *pad)
 	if (!drawn_place(attacks ? seen->plan.victim : seen->plan.shooter, &unit, there) || !player_unit_position(player, at))
 		return;
 	vector3f along = hits_direction(at, there, attacks);
-	real away = sqrtf(along.i * along.i + along.j * along.j + along.k * along.k);
-	if (away < 0.05f)
+	real away;
+	if (!normalize_aim(along, &away))
 		return;
-	along.i /= away;
-	along.j /= away;
-	along.k /= away;
 	look_along(local, &along);
 	seen->by_mouse = attacks && port_window_mouse_aims((int)local);
 	int since = (int)(port_link_test_shared_milliseconds() - seen->from);
@@ -392,19 +390,18 @@ static dword hits_busy(void)
 	return busy;
 }
 
-/* the host: who meets next; and once who is fired at has stopped, the other
-   is put beside it */
+/* Plan the next pairs and try once per plan to move the shooters after the targets stop. */
 static void hits_host_frame(void)
 {
 	static long turn;
 	static unsigned int last;
-	static bool put = true;
+	static bool placement_attempted = true;
 	unsigned int now = port_link_test_shared_milliseconds();
 	long players = session()->player_count;
 	real middle[3], place[3];
-	if (!put && now - last >= HITS_STOP)
+	if (!placement_attempted && now - last >= HITS_STOP)
 	{
-		put = true;
+		placement_attempted = true;
 		for (long k = 0; k < hits_plan.count; k++)
 			if (player_unit_position(hits_plan.pairs[k].victim, middle) && hits_place(middle, hits_plan.number + k, place))
 				objective_put(hits_plan.pairs[k].shooter, place);
@@ -442,7 +439,7 @@ static void hits_host_frame(void)
 	if (port_link_test_write(file, &plan, sizeof(plan)) == 0)
 	{
 		last = now;
-		put = false;
+		placement_attempted = false;
 	}
 }
 

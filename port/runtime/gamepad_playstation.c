@@ -165,6 +165,7 @@ static unsigned long port_pspad_motors(struct port_report_pad *pad, unsigned spe
 	int i;
 	if (length < least)
 		return 0;
+	at = report + (wireless ? 3 : 1);
 	if (five)
 	{
 		report[0] = wireless ? 0x31 : 0x02;
@@ -173,7 +174,6 @@ static unsigned long port_pspad_motors(struct port_report_pad *pad, unsigned spe
 			report[1] = (unsigned char)(pad->turn++ << 4);
 			report[2] = PORT_PSPAD_PS5_WIRELESS_TAG;
 		}
-		at = report + (wireless ? 3 : 1);
 		at[0] = 3; /* the motors as such, and not as part of the sound */
 		at += 2;
 	}
@@ -182,7 +182,6 @@ static unsigned long port_pspad_motors(struct port_report_pad *pad, unsigned spe
 		report[0] = wireless ? 0x11 : 0x05;
 		if (wireless)
 			report[1] = 0xc4; /* a checksum follows; the pad reports every 4 ms */
-		at = report + (wireless ? 3 : 1);
 		at[0] = 1;
 		at += 3;
 	}

@@ -72,39 +72,44 @@ enum
 	WINDOW_SCALE_REGISTER = FIRST_VERTEX_CONSTANT + WINDOW_SCALE_INDEX
 };
 
+/* Each pair of bits selects a source component. The write mask has one bit per destination component. */
+enum { SELECT_XYZW = 0x1b, SELECT_WWWW = 0xff, WRITE_XYZ = 0xe, WRITE_XYZW = 0xf };
+
 /* the last three instructions, the place: 12 words */
 static inline void own_program_end(DWORD *words)
 {
 	/* v0, the corner's place, to temporary 12, the position */
 	words[0] = 0;
-	words[1] = (1u << 21) | (0u << 9) | 0x1bu;
+	words[1] = (1u << 21) | (0u << 9) | SELECT_XYZW;
 	words[2] = 2u << 26;
-	words[3] = (0xfu << 24) | (12u << 20);
+	words[3] = (WRITE_XYZW << 24) | (12u << 20);
 	/* the position's x, y and z times constant 10 (the scale); with it
 	   the reciprocal of temporary 12's w (into temporary 1) */
 	words[4] = 0;
-	words[5] = (3u << 25) | (2u << 21) | (WINDOW_SCALE_INDEX << 13) | 0x1bu;
-	words[6] = (12u << 28) | (1u << 26) | (3u << 11) | (0x1bu << 17) | (0xffu << 2) | 3u;
-	words[7] = (1u << 28) | (1u << 16) | (0xeu << 12) | (1u << 11) | (0u << 3);
+	words[5] = (3u << 25) | (2u << 21) | (WINDOW_SCALE_INDEX << 13) | SELECT_XYZW;
+	words[6] = (12u << 28) | (1u << 26) | (3u << 11) | (SELECT_XYZW << 17) | (SELECT_WWWW << 2) | 3u;
+	words[7] = (1u << 28) | (1u << 16) | (WRITE_XYZ << 12) | (1u << 11) | (0u << 3);
 	/* the position times temporary 1's w, plus constant 11 (the centre);
 	   the last */
 	words[8] = 0;
-	words[9] = (4u << 21) | (WINDOW_CENTER_INDEX << 13) | 0x1bu;
-	words[10] = (12u << 28) | (1u << 26) | (1u << 11) | (1u << 13) | (0xffu << 17) | (0x1bu << 2);
-	words[11] = (3u << 28) | (0xeu << 12) | (1u << 11) | (0u << 3) | 1u;
+	words[9] = (4u << 21) | (WINDOW_CENTER_INDEX << 13) | SELECT_XYZW;
+	words[10] = (12u << 28) | (1u << 26) | (1u << 11) | (1u << 13) | (SELECT_WWWW << 17) | (SELECT_XYZW << 2);
+	words[11] = (3u << 28) | (WRITE_XYZ << 12) | (1u << 11) | (0u << 3) | 1u;
 }
 
 /* one instruction: a vertex register passed on whole to an output */
 static inline void own_program_move(DWORD *words, DWORD from, DWORD to)
 {
 	words[0] = 0;
-	words[1] = (1u << 21) | (from << 9) | 0x1bu;
+	words[1] = (1u << 21) | (from << 9) | SELECT_XYZW;
 	words[2] = 2u << 26;
-	words[3] = (0xfu << 12) | (1u << 11) | (to << 3);
+	words[3] = (WRITE_XYZW << 12) | (1u << 11) | (to << 3);
 }
 
+enum { TEST_COLOR_INPUT = 9 };
+
 /* Write the last four instructions (16 words). Copy the corner's colour to output 3, then set its position. */
-static inline void own_program_tail(DWORD *words, DWORD color_register = 9)
+static inline void own_program_tail(DWORD *words, DWORD color_register = TEST_COLOR_INPUT)
 {
 	own_program_move(words, color_register, 3);
 	own_program_end(words + 4);
@@ -156,14 +161,15 @@ static inline __attribute__((always_inline)) void set_window_vertex(float x, flo
 /* Set the test program's color input before sending the position that completes the vertex. */
 static inline __attribute__((always_inline)) void set_colored_window_vertex(float x, float y, float clip_z, float w, DWORD color)
 {
-	D3DDevice_SetVertexDataColor(9, color);
+	D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, color);
 	set_window_vertex(x, y, clip_z, w);
 }
 
 /* v2 to the first texture coordinate; v2 and v3 to the first two; and v8,
    v10, v11 and v12 to all four */
 static own_move const texture_program[1] = { { 2, 9 } };
-static own_move const two_textures_program[2] = { { 2, 9 }, { 3, 10 } };
+enum { TWO_TEXTURES_FIRST_INPUT = 2 };
+static own_move const two_textures_program[2] = { { TWO_TEXTURES_FIRST_INPUT, 9 }, { TWO_TEXTURES_FIRST_INPUT + 1, 10 } };
 static own_move const textures_program[4] = { { 8, 9 }, { 10, 10 }, { 11, 11 }, { 12, 12 } };
 
 /* ---- random numbers, the same for the same seed ---- */
@@ -208,11 +214,22 @@ static inline DWORD swizzled(DWORD x, DWORD y, DWORD width, DWORD height)
 	return swizzled(x, y, 0, width, height, 1);
 }
 
+static DWORD const FNV_PRIME = 16777619u;
+
+/* Apply one FNV-1a step to a byte or a whole pixel, starting from PORT_HASH32. */
+static inline __attribute__((always_inline)) constexpr DWORD checksum_step(DWORD sum, DWORD value)
+{
+	return (sum ^ value) * FNV_PRIME;
+}
+
+static_assert(checksum_step(PORT_HASH32, 'a') == 0xe40c292cu, "FNV-1a of one byte");
+static_assert(checksum_step(PORT_HASH32, 0xff0055aau) == 0xf64f86bdu, "One step for a whole pixel");
+
 static inline DWORD checksum(unsigned char const *bytes, DWORD size)
 {
-	DWORD sum = 2166136261u;
+	DWORD sum = PORT_HASH32;
 	for (DWORD i = 0; i < size; i++)
-		sum = (sum ^ bytes[i]) * 16777619u;
+		sum = checksum_step(sum, bytes[i]);
 	return sum;
 }
 
@@ -231,11 +248,14 @@ static inline __attribute__((always_inline)) DWORD surface_word_at(D3DSurface *s
 static inline DWORD checksum(D3DSurface *surface, int width, int height)
 {
 	D3DLOCKED_RECT locked;
-	DWORD sum = 2166136261u;
+	DWORD sum = PORT_HASH32;
 	D3DSurface_LockRect(surface, &locked, NULL, 0);
 	for (int y = 0; y < height; y++)
+	{
+		DWORD const *row = (DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch);
 		for (int x = 0; x < width; x++)
-			sum = (sum ^ *(DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch + 4 * x)) * 16777619u;
+			sum = checksum_step(sum, row[x]);
+	}
 	D3DSurface_UnlockRect(surface);
 	return sum;
 }
@@ -326,6 +346,9 @@ static inline void stage_states(DWORD filter, DWORD address)
 {
 	set_sampler_states(0, filter, 0, D3DTEXF_NONE, address, address);
 }
+
+/* Each stage takes five bits of PSTextureModes. Projected reads divide coordinates by q. */
+enum { TEXTURE_MODE_BITS = 5, PROJECT_2D = 1, PROJECT_3D = 2, CUBE_MAP = 3, BUMP_ENV_MAP = 6 };
 
 /* The final combiner selects RGB and alpha from the pixel program's registers. */
 enum

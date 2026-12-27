@@ -9,6 +9,32 @@
 
 #define PORT_MAP_IDS_MAX 64
 
+/* The controller identifier (GUID) starts each map line, two hex digits per byte and a comma.
+   After the bus and name checksum it holds either a name including its final zero or
+   the vendor and product in four-byte slots, the version and two driver bytes. */
+enum
+{
+	PORT_GUID_BYTES = 16,
+	PORT_GUID_DIGITS = 2 * PORT_GUID_BYTES,
+	PORT_GUID_FIELD_LENGTH = PORT_GUID_DIGITS + 1,
+
+	PORT_GUID_BUS = 0,
+	PORT_GUID_CRC = 2,
+	PORT_GUID_VENDOR = 4,
+	PORT_GUID_PRODUCT = 8,
+	PORT_GUID_VERSION = 12,
+	PORT_GUID_DRIVER = 14,
+	PORT_GUID_IDS_BYTES = PORT_GUID_VERSION - PORT_GUID_VENDOR,
+	PORT_GUID_NAME = PORT_GUID_VENDOR,
+	PORT_GUID_NAME_BYTES = PORT_GUID_BYTES - PORT_GUID_NAME
+};
+
+/* Read a two-byte number in the GUID's little-endian order. */
+static inline unsigned short port_guid_read(const unsigned char *guid, int offset)
+{
+	return (unsigned short)(guid[offset] | guid[offset + 1] << 8);
+}
+
 static inline int port_hex(int c)
 {
 	return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
@@ -131,7 +157,7 @@ enum port_map_kind
    reason it does not. Advances *line past leading spaces and tabs.
    The 16 bytes of guid are complete unless the result is PORT_MAP_NOTHING
    or PORT_MAP_UNREADABLE. */
-static enum port_map_kind port_map_line(const char **line, const char *end, const char *system, unsigned char guid[16])
+static enum port_map_kind port_map_line(const char **line, const char *end, const char *system, unsigned char guid[PORT_GUID_BYTES])
 {
 	const char *at = *line, *field;
 	int i;
@@ -140,16 +166,16 @@ static enum port_map_kind port_map_line(const char **line, const char *end, cons
 	*line = at;
 	if (at == end || *at == '#')
 		return PORT_MAP_NOTHING;
-	if (end - at < 33 || at[32] != ',')
+	if (end - at < PORT_GUID_FIELD_LENGTH || at[PORT_GUID_DIGITS] != ',')
 		return PORT_MAP_UNREADABLE;
-	for (i = 0; i < 16; i++)
+	for (i = 0; i < PORT_GUID_BYTES; i++)
 	{
 		const int high = port_hex(at[2 * i]), low = port_hex(at[2 * i + 1]);
 		if (high < 0 || low < 0)
 			return PORT_MAP_UNREADABLE;
 		guid[i] = (unsigned char)(high << 4 | low);
 	}
-	for (field = at + 33; field < end; field++)
+	for (field = at + PORT_GUID_FIELD_LENGTH; field < end; field++)
 	{
 		const char *key, *value;
 		size_t key_length, value_length;
@@ -162,7 +188,7 @@ static enum port_map_kind port_map_line(const char **line, const char *end, cons
 	/* A nonzero byte 14 marks a different way of numbering the controls.
 	   Windows rejects it here. Linux compares this byte with the device's
 	   GUID in port_evdev_find_map. */
-	return guid[14] && strcmp(system, "Windows") == 0 ? PORT_MAP_OTHER_WAY : PORT_MAP_GOOD;
+	return guid[PORT_GUID_DRIVER] && strcmp(system, "Windows") == 0 ? PORT_MAP_OTHER_WAY : PORT_MAP_GOOD;
 }
 
 /* Warn the player when the port's mapping setting NAME has no usable
@@ -172,7 +198,7 @@ static enum port_map_kind port_map_line(const char **line, const char *end, cons
 static inline void port_map_tell(const char *name, const char *text, size_t length, const char *system)
 {
 	const char *end = text + length, *line_end;
-	unsigned char guid[16];
+	unsigned char guid[PORT_GUID_BYTES];
 	int seen[PORT_MAP_KINDS] = {0};
 	for (; text < end; text = line_end + 1)
 	{

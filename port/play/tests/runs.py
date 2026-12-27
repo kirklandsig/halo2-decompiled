@@ -56,6 +56,21 @@ def dry_run_data():
 
 
 @check
+def dry_run_film_taps():
+    """Only a timed title press gets film taps, even when other edits change the script."""
+    data = os.path.join(scratch(), "film-data")
+    os.makedirs(os.path.join(data, "maps"))
+    with open(os.path.join(data, "maps", "test.bik"), "w"):
+        pass
+    for script, options, added in (("campaign", ["--difficulty", "easy"], False),
+                                   ("campaign-timed", [], True),
+                                   ("tutorial", ["--drive"], False),
+                                   ("tutorial", ["--drive", "--menus", "timed"], True)):
+        _, _, settings, _ = dry_run("film", "--data", data, "--script", script, *options)
+        assert settings["film_taps_added"] is added, (script, options, settings)
+
+
+@check
 def dry_run_without_a_limit():
     """With no time limit link.py's run gets one it never reaches; one below 0 is refused."""
     words, _, _, _ = dry_run("long", "--script", "main-menu", "--seconds", "0")
@@ -166,6 +181,8 @@ def whole_run_stop():
 def whole_run_gamepad():
     """Each step with its screen and second; one timed in the game's reads keeps its read, one on its ticks or levels
     its tick and level, one of another pad its pad."""
+    stick, centred = outcome.pressed("right stick -0.50 0.00\n")
+    assert stick == "right stick -0.50 0.00" and centred("right stick 0 0") and not centred("left stick 0 0")
     s, rep = whole_run()
     first, _, by_read, by_tick, by_level = rep["summary"]["gamepad"]
     assert first["note"] == "title screen" and first["run second"] == 8.4 and "read" not in first, first
@@ -186,7 +203,9 @@ def whole_run_files():
     paths = [report.game_path(f) for f in files]
     assert paths[:2] == ["d:\\maps\\[map A]", "d:\\maps\\[map B]"], paths
     assert paths[4] == "z:\\cache000.map", "the game's own cache partition keeps its name"
-    assert report.file_result(files[2]).startswith("opened 0, failed 1 (ENOENT)")
+    assert report.file_result(files[2]) == "opened 0, failed 1 (ENOENT)"
+    assert report.file_result(files[3]) == "opened 1 time, 1 for writing [folder]"
+    assert report.file_result(files[4]) == "opened 1 time, 1 for writing"
     told = s.read(s.file("w", "report.txt")) + json.dumps(rep)
     assert "secret_name" not in told and "other_secret" not in told, "a map file named in the report"
     letters = map_letters.MapLetters(os.path.join(s.play, "map-letters.tsv"))

@@ -7,8 +7,7 @@ OBJECT_TEAM = 0x138             # a unit's team
 OBJECT_PARENT = 0x14            # the handle of the object that holds this one (-1: none, it lies free)
 OBJECT_MACHINE = 7              # an object header's type for a machine (a door, a lift)
 OBJECT_WEAPON_TYPES = (2,)      # and for a weapon
-MACHINE_AT = {"definition": 0x0, "centre": 0x30, "radius": 0x3c, "forward": 0x70, "group": 0x13c, "open": 0x140,
-              "moving": 0x144, "flags": 0x1cc}
+MACHINE_AT = {"definition": 0x0, "centre": 0x30, "radius": 0x3c, "forward": 0x70, "open": 0x140, "flags": 0x1cc}
 PLAYER_UNIT_HANDLE = "g_player_records->0x44->0x2c:i32"
 VOLUME_COUNT_SPEC = "g_scenario->0x108:i32"         # the level's trigger volumes; the count tells the levels apart
 TEAMS_AT_PEACE = "g_game_allegiance_globals->0x%x:u16"  # the teams at peace with one, a bit each

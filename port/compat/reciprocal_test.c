@@ -1,6 +1,7 @@
-/* reciprocal_test.py runs these checks on the reciprocal and reciprocal square root tables and _mm_rsqrt_ss.
-   They cover the error bound, special inputs, the choice of implementation and preservation of other lanes.
-   On Intel processors the test compares sampled inputs with the instructions, or every input with "all". */
+/* Tests the tables of approximate reciprocals and reciprocal square roots (reciprocal.h), and _mm_rsqrt_ss (xmmintrin.h),
+   which takes the table or the processor's instruction. reciprocal_test.py builds and runs this.
+   Start at main. The checks are the largest error, special inputs, the choice between table and instruction, and on an
+   Intel processor a comparison with the instructions: of every 256th input, or of all with the argument "all". */
 
 #include <cpuid.h>
 #include <math.h>
@@ -8,7 +9,7 @@
 #include <string.h>
 #include "xmmintrin.h"
 
-/* the flag the header reads; the port's programs have it from msvc_runtime.c */
+/* The switch that xmmintrin.h reads. The port's programs have it from msvc_runtime.c. */
 int port_reciprocal_by_table;
 
 static int failed;
@@ -19,46 +20,52 @@ static void check(int good, const char *what)
 	failed += !good;
 }
 
+/* The 32 bits of a float, and the float with given bits */
 static unsigned int bits(float x)
 {
-	unsigned int u;
-	memcpy(&u, &x, 4);
-	return u;
+	unsigned int word;
+	memcpy(&word, &x, sizeof(word));
+	return word;
 }
-static float real_of(unsigned int u)
+static float real_of(unsigned int word)
 {
 	float x;
-	memcpy(&x, &u, 4);
+	memcpy(&x, &word, sizeof(x));
 	return x;
 }
 
-/* Read the input through volatile so the compiler must run the instruction. */
-static float volatile hidden;
+/* Hands a float on in a way that the compiler cannot see through. It would work out an instruction with a known input by
+   itself otherwise. */
+static float unknown_to_compiler(float x)
+{
+	static float volatile hidden;
+	hidden = x;
+	return hidden;
+}
 
+/* What this processor's instructions give */
 static float instruction_rsqrt(float x)
 {
-	__m128 a = _mm_set_ss(x);
-	hidden = x;
-	a.m128_f32[0] = hidden;
-	return port_m128(__builtin_ia32_rsqrtss(a.v)).m128_f32[0];
+	return port_m128(__builtin_ia32_rsqrtss(_mm_set_ss(unknown_to_compiler(x)).v)).m128_f32[0];
 }
 static float instruction_reciprocal(float x)
 {
-	__m128 a = _mm_set_ss(x);
-	hidden = x;
-	a.m128_f32[0] = hidden;
-	return port_m128(__builtin_ia32_rcpss(a.v)).m128_f32[0];
+	return port_m128(__builtin_ia32_rcpss(_mm_set_ss(unknown_to_compiler(x)).v)).m128_f32[0];
 }
 
-/* Check the relative error at five points in each reciprocal table
-   interval for three exponents. This also covers both root tables. */
+/* Check that the relative error stays below 1.5 in 4096, the bound that Intel promises for the instructions.
+   The table of reciprocals divides the numbers of one exponent into 2048 intervals, and each interval has 4096 floats.
+   Look at five of these, from the first to the last but three, for three exponents. The tables of roots have fewer
+   intervals, one table for odd exponents and one for even ones, so this reaches all of theirs too. */
 static void test_error_bound(void)
 {
+	enum { intervals = 2048, points = 5, between_points = 0x3ff };
+	const double promised = 1.5 / 4096;
 	double worst_root = 0, worst_reciprocal = 0;
 	for (unsigned int exponent = 126; exponent <= 128; exponent++)
-		for (unsigned int place = 0; place < 2048 * 5; place++)
+		for (unsigned int place = 0; place < intervals * points; place++)
 		{
-			float x = real_of(exponent << 23 | (place / 5) << 12 | (place % 5 * 0x3ff));
+			float x = real_of(exponent << 23 | (place / points) << 12 | (place % points * between_points));
 			double root = fabs(port_reciprocal_root(x) * sqrt((double)x) - 1.0);
 			double reciprocal = fabs(port_reciprocal(x) * (double)x - 1.0);
 
@@ -69,7 +76,7 @@ static void test_error_bound(void)
 		}
 	printf("the largest error: reciprocal root %.3f in 4096, reciprocal %.3f in 4096\n",
 		worst_root * 4096, worst_reciprocal * 4096);
-	check(worst_root < 1.5 / 4096 && worst_reciprocal < 1.5 / 4096,
+	check(worst_root < promised && worst_reciprocal < promised,
 		"the table's words keep the instructions' promise");
 }
 
@@ -99,18 +106,17 @@ static void test_special_arguments(void)
 	check(!wrong, "nought, the infinite, the tiny and what is not a number");
 }
 
-/* Check that _mm_rsqrt_ss (xmmintrin.h) uses the table with the flag set
-   and the instruction with it clear. The other lanes must stay unchanged.
-   Check lanes 1 through 3 on the table path and lane 1 on the instruction path. */
+/* Check that _mm_rsqrt_ss uses the table with the switch on and the instruction with it off. The other lanes must stay
+   as they are: lanes 1 to 3 are looked at behind the table, which is the port's own code, and lane 1 behind the
+   instruction. */
 static void test_flag(void)
 {
 	int wrong = 0;
 	for (unsigned int i = 0; i < 4096; i++)
 	{
-		__m128 x = _mm_set_ps(3.0f, 2.0f, 1.0f, real_of(0x3e000000 + i * 0x12345)), r;
+		/* (from 1/8 up, in uneven steps) */
+		__m128 x = _mm_set_ps(3.0f, 2.0f, 1.0f, unknown_to_compiler(real_of(0x3e000000 + i * 0x12345))), r;
 
-		hidden = x.m128_f32[0];
-		x.m128_f32[0] = hidden;
 		port_reciprocal_by_table = 1;
 		r = _mm_rsqrt_ss(x);
 		wrong += bits(r.m128_f32[0]) != bits(port_reciprocal_root(x.m128_f32[0])) || r.m128_f32[1] != 1.0f ||
@@ -122,8 +128,8 @@ static void test_flag(void)
 	check(!wrong, "the game's reciprocal root takes the table's word with the flag and the instruction's without");
 }
 
-/* On Intel CPUs, compare both tables bit for bit with the instructions.
-   Advance by step through the 32-bit input patterns. */
+/* On an Intel processor, compare both tables bit for bit with its instructions, for every input whose bits are a multiple
+   of step. Another maker's instructions give other approximations, so nothing is checked there. */
 static void test_instruction(unsigned int step)
 {
 	unsigned long long roots = 0, reciprocals = 0, tried = 0;

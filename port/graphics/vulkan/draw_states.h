@@ -71,7 +71,8 @@ static uint32_t port_vk_blend_operation(DWORD operation)
    the same order; any other passes always, as port_compare has it */
 static uint32_t port_vk_compare(DWORD function)
 {
-	return function >= 0x200 && function <= 0x207 ? function - 0x200 : VK_COMPARE_OP_ALWAYS;
+	return function >= PORT_SHADER_COMPARE_NEVER && function <= D3DCMP_ALWAYS ?
+		function - PORT_SHADER_COMPARE_NEVER : VK_COMPARE_OP_ALWAYS;
 }
 
 /* Translates the game's stencil operation to Vulkan's. Unknown operations keep the

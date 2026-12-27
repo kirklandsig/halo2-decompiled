@@ -181,13 +181,19 @@ static void disks_and_folders()
 	TEST_CHECK("port_make_folders", "a folder in a new folder, named as the host names it", access(made, 0) == 0);
 }
 
-/* a file of four bytes that may only be read, as one from a backup can be, and the game's open of it */
-static HANDLE open_marked(const char *name, const char *host_name)
+/* Write the four bytes the open tests expect to survive. */
+static void make_kept_file(const char *name)
 {
 	DWORD count;
 	HANDLE file = test_open(name, GENERIC_WRITE, CREATE_ALWAYS);
 	WriteFile(file, "kept", 4, &count, NULL);
 	CloseHandle(file);
+}
+
+/* a file of four bytes that may only be read, as one from a backup can be, and the game's open of it */
+static HANDLE open_marked(const char *name, const char *host_name)
+{
+	make_kept_file(name);
 	chmod(host_name, 0400);
 	return test_open(name, GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);
 }
@@ -603,7 +609,6 @@ static void drives_and_paths()
 {
 	char other[600];
 	test_copy(other, host("elsewhere"));
-	CreateDirectoryA("e:\\made", NULL);
 	setenv("HALO2_PORT_DRIVE_Q", other, 1);
 	CreateDirectoryA("d:\\", NULL);
 	HANDLE file = test_open("q:\\x.bin", GENERIC_WRITE, CREATE_ALWAYS);
@@ -657,7 +662,7 @@ static void host_names()
 }
 
 /* every handle, or every file the host gives, held while an open is tried: it fails, empties no file and makes none */
-static void open_without_room(bool host_files)
+static void check_open_at_limit(bool host_files)
 {
 	enum { attempts = 9000 };
 	static HANDLE held[attempts];
@@ -692,16 +697,13 @@ static void open_without_room(bool host_files)
 }
 
 /* an open that finds no room leaves the disk as it was */
-static void opens_without_room()
+static void test_opens_without_room()
 {
-	DWORD count;
-	HANDLE file = test_open("z:\\full.bin", GENERIC_WRITE, CREATE_ALWAYS);
-	WriteFile(file, "kept", 4, &count, NULL);
-	CloseHandle(file);
-	open_without_room(false);
-	open_without_room(true);
+	make_kept_file("z:\\full.bin");
+	check_open_at_limit(false);
+	check_open_at_limit(true);
 	/* an open that fails with "delete at close" deletes nothing */
-	file = test_open("z:\\full.bin", GENERIC_WRITE, CREATE_NEW, FILE_FLAG_DELETE_ON_CLOSE);
+	HANDLE file = test_open("z:\\full.bin", GENERIC_WRITE, CREATE_NEW, FILE_FLAG_DELETE_ON_CLOSE);
 	TEST_CHECK("CreateFileA", "a failed open that was to delete its file at the close leaves the file there",
 		file == INVALID_HANDLE_VALUE && GetFileAttributesA("z:\\full.bin") != 0xFFFFFFFF);
 	DeleteFileA("z:\\full.bin");
@@ -738,7 +740,7 @@ int main()
 	free_space();
 	drives_and_paths();
 	host_names();
-	opens_without_room();
+	test_opens_without_room();
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
 }

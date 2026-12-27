@@ -24,6 +24,8 @@ char *port_folder_names(const char *folder) { return calloc(1, 1); }
 void port_save_say(const char *folder, const char *what) { abort(); }
 void port_save_not_made_forget(void) {}
 void port_drive_fault(char drive, int e, enum port_drive_use use) { abort(); }
+int port_drive_lost(char drive, int e) { abort(); }
+void port_drive_back(char drive) { abort(); }
 char port_path_drive(const char *path) { return 'u'; }
 const char *port_setting(const char *name) { return NULL; }
 int port_host_path(const char *path, char *out, size_t size)

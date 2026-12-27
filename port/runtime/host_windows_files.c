@@ -13,6 +13,7 @@
 
 /* ---- the system's calls ---- */
 
+PORT_IMPORT unsigned int __stdcall GetACP(void);
 PORT_IMPORT void __stdcall AcquireSRWLockShared(void **lock);
 PORT_IMPORT void __stdcall ReleaseSRWLockShared(void **lock);
 PORT_IMPORT int __stdcall GetDiskFreeSpaceExW(const unsigned short *path, uint64_t *available, uint64_t *total,
@@ -746,6 +747,59 @@ int port_host_folder_identity(const char *folder, uint64_t identity[2])
 	return 0;
 }
 
+/* Converts a Windows folder name to the process's code page and removes
+   trailing separators except at a drive root. Returns 0 on success or
+   -1 if the result is empty, the conversion fails or Windows uses its
+   default character. A best-fit substitution can still pass. */
+static int port_host_folder_given(const unsigned short *name, char *folder, size_t size)
+{
+	int lost = 0;
+	int length = WideCharToMultiByte(0 /* the process's code page */, 0, name, -1, folder, (int)size, NULL,
+		GetACP() == 65001 ? NULL : &lost) - 1;
+	while (length > 0 && (folder[length - 1] == '\\' || folder[length - 1] == '/') && !(length == 3 && folder[1] == ':'))
+		folder[--length] = 0;
+	return length > 0 && !lost ? 0 : -1;
+}
+
+/* Writes the path of the user's local application data folder into
+   folder. Returns 0 on success or -1 if the path cannot be obtained
+   or converted to fit. This is the only call that needs shell32.dll,
+   so it looks up SHGetFolderPathW by name. */
+int port_host_user_folder(char *folder, size_t size)
+{
+	unsigned short name[PORT_HOST_WIDE_SIZE];
+	long (__stdcall *ask)(void *owner, int which, void *user, unsigned long flags, unsigned short *name);
+	int result;
+	void *library = LoadLibraryA("shell32.dll");
+	*(void **)&ask = library ? GetProcAddress(library, "SHGetFolderPathW") : NULL;
+	name[0] = 0;
+	/* 0x1c: the user's application data that stays on this PC */
+	result = ask && ask(NULL, 0x1c, NULL, 0, name) == 0 ? port_host_folder_given(name, folder, size) : -1;
+	if (library)
+		port_host_dlclose(library);
+	return result;
+}
+
+/* Strip the program name from a path that fits and return the folder
+   length including the final backslash, or zero if there is none. */
+static unsigned long port_strip_program_name(unsigned short *path, unsigned long length)
+{
+	while (length && path[length - 1] != '\\')
+		length--;
+	path[length] = 0;
+	return length;
+}
+
+int port_host_program_folder(char *folder, size_t size)
+{
+	unsigned short name[PORT_HOST_WIDE_SIZE];
+	unsigned long length = GetModuleFileNameW(NULL, name, PORT_HOST_WIDE_SIZE);
+	if (length >= PORT_HOST_WIDE_SIZE)
+		return -1; /* cut off */
+	port_strip_program_name(name, length);
+	return port_host_folder_given(name, folder, size);
+}
+
 int port_host_own_log(const char *name, int *writes, int *reads)
 {
 	unsigned short path[PORT_HOST_WIDE_SIZE];
@@ -755,8 +809,7 @@ int port_host_own_log(const char *name, int *writes, int *reads)
 	int same;
 	if (!length || length + strlen(name) >= PORT_HOST_WIDE_SIZE || errors == PORT_INVALID_HANDLE)
 		return 0;
-	while (length && path[length - 1] != '\\')
-		length--;
+	length = port_strip_program_name(path, length);
 	do
 		path[length++] = (unsigned char)*name;
 	while (*name++);
@@ -1047,10 +1100,12 @@ static __attribute__((noinline)) unsigned long port_rename_aside(const unsigned 
 {
 	static const char digits[] = "0123456789abcdef", before[] = "port~", after[] = ".old";
 	static unsigned long count;
-	unsigned short aside[PORT_HOST_WIDE_SIZE + 24];
+	/* Count the final zero of after only. */
+	enum { ASIDE_DIGITS = 8, ASIDE_ROOM = sizeof(before) - 1 + ASIDE_DIGITS + sizeof(after) };
+	unsigned short aside[PORT_HOST_WIDE_SIZE + ASIDE_ROOM];
 	struct port_file_data data;
 	unsigned long number, error = 0;
-	int i, folder = 0, length, place, tries = 0, passed = 0;
+	int i, folder = 0, length, place, restore_retries = 0, names_tried = 0;
 	for (i = 0; to[i]; i++)
 	{
 		aside[i] = to[i];
@@ -1061,15 +1116,15 @@ static __attribute__((noinline)) unsigned long port_rename_aside(const unsigned 
 	for (i = 0; before[i]; i++)
 		aside[length++] = (unsigned char)before[i];
 	place = length;
-	length += 8;
+	length += ASIDE_DIGITS;
 	for (i = 0; after[i]; i++)
 		aside[length++] = (unsigned char)after[i];
 	aside[length] = 0;
 	for (;;)
 	{
 		number = port_host_thread_id() << 8 | (__atomic_add_fetch(&count, 1, __ATOMIC_RELAXED) & 0xff);
-		for (i = 0; i < 8; i++)
-			aside[place + i] = (unsigned char)digits[(number >> (28 - 4 * i)) & 15];
+		for (i = 0; i < ASIDE_DIGITS; i++)
+			aside[place + i] = (unsigned char)digits[(number >> (4 * (ASIDE_DIGITS - 1 - i))) & 15];
 		AcquireSRWLockExclusive(&port_names_lock);
 		if (MoveFileExW(to, aside, PORT_MOVEFILE_REPLACE_EXISTING))
 			break;
@@ -1077,7 +1132,7 @@ static __attribute__((noinline)) unsigned long port_rename_aside(const unsigned 
 		ReleaseSRWLockExclusive(&port_names_lock);
 		/* the name is taken, or no file has it and it is the move itself that
 		   fails */
-		if (++passed == 256 || (!GetFileAttributesExW(aside, 0, &data) && RtlGetLastWin32Error() == PORT_NO_FILE))
+		if (++names_tried == 256 || (!GetFileAttributesExW(aside, 0, &data) && RtlGetLastWin32Error() == PORT_NO_FILE))
 			return error;
 	}
 	error = 0;
@@ -1086,7 +1141,7 @@ static __attribute__((noinline)) unsigned long port_rename_aside(const unsigned 
 		error = RtlGetLastWin32Error();
 		/* tried again while another program holds it: without this the
 		   file would be lost from its name */
-		while (!MoveFileExW(aside, to, 0) && port_try_again(RtlGetLastWin32Error(), &tries, PORT_NAME_TAKEN))
+		while (!MoveFileExW(aside, to, 0) && port_try_again(RtlGetLastWin32Error(), &restore_retries, PORT_NAME_TAKEN))
 			;
 	}
 	ReleaseSRWLockExclusive(&port_names_lock);

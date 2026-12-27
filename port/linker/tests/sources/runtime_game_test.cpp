@@ -331,7 +331,7 @@ static const char *const host_names[n_count] = { HOST_FUNCTIONS(HOST_NAME) };
 #undef HOST_INDEX
 #undef HOST_FUNCTIONS
 
-static int game_calls[n_count], host_bad_line[n_count];
+static int game_calls[n_count], game_bad_line[n_count];
 static bool game_sp_differs[n_count];
 
 /* one call of a name by the game file, the stack pointer read around it */
@@ -353,7 +353,7 @@ static bool game_sp_differs[n_count];
 	} while (0)
 
 #define GAME_CALL(n, statement) RECORD_CALL(game_calls, game_sp_differs, n, statement)
-#define CHECK(n, condition) RECORD_CHECK(host_bad_line, n, condition)
+#define CHECK(n, condition) RECORD_CHECK(game_bad_line, n, condition)
 
 static bool same_bytes(const void *a, const void *b, unsigned long count)
 {
@@ -541,18 +541,12 @@ static void t_launch_file(void)
 	}
 }
 
-/* Compares the debug file writer's and reader's calls with the PC's own on a second file
-   (src/havok_stdio_writer.cpp, src/havok_stdio_reader.cpp). Checks the file position
-   after seeks, what a reader sees after a flush and what a read past the end returns. */
-static void t_debug_files(void)
+enum { seek_begin = 0, seek_current = 1, seek_end = 2 };
+
+/* Write ten bytes, overwrite two and check the position after each seek, including a refused one. */
+static void write_and_seek(FILE *mine, FILE *host)
 {
-	enum { seek_begin = 0, seek_current = 1, seek_end = 2 };
 	static const char data[] = "0123456789";
-	FILE *mine = port_test_host_fopen("runtime-debug-a.bin", "wb");
-	FILE *host = port_test_host_fopen("runtime-debug-b.bin", "wb");
-	CHECK(n_fwrite, mine != 0 && host != 0);
-	if (!mine || !host)
-		return;
 	size_t n = 99;
 	int r = -2;
 	long t = -2;
@@ -585,18 +579,29 @@ static void t_debug_files(void)
 	CHECK(n_fseek, r != 0 && port_test_host_fseek(host, -20, seek_begin) != 0);
 	GAME_CALL(n_ftell, t = ftell(mine));
 	CHECK(n_ftell, t == 7 && t == port_test_host_ftell(host));
+}
+
+/* Check that a separate reader sees all ten bytes after the flush, before the writer closes. */
+static void check_flushed_bytes(FILE *mine, FILE *host)
+{
+	int r;
+	size_t n;
 	GAME_CALL(n_fflush, r = fflush(mine));
 	CHECK(n_fflush, r == 0 && r == port_test_host_fflush(host));
-	/* flushed: a reader of the same file sees all ten bytes */
 	FILE *peek = port_test_host_fopen("runtime-debug-a.bin", "rb");
-	char bytes[16], host_bytes[16];
+	char bytes[16];
 	GAME_CALL(n_fread, n = fread(bytes, 1, 16, peek));
 	CHECK(n_fflush, n == 10 && same_bytes(bytes, "01XY456789", 10));
 	GAME_CALL(n_fclose, r = fclose(peek));
-	GAME_CALL(n_fclose, r = fclose(mine));
-	CHECK(n_fclose, r == 0 && port_test_host_fclose(host) == 0);
-	mine = port_test_host_fopen("runtime-debug-a.bin", "rb");
-	host = port_test_host_fopen("runtime-debug-b.bin", "rb");
+}
+
+/* Check short reads, end of file and the count of whole four-byte elements. */
+static void check_debug_reads(FILE *mine, FILE *host)
+{
+	char bytes[16], host_bytes[16];
+	size_t n;
+	int r;
+	long t;
 	fill(bytes, sizeof(bytes), 0);
 	fill(host_bytes, sizeof(host_bytes), 0);
 	GAME_CALL(n_fread, n = fread(bytes, 1, 4, mine));
@@ -618,6 +623,26 @@ static void t_debug_files(void)
 	CHECK(n_fseek, r == 0 && r == port_test_host_fseek(host, 0, seek_begin));
 	GAME_CALL(n_fread, n = fread(bytes, 4, 3, mine));     /* whole elements only */
 	CHECK(n_fread, n == 2 && n == port_test_host_fread(host_bytes, 4, 3, host) && same_bytes(bytes, host_bytes, 16));
+}
+
+/* Compares the debug file writer's and reader's calls with the PC's own on a second file
+   (src/havok_stdio_writer.cpp, src/havok_stdio_reader.cpp). Checks the file position
+   after seeks, what a reader sees after a flush and what a read past the end returns. */
+static void t_debug_files(void)
+{
+	FILE *mine = port_test_host_fopen("runtime-debug-a.bin", "wb");
+	FILE *host = port_test_host_fopen("runtime-debug-b.bin", "wb");
+	CHECK(n_fwrite, mine != 0 && host != 0);
+	if (!mine || !host)
+		return;
+	write_and_seek(mine, host);
+	check_flushed_bytes(mine, host);
+	int r;
+	GAME_CALL(n_fclose, r = fclose(mine));
+	CHECK(n_fclose, r == 0 && port_test_host_fclose(host) == 0);
+	mine = port_test_host_fopen("runtime-debug-a.bin", "rb");
+	host = port_test_host_fopen("runtime-debug-b.bin", "rb");
+	check_debug_reads(mine, host);
 	GAME_CALL(n_fclose, r = fclose(mine));
 	CHECK(n_fclose, r == 0 && port_test_host_fclose(host) == 0);
 }
@@ -677,6 +702,19 @@ static void t_print(void)
 	r = game_format(mine, mixed, "halo", -2, 'c', "abc");
 	CHECK(n_vsprintf, r == host_format(host, mixed, "halo", -2, 'c', "abc") && same_bytes(mine, host, sizeof(mine)) &&
 		same_bytes(mine, "halo|-2|c|   ab|%", 18));
+}
+
+/* Report the first failed check in preference to the function's success message. */
+static void report_comparison(const char *name, int calls, bool counted, bool sp_differs, int failed_line,
+	const char *success = 0)
+{
+	char failure[96];
+	const char *detail = success ? success : "the host's results";
+	if (failed_line) {
+		snprintf(failure, sizeof(failure), "against the host's: line %d differs", failed_line);
+		detail = failure;
+	}
+	report(name, calls, counted && !failed_line, !sp_differs, detail);
 }
 
 #if defined(PORT_TEST_LINUX_NAMES)
@@ -934,24 +972,22 @@ static void t_linux_names(void)
 	linux_calls[l_cxa_atexit] = 2;
 	LINUX_CHECK(l_cxa_atexit, first_static.name[0] == 'f' && second_static.name[0] == 's');
 	for (int n = 0; n < l_count; n++) {
-		char detail[96];
 #if !defined(__clang__)
 		if (n == l_floorf)
 			continue;       /* not this compiler's call (t_floorf) */
 #endif
 		bool counted = n == l_pure_virtual ? linux_calls[n] == 0 : linux_calls[n] > 0;
-		if (linux_bad_line[n])
-			snprintf(detail, sizeof(detail), "against the host's: line %d differs", linux_bad_line[n]);
-		else if (n == l_pure_virtual)
-			snprintf(detail, sizeof(detail), "the child ended as the host's: status %d and %d", pure_status,
+		char status[96];
+		const char *success = 0;
+		if (n == l_pure_virtual) {
+			snprintf(status, sizeof(status), "the child ended as the host's: status %d and %d", pure_status,
 				host_pure_status);
-		else if (n == l_cxa_atexit)
-			snprintf(detail, sizeof(detail), "registered before main; see the lines after the run");
+			success = status;
+		} else if (n == l_cxa_atexit)
+			success = "registered before main; see the lines after the run";
 		else if (n == l_guard_acquire || n == l_guard_release)
-			snprintf(detail, sizeof(detail), "the initialiser ran once in two calls");
-		else
-			snprintf(detail, sizeof(detail), "the host's results");
-		report(linux_names[n], linux_calls[n], counted && !linux_bad_line[n], !linux_sp_differs[n], detail);
+			success = "the initialiser ran once in two calls";
+		report_comparison(linux_names[n], linux_calls[n], counted, linux_sp_differs[n], linux_bad_line[n], success);
 	}
 }
 #endif
@@ -967,12 +1003,7 @@ static void t_host_names(void)
 	t_debug_files();
 	t_print();
 	for (int n = 0; n < n_count; n++) {
-		char detail[64];
-		if (host_bad_line[n])
-			snprintf(detail, sizeof(detail), "against the host's: line %d differs", host_bad_line[n]);
-		else
-			snprintf(detail, sizeof(detail), "the host's results");
-		report(host_names[n], game_calls[n], game_calls[n] > 0 && !host_bad_line[n], !game_sp_differs[n], detail);
+		report_comparison(host_names[n], game_calls[n], game_calls[n] > 0, game_sp_differs[n], game_bad_line[n]);
 	}
 }
 

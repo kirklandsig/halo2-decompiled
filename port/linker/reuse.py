@@ -172,8 +172,9 @@ def changed_meanwhile():
     changed = set(p for p, mark in list(READ.items()) if file_mark(p) != mark)
     if changed:
         sources = set(f for files in WRITTEN.values() for f in files)
+        outside_sources = bool(changed - sources)
         for record, files in list(WRITTEN.items()):
-            if files & changed or changed - sources:
+            if outside_sources or files & changed:
                 Path(record).unlink(missing_ok=True)
     return sorted(shown_path(p) for p in changed)
 

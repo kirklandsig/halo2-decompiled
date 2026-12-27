@@ -30,6 +30,7 @@ static c_simulation_entity_database::s_entity_handlers registry;
    The identifier and state size describe the entry after earlier messages in the packet take effect. */
 static long updates(dword identifier, long state_size)
 {
+	enum { FLAGS_OF_AN_UPDATE = 1, BLOCK_COUNT = 1 };
 	static c_simulation_entity_database database;
 	s_simulation_entity *entry = &database.entries[ENTRY_INDEX(ORIGINAL_HANDLE)];
 	s_update_block update = { SMALL_STATE, 0, memory_before_a_wall(SMALL_STATE) };
@@ -40,7 +41,7 @@ static long updates(dword identifier, long state_size)
 	entry->state_size = state_size;
 	entry->state = memory_before_a_wall(state_size);
 	applied = 0;
-	database.apply_update(ORIGINAL_HANDLE, 1, 1, &update);
+	database.apply_update(ORIGINAL_HANDLE, FLAGS_OF_AN_UPDATE, BLOCK_COUNT, &update);
 	return applied;
 }
 

@@ -6,7 +6,6 @@ import re
 import subprocess
 
 from .common import environment, find_tool, plural
-from .objects import SYMBOL_DISTANCE_LIMIT, symbol_at
 from .run_endings import ABORT_SIGNAL, FRAME_SPAN, TIME_SIGNAL
 from .source_index import split_top
 
@@ -251,9 +250,8 @@ def frame_chain(names, errs):
     chain = []
     for w in FRAME_RE.findall(errs):
         a = int(w, 16)
-        name, off = symbol_at(names.syms, a - 1)
-        if name is None or off >= SYMBOL_DISTANCE_LIMIT or name.startswith("port_link_") or \
-                not any(lo < a <= hi for lo, hi in names.ranges):
+        name = names.caller_symbol(a)
+        if name is None or name.startswith("port_link_"):
             break
         chain.append(names.where(a - 1))
     return chain

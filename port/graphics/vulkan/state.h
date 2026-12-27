@@ -29,8 +29,8 @@ typedef float port_vk_four __attribute__((vector_size(16)));
 static void *port_vulkan_library;
 static char port_vulkan_name[256];
 
-/* one thing destroyed, where it was made */
-#define PORT_VK_GO(destroy, handle) \
+/* Pass a handle that can be read again and set to VK_NULL_HANDLE. */
+#define PORT_VK_DESTROY_AND_CLEAR(destroy, handle) \
 	do \
 	{ \
 		if (handle) \

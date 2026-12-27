@@ -11,12 +11,12 @@ static unsigned opened_channels;
 /* The device the speaker question opens (with the flag that turns the
    library's channel conversion off), and what it answers: the fewest and
    most channels, and the maps it offers (each a count and positions). */
-enum { own_channels = 0x20000 };
+enum { own_channels = 0x20000, fixed_channel_map = 1, max_offered_maps = 4 };
 static struct stand_in_stream asking;
 struct stand_in_shape { unsigned fewest, most; };
 struct stand_in_map { unsigned channels; unsigned position[8]; };
 struct stand_in_offered { int kind; struct stand_in_map map; };
-static struct stand_in_map offered_maps[4];
+static struct stand_in_map offered_maps[max_offered_maps];
 static unsigned offered_count;
 
 /* Reads the device's channel limits and speaker maps from SOUND_STAND_IN_SPEAKERS
@@ -31,7 +31,7 @@ static void device_setting(struct stand_in_shape *shape)
     char *end;
     shape->fewest = (unsigned)strtoul(setting, &end, 10);
     shape->most = *end == '-' ? (unsigned)strtoul(end + 1, &end, 10) : shape->fewest;
-    while (*end == '/' && offered_count < 4) {
+    while (*end == '/' && offered_count < max_offered_maps) {
         struct stand_in_map *map = &offered_maps[offered_count++];
         map->channels = numbers(end + 1, map->position);
         end = strchr(end + 1, '/');
@@ -138,7 +138,7 @@ struct stand_in_offered **snd_pcm_query_chmaps(struct stand_in_stream *s)
     for (unsigned i = 0; maps && i < offered_count; ++i) {
         maps[i] = malloc(sizeof(**maps));
         if (maps[i]) {
-            maps[i]->kind = 1;
+            maps[i]->kind = fixed_channel_map;
             maps[i]->map = offered_maps[i];
         }
     }

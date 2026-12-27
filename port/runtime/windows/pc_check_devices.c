@@ -498,6 +498,7 @@ void part_keyboards(void)
 
 #define MOST_SCALES 16
 #define SHOWN_DISPLAYS 4    /* the text names no more */
+#define MDT_EFFECTIVE_DPI 0 /* dots per inch with the user's display scaling applied */
 #define DOTS_AT_100 96      /* dots an inch at a scale of 100% */
 #define EACH_ITS_SCALE (-4) /* a program that is told each display's own scale */
 #define REMOTE_DESKTOP 0x1000
@@ -526,7 +527,7 @@ static int __stdcall one_display(void *display, void *unused, long *edges, intpt
 	memset(&information, 0, sizeof(information));
 	information.size = sizeof(information);
 	display_information(display, &information);
-	if (display_scale && display_scale(display, 0, &across, &down) != 0)
+	if (display_scale && display_scale(display, MDT_EFFECTIVE_DPI, &across, &down) != 0)
 		across = DOTS_AT_100;
 	if (displays < MOST_SCALES)
 		scales[displays] = across;

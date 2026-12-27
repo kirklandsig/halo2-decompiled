@@ -1,0 +1,61 @@
+/* port/link/first_start_tests/stand_in_windows.c: a library in the place of Windows's own question and file windows. Both
+   write down what they are asked in the file that PORT_TEST_ASKED names. The names of files that the player chooses come from
+   PORT_TEST_ANSWERS, one after the other, a | between two. The question answers "OK" while names remain and "Cancel" once
+   there are none. A Yes or No question gets "Yes" if the remaining text starts with "copy". It consumes those four
+   letters and a following | if present. Otherwise it gets "No" and consumes nothing. */
+#include "port/runtime/host_windows.h"
+enum { IDOK = 1, IDCANCEL = 2, IDYES = 6, IDNO = 7 };
+enum { FILE_WINDOW_32_BYTES = 88 };
+/* Only the fields the test needs, through name_size. The caller passes the full structure. */
+struct file_window
+{
+	unsigned long size;
+	void *owner, *program;
+	const char *kinds;
+	char *own_kind;
+	unsigned long own_kind_size, kind;
+	char *name;
+	unsigned long name_size;
+};
+static void asked(const char *what, const char *text)
+{
+	const char *to = getenv("PORT_TEST_ASKED");
+	int file = to ? open(to, O_RDWR | O_CREAT, 0666) : -1;
+	if (file < 0)
+		return;
+	lseek(file, 0, SEEK_END);
+	write(file, what, strlen(what));
+	write(file, text, strlen(text));
+	write(file, "\n", 1);
+	close(file);
+}
+static const char *next;
+int __stdcall MessageBoxA(void *owner, const char *text, const char *title, unsigned int kind)
+{
+	if (!next)
+		next = getenv("PORT_TEST_ANSWERS");
+	enum { KIND_OF_BUTTONS = 0xf, YES_AND_NO = 4 };
+	if ((kind & KIND_OF_BUTTONS) == YES_AND_NO)
+	{
+		asked("COPY|", text);
+		if (!next || strncmp(next, "copy", 4) != 0)
+			return IDNO;
+		next += next[4] == '|' ? 5 : 4;
+		return IDYES;
+	}
+	asked("MESSAGE|", text);
+	return next && *next ? IDOK : IDCANCEL;
+}
+int __stdcall GetOpenFileNameA(struct file_window *window)
+{
+	const char *end = strchr(next, '|');
+	size_t length = end ? (size_t)(end - next) : strlen(next);
+	asked("FILE|", window->kinds);
+	if (window->size != FILE_WINDOW_32_BYTES || length >= window->name_size)
+		return 0;
+	memcpy(window->name, next, length);
+	window->name[length] = 0;
+	next += length + (end != 0);
+	return 1;
+}
+unsigned long __stdcall CommDlgExtendedError(void) { return 0; }

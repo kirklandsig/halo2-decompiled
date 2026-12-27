@@ -3,8 +3,7 @@
    to find the enclosing box and record each triangle's corner steps,
    area and pixel box when a list is supplied. With a list, it then calls
    port_raster_list_bands to mark the bands that need each triangle.
-   A band can skip a triangle by its mask without reading the 348-byte
-   triangle.
+   A band can skip a triangle by its mask without reading its corners.
 
    HALO2_PORT_RASTER_BAND controls the list and two short forms of the
    walk over a triangle's rows. The default (1) uses the list, inlines depth
@@ -101,21 +100,23 @@ static int port_raster_band_rows_walk(long top, long bottom, unsigned band, unsi
    steps, area and pixel box as a band does without the list. Compare
    the results and check the row test for bands 1 through BANDS - 1
    by walking the row blocks. */
-static void port_corners_check(struct port_triangle const *triangles, unsigned count,
+static void port_corners_check(struct port_band_triangles const *triangles,
 	struct port_raster_corners const *list, DWORD x0, DWORD y0, DWORD x1, DWORD y1, unsigned bands)
 {
 	int snap_fast = port_snap_fast();
 	unsigned t, band;
-	for (t = 0; t < count; t++)
+	for (t = 0; t < triangles->count; t++)
 	{
-		struct port_triangle const *triangle = &triangles[t];
 		struct port_raster_corners const *listed = &list[t];
 		long x[3], y[3], left, right, top, bottom;
 		long long area = 0;
 		int ok = 1, i, kind, same;
 		unsigned long long tests = 0, wrong = 0, before;
 		for (i = 0; i < 3; i++)
-			ok &= port_snap_with(triangle->x[i], &x[i], snap_fast) & port_snap_with(triangle->y[i], &y[i], snap_fast);
+		{
+			struct port_band_vertex const *v = &triangles->vertices[triangles->corners[t][i]];
+			ok &= port_snap_with(v->x, &x[i], snap_fast) & port_snap_with(v->y, &y[i], snap_fast);
+		}
 		left = right = top = bottom = 0;
 		if (!ok)
 			kind = PORT_CORNERS_NO_STEP;
@@ -298,25 +299,25 @@ static void port_corners_covered_check(struct port_raster_corners const *list, u
 /* Finds the smallest box enclosing all clipped triangle boxes, or returns zero if all are empty.
    BOX holds left, top, right and bottom, inclusive. It fills LIST when supplied.
    *WEIGHED counts triangles with valid steps and nonzero area that use 1/w, even outside the rectangle. */
-static int port_raster_box(struct port_triangle const *triangles, unsigned count, DWORD x0, DWORD y0, DWORD x1,
-	DWORD y1, long box[4], struct port_raster_corners *list, unsigned long *weighed)
+static int port_raster_box(struct port_band_triangles const *triangles, DWORD x0, DWORD y0, DWORD x1, DWORD y1,
+	long box[4], struct port_raster_corners *list, unsigned long *weighed)
 {
 	unsigned t;
 	int found = 0, i, fast = port_snap_fast();
-	for (t = 0; t < count; t++)
+	for (t = 0; t < triangles->count; t++)
 	{
-		struct port_triangle const *triangle = &triangles[t];
+		struct port_band_vertex const *corner[3];
 		struct port_raster_corners *listed = list ? &list[t] : NULL;
 		long x[3], y[3], left, right, top, bottom;
 		long long area;
 		int ok = 1;
-		/* Prefetch eight triangles ahead. The queue copies triangles
-		   with streaming stores (port_raster_list_copy). */
-		_mm_prefetch((char const *)triangles + (size_t)(t + 8) * sizeof(*triangle), _MM_HINT_T0);
 		for (i = 0; i < 3; i++)
-			ok &= port_snap_with(triangle->x[i], &x[i], fast) & port_snap_with(triangle->y[i], &y[i], fast);
+		{
+			corner[i] = &triangles->vertices[triangles->corners[t][i]];
+			ok &= port_snap_with(corner[i]->x, &x[i], fast) & port_snap_with(corner[i]->y, &y[i], fast);
+		}
 		area = ok ? port_edge(x[0], y[0], x[1], y[1], x[2], y[2]) : 0;
-		if (area != 0 && port_triangle_perspective(triangle))
+		if (area != 0 && port_weighs_perspective(corner[0]->w, corner[1]->w, corner[2]->w))
 			++*weighed;
 		if (listed)
 		{
@@ -365,7 +366,7 @@ static int port_raster_box(struct port_triangle const *triangles, unsigned count
 /* Return the draw's band mask. Without LIST, include every band in
    the enclosing box. With LIST, combine the individual triangle masks. */
 unsigned long long port_raster_bands_of(struct port_target const *target,
-	struct port_triangle const *triangles, unsigned count,
+	struct port_band_triangles const *triangles,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, struct port_pixel_state const *pixel, struct port_pixel_plan const *plan,
 	unsigned bands, struct port_raster_corners *list, unsigned long *weighed)
 {
@@ -373,13 +374,13 @@ unsigned long long port_raster_bands_of(struct port_target const *target,
 	unsigned long long all;
 	long box[4];
 	*weighed = 0;
-	found = port_raster_box(triangles, count, x0, y0, x1, y1, box, list, weighed);
+	found = port_raster_box(triangles, x0, y0, x1, y1, box, list, weighed);
 	if (!list)
 		return found ? port_raster_rows_bands(box[1], box[3], bands) : 0;
 	if (check)
-		port_corners_check(triangles, count, list, x0, y0, x1, y1, bands);
-	all = port_raster_list_bands(list, count, bands, pixel, port_raster_list_half(target, pixel, plan));
+		port_corners_check(triangles, list, x0, y0, x1, y1, bands);
+	all = port_raster_list_bands(list, triangles->count, bands, pixel, port_raster_list_half(target, pixel, plan));
 	if (check)
-		port_corners_covered_check(list, count, bands, pixel);
+		port_corners_covered_check(list, triangles->count, bands, pixel);
 	return all;
 }

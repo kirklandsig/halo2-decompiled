@@ -361,10 +361,11 @@ static void part_held_keys(void)
 	unlink(name);
 }
 
-/* Ask for the first size again with a large display, a narrow one and no known height. */
+/* Check the first size for different displays and the rounding of a scaled picture. */
 static void part_scale_limits(void)
 {
 	unsigned width, height;
+	struct port_window_picture fit;
 	static unsigned char picture[640 * 480 * 4];
 	setenv("HALO2_PORT_WINDOW_SCALE", "auto", 1);
 	port_window_present(picture, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
@@ -375,6 +376,8 @@ static void part_scale_limits(void)
 	check("scale", "auto respects the smaller width available", width == 1280 && height == 960);
 	port_window_first_size(16000, 0, &width, &height);
 	check("scale", "auto uses scale one when the height is unknown", width == 640 && height == 480);
+	port_window_fit(3, 2, 10, 3, &fit);
+	check("scale", "a width of four and a half pixels rounds up to five", fit.width == 5 && fit.height == 3);
 }
 
 /* A failed read after a resize must discard the previous dimensions and allow the next read. */

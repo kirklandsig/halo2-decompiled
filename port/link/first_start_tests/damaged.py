@@ -1,0 +1,84 @@
+"""Maps that the game gives up reading, and what the player is told of each."""
+
+from test_discs import BUILD, MAP_CHECKSUM_OFFSET, MAP_SHARED_FLAG_OFFSET, MAP_SHARED_TIME_OFFSET, WHOLE_DISC, game_files, make_folder, make_image
+
+from .common import Place
+
+
+# Replace 64 bytes near the middle of a map with zeros, starting on an 8-byte boundary.
+def hole(data):
+    middle = len(data) // 2 & ~7
+    return data[:middle] + b"\0" * 64 + data[middle + 64:]
+
+
+def replace_field(data, offset, value):
+    """Overwrite just the supplied bytes of a map header."""
+    return data[:offset] + value + data[offset + len(value):]
+
+
+def change_shared_time(data):
+    """Mark the map as needing shared.map and give it a different time for that dependency."""
+    data = replace_field(data, MAP_SHARED_FLAG_OFFSET, b"\1")
+    return replace_field(data, MAP_SHARED_TIME_OFFSET, b"another")
+
+
+# Each entry gives the map name, how to damage it, and the words expected when the program ends.
+# None means the file is missing.
+GIVEN_UP = [("shared.map", hole, "shared.map is damaged: its contents do not agree with the checksum in it"),
+            ("a.map", lambda data: replace_field(data, MAP_CHECKSUM_OFFSET, b"\1\2\3\4"), "a.map is damaged: "),
+            ("b.map", lambda data: data[:-1], "b.map is cut short: 2055 of its 2056 bytes are there"),
+            ("mainmenu.map", lambda data: hole(data).replace(BUILD, b"02.01.07.4998".ljust(len(BUILD), b"\0")),
+             "mainmenu.map is of build 02.01.07.4998 of the game, and this program loads 02.09.27.09809 alone"),
+            ("d.map", change_shared_time,
+             "d.map and shared.map are of two different discs"),
+            ("c.map", None, "there is no c.map in ")]
+
+
+def check_given_up(check, name, said):
+    """Check that the program explains why the game gave up reading each bad map.
+    said(file) returns the END lines for that map. An intact map should produce none."""
+    for file, _, words in GIVEN_UP:
+        reported = said(file)
+        lines = [line for line in reported if words in line]
+        check("%s: a map the game gave up, %s" % (name, file), len(lines) == 1 and lines[0].startswith("END|port link: game data: ") and
+              ("dirty or damaged disc" in lines[0] or "cut short" in lines[0]) and "copy " in lines[0].lower(), file, reported)
+    reported = said("single_player_shared.map")
+    check("%s: a whole map, and one of another drive" % name, reported == [], reported)
+
+
+def spoiled(path):
+    """a copy of the game in which each of those files is as the game gives it up"""
+    files = game_files()
+    for file, change, _ in GIVEN_UP:
+        if change:
+            files["maps/" + file] = change(files.get("maps/" + file) or files["maps/single_player_shared.map"])
+    return make_folder(path, files)
+
+
+def check_damaged(check, image):
+    p = Place("given up", image)
+    folder = spoiled(p.base / "my game")
+
+    def said(*files):
+        got = p.start(folder, PORT_TEST_GIVEN_UP="|".join("d:\\maps\\" + f for f in files) + "|t:\\maps\\a.map")
+        return [line for line in got[2].splitlines() if line.startswith("END|")]
+    check_given_up(check, "Linux", said)
+    got = p.start(folder, PORT_TEST_GIVEN_UP="d:\\maps\\shared.map|d:\\maps\\a.map")
+    lines = got[2].splitlines()[-2:]
+    check("Linux: two maps, one window", lines[0].startswith("END|port link: game data: shared.map is damaged") and
+          lines[1].startswith("port link: game data: a.map is damaged"), got)
+    got = p.start(folder, PORT_TEST_GIVEN_UP="d:\\maps\\shared.map|d:\\maps\\a.map|d:\\maps\\shared.map", PORT_TEST_RUNS="1")
+    lines = got[2].splitlines()[-2:]
+    check("Linux: while the game runs, a window for each file, once", got[2].count("shared.map is damaged") == 1 and
+          [line.startswith("SAY|port link: game data: ") for line in lines] == [True, True], got)
+    files = game_files()
+    damaged = p.base / "damaged.iso"
+    make_image(damaged, dict(files, **{"maps/shared.map": hole(files["maps/shared.map"])}), WHOLE_DISC)
+    got = p.start(damaged, PORT_TEST_GIVEN_UP="d:\\maps\\shared.map|d:\\maps\\a.map|d:\\maps\\none.map")
+    lines = got[2].splitlines()[1:]
+    check("Linux: a damaged map in an image", len(lines) == 2 and lines[0].startswith("END|port link: game data: shared.map is damaged") and
+          lines[0].endswith("Copy the image of your disc again, or make it again from your disc.") and "there is no none.map in %s/maps" % damaged
+          in lines[1], got)
+    whole = make_folder(p.base / "whole", files)
+    got = p.start(whole, PORT_TEST_GIVEN_UP="|".join("d:\\maps\\" + f for f, _, _ in GIVEN_UP if "maps/" + f in files))
+    check("Linux: a whole copy, given up for the disk's sake", got[0] == 0 and got[2] == "", got)

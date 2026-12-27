@@ -16,22 +16,25 @@ import static android.view.MotionEvent.*;
 final class Pads implements InputManager.InputDeviceListener {
     private final InputManager manager;
     private final Slots slots;
-    private final Pad[] pads = new Pad[4];
-    private final InputDevice[] devices = new InputDevice[4];
+    private final Pad[] pads = new Pad[4]; // one for each of the game's ports
+    private final InputDevice[] devices = new InputDevice[pads.length];
     private final boolean[] vibrating = new boolean[devices.length];
     private final Overlay overlay;
+    private final ButtonChoice choice;
     private boolean playing;
 
-    Pads(InputManager manager, Overlay overlay) {
+    // The choice says which of the console's buttons each button of a controller stands for.
+    Pads(InputManager manager, Overlay overlay, ButtonChoice choice) {
         this.manager = manager;
         this.overlay = overlay;
+        this.choice = choice;
         slots = new Slots(() -> overlay.enable(false));
     }
 
     // Return true for a physical device that supports joystick input and has
     // an X axis. This rules out fingerprint readers and rows of buttons
     // that some phones also list as gamepads.
-    private static boolean controller(InputDevice device) {
+    static boolean controller(InputDevice device) {
         return device != null && !device.isVirtual() &&
                 device.supportsSource(InputDevice.SOURCE_JOYSTICK) && device.getMotionRange(AXIS_X) != null;
     }
@@ -134,38 +137,66 @@ final class Pads implements InputManager.InputDeviceListener {
         refresh();
     }
 
-    // Each entry's index is the bit passed to Pad.key().
-    // Touch uses the same order for its first sixteen controls.
-    private static final int[] buttons = {
-        KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT,
-        KEYCODE_BUTTON_START, KEYCODE_BUTTON_SELECT, KEYCODE_BUTTON_THUMBL, KEYCODE_BUTTON_THUMBR,
-        KEYCODE_BUTTON_A, KEYCODE_BUTTON_B, KEYCODE_BUTTON_X, KEYCODE_BUTTON_Y,
-        KEYCODE_BUTTON_R1, KEYCODE_BUTTON_L1, KEYCODE_BUTTON_L2, KEYCODE_BUTTON_R2
-    };
+    // Return the button of a controller that a key event is about. Some controllers
+    // send Android's Back for their own button of that name.
+    static int button(KeyEvent event) {
+        return event.getKeyCode() == KEYCODE_BACK ? KEYCODE_BUTTON_SELECT : event.getKeyCode();
+    }
 
+    // Return the bit for Pad.key() of a direction or of the console's button that
+    // the controller's button stands for, or -1 if it stands for none.
+    // Touch uses the same bits for its first sixteen controls.
+    private int bit(int button) {
+        switch (button) {
+            case KEYCODE_DPAD_UP: return Touch.UP;
+            case KEYCODE_DPAD_DOWN: return Touch.DOWN;
+            case KEYCODE_DPAD_LEFT: return Touch.LEFT;
+            case KEYCODE_DPAD_RIGHT: return Touch.RIGHT;
+        }
+        ConsoleButton wanted = choice.consoleButton(button);
+        return wanted == null ? -1 : wanted.bit;
+    }
+
+    // Handle a key from a controller in play. Return true if the app keeps the event.
+    // Directions and the buttons that stand for one of the console's reach the game.
+    // The app keeps the other buttons too, because Android can turn them into other
+    // keys, such as B into Back.
     boolean key(KeyEvent event) {
         int i = playing ? slots.find(event.getDeviceId()) : -1;
         if (i < 0)
             return false;
-        int code = event.getKeyCode();
-        if (code == KEYCODE_BACK)
-            code = KEYCODE_BUTTON_SELECT;
-        for (int bit = 0; bit < buttons.length; bit++) {
-            if (code == buttons[bit]) {
-                pads[i].key(bit, event.getAction() == KeyEvent.ACTION_DOWN);
-                Bridge.pad(i, pads[i].snapshot());
-                return true;
-            }
+        int button = button(event), bit = bit(button);
+        if (bit >= 0) {
+            pads[i].key(bit, event.getAction() == KeyEvent.ACTION_DOWN);
+            Bridge.pad(i, pads[i].snapshot());
         }
-        return false;
+        return bit >= 0 || ButtonChoice.isButton(button);
     }
 
+    // Return how far the left or the right trigger is pulled, 0 to 1. Controllers use
+    // one of two axes for each. A trigger that is a key comes to key() as L2 or R2.
+    static float leftTrigger(InputDevice device, MotionEvent event) {
+        return Math.max(trigger(device, event, AXIS_LTRIGGER), trigger(device, event, AXIS_BRAKE));
+    }
+
+    static float rightTrigger(InputDevice device, MotionEvent event) {
+        return Math.max(trigger(device, event, AXIS_RTRIGGER), trigger(device, event, AXIS_GAS));
+    }
+
+    // Return the place of one axis between its ends, 0 to 1, or 0 for an axis that the controller has not.
     private static float trigger(InputDevice device, MotionEvent event, int axis) {
         MotionRange range = device.getMotionRange(axis, event.getSource());
         if (range == null)
             return 0;
         float value = event.getAxisValue(axis) - range.getMin();
         return value <= range.getFlat() ? 0 : value / range.getRange();
+    }
+
+    // Hand a trigger's pull on to the console's button that the trigger stands for, if it stands for any.
+    private void pull(Pad pad, int button, float value) {
+        int bit = bit(button);
+        if (bit >= 0)
+            pad.pull(bit, value);
     }
 
     boolean motion(MotionEvent event) {
@@ -181,8 +212,8 @@ final class Pads implements InputManager.InputDeviceListener {
         pad.stick(2, event.getAxisValue(hasZPair ? AXIS_Z : AXIS_RX));
         pad.stick(3, event.getAxisValue(hasZPair ? AXIS_RZ : AXIS_RY));
 
-        pad.trigger(0, Math.max(trigger(device, event, AXIS_LTRIGGER), trigger(device, event, AXIS_BRAKE)));
-        pad.trigger(1, Math.max(trigger(device, event, AXIS_RTRIGGER), trigger(device, event, AXIS_GAS)));
+        pull(pad, KEYCODE_BUTTON_L2, leftTrigger(device, event));
+        pull(pad, KEYCODE_BUTTON_R2, rightTrigger(device, event));
         pad.direction(event.getAxisValue(AXIS_HAT_X), event.getAxisValue(AXIS_HAT_Y));
         Bridge.pad(i, pad.snapshot());
         return true;

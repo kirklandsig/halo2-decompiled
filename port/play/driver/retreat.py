@@ -22,6 +22,11 @@ HURTS = 0.15                # the loss of body and shield at a retreat's end tha
 RETURN_STATE = ("return", "return_last", "return_stuck", "return_from")
 
 
+def nearest_enemy_distance(place, foes):
+    """Return the distance to the nearest enemy, with all positions in the same coordinate frame."""
+    return min(math.dist(q, place) for q in foes)
+
+
 class Retreat:
     """The way back and the way forward again. s["retreat"] is the tick a retreat began at, s["retreat_path"] the places
     still to walk back by, and s["return"] those to come forward by after it."""
@@ -39,9 +44,9 @@ class Retreat:
                (z[0] <= at[2] <= z[1] if z else abs(at[2] - way[0][2]) <= 0.5)]
         foes = [self.frame(a.place) for a in self.foes(pos, 12.0)] if got else ()
         if foes:
-            here, off = min(math.dist(q, at) for q in foes), lambda p: min(math.dist(q, p) for q in foes)
-            got = [w for w in got if off(w[-1]) >= min(4.0, here + 0.5) and
-                   min(off(p) for p in w) >= min(4.0, here) - 1.0]
+            here = nearest_enemy_distance(at, foes)
+            got = [w for w in got if nearest_enemy_distance(w[-1], foes) >= min(4.0, here + 0.5) and
+                   min(nearest_enemy_distance(p, foes) for p in w) >= min(4.0, here) - 1.0]
         if not got:
             return None
         way = [self.world(q) for q in min(got, key=lambda w: flat(at, w[-1]))]
@@ -160,10 +165,10 @@ class Retreat:
         safe = [i for i in far if full[i]]
         foes = [a.place for a in self.foes(pos, 12.0)]
         if foes:
-            off = lambda p: min(math.dist(q, p) for q in foes)
-            here = off(pos)
-            away = [i for i in safe if off(trail[i]) >= here + 1.0]
-            past = [i for i in away or safe if min(off(p) for p in trail[i:self.joins(i, pos) + 1]) >= here - 0.6]
+            here = nearest_enemy_distance(pos, foes)
+            away = [i for i in safe if nearest_enemy_distance(trail[i], foes) >= here + 1.0]
+            past = [i for i in away or safe if
+                    min(nearest_enemy_distance(p, foes) for p in trail[i:self.joins(i, pos) + 1]) >= here - 0.6]
             if safe and not past and not cover:
                 return None
             safe = past or away or safe
