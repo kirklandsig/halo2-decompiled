@@ -29,7 +29,9 @@ includes the drawing's `.c` files whose private functions it needs and
 links the others. Many draw the same random scene twice from the same
 starting bytes and compare the results. `port/speed/tests/drawing_*.py`
 also check how often the shortcut ran. A test that never takes the
-shortcut proves nothing.
+shortcut proves nothing. Most run in several forms at once. In a form that
+draws each band both ways, a test also fails if the drawing's own comparison
+finds a difference or had nothing to compare.
 
 | Test | What it proves |
 | --- | --- |
@@ -38,7 +40,7 @@ shortcut proves nothing.
 | `host/card_bytes_test.c` | a texture's level straight to bytes for the graphics card, each of the 14 kinds, against the decoded values over their divisors, and four neighbours together; with `time` it says how long a texel takes each way |
 | `host/several_reads_test.c` | several reads a pixel, and a texel's alpha that leaves the pixel out, against the rule worked out again in double precision |
 | `host/alpha_kill_test.c` | random draws that drop pixels by a texel's alpha, eight at once against a pixel at a time: colour, depth and every count |
-| `host/unchanged_pixels_test.c` | random programs, blends and textures with black parts, with and without the groups that add 0 left out: the same colours, depths and counts; and each band against the walk that takes a pixel at a time |
+| `host/unchanged_pixels_test.c` | random programs, blends and textures with black parts, with and without the groups that add 0 left out: the same colors, depths and counts, also for passes that leave out whole runs of them and for corners that are infinite or not a number; and each band against the walk that takes a pixel at a time |
 | `host/colour_program_test.c` | the color program's machine code in AVX2's steps and in SSE4.1's, and its list of steps, on random programs and registers, against the plan's own steps; the same program again over a pair with other signed parts |
 | `host/vector_steps_test.c` | every SSE step the drawing takes, on random and on awkward numbers: a sum for each, the same as a PC program and as an ARM one |
 | `host/named_corners_test.c` | triangles named by their corners against the longer way, over random lists, strips, fans and strips of quads |
