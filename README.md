@@ -207,12 +207,24 @@ constraints to ragdolls and file streams.
 Every function is checked again before anything lands, so a match stays a match.
 [docs/PROGRESS.md](docs/PROGRESS.md) is the record of how it went.
 
-The whole-game build is tracked too. On 2026-12-27 every object compiles and the
-game links with the stub files; 5 functions with source are not reachable yet,
-and 8 of 2767 named globals are not at retail's starting value yet. Seven of them are the physics library's
-license data, left out on purpose. The eighth is a constant of 2 pi: retail's
-image leaves it at zero and its startup code sets it, while the game build's
-image already holds the value. The table is under [Recompiling](#recompiling).
+### What is still in work
+
+Matching is done. What goes on is making it all easy to read, and the port:
+
+| | Where it stands |
+| --- | --- |
+| The game's source, easy to read | 3,132 of 3,744 (84%) files have full marks from a first reader, 1,070 of 3,744 (29%) from two. The average is 4.81 of 5 |
+| The port's code, easy to read | 342 of 1,720 (20%) files have full marks from a first reader. The average is 3.87 of 5 |
+| The port, playable | campaign, split screen, system link and your own map packs, on Windows, Linux, Android and the Mac ([what works where](docs/TRACKER.md#the-port)) |
+
+**Full marks is a high bar:** a strict reader who has never seen the project
+would not change a single thing in the file. The percentage says how many files
+are there. It does not say how much of the port works, and a file without full
+marks is mostly clear already, with one place that made the reader stop. We
+want every file there, and the bar stays where it is.
+
+**[docs/TRACKER.md](docs/TRACKER.md) follows this from batch to batch,** and
+[How to help](#how-to-help) has what is left to do.
 
 ## Recompiling
 
@@ -399,38 +411,46 @@ list work, investigate differences and search for matches.
 
 ## How to help
 
-**Play a test build.** What helps most now is people who try the port on their
-own PC, Mac or phone. Take the newest build for it ([Play it](#play-it)) and say
-in [the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316)
-how it ran, or
-[open a report](https://github.com/kirklandsig/halo2-decompiled/issues/new?template=port-test.yml).
-What matters is any difference from the game on the console.
+**Yes, there is still plenty to do,** for people who write code and for people
+who don't.
 
-**Work on the port.** [port/README.md](port/README.md) and the README of each
-folder under `port/` say what works and what is missing.
+| | Where we are | What is left |
+| --- | --- | --- |
+| Matching | done: every function of the game and of Havok | nothing |
+| Readable source | [most files](docs/TRACKER.md#the-games-source) have full marks | the [open files](docs/tracker/open_files.tsv): names, comments, numbers without a meaning |
+| Readable port | [the longer road](docs/TRACKER.md#the-port): it began later | long functions, things written twice, numbers without a meaning |
+| The port itself | playable on four systems | network play on Android and the Mac, slow phones, untried hardware, a comparison with a real console |
+| The whole-game build | links and is measured | [5 functions and one starting value](docs/RECOMPILING.md#what-is-needed-now) |
 
-**Make the source read better.** Every function matches, but not every one is
-easy to read: there are raw offsets that could be named fields, and workarounds
-for the compiler that a better form would make unnecessary. The rule is simple:
-the bytes stay the same.
-1. Get set up as in [Build and check](#build-and-check), with your own
-   lawfully owned copy of Halo 2 (see [Requirements](#requirements)).
-2. Look at the [open pull
-   requests](https://github.com/kirklandsig/halo2-decompiled/pulls), then say
-   what you are taking in a draft of your own, so that two people don't work on
-   the same file.
-3. [Compare full reports](#build-and-check) before and after your edit.
-   Push when the comparison exits 0. [docs/DECOMPILING.md](docs/DECOMPILING.md) explains the conventions
-   and the compiler's quirks, and [docs/START_HERE.md](docs/START_HERE.md) has
-   a ready-made prompt for AI coding agents.
+**Pick what fits you:**
 
-**Close the whole-game build's last gaps**: retail's tables, starting values
-and shared objects.
-[docs/RECOMPILING.md](docs/RECOMPILING.md#what-is-needed-now) lists what it
-still needs.
+| You have | You can |
+| --- | --- |
+| a PC, phone or Mac, and your copy of the game | [play a test build](#play-it) and tell [the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316) how it ran, or [open a report](https://github.com/kirklandsig/halo2-decompiled/issues/new?template=port-test.yml). Unusual gamepads, headsets, Linux graphics cards and slow phones help most |
+| an original Xbox and the game | compare it with the port side by side, in picture and sound. Nobody has done that yet |
+| ten minutes and curiosity | open any file and read it. If something stops you, open an issue with the file and the line. That is a real contribution |
+| some C, C++, Python or Java | make a file clearer: the source, or [the port](port/README.md#how-to-help) and its tests |
+| experience with networks, graphics or phones | take a part of the port: [what is not done](port/README.md#what-is-not-done) |
+| an AI coding agent | [docs/START_HERE.md](docs/START_HERE.md) has a prompt that is ready to use |
 
-**Build something of your own on it.** Forks are welcome, and new features
-belong there: this repository stays the original game.
+**To make a file clearer:**
+
+1. Pick one from [the list of open files](docs/tracker/open_files.tsv). It says
+   what stopped the reader.
+2. Open a draft pull request that names the file, so that nobody else takes it.
+   Our automated lanes leave it alone then.
+3. For the game's source the rule is simple: **the bytes stay the same.** With
+   the [original compiler](#requirements) you can [check that
+   yourself](#build-and-check). For a change in comments you don't need it.
+   [docs/DECOMPILING.md](docs/DECOMPILING.md) explains the conventions and the
+   compiler's quirks.
+4. For the port the rule is: it does the same as before, and its tests pass.
+
+Every change is read and checked before it lands, and everyone who helps is
+named in [The community](#the-community).
+
+**New features belong in a project of your own.** Forks are welcome: this
+repository stays the original game.
 
 Details are in [CONTRIBUTING.md](CONTRIBUTING.md), including the
 [contribution provenance policy](CONTRIBUTING.md#contribution-provenance).
@@ -479,6 +499,9 @@ maintainers' lanes.
 
 - [@andrewnakas](https://github.com/andrewnakas): about 330 matches, more than
   90 of them in Havok, among them most of the hardest functions in the game.
+  - **The parts of Havok that nobody sees.** With every function matched, the
+    code that cleans up when a constructor fails still differed in 71 of them.
+    #2502 made 70 match, and the source simpler.
   - **The last hard functions.** Most were written again from the retail
     listing instead of patching the old near miss: 0x22cf0 (417 differences
     before), 0x1fe620 (373), 0x262ba0 (338), 0x127400 (336), 0x1f5c0 (296),
