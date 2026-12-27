@@ -41,15 +41,18 @@ static DWORD port_rows_start;
    exponents alone, port_row_exponent) and lane by lane (the others), a count for each group */
 static unsigned long port_row_plans, port_row_wide_steps, port_row_lane_steps;
 
-/* the outputs that a vertex's result takes whole, and where each goes in it; the last two only for lighting on two sides.
-   A colour's parts are kept within 0 to 1 */
-static struct { int output, colour; size_t place; } const port_row_results[] =
+/* Outputs read by the plan and its check, in register parts. The four-part
+   results go straight to PLACE, with colours clamped to [0, 1]. The last
+   two colours are for two-sided lighting. Fog and point size use one part each. */
+static struct { int output, parts, colour; size_t place; } const port_row_results[] =
 {
-	{ 0, 0, offsetof(struct port_vertex_out, x) },
-	{ 3, 1, offsetof(struct port_vertex_out, color) }, { 4, 1, offsetof(struct port_vertex_out, specular) },
-	{ 9, 0, offsetof(struct port_vertex_out, texture[0]) }, { 10, 0, offsetof(struct port_vertex_out, texture[1]) },
-	{ 11, 0, offsetof(struct port_vertex_out, texture[2]) }, { 12, 0, offsetof(struct port_vertex_out, texture[3]) },
-	{ 7, 1, offsetof(struct port_vertex_out, back[0]) }, { 8, 1, offsetof(struct port_vertex_out, back[1]) }
+	{ 0, 4, 0, offsetof(struct port_vertex_out, x) },
+	{ 3, 4, 1, offsetof(struct port_vertex_out, color) }, { 4, 4, 1, offsetof(struct port_vertex_out, specular) },
+	{ 9, 4, 0, offsetof(struct port_vertex_out, texture[0]) }, { 10, 4, 0, offsetof(struct port_vertex_out, texture[1]) },
+	{ 11, 4, 0, offsetof(struct port_vertex_out, texture[2]) }, { 12, 4, 0, offsetof(struct port_vertex_out, texture[3]) },
+	{ 7, 4, 1, offsetof(struct port_vertex_out, back[0]) }, { 8, 4, 1, offsetof(struct port_vertex_out, back[1]) },
+	{ PORT_OUTPUT_FOG, 1, 0, offsetof(struct port_vertex_out, fog) },
+	{ PORT_OUTPUT_POINT_SIZE, 1, 0, offsetof(struct port_vertex_out, point_size) }
 };
 #define PORT_ROW_RESULTS (int)(sizeof(port_row_results) / sizeof(port_row_results[0]))
 /* (each four floats in a row) */
@@ -192,11 +195,7 @@ void port_program_plan_rows(void)
 	/* and what a vertex's result reads at the end */
 	for (k = 0; k < PORT_ROW_RESULTS; k++)
 		if (port_row_takes(k))
-			port_row_read(PORT_ROW_OUTPUT + 4 * port_row_results[k].output, 4);
-	if (port_row_writes(PORT_OUTPUT_FOG))
-		port_row_read(PORT_ROW_OUTPUT + 4 * PORT_OUTPUT_FOG, 1);
-	if (port_row_writes(PORT_OUTPUT_POINT_SIZE))
-		port_row_read(PORT_ROW_OUTPUT + 4 * PORT_OUTPUT_POINT_SIZE, 1);
+			port_row_read(PORT_ROW_OUTPUT + 4 * port_row_results[k].output, port_row_results[k].parts);
 	port_row_planned = 1;
 	port_row_plans++;
 }
@@ -524,11 +523,7 @@ static void port_rows_check(port_row *rows, int groups)
 		memcpy(rows, again, sizeof(again));
 	for (k = 0; k < PORT_ROW_RESULTS; k++)
 		if (port_row_takes(k))
-			different |= port_rows_differ(rows, again, port_row_results[k].output, 4, groups);
-	if (port_row_writes(PORT_OUTPUT_FOG))
-		different |= port_rows_differ(rows, again, PORT_OUTPUT_FOG, 1, groups);
-	if (port_row_writes(PORT_OUTPUT_POINT_SIZE))
-		different |= port_rows_differ(rows, again, PORT_OUTPUT_POINT_SIZE, 1, groups);
+			different |= port_rows_differ(rows, again, port_row_results[k].output, port_row_results[k].parts, groups);
 	port_row_code_compared(different);
 }
 
@@ -588,7 +583,9 @@ static void port_rows_results(port_row *rows, int g, struct port_vertex_out *con
 	{
 		port_row const *part = (port_row const *)rows + PORT_ROW_OUTPUT + 4 * port_row_results[k].output;
 		__m128 x, y, z, w;
-		if (k == PORT_ROW_RESULTS - 2 && !port_two_sided())
+		if (port_row_results[k].parts == 1)
+			break;
+		if (port_row_results[k].place == offsetof(struct port_vertex_out, back) && !port_two_sided())
 			break;
 		if (!port_row_takes(k))
 		{

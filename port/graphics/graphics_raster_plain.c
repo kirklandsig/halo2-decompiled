@@ -28,6 +28,13 @@ static DWORD port_byte(float value)
 	return (DWORD)lrintf(value * 255.0f);
 }
 
+/* Pack red, green, blue and alpha into a word with alpha in the high byte. */
+static inline __attribute__((always_inline)) DWORD port_word(float const value[4])
+{
+	return (port_byte(value[3]) << 24) | (port_byte(value[0]) << 16) | (port_byte(value[1]) << 8) |
+		port_byte(value[2]);
+}
+
 /* the stencil test, then the depth test, of a pixel against the depth
    target's word; a test that fails does its stencil operation on the word
    (D3DRS_STENCILFAIL, D3DRS_STENCILZFAIL); 1 when both pass */
@@ -115,18 +122,14 @@ static inline __attribute__((always_inline)) int port_raster_pixel_out(struct po
 				*depth_word = port_pixel_stencil_word(pixel, pixel->stencil_pass, *depth_word);
 		}
 	}
-	/* the parts are red, green, blue, alpha; the word is alpha, red,
-	   green, blue from the top byte */
 	if (nearest)
 	{
 		word = port_word_nearest(value);
 		if (checking)
-			port_pixel_plan_bytes(band, word == ((port_byte(value[3]) << 24) |
-				(port_byte(value[0]) << 16) | (port_byte(value[1]) << 8) | port_byte(value[2])));
+			port_pixel_plan_bytes(band, word == port_word(value));
 	}
 	else
-		word = (port_byte(value[3]) << 24) | (port_byte(value[0]) << 16) | (port_byte(value[1]) << 8) |
-			port_byte(value[2]);
+		word = port_word(value);
 	pixels[column] = (pixels[column] & ~mask) | (word & mask);
 	return 1;
 }
@@ -188,14 +191,14 @@ static __attribute__((noinline)) int port_raster_tests_other(struct port_pixel_s
 	DWORD depth, unsigned bits, int mode)
 {
 	DWORD copy = *word;
-	int now, then;
+	int fast_failure, plain_passed;
 	if (mode == 0)
 		return port_depth_stencil_test(pixel, word, depth);
-	now = port_raster_tests_word(pixel, &copy, depth, bits);
-	then = port_depth_stencil_test(pixel, word, depth);
+	fast_failure = port_raster_tests_word(pixel, &copy, depth, bits);
+	plain_passed = port_depth_stencil_test(pixel, word, depth);
 	port_band_counted(PORT_BAND_PIXEL_TESTS, 1, 0);
-	port_band_counted(PORT_BAND_PIXEL_TESTS_DIFFERENT, (now == 0) != then || copy != *word, 1);
-	return then;
+	port_band_counted(PORT_BAND_PIXEL_TESTS_DIFFERENT, (fast_failure == 0) != plain_passed || copy != *word, 1);
+	return plain_passed;
 }
 
 /* port_depth_stencil_test, with its counts, in the band's MODE */
@@ -591,21 +594,16 @@ unsigned long port_raster_triangle_plain(struct port_raster_walk *k, int first)
 	struct port_raster_wide const *w = &k->w;
 	struct port_raster_plain p;
 	unsigned long written = 0;
+	/* The band walk has already advanced top to this band's first row. */
+	long const skipped = w->bands > 1 ? (long)(w->bands - 1) * PORT_RASTER_BAND_ROWS : 0;
 	long row;
 	port_raster_plain_begin(k, &p, first);
-	for (row = w->top; row <= w->bottom; row++)
+	for (row = w->top; row <= w->bottom; row += (row + 1) % PORT_RASTER_BAND_ROWS ? 1 : 1 + skipped)
 	{
 		DWORD *pixels = (DWORD *)(w->target->bits + (size_t)row * w->target->pitch);
-		unsigned long const block = (unsigned long)row / PORT_RASTER_BAND_ROWS;
 		long long edge[3];
 		long from, to, column;
 		int narrow, i;
-		/* from a row of another band on to this one's next */
-		if (w->bands > 1 && block % w->bands != w->band)
-		{
-			row = (long)((block + (w->band + w->bands - block % w->bands) % w->bands) * PORT_RASTER_BAND_ROWS) - 1;
-			continue;
-		}
 		if (!port_raster_plain_row(k, &p, row, edge, &from, &to, &narrow))
 			continue;
 		for (column = w->left + from; column <= w->left + to; column++)

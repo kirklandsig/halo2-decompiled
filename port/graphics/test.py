@@ -76,6 +76,7 @@ HOST_TESTS = (
     ("host/stream_test.c", "stream", "random streams ",
      "vertex streams read into the vertex stage's rows on random attributes"),
     ("host/limits_test.c", "limits", "limits checked ", "the device at its limits"),
+    ("host/boundaries_test.c", "boundaries", "boundaries checked ", "push vertices, texture levels and queued reads"),
     ("host/shapes_test.c", "shapes", "random runs ", "the shapes kept from run to run"),
     ("host/decode_test.c", "decode", "random textures ", "a texture's texels as bytes"),
     ("host/stages_test.c", "stages", "stages checked ", "texture stages and their state"),

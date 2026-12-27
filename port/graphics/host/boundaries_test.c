@@ -1,0 +1,165 @@
+/* port/graphics/host/boundaries_test.c: where a vertex ends, which texture
+   levels fit, and when a queued draw needs a copy of its own inputs. */
+#define _GNU_SOURCE
+#include <stdlib.h>
+#include <string.h>
+
+#include "../graphics_draw_internal.h"
+#include "../graphics_plan.h"
+#include "../graphics_queue.h"
+
+#define TEST_NAME "boundaries"
+#include "host_test.h"
+
+PORT_GFX_CALL(D3DDevice_CreateTexture2);
+PORT_GFX_CALL(D3DTexture_GetSurfaceLevel2);
+PORT_GFX_CALL(D3DResource_Release);
+PORT_GFX_CALL(D3DResource_BlockUntilNotBusy);
+
+/* Only the last word of register zero ends a vertex in the register methods.
+   An inline vertex instead ends with the last active attribute. */
+static void push_vertices(void)
+{
+	enum { words = 4 * PORT_VERTEX_REGISTERS };
+	struct port_attribute_entry table[PORT_VERTEX_REGISTERS] = {0};
+	DWORD const registers[] = {
+		D3DPUSH_ENCODE(0x1a00, 4), 0, 0, 0, 0,
+		D3DPUSH_ENCODE(0x1880, 2), 0, 0,
+		D3DPUSH_ENCODE(0x1940, 2), 0, 0
+	};
+	DWORD array[words] = { D3DPUSH_ENCODE(D3DPUSH_INLINE_ARRAY, words - 1) | D3DPUSH_NOINCREMENT_FLAG };
+	DWORD const last[] = { D3DPUSH_ENCODE(D3DPUSH_INLINE_ARRAY, 1), 0x3f800000 };
+	unsigned long before = port_graphics.vertices;
+	unsigned i;
+	port_push_words(registers, sizeof(registers) / sizeof(registers[0]));
+	test_check("three register methods end three vertices", port_graphics.vertices == before + 3);
+	for (i = 0; i < PORT_VERTEX_REGISTERS; i++)
+		table[i].format = (4 << 4) | PORT_ATTRIBUTE_FLOATS;
+	port_inline_attributes(table);
+	port_push_words(array, words);
+	test_check("one word short of a full vertex", port_graphics.vertices == before + 3);
+	port_push_words(last, 2);
+	test_check("the last word completes the vertex", port_graphics.vertices == before + 4 &&
+		port_graphics.vertex_registers[PORT_VERTEX_REGISTERS - 1][3] == 1.0f);
+	port_attributes = NULL;
+}
+
+/* Height and width bound the level count even when a volume is deeper. */
+static void dimensions(void)
+{
+	struct D3DTexture *texture = port_D3DDevice_CreateTexture2(8, 2, 1, 0, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
+	struct D3DSurface *surface = texture ? port_D3DTexture_GetSurfaceLevel2(texture, 1) : NULL;
+	test_check("all levels of an eight by two texture", texture && ((texture->Format >> 16) & 15) == 4);
+	test_check("the second level is four by one", surface && ((surface->Format >> 20) & 255) == 2);
+	port_D3DResource_Release((struct D3DResource *)surface);
+	port_D3DResource_Release((struct D3DResource *)texture);
+	texture = port_D3DDevice_CreateTexture2(2, 8, 16, 9, 0, D3DFMT_A8R8G8B8, D3DRTYPE_VOLUMETEXTURE);
+	test_check("volume level count limited by height", texture && ((texture->Format >> 16) & 15) == 4);
+	port_D3DResource_Release((struct D3DResource *)texture);
+	test_check("a swizzled width must be a power of two",
+		!port_D3DDevice_CreateTexture2(3, 1, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE));
+}
+
+/* Move the same packed 4 by 4 texture towards the end of memory. A cached
+   layout must still drop any level whose last byte no longer fits. */
+static void packed_levels(void)
+{
+	struct D3DTexture texture = {0};
+	struct D3DPalette palette = {0};
+	struct port_sampler s;
+	texture.Format = PORT_FORMAT_BASE | (2u << 4) | (D3DFMT_A8R8G8B8 << 8) | (3u << 16) | (2u << 20) | (2u << 24);
+	port_graphics.textures[0] = (struct D3DBaseTexture *)&texture;
+	texture.Data = PORT_VIDEO_PHYSICAL_END - (16 + 4 + 1) * sizeof(D3DCOLOR);
+	port_sampler_setup(0, &s, 0);
+	test_check("all three packed levels fit", s.on && s.mip_levels == 3 && s.mips[1].offset == 64 &&
+		s.mips[2].offset == 80 && s.mips[2].size == 4);
+	texture.Data++;
+	port_sampler_setup(0, &s, 0);
+	test_check("the last level falls short by one byte", s.on && s.mip_levels == 2 && !s.mips[2].size);
+	texture.Data = PORT_VIDEO_PHYSICAL_END - 63;
+	port_sampler_setup(0, &s, 0);
+	test_check("the first level falls short by one byte", !s.on);
+
+	/* A one-texel indexed texture can still address the last palette entry. */
+	texture.Format = PORT_FORMAT_BASE | (2u << 4) | (0x0bu << 8) | (1u << 16);
+	texture.Data = PORT_VIDEO_PHYSICAL_START;
+	port_graphics.palettes[0] = &palette;
+	palette.Data = PORT_VIDEO_PHYSICAL_END - 256 * sizeof(D3DCOLOR);
+	port_sampler_setup(0, &s, 0);
+	test_check("the last palette entry fits exactly", s.on && s.palette);
+	palette.Data++;
+	port_sampler_setup(0, &s, 0);
+	test_check("the last palette entry falls short by one byte", s.on && !s.palette);
+	port_graphics.palettes[0] = NULL;
+	port_graphics.textures[0] = NULL;
+}
+
+/* A degenerate triangle lets us inspect the saved input without changing a pixel. */
+static int saved_input(struct port_target const *target, struct port_pixel_state *pixel, DWORD mask, int copied)
+{
+	struct port_triangle triangle = {0};
+	unsigned long number = port_raster_queued_count;
+	struct port_sampler const *s = &pixel->samplers[0];
+	BYTE const *saved;
+	port_raster(target, &triangle, 1, 0, 0, target->width, target->height, mask, pixel);
+	port_raster_finish();
+	if (port_raster_queued_count != number + 1)
+		return 0;
+	saved = port_raster_queue[number % PORT_RASTER_QUEUE_DRAWS].pixel.samplers[0].bits;
+	return saved && (saved != s->bits) == copied &&
+		(uintptr_t)saved % PORT_VIDEO_PAGE == (uintptr_t)s->bits % PORT_VIDEO_PAGE &&
+		memcmp(saved, s->bits, s->size) == 0;
+}
+
+/* Check both full waits, then vary which of the two buffers the draw writes. */
+static void queued_inputs(void)
+{
+	DWORD color[4] = {0}, depth[4] = {1, 2, 3, 4};
+	struct port_target target = { .bits = (BYTE *)color, .pitch = sizeof(color), .width = 4, .height = 1 };
+	struct port_pixel_state pixel = {0};
+	struct port_step_counts before, after;
+	unsigned long epoch = port_memory_epoch;
+	port_raster_wait_counts(&before);
+	port_BlockOnResource(NULL);
+	port_D3DResource_BlockUntilNotBusy(NULL);
+	port_raster_wait_counts(&after);
+	test_check("both blocking calls wait and advance the epoch",
+		after.waits[PORT_STEP_BLOCK] == before.waits[PORT_STEP_BLOCK] + 2 && port_memory_epoch == epoch + 2);
+	test_check("queue a clear", port_raster_clear(&target, 0, 0, 4, 1, ~0u, 7));
+	port_raster_wait_memory(NULL, 1);
+	test_check("a null range waits for the clear", color[3] == 7);
+	test_check("queue another clear", port_raster_clear(&target, 0, 0, 4, 1, ~0u, 9));
+	port_raster_wait_memory(color, 0);
+	test_check("an empty range waits for the clear", color[0] == 9);
+	pixel.counts = &port_pixel_counts;
+	pixel.depth = 1;
+	pixel.depth_bits = (BYTE *)depth;
+	pixel.depth_width = 4;
+	pixel.depth_height = 1;
+	pixel.depth_pitch = sizeof(depth);
+	pixel.samplers[0].on = 1;
+	pixel.samplers[0].size = sizeof(color);
+	pixel.samplers[0].bits = (BYTE *)color;
+	test_check("masked colour stays in place", saved_input(&target, &pixel, 0, 0));
+	test_check("colour to be written is copied", saved_input(&target, &pixel, ~0u, 1));
+	pixel.samplers[0].bits = (BYTE *)depth;
+	test_check("read-only depth stays in place", saved_input(&target, &pixel, ~0u, 0));
+	pixel.writes_depth = 1;
+	test_check("writable depth is copied", saved_input(&target, &pixel, 0, 1));
+	pixel.depth = 0;
+	pixel.stencil = 1;
+	test_check("stencil alone needs the depth copy", saved_input(&target, &pixel, 0, 1));
+}
+
+int main(void)
+{
+	setenv("HALO2_PORT_RASTER_THREADS", "2", 1);
+	setenv("HALO2_PORT_RASTER_QUEUE", "check", 1);
+	setenv("HALO2_PORT_PIXEL_LEVELS", "check", 1);
+	push_vertices();
+	dimensions();
+	packed_levels();
+	queued_inputs();
+	printf("boundaries checked %d\n", test_checks);
+	return test_done();
+}

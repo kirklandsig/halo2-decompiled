@@ -255,29 +255,31 @@ static void port_second_room_for(unsigned bytes)
 		port_second_counted.most = held;
 }
 
+/* Reserve one contiguous entry and return its payload. A NULL function
+   tells the reader to skip the remaining bytes to the start of the ring. */
+static inline __attribute__((always_inline)) void *port_second_append(void (*run)(void const *call), unsigned bytes)
+{
+	struct port_second_head *head;
+	port_second_room_for(bytes);
+	head = (struct port_second_head *)(port_second_ring + port_second_filled % PORT_SECOND_ROOM);
+	head->run = run;
+	head->bytes = bytes;
+	port_second_filled += bytes;
+	return head + 1;
+}
+
 void *port_second_call(void (*run)(void const *call), size_t bytes)
 {
 	unsigned const step = sizeof(struct port_second_head);
 	unsigned const need = step + (((unsigned)bytes + step - 1) & ~(step - 1));
-	struct port_second_head *head;
+	void *call;
 	unsigned left;
 	if (bytes > PORT_SECOND_LARGEST - 2 * step)
 		return NULL;
 	left = PORT_SECOND_ROOM - port_second_filled % PORT_SECOND_ROOM;
 	if (left < need)
-	{
-		/* a call lies in one piece: from the ring's start */
-		port_second_room_for(left);
-		head = (struct port_second_head *)(port_second_ring + port_second_filled % PORT_SECOND_ROOM);
-		head->run = NULL;
-		head->bytes = left;
-		port_second_filled += left;
-	}
-	port_second_room_for(need);
-	head = (struct port_second_head *)(port_second_ring + port_second_filled % PORT_SECOND_ROOM);
-	head->run = run;
-	head->bytes = need;
-	port_second_filled += need;
+		port_second_append(NULL, left);
+	call = port_second_append(run, need);
 	port_second_counted.calls++;
-	return head + 1;
+	return call;
 }

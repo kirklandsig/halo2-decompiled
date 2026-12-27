@@ -60,6 +60,9 @@
 struct port_pixel_counts port_pixel_counts;
 struct port_pixel_unread port_pixel_unread;
 
+/* First byte of the game's physical memory (graphics_core.h). */
+#define PORT_PHYSICAL_START 0x61000u
+
 /* ---- texture formats ---- */
 
 static enum port_texel_kind port_texel_kind(DWORD format)
@@ -165,6 +168,40 @@ static __attribute__((noinline)) int port_level_chain_read(void)
 	return port_level_chain_mode;
 }
 
+/* The device aligns levels separately. Map data packs them end to end,
+   including every slice of a volume before the next level. */
+struct port_mip_layout
+{
+	int own, volume, separate_faces;
+	DWORD face_bytes, first_offset, packed_offset;
+};
+
+/* Fill one level and advance the packed offset. Return 0 at the last
+   texel, a missing level or the end of a cube face. */
+static inline __attribute__((always_inline)) int port_next_mip(struct port_mip_layout *layout,
+	struct D3DPixelContainer const *texture, DWORD i, struct port_sampler_level const *previous,
+	struct port_sampler_level *mip)
+{
+	struct port_level next;
+	DWORD offset;
+	if (previous->width == 1 && previous->height == 1 && previous->depth <= 1)
+		return 0;
+	if (!port_container_level(texture, 0, i, &next) || !next.width || !next.height)
+		return 0;
+	offset = layout->own ? next.offset - layout->first_offset : layout->packed_offset;
+	if (layout->separate_faces && (unsigned long long)offset + next.size > layout->face_bytes)
+		return 0;
+	layout->packed_offset += next.size;
+	mip->offset = offset;
+	mip->width = next.width;
+	mip->height = next.height;
+	mip->pitch = next.pitch;
+	mip->size = next.size;
+	mip->depth = layout->volume ? next.depth : 1;
+	mip->slice = next.slice;
+	return 1;
+}
+
 /* the chain of a texture with no size word, made the first time its shape
    is met (the device's thread alone asks); NULL when it has no level 0 */
 static struct port_level_chain const *port_level_chain_of(struct D3DPixelContainer const *texture, int cube, int own)
@@ -175,7 +212,8 @@ static struct port_level_chain const *port_level_chain_of(struct D3DPixelContain
 	struct port_level_chain *c = &port_level_chains[(hash >> 16) % PORT_LEVEL_CHAINS];
 	int volume_texture = ((format >> 4) & 0xf) == 3, faces_apart = cube && !volume_texture &&
 		(format & PORT_FORMAT_CUBEMAP) != 0;
-	DWORD levels = (format >> 16) & 0xf, after, i, before = cube ? 5 : 0;
+	DWORD const last_face_index = cube ? 5 : 0;
+	DWORD levels = (format >> 16) & 0xf, i;
 	if (c->key == key && c->format == format)
 		return c;
 	c->key = 0;
@@ -189,34 +227,17 @@ static struct port_level_chain const *port_level_chain_of(struct D3DPixelContain
 	c->mips[0].width = c->first.width;
 	c->mips[0].height = c->first.height;
 	c->mips[0].depth = volume_texture ? c->first.depth : 1;
-	/* (port_sampler_setup's own steps, without its test of the memory's
-	   end: REACH stands for it. A volume read whole or not, level 0's
-	   bytes are the container's here: a flat texture read as a volume is
-	   left to port_sampler_setup's steps) */
-	after = c->first.size;
+	/* Cache the furthest byte needed so a draw can check all levels at once. */
+	struct port_mip_layout layout = { own, volume_texture, faces_apart, c->face_bytes, c->first.offset, c->first.size };
 	for (i = 1; i < levels && i < PORT_SAMPLER_LEVELS; i++)
 	{
-		struct port_level next;
+		struct port_sampler_level *mip = &c->mips[i];
 		unsigned long long end;
-		DWORD at;
-		if (c->mips[i - 1].width == 1 && c->mips[i - 1].height == 1 && c->mips[i - 1].depth <= 1)
+		if (!port_next_mip(&layout, texture, i, &c->mips[i - 1], mip))
 			break;
-		if (!port_container_level(texture, 0, i, &next) || !next.width || !next.height)
-			break;
-		at = own ? next.offset - c->first.offset : after;
-		after += next.size;
-		if (faces_apart && (unsigned long long)at + next.size > c->face_bytes)
-			break;
-		end = c->first.offset + (unsigned long long)before * c->face_bytes + at + next.size;
+		end = c->first.offset + (unsigned long long)last_face_index * c->face_bytes + mip->offset + mip->size;
 		if (end > c->reach)
 			c->reach = end;
-		c->mips[i].offset = at;
-		c->mips[i].width = next.width;
-		c->mips[i].height = next.height;
-		c->mips[i].pitch = next.pitch;
-		c->mips[i].size = next.size;
-		c->mips[i].depth = volume_texture ? next.depth : 1;
-		c->mips[i].slice = next.slice;
 		c->mip_levels = i + 1;
 	}
 	c->key = key;
@@ -343,30 +364,17 @@ static void port_sampler_setup_mips(struct port_sampler *s, struct D3DPixelConta
 	}
 	else if (!texture->Size)
 	{
-		DWORD after = level->size, i;
+		struct port_mip_layout layout = { own, volume_texture, faces > 1, s->face_bytes, level->offset, level->size };
+		DWORD i;
 		for (i = 1; i < s->levels && i < PORT_SAMPLER_LEVELS; i++)
 		{
-			struct port_level next;
-			DWORD at;
-			if (s->mips[i - 1].width == 1 && s->mips[i - 1].height == 1 && s->mips[i - 1].depth <= 1)
+			struct port_sampler_level mip;
+			if (!port_next_mip(&layout, texture, i, &s->mips[i - 1], &mip))
 				break;
-			if (!port_container_level(texture, 0, i, &next) || !next.width || !next.height)
-				break;
-			at = own ? next.offset - level->offset : after;
-			/* a volume's whole level comes before the next */
-			after += next.size;
 			if ((unsigned long long)texture->Data + level->offset + (unsigned long long)(faces - 1) * s->face_bytes +
-				at + next.size > PORT_VIDEO_PHYSICAL_END)
+				mip.offset + mip.size > PORT_VIDEO_PHYSICAL_END)
 				break;
-			if (faces > 1 && (unsigned long long)at + next.size > s->face_bytes)
-				break;
-			s->mips[i].offset = at;
-			s->mips[i].width = next.width;
-			s->mips[i].height = next.height;
-			s->mips[i].pitch = next.pitch;
-			s->mips[i].size = next.size;
-			s->mips[i].depth = volume_texture ? next.depth : 1;
-			s->mips[i].slice = next.slice;
+			s->mips[i] = mip;
 			s->mip_levels = i + 1;
 		}
 	}
@@ -470,7 +478,8 @@ static void port_sampler_setup_format(struct port_sampler *s, DWORD stage, struc
 	if (s->kind == PORT_TEXEL_P8)
 	{
 		struct D3DPalette const *palette = port_graphics.palettes[stage];
-		if (palette && palette->Data >= 0x61000u && (unsigned long long)palette->Data + 1024 <= PORT_VIDEO_PHYSICAL_END)
+		if (palette && palette->Data >= PORT_PHYSICAL_START &&
+			(unsigned long long)palette->Data + 256 * sizeof(D3DCOLOR) <= PORT_VIDEO_PHYSICAL_END)
 			s->palette = (DWORD const *)port_video_pointer(palette->Data);
 	}
 }
@@ -545,7 +554,7 @@ static void port_sampler_setup_by(DWORD stage, struct port_sampler *s, int kind,
 	/* the data word is a physical address: the device's own memory or
 	   the game's (0x61000 up, physical_memory_reserve_game_range), both read at | 0x80000000
 	   (the end worked out in 64 bits, so a stray word cannot wrap round) */
-	if (texture->Data < 0x61000u || (unsigned long long)texture->Data + level.offset +
+	if (texture->Data < PORT_PHYSICAL_START || (unsigned long long)texture->Data + level.offset +
 		(unsigned long long)(faces - 1) * s->face_bytes + level.size > PORT_VIDEO_PHYSICAL_END)
 		return;
 	/* a texture the device draws into as well (a render target the game
@@ -553,7 +562,7 @@ static void port_sampler_setup_by(DWORD stage, struct port_sampler *s, int kind,
 	   holds the pixels; the backend reads that image as it is, and the
 	   software path brings it to the memory first (graphics_target_draw.c) */
 	s->physical = texture->Data + level.offset;
-	s->bits = (BYTE const *)port_video_pointer(texture->Data + level.offset);
+	s->bits = (BYTE const *)port_video_pointer(s->physical);
 	port_sampler_setup_format(s, stage, texture, &level, counted);
 	port_sampler_setup_mips(s, texture, chain, &level, volume_texture, own, faces);
 	port_sampler_setup_filters(s, stage, counted);

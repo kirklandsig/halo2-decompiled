@@ -129,7 +129,7 @@ static void port_record_read(uintptr_t writer, DWORD const *word, DWORD const *e
 			port_record.unread_words += (unsigned long long)(end - word);
 			return;
 		}
-		row = port_record_row_for(writer, header & 0xfffc, header & 0x40000000);
+		row = port_record_row_for(writer, header & 0xfffc, header & D3DPUSH_NOINCREMENT_FLAG);
 		if (row)
 		{
 			if (!row->times || count < row->count_min)
@@ -173,6 +173,16 @@ static void port_record_flush(void)
 	port_record.block = end;
 }
 
+/* Start WRITER's block beyond the limit so the next writer must request space. */
+static inline __attribute__((always_inline)) DWORD *port_record_begin_block(struct port_device_words *device, void *writer)
+{
+	device->push = PORT_STORE(port_graphics.push_start + PORT_RECORD_HEADROOM_WORDS);
+	device->push_limit = PORT_STORE(port_graphics.push_start);
+	port_record.block = PORT_LOAD(DWORD *, device->push);
+	port_record.writer = (uintptr_t)writer;
+	return port_record.block;
+}
+
 /* Finishes the previous block and reserves WORDS for the caller whose
    return address is WRITER. The buffer may move. Returns the new push pointer or NULL. */
 DWORD *port_record_reserve(void *writer, DWORD words)
@@ -193,11 +203,7 @@ DWORD *port_record_reserve(void *writer, DWORD words)
 		port_graphics.push_start = bigger;
 		port_graphics.push_words = need;
 	}
-	device->push = PORT_STORE(port_graphics.push_start + PORT_RECORD_HEADROOM_WORDS);
-	device->push_limit = PORT_STORE(port_graphics.push_start);
-	port_record.block = PORT_LOAD(DWORD *, device->push);
-	port_record.writer = (uintptr_t)writer;
-	return PORT_LOAD(DWORD *, device->push);
+	return port_record_begin_block(device, writer);
 }
 
 /* the push buffer has just been made: a block starts, with no request seen yet (writer 0) */
@@ -206,10 +212,7 @@ void port_record_start(void)
 	struct port_device_words *device = port_device_words();
 	if (!port_record.active || !device || !port_graphics.push_start)
 		return;
-	device->push = PORT_STORE(port_graphics.push_start + PORT_RECORD_HEADROOM_WORDS);
-	device->push_limit = PORT_STORE(port_graphics.push_start);
-	port_record.block = PORT_LOAD(DWORD *, device->push);
-	port_record.writer = 0;
+	port_record_begin_block(device, NULL);
 }
 
 /* a presented frame: the words so far belong to it */

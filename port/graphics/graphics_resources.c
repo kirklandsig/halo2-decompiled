@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "graphics_plan.h"   /* port_size_bits */
 #include "graphics_second.h"
 #include "graphics_target.h"
 
@@ -109,7 +110,8 @@ static BYTE *port_container_bits(struct D3DPixelContainer const *container, DWOR
 
 /* D3DDevice_CreateTexture2 returns a texture header with memory for every face and level.
    It returns NULL if the dimensions or format do not fit, the layout gives no bytes
-   or allocation fails. A swizzled texture needs power-of-two dimensions.
+   or allocation fails. A swizzled texture stores nearby texels together by interleaving coordinate bits.
+   Its dimensions must be powers of two.
    A linear texture has one level.
 
    texture_create_2d passes depth 1. texture_build_cubemap passes the edge length
@@ -148,19 +150,10 @@ struct D3DTexture *WINAPI port_D3DDevice_CreateTexture2(UINT width, UINT height,
 	}
 	else
 	{
-		DWORD log_width = 0, log_height = 0, log_depth = 0, most = 1;
-		while ((1u << log_width) < width)
-			log_width++;
-		while ((1u << log_height) < height)
-			log_height++;
-		while ((1u << log_depth) < depth)
-			log_depth++;
-		if ((1u << log_width) != width || (1u << log_height) != height || (1u << log_depth) != depth ||
-			log_width > 15 || log_height > 15 || log_depth > 15)
+		DWORD const log_width = port_size_bits(width), log_height = port_size_bits(height), log_depth = port_size_bits(depth);
+		DWORD const most = 1 + (log_width > log_height ? log_width : log_height);
+		if (log_depth > 15 || (1u << log_width) != width || (1u << log_height) != height || (1u << log_depth) != depth)
 			return NULL;
-		/* no more levels than the larger of width and height gives */
-		while ((1u << (most - 1)) < (width > height ? width : height))
-			most++;
 		if (levels == 0 || levels > most)
 			levels = most;
 		if (levels > 15)
@@ -439,9 +432,7 @@ void WINAPI port_D3DResource_BlockUntilNotBusy(struct D3DResource *resource)
    screen_overlay_draw calls it before writing to the back buffer. */
 void __stdcall port_BlockOnResource(struct D3DResource *resource)
 {
-	(void)resource;
-	port_raster_wait(PORT_STEP_BLOCK);
-	port_memory_changes();
+	port_D3DResource_BlockUntilNotBusy(resource);
 }
 
 /* ---- locks ---- */
@@ -594,11 +585,7 @@ struct D3DSurface *WINAPI port_D3DTexture_GetSurfaceLevel2(struct D3DTexture *te
 	}
 	else
 	{
-		DWORD log_width = 0, log_height = 0;
-		while ((1u << log_width) < l.width)
-			log_width++;
-		while ((1u << log_height) < l.height)
-			log_height++;
+		DWORD const log_width = port_size_bits(l.width), log_height = port_size_bits(l.height);
 		r->header.surface.Format = PORT_FORMAT_BASE | (2u << 4) | (format << 8) | (1u << 16) | (log_width << 20) |
 			(log_height << 24);
 		r->header.surface.Size = 0;

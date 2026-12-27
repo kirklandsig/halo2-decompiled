@@ -57,11 +57,11 @@ PORT_W_INLINE wide_ivec PORT_W(stencil)(struct port_pixel_state const *pixel, DW
 	{
 	case D3DSTENCILOP_REPLACE: value = port_w_splati(pixel->stencil_reference); break;
 	case 0: value = old ^ old; break;
-	case 0x1e02: value = old + (one & (old < 255)); break;
-	case 0x1e03: value = old - (one & (old > 0)); break;
-	case 0x150a: value = ~old; break;
-	case 0x8507: value = old + one; break;
-	case 0x8508: value = old - one; break;
+	case PORT_STENCIL_INCREMENT_SATURATE: value = old + (one & (old < 255)); break;
+	case PORT_STENCIL_DECREMENT_SATURATE: value = old - (one & (old > 0)); break;
+	case PORT_STENCIL_INVERT: value = ~old; break;
+	case PORT_STENCIL_INCREMENT_WRAP: value = old + one; break;
+	case PORT_STENCIL_DECREMENT_WRAP: value = old - one; break;
 	default: return words;
 	}
 	return (words & ~mask) | (value & mask);
@@ -75,15 +75,15 @@ PORT_W_INLINE wide_vec PORT_W(factor)(DWORD factor, wide_vec const s[4], wide_ve
 	switch (factor)
 	{
 	case 0: return port_w_splat(0.0f);
-	case 0x300: return s[part];
-	case 0x301: return one - s[part];
-	case 0x302: return s[3];
-	case 0x303: return one - s[3];
-	case 0x304: return d[3];
-	case 0x305: return one - d[3];
-	case 0x306: return d[part];
-	case 0x307: return one - d[part];
-	case 0x308:
+	case PORT_BLEND_SOURCE_COLOR: return s[part];
+	case PORT_BLEND_INVERSE_SOURCE_COLOR: return one - s[part];
+	case D3DBLEND_SRCALPHA: return s[3];
+	case D3DBLEND_INVSRCALPHA: return one - s[3];
+	case PORT_BLEND_DEST_ALPHA: return d[3];
+	case PORT_BLEND_INVERSE_DEST_ALPHA: return one - d[3];
+	case PORT_BLEND_DEST_COLOR: return d[part];
+	case PORT_BLEND_INVERSE_DEST_COLOR: return one - d[part];
+	case PORT_BLEND_SOURCE_ALPHA_SATURATE:
 		if (part == 3)
 			return one;
 		else
@@ -91,10 +91,10 @@ PORT_W_INLINE wide_vec PORT_W(factor)(DWORD factor, wide_vec const s[4], wide_ve
 			wide_vec rest = one - d[3];
 			return port_w_select(s[3] < rest, s[3], rest);
 		}
-	case 0x8001: return port_w_splat(k[part]);
-	case 0x8002: return port_w_splat(1.0f - k[part]);
-	case 0x8003: return port_w_splat(k[3]);
-	case 0x8004: return port_w_splat(1.0f - k[3]);
+	case D3DBLEND_CONSTANTCOLOR: return port_w_splat(k[part]);
+	case PORT_BLEND_INVERSE_CONSTANT_COLOR: return port_w_splat(1.0f - k[part]);
+	case D3DBLEND_CONSTANTALPHA: return port_w_splat(k[3]);
+	case D3DBLEND_INVCONSTANTALPHA: return port_w_splat(1.0f - k[3]);
 	default: return one;
 	}
 }
@@ -263,8 +263,6 @@ PORT_W_INLINE int PORT_W(keep_alpha)(struct port_pixel_state *pixel, struct PORT
 		span->bits &= ~port_w_bits((wide_ivec)out[3] == port_w_splati(PORT_PIXEL_LEFT_OUT));
 		if (!span->bits)
 			return 0;
-		if (span->apart && span->bits != PORT_W_ALL)
-			span->adjacent = span->apart = 0;
 	}
 	/* the alpha test (the alpha to the nearest whole 255th: a value that is
 	   not a number converts to 0x80000000, above every reference) */
@@ -277,9 +275,9 @@ PORT_W_INLINE int PORT_W(keep_alpha)(struct port_pixel_state *pixel, struct PORT
 		span->bits &= kept;
 		if (!span->bits)
 			return 0;
-		if (span->apart && span->bits != PORT_W_ALL)
-			span->adjacent = span->apart = 0;
 	}
+	if (span->apart && span->bits != PORT_W_ALL)
+		span->adjacent = span->apart = 0;
 	return 1;
 }
 
@@ -387,17 +385,29 @@ PORT_W_INLINE void PORT_W(write_stencil)(struct port_pixel_state const *pixel, s
 	DWORD *const *depths)
 {
 	unsigned lane;
-	if (pixel->stencil && span->apart)
+	if (!pixel->stencil)
+		return;
+	if (span->apart)
 		PORT_W(fours)(depths[0], pixel->depth_pitch, PORT_W(stencil)(pixel, pixel->stencil_pass, PORT_W(evens)(depths[0])));
-	else if (pixel->stencil && span->adjacent && span->bits == PORT_W_ALL)
+	else if (span->adjacent && span->bits == PORT_W_ALL)
 		port_w_store(depths[0], PORT_W(stencil)(pixel, pixel->stencil_pass, port_w_load(depths[0])));
-	else if (pixel->stencil)
+	else
 		for (lane = 0; lane < span->lanes; lane++)
 			if (span->bits & (1 << lane))
 			{
 				DWORD *word = span->adjacent ? depths[0] + lane : depths[lane];
 				*word = port_pixel_stencil_word(pixel, pixel->stencil_pass, *word);
 			}
+}
+
+/* Round and saturate one channel as in port_word_nearest, then shift
+   its bytes into position in the colour words. */
+PORT_W_INLINE wide_ivec PORT_W(channel_bytes)(wide_vec value, int shift)
+{
+	wide_vec v = value - port_w_splat(PORT_RASTER_NUDGE);
+	wide_vec sum = v * port_w_splat(255.0f) + port_w_splat(8388608.0f);
+	wide_ivec byte = ((wide_ivec)sum | (v >= port_w_splat(1.0f))) & 0xff & (v > port_w_splat(0.0f));
+	return port_w_up(byte, shift);
 }
 
 /* Round each channel as in port_word_nearest and write only the bytes selected by the draw's mask. */
@@ -409,12 +419,7 @@ PORT_W_INLINE void PORT_W(write_colour)(struct port_raster_wide const *w, struct
 	wide_ivec word = { 0 };
 	DWORD __attribute__((aligned(32))) words[PORT_WIDE_LANES];
 	for (c = 0; c < 4; c++)
-	{
-		wide_vec v = out[c] - port_w_splat(PORT_RASTER_NUDGE);
-		wide_vec sum = v * port_w_splat(255.0f) + port_w_splat(8388608.0f);
-		wide_ivec byte = ((wide_ivec)sum | (v >= port_w_splat(1.0f))) & 0xff & (v > port_w_splat(0.0f));
-		word |= port_w_up(byte, c == 3 ? 24 : 16 - 8 * c);
-	}
+		word |= PORT_W(channel_bytes)(out[c], c == 3 ? 24 : 16 - 8 * c);
 	if (span->apart)
 	{
 		if (w->mask != 0xffffffffu)
@@ -563,6 +568,13 @@ PORT_W_INLINE int PORT_W(whole_groups)(wide_ivec const at[3], wide_ivec const ah
 	return 1;
 }
 
+/* Can the span reuse this blend factor without reading the destination? */
+PORT_W_INLINE int PORT_W(source_only)(DWORD factor)
+{
+	return factor <= D3DBLEND_ONE || (factor >= PORT_BLEND_SOURCE_COLOR && factor <= D3DBLEND_INVSRCALPHA) ||
+		(factor >= D3DBLEND_CONSTANTCOLOR && factor <= D3DBLEND_INVCONSTANTALPHA);
+}
+
 /* the color of a triangle of one color, from its first whole group P, and
    how its pixels are blended (port_raster_still_of), saved in NUMBERS */
 static __attribute__((noinline)) void PORT_W(still_begin)(struct port_raster_wide const *numbers, struct PORT_W(waiting) const *p)
@@ -585,11 +597,9 @@ static __attribute__((noinline)) void PORT_W(still_begin)(struct port_raster_wid
 	w->still = 2;
 	if (pixel->alpha_test || pixel->depth || pixel->stencil || w->mask != 0xffffffffu)
 		return;
-#define PORT_W_OF_SOURCE(factor) ((factor) <= 1 || ((factor) >= 0x300 && (factor) <= 0x303) || ((factor) >= 0x8001 && (factor) <= 0x8004))
-	if (pixel->blend && (pixel->operation != 0x8006 || !PORT_W_OF_SOURCE(pixel->source_factor) ||
-			!PORT_W_OF_SOURCE(pixel->destination_factor)))
+	if (pixel->blend && (pixel->operation != D3DBLENDOP_ADD || !PORT_W(source_only)(pixel->source_factor) ||
+			!PORT_W(source_only)(pixel->destination_factor)))
 		return;
-#undef PORT_W_OF_SOURCE
 	for (c = 0; c < 4; c++)
 	{
 		wide_vec adds = pixel->blend ? out[c] * PORT_W(factor)(pixel->source_factor, out, none, constant, c) : out[c];
@@ -607,7 +617,6 @@ static __attribute__((noinline)) unsigned long PORT_W(still_run)(struct port_ras
 {
 	struct port_pixel_state *pixel = w->pixel;
 	DWORD *at = (DWORD *)(w->target->bits + (size_t)row * w->target->pitch) + column, *end = at + count * PORT_WIDE_LANES;
-	wide_vec const nudge = port_w_splat(PORT_RASTER_NUDGE), large = port_w_splat(8388608.0f), most = port_w_splat(255.0f);
 	wide_vec adds[4], keeps[4];
 	int c, blend = pixel->blend;
 	for (c = 0; c < 4; c++)
@@ -618,16 +627,11 @@ static __attribute__((noinline)) unsigned long PORT_W(still_run)(struct port_ras
 	pixel->counts->shaded += count * PORT_WIDE_LANES;
 	pixel->counts->blended += blend ? count * PORT_WIDE_LANES : 0;
 	PORT_TEST_STILL(&test_run_pixels, count * PORT_WIDE_LANES);
-#define PORT_W_BYTE_OF(value, word, shift) do { \
-		wide_vec v = (value) - nudge; \
-		wide_vec sum = v * most + large; \
-		word |= port_w_up(((wide_ivec)sum | (v >= port_w_splat(1.0f))) & 0xff & (v > port_w_splat(0.0f)), shift); \
-	} while (0)
 	if (!blend)
 	{
 		wide_ivec word = { 0 };
 		for (c = 0; c < 4; c++)
-			PORT_W_BYTE_OF(adds[c], word, c == 3 ? 24 : 16 - 8 * c);
+			word |= PORT_W(channel_bytes)(adds[c], c == 3 ? 24 : 16 - 8 * c);
 		for (; at < end; at += PORT_WIDE_LANES)
 			port_w_store(at, word);
 		return count * PORT_WIDE_LANES;
@@ -635,13 +639,12 @@ static __attribute__((noinline)) unsigned long PORT_W(still_run)(struct port_ras
 	for (; at < end; at += PORT_WIDE_LANES)
 	{
 		wide_ivec words = port_w_load(at), word = { 0 };
-		PORT_W_BYTE_OF(PORT_W(clamp)(adds[0] + PORT_W(byte)(port_w_down(words, 16) & 0xff) * keeps[0]), word, 16);
-		PORT_W_BYTE_OF(PORT_W(clamp)(adds[1] + PORT_W(byte)(port_w_down(words, 8) & 0xff) * keeps[1]), word, 8);
-		PORT_W_BYTE_OF(PORT_W(clamp)(adds[2] + PORT_W(byte)(words & 0xff) * keeps[2]), word, 0);
-		PORT_W_BYTE_OF(PORT_W(clamp)(adds[3] + PORT_W(byte)(port_w_down(words, 24)) * keeps[3]), word, 24);
+		word |= PORT_W(channel_bytes)(PORT_W(clamp)(adds[0] + PORT_W(byte)(port_w_down(words, 16) & 0xff) * keeps[0]), 16);
+		word |= PORT_W(channel_bytes)(PORT_W(clamp)(adds[1] + PORT_W(byte)(port_w_down(words, 8) & 0xff) * keeps[1]), 8);
+		word |= PORT_W(channel_bytes)(PORT_W(clamp)(adds[2] + PORT_W(byte)(words & 0xff) * keeps[2]), 0);
+		word |= PORT_W(channel_bytes)(PORT_W(clamp)(adds[3] + PORT_W(byte)(port_w_down(words, 24)) * keeps[3]), 24);
 		port_w_store(at, word);
 	}
-#undef PORT_W_BYTE_OF
 	return count * PORT_WIDE_LANES;
 }
 

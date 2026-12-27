@@ -18,6 +18,7 @@ between the port and the host's Vulkan loader. `python3 port/graphics/test.py` r
 | `program_test.c` | random vertex programs: every faster way of the vertex stage gives the bits of the words' interpreter |
 | `stream_test.c` | a vertex stream's attributes read straight into the vertex stage's rows |
 | `limits_test.c` | the device at its limits: a vertex past the end of memory, a primitive longer than the room, no memory or thread to be had, a texture released while it is set, thousands of resets |
+| `boundaries_test.c` | when a push vertex ends, which texture levels fit in memory and when a queued draw must copy its inputs |
 | `decode_test.c` | a texture's texels as bytes against the same texels as values |
 | `stages_test.c` | texture headers, depth ramps, queued copies, channel rounding, texture levels and state counters |
 | `fraction_test.c` | every depth word to a depth buffer's fraction and back; the shaders' exact inverse and square root |
