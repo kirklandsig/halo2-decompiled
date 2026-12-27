@@ -129,7 +129,9 @@ int port_mac_socket(int family, int kind, int protocol)
 static struct msghdr moved(const struct msghdr *message, struct iovec *parts)
 {
     struct msghdr copy = *message;
-    for (int i = 0; i < copy.msg_iovlen && i < PARTS_MOST; ++i) {
+    if (copy.msg_iovlen > PARTS_MOST) /* port/online sends two: the header and the game's bytes */
+        abort();
+    for (int i = 0; i < copy.msg_iovlen; ++i) {
         parts[i] = message->msg_iov[i];
         uint64_t at = (uint64_t)parts[i].iov_base;
         if (at && at < 0x100000000ULL)
