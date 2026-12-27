@@ -31,9 +31,6 @@ void port_save_begin(const char *root);
 void port_save_end(void);
 /* the host folder of a root ("u:\"): 0, or -1 with the last error set */
 int port_save_root(const char *root, char *host_root, size_t size);
-/* forgets the new save that this thread could not make: what it asks to delete
-   from here on is what the player chose */
-void port_save_not_made_forget(void);
 /* the console directory of a save: the root, the folder and a backslash. 0,
    or -1 when it does not fit */
 int port_save_directory(const char *root, const char *folder_name, char *path, size_t size);

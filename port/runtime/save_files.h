@@ -70,7 +70,7 @@ static inline int port_file_flush(int descriptor)
    writing loses it (port_make_writable). */
 int port_open_own(const char *host_path, int open_flags);
 
-/* ---- what files.c asks saves.c and save_full_disk.c ---- */
+/* ---- what files.c asks the files about the saves ---- */
 
 int port_file_of_save(const char *host_path);
 int port_save_open(struct port_file *file, const char *host_path, int open_flags, int write_only, char *newest);
@@ -90,6 +90,9 @@ int port_side_finish(struct port_file *file, int error);
 void port_side_forget(struct port_file *file);
 void port_save_file_end(struct port_file *file, int error);
 void port_save_remove_waiting(const char *host_path);
+/* forgets the new save that this thread could not make: what it asks to delete
+   from here on is what the player chose (save_folders.c) */
+void port_save_not_made_forget(void);
 
 /* ---- what the files about the saves ask each other ---- */
 

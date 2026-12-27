@@ -464,9 +464,12 @@ static void names_that_differ()
 	good = changed_by_the_game(g_second, g_second.listed, 3) && told_apart(3);
 	TEST_CHECK("CreateFileA", "and then a change of it is kept", good);
 
-	/* A player who deletes the save whose name was taken means that one. */
+	/* A new save whose name is taken: the game asks for the disk's room, to say why it has none, and deletes nothing
+	   (saved_game_file_allocate_disk_slot). A delete that comes later is the player's, who means the save that is there. */
 	char folder[256];
-	good = XCreateSaveGame("u:\\", g_first.listed, CREATE_NEW, 0, folder, sizeof(folder)) != ERROR_SUCCESS && list() == 2;
+	ULARGE_INTEGER room;
+	good = XCreateSaveGame("u:\\", g_first.listed, CREATE_NEW, 0, folder, sizeof(folder)) != ERROR_SUCCESS &&
+		GetDiskFreeSpaceExA("u:\\", &room, NULL, NULL);
 	XDeleteSaveGame("u:\\", g_first.listed);
 	TEST_CHECK("XDeleteSaveGame", "a save whose name was asked for can still be deleted", good && list() == 1 && !is_there(g_first.folder));
 	neither_left();

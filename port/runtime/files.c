@@ -811,6 +811,9 @@ BOOL WINAPI port_GetDiskFreeSpaceExA(const char *root, ULARGE_INTEGER *available
 {
 	char host_path[PORT_PATH_SIZE];
 	struct statvfs status;
+	/* After a new save that it could not make the game asks for the room to tell the player why, and deletes nothing
+	   (saved_game_file_allocate_disk_slot). So the next delete is the player's. */
+	port_save_not_made_forget();
 	if (port_host_path(root, host_path, sizeof(host_path)) != 0)
 		return FALSE;
 	if (statvfs(host_path, &status) != 0)
