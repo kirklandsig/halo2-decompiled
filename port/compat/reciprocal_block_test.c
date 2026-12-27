@@ -185,15 +185,32 @@ static unsigned int word_for(const struct routine *routine, int table, unsigned 
 		port_reciprocal_root(port_reciprocal_real(argument)));
 }
 
+/* MXCSR controls rounding and the treatment of very small inputs and results. */
+enum
+{
+	mask_sse_exceptions = 0x1f80,
+	round_nearest = 0, round_down = 0x2000, round_toward_zero = 0x6000,
+	denormals_are_zero = 0x40, flush_to_zero = 0x8000
+};
+
+/* EFLAGS bit 1 is always set. Leave interrupts enabled while varying the arithmetic and direction flags. */
+enum { fixed_flags = 0x202, arithmetic_flags = 0x8d5, direction_flag = 0x400 };
+
 /* Randomize the registers and put the four inputs in xmm0.
    For a memory operand, set aside the first input for harness to push and randomize lane 0 instead. */
 static void fill(struct registers *in, unsigned int arguments[4], const struct routine *routine, int call)
 {
-	static const unsigned int controls[4] = { 0x1f80, 0x9fc0, 0x3f80, 0x7f80 };
+	static const unsigned int controls[] =
+	{
+		mask_sse_exceptions | round_nearest,
+		mask_sse_exceptions | round_nearest | denormals_are_zero | flush_to_zero,
+		mask_sse_exceptions | round_down,
+		mask_sse_exceptions | round_toward_zero
+	};
 	for (unsigned int i = 0; i < sizeof(*in) / 4; i++)
 		((unsigned int *)in)[i] = next();
-	in->flags = 0x202 | (next() & 0x8d5) | (call % 7 == 3 ? 0x400 : 0);
-	in->control = controls[call & 3];
+	in->flags = fixed_flags | (next() & arithmetic_flags) | (call % 7 == 3 ? direction_flag : 0);
+	in->control = controls[call % (sizeof(controls) / sizeof(controls[0]))];
 	for (int lane = 0; lane < 4; lane++)
 	{
 		arguments[lane] = call < 64 ? special[(call + lane * 5) & 15] :
@@ -252,13 +269,14 @@ static int test_routine(const struct routine *routine, int table)
 
 int main(void)
 {
+	const int total_calls = 2 * ROUTINES * CALLS;
 	int failed = 0;
 	for (int table = 0; table < 2; table++)
 		for (int which = 0; which < ROUTINES; which++)
 			failed += !test_routine(&routines[which], table);
 	printf("%llu of %d calls changed the result's register; in %llu the table's word is not this processor's\n", changed,
-		2 * ROUTINES * CALLS, table_words);
-	if (changed < 9ull * CALLS)
+		total_calls, table_words);
+	if (changed < 9ull * total_calls / 10)
 	{
 		printf("FAIL: the calls did not change their results\n");
 		failed++;

@@ -23,12 +23,13 @@
 static unsigned long text_from, text_size, pass, tick, game, clock_place;
 static unsigned short *numbers; /* a function's number by its address, 0 while it has none */
 static unsigned long places[FUNCTIONS];
+static unsigned function_count;
 /* For this picture, now holds call counts and touched lists the functions called. */
-static unsigned count, now[FUNCTIONS], touched[FUNCTIONS], touched_count, updates;
+static unsigned now[FUNCTIONS], touched[FUNCTIONS], touched_count, updates;
 
-/* Totals for completed pictures. Every picture contributes to every.
+/* Totals for completed pictures.
    calls counts invocations. seen counts pictures with at least one invocation. */
-static unsigned long pictures[KINDS][UPDATES], every;
+static unsigned long pictures[KINDS][UPDATES], completed_pictures;
 static unsigned long calls[FUNCTIONS][KINDS][UPDATES], seen[FUNCTIONS][KINDS][UPDATES];
 /* Only the main loop's thread enters pass. Other threads never touch the counts. */
 static __thread int in_loop __attribute__((tls_model("initial-exec")));
@@ -87,7 +88,7 @@ static void write_counts(void)
 		for (int u = 0; u < UPDATES; u++)
 			if (pictures[k][u])
 				fprintf(out, "pictures %d %d %lu\n", k, u, pictures[k][u]);
-	for (unsigned i = 1; i <= count; i++)
+	for (unsigned i = 1; i <= function_count; i++)
 		for (int k = 0; k < KINDS; k++)
 			for (int u = 0; u < UPDATES; u++)
 				if (calls[i][k][u])
@@ -117,14 +118,14 @@ static void picture_done(void)
 		now[f] = 0;
 	}
 	touched_count = updates = 0;
-	every++;
+	completed_pictures++;
 	/* Cycle through 60, 120 and 240 Hz in play so even a slow machine
 	   produces pictures with no update. main_time_advance_frame divides
 	   the number of display intervals by this rate, so a higher rate
 	   makes the same number of intervals count for less game time. */
 	if (clock_place && (kind == 1 || kind == 2))
-		*(short *)clock_place = (short)(60 << every / PICTURES_PER_RATE % 3);
-	if (every % PICTURES_PER_SAMPLE == 0)
+		*(short *)clock_place = (short)(60 << completed_pictures / PICTURES_PER_RATE % 3);
+	if (completed_pictures % PICTURES_PER_SAMPLE == 0)
 		write_counts();
 }
 
@@ -149,9 +150,9 @@ __attribute__((visibility("hidden"))) void rate_enter(unsigned long function)
 	unsigned f = numbers[at];
 	if (!f)
 	{
-		if (count + 1 >= FUNCTIONS)
+		if (function_count + 1 >= FUNCTIONS)
 			return;
-		f = numbers[at] = ++count;
+		f = numbers[at] = ++function_count;
 		places[f] = function;
 	}
 	/* Visit each function just once when this picture ends. */

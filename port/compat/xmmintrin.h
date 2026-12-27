@@ -161,10 +161,10 @@ static inline void _mm_store_ss(float *p, __m128 a) { *p = a.m128_f32[0]; }
 #define _mm_prefetch(p, h) __builtin_prefetch((p), 0, (h))
 
 /* Clang provides the x86 register calls. Elsewhere the game only
-   needs to read back the mask it sets. The initial value 0x1f80
-   masks all SSE exceptions. */
+   needs to read back the mask it sets. */
 #if !defined(__i386__) && !defined(__x86_64__)
-static unsigned int port_csr = 0x1f80;
+enum { port_sse_mask_all_exceptions = 0x1f80 };
+static unsigned int port_csr = port_sse_mask_all_exceptions;
 static inline unsigned int _mm_getcsr(void) { return port_csr; }
 static inline void _mm_setcsr(unsigned int x) { port_csr = x; }
 #elif !defined(__clang__)

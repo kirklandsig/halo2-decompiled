@@ -35,7 +35,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 COMPAT = ROOT / "port" / "compat"
 SETTING = "HALO2_PORT_RECIPROCAL"
-ASKS = "extern int port_reciprocal_by_table;\nint main(void) { return port_reciprocal_by_table ? 7 : 3; }\n"
+TABLE_ON, TABLE_OFF = 7, 3
+ASKS = """extern int port_reciprocal_by_table;
+int main(void) { return port_reciprocal_by_table ? %d : %d; }
+""" % (TABLE_ON, TABLE_OFF)
 # the three programs: the optimiser's level and the source (None: ASKS); the first alone needs no runtime
 PROGRAMS = {"table": ("-O2", "reciprocal_test.c"), "asks": ("-O1", None), "blocks": ("-O1", "reciprocal_block_test.c")}
 
@@ -71,32 +74,39 @@ def parts_of(part, objects):
     return [objects[part]] + ([] if part == "table" else [objects["runtime"]])
 
 
+def without_setting():
+    """Copy the environment without the caller's choice of reciprocal table."""
+    env = os.environ.copy()
+    env.pop(SETTING, None)
+    return env
+
+
 def setting_read(command):
     """runs the program that asks the runtime, with the setting and without: whether every answer is right"""
-    clean = {name: value for name, value in os.environ.items() if name != SETTING}
+    clean = without_setting()
     wrong = 0
-    for value, expected in ((None, 3), ("table", 7), ("1", 3), ("", 3)):
-        env = dict(clean) if value is None else dict(clean, **{SETTING: value})
+    for value, expected in ((None, TABLE_OFF), ("table", TABLE_ON), ("1", TABLE_OFF), ("", TABLE_OFF)):
+        env = clean if value is None else {**clean, SETTING: value}
         wrong += subprocess.run(command, env=env).returncode != expected
     print("%s: the runtime turns the table on with %s=table only" % ("FAIL" if wrong else "ok", SETTING))
     return not wrong
 
 
-def checks(before, programs, more):
-    """runs the three programs, each behind the words BEFORE: whether all pass"""
-    good, clean = True, {name: value for name, value in os.environ.items() if name != SETTING}
-    for part, arguments in (("table", more), ("blocks", [])):
-        ran = subprocess.run(before + [str(programs[part])] + arguments, env=clean, capture_output=True, text=True,
-                             errors="replace", stdin=subprocess.DEVNULL)
+def checks(command_prefix, programs, table_arguments):
+    """Return True if all three programs pass. Prefix each command with Wine on Windows."""
+    good, clean = True, without_setting()
+    for part, arguments in (("table", table_arguments), ("blocks", [])):
+        command = command_prefix + [str(programs[part])] + arguments
+        ran = subprocess.run(command, env=clean, capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL)
         text = ran.stdout.replace("\r", "")
         print(text, end="")
         if ran.returncode or "ok: " not in text:
             print("FAIL: the program %s (exit status %d)" % (part, ran.returncode))
             good = False
-    return setting_read(before + [str(programs["asks"])]) and good
+    return setting_read(command_prefix + [str(programs["asks"])]) and good
 
 
-def linux(folder, more):
+def linux(folder, table_arguments):
     """the three programs as Linux programs: the exit status"""
     compiler = ["clang", "--target=i686-linux-gnu", "-msse2", "-mfpmath=sse", "-mstackrealign"]
     objects = built(folder, compiler, [], lambda made_object: compiler + [
@@ -108,10 +118,10 @@ def linux(folder, more):
         if not made("the program %s" % part, ["clang", "--target=i686-linux-gnu", "-no-pie", *parts_of(part, objects),
                                               "-o", program, "-lm"]):
             return 1
-    return 0 if checks([], programs, more) else 1
+    return 0 if checks([], programs, table_arguments) else 1
 
 
-def windows(folder, more):
+def windows(folder, table_arguments):
     """the three programs as Windows programs, with each C library: the exit status"""
     sys.path.insert(0, str(ROOT / "port"))
     import probe
@@ -147,7 +157,7 @@ def windows(folder, more):
                         [start["start"], start[library], libraries[library][0]] + system):
                 return 1
         print("with %s.dll:" % library)
-        good = checks([wine], programs, more) and good
+        good = checks([wine], programs, table_arguments) and good
     return 0 if good else 1
 
 

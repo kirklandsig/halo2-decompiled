@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x86_test_words.h"
 
 #define __forceinline inline __attribute__((always_inline))
 #include "x86_in_c.h"
@@ -50,14 +51,6 @@ namespace call
 
 /* ---- the inputs ---- */
 
-static uint64_t state = 0x9e3779b97f4a7c15u;
-static uint32_t any(void)
-{
-	state ^= state << 13;
-	state ^= state >> 7;
-	state ^= state << 17;
-	return (uint32_t)(state >> 16);
-}
 static const uint32_t special[] = {
 	0, 0x80000000, 1, 0x80000001, 0x7fffff, 0x800000, 0x80800000, 0x3f800000, 0xbf800000, 0x3f000000, 0xbf000000,
 	0x3effffff, 0x3fc00000, 0x40200000, 0xbfc00000, 0xc0200000, 0x4affffff, 0xcaffffff, 0x4b000001, 0x4effffff,
@@ -67,16 +60,16 @@ static const uint32_t special[] = {
    With wild set, it also draws arbitrary bit patterns and values from the special cases above. */
 static real number(bool wild)
 {
-	const uint32_t kind = any() % 16;
+	const uint32_t kind = next_word() % 16;
 	if (wild && kind < 6)
-		return x86_float(any());
+		return x86_float(next_word());
 	if (wild && kind == 6)
-		return x86_float(special[any() % (sizeof special / sizeof special[0])]);
+		return x86_float(special[next_word() % (sizeof special / sizeof special[0])]);
 	if (kind < 9)
-		return (real)((int32_t)any() >> (any() % 31)) * 0.5f;
+		return (real)((int32_t)next_word() >> (next_word() % 31)) * 0.5f;
 	if (kind < 12)
-		return (real)(int32_t)any() * (1.0f / 2147483648.0f);
-	return (real)(int32_t)any() * (1.0f / 2147483648.0f) * (real)(1 << any() % 12);
+		return (real)(int32_t)next_word() * (1.0f / 2147483648.0f);
+	return (real)(int32_t)next_word() * (1.0f / 2147483648.0f) * (real)(1 << next_word() % 12);
 }
 static void numbers(real *to, int count, bool wild)
 {
@@ -89,29 +82,15 @@ static void numbers(real *to, int count, bool wild)
 struct result
 {
 	const char *name;
-	unsigned long inputs, wrong, none; /* none counts pairs of NaNs in corresponding components */
+	unsigned long inputs, wrong, nan_pairs;
 	uint32_t sum; /* of the calls' answers: the same on every processor */
 };
-static result results[32];
-static int result_count;
 static bool failed;
 
-static result *begin(const char *name)
-{
-	result *r = &results[result_count++];
-	r->name = name;
-	r->sum = 2166136261u;
-	return r;
-}
-static void add(result *r, uint32_t answer)
-{
-	r->sum = (r->sum ^ answer) * 16777619u;
-	r->sum ^= r->sum >> 15;
-}
 static void same_bits(result *r, uint32_t block, uint32_t body)
 {
 	r->inputs++;
-	add(r, body);
+	r->sum = checksum_word(r->sum, body);
 	if (ON_A_PC && block != body && r->wrong++ < 3)
 		printf("  %s: the block gives %08x, the body %08x\n", r->name, block, body);
 }
@@ -123,13 +102,13 @@ static void same_reals(result *r, real const *block, real const *body, int count
 {
 	r->inputs++;
 	for (int i = 0; i < count; i++)
-		add(r, is_number(body[i]) ? x86_bits(body[i]) : 0x7fc00000);
+		r->sum = checksum_word(r->sum, is_number(body[i]) ? x86_bits(body[i]) : 0x7fc00000);
 	if (!ON_A_PC)
 		return;
 	for (int i = 0; i < count; i++)
 	{
 		if (!is_number(block[i]) && !is_number(body[i]))
-			r->none++;
+			r->nan_pairs++;
 		else if (x86_bits(block[i]) != x86_bits(body[i]))
 		{
 			if (r->wrong++ < 3)
@@ -154,11 +133,12 @@ static void same_reals(result *r, real const *block, real const *body, int count
 		same_reals(r, &other, &other, 1); \
 	} while (0)
 #endif
-static void end(result *r)
+/* Report one subject and remember any failure, including an empty trial. */
+static void report_result(const result *r)
 {
 	printf("  %-24s %10lu inputs, %lu differ", r->name, r->inputs, r->wrong);
-	if (r->none)
-		printf(" (%lu answers that are not a number on either side)", r->none);
+	if (r->nan_pairs)
+		printf(" (%lu answers that are not a number on either side)", r->nan_pairs);
 	printf("\n  sum %s %08lx\n", r->name, (unsigned long)r->sum);
 	failed |= r->wrong != 0 || r->inputs == 0;
 }
@@ -251,7 +231,7 @@ static void try_rcpss(result *r, long i)
 
 static void try_bsf_bsr(result *r, long i)
 {
-	const dword mask = i ? any() << any() % 32 >> any() % 32 : 0;
+	const dword mask = i ? next_word() << next_word() % 32 >> next_word() % 32 : 0;
 	if (mask)
 		SAME_BITS(first_bit, (mask));
 	SAME_BITS(first_bit_or_none, (mask));
@@ -271,7 +251,7 @@ static void try_colours(result *r, long i)
 static void try_pixel32_interpolate(result *r, long i)
 {
 	const real t = number(i % 4 == 0);
-	const dword first = any(), second = any();
+	const dword first = next_word(), second = next_word();
 	SAME_BITS(pixel32, (t, second, first));
 }
 
@@ -279,8 +259,8 @@ static void try_checksum(result *r, long i)
 {
 	static byte buffer[512];
 	for (int k = 0; k < 4; k++)
-		buffer[any() % sizeof buffer] = (byte)any();
-	const dword at = any() % 8, size = any() % (sizeof buffer - 8);
+		buffer[next_word() % sizeof buffer] = (byte)next_word();
+	const dword at = next_word() % 8, size = next_word() % (sizeof buffer - 8);
 	SAME_BITS(checksum, (buffer + at, size));
 }
 
@@ -305,7 +285,7 @@ static void try_transform_points(result *r, long i)
 	numbers(a, 13, i % 8 == 0);
 	numbers(left, 12, i % 8 == 0);
 	memcpy(right, left, sizeof right);
-	const long count = any() % 5;
+	const long count = next_word() % 5;
 	/* Transform up to four points in place. Compare all four so a write
 	   beyond count also shows up. */
 	BESIDE(points(a, count, left, left));
@@ -353,9 +333,9 @@ static void try_rotation_between(result *r, long i)
 static void try_rotation_load(result *r, long i)
 {
 	ALIGNED real left[16], right[16];
-	uint32_t packed[2] = {any(), any()};
+	uint32_t packed[2] = {next_word(), next_word()};
 	if (i % 16 == 0)
-		packed[any() % 2] = 0;
+		packed[next_word() % 2] = 0;
 	if (i % 256 == 0)
 		packed[0] = packed[1] = 0;
 	BESIDE(load(packed, left));
@@ -369,7 +349,7 @@ static void try_rotation_load(result *r, long i)
 static void try_rotation_blend(result *r, long i)
 {
 	ALIGNED real left[16], right[16];
-	uint32_t from[2] = {any(), any()}, to[2] = {any(), any()};
+	uint32_t from[2] = {next_word(), next_word()}, to[2] = {next_word(), next_word()};
 	const real t0 = number(i % 8 == 0), t1 = number(i % 8 == 0);
 	BESIDE(blend_macro(from, to, t0, t1, left));
 	call::blend_macro(from, to, t0, t1, right);
@@ -405,7 +385,7 @@ static void try_xmmintrin(result *r, long i)
 	numbers(p.m128_f32, 4, i % 2);
 	numbers(q.m128_f32, 4, i % 2);
 	if (i % 3 == 0)
-		q.m128_f32[any() % 4] = p.m128_f32[any() % 4];
+		q.m128_f32[next_word() % 4] = p.m128_f32[next_word() % 4];
 #define BOTH(instruction, written_out) \
 	x.v = instruction, y.v = written_out, same_reals(r, x.m128_f32, y.m128_f32, 4)
 	BOTH(__builtin_ia32_minps(p.v, q.v), PORT_MINPS(p.v, q.v));
@@ -454,10 +434,12 @@ int main(int argc, char **argv)
 	const long inputs = argc > 1 ? atol(argv[1]) : 1000000;
 	for (const auto &subject : subjects)
 	{
-		result *r = begin(subject.name);
+		result r = {};
+		r.name = subject.name;
+		r.sum = 2166136261u;
 		for (long i = 0; i < inputs; i++)
-			subject.try_one(r, i);
-		end(r);
+			subject.try_one(&r, i);
+		report_result(&r);
 	}
 #if ON_A_PC
 	if (argc > 2)

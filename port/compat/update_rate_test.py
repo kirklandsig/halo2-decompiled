@@ -10,7 +10,7 @@ update_rate_test_count.c counts calls between successive starts of the main loop
 
 Start at report to see how the test checks the counts against ROWS from port/compat/docs/picture_and_clock.md.
 For each function, means gives the average calls per picture for pictures with 0, 1 and 2 updates.
-The function sort classifies these averages. A steady count suggests the function runs per picture.
+classify uses these averages to distinguish the two rates. A steady count suggests the function runs per picture.
 A count proportional to the number of updates suggests it runs per update.
 
 The program is one of port/link.py's for Linux, with a call at the start of each of the game's functions:
@@ -162,7 +162,7 @@ def means(pictures, calls, kind):
             for u in range(3)]
 
 
-def sort(mean):
+def classify(mean):
     """Classify a function from its mean call counts. Return None if fewer than two means are known.
     The slope estimates extra calls per update. The intercept estimates calls per picture.
     """
@@ -192,7 +192,10 @@ def small_program(folder):
     env = counting(folder, places, {"PASS": "pass", "TICK": "tick", "GAME": "game", "CLOCK": "rate"}, counts)
     changed = subprocess.run([program], env={**os.environ, **env}).returncode == 0
     pictures, calls = read_counts(counts)
-    found = {plain(functions[at]): (sort(means(pictures, c, 1)), means(pictures, c, 1)) for at, c in calls.items()}
+    found = {}
+    for at, counts_by_group in calls.items():
+        mean = means(pictures, counts_by_group, 1)
+        found[plain(functions[at])] = classify(mean), mean
     wanted = {"by_update": ("update", [0, 2, 4]), "by_picture": ("picture", [1, 1, 1]), "by_both": ("both", [1, 2, 3]),
               "tick": ("update", [0, 1, 2]), "pass": ("picture", [1, 1, 1])}
     good = changed and found == wanted
@@ -202,7 +205,7 @@ def small_program(folder):
 
 
 def run_game(args, program, folder, counts):
-    functions, places = symbols(program)
+    _, places = symbols(program)
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
     env.update(counting(folder, places, {"PASS": "main_loop_run_frame", "TICK": "game_loop_tick", "GAME": "g_current_game",
                                          "CLOCK": "g_video_refresh_rate"}, counts))
@@ -238,20 +241,21 @@ def report(program, counts, list_file):
     for at, c in calls.items():
         for kind in range(1, 4):
             mean = means(pictures, c, kind)
-            what = sort(mean)
+            what = classify(mean)
             if what:
                 name = plain(functions.get(at, hex(at)))
-                found[name] |= {what} if kind in GAMES and what != "seldom" else set()
+                if kind in GAMES and what != "seldom":
+                    found[name].add(what)
                 lines.append("%s\t%#x\t%s\t%s\t%s" % (name, at, KINDS[kind], what,
                                                     "\t".join("-" if m is None else "%.3f" % m for m in mean)))
     if list_file:
         Path(list_file).write_text("function\tplace\tgame\tby\tcalls with 0\t1\t2 updates\n" + "\n".join(sorted(lines)) + "\n")
-    met = [name for name in ROWS if found[name]]
+    met = [name for name in ROWS if name in found]
     wrong = [name for name in met if found[name] != {ROWS[name]}]
     for name in wrong:
         print("%s: %s, not %s" % (name, " and ".join(sorted(found[name])), ROWS[name]))
     print("%d functions called; of the table's %d, %d were met in a game, %d of them on another side" % (
-        len(found), len(ROWS), len(met), len(wrong)))
+        len(calls), len(ROWS), len(met), len(wrong)))
     if len(met) < len(ROWS):
         print("not met: " + " ".join(name for name in ROWS if name not in met))
     return bool(met) and not wrong

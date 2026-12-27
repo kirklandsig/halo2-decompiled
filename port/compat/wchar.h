@@ -27,10 +27,11 @@ wint_t __cdecl towlower(wint_t character) PORT_WIDE(towlower);
 int __cdecl iswspace(wint_t character) PORT_WIDE(iswspace);
 int __cdecl iswalnum(wint_t character) PORT_WIDE(iswalnum);
 
-/* The port's runtime supplies these Microsoft functions.
-   _vsnwprintf writes at most count characters and adds a terminating
-   zero only if there is room. */
+/* The port's runtime supplies these Microsoft functions. */
 int __cdecl _wcsicmp(const wchar_t *a, const wchar_t *b);
+
+/* Write at most count wide characters and append a zero only if there is room.
+   Return the character count excluding the terminator, or -1 if the text exceeds count. */
 int __cdecl _vsnwprintf(wchar_t *buffer, size_t count, const wchar_t *format, va_list arguments);
 
 PORT_EXTERN_C_END

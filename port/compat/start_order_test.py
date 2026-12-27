@@ -31,6 +31,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from same_code import CONSTRUCTOR_PREFIX, elf_sections
+
 ROOT = Path(__file__).resolve().parents[2]
 TRACE_ME, CONTINUE, NO_RANDOM_PLACES = 0, 7, 0x0040000
 BREAKPOINT = b"\xcc"
@@ -70,17 +72,17 @@ class Program:
 
     def __init__(self, path, game):
         self.data = Path(path).read_bytes()
-        # Read the ELF section table offset, entry size, count and section name table index.
-        at, = struct.unpack_from("<I", self.data, 32)
-        width, count, names = struct.unpack_from("<HHH", self.data, 46)
-        heads = [struct.unpack_from("<10I", self.data, at + width * i) for i in range(count)]
-        section_name = lambda h: self.data[heads[names][4] + h[0]:
-                                           self.data.index(b"\0", heads[names][4] + h[0])].decode()
-        array = next(h for h in heads if section_name(h) == ".init_array")
-        self.at = array[4]
-        self.order = list(struct.unpack_from("<%dI" % (array[5] // 4), self.data, self.at))
-        self.places = [(h[3], h[5]) for h in heads if section_name(h) in (".data", ".bss")]
-        functions, self.variables, sizes = {}, [], {}
+        sections, names = elf_sections(self.data)
+
+        def section_name(section):
+            start = sections[names].offset + section.name
+            return self.data[start:self.data.index(b"\0", start)].decode()
+
+        array = next(s for s in sections if section_name(s) == ".init_array")
+        self.at = array.offset
+        self.order = list(struct.unpack_from("<%dI" % (array.size // 4), self.data, self.at))
+        self.places = [(s.address, s.size) for s in sections if section_name(s) in (".data", ".bss")]
+        functions, self.variables = {}, []
         for line in subprocess.run(["nm", "-S", path], capture_output=True, text=True, check=True).stdout.splitlines():
             row = line.split()
             if row[-2] in "tT":
@@ -89,7 +91,6 @@ class Program:
                     self.main = int(row[0], 16)
             elif row[-2] in "dDbB":
                 self.variables.append((int(row[0], 16), row[-1]))
-                sizes[row[-1]] = int(row[1], 16) if len(row) == 4 else 0
         self.variables.sort()
         self.starts = [a for a, _ in self.variables]
         self.slots = [i for i, a in enumerate(self.order) if re.match(game, functions.get(a, ""))]
@@ -162,6 +163,18 @@ def compare(path, folder, game, what):
     return found, count
 
 
+def build_small(folder):
+    """Build a program whose first constructor reads a variable set by the second."""
+    sources = []
+    for name, text in SMALL.items():
+        source = Path(folder) / (name + ".cpp")
+        source.write_text(text)
+        sources.append(source)
+    program = Path(folder) / "small"
+    subprocess.run(["clang", "-m32", "-O0", "-no-pie", "-o", program] + sources, check=True)
+    return program
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--tag", required=True, help="the folder under build/port whose program to run")
@@ -170,16 +183,11 @@ def main():
         print("no program at %s: link one first (port/link.py --compiler clang --tag TAG)" % path)
         return 2
     with tempfile.TemporaryDirectory() as folder:
-        for name, text in SMALL.items():
-            (Path(folder) / (name + ".cpp")).write_text(text)
-        small = Path(folder) / "small"
-        subprocess.run(["clang", "-m32", "-O0", "-no-pie", "-o", small] + [Path(folder) / (n + ".cpp") for n in SMALL],
-                       check=True)
-        found, _ = compare(small, folder, "_GLOBAL__sub_I_", "a small program with a need")
+        found, _ = compare(build_small(folder), folder, CONSTRUCTOR_PREFIX, "a small program with a need")
         if "first" not in found:
             print("FAIL: the small program's need was not found")
             return 1
-        found, count = compare(path, folder, "_GLOBAL__sub_I_", "the game")
+        found, count = compare(path, folder, CONSTRUCTOR_PREFIX, "the game")
     good = not found and count > 1
     print("%s: the order of the files' start-up code %s" % (("ok", "does not matter") if good else ("FAIL", "matters")))
     return 0 if good else 1

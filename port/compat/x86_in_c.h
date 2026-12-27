@@ -305,11 +305,11 @@ X86_BODY void x86_rotation_product(float const *a, float const *b, float *result
 
 /* a rotation, a place and a scale, eight numbers, as a matrix (matrix4x3_from_orientation). A
    rotation of almost no length gives the unit rows */
-X86_BODY void x86_orientation_to_matrix(float const *rotation, float epsilon, float one, float *matrix)
+X86_BODY void x86_orientation_to_matrix(float const *orientation, float epsilon, float one, float *matrix)
 {
 	float *const rows = matrix + 1;
-	const float ii = rotation[0] * rotation[0], jj = rotation[1] * rotation[1];
-	const float kk = rotation[2] * rotation[2], ww = rotation[3] * rotation[3];
+	const float ii = orientation[0] * orientation[0], jj = orientation[1] * orientation[1];
+	const float kk = orientation[2] * orientation[2], ww = orientation[3] * orientation[3];
 	const float length_squared = (ii + kk) + (jj + ww);
 	if (!(length_squared > epsilon))
 	{
@@ -326,14 +326,14 @@ X86_BODY void x86_orientation_to_matrix(float const *rotation, float epsilon, fl
 		factor = factor + factor;
 		float q[4], x[4], y[4], w[4];
 		for (int i = 0; i < 4; i++)
-			q[i] = rotation[i] * factor;
+			q[i] = orientation[i] * factor;
 		for (int i = 0; i < 4; i++)
 		{
-			x[i] = rotation[0] * q[i];
-			w[i] = rotation[3] * q[i];
-			y[i] = rotation[1] * q[i];
+			x[i] = orientation[0] * q[i];
+			w[i] = orientation[3] * q[i];
+			y[i] = orientation[1] * q[i];
 		}
-		const float zz = q[2] * rotation[2];
+		const float zz = q[2] * orientation[2];
 		/* xy, xz and yz with the products of w added or taken away */
 		rows[1] = x[1] + w[2];
 		rows[2] = x[2] + -w[1];
@@ -345,9 +345,9 @@ X86_BODY void x86_orientation_to_matrix(float const *rotation, float epsilon, fl
 		rows[7] = y[2] - w[0];
 		rows[5] = y[2] + w[0];
 	}
-	matrix[0] = rotation[7];
+	matrix[0] = orientation[7];
 	for (int i = 0; i < 3; i++)
-		matrix[10 + i] = rotation[4 + i];
+		matrix[10 + i] = orientation[4 + i];
 }
 
 #ifdef PORT_CONSOLE_FLOATS
