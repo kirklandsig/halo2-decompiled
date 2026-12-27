@@ -279,6 +279,7 @@ static void look(const char *what, const char *path, DWORD size, int which)
 
 static bool g_old_name_held; /* another program holds the old save's name as it is to go */
 static bool g_new_file_held; /* or the new save's file, still empty, at that moment */
+static bool g_new_folder_unlisted; /* or the disk does not tell what is in the new save's folder then */
 
 /* Rename a save as the game does. Start with a zero-filled profile and copy
    any campaign that opens. Request deletion of the old save before writing
@@ -289,7 +290,7 @@ static bool g_new_file_held; /* or the new save's file, still empty, at that mom
 static bool rename_save(const wchar_t *from, const wchar_t *to, DWORD number, bool left_out = false)
 {
 	static BYTE copy[CAMPAIGN + MARK];
-	char old_campaign[300];
+	char old_campaign[300], new_folder[1100];
 	DWORD size = 0, got = 0;
 	HANDLE file, old;
 	bool good;
@@ -323,7 +324,10 @@ static bool rename_save(const wchar_t *from, const wchar_t *to, DWORD number, bo
 	}
 	g_refuse_name = g_old_name_held;
 	g_held = g_new_file_held ? "/profile" : NULL;
+	test_copy(new_folder, g_profile_host);
+	new_folder[test_length(new_folder) - test_length("/profile")] = 0;
+	g_unlisted = g_new_folder_unlisted ? new_folder : NULL;
 	XDeleteSaveGame("u:\\", from);
-	g_held = NULL;
+	g_held = g_unlisted = NULL;
 	return left_out || save_profile(number);
 }

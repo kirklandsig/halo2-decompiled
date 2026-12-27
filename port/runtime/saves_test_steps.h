@@ -441,7 +441,8 @@ static void new_name_for_a_save()
 		open_save(OPEN_EXISTING) && read_back(g_profile, PROFILE) == 4 && campaign_is(kept));
 }
 
-/* another program holds the old save's name as it is to go, or the new save's file */
+/* another program holds the old save's name as it is to go, or the new save's file, or the new save's folder cannot be
+   listed then */
 static void new_name_beside_a_hold()
 {
 	char old[1100];
@@ -462,6 +463,15 @@ static void new_name_beside_a_hold()
 	good = open_save(OPEN_EXISTING) && save_profile(4) && !host_there(old) && good;
 	TEST_CHECK("XDeleteSaveGame", "the new file held for a moment: the old save stays until the new one is whole", good &&
 		list() == 1 && read_back(g_profile, PROFILE) == 4);
+
+	test_copy(old, g_profile_host);
+	g_new_folder_unlisted = true;
+	good = rename_save(g_name, g_other_name, 0, true) && host_there(old);
+	g_new_folder_unlisted = false;
+	good = open_save(OPEN_EXISTING, g_other_name) && save_profile(5) && !host_there(old) && good && list() == 1 &&
+		read_back(g_profile, PROFILE) == 5;
+	TEST_CHECK("XDeleteSaveGame", "the new folder not to be listed for a moment: the old save stays as long", good &&
+		rename_save(g_other_name, g_name, 4));
 }
 
 /* a new save whose file could not be written, and another one deleted to make room */
