@@ -227,6 +227,14 @@ def ways_round_shut_doors():
     far = [max(p[1] for p in level.answer({"at": grid.point(a), "point": grid.point(b), "structure": st})["way"])
            for st in (0, 1, 2)]
     assert far[0] < 6 * 0.2 and far[2] < 6 * 0.2 and far[1] > 13 * 0.2, far
+    # as the planner finds one among a level's machines
+    ends = [tuple(low + size * up for low, size, up in zip(door.corner, door.extent, corner))
+            for corner in ((0, 0, 0), (1, 1, 1))]
+    level.memory = argparse.Namespace(
+        machines=lambda: [(0, -1, ends[0], 0.0, 1)], looks_shut=lambda i: True, shape=lambda i: [(ends, None)],
+        machine_at=lambda i: 0x1000, stands_in=lambda at: 0b10)
+    (own, where), = level.shut_doors()
+    assert where == 0b10 and found_way(grid, a, b, [own])[0] == found, own
     # by its mask where its policy is 2, else in the one it was made for, or in all
     for mask, origin, policy, where in ((2, 0, 2, 2), (1, 1, 2, 1), (2, 3, 0, 8), (0, -1, 0, 0xffff), (0, 0, 1, 1)):
         memory = argparse.Namespace(get=lambda at, form: ({0x26: mask, 0x2c: origin, 0x30: policy}[at - 0x1000],))
