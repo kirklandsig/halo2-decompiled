@@ -149,6 +149,7 @@ def drop_behind_the_core():
     assert w.passes("fall7", (0.1, 15.5, 14.8), 250)
 
 
+@check
 def off_the_lift_s_lip():
     """While the lift goes, a jump off the lip round its plate, before anything else and not broken off. None from the middle,
     none while the plate stands at the top or at the shaft's foot, none on another goal."""
