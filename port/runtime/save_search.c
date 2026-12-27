@@ -76,15 +76,15 @@ static int port_save_order(const void *a, const void *b)
 	return strcmp(((const XGAME_FIND_DATA *)a)->wfd.cFileName, ((const XGAME_FIND_DATA *)b)->wfd.cFileName);
 }
 
-/* Collects the saves of the root and sorts them by folder name. ALL_KNOWN says whether that is each save there: 0 where the
+/* Collects the saves of the root and sorts them by folder name. ALL_READ says whether that is each save there: 0 where the
    name of one cannot be read now. Returns 0, or errno's number where the root cannot be read or the memory is short.
    The first of these the player is told here, because the game shows an unreadable folder as one with no saves. */
-static int port_save_list(struct port_save_search *search, const char *root, const char *host_root, int *all_known)
+static int port_save_list(struct port_save_search *search, const char *root, const char *host_root, int *all_read)
 {
 	char *const names = port_folder_names(host_root);
 	const char *name;
 	size_t room = 0;
-	*all_known = 1;
+	*all_read = 1;
 	if (!names)
 	{
 		const int fault = errno;
@@ -110,7 +110,7 @@ static int port_save_list(struct port_save_search *search, const char *root, con
 		if (filled > 0)
 			search->count++;
 		else if (filled < 0)
-			*all_known = 0;
+			*all_read = 0;
 	}
 	free(names);
 	if (search->count > 1)
@@ -118,13 +118,29 @@ static int port_save_list(struct port_save_search *search, const char *root, con
 	return 0;
 }
 
-/* Has the names of all saves looked at, at the game's start (save_names.c). host_root is the folder of u: on the PC. */
+/* The start has read the names of all saves. If it could not, one that turns up later may have been there all the time and
+   is no newcomer. */
+static int port_saves_all_seen;
+
+/* Gives those of the saves found that are new to the game their names (save_names.c). The game has them all from then on. */
+static void port_save_give(struct port_save_search *search, int all_read, const char *host_root)
+{
+	size_t i;
+	port_save_names_apart(search->saves, search->count, all_read, host_root);
+	for (i = 0; i < search->count; i++)
+		port_save_known_note(search->saves[i].wfd.cFileName);
+}
+
+/* Has the names of all saves looked at, at the game's start. host_root is the folder of u: on the PC. */
 void port_save_search_start(const char *host_root)
 {
 	struct port_save_search search = {NULL, 0, 0};
-	int all_known;
-	if (port_save_list(&search, "u:\\", host_root, &all_known) == 0)
-		port_save_names_start(search.saves, search.count, all_known, host_root);
+	int fault, all_read;
+	port_save_known_forget_all();
+	fault = port_save_list(&search, "u:\\", host_root, &all_read);
+	port_saves_all_seen = !fault && all_read;
+	if (!fault)
+		port_save_give(&search, all_read, host_root);
 	free(search.saves);
 }
 
@@ -137,7 +153,7 @@ HANDLE WINAPI port_XFindFirstSaveGame(const char *root, XGAME_FIND_DATA *data)
 	char host_root[PORT_PATH_SIZE];
 	HANDLE handle;
 	struct port_save_search *search;
-	int fault, all_known;
+	int fault, all_read;
 	port_save_not_made_forget();
 	if (port_save_root(root, host_root, sizeof(host_root)) != 0)
 		return INVALID_HANDLE_VALUE;
@@ -150,7 +166,9 @@ HANDLE WINAPI port_XFindFirstSaveGame(const char *root, XGAME_FIND_DATA *data)
 	}
 	memset(data, 0, sizeof(*data));
 	port_save_begin(root);
-	fault = port_save_list(search, root, host_root, &all_known);
+	fault = port_save_list(search, root, host_root, &all_read);
+	if (!fault && port_saves_all_seen)
+		port_save_give(search, all_read, host_root);
 	port_save_end();
 	if (fault || !search->count)
 	{
