@@ -32,8 +32,9 @@ enum { idle_margin_us = 10000 };
 /* Leave room to add the queue duration even with a 32-bit unsigned long. */
 enum { max_frame_age_us = 1000000000 };
 /* So many writes after the oldest frames gave way the host has long been full
-   again, and says rightly what it holds. */
-enum { catch_up_writes = 20 };
+   again, and catch_up looks at the queue. ALSA's way to a sound server can say
+   for a second after a standstill that it holds nothing, so there are more looks. */
+enum { catch_up_writes = 20, catch_up_looks = 10 };
 /* Closing waits this long for the thread beyond the sound still to play
    (the wave output gives a block that does not come back 2 s itself). */
 enum { close_grace_ms = 3000 };
@@ -192,6 +193,15 @@ static void look_behind(unsigned host_has)
     behind += (count + host_has + age - behind) / behind_parts;
 }
 
+unsigned sound_host_first_writes(void)
+{
+    enum { least = 3, most = sound_host_reserve / sound_host_period };
+    pthread_mutex_lock(&lock);
+    unsigned writes = lead / sound_host_period;
+    pthread_mutex_unlock(&lock);
+    return writes < least ? least : writes > most ? most : writes;
+}
+
 unsigned sound_host_behind(void)
 {
     pthread_mutex_lock(&lock);
@@ -286,7 +296,8 @@ struct serving {
     enum silence_notice silence;     /* what was said of a time without sound */
     unsigned long streamed;          /* frames since the host's reserve last ran out */
     int holding;                     /* the host is dry: the next frames wait for the lead */
-    unsigned late;                   /* writes until catch_up looks, once the oldest frames gave way */
+    unsigned late;                   /* writes until catch_up's last look, once the oldest frames gave way */
+    unsigned least_queued, most_held; /* since the look before: frames in the queue, and in the host by its own word */
     struct clock_follow follow;
 };
 
@@ -332,16 +343,27 @@ static int wait_for_frames(struct serving *now)
 
 /* Drops excess queued frames under the lock once the host plays again.
    A stalled host fills the queue until the oldest frames drop out. The remaining backlog would
-   delay every later sound for the life of the output. Once the host's count settles, it counts
-   toward the usual lead, with at least one host period left in the queue. */
+   delay every later sound for the life of the output. What lay in the queue all the time from one
+   look to the next is that backlog, but for what the usual lead needs beside the host's own part.
+   At least one host period stays. */
 static void catch_up(struct serving *now, unsigned host_has)
 {
-    if (!now->late || --now->late)
+    if (!now->late)
         return;
-    unsigned keep = host_has + sound_host_period < lead ? lead - host_has : sound_host_period;
-    if (count <= keep + lead / 4)
+    if (now->late % catch_up_writes == 0) { /* the way to the next look begins */
+        now->least_queued = count;
+        now->most_held = host_has;
+    }
+    if (count < now->least_queued)
+        now->least_queued = count;
+    if (host_has > now->most_held)
+        now->most_held = host_has;
+    if (--now->late % catch_up_writes)
         return;
-    drop_oldest(count - keep);
+    unsigned keep = now->most_held + sound_host_period < lead ? lead - now->most_held : sound_host_period;
+    if (now->least_queued <= keep + lead / 4)
+        return;
+    drop_oldest(now->least_queued - keep);
     frames_gave_way = 0;
     sound_follow_restart(&now->follow);
 }
@@ -371,7 +393,7 @@ static void serve(void)
                keeps its level: no frame was lost, and the device is only
                behind by the time it was dry) */
             frames_gave_way = 0;
-            now.late = catch_up_writes;
+            now.late = catch_up_writes * catch_up_looks;
             sound_follow_restart(&now.follow);
         }
         unsigned frames = prepare_chunk(&now.follow, chunk);

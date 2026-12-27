@@ -47,7 +47,8 @@ static unsigned next;
 static int started;
 /* A device plays from the first block it is given. So that one late
    block cannot leave it dry at the start, it is held paused until it has
-   all its blocks: from the open, and again after it ran dry. */
+   the first few (sound_host_first_writes): from the open, and again
+   after it ran dry. */
 static int paused;
 /* The channels the device was opened with: the output's, or two when it
    refused six (sound_fold_down). */
@@ -167,10 +168,10 @@ static int wave_play(const int16_t *frames_in, unsigned frames)
     }
     if (paused) {
         /* the blocks waiting to play (a paused device finishes none) */
-        unsigned out = count_pending(wave_blocks);
-        if (out == wave_blocks && wave->out_restart(device))
+        unsigned out = count_pending(wave_blocks), wanted = sound_host_first_writes();
+        if (out >= wanted && wave->out_restart(device))
             return device_lost();
-        paused = out < wave_blocks;
+        paused = out < wanted;
     }
     return 1;
 }

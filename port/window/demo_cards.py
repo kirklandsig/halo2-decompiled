@@ -66,14 +66,15 @@ def card_program():
     sources = [ROOT / name for name in CARD_SOURCES]
     if not all(source.is_file() for source in sources):
         return None, "this tree does not have the program that lists the graphics devices"
-    program = CARD_FOLDER / "vulkan_devices"
+    # (one built with options that the environment adds, as port/checks does, is not for a run without them)
+    program = CARD_FOLDER / ("vulkan_devices" + ("-options-added" if os.environ.get("CCC_OVERRIDE_OPTIONS") else ""))
     try:
         if program.is_file() and program.stat().st_mtime > max(s.stat().st_mtime for s in sources):
             return program, None
         CARD_FOLDER.mkdir(parents=True, exist_ok=True)
         # built beside it and put in place whole, so two runs at once each
         # find a whole program
-        made = CARD_FOLDER / ("vulkan_devices.%d" % os.getpid())
+        made = CARD_FOLDER / ("%s.%d" % (program.name, os.getpid()))
         p = subprocess.run(CARD_CC + [str(sources[0]), "-o", str(made), "-ldl"], cwd=str(ROOT), capture_output=True,
                            text=True, errors="replace", timeout=300, stdin=subprocess.DEVNULL)
         if p.returncode or not made.is_file():

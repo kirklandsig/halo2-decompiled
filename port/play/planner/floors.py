@@ -7,7 +7,7 @@ import os
 import pickle
 
 import menu_fight
-from driver.geometry import box, centre
+from driver.geometry import Box, box, centre
 from driver.levels.later import LEVELS
 from planner.map_file import level_file
 from planner.search import Grid, Search, off_box, off_point
@@ -152,7 +152,7 @@ class Floors:
             low, size = [min(q) for q in own], [max(q) - min(q) for q in own]
             if size[2] > DOOR_MIN_HEIGHT and min(size[:2]) < DOOR_WIDTH_THRESHOLD < max(size[:2]):
                 corner = tuple(place[k] + sum(low[j] * axes[j][k] for j in range(3)) for k in range(3))
-                got.append((axes + (corner, tuple(size)), self.memory.stands_in(self.memory.machine_at(i))))
+                got.append((Box(*axes, corner, tuple(size)), self.memory.stands_in(self.memory.machine_at(i))))
         return got
 
     # ---- a structure's floors

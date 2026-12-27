@@ -52,13 +52,13 @@ all of this is true:
 
 The tables are in `build/menus/` (`build/menus/windows/` for the Windows program): `NAME.txt` to
 read, `NAME.tsv` and `NAME.json` for programs, and `summary.txt` with one line for each path. A
-table has the run's settings, each press (the second it came, the second the game read it, the
-screens before and after, the row, the frames the game counted it down), the screens in order, the
-saves counted on the drives, the session's states, the teams, and where the run stopped. With
-`--ready` the runner uses the runtime's press times on the runner's clock when it can match at
-least three times between the two. When the game asks for the
-console's dashboard, which the port does not have, the program ends with status 0 and the table
-names the reason.
+table has the run's settings, its frames a second (those that `--draw-frames` leaves out count
+too), each press (the second it came, the second the game read it, the screens before and after,
+the row, the frames the game counted it down), the screens in order, the saves counted on the
+drives, the session's states, the teams, and where the run stopped. With `--ready` the runner uses
+the runtime's press times on the runner's clock when it can match at least three times between the
+two. When the game asks for the console's dashboard, which the port does not have, the program
+ends with status 0 and the table names the reason.
 
 ## The scripts
 
@@ -137,10 +137,12 @@ names the reason.
 
 ### The campaign's menus (`--part campaign`)
 
-`campaign-later` needs a solo save from a later level on the first difficulty. On Linux,
-use `port/play/run.py` with `--keep-saves NAME` for that game. Copy the `u` and `t` folders
-from `build/play/saves/NAME/` into `build/menus/saves/later/`. The script's `--saves-given later`
-makes a fresh copy for the run.
+`campaign-later` needs a solo save from a later level on the first difficulty. It also plays the
+level before that one, which has to open with a scene and save by itself early on. A save in the
+tenth level will do; one in the third will not, for the second level is the tutorial. On Linux,
+use `port/play/run.py` with `--keep-saves NAME` for that game. Copy the `u` and `t` folders from
+`build/play/saves/NAME/` into `build/menus/saves/later/`. The script's `--saves-given later` makes
+a fresh copy for the run.
 
 | Script | What it plays |
 | --- | --- |
@@ -234,6 +236,10 @@ The runner can reuse an image after its source has changed. After a change run t
 command above, then the first command to play the path. `suite.py --windows` links at its start.
 Both programs can read the same kept map copies. The program handles the end of a run as it
 handles Ctrl+C.
+
+A player's copy has [the film decoder's two files](../../library/docs/movies.md#the-windows-decoder) beside
+the program. Put them in `build/port/menus-win/windows/`. Without them the game skips its films: the table
+says so, and `idle-film` goes wrong.
 
 ## A picture of each screen
 

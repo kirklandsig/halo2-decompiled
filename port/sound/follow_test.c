@@ -6,7 +6,7 @@
    to wait until the queue's thread sleeps or needs more frames. On that thread,
    play simulates the card and any hour the PC spends asleep.
 
-       follow_test PPM SECONDS [on|off [A:MS:B|asleep:A|stands:A:MS]]
+       follow_test PPM SECONDS [on|off [A:MS:B|asleep:A|stands:A:MS[:MUTE]]]
        follow_test retry
        follow_test answer
 
@@ -19,7 +19,8 @@
      asleep:A      the PC sleeps for an hour in the first write from second A on: the clock
                    counts it, and nothing plays meanwhile
      stands:A:MS   the card stands still for so long from then on, as a busy PC's sound
-                   server does, while the frames go on coming
+                   server does, while the frames go on coming. For MUTE ms after that it says
+                   that it holds nothing, as ALSA's way to a sound server can
      retry         how long a closed device waits for its next try, by a coarse clock
      answer        a host that starts just as the game's wait for it ends, by the same clock
 
@@ -35,7 +36,7 @@
                    play" was from what the queue and the card really held, at most; the
                    least and the most held; the last amount measured. Standstills are left
                    out, and so are the first settle_s seconds and as many after each change
-                   of devices and each standstill
+                   of devices and each standstill, with its MUTE
      FOLLOW        the frames brought, taken by the card, left out, repeated and dropped,
                    and the times the card ran dry */
 #define _POSIX_C_SOURCE 200809L
@@ -113,8 +114,9 @@ static unsigned later;
 /* When the PC sleeps, once (0: never). */
 static uint64_t sleeps_from;
 enum { sleep_s = 3600 };
-/* When the device stands still, once (0: never), for how long, and until when. */
-static uint64_t stands_from, stand_us, stands_to;
+/* When the device stands still, once (0: never), for how long, and until when;
+   how long after that it says that it holds nothing, and until when. */
+static uint64_t stands_from, stand_us, stands_to, mute_us, mute_to;
 
 /* How long the queue's answer may take to be at a new delay. */
 enum { settle_s = 3 };
@@ -140,6 +142,7 @@ static int play(const int16_t *samples, unsigned frames)
     if (stands_from && now_us >= stands_from) {
         play_end += stand_us;
         stands_to = now_us + stand_us;
+        mute_to = stands_to + mute_us;
         stands_from = 0;
     }
     while (unplayed() && unplayed() + frames > sound_host_reserve)
@@ -152,6 +155,8 @@ static int play(const int16_t *samples, unsigned frames)
 
 static unsigned holding(void)
 {
+    if (now_us < mute_to)
+        return 0;
     return (unsigned)unplayed() + (now_us >= away_from && now_us < away_to ? later : 0);
 }
 
@@ -280,7 +285,7 @@ int main(int argc, char **argv)
     if (argc == 2 && !strcmp(argv[1], "answer"))
         return answer();
     if (argc < 3) {
-        printf("usage: follow_test retry | answer | PPM SECONDS [on|off [A:MS:B|asleep:A|stands:A:MS]]\n");
+        printf("usage: follow_test retry | answer | PPM SECONDS [on|off [A:MS:B|asleep:A|stands:A:MS[:MUTE]]]\n");
         return 2;
     }
     frame_us = 1e6 / (sound_output_rate * (1 + atof(argv[1]) * 1e-6));
@@ -296,7 +301,8 @@ int main(int argc, char **argv)
     } else if (argc > 4 && !strncmp(argv[4], "stands:", 7)) {
         char *end;
         stands_from = now_us + strtoul(argv[4] + 7, &end, 10) * 1000000ull;
-        stand_us = *end ? strtoul(end + 1, NULL, 10) * 1000ull : 0;
+        stand_us = *end ? strtoul(end + 1, &end, 10) * 1000ull : 0;
+        mute_us = *end ? strtoul(end + 1, NULL, 10) * 1000ull : 0;
     } else if (argc > 4) {
         char *end;
         away_from = now_us + strtoul(argv[4], &end, 10) * 1000000ull;
@@ -309,7 +315,8 @@ int main(int argc, char **argv)
     for (unsigned long pass = 0; pass < passes; ++pass) {
         sink->write(frames, sound_host_period);
         settled();
-        if (now_us >= stands_to && !settling(started) && !settling(away_from) && !settling(away_to) && !settling(stands_to)) {
+        if (now_us >= mute_to && !settling(started) && !settling(away_from) && !settling(away_to) &&
+            !settling(mute_to)) {
             held = really_behind();
             double wrong = fabs(sound_host_behind() - held);
             furthest = wrong > furthest ? wrong : furthest;

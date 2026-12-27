@@ -276,7 +276,7 @@ static int play(const int16_t *samples, unsigned frames)
     unsigned many;
     in_flight(&many);
     /* Every block handed over has played: the device ran dry. It is paused
-       until it has all its blocks again or the output closes. */
+       until it has its first few blocks again or the output closes. */
     if (running && !many) {
         sound_host_underrun();
         if (calls.pause(queue))
@@ -293,7 +293,7 @@ static int play(const int16_t *samples, unsigned frames)
         return lost();
     next = (next + 1) % block_count;
     in_flight(&many);
-    if (!running && many == block_count) {
+    if (!running && many >= sound_host_first_writes()) {
         if (calls.start(queue, NULL))
             return lost();
         running = 1;

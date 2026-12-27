@@ -9,7 +9,7 @@ from typing import NamedTuple
 
 from measures.carrying import run_ahead
 from measures.fights import (
-    FightForHits, FightForLives, end_own_lives, fire_rounds, points_of_a_strike, strike_for_points)
+    FightForHits, FightForLives, FightForPoints, end_own_lives, fire_rounds, points_of_a_strike, strike_for_spite)
 from measures.game import (
     JUGGERNAUT, KING, ODDBALL, OWN_AT, PLAYER_INSIDE, REQUESTED_ROUND_STATE, ROUNDS_AT, SCORES, SCORE_SIZE, SLAYER,
     THINGS, UNIT_PLACE, Level, read_game, trait_of)
@@ -282,21 +282,22 @@ def a_strike_is_judged_by_who_had_the_role():
                     except StopIteration:
                         break
         return struck, [w.split(",")[0] for w in measurement_faults(probe.results)], probe.results
-    spites = lambda probe, times: strike_for_points(probe, times, True)
+    strikes = lambda probe, times: FightForPoints(probe, times).run()
     for step, engine, variant, points, drawn, wrong, struck, wants in (
-            (strike_for_points, SLAYER, {0x1c: 1}, (0, 0, 0), 0, 0, None, []),
-            (strike_for_points, SLAYER, {0x1c: 1}, (0, 0, 3), 0, 0, [2], []),
-            (strike_for_points, SLAYER, {0x1c: 0}, (0, 3, 0), 0, 0, [1], []),
-            (strike_for_points, SLAYER, {0x1c: 0}, (0, 3, 0), 0, 1, [1], ["the points"]),
-            (spites, JUGGERNAUT, {0x44: 1}, (0, 0, 0), 60, 0, [2], []),
-            (spites, JUGGERNAUT, {0x44: 0}, (0, 0, 0), 60, 0, [2], []),
-            (spites, JUGGERNAUT, {0x44: 0}, (0, 0, 0), 60, 1, [2], ["the points"])):
+            (strikes, SLAYER, {0x1c: 1}, (0, 0, 0), 0, 0, None, []),
+            (strikes, SLAYER, {0x1c: 1}, (0, 0, 3), 0, 0, [2], []),
+            (strikes, SLAYER, {0x1c: 0}, (0, 3, 0), 0, 0, [1], []),
+            (strikes, SLAYER, {0x1c: 0}, (0, 3, 0), 0, 1, [1], ["the points"]),
+            (strike_for_spite, JUGGERNAUT, {0x44: 1}, (0, 0, 0), 60, 0, [2], []),
+            (strike_for_spite, JUGGERNAUT, {0x44: 0}, (0, 0, 0), 60, 0, [2], []),
+            (strike_for_spite, JUGGERNAUT, {0x44: 0}, (0, 0, 0), 60, 1, [2], ["the points"])):
         took, found, results = play(step, engine, variant, points, drawn, wrong)
         assert found == wants and len(took) == 1 and struck in (None, took), (
                 engine, variant, points, wrong, took, results)
 
 
-def check_ledges_and_jumps():
+@check
+def ground_that_was_walked_is_a_way():
     """Check that routes allow drops only downhill and jumps only between takeoff and landing."""
     ground = Ground()
     for place in ((0.0, 0.0, 3.0), (0.6, 0.0, 3.0), (1.1, 0.0, 2.0), (1.6, 0.0, 1.0), (2.2, 0.0, 0.0),
@@ -314,7 +315,8 @@ def check_ledges_and_jumps():
             and not any(0.4 < z < 0.9 or z > 1.2 for x, _, z in ground.places.values() if x > 80))
 
 
-def check_mirrored_bases():
+@check
+def one_base_is_a_guess_at_the_other():
     """Check that a ramp at one base predicts a usable ramp at the opposite base."""
     ground = Ground()
     for i in range(20):
@@ -333,7 +335,8 @@ def check_mirrored_bases():
     assert math.dist(way[-1], (-40.0, 1.0, 1.0)) < 1, way
 
 
-def check_nearby_paths():
+@check
+def ground_beside_other_ground_leads_there():
     """Check that nearby paths connect across level ground but stay separate across ledges and floors."""
     ground = Ground()
     for place in ((0.0, 0.0, 0.0), (0.7, 0.0, 0.0), (1.5, 0.0, 0.0)):
@@ -352,7 +355,8 @@ def check_nearby_paths():
     assert not route or ground.places[route[0]][2] < 0.5
 
 
-def check_map_isolation():
+@check
+def each_map_has_ground_of_its_own():
     """Check that returning to a map restores its own ground."""
     game = PlayedGame(SLAYER, {})
     probe = Probe(None, game.names.get, lambda mem: None)
@@ -378,7 +382,8 @@ def record_gap(ground, gap):
     ground.last.clear()
 
 
-def check_wall_routes():
+@check
+def a_walker_takes_the_way_another_found():
     """Check that a known opening saves time and a blocked one makes the walker seek another route."""
     took = {}
     for known, recorded, open_gaps in (("none", (), (14.0,)), ("one", (14.0,), (14.0,)),
@@ -412,16 +417,6 @@ def check_wall_routes():
                 at = [x, y]
             took[known] = tick
     assert took["one"] < 1200 and took["closed"] < 3000 and took["one"] * 2 < took["none"], took
-
-
-@check
-def a_walker_takes_the_way_another_found():
-    """Check which routes walkers can learn from one another and when they must find a new way."""
-    check_ledges_and_jumps()
-    check_mirrored_bases()
-    check_nearby_paths()
-    check_map_isolation()
-    check_wall_routes()
 
 
 @check

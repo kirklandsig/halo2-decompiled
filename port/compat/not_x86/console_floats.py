@@ -30,7 +30,7 @@ from float_rules import compiling                       # noqa: E402
 from float_rules.forms import CALL, FLOAT_RESULT, RETURN  # noqa: E402
 
 # LLVM's optimiser ahead of the roundings: float_rules/compiling.py says the same to clang, and why
-OPTIMISER = ["-vectorize-loops=false", "-vectorize-slp=false", "-disable-loop-unrolling", "-enable-load-in-loop-pre=false"]
+OPTIMISER = ["-vectorize-loops=false", "-vectorize-slp=false", "-enable-load-in-loop-pre=false"]
 # It goes other ways for another processor, and by what it knows of the C library, and the roundings follow it. So for this one
 # run the text is a PC's: its processor, and its names of these functions, of which the optimiser knows nothing (../math.h)
 PC_PROCESSOR = [

@@ -385,64 +385,104 @@ def build(out):
     return "no compiler"
 
 
-def main(argv=None):
+def judge_command(args):
+    letter, bad = Letters(), 0
+    for folder in args.folders:
+        found = saves_in(folder)
+        bad += sum(s != "whole" for s, _, _ in found.values())
+        print("%s: %s" % (os.path.basename(os.path.normpath(folder)), judged(found, letter)))
+    return 1 if bad else 0
+
+
+def library_command(args):
+    problem = build(args.file)
+    if problem:
+        print("menus/saves.py: the disk library: %s" % problem)
+        return 1
+    print("--play-arg=--env=LD_PRELOAD=%s --play-arg=--env=HALO2_MENUS_DISK=SAVES/u "
+          "--play-arg=--env=HALO2_MENUS_DISK_LOG=FILE --play-arg=--env=HALO2_MENUS_DISK_KEEP=FOLDER" % args.file)
+    return 0
+
+
+def steps_command(args):
+    lines, lost = steps_table(args.keep, args.log, args.end, args.start and os.path.abspath(args.start))
+    for line in lines:
+        if not args.short or not line.startswith("  ") or "LOST" in line:
+            print(line)
+    return 1 if lost else 0
+
+
+def watch_command(args):
+    lines, lost = watched_table(watch(args.folder, lambda: running(args.pid)))
+    print("\n".join(lines))
+    return 1 if lost else 0
+
+
+def is_free(target):
+    """Whether nothing is at TARGET yet, and a word if something is."""
+    if os.path.exists(target):
+        print("menus/saves.py: %s is there already" % target)
+        return False
+    return True
+
+
+def many_command(args):
+    if not is_free(args.target):
+        return 1
+    many(args.source, args.target, args.count)
+    return 0
+
+
+def harm_command(args):
+    if not is_free(args.target):
+        return 1
+    harm(args.source, args.target, args.kind)
+    return 0
+
+
+def there(folder):
+    """An argument that names a FOLDER, which has to be there."""
+    if not os.path.isdir(folder):
+        raise argparse.ArgumentTypeError("there is no folder %s" % folder)
+    return folder
+
+
+def parser():
+    """The command line: each command's words, and the function that runs it (args.run)."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="what", required=True)
-    p = sub.add_parser("judge", help="the saves in each folder")
-    p.add_argument("folders", nargs="+")
-    p = sub.add_parser("library", help="builds the disk library")
+
+    def command(name, run, text):
+        p = sub.add_parser(name, help=text)
+        p.set_defaults(run=run)
+        return p
+    p = command("judge", judge_command, "the saves in each folder")
+    p.add_argument("folders", nargs="+", type=there)
+    p = command("library", library_command, "builds the disk library")
     p.add_argument("file", nargs="?", default=BUILT)
-    p = sub.add_parser("steps", help="every step of a run, and what a program ended there leaves")
-    p.add_argument("keep")
+    p = command("steps", steps_command, "every step of a run, and what a program ended there leaves")
+    p.add_argument("keep", type=there)
     p.add_argument("log")
     p.add_argument("--end", help="the saves after the run")
     p.add_argument("--start", help="a program that begins on each state before it is judged")
     p.add_argument("--short", action="store_true", help="only the actions and the steps that lose a save")
-    p = sub.add_parser("watch", help="the states of the saves while a process runs")
+    p = command("watch", watch_command, "the states of the saves while a process runs")
     p.add_argument("folder")
     p.add_argument("pid", type=int)
-    p = sub.add_parser("many", help="a folder with COUNT saves")
-    p.add_argument("source")
+    p = command("many", many_command, "a folder with COUNT saves")
+    p.add_argument("source", type=there)
     p.add_argument("target")
     p.add_argument("count", type=int)
-    p = sub.add_parser("harm", help="a copy with the save in the last folder by name damaged")
-    p.add_argument("source")
+    p = command("harm", harm_command, "a copy with the save in the last folder by name damaged")
+    p.add_argument("source", type=there)
     p.add_argument("target")
     p.add_argument("kind", choices=sorted(HARMS))
-    args = ap.parse_args(argv)
-    if args.what == "judge":
-        letter, bad = Letters(), 0
-        for folder in args.folders:
-            found = saves_in(folder)
-            bad += sum(s != "whole" for s, _, _ in found.values())
-            print("%s: %s" % (os.path.basename(os.path.normpath(folder)), judged(found, letter)))
-        return 1 if bad else 0
-    if args.what == "library":
-        problem = build(args.file)
-        if problem:
-            print("menus/saves.py: the disk library: %s" % problem)
-            return 1
-        print("--play-arg=--env=LD_PRELOAD=%s --play-arg=--env=HALO2_MENUS_DISK=SAVES/u "
-              "--play-arg=--env=HALO2_MENUS_DISK_LOG=FILE --play-arg=--env=HALO2_MENUS_DISK_KEEP=FOLDER" % args.file)
-        return 0
-    if args.what == "steps":
-        lines, lost = steps_table(args.keep, args.log, args.end, args.start and os.path.abspath(args.start))
-        for line in lines:
-            if not args.short or not line.startswith("  ") or "LOST" in line:
-                print(line)
-        return 1 if lost else 0
-    if args.what == "watch":
-        lines, lost = watched_table(watch(args.folder, lambda: running(args.pid)))
-        print("\n".join(lines))
-        return 1 if lost else 0
-    if os.path.exists(args.target):
-        print("menus/saves.py: %s is there already" % args.target)
-        return 1
-    if args.what == "many":
-        many(args.source, args.target, args.count)
-    else:
-        harm(args.source, args.target, args.kind)
-    return 0
+    return ap
+
+
+def main(argv=None):
+    args = parser().parse_args(argv)
+    return args.run(args)
 
 
 if __name__ == "__main__":

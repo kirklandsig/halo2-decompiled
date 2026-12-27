@@ -126,6 +126,7 @@ static struct
 	/* the displays: the second one is plugged in; the task bars are at the top; what was last
 	   asked of the display's rest */
 	int second, bar_on_top;
+	int framed_large; /* the window got its frame while it covered the display */
 	uint32_t display_kept;
 	/* what a check makes the system refuse: to say a window's placement, and to set one */
 	int no_placement, refuse_placement;
@@ -381,6 +382,8 @@ static int32_t PORT_SYSTEM_CALL my_set_long(void *window, int index, int32_t val
 	int32_t before;
 	pthread_mutex_lock(&made_up_lock);
 	before = (int32_t)made_up.style;
+	made_up.framed_large |= !(before & TITLED) && value & TITLED && made_up.at.right - made_up.at.left ==
+		display_place.right && made_up.at.bottom - made_up.at.top == display_place.bottom;
 	made_up.style = (uint32_t)value;
 	pthread_mutex_unlock(&made_up_lock);
 	return before;
@@ -1106,6 +1109,7 @@ static void full_screen_checks(const struct port_system_rect *first, int all, in
 		port_system_same(&made_up.at, &display_place));
 	check("system", "and back: its size and place, not maximised", window->fullscreen(0) &&
 		port_system_same(&made_up.at, first) && !(made_up.style & MAXIMISED) && framed());
+	check("system", "it was small again before it got its frame, or GNOME would maximise it", !made_up.framed_large);
 
 	/* maximised by the player, then full screen and back */
 	maximise();

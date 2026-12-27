@@ -15,8 +15,8 @@ in play or a crash or hang in these runs.
 | fourth | whole, in the same sitting | whole, in the same sitting | the open ground past volume 53 |
 | fifth | whole, in two saved games | whole, in the same sitting | the walk in the open from 70 to 0, and the last fight |
 | sixth | whole, in five saved games | whole, in the same sitting; by itself with each C library | for `run.py` over edges: under the roof, the two shafts of the lowest floor, the platforms a vehicle lands on; for the driver the ramp hall at volume 58, and the landing |
-| seventh | its start to the core's top | whole, in two parts | the lift of volume 17, which has no rail; the gaps at the core's top |
-| eighth | | whole | |
+| seventh | its start to the core's top | whole, by itself with each C library, with `ucrtbase` in one sitting | the lift of volume 17, which has no rail; the hall under the ledge; the gaps at the core's top; for the driver the last fight |
+| eighth | | whole | the terrace of volumes 48 to 53, where one group comes after another and the game makes no checkpoint |
 | ninth | | whole | volume 82, the first ship, the last hall |
 | tenth | | whole | volume 35's checkpoint, volumes 39 and 40 |
 | eleventh | | whole | volume 42 |
@@ -49,6 +49,10 @@ free piece of addresses. A longer sitting there needs `--graphics software`.
 **Drawn both ways.** With `--env HALO2_PORT_GRAPHICS_CHECK=1` the graphics path and the software path draw the same
 frame and are compared. In play from the third level to the last 1,370 frames were compared, and 114 of two players on
 one screen: none was different.
+
+**On normal** the driver plays the first two levels without a life lost. In the third it lost eight on the way to the
+hall before volume 31, where the game makes a checkpoint in sight of two enemies that fly. No life after that one lasted
+a minute, whether the unit ran on, as it does on easy, or stopped to fight.
 
 **On heroic** the driver plays the first two levels without a life lost. In the third, three to five enemies behind a
 corner on the way from volume 16 to 46 took every life. On legendary the eighth to the last level were played with help,

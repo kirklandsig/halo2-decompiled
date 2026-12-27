@@ -290,3 +290,13 @@ struct weighed { struct { float volume, mass; } of; };
 struct pile { v3 place; weighed const *parts; int count; };
 static inline __m128 four_of(float x) { __m128 one = _mm_set_ss(x); return _mm_shuffle_ps(one, one, 0); }
 T total_beside_a_vector(float *o, float const *v) { pile p; p.parts = (weighed const *)v; p.count = 5; __m128 sum = _mm_setzero_ps(); float mass = 0.0f, volume = 0.0f; for (int i = 0; i < p.count; i++) { fill(&p.place); sum = _mm_add_ps(sum, four_of(p.parts[i].of.mass)); mass += p.parts[i].of.mass; volume += p.parts[i].of.volume; } o[0] = mass; o[1] = 1.0f / mass; o[2] = sum.m128_f32[0]; o[3] = volume; }
+
+/* a loop of three small steps is written out: the number of the last turn is made right ahead of the sum, which begins with it */
+T loop_of_differences(float *o, float const *v) { union { v3 name; float n[3]; } d; for (int i = 0; i < 3; i++) d.n[i] = v[i] - v[i + 3]; float s = (float)sqrt(d.name.j * d.name.j + d.name.k * d.name.k + d.name.i * d.name.i); if (s > 0.0001f) { float f = 1.0f / s; d.name.i *= f; d.name.j *= f; d.name.k *= f; } *(v3 *)(o + 4) = d.name; o[0] = s; }
+
+/* a function of the C library gets what was made ahead of a branch from memory */
+T power_behind_a_branch(float *o, float a, float b, float c) { if (a < -2.0f) a = -2.0f; else if (a > 2.0f) a = 2.0f; float ratio = (float)fabs(a / b); float sign = a >= 0.0f ? 1.0f : -1.0f; o[0] = (float)pow(ratio, c) * sign * b; }
+
+/* a number stored in a field of the function's own record, and needed again behind a branch, is still on the unit for the step
+   right behind the store */
+T sine_of_a_stored_field(float *o, float a, float b) { v3 r; r.j = a; r.k = b; r.i = (float)sqrt(a); float s = (float)sin(r.i); if (s > 0.1f) o[4] = (float)sin(r.i * b) * s; else keep(&r, o); }

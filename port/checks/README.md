@@ -76,6 +76,14 @@ it takes 24 minutes and has no finding. A test's parts for Windows do not link a
 in `build/checks/NAME/` name the program of each report. For the tests of limits its name ends in `00` for such a form
 and in `10` for the port's.
 
+`port/link/start_test.py` has one that is no fault, "Joining already joined thread": it tests the file with which the
+port starts a thread past the address checker. A checked game has `host/thread_start.c` in that file's place.
+
+In `port/window/test.py` the runs on a made-up window library end at once with status -11 and no report. The test
+has the linker put its own `dlsym` in front of every call, and the address checker, which asks for it before the program
+has begun, gets that one too. Nothing of those runs is looked at. The test's two programs for the compiler's race
+detector do not build beside the address checker.
+
 ## Tests
 
     python3 port/checks/test.py
@@ -113,10 +121,11 @@ fields that `host/states.cpp` reads must all be in the game's source.
 - The values at odd addresses are counted and sorted and nothing is changed for them.
 - The address checker ends the program at a run's 26th place: list or mend what it found, and run again.
 - The Windows program under the address checker. Under the other it has played the campaign for two and for four and the
-  games of four, by the tick, and 15 menu paths, and nothing was found that Linux had not found.
+  games of four, by the tick, 15 menu paths of one copy and 12 pairs of two, and nothing was found that Linux had not
+  found.
 - The menus draw 5 to 8 frames a second in a run: a script for these runs makes each move a tap.
 - Never played: the parts of the levels between the stretches in [the list of what was played](docs/played.md), but for
-  the places a test's hand put the unit; most of `port/menus`' paths of one copy that start a game, some of those of two
-  and three copies, and half of the variants' options.
+  the trigger volumes that `states.py --tour` came to; most of `port/menus`' paths of one copy that start a game, and
+  half of the variants' options.
 - On a loaded machine one check of the online part's test, that a client has the players where the host has them, fails
   in some checked runs and passes in the next. The checkers found nothing in either.

@@ -57,14 +57,18 @@ def written_out(function, divisor, first):
     """Returns true if the first quotient looks like a division by an expression written out in each quotient.
     The numerator and divisor are both arithmetic results in the same block as the division. The numerator has
     one use and comes first. A divisor saved in a variable comes before the numerator instead. The console
-    divides separately each time it sees the written-out expression."""
+    divides separately each time it sees the written-out expression.
+    A constant numerator is worked out nowhere. Behind one, a divisor worked out right ahead of the division counts
+    as written out. (1 divided by it is the reciprocal itself.)"""
     f, (line, m) = function, first
     divisor_line = f.defined.get(divisor)
     numerator_line = f.defined.get(m.group(4))
-    return (f.steps.get(divisor_line, ("",))[0] == "binary" and f.steps.get(numerator_line, ("",))[0] == "binary"
-            and numerator_line < divisor_line < line
-            and f.block[numerator_line] == f.block[divisor_line] == f.block[line]
-            and len(f.reads(numerator_line)) == 1)
+    if f.steps.get(divisor_line, ("",))[0] != "binary" or f.block[divisor_line] != f.block[line]:
+        return False
+    if number(m.group(4)) not in (None, 1.0):
+        return divisor_line == line - 1
+    return (f.steps.get(numerator_line, ("",))[0] == "binary" and numerator_line < divisor_line < line
+            and f.block[numerator_line] == f.block[divisor_line] and len(f.reads(numerator_line)) == 1)
 
 
 class Quotients:

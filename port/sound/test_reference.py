@@ -205,9 +205,17 @@ def environment_cases():
     source = filter_reference([12000] + [0] * 191, 2400, 6)
     direct = dulled(source, [(10 ** ((-602 - 602 / 4) / 2000), 10 ** ((-602 - 249 - 1204 - 602) / 2000))] * 192)
     room = dulled(source, [(10 ** ((-1804 - 602 / 4) / 2000), 10 ** ((-1804 - 1804 - 602) / 2000))] * 192)
-    # Bin 0 takes the direct path to the left; bin 10 feeds only the room.
-    signals["game_environment"] = [(round((d + r) / math.sqrt(2)), round(r / math.sqrt(2)))
-                                   for d, r in zip(direct, room)]
+    # The voice stands straight ahead: each side takes half of its power.
+    direct, room = ([x / math.sqrt(2) for x in path] for path in (direct, room))
+
+    def left_and_room(direct, room):
+        """Bin 0 takes the direct path to the left; bin 10 feeds only the room."""
+        return [(round(d + r), round(r)) for d, r in zip(direct, room)]
+    signals["game_environment"] = left_and_room(direct, room)
+    # The send filters what it takes in for each path. After 96 frames the voice is gone, and the second sound, which
+    # stands nowhere, is the same for both.
+    sent = left_and_room(*(filter_reference(path[:96] + [-8000] + [0] * 95, 1200, 0) for path in (direct, room)))
+    signals["filtered_send"], signals["filtered_send_after"] = sent[:96], sent[96:]
     return signals
 
 

@@ -229,6 +229,7 @@ These have no line in `settings_table.h`, so the log does not name them.
 | `HALO2_PORT_CHECKS_STATES_PLAY` | read by the same game, set by `states.py --play PADS`: how many gamepads play in a level by the tick, 1 to 4 (unset: none) |
 | `HALO2_PORT_CHECKS_STATES_LEVEL` | read by the same game, set by `states.py --levels TICKS`: after so many ticks of a campaign level it is won and the next begins, and after the last one the program ends; a game of several players is over after as many (unset: never) |
 | `HALO2_PORT_CHECKS_STATES_MAP` | read by the same game, set by `states.py --map NUMBER`: only the level of that map has those ticks, the levels before it are won after 30 (unset: every level) |
+| `HALO2_PORT_CHECKS_STATES_TOUR` | read by the same game, set by `states.py --tour TICKS`: every so many ticks the first player's unit is put into the campaign level's next trigger volume (unset: never) |
 | `HALO2_PORT_CHECKS_STATES_GAMES` | read by the same game, set by `states.py --split-screen`: the program ends in the last of so many games of several players (unset: it goes on) |
 
 ## More on some of them

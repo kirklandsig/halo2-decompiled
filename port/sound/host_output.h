@@ -72,6 +72,12 @@ void sound_host_change(const struct sound_host *host, int (*again)(void));
    without a queue. */
 unsigned sound_host_behind(void);
 
+/* How many full writes an output holds back before it starts its device, so that
+   one late write cannot leave the device dry at once: as much sound as the queue
+   keeps ahead, but at least three writes and at most the host's reserve. The
+   default queue gives the whole reserve, and a shorter one is heard sooner. */
+unsigned sound_host_first_writes(void);
+
 /* Called from play when the host reports that its device ran dry. */
 void sound_host_underrun(void);
 

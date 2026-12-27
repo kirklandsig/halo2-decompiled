@@ -89,9 +89,9 @@ in `build/play/map-letters.tsv`. The same letter can mean different things in tw
 
 ## What the player reaches
 
-On easy `port/play`'s driver, with the extra rules here, has finished every level of the campaign, the seventh in two
-parts and the twelfth in three. `run.py` has finished the first six and most of the seventh. [Level by
-level](docs/reached.md) gives the results for both players, what help was given and where they get stuck.
+On easy `port/play`'s driver, with the extra rules here, has finished every level of the campaign, the twelfth in three
+parts. `run.py` has finished the first six and most of the seventh. [Level by level](docs/reached.md) gives the results
+for both players, what help was given and where they get stuck.
 
 ## What is surprising here
 

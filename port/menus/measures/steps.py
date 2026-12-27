@@ -7,7 +7,7 @@ from measures.campaign import campaign_step
 from measures.carrying import drop_thing, outlast_round, pick_up, run_ahead
 from measures.endings import judge_end, judge_standings, same_end_as_others
 from measures.fights import (
-    FightForHits, FightForLives, FightWithoutHarm, end_own_lives, fire_rounds, strike_for_points)
+    FightForHits, FightForLives, FightForPoints, FightWithoutHarm, end_own_lives, fire_rounds, strike_for_spite)
 from measures.flags import bring_home, send_home
 from measures.game import has_teams, player_at, read_game, values_of_game, weapon_choices
 from measures.hill import stand_in_hill
@@ -104,8 +104,9 @@ LOOKS = {"ends": game_ends, "places": game_places, "round": game_round, "holds":
 # what the step's player does in it, with a whole number of its own
 DEEDS = {"dies": end_own_lives, "kills": lambda probe, lives: FightForLives(probe, lives).run(),
          "spares": lambda probe, seconds: FightWithoutHarm(probe, seconds).run(),
-         "hits": lambda probe, hits_wanted: FightForHits(probe, hits_wanted).run(), "strikes": strike_for_points,
-         "spites": lambda probe, lives: strike_for_points(probe, lives, spites=True), "fires": fire_rounds,
+         "hits": lambda probe, hits_wanted: FightForHits(probe, hits_wanted).run(),
+         "strikes": lambda probe, lives: FightForPoints(probe, lives).run(), "spites": strike_for_spite,
+         "fires": fire_rounds,
          "runs": run_ahead, "takes": pick_up, "stands": stand_in_hill, "drops": drop_thing, "returns": send_home,
          "scores": bring_home, "extends": outlast_round,
          "primes": lambda probe, seconds: arm_bomb(probe, seconds, "falls"),

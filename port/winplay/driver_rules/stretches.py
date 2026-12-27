@@ -27,8 +27,10 @@ BLADES, BLADES_NEAR = 149, 5.5  # squad with blades before the ninth level's hal
 
 ENDS = 6082                     # Stop clearing this goal when ENDLESS starts.
 ENDLESS = 280                   # script that keeps sending enemies
-# the goals before which whoever is near is beaten first
-CLEAR = (FOOT, ENDS, 7039, 9075, 9018, 9047, 10027)
+# the goals before which whoever is near is beaten first. On the eighth level's terrace each of four volumes sends in the next
+# group (script 279), and the game makes no checkpoint while one of them sees the unit
+TERRACE = (5048, 5049, 5050, 5051)
+CLEAR = TERRACE + (FOOT, ENDS, 7039, 9075, 9018, 9047, 10027)
 # Wait back from these goals. On level 12, pursuing one group too soon brings the next into the fight.
 # On level 10, script 301 sends more enemies while somebody is in the volume or the one behind it.
 AWAIT = {9075: (377.3, -172.2, -9.9), 9018: (384.5, -172.9, -9.9),

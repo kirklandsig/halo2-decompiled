@@ -84,7 +84,7 @@ TEST_WALK = "window_test_walk.c"
 TEST_LIBRARY_WALK = "window_test_library_walk.c"
 WALK_STEPS = 1500
 WALK_SEEDS = {"walk": (1, 2, 3, 4, 5, 6), "library_walk": (1, 2, 3)}
-TEST_LIBRARY_WRAPPED = ("clock_gettime", "dlopen", "dlsym", "dlclose", "dlerror")
+TEST_LIBRARY_WRAPPED = ("clock_gettime", "dlopen", "dlsym", "dlclose", "dlerror", "stat")
 # the map lines of the map mode: a gamepad's line (left alone), a first
 # keyboard line, then the one that rules, with two pairs that bind
 # nothing the window knows

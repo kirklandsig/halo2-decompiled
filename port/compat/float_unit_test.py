@@ -220,6 +220,9 @@ EXPECTED = {
     "vector_shortened_in_an_arm": ("6c871cdc", None),
     "root_with_a_sign": ("f7e38993", "f7e38993"),
     "total_beside_a_vector": ("c31b658c", "c31b658c"),
+    "loop_of_differences": ("5c396f91", None),
+    "power_behind_a_branch": ("26b71593", None),
+    "sine_of_a_stored_field": ("1ad96614", None),
 }
 PROGRAM = r"""
 #include <pthread.h>

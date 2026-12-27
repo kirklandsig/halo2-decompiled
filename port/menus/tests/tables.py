@@ -5,6 +5,7 @@ to game reads, judges the results and measures the time to a visible change.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -13,7 +14,7 @@ import time
 import suite
 from runner import ROOT, SCRIPTS
 from runner.commands import FOLLOW_ENV
-from runner.pictures_drawn import FrameReader, frame_at, frame_counts, frame_intervals, frames_presented
+from runner.pictures_drawn import FrameReader, frame_at, frame_counts, frame_rate, frames_presented
 from runner.presses import answer_lines, black_presses, own_pictures, own_times, press_rows
 from runner.run_report import (
     RUNTIME_LEVEL_COUNT, RUNTIME_LEVEL_RESTORED, dashboard_ask, level_mark_words, mark_made, reads_of_presses,
@@ -79,9 +80,10 @@ def the_summary_counts_paths_independently_of_the_number_of_faults():
 
 
 @check
-def the_menus_frame_time_is_in_the_table():
-    """The time between two frames from 100 s of a run on, past the title and the profile screens, from the harness's
-    table of the frames presented: the median, the slowest tenth and the slowest; none with too few frames."""
+def the_speed_of_a_run_is_in_the_table():
+    """The frames a second from 100 s of a run on, past the title and the profile screens, by the harness's looks at the
+    count of frames: the same whether it looks ten times a second or once; the longest time without a new frame; and
+    nothing for a run that ends soon after."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         progress = os.path.join(d, "progress.tsv")
         with open(progress, "w") as f:
@@ -94,17 +96,19 @@ def the_menus_frame_time_is_in_the_table():
                 f.write("%.2f\t%d\t0\n" % (second, count))
         rows = frames_presented(progress)
         assert frame_at(rows, 95.0) == 5, frame_at(rows, 95.0)
-        gaps = frame_intervals([(100.0, 1), (101.0, 2), (110.0, 3), (111.0, 4)])
-        assert [round(gap, 2) for gap in gaps] == [9.0, 1.0], gaps
-        jumps = [(0, 0), (1, 2), (2, 6), (2, 8), (3, 8), (4, 1), (6, 5)]
-        assert frame_intervals(jumps, after=2) == [4]
+        looks = [(second / 10.0, second * 3 if second < 1500 else 4500 + max(0, second - 1550) * 3)
+                 for second in range(1000, 2001)]           # (30 frames a second, and none for five seconds)
+        often, seldom = frame_rate([(0.0, 0)] + looks, 100.0), frame_rate(looks[::10], 100.0)
+        assert often == {"frames": 2850, "seconds": 100.0, "longest": 5.1}, often
+        assert dict(seldom, longest=0) == dict(often, longest=0) and seldom["longest"] == 6.0, seldom
+        # (more than one frame between two looks, and a count that begins anew)
+        jumps = [(0, 0), (1, 2), (2, 6), (2, 8), (3, 8), (4, 1), (16, 5)]
+        assert frame_rate(jumps, 2) == {"frames": 6, "seconds": 14, "longest": 14}, frame_rate(jumps, 2)
         data, text = write_table("x", d, os.path.join(d, "menus"), [], {}, {})
-        time_ = data["frame time"]
-        assert all(abs(time_[k] - 1.2) < 0.01 for k in ("median", "p90", "slowest")) and time_["frames"] > 100, time_
-        assert "menu frame time (from 100 s on): median 1.20 s, slowest tenth from 1.20 s, slowest 1.20 s" in text, text
+        assert "speed from 100 s on: 0.8 frames a second (166 in 200 s), and 1.2 s at the longest" in text, text
         written(progress, "seconds\tframes presented\n" + "".join("%d\t%d\n" % (100 + i, i) for i in range(9)))
         data, text = write_table("x", d, os.path.join(d, "menus"), [], {}, {})
-        assert data["frame time"] is None and "menu frame time" not in text, data["frame time"]
+        assert data["frame rate"] is None and "speed from" not in text, data["frame rate"]
 
 
 @check
@@ -166,6 +170,24 @@ def dashboard_reason_in_the_stop():
         assert dashboard_ask(run_dir, since=os.path.getmtime(os.path.join(run_dir, "run.log")) + 5) is None
         written(os.path.join(run_dir, "run.log"), "# standard error\n")
         assert dashboard_ask(run_dir) is None
+
+
+@check
+def a_program_without_its_films_is_told_of():
+    """A program that skips the game's films, on either system, has why in its table, in the words of the port's film
+    player; one that shows them has no such line."""
+    source = read_file(os.path.join(ROOT, "port", "library", "movie.c"))
+    skipped, = re.findall(r'film_report_once\("(the game\'s films are skipped)", why\);', source)
+    assert r'"film: %s: %s\n", name, why' in source
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        for log in ("run.log", "stderr.txt"):
+            run_dir, out = os.path.join(d, log, "menus-x"), os.path.join(d, "menus")
+            os.makedirs(run_dir)
+            for said, line in (("film: %s: the decoder is not there\n" % skipped, "\nfilms: the program showed none: "
+                                "the decoder is not there\n"), ("film: another word\n", "")):
+                written(os.path.join(run_dir, log), "port windows: start-up done\n" + said)
+                _, text = write_table("x", run_dir, out, [], {}, {}, None, {})
+                assert line in text and ("films:" in text) == bool(line), (log, text)
 
 
 @check

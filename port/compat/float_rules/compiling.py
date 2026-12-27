@@ -72,7 +72,7 @@ def with_uses_named(text):
 # memory: by the last word the first stays a call)
 READING = ["-fno-discard-value-names", "-finline-hint-functions", "-fno-builtin-fabs"]
 # what its optimiser is told ahead of the roundings: compile_rounded says why
-FIRST_RUN = ("-inline-threshold=1000", "-inlinehint-threshold=1000", "-unroll-full-max-count=0", "-unroll-threshold=0",
+FIRST_RUN = ("-inline-threshold=1000", "-inlinehint-threshold=1000", "-unroll-full-max-count=4", "-unroll-threshold=24",
              "-unroll-allow-partial=false", "-unroll-runtime=false", "-disable-vector-combine", "-instcombine-code-sinking=0")
 # A shared LLVM attribute group keeps its number on functions that must stay calls.
 # The copy that allows inlining gets a number in a separate range.
@@ -122,14 +122,15 @@ def compile_rounded(command, whole, rule=None):
 
     Four optimizations wait until the rounding rules have run. Vectorization hides which operations belong
     together. Inlining can leave a result unrounded where the console makes a call and stores it, so only
-    functions marked inline or defined in a class are candidates at first. Unrolling a loop can make one
-    division look like several. Moving an operation into the branch that uses it can hide where it runs
-    in the source."""
+    functions marked inline or defined in a class are candidates at first. Unrolling a long loop can make one
+    division look like several and keep a value on the float unit from turn to turn, so only loops that the
+    console's compiler unrolls too, with a few turns of a step or two each, are unrolled at first. Moving an
+    operation into the branch that uses it can hide where it runs in the source."""
     target = command[command.index("-o") + 1]
     handle, middle = tempfile.mkstemp(suffix=".ll", prefix=".float-unit-", dir=os.path.dirname(target) or ".")
     os.close(handle)
     to_text = ["-S", "-emit-llvm"]
-    optimise = ["-fno-vectorize", "-fno-slp-vectorize", "-fno-unroll-loops"] + [
+    optimise = ["-fno-vectorize", "-fno-slp-vectorize", "-funroll-loops"] + [
         w for option in FIRST_RUN for w in ("-mllvm", option)]
     first, last = [w for w in command if w != "-c"], code_writer(command)
     first[first.index("-o") + 1] = middle

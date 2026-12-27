@@ -37,12 +37,14 @@ where it is made to its last use, and an edge leads from one block to another:
   was put there before it has to go first, used up or thrown away (of three that take turns the third is stored), or when
   two branches on its way have an arm that does without it. A variable that an arm works on in place (t *= x) lies at the
   bottom on every path and does not count, nor does an arm that gives the variable another value. A step right behind the
-  store that begins with the value still finds it unrounded, and a sum of squares begins with the square of the value made
-  last. The rules treat a function defined in a class or marked inline as part of its caller if it makes no calls
-  or calls only functions already treated this way. Functions in float_returns.txt stay calls.
+  store that begins with the value still finds it unrounded, but for a comparison, and a sum of squares begins with the
+  square of the value made last. The rules treat a function defined in a class or marked inline as part of its caller if
+  it makes no calls or calls only functions already treated this way. Functions in float_returns.txt stay calls.
   A value can wait through a vector square root (sqrtss) unless it also has to survive a branch.
-  The console calls fmod where it appears. It computes a square root or sine with an instruction where the
-  only user of the result needs it.
+  The console calls fmod, pow, acos and asin where they appear, and they take from the unit only what the same basic
+  block has made. It computes a square root or sine with an instruction where the only user of the result needs it;
+- a loop with a few turns of a step or two each is written out, on the console and here: what follows it can still find
+  the value of its last turn on the unit;
 - what is made of a call's result cannot wait on the unit while another call runs: it is stored;
 - in a file without SSE a variable that a loop changes lies in memory if the loop calls a function: its new value is stored in
   each turn, and what follows the loop reads it there;
@@ -59,10 +61,11 @@ where it is made to its last use, and an edge leads from one block to another:
 The pass replaces division by a constant with multiplication by its reciprocal. Divisions by the same variable
 can share one reciprocal unless both operands come from integers. The pass computes the reciprocal at the first
 division, even under a square root. A later division can use it only if every path to that division goes
-through the first one. The product starts with what has to be worked out,
-then takes the inverse, then parameters and constants. A divisor that the source writes out in each quotient,
-instead of giving it a name, divides each time if what is divided has to be worked out too. A root, a sine or their like that is
-asked for the same number again is worked out once; the number is a variable then, and one of SSE if it starts from there.
+through the first one. The product starts with what has to be worked out, then takes the inverse, then parameters
+and constants. A divisor that the source writes out in each quotient, instead of giving it a name, divides each
+time if what is divided has to be worked out too, or is a constant other than 1. A root, a sine or their like that
+is asked for the same number again is worked out once; the number is a variable then, and one of SSE if it starts
+from there.
 
 clang marks the arithmetic of the game's own lines with "contract", which compat/msvc.h switches on and which changes
 nothing on a processor without fused steps; the vector calls of compat/xmmintrin.h do not have it: each of them is one

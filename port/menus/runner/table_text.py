@@ -42,12 +42,14 @@ def table_text(data, names, after_mark=0):
 
 def run_lines(data, after_mark):
     """How far the run came, at what speed, and what the options changed."""
-    settings, reached, speed = data["settings"], data.get("reached") or {}, data.get("frame time")
+    settings, reached, speed = data["settings"], data.get("reached") or {}, data.get("frame rate")
     lines = ["reached: %s frames presented (the last at %.1f s of the run), run read until %.1f s" % (
         reached.get("frames", "?"), reached.get("frames_last_changed") or 0, reached.get("seconds") or 0)]
     if speed:
-        lines.append("menu frame time (from 100 s on): median %.2f s, slowest tenth from %.2f s, slowest %.2f s "
-                     "(%d frames)" % (speed["median"], speed["p90"], speed["slowest"], speed["frames"]))
+        lines.append("speed from 100 s on: %.1f frames a second (%d in %.0f s), and %.1f s at the longest without a new "
+                     "one" % (speed["frames"] / speed["seconds"], speed["frames"], speed["seconds"], speed["longest"]))
+    if data.get("no films"):
+        lines.append("films: the program showed none: %s" % data["no films"])
     if settings.get("level mark"):
         levels = data.get("runtime levels") or []
         if levels:
