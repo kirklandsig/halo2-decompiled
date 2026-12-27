@@ -26,6 +26,7 @@
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_WORLD_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_WORLD_H
 
+#include "object_datum.h"
 #include "object_dispatch.h"
 
 enum
@@ -70,6 +71,16 @@ static bool world_on_ground(long thing, const real *at)
 	return all;
 }
 
+/* Return the object and its handle for a live slot, or NULL for an empty slot. */
+static byte *world_object_at(long slot, long *handle)
+{
+	const s_object_header_datum *header = (const s_object_header_datum *)(g_object_headers->data + slot * g_object_headers->size);
+	if (!header->identifier || !header->object)
+		return NULL;
+	*handle = (long)(((dword)(word)header->identifier << 16) | (dword)slot);
+	return (byte *)header->object;
+}
+
 /* one frame in the map: twice a second a line for each object */
 static void world_frame(void)
 {
@@ -79,8 +90,8 @@ static void world_frame(void)
 	world_seen_until = now;
 	for (long i = 0; i < g_object_headers->maximum_count && world_note_count < WORLD_NOTES; i++)
 	{
-		byte *header = g_object_headers->data + i * g_object_headers->size;
-		byte *object = *(word *)header ? *(byte **)(header + 8) : NULL;
+		long handle;
+		byte *object = world_object_at(i, &handle);
 		if (!object)
 			continue;
 		long type = object[OBJECT_TYPE], number = *(long *)(object + OBJECT_NUMBER);
@@ -103,8 +114,7 @@ static void world_frame(void)
 		else
 			memcpy(world_notes[world_note_count].value, object + OBJECT_PLACE, sizeof(world_notes[0].value));
 		if (type == _object_kind_crate)
-			world_notes[world_note_count].on_ground = world_on_ground((long)(((dword)*(word *)header << 16) | (dword)i),
-				world_notes[world_note_count].value);
+			world_notes[world_note_count].on_ground = world_on_ground(handle, world_notes[world_note_count].value);
 		world_note_count++;
 	}
 }
@@ -157,11 +167,11 @@ static byte *switch_find(long *control)
 {
 	for (long i = 0; g_object_headers && i < g_object_headers->maximum_count; i++)
 	{
-		byte *header = g_object_headers->data + i * g_object_headers->size;
-		byte *object = *(word *)header ? *(byte **)(header + 8) : NULL;
+		long handle;
+		byte *object = world_object_at(i, &handle);
 		if (!object || object[OBJECT_TYPE] != _object_kind_control || *(long *)(object + CONTROL_GROUP) == NONE)
 			continue;
-		*control = (long)(((dword)*(word *)header << 16) | (dword)i);
+		*control = handle;
 		return object;
 	}
 	return NULL;
@@ -172,6 +182,16 @@ static byte *switch_find(long *control)
 static bool switch_is_on(const byte *control)
 {
 	return *(real *)(g_device_groups.groups->data + (*(long *)(control + CONTROL_GROUP) & 0xffff) * GROUP_SIZE + GROUP_VALUE) > 0.5f;
+}
+
+/* Give the vector from the player's eyes to the switch, at its actual length. */
+static vector3f switch_direction(const real *centre, const real *at)
+{
+	vector3f along;
+	along.i = centre[0] - at[0];
+	along.j = centre[1] - at[1];
+	along.k = centre[2] - at[2] - EYES;
+	return along;
 }
 
 /* Looks for a spot on the ground from which a player can use the switch.
@@ -185,20 +205,20 @@ static bool switch_place(real *place)
 	if (!object || !device_can_be_operated(control))
 		return false;
 	const real *centre = (const real *)(object + OBJECT_MIDDLE);
-	for (long k = 0; k < 48; k++)
+	static const real radii[] = {0.6f, 0.45f, 0.8f};  /* try the usual reach, then nearer, then farther */
+	for (real apart : radii)
 	{
-		double angle = (double)(k % 16) * 0.3926991;
-		real apart = k < 16 ? 0.6f : k < 32 ? 0.45f : 0.8f;
-		vector3f along;
-		place[0] = centre[0] + apart * (real)cos(angle);
-		place[1] = centre[1] + apart * (real)sin(angle);
-		if (!ground_at(place[0], place[1], centre[2] - 0.4f, &place[2]) || place[2] > centre[2] || centre[2] - place[2] > 1.2f)
-			continue;
-		along.i = centre[0] - place[0];
-		along.j = centre[1] - place[1];
-		along.k = centre[2] - place[2] - EYES;
-		if (control_is_usable_from_direction(control, &along) && kill_volume_at(place) == NONE)
-			return true;
+		for (long k = 0; k < SEARCH_DIRECTIONS; k++)
+		{
+			double angle = (double)k * SEARCH_ANGLE;
+			place[0] = centre[0] + apart * (real)cos(angle);
+			place[1] = centre[1] + apart * (real)sin(angle);
+			if (!ground_at(place[0], place[1], centre[2] - 0.4f, &place[2]) || place[2] > centre[2] || centre[2] - place[2] > 1.2f)
+				continue;
+			vector3f along = switch_direction(centre, place);
+			if (control_is_usable_from_direction(control, &along) && kill_volume_at(place) == NONE)
+				return true;
+		}
 	}
 	return false;
 }
@@ -228,18 +248,13 @@ static void switch_pad(long local, s_pad_state *pad)
 	unsigned int since = now - switch_visit[local].since;
 	if (since > SWITCH_TURN + SWITCH_PRESS + SWITCH_WAIT)
 		return;		/* and it runs on */
-	const real *centre = (const real *)(object + OBJECT_MIDDLE);
-	vector3f along;
-	along.i = centre[0] - at[0];
-	along.j = centre[1] - at[1];
-	along.k = centre[2] - at[2] - EYES;
+	vector3f along = switch_direction((const real *)(object + OBJECT_MIDDLE), at);
 	real length = sqrtf(along.i * along.i + along.j * along.j + along.k * along.k);
 	along.i /= length;
 	along.j /= length;
 	along.k /= length;
 	player_control_point_view(local, &along);
-	pad->left_x = pad->left_y = pad->right_x = pad->right_y = 0;
-	memset(pad->analog, 0, sizeof(pad->analog));
+	objective_stand_still(pad);
 	if (since < SWITCH_TURN || since >= SWITCH_TURN + SWITCH_PRESS)
 		return;
 	if (!switch_visit[local].done)

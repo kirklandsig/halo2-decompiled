@@ -155,9 +155,7 @@ struct menu_pad
 {
 	int port; /* -1: not plugged in */
 	int state;
-	int left;
-	int tap_reads; /* reads the button down now is down for */
-	const struct menu_pad_button *tap_button;             /* the button down now */
+	int left;            /* further reads in the current state */
 	const struct menu_pad_button *tap_buttons[MENU_PAD_TAP_MOST]; /* a tap's buttons, in turn */
 	int tap_count;       /* how many */
 	int tap_next;        /* the next one to go down */
@@ -200,7 +198,6 @@ static int menu_pad_reads_of(const struct menu_pad_button *button)
    go once it has been held for its reads */
 static void menu_pad_steer_read(struct menu_pad *pad)
 {
-	static const unsigned char none[8];
 	if (pad->steer_left > 0)
 	{
 		if (pad->steer_new)
@@ -213,19 +210,27 @@ static void menu_pad_steer_read(struct menu_pad *pad)
 	else if (pad->steer_left < 0)
 	{
 		pad->steer_left = 0;
-		port_gamepad_set_state(pad->port, 0, none, 0, 0, 0, 0);
+		menu_pad_set(pad->port, NULL, 0);
 	}
 }
 
 /* a steer line still held is let go: a press or a tap comes next */
 static void menu_pad_steer_end(struct menu_pad *pad)
 {
-	static const unsigned char none[8];
 	pthread_mutex_lock(&menu_pad_lock);
 	if (pad->steer_left != 0)
-		port_gamepad_set_state(pad->port, 0, none, 0, 0, 0, 0);
+		menu_pad_set(pad->port, NULL, 0);
 	pad->steer_left = pad->steer_new = 0;
 	pthread_mutex_unlock(&menu_pad_lock);
+}
+
+/* Press the next button and count this read as the first one down. */
+static void menu_pad_start_button(struct menu_pad *pad)
+{
+	const struct menu_pad_button *button = pad->tap_buttons[pad->tap_next++];
+	menu_pad_set(pad->port, button, 1);
+	pad->left = menu_pad_reads_of(button) - 1;
+	pad->state = MENU_PAD_DOWN;
 }
 
 /* counts the game's reads of a gamepad and advances its taps and steering.
@@ -251,9 +256,7 @@ static void PORT_HOST_CALL menu_pad_before_read(int port)
 	switch (pad->state)
 	{
 	case MENU_PAD_PENDING:
-		menu_pad_set(port, pad->tap_button, 1);
-		pad->left = pad->tap_reads - 1;
-		pad->state = MENU_PAD_DOWN;
+		menu_pad_start_button(pad);
 		break;
 	case MENU_PAD_DOWN:
 		if (pad->left > 0)
@@ -264,13 +267,10 @@ static void PORT_HOST_CALL menu_pad_before_read(int port)
 		if (pad->tap_next < pad->tap_count)
 		{
 			/* the tap's next button, down at this read as the one before goes up */
-			pad->tap_button = pad->tap_buttons[pad->tap_next++];
-			pad->tap_reads = menu_pad_reads_of(pad->tap_button);
-			menu_pad_set(port, pad->tap_button, 1);
-			pad->left = pad->tap_reads - 1;
+			menu_pad_start_button(pad);
 			break;
 		}
-		menu_pad_set(port, pad->tap_button, 0);
+		menu_pad_set(port, NULL, 0);
 		pad->left = 1;
 		pad->state = MENU_PAD_UP;
 		break;
@@ -341,9 +341,7 @@ static int menu_pad_tap_by_reads(struct menu_pad *pad, const struct menu_pad_but
 	for (i = 0; i < count; i++)
 		pad->tap_buttons[i] = buttons[i];
 	pad->tap_count = count;
-	pad->tap_next = 1;
-	pad->tap_button = buttons[0];
-	pad->tap_reads = menu_pad_reads_of(buttons[0]);
+	pad->tap_next = 0;
 	pad->state = MENU_PAD_PENDING;
 	while (pad->state != MENU_PAD_IDLE && menu_pad_now() - start < MENU_PAD_TAP_WAIT)
 	{

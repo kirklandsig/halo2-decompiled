@@ -74,6 +74,13 @@ struct s_house_size
 	long players;
 };
 
+/* Subtract one departing machine and all its local players from the expected counts. */
+static void remove_member(s_house_size *size)
+{
+	size->members--;
+	size->players -= locals;
+}
+
 /* the host makes the session and leaves its identifier for the others */
 static void open_the_house(const char *directory)
 {
@@ -128,8 +135,7 @@ static bool the_leader_leaves(bool hosting, s_house_size *size, const char *what
 		frames(5000, NULL);
 		return false;
 	}
-	size->members--;
-	size->players -= locals;
+	remove_member(size);
 	unsigned int start = port_link_test_milliseconds();
 	while (!(session()->member_count == size->members &&
 		(session()->state == _network_session_state_hosting || session()->state == _network_session_state_established)) &&
@@ -176,7 +182,7 @@ static void put_out_as_a_betrayer(const char *directory)
 	step("this copy's player is put out of the game");
 	tell(directory, client_file("booted"));
 	while (port_link_test_milliseconds() - start < 60000 &&
-		!(session()->state == 0 && g_session_lifecycle_state.state != _session_manager_state_in_game && menu_is_loaded()))
+		!(session()->state == _network_session_state_none && g_session_lifecycle_state.state != _session_manager_state_in_game && menu_is_loaded()))
 	{
 		told = told || window_manager_window_has_dialog(_window_channel_dialog, k_window_channel_shared_window, BOOTED_DIALOG);
 		port_gamepad_set_state(0, 0, told && port_link_test_milliseconds() % 1000 < 200 ? a_button : none, 0, 0, 0, 0);
@@ -187,7 +193,7 @@ static void put_out_as_a_betrayer(const char *directory)
 	printf("%sout of the session and at the main menu after %u ms; session state %ld, owner state %ld\n", who,
 		port_link_test_milliseconds() - start, session()->state, g_session_lifecycle_state.state);
 	check(told, "a dialog tells the betrayer that it was booted");
-	check(session()->state == 0 && menu_is_loaded(), "and is at its main menu once A is pressed");
+	check(session()->state == _network_session_state_none && menu_is_loaded(), "and is at its main menu once A is pressed");
 	frames(3000, NULL);
 	if (join_the_house())
 		check(leave_the_house(), "it joins again, and leaves");
@@ -300,8 +306,7 @@ static bool somebody_leaves(const char *directory, bool hosting, bool last, long
 			put_out_as_a_betrayer(directory);
 			return false;
 		}
-		size->members--;
-		size->players -= locals;
+		remove_member(size);
 		check(house_is(size->members, size->players), "the betrayer's machine is out of the game, and the others are in it");
 	}
 	else

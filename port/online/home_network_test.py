@@ -173,6 +173,15 @@ def wait_until_running(interface):
             time.sleep(0.01)
 
 
+def forward_packets(ends):
+    """Relay each packet from the host to the client or back until the tunnel process exits."""
+    host, client = ends
+    while True:
+        for source in select.select(ends, [], [])[0]:
+            destination = client if source == host else host
+            os.write(destination, os.read(source, 65536))
+
+
 def tunnel(holders):
     """Return the PID of a child that creates a VPN interface in each
     network and forwards packets between them until play() stops it. Both
@@ -198,9 +207,7 @@ def tunnel(holders):
         ends.append(end)
     os.write(made, b"+")
     os.close(made)
-    while True:
-        for end in select.select(ends, [], [])[0]:
-            os.write(ends[1 - ends.index(end)], os.read(end, 65536))
+    forward_packets(ends)
 
 
 def play(args, programs, name, work):
@@ -230,13 +237,13 @@ def play(args, programs, name, work):
             copies.append((copy, folder, whole_game.start_copy(
                 private_network.enter(holders[copy]) + command, folder, env, no_randomisation if copy in args.on_windows else None)))
         limit = time.monotonic() + SECONDS
-        whole, texts = True, {}
+        both_copies_passed, texts = True, {}
         for copy, folder, process in copies:
             wait = whole_game.wait_windows if copy in args.on_windows else whole_game.end_of
             code = wait(process, limit - time.monotonic())
             text = texts[copy] = whole_game.output_of(folder)
             checks = [l for l in text.splitlines() if l.endswith("checks pass")]
-            whole = whole and code == 0 and bool(checks)
+            both_copies_passed = both_copies_passed and code == 0 and bool(checks)
             shutil.rmtree(os.path.join(folder, "root"), ignore_errors=True)
             if layout.meets and code != 0:
                 print("  %s: exit %s; %s" % (copy, code, checks[-1] if checks else "no end: " + text.strip()[-500:]))
@@ -263,7 +270,7 @@ def play(args, programs, name, work):
                 print("  %s says: %s" % (copy, line[13:]))
     # When discovery should fail, require evidence that the client reached
     # the ten-second search check and never reported finding the session.
-    return whole if layout.meets else not found and "is in the list within 10 s" in texts["client"]
+    return both_copies_passed if layout.meets else not found and "is in the list within 10 s" in texts["client"]
 
 
 def wine_leaves_out(where, inside):

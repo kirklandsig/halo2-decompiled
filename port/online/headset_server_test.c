@@ -11,6 +11,8 @@
 #include "voice_codec.h"
 #include "voice_sound.h"
 
+enum { HUM_SAMPLES = 7 };  /* length of stand_in_hum in headset_server_test_stand_in.c */
+
 /* 1 when a second of the microphone's hum comes in the order in which the stand-in
    hummed it: its pieces are longer than the headset's blocks */
 static int hum_in_order(const short *hum)
@@ -21,11 +23,11 @@ static int hum_in_order(const short *hum)
 	unsigned long heard = 0;
 	if (!microphone)
 		return 0;
-	for (block = 0; block < 50; block++)
+	for (block = 0; block < 1000 / PORT_VOICE_FRAME_MILLISECONDS; block++)
 	{
 		port_voice_device_read(microphone, samples, PORT_VOICE_CODEC_SAMPLES);
 		for (i = 0; i < PORT_VOICE_CODEC_SAMPLES; i++)
-			wrong += samples[i] != hum[heard++ % 7];
+			wrong += samples[i] != hum[heard++ % HUM_SAMPLES];
 	}
 	port_voice_device_close(microphone);
 	return !wrong;

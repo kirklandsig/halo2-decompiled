@@ -34,19 +34,24 @@ SYMBOLS = ("g_loaded_level_section", "g_structure_collision_bsp", "g_player_reco
 # (include/globals.h's s_structure_bsp_tag and include/structure_geometry.h's s_structure_geometry_instance)
 SECTIONS, SECTION_SIZE, SECTION_MESH = 0x13c, 0xc8, 0x70
 INSTANCES, INSTANCE_SIZE, INSTANCE_SECTION = 0x140, 0x58, 0x34
+MAX_INSTANCES = 4096
 # a collision mesh (g_structure_collision_bsp, and a section's + 0x70): planes, surfaces of 8
 # bytes, edges of 12, vertices of 16 (src/decal_placement.cpp's
 # s_decal_mesh_view and its records)
 MESH_PLANES, MESH_FACES, MESH_EDGES, MESH_VERTICES = 0x08, 0x28, 0x30, 0x38
+MESH_RECORD_LIMIT = 200000  # reject a whole block at or above this count
+MAX_FACE_EDGES = 64
 # the data arrays (include/data_array.h), a player (include/player_datum.h)
 # and an object (include/object_datum.h)
 POOL_HIGH_WATER, POOL_DATA = 0x38, 0x44
 PLAYER_SIZE, PLAYER_UNIT = 0x21c, 0x2c
 HEADER_SIZE, HEADER_OBJECT = 12, 8
-OBJECT_CENTRE, OBJECT_POSITION, OBJECT_VITALITY = 0x30, 0x64, 0xe4
+OBJECT_CENTRE, OBJECT_POSITION, OBJECT_BODY = 0x30, 0x64, 0xec
 # a unit's weapons (src/units.cpp), and a weapon's first magazine: its
 # rounds not loaded and loaded (src/weapons.cpp)
 UNIT_WEAPONS, WEAPON_ROUNDS = 0x218, 0x22a
+FIRST_LOCAL_PLAYER = 0xc    # s_local_player_assignments.entries[0]
+GAME_TICK = 8               # s_game_time_globals.game_time
 # the first local player's control entry: its view's angles
 # (include/globals.h's s_player_control_globals_view)
 CONTROL_ENTRY, CONTROL_FACING = 0x14, 0x10
@@ -67,6 +72,9 @@ STEP = 0.28             # a floor this much higher is walked onto
 JUMP = 0.6              # and this much higher is jumped onto
 DROP = 4.0              # a floor this much lower is dropped onto
 HEAD = 0.68             # a player's height
+# A slope in the overlap gets both a height at each column centre and solid layers throughout the columns it touches.
+LEVEL_MIN_Z = 0.35      # minimum absolute vertical component of the normal for level()
+STEEP_MAX_Z = 0.95      # exclusive upper bound for steep()
 SLOPE = 0.7             # a floor's normal points up at least this much
 
 RANGE = 7.0             # an enemy this near, with a clear line, is fought
@@ -125,6 +133,10 @@ class Memory:
     def pointer(self, name):
         return self.word(self.symbols[name])
 
+    def object_address(self, headers, handle):
+        """Look up the object by the low half of its handle, returning zero if the read fails."""
+        return self.word(headers + HEADER_SIZE * (handle & 0xffff) + HEADER_OBJECT)
+
 
 class Mesh:
     """The loaded structure's collision mesh on a grid: self.floors
@@ -144,7 +156,7 @@ class Mesh:
         count, data = memory.get(structure + INSTANCES, "<iI") or (0, 0)
         sections = memory.word(structure + SECTIONS)
         read = {}
-        for i in range(max(0, min(count, 4096))):
+        for i in range(min(count, MAX_INSTANCES)):
             raw = memory.bytes(data + i * INSTANCE_SIZE, INSTANCE_SIZE)
             if raw is None:
                 break
@@ -197,7 +209,7 @@ class Mesh:
         for name, at, size in (("planes", MESH_PLANES, 16), ("faces", MESH_FACES, 8), ("edges", MESH_EDGES, 12),
                                ("vertices", MESH_VERTICES, 16)):
             count, data = memory.get(mesh + at, "<iI") or (0, 0)
-            blocks[name] = (memory.bytes(data, count * size) if 0 < count < 200000 else b"") or b""
+            blocks[name] = (memory.bytes(data, count * size) if 0 < count < MESH_RECORD_LIMIT else b"") or b""
         planes = list(struct.iter_unpack("<4f", blocks["planes"]))
         faces = list(struct.iter_unpack("<hHBBh", blocks["faces"]))
         edges = list(struct.iter_unpack("<4H2h", blocks["edges"]))
@@ -207,7 +219,7 @@ class Mesh:
             up = planes[plane & 0x7fff]
             normal = [-n for n in up[:3]] if plane & 0x8000 else list(up[:3])
             corners, edge = [], first
-            for _ in range(64):
+            for _ in range(MAX_FACE_EDGES):
                 a, b, next_a, next_b, face_a, face_b = edges[edge]
                 reverse = (face_b & 0xffff) == index
                 corners.append(points[b if reverse else a])
@@ -219,15 +231,17 @@ class Mesh:
         return out
 
     def lay(self, polygons, matrix):
+        """Apply the instance transform, if any, and mark the columns each surface touches."""
         for corners, normal in polygons:
             if matrix is not None:
-                scale, f, l, u, p = matrix[0], matrix[1:4], matrix[4:7], matrix[7:10], matrix[10:13]
-                corners = [[p[k] + scale * (f[k] * c[0] + l[k] * c[1] + u[k] * c[2]) for k in range(3)]
+                scale, forward, left, up, position = matrix[0], matrix[1:4], matrix[4:7], matrix[7:10], matrix[10:13]
+                corners = [[position[k] + scale * (forward[k] * c[0] + left[k] * c[1] + up[k] * c[2]) for k in range(3)]
                            for c in corners]
-                normal = [f[k] * normal[0] + l[k] * normal[1] + u[k] * normal[2] for k in range(3)]
-            if abs(normal[2]) >= 0.35:
+                normal = [forward[k] * normal[0] + left[k] * normal[1] + up[k] * normal[2] for k in range(3)]
+            vertical = abs(normal[2])
+            if vertical >= LEVEL_MIN_Z:
                 self.level(corners, normal)
-            if abs(normal[2]) < 0.95:
+            if vertical < STEEP_MAX_Z:
                 self.steep(corners)
 
     def level(self, corners, normal):
@@ -489,9 +503,9 @@ LOOK_UP = ((0.30, 0.001), (0.45, 0.0075), (0.60, 0.018), (0.75, 0.045), (0.90, 0
 class Player:
     """What a copy's memory says of one player now."""
 
-    def __init__(self, index, unit, at, centre, body, shield, parent):
+    def __init__(self, index, unit, at, centre, body):
         self.index, self.unit, self.at, self.centre = index, unit, at, centre
-        self.body, self.shield, self.parent = body, shield, parent
+        self.body = body
 
 
 class Fighter:
@@ -522,7 +536,6 @@ class Fighter:
         self.side = 1
         self.trigger_lines = self.melee_lines = self.deaths = self.stuck = self.lines = 0
         self.alive = False
-        self.why = None
         self.rounds = None          # the rounds its weapons hold
         self.target = None          # the enemy fought last: (its unit, where it stood)
         self.fell = None            # where it was last seen and when it disappeared: (place, tick)
@@ -599,16 +612,16 @@ class Fighter:
             return None
         unit, = struct.unpack_from("<i", raw, PLAYER_UNIT)
         if unit == -1:
-            return Player(index, -1, None, None, 0.0, 0.0, -1)
+            return Player(index, -1, None, None, 0.0)
         headers = m.word(m.pointer("g_object_headers") + POOL_DATA)
-        obj = m.word(headers + HEADER_SIZE * (unit & 0xffff) + HEADER_OBJECT)
-        raw = m.bytes(obj, OBJECT_VITALITY + 16) if obj else None
+        obj = m.object_address(headers, unit)
+        # Require the full pair of vitality fields even though only body vitality decides who lives.
+        raw = m.bytes(obj, OBJECT_BODY + 8) if obj else None
         if raw is None:
-            return Player(index, -1, None, None, 0.0, 0.0, -1)
-        body, shield = struct.unpack_from("<2f", raw, OBJECT_VITALITY + 8)
+            return Player(index, -1, None, None, 0.0)
+        body, = struct.unpack_from("<f", raw, OBJECT_BODY)
         return Player(index, unit, struct.unpack_from("<3f", raw, OBJECT_POSITION),
-                      struct.unpack_from("<3f", raw, OBJECT_CENTRE), body, shield,
-                      struct.unpack_from("<i", raw, 0x14)[0])
+                      struct.unpack_from("<3f", raw, OBJECT_CENTRE), body)
 
     def look_round(self):
         """Reads the players, the scores and the view. True even when the
@@ -619,8 +632,8 @@ class Fighter:
             return False
         high, data = m.word(pool + POOL_HIGH_WATER), m.word(pool + POOL_DATA)
         local = m.pointer("g_local_player_assignments")
-        me = m.word(local + 0xc) if local else 0xffffffff
-        if not data or high > 16 or me == 0xffffffff:
+        me = m.word(local + FIRST_LOCAL_PLAYER) if local else 0xffffffff
+        if not data or high > SCORE_PLAYERS or me == 0xffffffff:
             return False
         self.me = me & 0xffff
         self.players = dict((i, p) for i, p in ((i, self.player(i, data)) for i in range(high)) if p is not None)
@@ -643,10 +656,9 @@ class Fighter:
         self.eye = eye
         self.rounds = 0
         headers = m.word(m.pointer("g_object_headers") + POOL_DATA)
-        for weapon in m.get(m.word(headers + HEADER_SIZE * (mine.unit & 0xffff) + HEADER_OBJECT) + UNIT_WEAPONS,
-                            "<4i") or ():
+        for weapon in m.get(m.object_address(headers, mine.unit) + UNIT_WEAPONS, "<4i") or ():
             if weapon != -1:
-                held = m.get(m.word(headers + HEADER_SIZE * (weapon & 0xffff) + HEADER_OBJECT) + WEAPON_ROUNDS, "<2h")
+                held = m.get(m.object_address(headers, weapon) + WEAPON_ROUNDS, "<2h")
                 self.rounds += sum(held) if held else 0
         return True
 
@@ -721,7 +733,7 @@ class Fighter:
         if reads == self.reads:
             return False
         clock = m.pointer("g_game_time_globals")
-        tick = struct.unpack("<i", m.bytes(clock + 8, 4) or b"\0\0\0\0")[0] if clock else 0
+        tick, = (m.get(clock + GAME_TICK, "<i") if clock else None) or (0,)
         if self.reads is not None and reads > self.reads and tick >= self.tick:
             self.ticks_a_read += 0.2 * ((tick - self.tick) / float(reads - self.reads) - self.ticks_a_read)
             self.reads_a_line += 0.2 * (min(3, reads - self.reads) - self.reads_a_line)
@@ -793,7 +805,7 @@ class Fighter:
             self.go(self.fell[0])
             return
         if not foes:
-            self.stand("no living enemy")
+            self.stand()
             return
         foe = next((p for p in foes if self.sees(p)), foes[0])
         if self.sees(foe) and distance(foe.at, self.players[self.me].at) <= RANGE:
@@ -817,8 +829,8 @@ class Fighter:
     def score_text(self):
         return ", ".join("%d: %d" % (i, s) for i, s in sorted(self.scores.items()))
 
-    def stand(self, why):
-        self.why = why
+    def stand(self):
+        """Stand still and look around for an enemy."""
         self.way = None
         yaw = self.yaw + 0.4
         self.steer(4, right=self.look(yaw, 0.0))
@@ -840,7 +852,7 @@ class Fighter:
     def fight(self, foe, stay=False):
         """The view on FOE and the trigger, and towards it (STAY: from
         where the player stands)."""
-        self.why, self.way = "wait" if stay else "fight", None
+        self.way = None
         mine = self.players[self.me]
         away = distance(foe.at, mine.at)
         yaw, pitch, on = self.aim(foe)
@@ -874,7 +886,6 @@ class Fighter:
         """With no way to THERE: towards it all the same, now on one side and
         now on the other."""
         mine = self.players[self.me]
-        self.why = "no way"
         yaw = math.atan2(there[1] - mine.at[1], there[0] - mine.at[0]) + 0.7 * self.side
         if self.tick >= self.side_until:
             self.side, self.side_until = -self.side, self.tick + 60
@@ -921,7 +932,6 @@ class Fighter:
     def go(self, there, foe=None):
         """Along the way to THERE; the view on FOE when there is one in
         sight."""
-        self.why = "go"
         if not self.find_way(there):
             self.seek(there)
             return

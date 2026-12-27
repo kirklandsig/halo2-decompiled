@@ -74,7 +74,7 @@ static s_house_turn house_turn;
 static unsigned int house_maybe_until[PLAYERS];	/* by player: so long its talk may still come here, whoever's turn it is */
 static bool house_turn_known;	/* house_turn is the turn under way */
 static bool house_turn_on;	/* and this copy judges it */
-static long house_turns_heard;		/* turns of others judged */
+static long house_turns_judged;		/* includes turns where no speech arrived */
 static unsigned int house_loss_allowance;	/* so many frames of a turn may be lost (--loss: datagrams get lost) */
 static long house_turns_near;		/* of the turns judged those with the talker surely in reach for half a second and more, */
 static long house_turns_far;		/* with the talker never in reach, */

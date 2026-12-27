@@ -8,7 +8,7 @@ results from the lobby.
 
 menu_plans.py defines the plans. Planner in menu_planner.py runs these
 steps and keeps their state."""
-from menu_plans import CHANGE_WAIT, END_SETTLE, END_WAIT, PRESSES
+from menu_plans import CHANGE_WAIT, END_RETRIES, END_SETTLE, END_WAIT, PRESSES
 from menu_screens import (ChoiceDialog, DIALOG_END_GAME, DIALOG_LEAVE, DIALOG_QUIT, DIALOG_SCREEN, LOBBY_SCREEN,
                           PAUSE_END_GAME, PAUSE_QUIT, PAUSE_SCREEN, PauseList, RESULTS_REVIEW, RESULTS_SCREEN,
                           SESSION_IN_GAME, SESSION_MARK, SESSION_POST_GAME, SESSION_PRE_GAME, Session,
@@ -111,7 +111,7 @@ class EndSteps:
             if t - at < END_SETTLE:
                 return
             self.end_tries += 1
-            if self.end_tries > 3:
+            if self.end_tries > END_RETRIES:
                 self.give_up(t, "%s left before its choice, %d times" % (what, self.end_tries))
                 return
             self.note(t, "%s left before its choice: from START again" % what)
@@ -180,26 +180,32 @@ class EndSteps:
                 name, "" if quit else " (the copy does not lead the session, or the game may not end)"))
         return None, None
 
+    def first_choice(self, t, view):
+        """Return the position of choice zero, or stop the plan if the dialog lacks it."""
+        for position, item in enumerate(view["items"]):
+            if item["choice"] == 0:
+                return position
+        self.give_up(t, "the dialog has no first choice")
+        return None
+
     def dialog_target(self, t, view, quit):
-        """The same for the first choice of the dialog, which has to be the one
-        that was asked for."""
+        """Return the first choice's position and label, stopping if this is the wrong dialog."""
         if view["number"] not in (DIALOG_QUIT if quit else (DIALOG_END_GAME,)):
             self.give_up(t, "the dialog is 0x%x, not %s" % (
                 view["number"], "one of the quit's questions" if quit else "the end of the game's (0x%x)" % DIALOG_END_GAME))
             return None, None
         self.end_dialog = view["number"]
-        targets = [i for i, one in enumerate(view["items"]) if one["choice"] == 0]
-        if not targets:
-            self.give_up(t, "the dialog has no first choice")
+        target = self.first_choice(t, view)
+        if target is None:
             return None, None
-        return targets[0], "the first choice (%s)" % ("quit the game" if quit else "end the game")
+        return target, "the first choice (%s)" % ("quit the game" if quit else "end the game")
 
     def await_end_dialog(self, t, screens, name):
         if DIALOG_SCREEN in screens:
             self.end_goes_on(t, "dialog")
         elif t - self.ending[1] >= CHANGE_WAIT / 2:
             self.end_tries += 1
-            if self.end_tries > 3:
+            if self.end_tries > END_RETRIES:
                 self.give_up(t, "no dialog after A on the %s item, %d times" % (name, self.end_tries))
                 return
             self.note(t, "no dialog after A on the %s item: again" % name)
@@ -218,7 +224,7 @@ class EndSteps:
                 self.end_is_done()
         elif t - self.ending[1] >= CHANGE_WAIT / 2:
             self.end_tries += 1
-            if self.end_tries > 3:
+            if self.end_tries > END_RETRIES:
                 self.give_up(t, "the dialog stays after A on its first choice, %d times" % self.end_tries)
                 return
             self.end_goes_on(t, "dialog")
@@ -302,10 +308,18 @@ class EndSteps:
                 if any_machine else "back to the lobby (the session's leader)"))
             self.results = [t, 1]
 
+    def check_leave_dialog(self, t, view):
+        """Return True for the results screen's leave question and stop the plan for any other dialog."""
+        if view["number"] == DIALOG_LEAVE:
+            return True
+        self.give_up(t, "the dialog is 0x%x, not the results' question (0x%x)" % (view["number"], DIALOG_LEAVE))
+        return False
+
     def results_dialog(self, t):
         """After the B of a machine that does not lead: the dialog that asks whether
         to leave. B is its second choice."""
         if self.results_asked is None:
+            # Record each new question here. While moving to leave, end_view logs only changes.
             view = self.read_choice() if self.read_choice else None
             if view is None or not view["items"] or view["focus"] is None:
                 if t - self.results[0] >= CHANGE_WAIT:
@@ -314,8 +328,7 @@ class EndSteps:
             text = ChoiceDialog.describe(view)
             self.end_views.append((t, text))
             self.note(t, "the dialog (the copy's memory): " + text)
-            if view["number"] != DIALOG_LEAVE:
-                self.give_up(t, "the dialog is 0x%x, not the results' question (0x%x)" % (view["number"], DIALOG_LEAVE))
+            if not self.check_leave_dialog(t, view):
                 return
             self.tap(t, "b-button", "step %d, the dialog: B, its second choice (this copy does not lead the "
                      "session, and stays)" % (self.index + 1))
@@ -440,23 +453,20 @@ class EndSteps:
         if self.leave_move is None and t - self.since < END_SETTLE:
             return
         view = self.end_view(t, self.read_choice, ChoiceDialog, "the dialog", at)
-        if view is None:
-            return
-        if view["number"] != DIALOG_LEAVE:
-            self.give_up(t, "the dialog is 0x%x, not the results' question (0x%x)" % (view["number"], DIALOG_LEAVE))
+        if view is None or not self.check_leave_dialog(t, view):
             return
         if self.leave_move is not None:
             if self.still_moving(t, self.leave_move, view["focus"], "the dialog"):
                 return
             self.leave_move = None
-        targets = [i for i, item in enumerate(view["items"]) if item["choice"] == 0]
-        if not targets:
-            self.give_up(t, "the dialog has no first choice")
-        elif targets[0] == view["focus"]:
+        target = self.first_choice(t, view)
+        if target is None:
+            return
+        if target == view["focus"]:
             self.tap(t, "a-button", "step %d, the dialog: the first choice (leave), in focus" % (self.index + 1))
             self.leaving = ["confirmed", t, 1]
         else:
-            self.leave_move = self.move_towards(t, view["focus"], targets[0], "the dialog", "the first choice (leave)")
+            self.leave_move = self.move_towards(t, view["focus"], target, "the dialog", "the first choice (leave)")
 
     def review_step(self, t, screens, history, seconds, settled):
         """("review", SECONDS): the lobby's review of the last

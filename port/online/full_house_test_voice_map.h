@@ -23,13 +23,13 @@ static void house_turn_ends(void)
 	for (int t = 0; house_turn_on && t < 2; t++)
 	{
 		long talker = house_turn.talker[t];
-		unsigned int frames_heard, spoiled;
+		unsigned int frames_heard, spoiled;  /* spoiled counts frames even when the log gives received speech in ms */
 		if (talker == NONE || talker == house_own_talker)
 			continue;
 		house_talk_since(&house_turn.mark[t], talker, &frames_heard, &spoiled);
 		unsigned int heard = frames_heard * PORT_VOICE_FRAME_MILLISECONDS, sure = house_turn.sure[t], maybe = house_turn.maybe[t];
 		bool right = (heard + house_loss_allowance * PORT_VOICE_FRAME_MILLISECONDS) * 10 + 2000 >= sure * 9 && heard <= maybe + 400 && spoiled == 0;
-		house_turns_heard++;
+		house_turns_judged++;
 		house_turns_near += sure >= 500;
 		house_turns_far += maybe == 0;
 		house_turns_radio += house_turn.radio && house_turn.mate[t] && !house_turn.near[t] && sure >= 500 && heard > 0;
@@ -73,6 +73,13 @@ static bool house_turn_begins(long turn, bool seen, unsigned int now)
 	return true;
 }
 
+/* Allow speech already on its way to arrive after the talker leaves reach.
+   Keep the deadline nonzero even when the clock wraps. */
+static void house_allow_late_speech(long talker, unsigned int now)
+{
+	house_maybe_until[talker] = (now + HOUSE_MAYBE_AFTER) | 1;
+}
+
 /* Sets sure and maybe to say whether a local player is definitely or
    possibly in reach of the talker, using the positions this copy sees.
    Muted pairs do not count. A pair with an unknown position or two dead
@@ -103,7 +110,7 @@ static real house_in_reach(long talker, unsigned int now, bool *sure, bool *mayb
 			*maybe = true;
 	}
 	if (*maybe)
-		house_maybe_until[talker] = (now + HOUSE_MAYBE_AFTER) | 1;
+		house_allow_late_speech(talker, now);
 	return least;
 }
 
@@ -125,7 +132,7 @@ static void house_reach_adds_up(int t, unsigned int now, unsigned int passed, bo
 		if ((house.own_mask >> i & 1) && !muted_pair(i, talker) && voice_players_on_same_side(i, talker))
 		{
 			house_turn.mate[t] = true;
-			house_maybe_until[talker] = (now + HOUSE_MAYBE_AFTER) | 1;
+			house_allow_late_speech(talker, now);
 			sure = sure || (!house_turn.cut[t] && voice_player_is_alive(i));
 		}
 	if (!sure)
@@ -186,15 +193,15 @@ static void house_voice_report(void)
 	house_turn_on = house_turn_known = false;
 	port_voice_talk(0, 0);
 	printf("%svoice in the map: %ld turns of others, with the talker surely in reach in %ld and never in reach in %ld; %ld NOT as they should be; "
-		"%u ms surely in reach, %u ms came\n", who, house_turns_heard, house_turns_near, house_turns_far, house_turns_wrong, house_ms_sure, house_ms_heard);
-	check(house_turns_heard > 0, "voice: the game held whole turns of other talkers");
+		"%u ms surely in reach, %u ms came\n", who, house_turns_judged, house_turns_near, house_turns_far, house_turns_wrong, house_ms_sure, house_ms_heard);
+	check(house_turns_judged > 0, "voice: the game held whole turns of other talkers");
 	check(house_turns_wrong == 0, "voice: this copy heard who was in reach and nobody who was not");
 	check(house_ms_far_heard == 0, "voice: and not one frame of a talker that was never in reach");
 	check(house_turns_twice == 0, "voice: who talks near by comes from the speakers, and not from the headset as well");
 	house_turns_twice = 0;
 	if (objective_teams)
 		printf("%svoice by radio: a talker of the own team that was never near was heard in %ld turns\n", who, house_turns_radio);
-	house_turns_heard = house_turns_near = house_turns_far = house_turns_wrong = house_turns_radio = 0;
+	house_turns_judged = house_turns_near = house_turns_far = house_turns_wrong = house_turns_radio = 0;
 	house_ms_sure = house_ms_heard = house_ms_far_heard = 0;
 }
 

@@ -503,7 +503,7 @@ static unsigned int far_talk_of_a_minute(unsigned int parted, unsigned int lasts
 {
 	house_talks = true;
 	house_turn_known = house_turn_on = false;
-	house_turns_heard = house_ms_far_heard = house_ms_heard = 0;
+	house_turns_judged = house_ms_far_heard = house_ms_heard = 0;
 	memset(house_maybe_until, 0, sizeof(house_maybe_until));
 	house_clock = world_clock;
 	house_play_from = world_clock - HOUSE_MAP_FROM;
@@ -520,7 +520,7 @@ static unsigned int far_talk_of_a_minute(unsigned int parted, unsigned int lasts
 	}
 	house_talks = false;
 	printf("talkers that part %u ms before their turns and are heard for %u ms more: %ld turns of others, %u ms came, %u of them from out of reach\n",
-		parted, lasts, house_turns_heard, house_ms_heard, house_ms_far_heard);
+		parted, lasts, house_turns_judged, house_ms_heard, house_ms_far_heard);
 	return house_ms_far_heard;
 }
 

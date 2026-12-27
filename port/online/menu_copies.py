@@ -122,13 +122,16 @@ class Copy:
         POSIX copy, and for a Windows copy whose image was never found)."""
         return self.base - self.windows[1] if self.windows is not None and self.base is not None else 0
 
+    def record_stderr(self, out, t, line):
+        """Record one decoded line with the same elapsed time in memory and on disk."""
+        self.lines.append((t, line))
+        out.write("%8.2f %s\n" % (t, line))
+
     def reader(self, stream, start):
         with open(os.path.join(self.folder, "stderr.txt"), "w") as out:
             for raw in iter(stream.readline, b""):
                 line = raw.decode("utf-8", "replace").rstrip("\n")
-                t = time.time() - start
-                self.lines.append((t, line))
-                out.write("%8.2f %s\n" % (t, line))
+                self.record_stderr(out, time.time() - start, line)
                 out.flush()
 
     def follower(self, path, start):
@@ -150,18 +153,15 @@ class Copy:
                 pending += data
                 whole, newline, pending = pending.rpartition(b"\n")
                 if not newline:
-                    pending = whole + pending
                     continue
                 t = time.time() - start
                 for raw in whole.split(b"\n"):
                     line = raw.decode("utf-8", "replace").rstrip("\r")
-                    self.lines.append((t, line))
-                    out.write("%8.2f %s\n" % (t, line))
+                    self.record_stderr(out, t, line)
                 out.flush()
             if pending:
                 line = pending.decode("utf-8", "replace").rstrip("\r")
-                self.lines.append((time.time() - start, line))
-                out.write("%8.2f %s\n" % (time.time() - start, line))
+                self.record_stderr(out, time.time() - start, line)
 
     def ask_end(self):
         """--windows: the pad's "end" line, once: the copy ends itself
@@ -285,7 +285,10 @@ def png_of_bmp(data):
 
     def chunk(kind, body):
         return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xffffffff)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, abs(height), 8, 2, 0, 0, 0)) + \
+
+    bit_depth, rgb, deflate, adaptive_filter, no_interlace = 8, 2, 0, 0, 0
+    header = struct.pack(">IIBBBBB", width, abs(height), bit_depth, rgb, deflate, adaptive_filter, no_interlace)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + \
         chunk(b"IDAT", zlib.compress(b"".join(rows), 6)) + chunk(b"IEND", b"")
 
 

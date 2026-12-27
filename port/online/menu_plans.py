@@ -139,10 +139,12 @@ SETTLE = 8.0
 CHANGE_WAIT = 30.0
 PRESSES = 8
 MOVE_WAIT = 6.0
+MENU_CHOICE_RETRIES = 3
 MENU_SETTLE = 20.0
 MENU_MOVE_WAIT = 6.0
 JOIN_TRIES = 5
 JOIN_FAILURES = 5                 # --join-failures, unless it says otherwise
+END_RETRIES = 3                   # retries across the pause list and confirmation dialog
 END_WAIT = 12.0                   # the end-game step: seconds before START is tapped again
 END_SETTLE = 3.0                  # and the seconds a pause screen or dialog is shown before its list is read
 GAME_SECONDS = 60                 # default seconds in the map for --game-seconds
@@ -158,7 +160,10 @@ PROFILE_TITLE = "c_press_start_screen"
 # the profile step's button when nothing changed after a press, by its phase
 PROFILE_AGAIN = {"chosen": "a-button", "named": "start-button", "cancel": "b-button", "title": "start-button",
                  "signin-cancel": "a-button", "retitle": "start-button"}
-MENU_RESULTS = (("c_campaign_options_dialog", 0), ("c_gamertag_select_screen", 1), ("c_4way_signin_screen", None),
+SPLIT_SCREEN, SYSTEM_LINK = 2, 3  # both open the same sign-in screen
+SIGN_IN_SCREEN = "c_4way_signin_screen"
+BROWSER_SCREEN = "c_network_squad_browser_screen"
+MENU_RESULTS = (("c_campaign_options_dialog", 0), ("c_gamertag_select_screen", 1), (SIGN_IN_SCREEN, None),
                 ("c_settings_screen", 4))
 TO_MAIN_MENU = [
     ("press", "c_press_start_screen", "start-button", 3),
@@ -166,9 +171,16 @@ TO_MAIN_MENU = [
     ("accounts", None, "a-button", 2),                           # the list of accounts: "Don't sign in"
 ]
 TO_SYSTEM_LINK = TO_MAIN_MENU + [
-    ("menu", 3),                                                 # system link
-    ("press", "c_4way_signin_screen", "a-button", 2),            # sign in / go on
-    ("expect", "c_network_squad_browser_screen", 2),
+    ("menu", SYSTEM_LINK),
+    ("press", SIGN_IN_SCREEN, "a-button", 2),
+    ("expect", BROWSER_SCREEN, SPLIT_SCREEN),
+]
+TO_HOST_LOBBY = TO_SYSTEM_LINK + [
+    ("press", BROWSER_SCREEN, "a-button", 2),                    # the first item creates a game
+]
+TO_JOINED_LOBBY = TO_SYSTEM_LINK + [
+    ("after", "host", LOBBY_SCREEN, 20),
+    ("join", BROWSER_SCREEN),
 ]
 # the Xbox Live item with the first of the port's accounts (PORT_ONLINE_ACCOUNTS, listed after "Don't Sign In"): the sign-in task
 TO_SIGN_IN = TO_MAIN_MENU + [
@@ -176,20 +188,16 @@ TO_SIGN_IN = TO_MAIN_MENU + [
     ("accounts", 1, "a-button", 2),                              # the list of accounts: the first account
 ]
 PLANS = {
-    "system-link-host": TO_SYSTEM_LINK + [
-        ("press", "c_network_squad_browser_screen", "a-button", 2),   # the first item: create a game
+    "system-link-host": TO_HOST_LOBBY + [
         ("after", "client", "=joined", 120),                         # the client's join, then 120 s
         ("stay", 0),
     ],
-    "system-link-host-start": TO_SYSTEM_LINK + [
-        ("press", "c_network_squad_browser_screen", "a-button", 2),   # the first item: create a game
+    "system-link-host-start": TO_HOST_LOBBY + [
         ("after", "client", "=joined", 30),                          # the client's join, then 30 s
-        ("move", "c_session_lobby_screen", "a-button", 2),           # the lobby's first item: start the game
+        ("move", LOBBY_SCREEN, "a-button", 2),                       # the lobby's first item: start the game
         ("stay", 600),                                               # (the lobby stays while the map loads)
     ],
-    "system-link-join": TO_SYSTEM_LINK + [
-        ("after", "host", "c_session_lobby_screen", 20),
-        ("join", "c_network_squad_browser_screen"),                  # the host's game
+    "system-link-join": TO_JOINED_LOBBY + [
         ("stay", 120),
     ],
     "xbox-live": TO_MAIN_MENU + [
@@ -232,7 +240,7 @@ PLANS = {
     # service gives here), then A on the profile screen that
     # follows it ("press A to continue")
     "xbox-live-sign-in-continue": TO_SIGN_IN + [
-        ("press", "c_4way_signin_screen", "a-button", 2),            # go on with the signed-in profile
+        ("press", SIGN_IN_SCREEN, "a-button", 2),                    # go on with the signed-in profile
         ("stay", 120),
     ],
 }
@@ -244,8 +252,8 @@ PLANS = {
 # the results; a client joins and watches the same. Each plan is a head,
 # a block made once for each game (--games) and a tail.
 HOST_GAME = [
-    ("after", "*", "=state 1", 10),                              # every client in the lobby (the pre-game state)
-    ("move", "c_session_lobby_screen", "a-button", 2),           # the lobby's first item: start the game
+    ("after", "*", SESSION_MARK % SESSION_PRE_GAME, 10),         # every client in the lobby
+    ("move", LOBBY_SCREEN, "a-button", 2),                       # the lobby's first item: start the game
     ("in-game", None),                                           # in the map for --game-seconds
     ("end-game",),                                               # START, the pause list's end game item, the dialog's first choice
     ("results", RESULTS_SECONDS),                                # the results, then B: the lobby again
@@ -256,14 +264,10 @@ CLIENT_GAME = [
     ("wait", LOBBY_SCREEN, SESSION_PRE_GAME),                    # the lobby again, when the host has gone back
 ]
 GAME_PLANS = {
-    "system-link-host-game-end": (TO_SYSTEM_LINK + [
-        ("press", "c_network_squad_browser_screen", "a-button", 2),   # the first item: create a game
+    "system-link-host-game-end": (TO_HOST_LOBBY + [
         ("after", "*", "=joined", 30),                               # every client's join, then 30 s
     ], HOST_GAME, [("stay", 20)]),
-    "system-link-join-game-end": (TO_SYSTEM_LINK + [
-        ("after", "host", "c_session_lobby_screen", 20),
-        ("join", "c_network_squad_browser_screen"),                  # the host's game
-    ], CLIENT_GAME, [("stay", 20)]),
+    "system-link-join-game-end": (TO_JOINED_LOBBY, CLIENT_GAME, [("stay", 20)]),
 }
 for _name, (_head, _block, _tail) in GAME_PLANS.items():
     PLANS[_name] = _head + _block + _tail
@@ -273,7 +277,6 @@ SQUAD_SCREEN = "c_squad_settings_screen"          # the lobby's settings: the ma
 MAPS_SCREEN = "c_custom_game_maps_screen"         # the lobby's list of maps
 TYPES_SCREEN = "c_variant_game_engine_type_screen"  # and of game types
 VARIANTS_SCREEN = "c_custom_game_profile_screen"  # and of a type's variants
-SIGN_IN_SCREEN = "c_4way_signin_screen"
 EDIT_SCREEN = "c_profile_edit_menu_screen"        # a new profile's edit menu, which opens after its name
 GUESTS_MARK = "=guests"
 GUEST_WAIT = 60.0                                 # seconds to read a guest's list once shown or wait for its player after A
@@ -317,12 +320,13 @@ def games_without_the_host(name, args, quitter, stayers):
     and the one that leads now ends it from its pause list. Each staying copy then
     gets a turn to tap B on the results unless the lobby returns first."""
     later = QUIT_STAGGER * stayers.index(name)
-    end = [("wait", RESULTS_SCREEN, SESSION_POST_GAME), ("results-any", RESULTS_SECONDS + later)]
+    results = ("results-any", RESULTS_SECONDS + later)
+    end = [("wait", RESULTS_SCREEN, SESSION_POST_GAME), results]
     plan = [("in-game", 0), ("after", quitter, "=left", QUIT_AFTER + later), ("end-if-leader",)] + end
     # the games after it: started from the lobby by the copy that leads now, and ended by it, or fought to their end
     for _ in range(args.games - 1):
         plan += [("start-if-leader", LEADER_SECONDS)]
-        plan += [("fight",), end[1]] if args.fight else \
+        plan += [("fight",), results] if args.fight else \
             [("in-game", None), ("after", name, SESSION_MARK % SESSION_IN_GAME, args.game_seconds + later),
              ("end-if-leader",)] + end
     return plan
