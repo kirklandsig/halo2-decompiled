@@ -1,4 +1,5 @@
 /* Defines the physics state and the requests and results for each tick of a biped or creature.
+   A physics component links a game object to its bodies. The support is the body the character stands on.
    Start with s_character_motion_header for the state kept between ticks.
    Follow s_biped_physics_input to s_biped_physics_result for ground contact.
    Follow s_biped_movement_input to s_biped_physics_move for motion. */
@@ -209,7 +210,7 @@ struct s_biped_movement_input
 	real acceleration; /* acceleration limit in world units per second squared */
 	union
 	{
-		long direct_acceleration_bits; /* Copied as a word from the player settings. */
+		long direct_acceleration_bits; /* Copied as a 32-bit integer from the player settings. */
 		real direct_acceleration;
 	};
 	c_shape_kind_view *requested_shape; /* NULL skips the standing test */

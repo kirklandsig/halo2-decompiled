@@ -70,7 +70,7 @@ enum
 
 byte g_screen_fade_uses_scenario_color;
 /* the e_screen_flash_blend of each type of flash; type 0 is no flash */
-short g_camera_effects_flash_type_table[7] =
+short g_camera_effects_flash_type_table[_screen_flash_tint + 1] =
 {
 	_screen_flash_off,
 	_screen_flash_alpha,
@@ -104,7 +104,7 @@ extern s_camera_mode_names const g_camera_mode_name_storage =
 	"orbiting",
 };
 
-char const *g_camera_mode_name_table[7] =
+char const *g_camera_mode_name_table[] =
 {
 	g_camera_following_mode_name,
 	g_camera_mode_name_storage.orbiting,
@@ -115,6 +115,7 @@ char const *g_camera_mode_name_table[7] =
 	g_camera_mode_name_storage.synchronized_camera,
 };
 
+// Tests whether a local slot has an assigned player. NONE counts as empty.
 static __forceinline bool local_player_present(long index)
 {
 	bool result = false;
@@ -207,7 +208,9 @@ void camera_effects_update(void)
 				{
 					g_rumble_state->entries[index].base_left_motor = 0.0f;
 					g_rumble_state->entries[index].base_right_motor = 0.0f;
-					memset(&slot->fading_left_motor, 0, 4 * sizeof(real)); /* Clear both motor levels, the distance and the angle. */
+					/* Clear both motor levels, the distance and the angle. */
+					memset(&slot->fading_left_motor, 0,
+						offsetof(s_player_camera_effects, shake_fade_ticks) - offsetof(s_player_camera_effects, fading_left_motor));
 				}
 			}
 		}
@@ -503,7 +506,7 @@ void camera_effects_request_flash(s_screen_flash_request *request, s_player_came
 	{
 		return;
 	}
-	if (g_camera_effects_flash_type_table[request->type] == 0)
+	if (g_camera_effects_flash_type_table[request->type] == _screen_flash_off)
 	{
 		return;
 	}
@@ -522,7 +525,7 @@ void camera_effects_request_flash(s_screen_flash_request *request, s_player_came
 // The push goes along the horizontal angle from the player's facing to the hit direction, with a random offset
 // perpendicular to it. Nothing happens if the facing or the hit direction has no horizontal part.
 // @retail 0x154df0
-void camera_effects_request_kick(long index, s_camera_kick_settings *settings, s_player_camera_effects *slot,
+void camera_effects_request_kick(long local_index, s_camera_kick_settings *settings, s_player_camera_effects *slot,
 	vector3f *direction, real priority)
 {
 	real remaining_ticks = (real)slot->kick_ticks;
@@ -530,24 +533,25 @@ void camera_effects_request_kick(long index, s_camera_kick_settings *settings, s
 	if (settings->duration > remaining_ticks || priority > slot->kick_priority ||
 		(priority >= slot->kick_priority && settings->duration > g_game_time_globals->seconds_per_tick * remaining_ticks))
 	{
-		vector3f w;
-		vector3f v;
+		vector3f horizontal_facing;
+		vector3f horizontal_hit_direction;
 
-		v = *direction;
-		v.k = 0.0f;
-		vector3f_normalize_get_length(&v);
+		horizontal_hit_direction = *direction;
+		horizontal_hit_direction.k = 0.0f;
+		vector3f_normalize_get_length(&horizontal_hit_direction);
 
-		s_player_control_view *view = g_player_control_globals->entries + index;
+		s_player_control_view *view = g_player_control_globals->entries + local_index;
 		s_view_angles angles = view->angles;
 
-		direction_from_angles(&w, angles.yaw, angles.pitch);
-		w.k = 0.0f;
-		vector3f_normalize_get_length(&w);
+		direction_from_angles(&horizontal_facing, angles.yaw, angles.pitch);
+		horizontal_facing.k = 0.0f;
+		vector3f_normalize_get_length(&horizontal_facing);
 
-		if (fabs(length_sq3f(&v) - 1.0f) < k_camera_kick_length_squared_tolerance &&
-			fabs(length_sq3f(&w) - 1.0f) < k_camera_kick_length_squared_tolerance)
+		if (fabs(length_sq3f(&horizontal_hit_direction) - 1.0f) < k_camera_kick_length_squared_tolerance &&
+			fabs(length_sq3f(&horizontal_facing) - 1.0f) < k_camera_kick_length_squared_tolerance)
 		{
-			real angle = vector2f_signed_angle_between((vector2f const *)&w, (vector2f const *)&v);
+			real angle = vector2f_signed_angle_between(
+				(vector2f const *)&horizontal_facing, (vector2f const *)&horizontal_hit_direction);
 
 			slot->kick = *settings;
 			slot->kick_priority = priority;
@@ -589,6 +593,7 @@ void camera_effects_request_shake(s_camera_shake_settings *settings, s_player_ca
 	}
 }
 
+// The original makes a separate call to look up the player's view here.
 __declspec(noinline) s_camera_observer_view *camera_observer_player_get_view_state(long index);
 
 /* s_damage_screen_response::type. Any other type is for all players. */
@@ -610,6 +615,13 @@ enum
 
 /* Both the flash amount and the duration in seconds must exceed this threshold. */
 #define k_least_flash_amount 0.05f
+
+#define k_long_hit_flash_threshold 0.5f
+#define k_long_hit_flash_seconds 0.8f
+#define k_long_hit_flash_amount 0.6f
+#define k_shield_hit_flash_seconds 0.2f
+#define k_body_hit_flash_seconds 0.3f
+#define k_short_hit_flash_amount 0.3f
 
 // Shows a hit to a local player: a screen flash, rumble, a kick and a shake of the view, a sound, and the indicators
 // that tell where it came from. The first response of the damage tag that suits the player's shields supplies the
@@ -664,18 +676,18 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 						/* A flash longer than half a second gets a stronger 0.8-second flash unless the player
 						   is in a seat. Otherwise the flash lasts 0.2 seconds with shields or 0.3 without.
 						   Both branches give a hit priority 1, below the teleporter warning. */
-						if (request.duration > 0.5f && unit->parent_seat_index == NONE)
+						if (request.duration > k_long_hit_flash_threshold && unit->parent_seat_index == NONE)
 						{
-							request.duration = 0.8f;
-							request.amount = 0.6f;
+							request.duration = k_long_hit_flash_seconds;
+							request.amount = k_long_hit_flash_amount;
 							request.priority = 1;
 							request.type = _screen_flash_alpha;
 							request.curve = _transition_curve_square_root;
 						}
 						else
 						{
-							request.duration = has_shields ? 0.2f : 0.3f;
-							request.amount = 0.3f;
+							request.duration = has_shields ? k_shield_hit_flash_seconds : k_body_hit_flash_seconds;
+							request.amount = k_short_hit_flash_amount;
 							request.priority = 1;
 							request.type = _screen_flash_alpha;
 							request.curve = _transition_curve_linear;

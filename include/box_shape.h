@@ -47,7 +47,7 @@ struct c_box_shape : c_convex_shape
 	virtual long vertex_limit() const { return NONE; }
 };
 
-CHECK_OFFSET(c_box_shape, half_extents, 0x10);
+CHECK_OFFSET(c_box_shape, half_extents, k_convex_shape_header_size);
 CHECK_SIZE(c_box_shape, 0x20);
 
 // Whether a cast hit. It is a struct with a constructor to match the original's code, which returns it
@@ -66,10 +66,11 @@ struct s_havok_collection_ray_hit;
 class c_havok_box_ray_query
 {
 public:
-	char unknown0[0x10];
+	char shape_header[k_convex_shape_header_size];
 	__m128 half_extents;
 
 	s_havok_box_cast_result havok_box_cast_ray(s_havok_segment const *segment, s_havok_collection_ray_hit *hit) const;
 };
+CHECK_OFFSET(c_havok_box_ray_query, half_extents, offsetof(c_box_shape, half_extents));
 
 #endif

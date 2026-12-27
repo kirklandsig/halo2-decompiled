@@ -99,7 +99,7 @@ void __stdcall biped_on_footstep_event(long biped_index, s_animation_frame_event
 		case _animation_event_second_foot:
 			biped_play_footstep_effect(biped_index, effect, scale, _second_foot_marker);
 			break;
-		case _animation_event_other_step_9:
+		case _animation_event_pivot:
 			biped_play_footstep_effect(biped_index, _effect_pivot, scale, k_movement_contact_point);
 			break;
 		case _animation_event_other_step_10:

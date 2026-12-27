@@ -231,6 +231,7 @@ PRIVATE inline void camera_basis_set_position(point3f *point, real x, real y, re
 	point->z = z;
 }
 
+// Builds a camera frame at the origin with unit scale. The left axis is up crossed with forward.
 PRIVATE inline void camera_observer_build_basis(vector3f const *forward, vector3f const *up, transform4x3f *matrix)
 {
 	matrix->scale = 1.0f;
@@ -271,12 +272,12 @@ void camera_observer_get_state_difference(real const *current, real const *targe
 	} while (++value_index < _camera_state_forward);
 	for (; value_index < _camera_state_forward + 1; value_index++)
 	{
-		axes_get_rotation_between((vector3f const *)current, (vector3f const *)(current + 3),
-			(vector3f const *)target, (vector3f const *)(target + 3), (vector3f *)difference);
+		axes_get_rotation_between((vector3f const *)current, (vector3f const *)(current + k_vector3f_component_count),
+			(vector3f const *)target, (vector3f const *)(target + k_vector3f_component_count), (vector3f *)difference);
 		/* a forward and an up vector in the states, a rotation in the difference */
-		current += 6;
-		target += 6;
-		difference += 3;
+		current += 2 * k_vector3f_component_count;
+		target += 2 * k_vector3f_component_count;
+		difference += k_vector3f_component_count;
 	}
 }
 
@@ -372,7 +373,8 @@ void camera_observer_step_state(long user_index)
 					current[i] = value[i] + current[i];
 			}
 			else
-				axes_rotate_by_vector((vector3f const *)value, (vector3f *)current, (vector3f *)(current + 3));
+				axes_rotate_by_vector((vector3f const *)value, (vector3f *)current,
+					(vector3f *)(current + k_vector3f_component_count));
 		}
 		current += g_camera_observer_state_stride_table[channel];
 		target += g_camera_observer_state_stride_table[channel];
@@ -751,9 +753,10 @@ void visibility_find_potential_clusters(long cluster_index, s_visible_cluster_co
 	if (cluster_index != NONE)
 	{
 		dword visible[k_visibility_cluster_limit / k_bit_vector_dword_bits];
-		s_structure_bsp_tag const *bits = g_loaded_level_section;
-		cluster_get_visible_clusters(cluster_index, (s_cluster_visibility_bits_view const *)bits, visible);
-		for (long i = 0; i < bits->cluster_count; ++i)
+		s_structure_bsp_tag const *structure = g_loaded_level_section;
+		// The visibility view reads the structure's rows of bits, doors and clusters.
+		cluster_get_visible_clusters(cluster_index, (s_cluster_visibility_bits_view const *)structure, visible);
+		for (long i = 0; i < structure->cluster_count; ++i)
 		{
 			if ((visible[i >> k_bit_vector_dword_shift] & (1 << (i & k_bit_vector_dword_mask))) &&
 				collection->cluster_count < k_visible_cluster_limit)
@@ -857,6 +860,7 @@ bool visibility_windows_add_cluster(long *cluster_map, s_visibility_window_lists
 	return result;
 }
 
+// Returns the first window in the cluster list, or NONE if the list is unused.
 PRIVATE __forceinline long visibility_cluster_get_first_window(s_visibility_window_lists const *lists, short index)
 {
 	if (visibility_list_is_used(lists->valid, index))
@@ -886,6 +890,7 @@ void visibility_windows_add_all_clusters(s_visibility_window_lists const *lists,
 	}
 }
 
+// Expands rect to the smallest rectangle that encloses both windows.
 static inline void box2f_union(box2f *rect, box2f const *other)
 {
 	real value;
@@ -1489,6 +1494,8 @@ bool camera_trace_obstruction(point3f const *start, point3f const *end, real *fr
 enum
 {
 	k_wall_probe_count = 4,
+	k_wall_probe_axis_mask = 1,
+	k_wall_probe_positive_flag = 2,
 	/* To find the edge of an obstacle, the stretch between the center and the blocked probe is halved this often. */
 	k_wall_edge_halvings = 10
 };
@@ -1566,8 +1573,8 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 		s_collision_test_result collision;
 		collision.material_type = NONE;
 		/* The low bit selects up or sideways. The next bit selects the sign. */
-		real sign = (real)((sample & 2) ? 1 : -1);
-		vector3f const *displacement = &offsets[sample & 1];
+		real sign = (real)((sample & k_wall_probe_positive_flag) ? 1 : -1);
+		vector3f const *displacement = &offsets[sample & k_wall_probe_axis_mask];
 		point3f target;
 		target.x = displacement->i * sign + center.x;
 		target.y = displacement->j * sign + center.y;
@@ -1619,17 +1626,17 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 			lower_fraction = hit ? found_fraction : 1.0f;
 		}
 		// The blend uses signed lower offsets but absolute upper offsets.
-		real direction;
+		real use_signed_offset;
 		if (upper_fraction > lower_fraction)
 		{
-			direction = lower;
+			use_signed_offset = lower;
 		}
 		else
 		{
-			direction = (real)(upper >= 0.0f);
+			use_signed_offset = (real)(upper >= 0.0f);
 		}
 		real blend;
-		if (direction != 0.0f)
+		if (use_signed_offset != 0.0f)
 		{
 			blend = upper_fraction > lower_fraction ? lower : upper;
 		}

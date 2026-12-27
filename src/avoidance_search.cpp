@@ -465,8 +465,9 @@ short __stdcall avoidance_expand_obstacle(s_pathfinding_data const *pathfinding,
 				direction.k = 0.0f;
 				path_trace_sectors(pathfinding, &origin, node->sector_index, NONE, &direction, distance, NULL, &sector_trace);
 				// The new turn belongs to the sector where the trace ends.
+				// The pointer into the local trace matches the original's code.
 				if (avoidance_add_node(search, (point2f const *)&sector_trace.point, side > 0,
-					((s_sector_trace_result *)&sector_trace)->sector_index, group, obstacle_index,
+					(&sector_trace)->sector_index, group, obstacle_index,
 					node->cost - node->distance + distance, node_index) != NONE)
 				{
 					added++;

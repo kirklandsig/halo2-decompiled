@@ -5,7 +5,9 @@
    combined bounds. */
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 #include "globals.h"
+#include "damage.h"
 #include "floor_to_long.h"
 #include "effects.h"
 #include "sound_sources.h"
@@ -48,7 +50,7 @@ enum
 
 bool g_breakable_surface_effects_enabled = true;
 
-// A collision BSP with its faces, edges and vertices, as the walk across the shattered faces reads it.
+// The collision BSP divides space with planes. The walk uses its faces, edges and vertices.
 // This view of s_bsp_surface_geometry uses a signed plane index, an array for the edge sides
 // and a long for the vertex's first edge. The walk needs an unsigned first edge on each surface.
 struct s_collision_surface
@@ -75,7 +77,8 @@ struct s_collision_vertex
 
 struct s_bsp_part
 {
-	byte unknown00[0x2c];
+	byte nodes_planes_and_leaves[offsetof(s_bsp3d, surface_count)];
+	long surface_count;
 	s_collision_surface *surfaces;
 	long edge_count;
 	s_collision_edge *edges;
@@ -97,7 +100,7 @@ struct s_damage_breaking_effect
 
 struct s_damage_effect_view
 {
-	byte unknown00[0xb0];
+	byte damage_definition[sizeof(s_damage_definition)];
 	s_damage_breaking_effect breaking_effect;
 };
 

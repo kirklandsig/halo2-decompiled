@@ -69,7 +69,8 @@ const s_cache_file_limits g_cache_file_limits_table[k_map_type_count] =
 	{_cache_file_slot_campaign_0, _cache_file_slot_campaign_1, k_maximum_campaign_map_size}
 };
 
-static __forceinline s_cache_file_limits const *cache_file_limits_find(long index)
+// Returns the row whose range includes this slot, or NULL.
+static __forceinline s_cache_file_limits const *cache_file_limits_find(long slot_index)
 {
 	s_cache_file_limits const *result = NULL;
 	dword i;
@@ -78,7 +79,7 @@ static __forceinline s_cache_file_limits const *cache_file_limits_find(long inde
 	{
 		s_cache_file_limits const *limits = &g_cache_file_limits_table[i];
 
-		if (index >= limits->first_slot && index <= limits->last_slot)
+		if (slot_index >= limits->first_slot && slot_index <= limits->last_slot)
 		{
 			result = limits;
 			break;
@@ -102,12 +103,12 @@ __forceinline long cache_file_size_limit(long slot_index)
 
 // Returns the slot capacity in bytes, or zero for an unknown slot.
 // Calls cache_file_size_limit without inlining this wrapper to match the original's code.
-__declspec(noinline) long cache_file_size_limit_out_of_line(long index);
+__declspec(noinline) long cache_file_size_limit_out_of_line(long slot_index);
 
 // @retail 0x214c90
-long cache_file_size_limit_out_of_line(long index)
+long cache_file_size_limit_out_of_line(long slot_index)
 {
-	return cache_file_size_limit(index);
+	return cache_file_size_limit(slot_index);
 }
 
 char const *g_map_slot_suffix = ".map";
@@ -136,6 +137,7 @@ void cache_file_path_from_slot(long slot_index, char *path, long path_size)
 	}
 }
 
+// Returns the slot's header buffer as the record that cache_header_verify checks.
 __forceinline s_cache_header *cache_file_get_header(s_cache_file *file)
 {
 	return (s_cache_header *)file->header;
@@ -156,6 +158,7 @@ bool cache_file_header_read(long slot_index)
 	// The path is still built here even though the read uses the open handle.
 	cache_file_path_from_slot(slot_index, path, sizeof(path));
 	s_cache_header *header = cache_file_get_header(file);
+	// The queue takes the open handle by value in a one-field record.
 	async_read_queue_task(*(s_file_handle *)&file->handle, header, sizeof(*header), 0,
 		_async_category_map_slots, k_async_priority_waited_for, (dword *)&bytes_read, &done);
 	/* The repeated completion test matches the original code. */

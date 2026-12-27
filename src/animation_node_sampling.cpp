@@ -238,8 +238,10 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 
 			byte *static_data = data->data;
 
+			// Per-frame and keyframe tables both start with the codec byte.
 			g_sampling_settings.codec_data = (s_animation_frame_table *)static_data;
-			g_sampling_settings.decompressors = g_animation_codec_table[*static_data].samplers[0];
+			g_sampling_settings.decompressors =
+				g_animation_codec_table[g_sampling_settings.codec_data->codec].samplers[0];
 			g_sampling_settings.rotation_bit_flags = data->data + data->sizes->static_data_size + data->sizes->animated_data_size;
 			flags_size = NODE_FLAGS_SIZE(data->node_count);
 			g_sampling_settings.translation_bit_flags = data->data + data->sizes->static_data_size + data->sizes->animated_data_size + flags_size;
@@ -262,7 +264,8 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 			}
 			animated_data = data->data + data->sizes->static_data_size;
 			g_sampling_settings.codec_data = (s_animation_frame_table *)animated_data;
-			g_sampling_settings.decompressors = g_animation_codec_table[*animated_data].samplers[interpolate ? 1 : 0];
+			g_sampling_settings.decompressors =
+				g_animation_codec_table[g_sampling_settings.codec_data->codec].samplers[interpolate ? 1 : 0];
 			g_sampling_settings.rotation_bit_flags = data->data + data->sizes->static_data_size + data->sizes->animated_data_size +
 				data->sizes->static_node_flags_size;
 			flags_size = NODE_FLAGS_SIZE(data->node_count);
@@ -1224,11 +1227,13 @@ __forceinline void quaternion_multiply(quaternionf const *left, quaternionf cons
 	}
 }
 
+// Blends from start to end without limiting the fraction to the interval from zero to one.
 __forceinline real interpolate_real(real start, real end, real fraction)
 {
 	return (end - start) * fraction + start;
 }
 
+// Moves only the node's position toward the source position.
 __forceinline void orientation_vector_blend(s_animation_output *destination, s_animation_output const *source,
 	real const &fraction)
 {
@@ -1237,6 +1242,7 @@ __forceinline void orientation_vector_blend(s_animation_output *destination, s_a
 	destination->position.k = (source->position.k - destination->position.k) * fraction + destination->position.k;
 }
 
+// Blends only the node's scale toward the source scale.
 __forceinline void orientation_scale_blend(s_animation_output *destination, s_animation_output const *source,
 	real const &fraction)
 {

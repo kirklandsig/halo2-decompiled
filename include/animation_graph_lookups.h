@@ -29,7 +29,7 @@ enum e_animation_event_type
 	_animation_event_third_transition = 7,
 	_animation_event_fourth_transition = 8,
 	/* other footsteps */
-	_animation_event_other_step_9 = 9,
+	_animation_event_pivot = 9,
 	_animation_event_other_step_10 = 10,
 };
 

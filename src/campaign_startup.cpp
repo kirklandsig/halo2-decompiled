@@ -32,7 +32,8 @@ void __stdcall campaign_on_map_started(s_game_options const *options)
 		long slot_index = player_slot_get_single_signed_in_slot();
 		if (slot_index != NONE)
 		{
-			s_player_slot_view *slot = (s_player_slot_view *)g_player_slots + slot_index;
+			// The profile view supplies the file index. Casting the array before indexing matches the original code.
+			s_player_slot_view *slot = &((s_player_slot_view *)g_player_slots)[slot_index];
 			if (slot->flags & _player_slot_flag_signed_in)
 				saved_profile_index = slot->profile_index;
 		}

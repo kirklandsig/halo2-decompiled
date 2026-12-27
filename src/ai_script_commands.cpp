@@ -95,9 +95,6 @@ enum
 	k_script_gaze_priority = 1,
 	k_vehicle_entry_level = 1,
 	k_squad_seat_capacity = 320,
-	k_bitmap_word_shift = 5,
-	k_bitmap_bit_mask = 0x1f,
-	k_seats_per_word = 32,
 	k_clump_mask_words = 1,
 	k_vehicle_load_candidate_limit = 64
 };
@@ -286,7 +283,8 @@ s_actor_datum *ai_actor_iterator_next(s_ai_actor_iterator *iterator)
 	return NULL;
 }
 
-/* Prepends a swarm creature to the script list. The count rises even if allocation fails. */
+/* Prepends a swarm creature to the script list. One actor controls all the creatures in a swarm.
+   The count rises even if allocation fails. */
 inline void ai_script_object_list_add(long list_index, long object_index)
 {
 	s_script_object_list *list = &((s_script_object_list *)g_object_list_headers->data)[list_index & k_record_pool_index_mask];
@@ -353,6 +351,7 @@ long ai_get_unit_actor_reference(long object_index)
 	return k_ai_index_none;
 }
 
+// Returns NULL for NONE. Any other index must name a live object.
 inline s_slot_object_view *object_get_or_null(long object_index)
 {
 	return object_index == NONE ? NULL : object_get(object_index);
@@ -375,6 +374,7 @@ void ai_detach_list_actors(long list_index)
 	}
 }
 
+// Sets or clears death protection on one object, skipping NONE.
 inline void ai_script_object_set_death_protection(long object_index, bool prevent_death)
 {
 	if (object_index != NONE)
@@ -544,6 +544,7 @@ void ai_suppress_squad_hearing(long ai_index, bool is_deaf)
 	}
 }
 
+// Sets whether members of this squad can see.
 PRIVATE __forceinline void squad_set_blind(s_squad_datum *squad, bool is_blind)
 {
 	if (is_blind)
@@ -584,6 +585,7 @@ void ai_set_blindness(long ai_index, bool is_blind)
 	}
 }
 
+// Returns the nearest whole number of ticks at the current tick rate.
 inline long ai_seconds_to_ticks_round(real seconds)
 {
 	return real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
@@ -1836,7 +1838,7 @@ static inline long player_data_next_index(s_record_pool *pool, long index)
 		dword *occupied = pool->bitmap;
 		do
 		{
-			if (occupied[index >> k_bitmap_word_shift] & (1 << (index & k_bitmap_bit_mask)))
+			if (occupied[index >> k_record_pool_word_shift] & (1 << (index & k_record_pool_bit_mask)))
 				return index;
 			index++;
 		} while (index < count);
@@ -2418,20 +2420,20 @@ void command_script_approach_object(long object_index, real stop_distance, real 
 
 		if (object_index != NONE)
 		{
-			s_command_script *target = command_script_get(script_index);
+			s_command_script *aim_script = command_script_get(script_index);
 
-			((s_command_script volatile *)target)->has_aim_target = true;
-			((s_command_script volatile *)target)->has_look_target = false;
-			((s_command_script volatile *)target)->lowers_weapon = false;
-			target->aim_target_type = _script_target_object;
-			target->aim_target_index = object_index;
+			((s_command_script volatile *)aim_script)->has_aim_target = true;
+			((s_command_script volatile *)aim_script)->has_look_target = false;
+			((s_command_script volatile *)aim_script)->lowers_weapon = false;
+			aim_script->aim_target_type = _script_target_object;
+			aim_script->aim_target_index = object_index;
 			// Setting the look target uses a second script lookup to match the original's code.
 			s_command_script *look_script = command_script_get(script_index);
 			look_script->has_look_target = true;
 			look_script->look_target_type = _script_target_object;
 			look_script->look_target_index = object_index;
-			target->should_face_target = true;
-			target->lowers_weapon = true;
+			aim_script->should_face_target = true;
+			aim_script->lowers_weapon = true;
 		}
 	}
 }
@@ -2670,7 +2672,7 @@ short __stdcall ai_board_squad_vehicles(long ai_index)
 		s_vehicle_enter_slot enter_slot;
 		s_ai_actor_iterator boarding_iterator;
 	} walk;
-	dword unavailable_seats[k_squad_seat_capacity / k_seats_per_word];
+	dword unavailable_seats[k_squad_seat_capacity / k_bit_vector_dword_bits];
 	s_object_seat seats[k_squad_seat_capacity];
 	short seat_count = 0;
 	short assigned_count = 0;
