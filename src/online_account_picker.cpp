@@ -1,6 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
 /* The gamertag select screen and its list let a player sign in with a stored account, join as a guest,
-   play offline or create an account. Start at online_open_account_picker, near the end. */
+   play offline or create an account. A gamertag is the name on an online account.
+   Start at online_open_account_picker, near the end. */
 
 #include "base_definitions.h"
 #include "window_channels.h"
@@ -99,6 +100,7 @@ public:
 	long memory_unit_change_time;	/* as it was when the list was filled */
 };
 
+// Creates the account list and registers the handler for a controller selection.
 // @retail 0x24ae4b
 c_gamertag_select_list::c_gamertag_select_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -141,7 +143,7 @@ void c_gamertag_select_list::handle_item(s_controller_reference **controller, lo
 			{
 				long player = (*controller)->controller_index;
 
-				if (!TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[player].signed_in))
+				if (!TEST_FIELD_BIT(g_player_slots[player].signed_in))
 				{
 					player_slot_profile_get(player)->sign_in(0);
 				}
@@ -159,7 +161,7 @@ void c_gamertag_select_list::handle_item(s_controller_reference **controller, lo
 				s_screen_parameters parameters;
 
 				parameters.unused0c = 0;
-				screen_parameters_initialize((s_screen_parameters *)&parameters,
+				screen_parameters_initialize(&parameters,
 					k_screen_skips_history_flag | k_screen_clears_history_flag, 0, 1 << (*controller)->controller_index,
 					_window_channel_submenu, k_window_channel_shared_window, (long)passcode_screen_load);
 				parameters.load(&parameters);
@@ -173,13 +175,14 @@ void c_gamertag_select_list::handle_item(s_controller_reference **controller, lo
 	}
 }
 
-// Guest number zero belongs to the account holder.
+// The low two bits of the Xbox user ID flags hold the guest number. Zero belongs to the account holder.
 struct s_xuid_flags_view
 {
 	dword guest_number : 2;
 	dword : 30;
 };
 
+// Returns the account name or an empty string for a null user.
 inline char const *online_user_get_gamertag(XONLINE_USER const *user)
 {
 	char const *gamertag = "";
@@ -234,8 +237,9 @@ void c_gamertag_select_list::initialize()
 	user_count = online_get_users(users);
 	for (index = 0; index != NONE; index = next_controller_index(index))
 	{
-		if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[index].live))
+		if (TEST_FIELD_BIT(g_player_slots[index].live))
 		{
+			// The slot getter takes a dword pointer and copies one XONLINE_USER.
 			player_slot_get_online_user(index, (dword *)&signed_in_users[index]);
 		}
 		else
@@ -365,7 +369,7 @@ void c_gamertag_select_list::reload_if_changed()
 		s_screen_parameters parameters;
 
 		parameters.unused0c = 0;
-		screen_parameters_initialize((s_screen_parameters *)&parameters,
+		screen_parameters_initialize(&parameters,
 			k_screen_skips_history_flag | k_screen_clears_history_flag, 0, (short)user_flags, _window_channel_submenu,
 			k_window_channel_shared_window, (long)online_open_account_picker);
 		parameters.load(&parameters);
@@ -397,6 +401,7 @@ c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameter
 	return screen;
 }
 
+// Pairs the account selection screen with its list for the chosen controllers.
 // @retail 0x24b4e7
 c_gamertag_select_screen::c_gamertag_select_screen(long channel, long window_slot, word user_flags) :
 	c_screen_with_menu(_screen_choose_account, channel, window_slot, user_flags, &list),
@@ -450,6 +455,7 @@ void c_gamertag_select_screen::update_tree()
 	c_ui_widget::update_tree();
 }
 
+// Returns the function that reopens this screen.
 // @retail 0x24ae45
 screen_load_proc c_gamertag_select_screen::get_load_proc()
 {

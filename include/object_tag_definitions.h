@@ -61,7 +61,11 @@ struct s_object_definition
 	short lightmap_shadow_mode;                         /* 0x18 */
 	byte impact_sound_size;                             /* 0x1a, read unsigned */
 	byte pad_1b[1];
-	dword runtime_flags;                                /* 0x1c */
+	union
+	{
+		dword runtime_flags;                            /* 0x1c */
+		byte runtime_flags_low;                         /* tint test in object_render_state_update_colors */
+	};
 	real dynamic_light_sphere_radius;                   /* 0x20 */
 	point3f dynamic_light_sphere_offset;                /* 0x24 */
 	long default_model_variant;                         /* 0x30 */
@@ -92,7 +96,7 @@ struct s_object_definition
 	s_tag_array widgets;                                /* 0x9c, tag references */
 	s_tag_array old_functions;                          /* 0xa4, 0x50-byte elements */
 	s_tag_array tint_sets;                              /* 0xac, s_tint_set in object_base_type.cpp, 0x10 bytes each */
-	s_tag_array preload_list;                           /* 0xb4 */
+	s_tag_array preload_list;                           /* 0xb4, s_predicted_resource */
 };
 CHECK_OFFSET(s_object_definition, object_type, 0x0);
 CHECK_OFFSET(s_object_definition, object_type_low, 0x0);
@@ -100,6 +104,7 @@ CHECK_OFFSET(s_object_definition, flags_low, 0x2);
 CHECK_OFFSET(s_object_definition, flags, 0x2);
 CHECK_OFFSET(s_object_definition, acceleration_scale, 0x14);
 CHECK_OFFSET(s_object_definition, impact_sound_size, 0x1a);
+CHECK_OFFSET(s_object_definition, runtime_flags_low, 0x1c);
 CHECK_OFFSET(s_object_definition, model.tag_index, 0x38);
 CHECK_OFFSET(s_object_definition, model_tag_index, 0x38);
 CHECK_OFFSET(s_object_definition, creation_effect.tag_index, 0x50);
@@ -357,9 +362,9 @@ struct s_biped_movement
 	long dead_material_name;                            /* +0x18 */
 	short living_global_material_index;                 /* +0x1c */
 	short dead_global_material_index;                   /* +0x1e */
-	s_tag_array dead_sphere_shapes;                     /* +0x20, 0x80-byte elements */
-	s_tag_array pill_shapes;                            /* +0x28, 0x50-byte elements */
-	s_tag_array sphere_shapes;                          /* +0x30, 0x80-byte elements */
+	s_tag_array dead_sphere_shapes;                     /* +0x20, s_physics_transformed_sphere, 0x80 bytes each */
+	s_tag_array pill_shapes;                            /* +0x28, s_physics_capsule_element, 0x50 bytes each */
+	s_tag_array sphere_shapes;                          /* +0x30, s_physics_transformed_sphere, 0x80 bytes each */
 	s_biped_movement_ground ground_physics;             /* +0x38 */
 	s_biped_movement_flying flying_physics;             /* +0x68 */
 };

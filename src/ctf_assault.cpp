@@ -2553,7 +2553,7 @@ void assault_plant_bomb(long marker_index, long object_index, long player_index)
 struct s_sort_record;
 typedef bool (__stdcall *t_record_fill)(long, void *, long, long, long, void *, s_sort_record *);
 void render_queue_add_surface(short group, long tag, long kind, real screen_size, t_record_fill fill,
-	dword value, void (__stdcall *callback)(void *), void *context, point3f const *position);
+	dword draw, void (__stdcall *callback)(void *), void *context, point3f const *position);
 
 /* Draws the ring around a goal for one pass of its material: 32 points, eight in each quadrant, at the radius
    of the goal. A base below 0 means the second goal of the base -1 - base_index. */

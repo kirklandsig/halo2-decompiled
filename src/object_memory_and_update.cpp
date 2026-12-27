@@ -1,8 +1,8 @@
 // @flags /O2 /Ob1 /Gr
 /* Allocates, grows and frees objects, collects garbage, requests resources and updates objects before and
-   after physics. Also handles object flags, names, owners and attachments. For garbage collection start at
-   objects_collect_garbage. For updates start at object_tick_before_physics and object_update_after_physics near the
-   end. */
+   after physics. Also handles map locations, flags, names, owners and attachments. Object headers stay in
+   their slots even when the data moves. objects_collect_garbage clears discarded objects to recover space.
+   The two updates are object_tick_before_physics and object_update_after_physics near the end. */
 #include "object_kinds.h"
 #include "scenario_named_objects.h"
 #include "object_search_marks.h"
@@ -56,9 +56,9 @@
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
-#define OBJECT_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & 0xffff])
+#define OBJECT_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & k_object_pool_index_mask])
 
-#define NODE_MASK_WORDS(count) (((count) + 31) >> 5)
+#define NODE_MASK_WORDS(count) (((count) + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift)
 
 enum
 {
@@ -88,7 +88,7 @@ void object_set_uses_scripted_lighting(long object_index, bool use_scripted_ligh
 	}
 }
 
-// Sets whether an object requests every cluster when it is connected to the map.
+// Sets whether the object asks to join every cluster (region of the level) when it connects to the map.
 // @retail 0xbc150
 void object_set_in_all_clusters(long object_index, bool in_all_clusters)
 {
@@ -111,6 +111,7 @@ bool object_find_location(long object_index, s_location *location)
 	location_find_for_position(location, center);
 	if (location->cluster_index == NONE)
 	{
+		// The sphere query needs the tree behind the level's collision surfaces.
 		collision_bsp_sphere_gather_hits((s_bsp3d const *)g_structure_collision_bsp, 0, 0, center,
 			object->world_bounding_sphere_radius, &hits);
 		if (hits.touched_leaves.count)
@@ -133,8 +134,9 @@ void object_set_collision_exclusion(long object_index, bool excluded)
 	}
 }
 
+// The tag stores a generic array. Its entries here are predicted resources.
 #define OBJECT_PRELOAD_LIST(index) \
-	((s_predicted_resource_block const *)&((s_object_definition *)g_tag_instances[(index) & 0xffff].bytes)->preload_list)
+	((s_predicted_resource_block const *)&((s_object_definition *)g_tag_instances[(index) & k_tag_index_mask].bytes)->preload_list)
 
 /* Requests the resources that an object definition lists in advance and returns whether they are ready. A
    definition of NONE counts as ready. skip_bitmaps leaves out ordinary textures and lightmap bitmaps. Without it
@@ -198,7 +200,7 @@ bool garbage_collection_must_go_on(long level, bool *critical_out)
 	{
 		if (level != _garbage_active_limit)
 		{
-			s_loop_allocator *loop = (s_loop_allocator *)g_object_memory;
+			s_loop_allocator *loop = g_object_memory;
 			long used;
 			if (!loop->last)
 				used = 0;
@@ -238,16 +240,17 @@ void __stdcall garbage_gather_objects(long level, s_garbage_object_list *buffer,
 	}
 }
 
-// Moves the objects together in memory, so that the free space is in one piece.
+// Moves the objects together in memory, so that the free space is in one piece. Returns zero deletions.
 // @retail 0xbf360
 long __stdcall garbage_compact_memory(long level, void *buffer, long size, bool *again,
 	void *unused, long unused_size)
 {
-	loop_compact((s_loop_allocator *)g_object_memory);
+	loop_compact(g_object_memory);
 	return 0;
 }
 
 // Deletes the next garbage object on the list if its time is up and no player sees it.
+// Returns the number deleted (zero or one) and sets again if more entries remain.
 // Forced collection skips the player visibility test. Collection to limit active garbage skips inactive objects.
 // @retail 0xbf2c0
 long __stdcall garbage_delete_next_object(long level, void *buffer, long size, bool *again,
@@ -314,13 +317,13 @@ void objects_collect_garbage()
 	else
 	{
 		long used;
-		if (!((s_loop_allocator *)g_object_memory)->last)
+		if (!g_object_memory->last)
 			used = 0;
 		else
-			used = (byte *)((s_loop_allocator *)g_object_memory)->last +
-				((s_loop_allocator *)g_object_memory)->last->size - ((s_loop_allocator *)g_object_memory)->base;
+			used = (byte *)g_object_memory->last +
+				g_object_memory->last->size - g_object_memory->base;
 		// The initial 5% check counts all unused headers, including gaps below the high water mark.
-		if (((s_loop_allocator *)g_object_memory)->size - used <= k_start_collection_bytes ||
+		if (g_object_memory->size - used <= k_start_collection_bytes ||
 			k_object_capacity - g_object_headers->actual_count <= k_start_collection_headers)
 			level = _garbage_low_memory;
 		else if (g_object_globals->active_garbage_count >= k_start_active_garbage)
@@ -382,10 +385,12 @@ void objects_collect_garbage()
 void object_adjust_node_matrices(long object_index)
 {
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+	s_object_definition *definition =
+		(s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	if (definition->model_tag_index != NONE)
 	{
-		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+		s_model_tag_view *model =
+			(s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
 		if (model->render_model_index != NONE && model->animation_graph_index != NONE)
 		{
 			long count;
@@ -475,6 +480,7 @@ bool object_stores_pose(long object_index)
 	return result != 0;
 }
 
+// Records the search stamp and returns true only for the first visit to this slot.
 static __forceinline bool object_mark_for_search(long index, long stamp)
 {
 	bool result = false;
@@ -490,7 +496,7 @@ static __forceinline bool object_mark_for_search(long index, long stamp)
 // @retail 0xbec70
 bool object_mark_once(long object_index)
 {
-	return object_mark_for_search(object_index & 0xffff, g_object_search_marks.stamp);
+	return object_mark_for_search(object_index & k_object_pool_index_mask, g_object_search_marks.stamp);
 }
 
 // Gives a scenario object name to an object, when no other object bears it.
@@ -529,6 +535,7 @@ void object_release_scenario_name(long object_index)
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	if (object->name_index != NONE)
 	{
+		// This view exposes the scenario's object name count.
 		s_scenario_name_table *scenario = (s_scenario_name_table *)g_scenario;
 		object->name_index = NONE;
 		for (short i = 0; i < scenario->object_name_count; i++)
@@ -541,7 +548,7 @@ void object_release_scenario_name(long object_index)
 
 void __stdcall object_nodes_build_from_pose(long object_index);
 
-// Creates the widgets and the attachments of an object. A projectile gets no widgets.
+// Creates the widgets (antennas, cloth and liquids) and attachments of an object. A projectile gets no widgets.
 // @retail 0xbe690
 void object_widgets_and_attachments_new(long object_index)
 {
@@ -590,7 +597,8 @@ void __stdcall object_wake_attached_units(long object_index)
 }
 
 // Finds an object by its placement identifier. Returns the last matching object in table order, or NONE.
-// Only _placement_source_with_origin_bsp also compares the origin BSP.
+// Only _placement_source_with_origin_bsp also compares the level section where the object began.
+// Each identifier starts at the unique ID and spans the next four bytes as well.
 // @retail 0xbf760
 long object_find_by_identifier(long const *identifier_words)
 {
@@ -648,8 +656,9 @@ long __stdcall object_allocate(short size)
 	long index = record_pool_allocate(g_object_headers);
 	if (index != NONE)
 	{
-		s_object_allocation_header *header = (s_object_allocation_header *)g_object_headers->data + (index & 0xffff);
-		if (loop_allocate((s_loop_allocator *)g_object_memory, &header->object, size, 0, 0))
+		s_object_allocation_header *header =
+			(s_object_allocation_header *)g_object_headers->data + (index & k_object_pool_index_mask);
+		if (loop_allocate(g_object_memory, &header->object, size, 0, 0))
 		{
 			header->size = size;
 			memset(header->object, 0, size);
@@ -663,6 +672,7 @@ long __stdcall object_allocate(short size)
 	return index;
 }
 
+// Frees the block whose allocator header immediately precedes the object.
 static __forceinline void object_unlink_memory_block(s_loop_allocator *loop, void *object)
 {
 	s_loop_block *block = (s_loop_block *)object - 1;
@@ -681,11 +691,12 @@ static __forceinline void object_unlink_memory_block(s_loop_allocator *loop, voi
 // @retail 0xbc300
 void __stdcall object_free(long object_index)
 {
-	s_object_allocation_header *header = (s_object_allocation_header *)g_object_headers->data + (object_index & 0xffff);
+	s_object_allocation_header *header =
+		(s_object_allocation_header *)g_object_headers->data + (object_index & k_object_pool_index_mask);
 	header->flags = 0;
 	if (header->object)
 	{
-		object_unlink_memory_block((s_loop_allocator *)g_object_memory, header->object);
+		object_unlink_memory_block(g_object_memory, header->object);
 		header->object = 0;
 	}
 	record_pool_release(g_object_headers, object_index);
@@ -698,7 +709,8 @@ void __stdcall object_free(long object_index)
 bool object_memory_append(long object_index, long block_offset, short size, long alignment_bits)
 {
 	bool result = false;
-	s_object_allocation_header *header = (s_object_allocation_header *)g_object_headers->data + (object_index & 0xffff);
+	s_object_allocation_header *header =
+		(s_object_allocation_header *)g_object_headers->data + (object_index & k_object_pool_index_mask);
 	if ((short)size == 0)
 	{
 		s_object_data_block *block = (s_object_data_block *)((byte *)object_get_common_datum(object_index) + (short)block_offset);
@@ -711,7 +723,7 @@ bool object_memory_append(long object_index, long block_offset, short size, long
 	long mask = (1 << (byte)alignment_bits) - 1;
 	long extra = (short)size + mask;
 	long new_size = header->size + extra;
-	if (loop_reallocate((s_loop_allocator *)g_object_memory, &header->object, new_size, 0, 0))
+	if (loop_reallocate(g_object_memory, &header->object, new_size, 0, 0))
 	{
 		short old_size = header->size;
 		header->size += (short)extra;
@@ -730,11 +742,12 @@ bool object_memory_append(long object_index, long block_offset, short size, long
 void object_request_late_update(long object_index)
 {
 	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
-	s_object_header_datum *header = &headers[object_index & 0xffff];
+	s_object_header_datum *header =
+		&headers[object_index & k_object_pool_index_mask];
 	if (TEST_FIELD_BIT(header->has_parent))
 	{
 		object_index = object_get_root(object_index);
-		header = &headers[object_index & 0xffff];
+		header = &headers[object_index & k_object_pool_index_mask];
 	}
 	if (header->flags & k_object_header_active)
 	{
@@ -752,6 +765,14 @@ struct s_item_player_flags
 	word is_held_by_player : 1;
 	word : 12;
 };
+
+// The full item layout is private to items.cpp. Only items have this flag after the common data.
+struct s_item_player_view
+{
+	s_object_common_datum object;
+	s_item_player_flags item;
+};
+CHECK_OFFSET(s_item_player_view, item, 0x12c);
 
 // Returns true if a child is tied to a player or an ancestor is a player-controlled unit.
 // Each child gets the full recursive check in object_is_tied_to_player.
@@ -778,7 +799,7 @@ static __forceinline bool object_relative_has_player(s_object_common_datum *obje
 }
 
 // Checks the object and its descendants for a player-controlled biped or vehicle or an item held
-// by a player. Player-controlled ancestors and a root kept for a campaign player also count.
+// by a player. Player-controlled ancestors also count. GAME_BUILD includes roots kept for campaign players.
 // @retail 0xbeb30
 bool __stdcall object_is_tied_to_player(long object_index)
 {
@@ -799,7 +820,7 @@ bool __stdcall object_is_tied_to_player(long object_index)
 			result = true;
 		else if (((1 << object->object_type) & k_object_item_mask))
 		{
-			if (TEST_FIELD_BIT(((s_item_player_flags *)(object + 1))->is_held_by_player))
+			if (TEST_FIELD_BIT(((s_item_player_view *)object)->item.is_held_by_player))
 				result = true;
 		}
 	}
@@ -870,7 +891,7 @@ void __stdcall object_update_after_physics(long object_index)
 	else if (object->havok_component_index != NONE && TEST_FIELD_BIT(object->physics_active))
 	{
 		s_havok_component *component = (s_havok_component *)(g_havok_components->data +
-			(object->havok_component_index & 0xffff) * (long)sizeof(s_havok_component));
+			(object->havok_component_index & k_record_pool_index_mask) * (long)sizeof(s_havok_component));
 		if ((bool)((component->flags >> _component_has_movable_body_bit) & 1))
 		{
 			long count = (dword)(long)object->node_matrices_size / sizeof(transform4x3f);
@@ -947,7 +968,7 @@ bool __stdcall object_tick_before_physics(long object_index)
 			}
 			if (object->havok_component_index != NONE && TEST_FIELD_BIT(object->physics_active))
 				havok_component_step_velocities((s_havok_component *)(g_havok_components->data +
-					(object->havok_component_index & 0xffff) * (long)sizeof(s_havok_component)));
+					(object->havok_component_index & k_record_pool_index_mask) * (long)sizeof(s_havok_component)));
 
 			if (object->awake_ticks > 0)
 			{
@@ -961,8 +982,8 @@ bool __stdcall object_tick_before_physics(long object_index)
 	return keep_awake;
 }
 
-// Releases an object's attached lights and looping sounds, finishes its effects and cuts loose its contrails. Returns the
-// object's flags.
+// Releases an object's attached lights and looping sounds, finishes its effects and cuts loose its contrails.
+// Returns the flags after clearing the light and looping sound bits.
 // @retail 0xbee60
 dword object_attachments_release(long object_index)
 {

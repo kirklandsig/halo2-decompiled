@@ -10,11 +10,13 @@
 #include "object_lifecycle.h"
 #include "havok_components.h"
 
+// Looks up a live header without checking whether the slot has been reused.
 static inline s_object_header_datum *object_query_header(long object_index)
 {
-	return (s_object_header_datum *)g_object_headers->data + (object_index & 0xffff);
+	return (s_object_header_datum *)g_object_headers->data + (object_index & k_object_pool_index_mask);
 }
 
+// Returns the live transform for a valid node. The object stores the array offset in bytes.
 // @retail 0xb8bd0
 transform4x3f *object_node_transform(long object_index, short node_index)
 {
@@ -76,7 +78,7 @@ void object_root_read_velocities(long object_index, vector3f *linear_velocity, v
 	if (object->havok_component_index != NONE)
 	{
 		s_havok_component *component = &((s_havok_component *)g_havok_components->data)[
-			object->havok_component_index & 0xffff];
+			object->havok_component_index & k_record_pool_index_mask];
 		// Keep the validity test here so the compiler can use the body index directly.
 		long rigid_body_index = component->main_rigid_body_index >= 0 &&
 			component->main_rigid_body_index < component->rigid_bodies.size

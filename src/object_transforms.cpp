@@ -1,9 +1,10 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Where an object and its nodes, the joints of its model, are in the world. Start at object_nodes_build_from_pose, at
-   the end, which builds the matrices of the nodes from the animation, the object's place and its parent.
+/* Where an object and its nodes, the joints of its model, are in the world. Start at object_nodes_build_from_pose,
+   near the end, which builds the matrices of the nodes from the animation, the object's place and its parent.
    Before it stand the object's own matrix and velocities, taking it into physics and out again, the lists of
    objects in each cluster (a region of the level) and the search for nearby objects through them, the defaults for a
-   new object, the lookup of an object that the scenario places, and animations that follow a value of the object. */
+   new object, the lookup of an object that the scenario places, and animations that follow a value of the object.
+   object_apply_impulse changes motion. object_nodes_complete_for_rendering adds deferred nodes and overlays. */
 
 #include "object_kinds.h"
 #include "model_tag.h"
@@ -91,6 +92,7 @@ extern s_sampled_node_mask g_sampled_node_mask;
 /* The object ends in blocks of varying size, such as its node matrices, which are reached through offsets from its
    start. An offset is NONE when the object has no such block. */
 
+// These declarations control which matrix operations the original compiler can inline.
 __declspec(noinline) void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position,
 	vector3f const *forward, vector3f const *up);
 
@@ -101,6 +103,7 @@ inline transform4x3f *object_compute_world_transform(long object_index, transfor
 // @retail 0xba160
 transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix)
 {
+	// The axes routine receives the matrix through a pointer to the argument.
 	transform4x3f *const *matrix_reference = &matrix;
 	s_record_pool *objects = g_object_headers;
 	s_object_common_datum *object = ((s_object_header_datum *)objects->data)[object_index & k_object_pool_index_mask].object;
@@ -180,8 +183,10 @@ void object_physics_remove_from_world(long object_index)
 // @retail 0xb8890
 void __stdcall object_physics_add_to_world(long object_index)
 {
+	// The lookup reads the index through a pointer to the argument.
 	long const *index_reference = &object_index;
-	s_object_common_datum *object = (s_object_common_datum *)((s_object_header_datum *)g_object_headers->data)[*index_reference & k_object_pool_index_mask].object;
+	s_object_common_datum *object =
+		((s_object_header_datum *)g_object_headers->data)[*index_reference & k_object_pool_index_mask].object;
 	long component_index = object->havok_component_index;
 	if (component_index != NONE)
 	{
@@ -253,6 +258,7 @@ void object_build_cluster_record(long object_index, s_object_cluster_record *rec
 	record->radius = object->world_bounding_sphere_radius;
 }
 
+// The inline declaration lets the original compiler expand the refresh at its callers.
 inline void object_refresh_cluster_record(long object_index);
 
 // Rebuilds the record of a collidable object in the clusters it is in.
@@ -265,7 +271,7 @@ void object_refresh_cluster_record(long object_index)
 	{
 		s_object_cluster_record record;
 		object_build_cluster_record(object_index, &record);
-		cluster_partition_update_payload((s_cluster_partition *)&g_partition_colliding_storage,
+		cluster_partition_update_payload(&g_partition_colliding_storage,
 			object->cluster_partition_index, object_index, sizeof(record), &record);
 	}
 }
@@ -289,6 +295,7 @@ static __forceinline long object_cluster_walk_next(s_record_pool *array, s_objec
 		byte **data = &array->data;
 		s_cluster_object_link *link = (s_cluster_object_link *)(*data + (iterator->next & k_record_pool_index_mask) * *size);
 		long next = link->next;
+		// Cluster walks read only the low byte of the stored object type.
 		*record = (s_object_cluster_reference *)&link->record;
 		if (next != NONE)
 			_mm_prefetch((char const *)(*data + (next & k_record_pool_index_mask) * *size), _MM_HINT_T0);
@@ -306,23 +313,23 @@ static __forceinline long object_cluster_walk_next(s_record_pool *array, s_objec
 // @retail 0xb8940
 long cluster_first_collidable_object(long cluster_index, s_object_cluster_reference **record, s_object_cluster_iterator *iterator)
 {
-	iterator->next = ((long *)g_partition_colliding_storage.cluster_first_data_references)[(short)cluster_index];
-	return object_cluster_walk_next((s_record_pool *)g_partition_colliding_storage.data_references, iterator, record);
+	iterator->next = g_partition_colliding_storage.cluster_first_data_references[(short)cluster_index];
+	return object_cluster_walk_next(g_partition_colliding_storage.data_references, iterator, record);
 }
 
 // Returns the next collidable object of a cluster walk and its record, or NONE.
 // @retail 0xb89b0
 long cluster_next_collidable_object(s_object_cluster_reference **record, s_object_cluster_iterator *iterator)
 {
-	return object_cluster_walk_next((s_record_pool *)g_partition_colliding_storage.data_references, iterator, record);
+	return object_cluster_walk_next(g_partition_colliding_storage.data_references, iterator, record);
 }
 
 // Starts a walk over the objects without collision in a cluster and returns the first, or NONE.
 // @retail 0xb8a10
 long cluster_first_noncollidable_object(long cluster_index, s_object_cluster_reference **record, s_object_cluster_iterator *iterator)
 {
-	iterator->next = ((long *)g_partition_noncolliding_storage.cluster_first_data_references)[(short)cluster_index];
-	return object_cluster_walk_next((s_record_pool *)g_partition_noncolliding_storage.data_references, iterator, record);
+	iterator->next = g_partition_noncolliding_storage.cluster_first_data_references[(short)cluster_index];
+	return object_cluster_walk_next(g_partition_noncolliding_storage.data_references, iterator, record);
 }
 
 #define FLAG(bit) (1 << (bit))
@@ -344,6 +351,8 @@ void object_placement_set_defaults(void *placement_data, long tag_index, long ob
 	placement->tint_mask = 0;
 	short *controller_type = &placement->signed_controller_type; /* Keep the indirect store, to match the original's code. */
 	*controller_type = NONE;
+	// The live object's policy 0 allows transitions between map sections.
+	// scenario_object_placement.cpp calls it _object_bsp_policy_allow_transitions.
 	placement->bsp_policy = 0;
 	s_unit_record *object = (s_unit_record *)object_try_get(object_index, NONE);
 	placement->team = NONE;
@@ -415,6 +424,7 @@ void *__stdcall scenario_find_placed_object(s_placement_identifier const *identi
 	return result;
 }
 
+// Sets a transform with unit scale, no rotation and no displacement.
 static inline void identity_transform_set(transform4x3f *matrix)
 {
 	matrix->scale = 1.0f;
@@ -551,7 +561,7 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 		{
 			s_object_cluster_reference *record = 0;
 			for (long object = cluster_first_collidable_object(cluster, &record, &colliding_iterator); object != NONE;
-				 object = object_cluster_walk_next((s_record_pool *)g_partition_colliding_storage.data_references,
+				 object = object_cluster_walk_next(g_partition_colliding_storage.data_references,
 					 &colliding_iterator, &record))
 			{
 				if (!(type_mask & (1 << record->type)))
@@ -582,7 +592,7 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 		{
 			s_object_cluster_reference *record = 0;
 			for (long object = cluster_first_noncollidable_object(cluster, &record, &noncolliding_iterator); object != NONE;
-				 object = object_cluster_walk_next((s_record_pool *)g_partition_noncolliding_storage.data_references,
+				 object = object_cluster_walk_next(g_partition_noncolliding_storage.data_references,
 					 &noncolliding_iterator, &record))
 			{
 				if (!(type_mask & (1 << record->type)))
@@ -688,7 +698,7 @@ void __stdcall object_apply_function_animations(long object_index, s_render_mode
 }
 
 // Turns an object's node matrices back into orientations relative to each node's parent, so that an animation
-// can go on from where physics left the nodes. node_mask is a bit vector of the nodes to do; 0 means all.
+// can go on from where physics left the nodes. node_mask holds the address of a bit vector or zero for all nodes.
 // @retail 0xbfa40
 void object_orientations_from_matrices(long object_index, long node_mask)
 {
@@ -720,7 +730,7 @@ void object_orientations_from_matrices(long object_index, long node_mask)
 	matrix4x3_invert(&root, &inverse_root);
 	for (long i = 0; i < count; ++i)
 	{
-		if (!node_mask || (((dword *)node_mask)[i >> 5] & (1 << (i & 31))))
+		if (!node_mask || (((dword *)node_mask)[i >> k_bit_vector_dword_shift] & (1 << (i & k_bit_vector_dword_mask))))
 		{
 			short node_parent = model->nodes[i].parent_node_index;
 			if ((dword)(long)node_parent != (dword)NONE)
@@ -780,16 +790,17 @@ void object_sample_animation_pose(long object_index, s_render_model_default_node
 void __stdcall object_apply_impulse(long object_index, long node_index, point3f const *point,
 	vector3f const *velocity_change, vector3f const *spin)
 {
-	long result_object;
+	long result_object_index;
 	vector3f linear, angular;
 	if (havok_object_apply_impulse(object_index, node_index, point, velocity_change, spin,
-		&result_object, &linear, &angular))
+		&result_object_index, &linear, &angular))
 	{
-		s_object_common_datum *object = ((s_object_header_datum *)g_object_headers->data)[result_object & k_object_pool_index_mask].object;
+		s_object_common_datum *object =
+			((s_object_header_datum *)g_object_headers->data)[result_object_index & k_object_pool_index_mask].object;
 		/* by its offset, to match the original's code */
 		*((byte *)object + offsetof(s_object_common_datum, motion_state_flags)) &= ~(long)k_motion_at_rest;
-		object_wake_with_parents(result_object);
-		object_request_late_update(result_object);
+		object_wake_with_parents(result_object_index);
+		object_request_late_update(result_object_index);
 		object->linear_velocity = linear;
 		object->angular_velocity = angular;
 	}
@@ -929,6 +940,11 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 #include "quaternion_and_segment_math.h"
 
 // The pose builder sets bit 0 before sampling, even if no sample mask is needed.
+enum
+{
+	k_object_animation_mask_initialized_flag = 1,
+	_animation_clip_absolute_root_bit = 1
+};
 dword g_object_animation_sample_mask_initialized;
 extern real_quaternion_transform *g_real_math_identity_transform;
 void __stdcall havok_component_update_node_matrices(byte *component, dword *mask, real amount);
@@ -962,7 +978,7 @@ bool simulation_object_get_smoothed_orientation(long index, vector3f *forward, v
 void __stdcall object_nodes_build_from_pose(long object_index)
 {
 	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask];
-	s_object_common_datum *object = (s_object_common_datum *)header->object;
+	s_object_common_datum *object = header->object;
 	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	long node_count = (dword)object->node_matrices_size / sizeof(transform4x3f);
 	transform4x3f *matrices = (transform4x3f *)((byte *)object + object->node_matrices_offset);
@@ -971,9 +987,9 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 	if (((1 << definition->object_type_low) & k_object_biped_flag) &&
 		((s_biped_record *)OBJECT_DATUM_AT(object_index))->ragdoll_mode == _ragdoll_frozen)
 		return;
-	// The nodes that physics controls
+	// The mask has one bit per node, rounded up to whole words. Physics sets the bits for nodes it controls.
 	dword mask[k_animation_node_mask_words];
-	memset(mask, 0, ((node_count + 31) >> 5) * sizeof(dword));
+	memset(mask, 0, ((node_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift) * sizeof(dword));
 	long component_index = object->havok_component_index;
 	if (component_index != NONE && (bool)((object->rigid_body_flags >> (long)_object_physics_active_bit) & 1))
 	{
@@ -1022,8 +1038,8 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 				s_animation_state *state = (s_animation_state *)((byte *)object + object->animation_state_offset);
 				if (state->graph_tag_index != NONE)
 				{
-					if (!(g_object_animation_sample_mask_initialized & 1))
-						g_object_animation_sample_mask_initialized |= 1;
+					if (!(g_object_animation_sample_mask_initialized & k_object_animation_mask_initialized_flag))
+						g_object_animation_sample_mask_initialized |= k_object_animation_mask_initialized_flag;
 					dword *sample_mask = 0;
 					// Only objects that store orientations can defer the nodes marked in the model.
 					// Bit 30 tells object_nodes_complete_for_rendering to sample them if needed.
@@ -1040,14 +1056,15 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 					// Bit 1 marks a clip that gives the root's place in the world, not one relative to the object.
 					if (state->graph_tag_index != NONE && animation_state_has_animation(state))
 						root_absolute = (bool)((state->channels[_animation_channel_base].animation_channel_get_clip()->
-							internal_flags >> 1) & 1);
+							internal_flags >> (long)_animation_clip_absolute_root_bit) & 1);
 				}
 			}
 		}
 		if (!render_model->node_count)
 			orientations[0] = *(rigid_transform_scaled *)g_real_math_identity_transform;
-		// The matrix of the root: from the object's place, smoothed for an object of the network (bit 0 of
-		// smoothing_flags), or from the animation
+		// The root comes from the animation or the object's position and axes.
+		// Network objects can smooth that position and orientation. Bit 0 of smoothing_flags
+		// is k_object_smoothing_active in simulation_objects.cpp.
 		if (!bit_vector_test(mask, 0))
 		{
 			if (root_absolute)

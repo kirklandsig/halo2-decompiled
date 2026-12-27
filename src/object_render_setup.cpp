@@ -1,6 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 /* Decides how an object is drawn in the current view: its detail level, and the overlay effects for shields,
-   camouflage and object functions. */
+   camouflage and object functions. A batch groups the models to draw together, such as the
+   first-person arms and weapons. */
 #include "object_kinds.h"
 #include "model_tag.h"
 #include "render_model_tag.h"
@@ -35,9 +36,9 @@ enum
 #define k_model_camouflage_strength 0.99f
 
 // Sets the flags, overlays and sort levels of an object's render batch and chooses the detail level. Returns the
-// number of models to draw, or zero when hidden. object_render_batch_prepare then fills the rest of the batch, with
-// the models and their sections. Nonzero query_mode (light and shadow queries) skips vertex lighting and all
-// overlays except camouflage.
+// number of models to draw, or zero for a hidden object or missing model. object_render_batch_prepare then fills
+// the rest of the batch with the models and their sections. Nonzero query_mode (light and shadow queries)
+// skips vertex lighting and all overlays except camouflage.
 // @retail 0x4bcc0
 short object_render_batch_setup(byte *batch_storage, long object_index, real distance, long query_mode,
 	bool *uses_first_person_models, bool ignores_first_person, signed char *detail_level)
@@ -48,25 +49,27 @@ short object_render_batch_setup(byte *batch_storage, long object_index, real dis
 	// Only a visible object can use the cached first-person models.
 	batch->flags = 0;
 	bool visible = false;
-	bool is_target = false;
+	bool is_first_person_unit = false;
 	if (!object_or_parent_hidden(object_index))
 	{
 		visible = true;
-		is_target = object_index == g_first_person_render_models.object_index;
+		is_first_person_unit = object_index == g_first_person_render_models.object_index;
 	}
 	// The pointer is required in spite of this test. A visible object reads it again below.
 	if (uses_first_person_models)
-		*uses_first_person_models = is_target;
+		*uses_first_person_models = is_first_person_unit;
 	if (visible)
 	{
 		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+		s_object_definition *definition =
+			(s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 		if (ignores_first_person)
 			*uses_first_person_models = false;
 		long model_index = definition->model_tag_index;
 		if (model_index != NONE)
 		{
-			s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+			s_model_tag_view *model =
+				(s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 			model_count = object_get_render_model_count(object_index, *uses_first_person_models);
 			if (model_count > 0)
 			{
@@ -77,7 +80,7 @@ short object_render_batch_setup(byte *batch_storage, long object_index, real dis
 					if (render_model_index != NONE)
 					{
 						s_render_model_tag_view *render_model =
-							(s_render_model_tag_view *)g_tag_instances[render_model_index & 0xffff].bytes;
+							(s_render_model_tag_view *)g_tag_instances[render_model_index & k_tag_index_mask].bytes;
 						if (render_model->light_transfer_count > 0)
 						{
 							s_light_transfer_definition *blocks = render_model->light_transfer;
@@ -96,8 +99,9 @@ short object_render_batch_setup(byte *batch_storage, long object_index, real dis
 					// The object and model tags are looked up again after the cache call
 					// to match the original's code.
 					s_object_definition *object_definition =
-						(s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
-					byte *model_data = g_tag_instances[object_definition->model_tag_index & 0xffff].bytes;
+						(s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
+					s_model_tag_view const *model_data =
+						(s_model_tag_view const *)g_tag_instances[object_definition->model_tag_index & k_tag_index_mask].bytes;
 					if (g_render_view_storage.uses_detail_override)
 						distance *= k_detail_override_distance_scale;
 					if (!fixed_level)
@@ -106,7 +110,7 @@ short object_render_batch_setup(byte *batch_storage, long object_index, real dis
 							distance *= k_body_depleted_distance_scale;
 						real fraction;
 						*detail_level = (signed char)object_choose_detail_level(object_index, distance,
-							(s_model_distance_settings const *)(model_data + (long)offsetof(s_model_tag_view, distance_settings)), &fraction);
+							&model_data->distance_settings, &fraction);
 						long maximum = (batch->flags & k_render_batch_light_transfer_flag)
 							? k_light_transfer_detail_limit : g_render_object_detail_level_limit;
 						*detail_level = (signed char)PIN(*detail_level, 0, maximum);

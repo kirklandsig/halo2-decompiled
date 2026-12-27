@@ -1005,7 +1005,7 @@ long s_model_region_sections::build_node_matrices(long model_index, byte lod, tr
 
 byte g_visible_geometry_force_unbounded, g_visible_geometry_force_empty_bounds;
 
-__declspec(noinline) void object_render_state_set_detail_level(long object_index, signed char value);
+__declspec(noinline) void object_render_state_set_detail_level(long object_index, signed char detail_level);
 
 // Picks loaded sections for the regions of an object's model and leaves their detail level in level.
 // At the requested level a region can keep its previous permutation while the requested one loads. If that fails,

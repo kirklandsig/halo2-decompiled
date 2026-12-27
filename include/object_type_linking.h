@@ -14,7 +14,8 @@ void __fastcall object_dispatch_structure_loaded(long object_index);
 /* Tells each of the object's types that the current structure of the map is about to go away. */
 void __fastcall object_dispatch_structure_unloading(long object_index);
 
-/* Lets each type of an object that is about to be created change its placement, which starts with its tag. */
-void __fastcall object_dispatch_adjust_placement(long *placement);
+/* Lets each type adjust the placement before creation. The caller passes the address of the first
+   field of s_object_placement_data. A handler can cancel creation by setting tag_index to NONE. */
+void __fastcall object_dispatch_adjust_placement(long *placement_tag_index);
 
 #endif
