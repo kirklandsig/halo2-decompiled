@@ -8,16 +8,15 @@
 /* Tells whether the game accepts this breakable surface group number and reads it back unchanged. */
 static bool takes(long group)
 {
-	static byte packet[16];
-	static long definition[16];
+	alignas(short) static byte packet[16];
+	static c_breakable_surface_group_entity_definition definition;
 	short read = 0;
 	s_bitstream stream;
 
 	*(short *)packet = (short)group;
 	stream_set_buffer(&stream, packet, sizeof(packet));
 	bitstream_begin_reading(&stream);
-	return ((c_breakable_surface_group_entity_definition *)definition)->c_breakable_surface_group_entity_definition::read_creation_data(
-		sizeof(read), &read, &stream) && read == group;
+	return definition.read_creation_data(sizeof(read), &read, &stream) && read == group;
 }
 
 static void port_test(void)

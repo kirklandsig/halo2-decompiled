@@ -72,7 +72,7 @@ static void port_test(void)
 	limit_check(changes(ROOM + 1, 2) == ROOM && near_places[ROOM].ramped_entry_index == NONE,
 		"a 25th place keeps its fog");
 	limit_check(told == 1, "that limit is told too");
-	/* The 40th place keeps its fog. */
+	/* Of 40 places in all, check the last one as well as the number of blends. */
 	limit_check(changes(PLACES, 2) == ROOM && near_places[PLACES - 1].ramped_entry_index == NONE,
 		"so do 40 places after the 24th");
 }

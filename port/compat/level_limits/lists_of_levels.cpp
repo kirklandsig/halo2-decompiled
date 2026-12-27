@@ -10,9 +10,9 @@ s_tag_header_globals *g_globals_tag;
 s_loaded_scenario *g_scenario;
 s_record_pool *g_level_campaign_handles, *g_level_multiplayer_handles;
 
-static long listed, sorted;
-void __fastcall record_pool_release_all(s_record_pool *) { listed = 0; }
-long __fastcall record_pool_allocate(s_record_pool *) { listed++; return NONE; }
+static long records_requested, sorted;
+void __fastcall record_pool_release_all(s_record_pool *) { records_requested = 0; }
+long __fastcall record_pool_allocate(s_record_pool *) { records_requested++; return NONE; }
 void c_array_sorter::sort_4byte(long *, unsigned long count, t_sort_4byte_compare_function, const void *) { sorted = count; }
 long __fastcall binary_search_4byte(long, const long *, long, t_search_4byte_compare_function, const long *) { return NONE; }
 
@@ -32,7 +32,7 @@ static long multiplayer_maps(long count)
 {
 	maps.count = count;
 	level_build_multiplayer_list(g_level_multiplayer_handles);
-	return listed;
+	return records_requested;
 }
 
 static void port_test(void)

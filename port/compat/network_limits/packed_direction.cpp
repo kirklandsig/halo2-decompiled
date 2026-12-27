@@ -27,7 +27,8 @@ static bool agree(vector3f const *first, vector3f const *second)
 	return product > 0.9999f && product < 1.0001f;
 }
 
-static bool reads(dword index, vector3f *direction, vector3f *velocity)
+/* Decode both vectors and return true if both have unit length and point the same way. */
+static bool decode_and_compare(dword index, vector3f *direction, vector3f *velocity)
 {
 	static byte packet[64];
 	s_bitstream stream;
@@ -46,17 +47,18 @@ static bool reads(dword index, vector3f *direction, vector3f *velocity)
 
 static void port_test(void)
 {
+	enum { INDEX_STEP = 61 };
 	long const first_wrong = k_direction_face_count << k_direction_face_shift;
 	vector3f direction, velocity, last;
 	bool right = true, same = true;
 
-	for (long index = 0; index < first_wrong; index += 61)
-		right = right && reads(index, &direction, &velocity);
+	for (long index = 0; index < first_wrong; index += INDEX_STEP)
+		right = right && decode_and_compare(index, &direction, &velocity);
 	limit_check(right, "every face gives a direction of length 1, by both ways to read one");
-	reads(first_wrong - 1, &last, &velocity);
-	for (long index = first_wrong; index < 1 << k_direction_bits; index += 61)
+	decode_and_compare(first_wrong - 1, &last, &velocity);
+	for (long index = first_wrong; index < 1 << k_direction_bits; index += INDEX_STEP)
 	{
-		reads(index, &direction, &velocity);
+		decode_and_compare(index, &direction, &velocity);
 		same = same && agree(&direction, &last) && agree(&velocity, &last);
 	}
 	limit_check(same, "a face past the last one counts as the last");

@@ -1,8 +1,6 @@
 // Tests that a view and a sphere still find the same model parts when the level's search
 // tree sets any of four values. The walk stores the corner coordinates after the values.
 // With room for only one value, a write to another slot changes a corner coordinate.
-// The test writes numbers greater than the reach of both queries so that such a change
-// moves the box out of reach.
 // @with src/havok_tree_visibility.cpp src/havok_tree_leaf_walks.cpp
 
 #include "../../../src/havok_bounds_tree_volume_queries.cpp"
@@ -86,6 +84,8 @@ static void port_test(void)
 		"also behind commands that set the first value");
 	for (long slot = 1; slot < VALUE_SLOTS; slot++)
 	{
+		/* The commands store the high byte first. Even the smallest value, 255, exceeds the reach of 100.
+		   If a value replaces a corner coordinate, the next clip starts the box beyond both queries. */
 		unsigned char const one[] = { (unsigned char)(_havok_tree_command_set_value_8_slot_0 + slot), 0xff };
 		unsigned char const two[] = { (unsigned char)(_havok_tree_command_set_value_16_slot_0 + slot), 0x7f, 0xff };
 		unsigned char const four[] = { (unsigned char)(_havok_tree_command_set_value_32_slot_0 + slot), 0x40, 0, 0, 0 };

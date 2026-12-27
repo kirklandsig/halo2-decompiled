@@ -5,7 +5,7 @@
 #include "../../../src/simulation_update_encoding.cpp"
 #include "limits.h"
 
-enum { PLACES = 2048 };
+enum { PLACES = 2048, TEST_IDENTIFIER = 0x1234 };
 s_record_pool *g_object_headers, *g_player_records;
 void player_action_initialize(s_player_action *action)
 {
@@ -43,8 +43,9 @@ static void port_test(void)
 {
 	static s_record_pool objects, players;
 	static s_player_datum player_places[k_variant_player_limit];
-	long const last = 0x12340000 | (PLACES - 1), behind = 0x12340000 | PLACES;
-	long const last_player = 0x12340000 | (k_variant_player_limit - 1);
+	long const identifier_bits = TEST_IDENTIFIER << k_record_pool_salt_shift;
+	long const last = identifier_bits | (PLACES - 1), behind = identifier_bits | PLACES;
+	long const last_player = identifier_bits | (k_variant_player_limit - 1);
 
 	objects.maximum_count = PLACES;
 	g_object_headers = &objects;
@@ -58,7 +59,7 @@ static void port_test(void)
 	limit_check(!takes(NONE, NONE, NONE, last_player), "before there is a table of players, one that aims at a player is refused");
 	players.size = sizeof(s_player_datum);
 	players.data = (byte *)player_places;
-	player_places[k_variant_player_limit - 1].identifier = 0x1234;
+	player_places[k_variant_player_limit - 1].identifier = TEST_IDENTIFIER;
 	g_player_records = &players;
 	limit_check(takes(NONE, NONE, NONE, last_player), "one that aims at the last player is taken");
 }

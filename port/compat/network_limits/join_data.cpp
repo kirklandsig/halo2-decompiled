@@ -33,17 +33,17 @@ void loop_allocator_initialize(s_loop_allocator *, long, const char *, c_memory_
 void *__stdcall loop_allocator_zalloc(void *, long count, long size) { return memory_before_a_wall(count * size); }
 void __stdcall loop_allocator_zfree(void *, void *) {}
 
-/* Builds a packed block that expands to the requested number of bytes, all zero. The size comes first.
-   The block gives 1 to 258 zeros directly, then repeats the last zero in groups of 258. */
 static unsigned char *packed;
 static long packed_bits;
 
+/* Write ordinary fields low bit first. */
 static void pack_bits(unsigned long value, long count)
 {
 	for (long i = 0; i < count; i++, packed_bits++)
 		packed[packed_bits / 8] |= (value >> i & 1) << packed_bits % 8;
 }
 
+/* A fixed code starts with its high bit. */
 static void pack_code(unsigned long code, long count)
 {
 	while (count--)
@@ -57,17 +57,21 @@ static void pack_big_endian_32(unsigned long value)
 		pack_bits(value >> (8 * i), 8);
 }
 
+/* Builds a packed block that expands to the requested number of bytes, all zero. The size comes first.
+   The block gives 1 to 258 zeros directly, then repeats the last zero in groups of 258. */
 static long pack_zeros(long size)
 {
+	enum { REPEAT_LENGTH = 258 };
+
 	memset(packed, 0, k_join_buffer_size);
 	packed_bits = 0;
 	pack_big_endian_32(size);
 	pack_bits(0x0178, 16);              /* the header of the format */
 	pack_bits(1 | 1 << 1, 3);           /* the last block, with the codes that are fixed */
 	long left = size;
-	for (long literals = 1 + (size - 1) % 258; literals; literals--, left--)
+	for (long literals = 1 + (size - 1) % REPEAT_LENGTH; literals; literals--, left--)
 		pack_code(0x30, 8);             /* the fixed code for one zero byte */
-	for (; left; left -= 258)
+	for (; left; left -= REPEAT_LENGTH)
 	{
 		pack_code(0xc5, 8);             /* a length of 258 */
 		pack_code(0, 5);                /* a distance of 1 */

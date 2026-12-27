@@ -58,7 +58,7 @@ void __fastcall havok_entity_request_late_update(hkEntity const *entity)
 /* Ends a step in which the body falls asleep. Returns true if the game makes no call on the body after
    destruction, requests an update exactly when the body still sleeps, and destroys it exactly when
    the step holds the last reference. */
-static bool step_asks(c_test_body *body, short holds, bool awake)
+static bool step_handles_body_correctly(c_test_body *body, short holds, bool awake)
 {
 	static c_havok_reference_counted *bodies[1];
 
@@ -83,8 +83,10 @@ static void port_test(void)
 	g_physics_simulation_world = (hkWorld *)&world;
 	g_havok_component_listener = (byte *)&queue;
 
-	limit_check(step_asks(::new (room[0]) c_test_body(), 2, false), "a sleeping body that something else holds is updated");
-	limit_check(step_asks(::new (room[1]) c_test_body(), 2, true), "one that woke again is not");
-	limit_check(step_asks(::new (room[2]) c_test_body(), 1, false), "one that nothing else holds is asked before it goes");
-	limit_check(step_asks(::new (room[3]) c_test_body(), 1, true), "also if it woke again");
+	limit_check(step_handles_body_correctly(::new (room[0]) c_test_body(), 2, false),
+		"a sleeping body that something else holds is updated");
+	limit_check(step_handles_body_correctly(::new (room[1]) c_test_body(), 2, true), "one that woke again is not");
+	limit_check(step_handles_body_correctly(::new (room[2]) c_test_body(), 1, false),
+		"one that nothing else holds is asked before it goes");
+	limit_check(step_handles_body_correctly(::new (room[3]) c_test_body(), 1, true), "also if it woke again");
 }

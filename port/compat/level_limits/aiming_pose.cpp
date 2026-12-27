@@ -9,7 +9,7 @@
 #include "../../../src/animation_node_sampling.cpp"
 #include "../network_limits/limits.h"
 
-enum { NODES = 40, UNCOMPRESSED_ANIMATED_CODEC = 2, PACKED = 16, FLAGS = NODE_FLAGS_SIZE(NODES) };
+enum { NODES = 40, UNCOMPRESSED_ANIMATED_CODEC = 2, PACKED = 16, POSE_DISTANCE = 10, FLAGS = NODE_FLAGS_SIZE(NODES) };
 
 s_animation_output *g_animation_decode_output;
 long g_animation_rotation_channel_index, g_animation_translation_channel_index, g_animation_scale_channel_index;
@@ -23,7 +23,7 @@ void animation_codec_uncompressed_rotation_sample()
 void animation_codec_uncompressed_translation_sample()
 {
 	g_animation_decode_output->position.i =
-		(real)(g_animation_translation_channel_index + 10 * g_sampling_settings.frame_index);
+		(real)(g_animation_translation_channel_index + POSE_DISTANCE * g_sampling_settings.frame_index);
 	g_animation_decode_output->position.j = g_animation_decode_output->position.k = 0.0f;
 }
 void animation_codec_uncompressed_scale_sample() { g_animation_decode_output->scale = 1.0f; }
@@ -48,11 +48,14 @@ static byte every_node[FLAGS];
 static bool aims(byte type, real share, bool other_body)
 {
 	static s_graph_inheritance body;
-	s_aiming_screen screen = { 0.0f, 0.0f, 0, 0, 0.0f, 1.0f, 0, 1 };
+	s_aiming_screen screen = {};
 	s_animation_output *nodes = (s_animation_output *)memory_before_a_wall(NODES * sizeof(s_animation_output));
 	c_animation_in_graph id;
 	bool right = true;
 
+	/* With one frame per radian, the pitch is the share of the second pose. */
+	screen.up_pitch_per_frame = 1.0f;
+	screen.up_frame_count = 1;
 	body.node_map = other_numbers;
 	body.node_map_flags = every_node;
 	body.root_z_scale = 1.0f;
@@ -68,7 +71,7 @@ static bool aims(byte type, real share, bool other_body)
 	{
 		s_animation_output *node = &nodes[other_body ? NODES - 1 - i : i];
 
-		right = right && fabs(node->position.i - ((real)i + 10.0f * share)) < 0.001f && node->position.j == 0.0f &&
+		right = right && fabs(node->position.i - ((real)i + POSE_DISTANCE * share)) < 0.001f && node->position.j == 0.0f &&
 			fabs(node->rotation.w - 1.0f) < 0.001f && node->scale == 1.0f;
 	}
 	return right;

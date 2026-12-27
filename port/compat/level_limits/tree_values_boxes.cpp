@@ -16,7 +16,7 @@ static void list_make(s_havok_surface_key_list *list)
 static void walk_in_box(void)
 {
 	static c_havok_tree_bounds_query query;
-	s_query_bounds bounds = { _mm_set_ps1(0.0f), _mm_set_ps1(16777215.0f) };
+	s_query_bounds bounds = { _mm_set_ps1(0.0f), _mm_set_ps1(MAX_TREE_COORDINATE) };
 	s_havok_surface_key_list list;
 
 	list_make(&list);
@@ -26,7 +26,7 @@ static void walk_in_box(void)
 static void walk_in_sphere(void)
 {
 	static c_havok_tree_sphere_query query;
-	__m128 sphere = _mm_set_ps1(8388608.0f);
+	__m128 sphere = _mm_set_ps1((MAX_TREE_COORDINATE + 1) / 2);
 	s_havok_surface_key_list list;
 
 	list_make(&list);

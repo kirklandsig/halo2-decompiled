@@ -2,9 +2,9 @@
 // The game has places for 16 of them, and the scripts of a level can attach more in a row.
 
 #include "../../../src/damage.cpp"
-#include "../network_limits/limits.h"
+#include "record_pool_test.h"
 
-enum { PLACES = 16, OBJECTS = 60, HIT = 0, DEFINITION = 0, EFFECT = 1 };
+enum { PLACES = k_maximum_damage_parents, OBJECTS = 60, HIT = 0, DEFINITION = 0, EFFECT = 1 };
 
 s_record_pool *g_object_headers;
 s_tag_instance *g_tag_instances;
@@ -51,11 +51,9 @@ static long reached_of(long count, dword flags)
 
 static void port_test(void)
 {
-	static s_record_pool objects;
 	static s_tag_instance tags[2];
 
-	objects.data = (byte *)headers;
-	g_object_headers = &objects;
+	g_object_headers = pool_of(headers);
 	for (long i = 0; i < OBJECTS; i++)
 	{
 		headers[i].object = (s_object_common_datum *)memory_before_a_wall(sizeof(s_unit_record));
@@ -63,9 +61,9 @@ static void port_test(void)
 		DAMAGE_OBJECT(i)->havok_component_index = NONE;
 		DAMAGE_OBJECT(i)->first_child_object_index = NONE;
 	}
-	tags[DEFINITION].bytes = memory_before_a_wall(4096);
+	tags[DEFINITION].bytes = memory_before_a_wall(sizeof(s_object_definition));
 	((s_object_definition *)tags[DEFINITION].bytes)->model_tag_index = NONE;
-	tags[EFFECT].bytes = memory_before_a_wall(4096);
+	tags[EFFECT].bytes = memory_before_a_wall(sizeof(s_damage_effect_tag));
 	g_tag_instances = tags;
 	g_current_game = (s_current_game *)memory_before_a_wall(sizeof(s_current_game));
 	g_multiplayer_match_state = (s_multiplayer_match_state *)memory_before_a_wall(sizeof(s_multiplayer_match_state));

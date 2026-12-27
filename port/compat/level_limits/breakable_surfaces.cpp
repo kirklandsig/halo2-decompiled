@@ -21,9 +21,13 @@ short g_scenario_loaded_structure;
 static long told;
 extern "C" void __cdecl port_game_note(char const *) { told++; }
 
-/* The groups that the game asked an entity for. None can be made here, as when a network game has too many. */
-static long groups;
-void __fastcall breakable_surface_group_create_entity(long group) { groups = group + 1 > groups ? group + 1 : groups; }
+/* Track the highest group requested even when the network game has no room for another entity. */
+static long highest_group_plus_one;
+void __fastcall breakable_surface_group_create_entity(long group)
+{
+	if (group + 1 > highest_group_plus_one)
+		highest_group_plus_one = group + 1;
+}
 void __fastcall simulation_entity_delete(long, long) {}
 
 static s_structure_bsp_tag level;
@@ -40,7 +44,7 @@ static long slots_of(long in_structure, long piece_count, long in_piece)
 	structure.surface_count = in_structure;
 	cluster.instance_count = piece_count;
 	piece.bsp.surface_count = in_piece;
-	groups = told = 0;
+	highest_group_plus_one = told = 0;
 	breakable_surface_clear_mappings();
 	breakable_surface_forget_groups();
 	breakable_surface_build_groups();
@@ -77,8 +81,9 @@ static void port_test(void)
 	g_structure_collision_bsp = (s_collision_surface_list *)&structure;
 	g_current_game = &game;
 
-	limit_check(slots_of(38, 5, PER_PIECE) == 38 + 5 * PER_PIECE && groups == 3, "each surface gets a slot");
-	limit_check(slots_of(SLOTS, 0, 0) == SLOTS && groups == ALL_GROUPS && told == 0, "256 of them");
+	limit_check(slots_of(38, 5, PER_PIECE) == 38 + 5 * PER_PIECE && highest_group_plus_one == 3,
+		"each surface gets a slot");
+	limit_check(slots_of(SLOTS, 0, 0) == SLOTS && highest_group_plus_one == ALL_GROUPS && told == 0, "256 of them");
 	/* Surface 40 is in the second group of 32. */
 	g_breakable_surface_slot_tables.slot_identifiers[1] = 0;
 	limit_check(breakable_surface_get_group_entity(40, NONE) == 0 && breakable_surface_get_group_entity(40 - SLOTS, 0) == NONE,
@@ -87,6 +92,6 @@ static void port_test(void)
 		"the ninth surface of a piece gets none, and the limit is told");
 	limit_check(breakable_surface_get_group_entity(SLOTS - 1, k_structure_instance_limit + 5000) == NONE,
 		"a piece that the tables do not have is in no group");
-	limit_check(slots_of(SLOTS, PIECES, PER_PIECE) == SLOTS && told > 0 && groups == ALL_GROUPS,
+	limit_check(slots_of(SLOTS, PIECES, PER_PIECE) == SLOTS && told > 0 && highest_group_plus_one == ALL_GROUPS,
 		"with more than 256 the first of them get the slots");
 }

@@ -10,7 +10,7 @@
 static bool takes(long group)
 {
 	static byte packet[64];
-	static long definition[16];
+	static c_game_engine_event definition;
 	s_event event;
 	s_bitstream stream;
 
@@ -19,8 +19,7 @@ static bool takes(long group)
 	packet[0] = (byte)(0xf0 | group);
 	stream_set_buffer(&stream, packet, sizeof(packet));
 	bitstream_begin_reading(&stream);
-	stream.error = false;
-	return ((c_game_engine_event *)definition)->c_game_engine_event::decode(sizeof(event), &event, &stream) && event.type == group;
+	return definition.decode(sizeof(event), &event, &stream) && event.type == group;
 }
 
 static void port_test(void)
