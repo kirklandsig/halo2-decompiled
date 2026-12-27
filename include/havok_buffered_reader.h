@@ -15,7 +15,7 @@ enum e_havok_stream_result
 class c_havok_buffered_reader : public c_havok_stream_reader
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(k_havok_stream_memory_class, void, havok_stream_free_block)
+	HAVOK_REFERENCED_NEW(k_havok_stream_memory_class)
 	c_havok_stream_reader *source;
 	char *buffer;
 	int position;  /* Next unread byte. */

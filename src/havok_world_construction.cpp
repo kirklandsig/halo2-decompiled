@@ -49,7 +49,7 @@ struct s_havok_fixed_body_description : s_havok_body_description
 class c_havok_fixed_body_view : public hkEntity
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(k_havok_entity_allocation_tag, s_havok_entity_allocation_header, havok_entity_free_block)
+	HAVOK_REFERENCED_NEW(k_havok_entity_allocation_tag)
 
 	char unknown48[0xa0 - sizeof(hkEntity)];
 

@@ -23,24 +23,6 @@ struct s_havok_block_header;
 /* Release the entire motion block using its recorded size in bytes. */
 void __cdecl havok_motion_free_storage(s_havok_block_header *object);
 
-/* The object records its block size for havok_motion_free_storage.
-   Before construction only the common reference header is needed. */
-#define HAVOK_OPERATOR_NEW_ALLOCATE \
-	static __forceinline void *operator new(unsigned int size) \
-	{ \
-		c_havok_referenced_object *object = (c_havok_referenced_object *) \
-			g_havok_block_allocator->allocate_block(size, k_havok_motion_tag); \
-		object->size_and_flags = (unsigned short)size; \
-		return object; \
-	}
-
-#define HAVOK_OPERATOR_NEW \
-	HAVOK_OPERATOR_NEW_ALLOCATE \
-	static void operator delete(void *object) \
-	{ \
-		havok_motion_free_storage((s_havok_block_header *)object); \
-	}
-
 struct hkRotation;
 struct c_query_transform;
 
@@ -210,12 +192,7 @@ public:
 	/* Start at rest at the supplied world position and quaternion, with a unit sweep radius. */
 	c_motion_dispatch(void const *position, void const *orientation);
 
-	/* Returns the motion block to the allocator using the inherited size word. */
-	static void operator delete(void *object)
-	{
-		g_havok_block_allocator->release_block(object, ((c_motion_dispatch *)object)->size_and_flags,
-			k_havok_motion_tag);
-	}
+	HAVOK_REFERENCED_NEW(k_havok_motion_tag)
 
 	/* Advance the pose by the step duration in seconds. */
 	virtual void integrate(s_havok_motion_step const *step) = 0;

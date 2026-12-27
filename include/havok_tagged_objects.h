@@ -13,13 +13,11 @@
 struct s_havok_body_description;
 
 /* The rigid body supplies the fields after the vtable in havok_body_motion_entity.h.
-   The deleting destructor uses havok_entity_free_block. The constructor and destructor in
-   havok_entity_lifetime.cpp also need the base and the entity's member arrays. */
+   The constructor and destructor in havok_entity_lifetime.cpp also need the base and the entity's member arrays. */
 class c_havok_physics_entity
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(k_havok_entity_allocation_tag, s_havok_entity_allocation_header,
-		havok_entity_free_block)
+	HAVOK_REFERENCED_NEW(k_havok_entity_allocation_tag)
 
 	/* Initializes the entity with the material kind and contact report delay from description.
 	   The delay counts calls to process contacts to skip between reports.

@@ -18,7 +18,7 @@ public:
 class c_havok_stdio_reader : public c_havok_marked_reader
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(k_havok_stream_memory_class, void, havok_stream_free_block)
+	HAVOK_REFERENCED_NEW(k_havok_stream_memory_class)
 	FILE *file;
 	s_havok_stream_status is_ok;
 

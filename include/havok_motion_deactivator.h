@@ -48,7 +48,7 @@ void __cdecl havok_deactivator_free(void *block);
 class c_havok_motion_deactivator : public c_havok_deactivator_base
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(k_havok_deactivator_tag, void, havok_deactivator_free)
+	HAVOK_REFERENCED_NEW(k_havok_deactivator_tag)
 	float radius_squared; /* One quarter of the squared bounds diagonal, or -1 if there is no shape. */
 	byte unknown0c[4];
 	__m128 strict_position;

@@ -23,7 +23,7 @@ class c_havok_allocated_sphere_set : public c_shape_query_base
 {
 public:
 	typedef c_shape_query_base c_havok_shape_base;
-	REFERENCED_NEW_WITH_RELEASE(_havok_memory_tag_shape, void, havok_shape_block_free)
+	HAVOK_REFERENCED_NEW(_havok_memory_tag_shape)
 
 	long count;
 	__m128 points[k_havok_multisphere_capacity];
@@ -55,7 +55,7 @@ class c_havok_allocated_box : public c_allocated_convex_shape
 {
 public:
 	typedef c_allocated_convex_shape c_havok_rounded_shape_base;
-	REFERENCED_NEW_WITH_RELEASE(_havok_memory_tag_shape, void, havok_shape_block_free)
+	HAVOK_REFERENCED_NEW(_havok_memory_tag_shape)
 
 	__m128 half_extents; /* copied from info.first, with the minimum extent in w */
 	c_havok_allocated_box(s_havok_rounded_primitive_settings const &info);

@@ -46,7 +46,6 @@ public:
 	s_havok_sphere_motion_vector torque;
 	s_havok_sphere_motion_vector saved_linear;
 	s_havok_sphere_motion_vector saved_angular;
-	HAVOK_OPERATOR_NEW_ALLOCATE
 
 	/* Save the velocities and advance the centre and rotation by one step. */
 	virtual void integrate(s_havok_motion_step const *step);

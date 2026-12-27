@@ -38,7 +38,6 @@ class c_havok_diagonal_inertia_motion : public c_havok_motion_dispatch_base
 {
 public:
 	c_havok_diagonal_inertia_motion(void const *position, void const *orientation);
-	HAVOK_OPERATOR_NEW
 	__m128 saved_linear;
 	__m128 saved_angular;
 	s_havok_inverse_mass_properties diagonal; /* One vector in c_havok_motion_force_view. */
@@ -110,7 +109,6 @@ class c_havok_mean_velocity_motion : public c_havok_diagonal_inertia_motion
 {
 public:
 	c_havok_mean_velocity_motion(void const *position, void const *orientation);
-	using c_motion_dispatch::operator delete;
 
 	/* Advances the pose from the solver result and returns the next record. */
 	virtual void const *read_state(
