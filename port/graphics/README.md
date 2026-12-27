@@ -106,6 +106,7 @@ The tests compare the two paths pixel for pixel.
     python3 port/graphics/test.py                    # build and run everything
     python3 port/graphics/test.py --require-vulkan   # fail where there is no Vulkan device
     python3 port/graphics/test.py --compat DIR       # with another compiler layer
+    python3 port/graphics/test_graphics_tools.py     # what the runner reports when a build or a test fails; at once
 
 Use the [Linux build tools](../docs/building.md#the-tools). The tests build 32-bit programs. For the Vulkan tests
 install a 32-bit Vulkan driver. They look for `llvmpipe` unless `HALO2_PORT_VULKAN_DEVICE` names another device.

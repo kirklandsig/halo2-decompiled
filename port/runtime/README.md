@@ -70,6 +70,8 @@ Python 3, clang and the 32-bit build tools in [The tools](../docs/building.md#th
     python3 port/runtime/settings_test.py        # the settings: the table, the code, the page, the file; some seconds
     python3 port/runtime/linux/test.py           # play.sh, check-pc.sh and make-report.sh on made-up PCs
     python3 port/runtime/pc_check_test.py        # check-pc.exe and make-report.cmd with faults put in
+    python3 port/runtime/runner_checks_test.py   # what these commands report when a test goes wrong; under a second
+    python3 port/runtime/output_checks_test.py   # the same for damaged logs and saves
 
 The tests use their own folders and settings. The Linux families run under
 `build/port/runtime/root/`. For `test.py` read the count of checks passed in
@@ -108,6 +110,7 @@ could not use Wine. For `pc_check_test.py` check for `0 not checked`.
 | `windows/start_test.c` | the Windows start, the ways a player starts the program and `play.cmd`, for each C library |
 | `linux/test.py` | in each shell the host has: `check-pc.sh` on made-up PCs (`linux/check_pc_checks.py`, its PCs in `check_pc_cases.py`), `play.sh` with a stand-in game (`play_checks.py`), `make-report.sh` (`report_checks.py`); the C library of an older Linux (`older_linux_checks.py`) |
 | `pc_check_test.py` | `check-pc.exe` and `make-report.cmd` with faults put in, over both C libraries (its cases: `pc_check_cases.py`) |
+| `runner_checks_test.py`, `output_checks_test.py` | the tests' own reports, without a game: a run that fails, a log or a save with parts missing |
 | `report_cases.py` | what the file for a helper must leave out, and what it must keep, for both systems' tests |
 
 [More on the tests](docs/tests.md): how they are built, by hand, under Wine, and which need the network ports free.
