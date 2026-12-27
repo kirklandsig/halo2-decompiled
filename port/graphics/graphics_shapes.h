@@ -9,10 +9,13 @@
 
 /* ---- a level's shapes (graphics_level.c) ---- */
 
+/* Keep each saved stage the size of the table the game sees (graphics_push.h). */
+#define PORT_TEXTURE_STATE_COUNT (sizeof(D3D__TextureState[0]) / sizeof(D3D__TextureState[0][0]))
+
 /* the device's states that a pass is set in, kept and put back */
 struct port_level_saved
 {
-	DWORD render[PORT_RENDER_STATE_COUNT], stages[PORT_TEXTURE_STAGES][32];
+	DWORD render[PORT_RENDER_STATE_COUNT], stages[PORT_TEXTURE_STAGES][PORT_TEXTURE_STATE_COUNT];
 	struct D3DBaseTexture *textures[PORT_TEXTURE_STAGES];
 	D3DPIXELSHADERDEF program;
 	int has_program;

@@ -242,6 +242,24 @@ static void over_constants(void)
 		tried > 131000 && !wrong && !inexact);
 }
 
+/* Check how the draw packs its four reciprocals. Blue shares the second part of red. */
+static void test_packed_reciprocals(void)
+{
+	static float const divisors[4] = { 31, 63, 31, 255 };
+	static float const red[] = { PORT_OVER_31 }, green[] = { PORT_OVER_63 }, alpha[] = { PORT_OVER_255 };
+	static float const fallback[] = { PORT_OVER_15 }, unknown[4] = { 0, 15, 0, 15 };
+	float u[4 * PORT_U_VECTORS] = { 0 };
+	int stage = PORT_TEXTURE_STAGES - 1;
+	float *first = u + 4 * (PORT_U_OVER + stage), *rest = u + 4 * PORT_U_OVER_REST + 3 * stage;
+	port_shader_over_parts(stage, divisors, u);
+	test_check("the last stage packs RGBA then the remaining parts of red, green and alpha",
+		first[0] == red[0] && first[1] == green[0] && first[2] == red[0] && first[3] == alpha[0] &&
+		rest[0] == red[1] && rest[1] == green[1] && rest[2] == alpha[1]);
+	port_shader_over_parts(stage, unknown, u);
+	test_check("an unknown divisor uses both parts of the reciprocal of 15",
+		first[0] == fallback[0] && rest[0] == fallback[1] && first[1] == first[0] && rest[1] == rest[0]);
+}
+
 /* every word of a depth buffer to its fraction and back, by the processor and in the shaders' steps */
 static void every_word(void)
 {
@@ -293,5 +311,6 @@ int main(void)
 	inverses();
 	roots();
 	over_constants();
+	test_packed_reciprocals();
 	return test_done();
 }

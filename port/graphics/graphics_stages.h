@@ -122,6 +122,9 @@ enum port_form port_form(void);
 int port_snap_fast(void);
 long port_snap_library(float steps);
 
+/* Exclusive bound in pixels before conversion to fixed-point raster steps. */
+#define PORT_RASTER_COORDINATE_LIMIT 1048576.0f
+
 /* a place in the window to the fixed-point step: the centre at the whole
    step; 0 when it is too far out (or NaN) to work on. FAST as
    port_snap_fast gives it, taken once a draw's band by the rasteriser: the
@@ -130,7 +133,7 @@ long port_snap_library(float steps);
 static inline __attribute__((always_inline)) int port_snap_with(float value, long *out, int fast)
 {
 	float offset, steps;
-	if (!(fabsf(value) < 1048576.0f))
+	if (!(fabsf(value) < PORT_RASTER_COORDINATE_LIMIT))
 		return 0;
 	/* in single precision, then to a whole step with the rounding
 	   in force (normally to the nearest, ties to even) */

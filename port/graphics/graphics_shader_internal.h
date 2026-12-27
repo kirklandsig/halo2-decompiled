@@ -22,6 +22,10 @@ struct port_words
    vectors, PORT_U_VECTORS, are fewer) */
 #define PORT_U_VECTORS_ROOM 64
 
+/* A module fails if either constant table fills and it needs another distinct value. */
+#define PORT_SHADER_FLOATS 176
+#define PORT_SHADER_INTS 48
+
 struct port_spirv
 {
 	struct port_words head, notes, globals, code;
@@ -31,13 +35,13 @@ struct port_spirv
 	uint32_t glsl, t_void, t_function, t_float, t_vec2, t_vec3, t_vec4, t_bool, t_int;
 	uint32_t p_in_vec4, p_out_vec4, p_out_float, p_uniform_vec4;
 	/* constants: their bits and ids */
-	uint32_t constant_bits[176], constant_ids[176];
+	uint32_t constant_bits[PORT_SHADER_FLOATS], constant_ids[PORT_SHADER_FLOATS];
 	int constants;
 	int reciprocal;                /* the host device's quotients made a step off at times (port_card_inverse; a test's) */
 	int steps;                     /* port_inverse and port_root take the steps to correct the card's results */
 	uint32_t int_ids[PORT_U_VECTORS_ROOM];
 	/* other integer constants: their values and ids */
-	uint32_t int_values[48], int_value_ids[48];
+	uint32_t int_values[PORT_SHADER_INTS], int_value_ids[PORT_SHADER_INTS];
 	int ints;
 	uint32_t true_id;
 	uint32_t t_int_pair;           /* a structure of two 32-bit integers (a wide product), made when first needed */
@@ -197,9 +201,7 @@ static inline uint32_t port_relation(struct port_spirv *s, uint32_t code, uint32
 
 static inline uint32_t port_negate(struct port_spirv *s, uint32_t a)
 {
-	uint32_t id = port_result(s, s->t_float);
-	PORT_OP(s, &s->code, OP_FNEGATE, s->t_float, id, a);
-	return id;
+	return port_unary(s, OP_FNEGATE, s->t_float, a);
 }
 
 static inline uint32_t port_select(struct port_spirv *s, uint32_t condition, uint32_t a, uint32_t b)
@@ -284,9 +286,7 @@ static inline uint32_t port_const_true(struct port_spirv *s)
 
 static inline uint32_t port_not(struct port_spirv *s, uint32_t a)
 {
-	uint32_t id = port_new_id(s);
-	PORT_OP(s, &s->code, OP_NOT, s->t_bool, id, a);
-	return id;
+	return port_unary(s, OP_NOT, s->t_bool, a);
 }
 
 /* an operation on the four parts of a texel at once, kept apart */
@@ -327,6 +327,8 @@ uint32_t port_to_whole_far(struct port_spirv *s, uint32_t x);
    11-22    Planes of each texture coordinate divided by w for all four stages, in port_lod_planes order.
    23       Window z plane for depth on z, the first three numbers from port_triangle_z_plane. */
 #define PORT_CORNER_VECTORS 24
+#define PORT_SHADER_FOG_INPUT 9
+#define PORT_FLAT_ROW(r) (((r) >= 7 && (r) <= 9) || (r) >= 11)
 /* what the fragment shader takes of them: all but the place */
 #define PORT_FRAGMENT_INPUTS (PORT_CORNER_VECTORS - 1)
 
@@ -335,9 +337,14 @@ uint32_t port_to_whole_far(struct port_spirv *s, uint32_t x);
 #define PORT_FEW_LOCATION 6
 
 extern int port_shader_few;
-int port_corner_row(int r, int *in_record);
+int port_corner_row(int r);
+uint32_t port_vertex_index(struct port_spirv *s);
+uint32_t port_declare_corners(struct port_spirv *s, uint32_t type, uint32_t stride, uint32_t *pointer);
 
 /* ---- a fragment shader as its parts are written ---- */
+
+/* The two comparison codes below D3DCMP_EQUAL in the device's ordering. */
+enum { PORT_SHADER_COMPARE_NEVER = 0x200, PORT_SHADER_COMPARE_LESS = 0x201 };
 
 typedef char port_check_uniform_room[PORT_U_STIPPLE + PORT_U_STIPPLE_VECTORS <= PORT_U_VECTORS_ROOM ? 1 : -1];
 
@@ -405,6 +412,21 @@ static inline uint32_t port_texel_select(struct port_fragment *f, uint32_t condi
 /* graphics_shader_fragment.c */
 uint32_t port_uniform(struct port_fragment *f, int index, int part);
 uint32_t port_uniform_vector(struct port_fragment *f, int index);
+/* The eight values written by port_stage_lod_numbers occupy two uniform vectors per stage. */
+enum
+{
+	PORT_LOD_U_SCALE, PORT_LOD_V_SCALE, PORT_LOD_BIAS, PORT_LOD_LAST,
+	PORT_LOD_FIRST, PORT_LOD_MIP_READS, PORT_LOD_HELD, PORT_LOD_MIP_LINEAR, PORT_LOD_FIELDS
+};
+
+/* Read one level-of-detail setting, using the key when it fixes the value. */
+static inline uint32_t port_shader_lod_number(struct port_fragment *f, DWORD stage, int field)
+{
+	return port_uniform(f, PORT_U_LOD + 2 * (int)stage + field / 4, field % 4);
+}
+
+uint32_t port_shader_colour(struct port_spirv *s, uint32_t out[4]);
+int port_fragment_outputs(struct port_fragment *f, uint32_t *interface);
 void port_fragment_uniforms(struct port_fragment *f);
 void port_fragment_textures(struct port_fragment *f);
 uint32_t port_shader_stipple(struct port_fragment *f, uint32_t frag_coord);

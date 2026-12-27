@@ -107,6 +107,29 @@ static void test_log_one_slow_frame(void)
 	port_slow_frame(&f);
 }
 
+/* Fill all four slots and let the last one reach the reporting threshold only through overflow. */
+static void test_wait_overflow(void)
+{
+	struct port_slow_frame f = { 0 };
+	int i;
+	test_steady();
+	port_slow_waited(2 * MS);
+	for (i = 0; i < 2; i++)
+	{
+		port_slow_waits_for("first");
+		port_slow_waited(MS);
+	}
+	port_slow_waits_for("second");
+	port_slow_waited(2 * MS);
+	port_slow_waits_for("third");
+	port_slow_waited(MS);
+	port_slow_waits_for("overflow");
+	port_slow_waited(MS);
+	f.frame_ns = 100 * MS;
+	f.ns[PORT_TIME_WAIT] = f.ns[PORT_TIME_PIPELINE] = 8 * MS;
+	port_slow_frame(&f);
+}
+
 /* Make a checkpoint frame in which the game holds back two pictures. Of the game's
    35 ms of processor time, 21 ms go to loops waiting for reads. */
 static struct port_slow_frame test_checkpoint_frame(void)
@@ -586,6 +609,10 @@ int main(void)
 	said = test_said(test_log_one_slow_frame);
 	test_line_lists_longest_causes_first(said);
 	test_summary_totals_the_causes(said);
+	said = test_said(test_wait_overflow);
+	test_check("equal causes keep their order and the last wait reason collects overflow", strstr(said,
+		"8 ms shaders were put together; 8 ms waited for the card (its commands; first; second; third)") != NULL &&
+		strstr(said, "8 ms shaders, 8 ms waiting for the card") != NULL);
 	test_waits_at_a_checkpoint();
 	test_rare_parts_separate_work_from_sleep();
 	test_all_parts_separate_work_from_sleep();

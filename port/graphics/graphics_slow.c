@@ -2,7 +2,7 @@
    usual and where the time goes when the frame rate stays low.
 
    Start at port_slow_frame. For a single slow frame, port_slow_split
-   divides the time by cause and port_slow_text writes the explanation.
+   divides the time by cause and port_slow_format writes the explanation.
    For a low frame rate, follow port_steady_frame in the last section.
 
    A player who sees the game stand still for a moment can send the log,
@@ -68,16 +68,24 @@ void port_slow_waits_for(char const *words)
 	port_slow_reason = words;
 }
 
-void port_slow_waited(uint64_t ns)
+/* Match a reason by pointer or take the first empty slot. The last slot collects any overflow. */
+static inline __attribute__((always_inline)) struct port_slow_why *port_slow_wait_slot(
+	struct port_slow_why whys[PORT_SLOW_WHYS], char const *reason)
 {
 	int i;
-	for (i = 0; i < PORT_SLOW_WHYS - 1 && port_slow_whys[i].words && port_slow_whys[i].words != port_slow_reason; i++)
-	{
-	}
-	if (!port_slow_whys[i].words)
-		port_slow_whys[i].words = port_slow_reason ? port_slow_reason : "its commands";
-	port_slow_whys[i].ns += ns;
-	port_slow_whys[i].times++;
+	for (i = 0; i < PORT_SLOW_WHYS - 1; i++)
+		if (!whys[i].words || whys[i].words == reason)
+			break;
+	return &whys[i];
+}
+
+void port_slow_waited(uint64_t ns)
+{
+	struct port_slow_why *why = port_slow_wait_slot(port_slow_whys, port_slow_reason);
+	if (!why->words)
+		why->words = port_slow_reason ? port_slow_reason : "its commands";
+	why->ns += ns;
+	why->times++;
 	port_slow_reason = NULL;
 }
 
@@ -154,13 +162,8 @@ struct port_slow_rest port_slow_rest(struct port_slow_frame const *f)
 
 /* what the second thread's rare and long steps took of the game's wait for it. They come first in what
    the game waited for; where they took longer than it waited, each has its share of the wait */
-static uint64_t port_slow_beside(struct port_slow_frame const *f, int part)
+static uint64_t port_slow_beside(struct port_slow_frame const *f, int part, uint64_t all)
 {
-	uint64_t all = 0;
-	int i;
-	for (i = 0; i < PORT_TIME_PARTS; i++)
-		if (!port_slow_is_rest(i))
-			all += f->beside_ns[i];
 	return all <= f->ns[PORT_TIME_SECOND] ? f->beside_ns[part] :
 		(uint64_t)((double)f->beside_ns[part] / (double)all * (double)f->ns[PORT_TIME_SECOND]);
 }
@@ -170,16 +173,20 @@ static uint64_t port_slow_beside(struct port_slow_frame const *f, int part)
 static void port_slow_split(struct port_slow_frame const *f, uint64_t out[SLOW_CAUSES])
 {
 	struct port_slow_rest const rest = port_slow_rest(f);
-	uint64_t beside = 0;
+	uint64_t beside = 0, all = 0;
 	int part;
 	memset(out, 0, SLOW_CAUSES * sizeof(*out));
+	for (part = 0; part < PORT_TIME_PARTS; part++)
+		if (!port_slow_is_rest(part))
+			all += f->beside_ns[part];
 	for (part = 0; part < PORT_TIME_PARTS; part++)
 	{
 		uint64_t ns = f->ns[part] - f->beside_ns[part];
 		if (!port_slow_is_rest(part))
 		{
-			ns += port_slow_beside(f, part);
-			beside += port_slow_beside(f, part);
+			uint64_t share = port_slow_beside(f, part, all);
+			ns += share;
+			beside += share;
 		}
 		switch (part)
 		{
@@ -201,23 +208,30 @@ static void port_slow_split(struct port_slow_frame const *f, uint64_t out[SLOW_C
 	out[SLOW_STILL] = rest.still;
 }
 
+/* Return the first index with the longest remaining time, keeping ties in report order. */
+static int port_slow_longest(uint64_t const times[], int count)
+{
+	int i, most = 0;
+	for (i = 1; i < count; i++)
+		if (times[i] > times[most])
+			most = i;
+	return most;
+}
+
 /* what the game waited for, the longest first */
 static void port_slow_waits(char *out, size_t room, struct port_slow_frame const *f)
 {
-	unsigned long long left[PORT_WORKS];
-	int any = 0, i, k;
+	uint64_t left[PORT_WORKS], waited = port_slow_rest(f).waited;
+	int any = 0, i;
 	memcpy(left, f->waits.ns, sizeof(left));
 	port_slow_add(out, room, "the game waited for ");
 	for (i = 0; i < PORT_WORKS; i++)
 	{
-		int most = 0;
-		for (k = 1; k < PORT_WORKS; k++)
-			if (left[k] > left[most])
-				most = k;
+		int most = port_slow_longest(left, PORT_WORKS);
 		if (any && left[most] < PORT_SLOW_LEAST)
 			break;
 		port_slow_add(out, room, "%s%s", any++ ? ", " : "", port_slow_work[most]);
-		if (f->waits.ns[most] < port_slow_rest(f).waited)
+		if (f->waits.ns[most] < waited)
 			port_slow_add(out, room, " (%lu ms)", port_slow_ms(left[most]));
 		left[most] = 0;
 	}
@@ -287,21 +301,16 @@ static void port_slow_words(char *out, size_t room, struct port_slow_frame const
 	}
 }
 
-/* the line for a frame, the longest cause first (for the test too) */
-void port_slow_text(char *out, size_t room, struct port_slow_frame const *f)
+/* Format a frame's causes in descending order, clearing each time as it is printed. */
+static void port_slow_format(char *out, size_t room, struct port_slow_frame const *f, uint64_t split[SLOW_CAUSES])
 {
-	uint64_t split[SLOW_CAUSES];
-	int i, k, any = 0;
-	port_slow_split(f, split);
+	int i, any = 0;
 	out[0] = 0;
 	port_slow_add(out, room, "graphics: a slow frame, %lu:%02lu into the run: %lu ms, those before it %lu", f->second / 60,
 		f->second % 60, port_slow_ms(f->frame_ns), port_slow_ms(f->usual_ns));
 	for (i = 0; i < SLOW_CAUSES; i++)
 	{
-		int most = 0;
-		for (k = 1; k < SLOW_CAUSES; k++)
-			if (split[k] > split[most])
-				most = k;
+		int most = port_slow_longest(split, SLOW_CAUSES);
 		if (split[most] < PORT_SLOW_LEAST)
 			break;
 		port_slow_add(out, room, "%s%lu ms ", any++ ? "; " : ". ", port_slow_ms(split[most]));
@@ -310,6 +319,14 @@ void port_slow_text(char *out, size_t room, struct port_slow_frame const *f)
 	}
 	if (f->left_out)
 		port_slow_add(out, room, " (%lu more slow frames had no line)", f->left_out);
+}
+
+/* Produce the same line for a test frame without updating the run totals. */
+void port_slow_text(char *out, size_t room, struct port_slow_frame const *f)
+{
+	uint64_t split[SLOW_CAUSES];
+	port_slow_split(f, split);
+	port_slow_format(out, room, f, split);
 }
 
 /* ---- the frames ---- */
@@ -334,10 +351,7 @@ static void port_slow_at_exit(void)
 		port_slow.slow, port_slow.frames, port_slow_ms(port_slow.longest), port_slow_ms(port_slow.slow_ns));
 	for (i = 0; i < SLOW_CAUSES; i++)
 	{
-		int k, most = 0;
-		for (k = 1; k < SLOW_CAUSES; k++)
-			if (port_slow.causes[k] > port_slow.causes[most])
-				most = k;
+		int most = port_slow_longest(port_slow.causes, SLOW_CAUSES);
 		if (port_slow.causes[most] < PORT_SLOW_LEAST)
 			break;
 		port_slow_add(text, sizeof(text), "%s%lu ms %s", any++ ? ", " : ": ", port_slow_ms(port_slow.causes[most]),
@@ -399,7 +413,7 @@ void port_slow_frame(struct port_slow_frame *f)
 			port_slow.lines -= 1;
 			f->left_out = port_slow.left_out;
 			port_slow.left_out = 0;
-			port_slow_text(text, sizeof(text), f);
+			port_slow_format(text, sizeof(text), f, split);
 			fprintf(stderr, "%s\n", text);
 		}
 		else
@@ -430,8 +444,8 @@ static struct
 {
 	unsigned long frames;                /* since the last look, or those measured */
 	uint64_t frames_ns;
-	int measures;
-	unsigned long rest, lines;           /* the frames until there may be another line; the lines so far */
+	int measuring;
+	unsigned long frames_until_next_measurement, lines;
 	uint64_t ns[PORT_TIME_PARTS];        /* of the frames measured: */
 	uint64_t beside_ns;
 	unsigned long draws, triangles, counts[PORT_SLOW_COUNTS];
@@ -525,16 +539,15 @@ static void port_steady_say(unsigned long second)
 /* a frame's waits to those of the same reason; the last place takes what finds none */
 static void port_steady_whys(void)
 {
-	int i, k;
+	int i;
 	for (i = 0; i < PORT_SLOW_WHYS && port_slow_whys[i].words; i++)
 	{
-		for (k = 0; k < PORT_SLOW_WHYS - 1 && port_steady.whys[k].words && port_steady.whys[k].words != port_slow_whys[i].words; k++)
-		{
-		}
-		if (!port_steady.whys[k].words)
-			port_steady.whys[k].words = port_slow_whys[i].words;
-		port_steady.whys[k].ns += port_slow_whys[i].ns;
-		port_steady.whys[k].times += port_slow_whys[i].times;
+		struct port_slow_why const *wait = &port_slow_whys[i];
+		struct port_slow_why *why = port_slow_wait_slot(port_steady.whys, wait->words);
+		if (!why->words)
+			why->words = wait->words;
+		why->ns += wait->ns;
+		why->times += wait->times;
 	}
 }
 
@@ -543,9 +556,9 @@ static void port_steady_frame(struct port_slow_frame const *f)
 	int i;
 	port_steady.frames++;
 	port_steady.frames_ns += f->frame_ns;
-	if (port_steady.rest)
-		port_steady.rest--;
-	if (port_steady.measures)
+	if (port_steady.frames_until_next_measurement)
+		port_steady.frames_until_next_measurement--;
+	if (port_steady.measuring)
 	{
 		for (i = 0; i < PORT_TIME_PARTS; i++)
 		{
@@ -560,17 +573,17 @@ static void port_steady_frame(struct port_slow_frame const *f)
 		if (port_steady.frames < PORT_STEADY_MEASURED)
 			return;
 		port_time_all_parts(0);
-		port_steady.measures = 0;
+		port_steady.measuring = 0;
 		if (port_steady_low(port_steady.frames, port_steady.frames_ns))
 		{
 			port_steady_say(f->second);
-			port_steady.rest = PORT_STEADY_APART;
+			port_steady.frames_until_next_measurement = PORT_STEADY_APART;
 			port_steady.lines++;
 		}
 	}
 	else if (port_steady.frames_ns < PORT_STEADY_LOOK)
 		return;
-	else if (port_steady_low(port_steady.frames, port_steady.frames_ns) && !port_steady.rest &&
+	else if (port_steady_low(port_steady.frames, port_steady.frames_ns) && !port_steady.frames_until_next_measurement &&
 		port_steady.lines < PORT_STEADY_LINES)
 	{
 		memset(port_steady.ns, 0, sizeof(port_steady.ns));
@@ -580,7 +593,7 @@ static void port_steady_frame(struct port_slow_frame const *f)
 		port_steady.draws = port_steady.triangles = 0;
 		port_time_totals_get(&port_steady.before);
 		port_time_all_parts(1);
-		port_steady.measures = 1;
+		port_steady.measuring = 1;
 	}
 	port_steady.frames = 0;
 	port_steady.frames_ns = 0;

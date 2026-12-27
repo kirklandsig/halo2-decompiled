@@ -343,6 +343,27 @@ static int test_says_nearest(int depth)
 	return said;
 }
 
+/* Check the key even for an unset function or a value outside the usual comparison range. */
+static void test_alpha_key(void)
+{
+	static DWORD const functions[] = { 0, D3DCMP_ALWAYS, D3DCMP_EQUAL, 0x200, 0xffffffffu };
+	static struct port_pixel_state state;
+	struct port_shader_key key;
+	unsigned i;
+	int good = 1;
+	for (i = 0; i < sizeof(functions) / sizeof(functions[0]); i++)
+	{
+		state.alpha_function = functions[i];
+		state.alpha_test = 0;
+		port_shader_key_of(&state, &key);
+		good &= key.alpha_function == 0;
+		state.alpha_test = 1;
+		port_shader_key_of(&state, &key);
+		good &= key.alpha_function == (i < 2 ? 0 : functions[i]);
+	}
+	test_check("disabled, unset and always-pass alpha tests share a key, other comparisons keep their value", good);
+}
+
 /* Checks which shaders say so, and that the setting takes it out. */
 static void test_nearest_told(void)
 {
@@ -506,5 +527,6 @@ int main(void)
 	test_random_draws();
 	test_corners_depth();
 	test_nearest_told();
+	test_alpha_key();
 	return test_done();
 }

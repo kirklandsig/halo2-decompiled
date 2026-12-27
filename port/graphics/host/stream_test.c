@@ -30,6 +30,7 @@
 #include <sys/mman.h>
 
 #include "../graphics.h"
+#include "../graphics_draw_internal.h"
 
 #define TEST_NAME "stream"
 #include "host_test.h"
@@ -167,6 +168,18 @@ static void test_block(BYTE const *bytes)
 	counts.lanes_read += (unsigned long)lanes;
 }
 
+/* The largest encoded count must read only four shorts, even at the end of readable memory. */
+static void test_short_limit(BYTE const *bytes)
+{
+	BYTE const *last = bytes + TEST_BYTES - 4 * sizeof(int16_t);
+	BYTE const *first[PORT_VERTEX_REGISTERS] = { last, last };
+	DWORD stride[PORT_VERTEX_REGISTERS] = { 0 };
+	DWORD format[PORT_VERTEX_REGISTERS] = { (15 << 4) | PORT_ATTRIBUTE_SIGNED, (15 << 4) | PORT_ATTRIBUTE_SHORTS };
+	UINT index[4] = { 0, 0, 0, 0 };
+	test_check("normalised and raw shorts stop at four parts and zero counts read nothing",
+		port_stream_rows_try(first, stride, format, index, 4) == 0);
+}
+
 /* a random program of up to 24 instructions and random constants, selected; 0 where it does not run in blocks */
 static int test_program(void)
 {
@@ -237,6 +250,7 @@ int main(void)
 	}
 	for (i = 0; i < TEST_BLOCKS; i++)
 		test_block(bytes);
+	test_short_limit(bytes);
 	for (i = 0; i < 6; i++)
 		for (k = 1; k < 5; k++)
 			all_kinds &= counts.kinds[i][k] > 0;

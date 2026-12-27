@@ -8,6 +8,7 @@
 #define _GNU_SOURCE
 
 #include "graphics_shader_internal.h"
+#include "graphics_plan.h"
 
 /* ---- the texel reads: graphics_texel_reads.c's port_sample_lod and
    port_sample, and graphics_plan.h's port_address, step for step, each
@@ -124,10 +125,10 @@ uint32_t port_shader_shadow_passes(struct port_fragment *f, uint32_t depth, int 
 {
 	static uint32_t const relations[6] = { OP_FLESS, OP_FEQUAL, OP_FLESSEQUAL, OP_FGREATER, OP_UNORDERED_NOTEQUAL,
 		OP_FGREATEREQUAL };
-	*always = f->shadow_function == 0x207;
-	if (f->shadow_function < 0x201 || f->shadow_function > 0x206)
+	*always = f->shadow_function == D3DCMP_ALWAYS;
+	if (f->shadow_function < PORT_SHADER_COMPARE_LESS || f->shadow_function > D3DCMP_GREATEREQUAL)
 		return 0;
-	return port_relation(&f->s, relations[f->shadow_function - 0x201], depth, f->shadow_reference);
+	return port_relation(&f->s, relations[f->shadow_function - PORT_SHADER_COMPARE_LESS], depth, f->shadow_reference);
 }
 
 /* the shadow compare of a fetched texel, whose image holds the depth whole
@@ -139,20 +140,30 @@ static uint32_t port_shader_shadow_compare(struct port_fragment *f, uint32_t tex
 	return passes ? port_texel_select(f, passes, f->one4, f->zero4) : always ? f->one4 : f->zero4;
 }
 
-/* a texel fetched (the step for an image of bytes and the
-   border color are the caller's, port_shader_level_texels) */
-static uint32_t port_shader_fetch(struct port_fragment *f, int cube, uint32_t image, uint32_t layer, uint32_t level,
-	uint32_t x, uint32_t y)
+/* IDs shared by all the fetches at one level. A flat image has no layer ID. */
+struct port_shader_read
+{
+	uint32_t image, level, layer, linear;
+};
+
+/* Fetch a texel or four packed words at integer coordinates, including the face or slice for layered images. */
+static uint32_t port_shader_image_fetch(struct port_fragment *f, struct port_shader_read const *read,
+	uint32_t type, uint32_t x, uint32_t y)
 {
 	struct port_spirv *s = &f->s;
 	uint32_t place = port_new_id(s), texel = port_new_id(s);
-	if (cube)
-		PORT_OP(s, &s->code, OP_CONSTRUCT, f->t_ivec3, place, x, y, layer);
+	if (read->layer)
+		PORT_OP(s, &s->code, OP_CONSTRUCT, f->t_ivec3, place, x, y, read->layer);
 	else
 		PORT_OP(s, &s->code, OP_CONSTRUCT, f->t_ivec2, place, x, y);
-	PORT_OP(s, &s->code, OP_IMAGE_FETCH, s->t_vec4, texel, image, place, 2, level);     /* Lod */
-	/* a depth texture's texel compared before anything weighs it
-	   (the border colour is not compared: port_sample's order) */
+	PORT_OP(s, &s->code, OP_IMAGE_FETCH, type, texel, read->image, place, 2, read->level);   /* Lod */
+	return texel;
+}
+
+/* Fetch a texel and apply any shadow comparison before filtering or substituting the border colour. */
+static uint32_t port_shader_fetch(struct port_fragment *f, struct port_shader_read const *read, uint32_t x, uint32_t y)
+{
+	uint32_t texel = port_shader_image_fetch(f, read, f->s.t_vec4, x, y);
 	if (f->shadow_function)
 		texel = port_shader_shadow_compare(f, texel);
 	return texel;
@@ -179,18 +190,14 @@ unsigned char const port_four_divisors[4][4] = {
 static struct { float divisor, part[2]; } const port_divisor_inverses[4] = {
 	{ 255.0f, { PORT_OVER_255 } }, { 63.0f, { PORT_OVER_63 } }, { 31.0f, { PORT_OVER_31 } }, { 15.0f, { PORT_OVER_15 } } };
 
-static uint32_t port_shader_fetch_fours(struct port_fragment *f, int cube, uint32_t image, uint32_t layer,
-	uint32_t level,
-	uint32_t x, uint32_t y)
+/* Return both parts of the reciprocal, falling back to the final entry for an unknown divisor. */
+static inline __attribute__((always_inline)) float const *port_divisor_parts(float divisor)
 {
-	struct port_spirv *s = &f->s;
-	uint32_t place = port_new_id(s), words = port_new_id(s);
-	if (cube)
-		PORT_OP(s, &s->code, OP_CONSTRUCT, f->t_ivec3, place, x, y, layer);
-	else
-		PORT_OP(s, &s->code, OP_CONSTRUCT, f->t_ivec2, place, x, y);
-	PORT_OP(s, &s->code, OP_IMAGE_FETCH, f->t_ivec4, words, image, place, 2, level);     /* Lod */
-	return words;
+	size_t i;
+	for (i = 0; i + 1 < sizeof(port_divisor_inverses) / sizeof(port_divisor_inverses[0]); i++)
+		if (port_divisor_inverses[i].divisor == divisor)
+			break;
+	return port_divisor_inverses[i].part;
 }
 
 /* word number which of an image of fours' texel as the texel's four parts */
@@ -199,17 +206,17 @@ static uint32_t port_shader_texel_of_fours(struct port_fragment *f, DWORD stage,
 	struct port_spirv *s = &f->s;
 	unsigned char const *divisors = port_four_divisors[(f->key->fixed[stage] >> PORT_FIXED_DIVISORS) & 3];
 	uint32_t word = port_new_id(s), part[4], texel;
-	int c, n;
+	int c;
 	PORT_OP(s, &s->code, OP_EXTRACT, s->t_int, word, words, (uint32_t)which);
 	for (c = 0; c < 4; c++)
 	{
+		float const *over;
 		uint32_t k = c ? port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, word, port_const_index(s, 8 * c)) : word;
 		if (c < 3)
 			k = port_binary_int(s, OP_BITWISE_AND, k, port_const_index(s, 255));
 		k = port_unary(s, OP_CONVERT_S_TO_F, s->t_float, k);
-		for (n = 0; n < 3 && port_divisor_inverses[n].divisor != (float)divisors[c]; n++)
-			;
-		part[c] = port_over_constant(s, k, port_divisor_inverses[n].part[0], port_divisor_inverses[n].part[1]);
+		over = port_divisor_parts((float)divisors[c]);
+		part[c] = port_over_constant(s, k, over[0], over[1]);
 	}
 	texel = port_new_id(s);
 	PORT_OP(s, &s->code, OP_CONSTRUCT, s->t_vec4, texel, part[0], part[1], part[2], part[3]);
@@ -276,14 +283,13 @@ static void port_shader_divisor_parts(struct port_fragment *f, DWORD stage, uint
 void port_shader_over_parts(int stage, float const divisors[4], float *u)
 {
 	static int const rest[4] = { 0, 1, -1, 2 };
-	int c, n;
+	int c;
 	for (c = 0; c < 4; c++)
 	{
-		for (n = 0; n < 3 && port_divisor_inverses[n].divisor != divisors[c]; n++)
-			;
-		u[4 * (PORT_U_OVER + stage) + c] = port_divisor_inverses[n].part[0];
+		float const *over = port_divisor_parts(divisors[c]);
+		u[4 * (PORT_U_OVER + stage) + c] = over[0];
 		if (rest[c] >= 0)
-			u[4 * PORT_U_OVER_REST + 3 * stage + rest[c]] = port_divisor_inverses[n].part[1];
+			u[4 * PORT_U_OVER_REST + 3 * stage + rest[c]] = over[1];
 	}
 }
 
@@ -478,14 +484,10 @@ static uint32_t port_shader_level_size(struct port_spirv *s, uint32_t size, uint
 		size);
 }
 
+/* The border colour always occupies a full vector supplied by the draw. */
 static uint32_t port_shader_border(struct port_fragment *f, DWORD stage)
 {
-	struct port_spirv *s = &f->s;
-	int const at = PORT_U_TEXEL + 3 * (int)stage + 2;
-	uint32_t border = port_new_id(s);
-	PORT_OP(s, &s->code, OP_CONSTRUCT, s->t_vec4, border, port_uniform(f, at, 0), port_uniform(f, at, 1),
-		port_uniform(f, at, 2), port_uniform(f, at, 3));
-	return border;
+	return port_uniform_vector(f, PORT_U_TEXEL + 3 * (int)stage + 2);
 }
 
 /* a texel and part of the way to the next one */
@@ -516,22 +518,26 @@ static uint32_t port_shader_weigh_four(struct port_spirv *s, uint32_t texel[2][2
    Finally, use the border color wherever an axis falls outside the texture in border mode.
    Cube coordinates stay on their face. Reads without a border need no inside tests
    and take zero for border. */
-static void port_shader_level_texels(struct port_fragment *f, DWORD stage, int cube, int quick, uint32_t image,
-	uint32_t layer, uint32_t level, uint32_t bytes, uint32_t border, uint32_t x[2][2],
-	uint32_t inside[2][2], uint32_t texel[2][2], uint32_t *block)
+static void port_shader_level_texels(struct port_fragment *f, DWORD stage, struct port_shader_read const *read,
+	int quick, struct port_shader_places const *places, uint32_t texel[2][2], uint32_t *block)
 {
 	struct port_spirv *s = &f->s;
+	int const cube = read->layer != 0;
+	uint32_t const (*x)[2] = places->x, (*inside)[2] = places->inside;
+	uint32_t bytes = port_relation(s, OP_FGREATER, port_uniform(f, PORT_U_TEXEL + 3 * (int)stage + 1, 3),
+		port_const_f(s, 0.5f));
+	uint32_t border = cube || quick ? 0 : port_shader_border(f, stage);
 	int const fours = (f->key->fixed[stage] & PORT_FIXED_FOURS) != 0;
 	int i, j;
 	if (fours)
 	{
-		uint32_t words = quick ? port_shader_fetch_fours(f, cube, image, layer, level, x[0][0], x[1][0]) : 0;
+		uint32_t words = quick ? port_shader_image_fetch(f, read, f->t_ivec4, x[0][0], x[1][0]) : 0;
 		for (j = 0; j < 2; j++)
 			for (i = 0; i < 2; i++)
 			{
 				texel[j][i] = quick ? port_shader_texel_of_fours(f, stage, words, 2 * j + i) :
 					port_shader_texel_of_fours(f, stage,
-						port_shader_fetch_fours(f, cube, image, layer, level, x[0][i], x[1][j]), 0);
+						port_shader_image_fetch(f, read, f->t_ivec4, x[0][i], x[1][j]), 0);
 				if (!cube && !quick)
 					texel[j][i] = port_texel_select(f, port_binary_bool(s, OP_AND, inside[0][i], inside[1][j]),
 						texel[j][i], border);
@@ -543,7 +549,7 @@ static void port_shader_level_texels(struct port_fragment *f, DWORD stage, int c
 			entered = *block;
 		for (j = 0; j < 2; j++)
 			for (i = 0; i < 2; i++)
-				raw[j][i] = port_shader_fetch(f, cube, image, layer, level, x[0][i], x[1][j]);
+				raw[j][i] = port_shader_fetch(f, read, x[0][i], x[1][j]);
 		PORT_OP(s, &s->code, OP_MERGE, converted_done, 0);
 		PORT_OP(s, &s->code, OP_BRANCH_IF, bytes, convert, converted_done);
 		PORT_OP(s, &s->code, OP_LABEL, convert);
@@ -568,6 +574,37 @@ static void port_shader_level_texels(struct port_fragment *f, DWORD stage, int c
 	}
 }
 
+/* Can both axes use branch-free addressing? Cube faces clamp, other axes must clamp or wrap on powers of two. */
+static int port_shader_quick_address(DWORD fixed, int cube, int wraps[2])
+{
+	int k;
+	wraps[0] = wraps[1] = 0;
+	if (!(fixed & PORT_FIXED_SET))
+		return 0;
+	for (k = 0; k < 2 && !cube; k++)
+	{
+		DWORD mode = (fixed >> (k ? PORT_FIXED_ADDRESS_V : PORT_FIXED_ADDRESS_U)) & 15;
+		wraps[k] = mode == D3DTADDRESS_WRAP;
+		if (mode != D3DTADDRESS_CLAMP && !(wraps[k] && (fixed & PORT_FIXED_POWERS)))
+			return 0;
+	}
+	return 1;
+}
+
+/* Return the lower texel and write the weight of its neighbour. A zero texels ID means the
+   coordinate is always a fraction of the size, as on cube faces and along a volume's depth. */
+static uint32_t port_shader_filter_axis(struct port_spirv *s, uint32_t coord, uint32_t size, uint32_t texels,
+	uint32_t offset, uint32_t linear, uint32_t *weight)
+{
+	uint32_t place = port_mul(s, coord, size), low;
+	if (texels)
+		place = port_select(s, texels, coord, place);
+	place = port_sub(s, place, offset);
+	low = port_glsl1(s, GLSL_FLOOR, place);
+	*weight = port_select(s, linear, port_sub(s, place, low), port_const_f(s, 0.0f));
+	return low;
+}
+
 /* port_sample on one level of the image: u and v in texels for a linear
    texture (which has one level), else in fractions of the size, which
    the level's size makes texels; linear: the four texels around the
@@ -576,58 +613,33 @@ static void port_shader_level_texels(struct port_fragment *f, DWORD stage, int c
    same parts: t + (t' - t) * 0 is t). The texel, four parts. BLOCK holds
    the label of the block the code is in on entry, and that of the block it
    goes on in on return */
-static uint32_t port_shader_level(struct port_fragment *f, DWORD stage, int cube, uint32_t image, uint32_t layer,
-	uint32_t level, uint32_t u, uint32_t v, uint32_t linear, uint32_t *block)
+static uint32_t port_shader_level(struct port_fragment *f, DWORD stage, struct port_shader_read const *read,
+	uint32_t u, uint32_t v, uint32_t *block)
 {
 	struct port_spirv *s = &f->s;
+	DWORD fixed = f->key->fixed[stage];
+	int cube = read->layer != 0, wraps[2], quick = port_shader_quick_address(fixed, cube, wraps);
 	int at = PORT_U_TEXEL + 3 * (int)stage, k, i;
-	uint32_t coord[2], size, weight[2], texel[2][2];
+	uint32_t coord[2] = { u, v }, size, weight[2], texel[2][2];
 	struct port_shader_level_coords coords;
 	struct port_shader_places addressed;
-	uint32_t zero = port_const_f(s, 0.0f), half = port_const_f(s, 0.5f), offset = port_select(s, linear, half, zero);
+	uint32_t zero = port_const_f(s, 0.0f), half = port_const_f(s, 0.5f), offset = port_select(s, read->linear, half, zero);
 	uint32_t texels = cube ? 0 : port_relation(s, OP_FGREATER, port_uniform(f, at + 1, 2), half);
-	uint32_t bytes, border = 0;
-	/* where the draw's key settles the texel reads and each axis
-	   wraps on a power of two or clamps, the places come from
-	   port_shader_settled_places with no branch, never on the border */
-	DWORD fixed = f->key->fixed[stage];
-	int settled = (fixed & PORT_FIXED_SET) != 0, quick = settled;
-	int wraps[2] = { 0, 0 }, fours = (fixed & PORT_FIXED_FOURS) != 0;
-	for (k = 0; k < 2 && !cube; k++)
-	{
-		DWORD mode = (fixed >> (k ? PORT_FIXED_ADDRESS_V : PORT_FIXED_ADDRESS_U)) & 15;
-		wraps[k] = mode == 1;
-		quick = quick && (mode == 3 || (mode == 1 && (fixed & PORT_FIXED_POWERS)));
-	}
-	coord[0] = u;
-	coord[1] = v;
 	for (k = 0; k < 2; k++)
 	{
-		uint32_t whole = settled ? port_to_whole_small(s, port_uniform(f, at, k)) : port_to_whole(s,
-			port_uniform(f, at, k));
-		uint32_t place, low, first, size_f;
-		coords.bases[k] = whole;
-		size = port_shader_level_size(s, whole, level);
+		uint32_t base = port_uniform(f, at, k);
+		uint32_t low, first, size_f;
+		coords.bases[k] = fixed & PORT_FIXED_SET ? port_to_whole_small(s, base) : port_to_whole(s, base);
+		size = port_shader_level_size(s, coords.bases[k], read->level);
 		coords.sizes[k] = size;
 		size_f = port_unary(s, OP_CONVERT_S_TO_F, s->t_float, size);
-		place = port_mul(s, coord[k], size_f);
-		if (texels)
-			place = port_select(s, texels, coord[k], place);
-		place = port_sub(s, place, offset);
-		low = port_glsl1(s, GLSL_FLOOR, place);
-		weight[k] = port_select(s, linear, port_sub(s, place, low), zero);
+		low = port_shader_filter_axis(s, coord[k], size_f, texels, offset, read->linear, &weight[k]);
 		if (quick)
 		{
 			port_shader_settled_places(s, low, size, size_f, wraps[k], addressed.x[k]);
-			/* an image of fours holds the texel after the first place,
-			   which on a wrapped axis is the second place's always. On a
-			   clamped one the two places are the same texel where the
-			   first is below 0 or at the last: the weight goes to 0 there,
-			   so that the texel after is not weighed in (the texel plus 0
-			   times a difference is the texel, as it is plus the weight
-			   times no difference). Times 0, not 0: a weight that is no
-			   number stays one, as it was */
-			if (fours && !wraps[k])
+			/* A packed neighbour wraps. Where clamping would repeat the first texel,
+			   give its neighbour zero weight. Multiplying by zero preserves a NaN weight. */
+			if ((fixed & PORT_FIXED_FOURS) && !wraps[k])
 				weight[k] = port_select(s, port_binary_bool(s, OP_OR, port_relation(s, OP_FLESS, low, zero),
 					port_relation(s, OP_FGREATEREQUAL, low, port_sub(s, size_f, port_const_f(s, 1.0f)))),
 					port_mul(s, weight[k], zero), weight[k]);
@@ -643,13 +655,7 @@ static uint32_t port_shader_level(struct port_fragment *f, DWORD stage, int cube
 	}
 	if (!cube && !quick)
 		port_shader_level_places(f, stage, &coords, &addressed, block);
-	/* the flag for a cube map's image too (a texture's image of bytes may
-	   be one) */
-	bytes = port_relation(s, OP_FGREATER, port_uniform(f, at + 1, 3), half);
-	if (!cube && !quick)
-		border = port_shader_border(f, stage);
-	port_shader_level_texels(f, stage, cube, quick, image, layer, level, bytes, border, addressed.x, addressed.inside,
-		texel, block);
+	port_shader_level_texels(f, stage, read, quick, &addressed, texel, block);
 	return port_shader_weigh_four(s, texel, weight);
 }
 
@@ -660,28 +666,21 @@ static uint32_t port_shader_level(struct port_fragment *f, DWORD stage, int cube
    (each slice's four, then the two slices), or the nearest one; the
    border colour where any of the three lands on the border. A volume is
    never a render target's own image (no image of bytes). */
-static uint32_t port_shader_volume_level(struct port_fragment *f, DWORD stage, uint32_t image, uint32_t level,
-	uint32_t u, uint32_t v, uint32_t w, uint32_t linear)
+static uint32_t port_shader_volume_level(struct port_fragment *f, DWORD stage, struct port_shader_read read,
+	uint32_t u, uint32_t v, uint32_t w)
 {
 	struct port_spirv *s = &f->s;
 	int at = PORT_U_TEXEL + 3 * (int)stage, powers = (f->key->fixed[stage] & PORT_FIXED_POWERS) != 0, k, i, j, n;
-	uint32_t coord[3], size, weight[3], x[3][2], inside[3][2], slices[2], border;
-	uint32_t zero = port_const_f(s, 0.0f), half = port_const_f(s, 0.5f), offset = port_select(s, linear, half, zero);
+	uint32_t coord[3] = { u, v, w }, size, weight[3], x[3][2], inside[3][2], slices[2], border;
+	uint32_t zero = port_const_f(s, 0.0f), half = port_const_f(s, 0.5f), offset = port_select(s, read.linear, half, zero);
 	uint32_t texels = port_relation(s, OP_FGREATER, port_uniform(f, at + 1, 2), half);
-	coord[0] = u;
-	coord[1] = v;
-	coord[2] = w;
 	for (k = 0; k < 3; k++)
 	{
 		uint32_t whole = port_to_whole(s,
-			k < 2 ? port_uniform(f, at, k) : port_uniform(f, PORT_U_DEPTH, (int)stage)), place, low, first, mode;
-		size = port_shader_level_size(s, whole, level);
-		place = port_mul(s, coord[k], port_unary(s, OP_CONVERT_S_TO_F, s->t_float, size));
-		if (k < 2)
-			place = port_select(s, texels, coord[k], place);
-		place = port_sub(s, place, offset);
-		low = port_glsl1(s, GLSL_FLOOR, place);
-		weight[k] = port_select(s, linear, port_sub(s, place, low), zero);
+			k < 2 ? port_uniform(f, at, k) : port_uniform(f, PORT_U_DEPTH, (int)stage)), size_f, low, first, mode;
+		size = port_shader_level_size(s, whole, read.level);
+		size_f = port_unary(s, OP_CONVERT_S_TO_F, s->t_float, size);
+		low = port_shader_filter_axis(s, coord[k], size_f, k < 2 ? texels : 0, offset, read.linear, &weight[k]);
 		first = port_to_whole(s, low);
 		mode = k < 2 ? port_uniform(f, at, 2 + k) : port_uniform(f, PORT_U_ADDRESS_W, (int)stage);
 		for (i = 0; i < 2; i++)
@@ -695,12 +694,11 @@ static uint32_t port_shader_volume_level(struct port_fragment *f, DWORD stage, u
 	for (n = 0; n < 2; n++)
 	{
 		uint32_t texel[2][2];
+		read.layer = x[2][n];
 		for (j = 0; j < 2; j++)
 			for (i = 0; i < 2; i++)
 			{
-				uint32_t place = port_new_id(s), fetched = port_new_id(s);
-				PORT_OP(s, &s->code, OP_CONSTRUCT, f->t_ivec3, place, x[0][i], x[1][j], x[2][n]);
-				PORT_OP(s, &s->code, OP_IMAGE_FETCH, s->t_vec4, fetched, image, place, 2, level);     /* Lod */
+				uint32_t fetched = port_shader_image_fetch(f, &read, s->t_vec4, x[0][i], x[1][j]);
 				texel[j][i] = port_texel_select(f,
 					port_binary_bool(s, OP_AND, port_binary_bool(s, OP_AND, inside[0][i], inside[1][j]),
 					inside[2][n]), fetched, border);
@@ -736,8 +734,8 @@ void port_shader_sample_lod(struct port_fragment *f, DWORD stage, int texture_ki
 	int fours = (f->key->fixed[stage] & PORT_FIXED_FOURS) != 0;
 	uint32_t image = port_unary(s, OP_IMAGE_OF, (fours ? f->four_image_types : f->image_types)[texture_kind != 0],
 		port_load(s, (fours ? f->four_sampled_types : f->sampled_types)[texture_kind != 0], f->samplers[stage]));
-	uint32_t last = port_uniform(f, PORT_U_LOD + 2 * (int)stage, 3);
-	uint32_t mip_linear = port_relation(s, OP_FGREATER, port_uniform(f, PORT_U_LOD + 2 * (int)stage + 1, 3), half);
+	uint32_t last = port_shader_lod_number(f, stage, PORT_LOD_LAST);
+	uint32_t mip_linear = port_relation(s, OP_FGREATER, port_shader_lod_number(f, stage, PORT_LOD_MIP_LINEAR), half);
 	uint32_t minified = port_relation(s, OP_FGREATER, lod, zero);
 	uint32_t linear = port_relation(s, OP_FGREATER,
 		port_select(s, minified, port_uniform(f, at + 1, 1), port_uniform(f, at + 1, 0)), half);
@@ -745,29 +743,28 @@ void port_shader_sample_lod(struct port_fragment *f, DWORD stage, int texture_ki
 	uint32_t number = port_select(s, minified, port_select(s, port_relation(s, OP_FGREATER, whole, last), last, whole),
 		zero);
 	/* (the number is 0 or a whole one up to the last level) */
-	uint32_t level = f->key->fixed[stage] & PORT_FIXED_SET ? port_to_whole_small(s, number) : port_to_whole(s, number),
-		layer = 0;
+	uint32_t level = f->key->fixed[stage] & PORT_FIXED_SET ? port_to_whole_small(s, number) : port_to_whole(s, number);
+	struct port_shader_read read = { image, level, 0, linear };
 	uint32_t here = port_new_id(s), blend = port_new_id(s), joined = port_new_id(s), texel, next, weighed, weighs,
 		result;
 	uint32_t first_block, second_block;   /* where each level's read ends (port_shader_level) */
 	part = port_select(s, port_binary_bool(s, OP_AND, port_binary_bool(s, OP_AND, minified, mip_linear),
 		port_relation(s, OP_FLESS, number, last)), part, zero);
 	if (texture_kind == 1)
-		layer = port_to_whole(s, face_or_w);
+		read.layer = port_to_whole(s, face_or_w);
 	PORT_OP(s, &s->code, OP_BRANCH, here);
 	PORT_OP(s, &s->code, OP_LABEL, here);
 	first_block = here;
-	texel = texture_kind == 2 ? port_shader_volume_level(f, stage, image, level, u, v, face_or_w, linear) :
-		port_shader_level(f, stage, texture_kind, image, layer, level, u, v, linear, &first_block);
+	texel = texture_kind == 2 ? port_shader_volume_level(f, stage, read, u, v, face_or_w) :
+		port_shader_level(f, stage, &read, u, v, &first_block);
 	weighs = port_relation(s, OP_FGREATER, part, zero);
 	PORT_OP(s, &s->code, OP_MERGE, joined, 0);
 	PORT_OP(s, &s->code, OP_BRANCH_IF, weighs, blend, joined);
 	PORT_OP(s, &s->code, OP_LABEL, blend);
 	second_block = blend;
-	next = texture_kind == 2 ? port_shader_volume_level(f, stage, image,
-		port_binary_int(s, OP_IADD, level, port_const_index(s, 1)), u, v, face_or_w, linear) :
-		port_shader_level(f, stage, texture_kind, image, layer,
-			port_binary_int(s, OP_IADD, level, port_const_index(s, 1)), u, v, linear, &second_block);
+	read.level = port_binary_int(s, OP_IADD, level, port_const_index(s, 1));
+	next = texture_kind == 2 ? port_shader_volume_level(f, stage, read, u, v, face_or_w) :
+		port_shader_level(f, stage, &read, u, v, &second_block);
 	weighed = port_shader_mix(s, texel, next, part);
 	PORT_OP(s, &s->code, OP_BRANCH, joined);
 	PORT_OP(s, &s->code, OP_LABEL, joined);
@@ -775,6 +772,112 @@ void port_shader_sample_lod(struct port_fragment *f, DWORD stage, int texture_ki
 	PORT_OP(s, &s->code, OP_PHI, s->t_vec4, result, weighed, second_block, texel, first_block);
 	for (c = 0; c < 4; c++)
 		out[c] = port_extract(s, result, c);
+}
+
+/* The shader tests more[k] to decide whether to take at least k reads. */
+struct port_shader_spread
+{
+	DWORD most;
+	uint32_t more[PORT_SPREAD_READS + 1], step[2], over;
+	uint32_t joined[PORT_SPREAD_READS], ends[PORT_SPREAD_READS];
+	uint32_t first[4], sum[PORT_SPREAD_READS][4];
+};
+
+/* Choose the read count, spacing and mip level from the longer and shorter steps in texels. */
+static void port_shader_plan_spread(struct port_fragment *f, DWORD stage, struct port_shader_spread *spread)
+{
+	struct port_spirv *s = &f->s;
+	DWORD most = PORT_FIXED_SPREAD_OF(f->key->fixed[stage]), k;
+	uint32_t const (*point)[4] = (uint32_t const (*)[4])f->point[stage];
+	uint32_t zero = port_const_f(s, 0.0f), one = port_const_f(s, 1.0f);
+	uint32_t n0 = port_shader_lod_number(f, stage, PORT_LOD_U_SCALE);
+	uint32_t n1 = port_shader_lod_number(f, stage, PORT_LOD_V_SCALE);
+	uint32_t ux = port_mul(s, point[1][0], n0), vx = port_mul(s, point[1][1], n1);
+	uint32_t uy = port_mul(s, point[2][0], n0), vy = port_mul(s, point[2][1], n1);
+	uint32_t a = port_add(s, port_mul(s, ux, ux), port_mul(s, vx, vx));
+	uint32_t b = port_add(s, port_mul(s, uy, uy), port_mul(s, vy, vy));
+	uint32_t across = port_relation(s, OP_FGREATER, a, b);
+	uint32_t rho = port_select(s, across, a, b), shorter = port_select(s, across, b, a), least, over = one;
+	uint32_t several = port_relation(s, OP_FGREATER, rho, one);
+	int c;
+	spread->most = most;
+	for (k = 2; k <= most; k++)
+		spread->more[k] = port_binary_bool(s, OP_AND, several, port_relation(s, OP_FGREATER, rho, port_mul(s, port_const_f(s,
+			(float)((k - 1) * (k - 1))), shorter)));
+	least = port_mul(s, rho, port_const_f(s, 1.0f / (float)(most * most)));
+	least = port_select(s, port_relation(s, OP_FGREATER, shorter, least), shorter, least);
+	f->lods[stage] = port_shader_lod_of(f, stage, least);
+	for (c = 0; c < 2; c++)
+		spread->step[c] = port_select(s, spread->more[2], port_select(s, across, point[1][c], point[2][c]), zero);
+	for (k = 2; k <= most; k++)
+		over = port_select(s, spread->more[k], port_const_f(s, port_spread_over[k]), over);
+	spread->over = over;
+}
+
+/* Emit one unconditional read and nest each additional read inside the preceding one. */
+static void port_shader_read_spread(struct port_fragment *f, DWORD stage, uint32_t u, uint32_t v,
+	struct port_shader_spread *spread)
+{
+	struct port_spirv *s = &f->s;
+	uint32_t zero = port_const_f(s, 0.0f);
+	DWORD i, k;
+	int c;
+	for (i = 0; i < spread->most; i++)
+	{
+		uint32_t at = zero, texel[4];
+		for (k = i ? i + 1 : 2; k <= spread->most; k++)
+		{
+			uint32_t offset = port_const_f(s, port_spread_at[i][k]);
+			at = k == i + 1 ? offset : port_select(s, spread->more[k], offset, at);
+		}
+		if (i)
+		{
+			uint32_t behind = port_new_id(s);
+			/* (the block this branch ends, for the joining below) */
+			uint32_t from = port_new_id(s);
+			PORT_OP(s, &s->code, OP_BRANCH, from);
+			PORT_OP(s, &s->code, OP_LABEL, from);
+			spread->ends[i] = from;
+			spread->joined[i] = port_new_id(s);
+			PORT_OP(s, &s->code, OP_MERGE, spread->joined[i], 0);
+			PORT_OP(s, &s->code, OP_BRANCH_IF, spread->more[i + 1], behind, spread->joined[i]);
+			PORT_OP(s, &s->code, OP_LABEL, behind);
+		}
+		port_shader_sample_lod(f, stage, 0, port_add(s, u, port_mul(s, spread->step[0], at)),
+			port_add(s, v, port_mul(s, spread->step[1], at)), 0, texel);
+		for (c = 0; c < 4; c++)
+			if (!i)
+			{
+				spread->first[c] = texel[c];
+				spread->sum[0][c] = zero;
+			}
+			else
+				spread->sum[i][c] = port_add(s, spread->sum[i - 1][c], port_sub(s, texel[c], spread->first[c]));
+	}
+}
+
+/* Join the innermost branch first, retaining the previous sum for each skipped read. */
+static void port_shader_join_spread(struct port_spirv *s, struct port_shader_spread *spread, uint32_t out[4])
+{
+	DWORD i;
+	int c;
+	for (i = spread->most - 1; i > 0; i--)
+	{
+		uint32_t from = port_new_id(s);
+		PORT_OP(s, &s->code, OP_BRANCH, from);
+		PORT_OP(s, &s->code, OP_LABEL, from);
+		PORT_OP(s, &s->code, OP_BRANCH, spread->joined[i]);
+		PORT_OP(s, &s->code, OP_LABEL, spread->joined[i]);
+		for (c = 0; c < 4; c++)
+		{
+			uint32_t value = port_new_id(s);
+			PORT_OP(s, &s->code, OP_PHI, s->t_float, value, spread->sum[i][c], from,
+				spread->sum[i - 1][c], spread->ends[i]);
+			spread->sum[i - 1][c] = value;
+		}
+	}
+	for (c = 0; c < 4; c++)
+		out[c] = port_add(s, spread->first[c], port_mul(s, spread->sum[0][c], spread->over));
 }
 
 /* the anisotropic filter (graphics_pixel.c's port_spread_of and
@@ -785,91 +888,15 @@ void port_shader_sample_lod(struct port_fragment *f, DWORD stage, int texture_ki
    is behind a branch in the one before it, so a pixel that needs one read
    makes one.
 
-   Not a loop round one piece of code, though that is half as long to
-   compile: with two such stages in one shader the driver that draws on the
-   processor (Mesa 25.2, LLVM 20) read a few blocks of pixels at the middle
-   of the strip alone, 3 to 6 pixels in half of the test's frames
-   (spread_test.cpp), while the count and the step it had for them were
-   right and the shader was a valid one. */
+   Keep the reads unrolled. A shader loop halves compile time but with two such stages
+   Mesa 25.2 and LLVM 20 sample only the middle of the strip for 3 to 6 pixels in half
+   the frames of spread_test.cpp, even with a valid shader and correct count and step. */
 static void port_shader_sample_spread(struct port_fragment *f, DWORD stage, uint32_t u, uint32_t v, uint32_t out[4])
 {
-	/* a read's place along the step by the count of reads and its number:
-	   its number from 1 over the count and one, less a half */
-	static float const places[PORT_SPREAD_READS + 1][PORT_SPREAD_READS] = {
-		{ 0.0f }, { 0.0f }, { -1.0f / 6.0f, 1.0f / 6.0f }, { -0.25f, 0.0f, 0.25f }, { -0.3f, -0.1f, 0.1f, 0.3f }
-	};
-	struct port_spirv *s = &f->s;
-	DWORD most = PORT_FIXED_SPREAD_OF(f->key->fixed[stage]), k, i;
-	uint32_t const (*point)[4] = (uint32_t const (*)[4])f->point[stage];
-	uint32_t zero = port_const_f(s, 0.0f), one = port_const_f(s, 1.0f);
-	uint32_t n0 = port_uniform(f, PORT_U_LOD + 2 * (int)stage, 0), n1 = port_uniform(f, PORT_U_LOD + 2 * (int)stage, 1);
-	uint32_t ux = port_mul(s, point[1][0], n0), vx = port_mul(s, point[1][1], n1);
-	uint32_t uy = port_mul(s, point[2][0], n0), vy = port_mul(s, point[2][1], n1);
-	uint32_t a = port_add(s, port_mul(s, ux, ux), port_mul(s, vx, vx));
-	uint32_t b = port_add(s, port_mul(s, uy, uy), port_mul(s, vy, vy));
-	uint32_t across = port_relation(s, OP_FGREATER, a, b);
-	uint32_t rho = port_select(s, across, a, b), shorter = port_select(s, across, b, a), least, over = one, step[2];
-	uint32_t several = port_relation(s, OP_FGREATER, rho, one);
-	uint32_t more[PORT_SPREAD_READS + 1];    /* whether the pixel takes so many reads at least */
-	uint32_t joined[PORT_SPREAD_READS + 1], first[4], sum[PORT_SPREAD_READS + 1][4], ends[PORT_SPREAD_READS + 1], from;
-	int c;
-	for (k = 2; k <= most; k++)
-		more[k] = port_binary_bool(s, OP_AND, several, port_relation(s, OP_FGREATER, rho, port_mul(s, port_const_f(s,
-			(float)((k - 1) * (k - 1))), shorter)));
-	least = port_mul(s, rho, port_const_f(s, 1.0f / (float)(most * most)));
-	least = port_select(s, port_relation(s, OP_FGREATER, shorter, least), shorter, least);
-	f->lods[stage] = port_shader_lod_of(f, stage, least);
-	for (c = 0; c < 2; c++)
-		step[c] = port_select(s, more[2], port_select(s, across, point[1][c], point[2][c]), zero);
-	for (k = 2; k <= most; k++)
-		over = port_select(s, more[k], port_const_f(s, 1.0f / (float)k), over);
-	for (i = 0; i < most; i++)
-	{
-		uint32_t at = zero, texel[4];
-		for (k = i ? i + 1 : 2; k <= most; k++)
-			at = k == i + 1 ? port_const_f(s, places[k][i]) : port_select(s, more[k], port_const_f(s, places[k][i]),
-				at);
-		if (i)
-		{
-			uint32_t behind = port_new_id(s);
-			/* (the block this branch ends, for the joining below) */
-			from = port_new_id(s);
-			PORT_OP(s, &s->code, OP_BRANCH, from);
-			PORT_OP(s, &s->code, OP_LABEL, from);
-			ends[i] = from;
-			joined[i] = port_new_id(s);
-			PORT_OP(s, &s->code, OP_MERGE, joined[i], 0);
-			PORT_OP(s, &s->code, OP_BRANCH_IF, more[i + 1], behind, joined[i]);
-			PORT_OP(s, &s->code, OP_LABEL, behind);
-		}
-		port_shader_sample_lod(f, stage, 0, port_add(s, u, port_mul(s, step[0], at)),
-			port_add(s, v, port_mul(s, step[1], at)), 0, texel);
-		for (c = 0; c < 4; c++)
-			if (!i)
-			{
-				first[c] = texel[c];
-				sum[0][c] = zero;
-			}
-			else
-				sum[i][c] = port_add(s, sum[i - 1][c], port_sub(s, texel[c], first[c]));
-	}
-	/* out again, the last read's branch first */
-	for (i = most - 1; i > 0; i--)
-	{
-		from = port_new_id(s);
-		PORT_OP(s, &s->code, OP_BRANCH, from);
-		PORT_OP(s, &s->code, OP_LABEL, from);
-		PORT_OP(s, &s->code, OP_BRANCH, joined[i]);
-		PORT_OP(s, &s->code, OP_LABEL, joined[i]);
-		for (c = 0; c < 4; c++)
-		{
-			uint32_t value = port_new_id(s);
-			PORT_OP(s, &s->code, OP_PHI, s->t_float, value, sum[i][c], from, sum[i - 1][c], ends[i]);
-			sum[i - 1][c] = value;
-		}
-	}
-	for (c = 0; c < 4; c++)
-		out[c] = port_add(s, first[c], port_mul(s, sum[0][c], over));
+	struct port_shader_spread spread;
+	port_shader_plan_spread(f, stage, &spread);
+	port_shader_read_spread(f, stage, u, v, &spread);
+	port_shader_join_spread(&f->s, &spread, out);
 }
 
 /* a flat texture at u, v (in texels for a linear texture, else in
