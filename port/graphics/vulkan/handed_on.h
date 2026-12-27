@@ -64,9 +64,10 @@ static void PORT_HOST_CALL port_vk_memory_handed_on(void *address, size_t length
 	   wait is for whole pages, as the game's call counts them. The game may name the memory by
 	   either of its two views; the queue knows it by one address, which is the one waited for */
 	{
-		DWORD physical = port_video_physical(address);
-		port_raster_wait_memory(port_video_pointer(physical & ~0xfffu),
-			(((size_t)physical & 0xfff) + length + 0xfff) & ~(size_t)0xfff);
+		DWORD const physical = port_video_physical(address);
+		size_t const page_mask = PORT_VK_PAGE - 1;
+		port_raster_wait_memory(port_video_pointer(physical & ~(DWORD)page_mask),
+			((physical & page_mask) + length + page_mask) & ~page_mask);
 	}
 	if (length > 0xffffffffu)
 		length = 0xffffffffu;

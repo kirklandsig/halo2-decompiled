@@ -10,7 +10,7 @@ enum { PORT_VK_WITHIN, PORT_VK_OUTSIDE, PORT_VK_CROSSES, PORT_VK_FARTHEST };
 static inline int port_vk_light_end(struct port_pixel_state const *pixel, __m128 w)
 {
 	int const past = _mm_movemask_ps(_mm_cmpgt_ps(w, _mm_set1_ps(pixel->depth_far))) & 7;
-	if (pixel->depth != 2)
+	if (pixel->depth != PORT_VK_DEPTH_W)
 		return PORT_VK_WITHIN;
 	if (past == 7 || (_mm_movemask_ps(_mm_cmplt_ps(w, _mm_set1_ps(pixel->depth_near_test))) & 7) == 7)
 		return PORT_VK_OUTSIDE;
@@ -38,9 +38,9 @@ static inline __m128 port_vk_light_depths(struct port_pixel_state const *pixel, 
 {
 	__m128 const one = _mm_set1_ps(1.0f);
 	__m128 z = _mm_set1_ps(0.5f);
-	if (pixel->depth == 2)
+	if (pixel->depth == PORT_VK_DEPTH_W)
 		z = port_vk_light_depth_w(pixel, from->w);
-	else if (pixel->depth == 1)
+	else if (pixel->depth == PORT_VK_DEPTH_Z)
 	{
 		struct port_triangle places;
 		float rows[4], plane[5];
@@ -66,22 +66,22 @@ static inline __m128 port_vk_light_places(__m128 at)
 		_mm_set1_ps(1.0f / (float)PORT_HOST_VIEWPORT_HALF));
 }
 
-PORT_VK_WIDE void port_vk_light_store(struct port_vk_corners const *from, __m128 x, __m128 y, __m128 z, __m128 over,
+PORT_VK_WIDE void port_vk_light_store(struct port_vk_corners const *from, __m128 x, __m128 y, __m128 z, __m128 clip_w,
 	float *out)
 {
 	__m128 place[3], fog = from->fog;
 	int i;
-	x = _mm_mul_ps(x, over);
-	y = _mm_mul_ps(y, over);
-	z = _mm_mul_ps(z, over);
-	_MM_TRANSPOSE4_PS(x, y, z, over);
+	x = _mm_mul_ps(x, clip_w);
+	y = _mm_mul_ps(y, clip_w);
+	z = _mm_mul_ps(z, clip_w);
+	_MM_TRANSPOSE4_PS(x, y, z, clip_w);
 	place[0] = x;
 	place[1] = y;
 	place[2] = z;
 	for (i = 0; i < 3; i++, out += PORT_PIXEL_CORNER_FLOATS)
 	{
 		_mm_storeu_ps(out, place[i]);
-		port_vk_corner_carried(from, i, out);
+		port_vk_copy_colors_and_texcoords(from, i, out);
 		_mm_storeu_ps(out + PORT_PIXEL_CORNER_FOG, fog);
 		fog = _mm_shuffle_ps(fog, fog, _MM_SHUFFLE(3, 3, 2, 1));
 	}
@@ -97,8 +97,8 @@ PORT_VK_WIDE int port_vk_light_within(struct port_pixel_state const *pixel, stru
 {
 	__m128 const w = from->w, scale = _mm_set1_ps(1.0f / (float)PORT_HOST_VIEWPORT_HALF);
 	__m128 const one = _mm_set1_ps(1.0f);
-	__m128 inside = _mm_cmpgt_ps(w, _mm_setzero_ps()), z = _mm_set1_ps(0.5f), over;
-	if (pixel->depth == 2)
+	__m128 inside = _mm_cmpgt_ps(w, _mm_setzero_ps()), z = _mm_set1_ps(0.5f), clip_w;
+	if (pixel->depth == PORT_VK_DEPTH_W)
 	{
 		inside = _mm_and_ps(inside, _mm_cmpge_ps(w, _mm_set1_ps(pixel->depth_near_test)));
 		inside = _mm_and_ps(inside, _mm_cmple_ps(w, _mm_set1_ps(pixel->depth_far)));
@@ -108,10 +108,10 @@ PORT_VK_WIDE int port_vk_light_within(struct port_pixel_state const *pixel, stru
 		return 0;
 	if ((_mm_movemask_ps(inside) & 7) != 7)
 		return 0;
-	if (pixel->depth == 2)
+	if (pixel->depth == PORT_VK_DEPTH_W)
 		z = port_vk_light_depth_w(pixel, w);
-	over = (_mm_movemask_ps(_mm_cmpeq_ps(w, _mm_shuffle_ps(w, w, _MM_SHUFFLE(0, 0, 0, 0)))) & 7) == 7 ? one : w;
-	port_vk_light_store(from, _mm_mul_ps(from->x, scale), _mm_mul_ps(from->y, scale), z, over, out);
+	clip_w = (_mm_movemask_ps(_mm_cmpeq_ps(w, _mm_shuffle_ps(w, w, _MM_SHUFFLE(0, 0, 0, 0)))) & 7) == 7 ? one : w;
+	port_vk_light_store(from, _mm_mul_ps(from->x, scale), _mm_mul_ps(from->y, scale), z, clip_w, out);
 	return 1;
 }
 

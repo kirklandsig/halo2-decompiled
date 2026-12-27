@@ -373,10 +373,11 @@ void port_vulkan_loss_counts(unsigned long counts[3])
    the cards the question allows can be opened (0 none, PORT_VK_TAKE_OTHER,
    PORT_VK_TAKE_FIRST). An instance of its own is asked, as the loader reads
    its drivers when one is made; the backend's own things are not touched. */
+enum { PORT_VK_ASK_IDLE, PORT_VK_ASK_RUNNING, PORT_VK_ASK_ANSWERED };
 static struct
 {
 	pthread_t thread;
-	int state;                           /* 0 none, 1 under way, 2 answered */
+	int state;
 	int order[2];                        /* what is asked for, in this order (0: nothing more) */
 	struct port_vk_card first;
 	int answer;
@@ -464,7 +465,7 @@ static void *port_vk_ask_main(void *unused)
 		}
 		vkDestroyInstance(instance, NULL);
 	}
-	__atomic_store_n(&port_vk_ask.state, 2, __ATOMIC_RELEASE);
+	__atomic_store_n(&port_vk_ask.state, PORT_VK_ASK_ANSWERED, __ATOMIC_RELEASE);
 	return NULL;
 }
 
@@ -485,27 +486,29 @@ static int port_vk_ask_begin(void)
 	port_vk_ask.first = port_vk_card_first;
 	port_vk_ask.order[0] = port_vk_lost && port_vk_first_card_bad ? PORT_VK_TAKE_OTHER : PORT_VK_TAKE_FIRST;
 	port_vk_ask.order[1] = !port_vk_lost || !others ? 0 : port_vk_first_card_bad ? PORT_VK_TAKE_FIRST : PORT_VK_TAKE_OTHER;
-	port_vk_ask.state = 1;
+	port_vk_ask.state = PORT_VK_ASK_RUNNING;
 	if (pthread_create(&port_vk_ask.thread, NULL, port_vk_ask_main, NULL) != 0)
-		port_vk_ask.state = begun = 0;
+	{
+		port_vk_ask.state = PORT_VK_ASK_IDLE;
+		begun = 0;
+	}
 	pthread_mutex_unlock(&port_vk_ask_lock);
 	return begun;
 }
 
-/* its answer taken, and its thread, which has ended or is about to: 1 when
-   there was one */
-static int port_vk_ask_taken(void)
+/* Join the probe thread and clear its state if it has answered. Return 1 if the caller can read the answer. */
+static int port_vk_join_if_answered(void)
 {
-	int there;
+	int answered;
 	pthread_mutex_lock(&port_vk_ask_lock);
-	there = __atomic_load_n(&port_vk_ask.state, __ATOMIC_ACQUIRE) == 2;
-	if (there)
+	answered = __atomic_load_n(&port_vk_ask.state, __ATOMIC_ACQUIRE) == PORT_VK_ASK_ANSWERED;
+	if (answered)
 	{
 		pthread_join(port_vk_ask.thread, NULL);
-		port_vk_ask.state = 0;
+		port_vk_ask.state = PORT_VK_ASK_IDLE;
 	}
 	pthread_mutex_unlock(&port_vk_ask_lock);
-	return there;
+	return answered;
 }
 
 /* at the program's end: a question under way is waited for, but not longer
@@ -516,14 +519,11 @@ static void port_vk_ask_end(void)
 	pthread_mutex_lock(&port_vk_ask_lock);
 	__atomic_store_n(&port_vk_ending, 1, __ATOMIC_RELEASE);
 	pthread_mutex_unlock(&port_vk_ask_lock);
-	for (i = 0; __atomic_load_n(&port_vk_ask.state, __ATOMIC_ACQUIRE) == 1 && i < 400; i++)
-	{
-		struct timespec const rest = { 0, 5000000 };
-		nanosleep(&rest, NULL);
-	}
+	for (i = 0; __atomic_load_n(&port_vk_ask.state, __ATOMIC_ACQUIRE) == PORT_VK_ASK_RUNNING && i < PORT_VK_STOP_POLLS; i++)
+		nanosleep(&port_vk_stop_interval, NULL);
 	/* (one that is still in the driver is left there: nothing joins it, and
 	   its answer is nobody's) */
-	port_vk_ask_taken();
+	port_vk_join_if_answered();
 }
 
 int port_vulkan_on_other_card(void)
@@ -694,9 +694,9 @@ void port_vulkan_again(void)
 		return;
 	}
 	state = __atomic_load_n(&port_vk_ask.state, __ATOMIC_ACQUIRE);
-	if (!state && now >= port_vk_again_at && !port_vk_ask_begin() && port_vk_lost)
+	if (state == PORT_VK_ASK_IDLE && now >= port_vk_again_at && !port_vk_ask_begin() && port_vk_lost)
 		port_vk_open_again(port_vk_ask.order[0]);        /* (no thread to ask on) */
-	if (state != 2 || !port_vk_ask_taken())
+	if (state != PORT_VK_ASK_ANSWERED || !port_vk_join_if_answered())
 		return;
 	answer = port_vk_ask.answer;
 	if (!port_vk_lost)

@@ -120,7 +120,7 @@ static int port_vk_make_pipeline(VkShaderModule vertex, VkShaderModule fragment,
 	VkPipelineColorBlendAttachmentState blend_state;
 	int made;
 	memset(&blend_state, 0, sizeof(blend_state));
-	blend_state.colorWriteMask = write & 15;
+	blend_state.colorWriteMask = write;
 	/* the pipelines' time (graphics_time.c) */
 	port_time_enter(PORT_TIME_PIPELINE);
 	made = port_vk_make_pipeline_with(vertex, fragment, layout, vectors, &blend_state, NULL,

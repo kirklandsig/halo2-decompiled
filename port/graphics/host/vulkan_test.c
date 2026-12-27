@@ -114,6 +114,13 @@ static void test_differences(void)
 		port_vk_pixel_count[PORT_VKP_MARK_CLIP_FAR] == 1 && port_vk_pixel_count[PORT_VKP_MARK_TEST] == 1 &&
 		port_vk_pixel_count[PORT_VKP_MARK_ALPHA_FOUR] == 1 && !marks[2 * PORT_CLOSE_SIDE + 4]);
 	port_close_map = NULL;
+	pixel.column = 3;
+	port_vk_depth_differs(&found, &pixel);
+	test_check("equal depth differences keep the first pixel", found.steps == 2 && found.most.column == 4);
+	pixel.kept = pixel.drawn + 4;
+	port_vk_colour_differs(&found, &pixel);
+	test_check("a larger color difference replaces the previous maximum", found.steps == 4 && found.most.column == 3);
+	pixel.column = 4;
 	memset(&found, 0, sizeof(found));
 	pixel.kept = pixel.drawn + 1;
 	found.first = pixel;
@@ -199,7 +206,7 @@ static void test_draws(void)
 	for (i = 0; i < comparisons; i++)
 	{
 		pixel.depth_function = reversed[i].function;
-		port_vk_states_of(&pixel, 1, 0, 1, &key);
+		port_vk_states_of(&pixel, PORT_VK_PASS_COLOUR_DEPTH, 0, 1, &key);
 		if (key.depth_compare != reversed[i].expected)
 			break;
 	}
@@ -468,6 +475,174 @@ static void test_shapes(void)
 	free(port_vk_drawn);
 }
 
+/* Inspect the references while their render pass is being created. The driver keeps none of these pointers. */
+static VkResult PORT_VKAPI test_make_pass(VkDevice device, VkRenderPassCreateInfo const *info, void const *allocator,
+	VkRenderPass *pass)
+{
+	VkSubpassDescription const *sub = info->pSubpasses;
+	VkSubpassDependency const *order = info->pDependencies;
+	VkAttachmentDescription const *parts = info->pAttachments;
+	test_check("external dependencies cover attachment writes and shader reads",
+		info->dependencyCount == 2 && order[0].srcSubpass == VK_SUBPASS_EXTERNAL && !order[0].dstSubpass &&
+		(order[0].dstAccessMask & VK_ACCESS_INPUT_ATTACHMENT_READ_BIT) && !order[1].srcSubpass &&
+		order[1].dstSubpass == VK_SUBPASS_EXTERNAL && (order[1].srcAccessMask & VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT));
+	if (sub->colorAttachmentCount)
+	{
+		test_check("clear color, keep depth and read both in attachment order",
+			info->attachmentCount == 2 && parts[0].loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR &&
+			parts[1].loadOp == VK_ATTACHMENT_LOAD_OP_LOAD && parts[1].stencilLoadOp == VK_ATTACHMENT_LOAD_OP_LOAD &&
+			sub->pColorAttachments->attachment == 0 && sub->pDepthStencilAttachment->attachment == 1 &&
+			sub->inputAttachmentCount == 2 && sub->pInputAttachments[0].attachment == 0 &&
+			sub->pInputAttachments[1].attachment == 1 && sub->pInputAttachments[0].layout == VK_IMAGE_LAYOUT_GENERAL &&
+			sub->pInputAttachments[1].layout == VK_IMAGE_LAYOUT_GENERAL);
+		*pass = 1;
+		return VK_SUCCESS;
+	}
+	test_check("depth alone uses attachment zero and no shader inputs",
+		info->attachmentCount == 1 && !sub->inputAttachmentCount && !sub->pInputAttachments &&
+		sub->pDepthStencilAttachment->attachment == 0 &&
+		sub->pDepthStencilAttachment->layout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL &&
+		parts[0].stencilLoadOp == VK_ATTACHMENT_LOAD_OP_CLEAR);
+	return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+}
+
+/* Only optimal tiling with the sampled-image bit permits a texture read. */
+static void PORT_VKAPI test_format(VkPhysicalDevice device, uint32_t format, VkFormatProperties *properties)
+{
+	properties->linearTilingFeatures = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+	properties->optimalTilingFeatures = format == VK_FORMAT_R8G8B8A8_UNORM ? VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT :
+		VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+}
+
+/* Use the driver's blend mask as the handle to check the cached pipeline and its table index together. */
+static VkResult PORT_VKAPI test_pipeline(VkDevice device, VkPipelineCache cache, uint32_t count,
+	VkGraphicsPipelineCreateInfo const *info, void const *allocator, VkPipeline *out)
+{
+	*out = info->pColorBlendState->pAttachments->colorWriteMask;
+	return VK_SUCCESS;
+}
+
+/* Check the last element of each counter array and the separate byte total after the comparison counts. */
+static void test_counters(void)
+{
+	unsigned long compared[4], carried[7];
+	unsigned long long bytes[4], four[2], lookups[3], memory[6];
+	port_vk_byte_counts[3] = 11;
+	port_vk_four_counts[1] = 12;
+	port_vk_lookups[2] = 13;
+	port_vk_memory_compares[5] = 14;
+	port_vk_carry_count[6] = 15;
+	port_vk_compare_count[2] = 16;
+	port_vk_texture_top = 1;
+	port_vk_textures[0].kept_size = 17;
+	port_vulkan_texture_byte_counts(bytes);
+	port_vulkan_texture_four_counts(four);
+	port_vulkan_lookup_counts(lookups);
+	port_vulkan_memory_compare_counts(memory);
+	port_vulkan_carry_counts(carried);
+	port_vulkan_texture_compare_counts(compared);
+	test_check("counter snapshots include the last element of each array",
+		bytes[3] == 11 && four[1] == 12 && lookups[2] == 13 && memory[5] == 14 && carried[6] == 15 &&
+		compared[2] == 16 && compared[3] == 17);
+}
+
+/* The last byte of the palette can invalidate a comparison, but the next byte cannot. */
+static void test_palette(void)
+{
+	DWORD palette[257];
+	BYTE const *end = (BYTE const *)(palette + 256);
+	struct port_vulkan_texture *texture = &port_vk_textures[0];
+	port_vulkan_state = port_vk_texture_top = 1;
+	texture->used = texture->compared_epoch = 1;
+	texture->palette = palette;
+	texture->kept_low = texture->kept_high = (BYTE const *)palette;
+	test_check("palette overlap ends after 256 entries",
+		!port_vulkan_memory_marked(end, 1) && port_vulkan_memory_marked(end - 1, 1) == 1 &&
+		!port_vulkan_memory_marked(end - 1, 1));
+	memset(texture, 0, sizeof(*texture));
+	port_vulkan_state = port_vk_texture_top = 0;
+}
+
+static void test_passes(void)
+{
+	VkRenderPass pass = VK_NULL_HANDLE;
+	struct port_vulkan_image image = { .width = 8, .height = 6 };
+	vkCreateGraphicsPipelines = test_pipeline;
+	port_vk_passes[PORT_VK_KEPT][PORT_VK_ABSENT] = 1;
+	test_check("only the low four write bits reach the pipeline and its cache",
+		port_vk_pipeline(UINT32_MAX) == 15 && port_vk_pipelines[15] == 15);
+	port_vk_passes[PORT_VK_KEPT][PORT_VK_ABSENT] = port_vk_pipelines[15] = 0;
+	vkCreateRenderPass = test_make_pass;
+	port_vk_depth_format = VK_FORMAT_D24_UNORM_S8_UINT;
+	port_vk_blend_reads = port_vk_depth_reads = 1;
+	test_check("pass creation returns the driver's handle",
+		port_vk_pass_make(VK_FORMAT_B8G8R8A8_UNORM, PORT_VK_CLEARED, PORT_VK_KEPT, &pass) && pass == 1);
+	test_check("a failed pass clears the old handle",
+		!port_vk_pass_make(0, PORT_VK_ABSENT, PORT_VK_CLEARED, &pass) && !pass);
+	port_vk_depth_format = port_vk_blend_reads = port_vk_depth_reads = 0;
+	vkGetPhysicalDeviceFormatProperties = test_format;
+	test_check("the sampled-image bit must apply to optimal tiling",
+		port_vk_can_sample(VK_FORMAT_R8G8B8A8_UNORM) && !port_vk_can_sample(VK_FORMAT_R32G32B32A32_SINT));
+	test_check("only a full clear can discard the old pixels",
+		port_vk_whole_image(&image, 0, 0, 8, 6) && !port_vk_whole_image(&image, 1, 0, 8, 6) &&
+		!port_vk_whole_image(&image, 0, 1, 8, 6) && !port_vk_whole_image(&image, 0, 0, 7, 6) &&
+		!port_vk_whole_image(&image, 0, 0, 8, 5));
+}
+
+/* Simulate a driver that binds a buffer but can return a null mapping even on success. */
+static int maps;
+static VkResult PORT_VKAPI test_bind_buffer(VkDevice device, VkBuffer buffer, VkDeviceMemory memory, VkDeviceSize offset)
+{
+	return buffer && memory && !offset ? VK_SUCCESS : VK_ERROR_OUT_OF_DEVICE_MEMORY;
+}
+
+static VkResult PORT_VKAPI test_map(VkDevice device, VkDeviceMemory memory, VkDeviceSize offset, VkDeviceSize size,
+	VkFlags flags, void **mapped)
+{
+	maps++;
+	*mapped = !offset && size == VK_WHOLE_SIZE ? &maps : NULL;
+	return VK_SUCCESS;
+}
+
+static void test_mapping(void)
+{
+	void *mapped = NULL;
+	vkBindBufferMemory = test_bind_buffer;
+	vkMapMemory = test_map;
+	test_check("a failed binding skips the map", !port_vk_bind_and_map(0, 1, 16, &mapped) && !maps);
+	test_check("a null mapping still fails", !port_vk_bind_and_map(1, 1, 16, &mapped) && maps == 1);
+	test_check("the host buffer maps the whole allocation",
+		port_vk_bind_and_map(1, 1, VK_WHOLE_SIZE, &mapped) && mapped == &maps);
+}
+
+/* The open hash filters the list. Only a full match counts, and the original hash distinguishes settled forms. */
+static void test_open_records(void)
+{
+	struct port_vk_shape_record saved = { 0 }, open;
+	uint32_t hash;
+	saved.shape.fixed[0] = PORT_FIXED_SET | PORT_FIXED_MIP_LINEAR;
+	open = saved;
+	port_vk_open_shape(&open.shape);
+	hash = port_vk_key_hash(&open, sizeof(open));
+	port_vk_shapes[0].record = &saved;
+	port_vk_shapes[0].record_hash = hash ^ 1;
+	port_vk_shapes[0].open_shape_hash = hash;
+	port_vk_shapes[0].level = 1;
+	port_vk_shapes_filed = 1;
+	test_check("a saved shape matches after opening a copy",
+		port_vk_level_known(&open, 0) == 1 && port_vk_level_form_of(0, &open, hash) &&
+		(saved.shape.fixed[0] & PORT_FIXED_MIP_LINEAR));
+	port_vk_shapes[0].record_hash = hash;
+	test_check("an already open shape is known but not a settled form",
+		port_vk_level_known(&open, 0) == 1 && !port_vk_level_form_of(0, &open, hash));
+	port_vk_shapes[0].record_hash ^= 1;
+	saved.pipeline.write = 1;
+	test_check("matching hashes cannot hide a different pipeline",
+		!port_vk_level_known(&open, 0) && !port_vk_level_form_of(0, &open, hash));
+	memset(&port_vk_shapes[0], 0, sizeof(port_vk_shapes[0]));
+	port_vk_shapes_filed = 0;
+}
+
 int main(void)
 {
 	struct timespec until = { 5, 999000000 };
@@ -493,7 +668,12 @@ int main(void)
 	test_record_failure();
 	test_worker_pipeline();
 	test_shader_slots();
+	test_passes();
+	test_mapping();
+	test_open_records();
 	test_shapes();
+	test_counters();
+	test_palette();
 	vkEnumeratePhysicalDevices = test_physical_devices;
 	vkGetPhysicalDeviceProperties = test_device_properties;
 	vkGetPhysicalDeviceQueueFamilyProperties = test_queue_families;

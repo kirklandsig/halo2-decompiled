@@ -63,19 +63,25 @@ static unsigned port_vk_close_calls(DWORD column, DWORD row)
 		port_close_map[(size_t)row * PORT_CLOSE_SIDE + column] : 0;
 }
 
-/* a pixel of the colour image that differs, counted by how far */
-static void port_vk_colour_differs(struct port_vk_compared *found, struct port_vk_difference const *pixel)
+/* Keep the first pixel at the largest positive difference, leaving stencil-only ties to port_vk_compared_tell. */
+PORT_VK_INLINE void port_vk_keep_largest(struct port_vk_compared *found, struct port_vk_difference const *pixel, int apart)
 {
-	int const apart = port_vk_bytes_apart(pixel->drawn, pixel->kept);
-	found->far |= apart > 1;
 	if (apart > found->steps)
 	{
 		found->steps = apart;
 		found->most = *pixel;
 	}
+}
+
+/* a pixel of the colour image that differs, counted by how far */
+static void port_vk_colour_differs(struct port_vk_compared *found, struct port_vk_difference const *pixel)
+{
+	int const apart = port_vk_bytes_apart(pixel->drawn, pixel->kept);
+	found->far |= apart > 1;
 	port_vk_pixel_count[apart <= 1 ? PORT_VKP_NEAR : apart <= 4 ? PORT_VKP_SMALL : PORT_VKP_FAR]++;
 	if (apart <= 4 && (port_vk_close_calls(pixel->column, pixel->row) & PORT_CLOSE_BLEND))
 		port_vk_pixel_count[apart <= 1 ? PORT_VKP_NEAR_BLENDED : PORT_VKP_SMALL_BLENDED]++;
+	port_vk_keep_largest(found, pixel, apart);
 }
 
 /* Counts depth differences of more than one step and stencil differences separately.
@@ -97,11 +103,7 @@ static void port_vk_depth_differs(struct port_vk_compared *found, struct port_vk
 	}
 	found->stencils += (unsigned long)stencil;
 	found->far |= apart > 1 || stencil;
-	if (apart > found->steps)
-	{
-		found->steps = apart;
-		found->most = *pixel;
-	}
+	port_vk_keep_largest(found, pixel, apart);
 }
 
 /* Compares the image's pixels in drawn with video memory and records the differences in found.

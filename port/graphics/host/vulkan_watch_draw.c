@@ -131,7 +131,7 @@ static void check_set_reads(struct object *set, uint32_t bindings)
 				report("a draw reads an image that nothing was written to, or whose content a change of layout gave up");
 			object_use(sampler);
 			if (o->layout != s->layout)
-				report("a draw reads a %s in layout %u as %u", image_name(o), o->layout, s->layout);
+				report("a draw reads a %s in layout %u as %u", resource_name(o), o->layout, s->layout);
 			access_check(o, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
 				input ? VK_ACCESS_INPUT_ATTACHMENT_READ_BIT : VK_ACCESS_SHADER_READ_BIT,
 				0, 0, ~0ull, input ? "a shader reads the target" : "a shader reads it");
@@ -191,7 +191,7 @@ EXPORT void vkCmdDispatch(VkCommandBuffer c, uint32_t x, uint32_t y, uint32_t z)
 	check_outside_pass("a dispatch");
 	if (families_played && !family_computes[family_open])
 		report("a dispatch on a queue that runs no compute shaders");
-	if (x > 65535 || y > 65535 || z > 65535)
+	if (x > LEAST_GROUPS_PER_DIMENSION || y > LEAST_GROUPS_PER_DIMENSION || z > LEAST_GROUPS_PER_DIMENSION)
 		report("a dispatch of over 65535 groups");
 	if (!compute_pipeline)
 	{
@@ -223,13 +223,13 @@ EXPORT void vkCmdDispatch(VkCommandBuffer c, uint32_t x, uint32_t y, uint32_t z)
 EXPORT void vkCmdPushConstants(VkCommandBuffer c, VkPipelineLayout l, VkFlags s, uint32_t o, uint32_t n,
 	const void *p)
 {
-	if (o + n > 128)
+	if (o + n > LEAST_PUSH_CONSTANT_BYTES)
 		report("over 128 bytes of push constants");
 	real_vkCmdPushConstants(c, l, s, o, n, p);
 }
 
 /* ---- descriptor sets ---- */
-enum { SET_BUFFER_ALIGNMENT = 256, VK_ERROR_OUT_OF_POOL_MEMORY = -1000069000 };
+enum { SET_BUFFER_ALIGNMENT = 256 };
 
 EXPORT VkResult vkCreateSampler(VkDevice d, const VkSamplerCreateInfo *i, const void *a, VkSampler *s)
 {
@@ -361,11 +361,11 @@ EXPORT VkResult vkAllocateDescriptorSets(VkDevice d, const VkDescriptorSetAlloca
 		for (type = 0; pool && type < POOL_COUNTS; type++)
 			if (wanted[type] && pool->held[type] + wanted[type] > pool->held_most[type])
 			{
-				if (!full)
-					report(type == SET_COUNT_INDEX ? "a set asked of a pool that has no room for one more (made for %u)" :
-						"a set asked of a pool that has no room for its descriptors (made for %u of that type)",
-						pool->held_most[type]);
+				report(type == SET_COUNT_INDEX ? "a set asked of a pool that has no room for one more (made for %u)" :
+					"a set asked of a pool that has no room for its descriptors (made for %u of that type)",
+					pool->held_most[type]);
 				full = 1;
+				break;
 			}
 		pthread_mutex_unlock(&watch_lock);
 		if (!pool)
@@ -491,9 +491,10 @@ static void record_descriptor_write(VkWriteDescriptorSet const *write)
 		if (s->offset % SET_BUFFER_ALIGNMENT)
 			report("a %s buffer's place in a set is no multiple of 256 (what a card may ask)",
 				s->type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER ? "uniform" : "storage");
-		if (s->type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER && s->range > 16384)
+		if (s->type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER && s->range > LEAST_UNIFORM_BUFFER_BYTES)
 			report("a uniform buffer over 16384 bytes");
-		if (s->type == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER && s->range != VK_WHOLE_SIZE && s->range > 134217728)
+		if (s->type == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER && s->range != VK_WHOLE_SIZE &&
+			s->range > LEAST_STORAGE_BUFFER_BYTES)
 			report("a storage buffer over 128 MB");
 	}
 }
@@ -570,15 +571,25 @@ EXPORT void vkDestroyQueryPool(VkDevice d, VkQueryPool q, const void *a)
 	real_vkDestroyQueryPool(d, q, a);
 }
 
+/* Return the pool if the whole range fits. Report a missing pool or invalid range and return NULL otherwise. */
+static struct object *checked_query_pool(VkQueryPool q, uint32_t first, uint32_t count)
+{
+	struct object *pool = object_find(QUERIES, q);
+	if (pool && (uint64_t)first + count <= pool->size)
+		return pool;
+	report(pool ? "a query past its pool's count" : "a query of a pool that is gone");
+	return NULL;
+}
+
 EXPORT void vkCmdResetQueryPool(VkCommandBuffer c, VkQueryPool q, uint32_t f, uint32_t n)
 {
-	struct object *o = object_find(QUERIES, q);
+	struct object *o;
 	uint32_t k;
 	ENTER_BUFFER(vkCmdResetQueryPool);
 	check_outside_pass("a query's reset");
-	if (!o || (uint64_t)f + n > o->size)
+	o = checked_query_pool(q, f, n);
+	if (!o)
 	{
-		report(o ? "a query past its pool's count" : "a query of a pool that is gone");
 		LEAVE;
 		return;
 	}
@@ -591,11 +602,11 @@ EXPORT void vkCmdResetQueryPool(VkCommandBuffer c, VkQueryPool q, uint32_t f, ui
 
 EXPORT void vkCmdBeginQuery(VkCommandBuffer c, VkQueryPool q, uint32_t k, VkFlags f)
 {
-	struct object *o = object_find(QUERIES, q);
+	struct object *o;
 	ENTER_BUFFER(vkCmdBeginQuery);
-	if (!o || k >= o->size)
+	o = checked_query_pool(q, k, 1);
+	if (!o)
 	{
-		report(o ? "a query past its pool's count" : "a query of a pool that is gone");
 		LEAVE;
 		return;
 	}
@@ -619,11 +630,11 @@ EXPORT void vkCmdBeginQuery(VkCommandBuffer c, VkQueryPool q, uint32_t k, VkFlag
 
 EXPORT void vkCmdEndQuery(VkCommandBuffer c, VkQueryPool q, uint32_t k)
 {
-	struct object *o = object_find(QUERIES, q);
+	struct object *o;
 	ENTER_BUFFER(vkCmdEndQuery);
-	if (!o || k >= o->size)
+	o = checked_query_pool(q, k, 1);
+	if (!o)
 	{
-		report(o ? "a query past its pool's count" : "a query of a pool that is gone");
 		LEAVE;
 		return;
 	}
@@ -674,6 +685,7 @@ EXPORT void vkCmdCopyQueryPoolResults(VkCommandBuffer c, VkQueryPool q, uint32_t
 	o = object_find(QUERIES, q);
 	into = object_find(BUFFER, b);
 	check_outside_pass("a query's copy");
+	/* A missing destination takes precedence over an invalid query range. */
 	if (!o || !into || (uint64_t)f + n > o->size)
 	{
 		report(!o ? "a query of a pool that is gone" : !into ? "a copy: a buffer that is gone" :

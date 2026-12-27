@@ -11,15 +11,12 @@
 
 #define X(name, result, arguments) result (*real_##name) arguments;
 PORT_VULKAN_CALLS(X)
+PORT_VULKAN_CALLS_ASKED(X)
 #undef X
 VkResult (*real_version)(uint32_t *);
 VkResult (*real_layers)(uint32_t *, VkLayerProperties *);
 void (*real_props2)(VkPhysicalDevice, port_vk_physical_device_properties2 *);
 void (*real_features2)(VkPhysicalDevice, port_vk_physical_device_features2 *);
-VkResult (*real_image_most)(VkPhysicalDevice, uint32_t, uint32_t, uint32_t, VkFlags, VkFlags,
-	VkImageFormatProperties *);
-VkResult (*real_flush)(VkDevice, uint32_t, const mapped_range *),
-	(*real_invalidate)(VkDevice, uint32_t, const mapped_range *);
 pthread_mutex_t watch_lock = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 pthread_mutex_t commands_lock = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 /* held while the report or the failures asked for are read or changed: the program's threads come to both side by side,
@@ -32,7 +29,7 @@ int option_no_draw;
 int option_joins;
 unsigned long driver_pipelines;
 double driver_time, driver_longest;
-int family_computes[16], family_open;
+int family_computes[FAMILY_LIMIT], family_open;
 int card_played, option_not_coherent;
 char const *families_played;
 struct memory_kind memory_kinds[8];
@@ -299,15 +296,13 @@ __attribute__((constructor)) static void watch_start(void)
 	}
 #define X(name, result, arguments) real_##name = (result (*) arguments)dlsym(loader, #name);
 	PORT_VULKAN_CALLS(X)
+	PORT_VULKAN_CALLS_ASKED(X)
 #undef X
 	real_version = (VkResult (*)(uint32_t *))dlsym(loader, "vkEnumerateInstanceVersion");
 	*(void **)&real_layers = dlsym(loader, "vkEnumerateInstanceLayerProperties");
 	real_props2 = (void (*)(VkPhysicalDevice, port_vk_physical_device_properties2 *))dlsym(loader,
 		"vkGetPhysicalDeviceProperties2");
 	*(void **)&real_features2 = dlsym(loader, "vkGetPhysicalDeviceFeatures2");
-	*(void **)&real_image_most = dlsym(loader, "vkGetPhysicalDeviceImageFormatProperties");
-	*(void **)&real_flush = dlsym(loader, "vkFlushMappedMemoryRanges");
-	*(void **)&real_invalidate = dlsym(loader, "vkInvalidateMappedMemoryRanges");
 	/* the settings (README.md) */
 	option_lazy = getenv("WATCH_LAZY") != NULL;
 	option_one_lock = getenv("WATCH_LOCK") != NULL;
@@ -442,11 +437,11 @@ EXPORT void watch_fail(char const *name, long count, int result)
 		{
 			snprintf(failures_asked[i].name, sizeof(failures_asked[i].name), "%s", name);
 			failures_asked[i].seen = 0;
+			failure_count++;
 		}
 		failures_asked[i].first = failures_asked[i].seen + 1;
 		failures_asked[i].count = count;
 		failures_asked[i].result = result;
-		failure_count += i == failure_count;
 	}
 	pthread_mutex_unlock(&lists_lock);
 }

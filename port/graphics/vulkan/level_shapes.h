@@ -88,8 +88,9 @@ static int port_vk_pass_record(struct port_level_pass const *pass, struct port_v
 	}
 	if (!pass->one_level)
 		port_vk_open_shape(&record.shape);
-	port_vk_states_of(&pixel, stencils ? 3 : depth_only ? 2 : pixel.depth || pixel.stencil, write,
-		port_vk_light && port_vk_depth_float && pixel.depth == 2, &record.pipeline);
+	port_vk_states_of(&pixel, stencils ? PORT_VK_PASS_STENCIL_BYTES : depth_only ? PORT_VK_PASS_DEPTH :
+		pixel.depth || pixel.stencil ? PORT_VK_PASS_COLOUR_DEPTH : PORT_VK_PASS_COLOUR, write,
+		port_vk_light && port_vk_depth_float && pixel.depth == PORT_VK_DEPTH_W, &record.pipeline);
 	*out = record;
 	return 1;
 }
@@ -264,30 +265,36 @@ static int port_vk_level_append(struct port_vk_shape_record const *record, int s
 	return 1;
 }
 
+/* Does the saved shape match this record when its level settings come from the draw? */
+static int port_vk_open_matches(int i, struct port_vk_shape_record const *record, uint32_t hash)
+{
+	struct port_vk_shape_record open;
+	if (port_vk_shapes[i].open_shape_hash != hash)
+		return 0;
+	open = *port_vk_shapes[i].record;
+	port_vk_open_shape(&open.shape);
+	return !memcmp(&open, record, sizeof(open));
+}
+
 /* Gives the file's shapes whose open form matches this pass priority on the level's list.
    What this computer has drawn before is the surest to be drawn. Returns how many matches
-   it finds before stopping. With past set, the level's limit does not stop it. */
-static int port_vk_level_known(struct port_vk_shape_record const *record, int past)
+   it finds before stopping. With exempt_from_limit set, the level's limit does not stop it. */
+static int port_vk_level_known(struct port_vk_shape_record const *record, int exempt_from_limit)
 {
 	uint32_t const hash = port_vk_key_hash(record, sizeof(*record));
 	int i, known = 0;
 	for (i = 0; i < port_vk_shapes_filed; i++)
 	{
-		struct port_vk_shape_record open;
-		if (port_vk_shapes[i].open_shape_hash != hash)
-			continue;
-		open = *port_vk_shapes[i].record;
-		port_vk_open_shape(&open.shape);
-		if (memcmp(&open, record, sizeof(open)))
+		if (!port_vk_open_matches(i, record, hash))
 			continue;
 		known++;
 		if (port_vk_shapes[i].level || port_vk_pass_there(port_vk_shapes[i].record))
 			continue;
-		if (!past && port_vk_level_full())
+		if (!exempt_from_limit && port_vk_level_full())
 			break;
 		port_vk_level_listed(i, 1);
 		port_vk_level_knew++;
-		port_vk_level_extra += past;
+		port_vk_level_extra += exempt_from_limit;
 	}
 	return known;
 }
@@ -357,14 +364,14 @@ static int port_vk_level_pass(struct port_level_pass const *pass, void *unused)
 }
 
 /* Puts a shape on the level's list or reuses its existing entry. Returns 0 if it cannot fit.
-   sure gives it priority over predicted shapes. past exempts it from the level's limit,
-   though the list still needs space for a new entry. */
-static int port_vk_level_put(struct port_vk_shape_record const *record, int sure, int past)
+   sure gives it priority over predicted shapes. With exempt_from_limit set, only the
+   space available in the list limits insertion. */
+static int port_vk_level_put(struct port_vk_shape_record const *record, int sure, int exempt_from_limit)
 {
 	int const i = port_vk_shapes_find(record);
 	if (i >= 0 && port_vk_shapes[i].level)
 		return 1;
-	if (!past && port_vk_level_full())
+	if (!exempt_from_limit && port_vk_level_full())
 		return 0;
 	if (i < 0)
 	{
@@ -378,7 +385,7 @@ static int port_vk_level_put(struct port_vk_shape_record const *record, int sure
 			return 1;                    /* (the game's own passes have places of their own) */
 		port_vk_level_knew++;
 	}
-	port_vk_level_extra += past;
+	port_vk_level_extra += exempt_from_limit;
 	return 1;
 }
 
@@ -451,12 +458,7 @@ static int port_vk_open_first(void)
 /* whether entry i of the file's is a settled form of this open record */
 static int port_vk_level_form_of(int i, struct port_vk_shape_record const *record, uint32_t hash)
 {
-	struct port_vk_shape_record open;
-	if (port_vk_shapes[i].open_shape_hash != hash || port_vk_shapes[i].record_hash == hash)
-		return 0;
-	open = *port_vk_shapes[i].record;
-	port_vk_open_shape(&open.shape);
-	return !memcmp(&open, record, sizeof(open));
+	return port_vk_shapes[i].record_hash != hash && port_vk_open_matches(i, record, hash);
 }
 
 /* the open form of each pass the file has in another, on the list as sure to be drawn */

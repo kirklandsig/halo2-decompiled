@@ -39,7 +39,6 @@ static void port_vk_state_forget(void)
 
    During a wait port_stop_begin (graphics_device.c) limits the vertical blanks the game gets. */
 #define PORT_VK_WAIT_PIECE 100000000u    /* nanoseconds */
-static int port_vk_hung;                 /* 1: the device hangs; 2: a thread of the port hangs in its driver too */
 static uint64_t port_vk_nanoseconds(void);
 
 /* the seconds a wait may take; 0: no limit */
@@ -91,23 +90,23 @@ static VkResult port_vk_wait_idle(uint32_t given, VkCommandBuffer const *command
 {
 	VkFence fences[PORT_VULKAN_SUBMITS + 1];
 	VkSubmitInfo submit;
-	VkResult taken, waited;
+	VkResult submit_result, wait_result;
 	uint32_t count = 0;
 	int k;
 	if (port_vk_hung || !port_vk_idle_fence)
 		return port_vk_hung ? VK_TIMEOUT : VK_SUCCESS;
 	*what = "a fence could not be reset";
-	taken = vkResetFences(port_vk_device, 1, &port_vk_idle_fence);
-	if (taken == VK_SUCCESS)
+	submit_result = vkResetFences(port_vk_device, 1, &port_vk_idle_fence);
+	if (submit_result == VK_SUCCESS)
 	{
 		memset(&submit, 0, sizeof(submit));
 		submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
 		submit.commandBufferCount = given;
 		submit.pCommandBuffers = commands;
 		*what = "the host device did not take the commands";
-		taken = vkQueueSubmit(port_vk_queue, given ? 1 : 0, given ? &submit : NULL, port_vk_idle_fence);
+		submit_result = vkQueueSubmit(port_vk_queue, given ? 1 : 0, given ? &submit : NULL, port_vk_idle_fence);
 	}
-	if (taken == VK_SUCCESS)
+	if (submit_result == VK_SUCCESS)
 	{
 		if (given)
 			port_vk_submitted++;
@@ -118,12 +117,12 @@ static VkResult port_vk_wait_idle(uint32_t given, VkCommandBuffer const *command
 	for (k = 0; k < PORT_VULKAN_SUBMITS; k++)
 		if (port_vk_pending[k])
 			fences[count++] = port_vk_fences[k];
-	if (!count || taken == VK_ERROR_DEVICE_LOST)
-		return taken;
-	waited = port_vk_wait_fences(count, fences);
-	if (taken == VK_SUCCESS)
-		port_vk_idle_out = waited != VK_SUCCESS;
-	return waited != VK_SUCCESS ? waited : taken;
+	if (!count || submit_result == VK_ERROR_DEVICE_LOST)
+		return submit_result;
+	wait_result = port_vk_wait_fences(count, fences);
+	if (submit_result == VK_SUCCESS)
+		port_vk_idle_out = wait_result != VK_SUCCESS;
+	return wait_result != VK_SUCCESS ? wait_result : submit_result;
 }
 
 /* Does nothing in place of a hung device's destroy and free calls. The driver may still be using the

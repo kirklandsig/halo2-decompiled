@@ -6,6 +6,9 @@
    corners_wide.h writes nearly all the triangles in a level using vector registers. This file
    defines the results that writer must match and handles the triangles it passes back. */
 
+/* The pixel state and the shader key use the same depth modes, but a shader can omit the depth write. */
+enum { PORT_VK_DEPTH_Z = 1, PORT_VK_DEPTH_W = D3DZB_USEW };
+
 /* ---- Texture coordinate planes in the triangle record ----
 
    Build planes only for the texture stages that the shader reads in graphics_shader_lod.c.
@@ -24,6 +27,9 @@
    If a result is NaN, port_triangle_lod_planes recomputes the planes. A draw with multiple
    samples along the slant keeps the original results instead. The software path supplies
    those stages separately, and port_triangle_lod_planes lacks that information. */
+/* Each of the four texture coordinates has a value and two slopes in port_lod_planes.p. */
+enum { PORT_VK_STAGE_PLANE_FLOATS = 4 * 3 };
+
 /* the draw's masks: the stages on, of them those whose texture is flat (not a cube map's or a dot
    product's read: port_pixel_mode_looks_up), and the stages the reads need at the pixel */
 struct port_vk_record_stages
@@ -49,7 +55,7 @@ static void port_vk_record_stages_of(struct port_pixel_state const *pixel, struc
 				out->flat_on |= 1u << stage;
 		}
 	out->needs = port_pixel_lookup_needs(pixel->texture_modes, out->on) | out->spreads;
-	out->depth_on_w = pixel->depth == 2;
+	out->depth_on_w = pixel->depth == PORT_VK_DEPTH_W;
 }
 
 /* graphics_planes.c's port_triangle_perspective, in line: the corners'
@@ -60,7 +66,7 @@ static inline int port_vk_perspective(struct port_triangle const *triangle)
 		!(triangle->w[0] == triangle->w[1] && triangle->w[1] == triangle->w[2]);
 }
 
-typedef int port_vk_four_bits __attribute__((vector_size(16)));
+typedef int port_vk_four_masks __attribute__((vector_size(16)));
 
 struct port_vk_plane_edges
 {
@@ -99,7 +105,7 @@ static int port_vk_planes_four(struct port_triangle const *triangle, DWORD make,
 	port_vk_four const vdx20 = { dx20, dx20, dx20, dx20 }, vdy20 = { dy20, dy20, dy20, dy20 };
 	port_vk_four const vinverse = { inverse, inverse, inverse, inverse };
 	port_vk_four d = { 1.0f, 1.0f, 1.0f, 1.0f };
-	port_vk_four_bits nan = { 0, 0, 0, 0 };
+	port_vk_four_masks nan = { 0, 0, 0, 0 };
 	DWORD stage;
 	planes->q[0] = 1.0f;
 	planes->q[1] = planes->q[2] = 0.0f;
@@ -138,7 +144,7 @@ static int port_vk_planes_four(struct port_triangle const *triangle, DWORD make,
 		out[0] = __builtin_shufflevector(low, down, 0, 1, 4, 2);
 		out[1] = __builtin_shufflevector(middle, high, 0, 1, 4, 5);
 		out[2] = __builtin_shufflevector(down, high, 2, 6, 7, 3);
-		nan |= (port_vk_four_bits)(p0 != p0) | (port_vk_four_bits)(across != across) | (port_vk_four_bits)(down != down);
+		nan |= (port_vk_four_masks)(p0 != p0) | (port_vk_four_masks)(across != across) | (port_vk_four_masks)(down != down);
 		memcpy(planes->p[stage], out, sizeof(out));
 	}
 	return planes->q[1] == planes->q[1] && planes->q[2] == planes->q[2] && !(nan[0] | nan[1] | nan[2] | nan[3]);
@@ -148,14 +154,16 @@ static int port_vk_planes_four(struct port_triangle const *triangle, DWORD make,
    If a result is NaN, it calls port_triangle_lod_planes to make all the planes unless a stage takes
    several reads along the slant, in which case it keeps the planes already computed. */
 static int port_vk_record_planes(struct port_triangle const *triangle, struct port_pixel_state const *pixel,
-	struct port_vk_record_stages const *draw, struct port_lod_planes *planes)
+	struct port_vk_record_stages const *draw, int perspective, struct port_lod_planes *planes)
 {
-	int const through_w = draw->depth_on_w || (triangle->w[0] > 0.0f && triangle->w[1] > 0.0f && triangle->w[2] > 0.0f);
-	planes->stages = port_vk_perspective(triangle) ? draw->flat_on : 0;
+	/* Even equal positive w values require division here, though they need no perspective interpolation. */
+	int const divide_by_w = draw->depth_on_w ||
+		(triangle->w[0] > 0.0f && triangle->w[1] > 0.0f && triangle->w[2] > 0.0f);
+	planes->stages = perspective ? draw->flat_on : 0;
 	planes->needs = draw->needs;
 	if (!(planes->stages | planes->needs))
 		return 0;
-	return port_vk_planes_four(triangle, planes->stages | planes->needs, through_w, planes) || draw->spreads ||
+	return port_vk_planes_four(triangle, planes->stages | planes->needs, divide_by_w, planes) || draw->spreads ||
 		port_triangle_lod_planes(triangle, pixel, planes);
 }
 
@@ -239,8 +247,8 @@ static void port_vk_one_planes(struct port_vk_recording const *draw, struct port
 	struct port_vk_one *one)
 {
 	struct port_pixel_state const *pixel = draw->pixel;
-	int const on_z = pixel->depth != 2 && draw->shape_depth == 1;
-	int const made = port_vk_record_planes(triangle, pixel, &draw->stages, &one->planes);
+	int const on_z = pixel->depth != PORT_VK_DEPTH_W && draw->shape_depth == PORT_VK_DEPTH_Z;
+	int const made = port_vk_record_planes(triangle, pixel, &draw->stages, one->through_w, &one->planes);
 	one->made = made ? one->planes.stages | one->planes.needs : 0;
 	memset(one->plane, 0, sizeof(one->plane));
 	memset(one->z_plane, 0, sizeof(one->z_plane));
@@ -248,7 +256,7 @@ static void port_vk_one_planes(struct port_vk_recording const *draw, struct port
 		port_triangle_z_plane(triangle, pixel, one->z_plane);
 	if (made)
 		memcpy(one->plane, one->planes.q, sizeof(one->planes.q));
-	else if (pixel->depth == 2)
+	else if (pixel->depth == PORT_VK_DEPTH_W)
 		port_triangle_depth_plane(triangle, one->plane);
 	else if (on_z)
 		memcpy(one->plane, one->z_plane, sizeof(one->z_plane));
@@ -277,7 +285,7 @@ static float port_vk_one_corners_z(struct port_triangle const *triangle, struct 
 	float const plane[8])
 {
 	struct port_vk_plane_edges edges;
-	if (pixel->depth != 2)
+	if (pixel->depth != PORT_VK_DEPTH_W)
 		return 0.5f;
 	edges = port_vk_plane_edges_of(triangle);
 	return port_vk_nearest(plane, edges.dx01, edges.dy01, edges.dx20, edges.dy20,
@@ -352,7 +360,7 @@ static __attribute__((noinline)) void port_vk_record_one(struct port_vk_recordin
 	struct port_vk_one one;
 	int i;
 	one.through_w = port_vk_perspective(triangle);
-	one.even = draw->pixel->depth != 2 && !one.through_w;
+	one.even = draw->pixel->depth != PORT_VK_DEPTH_W && !one.through_w;
 	port_vk_one_planes(draw, triangle, &one);
 	one.corners_z = port_vk_one_corners_z(triangle, draw->pixel, one.plane);
 	port_vk_one_lods(draw, triangle, &one);
@@ -366,7 +374,8 @@ static __attribute__((noinline)) void port_vk_record_one(struct port_vk_recordin
 	record[PORT_PIXEL_RECORD_OVER_AREA] = one.over_area;
 	for (i = 0; i < PORT_TEXTURE_STAGES; i++)
 		if (one.made & (1u << i))
-			PORT_VK_COPY_INLINE(record + PORT_PIXEL_RECORD_LOD_PLANES + 12 * i, one.planes.p[i], sizeof(one.planes.p[i]));
+			PORT_VK_COPY_INLINE(record + PORT_PIXEL_RECORD_LOD_PLANES + PORT_VK_STAGE_PLANE_FLOATS * i,
+				one.planes.p[i], sizeof(one.planes.p[i]));
 	memcpy(record + PORT_PIXEL_RECORD_Z_PLANE, one.z_plane, 3 * sizeof(float));
 	record[PORT_PIXEL_RECORD_Z_PLANE + 3] = 0.0f;
 }

@@ -7,7 +7,12 @@
 #include "vulkan_watch.h"
 
 /* A subpass reads its colour, depth or stencil in draw order. */
-enum { READS_IN_ORDER = 0x70 };
+enum
+{
+	STENCIL_READ_IN_ORDER = 0x40,
+	READS_IN_ORDER = VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_COLOR_ACCESS_BIT_EXT |
+		VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_DEPTH_ACCESS_BIT_EXT | STENCIL_READ_IN_ORDER
+};
 /* all that a pass does with its images */
 #define ATTACHMENT_ACCESSES (VK_ACCESS_INPUT_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | \
 	VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | \
@@ -293,7 +298,7 @@ static void apply_image_barrier(VkFlags src, VkFlags dst, VkImageMemoryBarrier c
 		return;
 	object_use(image);
 	if (barrier->oldLayout != VK_IMAGE_LAYOUT_UNDEFINED && barrier->oldLayout != image->layout)
-		report("a barrier from layout %u where the %s is in %u", barrier->oldLayout, image_name(image), image->layout);
+		report("a barrier from layout %u where the %s is in %u", barrier->oldLayout, resource_name(image), image->layout);
 	if (barrier->oldLayout != barrier->newLayout)
 		image_change_layout(image, src, barrier->srcAccessMask, dst, barrier->dstAccessMask, barrier->newLayout,
 			"a layout change");
@@ -364,7 +369,7 @@ EXPORT void vkCmdBeginRenderPass(VkCommandBuffer c, const VkRenderPassBeginInfo 
 			continue;
 		object_use(o);
 		if (o->layout != at->initialLayout && at->initialLayout)
-			report("a pass that starts from layout %u where the %s is in %u", at->initialLayout, image_name(o),
+			report("a pass that starts from layout %u where the %s is in %u", at->initialLayout, resource_name(o),
 				o->layout);
 		if (!at->initialLayout)
 			o->written = 0;                  /* (what it held is given up) */
@@ -466,7 +471,7 @@ static void check_copy_in_image(struct object *i, VkImageSubresourceLayers const
 	h = h ? h : 1;
 	if (part->mipLevel >= i->levels || part->baseArrayLayer + part->layerCount > i->layers ||
 		!pixels_within(from->x, extent->width, w) || !pixels_within(from->y, extent->height, h))
-		report("a copy past its image's edge (%s)", image_name(i));
+		report("a copy past its image's edge (%s)", resource_name(i));
 }
 
 /* Check one buffer-image copy region. Return the buffer range [start, end), including gaps between rows and layers. */
@@ -534,6 +539,13 @@ EXPORT void vkCmdCopyBufferToImage(VkCommandBuffer c, VkBuffer b, VkImage i, uin
 	LEAVE;
 }
 
+/* Report a copy from an image whose contents are undefined. */
+static void check_copy_source_written(struct object const *image)
+{
+	if (!image->written)
+		report("a copy out of an image that nothing was written to, or whose content a change of layout gave up");
+}
+
 EXPORT void vkCmdCopyImageToBuffer(VkCommandBuffer c, VkImage i, uint32_t layout, VkBuffer b, uint32_t n,
 	const VkBufferImageCopy *r)
 {
@@ -551,8 +563,7 @@ EXPORT void vkCmdCopyImageToBuffer(VkCommandBuffer c, VkImage i, uint32_t layout
 		report("a copy into a buffer or out of an image that was not made for it");
 	if (layout != VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL && layout != VK_IMAGE_LAYOUT_GENERAL)
 		report("a copy out of an image in a layout that is not for it (%u)", layout);
-	if (!io->written)
-		report("a copy out of an image that nothing was written to, or whose content a change of layout gave up");
+	check_copy_source_written(io);
 	if (io->layout != layout)
 		report("a copy out of an image in another layout");
 	access_check(io, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT, 0, 0, ~0ull, "a copy out of it");
@@ -580,8 +591,7 @@ EXPORT void vkCmdCopyImage(VkCommandBuffer c, VkImage a, uint32_t la, VkImage b,
 	}
 	if (!(ao->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) || !(bo->usage & VK_IMAGE_USAGE_TRANSFER_DST_BIT))
 		report("a copy between images that were not made for it");
-	if (!ao->written)
-		report("a copy out of an image that nothing was written to, or whose content a change of layout gave up");
+	check_copy_source_written(ao);
 	if (ao->format != bo->format && (ao->depth || bo->depth))
 		report("a copy between a depth image and one of another format");
 	if (ao->layout != la || bo->layout != lb)

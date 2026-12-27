@@ -34,7 +34,7 @@ typedef char port_vk_record_layout[PORT_PIXEL_CORNER_FLOATS == 32 && PORT_PIXEL_
 
 /* Does this stage count as reading past level 0? port_pixel_lods uses 0.25
    for level 0 under the minifying filter (graphics_pixel.c). */
-static int port_vk_past_at(float rho, float const numbers[8])
+static int port_vk_past_at(float rho, float const numbers[PORT_LOD_FIELDS])
 {
 	return port_stage_lod(rho, rho == 0.0f ? -INFINITY : 0.5f * log2f(rho), numbers) > 0.25f;
 }
@@ -42,18 +42,18 @@ static int port_vk_past_at(float rho, float const numbers[8])
 /* Finds the smallest rho at which the stage counts as reading past level 0. Returns 0 if every rho passes
    and sets *never if none passes. The test is monotonic, so a binary search of the float bits works.
    The cache omits the first two numbers because they only scale rho. */
-static float port_vk_past_from(float const numbers[8], int *never)
+static float port_vk_past_from(float const numbers[PORT_LOD_FIELDS], int *never)
 {
-	static struct { float numbers[6]; float from; int never, used; } kept[16];
+	static struct { float numbers[PORT_LOD_FIELDS - PORT_LOD_BIAS]; float from; int never, used; } kept[16];
 	DWORD bias, last;
 	unsigned slot;
-	memcpy(&bias, &numbers[2], sizeof(bias));
-	memcpy(&last, &numbers[3], sizeof(last));
-	slot = ((bias >> 20) ^ (bias >> 12) ^ (last >> 19) ^ (numbers[7] > 0.5f ? 5u : 0)) & 15u;
-	if (!kept[slot].used || memcmp(kept[slot].numbers, numbers + 2, sizeof(kept[slot].numbers)) != 0)
+	memcpy(&bias, &numbers[PORT_LOD_BIAS], sizeof(bias));
+	memcpy(&last, &numbers[PORT_LOD_LAST], sizeof(last));
+	slot = ((bias >> 20) ^ (bias >> 12) ^ (last >> 19) ^ (numbers[PORT_LOD_MIP_LINEAR] > 0.5f ? 5u : 0)) & 15u;
+	if (!kept[slot].used || memcmp(kept[slot].numbers, numbers + PORT_LOD_BIAS, sizeof(kept[slot].numbers)) != 0)
 	{
 		DWORD low = 0, high = 0x7f800000u;   /* the bits of 0 and of infinity */
-		memcpy(kept[slot].numbers, numbers + 2, sizeof(kept[slot].numbers));
+		memcpy(kept[slot].numbers, numbers + PORT_LOD_BIAS, sizeof(kept[slot].numbers));
 		kept[slot].used = 1;
 		kept[slot].never = !port_vk_past_at(INFINITY, numbers);
 		if (port_vk_past_at(0.0f, numbers))
@@ -101,14 +101,14 @@ static void port_vk_recording_begin(struct port_vk_recording *draw, struct port_
 	draw->past_stages = 0;
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{
-		float numbers[8], from;
+		float numbers[PORT_LOD_FIELDS], from;
 		int never;
 		draw->lods[stage] = 0.0f;
 		if (!(draw->stages.flat_on & (1u << stage)))
 			continue;
 		draw->lods[stage] = -1.0f;   /* the shader computes this stage's level at each pixel */
 		port_stage_lod_numbers(&pixel->samplers[stage], numbers);
-		if (!(numbers[5] > 0.5f))
+		if (!(numbers[PORT_LOD_MIP_READS] > 0.5f))
 			continue;   /* it reads level 0 alone */
 		from = port_vk_past_from(numbers, &never);
 		if (never)
@@ -119,8 +119,8 @@ static void port_vk_recording_begin(struct port_vk_recording *draw, struct port_
 		{
 			struct port_vk_past_stage *past = &draw->past[draw->past_stages++];
 			past->stage = stage;
-			past->scale[0] = past->scale[2] = numbers[0];
-			past->scale[1] = past->scale[3] = numbers[1];
+			past->scale[0] = past->scale[2] = numbers[PORT_LOD_U_SCALE];
+			past->scale[1] = past->scale[3] = numbers[PORT_LOD_V_SCALE];
 			past->from = from;
 		}
 	}
@@ -188,7 +188,7 @@ PORT_VK_WIDE void port_vk_corners_of_places(struct port_vertex_out const *vertic
 }
 
 /* Copies one corner's color, specular color and texture coordinates unchanged. */
-PORT_VK_WIDE void port_vk_corner_carried(struct port_vk_corners const *from, int i, float *corner)
+PORT_VK_WIDE void port_vk_copy_colors_and_texcoords(struct port_vk_corners const *from, int i, float *corner)
 {
 	_mm_storeu_ps(corner + PORT_PIXEL_CORNER_COLOR, _mm_loadu_ps(from->color[i]));
 	_mm_storeu_ps(corner + PORT_PIXEL_CORNER_SPECULAR, _mm_loadu_ps(from->specular[i]));
@@ -304,7 +304,7 @@ PORT_VK_WIDE int port_vk_wide_record(struct port_vk_recording const *draw, struc
 	__m128 tail = _mm_setr_ps(0.0f, first_corner, 1.0f, _mm_cvtss_f32(PORT_VK_SPLAT(t->over, 3)) * t->area_sign);
 	DWORD stage;
 	t->corners_z = 0.5f;
-	if (draw->make || draw->pixel->depth == 2)
+	if (draw->make || draw->pixel->depth == PORT_VK_DEPTH_W)
 	{
 		__m128 const da01 = _mm_sub_ss(t->over_w[0], t->over_w[1]), da20 = _mm_sub_ss(t->over_w[2], t->over_w[0]);
 		__m128 const q1 = _mm_mul_ss(_mm_sub_ss(_mm_mul_ss(da01, t->dy20), _mm_mul_ss(t->dy01, da20)), t->inverse);
@@ -312,14 +312,14 @@ PORT_VK_WIDE int port_vk_wide_record(struct port_vk_recording const *draw, struc
 		plane = _mm_movelh_ps(_mm_unpacklo_ps(t->over_w[0], q1), _mm_unpacklo_ps(q2, t->fx));
 		bad = _mm_cmpunord_ps(plane, plane);
 		tail = _mm_move_ss(tail, t->fy);
-		if (draw->pixel->depth == 2)
+		if (draw->pixel->depth == PORT_VK_DEPTH_W)
 		{
 			float const over[3] = { _mm_cvtss_f32(t->over_w[0]), _mm_cvtss_f32(q1), _mm_cvtss_f32(q2) };
 			t->corners_z = port_vk_nearest(over, _mm_cvtss_f32(t->dx01), _mm_cvtss_f32(t->dy01), _mm_cvtss_f32(t->dx20),
 				_mm_cvtss_f32(t->dy20), draw->pixel->depth_offset ? draw->pixel->depth_offset_units : 0.0f);
 		}
 	}
-	if (draw->pixel->depth != 2 && draw->shape_depth == 1)
+	if (draw->pixel->depth != PORT_VK_DEPTH_W && draw->shape_depth == PORT_VK_DEPTH_Z)
 	{
 		struct port_triangle places;      /* (the call reads the corners' x, y and z alone) */
 		float z_plane[5];
@@ -339,7 +339,8 @@ PORT_VK_WIDE int port_vk_wide_record(struct port_vk_recording const *draw, struc
 	_mm_storeu_ps(record + PORT_PIXEL_RECORD_PLANE + 4, tail);
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 		if (draw->make & (1u << stage))
-			bad = _mm_or_ps(bad, port_vk_wide_stage(from, t, stage, record + PORT_PIXEL_RECORD_LOD_PLANES + 12 * stage));
+			bad = _mm_or_ps(bad, port_vk_wide_stage(from, t, stage,
+				record + PORT_PIXEL_RECORD_LOD_PLANES + PORT_VK_STAGE_PLANE_FLOATS * stage));
 	_mm_storeu_ps(record + PORT_PIXEL_RECORD_Z_PLANE, z_place);
 	return !_mm_movemask_ps(bad);
 }
@@ -397,7 +398,7 @@ PORT_VK_WIDE void port_vk_wide_corners(struct port_vk_corners const *from, struc
 	for (i = 0; i < 3; i++, out += PORT_PIXEL_CORNER_FLOATS)
 	{
 		_mm_storeu_ps(out, place[i]);
-		port_vk_corner_carried(from, i, out);
+		port_vk_copy_colors_and_texcoords(from, i, out);
 		_mm_storeu_ps(out + PORT_PIXEL_CORNER_FOG, rest[i]);
 	}
 }

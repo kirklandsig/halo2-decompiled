@@ -115,21 +115,16 @@ static int port_vk_words_ready(void)
 /* a buffer of this size in the card's own memory; 0 where there is none to be had */
 static int port_vk_words_make(VkDeviceSize bytes, VkBuffer *buffer, VkDeviceMemory *memory)
 {
-	VkBufferCreateInfo info;
+	VkFlags const usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+		VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 	VkMemoryRequirements requirements;
 	*buffer = VK_NULL_HANDLE;
 	*memory = VK_NULL_HANDLE;
-	memset(&info, 0, sizeof(info));
-	info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-	info.size = bytes;
-	info.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-	info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-	if (vkCreateBuffer(port_vk_device, &info, NULL, buffer) != VK_SUCCESS)
+	if (!port_vk_create_buffer(bytes, usage, buffer, &requirements))
 	{
 		*buffer = VK_NULL_HANDLE;
 		return 0;
 	}
-	vkGetBufferMemoryRequirements(port_vk_device, *buffer, &requirements);
 	if (port_vk_allocate(&requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, memory) &&
 		vkBindBufferMemory(port_vk_device, *buffer, *memory, 0) == VK_SUCCESS)
 		return 1;

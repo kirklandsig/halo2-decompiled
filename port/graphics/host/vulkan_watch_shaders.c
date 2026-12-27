@@ -203,7 +203,7 @@ static void driver_compiles(VkPipelineCache c, const VkGraphicsPipelineCreateInf
 /* the instructions looked at, by the numbers SPIR-V gives them */
 enum
 {
-	OP_EXTENDED = 12, OP_ENTRY = 15, OP_MODE = 16, OP_CAPABILITY = 17, OP_STRUCT = 30, OP_VARIABLE = 59, OP_DECORATE = 71,
+	OP_EXTENDED = 12, OP_ENTRY = 15, OP_MODE = 16, OP_CAPABILITY = 17, OP_STRUCT = 30,
 	OP_MEMBER_DECORATE = 72, OP_ADD = 129, OP_SUBTRACT = 131, OP_MULTIPLY = 133, OP_DIVIDE = 136, OP_REMAINDER = 138,
 	OP_MODULO = 139, OP_VECTOR_SCALE = 142, OP_DOT = 148
 };
@@ -213,8 +213,7 @@ enum
 	MARK_BUFFER_BLOCK = 3, MARK_READ_ONLY = 24, MARK_LOCATION = 30, MARK_BINDING = 33, MARK_NO_CONTRACTION = 42,
 	STORAGE_IN = 1, STORAGE_OUT = 3, STAGE_VERTEX = 0, STAGE_FRAGMENT = 4, STAGE_UNKNOWN = 99, MODE_GROUP = 17
 };
-/* Skip per-result tracking if the ID bound in the five-word header reaches the limit. */
-enum { WORDS_HEAD = 5, SPIRV_VERSION_1_0 = 0x00010000, RESULT_ID_LIMIT = 0x400000 };
+enum { SPIRV_VERSION_1_0 = 0x00010000 };
 
 /* what is known of a shader as its words are gone through */
 struct shader_read
@@ -396,7 +395,7 @@ EXPORT VkResult vkCreateShaderModule(VkDevice d, const VkShaderModuleCreateInfo 
 	free(half);
 	if (r)
 		return r;
-	read.id_bound = count >= WORDS_HEAD && words[3] < RESULT_ID_LIMIT ? words[3] : 0;
+	read.id_bound = count >= WORDS_HEAD && words[ID_BOUND_WORD] < RESULT_ID_LIMIT ? words[ID_BOUND_WORD] : 0;
 	read.no_contraction_bits = calloc(read.id_bound / 32 + 1, sizeof(*read.no_contraction_bits));
 	pthread_mutex_lock(&watch_lock);
 	for (k = WORDS_HEAD; k < count; k += length)
@@ -435,7 +434,7 @@ EXPORT VkResult vkCreatePipelineLayout(VkDevice d, const VkPipelineLayoutCreateI
 		report("a pipeline layout of more sets than this card binds (%u)", i->setLayoutCount);
 	for (k = 0; k < i->pushConstantRangeCount; k++)
 		if (pushed[k].offset + pushed[k].size > (own_limits.maxPushConstantsSize ? own_limits.maxPushConstantsSize :
-			128))
+			LEAST_PUSH_CONSTANT_BYTES))
 			report("a pipeline layout of more bytes of push constants than this card takes (%u)",
 				pushed[k].offset + pushed[k].size);
 	return real_vkCreatePipelineLayout(d, i, a, l);
@@ -526,22 +525,26 @@ static void pipeline_compiled(VkResult r, double took)
 /* Check vertex input bindings and attributes against the card's limits.
    Where a limit is missing, use the minimum every card supports. These are
    16 bindings, 16 attributes, a stride of 2048 bytes and an offset of 2047 bytes. */
-static void check_pipeline_corners(const VkPipelineVertexInputStateCreateInfo *v)
+static void check_pipeline_vertex_input(const VkPipelineVertexInputStateCreateInfo *v)
 {
-	uint32_t const buffers = own_limits.maxVertexInputBindings ? own_limits.maxVertexInputBindings : 16;
-	uint32_t const parts = own_limits.maxVertexInputAttributes ? own_limits.maxVertexInputAttributes : 16;
-	uint32_t const stride = own_limits.maxVertexInputBindingStride ? own_limits.maxVertexInputBindingStride : 2048;
-	uint32_t const place = own_limits.maxVertexInputAttributeOffset ? own_limits.maxVertexInputAttributeOffset : 2047;
-	int past = v->vertexBindingDescriptionCount > buffers || v->vertexAttributeDescriptionCount > parts;
+	uint32_t const bindings = own_limits.maxVertexInputBindings ? own_limits.maxVertexInputBindings :
+		LEAST_VERTEX_BINDINGS;
+	uint32_t const attributes = own_limits.maxVertexInputAttributes ? own_limits.maxVertexInputAttributes :
+		LEAST_VERTEX_ATTRIBUTES;
+	uint32_t const stride = own_limits.maxVertexInputBindingStride ? own_limits.maxVertexInputBindingStride :
+		LEAST_VERTEX_STRIDE;
+	uint32_t const offset = own_limits.maxVertexInputAttributeOffset ? own_limits.maxVertexInputAttributeOffset :
+		LEAST_ATTRIBUTE_OFFSET;
+	int past = v->vertexBindingDescriptionCount > bindings || v->vertexAttributeDescriptionCount > attributes;
 	uint32_t k;
 	for (k = 0; k < v->vertexBindingDescriptionCount && !past; k++)
-		past = v->pVertexBindingDescriptions[k].binding >= buffers || v->pVertexBindingDescriptions[k].stride > stride;
+		past = v->pVertexBindingDescriptions[k].binding >= bindings || v->pVertexBindingDescriptions[k].stride > stride;
 	for (k = 0; k < v->vertexAttributeDescriptionCount && !past; k++)
-		past = v->pVertexAttributeDescriptions[k].location >= parts ||
-			v->pVertexAttributeDescriptions[k].binding >= buffers || v->pVertexAttributeDescriptions[k].offset > place;
+		past = v->pVertexAttributeDescriptions[k].location >= attributes ||
+			v->pVertexAttributeDescriptions[k].binding >= bindings || v->pVertexAttributeDescriptions[k].offset > offset;
 	if (past)
 		report("a pipeline reads its corners past what this card takes (%u buffers of %u, %u parts of %u)",
-			v->vertexBindingDescriptionCount, buffers, v->vertexAttributeDescriptionCount, parts);
+			v->vertexBindingDescriptionCount, bindings, v->vertexAttributeDescriptionCount, attributes);
 }
 
 static void check_pipeline_raster(const VkPipelineRasterizationStateCreateInfo *z)
@@ -568,8 +571,10 @@ static void check_pipeline_blend(const VkPipelineColorBlendStateCreateInfo *z, s
 		report("a pipeline reads its target in the order drawn, an extension the device was not opened with");
 	if (z->attachmentCount && b->blendEnable)
 	{
-		if (b->srcColorBlendFactor >= 15 || b->dstColorBlendFactor >= 15 || b->srcAlphaBlendFactor >= 15 ||
-			b->dstAlphaBlendFactor >= 15)
+		if (b->srcColorBlendFactor >= FIRST_DUAL_SOURCE_BLEND_FACTOR ||
+			b->dstColorBlendFactor >= FIRST_DUAL_SOURCE_BLEND_FACTOR ||
+			b->srcAlphaBlendFactor >= FIRST_DUAL_SOURCE_BLEND_FACTOR ||
+			b->dstAlphaBlendFactor >= FIRST_DUAL_SOURCE_BLEND_FACTOR)
 			check_feature(F_DUAL_BLEND, "a pipeline that blends with a second colour");
 		if (format && !(format_uses(format, 0) & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT))
 			report("a pipeline blends into a format this card does not blend (%u)", format);
@@ -589,7 +594,7 @@ static int check_pipeline(const VkGraphicsPipelineCreateInfo *i)
 	for (k = 0; k < i->stageCount; k++)
 		there &= check_there(MODULE, i->pStages[k].module, "a pipeline made");
 	if (i->pVertexInputState)
-		check_pipeline_corners(i->pVertexInputState);
+		check_pipeline_vertex_input(i->pVertexInputState);
 	if (i->pRasterizationState)
 		check_pipeline_raster(i->pRasterizationState);
 	if (i->pDepthStencilState &&

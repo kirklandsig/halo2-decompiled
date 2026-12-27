@@ -262,6 +262,10 @@ static void port_vk_code_more(void)
 	pthread_mutex_unlock(&port_vk_code_lock);
 }
 
+/* Allow up to two seconds for the cache writer or the device probe (lost_card.h) to leave the driver. */
+enum { PORT_VK_STOP_POLLS = 400 };
+static struct timespec const port_vk_stop_interval = { 0, 5000000 };
+
 /* Stops the pipeline cache writer and releases the cache when the device closes.
    The writer tries to save pending changes unless the device was lost or hangs. A hung driver may hold the
    thread, so after two seconds it is detached like the threads that make shapes (port_vk_shapes_stop). */
@@ -273,10 +277,9 @@ static void port_vk_code_close(void)
 	pthread_mutex_unlock(&port_vk_code_lock);
 	if (port_vk_code_runs == 1)
 	{
-		struct timespec const rest = { 0, 5000000 };
 		int i;
-		for (i = 0; port_vk_hung && __atomic_load_n(&port_vk_code_alive, __ATOMIC_ACQUIRE) && i < 400; i++)
-			nanosleep(&rest, NULL);
+		for (i = 0; port_vk_hung && __atomic_load_n(&port_vk_code_alive, __ATOMIC_ACQUIRE) && i < PORT_VK_STOP_POLLS; i++)
+			nanosleep(&port_vk_stop_interval, NULL);
 		if (port_vk_hung && __atomic_load_n(&port_vk_code_alive, __ATOMIC_ACQUIRE))
 		{
 			port_vk_hung = 2;
