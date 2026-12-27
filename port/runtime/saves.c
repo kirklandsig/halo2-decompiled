@@ -46,14 +46,15 @@
 static pthread_mutex_t port_save_files_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct port_file *port_save_files; /* under the lock */
 
-/* whether a host path is a file in a save's folder: 8 hex digits, with the
-   save's name in it */
+/* whether a host path is a file in a save's folder, which is one with the
+   save's name in it. The runtime names such a folder by 8 hex digits, a file
+   manager names a copy as it likes ("00000001 - Copy") */
 int port_file_of_save(const char *host_path)
 {
 	char path[PORT_SAVE_PATH_SIZE];
 	const char *name = strrchr(host_path, '/');
 	struct stat status;
-	if (!name || name - host_path < 9 || name[-9] != '/' || !port_save_folder_digits(name - 8))
+	if (!name)
 		return 0;
 	snprintf(path, sizeof(path), "%.*s/" PORT_SAVE_NAME_FILE, (int)(name - host_path), host_path);
 	return stat(path, &status) == 0;

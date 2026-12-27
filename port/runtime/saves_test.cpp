@@ -26,14 +26,16 @@
      servers' folders), "full" (no room for a second file but what the
      runtime keeps for that), "no room" (nor that) or "in the save" (the
      same, ended in the write into the save itself, whatever its number);
-     "first": the campaign has no save yet; "power" and "power names": the
-     PC's power goes with the program, and "first power" both;
+     "first": the campaign has no save yet; "copied": the save lies in a
+     folder that Windows named as a copy; "power" and "power names": the PC's
+     power goes with the program, and "first power" both;
    - rename: looks at the save there is, which must be the only one listed,
      then gives it another name with the game's own steps
      (saved_game_file_copy_update) and ends at the host call
      HALO2_PORT_TEST_STEP; with the host "filled" the disk is full from that
      call on instead, and the program goes on; with "power" the PC's power
-     goes with the program; with "end" it makes the first save or only looks
+     goes with the program; with "copied" the save's folder first gets the
+     name that Windows gives a copy; with "end" it makes the first save or only looks
      at what is there (saves_test.py ages the folders two days for the last look);
    - kill: looks at the save there is, then makes one after another and ends
      at a moment that HALO2_PORT_TEST_STEP (a seed) chooses;
@@ -132,6 +134,8 @@ static int new_name(const char *host, int step)
 	fflush(NULL);
 	if (!end)
 	{
+		if (host && test_same(host, "copied") && !copied_by_windows())
+			return 2;
 		tell(2, g_told[2] + 1);
 		watch();
 		if (filled)
@@ -295,6 +299,8 @@ static bool saves_there()
 /* one more save, ended at its call number LAST_CALL, or by what HOST says of the PC */
 static int cut_mode(const char *host, int last_call)
 {
+	if (host && test_same(host, "copied") && !copied_by_windows())
+		return 2;
 	if (host && strstr(host, "first"))
 	{
 		DeleteFileA(g_campaign);

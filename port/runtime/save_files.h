@@ -15,20 +15,15 @@
 /* the game's file for the campaign in a profile's folder */
 #define PORT_SAVE_CAMPAIGN_FILE "auxilary.bin"
 
-/* whether the 8 hex digits of a save's folder stand here */
-static inline int port_save_folder_digits(const char *name)
+/* whether a folder has a name the runtime gives a save's: 8 hex digits. (A copy
+   that a player made can have another one, and is a save all the same) */
+static inline int port_save_folder_named(const char *name)
 {
 	int i;
 	for (i = 0; i < 8; i++)
 		if (!((name[i] >= '0' && name[i] <= '9') || (name[i] >= 'A' && name[i] <= 'F')))
 			return 0;
-	return 1;
-}
-
-/* whether a folder has a name the runtime gives a save's */
-static inline int port_save_folder_named(const char *name)
-{
-	return port_save_folder_digits(name) && !name[8];
+	return !name[8];
 }
 
 struct port_file

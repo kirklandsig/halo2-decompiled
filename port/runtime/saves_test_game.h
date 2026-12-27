@@ -171,6 +171,19 @@ static bool open_save(DWORD disposition, const wchar_t *name = g_name)
 		port_host_path(g_profile, g_profile_host, sizeof(g_profile_host)) == 0;
 }
 
+/* Gives the folder of the save that is open the name that Windows gives a copy, and opens the save there. */
+static bool copied_by_windows()
+{
+	char folder[1100];
+	if (strstr(g_profile, " - Copy"))
+		return true;
+	test_copy(folder, g_profile_host);
+	folder[test_length(folder) - test_length("/profile")] = 0;
+	HOST_REMOVE_FOLDER(__real_)(beside(folder, " - Copy")); /* (an empty one: the program ended as it went) */
+	return HOST_RENAME(__real_)(folder, beside(folder, " - Copy")) == 0 && open_save(OPEN_EXISTING, g_open_name) &&
+		strstr(g_profile, " - Copy");
+}
+
 /* ---- the last save begun and the last one done ---- */
 
 static DWORD g_told[4]; /* 0 campaign begun, 1 campaign done, 2 profile begun, 3 profile done */

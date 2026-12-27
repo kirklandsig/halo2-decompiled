@@ -247,7 +247,7 @@ static DWORD port_save_create(const char *root, const WCHAR *name, DWORD creatio
 		if (result != ERROR_SUCCESS)
 			return result;
 	}
-	else if (port_save_folder_named(folder_name))
+	else
 	{
 		char folder[PORT_PATH_SIZE + 64];
 		snprintf(folder, sizeof(folder), "%s/%s", host_root, folder_name);

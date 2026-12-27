@@ -32,6 +32,7 @@ HOSTS = {"plain": "at each host call of a save",
          "power": "with the PC's power at each host call of a save, what was not flushed lost",
          "first power": "with the PC's power at each host call of a campaign's first save",
          "power names": "with the PC's power at each host call of a save, the names not flushed lost too",
+         "copied": "at each host call of a save in a folder that Windows named as a copy",
          "refused": "at each host call of a save whose name another program holds",
          "server": "at each host call of a save in a server's folder that replaces no file",
          "full": "at each host call of a save on a full disk",
@@ -146,8 +147,8 @@ def cut(host):
 
 def new_name(host, row):
     """Returns a function that records what each restart finds after an interrupted rename.
-    At every ROWS-th watched host call starting at row + 1, the test ends the program ("plain"),
-    simulates a power cut ("power") or simulates a full disk ("filled")."""
+    At every ROWS-th watched host call starting at row + 1, the test ends the program ("plain", and "copied" for a
+    save in a folder that Windows named as a copy), simulates a power cut ("power") or simulates a full disk ("filled")."""
     def run(part):
         part.start("rename", "end")         # the save itself
         step, part.calls, part.listed, part.answers = row + 1, None, [], []
@@ -190,6 +191,7 @@ def names_ended(host):
 
 def new_name_checks(made):
     for host, words in (("plain", "a save given a new name, the program ended at each host call of it"),
+                        ("copied", "a save in a folder that Windows named as a copy given a new name, ended in the same way"),
                         ("power", "a save given a new name, the PC's power gone at each host call of it"),
                         ("filled", "a save given a new name, the disk full from each host call of it on")):
         rows, tally = [part for part in made if getattr(part, "renames", None) == host], {}
@@ -263,7 +265,7 @@ def checks(command, env, folder, mark, prefix="", kills=None, every_cut=False):
     # (Windows has no flush of a folder's names)
     parts += [(host, cut(host)) for host in HOSTS if host != "power names" or not prefix]
     parts += [("names ended " + host, names_ended(host)) for host in NAMES_ENDED if host != "power names" or not prefix]
-    parts += [("%s%d" % (host, row), new_name(host, row)) for host in ("plain", "power", "filled") for row in range(ROWS)]
+    parts += [("%s%d" % (host, row), new_name(host, row)) for host in ("plain", "copied", "power", "filled") for row in range(ROWS)]
     # Only Linux can flush a folder, as the strict disk requires.
     # Starts under Wine are slow. Unless --every-cut is set, try every fourth disk there.
     # Each host starts at a different offset.

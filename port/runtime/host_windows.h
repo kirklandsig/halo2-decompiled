@@ -91,8 +91,10 @@ void *__cdecl memchr(const void *block, int value, size_t size);
 char *__cdecl strrchr(const char *text, int c);
 char *__cdecl _strdup(const char *text);
 int __cdecl _stricmp(const char *a, const char *b);
+int __cdecl _strnicmp(const char *a, const char *b, size_t count);
 #define strdup _strdup
 #define strcasecmp _stricmp
+#define strncasecmp _strnicmp
 char *__cdecl strncpy(char *to, const char *from, size_t size);
 char *__cdecl strerror(int number);
 double __cdecl strtod(const char *text, char **end);

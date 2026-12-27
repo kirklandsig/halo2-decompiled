@@ -39,12 +39,25 @@
 
 static int port_save_room_missing; /* no room kept yet, or given up and not made again */
 
+/* The folder of all saves, of the save that HOST_PATH is a file of: the path without its last two parts. */
+static void port_save_root_of(const char *host_path, char *root, size_t size)
+{
+	int part;
+	snprintf(root, size, "%s", host_path);
+	for (part = 0; part < 2; part++)
+	{
+		char *slash = strrchr(root, '/');
+		if (slash)
+			*slash = 0;
+	}
+}
+
 /* Gives the room up for a file of a save. 1 when there was any. */
 int port_save_room_give(const char *host_path)
 {
-	char path[PORT_SAVE_PATH_SIZE];
-	const char *name = strrchr(host_path, '/');
-	snprintf(path, sizeof(path), "%.*s" PORT_SAVE_ROOM_FILE, (int)(name - host_path) - 8, host_path);
+	char root[PORT_PATH_SIZE], path[PORT_SAVE_PATH_SIZE];
+	port_save_root_of(host_path, root, sizeof(root));
+	snprintf(path, sizeof(path), "%s/" PORT_SAVE_ROOM_FILE, root);
 	if (unlink(path) != 0)
 		return 0;
 	__atomic_store_n(&port_save_room_missing, 1, __ATOMIC_RELAXED);
@@ -108,7 +121,7 @@ void port_save_room_again(const char *host_path)
 	char root[PORT_PATH_SIZE];
 	if (!__atomic_load_n(&port_save_room_missing, __ATOMIC_RELAXED))
 		return;
-	snprintf(root, sizeof(root), "%.*s", (int)(strrchr(host_path, '/') - host_path) - 9, host_path);
+	port_save_root_of(host_path, root, sizeof(root));
 	port_save_room_keep(root);
 }
 

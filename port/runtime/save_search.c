@@ -51,11 +51,11 @@ static int port_save_fill(void *find, const char *root, XGAME_FIND_DATA *data)
 	snprintf(folder, sizeof(folder), "%s/%s", port_find_folder(find), name);
 	/* Check the name before recovery. Moving a file into place updates the
 	   folder's timestamp and could make an abandoned save look active. */
-	if (port_save_name(folder, data->szSaveGameName, PORT_SAVE_NAME_LENGTH) <= 0)
+	if (port_save_name(folder, data->szSaveGameName, PORT_SAVE_NAME_LENGTH) <= 0 ||
+		port_save_directory(root, name, data->szSaveGameDirectory, PORT_SAVE_DIRECTORY_KEPT + 1) != 0)
 		return 0;
-	if (port_save_folder_named(name))
-		port_save_settle(folder); /* before the game looks which of its files are there */
-	return port_save_directory(root, name, data->szSaveGameDirectory, PORT_SAVE_DIRECTORY_KEPT + 1) == 0;
+	port_save_settle(folder); /* before the game looks which of its files are there */
+	return 1;
 }
 
 static int port_save_order(const void *a, const void *b)

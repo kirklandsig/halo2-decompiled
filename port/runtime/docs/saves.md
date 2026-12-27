@@ -6,8 +6,9 @@ For the folders to back up see [Where the saves are](../../docs/saves.md).
 ## Saved games
 
 A save is a folder of `u:` named by 8 hex digits, with its display name in `savename.port` beside the game's own
-files. A new save takes the first free number, and a search gives them in the order of their folders' names, so the
-game lists the profiles in one order on every system.
+files. A copy that a player made can have a folder of another name (`00000001 - Copy`). It is written and recovered in
+the same way, if the game can list it: a folder's name has up to 15 letters. A new save takes the first free number, and
+a search gives them in the order of their folders' names, so the game lists the profiles in one order on every system.
 
 - **Replacing a file.** Normally the runtime writes `NAME.port-new-NUMBER` beside the old file. When the game
   closes it the runtime flushes it to disk and renames it to `NAME.port-whole`. From then on a reader can use

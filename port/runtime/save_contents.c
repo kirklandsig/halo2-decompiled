@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -33,9 +34,11 @@
 
 enum port_save_entry { PORT_SAVE_ENTRY_NONE, PORT_SAVE_ENTRY_CAMPAIGN, PORT_SAVE_ENTRY_OWN };
 
+/* Whether a file's name begins with these words, in capitals too: an old disk or program may have made it so, and the
+   game opens it all the same. */
 static int port_name_begins(const char *name, const char *with)
 {
-	return strncmp(name, with, strlen(with)) == 0;
+	return strncasecmp(name, with, strlen(with)) == 0;
 }
 
 static enum port_save_entry port_save_entry_of(const char *name)
@@ -69,7 +72,7 @@ static int port_file_may_have_nonzero_bytes(const char *path)
    of the rest: 1, or 0 when it has none */
 static int port_save_campaign_mark(const char *folder, long long *size, unsigned char mark[20])
 {
-	char path[PORT_PATH_SIZE + 128];
+	char path[PORT_PATH_SIZE + 288];
 	struct stat status;
 	int file, good;
 	/* (its second name first: a whole file that is still to take its own) */
@@ -94,7 +97,7 @@ static int port_save_campaign_mark(const char *folder, long long *size, unsigned
    with a copy of it */
 static int port_save_campaign_is_a_copy(const char *folder)
 {
-	char other[PORT_PATH_SIZE + 64];
+	char other[PORT_PATH_SIZE + 256];
 	const char *own = strrchr(folder, '/') + 1;
 	unsigned char mark[20], other_mark[20];
 	long long size, other_size;
@@ -107,9 +110,9 @@ static int port_save_campaign_is_a_copy(const char *folder)
 	directory = opendir(other);
 	while (directory && !found && (entry = readdir(directory)) != NULL)
 	{
-		if (!port_save_folder_named(entry->d_name) || strcmp(entry->d_name, own) == 0)
+		if (entry->d_name[0] == '.' || strcmp(entry->d_name, own) == 0)
 			continue;
-		snprintf(other, sizeof(other), "%.*s%.8s", (int)(own - folder), folder, entry->d_name);
+		snprintf(other, sizeof(other), "%.*s%s", (int)(own - folder), folder, entry->d_name);
 		found = port_save_campaign_mark(other, &other_size, other_mark) &&
 			other_size == size && memcmp(mark, other_mark, 20) == 0;
 	}

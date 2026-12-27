@@ -248,7 +248,7 @@ static int port_save_find_mark(const char *folder, char mark[32])
 static int port_save_put_right_one(const char *host_root, const char *folder, const char *mark)
 {
 	const char *next_name = mark + sizeof(PORT_SAVE_OLD) - 1;
-	char next[PORT_PATH_SIZE + 64], from[PORT_PATH_SIZE + 128], to[PORT_PATH_SIZE + 96];
+	char next[PORT_PATH_SIZE + 64], from[PORT_PATH_SIZE + 320], to[PORT_PATH_SIZE + 288];
 	const int deleted = strcmp(next_name, PORT_SAVE_NO_NEXT) == 0;
 	int state = 0;
 	snprintf(next, sizeof(next), "%s/%.8s", host_root, next_name);
@@ -290,13 +290,18 @@ void port_save_put_right(const char *host_root, int locked)
 		return;
 	while ((entry = readdir(directory)) != NULL)
 	{
-		char folder[PORT_PATH_SIZE + 64], mark[32];
+		char folder[PORT_PATH_SIZE + 256], name[PORT_PATH_SIZE + 288], mark[32];
 		struct stat status;
-		if (!port_save_folder_named(entry->d_name))
+		int marked;
+		if (entry->d_name[0] == '.')
 			continue;
-		snprintf(folder, sizeof(folder), "%s/%.8s", host_root, entry->d_name);
-		port_make_writable(folder);
-		if (!port_save_find_mark(folder, mark))
+		snprintf(folder, sizeof(folder), "%s/%s", host_root, entry->d_name);
+		snprintf(name, sizeof(name), "%s/%s", folder, PORT_SAVE_NAME_FILE);
+		marked = port_save_find_mark(folder, mark);
+		/* (a folder that is no save is the player's own) */
+		if (marked || port_save_folder_named(entry->d_name) || stat(name, &status) == 0)
+			port_make_writable(folder);
+		if (!marked)
 			continue;
 		if (!locked && (stat(folder, &status) != 0 || port_save_change_apart(&status) < PORT_SAVE_PAIR_MS))
 			all = 0;
