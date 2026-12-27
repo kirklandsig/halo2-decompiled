@@ -22,6 +22,8 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 import saved_state  # noqa: E402
 
+SIGNATURE_SIZE = 20
+SAVE_SIZE = saved_state.STATE + SIGNATURE_SIZE
 BASE = 0x82d47000                   # where the made-up state lay
 FIRST = 0x08050000                  # where the made-up programs lie, 0x1000 bytes
 AGAIN, ONLY_HERE = "firing_position_is_same_key", "made_up_new_one"
@@ -47,13 +49,15 @@ def linux_program():
 
 def windows_program(folder):
     """Write game.exe and its symbol map in folder. Return the path to game.exe."""
+    header, optional_size = 0x40, 0xe0
+    first_section = header + 24 + optional_size
     data = bytearray(0x200)
     data[:2] = b"MZ"
-    struct.pack_into("<I", data, 60, 0x40)
-    struct.pack_into("<H", data, 0x46, 1)
-    struct.pack_into("<H", data, 0x54, 0xe0)
-    struct.pack_into("<I", data, 0x40 + 52, FIRST - 0x1000)
-    struct.pack_into("<II", data, 0x40 + 24 + 0xe0 + 8, 0x1000, 0x1000)
+    struct.pack_into("<I", data, 60, header)
+    struct.pack_into("<H", data, header + 6, 1)
+    struct.pack_into("<H", data, header + 20, optional_size)
+    struct.pack_into("<I", data, header + 52, FIRST - 0x1000)
+    struct.pack_into("<II", data, first_section + 8, 0x1000, 0x1000)
     (folder / "game.map").write_text(" game\n\n" + "".join(
         " 0001:%08x       %-26s %016x     made.obj\n" % (a - FIRST, n, a) for a, n in NAMES.items()))
     (folder / "game.exe").write_bytes(data)
@@ -64,7 +68,7 @@ def state(words, pool=(4, 0x20), records=0x2000):
     """Return a saved campaign with one table whose header starts at offset 0x1000.
     pool gives the record count and size in bytes. records is the offset of the first record.
     words maps byte offsets in the save to 32-bit values and can override any of these fields."""
-    data = bytearray(saved_state.STATE + 20)
+    data = bytearray(SAVE_SIZE)
     struct.pack_into("<II", data, 0, 0x1234, BASE)
     data[0x1000:0x1000 + 32] = b"made up things".ljust(32, b"\0")
     struct.pack_into("<II", data, 0x1020, *pool)
@@ -124,13 +128,15 @@ def check_addresses(saves):
 def check_places(saves):
     """Check that a relocated Windows program is recognised and a different program's save is rejected.
     Check addresses in table headers and ignore record ranges that cannot fit in the save."""
-    moved = {place: word + 0xf50000 for place, word in {**KNOWN, saved_state.FIRST: FIRST + 0x80}.items()}
+    aligned = 0xf5 * saved_state.MOVED_BY
+    misaligned = 0x40
+    moved = {place: word + aligned for place, word in {**KNOWN, saved_state.FIRST: FIRST + 0x80}.items()}
     got = saves.ask(state(moved), saves.windows)
     check("Windows: the program at another place",
           got[0] == 0 and "2 addresses of the program, 2 names (0 words" in got[1], got)
 
-    for what, shift, program in (("Linux: another program's save", 0xf50000, saves.linux),
-                                 ("Windows: another program's save", 0x40, saves.windows)):
+    for what, shift, program in (("Linux: another program's save", aligned, saves.linux),
+                                 ("Windows: another program's save", misaligned, saves.windows)):
         got = saves.ask(state({saved_state.FIRST: FIRST + 0x80 + shift}), program)
         check(what, got[0] == 2 and "another program wrote this save" in got[1], got)
     got = saves.ask(state({0x1030: FIRST + 0x40}))
@@ -144,7 +150,7 @@ def check_places(saves):
 def check_refused(saves):
     """Expect status 2 for an absent or incomplete campaign, an unreadable or invalid program, or a missing map.
     The last check removes game.map."""
-    got = saves.ask(bytes(saved_state.STATE + 20))
+    got = saves.ask(bytes(SAVE_SIZE))
     check("a profile with no campaign", got[0] == 2 and "has no campaign in it" in got[1], got)
     got = saves.ask(state(KNOWN)[:-4096])
     check("a save cut short", got[0] == 2, got)

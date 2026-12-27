@@ -73,18 +73,18 @@ enum
 struct port_link_thread_row
 {
 	volatile int thread;
-	volatile unsigned int what;
+	volatile unsigned int flags;
 };
 struct port_link_thread_row port_link_thread_rows[PORT_LINK_THREAD_ROWS];
 /* Count every attempt to record a thread, even after the table fills. */
 volatile unsigned long port_link_thread_rows_taken;
 
-static void port_link_thread_write(unsigned int what)
+static void port_link_thread_write(unsigned int flags)
 {
 	unsigned long row = __sync_fetch_and_add(&port_link_thread_rows_taken, 1);
 	if (row < PORT_LINK_THREAD_ROWS)
 	{
-		port_link_thread_rows[row].what = what;
+		port_link_thread_rows[row].flags = flags;
 		__sync_synchronize();
 		port_link_thread_rows[row].thread = (int)syscall(SYS_gettid);
 	}

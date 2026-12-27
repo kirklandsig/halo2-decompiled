@@ -32,6 +32,7 @@ struct s_cache_file
 	unsigned char unread[0x804];
 };
 #include "cache_file_table.h"
+#include "cache_copy_requests.h"
 extern __typeof__(g_cache_file_table) g_cache_file_table __attribute__((weak));
 extern "C" void __cdecl port_link_map_given_up(char const *path, int ends) __attribute__((weak));
 extern "C" void __cdecl port_link_maps_watch(void (__cdecl *look)(void)) __attribute__((weak));
@@ -85,12 +86,9 @@ static void port_link_put_number(char **at, unsigned long value)
 }
 #endif
 
-/* The game plays a map from a copy on its own drive. After so many copies that
-   failed it gives the map up (map_location_get, src/cache_copy_requests.cpp) and does
-   not say which file it was. */
-#define COPIES_TRIED 3
-
-/* names each map given up to port_link_map_given_up; ends: whether the program ends */
+/* Report each map the game gave up copying. The game plays from its own
+   copy and stops retrying at the limit in map_location_get without naming
+   the file. Pass ends through so the report can distinguish shutdown. */
 static void look_at_maps(int ends)
 {
 	if (!&g_cache_file_table || !port_link_map_given_up)
@@ -98,7 +96,7 @@ static void look_at_maps(int ends)
 	for (int i = 0; i < k_cache_copy_failure_record_count; i++)
 	{
 		s_cache_copy const *copy = &g_cache_file_table.copies[i];
-		if (copy->path[0] && copy->failure_count >= COPIES_TRIED)
+		if (copy->path[0] && copy->failure_count >= k_maximum_map_copy_failures)
 			port_link_map_given_up(copy->path, ends);
 	}
 }

@@ -38,7 +38,6 @@ import io
 import os
 import re
 import shutil
-import struct
 import subprocess
 import sys
 import tarfile
@@ -50,6 +49,7 @@ sys.path.append(str(ROOT / "port"))
 from linker.commands import base_command  # noqa: E402
 from linker.common import environment, load_file  # noqa: E402
 from linker.names import demangle_all  # noqa: E402
+import whole  # noqa: E402
 OUT = ROOT / "build" / "port" / "same-objects-test"
 # what a game file's compile reads of the tree, and the file that has its command
 READ, COMMAND = ("src", "include", "port/compat", "port/platform"), "port/probe.py"
@@ -84,7 +84,7 @@ class Tree:
             if not (shims / name).exists():
                 (shims / name).write_text("")
         self.files = sorted("src/" + p.name for p in (self.root / "src").glob("*.cpp"))
-        self.read, self.whole = {}, {}
+        self.read = {}
 
     def text(self, name):
         """(the digest of a file's text, the files it includes), or None where there is no such file"""
@@ -144,57 +144,48 @@ def parts(data):
     """Return (name, contents) pairs for comparing two 32-bit ELF objects.
     Keep sections in object order and append symbols without sections in sorted order.
     Compare references by their targets and mergeable strings and constants by their contents."""
-    table, = struct.unpack_from("<I", data, 32)
-    count, names = struct.unpack_from("<HH", data, 48)
-    heads = [struct.unpack_from("<10I", data, table + 40 * i) for i in range(count)]
-
-    def text(at):
-        return data[at:data.index(b"\0", at)].decode("utf-8", "replace")
-
-    def body(head):
-        return data[head[4]:head[4] + head[5]] if head[1] != 8 else b""
-    symtab = next(h for h in heads if h[1] == 2)
-    symbols = [(text(heads[symtab[6]][4] + name), value, size, info, section)
-               for name, value, size, info, _, section in struct.iter_unpack("<IIIBBH", body(symtab))]
-    titles = [text(heads[names][4] + h[0]) for h in heads]
+    elf = whole.Elf(data)
     held, fields, loose = collections.defaultdict(list), collections.defaultdict(list), []
-    for name, value, size, info, section in symbols:
-        if info & 15 in (3, 4) or not name:
+    for name, symbol in elf.named_symbols():
+        if symbol.type in (whole.ELF_SECTION, whole.ELF_FILE) or not name:
             continue
-        if 0 < section < count:
-            held[section].append((value, name, size, info))
-        elif section:                                            # memory without a section of its own, or a plain number
-            loose.append((name, (section, value, size, info)))
+        if 0 < symbol.section < elf.count:
+            held[symbol.section].append((symbol.value, name, symbol.size, symbol.info))
+        elif symbol.section:                                     # memory without a section of its own, or a plain number
+            loose.append((name, (symbol.section, symbol.value, symbol.size, symbol.info)))
 
-    def leads_to(symbol, added):
-        name, value, _, info, section = symbols[symbol]
-        if info & 15 != 3 and name:
+    def leads_to(index, added):
+        """Identify a target by name or contents so that moving it leaves the comparison unchanged."""
+        symbol, name = elf.symbols[index], elf.names[index]
+        if symbol.type != whole.ELF_SECTION and name:
             return name, added
-        head, at = heads[section], value + added
-        if head[2] & 0x20:                                       # strings the linker may join
-            return "a string", text(head[4] + at) if at < head[5] else at
-        if head[2] & 0x10:                                       # constants the linker may join
-            return "a constant", bytes(body(head)[at:at + max(head[9], 1)])
-        first = min((n for v, n, _, _ in held[section] if v == 0), default=titles[section])
+        section, at = elf.sections[symbol.section], symbol.value + added
+        if section.flags & whole.ELF_STRINGS:
+            return "a string", whole.elf_string(data, section, at).decode("utf-8", "replace") if at < section.length else at
+        if section.flags & whole.ELF_MERGE:
+            return "a constant", bytes(elf.body(section)[at:at + max(section.entry, 1)])
+        first = min((n for v, n, _, _ in held[symbol.section] if v == 0), default=elf.titles[symbol.section])
         return first, at
-    for head in heads:
-        if head[1] == 9 and heads[head[7]][2] & 2:
-            raw = body(heads[head[7]])
-            for at, info in struct.iter_unpack("<II", body(head)):
-                added, = struct.unpack_from("<i", raw, at)
-                fields[head[7]].append((at, info & 255, leads_to(info >> 8, added)))
+
+    for table in elf.sections:
+        if table.kind == whole.ELF_REFERENCES and elf.has(table.of):
+            for at, index, kind, added in elf.references(table):
+                fields[table.of].append((at, kind, leads_to(index, added)))
 
     # Compare the section bytes and the references separately. Each reference occupies four bytes.
     got = []
-    for i, head in enumerate(heads):
-        if not head[2] & 2 or head[2] & 0x30 or titles[i].startswith(".llvm") or not head[5] and not held[i]:
+    for i, section in enumerate(elf.sections):
+        if not elf.has(i) or section.flags & (whole.ELF_MERGE | whole.ELF_STRINGS):
             continue
-        code = bytearray(body(head))
+        if elf.titles[i].startswith(".llvm") or not section.length and not held[i]:
+            continue
+        code = bytearray(elf.body(section))
         for at, _, _ in fields[i]:
             code[at:at + 4] = bytes(4)
         mine = sorted(held[i])
-        got.append((mine[0][1] if mine else titles[i],
-                    (head[1], head[2], head[8], head[5], bytes(code), tuple(sorted(fields[i], key=repr)), tuple(mine))))
+        got.append((mine[0][1] if mine else elf.titles[i],
+                    (section.kind, section.flags, section.alignment, section.length,
+                     bytes(code), tuple(sorted(fields[i], key=repr)), tuple(mine))))
     return got + sorted(loose)
 
 
@@ -217,9 +208,14 @@ def differences(before, after):
 Found = collections.namedtuple("Found", "changed only differ broken")
 
 
+def object_path(folder, name):
+    """Return the path of a source file's object in one side of the comparison."""
+    return folder / (re.sub(r"\W", "_", name) + ".o")
+
+
 def compile_one(tree, build, name, objects):
     """(the object's parts, None), or (None, the compiler's first error)"""
-    path = objects / (re.sub(r"\W", "_", name) + ".o")
+    path = object_path(objects, name)
     q = subprocess.run(tree.commands[build] + ["-c", "-o", str(path), name], cwd=str(tree.root), env=environment(), capture_output=True,
                        text=True, errors="replace")
     if q.returncode:
@@ -232,8 +228,9 @@ def compare(without, with_, builds, out, jobs):
     """Compile affected files in both trees and compare their objects for each build.
     Each Found record lists files recompiled (changed) and files in just one tree (only).
     differ maps files to object differences. broken gives the first error for files that compile in just one tree."""
-    both = [f for f in with_.files if f in set(without.files)]
-    only = sorted(set(with_.files) ^ set(without.files))
+    previous = set(without.files)
+    both = [f for f in with_.files if f in previous]
+    only = sorted(set(with_.files) ^ previous)
     other_text = [f for f in both if without.reads(f) != with_.reads(f)]
     got = {}
     for build in builds:
@@ -248,11 +245,13 @@ def compare(without, with_, builds, out, jobs):
                 (before, error_before), (after, error_after) = old.result(), new.result()
                 if (error_before is None) != (error_after is None):
                     broken[name] = "no longer compiles: %s" % error_after if error_after else "compiles now, and did not: %s" % error_before
-                elif before is not None and differences(before, after):
-                    differ[name] = differences(before, after)
+                elif before is not None:
+                    changes = differences(before, after)
+                    if changes:
+                        differ[name] = changes
                 if name not in differ:
                     for folder in folders:
-                        (folder / (re.sub(r"\W", "_", name) + ".o")).unlink(missing_ok=True)
+                        object_path(folder, name).unlink(missing_ok=True)
         got[build] = Found(changed, only, differ, broken)
     return got
 
@@ -287,15 +286,14 @@ def right(build, found, game_too):
 # ---- the test of the test: a made-up game, and one change of each kind ----
 
 HEADER = "struct made_up { float a, b; };\nextern int made_up_count;\nint made_up_other(int value);\n"
+WORD_FUNCTION = "const char *made_up_word(int which) { return made_up_words[which & 1]; }\n"
 SOURCE = """#include "made_up.h"
 int made_up_count = 3;
 static const char *const made_up_words[] = {"one", "two"};
 // a comment
 static float made_up_part(float a, float b) { return a - b; }
 float made_up_sum(made_up *it, float c) { return (it->a - it->b) * c + made_up_part(c, 2.5f); }
-const char *made_up_word(int which) { return made_up_words[which & 1]; }
-int made_up_line(void) { return made_up_other(__LINE__); }
-"""
+""" + WORD_FUNCTION + "int made_up_line(void) { return made_up_other(__LINE__); }\n"
 OTHER = '#include "made_up.h"\nint made_up_other(int value) { return value + made_up_count; }\n'
 ALONE = "int made_up_alone(void) { return 7; }\n"
 PLAIN = {"include/made_up.h": HEADER, "src/a.cpp": SOURCE, "src/b.cpp": OTHER, "src/c.cpp": ALONE}
@@ -326,8 +324,8 @@ PLANTS = [
     ("a call of another function", edit(A, "return made_up_other(", "return made_up_count + sizeof("),
      {A: {("another", "made_up_line")}}, {A: {("another", "made_up_line")}}, 1),
     ("a function more", {B: OTHER + "int made_up_more(void) { return 1; }\n"}, {B: {("new", "made_up_more")}}, {B: {("new", "made_up_more")}}, 1),
-    ("a function less", edit(A, SOURCE.splitlines(True)[6], ""), None, None, 1),
-    ("two functions in the other order", {A: SOURCE.replace(SOURCE.splitlines(True)[6], "") + SOURCE.splitlines(True)[6]},
+    ("a function less", edit(A, WORD_FUNCTION, ""), None, None, 1),
+    ("two functions in the other order", {A: SOURCE.replace(WORD_FUNCTION, "") + WORD_FUNCTION},
      {A: {("order", "")}}, {A: {("order", "")}}, 1),
     ("a member more in a header's structure", edit("include/made_up.h", "float a, b;", "float first, a, b;"),
      {A: {("another", "made_up_sum")}}, {A: {("another", "made_up_sum")}}, 2),
