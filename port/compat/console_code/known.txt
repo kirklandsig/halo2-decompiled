@@ -26,6 +26,7 @@ the made-up data names a kind, a curve or a side that the game does not have, an
 	object_body_capacity
 	object_get_damage_owner
 	object_shield_capacity
+	particle_evaluate_color_property
 	particle_evaluate_scalar_property
 	particle_initialize_at_point
 	player_apply_object_appearance
@@ -84,7 +85,6 @@ a made-up message, such as no game sends, is read to another end; where the two 
 
 last digits: the console adds the numbers of a sum, or multiplies those of a product, in another order
 	actor_get_local_movement_direction
-	animation_blend_node_orientations
 	axes_rotate_by_vector
 	biped_ragdoll_align_to_ground
 	biped_update_tumble_rotation
@@ -107,7 +107,6 @@ last digits: the console adds the numbers of a sum, or multiplies those of a pro
 	quaternion_transform_multiply
 	render_project_displacement
 	s_hill_polygon::hill_set
-	simulation_object_blend_orientation
 	sound_portal_compute_angles
 	spherical_harmonics_rotate
 	unit_get_wander_direction
@@ -117,15 +116,11 @@ last digits: the console adds the numbers of a sum, or multiplies those of a pro
 last digits: the console keeps a number unrounded on the float unit, or rounds it, where the port does not
 	actor_behavior_cover_wait_start
 	actor_behavior_ranged_attack_start
-	actor_formation_place_member
-	actor_set_recovery_time
 	actor_solve_grenade_trajectory
 	c_triangle_shape::cast_ray
 	camera_free_on_update
 	camera_view_update_projection
 	cloth_get_wind
-	collision_trace_shapes
-	havok_parts_sum_mass_and_inertia
 	light_build_projection_constants
 	light_shape_compute_extents
 	looping_sound_choose_offset
@@ -138,7 +133,6 @@ last digits: the console keeps a number unrounded on the float unit, or rounds i
 	projectile_solve_ballistic_arc
 	projectile_solve_launch_trajectory
 	quaternion_blend_spherical
-	real_approach_with_acceleration
 	screen_quad_get_vertex_attribute
 	sound_class_apply_ducking
 	sound_decibels_to_gain
@@ -157,7 +151,6 @@ last digits: the console keeps a number unrounded on the float unit, or rounds i
 	vehicle_steer_toward_heading
 	view_project_sphere
 	weapon_barrel_aim
-	weapon_projectile_spread_direction
 
 a zero with the other sign
 	unit_snap_facing_to_axis
@@ -174,7 +167,6 @@ last digits: the cause has not been looked for
 	frustum_project_onto_view
 	light_transfer_sample_triangle
 	player_control_zoomed_view_angle
-	s_animation_state::orientations_blend
 	shader_input_get_components
 	simulation_read_player_motion
 	unit_zoom_level_scale
