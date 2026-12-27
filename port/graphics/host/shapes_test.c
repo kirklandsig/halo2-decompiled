@@ -108,7 +108,7 @@ static int const first[] = { 5, 3, 9 }, second[] = { 9, 7 };
 /* the records in the order the last run used them, and no more than there is room for */
 static void order_and_room(void)
 {
-	int const after[] = { 9, 7, 5, 3 }, two[] = { 9, 7 };
+	int const after[] = { 9, 7, 5, 3 };
 	int count;
 	remove(test_file);
 	count = run(first, 3, got, 100);
@@ -118,7 +118,7 @@ static void order_and_room(void)
 	count = run(NULL, 0, got, 100);
 	test_check("the last run's first, a record used again once", same(got, count, after, 4));
 	count = run(NULL, 0, got, 2);
-	test_check("at most the room asked for, those used last", same(got, count, two, 2));
+	test_check("at most the room asked for, those used last", same(got, count, second, 2));
 }
 
 /* Checks that the reader drops a truncated entry or one with a changed bit, keeps the remaining shapes
@@ -135,6 +135,7 @@ static void damaged_entries(void)
 	count = run(more, 1, got, 100);
 	test_check("an entry cut off is left out and the file mended",
 		good && same(got, count, cut, 3) && size_of() == TEST_HEAD + 4 * TEST_ENTRY);
+	/* The next run must read the record added during repair before the surviving records. */
 	count = run(NULL, 0, got, 100);
 	test_check("the run after a mended file adds to it", same(got, count, mended, 4));
 	f = fopen(test_file, "r+b");
@@ -180,7 +181,6 @@ static void repeated_headers(void)
 {
 	int count, good;
 	FILE *f;
-	int const both[] = { 5, 3, 9 };
 	static unsigned char head[TEST_HEAD], entries[3 * TEST_ENTRY];
 	remove(test_file);
 	run(first, 3, got, 100);
@@ -196,7 +196,7 @@ static void repeated_headers(void)
 		fclose(f);
 	count = run(NULL, 0, got, 100);
 	test_check("a file that games at once have begun two and three times is read whole and mended",
-		good && same(got, count, both, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY);
+		good && same(got, count, first, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY);
 }
 
 /* Checks that a list with a different record size starts over and unrelated files are left alone.

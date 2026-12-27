@@ -51,7 +51,7 @@ static float test_value(void)
 
 /* the operations they use, by the numbers an instruction has for them: one of the vector ones and one of the scalar */
 enum { NO_OPERATION = 0, MOVE = 1, MULTIPLY = 2, MULTIPLY_ADD = 4, DOT_3 = 5, DOT_3_ADD = 6, DOT_4 = 7, LARGER = 10 };
-enum { SCALAR_MOVE = 1, RECIPROCAL = 2, INVERSE_ROOT = 4, POWER_OF_TWO = 5, LIGHTING = 7 };
+enum { SCALAR_MOVE = 1, RECIPROCAL = 2, INVERSE_ROOT = 4, POWER_OF_TWO = 5, LOGARITHM = 6, LIGHTING = 7 };
 /* An operand names a temporary register, an input or a constant. The instruction gives the constant
    number separately. The swizzle selects a source component for each result component. Read its four
    pairs of bits from high to low for x, y, z and w. Each pair selects x, y, z or w with 0, 1, 2 or 3. */
@@ -290,9 +290,9 @@ static void test_random_inputs(float inputs[][PORT_VERTEX_REGISTERS][4], int ver
 
 /* a program of 1 to MOST random instructions: every vector operation the stage knows (0 to 13), every scalar one (0 to
    7), and random operands, swizzles, negations, temporaries, masks and constants, some of them by the address register.
-   An output goes to a register, never a constant. With SOME_NONE one in three has its output mask cleared;
-   with SOME_PLACES some name the position (temporary 12, output 0) */
-enum { SOME_NONE = 1, SOME_PLACES = 2 };
+   An output goes to a register, never a constant. CLEAR_SOME_OUTPUT_MASKS clears one mask in three.
+   TARGET_POSITION_SOMETIMES directs some writes to the position (temporary 12 or output 0). */
+enum { CLEAR_SOME_OUTPUT_MASKS = 1, TARGET_POSITION_SOMETIMES = 2 };
 static void test_random_words(DWORD *words, DWORD most, int kinds)
 {
 	DWORD const count = 1 + test_next() % most;
@@ -306,11 +306,11 @@ static void test_random_words(DWORD *words, DWORD most, int kinds)
 		w[1] = (test_next() & 0x0fffffffu & ~(0xfu << 21)) | (vector_op << 21);
 		w[2] = test_next();
 		w[3] = (test_next() & ~1u) | (1u << 11);
-		if ((kinds & SOME_NONE) && test_next() % 3 == 0)
+		if ((kinds & CLEAR_SOME_OUTPUT_MASKS) && test_next() % 3 == 0)
 			w[3] &= ~(0xfu << 12);
-		if ((kinds & SOME_PLACES) && test_next() % 5 == 0)
+		if ((kinds & TARGET_POSITION_SOMETIMES) && test_next() % 5 == 0)
 			w[3] = (w[3] & ~(0xfu << 20)) | (12u << 20);
-		if ((kinds & SOME_PLACES) && test_next() % 6 == 0)
+		if ((kinds & TARGET_POSITION_SOMETIMES) && test_next() % 6 == 0)
 			w[3] &= ~(0xffu << 3);
 		if (i == count - 1)
 			w[3] |= 1u;
@@ -369,7 +369,7 @@ static void test_fours(void)
 	test_checked(&checked, &different);
 	for (p = 0; p < TEST_PROGRAMS; p++)
 	{
-		test_random_program(24, SOME_NONE);
+		test_random_program(24, CLEAR_SOME_OUTPUT_MASKS);
 		test_random_constants();
 		if (!port_program_four_ready())
 		{
@@ -434,7 +434,7 @@ static void test_blocks(void)
 	test_state = 88172645463325252ull ^ 0x2545f491u;
 	for (p = 0; p < TEST_PROGRAMS / 2; p++)
 	{
-		test_random_program(24, SOME_NONE);
+		test_random_program(24, CLEAR_SOME_OUTPUT_MASKS);
 		test_random_constants();
 		for (round = 0; round < TEST_ROUNDS && port_program_four_ready(); round++)
 		{
@@ -481,88 +481,131 @@ static void test_change_constant(void)
    cache, and refused; blocks compared with the loops, and those that differed */
 enum { CODE_RUN, CODE_WRITTEN, CODE_FOUND, CODE_REFUSED, CODE_COMPARED, CODE_DIFFERENT, CODE_COUNTS };
 
-/* blocks of 1 to 16 by the loops over the plan, by the program's own code
-   and a vertex at a time, on the same inputs */
-static void test_rows(void)
+struct row_outputs
+{
+	struct port_vertex_out rows[PORT_PROGRAM_BLOCK], code[PORT_PROGRAM_BLOCK], alone[PORT_PROGRAM_BLOCK];
+};
+
+struct row_totals
+{
+	unsigned long vertices, blocks, row_different, code_different, constants_changed;
+};
+
+struct row_counts
+{
+	unsigned long rows, plans, again, code[CODE_COUNTS];
+};
+
+/* Run the same inputs through the plan loops, the generated code when available and one vertex at a time. */
+static void run_row_block(struct row_outputs *out, int n)
 {
 	static float inputs[PORT_PROGRAM_BLOCK][PORT_VERTEX_REGISTERS][4];
-	static struct port_vertex_out row_outs[PORT_PROGRAM_BLOCK], alone_outs[PORT_PROGRAM_BLOCK],
-		code_outs[PORT_PROGRAM_BLOCK], spare;
-	unsigned long const rows0 = port_program_block_count(), plans0 = port_program_row_plan_count();
-	unsigned long const again0 = port_program_code_again_count();
-	unsigned long checked, different, code0[CODE_COUNTS], code1[CODE_COUNTS], rows, plans, again, vertices = 0, blocks = 0;
-	unsigned long row_different = 0, code_different = 0, constants_changed = 0;
-	int p, round, l;
+	static struct port_vertex_out spare;
+	struct test_block b;
+	int const lanes = (n + 3) & ~3;
+	int l;
+	memset(out, 0, sizeof(*out));
+	test_random_inputs(inputs, PORT_PROGRAM_BLOCK);
+	test_block_set(&b, inputs, out->rows, &spare, n, lanes);
+	port_program_code_choose(0);
+	port_program_run_block(b.in, b.out, n);
+	test_block_set(&b, inputs, out->code, &spare, n, lanes);
+	port_program_code_choose(1);
+	port_program_run_block(b.in, b.out, n);
+	for (l = 0; l < n; l++)
+		port_program_run(b.in[l], &out->alone[l]);
+}
+
+/* Compare each real vertex with the loop result, ignoring padding lanes. */
+static void compare_row_outputs(struct row_outputs const *out, int n, struct row_totals *totals)
+{
+	int l;
+	totals->blocks++;
+	totals->vertices += (unsigned long)n;
+	for (l = 0; l < n; l++)
+	{
+		totals->row_different += memcmp(&out->rows[l], &out->alone[l], sizeof(out->rows[l])) != 0;
+		totals->code_different += memcmp(&out->code[l], &out->rows[l], sizeof(out->code[l])) != 0;
+	}
+}
+
+/* Take a snapshot of the vertex stage's cumulative block and generated code counts. */
+static struct row_counts read_row_counts(void)
+{
+	struct row_counts counts;
+	counts.rows = port_program_block_count();
+	counts.plans = port_program_row_plan_count();
+	counts.again = port_program_code_again_count();
+	port_program_code_counts(counts.code);
+	return counts;
+}
+
+/* Check which paths ran and how often, including retries through the loops. */
+static void check_row_counts(struct row_counts const *before, struct row_totals const *totals)
+{
+	struct row_counts const after = read_row_counts();
+	unsigned long const *code = after.code;
+	unsigned long const code_runs = code[CODE_RUN] - before->code[CODE_RUN];
+	unsigned long const again = after.again - before->again;
+	unsigned long const rows = after.rows - before->rows;
+	unsigned long const plans = after.plans - before->plans;
+	unsigned long checked, different;
+	test_checked(&checked, &different);
+#if defined(__aarch64__)
+	/* a silent fallback to the loops would pass the comparisons */
+	test_check("ARM64 checked every initial block and used generated code for the random plans",
+		before->code[CODE_COMPARED] == before->rows && before->rows && !code[CODE_DIFFERENT] &&
+		code[CODE_WRITTEN] > before->code[CODE_WRITTEN] && again > 0);
+#endif
+	/* where the host takes no code (another processor, no memory to run) no
+	   block runs so, and the test says it */
+	test_check(code[CODE_WRITTEN] ? "random programs run in blocks of 1 to 16 vertices by their own code and by the loops over "
+		"the plan: each vertex the same from both, bit for bit, no program refused, a program loaded again found, and "
+		"of many blocks the code's own result taken" :
+		"this host runs no code of the programs' own: every block by the loops over the plan",
+		totals->code_different == 0 && code[CODE_REFUSED] == before->code[CODE_REFUSED] &&
+		(code[CODE_WRITTEN] ? code_runs == totals->blocks &&
+			code[CODE_FOUND] > before->code[CODE_FOUND] &&
+			code_runs - again > totals->blocks / 4 : code[CODE_RUN] == 0));
+	test_check("random programs run in blocks of 1 to 16 vertices by the rows and one at a time "
+		"(some constants changed between blocks of one program): each vertex the same both ways, bit for bit, and "
+		"the words' interpreter's",
+		totals->vertices > 0 && checked == 3 * totals->vertices && different == 0 && totals->row_different == 0 &&
+		rows == 2 * totals->blocks && rows > 0 && plans > 0 && totals->constants_changed > 0);
+	printf("random programs %d, by rows: %lu vertices in %lu blocks, %lu plans, different from each vertex alone %lu, "
+		"from the words' interpreter %lu; constants changed between blocks %lu; the programs' own code: %lu blocks, "
+		"%lu programs written, %lu found again, %lu refused, vertices different %lu, blocks the loops ran again %lu\n",
+		TEST_PROGRAMS / 2, totals->vertices, rows, plans, totals->row_different, different, totals->constants_changed,
+		code[CODE_RUN], code[CODE_WRITTEN], code[CODE_FOUND], code[CODE_REFUSED], totals->code_different, again);
+}
+
+/* Exercise blocks of 1 to 16 vertices, changing a constant between some runs of the same program. */
+static void test_rows(void)
+{
+	static struct row_outputs out;
+	struct row_totals totals = { 0 };
+	struct row_counts const before = read_row_counts();
+	int p, round;
 	test_state = 88172645463325252ull ^ 0x6a09e667u;
-	port_program_code_counts(code0);
 	for (p = 0; p < TEST_PROGRAMS / 2; p++)
 	{
-		test_random_program(32, SOME_NONE | SOME_PLACES);
+		test_random_program(32, CLEAR_SOME_OUTPUT_MASKS | TARGET_POSITION_SOMETIMES);
 		test_plain = p & 1;
 		test_random_constants();
 		for (round = 0; round < TEST_ROUNDS && port_program_four_ready(); round++)
 		{
-			int const n = 1 + (int)(test_next() % PORT_PROGRAM_BLOCK), lanes = (n + 3) & ~3;
-			struct test_block b;
-			memset(row_outs, 0, sizeof(row_outs));
-			memset(alone_outs, 0, sizeof(alone_outs));
-			memset(code_outs, 0, sizeof(code_outs));
-			/* now and then another constant, then the block both ways */
+			int const n = 1 + (int)(test_next() % PORT_PROGRAM_BLOCK);
 			if (round && test_next() % 3 == 0)
 			{
 				test_change_constant();
-				constants_changed++;
+				totals.constants_changed++;
 			}
-			test_random_inputs(inputs, PORT_PROGRAM_BLOCK);
-			test_block_set(&b, inputs, row_outs, &spare, n, lanes);
-			port_program_code_choose(0);
-			port_program_run_block(b.in, b.out, n);
-			test_block_set(&b, inputs, code_outs, &spare, n, lanes);
-			port_program_code_choose(1);
-			port_program_run_block(b.in, b.out, n);
-			blocks++;
-			vertices += (unsigned long)n;
-			/* and each of its vertices alone */
-			for (l = 0; l < n; l++)
-			{
-				port_program_run(b.in[l], &alone_outs[l]);
-				row_different += memcmp(&row_outs[l], &alone_outs[l], sizeof(row_outs[l])) != 0;
-				code_different += memcmp(&code_outs[l], &row_outs[l], sizeof(code_outs[l])) != 0;
-			}
+			run_row_block(&out, n);
+			compare_row_outputs(&out, n, &totals);
 		}
 	}
 	test_plain = 0;
-	/* what was counted, and the checks */
-	test_checked(&checked, &different);
-	port_program_code_counts(code1);
-	again = port_program_code_again_count() - again0;
-	rows = port_program_block_count() - rows0;
-	plans = port_program_row_plan_count() - plans0;
-#if defined(__aarch64__)
-	/* a silent fallback to the loops would pass the comparisons */
-	test_check("ARM64 checked every initial block and used generated code for the random plans",
-		code0[CODE_COMPARED] == rows0 && rows0 && !code1[CODE_DIFFERENT] && code1[CODE_WRITTEN] > code0[CODE_WRITTEN] &&
-		again > 0);
-#endif
-	/* where the host takes no code (another processor, no memory to run) no
-	   block runs so, and the test says it */
-	test_check(code1[CODE_WRITTEN] ? "random programs run in blocks of 1 to 16 vertices by their own code and by the loops over "
-		"the plan: each vertex the same from both, bit for bit, no program refused, a program loaded again found, and "
-		"of many blocks the code's own result taken" :
-		"this host runs no code of the programs' own: every block by the loops over the plan",
-		code_different == 0 && code1[CODE_REFUSED] == code0[CODE_REFUSED] &&
-		(code1[CODE_WRITTEN] ? code1[CODE_RUN] - code0[CODE_RUN] == blocks && code1[CODE_FOUND] > code0[CODE_FOUND] &&
-			code1[CODE_RUN] - code0[CODE_RUN] - again > blocks / 4 : code1[CODE_RUN] == 0));
-	test_check("random programs run in blocks of 1 to 16 vertices by the rows and one at a time "
-		"(some constants changed between blocks of one program): each vertex the same both ways, bit for bit, and "
-		"the words' interpreter's",
-		vertices > 0 && checked == 3 * vertices && different == 0 && row_different == 0 && rows == 2 * blocks &&
-		rows > 0 && plans > 0 && constants_changed > 0);
-	printf("random programs %d, by rows: %lu vertices in %lu blocks, %lu plans, different from each vertex alone %lu, "
-		"from the words' interpreter %lu; constants changed between blocks %lu; the programs' own code: %lu blocks, "
-		"%lu programs written, %lu found again, %lu refused, vertices different %lu, blocks the loops ran again %lu\n",
-		TEST_PROGRAMS / 2, vertices, rows, plans, row_different, different, constants_changed, code1[CODE_RUN], code1[CODE_WRITTEN],
-		code1[CODE_FOUND], code1[CODE_REFUSED], code_different, again);
+	check_row_counts(&before, &totals);
 }
 
 /* programs loaded in turn, each found again by its words after another has
@@ -638,9 +681,11 @@ static int test_block_alone(float const numbers[PORT_PROGRAM_BLOCK])
 #define TEST_NEAR 300                  /* so many numbers to each side of a power of two */
 static void test_exponents(void)
 {
-	static DWORD const kinds[4][2] = { { 5, 0xd }, { 5, 0x9 }, { 6, 0xd }, { 6, 0x9 } };   /* the operation, its parts */
+	static struct { DWORD operation, mask; } const kinds[] = {
+		{ POWER_OF_TWO, 0xd }, { POWER_OF_TWO, 0x9 }, { LOGARITHM, 0xd }, { LOGARITHM, 0x9 }
+	};
 	static DWORD words[1 + 4 * 32];
-	struct test_operand const none = { 0, 0, 0x1b }, v0 = { 2, 0, 0x1b }, v0x = { 2, 0, 0x00 };
+	struct test_operand const none = { 0, 0, AS_IT_IS }, v0 = { INPUT, 0, AS_IT_IS }, v0x = { INPUT, 0, ALL_X };
 	DWORD const near_all = 256 * 2 * TEST_NEAR, all = near_all + 200000;
 	unsigned long wide0, lanes0, wide, lanes, blocks = 0, different = 0;
 	int k, l;
@@ -650,7 +695,7 @@ static void test_exponents(void)
 	for (k = 0; k < 4; k++)
 	{
 		words[0] = 1u << 16;
-		test_step(&words[1], 1, kinds[k][0], 0, v0, none, v0x, 2, 0, 0, 0, kinds[k][1], 1, 1);
+		test_step(&words[1], MOVE, kinds[k].operation, 0, v0, none, v0x, 2, 0, 0, 0, kinds[k].mask, 1, 1);
 		port_program_load(words, 0);
 		port_program_select(0);
 		for (from = 0; from < all && port_program_four_ready(); from += PORT_PROGRAM_BLOCK, blocks++)
@@ -662,7 +707,7 @@ static void test_exponents(void)
 				DWORD const bits = n < near_all ? ((n / (2 * TEST_NEAR)) << 23) + n % (2 * TEST_NEAR) - TEST_NEAR : test_next();
 				memcpy(&numbers[l], &bits, sizeof(bits));
 				/* (an exponential of everyday size) */
-				if (kinds[k][0] == 5 && (n & 1))
+				if (kinds[k].operation == POWER_OF_TWO && (n & 1))
 					numbers[l] = (float)(int)(test_next() % 60001 - 30000) / 200.0f;
 			}
 			different += !test_block_alone(numbers);
@@ -681,14 +726,15 @@ static void test_exponents(void)
 static void test_exponent_of_nothing(void)
 {
 	static DWORD words[1 + 4 * 32];
-	struct test_operand const none = { 0, 0, 0x1b }, v0 = { 2, 0, 0x1b }, v0x = { 2, 0, 0x00 }, r1x = { 1, 1, 0x00 };
+	struct test_operand const none = { 0, 0, AS_IT_IS }, v0 = { INPUT, 0, AS_IT_IS }, v0x = { INPUT, 0, ALL_X },
+		r1x = { TEMPORARY, 1, ALL_X };
 	static float const numbers[PORT_PROGRAM_BLOCK] = { 0.0f, 0.7f, -0.0f, 3.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, -5.0f, 0.25f,
 		0.0f, 1e-20f, 1e20f, 0.0f, 9.0f };
 	unsigned long const again = port_program_code_again_count();
 	int same;
 	words[0] = 2u << 16;
-	test_step(&words[1], 0, 6, 0, none, none, v0x, 1, 0, 0x8, 0, 0, 0, 0);
-	test_step(&words[5], 1, 5, 0, v0, none, r1x, 2, 0, 0, 0, 0x9, 1, 1);
+	test_step(&words[1], NO_OPERATION, LOGARITHM, 0, none, none, v0x, 1, 0, 0x8, 0, 0, 0, 0);
+	test_step(&words[5], MOVE, POWER_OF_TWO, 0, v0, none, r1x, 2, 0, 0, 0, 0x9, 1, 1);
 	port_program_load(words, 0);
 	port_program_select(0);
 	same = port_program_four_ready() && test_block_alone(numbers);

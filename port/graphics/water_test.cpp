@@ -22,6 +22,12 @@ enum
 	SWIZZLED = 0x06, SWIZZLED_NO_ALPHA = 0x07, IN_ROWS = 0x12, IN_ROWS_NO_ALPHA = 0x1e
 };
 
+/* Clear and enable writes to all four colour channels. */
+enum { CLEAR_COLOR = 0xf0, WRITE_ALL = 0x1010101 };
+
+/* The Common and Format words for a surface with one level of 32-bit colour in rows. */
+enum { SURFACE_HEADER = 0x50001, COLOR_LEVEL = 0x11229 };
+
 #define VERTEX_COLOR 0xff0055aau   /* what a path without the pixel program draws: no texel of colors has its blue */
 
 static unsigned long g_quads;      /* the draws made so far, each of one quad */
@@ -245,7 +251,7 @@ static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD signed_par
 			c.sets[set][3] = set == stage ? 2.0f : 1.0f;
 		}
 	}
-	D3DDevice_Clear(0, NULL, 0xf0, 0xff000000, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff000000, 1.0f, 0);
 	quad(corners);
 	D3DDevice_SetTexture(stage, NULL);
 
@@ -393,7 +399,7 @@ static void draw_noise(void)
 		D3DDevice_SetTexture(0, NULL);
 		D3DDevice_SetRenderTarget(level, NULL);
 		D3DDevice_SetViewport(&small_view);
-		D3DDevice_Clear(0, NULL, 0xf0, 0xff112233, 1.0f, 0);
+		D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff112233, 1.0f, 0);
 		D3DDevice_SetTexture(0, noise);
 		sampler_states(0, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
 		use_pixel_program(0, 0, 0, 0);
@@ -403,12 +409,14 @@ static void draw_noise(void)
 	}
 }
 
+/* Stage 1 uses the same displacement matrix for noise and for pictures with mip levels. */
+static float const noise_displacement[4] = { 0.11f, -0.07f, 0.05f, 0.13f };
+
 /* two rows of 16 squares for each texture, a square for each way the four
    parts can be signed: the first row shows its own texels, the second what
    stage 1 reads, pushed by them. Every other square is filtered */
 static void read_noise(D3DTexture *const textures[KINDS])
 {
-	float const m[4] = { 0.11f, -0.07f, 0.05f, 0.13f };
 	for (int k = 0; k < KINDS; k++)
 		for (DWORD signed_parts = 0; signed_parts < 16; signed_parts++)
 			for (int shown = 0; shown < 2; shown++)
@@ -419,7 +427,7 @@ static void read_noise(D3DTexture *const textures[KINDS])
 				sampler_states(0, filter, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
 				sampler_states(1, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
 				D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, signed_parts << 28);
-				push_numbers(1, m);
+				push_numbers(1, noise_displacement);
 				use_pixel_program(shown ? 2 : 0, 0, 0, shown);
 				plain_quad(signed_parts * 40.0f, (k * 2 + shown) * 40.0f, 37.0f,
 					k < KINDS_IN_ROWS ? (float)SIDE : 1.0f);
@@ -450,9 +458,9 @@ static void shared_make(void)
 		shared_level[k] = D3DTexture_GetSurfaceLevel2(shared[k], 0);
 		/* a surface of the same memory, its header made here as the game makes some: in rows, four bytes a
 		   pixel, and as many whole rows as fit */
-		shared_rows[k].Common = 0x50001;
+		shared_rows[k].Common = SURFACE_HEADER;
 		shared_rows[k].Data = shared[k]->Data;
-		shared_rows[k].Format = 0x11229;
+		shared_rows[k].Format = COLOR_LEVEL;
 		shared_rows[k].Size = ((ROW_BYTES / 64u - 1) << 24) | ((bytes / ROW_BYTES - 1) << 12) | (ROW - 1u);
 	}
 }
@@ -497,7 +505,8 @@ static void leveled_make(void)
 {
 	for (int way = 0; way < 2; way++)
 		for (int k = 0; k < PICTURES; k++)
-			leveled[way][k] = D3DDevice_CreateTexture2(SIDE, SIDE, 1, LEVELS, 0, (D3DFORMAT)(k ? 0x07 : 0x06), D3DRTYPE_TEXTURE);
+			leveled[way][k] = D3DDevice_CreateTexture2(SIDE, SIDE, 1, LEVELS, 0,
+				(D3DFORMAT)(k ? SWIZZLED_NO_ALPHA : SWIZZLED), D3DRTYPE_TEXTURE);
 }
 
 /* Fill one mip level from the noise texture, starting at (from, from)
@@ -539,15 +548,17 @@ static void level_fill(int way, int k, int level, int step)
    second is read where the first pushes it, in the same draw */
 static void leveled_read(int way, int step)
 {
-	static float const sides[5] = { 64.0f, 45.0f, 27.0f, 16.0f, 9.0f }, m[4] = { 0.11f, -0.07f, 0.05f, 0.13f };
+	static float const sides[5] = { 64.0f, 45.0f, 27.0f, 16.0f, 9.0f };
 	D3DDevice_SetTexture(0, leveled[way][0]);
 	D3DDevice_SetTexture(1, leveled[way][1]);
 	for (int i = 0; i < 20; i++)
 	{
 		int const shown = i / 5 % 2;
-		sampler_states(0, i & 1 ? D3DTEXF_LINEAR : D3DTEXF_POINT, i < 10 ? D3DTEXF_POINT : D3DTEXF_LINEAR, 1, 1);
-		sampler_states(1, i & 1 ? D3DTEXF_POINT : D3DTEXF_LINEAR, i < 10 ? D3DTEXF_LINEAR : D3DTEXF_POINT, 1, 1);
-		push_numbers(1, m);
+		sampler_states(0, i & 1 ? D3DTEXF_LINEAR : D3DTEXF_POINT, i < 10 ? D3DTEXF_POINT : D3DTEXF_LINEAR,
+			D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
+		sampler_states(1, i & 1 ? D3DTEXF_POINT : D3DTEXF_LINEAR, i < 10 ? D3DTEXF_LINEAR : D3DTEXF_POINT,
+			D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
+		push_numbers(1, noise_displacement);
 		use_pixel_program(2, 0, 0, shown);
 		plain_quad(i % 5 * 70.0f + i / 10 * 350.0f, step * 160.0f + shown * 70.0f, sides[i % 5], 1.0f);
 	}
@@ -566,7 +577,7 @@ static void begin_picture(void)
 {
 	D3DDevice_SetRenderTarget(g_back, g_depth);
 	D3DDevice_SetViewport(&g_view);
-	D3DDevice_Clear(0, NULL, 0xf0, 0xff000000, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff000000, 1.0f, 0);
 }
 
 /* part one checks the texture reads of stages 1 through 3 against the rule for every way the four parts
@@ -602,7 +613,7 @@ static void random_frames(void)
 		DWORD sum;
 		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_back);
 		D3DDevice_SetRenderTarget(g_back, g_depth);
-		D3DDevice_Clear(0, NULL, 0xf0, 0xff000000, 1.0f, 0);
+		D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff000000, 1.0f, 0);
 		seed = 0x9e3779b9u + frame * 7919u;
 		for (int i = 0; i < DRAWS; i++)
 			random_draw();
@@ -613,24 +624,30 @@ static void random_frames(void)
 	}
 }
 
+/* Read the number of images copied back to memory after the queued draws finish. */
+static unsigned long download_count(void)
+{
+	unsigned long counts[8];
+	port_backend_counts(counts);
+	return counts[4];
+}
+
 /* part three checks that drawing into a texture gives the same picture as writing the same words into its memory.
    The second comparison draws into the textures again after they have been read. */
 static void reads_what_was_drawn(void)
 {
 	DWORD sums[2] = { 0, 0 };
-	unsigned long before[8], after[8];
 	bool same = true;
 	make_noise_textures();
 	for (int frame = 0; frame < 4; frame++)
 	{
 		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_back);
-		port_backend_counts(before);
+		unsigned long const before = download_count();
 		if (!(frame & 1))
 			draw_noise();
 		begin_picture();
 		read_noise(frame & 1 ? written : drawn_into);
-		port_backend_counts(after);
-		g_brought += after[4] - before[4];
+		g_brought += download_count() - before;
 		sums[frame & 1] = checksum(g_back, WIDTH, HEIGHT);
 		if (frame & 1)
 			same = same && sums[0] == sums[1];
@@ -647,12 +664,11 @@ static void reads_what_was_drawn(void)
 static void reads_in_shared_memory(void)
 {
 	DWORD sum = 2166136261u, words = 2166136261u;
-	unsigned long before[8], after[8];
 	shared_make();
 	for (int frame = 0; frame < 3; frame++)
 	{
 		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_back);
-		port_backend_counts(before);
+		unsigned long const before = download_count();
 		for (int k = 0; k < SHAPES; k++)
 			shared_draw(k, frame == 0, frame);
 		begin_picture();
@@ -664,8 +680,7 @@ static void reads_in_shared_memory(void)
 			plain_quad(k * 140.0f, 0.0f, 128.0f, 1.0f);
 		}
 		D3DDevice_SetTexture(0, NULL);
-		port_backend_counts(after);
-		g_brought += after[4] - before[4];
+		g_brought += download_count() - before;
 		sum = (sum ^ checksum(g_back, WIDTH, HEIGHT)) * 16777619u;
 		D3DDevice_Swap(0);
 		D3DResource_Release(g_back);
@@ -686,14 +701,13 @@ static void reads_in_shared_memory(void)
 static void reads_levels_that_were_drawn(void)
 {
 	DWORD sums[2] = { 0, 0 };
-	unsigned long before[8], after[8];
 	bool same = true;
 	leveled_make();
 	for (int frame = 0; frame < 4; frame++)
 	{
 		int const way = frame & 1;
 		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_back);
-		port_backend_counts(before);
+		unsigned long const before = download_count();
 		begin_picture();
 		for (int step = 0; step < STEPS; step++)
 		{
@@ -705,8 +719,7 @@ static void reads_levels_that_were_drawn(void)
 			D3DDevice_SetViewport(&g_view);
 			leveled_read(way, step);
 		}
-		port_backend_counts(after);
-		g_brought += after[4] - before[4];
+		g_brought += download_count() - before;
 		sums[way] = checksum(g_back, WIDTH, HEIGHT);
 		same = same && (!way || sums[0] == sums[1]);
 		D3DDevice_Swap(0);
@@ -749,7 +762,7 @@ int main()
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	load_own_program(textures_program, 4);
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 	reads_by_rule();

@@ -87,7 +87,10 @@ static inline float inverse(float b, float near)
 	/* Start four steps low. In the doubled remainder, 8*m accounts for
 	   those four steps and another m rounds to the nearest step. */
 	int32_t rest = (int32_t)(9 * m - steps * (2 * m)), made = from - 4, k;
-	int const whole = size - 0x800000u < 0x7e000000u && (uint32_t)first - (uint32_t)from + 8 < 17;
+	uint32_t const exponent_span = 252u << 23, max_distance = 8;
+	/* Bias the unsigned difference so distances from -max_distance through +max_distance start at zero. */
+	int const can_correct = size - (1u << 23) < exponent_span &&
+		(uint32_t)first - (uint32_t)from + max_distance < 2 * max_distance + 1;
 	for (k = 2; k >= 0; k--)
 	{
 		int32_t const less = (int32_t)((uint32_t)rest - (m << (k + 1)));
@@ -97,7 +100,7 @@ static inline float inverse(float b, float near)
 			made += 1 << k;
 		}
 	}
-	return whole ? float_of((uint32_t)made | (bits & 0x80000000u)) : near;
+	return can_correct ? float_of((uint32_t)made | (bits & 0x80000000u)) : near;
 }
 
 /* Rounds the square root of a positive normal float to the nearest float,

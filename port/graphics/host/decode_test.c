@@ -46,10 +46,16 @@ static struct test_format
 };
 #define TEST_FORMATS ((int)(sizeof(test_formats) / sizeof(test_formats[0])))
 
+/* Identify the test formats stored in 4 by 4 blocks independently of the device's format table. */
+static int uses_compressed_blocks(DWORD format)
+{
+	return format >= 0x0c && format <= 0x0f;
+}
+
 /* a level's bytes per slice, and its pitch */
 static DWORD test_level(struct test_format const *f, struct port_sampler_level *level)
 {
-	int const blocks = f->format >= 0x0c && f->format <= 0x0f;
+	int const blocks = uses_compressed_blocks(f->format);
 	level->pitch = (blocks ? (level->width + 3) / 4 : level->width) * f->bytes;
 	level->size = level->slice = level->pitch * (blocks ? (level->height + 3) / 4 : level->height);
 	level->depth = 1;
@@ -128,7 +134,7 @@ static struct
 {
 	unsigned long long texels, wrong[TEST_FORMATS], levels, refused, untouched, past;
 	unsigned long seen[TEST_FORMATS], images, different;
-	double slow, quick;
+	double values_seconds, bytes_seconds;
 } sums;
 static float const full[4] = { 255, 255, 255, 255 };
 static BYTE *memory;
@@ -139,7 +145,7 @@ static uint32_t *bytes;
 /* a texture of the format: a random size, its levels, faces or slices, somewhere in the memory */
 static void random_texture(struct test_format const *f, struct port_sampler *s)
 {
-	int const blocks = f->format >= 0x0c && f->format <= 0x0f;
+	int const blocks = uses_compressed_blocks(f->format);
 	DWORD at = 0, level, faces, k;
 	memset(s, 0, sizeof(*s));
 	/* some of the memory anew, blocks of two like colours among it */
@@ -200,8 +206,8 @@ static void check_level(int which, struct port_sampler const *s, DWORD level, DW
 	memset(bytes, 0xa5, (count + 1) * sizeof(*bytes));
 	bytes_start = test_seconds();
 	got = port_sampler_decode_bytes(s, level, face, bytes);
-	sums.quick += test_seconds() - bytes_start;
-	sums.slow += values_end - values_start;
+	sums.bytes_seconds += test_seconds() - bytes_start;
+	sums.values_seconds += values_end - values_start;
 	sums.levels++;
 	sums.past += bytes[count] != 0xa5a5a5a5u;
 	if (!f->red)
@@ -317,7 +323,7 @@ int main(void)
 	test_check("palette and index writes change only the next filling", test_rewrite());
 	byte_reader_limits();
 	printf("random textures %d, %llu levels and faces, %lu packed, %llu texels: %.1f ns a texel as values, %.1f as bytes\n",
-		TEST_TEXTURES, sums.levels, sums.images, sums.texels, 1e9 * sums.slow / (double)sums.texels,
-		1e9 * sums.quick / (double)sums.texels);
+		TEST_TEXTURES, sums.levels, sums.images, sums.texels, 1e9 * sums.values_seconds / (double)sums.texels,
+		1e9 * sums.bytes_seconds / (double)sums.texels);
 	return test_done();
 }

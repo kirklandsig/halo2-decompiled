@@ -163,7 +163,7 @@ static struct D3DDevice *test_device(void)
 {
 	D3DPRESENT_PARAMETERS parameters = test_parameters();
 	struct D3DDevice *device = NULL;
-	port_Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, 0x40, &parameters, &device);
+	port_Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters, &device);
 	return device;
 }
 
@@ -182,7 +182,7 @@ static void test_program(void)
 
 /* the game's attribute table with register 0 alone, of the format given,
    from stream 0; the stream's vertices at a physical address */
-static struct { int32_t stream, offset, format; unsigned char flags[2]; short unused; } test_table[16];
+static struct port_attribute_entry test_table[16];
 static struct D3DResource test_header;
 static void test_stream(DWORD physical, DWORD stride, DWORD offset, long format)
 {
@@ -190,7 +190,7 @@ static void test_stream(DWORD physical, DWORD stride, DWORD offset, long format)
 	int i;
 	memset(test_table, 0, sizeof(test_table));
 	for (i = 0; i < 16; i++)
-		test_table[i].format = 2;
+		test_table[i].format = PORT_ATTRIBUTE_FLOATS;
 	test_table[0].format = (int32_t)format;
 	test_header.Common = 1;
 	test_header.Data = physical;
@@ -203,12 +203,11 @@ static void test_stream(DWORD physical, DWORD stride, DWORD offset, long format)
 
 /* a draw from the streams in a process of its own: 1 it was counted as drawn, 0 as
    not drawn, -1 the process failed or the counts were unexpected */
-static unsigned test_children;
+static unsigned test_draw_children;
 static int test_draw_alone(UINT start, UINT count, WORD const *indices)
 {
 	int status = 0;
 	pid_t child;
-	test_children++;
 	fflush(NULL);
 	child = fork();
 	if (child == 0)
@@ -225,9 +224,21 @@ static int test_draw_alone(UINT start, UINT count, WORD const *indices)
 		port_stream_counts(&drawn1, &vertices, &undrawn1);
 		_exit(drawn1 == drawn0 + 1 && undrawn1 == undrawn0 ? 1 : drawn1 == drawn0 && undrawn1 == undrawn0 + 1 ? 0 : 2);
 	}
+	if (child > 0)
+		test_draw_children++;
 	if (child < 0 || waitpid(child, &status, 0) != child || !WIFEXITED(status) || WEXITSTATUS(status) > 1)
 		return -1;
 	return WEXITSTATUS(status);
+}
+
+/* The high nibble gives the component count and the low nibble the attribute type. */
+enum { FOUR_FLOATS = (4 << 4) | PORT_ATTRIBUTE_FLOATS };
+
+/* Return true if the last complete vertex is drawn and the one just past memory is rejected. */
+static int test_vertex_boundary(long format, DWORD bytes)
+{
+	test_stream(PORT_VIDEO_PHYSICAL_END - bytes, bytes, 0, format);
+	return test_draw_alone(0, 1, NULL) == 1 && test_draw_alone(1, 1, NULL) == 0;
 }
 
 static void test_memory_end(void)
@@ -240,7 +251,7 @@ static void test_memory_end(void)
 		places[i] = -5000.0f;
 	port_D3DDevice_SetIndices(NULL, 0);
 	/* four vertices of four floats that end with the memory */
-	test_stream(end - 64, 16, 0, 0x42);
+	test_stream(end - 64, 16, 0, FOUR_FLOATS);
 	test_check("the last vertices of the console's memory are drawn, from a first one and through indices",
 		test_draw_alone(0, 4, NULL) == 1 && test_draw_alone(3, 1, NULL) == 1 && test_draw_alone(0, 4, four) == 1);
 	test_check("a stream draw that goes one vertex past the end of the memory is counted and not made",
@@ -252,26 +263,32 @@ static void test_memory_end(void)
 	test_check("nor one whose base takes its last index past it", test_draw_alone(0, 4, four) == 0 &&
 		test_draw_alone(0, 3, four) == 1);
 	port_D3DDevice_SetIndices(NULL, 0);
-	test_stream(end - 64, 16, 0xffffffc0u, 0x42);
+	test_stream(end - 64, 16, 0xffffffc0u, FOUR_FLOATS);
 	test_check("nor one whose stream's offset passes the largest number", test_draw_alone(0, 4, NULL) == 0);
-	test_stream(end - 64, 0, 0, 0x42);
+	test_stream(end - 64, 0, 0, FOUR_FLOATS);
 	test_check("a stream of one vertex for all is read there whatever the index", test_draw_alone(0, 4, last) == 1);
-	/* three bytes that end with the memory, a word of colour, two shorts */
-	test_stream(end - 3, 3, 0, 0x34);
-	i = test_draw_alone(0, 1, NULL) == 1 && test_draw_alone(1, 1, NULL) == 0;
-	test_stream(end - 4, 4, 0, 0x40);
-	i = i && test_draw_alone(0, 1, NULL) == 1 && test_draw_alone(1, 1, NULL) == 0;
-	test_stream(end - 4, 4, 0, 0x25);
-	i = i && test_draw_alone(0, 1, NULL) == 1 && test_draw_alone(1, 1, NULL) == 0;
-	test_stream(end - 4, 4, 0, 0x16);
-	i = i && test_draw_alone(0, 1, NULL) == 1 && test_draw_alone(1, 1, NULL) == 0;
-	test_check("the last bytes, colour word, shorts and packed parts of the memory are read and none after them", i);
+	test_check("the last bytes, colour word, shorts and packed parts of the memory are read and none after them",
+		test_vertex_boundary((3 << 4) | PORT_ATTRIBUTE_BYTES, 3) &&
+		test_vertex_boundary((4 << 4) | PORT_ATTRIBUTE_COLOR, 4) &&
+		test_vertex_boundary((2 << 4) | PORT_ATTRIBUTE_SHORTS, 4) &&
+		test_vertex_boundary((1 << 4) | PORT_ATTRIBUTE_PACKED, 4));
+}
+
+/* Limit the address space to 1 MiB for one point draw so new allocations fail. */
+static void draw_points_without_memory(UINT count)
+{
+	struct rlimit before, none;
+	getrlimit(RLIMIT_AS, &before);
+	none = before;
+	none.rlim_cur = 1u << 20;
+	setrlimit(RLIMIT_AS, &none);
+	port_D3DDevice_DrawVertices(D3DPT_POINTLIST, 0, count);
+	setrlimit(RLIMIT_AS, &before);
 }
 
 static void test_room(void)
 {
 	unsigned long drawn, vertices, undrawn0, undrawn1, runs0, runs1, faults;
-	struct rlimit before, none;
 	UINT const many = 600000u;
 	char const *said;
 	UINT i;
@@ -280,15 +297,10 @@ static void test_room(void)
 	for (i = 0; i < 4; i++)
 		place[i] = -5000.0f;
 	/* one vertex for every index, out of sight */
-	test_stream(PORT_VIDEO_PHYSICAL_END - 64, 0, 0, 0x42);
+	test_stream(PORT_VIDEO_PHYSICAL_END - 64, 0, 0, FOUR_FLOATS);
 	port_stream_counts(&drawn, &vertices, &undrawn0);
-	getrlimit(RLIMIT_AS, &before);
-	none = before;
-	none.rlim_cur = 1u << 20;
 	test_errors_begin();
-	setrlimit(RLIMIT_AS, &none);
-	port_D3DDevice_DrawVertices(D3DPT_POINTLIST, 0, many);
-	setrlimit(RLIMIT_AS, &before);
+	draw_points_without_memory(many);
 	port_stream_counts(&drawn, &vertices, &undrawn1);
 	counted = undrawn1 == undrawn0 + 1;
 	port_D3DDevice_DrawVertices(D3DPT_POINTLIST, 0, (1u << 20) + 1);
@@ -317,17 +329,11 @@ static void test_triangles_room(void)
 	UINT const many = 200000u;
 	unsigned long const undrawn = port_target_counts.undrawn;
 	int const room = port_draw_room_for(many);
-	struct rlimit before, none;
 	char const *said;
 	/* one vertex for every index */
-	test_stream(PORT_VIDEO_PHYSICAL_END - 64, 0, 0, 0x42);
-	getrlimit(RLIMIT_AS, &before);
-	none = before;
-	none.rlim_cur = 1u << 20;
+	test_stream(PORT_VIDEO_PHYSICAL_END - 64, 0, 0, FOUR_FLOATS);
 	test_errors_begin();
-	setrlimit(RLIMIT_AS, &none);
-	port_D3DDevice_DrawVertices(D3DPT_POINTLIST, 0, many);
-	setrlimit(RLIMIT_AS, &before);
+	draw_points_without_memory(many);
 	said = test_errors_end();
 	test_check("a draw the host has no memory for the triangles of is counted as not drawn, and a line says that something "
 		"is missing", room && port_target_counts.undrawn == undrawn + 1 && strstr(said, "no memory for a draw") != NULL);
@@ -431,7 +437,7 @@ static void test_set_and_released(void)
 		kept && gone && !port_resource_lookup(next) && test_video_used() == before);
 }
 
-static void test_hours(void)
+static void test_video_memory_reuse(void)
 {
 	unsigned const before = test_video_used();
 	D3DPRESENT_PARAMETERS parameters = test_parameters();
@@ -682,8 +688,11 @@ static size_t test_file(char const *name, char *bytes, size_t room)
 	return count;
 }
 
-/* in a process of its own, before any other device: the table of 300 rows as the device goes; then a longer one, whose
-   first part the disk refuses. A bit for each thing that is as it should be */
+/* Each bit of the recorder child's exit status stands for one successful check. */
+enum { TABLE_WRITTEN = 1, OLD_TABLE_KEPT = 2, TEMP_FILE_GONE = 4, WRITE_ERROR_REPORTED = 8 };
+
+/* Write 300 rows at device release, then try a longer table whose first write the disk refuses.
+   The child runs before the parent opens its first device. */
 static int test_record_run(char const *name, char const *beside)
 {
 	static char before[65536], after[65536];
@@ -694,16 +703,17 @@ static int test_record_run(char const *name, char const *beside)
 	test_record_words(300);
 	port_D3DDevice_Release();
 	length = test_file(name, before, sizeof(before));
-	good |= length > 12000 ? 1 : 0;
+	good |= length > 12000 ? TABLE_WRITTEN : 0;
 	test_device();
 	test_record_words(400);
 	test_full_name = beside;
 	test_errors_begin();
 	port_D3DDevice_Release();
-	good |= strstr(test_errors_end(), "could not be written") ? 8 : 0;
+	good |= strstr(test_errors_end(), "could not be written") ? WRITE_ERROR_REPORTED : 0;
 	test_full_name = NULL;
-	good |= test_full_writes > 1 && test_file(name, after, sizeof(after)) == length && !memcmp(before, after, length) ? 2 : 0;
-	good |= access(beside, F_OK) != 0 ? 4 : 0;
+	if (test_full_writes > 1 && test_file(name, after, sizeof(after)) == length && !memcmp(before, after, length))
+		good |= OLD_TABLE_KEPT;
+	good |= access(beside, F_OK) != 0 ? TEMP_FILE_GONE : 0;
 	return good;
 }
 
@@ -718,15 +728,14 @@ static void test_record(void)
 	child = fork();
 	if (!child)
 		_exit(test_record_run(name, beside));
-	test_children++;
 	waitpid(child, &status, 0);
 	remove(name);
 	remove(beside);
 	status = WIFEXITED(status) ? WEXITSTATUS(status) : 0;
-	test_check("the push recorder's table is written as the device goes", status & 1);
-	test_check("a table that the disk refuses a part of leaves the one before as it is", (status & 2) != 0);
-	test_check("and nothing beside it", (status & 4) != 0);
-	test_check("and the log says so", (status & 8) != 0);
+	test_check("the push recorder's table is written as the device goes", (status & TABLE_WRITTEN) != 0);
+	test_check("a table that the disk refuses a part of leaves the one before as it is", (status & OLD_TABLE_KEPT) != 0);
+	test_check("and nothing beside it", (status & TEMP_FILE_GONE) != 0);
+	test_check("and the log says so", (status & WRITE_ERROR_REPORTED) != 0);
 }
 
 int main(void)
@@ -749,11 +758,11 @@ int main(void)
 	test_constants_end();
 	test_pixel_shader();
 	test_set_and_released();
-	test_hours();
+	test_video_memory_reuse();
 	test_no_blank();
 	test_addresses();
 	test_no_drawing_threads();
 	test_many_notes();
-	printf("limits checked %d, draws in a process of their own %u\n", test_checks, test_children);
+	printf("limits checked %d, draws in a process of their own %u\n", test_checks, test_draw_children);
 	return test_done();
 }
