@@ -55,16 +55,18 @@ int __cdecl main(int argc, char **argv, char **environment);
 
 static void port_system_rules(void)
 {
-	/* the timer's period is kept while the window is hidden: the rule 4
-	   (ignore the timer's requests) set by the program, and off */
-	unsigned long throttling[3] = {1, 4, 0};
+	enum { PROCESS_POWER_THROTTLING = 4, IGNORE_TIMER_RESOLUTION = 4, THROTTLING_VERSION = 1 };
+	/* Keep the requested timer period while the window is hidden.
+	   Take control of the rule that ignores timer requests and turn it off. */
+	struct { unsigned long version, control_mask, state_mask; } throttling =
+		{THROTTLING_VERSION, IGNORE_TIMER_RESOLUTION, 0};
 	void *library;
 	port_process_information_call set;
 	timeBeginPeriod(1);
 	library = LoadLibraryA("kernel32.dll");
 	set = library ? (port_process_information_call)GetProcAddress(library, "SetProcessInformation") : 0;
 	if (set)
-		set(GetCurrentProcess(), 4, throttling, sizeof(throttling));
+		set(GetCurrentProcess(), PROCESS_POWER_THROTTLING, &throttling, sizeof(throttling));
 	/* no window for a drive that is not ready (SEM_FAILCRITICALERRORS) */
 	SetErrorMode(GetErrorMode() | 1);
 }

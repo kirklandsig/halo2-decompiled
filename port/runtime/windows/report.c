@@ -313,10 +313,11 @@ static void learn_home(void)
 	}
 	if (environment("WINEHOMEDIR", value) && wide_length(value) > 8)
 	{
-		const int below = value[4] == 'u' && value[7] == 'x';
+		const int has_unix_prefix = value[4] == 'u' && value[7] == 'x';
+		const port_wide *path = value + (has_unix_prefix ? 8 : 4);
 		drive[0] = 'Z';
 		drive[1] = ':';
-		memcpy(drive + (below ? 2 : 0), value + (below ? 8 : 4), (wide_length(value + (below ? 8 : 4)) + 1) * sizeof(*value));
+		memcpy(drive + (has_unix_prefix ? 2 : 0), path, (wide_length(path) + 1) * sizeof(*value));
 		put_folder(drive, "(home)", 1);
 		put_folder(drive + 2, "(home)", 1);
 		put_person(last_part(value), "(user)", 0);
@@ -476,10 +477,6 @@ static size_t serial_words(const port_wide *line, size_t length, size_t at)
 	return after - at;
 }
 
-/* Match disk, device and account identifiers at AT. Return the length
-   to hide, or 0 for no match. Where present, *keep counts the characters
-   to copy before the identifier. */
-
 /* Finds a serial number after its label and gives its length if it contains a digit. */
 static size_t announced_number(const port_wide *line, size_t length, size_t at, size_t *keep)
 {
@@ -557,7 +554,10 @@ static size_t capitals_number(const port_wide *line, size_t length, size_t at)
 	return end - at >= 10 && (end == length || !is_letter_or_digit(line[end])) && high && digits >= 3 && !pairs ? end - at : 0;
 }
 
-static size_t own_number(const port_wide *line, size_t length, size_t at, size_t *keep)
+/* Match disk, device and account identifiers at AT. Return the length
+   to hide, or 0 for no match. Where present, *keep counts the characters
+   to copy before the identifier. */
+static size_t identifier_length(const port_wide *line, size_t length, size_t at, size_t *keep)
 {
 	size_t found = announced_number(line, length, at, keep);
 	if (!found)
@@ -648,9 +648,7 @@ static size_t email_length(const port_wide *line, size_t length, size_t at)
 
 static size_t hex_bytes_length(const port_wide *line, size_t length, size_t at)
 {
-	size_t end, i;
-	for (end = at; end < length && is_hex(line[end]); end++)
-		;
+	size_t end = at + run_of(line, length, at, is_hex), i;
 	if (end - at >= 12 && (end == length || !is_letter_or_digit(line[end])))
 		return end - at;
 	if (begins_words(line, length, at, "0x") && (i = run_of(line, length, at + 2, is_hex)) >= 12 &&
@@ -1039,7 +1037,7 @@ static size_t clean_identifier_at(struct wide_text *out, const port_wide *line, 
 		at += found + 4;
 		return at;
 	}
-	if (start && (found = own_number(line, length, at, &keep)) != 0)
+	if (start && (found = identifier_length(line, length, at, &keep)) != 0)
 	{
 		add_wide(out, line + at, keep);
 		add_thing(out, A_NUMBER, line + at + keep, found);
@@ -1140,31 +1138,37 @@ static void part(struct wide_text *out, const char *title)
 	add(out, " ====\n");
 }
 
+/* Return the line end without trailing carriage returns and advance next past the newline. */
+static size_t line_end(const char *bytes, size_t size, size_t at, size_t *next)
+{
+	size_t end;
+	for (end = at; end < size && bytes[end] != '\n'; end++)
+		;
+	*next = end + 1;
+	while (end > at && bytes[end - 1] == '\r')
+		end--;
+	return end;
+}
+
 /* many lines, each made clean */
 static void add_lines(struct wide_text *out, const char *bytes, size_t size)
 {
 	static const char stack[] = "port link: stack 0x"; /* raw memory, of a program linked for a test */
-	size_t at = 0, end, next, length;
+	size_t at, next, length;
 	unsigned long skipped = 0;
 	port_wide *line;
-	while (at < size)
+	for (at = 0; at < size; at = next)
 	{
-		for (end = at; end < size && bytes[end] != '\n'; end++)
-			;
-		next = end + 1;
-		while (end > at && bytes[end - 1] == '\r')
-			end--;
+		const size_t end = line_end(bytes, size, at, &next);
 		if (end - at > sizeof(stack) && memcmp(bytes + at, stack, sizeof(stack) - 1) == 0)
 		{
 			skipped++;
-			at = next;
 			continue;
 		}
 		if ((line = widened(bytes + at, end - at, &length)) != NULL)
 			clean(out, line, length);
 		free(line);
 		add(out, "\n");
-		at = next;
 	}
 	if (skipped)
 		add_number(out, "(%lu lines with the stack's words are left out)\n", skipped);
@@ -1222,18 +1226,15 @@ static void learn_copy(const char *bytes, size_t size)
 {
 	static const char words[] = "port runtime: your copy of the game: ";
 	const size_t length = sizeof(words) - 1;
-	size_t at = 0, end, wide_size;
-	for (; at + length < size; at = end + 1)
+	size_t at, next, wide_size;
+	for (at = 0; at + length < size; at = next)
 	{
-		for (end = at; end < size && bytes[end] != '\n'; end++)
-			;
-		if (end > at + length && memcmp(bytes + at, words, length) == 0)
+		const size_t end = line_end(bytes, size, at, &next);
+		/* A bare label followed by LF is skipped. A trailing CR counts as an empty path. */
+		if (memcmp(bytes + at, words, length) == 0 && bytes[at + length] != '\n')
 		{
-			size_t stop = end;
-			port_wide *wide;
-			while (stop > at && bytes[stop - 1] == '\r')
-				stop--;
-			if ((wide = widened(bytes + at + length, stop - at - length, &wide_size)) != NULL)
+			port_wide *wide = widened(bytes + at + length, end - at - length, &wide_size);
+			if (wide)
 				put_folder(wide, "(your copy of the game)", 0);
 			free(wide);
 			return;
@@ -1333,11 +1334,13 @@ static void add_program(struct wide_text *out, const char *own, const char *imag
 	{
 		if (!size && got > 0x400)
 		{
-			const unsigned long header = *(const unsigned long *)(block + 0x3c);
+			/* The first offset is relative to the file, the other two to its PE header. */
+			enum { PE_HEADER_OFFSET = 0x3c, PE_IMAGE_BASE_OFFSET = 0x34, PE_IMAGE_SIZE_OFFSET = 0x50 };
+			const unsigned long header = *(const unsigned long *)(block + PE_HEADER_OFFSET);
 			if (header < 0x300)
 			{
-				base = *(const unsigned long *)(block + header + 0x34);
-				span = *(const unsigned long *)(block + header + 0x50);
+				base = *(const unsigned long *)(block + header + PE_IMAGE_BASE_OFFSET);
+				span = *(const unsigned long *)(block + header + PE_IMAGE_SIZE_OFFSET);
 			}
 		}
 		for (i = 0; i < (unsigned long)got; i++)

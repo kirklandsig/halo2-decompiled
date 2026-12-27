@@ -38,6 +38,7 @@ struct port_crash
 	struct port_registers *registers;
 };
 
+#define PORT_CRASH_STATUS 3
 #define PORT_ACCESS_VIOLATION 0xc0000005ul
 
 /* whether an access violation is the run of a place that holds no code. The
@@ -99,6 +100,13 @@ static __attribute__((noinline)) void port_crash_line(const struct port_crash *c
 	}
 }
 
+/* Let any cut of the log finish before writing the first crash line. */
+static void port_log_crash(const struct port_crash *crash, unsigned long stack_limit, unsigned long stack_upper)
+{
+	port_log_ready();
+	port_crash_line(crash, stack_limit, stack_upper);
+}
+
 /* a stack overflow: the exception's code, and how long the
    report's thread may take over the line before the places */
 #define PORT_STACK_OVERFLOW 0xc00000fdul
@@ -154,8 +162,9 @@ static char *port_text_whose(char *at, unsigned long address)
 {
 	/* a UNICODE_STRING with its text behind it */
 	static struct { unsigned short length, most; unsigned short *text; unsigned short room[600]; } file;
-	const unsigned char *pe = (const unsigned char *)__ImageBase + *(const unsigned long *)(__ImageBase + 0x3c);
-	unsigned long i, first = 0, letters, size = *(const unsigned long *)(pe + 0x50);
+	enum { PE_HEADER_OFFSET = 0x3c, PE_IMAGE_SIZE_OFFSET = 0x50 };
+	const unsigned char *pe = (const unsigned char *)__ImageBase + *(const unsigned long *)(__ImageBase + PE_HEADER_OFFSET);
+	unsigned long i, first = 0, letters, size = *(const unsigned long *)(pe + PE_IMAGE_SIZE_OFFSET);
 	if (address - (unsigned long)__ImageBase < size)
 		return port_text(at, "in the program itself");
 	if (NtQueryVirtualMemory((void *)-1, (const void *)address, 2, &file, sizeof(file), 0) < 0 || !file.text)
@@ -275,8 +284,7 @@ static long __stdcall port_crash_report_thread(void *argument)
 	struct port_crash_report *report = (struct port_crash_report *)argument;
 	if (report->overflow)
 	{
-		port_log_ready();
-		port_crash_line(report->crash, report->stack_limit, report->stack_upper);
+		port_log_crash(report->crash, report->stack_limit, report->stack_upper);
 		__atomic_store_n(&report->said, 1, __ATOMIC_SEQ_CST);
 		port_motors_off();
 	}
@@ -290,7 +298,7 @@ static long __stdcall port_crash_report_thread(void *argument)
 	/* should a stream's lock be held, the thread that crashed ends the
 	   process after its wait */
 	_flushall();
-	port_end_process(3);
+	port_end_process(PORT_CRASH_STATUS);
 }
 
 /* the thread whose crash is being reported; 0 while none is */
@@ -357,23 +365,19 @@ static long __stdcall port_crashed(void *information)
 			port_say("port windows: crash: a second fault on the thread that crashed, while its report was "
 				"written; the process ends at once\n");
 			port_motors_off();
-			port_end_process(3);
+			port_end_process(PORT_CRASH_STATUS);
 		}
 		/* another thread crashed while the first one's report is being
 		   written: its line (a stack overflow's has no room here), and
 		   the first report ends the program */
 		if (!overflow)
-		{
-			port_log_ready();
-			port_crash_line(crash, stack_limit, stack_upper);
-		}
+			port_log_crash(crash, stack_limit, stack_upper);
 		for (;;)
 			SleepEx(0xfffffffful, 0);
 	}
 	if (!overflow)
 	{
-		port_log_ready();
-		port_crash_line(crash, stack_limit, stack_upper);
+		port_log_crash(crash, stack_limit, stack_upper);
 		port_motors_off();
 	}
 	/* the run's last list of threads: this report's, unless the time
@@ -384,7 +388,7 @@ static long __stdcall port_crashed(void *information)
 	if (!overflow && !report.places)
 	{
 		port_crash_in_words(crash, stack_limit, stack_upper);
-		port_end_process(3);
+		port_end_process(PORT_CRASH_STATUS);
 	}
 	report.crash = crash;
 	report.thread = me;
@@ -394,11 +398,12 @@ static long __stdcall port_crashed(void *information)
 	report.said = 0;
 	report.listed = 0;
 	port_wait_for_crash_report(&report);
+	/* The report thread could not finish. Write directly without another wait. */
 	if (overflow && !__atomic_load_n(&report.said, __ATOMIC_SEQ_CST))
 		port_crash_line(crash, stack_limit, stack_upper);
 	port_motors_off();
 	port_crash_in_words(crash, stack_limit, stack_upper);
-	port_end_process(3);
+	port_end_process(PORT_CRASH_STATUS);
 }
 
 /* ---- room for a stack overflow's report ---- */

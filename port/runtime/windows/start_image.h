@@ -70,10 +70,10 @@ __asm__(".globl __tls_array\n.set __tls_array, 0x2c\n");
    (port/link/version_resource.py): the linker takes the resources of one
    object only, so they are here too ---- */
 
-#ifdef PORT_VERSION_FILE
 __asm__(
 	".section .rsrc$01,\"dr\"\n"
 	".p2align 2\n"
+#ifdef PORT_VERSION_FILE
 	".long 0, 0, 0\n.short 0, 2\n.long 16, 0x80000020, 24, 0x80000060\n"
 	".long 0, 0, 0\n.short 0, 1\n.long 1, 0x80000038\n"
 	".long 0, 0, 0\n.short 0, 1\n.long 1033, 0x50\n"
@@ -81,29 +81,21 @@ __asm__(
 	".long port_version_end - port_version_details, 0, 0\n"
 	".long 0, 0, 0\n.short 0, 1\n.long 1, 0x80000078\n"
 	".long 0, 0, 0\n.short 0, 1\n.long 1033, 0x90\n"
+#else
+	".long 0, 0, 0\n.short 0, 1\n.long 24, 0x80000018\n"
+	".long 0, 0, 0\n.short 0, 1\n.long 1, 0x80000030\n"
+	".long 0, 0, 0\n.short 0, 1\n.long 1033, 0x48\n"
+#endif
 	".rva port_manifest_text\n"
 	".long port_manifest_end - port_manifest_text, 0, 0\n"
 	".section .rsrc$02,\"dr\"\n"
 	".p2align 2\n"
+#ifdef PORT_VERSION_FILE
 	"port_version_details:\n"
 	".incbin \"" PORT_VERSION_FILE "\"\n"
 	"port_version_end:\n"
 	".p2align 2\n"
-	".text\n");
-#else
-__asm__(
-	".section .rsrc$01,\"dr\"\n"
-	".p2align 2\n"
-	".long 0, 0, 0\n.short 0, 1\n.long 24, 0x80000018\n"
-	".long 0, 0, 0\n.short 0, 1\n.long 1, 0x80000030\n"
-	".long 0, 0, 0\n.short 0, 1\n.long 1033, 0x48\n"
-	".rva port_manifest_text\n"
-	".long port_manifest_end - port_manifest_text, 0, 0\n"
-	".text\n");
 #endif
-__asm__(
-	".section .rsrc$02,\"dr\"\n"
-	".p2align 2\n"
 	"port_manifest_text:\n"
 	".ascii \"<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\\n\"\n"
 	".ascii \"<assembly xmlns='urn:schemas-microsoft-com:asm.v1' manifestVersion='1.0'>\\n\"\n"

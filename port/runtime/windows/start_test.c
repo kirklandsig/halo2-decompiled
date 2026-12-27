@@ -151,6 +151,9 @@ static unsigned long port_thread(void)
 	return id;
 }
 
+#define PORT_STATUS_CONSOLE_EVENT 0xc000013aul
+enum { CTRL_BREAK_EVENT = 1, CTRL_CLOSE_EVENT = 2 };
+
 static unsigned long port_main_thread, port_event_thread;
 
 static void __cdecl port_where(void)
@@ -303,11 +306,8 @@ static void __cdecl port_local_thread(void *argument)
 	port_local_zero = 9;
 	port_local_address = &port_local;
 	port_local_done = 1;
-	/* and waits for the program's end: main exits soon after this, and
-	   under Wine a process that exits while one of its threads is still
-	   ending can lose its exit status (20 of 2,400 of these
-	   runs ended with 0 in place of main's 7 while this thread returned
-	   here) */
+	/* Wait for main to exit. Under Wine a thread returning at the same
+	   time can leave the process with status 0 instead of main's 7. */
 	for (;;)
 		SleepEx(1000, 0);
 }
@@ -666,7 +666,6 @@ static int mode_request(void)
 }
 
 /* settings.c's: these programs have no settings file */
-void __cdecl port_settings_load(void);
 void __cdecl port_settings_load(void) {}
 
 /* Writes the simulated game's messages to standard error for the launch_windows.c and play.cmd tests.
@@ -721,7 +720,7 @@ static int mode_play_addresses(void)
 	static const char line[] = "port window: room: The game was running out of memory addresses, says a stand-in, and has closed.\n";
 	port_play_lines(line, sizeof(line) - 1);
 	if (!getenv("HALO2_PORT_DATA_CHECK"))
-		TerminateProcess((void *)-1, 0xc000013aul);
+		TerminateProcess((void *)-1, PORT_STATUS_CONSOLE_EVENT);
 	return 0;
 }
 
@@ -781,15 +780,21 @@ static int mode_exit_hang(void)
 	exit(15);
 }
 
-/* the same after the window's close */
-static int mode_window_hang(void)
+/* Request the interrupt used on window close and fail if the program stays open. */
+static int port_interrupt_and_wait(void)
 {
-	atexit(port_hangs);
 	_flushall();
 	port_host_interrupt();
 	SleepEx(60000, 0);
 	printf("no end came\n");
 	return 1;
+}
+
+/* A hanging exit function after the window closes. */
+static int mode_window_hang(void)
+{
+	atexit(port_hangs);
+	return port_interrupt_and_wait();
 }
 
 /* A library whose last call says that it runs, as a graphics or sound driver's may that then waits for ever. However the
@@ -821,11 +826,7 @@ static int mode_library_end(void)
 static int mode_library_window(void)
 {
 	port_load_library();
-	_flushall();
-	port_host_interrupt();
-	SleepEx(60000, 0);
-	printf("no end came\n");
-	return 1;
+	return port_interrupt_and_wait();
 }
 
 /* A window whose close button ends the program as the game's does. Then one that does not answer it, and one with an
@@ -956,12 +957,12 @@ static int port_wait_for_event(int event)
 
 static int mode_break(void)
 {
-	return port_wait_for_event(1);
+	return port_wait_for_event(CTRL_BREAK_EVENT);
 }
 
 static int mode_close(void)
 {
-	return port_wait_for_event(2);
+	return port_wait_for_event(CTRL_CLOSE_EVENT);
 }
 
 static int mode_return(void)
@@ -974,10 +975,9 @@ static int mode_return(void)
 static int mode_new_threads(void)
 {
 	volatile unsigned long word = 1;
-	unsigned long main_id, thread;
+	unsigned long thread;
 	unsigned int id = 0;
-	__asm__ volatile("movl %%fs:0x24, %0" : "=r"(main_id));
-	printf("main thread 0x%08lx word 0x%08lx\n", main_id, (unsigned long)&word);
+	printf("main thread 0x%08lx word 0x%08lx\n", port_thread(), (unsigned long)&word);
 	thread = _beginthreadex(0, 0, port_new_thread, 0, 0, &id);
 	port_check(thread != 0, "a thread of the test's begins");
 	if (thread)

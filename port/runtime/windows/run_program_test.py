@@ -1,0 +1,59 @@
+"""Test the Wine runner's exit conditions on Linux without starting Wine."""
+
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+import run_program as runner
+
+
+class RunnerTest(unittest.TestCase):
+    def setUp(self):
+        build = Path(__file__).resolve().parents[3] / "build"
+        build.mkdir(exist_ok=True)
+        temporary = tempfile.TemporaryDirectory(dir=build)
+        self.addCleanup(temporary.cleanup)
+        self.folder = Path(temporary.name)
+        self.program = self.folder / "check.exe"
+        self.program.touch()
+        self.game = SimpleNamespace(id=1, name=self.program.name, files={str(self.program)})
+
+    def test_launcher_game_and_helpers(self):
+        """A helper may precede the game and may outlive the status file."""
+        helper = SimpleNamespace(files=set())
+        snapshots = [[], [helper], [self.game, helper], [helper], []]
+        poll = 0
+
+        def advance(seconds):
+            nonlocal poll
+            poll += 1
+            if poll == 2:
+                (self.folder / "status.txt").write_text("-1")
+
+        with patch.object(runner.subprocess, "Popen") as launch, patch.object(runner, "finish") as finish, \
+                patch.object(runner.time, "monotonic", lambda: poll * 0.1), patch.object(runner.time, "sleep", advance), \
+                patch.object(runner, "processes", side_effect=lambda mark: snapshots[poll]) as scans:
+            launch.return_value.poll.side_effect = lambda: None if poll == 0 else 0
+            result = runner.run([self.program], 10, self.folder)
+        finish.assert_not_called()
+        self.assertEqual((result.how, result.status, result.left), ("itself", 0xffffffff, []))
+        # Four polls, then two checks for helpers still leaving.
+        self.assertEqual(scans.call_count, 6)
+
+    def test_zero_limit(self):
+        """At the deadline, a program still running needs an exit request."""
+        for found in ([], [self.game]):
+            with self.subTest(found=found), patch.object(runner.subprocess, "Popen") as launch, \
+                    patch.object(runner, "processes", return_value=found), \
+                    patch.object(runner, "finish", return_value="left") as finish:
+                launch.return_value.poll.return_value = 0
+                result = runner.run([self.program], 0, self.folder)
+                self.assertEqual(finish.call_count, int(bool(found)))
+                self.assertEqual(result.how, "left" if found else "itself")
+                self.assertIsNone(result.status)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -307,6 +307,11 @@ int on_the_net(unsigned long marks) { return marks != NOT_THERE && (marks & 0x44
 
 /* ---- Windows's settings (the registry, read only) ---- */
 
+#define HKEY_LOCAL_MACHINE ((void *)(uintptr_t)0x80000002u)
+#define HKEY_CURRENT_USER ((void *)(uintptr_t)0x80000001u)
+enum { KEY_READ = 0x20019, KEY_WOW64_64KEY = 0x0100 };
+enum { REG_SZ = 1, REG_EXPAND_SZ = 2, REG_DWORD = 4 };
+
 struct settings_calls
 {
 	long (__stdcall *open)(void *root, const port_wide *key, unsigned long options, unsigned long access, void **opened);
@@ -343,9 +348,9 @@ static void widen(port_wide *to, size_t size, const char *from)
 static void *open_key(const struct settings_calls *calls, int of_pc, const char *key)
 {
 	port_wide wide[300];
-	void *opened = NULL;
+	void *root = of_pc ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER, *opened = NULL;
 	widen(wide, 300, key);
-	return calls->open((void *)(uintptr_t)(of_pc ? 0x80000002u : 0x80000001u), wide, 0, 0x20119, &opened) == 0 ? opened : NULL;
+	return calls->open(root, wide, 0, KEY_READ | KEY_WOW64_64KEY, &opened) == 0 ? opened : NULL;
 }
 
 /* a value as text: words in narrow's letters, a number in decimal */
@@ -353,9 +358,9 @@ static void value_text(char *text, size_t size, unsigned long kind, const void *
 {
 	port_wide wide[SETTING_ROOM];
 	*text = 0;
-	if (kind == 4 && bytes >= 4)
+	if (kind == REG_DWORD && bytes >= sizeof(unsigned long))
 		snprintf(text, size, "%lu", *(const unsigned long *)data);
-	else if (kind == 1 || kind == 2)
+	else if (kind == REG_SZ || kind == REG_EXPAND_SZ)
 	{
 		if (bytes > sizeof(wide) - sizeof(wide[0]))
 			bytes = sizeof(wide) - sizeof(wide[0]);
@@ -394,16 +399,14 @@ int setting_at(int of_pc, const char *key, const char *name, unsigned long index
 		while (file && !found && fgets(line, sizeof(line), file))
 		{
 			char *at = line + strlen(start), *end;
-			for (end = line; *end && *end != '\r' && *end != '\n'; end++)
-				;
-			*end = 0;
+			line[up_to(line, "\r\n")] = 0;
 			if (strncmp(line, start, strlen(start)) != 0 || !(end = strchr(at, '|')))
 				continue;
 			*end = 0;
 			if (name ? strcmp(at, name) != 0 : index-- != 0)
 				continue;
 			bytes = (unsigned long)MultiByteToWideChar(65001, 0, end + 1, -1, letters_of_line, SETTING_ROOM) * sizeof(port_wide);
-			value_text(text, size, 1, letters_of_line, bytes);
+			value_text(text, size, REG_SZ, letters_of_line, bytes);
 			found = 1;
 		}
 		if (file)
