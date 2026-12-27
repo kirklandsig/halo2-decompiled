@@ -919,14 +919,15 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 #define PARTICLE_SYSTEM_FLAGS(system) \
 	(*(word const *)((byte const *)(system) + offsetof(s_particle_system_datum, flags)))
 
-// Queues a system and its children for drawing. When view_pass is true, only first person locations
-// can queue a draw. Otherwise only world locations can. While zoomed, the caller can select first
+// Queues a system and its children for drawing. The first_person_locations flag selects which locations
+// can queue a draw, first person or world. While zoomed, the caller can select first
 // person locations in both passes. camera_relative transforms the sort position from camera space
 // to world space and bypasses culling. For menu effects, force_visible bypasses cluster and frustum
 // checks but keeps distance fading outside the sky.
 // Each visible cluster can have several frustums, the volumes visible through different openings.
 // @retail 0x174420
-void __stdcall particle_system_queue_tree(long system_index, bool view_pass, bool camera_relative, bool force_visible)
+void __stdcall particle_system_queue_tree(long system_index, bool first_person_locations,
+	bool camera_relative, bool force_visible)
 {
 	s_particle_system_datum *system = DATUM(g_particle_system_pool, s_particle_system_datum, system_index);
 	// Find the shader stages that draw this system.
@@ -962,12 +963,12 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
 				camera.up = g_render_view_storage.camera.up;
 			}
 
-			// Only locations that belong to this pass can queue a draw.
+			// The location's flag decides whether it can queue a draw.
 			while (index != NONE)
 			{
 				request.location = DATUM(g_particle_location_pool, s_particle_location_datum, index);
 				bool first_person_location = request.location->for_first_person != 0;
-				if (view_pass == first_person_location)
+				if (first_person_locations == first_person_location)
 				{
 					// Camera-relative locations bypass the visibility tests.
 					bool draw = true;
@@ -1070,7 +1071,7 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
 			child->is_in_sky = true;
 		else
 			child->is_in_sky = false;
-		particle_system_queue_tree(child_index, view_pass, camera_relative, force_visible);
+		particle_system_queue_tree(child_index, first_person_locations, camera_relative, force_visible);
 		child_index = child->next_index;
 	}
 }

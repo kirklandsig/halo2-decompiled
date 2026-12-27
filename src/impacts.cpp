@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Groups physics contacts into impacts so that nearby contacts can share sounds and effects.
+   Each physics component holds the bodies of one object. The other side of a contact can be the level.
    A hit can produce a single burst. Sliding and rolling can keep a sound or effect going.
    Start at impacts_update, near the end. */
 
@@ -171,7 +172,7 @@ struct s_effect_new_data
 	byte unknown1a[2];
 	s_effect_marker const *markers;
 	long marker_count;
-	byte unknown24[0x30 - 0x24];
+	vector3f velocity;
 	long marker_name;
 	long scale_a_function;
 	long scale_b_function;
@@ -179,7 +180,9 @@ struct s_effect_new_data
 	byte unknown3e[2];
 	real scale_a;
 	real scale_b;
-	byte unknown48[0x54 - 0x48];
+	point3f const *tint_color;
+	vector3f const *direction;
+	long const *spawn_extents;
 	dword color_a;
 	dword color_b;
 	long source;
@@ -188,6 +191,10 @@ struct s_effect_new_data
 CHECK_SIZE(s_effect_new_data, sizeof(s_effect_parameters));
 CHECK_OFFSET(s_effect_new_data, owner, offsetof(s_effect_parameters, owner));
 CHECK_OFFSET(s_effect_new_data, markers, offsetof(s_effect_parameters, markers));
+CHECK_OFFSET(s_effect_new_data, velocity, offsetof(s_effect_parameters, velocity));
+CHECK_OFFSET(s_effect_new_data, tint_color, offsetof(s_effect_parameters, tint_color));
+CHECK_OFFSET(s_effect_new_data, direction, offsetof(s_effect_parameters, direction));
+CHECK_OFFSET(s_effect_new_data, spawn_extents, offsetof(s_effect_parameters, spawn_extents));
 CHECK_OFFSET(s_effect_new_data, source, offsetof(s_effect_parameters, source));
 
 // All six joint types share a pair of node frames. The index after them selects
@@ -420,6 +427,7 @@ bool impact_component_b_is_faster(
 	return result;
 }
 
+// Returns whether the component belongs to a biped. The level has no component on its side of a contact.
 PRIVATE inline bool impact_component_is_biped(long component_index)
 {
 	return component_index != NONE &&
@@ -674,6 +682,7 @@ long impact_get_physics_type(
 	return result;
 }
 
+// Pairs a shape type with its index in the physics model's table for that type.
 PRIVATE inline s_physics_model_shape_key physics_model_shape_key_make(short type, short index)
 {
 	s_physics_model_shape_key key;

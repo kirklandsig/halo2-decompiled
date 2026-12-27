@@ -26,6 +26,7 @@
 #define k_particle_disc_probe_height 1.f
 #define k_particle_birth_material 0
 
+// Advances the seed and writes the random fraction used to make a particle's 16-bit seed.
 PRIVATE __forceinline void particle_spawn_random_fraction(dword *seed, real &fraction)
 {
 	fraction = random_next_real(seed, 0, 0);
@@ -228,6 +229,7 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 			blend_sample.emitter_position.y += emitter->position.y * step_fraction;
 			blend_sample.emitter_position.z = emitter->previous_position.z * previous_position_weight;
 			blend_sample.emitter_position.z += emitter->position.z * step_fraction;
+			// Until the emitter position is added, the particle position is an offset vector.
 			matrix3x3_apply_to_vector(&emitter->rotation, (vector3f *)&added_particle->position,
 				(vector3f *)&added_particle->position);
 			added_particle->position.x = blend_sample.emitter_position.x + added_particle->position.x;
@@ -291,7 +293,7 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 				// reads the first field of the tag instance, s_tag_instance::group_tag.
 				long system_tag_index = system_definition->tag_index;
 				c_particle_tag_interface *parent_interface = 0;
-				byte const *tag_group_bytes = (byte const *)&g_tag_instances[(short)system_tag_index];
+				byte const *tag_group_bytes = (byte const *)&g_tag_instances[(short)system_tag_index].group_tag;
 				byte const *const &tag_group_reference = tag_group_bytes;
 				switch (*(dword const *)tag_group_reference)
 				{

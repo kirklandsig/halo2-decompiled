@@ -195,7 +195,8 @@ CHECK_OFFSET(s_path_closest_view, point, 0x9c);
 
 // A sector edge, s_pathfinding_edge, with the low byte of its flags read as a signed number. An edge with
 // k_pathfinding_edge_requires_clearance_bit can be left out on a retry. Only crossings from the sector ring also test
-// its width against the actor's diameter.
+// its width against the actor's diameter. Both scans in path_collect_outgoing_links need this
+// signed-byte view to match the original stack layout.
 struct s_path_edge_view
 {
 	word vertices[k_pathfinding_edge_vertex_count];
@@ -204,6 +205,8 @@ struct s_path_edge_view
 	word next_edges[k_pathfinding_edge_side_count];
 	word nodes[k_pathfinding_edge_side_count];
 };
+CHECK_SIZE(s_path_edge_view, sizeof(s_pathfinding_edge));
+CHECK_OFFSET(s_path_edge_view, flags, offsetof(s_pathfinding_edge, flag_bytes));
 
 // The route that path_finalize_actor_route writes, for an actor at s_actor_view::has_valid_path. The count is signed
 // and the index unsigned here. s_flight_path_result and s_actor_move_request reset the index as a Boolean.
@@ -458,8 +461,8 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 			if (node->target.type != NONE)
 				can_exclude = true;
 			else if (node->target.index >= 0 && node->target.index < pathfinding->edge_count)
-				// The edge view reads just the signed low byte of the flags.
-				can_exclude = TEST_FIELD_BIT(((dword)((s_path_edge_view const *)pathfinding->edges)[node->target.index].flags >>
+				// The original reads the low byte as signed. Its sign bit marks edges a retry can skip.
+				can_exclude = TEST_FIELD_BIT(((dword)(signed char)pathfinding->edges[node->target.index].flag_bytes[0] >>
 					k_pathfinding_edge_requires_clearance_bit) & 1);
 			if (can_exclude)
 			{
@@ -1214,6 +1217,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 			{
 				break;
 			}
+			// This view names the vertices and flags for each kind of move.
 			s_path_surface_link_view const *surface =
 				(s_path_surface_link_view const *)&pathfinding->surfaces[surface_index];
 			if (state->settings.flags & (1 << surface->type))

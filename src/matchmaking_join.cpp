@@ -171,7 +171,7 @@ bool matchmaking_update_party_transfer(c_session_state_matchmaking *state)
 				network_session_set_mode(party, _network_session_mode_matchmaking_search);
 				advanced = true;
 			}
-			else if (network_session_players_match(party, match))
+			else if (network_session_all_players_in_other_session(party, match))
 			{
 				network_session_set_mode(party, _network_session_mode_matchmaking_joined_wait);
 				advanced = true;

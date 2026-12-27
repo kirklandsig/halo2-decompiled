@@ -616,7 +616,7 @@ long object_find_by_identifier(long const *identifier_words)
 		object_iterator_new(&state.iterator, 1 << identifier->type, 0);
 		while ((state.object = (s_object_common_datum *)object_advance_walk(&state.iterator)) != 0)
 		{
-			if (placement_identifier_equal(identifier, (s_placement_identifier const *)&state.object->identifier))
+			if (placement_identifier_equal(identifier, &state.object->placement_identifier))
 				result = state.iterator.object_index;
 		}
 	}

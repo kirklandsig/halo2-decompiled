@@ -214,7 +214,8 @@ bool __stdcall network_session_handle_time_synchronize(
 
 /* Returns true if both sessions are live and every player in the first is also in the second.
    The second may have extra players. */
-bool __fastcall network_session_players_match(c_network_game_session *session, c_network_game_session *other);
+bool __fastcall network_session_all_players_in_other_session(
+	c_network_game_session *session, c_network_game_session *other);
 
 /* Returns true if this is the saved address of the host that this machine is joining, whatever the port.
    Outside a join the answer is always false. */

@@ -116,7 +116,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 				   The whole party must be in the match. The roster summary can list players who have yet
 				   to join, so the host checks both the player count and the identity of every listed player. */
 				ready_to_start = true;
-				if (!network_session_players_match(party, match))
+				if (!network_session_all_players_in_other_session(party, match))
 					ready_to_start = false;
 				// A nonzero mask lists the party sizes that can fill a missing team.
 				else if (ratings.group_mask)

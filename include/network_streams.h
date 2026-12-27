@@ -257,7 +257,8 @@ public:
 	long m_last_sequence;  /* highest sequence acknowledged by the peer */
 	long last_ack_sent;  /* upper bound of the receive window in our last report */
 	long peer_window_base;  /* highest lower bound advertised by the peer */
-	bool is_peer_window_empty;
+	/* A zero distance in the last report means the peer processed even its newest send. */
+	bool peer_has_processed_all_sends;
 	bool is_send_window_clear;
 
 	/* The most recent acknowledgement and round trip estimates. All times are in milliseconds. */

@@ -60,6 +60,15 @@
 #define k_light_sample_start_fraction 0.001f
 #define k_light_sample_uv_bound 1000.0f
 #define k_object_light_minimum_weight 0.0001f
+#define k_object_shadow_maximum_z -0.75f
+#define k_object_tag_ambient_scale 1.4f
+
+// Fallback lighting interpolates from the dark response to the object's bright or ordinary response.
+#define k_object_dark_ambient_response 0.7f
+#define k_object_bright_ambient_response 1.18f
+#define k_object_default_ambient_response 0.75f
+#define k_object_directional_light_base 0.4f
+#define k_object_directional_light_change 0.05f
 
 enum
 {
@@ -163,37 +172,6 @@ long __stdcall object_lighting_sample_sky(long ignore_object_index, point3f cons
 	}
 	return result;
 }
-
-/* The fields of an object's definition and of an object that decide how its light is sampled. */
-struct s_lit_object_tag
-{
-	short type;
-	word : 1;
-	word takes_several_light_samples : 1;
-	word : 14;
-};
-
-struct s_lit_object
-{
-	long definition_index;
-	dword unknown04 : 13;
-	dword takes_several_light_samples : 1;
-	dword unknown04a : 18;
-	byte unknown08[0x30 - 8];
-	point3f bounds_center;
-};
-
-struct s_lit_object_header
-{
-	short identifier;
-	byte flags;
-	byte type;
-	byte unknown04[4];
-	s_lit_object *object;
-};
-
-#define OBJECT_FROM_INDEX(index) (((s_lit_object_header *)g_object_headers->data)[(index) & k_object_pool_index_mask].object)
-#define TAG_FROM_OBJECT(object) ((s_lit_object_tag *)g_tag_instances[(object)->definition_index & k_tag_index_mask].bytes)
 
 // Each corner indexes the same vertex in each stream, a separate array of colors, normals or coordinates.
 struct s_triangle
@@ -687,12 +665,13 @@ long object_lighting_sample_environment(long object_index, bool hits_objects, s_
 		s_level_lightmap *lightmap = g_level_baked_lighting->lighting;
 		if (lightmap->bitmap_tag_index != NONE && lightmap->checksum == g_loaded_level_section->checksum)
 		{
-			s_lit_object *object = OBJECT_FROM_INDEX(object_index);
-			s_lit_object_tag *definition = TAG_FROM_OBJECT(object);
+			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+			s_object_definition *definition = (s_object_definition *)
+				g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 			long flags = 0;
-			if (TEST_FIELD_BIT(object->takes_several_light_samples))
+			if ((bool)((object->object_flags >> _object_takes_several_light_samples_bit) & 1))
 				flags |= k_light_sample_several_rays_flag;
-			if (TEST_FIELD_BIT(definition->takes_several_light_samples))
+			if ((bool)((definition->flags >> _object_definition_takes_several_light_samples_bit) & 1))
 				flags |= k_light_sample_several_rays_flag;
 			point3f *point = &object->bounds_center;
 			long status = surface_lighting_trace_rays(flags, object_index, hits_objects, sample, 0, point);
@@ -708,11 +687,12 @@ long object_lighting_sample_environment(long object_index, bool hits_objects, s_
 				// For a flying object, try the sky unless the last ray already supplied a lower-resolution sample.
 				if (status != _light_sample_from_small_bitmap)
 				{
-					short type = definition->type;
+					short type = definition->object_type;
 					if (type == _object_kind_vehicle)
 					{
 						// Only the low byte of the type (e_vehicle_physics_type) is read, to match the original's code.
-						byte *vehicle_definition = g_tag_instances[OBJECT_FROM_INDEX(object_index)->definition_index & k_tag_index_mask].bytes;
+						byte *vehicle_definition = g_tag_instances[
+							OBJECT_DATUM_AT(object_index)->definition_index & k_tag_index_mask].bytes;
 						if (!((1 << vehicle_definition[offsetof(s_vehicle_tag_definition, type)]) & k_flying_vehicle_types_mask))
 							goto no_sky;
 					}
@@ -724,7 +704,7 @@ long object_lighting_sample_environment(long object_index, bool hits_objects, s_
 					else if (type == _object_kind_creature)
 					{
 						s_creature_definition *creature_definition = (s_creature_definition *)g_tag_instances[
-							OBJECT_FROM_INDEX(object_index)->definition_index & k_tag_index_mask].bytes;
+							OBJECT_DATUM_AT(object_index)->definition_index & k_tag_index_mask].bytes;
 						// Bit 4 is k_creature_physics_flying_bit in creature_object_type.cpp.
 						if (!(bool)((creature_definition->physics.flags >> 4) & 1))
 							goto no_sky;
@@ -882,9 +862,9 @@ bool object_lighting_apply_parameters(long type, s_light_sample const *sample, s
 		// light's luminance, clamped to [0, 1].
 		lighting_pin_color(&adjusted, &parameters->ambient_lower, &parameters->ambient_upper, &record->ambient_color);
 		vector3f_negate_inline(&normal, &record->shadow_direction);
-		if (record->shadow_direction.k > -0.75f)
+		if (record->shadow_direction.k > k_object_shadow_maximum_z)
 		{
-			record->shadow_direction.k = lighting_pinned(record->shadow_direction.k, -1.0f, -0.75f);
+			record->shadow_direction.k = lighting_pinned(record->shadow_direction.k, -1.0f, k_object_shadow_maximum_z);
 			lighting_normalize_ordered(&record->shadow_direction, length_sq3f(&record->shadow_direction));
 		}
 		real luminance = 2.0f * (0.11f * light_color->blue + 0.59f * light_color->green + 0.3f * light_color->red);
@@ -898,7 +878,8 @@ bool object_lighting_apply_parameters(long type, s_light_sample const *sample, s
 		vector3f_scale(&record->secondary_color_vector, secondary_scale, &record->secondary_color_vector);
 		real fade = 1.0f - (0.1f * length + 0.6f);
 		real adjusted_luminance = 0.114f * adjusted.blue + 0.587f * adjusted.green + 0.299f * adjusted.red;
-		real ambient_scale = lighting_function(&parameters->ambient_scale, adjusted_luminance) * fade * 1.4f;
+		real ambient_scale = lighting_function(&parameters->ambient_scale, adjusted_luminance) *
+			fade * k_object_tag_ambient_scale;
 		vector3f_scale(&record->ambient_color_vector, ambient_scale, &record->ambient_color_vector);
 		result = true;
 	}
@@ -970,16 +951,17 @@ void object_lighting_build_record(long object_type, s_light_sample const *sample
 		vector3f_negate_inline(&normal, &record->shadow_direction);
 		record->shadow_direction.k *= 2.0f;
 		vector3f_normalize_get_length(&record->shadow_direction);
-		real brightness = 1.18f;
+		real brightness = k_object_bright_ambient_response;
 		real luminance = 0.114f * light_color.blue + 0.587f * light_color.green + 0.299f * light_color.red;
 		if (!is_brighter)
-			brightness = 0.75f;
-		real response = (brightness - 0.7f) * luminance + 0.7f;
+			brightness = k_object_default_ambient_response;
+		real response = (brightness - k_object_dark_ambient_response) * luminance + k_object_dark_ambient_response;
 		real ambient_scale = (1.0f - (0.1f * length + 0.6f)) * response;
 		vector3f_scale(&record->ambient_color_vector, ambient_scale, &record->ambient_color_vector);
-		real delta = 0.05f * length;
-		vector3f_scale(&record->primary_color_vector, delta + 0.4f, &record->primary_color_vector);
-		real secondary_scale = 0.4f - delta;
+		// As the light becomes more directional, the primary light gains what the secondary loses.
+		real delta = k_object_directional_light_change * length;
+		vector3f_scale(&record->primary_color_vector, delta + k_object_directional_light_base, &record->primary_color_vector);
+		real secondary_scale = k_object_directional_light_base - delta;
 		vector3f_scale(&record->secondary_color_vector, secondary_scale, &record->secondary_color_vector);
 		record->shadow_intensity = 1.0f;
 	}

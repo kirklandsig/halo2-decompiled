@@ -46,8 +46,7 @@ enum
 	k_maximum_qos_lookups = 32,
 	k_qos_alignment_bits = 0,
 	k_qos_reply_byte_alignment = 1,
-	k_solo_party_mask = 1,
-	k_user_flags_word = offsetof(XUID, dwUserFlags) / sizeof(dword)
+	k_solo_party_mask = 1
 };
 
 /* A random identifier must differ from the first eight zero bytes of g_network_empty_identifier. */
@@ -1105,12 +1104,14 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 			for (long i = 0; i < out->player_count; i++)
 			{
 				long level = summary->hopper_levels[i];
+				// The ratings copy player and clan IDs as three 32-bit words per Xbox user ID (XUID).
+				// Both guest tests read the flags from the copy to match the original loads.
 				out->identities[i] = *(const s_message_identity *)&summary->player_users[i];
 				out->party_indices[i] = summary->party_indices[i];
 				out->hopper_levels[i] = level;
 				out->hopper_ratings[i] = summary->hopper_ratings[i];
 				out->adjusted_levels[i] = adjusted_player_level((s_session_summary *)summary, i, hopper_index);
-				if (!(out->identities[i].words[k_user_flags_word] & k_user_guest_number_mask))
+				if (!(((const XUID *)&out->identities[i])->dwUserFlags & k_user_guest_number_mask))
 				{
 					out->maximum = out->maximum > level ? out->maximum : level;
 					out->minimum = out->minimum > level ? level : out->minimum;
@@ -1137,7 +1138,7 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 					if (out->party_indices[k] == j)
 					{
 						long level = out->hopper_levels[k];
-						if (!(out->identities[k].words[k_user_flags_word] & k_user_guest_number_mask))
+						if (!(((const XUID *)&out->identities[k])->dwUserFlags & k_user_guest_number_mask))
 						{
 							out->averages[j] += level;
 							out->rated_counts[j]++;

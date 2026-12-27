@@ -3443,13 +3443,13 @@ void voice_run_frame(void)
 }
 
 // Returns the packet's count or player index clamped to the caller's range.
-static inline long voice_packet_clamp_count(byte count, long minimum, long maximum)
+static inline long voice_packet_clamp_value(byte value, long minimum, long maximum)
 {
-	if (count < minimum)
+	if (value < minimum)
 		return minimum;
-	if (count > maximum)
+	if (value > maximum)
 		return maximum;
-	return count;
+	return value;
 }
 
 // Plays entries addressed to this machine for registered talkers. The relay queues copies for
@@ -3461,7 +3461,7 @@ long __stdcall voice_channel_read_entries(s_voice_channel *channel,
 {
 	long consumed;
 	// The outer packet check leaves the last queue slot free. This check accepts a full queue.
-	if (voice_packet_clamp_count(((s_voice_channel_header *)channel_data)->entry_count, 1,
+	if (voice_packet_clamp_value(((s_voice_channel_header *)channel_data)->entry_count, 1,
 		k_maximum_voice_queue_entries) != ((s_voice_channel_header *)channel_data)->entry_count)
 	{
 		consumed = NONE;
@@ -3554,7 +3554,7 @@ void voice_channels_read_packet(s_voice_channels *channels, byte *packet, long s
 		size -= k_voice_header_size;
 		if (relay && !voice_current_member_is_relay())
 			return;
-		if (voice_packet_clamp_count(((s_voice_wire_header *)packet)->channel_count, 1, k_voice_player_slots - 1) !=
+		if (voice_packet_clamp_value(((s_voice_wire_header *)packet)->channel_count, 1, k_voice_player_slots - 1) !=
 			((s_voice_wire_header *)packet)->channel_count)
 			return;
 
@@ -3563,9 +3563,9 @@ void voice_channels_read_packet(s_voice_channels *channels, byte *packet, long s
 		for (long i = 0; i < ((s_voice_wire_header *)packet)->channel_count; i++)
 		{
 			PORT_LEAVE_IF(size < k_voice_channel_header_size); // the count can name more talkers than the packet holds
-			if (voice_packet_clamp_count(header->player_index, 0, k_voice_player_slots - 1) != header->player_index)
+			if (voice_packet_clamp_value(header->player_index, 0, k_voice_player_slots - 1) != header->player_index)
 				return;
-			if (voice_packet_clamp_count(header->entry_count, 1, k_maximum_voice_queue_entries - 1) == header->entry_count)
+			if (voice_packet_clamp_value(header->entry_count, 1, k_maximum_voice_queue_entries - 1) == header->entry_count)
 			{
 				long consumed = voice_channel_read_entries(&channels->channels[header->player_index],
 					(byte *)header, size, relay);

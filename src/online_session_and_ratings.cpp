@@ -224,7 +224,7 @@ void session_listing_create(c_session_listing *listing)
 			memset(&listing->info, 0, sizeof(listing->info));
 			listing->fill_properties(&listing->info.output);
 			listing->create_task_index =
-				online_match_session_create((const s_online_match_session_info *)&listing->info);
+				online_match_session_create(&listing->info);
 			if (listing->create_task_index == NONE)
 				memset(&listing->info, 0, sizeof(listing->info));
 			listing->last_create_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
@@ -290,7 +290,7 @@ void session_listing_store_id(c_session_listing *listing)
 {
 	if (listing->should_advertise())
 	{
-		c_network_game_session *party = (c_network_game_session *)listing->source->party_session;
+		c_network_game_session *party = listing->source->party_session;
 		const s_session_id *previous = NULL;
 		if (SESSION_STATE_IS_LIVE(party->state) && party->has_listing_id)
 			previous = &party->listing_id;
@@ -358,7 +358,7 @@ bool c_match_listing::should_advertise()
 	bool result = false;
 	if (is_online && source->state == _session_manager_state_matchmaking)
 	{
-		c_network_game_session *party = (c_network_game_session *)source->party_session;
+		c_network_game_session *party = source->party_session;
 		if (party->is_session_host() && party->session_mode == _network_session_mode_matchmaking_gathering)
 		{
 			c_network_game_session *match = source->match_session;
@@ -702,7 +702,7 @@ void session_listing_update_properties(c_session_listing *listing)
 		memcmp(&listing->info.output, &output, sizeof(output)) != 0) || send_immediately)
 	{
 		listing->info.output = output;
-		listing->update_task_index = online_match_session_update((const s_online_match_session_info *)&listing->info);
+		listing->update_task_index = online_match_session_update(&listing->info);
 		listing->last_update_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 	}
 }
@@ -1271,6 +1271,7 @@ void matchmaking_session_build_description(c_session_listing *listing, s_session
 	// the original null checks on both destinations.
 	XNKEY *key = (XNKEY *)(bytes + offsetof(s_session_description_payload, session_key));
 	s_session_id *id = (s_session_id *)(bytes + offsetof(s_session_description_payload, session_id));
+	// The two halves of the session ID are contiguous. The key is stored as XNKEY bytes.
 	if (session->state && session->has_session_key)
 	{
 		if (id)
@@ -1278,7 +1279,7 @@ void matchmaking_session_build_description(c_session_listing *listing, s_session
 		if (key)
 			*key = *(XNKEY *)session->session_key;
 	}
-	memcpy(output->host_address, session->members[member].words, sizeof(XNADDR));
+	memcpy(output->host_address, &session->members[member].identity, sizeof(XNADDR));
 	output->matchmaking_list_index = hopper_index;
 	long started = session->creation_time;
 	output->elapsed_time = time(NULL) - started;
@@ -1286,6 +1287,7 @@ void matchmaking_session_build_description(c_session_listing *listing, s_session
 	long ratings[sizeof(s_matchmaking_ratings) / sizeof(long)];
 	if (matchmaking_session_rate_players(session, (s_matchmaking_ratings *)ratings))
 	{
+		// The live roster starts at the session's membership version.
 		network_session_choose_best_host(member, (const s_network_session_membership *)&session->membership_version,
 			NULL, &output->host_downstream_bandwidth, &output->host_upstream_bandwidth, NULL);
 		output->public_player_count = RATINGS_LONG(ratings, player_count);

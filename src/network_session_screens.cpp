@@ -413,7 +413,7 @@ public:
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[k_browser_row_count];
-	long unknown_308;                      /* nothing reads it */
+	long unused_308;                      /* nothing reads it */
 	c_list_item_handler handler;
 	bool searching;
 	bool is_online;
@@ -433,7 +433,7 @@ public:
 	c_squad_browser_list list;
 	bool is_online;
 	bool has_requested_search;
-	bool unknown_93e;
+	bool unused_93e;
 };
 
 void __stdcall network_squad_browser_rebuild_items(c_squad_browser_list *list);
@@ -454,7 +454,7 @@ long g_network_squad_browser_focused_index = NONE;     /* nothing reads it */
 // @retail 0x252b72
 c_squad_browser_list::c_squad_browser_list(word user_flags, bool is_online) :
 	c_ui_item_list(user_flags),
-	unknown_308(0),
+	unused_308(0),
 	handler(this, (list_item_method)&c_squad_browser_list::handle_item)
 {
 	g_network_squad_browser_focused_index = NONE;
@@ -855,7 +855,7 @@ c_network_squad_browser_screen::c_network_squad_browser_screen(long channel, lon
 {
 	this->is_online = is_online;
 	has_requested_search = false;
-	unknown_93e = false;
+	unused_93e = false;
 }
 
 // @retail 0x253268 deleting c_network_squad_browser_screen

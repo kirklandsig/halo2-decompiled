@@ -22,8 +22,7 @@ enum
 	k_view_stamp_frame_bits = 30,
 	k_view_stamp_frame_mask = (1 << k_view_stamp_frame_bits) - 1,
 	k_view_stamp_view_bits = 2,
-	k_scripted_lighting_flag_byte = offsetof(s_object_common_datum, object_flags) +
-		(_object_uses_scripted_lighting_bit >> 3),
+	k_scripted_lighting_flag_byte = _object_uses_scripted_lighting_bit >> 3,
 	k_scripted_lighting_byte_mask = 1 << (_object_uses_scripted_lighting_bit & 7)
 };
 
@@ -131,9 +130,11 @@ CHECK_OFFSET(s_object_drawing_state, inputs, 0x44);
 CHECK_OFFSET(s_object_drawing_state, detail_levels, 0xbc);
 CHECK_OFFSET(s_object_drawing_state, permutations, 0xc0);
 
-/* Read the scripted lighting bit as a byte. All objects with this bit set share the same lights. */
+/* All objects with this bit set share the same scripted lights. Some callers have only an
+   s_object pointer. The test reads one byte of the common object's flags. */
 #define OBJECT_IS_LIT_BY_SCRIPT(object) \
-	(((byte const *)(object))[k_scripted_lighting_flag_byte] & k_scripted_lighting_byte_mask)
+	(((byte const *)&((s_object_common_datum const *)(object))->object_flags)[k_scripted_lighting_flag_byte] \
+		& k_scripted_lighting_byte_mask)
 /* The shared lighting record spans ambient_color and scripted_lighting_tail. */
 #define SCRIPTED_LIGHTING_GET() \
 	((s_lighting_record *)&g_object_globals->ambient_color)
