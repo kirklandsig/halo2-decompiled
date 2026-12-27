@@ -34,10 +34,10 @@ def level_climb():
     with put_back():
         change(FIGHT_TILT=common.DEVICE_TURN_READS, CLIMB_MOST=0.0)
         w2, lv2 = go()
-    assert w.foe_gone is not None and w.deaths == 0 and w.told >= 0.7 * w.fired and max(lv.climbs.values()) >= 4.0, (
-        w.foe_gone, w.deaths, w.told, w.fired, lv.climbs)
-    assert w2.told < 0.5 * w2.fired and (w2.foe_gone is None or w2.foe_gone > w.foe_gone + 10.0), (
-        w2.foe_gone, w2.told, w2.fired)
+    assert w.foe_gone is not None and w.deaths == 0 and w.hits >= 0.7 * w.fired and max(lv.climbs.values()) >= 4.0, (
+        w.foe_gone, w.deaths, w.hits, w.fired, lv.climbs)
+    assert w2.hits < 0.5 * w2.fired and (w2.foe_gone is None or w2.foe_gone > w.foe_gone + 10.0), (
+        w2.foe_gone, w2.hits, w2.fired)
     # what the tilts that fire teach: nothing, whatever way the view went meanwhile
     lv3 = answer_of(w, FightWatcher)
     here = lambda up: {"point": [0.0, 0.0, 1.6], "unit centre": [0.0, 0.0, 1.0],
@@ -50,11 +50,15 @@ def level_climb():
     lv3.judge(None, push, here(8.0), 2.0)
     assert abs(lv3.pitch_rate - (0.5 * was[0] + 1.0)) < 0.01 and lv3.pitch_sign == was[1], lv3.pitch_rate
     # a big turn has the stick right over, whose rate is learnt apart from the usual one's
-    fast = [q for q in lv.rows if "the fight, a turn" in q["what"] and re.search(r"\((\d+) degrees", q["what"]) and
-            int(re.search(r"\((\d+) degrees", q["what"]).group(1)) >= common.LEVEL_TURN_FAST]
-    assert fast and lv.turn_fast is not None and lv.turn_fast > 1.5 * lv.turn_rate, (len(fast), lv.turn_fast, lv.turn_rate)
+    fast = 0
+    for row in lv.rows:
+        if "the fight, a turn" in row["what"]:
+            angle = re.search(r"\((\d+) degrees", row["what"])
+            if angle and int(angle.group(1)) >= common.LEVEL_TURN_FAST:
+                fast += 1
+    assert fast and lv.turn_fast is not None and lv.turn_fast > 1.5 * lv.turn_rate, (fast, lv.turn_fast, lv.turn_rate)
     return "the enemy gone at %.0f s, %d of %d reads of fire told; without the rule %s, %d of %d" % (
-        w.foe_gone, w.told, w.fired, "never" if w2.foe_gone is None else "at %.0f s" % w2.foe_gone, w2.told, w2.fired)
+        w.foe_gone, w.hits, w.fired, "never" if w2.foe_gone is None else "at %.0f s" % w2.foe_gone, w2.hits, w2.fired)
 
 
 class SpunWorld(ClimbWorld):
@@ -169,7 +173,8 @@ def level_look_rule():
     With the rule the first hit comes no later, a larger share of shots hit and the enemy dies sooner.
     The next push releases the trigger and the stick."""
     (a, la, gone), (b, lb, slower) = rule_run(), rule_run(rule=False)
-    first, part = [since_begun(lv, w.first_told) for w, lv in ((a, la), (b, lb))], [w.told / max(1.0, w.fired) for w in (a, b)]
+    first = [since_begun(lv, w.first_hit_at) for w, lv in ((a, la), (b, lb))]
+    part = [w.hits / max(1.0, w.fired) for w in (a, b)]
     assert la.problem is None and a.deaths == 0 and la.tracks[0] > 20 and not lb.tracks[0], (la.problem, a.deaths, la.tracks)
     assert gone < 0.7 * slower and part[0] > part[1] and first[0] <= first[1], (gone, slower, part, first, la.tracks)
     assert "right-trigger" not in a.downs and abs(a.sticks["right"][0]) < 0.01 and not la.tracked and \

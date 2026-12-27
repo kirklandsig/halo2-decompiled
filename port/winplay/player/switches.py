@@ -92,6 +92,7 @@ class Switches:
         for j, at in sorted((k.get("presses") or {}).items()):
             if at in self.pressed or j >= k["at"]:
                 continue
+            # A NaN proves neither that a switch is in reach (use_step) nor that we must walk back.
             if flat(u, at) > USE_NEAR or abs(u[2] - at[2]) > USE_RISE:
                 # (a fight or a weapon took the unit from it, or the way was joined past it)
                 if j != k.get("press back"):

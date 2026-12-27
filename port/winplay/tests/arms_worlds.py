@@ -105,6 +105,7 @@ class Field:
     """What lies about, as the game's memory has it: a list of objects, their records, and the weapons' definitions; and the
     driver's modules, as far as the rule goes by them."""
     POOL, TABLE = 0x10000, 0x80000
+    OBJECT_SIZE = 0x240         # includes the two round counts at arms.ROUNDS_AT
 
     def __init__(self):
         self.heads, self.records = {}, {}
@@ -117,18 +118,21 @@ class Field:
         self.define(ONCE, 18, 4, barrel=1, recovers=0.35)
         self.define(BLADE, triggers=0)
 
-    def define(self, kind, most=0, does=0, triggers=1, barrel=0, recovers=0.05):
-        """A weapon's definition: the MOST rounds of its magazine, what a pull of the trigger does, and its barrel's pause."""
+    def define(self, kind, magazine_capacity=0, trigger_behavior=0, triggers=1, barrel=0, recovers=0.05):
+        """Store a weapon definition and the magazine, trigger and barrel records it points to."""
         at = 0x90000 + 0x1000 * kind
+        magazine, trigger, barrels = at + 0x900, at + 0xa00, at + 0xb00
         self.records.update({
-            self.TABLE + 16 * kind + 8: struct.pack("<I", at), at + 0x900 + objects.LOADED: struct.pack("<h", most),
-            at + 0xa00 + objects.BEHAVIOR: struct.pack("<2h", does, barrel),
-            at + 0xb00 + objects.BARREL * barrel + objects.RECOVERY: struct.pack("<f", recovers),
-            at + objects.PARTS: struct.pack("<iIiIiI", 1 if most else 0, at + 0x900, triggers, at + 0xa00, 2 * triggers, at + 0xb00)})
+            self.TABLE + 16 * kind + 8: struct.pack("<I", at),
+            magazine + objects.LOADED: struct.pack("<h", magazine_capacity),
+            trigger + objects.BEHAVIOR: struct.pack("<2h", trigger_behavior, barrel),
+            barrels + objects.BARREL * barrel + objects.RECOVERY: struct.pack("<f", recovers),
+            at + objects.PARTS: struct.pack("<iIiIiI", 1 if magazine_capacity else 0, magazine,
+                                           triggers, trigger, 2 * triggers, barrels)})
 
     def lay(self, i, place, rounds=(0, 0), spent=0.0, kind=MAGAZINE, sort=arms.WEAPON_KIND, parent=0xffffffff, flags=1):
         """Object I of the list put down at PLACE."""
-        raw = bytearray(0x240)
+        raw = bytearray(self.OBJECT_SIZE)
         struct.pack_into("<I", raw, 0, kind)
         struct.pack_into("<I", raw, arms.PARENT_AT, parent)
         struct.pack_into("<3f", raw, arms.PLACE_AT, *place)
@@ -158,9 +162,13 @@ class Field:
             return b"".join(struct.pack("<HBBII", *self.heads.get(i, (0, 0, 0, 0, 0))) for i in range(watches.POOL_SIZE))[:size]
         return self.records[at][:size] if at in self.records else None
 
-    def unit(self, **state):
-        """A driver with both rules, STATE in what it knows."""
-        d = with_rules(type("Driver", (Driver,), {"field": self}), self.parts, (Arms, Armoured))()
+    def unit(self, fight_method=None, **state):
+        """Build a driver with both rules, optionally replacing the fight method they call."""
+        if fight_method is None:
+            driver = type("Driver", (Driver,), {"field": self})
+        else:
+            driver = type("Striker", (Driver,), {"field": self, "fight": fight_method})
+        d = with_rules(driver, self.parts, (Arms, Armoured))()
         d.s.update(state)
         return d
 
@@ -174,9 +182,9 @@ class Fight:
         self.foe, self.soft = Actor(5, 62, 3, (1.0, 0.0, 0.0), 3, 0.8), Actor(6, 68, 7, (2.0, 0.0, 0.0), 3, 0.9)
         self.seen, self.away, self.listed, self.reach, self.table = [], [], [], [], field.parts.levels.ARMOURED
         self.around = []
-        d = self.unit = field.unit(goal=1, later_step={}, fight={"blows": 0, "target": 5}, actors=[self.foe, self.soft])
-        d.goals = ("here", "there", 9001)
-        d.__class__ = with_rules(type("Striker", (Driver,), {"fight": self.blow, "field": field}), field.parts, (Arms, Armoured))
+        self.unit = field.unit(fight_method=self.blow, goal=1, later_step={}, fight={"blows": 0, "target": 5},
+                               actors=[self.foe, self.soft])
+        self.unit.goals = ("here", "there", 9001)
 
     def blow(self, seconds, tick, pos, fw, *more):
         d = self.unit
@@ -193,7 +201,8 @@ class Fight:
     def change(self, who, **new):
         """Replaces an enemy with a copy that has the supplied changes.
         Update both the original actor list and the list the rule shows to the fight."""
-        was, now = getattr(self, who), getattr(self, who)._replace(**new)
+        was = getattr(self, who)
+        now = was._replace(**new)
         setattr(self, who, now)
         for actors in (self.around, self.unit.s["actors"]):
             actors[:] = [now if a is was else a for a in actors]

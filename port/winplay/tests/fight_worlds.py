@@ -59,8 +59,15 @@ class UnitWatcher(LevelWatcher):
             return 0x00050001
         return LevelWatcher.value(self, spec)
 
+    OBJECT_STRIDE = 0x10000     # each object has its own block, with block zero unused
+
     def object_address(self, handle):
-        return 0x10000 * ((handle & 0xffff) + 1)
+        return self.OBJECT_STRIDE * ((handle & 0xffff) + 1)
+
+    def split_address(self, address):
+        """Return the object index and field offset for an address from object_address()."""
+        block, offset = divmod(address, self.OBJECT_STRIDE)
+        return block - 1, offset
 
     def objects(self, types=memory.OBJECT_UNIT_TYPES, most=memory.OBJECT_MOST):
         w = self.world
@@ -68,7 +75,7 @@ class UnitWatcher(LevelWatcher):
 
     def read_at(self, address, size):
         w = self.world
-        idx, at = address // 0x10000 - 1, address & 0xffff
+        idx, at = self.split_address(address)
         u = w.unit()
         centre, vit, team = {1: (u, (1.0, 1.0, w.body, w.shield), 1),
                              2: (w.foe, (1.0, 1.0, 1.0, 1.0), 2),
@@ -104,7 +111,7 @@ class FightWorld(FireWorld):
     def __init__(self, start, boxes, waits, hit=0.06, wall=False, peace=2, ally=False, foe_shield=1.0, **world):
         FireWorld.__init__(self, start, boxes, waits, **world)
         self.hit, self.wall, self.peace, self.ally = hit, wall, peace, ally
-        self.foe_vital, self.fire_lines, self.fired, self.told, self.foe_gone = [1.0, foe_shield], set(), 0, 0, None
+        self.foe_vital, self.fire_lines, self.fired, self.hits, self.foe_gone = [1.0, foe_shield], set(), 0, 0, None
 
     def play(self, now, steps):
         self.fire_lines.update(s[0] for s in steps if s[1] == "press" and s[2][0] == "right-trigger")
@@ -112,6 +119,16 @@ class FightWorld(FireWorld):
 
     def firing(self):
         return "right-trigger" in self.downs or self.pressed in self.fire_lines
+
+    def damage_foe(self, amount):
+        """Damage the shield or, if it was already empty, the body. Record when the body reaches zero."""
+        body, shield = self.foe_vital
+        if shield > 0.0:
+            self.foe_vital[1] = max(0.0, shield - amount)
+        else:
+            self.foe_vital[0] = max(0.0, body - amount)
+            if self.foe_vital[0] <= 0.0 < body:
+                self.foe_until = self.foe_gone = self.t
 
     def ally_at(self):
         u, f = self.unit(), self.foe
@@ -128,11 +145,8 @@ class FightWorld(FireWorld):
         self.fired += 1
         if self.wall or abs(geometry.off(self.yaw, geometry.bearing(self.eye, self.foe))) > near or abs(tilt - self.pitch) > near:
             return
-        self.told += 1
-        k = 1 if self.foe_vital[1] > 0.0 else 0
-        self.foe_vital[k] = max(0.0, self.foe_vital[k] - self.hit)
-        if self.foe_vital[0] <= 0.0:
-            self.foe_until, self.foe_gone = self.t, self.t
+        self.hits += 1
+        self.damage_foe(self.hit)
 
 
 class FightWatcher(UnitWatcher):
@@ -145,7 +159,8 @@ class FightWatcher(UnitWatcher):
         return UnitWatcher.value(self, spec)
 
     def read_at(self, address, size):
-        w, idx, at = self.world, address // 0x10000 - 1, address & 0xffff
+        w = self.world
+        idx, at = self.split_address(address)
         if idx == 2 and at == common.OBJECT_VITALITY:
             return struct.pack("<4f", 1.0, 1.0, *w.foe_vital)
         if idx == 3 and at == memory.UNIT_CENTRE and w.ally:
@@ -204,7 +219,8 @@ class RuleWorld(ClimbWorld):
         ClimbWorld.__init__(self, *args, **world)
         self.late, self.record, self.picture = late, record, None
         self.rule = look.game_look.Look(self.CURVE, self.SIDE[0], (tuple(self.SIDE[1:]), tuple(self.UP)), tuple(self.SPEED))
-        self.circle, self.pace, self.middle, self.look_held, self.first_told = circle, pace, list(self.foe), [0.0, 0.0], None
+        self.circle, self.pace, self.middle = circle, pace, list(self.foe)
+        self.look_held, self.first_hit_at = [0.0, 0.0], None
         self.dropped = 0
 
     def play(self, now, steps):
@@ -241,7 +257,7 @@ class RuleWorld(ClimbWorld):
         a = self.pace / self.circle * self.t if self.circle else 0.0
         self.foe[0] = self.middle[0] + self.circle * self.math.cos(a)
         self.foe[1] = self.middle[1] + self.circle * self.math.sin(a)
-        was, self.wall = self.foe_vital[0], True        # (what tells is worked out here)
+        self.wall = True                     # Only the narrower aim test below can score a hit.
         ClimbWorld.read(self)
         dead = look.game_look.DEAD
         part = [max(0.0, abs(v) - dead) / (1.0 - dead) for v in self.sticks["right"]]
@@ -261,12 +277,9 @@ class RuleWorld(ClimbWorld):
             side, up = self.aim_off()
             away = max(geometry.flat(self.eye, self.foe), 0.2)
             if max(abs(side), abs(up)) <= self.math.degrees(self.math.atan2(0.25, away)) + 0.5:
-                self.told += 1
-                self.first_told = self.first_told or self.t
-                k = 1 if self.foe_vital[1] > 0.0 else 0
-                self.foe_vital[k] = max(0.0, self.foe_vital[k] - self.hit)
-                if self.foe_vital[0] <= 0.0 < was:
-                    self.foe_until, self.foe_gone = self.t, self.t
+                self.hits += 1
+                self.first_hit_at = self.first_hit_at or self.t
+                self.damage_foe(self.hit)
 
 
 class RuleWatcher(FightWatcher):
@@ -318,10 +331,7 @@ class ArmsWorld(FightWorld):
             if self.t < self.foe_until and away <= 1.2 and \
                     abs(geometry.off(self.yaw, geometry.bearing(self.eye, self.foe))) <= 40.0:
                 self.blown += 1
-                k = 1 if self.foe_vital[1] > 0.0 else 0
-                self.foe_vital[k] = max(0.0, self.foe_vital[k] - (0.7 if self.tells else 0.0))
-                if self.foe_vital[0] <= 0.0:
-                    self.foe_until, self.foe_gone = self.t, self.t
+                self.damage_foe(0.7 if self.tells else 0.0)
         self.over = self.over + 1 if button == "x-button" else 0
         if self.over == 1 and self.fills:
             # a tap of it loads the weapon in hand: up to FILLS rounds
@@ -338,11 +348,12 @@ class ArmsWatcher(FightWatcher):
 
     def objects(self, types=memory.OBJECT_UNIT_TYPES, most=memory.OBJECT_MOST):
         if tuple(types) == common.OBJECT_WEAPON_TYPES:
-            return [(12, 2, 0x10000 * 13)] if self.world.lying else []
+            return [(12, 2, self.object_address(12))] if self.world.lying else []
         return FightWatcher.objects(self, types, most)
 
     def read_at(self, address, size):
-        w, idx, at = self.world, address // 0x10000 - 1, address & 0xffff
+        w = self.world
+        idx, at = self.split_address(address)
         if idx == 1 and at == arms.UNIT_WEAPON_SLOT:
             return struct.pack("<2b", w.slot, -1)
         if idx == 1 and at == arms.UNIT_WEAPONS:
@@ -353,8 +364,11 @@ class ArmsWatcher(FightWatcher):
             if idx == k and at == 0:
                 return struct.pack("<i", -1)            # (its kind: no definition to be read)
         if idx == 12 and w.lying:
-            return struct.pack("<3f", *w.lying[0]) if at == memory.UNIT_CENTRE else \
-                struct.pack("<I", 4 | (weapons.ITEM_KEPT if w.kept else 0)) if at == weapons.ITEM_FLAGS else struct.pack("<i", -1)
+            if at == memory.UNIT_CENTRE:
+                return struct.pack("<3f", *w.lying[0])
+            if at == weapons.ITEM_FLAGS:
+                return struct.pack("<I", 4 | (weapons.ITEM_KEPT if w.kept else 0))
+            return struct.pack("<i", -1)
         return FightWatcher.read_at(self, address, size)
 
 

@@ -1,7 +1,7 @@
 """port/winplay/player/vitals.py: the player's unit and the units near it, as the game holds them: bodies, shields, teams and
 places, who struck the unit, where it has been, and what killed it.
 
-Counts, distances and places only go to the report: no name."""
+Start with read_vitals(). The report gives counts, distances and places without names."""
 
 import struct
 
@@ -10,17 +10,24 @@ from winplay.memory import UNIT_CENTRE
 from winplay.player.common import (
     LEVEL_SHIELD_FULL, LEVEL_TRACK_GAP, LEVEL_VITALS_EVERY, MOVER_EVERY, MOVER_FAR, MOVER_FAST, OBJECT_PARENT, OBJECT_TEAM,
     OBJECT_VITALITY, PLAYER_UNIT_HANDLE, TEAMS, TEAMS_AT_PEACE, TEAMS_AT_PEACE_AT)
+from winplay.player.riding import (
+    CHILD_LIMIT, FIRST_CHILD, NEXT_CHILD, OBJECT_BIPED, OBJECT_VEHICLE, VEHICLE_CLOSED, VEHICLE_READ_SIZE, VEHICLE_UP,
+    VEHICLE_WRECK, vehicle_flag)
 
 FIGHT_EVERY, AIM_EVERY = 0.4, 0.1   # seconds between two reads of the units in a fight, and while the aim follows one
 LEVEL_NEAR_UNITS, NEAR_KEPT = 25.0, 6   # the enemies a read keeps the places of: this near, so many
-HIT_DROP = 0.1                  # a shield that fell by so much more is a hit for the report
+BODY_CHANGE = 0.01              # record a change this large and count a loss as a hit
+SHIELD_CHANGE = 0.05            # minimum shield change for a reading in the report
+SHIELD_DROP = 0.02              # minimum shield loss to restart the hit timer
+HIT_DROP = 0.1                  # minimum shield loss for a hit in the report
 ROWS_KEPT, HITS_KEPT, RECENT_KEPT = 800, 400, 6     # the reads and the hits the report keeps; the reads kept for a death's record
 # the game keeps up to four attackers in the unit itself: the game time, how much in all, the object, the player.
 # The largest contributor keeps its place. The reads go on after the loss for so many seconds, by the handle it had
 UNIT_STRIKES, UNIT_STRIKE_SIZE, STRIKE_AFTER = 0x2f0, 16, 6.0
 TRACK_STEP, TRACK_KEPT = 0.5, 240   # the places of the unit's track: this far apart, so many
 TRACK_DROP = 0.6                # a fall this high between two of them: nothing before it can be walked back to
-VEHICLE_NEAR, VEHICLES_KEPT, VEHICLE_READ_SIZE = 40.0, 200, 0x138  # and the bytes of a vehicle that are read
+VEHICLE_NEAR, VEHICLES_KEPT = 40.0, 200    # maximum distance and number of vehicles in the report
+STRIKE_KINDS = {OBJECT_VEHICLE: "a vehicle", OBJECT_BIPED: "a biped"}
 
 
 def strike_words(strike):
@@ -29,7 +36,7 @@ def strike_words(strike):
         return ""
     return "; hurt last by " + ", ".join("%s%s%s %.2f in all%s" % (
         "itself or its fall" if q["itself"] else "nobody known" if q["index"] is None else
-        "%s %d (definition %s)" % ("a vehicle" if q["kind"] == 1 else "a biped" if q["kind"] == 0 else "object", q["index"],
+        "%s %d (definition %s)" % (STRIKE_KINDS.get(q["kind"], "object"), q["index"],
                                    "-" if q["definition"] is None else "0x%x" % q["definition"]),
         "" if q["away"] is None else " %.1f away" % q["away"], " of its own side" if q["peace"] else "", q["amount"],
         "" if not q["ago"] else " %.1f s before" % (q["ago"] / 30.0)) for q in strike["by"][:4]) + (
@@ -116,7 +123,7 @@ class Vitals:
                 continue
             of = w.read_at(obj + OBJECT_TEAM, 2)
             of = struct.unpack("<h", of)[0] if of else None
-            held = w.read_at(obj + OBJECT_PARENT, 4) if kind == 0 else None
+            held = w.read_at(obj + OBJECT_PARENT, 4) if kind == OBJECT_BIPED else None
             same = of is not None and of == team
             others.append({"distance": flat(centre, at), "kind": kind, "same team": same, "index": index, "team": of,
                            "rides": held is not None and struct.unpack("<i", held)[0] != -1,
@@ -130,14 +137,17 @@ class Vitals:
         Keep the first reading and changes in nearby enemy counts, body or shield that meet the reporting thresholds.
         A smaller shield loss can restart the hit timer without adding a hit to the report."""
         body, shield = (before["body"] - v["body"], before["shield"] - v["shield"]) if before is not None else (0.0, 0.0)
-        if (before is None or abs(body) >= 0.01 or abs(shield) >= 0.05 or
+        if (before is None or abs(body) >= BODY_CHANGE or abs(shield) >= SHIELD_CHANGE or
                 before["others within"] != v["others within"]) and len(self.vital_rows) < ROWS_KEPT:
             self.vital_rows.append([v["second"], v["game time"], v["body"], v["shield"], v["place"], v["others within"],
                                     v["nearest"][0][0] if v["nearest"] else None])
-        if (shield >= HIT_DROP or body >= 0.01) and len(self.hits) < HITS_KEPT:
-            self.hits.append(dict(((k, v[k]) for k in ("game time", "body", "shield", "place", "others within", "nearest")),
-                                  **dict(self.doing(), fell=[round(body, 3), round(shield, 3)], **{"run second": v["second"]})))
-        if shield >= 0.02 or body >= 0.01:
+        if (shield >= HIT_DROP or body >= BODY_CHANGE) and len(self.hits) < HITS_KEPT:
+            hit = {k: v[k] for k in ("game time", "body", "shield", "place", "others within", "nearest")}
+            hit.update(self.doing())
+            hit["fell"] = [round(body, 3), round(shield, 3)]
+            hit["run second"] = v["second"]
+            self.hits.append(hit)
+        if shield >= SHIELD_DROP or body >= BODY_CHANGE:
             self.hit_at = second
 
     def doing(self):
@@ -160,28 +170,32 @@ class Vitals:
         """For the report, which part of a level has a vehicle that could be driven: each one near the unit once, as it was
         first read there, whether the game lets anybody in, and whether one sat in it."""
         for o in self.others:
-            if o["kind"] != 1 or o["distance"] > VEHICLE_NEAR or o["index"] in self.vehicles or \
+            if o["kind"] != OBJECT_VEHICLE or o["distance"] > VEHICLE_NEAR or o["index"] in self.vehicles or \
                     len(self.vehicles) >= VEHICLES_KEPT:
                 continue
-            obj = next((a for i, _, a in w.objects((1,)) if i == o["index"]), None)
+            obj = next((a for i, _, a in w.objects((OBJECT_VEHICLE,)) if i == o["index"]), None)
             raw = w.read_at(obj, VEHICLE_READ_SIZE) if obj else None
             if raw is None:
                 continue
-            child, parent = (h & 0xffff for h in struct.unpack_from("<II", raw, 0x10))
-            sits, n = 0, 0
-            while child != 0xffff and n < 16:
+            child, parent = (h & 0xffff for h in struct.unpack_from("<II", raw, FIRST_CHILD))
+            # Count every biped by index. Boarding checks the seat of each full handle for a driver.
+            sits = 0
+            for _ in range(CHILD_LIMIT):
+                if child == 0xffff:
+                    break
                 inner = w.object_address(child)
-                link = w.read_at(inner + 0xc, 4) if inner else None
+                link = w.read_at(inner + NEXT_CHILD, 4) if inner else None
                 if link is None:
                     break
-                sits += any(i == child for i, _, _ in w.objects((0,)))
-                child, n = struct.unpack("<I", link)[0] & 0xffff, n + 1
+                sits += any(i == child for i, _, _ in w.objects((OBJECT_BIPED,)))
+                child = struct.unpack("<I", link)[0] & 0xffff
             m = self.movers.get(o["index"]) or {}
             self.vehicles[o["index"]] = {
                 "run second": round(second, 1), "place": self.frame_place(o["at"]), "away": round(o["distance"], 1),
                 "height": round(o["height"], 1), "kind": struct.unpack_from("<I", raw)[0] & 0xffff, "sit in it": sits,
-                "carried": parent != 0xffff, "wreck": bool(raw[0x10a] & 4), "closed": bool(raw[0x135] & 0x10),
-                "upright": round(struct.unpack_from("<f", raw, 0x84)[0], 2), "peace": o["peace"],
+                "carried": parent != 0xffff, "wreck": vehicle_flag(raw, VEHICLE_WRECK),
+                "closed": vehicle_flag(raw, VEHICLE_CLOSED),
+                "upright": round(struct.unpack_from("<3f", raw, VEHICLE_UP)[2], 2), "peace": o["peace"],
                 "speed": round(m.get("speed", 0.0), 1), "after": self.last_passed()}
 
     def read_strikes(self, w, me, second, after):

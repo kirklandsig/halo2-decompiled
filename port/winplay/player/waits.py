@@ -13,7 +13,8 @@ import math
 from winplay.geometry import box_centre, flat
 from winplay.carriers import carried_box
 from winplay.script_threads import script_expression
-from winplay.player.common import LEVEL_GO_ON, LEVEL_LIVING, LEVEL_SLEEP_UNTIL, VOLUME_NONE, VOLUME_PLAYER, WAY_ELSE
+from winplay.player.common import (
+    LEVEL_GO_ON, LEVEL_SLEEP_UNTIL, VOLUME_COUNT_SPEC, VOLUME_NONE, VOLUME_PLAYER, WAY_ELSE)
 from winplay.player.scripts_read import expr_calls, condition_never_true, volume_tests, volumes_out
 from winplay.player.volume import volume_specs
 
@@ -253,7 +254,7 @@ class Waits:
         for d in doing:
             if d not in stand["doing"] and len(stand["doing"]) < STAND_DOINGS:
                 stand["doing"].append(d)
-        if not any(LEVEL_SLEEP_UNTIL in t.functions and expr_calls(t.expression) & set(LEVEL_LIVING) for t in mine):
+        if not self.for_the_living(mine):
             self.end_hunt("the script waits for no count of the living", second)
         elif self.hunt is None and r is not None and r.get("unit centre") is not None:
             self.begin_hunt(second, r["unit centre"])
@@ -262,7 +263,7 @@ class Waits:
         """The waits still to be gone for that the way file has a way to near the unit."""
         u = r.get("unit centre") if r else None
         return [(script, vol) for script, vol in self.goal_waits(tests) if u is not None and self.waiting((script, vol)) and
-                self.way_near(vol, self.read_box(vol).get("volume count"), u) is not None and
+                self.way_near(vol, self.watch_value(VOLUME_COUNT_SPEC), u) is not None and
                 not self.too_early(script, vol, second)]
 
     def forget_volumes(self, gt):
@@ -272,5 +273,5 @@ class Waits:
 
     def volume_total(self):
         """The level's count of trigger volumes now, or None."""
-        count = self.read_box(0).get("volume count") if self.watcher is not None else None
+        count = self.watch_value(VOLUME_COUNT_SPEC)
         return count if isinstance(count, int) and count > 0 else None

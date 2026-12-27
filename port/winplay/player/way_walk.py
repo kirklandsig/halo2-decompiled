@@ -20,6 +20,7 @@ from winplay.player.way_files import way_name
 
 WAY_OVER = 1.0                  # a unit up to this much over a place stands on a thing that lies there, and is at the place
 WAY_ON = 0.45                   # how near a leg (flat) the unit counts as past its first place
+WAY_ON_FRACTION = 0.15          # the unit must be past this fraction of the leg to count as past its start
 WAY_FLUNG = 8.0                 # this far from the next place and the one before it has been pushed off the way
 WAY_REACH = 6.0                 # with no place of the way this near at its height it has dropped off it,
 STUCK_UNDER = 3                 # when so many reads in a row find it below
@@ -64,6 +65,17 @@ def stride_words(s):
     """What a row says of the Stride S besides its reads."""
     return ", with a crouched jump" if s.crouched else ", a run of %d and a jump" % s.leap if s.leap else \
         ", with a jump" if s.jump else ""
+
+
+def nearby_places(u, places):
+    """Return (horizontal distance, index) pairs for places the unit at U can rejoin."""
+    near = []
+    for j, q in enumerate(places):
+        if abs(u[2] - q[2]) <= WAY_HIGH:
+            away = flat(u, q)
+            if away <= WAY_JOIN:
+                near.append((away, j))
+    return near
 
 
 class WayWalk:
@@ -167,7 +179,7 @@ class WayWalk:
         """Whether the unit at U is on the leg from place A to place B, and past A."""
         dx, dy = b[0] - a[0], b[1] - a[1]
         n = dx * dx + dy * dy
-        if n <= 0.0 or not 0.15 < ((u[0] - a[0]) * dx + (u[1] - a[1]) * dy) / n <= 1.0:
+        if n <= 0.0 or not WAY_ON_FRACTION < ((u[0] - a[0]) * dx + (u[1] - a[1]) * dy) / n <= 1.0:
             return False
         return off_leg(u, a, b) <= WAY_ON and min(a[2], b[2]) - WAY_HIGH <= u[2] <= max(a[2], b[2]) + WAY_HIGH
 
@@ -207,7 +219,7 @@ class WayWalk:
         if self.planner is None or not at or self.retreat is not None or flat(places[at - 1], places[at]) > LEVEL_TRACK_GAP or \
                 min(flat(u, places[at]), flat(u, places[at - 1])) <= WAY_FLUNG:
             return False
-        near = [(flat(u, q), j) for j, q in enumerate(places) if abs(u[2] - q[2]) <= WAY_HIGH and flat(u, q) <= WAY_JOIN]
+        near = nearby_places(u, places)
         if not near:
             self.keep_rest(k)
             self.end_way("pushed off it, %.1f from place %d" % (flat(u, places[at]), at + 1), second, r)
@@ -226,7 +238,7 @@ class WayWalk:
             flat(u, goal) <= WAY_AT or not moved_on and k["fails"] >= WAY_FAILS)
         if not fallen and not beside:
             return
-        near = [(flat(u, q), j) for j, q in enumerate(places) if abs(u[2] - q[2]) <= WAY_HIGH and flat(u, q) <= WAY_JOIN]
+        near = nearby_places(u, places)
         ahead, back = [n for n in near if n[1] > at], [n for n in near if n[1] < at]
         again = fallen and k.get("falls", 0) < WAY_FALLS
         if ahead and not (back and again and min(ahead)[0] > max(WAY_AHEAD, min(back)[0])):

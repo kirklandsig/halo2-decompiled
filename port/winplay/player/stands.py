@@ -11,6 +11,7 @@ from winplay.player.common import (
     LEVEL_FIGHT_AIM, LEVEL_FIGHT_RANGE, LEVEL_LIVING, LEVEL_SLEEP_UNTIL, WAY_AT, WAY_HIGH, WAY_JOIN)
 from winplay.player.pushes import held, reads_for
 from winplay.player.scripts_read import expr_calls
+from winplay.player.volume import horizontal_box_distance
 
 # Look around during a long stand to bring more of the level into view.
 # Initial delay in seconds, interval in seconds and angle per turn in degrees.
@@ -263,8 +264,7 @@ class Stands:
             self.walk_to(view, pad, now, second, r, self.out_by_side(r["unit centre"], local),
                          "the level: out of volume %d ({reads}, {left} to its side)" % self.index, least=2)
             return
-        extents = self.extents
-        away = math.hypot(max(0.0, -local[0], local[0] - extents[0]), max(0.0, -local[1], local[1] - extents[1]))
+        away = horizontal_box_distance(local, self.extents)
         if not self.out_there and away > OUT_NEAR:
             self.state = "walk"
             self.act(view, pad, now, second, r)

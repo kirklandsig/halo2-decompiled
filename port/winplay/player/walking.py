@@ -7,7 +7,7 @@ way_walk.py steers the unit along the chosen way."""
 import math
 
 from winplay.geometry import flat, frame_to_world, off
-from winplay.player.common import DASH_HOLD, PLAN_WAIT, STUCK_DROP, WAY_HIGH, WAY_HOPS, WAY_JOIN
+from winplay.player.common import DASH_HOLD, PLAN_WAIT, STUCK_DROP, VOLUME_COUNT_SPEC, WAY_HIGH, WAY_HOPS, WAY_JOIN
 from winplay.player.plans import HELD_TOLD
 from winplay.player.way_files import way_name
 from winplay.player.way_walk import WAY_REACH, WayWalk
@@ -135,7 +135,7 @@ class Walking(WayWalk):
         self.end_hunt("the way on is walked", second)
         self._row(second, "the stand after volume %d has lasted %.0f s: the way file's way to volume %d is walked meanwhile" % (
             at, second - stand["from"], vol), r)
-        self.begin_way(vol, self.read_box(vol).get("volume count"), second, r, on=True)
+        self.begin_way(vol, self.watch_value(VOLUME_COUNT_SPEC), second, r, on=True)
 
     def hurrying(self, second):
         """Whether the unit is in, or just past, the box of a volume whose way on is walked at once, the next way not begun:
@@ -192,7 +192,7 @@ class Walking(WayWalk):
             if rank is not None and rank <= done or seconds > 0.0 or to in self.on_again or \
                     vol in [v for _, v in tests or []]:
                 continue
-            count = self.read_box(to).get("volume count")
+            count = self.watch_value(VOLUME_COUNT_SPEC)
             far = self.way_near(to, count, u)
             if far is None:         # (still on the last places of the way before it)
                 far = self.way_near(vol, count, u)
@@ -294,7 +294,9 @@ class Walking(WayWalk):
                     leap_runs[len(hows)] = leaps[tuple(q)]
                 hows.append("crouched" if q in jumps else "leap" if tuple(q) in leaps else "walk")
                 runs.append("dash" if v in ways["dashes"] else v in ways["runs"])
-        return dict({"runs": runs}, **({"hows": hows, "leap run": leap_runs} if set(hows) & set(WAY_HOPS) else {}))
+        if any(how in WAY_HOPS for how in hows):
+            return {"runs": runs, "hows": hows, "leap run": leap_runs}
+        return {"runs": runs}
 
     def way_stops(self, ways, linked, places, at):
         """Match rests and switches to the nearest places on the way.
@@ -311,7 +313,12 @@ class Walking(WayWalk):
                 j = nearest(q)
                 if q not in self.pressed and (v == linked[0] or j >= at):
                     presses[j] = q
-        return dict(([("rests", rests)] if rests else []) + ([("presses", presses)] if presses else []))
+        stops = {}
+        if rests:
+            stops["rests"] = rests
+        if presses:
+            stops["presses"] = presses
+        return stops
 
     def end_way(self, why, second, r=None):
         """The kept way ends, walked to its end or left; the straight walk and the search go on from here."""
@@ -334,7 +341,7 @@ class Walking(WayWalk):
     def keep_rest(self, k):
         """The places left of the file's own way are kept, for a detour back to them."""
         start = max(k["at"], k.get("file from", 0 if not k.get("planned") else len(k["places"])))
-        tried = sum(1 for d in self.detours if d["volume"] == k["volume"] and not d.get("over"))
+        tried = sum(1 for d in self.detours if d["volume"] == k["volume"])
         if self.planner is None or start >= len(k["places"]) or k["volume"] is None or tried >= DETOURS:
             self.detour = None
             return

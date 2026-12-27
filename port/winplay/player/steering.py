@@ -14,6 +14,7 @@ HOLE_HIGH = 1.2                 # a hole counts for a unit within this of its fl
 HOLE_COAST = 0.5                # how much further than its push a unit may slide
 RATE_WALKS = 5                  # accepted walks before the current rate replaces the previous estimate
 RATE_KEPT = 12                  # recent walks used to estimate distance per read
+RATE_SAMPLE_MAX = 0.5           # cap on each accepted distance per gamepad read
 RATE_JUMP = 2.0                 # reject rates above this multiple of the estimate, e.g. when the unit is carried
 
 
@@ -113,7 +114,7 @@ class Steering:
         if known > 0.0 and rate > RATE_JUMP * known:
             return False
         self.rate_walks += 1
-        self.rates = (self.rates + [min(0.5, rate)])[-RATE_KEPT:]
+        self.rates = (self.rates + [min(RATE_SAMPLE_MAX, rate)])[-RATE_KEPT:]
         self.rate_best = sorted(self.rates)[-2 if len(self.rates) > 2 else -1]
         if self.rate_walks >= RATE_WALKS:
             self.rate_known = self.rate_best

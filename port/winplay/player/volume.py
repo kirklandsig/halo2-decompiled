@@ -18,6 +18,7 @@ from winplay.watched import WATCH_IDLE
 from winplay.player.common import (
     ASIDE_READS, ASIDE_SIDES, BESIDE, VOLUME_COUNT_SPEC, VOLUME_NONE, VOLUME_PLAYER, VOLUME_SETTLED)
 from winplay.player.device import DeviceAnswer
+from winplay.player.scripts_read import script_global_spec
 
 VOLUME_INDEX = 0                # the trigger volume
 VOLUME_GLOBAL = 43              # the script global whose change begins the walk; -1: at once
@@ -40,7 +41,7 @@ VOLUME_ROW_KEYS = ("run second", "what", "turned", "moved", "to the way point", 
 def volume_specs(index=VOLUME_INDEX, player=VOLUME_PLAYER, global_index=VOLUME_GLOBAL):
     """The watches the volume answer reads, by role: the scenario's trigger volume count and the volume's object name,
     forward, up, position and extents (s_scenario_trigger_volume), the player's unit's centre, and the script global that begins the
-    walk (its record at 0x20ec + 8 N of the script globals' data, as the look counts')."""
+    walk when GLOBAL_INDEX is nonnegative."""
     v = "g_scenario->0x10c->0x%x"
     at = 0x44 * index
     specs = {"volume count": VOLUME_COUNT_SPEC, "volume object": v % (at + 4) + ":u16",
@@ -48,7 +49,7 @@ def volume_specs(index=VOLUME_INDEX, player=VOLUME_PLAYER, global_index=VOLUME_G
              "volume position": v % (at + 0x24) + ":f32x3", "volume extents": v % (at + 0x30) + ":f32x3",
              "unit centre": "g_object_headers->0x44->0x%x->0x30:f32x3" % (12 * player + 8)}
     if global_index >= 0:
-        specs["hint global"] = "g_hs_global_values->0x44->0x%x:i32" % (0x20ec + 8 * global_index)
+        specs["hint global"] = script_global_spec(global_index)
     return specs
 
 
@@ -61,6 +62,12 @@ def volume_specs_all(most=VOLUME_MOST):
         got[k] = dict((role, one[role]) for role in ("volume object", "volume forward", "volume up",
                                                      "volume position", "volume extents"))
     return got
+
+
+def horizontal_box_distance(local, extents):
+    """Return the distance to the box's footprint in local coordinates, zero within it."""
+    x, y = local[:2]
+    return math.hypot(max(0.0, -x, x - extents[0]), max(0.0, -y, y - extents[1]))
 
 
 class VolumeAnswer(DeviceAnswer):
@@ -134,7 +141,7 @@ class VolumeAnswer(DeviceAnswer):
             last = p
             if not points or flat(points[-1], p) >= VOLUME_SPACING:
                 points.append(list(p))
-                if self.path_from is None or not points[1:]:
+                if self.path_from is None or len(points) == 1:
                     self.path_from = second
         return points
 
@@ -291,10 +298,9 @@ class VolumeAnswer(DeviceAnswer):
             if k in self.sought or count is not None and k >= count or parts is None or \
                     box.get("volume object") not in (None, VOLUME_NONE):
                 continue
-            x, y, z = volume_local(unit, *parts[:3])
-            length, width, height = parts.extents
-            if -VOLUME_FLOOR <= z <= height + VOLUME_FLOOR:
-                near.append((math.hypot(max(0.0, -x, x - length), max(0.0, -y, y - width)), k, box))
+            local = volume_local(unit, *parts[:3])
+            if -VOLUME_FLOOR <= local[2] <= parts.extents[2] + VOLUME_FLOOR:
+                near.append((horizontal_box_distance(local, parts.extents), k, box))
         if not near:
             self.volumes_watched = None
             self._row(second, "the lift stopped %.2f above volume %d's floor; no other volume on this floor" % (

@@ -104,13 +104,13 @@ def level_fight():
     assert w.foe_gone is not None and w.deaths == 0 and [p[0] for p in w.passed] == [9, 12], (
         w.foe_gone, w.deaths, w.passed, fights)
     assert fights and sum(f["gone"] for f in fights) == 1 and bursts >= 3 and all(f["ended"] for f in fights) and \
-        w.told >= 0.8 * w.fired, (fights, w.told, w.fired)
+        w.hits >= 0.8 * w.fired, (fights, w.hits, w.fired)
     text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
     assert "1 enemies gone" in text and "fight at" in text and "a burst at" in text, text
     w2, _, fights2 = fight_run(fight=False, retreat=False)
     assert w2.deaths >= 1 and w2.fired == 0 and not fights2, (w2.deaths, w2.fired)
     return "the enemy gone at %.0f s after %d bursts (%d of %d reads told), 0 deaths (without the fight %d)" % (
-        w.foe_gone, bursts, w.told, w.fired, w2.deaths)
+        w.foe_gone, bursts, w.hits, w.fired, w2.deaths)
 
 
 @check

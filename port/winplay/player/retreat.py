@@ -19,6 +19,7 @@ LEVEL_RETREAT_MIN = 4.0         # without a cover line it goes back so far at le
 RETREAT_WAY = 8.0               # and with a shorter track so far by the way's own places
 RETREAT_BODY = 0.2              # a body down this much since the retreat began sends it further back at the stand,
 LEVEL_RETREAT_FILL = 9.0        # and so does a shield that has not risen for this long: the place is in somebody's fire
+SHIELD_RISE = 0.005             # a larger increase between readings restarts the wait for the shield
 RETREAT_NEAR = 2.5              # no retreat this near the middle of the box gone for
 RETREAT_AT = 0.5                # a place of it is reached this near
 RETREATS_KEPT = 80              # those the report keeps
@@ -152,7 +153,7 @@ class Retreat:
         if v is None:
             why = "stood %.0f s (the shield -)" % stood if stood >= LEVEL_RETREAT_MOST else None
         else:
-            if v["shield"] > rt.get("shown", 9.0) + 0.005:
+            if "shown" in rt and v["shield"] > rt["shown"] + SHIELD_RISE:
                 rt["rose"] = second
             rt["shown"], why = v["shield"], None
             if v["shield"] >= LEVEL_SHIELD_FULL:

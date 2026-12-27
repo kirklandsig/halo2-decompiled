@@ -11,7 +11,7 @@ from winplay import geometry, image, memory, player_report
 from winplay.player import arms, common, level, pickups, plans, weapons
 from winplay.tests.support import change, check, put_back
 from winplay.tests.level_worlds import answer_of, still_answer
-from winplay.tests.fight_worlds import ArmsWatcher, ArmsWorld, FightWatcher, FightWorld, fire_world_run
+from winplay.tests.fight_worlds import ArmsWatcher, ArmsWorld, fire_world_run, quiet_answer
 
 
 def armed_run(kind=ArmsWorld, foe=None, **kw):
@@ -105,7 +105,7 @@ def weapon_held_by():
 def weapon_heat():
     """The trigger of a weapon that heats is let go at HEAT_STOP of its most, or when the game has shut it, and held again at
     HEAT_GO or below once the game lets it fire; one that does not heat is never hot."""
-    lv = answer_of(FightWorld([0.0, 0.0, 1.6], {}, (9,)), FightWatcher)
+    lv = quiet_answer()
     lv.arms = {"slot": 0, "held": [{"slot": 0, "index": 10, "loaded": 50, "spare": 0, "kind": 0x770010}]}
     lv.weapon_at, lv.overheat_threshold, lv.cools = {10: 0x1000}, {}, set()
     now, most = {}, 2.0
@@ -141,12 +141,13 @@ def level_trigger_kind():
                 return struct.pack("<iI", 0, 0) if self.triggers[kind] is None else struct.pack("<iI", 1, address - at + 0x800)
             assert at == 0x800 + weapons.TRIGGER_BEHAVIOR and size == 2, (hex(address), size)
             return struct.pack("<h", self.triggers[kind])
-    got = [weapons.weapon_trigger(Kinds(), k) for k in (0x10, 0x20, 0x30, 0x40)]
+    watcher = Kinds()
+    handles = tuple(watcher.triggers)
+    got = [weapons.weapon_trigger(watcher, k) for k in handles]
     assert got == [0, 1, 2, None], got
-    w = FightWorld([0.0, 0.0, 1.6], {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}, (9,))
-    lv = answer_of(w, FightWatcher)
-    lv.with_rounds, lv.most_loaded, lv.triggers = {1, 2}, {1: 30, 2: 80}, dict(zip((0x10, 0x20, 0x30, 0x40), got))
-    pulls = [[lv.pulls({"index": i, "kind": k}) for k in (0x10, 0x20, 0x30, 0x40)] for i in (1, 2)]
+    lv = quiet_answer()
+    lv.with_rounds, lv.most_loaded, lv.triggers = {1, 2}, {1: 30, 2: 80}, dict(zip(handles, got))
+    pulls = [[lv.pulls({"index": i, "kind": k}) for k in handles] for i in (1, 2)]
     assert pulls == [[False, True, True, True], [False, True, True, False]] and not lv.pulls(None), pulls
     return "held for one kind of three, pulled for two, and by the magazine where it is not told"
 
@@ -172,7 +173,8 @@ class ChargeWatcher(ArmsWatcher):
                     address - (self.ITS if its else self.OTHER))
 
     def read_at(self, address, size):
-        w, idx, at = self.world, address // 0x10000 - 1, address & 0xffff
+        w = self.world
+        idx, at = self.split_address(address)
         known = self.definition(address) if self.ITS <= address < self.OTHER + 0x1000 else None
         if known is not None:
             return known
@@ -244,9 +246,10 @@ def level_charge_blade():
             told.append(lv.fires_not(12, 60 - k * each, 700.0 + k))
         lv.fight = None
     assert told == [False] * 20 + [True] * 4, told
-    kind = weapons.weapon_kind(lv.watcher, 0x10000 * 13)
+    address = lv.watcher.object_address(12)
+    kind = weapons.weapon_kind(lv.watcher, address)
     lv.mute = {kind}
-    assert kind == ChargeWatcher.HANDLE and lv.barred(12, 0x10000 * 13, 60)
+    assert kind == ChargeWatcher.HANDLE and lv.barred(12, address, 60)
     return "known by its charge after 4 looks with the trigger held"
 
 

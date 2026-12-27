@@ -13,6 +13,7 @@ STRUCTURE_COUNT = "g_scenario->0x130:i32"       # the table's rows
 STRUCTURE_ROWS = "g_scenario->0x134->0x%x:u16"    # a field of a row
 STRUCTURE_ROW = 14                              # bytes a row
 STRUCTURE_FIELDS = (("volume", 0), ("from", 2), ("to", 4))
+STRUCTURE_COUNT_MAX = 0x1000                    # reject the entire table above this count
 STRUCTURE_MOST = 64                             # rows read at most
 STRUCTURE_INSIDE = 30.0                         # seconds in a volume that changes nothing: that row is left alone
 CHANGES_KEPT, ROWS_TOLD = 40, 24                # the changes the report keeps, the rows of a table it shows
@@ -64,7 +65,7 @@ class Structures:
     def structure_rows(self):
         """The level's table of structure changes: [{row, volume, from, to}]."""
         count = self.watch_value(STRUCTURE_COUNT)
-        if count is None or not 0 < count <= 0x1000:
+        if count is None or not 0 < count <= STRUCTURE_COUNT_MAX:
             return []
         rows = []
         for k in range(min(count, STRUCTURE_MOST)):
