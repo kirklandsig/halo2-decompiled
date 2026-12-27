@@ -102,7 +102,8 @@ static int being_written(int keep)
 
 static void *end_in_a_save(void *unused)
 {
-	struct timespec pause = { 0, 200000 };
+	enum { save_poll_ns = 200000 };
+	struct timespec pause = { 0, save_poll_ns };
 	(void)unused;
 	while (!being_written(0))
 		nanosleep(&pause, NULL);
@@ -118,9 +119,8 @@ static void *end_in_a_save(void *unused)
 	return NULL;
 }
 
-/* ---- the file that asks ---- */
-
-static void look_for_the_ask(void)
+/* Consume one request and start the save watcher or schedule a sound card outage. */
+static void process_card_or_save_request(void)
 {
 	const char *ask = getenv("STAND_IN_CARD_ASK");
 	FILE *file = ask ? fopen(ask, "r") : NULL;
@@ -174,13 +174,13 @@ static void look_for_the_ask(void)
 #ifdef STAND_IN_WAVE
 unsigned __stdcall stand_in_write(void *device, struct stand_in_block *block, unsigned size)
 {
-	look_for_the_ask();
+	process_card_or_save_request();
 	return card_write(device, block, size);
 }
 #else
 int pa_stream_write(void *stream, const void *data, size_t bytes, void (*release)(void *), int64_t offset, int seek)
 {
-	look_for_the_ask();
+	process_card_or_save_request();
 	return card_write(stream, data, bytes, release, offset, seek);
 }
 #endif

@@ -46,6 +46,8 @@ LINKED = ("src", "include", "config", "docs", "tools")
 # seconds a run may take, on the Vulkan backend and off it: one that needs more never ends (15 and 3 on a quiet PC,
 # 60 and 25 on a loaded one)
 LIMITS = {True: 3600, False: 1200}
+# The child sets up its device and waits 0.3 s before stopping, leaving roughly 12 s before SIGCONT.
+RESUME_DELAY_SECONDS = 13
 MAX_BLANKS_AFTER_RESUME = 60
 NOT_ALL_RUN = 3     # the exit status when nothing failed and the Vulkan edges were not tried
 
@@ -73,6 +75,7 @@ COUNTERS = {
                "3 to 11 days in a level"),
     "blanks": ("graphics_device.c", "port_blanks = port_pacing_blank = (unsigned long)start;",
                "the vertical blanks", "828 days"),
+    # A new epoch starts whenever the graphics device sees a possible change to texture memory.
     "epoch": ("graphics_target.c", "port_memory_epoch = (unsigned long)start;", "the memory's epochs", "35 days at least"),
 }
 MERGE, PACE = "merge_test", "pace_test"
@@ -169,7 +172,7 @@ def stopped(program):
     p = subprocess.Popen([str(program), "stop"], cwd=TREE, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                          text=True)
     try:
-        time.sleep(13)
+        time.sleep(RESUME_DELAY_SECONDS)
         p.send_signal(signal.SIGCONT)
         found = re.search(r"after the stop: (\d+)", p.communicate(timeout=30)[0])
         return int(found.group(1)) if found else None
@@ -206,7 +209,9 @@ def fault_at(program, status, lines, plain):
     if status is None:
         return "the run never ended"
     if program == PACE:
-        return None if status == 0 else lines[-1] if lines else "exit %s" % status
+        if status == 0:
+            return None
+        return lines[-1] if lines else "exit %s" % status
     if status != plain[0] or not whole(status, lines):
         return "exit status %d after %d lines" % (status, len(lines))
     first, now = results(plain[1]), results(lines)

@@ -10,6 +10,7 @@ from rules import progress
 
 # the levels a profile has come to (include/player_profile_storage.h: a number for each difficulty), and the last ones there are
 PROFILE_LEVELS, LAST_LEVELS = SLOT_SETTINGS + 0xec, (805, 801, 705, 701)
+LOOK_SPEED_DIRECTION_CHANGE_ROW = 5
 
 
 class Kept:
@@ -83,7 +84,7 @@ class Careful(Player):
         Return None if the old speed is unreadable."""
         look, *rest = self.words_of(self.game.slots[0]).split("/")
         yield from self.choose(2, screens.LOOK_SPEED)
-        down = (self.focus() or 0) < 5
+        down = (self.focus() or 0) < LOOK_SPEED_DIRECTION_CHANGE_ROW
         self.tap("dpad-down" if down else "dpad-up")
         yield from self.wait(1.5)
         yield from self.take()
@@ -113,9 +114,13 @@ class Careful(Player):
         yield from self.row(0)
         self.tap("a-button")
 
+    def wait_for_campaign_tick(self):
+        """Return whether the campaign reaches a nonzero tick within seven minutes."""
+        return (yield from self.until(lambda: self.game.state == CAMPAIGN and self.game.tick, 420))
+
     def in_level(self):
         """Wait for a campaign tick and allow four more seconds for the level to start. A scene may still be playing."""
-        if not (yield from self.until(lambda: self.game.state == CAMPAIGN and self.game.tick, 420)):
+        if not (yield from self.wait_for_campaign_tick()):
             raise GaveUp("the campaign did not start")
         yield from self.wait(4)
 

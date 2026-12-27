@@ -20,11 +20,14 @@ FOCUS = 0x2c                    # from a window's current screen pointer to its 
 SCREEN_ID, DIALOG_ID = 0x70, 0x610
 WIDGET_TYPE, WIDGET_PARENT, ITEM_DATUM = 0x4, 0x10, 0x70
 LIST_ITEM = 2
+MAX_WIDGETS_TO_CHECK = 8
 OPTIONS, OPTIONS_STATE, OPTIONS_MAP = "g_current_game", 0x8, 0x24
+MAP_PATH_BYTES_READ = 80
 TIME, TIME_PAUSED, TIME_TICK = "g_game_time_globals", 0x1, 0x8
 SCENE, SCENE_PLAYS = "g_cutscene_globals", 0x5
 INPUT, INPUT_HANDLES, INPUT_STATES, INPUT_STATE_SIZE = "g_input_globals", 0x14, 0x24, 0x48
 INPUT_FRAMES = 0x10             # One byte per button counts consecutive reads with the button down.
+STICKS = struct.Struct("<4h")   # Both pairs of stick coordinates end the input record.
 BUTTONS = ("a-button", "b-button", "x-button", "y-button", "black-button", "white-button",
            "left-trigger", "right-trigger", "dpad-up", "dpad-down", "dpad-left", "dpad-right",
            "start-button", "back-button", "left-thumb", "right-thumb")
@@ -37,6 +40,7 @@ SOUND = "sound_device"          # Offsets in port/sound/state.h depend on the ho
 SOUND_LINUX = {"buffers": 0x104, "streams": 0x108, "gain": 0x18 + 0xa8, "playing": 0x2764, "packets": 0x3e0}
 SOUND_WINDOWS = {"buffers": 0x108, "streams": 0x10c, "gain": 0x18 + 0xa8, "playing": 0x2770, "packets": 0x3e4}
 BUFFER_NEXT, STREAM_NEXT = 0x0, 0x4
+MAX_VOICES_TO_CHECK = 2000       # Limit each linked list in case it changes while being read.
 MENU, CAMPAIGN, SHARED = 3, 1, 2                                          # OPTIONS_STATE
 NAMES = (MANAGER, OPTIONS, TIME, SCENE, INPUT, SLOTS, SOUND)      # (each must be in the image)
 # A global of the game in a symbol table: ?name@@type, with one of the signs that port/linker/link_copies.py writes for '@'.
@@ -46,6 +50,12 @@ GAME_NAME = re.compile(r"\?(\w+)([@.~#])\2")
 def player_window(pad):
     """Return the window key for a gamepad numbered 1 to 4. Window 5.4 is shared."""
     return "5.%d" % (pad - 1)
+
+
+def front_selection(game):
+    """Return the front window, its screen ID and its focused row from one look at the window order."""
+    window, screen = game.top()
+    return window, screen, game.rows.get(window)
 
 
 def symbols(image, names=NAMES):
@@ -159,7 +169,7 @@ class Game:
         self.paused = m.pointed(TIME, TIME_PAUSED, "<B")
         self.scene = m.pointed(SCENE, SCENE_PLAYS, "<B")
         base = m.word(m.at(OPTIONS))
-        name = (m.bytes(base + OPTIONS_MAP, 80) or b"").split(b"\0")[0] if base else b""
+        name = (m.bytes(base + OPTIONS_MAP, MAP_PATH_BYTES_READ) or b"").split(b"\0")[0] if base else b""
         # The key stays the same across sessions.
         self.map_key = hashlib.sha256(name).hexdigest()[:8] if name else None
         self.map = self.letter_for(self.map_key) if name else None
@@ -167,7 +177,7 @@ class Game:
     def row_of(self, widget):
         """Returns the row in focus, or None if it finds no list item or the item's datum is missing or invalid.
         Starts with the focused widget and takes the first list item on the way up."""
-        for _ in range(8):
+        for _ in range(MAX_WIDGETS_TO_CHECK):
             if not widget:
                 return None
             if self.memory.word(widget + WIDGET_TYPE) == LIST_ITEM:
@@ -186,15 +196,19 @@ class Game:
         bits = m.word(base + SLOT_SETTINGS + SETTING_FLAGS) or 0
         return (m.word(base + SLOT_SETTINGS + SETTING_LOOK, "<B"), bits & 1, bits >> 1 & 1)
 
+    def input_state(self, index):
+        """Return the address of the input record for gamepad index 0 to 3."""
+        return self.memory.at(INPUT) + INPUT_STATES + INPUT_STATE_SIZE * index
+
     def held(self, port, button):
         """Whether the game's last read of PORT (1 to 4) had BUTTON down."""
-        frames = self.memory.at(INPUT) + INPUT_STATES + INPUT_STATE_SIZE * (port - 1) + INPUT_FRAMES
+        frames = self.input_state(port - 1) + INPUT_FRAMES
         return bool(self.memory.word(frames + BUTTONS.index(button), "<B"))
 
     def sticks(self, pad):
         """Return the last four stick coordinates, or None. PAD is a slot index from 0 to 3."""
-        raw = self.memory.bytes(self.memory.at(INPUT) + INPUT_STATES + INPUT_STATE_SIZE * pad + INPUT_STATE_SIZE - 8, 8)
-        return struct.unpack("<4h", raw) if raw else None
+        raw = self.memory.bytes(self.input_state(pad) + INPUT_STATE_SIZE - STICKS.size, STICKS.size)
+        return STICKS.unpack(raw) if raw else None
 
     def sounds(self):
         """Counts sound buffers and streams and reports their activity in stops.tsv order.
@@ -203,7 +217,7 @@ class Game:
         m, device, place = self.memory, self.memory.at(SOUND), self.memory.sound
         heard = looping = waiting = held = buffers = streams = 0
         voice = m.word(device + place["buffers"])
-        while voice and buffers < 2000:
+        while voice and buffers < MAX_VOICES_TO_CHECK:
             buffers += 1
             raw = m.bytes(voice + place["playing"], 12)
             gain = m.word(voice + place["gain"], "<d")
@@ -214,7 +228,7 @@ class Game:
                     looping += bool(loops)
             voice = m.word(voice + BUFFER_NEXT)
         voice = m.word(device + place["streams"])
-        while voice and streams < 2000:
+        while voice and streams < MAX_VOICES_TO_CHECK:
             streams += 1
             raw = m.bytes(voice + place["packets"], 8)
             if raw:

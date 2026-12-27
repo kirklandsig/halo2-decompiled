@@ -29,6 +29,9 @@ from person.plugs import Plugs                                                  
 from person.reading import Game, Memory, SOUND_LINUX, symbols                                               # noqa: E402
 
 
+DEFAULT_SESSION_SECONDS = 90 * 60
+
+
 class Evening(Plans, Plugs, Player):
     """The player with a whole session before it. Timed plans start no new round after LENGTH seconds."""
 
@@ -53,7 +56,7 @@ def play(second, memory, words):
     The caller makes MEMORY once the game runs. The end of the plan closes the Linux game."""
     if PLAYER["player"] is None:
         plan, pad_file, folder = words[:3]
-        length = float(words[3]) if len(words) > 3 and plan != "again" else 5400.0
+        length = float(words[3]) if len(words) > 3 and plan != "again" else DEFAULT_SESSION_SECONDS
         PLAYER["player"] = player = Evening(Game(memory), pad_file, folder, length)
         PLAYER["steps"] = player.steps(plan, words[3] if len(words) > 3 else None)
         player.look(second)

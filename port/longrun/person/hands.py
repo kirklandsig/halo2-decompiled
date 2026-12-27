@@ -2,6 +2,7 @@
 
 from person import screens
 from person.reading import CAMPAIGN, MENU, SHARED
+from rules.troubles import RATE
 
 
 class GaveUp(Exception):
@@ -52,7 +53,7 @@ class Hands:
         Behind the pause screen the game's time stands, and the clock alone counts."""
         tick = self.game.tick or 0
         yield from self.wait(seconds)
-        yield from self.until(lambda: self.tick_wait_over(tick, 30 * seconds), 15)
+        yield from self.until(lambda: self.tick_wait_over(tick, RATE * seconds), 15)
 
     def until(self, true, seconds):
         end = self.now + seconds
@@ -100,11 +101,11 @@ class Hands:
                 self.note("LOST press %d of %s on pad %d" % (turn + 1, button, pad))
         raise GaveUp("screen %s did not come after %s" % ("/".join("0x%x" % i for i in ids), button))
 
-    def row(self, target, pad=1, window=None, most=14):
-        """Move to target in the frontmost list. Check again after 0.8 seconds
+    def row(self, target, pad=1, most=14):
+        """Move to target with pad, using the frontmost list on each attempt. Check again after 0.8 seconds
         because a slow frame can turn one tap into two moves. Raise GaveUp after most attempts."""
         for _ in range(most):
-            where = window or self.game.top()[0]
+            where = self.game.top()[0]
             row = self.game.rows.get(where)
             if row == target:
                 yield from self.wait(0.8)

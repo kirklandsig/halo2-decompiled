@@ -123,6 +123,7 @@ class LinuxPads(Pads):
     AXES = {"dpad-left": (0x10, -1), "dpad-right": (0x10, 1), "dpad-up": (0x11, -1), "dpad-down": (0x11, 1),
             "left-trigger": (2, 255), "right-trigger": (5, 255)}
     STICKS = {"left": (0, 1), "right": (3, 4)}
+    AXIS_CODES = sorted({code for pair in STICKS.values() for code in pair} | {code for code, _ in AXES.values()})
     KEY, AXIS, REPORT = 1, 3, 0
 
     def __init__(self, folder):
@@ -172,8 +173,9 @@ class LinuxPads(Pads):
         self.send(pad, (self.AXIS, across, int(x * FULL_STICK)), (self.AXIS, along, int(-y * FULL_STICK)))
 
     def release(self, pad):
-        self.send(pad, *([(self.KEY, code, 0) for code in self.KEYS.values()] +
-                         [(self.AXIS, code, 0) for code in (0, 1, 2, 3, 4, 5, 0x10, 0x11)]))
+        keys = [(self.KEY, code, 0) for code in self.KEYS.values()]
+        axes = [(self.AXIS, code, 0) for code in self.AXIS_CODES]
+        self.send(pad, *keys, *axes)
 
 
 class WindowsPads(Pads):
@@ -192,14 +194,14 @@ class WindowsPads(Pads):
             self.changes, self.down, self.sticks = 0, set(), {"left": (0, 0), "right": (0, 0)}
 
     def __init__(self, file):
-        self.near = {}                      # {pad: State}
+        self.states = {}                      # {pad: State}
         self.file = open(file, "w+b", buffering=0)
         self.file.write(bytes(4 * self.PLACE.size))
         super().__init__()
 
     def tell(self, pad):
         """Write the gamepad's place in the file in one piece."""
-        state, raw = self.near.get(pad), bytes(self.PLACE.size)
+        state, raw = self.states.get(pad), bytes(self.PLACE.size)
         if state:
             state.changes += 1
             sticks = [int(way * FULL_STICK) for side in ("left", "right") for way in state.sticks[side]]
@@ -208,25 +210,29 @@ class WindowsPads(Pads):
         os.pwrite(self.file.fileno(), raw, (pad - 1) * self.PLACE.size)
 
     def plug(self, pad):
-        self.near.setdefault(pad, self.State())
+        self.states.setdefault(pad, self.State())
         self.tell(pad)
 
     def unplug(self, pad):
-        self.near.pop(pad, None)
+        self.states.pop(pad, None)
         self.tell(pad)
 
     def button(self, pad, name, down):
-        if pad in self.near:
-            (self.near[pad].down.add if down else self.near[pad].down.discard)(name)
+        if pad in self.states:
+            buttons = self.states[pad].down
+            if down:
+                buttons.add(name)
+            else:
+                buttons.discard(name)
             self.tell(pad)
 
     def stick(self, pad, side, x, y):
-        if pad in self.near:
-            self.near[pad].sticks[side] = x, y
+        if pad in self.states:
+            self.states[pad].sticks[side] = x, y
             self.tell(pad)
 
     def release(self, pad):
-        if pad in self.near:
-            self.near[pad].down.clear()
-            self.near[pad].sticks = {"left": (0, 0), "right": (0, 0)}
+        if pad in self.states:
+            self.states[pad].down.clear()
+            self.states[pad].sticks = {"left": (0, 0), "right": (0, 0)}
             self.tell(pad)

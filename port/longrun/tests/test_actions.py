@@ -8,10 +8,14 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
-from keys import KeyCases
-from person import body
+import test as counters
+from keys import KeyCases, Shown
+from pads import LinuxPads, WindowsPads
+from person import addresses, body, reading
+from person.hands import GaveUp
 from person.things import Things
-from person.vehicles import FLIES, TUMBLES, Vehicles
+from person.troubled import Troubled
+from person.vehicles import LINEAR_VELOCITY, ANGULAR_VELOCITY, Vehicles
 from rules import keys, presses
 from tests.key_presses import Read
 from tests.made_up import Lobby, heard
@@ -132,9 +136,9 @@ class Actions(unittest.TestCase):
         player.steadily = steady
         self.assertEqual(list(player.turned_over(vehicle)), [True, True])
         # s_object_common_datum.forward starts at 0x70. The push changes only vertical velocity and spin.
-        self.assertEqual(memory.bytes.call_args_list, [call(motion + FLIES, 8), call(vehicle + 0x70, 12)])
-        self.assertEqual(memory.poke.call_args_list, [call(motion + FLIES + 8, struct.pack("<f", 4)),
-                                                     call(motion + TUMBLES, struct.pack("<3f", 0, 2, 0))])
+        self.assertEqual(memory.bytes.call_args_list, [call(motion + LINEAR_VELOCITY, 8), call(vehicle + 0x70, 12)])
+        self.assertEqual(memory.poke.call_args_list, [call(motion + LINEAR_VELOCITY + 8, struct.pack("<f", 4)),
+                                                     call(motion + ANGULAR_VELOCITY, struct.pack("<3f", 0, 2, 0))])
 
     def test_repeated_presses(self):
         """Keep both shots in order with the reloads, and both changes of grenade and light."""
@@ -167,3 +171,191 @@ class Actions(unittest.TestCase):
         self.assertEqual(game.stands, 4)
         game.tapped("dpad-up")
         self.assertEqual((game.side, game.stands), (1, 5))
+
+
+def advance_clocks(player):
+    """Give the player a wait that advances both clocks without suspending the test."""
+    def wait(seconds):
+        player.now += seconds
+        player.game.tick += seconds * 30
+        return ()
+    return wait
+
+
+class Readings(unittest.TestCase):
+    def test_front_window(self):
+        """A lobby reading takes both fields from the same window, even when nothing is in front."""
+        game = SimpleNamespace(top=Mock(side_effect=[("5.4", 7), (None, None)]), rows={"5.4": 3})
+        first, empty = Shown(game), Shown(game)
+        self.assertEqual((first.screen, first.row, empty.screen, empty.row), (7, 3, None, None))
+
+    def test_watched_object(self):
+        """The roof and switch readings follow the same object, even if its slot changes between reads."""
+        game = Lobby()
+        game.watched, game.memory = 7, Mock()
+        game.memory.word.return_value = 100
+        game.memory.bytes.side_effect = [b"\0", bytes(body.CONTROL_SIZE), bytes(body.BODY_READ_SIZE)]
+        with patch.object(body, "thing", side_effect=[200, 300]) as lookup, \
+                patch.object(body.Reading, "read_body"), patch.object(body.Reading, "read_ride"), \
+                patch.object(body, "roof") as roof, patch.object(body, "switched") as switched:
+            body.Reading(game)
+        self.assertEqual(lookup.call_args.args[-1], 7)
+        roof.assert_called_once_with(game.memory, 300)
+        switched.assert_called_once_with(game.memory, 300)
+
+    def test_input_records(self):
+        """Button ports count from one and stick slots from zero."""
+        memory = Mock()
+        memory.at.return_value = 100
+        game = reading.Game(memory)
+        for slot in range(4):
+            base = 100 + reading.INPUT_STATES + slot * reading.INPUT_STATE_SIZE
+            memory.word.return_value = slot
+            self.assertEqual(game.held(slot + 1, "a-button"), bool(slot))
+            memory.word.assert_called_with(base + reading.INPUT_FRAMES, "<B")
+            values = (-32768, 0, 32767, slot)
+            memory.bytes.return_value = struct.pack("<4h", *values)
+            self.assertEqual(game.sticks(slot), values)
+            memory.bytes.assert_called_with(base + reading.INPUT_STATE_SIZE - 8, 8)
+        memory.bytes.return_value = None
+        self.assertIsNone(game.sticks(0))
+
+    def test_pad_release(self):
+        """Linux sends one report with keys first and each axis centered once, including both directions of the D-pad."""
+        hands = LinuxPads.__new__(LinuxPads)
+        hands.send = Mock()
+        hands.release(2)
+        keys = [(hands.KEY, code, 0) for code in hands.KEYS.values()]
+        axes = [(hands.AXIS, code, 0) for code in (0, 1, 2, 3, 4, 5, 16, 17)]
+        hands.send.assert_called_once_with(2, *keys, *axes)
+
+    def test_pad_button(self):
+        """An extra release is harmless. Unplugged pads send no updates."""
+        hands = WindowsPads.__new__(WindowsPads)
+        hands.states = {2: hands.State()}
+        hands.tell = Mock()
+        for pad, down in ((1, True), (2, True), (2, False), (2, False)):
+            hands.button(pad, "a-button", down)
+            self.assertEqual(hands.states[2].down, {"a-button"} if pad == 2 and down else set())
+        self.assertEqual(hands.tell.call_args_list, [call(2)] * 3)
+
+    def test_campaign_tick(self):
+        """The resume check tolerates a timeout. Starting play requires a nonzero campaign tick."""
+        player = Troubled.__new__(Troubled)
+        player.game, player.progress, player.now = Lobby(), Mock(), 0
+        player.main_row = player.row = lambda *args: ()
+        player.tap = Mock()
+        player.game.tick = 1
+        resume, start = player.goes_on(), player.in_level()
+        next(resume)
+        next(start)
+        player.game.state, player.game.tick, player.now = reading.CAMPAIGN, 0, 420
+        with self.assertRaises(StopIteration) as stopped:
+            next(resume)
+        self.assertIsNone(stopped.exception.value)
+        with self.assertRaisesRegex(GaveUp, "the campaign did not start"):
+            next(start)
+        player.game.tick = 1
+        with self.assertRaises(StopIteration) as resumed:
+            next(player.goes_on())
+        self.assertEqual(resumed.exception.value, (player.game.map_key, 1))
+
+    def test_rule_arguments(self):
+        """Only the slow walk needs the reference speed. A press without a rule still counts."""
+        player = KeyCases.__new__(KeyCases)
+        player.game, player.full, player.tried = Lobby(), 2, []
+        player.note, player.fault = Mock(), Mock()
+
+        def watched(lines, by_pad):
+            yield
+            return [Read(speed=1)]
+
+        player.watched = watched
+        with patch("person.keyboard.Reading", return_value=Read(there=True)):
+            for rule in (None, keys.slower, keys.lights):
+                list(player.do("key", (), rule))
+        self.assertEqual(player.tried, [("key", None), ("key", None), ("key", "the light stays off")])
+
+    def test_mouse_log(self):
+        """Read once per poll until the last mouse command appears, then reread after settling."""
+        player = KeyCases.__new__(KeyCases)
+        player.game, player.run, player.now, player.lines_said = Lobby(), Mock(), 0, 2
+        player.say, player.note, player.judged = Mock(), Mock(), Mock()
+        player.wait = lambda seconds: ()
+        lines = ["key script: %d s (line %d, read 1): the mouse at" % (i, i) for i in (1, 2)]
+        player.run.lines.side_effect = [[], lines[:1], lines, lines]
+        with patch("person.keyboard.Reading", side_effect=[Read(across=0), Read(across=5)]):
+            self.assertEqual(list(player.aims(-100, 0)), [None, None])
+        player.judged.assert_called_once_with("mousex", None)
+
+    def test_settings_directions(self):
+        """Look speed follows the request. Toggles move down from row zero or unknown, up from row one."""
+        player = Troubled.__new__(Troubled)
+        player.game, player.expect = Lobby(), {}
+        player.tap, player.note, player.fault, player.stop = Mock(), Mock(), Mock(), Mock()
+        player.to_controller = player.choose = player.wait = player.take = player.press = lambda *args, **kwargs: ()
+        for row, toggle in ((0, "dpad-down"), (None, "dpad-down"), (1, "dpad-up")):
+            player.game.rows["5.4"] = row
+            player.tap.reset_mock()
+            list(player.settings(-1, True, True))
+            self.assertEqual(player.tap.call_args_list, [call("dpad-up"), call(toggle), call(toggle)])
+
+    def test_measurement_reports(self):
+        """Sleep and card measurements appear once each in the event log and case summary, in order."""
+        player = Troubled.__new__(Troubled)
+        player.game, player.run, player.now = Mock(tick=1), Mock(told=[]), 0
+        player.game.sounds.return_value = (2,)
+        player.run.lines.return_value = ["sound: no sound device now", "sound: a sound device opened"]
+        player.note = Mock()
+
+        player.wait = advance_clocks(player)
+        list(player.sleep("level"))
+        list(player.card_gone(3, "1,2"))
+        self.assertEqual([line.split()[0] for line in player.run.told], ["SLEPT", "CARD"])
+        self.assertEqual(player.note.call_args_list, [call(line) for line in player.run.told])
+
+    def test_mapping_priority(self):
+        """A library in shared memory counts as a library. A named executable mapping counts as a file."""
+        mappings = [(0, 4, "r-xp", "/dev/shm/code.so"), (4, 8, "r-xp", "/data"), (8, 12, "r-xp", "[stack]")]
+        kinds = ("libraries and programs", "other files", "the stack and the system's own")
+        self.assertEqual(addresses.kinds(mappings), {(kind, "to 64 KB"): (1, 4) for kind in kinds})
+
+    def test_pace_result(self):
+        """Use the last diagnostic if present and the status otherwise, even for a silent failure."""
+        for status, lines, expected in ((0, ["ok"], None), (1, ["first", "last"], "last"), (2, [], "exit 2"),
+                                        (1, [""], ""), (None, [], "the run never ended")):
+            self.assertEqual(counters.fault_at(counters.PACE, status, lines, None), expected)
+
+    def test_walk_checks_each_pad(self):
+        """Two pads on the first turn move in opposite directions. Only the one with a reversed stick fails."""
+        player = Troubled.__new__(Troubled)
+        player.game, player.now = Lobby(), 0
+        player.game.state = reading.SHARED
+        player.game.sticks = Mock(return_value=(0, 32767, 0, 0))
+        player.say, player.fault = Mock(), Mock()
+
+        player.wait = advance_clocks(player)
+        list(player.walk(1, [1, 3]))
+        self.assertEqual(player.game.sticks.call_args_list, [call(0), call(2)])
+        player.fault.assert_called_once_with("gamepad 3's stick reads (0, 32767) where it is at 0 -1")
+
+    def test_blocked_folder_action(self):
+        """The player can start the blocked-save test while keeping the log directory in folder."""
+        player = Troubled.__new__(Troubled)
+        player.folder = "logs"
+        player.begin = lambda kept: ["begin"]
+        self.assertEqual(next(player.test_blocked_folder(None)), "begin")
+        self.assertEqual(player.folder, "logs")
+
+    def test_reconnect_buttons(self):
+        """An unrelated entry at the front of the gamepad table must leave all three reconnect checks in place."""
+        player = KeyCases.__new__(KeyCases)
+        player.run, player.now = Mock(), 0
+        player.asked_for = Mock(side_effect=[[1], []])
+        player.say = Mock()
+        player.wait = lambda seconds: ()
+        player.both_kinds = lambda: ()
+        player.one_by_one = lambda actions: ()
+        player.do = lambda name, lines, rule, by_pad: [name]
+        with patch("person.keyboard.BY_PAD", (presses.BY_PAD[-1], *presses.BY_PAD[:-1])):
+            self.assertEqual(list(player.pad_pulled()), ["left trigger", "white", "a"])

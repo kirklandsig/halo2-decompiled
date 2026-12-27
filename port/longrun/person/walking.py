@@ -8,6 +8,7 @@ from rules.troubles import RATE
 
 FLOORS = ("g_loaded_level_section", "g_structure_collision_bsp")        # what menu_fight.py reads a map's floors from
 MAX_PLACES_TO_SEARCH = 400000
+WALK_TIMEOUT_FACTOR = 6         # Real seconds allowed per second of game time.
 
 
 def turn(off):
@@ -31,10 +32,12 @@ class Walking:
             return (self.game.tick or 0) / RATE
 
         # Limit both game time and real time so a stalled game cannot keep the walk going.
-        end, last, best, since, walking, stuck = clock() + seconds, self.now + 6 * seconds, 1e9, clock(), False, 0
+        game_deadline = clock() + seconds
+        real_deadline = self.now + WALK_TIMEOUT_FACTOR * seconds
+        best, since, walking, stuck = 1e9, clock(), False, 0
         if slowly:
             self.say("+0 down lshift")
-        while clock() < end and self.now < last:
+        while clock() < game_deadline and self.now < real_deadline:
             at = Reading(self.game)
             if not at.there:
                 break

@@ -318,15 +318,19 @@ char *__cdecl port_test_host_strcpy(char *destination, const char *source);
 int __cdecl port_test_host_strncmp(const char *a, const char *b, size_t count);
 }
 
-enum
-{
-	n_atoi, n_calloc, n_free, n_fclose, n_fflush, n_fgets, n_fread, n_fscanf, n_fseek, n_ftell,
-	n_fwrite, n_printf, n_sprintf, n_vsprintf, n_strchr, n_strcpy, n_strncmp, n_count
-};
-static const char *const host_names[n_count] = {
-	"atoi", "calloc", "free", "fclose", "fflush", "fgets", "fread", "fscanf", "fseek", "ftell",
-	"fwrite", "printf", "sprintf", "vsprintf", "strchr", "strcpy", "strncmp",
-};
+/* Use the same order for the counters and the names printed in the report. */
+#define HOST_FUNCTIONS(entry) \
+	entry(atoi) entry(calloc) entry(free) entry(fclose) entry(fflush) entry(fgets) entry(fread) entry(fscanf) \
+	entry(fseek) entry(ftell) entry(fwrite) entry(printf) entry(sprintf) entry(vsprintf) \
+	entry(strchr) entry(strcpy) entry(strncmp)
+#define HOST_INDEX(name) n_##name,
+#define HOST_NAME(name) #name,
+enum { HOST_FUNCTIONS(HOST_INDEX) n_count };
+static const char *const host_names[n_count] = { HOST_FUNCTIONS(HOST_NAME) };
+#undef HOST_NAME
+#undef HOST_INDEX
+#undef HOST_FUNCTIONS
+
 static int game_calls[n_count], host_bad_line[n_count];
 static bool game_sp_differs[n_count];
 
@@ -374,6 +378,13 @@ static void fill(void *a, unsigned long count, int value)
 	volatile unsigned char *x = (volatile unsigned char *)a;
 	for (unsigned long i = 0; i < count; i++)
 		x[i] = (unsigned char)value;
+}
+
+/* Make writes beyond the terminating zero visible in the full-buffer comparison. */
+static void prepare_output_buffers(char *mine, char *host, unsigned long size)
+{
+	fill(mine, size, 'x');
+	fill(host, size, 'x');
 }
 
 static int sign(int x)
@@ -440,8 +451,7 @@ static void t_strcpy(void)
 	char mine[16], host[16];
 	for (unsigned i = 0; i < sizeof(texts) / sizeof(texts[0]); i++) {
 		char *r = 0;
-		fill(mine, sizeof(mine), 'x');
-		fill(host, sizeof(host), 'x');
+		prepare_output_buffers(mine, host, sizeof(mine));
 		GAME_CALL(n_strcpy, r = strcpy(mine, texts[i]));
 		char *h = port_test_host_strcpy(host, texts[i]);
 		CHECK(n_strcpy, r == mine && h == host && same_bytes(mine, host, sizeof(mine)));
@@ -487,8 +497,7 @@ static void t_launch_file(void)
 	long value = 0, host_value = 0;
 	GAME_CALL(n_fscanf, r = fscanf(mine, skip));
 	CHECK(n_fscanf, r == 0 && r == port_test_host_fscanf_none(host, skip));
-	fill(line, sizeof(line), 'x');
-	fill(host_line, sizeof(host_line), 'x');
+	prepare_output_buffers(line, host_line, sizeof(line));
 	GAME_CALL(n_fgets, g = fgets(line, 255, mine));
 	char *h = port_test_host_fgets(host_line, 255, host);
 	CHECK(n_fgets, g == line && h == host_line && same_bytes(line, host_line, sizeof(line)) &&
@@ -648,27 +657,23 @@ static void t_print(void)
 	CHECK(n_printf, r == 0 && r == port_test_host_printf_text(text, nothing));
 	static const int bytes[][2] = { { 5, ':' }, { 0xab, 0 }, { 0, ':' } };
 	for (unsigned i = 0; i < 3; i++) {
-		fill(mine, sizeof(mine), 'x');
-		fill(host, sizeof(host), 'x');
+		prepare_output_buffers(mine, host, sizeof(mine));
 		GAME_CALL(n_sprintf, r = sprintf(mine, byte, bytes[i][0], (char)bytes[i][1]));
 		CHECK(n_sprintf, r == 3 && r == port_test_host_sprintf_byte(host, byte, bytes[i][0], (char)bytes[i][1]) &&
 			same_bytes(mine, host, sizeof(mine)));
 	}
 	CHECK(n_sprintf, same_bytes(mine, "00:", 4));
-	fill(mine, sizeof(mine), 'x');
-	fill(host, sizeof(host), 'x');
+	prepare_output_buffers(mine, host, sizeof(mine));
 	GAME_CALL(n_sprintf, r = sprintf(mine, width, 6, "ab"));
 	CHECK(n_sprintf, r == 6 && r == port_test_host_sprintf_width(host, width, 6, "ab") &&
 		same_bytes(mine, host, sizeof(mine)) && same_bytes(mine, "    ab", 7));
 	for (unsigned i = 0; i < 3; i++) {
-		fill(mine, sizeof(mine), 'x');
-		fill(host, sizeof(host), 'x');
+		prepare_output_buffers(mine, host, sizeof(mine));
 		r = game_format(mine, hex, ids[i]);
 		CHECK(n_vsprintf, r == host_format(host, hex, ids[i]) && same_bytes(mine, host, sizeof(mine)));
 	}
 	CHECK(n_vsprintf, r == 10 && same_bytes(mine, "0xffffffff", 11));
-	fill(mine, sizeof(mine), 'x');
-	fill(host, sizeof(host), 'x');
+	prepare_output_buffers(mine, host, sizeof(mine));
 	r = game_format(mine, mixed, "halo", -2, 'c', "abc");
 	CHECK(n_vsprintf, r == host_format(host, mixed, "halo", -2, 'c', "abc") && same_bytes(mine, host, sizeof(mine)) &&
 		same_bytes(mine, "halo|-2|c|   ab|%", 18));
@@ -697,15 +702,27 @@ void __cdecl _exit(int status);
 int __cdecl setrlimit(int resource, const void *limit);
 }
 
-enum
-{
-	l_floorf, l_new, l_new_array, l_delete, l_delete_array, l_cxa_atexit, l_guard_acquire, l_guard_release,
-	l_pure_virtual, l_divdi3, l_udivdi3, l_count
-};
-static const char *const linux_names[l_count] = {
-	"floorf", "_Znwj", "_Znaj", "_ZdlPv", "_ZdaPv", "__cxa_atexit", "__cxa_guard_acquire", "__cxa_guard_release",
-	"__cxa_pure_virtual", "__divdi3", "__udivdi3",
-};
+/* Pair each counter with the symbol the Linux linker sees. */
+#define LINUX_FUNCTIONS(entry) \
+	entry(l_floorf, "floorf") \
+	entry(l_new, "_Znwj") \
+	entry(l_new_array, "_Znaj") \
+	entry(l_delete, "_ZdlPv") \
+	entry(l_delete_array, "_ZdaPv") \
+	entry(l_cxa_atexit, "__cxa_atexit") \
+	entry(l_guard_acquire, "__cxa_guard_acquire") \
+	entry(l_guard_release, "__cxa_guard_release") \
+	entry(l_pure_virtual, "__cxa_pure_virtual") \
+	entry(l_divdi3, "__divdi3") \
+	entry(l_udivdi3, "__udivdi3")
+#define LINUX_INDEX(index, name) index,
+#define LINUX_NAME(index, name) name,
+enum { LINUX_FUNCTIONS(LINUX_INDEX) l_count };
+static const char *const linux_names[l_count] = { LINUX_FUNCTIONS(LINUX_NAME) };
+#undef LINUX_NAME
+#undef LINUX_INDEX
+#undef LINUX_FUNCTIONS
+
 static int linux_calls[l_count], linux_bad_line[l_count];
 static bool linux_sp_differs[l_count];
 
@@ -842,6 +859,7 @@ static int pure_status = -1, host_pure_status = -1;
 
 static void t_pure_virtual(void)
 {
+	enum { terminating_signal_mask = 0x7f, abort_signal = 6 };
 	int pid = fork();
 	if (pid == 0) {
 		static const unsigned long no_core[2] = { 0, 0 };
@@ -853,7 +871,8 @@ static void t_pure_virtual(void)
 	if (pid > 0 && waitpid(pid, &pure_status, 0) != pid)
 		pure_status = -1;
 	host_pure_status = port_test_host_pure_virtual_status();
-	LINUX_CHECK(l_pure_virtual, (pure_status & 0x7f) == 6 /* the abort */ && pure_status == host_pure_status);
+	LINUX_CHECK(l_pure_virtual, (pure_status & terminating_signal_mask) == abort_signal &&
+		pure_status == host_pure_status);
 }
 
 /* the 64-bit quotients, rounded toward zero, against the host's */

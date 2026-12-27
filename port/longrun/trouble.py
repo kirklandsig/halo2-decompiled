@@ -48,7 +48,7 @@ class Trouble(command.Case):
                     break
         else:
             self.trouble({"card": Troubled.card, "sleep-stop": Troubled.sleeps, "sleep-night": Troubled.sleeps}.get(
-                self.name, Troubled.folder))
+                self.name, Troubled.test_blocked_folder))
 
     def close(self, place):
         """One start whose window is closed at PLACE."""

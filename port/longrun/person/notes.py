@@ -29,7 +29,7 @@ class Notes:
             "settings", "picture", "addresses MB", "largest free piece MB")
         self.rooms = self.table("room", "second", "utc", "addresses MB", "largest free piece MB", "pieces", "load")
         self.holds = self.table("holds", "second", "what holds the addresses", "size of a piece", "pieces", "MB")
-        self.room_at, self.holds_at = -99.0, -999.0
+        self.room_at = self.holds_at = float("-inf")
         self.now, self.lap, self.pictures = 0.0, 0, 0
         self.said, self.history = None, []
 

@@ -2,7 +2,6 @@
 Also check the names the player looks up in the running game."""
 
 import re
-import struct
 import subprocess
 
 import keys
@@ -20,7 +19,6 @@ GAME = ["clang++", "--target=i686-pc-windows-msvc-elf", "-fms-compatibility-vers
         "-Iport/compat", "-Iport/platform", "-Iinclude"]
 HEADERS = ("globals.h", "screen_widgets.h", "window_channels.h", "player_slots.h", "input_gamepads.h", "base_definitions.h",
            "game_state_memory.h", "havok_components.h")
-STICK_BYTES = struct.calcsize("<4h")    # Signed 16-bit X and Y for each stick.
 # (the game's record, its field, where the player looks for it)
 PLACES = [
     ("c_window_channel", "focus", "%d + (int)offsetof(c_window_channel, current)" % reading.FOCUS),
@@ -32,7 +30,7 @@ PLACES = [
     ("s_input_globals", "gamepads", reading.INPUT_HANDLES),
     ("s_input_globals", "gamepad_states", reading.INPUT_STATES),
     ("s_input_controller_sample", "values", reading.INPUT_FRAMES),
-    ("s_input_controller_sample", "thumbsticks", reading.INPUT_STATE_SIZE - STICK_BYTES),
+    ("s_input_controller_sample", "thumbsticks", reading.INPUT_STATE_SIZE - reading.STICKS.size),
     ("s_player_slot_view", "profile", reading.SLOT_SETTINGS),
     ("s_player_profile_settings", "controller_flags", reading.SETTING_FLAGS),
     ("s_player_profile_settings", "look_sensitivity", reading.SETTING_LOOK),
@@ -42,8 +40,8 @@ PLACES = [
     ("s_havok_component", "rigid_bodies", vehicles.PARTS),
     ("s_havok_component_rigid_body", "rigid_body", vehicles.PART_BODY),
     ("hkRigidBody", "m_motion", vehicles.MOTION),
-    ("c_havok_body_motion_state", "m_linear_velocity", vehicles.FLIES),
-    ("c_havok_body_motion_state", "m_angular_velocity", vehicles.TUMBLES)]
+    ("c_havok_body_motion_state", "m_linear_velocity", vehicles.LINEAR_VELOCITY),
+    ("c_havok_body_motion_state", "m_angular_velocity", vehicles.ANGULAR_VELOCITY)]
 SCENE_FIELDS = (("s_ai_globals", "vocalizations_enabled", "g_ai_shared_state"),
                 ("s_current_game", "includes_camera_visibility", "g_current_game"),
                 ("s_looping_sound_globals", "allows_cutscene_loop_details", "g_object_looping_sound_globals"))

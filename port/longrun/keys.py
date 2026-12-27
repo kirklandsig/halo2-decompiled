@@ -99,7 +99,7 @@ class KeyCases(AtTheKeyboard):
         yield from self.begin(Kept())
         yield from self.to_lobby()
         yield from self.shared_with(SWITCH_MAP)
-        for _, handle, place in self.about(body.SWITCH, floor=50):
+        for _, handle, place in self.about(body.SWITCH, max_height_difference=50):
             if (yield from self.by_the_floors(place)):
                 self.game.watched = struct.unpack("<i", struct.pack("<I", handle))[0]
                 yield from self.face(place, level=False, near=4)
@@ -122,7 +122,7 @@ class Shown:
     """The screen in front alone."""
 
     def __init__(self, game):
-        self.screen, self.row = game.top()[1], game.rows.get(game.top()[0])
+        _, self.screen, self.row = reading.front_selection(game)
 
 
 CASES = {"keys-campaign": KeyCases.campaign_keys, "keys-shared": KeyCases.shared_keys, "keys-ride": KeyCases.ride_keys,

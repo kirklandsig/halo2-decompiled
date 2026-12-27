@@ -27,7 +27,7 @@
 /* a time of 32 bits, as a program built without -D_TIME_BITS=64 asks for it */
 struct old_time
 {
-	int seconds, parts;
+	int seconds, nanoseconds;
 };
 
 int clock_gettime_64(clockid_t clock, struct timespec *time) __asm__(NAME_READ);
@@ -108,7 +108,7 @@ int clock_gettime_32(clockid_t clock, struct old_time *time)
 	struct timespec whole;
 	int result = clock_gettime_64(clock, &whole);
 	time->seconds = (int)whole.tv_sec;
-	time->parts = (int)whole.tv_nsec;
+	time->nanoseconds = (int)whole.tv_nsec;
 	return result;
 }
 #endif

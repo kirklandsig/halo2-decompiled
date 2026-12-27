@@ -4,7 +4,6 @@ import time
 
 from person import screens
 from person.hands import GaveUp
-from person.reading import CAMPAIGN
 from rules.saves import judge_left, left_too_young, saves
 from rules.troubles import drives_said, judge_folder, judge_found
 
@@ -13,7 +12,7 @@ BLOCKED = {"folder-full": "full", "folder-no-new": "taking no new file", "folder
 
 
 class BlockedSaves:
-    def folder(self, kept):
+    def test_blocked_folder(self, kept):
         """Save a level, resume it and try to save again with the folder restricted.
         Change the settings under the same restriction. Restore access and check where the campaign resumes."""
         yield from self.begin(kept)
@@ -85,7 +84,7 @@ class BlockedSaves:
         yield from self.main_row(0, screens.CAMPAIGN_OPTIONS)
         yield from self.row(0)
         self.tap("a-button")
-        if (yield from self.until(lambda: self.game.state == CAMPAIGN and self.game.tick, 420)):
+        if (yield from self.wait_for_campaign_tick()):
             return self.game.map_key, self.game.tick
         return None
 

@@ -94,12 +94,14 @@ extern "C" int __cdecl port_test_members_main(int argc, char **argv)
 	r[4] = device.scale(3);
 	PORT_TEST_SP(sp[5]);
 	r[5] = port_test_device::count;
+	enum { first_result_at = 19, status_at = 49 };
 	char line[] = "port test: members 0000 0000 0000 0000 0000 0000 same\n";
 	for (int i = 0; i < 6; i++)
 		for (int k = 0; k < 4; k++)
-			line[19 + i * 5 + 3 - k] = "0123456789abcdef"[(r[i] >> (4 * k)) & 15];
+			line[first_result_at + i * 5 + 3 - k] = "0123456789abcdef"[(r[i] >> (4 * k)) & 15];
 	if (sp[0] != sp[1] || sp[2] != sp[3] || sp[4] != sp[5])
-		line[49] = 'D', line[50] = 'I', line[51] = 'F', line[52] = 'F';
+		for (int i = 0; i < 4; i++)
+			line[status_at + i] = "DIFF"[i];
 	write(1, line, sizeof(line) - 1);
 	return 0;
 }

@@ -60,12 +60,18 @@ def kinds(got):
         if name.startswith("["):
             kind = "the first heap" if name == "[heap]" else "the stack and the system's own"
         elif name:
-            kind = "libraries and programs" if ".so" in name or name.endswith(
-                (".dll", ".exe", ".elf", ".drv", ".sys")) \
-                else "shared memory" if name.startswith(("/dev/shm", "/memfd:", "/SYSV")) \
-                else "other files"
+            if ".so" in name or name.endswith((".dll", ".exe", ".elf", ".drv", ".sys")):
+                kind = "libraries and programs"
+            elif name.startswith(("/dev/shm", "/memfd:", "/SYSV")):
+                kind = "shared memory"
+            else:
+                kind = "other files"
+        elif "x" in access:
+            kind = "code made at run time"
+        elif access.startswith("---"):
+            kind = "held, not used"
         else:
-            kind = "code made at run time" if "x" in access else "held, not used" if access.startswith("---") else "memory"
+            kind = "memory"
         size = next(word for most, word in SIZES if stop - start <= most)
         count, total = out.get((kind, size), (0, 0))
         out[kind, size] = count + 1, total + stop - start

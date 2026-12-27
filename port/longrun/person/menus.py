@@ -55,8 +55,10 @@ class Menus:
             if not wanted:
                 continue
             yield from self.choose(item, page)
-            row = self.focus()
-            step = (1 if row in (0, None) else -1) if page != screens.LOOK_SPEED else look
+            if page == screens.LOOK_SPEED:
+                step = look
+            else:
+                step = 1 if self.focus() in (0, None) else -1
             self.tap("dpad-down" if step > 0 else "dpad-up")
             yield from self.wait(2)
             if page == screens.LOOK_SPEED:

@@ -3,10 +3,13 @@
 import math
 import struct
 
+from person.reading import front_selection
+
 # ---- the first player's controls, as player_control_build_action reads and writes them: the unit, the actions asked for, the view, ...
 CONTROL, CONTROL_FIRST = "g_player_control_globals", 0x14
 CONTROL_SIZE = 0x94                                     # sizeof(s_player_control_action_state)
 CROUCH, JUMP, STRIKE = 1 << 0, 1 << 1, 1 << 4           # three of the actions
+UNIT_INDEX, ACTION_BUTTONS, FACING_YAW, NEXT_GRENADE_INDEX = 0, 4, 0x10, 0x2c
 OFFER, TARGET = 0x6c, 0x70                              # action offered for holding E and its target object
 USE, FREE_SEAT, TURN_OVER = 3, 5, 8                     # use a switch, take an empty seat, right a vehicle
 SCORES = "g_game_engine_local_state"                    # how far the list of scores is open, a byte a player
@@ -39,12 +42,13 @@ class Reading:
 
     def __init__(self, game):
         m = game.memory
-        self.tick, self.screen, self.row = game.tick, game.top()[1], game.rows.get(game.top()[0])
+        self.tick = game.tick
+        _, self.screen, self.row = front_selection(game)
         self.scores = (m.bytes(m.at(SCORES), 1) or b"\0")[0]
         self.watched = getattr(game, "watched", -1)     # a thing the script follows, whether the game offers it or not
         base, self.objects = m.word(m.at(CONTROL)), m.pointed(OBJECTS, POOL_DATA)
         control = m.bytes(base + CONTROL_FIRST, CONTROL_SIZE) if base else None
-        self.unit = struct.unpack_from("<i", control, 0)[0] if control else -1
+        self.unit = struct.unpack_from("<i", control, UNIT_INDEX)[0] if control else -1
         self.address = thing(m, self.objects, self.unit)
         body = m.bytes(self.address, BODY_READ_SIZE) if self.address else None
         self.there = bool(body)
@@ -52,13 +56,14 @@ class Reading:
             self.read_control(control)
             self.read_body(m, body)
             self.read_ride(m)
-            self.roof = roof(m, thing(m, self.objects, self.watched))
-            self.switched = switched(m, thing(m, self.objects, self.watched))
+            watched_address = thing(m, self.objects, self.watched)
+            self.roof = roof(m, watched_address)
+            self.switched = switched(m, watched_address)
 
     def read_control(self, control):
-        self.actions, = struct.unpack_from("<I", control, 4)
-        self.across, self.up = (math.degrees(a) for a in struct.unpack_from("<2f", control, 0x10))
-        self.grenade_kind, self.zoom = struct.unpack_from("<2h", control, 0x2c)
+        self.actions, = struct.unpack_from("<I", control, ACTION_BUTTONS)
+        self.across, self.up = (math.degrees(a) for a in struct.unpack_from("<2f", control, FACING_YAW))
+        self.grenade_kind, self.zoom = struct.unpack_from("<2h", control, NEXT_GRENADE_INDEX)
         self.offer, self.seat = struct.unpack_from("<2h", control, OFFER)       # seat number for a seat offer
         self.target, = struct.unpack_from("<i", control, TARGET)
 
