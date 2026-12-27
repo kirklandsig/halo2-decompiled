@@ -59,9 +59,9 @@ Some places need help from the source, in what moves bodies, vehicles and player
 stored a value earlier than these rules predict, `PORT_ROUNDED(x)` forces the rounding of a float
 store, and `PORT_ROUND(variable)` that of a variable. Where it kept a value that they round,
 `PORT_UNROUNDED(x)` and the type `unrounded_real` are doubles, which holds on ARM too.
-The source also accounts for values that assembly blocks read from memory. Functions that only the
-picture, the sound or a choice hangs on have no such help: the ones whose last digits differ are listed
-with their causes in [`known.txt`](../console_code/known.txt).
+The source also accounts for values that assembly blocks read from memory. The other functions whose
+last digits differ have no such help. [`known.txt`](../console_code/known.txt) lists those that the
+comparison found, with the cause where somebody has looked for it.
 
 - **To see the rounding rules at work**, take the clang++ command from the file's
   [probe log](compiler.md#running-the-probe), starting at `clang++`. Use an optimised PC

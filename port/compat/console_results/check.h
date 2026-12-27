@@ -12,8 +12,8 @@ static void port_check(bool right, char const *what)
 }
 
 /* How far a number may be from the console's in a build without optimization, in steps of its last digit. There every
-   step of a calculation is rounded (docs/float_rounding.md). The player's build is optimized and gets no allowance by
-   this. */
+   step of a calculation is rounded (port/compat/docs/float_rounding.md). The player's build is optimized and gets no
+   allowance by this. */
 #ifdef __OPTIMIZE__
 #define PORT_UNOPTIMIZED(steps) 0
 #else
@@ -29,12 +29,15 @@ static bool port_same(float const *ours, float const *console, int const *allowe
 	for (int i = 0; i < count; i++)
 	{
 		long const a = ((long const *)ours)[i], b = ((long const *)console)[i];
-		long const steps = a > b ? a - b : b - a;
-		if (a != b && ((a ^ b) < 0 || steps > allowed[i]))
-		{
+
+		/* Steps are counted between numbers of one sign alone: the bits of the others are too far apart for a long. */
+		if ((a ^ b) < 0)
+			printf("number %d is %.9g, and the console's %.9g has the other sign\n", i, (double)ours[i], (double)console[i]);
+		else if ((a > b ? a - b : b - a) > allowed[i])
 			printf("number %d is %.9g, %ld steps from the console's\n", i, (double)ours[i], a - b);
-			same = false;
-		}
+		else
+			continue;
+		same = false;
 	}
 	return same;
 }

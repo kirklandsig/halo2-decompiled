@@ -123,14 +123,14 @@ def lines_of_calls(source):
 
 def source_blocks(source):
     """Find the first occurrence of each numbered assembly block.
-    Store its path, file text without comments, block text, instructions and operand names.
+    Store its path, block text, instructions and operand names.
     """
     found = {}
     for path in sorted([*ROOT.glob("src/**/*.cpp"), *ROOT.glob("src/**/*.h"), *ROOT.glob("include/**/*.h")]):
         code = source.without_comments(path.read_text(errors="surrogateescape"))
         for start, end, instructions in source.blocks(code):
             block, names = source.numbered(instructions)
-            found.setdefault(block, (path.relative_to(ROOT).as_posix(), code, code[start:end], instructions, names))
+            found.setdefault(block, (path.relative_to(ROOT).as_posix(), code[start:end], instructions, names))
     return found
 
 
@@ -138,7 +138,7 @@ def names_do_not_matter(source, found):
     """Check that source.py recognizes highest_bit after an operand rename but rejects a changed instruction.
     Return any failures to update the call or report an unknown block.
     """
-    file, _, text, instructions, names = found[next(block for word, block, _ in source.CALLS if word == "highest_bit")]
+    file, _, instructions, names = found[next(block for word, block, _ in source.CALLS if word == "highest_bit")]
     whole, faults = (ROOT / file).read_text(errors="surrogateescape"), []
     renamed = source.OPERAND.sub(lambda m: "other_" + m.group(0) if m.group(0) in names else m.group(0), whole)
     try:
@@ -157,7 +157,7 @@ def names_do_not_matter(source, found):
 
 def block_text(source, found, names):
     """Return the assembly with the wrapper's operand names."""
-    file, _, text, _, source_names = found
+    file, text, _, source_names = found
     renames = dict(zip(source_names, names))
     lines = [line if line.lstrip().startswith("#") else
              source.OPERAND.sub(lambda m: renames.get(m.group(0), m.group(0)), line)
@@ -173,7 +173,7 @@ def write_blocks(source, found):
         if block not in found:
             sys.exit("the game's source has no block \"%s\" (%s) any more: its instructions have changed, or the block is gone. "
                      "Correct its line in port/compat/not_x86/source.py's CALLS" % (block, word))
-        source_names = found[block][4]
+        source_names = found[block][3]
         if source_names and len(source_names) != len(names):
             sys.exit("BLOCKS gives \"%s\" %d names, and its block has %d" % (name, len(names), len(source_names)))
         (OUT / (name + ".inc")).write_text(block_text(source, found[block], names))

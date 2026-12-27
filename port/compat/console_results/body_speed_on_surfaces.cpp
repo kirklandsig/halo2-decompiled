@@ -178,10 +178,12 @@ static void port_test(void)
 
 	printf("%d of %d rows of a body's speed from its surfaces otherwise than the console's\n", wrong, rows);
 	port_check(!wrong, "a body's speed from the surfaces under it");
-#ifdef __OPTIMIZE__ /* Without optimization every root is rounded first, and then these lengths reach the limit. */
+#ifdef __OPTIMIZE__
 	rows = sizeof(port_limit_bodies) / sizeof(port_limit_bodies[0]);
+#else
+	rows = 2; /* Here normalize3d rounds the length of the summed velocity first, which then reaches the limit. */
+#endif
 	wrong = port_rows(port_limit_bodies, rows);
 	printf("%d of %d rows at the limit of 0.0001 otherwise than the console's\n", wrong, rows);
 	port_check(!wrong, "a root is held against its limit before it is rounded");
-#endif
 }

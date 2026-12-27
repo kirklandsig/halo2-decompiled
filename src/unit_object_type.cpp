@@ -4453,8 +4453,8 @@ bool __stdcall unit_clamp_aim_direction(long unit_index, vector3f *direction, bo
 		// Only a clipped direction needs to be rebuilt.
 		if (clamped)
 		{
-			// Rounded before it is turned into the world, the direction can lie on the other side of the limit when it is
-			// tested the next time.
+			// The original's code turns the direction into the world before it rounds it for the first time. The PC version
+			// has to be told to do the same.
 			PORT_ONLY(unit_direction_from_frame_angles(direction, &matrix, &angles); return true;)
 			vector3f clamped_direction;
 
