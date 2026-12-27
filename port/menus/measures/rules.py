@@ -1,7 +1,8 @@
 """{game holds NAME}: whether a running game shows what its variant sets, in one look at its level."""
 from measures.game import (
-    ASSAULT, CLOCK_SLACK, CTF, GRENADE_PLACE, JUGGERNAUT, KING, NEUTRAL, ODDBALL, POWER_PLACE, TEAMS_MOST,
-    TERRITORIES, WEAPON_PLACE, Level, has_teams, placed, read_game, settings_of, start_choices)
+    ASSAULT, CLOCK_SLACK, CTF, GRENADE_PLACE, JUGGERNAUT, KING, NEUTRAL, NEUTRAL_MODE, ODDBALL, ONE_SIDED,
+    POWER_PLACE, TEAMS_MOST, TERRITORIES, WEAPON_PLACE, Level, has_teams, placed, read_game, settings_of,
+    start_choices)
 from measures.layout import TICKS
 from measures.places import respawn_seconds
 from runner import ROOT
@@ -10,6 +11,9 @@ from runner.memory import read_block
 SHIELDS = {0: 1.0, 1: 0.0, 2: 3.0}                       # game_engine_get_maximum_shield, by setting 0x13
 HANDICAPS = {0: 1.0, 1: 0.75, 2: 0.5, 3: 0.25}           # the same, by the player's handicap
 NOTHING = 0xffff                                         # a tag's number that is none
+# The random value of setting 0x53 draws one weapon set for the whole map.
+RANDOM_WEAPON_SET = 19
+WEAPON_SETS = range(2, RANDOM_WEAPON_SET)
 # what each gamepad's player is shown; whether the motion sensor is
 HUDS, HUD_SIZE, HUD_SENSOR = "g_new_hud_drawn_statuses", 0x270, 0x3f
 
@@ -56,9 +60,9 @@ def judge_type(look):
     """What one type of game has of its own: a juggernaut, territories, a hill, balls, flags or bombs."""
     values, got, engine = look.values, look.got, look.engine
     if engine == JUGGERNAUT:
-        ones = look.juggernauts
-        return [("juggernaut", "one of the players",
-                 "player%s %s" % ("" if len(ones) == 1 else "s", " ".join(str(i + 1) for i in ones)), bool(ones))]
+        players = " ".join(str(i + 1) for i in look.juggernauts)
+        shown = "player%s %s" % ("" if len(look.juggernauts) == 1 else "s", players)
+        return [("juggernaut", "one of the players", shown, bool(look.juggernauts))]
     if engine == TERRITORIES:
         want = tuple(max(values[n], 1) * TICKS for n in (0x62, 0x63)) + (values[0x4a],)
         return [("territories",
@@ -78,8 +82,12 @@ def judge_type(look):
                                 else ("bombs", 0x3b, "one for each side but the first"))
     value, sides = values[setting], set(player["team"] for player in look.players.values())
     there = sorted(got["things"])
-    right = there == [NEUTRAL] if value == 2 else sides <= set(there) and NEUTRAL not in there if value != 1 else \
-        len(there) == (1 if engine == CTF else len(sides) - 1) and set(there) <= sides
+    if value == NEUTRAL_MODE:
+        right = there == [NEUTRAL]
+    elif value == ONE_SIDED:
+        right = len(there) == (1 if engine == CTF else len(sides) - 1) and set(there) <= sides
+    else:
+        right = sides <= set(there) and NEUTRAL not in there
     return [(what, "setting 0x%x at %d: %s" %
                    (setting, value, ("one for each side", one_sides, "one that is nobody's")[value]),
              "%d in the level, of side%s %s, with %d side%s playing" %
@@ -161,7 +169,8 @@ def judge_weapons(look, choices):
                 out.append(place)
         return out
 
-    wrong = min((others(way) for way in (range(2, 19) if value == 19 else [value])), key=len)
+    ways = WEAPON_SETS if value == RANDOM_WEAPON_SET else [value]
+    wrong = min((others(way) for way in ways), key=len)
     empty = sum(p.stands is None for p in guns)
     out = [("weapons on the map", "setting 0x53 at %d" % value, "%d places, %d kinds, %d empty%s" % (
         len(guns), len(set(p.stands for p in guns) - {None}), empty, ", %d not as asked" % len(wrong) if wrong else ""),
@@ -206,10 +215,10 @@ def is_grown(probe):
     values, engine = settings_of(got) if got else ({}, None)
     if engine != JUGGERNAUT:
         return True
-    ones = [Level(probe).carried(p["unit"]) for i, p in got["players"].items()
-            if p["unit"] != -1 and got["juggernauts"] >> i & 1]
-    return any(ones) and all(a[0] > 2.99 or not values[0x47] for a in ones if a) and all(
-        a[1] > 0.5 or not values[0x48] for a in ones if a)
+    juggernauts = [Level(probe).carried(p["unit"]) for i, p in got["players"].items()
+                   if p["unit"] != -1 and got["juggernauts"] >> i & 1]
+    return any(juggernauts) and all(a[0] > 2.99 or not values[0x47] for a in juggernauts if a) and all(
+        a[1] > 0.5 or not values[0x48] for a in juggernauts if a)
 
 
 def clock_within(got, seconds):

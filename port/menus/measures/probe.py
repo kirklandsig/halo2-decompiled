@@ -8,10 +8,10 @@ from measures.games_seen import GamesSeen
 from measures.layout import (
     CONTROL, CONTROL_ANGLES, CONTROL_FIRST, CONTROL_LEVELS, CONTROL_SIZE, CONTROL_UNIT, GAMEPAD_PREFERENCES,
     MAPPED, MAPPED_SIZE)
-from measures.profile import angle_between
+from measures.profile import ACTION_COUNT, angle_between
 from measures.steps import DEEDS, LOOKS, step_measurement
 from measures.variant_steps import variant_measurement
-from runner.facts import TAGS
+from runner.facts import TAGS, TAG_DATA, TAG_SIZE
 from runner.gamepads import PADS
 from runner.memory import read_block, read_word
 
@@ -66,8 +66,12 @@ class Probe:
             return True
         if self.steps is None:
             self.name, self.wait, self.pad = name, None, pad
-            self.steps = variant_measurement(self) if name.startswith("variant ") else \
-                step_measurement(self, name) if " " in name else profile_measurement(self)
+            if name.startswith("variant "):
+                self.steps = variant_measurement(self)
+            elif " " in name:
+                self.steps = step_measurement(self, name)
+            else:
+                self.steps = profile_measurement(self)
         return False
 
     def leave(self, name):
@@ -135,7 +139,7 @@ class Probe:
             if abs(now[3]) > STILL_WALK or abs(now[4]) > STILL_WALK:
                 self.stirred.add("%d's walk" % (pad + 1))
             raw = self.mapped(pad)
-            if raw and any(raw[:16]):
+            if raw and any(raw[:ACTION_COUNT]):
                 self.stirred.add("%d's buttons" % (pad + 1))
             self.others[pad] = now
 
@@ -173,4 +177,4 @@ class Probe:
 
     def tag(self, index):
         tags = read_word(self.mem, self.at(TAGS))
-        return read_word(self.mem, tags + (index & 0xffff) * 16 + 8) if tags else None
+        return read_word(self.mem, tags + (index & 0xffff) * TAG_SIZE + TAG_DATA) if tags else None

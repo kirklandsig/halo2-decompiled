@@ -5,9 +5,10 @@ import math
 import os
 import struct
 
-from measures.layout import AXES, LOOKS_AT, LOOKS_SIZE, TRIED
+from measures.layout import AXES, LOOKS_AT, LOOKS_SIZE, MAP_GLOBALS, MAP_LANGUAGE, TRIED
 from measures.variant import values_of
 from runner.gamepads import BUTTONS, PADS
+from runner.memory import read_word
 
 KEPT_FILE = "settings.json"  # in a folder of kept saves: the profile as the last run left it
 FLAGS_AT, BUTTONS_AT, STICKS_AT, SPEED_AT = 0xfc, 0x100, 0x101, 0x102
@@ -17,7 +18,13 @@ SPEEDS_ACROSS = tuple(80.0 + 20.0 * i for i in range(10))
 SPEEDS_UP = tuple(40.0 + 10.0 * i for i in range(10))
 # input_preferences_set_defaults: the button each of the sixteen actions reads, and what the layouts change
 ACTIONS = (0, 4, 2, 3, 1, 5, 6, 7, 12, 13, 14, 15, 10, 11, 0, 1)
-LAYOUTS = ({}, {6: 7, 7: 6}, {4: 6, 6: 1}, {4: 15, 11: 1})
+ACTION_COUNT = len(ACTIONS)
+JUMP, INTERACT, MELEE, GRENADE, FIRE = 0, 2, 4, 6, 7
+LAYOUTS = ({}, {GRENADE: 7, FIRE: 6}, {MELEE: 6, GRENADE: 1}, {MELEE: 15, 11: 1})
+LANGUAGE_COUNT = 9
+# Compare angular speed in degrees per second with movement as a fraction of full stick travel.
+ANGULAR_SPEED_SCALE, MOVEMENT_SCALE = 40.0, 2
+MIN_RESPONSE = 0.5
 
 
 def read_profile(raw):
@@ -28,6 +35,18 @@ def read_profile(raw):
             "auto level": bool(flags & 8), "buttons": raw[BUTTONS_AT], "sticks": raw[STICKS_AT],
             "speed": raw[SPEED_AT], "looks": list(raw[LOOKS_AT:LOOKS_AT + LOOKS_SIZE]), "voice mask": mask,
             "voice output": output, "appear offline": bool(raw[OFFLINE_AT]), "subtitles": raw[SUBTITLES_AT]}
+
+
+def spoken_language(probe):
+    """Return the map's spoken language, falling back to language zero for an unreadable or unknown value."""
+    world = read_word(probe.mem, probe.at(MAP_GLOBALS))
+    spoken = read_word(probe.mem, (world or 0) + MAP_LANGUAGE)
+    return spoken if spoken is not None and spoken < LANGUAGE_COUNT else 0
+
+
+def want_subtitles(settings, same_language):
+    """Any profile set to On (1) requests subtitles. Default (0) requests them when the languages differ."""
+    return 1 in settings or 0 in settings and not same_language
 
 
 def wanted_preferences(profile):
@@ -44,7 +63,7 @@ def read_preferences(raw):
     """Decode the game's active gamepad preferences for comparison with wanted_preferences."""
     across, up = struct.unpack_from("<ff", raw, 0)
     sticks, inverted = struct.unpack_from("<hB", raw, 0x18)
-    return {"across": across, "up": up, "actions": list(raw[8:24]), "sticks": sticks, "inverted": bool(inverted)}
+    return {"across": across, "up": up, "actions": list(raw[8:8 + ACTION_COUNT]), "sticks": sticks, "inverted": bool(inverted)}
 
 
 def angle_between(before, after):
@@ -105,7 +124,7 @@ def judge_profile(got):
     say("look inversion", "on" if profile["inverted"] else "off", "the stick up looks %s" % (
         "up" if look > 0 else "down" if look < 0 else "nowhere"), look and (look < 0) == profile["inverted"])
     say("stick layout", "%d: %s" % (wanted["sticks"], ", ".join(names)), ", ".join(drives), list(names) == drives)
-    want = dict((b, sorted(a for a in range(16) if wanted["actions"][a] == BUTTONS.index(b))) for b in TRIED)
+    want = dict((b, sorted(a for a in range(ACTION_COUNT) if wanted["actions"][a] == BUTTONS.index(b))) for b in TRIED)
     other = [b for b in TRIED if want[b] != (got.get("buttons") or {}).get(b)]
     say("button layout", str(profile["buttons"]), "every button its action" if not other else "other actions: %s" % (
         ", ".join("%s %s for %s" % (b, (got.get("buttons") or {}).get(b), want[b]) for b in other)), not other)
@@ -143,10 +162,10 @@ def speed_matches(value, wanted, quickest):
 
 def axis_drives(axis):
     """What one stick axis moved the most, in a word."""
-    parts = {"turn": abs(axis["turn"]) / 40.0, "look": abs(axis["look"]) / 40.0, "ahead": abs(axis["ahead"]) * 2,
-             "side": abs(axis["side"]) * 2}
+    parts = {"turn": abs(axis["turn"]) / ANGULAR_SPEED_SCALE, "look": abs(axis["look"]) / ANGULAR_SPEED_SCALE,
+             "ahead": abs(axis["ahead"]) * MOVEMENT_SCALE, "side": abs(axis["side"]) * MOVEMENT_SCALE}
     name = max(parts, key=parts.get)
-    return name if parts[name] >= 0.5 else "nothing"
+    return name if parts[name] >= MIN_RESPONSE else "nothing"
 
 
 def keep_profiles(path, results, new):

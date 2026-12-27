@@ -11,9 +11,10 @@ from measures.fights import (
     FightForHits, FightForLives, end_own_lives, fire_rounds, points_of_a_strike, strike_for_points)
 from measures.game import (
     JUGGERNAUT, KING, OWN_AT, PLAYER_INSIDE, REQUESTED_ROUND_STATE, ROUNDS_AT, SCORES, SCORE_SIZE, SLAYER, THINGS,
-    UNIT_PLACE, read_game, trait_of)
+    UNIT_PLACE, Level, read_game, trait_of)
 from measures.layout import (
-    HEADER_SIZE, MAP_NAME, OBJECTS, PLAYER_UNIT, PROBE_MOST, UNIT_GRENADES, UNIT_LIFE, UNIT_WEAPONS)
+    HEADER_SIZE, MAP_NAME, OBJECTS, PLAYER_UNIT, POOL_MAXIMUM, PROBE_MOST, UNIT_GRENADES, UNIT_LIFE, UNIT_WEAPONS)
+from measures.level_things import level_census
 from measures.probe import Probe
 from measures.variant import FIELDS, VARIANT_AT
 from measures.walking import Ground, Walker, explore, ground_of
@@ -45,6 +46,31 @@ def arm_player(game):
     game.put(unit + UNIT_WEAPONS, "<4i", 0x12, -1, -1, -1)
     game.put(game.ENGINE + OWN_AT, "<H", 1)
     return unit, weapon
+
+
+@check
+def the_census_and_ammunition_include_the_last_weapon_slot():
+    """Read a unit with two empty slots, then one too short to give a full inventory."""
+    game = PlayedGame(2, {})
+    unit, weapon = arm_player(game)
+    probe = Probe(None, game.names.get, None)
+    probe.mem, probe.control = game, lambda: (0x10,)
+    level = Level(probe)
+    game.put(0x120 + POOL_MAXIMUM, "<I", 20)
+    game.put(unit + UNIT_LIFE, "<2f", 0.75, 0.25)
+    game.put(unit + UNIT_GRENADES, "<BB", 2, 1)
+    game.put(unit + UNIT_WEAPONS, "<4i", 0x12, -1, -1, 0x13)
+    for i, at, tag in ((0x12, weapon, 11), (0x13, weapon + 0x400, 13)):
+        game.put(level.objects + i * HEADER_SIZE + 3, "<B4xI", 2, at)
+        game.put(at, "<I", 0xe0000000 | tag)
+        game.put(at + ROUNDS_AT, "<hh", tag, 2)
+    census = level_census(probe)
+    assert census["life"] == [0.75, 0.25] and census["grenades"] == [2, 1], census
+    assert census["carried"] == level.carried(0x10)[3] == [11, 13]
+    assert level.rounds(0x10) == (24, 4)
+    game.put(level.objects + 0x10 * HEADER_SIZE + 8, "<I", game.SIZE - UNIT_GRENADES)
+    assert set(level_census(probe)) == {"weapons", "vehicles", "equipment"}
+    assert level.rounds(-1) == (0, 0) and level.carried(-1) is None
 
 
 def faults_of_a_run(verb, engine, variant, player, kept=None):
@@ -472,6 +498,27 @@ def a_player_ends_its_own_life_only_straight_down():
         assert dies(blinks=True)[:4] == (True, 2, 2, 0), dies(blinks=True)
         assert dies(slope=True)[:4] == (True, 3, 2, 1), dies(slope=True)
         assert dies(harm=False)[:4] == (False, 2, 0, 2) and dies(harm=False)[4] < 1500, dies(harm=False)
+
+
+@check
+def a_walker_replans_only_past_two_units_and_centers_its_own_sticks():
+    """A small goal adjustment keeps the progress record. Steering and stopping use the chosen gamepad."""
+    lines = []
+    probe = Probe(lines.append, None, None)
+    probe.tick, probe.control = 0, lambda pad: (1, math.radians(5), 0.0)
+    with replaced(feet=walking_sticks):
+        walker = Walker(probe, 1)
+    here, goal = (0, 0, 0), (8, 0, 0)
+    walker.via(here, goal)
+    walker.nearest_yet = 3
+    walker.via(here, (10, 0, 0))
+    assert walker.nearest_yet == 3
+    walker.via(here, (10.1, 0, 0))
+    assert walker.nearest_yet == math.inf
+    walker.step(here, goal, 1)
+    walker.stop()
+    assert lines == ["+0 pad 2 stick right 0.40 0.00\n", "+0 pad 2 stick left 0 1\n",
+                     "+0 pad 2 stick left 0 0\n", "+0 pad 2 stick right 0 0\n"], lines
 
 
 @check

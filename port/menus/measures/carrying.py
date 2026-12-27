@@ -9,12 +9,12 @@ import struct
 
 from measures.game import (
     ASSAULT, BASES, BOUNDS_APART, CARRIERS, CHARGE_AT, CLOCK_SLACK, CTF, FLAG_AWAY, GOALS_AT, GOAL_BOUNDS, JUGGERNAUT,
-    NEAR_RULES, NEUTRAL, ODDBALL, OWN_AT, Level, carries_something, held_by, player_at, read_game, settings_of,
-    slot_state, unit_of)
+    NEAR_RULES, NEUTRAL, ODDBALL, OWN_AT, Level, carries_something, engine_of, held_by, player_at, read_game,
+    settings_of, slot_state, unit_of)
 from measures.layout import ENGINE, SCENARIO, TICKS, WALK_MOST
-from measures.walking import Walker, explore, feet, ground_of, read_in_one_tick
-from runner.facts import VARIANT_ENGINE
-from runner.gamepads import BUTTONS
+from measures.profile import FIRE, INTERACT
+from measures.walking import Walker, button_for, center_sticks, explore, feet, ground_of, read_in_one_tick
+from runner.gamepads import PADS
 from runner.memory import read_block, read_word
 
 # c_juggernaut_engine::get_player_speed_multiplier reads setting 0x60
@@ -24,7 +24,7 @@ BASE_SIDES, MARKERS, MARKER_SIZE = 0x10, 0x11c, 0x20
 # in the rules' constants (NEAR_RULES): from how far off a thing is taken
 REACH = 0xd8
 # a type's setting for the seconds a flag or a bomb that lies about has, and for extra time
-LIES_FOR, EXTRA = {1: 0x36, 9: 0x3d}, {1: 0x33, 9: 0x3c}
+LIES_FOR, EXTRA = {CTF: 0x36, ASSAULT: 0x3d}, {CTF: 0x33, ASSAULT: 0x3c}
 # c_game_engine_markers::get_round_ticks_remaining: what is left, for as long as somebody has a thing
 EXTRA_SECONDS = 5
 IN_THE_OPEN = 22.0         # how far from the place where it was taken a thing is let fall
@@ -41,7 +41,7 @@ def pick_up(probe, seconds):
     so many SECONDS: its camouflage comes with the type's setting for a carrier and not without. A setting of the
     carrier's speed is {game runs N}'s after this step, and one of the harm it takes another player's {game hits N}."""
     most, walker = probe.now + WALK_MOST - 30, Walker(probe, probe.pad)
-    take = BUTTONS[feet(probe)[1]["actions"][2]]
+    take = button_for(probe, INTERACT)
     began, near, had = probe.tick, math.inf, None
     while probe.now < most:
         got, level, me = read_game(probe.mem, probe.at), Level(probe), player_at(probe)
@@ -54,7 +54,7 @@ def pick_up(probe, seconds):
                 break
             yield probe.ticks(10)
             continue
-        engine, = struct.unpack_from("<i", got["variant"], VARIANT_ENGINE)
+        engine = engine_of(got["variant"])
         places = [level.place(thing) for thing, side, who in got["objectives"]
                   if who == -1 and may_take(engine, side, got["players"][me]["team"])]
         places = [p for p in places if p]
@@ -109,7 +109,7 @@ def let_fall(probe, walker, me, thing, side, units, look=lambda: False, back=Non
     """The player ME lets THING fall and walks UNITS away from it: (whether it fell, the seconds it was given until it
     goes home by itself or None, how far off the player came). A true word from LOOK ends the wait for a drop or the
     walk, but the player may try to drop it again. BACK: a place it walks to by a known way."""
-    level, fire, tries, got = Level(probe), BUTTONS[feet(probe)[1]["actions"][7]], 0, read_game(probe.mem, probe.at)
+    level, fire, tries, got = Level(probe), button_for(probe, FIRE), 0, read_game(probe.mem, probe.at)
     # (player_perform_action_requests: the button that fires a weapon lets a thing fall that cannot be put away)
     while tries < 4 and carries_something(got, me):
         probe.pad_line("tap %s" % fire)
@@ -206,7 +206,7 @@ def step_aside(probe, got, me, place, walkers):
     WALKERS has whoever does so."""
     level = Level(probe)
     for i, p in got["players"].items():
-        theirs = level.carried(p["unit"]) if i != me and 0 <= p["local"] < 4 and p["unit"] != -1 else None
+        theirs = level.carried(p["unit"]) if i != me and 0 <= p["local"] < PADS and p["unit"] != -1 else None
         if theirs and p["local"] not in walkers and math.dist(theirs[4], place) < 2:
             walkers[p["local"]] = Walker(probe, p["local"])
         if p["local"] in walkers and theirs:
@@ -332,8 +332,7 @@ def run_ahead(probe, seconds):
         if (speed < 0.5 * best or speed < 0.5) != turning:
             turning = not turning
             probe.pad_line("stick %s %d 0" % (axes["turn"][0], turning))
-    for text in ("stick left 0 0", "stick right 0 0"):
-        probe.pad_line(text)
+    center_sticks(probe.pad_line)
     yield probe.ticks(5)
     best = sorted(each)[-2] if len(each) > 2 else best
     first = probe.kept.setdefault("speed", best / quick)

@@ -105,7 +105,7 @@ class MadeUpRoad:
         # (the game's first moments have none)
         return [MapPlace(3, 1, 20, [], 5, self.count)] if self.probe.tick > 45 else []
 
-    def is_one(self):
+    def is_vehicle(self):
         return True
 
     def now(self):
@@ -120,7 +120,7 @@ class MadeUpRoad:
             """The vehicle as it stood when the step first looked."""
             def __init__(this, level, index):
                 this.first, this.home = self.vehicle_now, self.home
-                for name in ("goes", "left", "missed", "index", "is_one", "now"):
+                for name in ("goes", "left", "missed", "index", "is_vehicle", "now"):
                     setattr(this, name, getattr(self, name))
         with replaced(Level=lambda probe: self, Vehicle=Stood, is_there=lambda level, index: index in self.objects,
                       sits_in=lambda level, unit: 0x10001 if self.sits else -1,
@@ -189,7 +189,7 @@ def a_vehicle_is_tried_from_every_side():
                     now["sits"] == "passenger")
             now["held"] = None
     with replaced(Vehicle=lambda level, index: types.SimpleNamespace(
-            first=0x10000 + index - 2, home=below if index == 4 else (0.0, 0.0, 0.0), index=index, is_one=lambda: True),
+            first=0x10000 + index - 2, home=below if index == 4 else (0.0, 0.0, 0.0), index=index, is_vehicle=lambda: True),
                   is_there=lambda level, index: True, sits_in=lambda level, unit: 0x10001 if now["sits"] else -1,
                   carries_something=lambda got, player: False, seat_of=lambda level, unit: now["sits"],
                   feet=walking_sticks,

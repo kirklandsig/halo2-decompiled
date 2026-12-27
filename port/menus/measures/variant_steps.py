@@ -7,6 +7,25 @@ from runner.memory import read_block, read_word
 from runner.screens import MANAGER
 
 
+def previous_settings(got, results):
+    """Return the last matching settings in this run, falling back to a saved run only for playback."""
+    sources = ("begins",) if got["what"] == "kept" else ("kept", "puts")
+    matches = [r for r in results if r.get("what") in sources and r.get("variant") == got["variant"]]
+    if matches:
+        return values_of(matches[-1]["bytes"])
+    if got["what"] == "plays" and got.get("before") is not None:
+        # JSON keys from a previous run are strings.
+        return {int(k): v for k, v in got["before"].items()}
+    return None
+
+
+def compare_played_variant(now, before):
+    """Check the running variant against the saved settings, including any missing or extra settings."""
+    other = [k for k in sorted(set(now) | set(before)) if before.get(k) != now.get(k)]
+    return [("game variant", "the %d settings as they were kept" % len(before), "every one" if not other else
+             ", ".join("0x%x %s, not %s" % (k, now.get(k), before.get(k)) for k in other), not other)]
+
+
 def judge_variant(got, results):
     """Check a saved variant against its starting settings, or a running variant against the saved or written values.
     RESULTS supplies the other readings for the same variant."""
@@ -19,12 +38,9 @@ def judge_variant(got, results):
     now = values_of(got["bytes"])
     if got["what"] == "begins":
         return []
-    matches = [r for r in results if r.get("variant") == got["variant"] and
-               r.get("what") in {"kept": ("begins",), "plays": ("kept", "puts")}[got["what"]]]
-    before = values_of(matches[-1]["bytes"]) if matches else None if got["what"] == "kept" else got.get("before")
+    before = previous_settings(got, results)
     if before is None:
         return [("game variant", "a reading before", "none", False)]
-    before = dict((int(k), v) for k, v in before.items())
     if got["what"] == "kept":
         same = [k for k in now if before.get(k) == now[k]]
         asked = "each of its %d settings another value" % len(now)
@@ -33,9 +49,26 @@ def judge_variant(got, results):
             asked = "each of its %d settings but the shared pages' %d another value" % (len(now), len(SHARED))
         return [("game variant", asked, "every one has" if not same else
                  "the same as before: " + " ".join("0x%x" % k for k in same), not same)]
-    other = [k for k in sorted(set(now) | set(before)) if before.get(k) != now.get(k)]
-    return [("game variant", "the %d settings as they were kept" % len(before), "every one" if not other else
-             ", ".join("0x%x %s, not %s" % (k, now.get(k), before.get(k)) for k in other), not other)]
+    return compare_played_variant(now, before)
+
+
+def put_setting(probe, at, setting, value):
+    """Write one variant setting and return its values before and after the write."""
+    kind, offset = FIELDS[setting][:2]
+    field = at and at + offset
+    size = {"byte": 1, "word": 2, "long": 4, "bit": 4}[kind]
+
+    before = read_word(probe.mem, field, size) or 0
+    if kind == "bit":
+        bit = 1 << FIELDS[setting][2]
+        written = before | bit if value else before & ~bit
+    else:
+        written = value
+    probe.put(field, written.to_bytes(size, "little"))
+    after = read_word(probe.mem, field, size) or 0
+    if kind == "bit":
+        return int(bool(before & bit)), int(bool(after & bit))
+    return before, after
 
 
 def variant_measurement(probe):
@@ -53,20 +86,11 @@ def variant_measurement(probe):
         at = probe.at(MANAGER)
         at = at and at + EDITED_VARIANT
     puts = []
-    for pair in probe.name.split()[2:] if what == "puts" else []:
-        setting, value = (int(x, 16) for x in pair.split("-"))
-        kind, offset = FIELDS[setting][:2]
-        field, size = at and at + offset, {"byte": 1, "word": 2, "long": 4, "bit": 4}[kind]
-        before = after = int.from_bytes(read_block(probe.mem, field, size) or b"", "little")
-        if len(FIELDS[setting]) > 2:            # A third field gives the bit number in a shared 32-bit value.
-            bit = 1 << FIELDS[setting][2]
-            probe.put(field, (before | bit if value else before & ~bit).to_bytes(size, "little"))
-            after = int.from_bytes(read_block(probe.mem, field, size) or b"", "little")
-            before, after = bool(before & bit), bool(after & bit)
-        else:
-            probe.put(field, value.to_bytes(size, "little"))
-            after = int.from_bytes(read_block(probe.mem, field, size) or b"", "little")
-        puts.append([setting, value, int(before), int(after)])
+    if what == "puts":
+        for pair in probe.name.split()[2:]:
+            setting, value = (int(x, 16) for x in pair.split("-"))
+            before, after = put_setting(probe, at, setting, value)
+            puts.append([setting, value, before, after])
     raw = read_block(probe.mem, at, VARIANT_SIZE)
     census = level_census(probe) if what == "plays" else None
     if raw:

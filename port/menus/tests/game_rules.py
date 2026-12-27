@@ -33,7 +33,7 @@ from measures.vehicles import OBJECT_CARRIER, PLACE_AT, PLACE_LEFT, Vehicle, com
 from measures.walking import feet
 from measures.words import measurement_faults
 from runner import ROOT
-from runner.facts import FINISH_FLAG
+from runner.facts import FINISH_FLAG, VARIANT_ENGINE
 from runner.memory import read_word
 from runner.screens import POOL_DATA
 from runner.source_numbers import source_in_numbers
@@ -497,6 +497,44 @@ def a_measurement_waits_for_its_game():
 
 
 @check
+def a_death_matches_only_a_nearby_report_for_that_player():
+    """The report and the observed death can arrive in either order, fewer than 90 ticks apart."""
+    for report_first in (True, False):
+        for player, offset, matches in ((1, 89, True), (1, -89, True), (1, 90, False), (0, 0, False)):
+            game = PlayedGame(2, {})
+            game.run(4)
+            reported = game.tick + offset
+            if report_first:
+                game.seen.suicide(player, reported)
+            game.dies(1)
+            if not report_first:
+                game.seen.suicide(player, reported)
+            death, = game.seen.games[-1]["deaths"]
+            assert death["own"] == matches, (report_first, player, offset, death)
+
+
+@check
+def game_holds_compares_only_the_last_matching_reading():
+    """A game without a previous reading still gets its level checks."""
+    game = PlayedGame(2, {})
+    raw = read_game(game, game.names.get)["variant"]
+    same = {"what": "puts", "variant": "x", "bytes": raw[VARIANT_ENGINE:].hex()}
+    earlier = PlayedGame(2, {0x10: 1})
+    other = dict(same, what="kept", bytes=read_game(earlier, earlier.names.get)["variant"][VARIANT_ENGINE:].hex())
+    level = ("teams", "off", "two players", True)
+    for readings, expected in (([], []), ([other, same], [True]), ([same, other], [False])):
+        probe = Probe(None, game.names.get, None)
+        probe.mem, probe.tick = game, 0
+        probe.results = readings + [dict(other, variant="y"), dict(other, what="begins")]
+        with replaced(judge_level=lambda *args: [level]):
+            for wait in step_measurement(probe, "game holds x"):
+                probe.tick += 30
+                assert wait()
+        said = probe.results[-1]["said"]
+        assert said[-1] == list(level) and [v[3] for v in said[:-1]] == expected, said
+
+
+@check
 def a_game_is_held_to_its_variant():
     """The look at a made-up game finds why the game ended, and a time, rounds, a wait or lives that are not as
     the variant sets them is named, and it alone."""
@@ -522,6 +560,10 @@ def a_game_is_held_to_its_variant():
             game.run(20)
             game.over(n)
         assert game.wrongs("time") == ([] if right else ["the map between rounds"]), (value, stays, game.wrongs("time"))
+    for index, field in ((0, "went"), (1, "came")):
+        game = timed(rounds=2)
+        del game.seen.games[-1]["rounds"][index][field]
+        assert "the map between rounds" not in [v[0] for v in judge_end(game.seen.games[-1], "time")]
     short = timed(rounds=2)
     short.seen.games[-1]["rounds"].pop()
     assert short.wrongs("time") == ["rounds"], short.wrongs("time")
@@ -536,7 +578,8 @@ def a_game_is_held_to_its_variant():
         game.over()
         return game
     assert fought().wrongs("score") == [] and fought(own=True).wrongs("score") == []
-    for one, any_death, score, right in ((0, 0, 0, True), (1, 0, -1, True), (1, 1, -2, True), (0, 1, 0, False)):
+    for one, any_death, score, right in ((0, 0, 0, True), (1, 0, -1, True), (1, 1, -2, True), (0, 1, 0, False),
+                                         (1, 1, -4, True), (1, 1, -6, False)):
         game = PlayedGame(2, {0x2: 0, 0x1d: one, 0x1e: any_death, 0x10: 2})
         game.run(2)
         game.dies(1, True, None)

@@ -142,7 +142,7 @@ def judge_map_between_rounds(ended):
     made anew, else they all stay."""
     nothing, stood, stayed = (0, -1), 0, 0      # (past the map's places the table is zeros)
     for before, after in zip(ended.rounds, ended.rounds[1:]):
-        for thing, now in zip(before.get("went", ()), after["came"]) if "came" in after else ():
+        for thing, now in zip(before.get("went", ()), after.get("came", ())):
             stood += thing not in nothing
             stayed += thing not in nothing and thing == now
     anew = ended.values[0xb]

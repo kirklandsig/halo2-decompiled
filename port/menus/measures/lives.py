@@ -57,7 +57,8 @@ def judge_deaths(game, values, teams):
         for i, _, score, _ in game["rounds"][0]["scores"]:
             seen = sum(d["player"] == i for d in game["deaths"])
             if seen:        # (a last life ends the game with it, before a look can see that death)
-                seen += seen + 1 == values[0x10] and score == each * (seen + 1)
+                if seen + 1 == values[0x10] and score == each * (seen + 1):
+                    seen += 1
                 rows.append((i + 1, score, each * seen))
         out.append(("points for one's own death",
                     "settings 0x1d at %d, 0x1e at %d: %d each" % (values[0x1d], values[0x1e], each),
@@ -95,22 +96,27 @@ def judge_active(game, deaths, values, teams):
     for side, most in sorted(looks[-1][2].items(), key=str):
         grew = [play(b, side) for (_, a, _), (_, b, caps) in zip(looks, looks[1:])
                 if side in caps and play(b, side) > play(a, side)]
-        mine, kept, wrong = [d for d in deaths if side in (None, d["team"])], 0, []
-        for d in mine:
-            end, ran = game["over"] if d["back"] is None else d["back"], 0
+        side_deaths = [d for d in deaths if side in (None, d["team"])]
+        delayed_count, wrong = 0, []
+        for d in side_deaths:
+            end = game["over"] if d["back"] is None else d["back"]
+            ticks_with_room = 0
             for (tick, players, caps), after in zip(looks, [look[0] for look in looks[1:]] + [end]):
                 died = dict((o["player"], o["tick"]) for o in deaths if o["tick"] <= tick)
-                first = [i for of, i, on in players if not on and i != d["player"] and side in (None, of) and
-                         (died.get(i, -1), i) < (d["tick"], d["player"])]
-                if side not in caps or play(players, side) + len(first) < caps[side]:
-                    ran += max(0, min(after, end) - max(tick, d["tick"]))
-            kept += end - d["tick"] > d["asked"] + BACK_SLACK
-            if ran > d["asked"] + BACK_SLACK or d["back"] is not None and ran < d["asked"] - BACK_SLACK:
-                wrong.append("player %d waited %.1f s with a place free" % (d["player"] + 1, ran / TICKS))
+                players_ahead = [i for of, i, on in players
+                                 if not on and i != d["player"] and side in (None, of)
+                                 and (died.get(i, -1), i) < (d["tick"], d["player"])]
+                if side not in caps or play(players, side) + len(players_ahead) < caps[side]:
+                    ticks_with_room += max(0, min(after, end) - max(tick, d["tick"]))
+            if end - d["tick"] > d["asked"] + BACK_SLACK:
+                delayed_count += 1
+            if (ticks_with_room > d["asked"] + BACK_SLACK
+                    or d["back"] is not None and ticks_with_room < d["asked"] - BACK_SLACK):
+                wrong.append("player %d waited %.1f s with a place free" % (d["player"] + 1, ticks_with_room / TICKS))
         out.append(("players at once", "%d of %s" % (most, "all" if side is None else "side %d" % side),
                     "%d at the most as one came in; %d of %d had to wait for a place%s" % (
-                        max(grew or [0]), kept, len(mine), "".join("; " + w for w in wrong)),
-                    bool(mine) and max(grew or [0]) <= most and not wrong))
+                        max(grew or [0]), delayed_count, len(side_deaths), "".join("; " + w for w in wrong)),
+                    bool(side_deaths) and max(grew or [0]) <= most and not wrong))
     return out
 
 

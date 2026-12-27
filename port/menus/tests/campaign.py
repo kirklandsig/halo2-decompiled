@@ -60,7 +60,8 @@ def a_scenes_lines_are_held_to_the_profiles():
                      *((9, 1, -1, 2, 1.0, *colour) if drawn and spoken_now else (2, 0, 0, 0, 1.0, 1.0, 1.0, 1.0)))
         return measurement_faults(probe.results)
     for choices, wants, languages in (((0,), False, (0, 0)), ((1,), True, (0, 0)), ((0, 1), True, (0, 0)),
-                                      ((2,), False, (3, 0)), ((0,), True, (3, 0)), ((0, None, 2), False, (3, 3))):
+                                      ((2,), False, (3, 0)), ((0,), True, (3, 0)), ((0, None, 2), False, (3, 3)),
+                                      ((2, None, None, 1), True, (0, 0)), ((0,), False, (0, 9))):
         assert not said(choices, wants, *languages), (choices, languages, said(choices, wants, *languages))
         assert said(choices, not wants, *languages), (choices, languages)
     assert said((0,), False, lines=())
@@ -103,6 +104,17 @@ def a_campaigns_steps_are_held_to_its_saves():
         assert said([("saved",) + before + ("a",), ("resumed",) + after + ("a",)]) == ["resumed"], (before, after)
     assert said([("saved", 400, 200, "a"), ("resumed", 230, 200, "b")]) == ["resumed"]
     assert said([("saved", 400, 200, "a"), ("restarted", 1000, None, "a")]) == ["restarted"]
+    # After a walk, leave the map for another game and resume at the tick when the walk ended.
+    probe = Probe(lambda line: None, None, None)
+    with replaced(feet=walking_sticks, campaign_state=lambda mem, address: mem):
+        for step, level, ticks in (("walk", (1, 2, False, 0), (100, 100, 160, 165)),
+                                   ("plays 2", (2, 2, False, 0), (5, 5)),
+                                   ("resumed", (1, 2, True, 165), (170, 170))):
+            probe.done("campaign " + step)
+            for tick in ticks:
+                probe.look(level, tick, 0)
+            assert not probe.active, step
+    assert probe.kept["left"]["tick"] == 165 and not measurement_faults(probe.results)
     # another game played in between is not the one that was left
     assert said([("saved", 400, 200, "a"), ("plays 2", 50, None, "b"), ("resumed", 230, 200, "a")]) == []
     assert said([("saved", 400, 200, "a"), ("plays 2", 50, None, "b"), ("resumed", 230, 200, "b")]) == ["resumed"]
@@ -174,6 +186,7 @@ def a_checkpoint_is_the_levels_own_new_save():
                     game.put(store + STORE_SAVED, "<B", 1)
                     game.put(store + STORE_TIME, "<i", made[1])
         assert lines[-2:] == ["stick left 0 0", "stick right 0 0"], lines[-2:]
+        assert probe.kept["left"]["save"] == probe.kept["save"]
         return not measurement_faults(probe.results), probe.kept["save"]
     with replaced(feet=walking_sticks):
         assert walks((1600, 1590)) == (True, 1590) and walks((1600, 1590), before=200) == (True, 1590)

@@ -9,7 +9,8 @@ from runner.memory import read_block
 
 # the setting that says where a type's things are marked, how high over the thing the marker stands
 # (ctf_build_objective_marker, marker_list_build_for_item)
-MARKS, MARK_HEIGHT = {1: 0x3a, 9: 0x43, 3: 0x2f}, {1: 0.8, 9: 0.1, 3: 0.1}
+MARKS = {CTF: 0x3a, ASSAULT: 0x43, ODDBALL: 0x2f}
+MARK_HEIGHT = {CTF: 0.8, ASSAULT: 0.1, ODDBALL: 0.1}
 # how much of a stack's end is read; how large a piece of memory with threads' records may be
 STACK_READ, RECORDS_MOST = 0x8000, 0x200000
 # how many looks a second of the game must have had, for the game runs on while a busy PC keeps the runner waiting; and

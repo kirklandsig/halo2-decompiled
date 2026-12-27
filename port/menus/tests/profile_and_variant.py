@@ -15,10 +15,11 @@ import sys
 import tempfile
 from typing import NamedTuple
 
-from measures.gamepad import RUMBLE_AT, VIEWS_LEAST
+from measures.game import EXTRAS, WEAPONS_LISTED, Level
+from measures.gamepad import RUMBLE_AT, VIEWS_LEAST, read_without_hands
 from measures.layout import (
-    AXES, CONTROL_ANGLES, CONTROL_FIRST, CONTROL_SIZE, ENGINE, HEADER_SIZE, LOOKS_AT, LOOKS_SIZE, MAP_GLOBALS,
-    OBJECTS, POOL_MAXIMUM, PROFILE_SIZE, RULES_DATA, RULES_OBJECTS, RULES_TAG, SCENARIO, TICKS)
+    AXES, CONTROL_ANGLES, CONTROL_FIRST, CONTROL_SIZE, ENGINE, HEADER_SIZE, LANGUAGE, LOOKS_AT, LOOKS_SIZE, MAP_GLOBALS,
+    MAP_LANGUAGE, OBJECTS, POOL_MAXIMUM, PROFILE_SIZE, RULES_DATA, RULES_OBJECTS, RULES_TAG, SCENARIO, TICKS)
 from measures.places import (
     ANY, CHOICES, NOTHING, PLACES, PLACE_GROUP, PLACE_KIND, PLACE_SECONDS, PLACE_SIZE, RESPAWN_AT, STATES_AT,
     STATE_SIZE, respawn_seconds, wait_right)
@@ -97,6 +98,10 @@ def a_level_shows_what_each_setting_does():
         assert len(results) == 1 and is_finished(results[0]), results
         assert not measurement_faults(results), (settings, measurement_faults(results))
         assert len(measurement_lines(results)) == 12, measurement_lines(results)
+    # A brief peak still counts even when both motors stop before the measurement ends.
+    speeds = iter((0, 150, 40))
+    with replaced(motor_speed=lambda probe: next(speeds, 0)):
+        assert PlayedLevel().measure()[0]["motors"] == 150
     # (a slow frame's view turns far at once, and its ticks are two at most)
     for frames in ((3,), (1, 2, 1, 7), (12, 1, 1)):
         for settings in asked:
@@ -154,6 +159,24 @@ def each_gamepad_at_one_screen_is_measured_alone():
 
 
 @check
+def automatic_subtitles_use_the_loaded_maps_language():
+    """Without a scenario or with an unknown language the game uses language zero."""
+    game = PlayedLevel()
+    probe = Probe(None, game.names.get, lambda mem: game.session)
+    probe.mem = game
+    world = game.room(0x100)
+    game.put(game.names[MAP_GLOBALS], "<I", world)
+    for loaded, spoken, language, same in ((1, 8, 8, True), (1, 9, 0, True), (0, 8, 8, False), (1, 1, 2, False)):
+        game.put(game.names[SCENARIO], "<I", loaded)
+        game.put(game.names[LANGUAGE], "<I", language)
+        game.put(world + MAP_LANGUAGE, "<I", spoken)
+        for setting, wanted in ((0, not same), (1, True), (2, False)):
+            got = {}
+            read_without_hands(probe, got, {"subtitles": setting})
+            assert (got["same language"], got["subtitles"]) == (same, wanted), got
+
+
+@check
 def a_variant_is_held_to_the_one_that_was_kept():
     """A variant's readings: every setting its type offers must change unless the shared pages are left alone, and the
     running game must have the kept one, in the same run and in a later one on the same saves (settings.json)."""
@@ -183,6 +206,8 @@ def a_variant_is_held_to_the_one_that_was_kept():
         other = measurement_faults([begins, kept, reading("plays", variant(engine, every[1:]))])
         assert len(other) == 1 and "0x%x" % every[0] in other[0], other
     raw = variant(2, (0x2, 0x4b))
+    for what in ("kept", "plays"):
+        assert "a reading before" in measurement_faults([reading(what, raw)])[0]
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         path = os.path.join(d, KEPT_FILE)
         level = PlayedLevel(speed=8).measure()
@@ -197,6 +222,28 @@ def a_variant_is_held_to_the_one_that_was_kept():
         fresh = PlayedLevel(speed=3).measure()
         keep_profiles(path, fresh, True)
         assert "kept" not in fresh[0] and not measurement_faults(fresh)
+
+
+@check
+def writing_a_variant_bit_preserves_its_neighbours():
+    """Check both changes of a shared word and the value read back after an ignored write."""
+    game = PlayedLevel()
+    field = game.names[MANAGER] + EDITED_VARIANT + FIELDS[0x14][1]
+    game.put(field, "<I", 0x80000001)
+    writes = []
+
+    def write(at, data):
+        assert at == field and len(data) == 4
+        writes.append(int.from_bytes(data, "little"))
+        if len(writes) < 3:
+            game.put(at, "<4B", *data)
+
+    probe = Probe(None, game.names.get, None, put=write)
+    probe.done("variant puts 14-1 14-0 14-1")
+    probe.look(game, None, 0)
+    probe.look(game, None, 1)
+    assert writes == [0x80000003, 0x80000001, 0x80000003], writes
+    assert probe.results[0]["puts"] == [[0x14, 1, 0, 1], [0x14, 0, 1, 0], [0x14, 1, 0, 0]]
 
 
 @check
@@ -354,6 +401,26 @@ def make_level_with_places(choices, respawn, faults):
     game.put(at["engine"] + STATES_AT + 8 * STATE_SIZE, "<ih", -1, -1 if "used" in faults else 1)
     fill_places(game, at, choices, respawn, faults)
     return game
+
+
+@check
+def the_rules_lists_keep_only_the_tag_numbers():
+    """Weapons and both pairs of extras share the map's rules and ignore the group and high tag bits."""
+    game = make_level_with_places([0] * 7, 0, ())
+    probe = Probe(None, game.names.get, None)
+    probe.mem = game
+    level = Level(probe)
+    at = game.room(24)
+    for i, number in enumerate((0x1234, 0xffff, 0)):
+        game.put(at + i * 8, "<II", 42, 0xe0000000 | number)
+    game.put(level.rules + WEAPONS_LISTED, "<II", 3, at)
+    game.put(level.rules + EXTRAS[0], "<I", at)
+    game.put(level.rules + EXTRAS[1], "<I", at + 8)
+    assert level.listed() == [0x1234, 0xffff, 0]
+    assert level.extras() == [[0x1234, 0xffff], [0xffff, 0]]
+    game.put(game.names[MAP_GLOBALS], "<I", 0)
+    missing = Level(probe)
+    assert missing.listed() == [] and missing.extras() == [[], []]
 
 
 class PlaceReading(NamedTuple):

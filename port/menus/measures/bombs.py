@@ -10,6 +10,11 @@ from measures.game import (
 from measures.layout import TICKS, WALK_MOST
 from measures.walking import Walker
 
+# Real seconds reserved after the approach, and the separate limits for planting and detonation.
+AFTER_APPROACH = 80
+PLANT_SECONDS = 60
+BLAST_SECONDS = 60
+
 
 def arm_bomb(probe, asked, ends):
     """The player at the step's gamepad, who carries a bomb, goes to the other side's goal, where it is armed while its
@@ -48,21 +53,23 @@ def arm_bomb(probe, asked, ends):
 def charge_bomb(probe, walker, me, side, most):
     """Brings SIDE's bomb to the other side's goal and stands there until it is armed, or has MOST ticks of its charge.
     Gives (the tick at which its charge began, or None; the charge; how near the player came)."""
-    level, late, aside = Level(probe), probe.now + WALK_MOST - 80, {}
+    level, late, aside = Level(probe), probe.now + WALK_MOST - AFTER_APPROACH, {}
     got = read_game(probe.mem, probe.at)
     team = got["players"][me]["team"]
     first, charge, near = None, -1, math.inf
     yield from set_out(probe, me, goals(probe, got, team, False))
     while probe.now < late:
         got = read_game(probe.mem, probe.at)
-        state, _, now = slot_state(probe, side)
+        state, _, charge_ticks = slot_state(probe, side)
         # (once it is armed the next tick plants it, if the player stands near enough: both may lie between two looks)
         if state & (ARMED | PLANTED) or not got or got["finish"] or not carries_something(got, me):
             break
         # (the tick at which it began, by the charge it has: outside it loses three ticks for each)
-        if now >= 0 and (first is None or now < charge):
-            first = probe.tick - now
-        first, charge = first if now >= 0 else None, now
+        if charge_ticks < 0:
+            first = None
+        elif first is None or charge_ticks < charge:
+            first = probe.tick - charge_ticks
+        charge = charge_ticks
         if charge >= most:
             break
         mine, places = level.carried(got["players"][me]["unit"]), goals(probe, got, team, False)
@@ -88,12 +95,12 @@ def drop_charged_bomb(probe, walker, me, thing, side, charge):
     values, engine = settings_of(got) if got else ({}, None)
     home = goals(probe, got, got["players"][me]["team"], True) if got else []
     fell, lay, off = yield from let_fall(probe, walker, me, thing, side, 6, back=home[0][0] if home else None)
-    _, _, now = slot_state(probe, side)
+    _, _, charge_ticks = slot_state(probe, side)
     keeps = bool(values[0x61])
     return [("the bomb", "it falls", "it lies there" if fell else "the player still has it", fell),
             ("its charge", "setting 0x61 %s: %s" % (("on", "it stays") if keeps else ("off", "it is gone")),
-             "%s where it had %d ticks" % ("none" if now < 0 else "%d ticks" % now, charge),
-             fell and (now >= charge if keeps else now == -1)),
+             "%s where it had %d ticks" % ("none" if charge_ticks < 0 else "%d ticks" % charge_ticks, charge),
+             fell and (charge_ticks >= charge if keeps else charge_ticks == -1)),
             way_home(values, engine, lay),
             ("the player", "walks 6 units away from it", "%.1f" % off, fell and off >= 6)]
 
@@ -106,7 +113,7 @@ def plant_bomb(probe, walker, me, side, first, asks):
     armed = bool(slot_state(probe, side)[0] & (ARMED | PLANTED))
     out = [("arming it", "setting 0x3f: %d s" % asks, "after %.1f s" % took if armed else "not in %.0f s" % took,
             armed and abs(took - asks) <= 0.5)]
-    planted, late = None, probe.now + 60
+    planted, late = None, probe.now + PLANT_SECONDS
     while armed and planted is None and probe.now < late:
         got, (state, left, _) = read_game(probe.mem, probe.at), slot_state(probe, side)
         if not got or got["finish"] or not state & FLAG_AWAY:
@@ -128,7 +135,7 @@ def plant_bomb(probe, walker, me, side, first, asks):
 def wait_for_blast(probe, me, side, planted, points, more):
     """SIDE's bomb, PLANTED as plant_bomb says or gone before that was seen, goes off after its fuse: MORE points beside
     the POINTS its planter had."""
-    late, state = probe.now + 60, slot_state(probe, side)[0]
+    late, state = probe.now + BLAST_SECONDS, slot_state(probe, side)[0]
     while planted and state & FLAG_AWAY and probe.now < late:
         yield probe.ticks(2)
         got, state = read_game(probe.mem, probe.at), slot_state(probe, side)[0]
