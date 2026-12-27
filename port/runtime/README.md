@@ -41,7 +41,7 @@ written against ([Windows](docs/windows.md)).
 | `memory.c`, `memory_*.h`, `code_memory.c`, `places_*.c` | the console's memory, pages for written code, the fixed places |
 | `sse_fixup.c`, `arm_faults.c` | unaligned moves done for the game; the report of a crash on Linux |
 | `crash_frames.h` | who called the place of a crash, from the thread's stack, for both systems' reports |
-| `input.c`, `input_presses.h`, `gamepad_*.c`, `gamepad_script_*.h` | the four ports; which presses a read of the game's sees; the gamepads of each system; the scripted one, its file and the screens it waits for |
+| `input.c`, `input_presses.h`, `stick_reach.h`, `gamepad_*.c`, `gamepad_script_*.h` | the four ports; which presses a read of the game's sees; how far a stick reaches; the gamepads of each system; the scripted one, its file and the screens it waits for |
 | `console.c` | language, video standard, region, launch |
 | `settings_table.h`, `settings.c`, `settings.py` | [every setting](../docs/settings.md), read by the game and by Python programs |
 | `player.c`, `log_limit.c` | the log, the messages for a player |
@@ -93,12 +93,12 @@ could not use Wine. For `pc_check_test.py` check for `0 not checked`.
 | `settings_file_test.cpp`, `settings_test.py` | the settings file as players and editors write it, for each program that reads it; the file the game writes and adds to |
 | `log_test.cpp` | the log's length, two threads writing, a crash in the middle of a cut |
 | `player_test.cpp` | Linux: a start with no terminal, the log, the messages, the folder of the saves |
-| `input_test.cpp`, `game_input_test.cpp`, `gamepad_first_test.cpp` | the four ports, taps between two reads, rumble; the game's input code; who is player one |
+| `input_test.cpp`, `game_input_test.cpp`, `gamepad_first_test.cpp` | the four ports, taps between two reads, the sticks' reach, rumble; the game's input code; who is player one |
 | `gamepad_test.cpp`, `gamepad_map_test.cpp`, `gamepad_twice_test.cpp` | stand-in Linux devices, maps, ports and a pad that a program shows twice |
 | `gamepad_halves_test.cpp` | Linux: a gamepad in two halves: each button and stick, one half alone, one that goes and comes back, two players' halves back in another order |
 | `gamepad_kinds_test.cpp` | Linux: every button, stick and trigger of thirteen kinds of pad, most with numbers of their own, some with a line in a made-up window library; a pad that has not spoken yet; a keyboard that claims a pad's button |
 | `gamepad_windows_test.cpp` | stand-ins for the Windows library, joystick maps, pads of other makers and a wheel, and the reports of PlayStation pads, their adapter, the Switch Pro Controller and the Joy-Con: start and lamps, two halves as one gamepad, silent, busy and duplicate pads, stick and trigger ranges, and stopping the motors. Its parts are the `gamepad_windows_test_*.h` beside it |
-| `gamepad_range_test.cpp` | Linux: five kinds of pad at every place of their sticks and triggers, through the game's own dead zone and stick shaping, held against the console's pad |
+| `gamepad_range_test.cpp` | Linux: five kinds of pad at every place of their sticks and triggers, through the game's own dead zone and stick shaping, held against the console's pad; round sticks at their edge in every direction |
 | `gamepad_script_test.cpp` | the scripted gamepad, on a clock that the test moves on (`test_clock.h`) |
 | `sse_fixup_test.cpp`, `linux/sse_refused_test.c` | every form of an aligned move, every packed instruction against the processor's own; a stack overflow; the interrupt, and an end that never finishes; a system that refuses the calls the fix-up reads memory with |
 | `crash_frames_test.cpp` | who called the place of a crash, on made-up stacks: a frame pointer that holds something else, frames that lead nowhere, a crash in a library |

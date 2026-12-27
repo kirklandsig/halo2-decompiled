@@ -5,7 +5,10 @@ package io.github.kirklandsig.halo2port;
 final class Pad {
     private int keys, hat;
     private final int[] axes = new int[6];
-    private final int[] words = new int[13];
+    private final int[] words = new int[14];
+
+    // The touch controls send the same state as a gamepad and say so in its last word.
+    Pad(boolean touch) { words[13] = touch ? 1 : 0; }
 
     void key(int bit, boolean down) {
         if (down)
@@ -47,8 +50,8 @@ final class Pad {
         axes[4 + index] = Math.round(255 * Math.max(0, Math.min(1, value)));
     }
 
-    // JNI copies these 13 words before returning. Reuse them on the next event.
-    // Buttons come first, then eight pressures and the four stick axes.
+    // JNI copies these 14 words before returning. Reuse them on the next event.
+    // Buttons come first, then eight pressures, the four stick axes and 1 for touch.
     int[] snapshot() {
         words[0] = (keys & 255) | hat;
         for (int i = 0; i < 8; i++)

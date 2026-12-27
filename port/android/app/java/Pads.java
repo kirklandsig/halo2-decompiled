@@ -62,7 +62,7 @@ final class Pads implements InputManager.InputDeviceListener {
         // Clear held controls before the game acknowledges pause.
         // Reconnecting each physical pad also stops its motors.
         if (slots.touch())
-            Bridge.pad(0, new Pad().snapshot());
+            Bridge.pad(0, new Pad(true).snapshot());
         for (int i = 0; i < devices.length; i++)
             if (devices[i] != null)
                 connect(i, devices[i]);
@@ -87,7 +87,7 @@ final class Pads implements InputManager.InputDeviceListener {
             devices[i].getVibrator().cancel();
         devices[i] = device;
         vibrating[i] = false;
-        pads[i] = new Pad();
+        pads[i] = new Pad(false);
         Bridge.pad(i, pads[i].snapshot());
     }
 

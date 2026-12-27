@@ -8,7 +8,7 @@ import static io.github.kirklandsig.halo2port.Touch.*;
 
 final class TouchTest {
     private static final float MM = 480 / 25.4f;
-    private static final int[] neutral = new int[13];
+    private static final int[] neutral = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
 
     private static Touch phone() {
         Touch touch = new Touch();

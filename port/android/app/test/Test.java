@@ -337,7 +337,7 @@ public class Test {
         assert slots.connect(77, "pad3") == 3;
         assert slots.connect(80, "extra") == 1;
         assert slots.find(12) == 2 && slots.find(11) == -1;
-        Pad pad = new Pad();
+        Pad pad = new Pad(false);
         stickPlaces(pad);
         pad.stick(0, 0);
         pad.stick(1, -1);
@@ -352,7 +352,7 @@ public class Test {
         pad.key(14, true);
         assert pad.snapshot()[7] == 255;
         pad.key(14, false);
-        assert Arrays.equals(pad.snapshot(), new int[]{5,255,0,0,0,255,0,128,255,0,32767,-32768,-32768});
+        assert Arrays.equals(pad.snapshot(), new int[]{5,255,0,0,0,255,0,128,255,0,32767,-32768,-32768,0});
         System.out.println("PASS four slots, reconnection, hats, keys, triggers, the sticks' places and signs");
 
         Bridge.load();

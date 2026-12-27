@@ -22,7 +22,7 @@ final class Touch {
     }
 
     final Place[] places = new Place[LOOK + 1];
-    private final Pad pad = new Pad();
+    private final Pad pad = new Pad(true);
     private float middle, pixelsPerMm;
     private float dx, dy;
     private boolean turning;

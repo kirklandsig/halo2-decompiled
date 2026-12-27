@@ -104,7 +104,7 @@ port_last(tail, sizeof tail);
   - Send the whole state when a gamepad is connected and at each change; NULL disconnects it.
   - The header has the order of the bits and bytes. A pressed face button is 255, and up is positive on both sticks.
     Send a stick's place as the gamepad gives it: the game takes its own dead zone away, and a second one in the app
-    would slow the view down. The touch controls send the same kind of state.
+    would slow the view down. The touch controls send the same kind of state, with `touch` set to 1.
   - The game looks at the state at its own reads, so a tap that is over between two of them is missed.
 * **`port_rumble`** gives the strength of both motors. Poll it, scale it to the vibrator there is, and cancel the
   vibration when a gamepad goes, at a pause and at a stop.

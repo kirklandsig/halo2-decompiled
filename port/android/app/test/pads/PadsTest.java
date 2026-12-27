@@ -9,7 +9,7 @@ import java.util.Arrays;
 class Overlay {
     void enable(boolean on) {
         if (on)
-            Bridge.pad(0, new Pad().snapshot());
+            Bridge.pad(0, new Pad(true).snapshot());
     }
     void setAlpha(float value) {}
 }
@@ -38,8 +38,10 @@ public class PadsTest {
                     Bridge.states[i][0] = 1;
             }
             pads.pause();
+            int[] neutral = new int[14];
+            neutral[13] = count == 0 ? 1 : 0;   // the touch controls say so
             for (int i = 0; i < connected; i++)
-                assert Arrays.equals(Bridge.states[i], new int[13]);
+                assert Arrays.equals(Bridge.states[i], neutral);
         }
         System.out.println("PASS neutral touch and four controllers on pause, two removed in background");
 
