@@ -809,7 +809,7 @@ void profile_edit_delete()
 	g_window_manager.profile_edit.profile_index = NONE;
 }
 
-void global_preferences_set_playlist(long hopper_index);
+void global_preferences_set_playlist(long playlist_index);
 
 // Stores the index of the chosen matchmaking hopper, the playlist that players are matched in, and remembers it in
 // the preferences unless it is NONE.

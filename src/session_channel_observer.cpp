@@ -2336,25 +2336,26 @@ static inline bool observer_party_get(c_network_game_session **session)
 	bool result = false;
 	if (g_session_lifecycle_state.initialized)
 	{
-		c_network_game_session *current = (c_network_game_session *)g_session_lifecycle_state.party_session;
-		if (current->state)
+		c_network_game_session *party = (c_network_game_session *)g_session_lifecycle_state.party_session;
+		if (party->state)
 		{
-			*session = current;
+			*session = party;
 			result = true;
 		}
 	}
 	return result;
 }
 
+// Returns the live match session under the same conditions as the party lookup.
 static inline bool observer_match_get(c_network_game_session **session)
 {
 	bool result = false;
 	if (g_session_lifecycle_state.initialized)
 	{
-		c_network_game_session *other = (c_network_game_session *)g_session_lifecycle_state.match_session;
-		if (other->state)
+		c_network_game_session *match = (c_network_game_session *)g_session_lifecycle_state.match_session;
+		if (match->state)
 		{
-			*session = other;
+			*session = match;
 			result = true;
 		}
 	}

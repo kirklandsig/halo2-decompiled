@@ -54,10 +54,10 @@ bool __fastcall word_bit_iterator_next(s_word_bit_iterator *iterator, long *bit_
 bool __fastcall camera_find_cluster(point3f *point, long *cluster, long *leaf);
 
 /* Builds visibility for the current camera and records the clusters it sees.
-   local_player_index is a local user slot from 0 to 3, or NONE.
+   local_user_index is a local user slot from 0 to 3, or NONE.
    In first person the query adds that user's unit if the search misses it and the object list
    has room before its last slot. Placed objects have a separate visibility test when enabled. */
-void __fastcall render_view_build_visibility(long local_player_index);
+void __fastcall render_view_build_visibility(long local_user_index);
 
 /* Requests all predicted resources for the cluster and every cluster potentially visible from it. Skips NONE. */
 void __fastcall cluster_predict_visible_resources(long cluster_index);

@@ -138,7 +138,7 @@ void global_preferences_set_profile_name(long controller_index, wchar_t const *n
 	global_preferences_globals.dirty = true;
 }
 
-// Finds the saved profile whose name the preferences keep for a controller.
+// Writes the index of the controller's last profile, or NONE if the name no longer matches a profile.
 // @retail 0x120e20
 void global_preferences_get_profile_index(long *profile_index, long controller_index)
 {
@@ -156,11 +156,11 @@ void global_preferences_set_game_variant_name(wchar_t const *name)
 
 // Remembers the index of the playlist chosen last, unless it is NONE.
 // @retail 0x121040
-void global_preferences_set_playlist(long hopper_index)
+void global_preferences_set_playlist(long playlist_index)
 {
-	if (hopper_index != NONE)
+	if (playlist_index != NONE)
 	{
-		global_preferences_globals.current.last_playlist_selection = hopper_index;
+		global_preferences_globals.current.last_playlist_selection = playlist_index;
 		global_preferences_globals.dirty = true;
 	}
 }

@@ -945,6 +945,8 @@ enum
 };
 
 #define k_water_direction_w 0.497f
+#define k_water_near_step -12.0f
+#define k_water_angle_step_fraction 0.04f
 #define k_water_maximum_half_angle 0.7806858f
 #define k_water_width_margin 1.13f
 #define k_water_vertex_mode 1
@@ -972,8 +974,9 @@ void water_set_vertex_constants(s_water_plane_view const *state)
 	// The shader gets the scale and offset that turn a depth at the start of the fade into 0 and one at its end into 1.
 	// Depths run from 0 to 16777215 at the far distance, the range of the 24-bit depth buffer. The numbers are
 	// k_maximum_depth as a double, to match the original's code.
-	if (state->far_distance > 0.0001f && state->fade_start > 0.0001f && state->fade_end > 0.0001f &&
-		state->fade_end - state->fade_start > 0.0001f)
+	if (state->far_distance > k_real_math_minimum_length && state->fade_start > k_real_math_minimum_length &&
+		state->fade_end > k_real_math_minimum_length &&
+		state->fade_end - state->fade_start > k_real_math_minimum_length)
 	{
 		real inverse = 1.0f / state->far_distance;
 		struct { real b, a; } fade_depth;
@@ -998,6 +1001,7 @@ void water_set_vertex_constants(s_water_plane_view const *state)
 	D3DDevice_SetRenderState(D3DRS_FOGCOLOR, pack_color3f(&state->fog_color));
 	real parameters[k_water_wave_parameter_count];
 	memcpy(parameters, state->wave_parameters, sizeof(parameters));
+	// The last two wave parameters become reciprocals only when safely above zero.
 	if (parameters[2] > 0.0001f)
 		parameters[2] = 1.0f / parameters[2];
 	if (parameters[3] > 0.0001f)
@@ -1184,8 +1188,8 @@ void water_update_transform(s_water_plane_view const *state)
 	real distance = camera.z - height;
 	if (distance < 0.0f)
 		distance = 0.0f - distance;
-	if (distance < 0.0001f)
-		distance = 0.0001f;
+	if (distance < k_real_math_minimum_length)
+		distance = k_real_math_minimum_length;
 	matrix4x3_from_up_and_forward(&g_water_camera_matrix, &g_render_view_storage.camera.forward, g_real_math_up3d);
 	g_water_camera_matrix.position.x = camera.x;
 	g_water_camera_matrix.position.y = camera.y;
@@ -1223,7 +1227,7 @@ void water_update_transform(s_water_plane_view const *state)
 	matrix[2][3] = g_water_camera_matrix.position.z;
 	/* The two near corners, then the two far ones. The near edge uses an angle of
 	   minus 12 steps of 0.04 times the mesh angle, or -0.48 times the mesh angle. */
-	real corner_x = tanf(-12.0f * (state->mesh_angle * 0.04f));
+	real corner_x = tanf(k_water_near_step * (state->mesh_angle * k_water_angle_step_fraction));
 	real tangent2 = tanf(state->mesh_angle * 0.5f) * state->width_scale;
 	real corner_y = sqrtf(corner_x * corner_x + 1.0f) * tangent2;
 	g_water_mesh_corners[0].x = corner_x;
@@ -1657,6 +1661,8 @@ PRIVATE inline s_geometry_stream *lightmap_get_vertex_direction_stream(s_level_l
 	return result;
 }
 
+enum { k_lightmap_palette_stage = 3 };
+
 // Draws a visible part from its record: baked light, vertex streams, shader state and triangles. packed is
 // the handle of the part. A compound material gets no baked light, its bitmaps are asked for ahead, and it may
 // need the copy of the screen.
@@ -1688,7 +1694,7 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long deta
 	shader_update_render_textures(tag, mode);
 	visible_entry_set_transform((s_render_transform_record *)entry);
 	visible_geometry_set_vertex_bounds(entry, &part->type);
-	byte const *selection = (byte const *)visible_geometry_get_section_info(index, (entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_is_instance_bit)) != 0);
+	byte const *section_info = (byte const *)visible_geometry_get_section_info(index, (entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_is_instance_bit)) != 0);
 	// The light of the vertices: that worked out for an object, or the baked one of the lightmap
 	void *light_transfer = 0;
 	if (mode == _render_mode_light_transfer && entry->tag != NONE && !compound)
@@ -1742,7 +1748,7 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long deta
 		if (palette_index != NONE)
 		{
 			// Texture stage 3 uses the lightmap palette.
-			lightmap_palette_select(3, palette_index);
+			lightmap_palette_select(k_lightmap_palette_stage, palette_index);
 			palette_requested = true;
 		}
 		g_shader_input_state.bitmap_index = bitmap;
@@ -1751,7 +1757,7 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long deta
 	// The prefetch starts at the address of the pointer field itself and steps by one stream.
 	for (short i = 0; i < draw->stream_count; ++i)
 		_mm_prefetch((char *)&geometry->streams + i * (long)sizeof(s_geometry_stream), _MM_HINT_T0);
-	_mm_prefetch((char *)selection, _MM_HINT_T0);
+	_mm_prefetch((char *)section_info, _MM_HINT_T0);
 	_mm_prefetch((char *)part, _MM_HINT_T0);
 	_mm_prefetch((char *)geometry, _MM_HINT_T0);
 	_mm_prefetch((char *)light_transfer, _MM_HINT_T0);
@@ -1778,7 +1784,7 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long deta
 		if ((bool)((record->pass->flags >> _shader_variant_reads_refraction_bit) & 1))
 			water_capture_refraction();
 	}
-	if (geometry_part_set_vertex_shader(record->pass->program, selection, &part->type, (byte const *)geometry,
+	if (geometry_part_set_vertex_shader(record->pass->program, section_info, &part->type, (byte const *)geometry,
 		(s_vertex_buffer_view *)light_transfer, (s_vertex_buffer_view *)directions, (s_vertex_buffer_view *)colors))
 	{
 		// Set the shader pass and draw the part, or only its visible subparts.

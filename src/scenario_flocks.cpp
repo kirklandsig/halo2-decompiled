@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Scenario flocks manage groups of creatures in the current BSP. Members steer away from volume
-   boundaries and disturbances, and scripts can find a flock by name.
+/* Scenario flocks manage groups of creatures in the current BSP (the loaded section of the level).
+   Members steer away from volume boundaries and disturbances, and scripts can find a flock by name.
    Start at flock_create_for_current_bsp for creation and flock_update_activity for the update.
    flock_update.cpp calls the update for each flock. ai_update_wander_direction also serves swarms,
    the small creatures that one actor controls together. */
@@ -260,6 +260,7 @@ inline real flock_boundary_clip(real distance, real maximum)
 	return distance < 0.0f ? 0.0f : distance > maximum ? maximum : distance;
 }
 
+// Adds a weighted steering direction to the combined push.
 inline void flock_add_direction(vector3f const *axis, real scale, vector3f *direction)
 {
 	direction->i += axis->i * scale;
@@ -267,6 +268,7 @@ inline void flock_add_direction(vector3f const *axis, real scale, vector3f *dire
 	direction->k += axis->k * scale;
 }
 
+// Moves the point by a signed distance along one volume axis.
 inline void flock_move_point(point3f *point, vector3f const *axis, real distance)
 {
 	point->x += axis->i * distance;
@@ -531,7 +533,8 @@ void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real magn
 }
 
 // The spawn loop builds flock->active_spawn_mask from the active clusters above the spawn points.
-// It uses byte offsets to match the original's code. The loop visits definition->source_count sources.
+// A cluster is a region of the level that the game can activate as a unit.
+// The loop uses byte offsets to match the original's code. The loop visits definition->source_count sources.
 // Each source starts with definition->sources[spawn_index].position. The loop finds the cluster above
 // that point and tests its bit in g_current_game->active_clusters.
 #define FLOCK_FIELD(type, base, record, field) (*(type *)((byte *)(base) + (long)offsetof(record, field)))

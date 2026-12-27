@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // The scenario's interpolators, called ramps here. Each moves a named value from a start to a target over time.
+// A tag function is the curve stored in the map that turns the raw value into an output.
 // A ramp can feed its value into another ramp or scale another's output.
 // Scripts start ramps with interpolator_start. The game advances them in interpolators_update
 // on frames with positive elapsed game time.
@@ -13,6 +14,10 @@
 #include "game_time.h"
 #include "tag_function.h"
 #include "tag_function_data.h"
+
+// The scenario stores the curve as generic tag data. Its address points at the function header.
+CHECK_SIZE(s_function_data, sizeof(s_tag_data));
+CHECK_OFFSET(s_function_data, header, offsetof(s_tag_data, address));
 
 #define k_interpolator_toggle_threshold 0.5f
 #define k_interpolator_toggle_seconds 2.0f
@@ -47,6 +52,8 @@ real __stdcall interpolator_evaluate(long index, real input)
 				if (scale_state)
 					scale = interpolator_evaluate(definition->scale_index, scale_state->value);
 				result = scale * output;
+				// Reading s_function_data::header through the generic address keeps the
+				// register allocation around the recursive call.
 				s_function_header const *header = (s_function_header const *)function_data->address;
 				if (!(header->flags & k_function_output_kind_mask))
 				{
@@ -198,7 +205,7 @@ void interpolators_update(real frame_seconds)
 					state->current_time = time;
 					state->value = value;
 				}
-				if (((s_function_header const *)definition->function.address)->type == _function_periodic)
+				if (((s_function_data const *)&definition->function)->header->type == _function_periodic)
 					state->periodic = true;
 				else
 					state->periodic = false;
@@ -321,8 +328,8 @@ bool interpolator_select_for_toggle(long name)
 	return false;
 }
 
-// Finds a ramp's state by name, or NULL. Like interpolator_get, this lookup selects the last successful
-// match for the toggle command.
+// Returns the first ramp with this name, or NULL. A successful lookup also selects it for the next toggle.
+// Unlike interpolator_get, this inline lookup needs no output for the index.
 __forceinline s_interpolator_state *interpolator_find(long name)
 {
 	s_interpolator_state *result = NULL;
@@ -346,7 +353,8 @@ __forceinline s_interpolator_state *interpolator_find(long name)
 	return result;
 }
 
-/* Starts a ramp like interpolator_start, but a cosine curve eases into and out of the transition. */
+/* Starts a ramp with a cosine curve that eases into and out of the transition.
+   Returns its scenario index, or NONE for an unknown name. */
 // @retail 0x135180
 long interpolator_start_eased(long name, real target, real seconds)
 {

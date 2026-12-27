@@ -102,7 +102,7 @@ enum
 /* The size of a light of type 0, which shines in all directions. */
 struct s_light_sphere_shape
 {
-	byte unknown00[4];
+	byte unused[4];
 	real radius_a;
 	real radius_b;
 	real radius;  /* larger of the two scaled radii, in world units */
@@ -111,7 +111,7 @@ struct s_light_sphere_shape
 /* The size of a light of any other type, which shines along a direction. */
 struct s_light_cone_shape
 {
-	byte unknown00[4];
+	byte unused[4];
 	vector3f direction;
 	real distance;  /* forward distance to the endpoint, or 1 if that distance is too small or negative */
 	real slope_x;

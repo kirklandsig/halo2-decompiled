@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Scenery objects use scenario placements to choose pathfinding and baked lighting for the current BSP.
+/* Scenery objects use scenario placements to choose pathfinding and baked lighting for the current BSP,
+   the loaded section of the level.
    Their callbacks also control animation and register scenery objects for collision surface lookups.
    Start at g_object_type_scenery for the list of callbacks. */
 
@@ -97,6 +98,7 @@ CHECK_SIZE(s_scenery_scenario_view, 0x60);
 /* The baked lighting of the loaded BSP. */
 s_lightmap_tag_view *g_level_baked_lighting;
 
+// Each object carries its node matrices and animation state at offsets from its own base.
 #define SCENERY_GET(index) ((s_scenery_object_datum *)OBJECT_DATUM_AT(index))
 #define TAG_DATA(type, index) ((type *)g_tag_instances[(index) & k_tag_index_mask].bytes)
 
@@ -267,7 +269,7 @@ long scenery_get_animation_frames_left(long object_index)
 	return result;
 }
 
-bool __stdcall scenery_create(long scenery_index, void *placement, bool *failed);
+bool __stdcall scenery_create(long scenery_index, void *placement, bool *out_of_memory);
 bool __stdcall scenery_advance_animation(long scenery_index);
 void __stdcall scenery_on_removal(long scenery_index);
 
@@ -343,7 +345,7 @@ void scenery_play_default_animation(long scenery_index)
 
 // Initializes the scenery's baked lighting, physics and animation and always returns true.
 // Registers the scenery for surface lookups if the placement has a mapping.
-// Creation clears the flags even after starting the idle loop.
+// Creation clears the flags even after starting the idle loop. This callback leaves out_of_memory alone.
 // @retail 0x10a1b0
 bool __stdcall scenery_create(long scenery_index, void *placement, bool *out_of_memory)
 {

@@ -6,6 +6,7 @@
 // Locals named ..._reference hold the address of a parameter, which keeps the parameter on the stack as in the
 // original's code.
 
+#include "bit_vector.h"
 #include "model_tag.h"
 #include "object_datum.h"
 #include "object_kinds.h"
@@ -41,6 +42,7 @@
 #include "physical_memory.h"
 #include <string.h>
 #include <xtl.h>
+#include "physical_memory_stages.h"
 
 #include "render_visibility_lists.h"
 #include "render_device.h"
@@ -90,7 +92,7 @@ void *decal_vertex_cache_get_vertices(long index)
 	long offset = block->offset << manager->page_shift;
 	block->time = manager->time;
 	D3DDevice_FlushVertexCache();
-	return (void *)((resource->Data | 0x80000000) + offset);  // the processor's address of the device's memory
+	return (void *)((resource->Data | k_physical_address_flag) + offset);  // the processor's address of the device's memory
 }
 
 // Supplies the bounds the vertex shader uses to unpack compressed model vertices.
@@ -212,7 +214,7 @@ void visible_clusters_mark_seen(void)
 	for (long i = 0; i < list->cluster_count; ++i)
 	{
 		long index = list->clusters[i].index;
-		g_visible_cluster_mask.bits[index >> 5] |= 1 << (index & 31);
+		g_visible_cluster_mask.bits[index >> k_bit_vector_dword_shift] |= 1 << (index & k_bit_vector_dword_mask);
 	}
 }
 
@@ -262,11 +264,12 @@ void cluster_predict_visible_resources(long cluster_index)
 	if (cluster_index != NONE)
 	{
 		s_structure_bsp_tag *structure = g_loaded_level_section;
-		dword const *visible = structure->cluster_visibility + ((structure->cluster_count + 31) >> 5) * (short)cluster_index;
+		dword const *visible = structure->cluster_visibility +
+			((structure->cluster_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift) * (short)cluster_index;
 		predicted_resources_request(&structure->clusters[cluster_index].predicted_resources, _predicted_resources_all);
 		for (long i = 0; i < structure->cluster_count; ++i)
 		{
-			if (visible[i >> 5] & (1 << (i & 31)))
+			if (visible[i >> k_bit_vector_dword_shift] & (1 << (i & k_bit_vector_dword_mask)))
 				predicted_resources_request(&structure->clusters[i].predicted_resources, _predicted_resources_all);
 		}
 	}
@@ -281,19 +284,20 @@ void cluster_predict_adjacent_resources(long cluster_index)
 	if (cluster_index != NONE)
 	{
 		s_structure_bsp_tag *structure = g_loaded_level_section;
-		dword const *visible = structure->cluster_visibility + ((structure->cluster_count + 31) >> 5) * (short)cluster_index;
+		dword const *visible = structure->cluster_visibility +
+			((structure->cluster_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift) * (short)cluster_index;
 		predicted_resources_request(&structure->clusters[cluster_index].predicted_resources, _predicted_resources_without_bitmaps);
 		for (long i = 0; i < structure->cluster_count; ++i)
 		{
-			if (g_visible_cluster_mask.bits[i >> 5] & (1 << (i & 31)))
+			if (g_visible_cluster_mask.bits[i >> k_bit_vector_dword_shift] & (1 << (i & k_bit_vector_dword_mask)))
 			{
 				s_level_cluster *cluster = &structure->clusters[i];
 				for (long j = 0; j < cluster->portal_count; ++j)
 				{
 					s_structure_portal *portal = &structure->portals[cluster->portal_indices[j]];
 					short adjacent = portal->back_cluster_index == i ? portal->front_cluster_index : portal->back_cluster_index;
-					if ((visible[adjacent >> 5] & (1 << (adjacent & 31))) &&
-						!(g_visible_cluster_mask.bits[adjacent >> 5] & (1 << (adjacent & 31))))
+					if ((visible[adjacent >> k_bit_vector_dword_shift] & (1 << (adjacent & k_bit_vector_dword_mask))) &&
+						!(g_visible_cluster_mask.bits[adjacent >> k_bit_vector_dword_shift] & (1 << (adjacent & k_bit_vector_dword_mask))))
 					{
 						cluster = &structure->clusters[adjacent];
 						predicted_resources_request(&cluster->predicted_resources, _predicted_resources_without_bitmaps);
@@ -421,6 +425,7 @@ void __stdcall decals_draw_cluster(long cluster_index, short mask)
 					texture_stage_bind_typed_bitmap(0, _bitmap_type_flat, g_decal_current_bitmap_tag_index, 1, (short)g_decal_current_bitmap_index, 0.0f);
 					texture_stages_apply();
 				}
+				// The comparison and copy use the four color bytes as one packed value.
 				if (*(dword *)g_decal_current_color != entry->color || g_decal_color_pending)
 				{
 					*(dword *)g_decal_current_color = entry->color;
@@ -584,7 +589,7 @@ void render_globals_setup(void)
 
 extern real g_placement_unpack_xy_scale, g_placement_unpack_z_scale;
 
-// Decodes a position within an 8-unit cell. X and Y each use 10 bits, Z uses the remaining 12.
+// Writes and returns the position within an 8-unit cell. X and Y each use 10 bits, Z uses the remaining 12.
 // @retail 0x3f220
 point3f *placement_unpack_position(dword packed_x, dword packed_y, dword packed_z, point3f *out)
 {
@@ -698,7 +703,7 @@ void visible_geometry_mark_subparts(short index, bool ranges,
 		if (!ranges)
 		{
 			dword bit = (word)enclosed->indices[i];
-			mask[bit >> 5] |= 1 << (bit & 31);
+			mask[bit >> k_bit_vector_dword_shift] |= 1 << (bit & k_bit_vector_dword_mask);
 		}
 		else
 		{
@@ -706,7 +711,7 @@ void visible_geometry_mark_subparts(short index, bool ranges,
 			for (long j = geometry->tree_indices[(short)enclosed->indices[i] + geometry->subpart_count]; j <= end; ++j)
 			{
 				dword bit = geometry->tree_indices[(short)j];
-				mask[bit >> 5] |= 1 << (bit & 31);
+				mask[bit >> k_bit_vector_dword_shift] |= 1 << (bit & k_bit_vector_dword_mask);
 			}
 			++i;
 		}
@@ -714,7 +719,7 @@ void visible_geometry_mark_subparts(short index, bool ranges,
 	for (long i = 0; i < leaf_indices->count; ++i)
 	{
 		dword bit = (word)leaf_indices->indices[i];
-		mask[bit >> 5] |= 1 << (bit & 31);
+		mask[bit >> k_bit_vector_dword_shift] |= 1 << (bit & k_bit_vector_dword_mask);
 	}
 }
 
@@ -723,31 +728,32 @@ PRIVATE __forceinline void mark_visible_part(s_draw_geometry *geometry, long ind
 {
 	s_geometry_part_range *part = TABLE_ENTRY(s_geometry_part_range, geometry->parts, index);
 	for (long bit = part->first_subpart; bit < part->first_subpart + part->subpart_count; ++bit)
-		mask[bit >> 5] |= 1 << (bit & 31);
+		mask[bit >> k_bit_vector_dword_shift] |= 1 << (bit & k_bit_vector_dword_mask);
 }
 
-// Marks all subparts of each visible part of an entry. With ranges set, each pair of indices in the first list gives
+// Marks all subparts of each visible part of an entry. Normally both lists hold individual part indices.
+// With ranges set, each pair of indices in enclosed gives
 // the ends of an inclusive run in the order of the tree of parts. The two lists for that tree follow the two for
 // subparts in tree_indices: part_count parts in tree order, then the place in that order for each end of a run.
 // @retail 0x45a80
-void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility_list const *enclosed_ranges,
+void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility_list const *enclosed,
 	s_geometry_visibility_list const *leaf_indices)
 {
 	short const *index_reference = &index;
 	s_draw_geometry *geometry = visible_entry_geometry(*index_reference);
 	s_visible_geometry_entry *entry = &g_visible_geometry.visible_geometry_entries[*index_reference];
 	dword *mask = VISIBLE_ENTRY_SUBPARTS(entry);
-	if (enclosed_ranges->count > 0 || leaf_indices->count > 0)
+	if (enclosed->count > 0 || leaf_indices->count > 0)
 		entry->render_flags |= VISIBLE_ENTRY_FLAG(_visible_entry_is_marked_bit);
-	for (long i = 0; i < enclosed_ranges->count; ++i)
+	for (long i = 0; i < enclosed->count; ++i)
 	{
 		if (!ranges)
-			mark_visible_part(geometry, (word)enclosed_ranges->indices[i], mask);
+			mark_visible_part(geometry, (word)enclosed->indices[i], mask);
 		else
 		{
-			word end = geometry->tree_indices[(short)enclosed_ranges->indices[i + 1]
+			word end = geometry->tree_indices[(short)enclosed->indices[i + 1]
 				+ geometry->part_count + 2 * geometry->subpart_count];
-			for (long j = geometry->tree_indices[(short)enclosed_ranges->indices[i]
+			for (long j = geometry->tree_indices[(short)enclosed->indices[i]
 				+ geometry->part_count + 2 * geometry->subpart_count]; j <= end; ++j)
 			{
 				long part = geometry->tree_indices[(short)j + 2 * geometry->subpart_count];
@@ -778,12 +784,12 @@ void visible_clusters_mark_seen(void);
 // the object list has room before its last slot.
 // Placed objects have a separate visibility test when enabled.
 // @retail 0x2b990
-void render_view_build_visibility(long local_player_index)
+void render_view_build_visibility(long local_user_index)
 {
 	s_placement_table_view const *tree = placement_table_get();
 	long object_index;
-	long player_index = player_get_index(local_player_index);
-	if (player_index != NONE && !camera_get_view_type(local_player_index))
+	long player_index = player_get_index(local_user_index);
+	if (player_index != NONE && !camera_get_view_type(local_user_index))
 		object_index = PLAYER_DATUM_AT(player_index)->unit_index;
 	else
 		object_index = NONE;
@@ -873,7 +879,7 @@ bool visible_geometry_part_is_visible(dword const *mask, short index, long part_
 		long first = part->first_subpart;
 		long count = part->subpart_count;
 		for (long i = first; i < first + count && !result; ++i)
-			result = (mask[i >> 5] & (1 << (i & 31))) != 0;
+			result = (mask[i >> k_bit_vector_dword_shift] & (1 << (i & k_bit_vector_dword_mask))) != 0;
 	}
 	return result;
 }
@@ -992,9 +998,9 @@ bool light_should_draw(long index, s_light_shape *shape)
    The selected sections must already be loaded.
    Returns the render memory handle or NONE. The calling convention matches the original's code. */
 // @retail 0x3e380 standard
-long s_model_region_sections::build_node_matrices(long model_index, byte lod, transform4x3f const *nodes, long *matrix_count, long extra_bytes)
+long s_model_region_sections::build_node_matrices(long render_model_index, byte lod, transform4x3f const *nodes, long *matrix_count, long extra_bytes)
 {
-	long count = render_model_count_matrices(model_index, lod, (byte const *)section_indices);
+	long count = render_model_count_matrices(render_model_index, lod, (byte const *)section_indices);
 	*matrix_count = count;
 	long bytes = 0;
 	if (count > 0)
@@ -1005,7 +1011,7 @@ long s_model_region_sections::build_node_matrices(long model_index, byte lod, tr
 		s_render_model_matrix_set *out = NULL;
 		if (render_memory_handle_valid(result))
 			out = (s_render_model_matrix_set *)(g_render_memory_arena.workspace.data + (result & k_render_memory_handle_offset_mask));
-		render_model_build_matrix_set(NONE, model_index, nodes, (byte const *)section_indices, lod, false, out);
+		render_model_build_matrix_set(NONE, render_model_index, nodes, (byte const *)section_indices, lod, false, out);
 	}
 	return result;
 }
@@ -1078,7 +1084,7 @@ PRIVATE inline u_view_stamp view_stamp_get()
 }
 
 /* Returns the controls of the local user whose view this is, if they request zoom, or null. */
-PRIVATE inline s_player_control_view *active_view_entry_get()
+PRIVATE inline s_player_control_view *zoom_requesting_player_controls_get()
 {
 	if (g_render_view_storage.view_context.local_user != NONE)
 	{
@@ -1113,7 +1119,7 @@ void object_render_batch_prepare(bool ignores_first_person, long query_mode, lon
 	long model_count = object_render_batch_setup((byte *)batch, object_index, distance, query_mode,
 		&batch->uses_first_person_models, ignores_first_person, &initial_level);
 	batch->detail_level = initial_level;
-	if (batch->uses_first_person_models && active_view_entry_get())
+	if (batch->uses_first_person_models && zoom_requesting_player_controls_get())
 		model_count = 0;
 	batch->model_count = 0;
 	short lightmap_index = NONE;

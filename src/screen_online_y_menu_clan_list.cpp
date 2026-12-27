@@ -32,6 +32,7 @@
 
 enum { k_clan_submenu_open_flags = 0 };
 
+// Registers the handler for selecting a clan row.
 // @retail 0x2b3f15
 c_y_menu_clan_list::c_y_menu_clan_list(word user_flags) :
 	c_y_menu_list(user_flags),
@@ -48,7 +49,8 @@ void c_y_menu_clan_list::initialize()
 {
 	data = g_online_player_data.clan_members_list;
 	item_count = NONE;
-	((c_widget *)this)->owns_record_pool = 0;
+	owns_record_pool = 0;
+	// The base routines below take the navigation view of the widget.
 	((c_widget *)this)->c_widget::initialize();
 }
 
@@ -73,7 +75,7 @@ void c_y_menu_clan_list::update_tree()
 }
 
 // Handle the user's selection of a clan list row.
-// For a player, open a message from that player if available. Otherwise open the member menu.
+// A qualifying message opens in place of the member menu. The clan list ignores friend requests.
 // The empty row offers an invitation or a new clan.
 // @retail 0x2b4059
 void c_y_menu_clan_list::handle_item(s_controller_reference **controller, long *reference_index)
@@ -111,6 +113,7 @@ void c_y_menu_clan_list::handle_item(s_controller_reference **controller, long *
 
 				if (player_slot_get_clan(controller_index, &clan))
 				{
+					// The packed roster entry has the rank at the same offset as s_clan_membership.
 					s_player_clan_roster_entry membership;
 
 					if (player_slot_get_clan_roster_entry(controller_index, &membership) &&
@@ -149,6 +152,7 @@ void c_y_menu_clan_list::handle_item(s_controller_reference **controller, long *
 	ui_play_sound(_ui_sound_error);
 }
 
+// Creates a tab bar with no tab focused yet.
 // @retail 0x2b41bc
 c_y_menu_tab_bar::c_y_menu_tab_bar(word user_flags) :
 	c_ui_widget(_ui_widget_tab_bar, user_flags),

@@ -1,7 +1,8 @@
 /* Tracks which entities one other machine knows about and which changes still need delivery.
    An entity is a thing the machines share, such as a unit. Start at c_replication_entity_channel
    for one machine's state and at c_replication_entity_owner for the calls to the simulation database.
-   The channels share a handle table and keep separate records for packets awaiting acknowledgment.
+   A handle combines a table slot with a sequence number that distinguishes successive occupants.
+   The channels share the table and keep separate records for packets awaiting acknowledgment.
    This header also defines heap allocation helpers and declares the event channel cleanup function. */
 
 #ifndef REPLICATION_ENTITY_CHANNEL_H
@@ -200,7 +201,7 @@ struct s_replication_entity_slot
 			byte : 3;
 		};
 	};
-	byte sequence;  /* four-bit salt in the handle */
+	byte sequence;  /* four-bit sequence number (salt) in the handle */
 	word deletion_views;  /* one bit per channel still responsible for deletion */
 	dword next_entity_handle;  /* full handle of the next member, or NONE at the tail */
 };
@@ -227,7 +228,7 @@ struct s_replication_channel_entity
 	short next_active_index;  /* next slot in this view, or NONE */
 	dword last_send_time;     /* network milliseconds at the last update, initially zero */
 	word was_creation_sent;   /* bit zero stays set across retries until the entity becomes absent */
-	word unknown12;
+	word unused;  /* The channel skips this word even on reset. Its original purpose is unknown. */
 };
 
 /* One received message names one entity or the members of one chain, in order. */

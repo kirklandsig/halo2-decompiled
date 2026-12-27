@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
 /* Prepares lights and shadows for drawing. Start at light_mark_shadow_casters, near the end, which marks the
-   geometry that a light illuminates and the geometry that casts shadows. The functions from
+   geometry that a light illuminates and the geometry that casts shadows.
+   object_shadow_bounds_extend fits a cylinder around a family of attached objects. The functions from
    light_shadow_caster_pass_variant on choose the shader variant of each lighting pass.
    object_shadow_marker_set picks the places on objects that get a finer shadow. The functions from
    render_sphere_get_screen_bounds on project spheres, points and displacements to the screen. */
@@ -466,7 +467,8 @@ real vector3f_make_perpendicular_to_axis(vector3f const *axis, vector3f *vector)
 #define SET_FLAG(flags, flag, value) ((value) ? ((flags) |= (flag)) : ((flags) &= ~(flag)))
 
 /* Marks what a light found as lit or not and as casting a shadow or not: the clusters and instances with
-   update_geometry, and with refresh_objects the objects with one of the two indices, or all for NONE. */
+   update_geometry, and with refresh_objects the objects with one of the two indices, or all for NONE.
+   A cluster is a region of the level. An instance is a copy of a piece of level geometry. */
 // The word pointers let the flag operations work on the bits of signed short entries.
 static __forceinline void light_update_visibility_flags(s_visibility_object_lists *lists, long parent_index,
 	long root_index, bool refresh_objects, bool update_geometry, bool casts_shadow, bool is_lit)
@@ -476,22 +478,22 @@ static __forceinline void light_update_visibility_flags(s_visibility_object_list
 		for (long i = 0; i < lists->objects->count; ++i)
 			if (parent_index == NONE || parent_index == lists->objects->item_indices[(short)i])
 			{
-				word *value = (word *)&lists->objects->entry_flags[(short)i];
-				short flags = *value;
+				word *flag_word = (word *)&lists->objects->entry_flags[(short)i];
+				short flags = *flag_word;
 				SET_FLAG(flags, k_visible_item_casts_shadow_flag, casts_shadow);
 				SET_FLAG(flags, k_visible_item_is_lit_flag, is_lit);
-				*value = flags;
+				*flag_word = flags;
 			}
 		if (parent_index != root_index)
 		{
 			for (long i = 0; i < lists->objects->count; ++i)
 				if (root_index == NONE || root_index == lists->objects->item_indices[(short)i])
 				{
-					word *value = (word *)&lists->objects->entry_flags[(short)i];
-					short flags = *value;
+					word *flag_word = (word *)&lists->objects->entry_flags[(short)i];
+					short flags = *flag_word;
 					SET_FLAG(flags, k_visible_item_casts_shadow_flag, casts_shadow);
 					SET_FLAG(flags, k_visible_item_is_lit_flag, is_lit);
-					*value = flags;
+					*flag_word = flags;
 				}
 		}
 	}
@@ -499,19 +501,19 @@ static __forceinline void light_update_visibility_flags(s_visibility_object_list
 	{
 		for (long i = 0; i < lists->clusters->count; ++i)
 		{
-			word *value = (word *)&lists->clusters->entry_flags[(short)i];
-			short flags = *value;
+			word *flag_word = (word *)&lists->clusters->entry_flags[(short)i];
+			short flags = *flag_word;
 			SET_FLAG(flags, k_visible_item_casts_shadow_flag, casts_shadow);
 			SET_FLAG(flags, k_visible_item_is_lit_flag, is_lit);
-			*value = flags;
+			*flag_word = flags;
 		}
 		for (long i = 0; i < lists->instances->count; ++i)
 		{
-			word *value = (word *)&lists->instances->entry_flags[(short)i];
-			short flags = *value;
+			word *flag_word = (word *)&lists->instances->entry_flags[(short)i];
+			short flags = *flag_word;
 			SET_FLAG(flags, k_visible_item_casts_shadow_flag, casts_shadow);
 			SET_FLAG(flags, k_visible_item_is_lit_flag, is_lit);
-			*value = flags;
+			*flag_word = flags;
 		}
 	}
 }
@@ -551,8 +553,8 @@ void light_mark_shadow_casters(long light_index, long light_tag_index, s_visibil
 		{
 			for (long i = 0; i < lists->clusters->count; ++i)
 			{
-				word *value = (word *)&lists->clusters->entry_flags[(short)i];
-				*value |= k_visible_item_is_lit_flag | k_visible_item_casts_shadow_flag;
+				word *flag_word = (word *)&lists->clusters->entry_flags[(short)i];
+				*flag_word |= k_visible_item_is_lit_flag | k_visible_item_casts_shadow_flag;
 			}
 			*casts_shadow = true;
 		}

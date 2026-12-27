@@ -24,10 +24,10 @@ enum e_virtual_keyboard_type
 	_virtual_keyboard_new_variant_name,
 	_virtual_keyboard_saved_variant_name,
 	_virtual_keyboard_copied_variant_name,
-	_virtual_keyboard_kind_8,
-	_virtual_keyboard_kind_9,
-	_virtual_keyboard_kind_10,
-	_virtual_keyboard_kind_11,
+	_virtual_keyboard_unused_first_name_pair_a,
+	_virtual_keyboard_unused_first_name_pair_b,
+	_virtual_keyboard_unused_second_name_pair_a,
+	_virtual_keyboard_unused_second_name_pair_b,
 	_virtual_keyboard_friend_gamertag,
 	_virtual_keyboard_clan_invite_gamertag,
 	_virtual_keyboard_message_text,
@@ -36,7 +36,7 @@ enum e_virtual_keyboard_type
 	_virtual_keyboard_clan_description,
 	_virtual_keyboard_clan_motto,
 	_virtual_keyboard_clan_url,
-	_virtual_keyboard_kind_20
+	_virtual_keyboard_unused_without_prompt
 };
 
 /* Opens the shared keyboard for one controller. type is an e_virtual_keyboard_type.

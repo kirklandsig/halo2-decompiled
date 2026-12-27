@@ -101,7 +101,7 @@ struct s_game_variant;
 long __stdcall global_preferences_get_game_variant(s_game_variant *variant);
 
 /* Remembers the selected playlist unless its index is NONE. */
-void __fastcall global_preferences_set_playlist(long hopper_index);
+void __fastcall global_preferences_set_playlist(long playlist_index);
 
 /* Remembers the difficulty chosen for the solo campaign, kept between easy and legendary. */
 void __fastcall global_preferences_set_solo_difficulty(long difficulty);

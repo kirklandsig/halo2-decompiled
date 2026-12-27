@@ -30,14 +30,15 @@ enum
 #define k_connection_first_bar_top_offset 3
 #define k_connection_bar_step 3
 
-/* Read the tag index of an icon's shader or bitmap. This is the field.tag_index member of
-   s_multiplayer_globals_data. The byte offset stands to match the original's code. */
+/* Gives the icon shader or bitmap index, definition->data->field.tag_index in the multiplayer globals.
+   The byte offset stands to match the original's code. */
 #define SCOREBOARD_ICON_TAG(runtime_globals, field) \
 	(*(long *)((runtime_globals) + (long)offsetof(s_multiplayer_globals_data, field.tag_index)))
 
 // Draws the icon in a scoreboard row with the opacity of the cell's text, in the colors of icon_player_index.
 // In text[0], _score_icon_player and _score_icon_dead each select a shader and bitmap from the multiplayer globals.
-// Other codes draw nothing. The cell's bounds are relative to the camera's rectangle.
+// The cell stores icon_player_index as the four bytes of a long. Other codes draw nothing.
+// The cell's bounds are relative to the camera's rectangle.
 // @retail 0x163400
 void score_row_draw_icon(s_scoreboard_value_cell const *cell)
 {
@@ -59,7 +60,7 @@ void score_row_draw_icon(s_scoreboard_value_cell const *cell)
 	}
 }
 
-// Formats a text into a buffer, which cuts it off after 79 characters.
+// Formats up to 79 characters of wide text and returns the terminated buffer.
 // @retail 0x163110
 s_text_buffer *text_buffer_format(s_text_buffer *buffer, const word *format, ...)
 {
@@ -91,6 +92,7 @@ void s_scoreboard_value_cell::initialize(const short_rectangle2d *rectangle, con
 	valid = 1;
 }
 
+// Sets up a label cell for a player name or column heading.
 // @retail 0x1631f0
 void s_scoreboard_label_cell::initialize(const short_rectangle2d *rectangle, const color4f *background_color, const color4f *text_color, const word *text, long copy_limit, bool centered)
 {
@@ -109,6 +111,7 @@ void s_scoreboard_label_cell::initialize(const short_rectangle2d *rectangle, con
 	valid = 1;
 }
 
+// Sets up the connection cell whose first character gives the number of bars.
 // @retail 0x1632a0
 void s_scoreboard_connection_cell::initialize(const short_rectangle2d *rectangle, const color4f *background_color, const color4f *text_color, const word *text, long copy_limit, bool centered)
 {
@@ -127,6 +130,7 @@ void s_scoreboard_connection_cell::initialize(const short_rectangle2d *rectangle
 	valid = 1;
 }
 
+// Sets up the title cell above the table.
 // @retail 0x163350
 void s_scoreboard_title_cell::initialize(const short_rectangle2d *rectangle, const color4f *background_color, const color4f *text_color, const word *text, long copy_limit, bool centered)
 {

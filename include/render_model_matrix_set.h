@@ -26,8 +26,7 @@ struct s_model_region_sections
 	/* Builds the matrix set for the selected sections and returns its frame memory handle, or NONE
 	   if allocation fails. Writes the required matrix count to matrix_count even on failure.
 	   Reserves extra_bytes after the set. The selected sections must already be loaded. */
-
-	long build_node_matrices(long model_index, byte lod, transform4x3f const *nodes, long *matrix_count, long extra_bytes);
+	long build_node_matrices(long render_model_index, byte lod, transform4x3f const *nodes, long *matrix_count, long extra_bytes);
 };
 
 /* Vertex shaders read three rows of four numbers per node, with the position in the last column. */
@@ -59,7 +58,7 @@ CHECK_OFFSET(s_render_model_matrix_set, transforms, 0x44);
    the renderer checks whether these sections need nodes that the last pose left out.
    Completing those nodes can update the supplied node matrices in place. */
 void __fastcall render_model_build_matrix_set(
-	long object_index, long model_index, transform4x3f const *nodes, byte const *region_sections,
+	long object_index, long render_model_index, transform4x3f const *nodes, byte const *region_sections,
 	long detail_level, bool skip_node_completion, s_render_model_matrix_set *matrix_set);
 
 #endif
