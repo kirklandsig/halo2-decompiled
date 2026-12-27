@@ -18,15 +18,14 @@ final class Pad {
         hat = (y < -.5f ? 1 : y > .5f ? 2 : 0) | (x < -.5f ? 4 : x > .5f ? 8 : 0);
     }
 
-    // Indices 0 to 3 are left X, left Y, right X and right Y.
-    // Use the larger of the device's dead zone and 8%, then reverse Y.
-    void stick(int index, float value, float flat) {
-        float magnitude = Math.abs(value);
-        float zone = Math.max(.08f, flat);
-        float scaled = magnitude <= zone ? 0 : Math.min(1, (magnitude - zone) / (1 - zone));
+    // Hands a stick's axis on as it is, with Y reversed. Indices 0 to 3 are left X,
+    // left Y, right X and right Y. The game takes a dead zone off each axis, 9000
+    // of 32767, so one here would only shorten the stick's travel. A pad that
+    // drifts further than that when it is let go is no case the app looks after.
+    void stick(int index, float value) {
         if (index == 1 || index == 3)
             value = -value;
-        axes[index] = Math.round(scaled * (value < 0 ? -32768 : 32767));
+        axes[index] = Math.round(Math.max(-1, Math.min(1, value)) * (value < 0 ? 32768 : 32767));
     }
 
     void look(float x, float y) {

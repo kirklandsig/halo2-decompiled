@@ -156,11 +156,6 @@ final class Pads implements InputManager.InputDeviceListener {
         return false;
     }
 
-    private static void stick(Pad pad, InputDevice device, MotionEvent event, int index, int axis) {
-        MotionRange range = device.getMotionRange(axis, event.getSource());
-        pad.stick(index, event.getAxisValue(axis), range == null ? 0 : range.getFlat());
-    }
-
     private static float trigger(InputDevice device, MotionEvent event, int axis) {
         MotionRange range = device.getMotionRange(axis, event.getSource());
         if (range == null)
@@ -175,12 +170,12 @@ final class Pads implements InputManager.InputDeviceListener {
             return false;
         Pad pad = pads[i];
         InputDevice device = devices[i];
-        stick(pad, device, event, 0, AXIS_X);
-        stick(pad, device, event, 1, AXIS_Y);
+        pad.stick(0, event.getAxisValue(AXIS_X));
+        pad.stick(1, event.getAxisValue(AXIS_Y));
 
         boolean hasZPair = device.getMotionRange(AXIS_Z) != null && device.getMotionRange(AXIS_RZ) != null;
-        stick(pad, device, event, 2, hasZPair ? AXIS_Z : AXIS_RX);
-        stick(pad, device, event, 3, hasZPair ? AXIS_RZ : AXIS_RY);
+        pad.stick(2, event.getAxisValue(hasZPair ? AXIS_Z : AXIS_RX));
+        pad.stick(3, event.getAxisValue(hasZPair ? AXIS_RZ : AXIS_RY));
 
         pad.trigger(0, Math.max(trigger(device, event, AXIS_LTRIGGER), trigger(device, event, AXIS_BRAKE)));
         pad.trigger(1, Math.max(trigger(device, event, AXIS_RTRIGGER), trigger(device, event, AXIS_GAS)));

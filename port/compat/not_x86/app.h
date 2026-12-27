@@ -90,7 +90,7 @@ void port_window(struct ANativeWindow *window);
    bits 0..7 are up, down, left, right, start, back, left and right stick
    clicks. Analog bytes 0..255 are A B X Y right bumper left bumper LT RT.
    Use 255 for pressed. Stick axes -32768..32767, right and up positive.
-   Apply device dead zones in the app. HALO2_PORT_GAMEPAD_SWAP_XY=1
+   Leave the sticks' dead zone to the game. HALO2_PORT_GAMEPAD_SWAP_XY=1
    swaps X and Y in the port. HALO2_PORT_GAMEPADS=0 disables pads. */
 struct port_pad_state
 {
