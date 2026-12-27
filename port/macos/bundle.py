@@ -179,6 +179,8 @@ def information(minimum):
         "NSDownloadsFolderUsageDescription": reason,
         "NSRemovableVolumesUsageDescription": reason,
         "NSNetworkVolumesUsageDescription": reason,
+        # macOS asks once, at the first search or game for system link
+        "NSLocalNetworkUsageDescription": "System link finds and joins games on your own network.",
     }
 
 
