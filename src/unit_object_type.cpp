@@ -5052,7 +5052,7 @@ void unit_cause_area_damage(long unit_index, short type)
 		damage.position = point;
 		damage.origin = unit->bounds_center;
 		/* stored through a byte, because the field can be a bool */
-		*(byte *)&damage.attack_category = _melee_attack_category;
+		*(byte *)&damage.attack_category = _damage_melee_ordinary;
 		damage.ignored_object_index = unit_index;
 		damage.cone_direction = forward;
 		// The blast search prefers a player unit for the sound's material, even if cover blocked the damage.
@@ -7228,7 +7228,7 @@ void __stdcall unit_strike_melee(long unit_index, long animation_name, byte supp
 	c_surface_material_index material_index(g_surface_material_none);
 	point3f point = unit->position;
 	long hit_index = NONE;
-	char damage_reporting_type = _melee_attack_category;
+	char damage_reporting_type = _damage_melee_ordinary;
 	long self_damage_index = NONE;
 	short shatter_bit_slot = NONE;
 	long level_instance_slot = NONE;

@@ -40,7 +40,6 @@ enum
 	k_hint_no_weapon_slot = 0xff,
 
 	// Damage reporting kinds that count towards the three kill goals.
-	_hint_damage_melee = 3,
 	_hint_damage_weapon_first = 5,
 	_hint_damage_weapon_last = 0x13,
 	_hint_damage_grenade_0 = 0x15,
@@ -343,7 +342,7 @@ void player_hint_on_enemy_kill(long player_index, long object_index, byte kind)
 		byte type = kind & k_damage_reporting_mask;
 		if (type == _hint_damage_grenade_0 || type == _hint_damage_grenade_1)
 			state->grenade_kill_ticks = (byte)g_game_time_globals->ticks_per_second;
-		else if (type == _hint_damage_melee)
+		else if (type == _damage_melee_ordinary)
 			state->melee_kill_ticks = (byte)g_game_time_globals->ticks_per_second;
 		else if ((type >= _hint_damage_weapon_first && type <= _hint_damage_weapon_last) ||
 			(type >= _hint_damage_other_weapon_first && type <= _hint_damage_other_weapon_last))

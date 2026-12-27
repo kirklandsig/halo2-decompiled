@@ -3668,7 +3668,7 @@ bool __stdcall unit_action_smash_obstacle_update(long unit_index, long request_t
 							damage.material_index = NONE;
 							// Initialization just stores this index. The smash tag replaces it below.
 							damage_event_initialize(&damage, unit_index);
-							damage.attack_category = _melee_attack_category;
+							damage.attack_category = _damage_melee_ordinary;
 							damage.scale = 1.0f;
 							object_get_damage_owner(unit_index, &damage.owner);
 							damage.definition_index = unit_tag->unit.boarding_melee.obstacle_smash_damage.tag_index;

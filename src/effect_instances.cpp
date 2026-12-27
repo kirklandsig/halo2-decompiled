@@ -1,9 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
 /* An effect starts on an object, at given markers or at an impact and plays the events of its tag in sequence.
-   Each event has a delay and a duration and can create parts and feed particle systems at markers.
+   Each event has a delay and a duration and can create parts and feed particle systems at markers,
+   named positions and directions on a model or in the world.
    Start at effect_new_from_parameters for creation and effects_advance_tick for event updates.
    effects_advance_frame moves emitters and advances particles. effects_submit_visible_parts queues
-   parts for drawing. effects_any_near_player checks whether an effect can delay a checkpoint. */
+   parts for drawing and updates liquid opacity.
+   effects_submit_for_menu handles the title screen and top menu.
+   effects_any_near_player checks whether an effect can delay a checkpoint. */
 
 #include "tag_groups.h"
 #include "collision_flags.h"
@@ -21,6 +24,8 @@
 #include "location_zones.h"
 #include "object_markers.h"
 #include "object_datum.h"
+#include "unit_record.h"
+#include "object_default_placement.h"
 #include "effect_new_from_impact.h"
 #include "sound_sources.h"
 #include <string.h>
@@ -126,49 +131,11 @@ s_effect_source *g_effect_current_source;
 // Scripts can enable a different set of parts for bipeds that died more than a second ago.
 bool g_effect_dead_biped_parts_enabled;
 
-// Units supply player_index and death_time. Effects check death_time only on bipeds.
-struct s_effect_object
-{
-	long definition_index;
-	dword : 8;
-	dword is_in_clusters : 1;
-	dword : 23;
-	byte unknown08[0x28 - 8];
-	s_location location;
-	point3f bounds_center;
-	real bounds_radius;
-	byte unknown40[0x64 - 0x40];
-	point3f position;
-	byte unknown70[0x88 - 0x70];
-	vector3f linear_velocity;
-	byte unknown94[0xc2 - 0x94];
-	/* set to the owner of an effect whose acceleration pushes the object */
-	short owner_team;
-	long credited_player_index;
-	long owner_object_index;
-	byte unknowncc[0x10a - 0xcc];
-	word : 2;
-	word body_depleted : 1;
-	word : 13;
-	byte unknown10c[0x116 - 0x10c];
-	short node_matrices_offset;
-	byte unknown118[4];
-	short attachments_size;
-	short attachments_offset;
-	byte unknown120[0x13c - 0x120];
-	long player_index;
-	byte unknown140[0x2e0 - 0x140];
-	long death_time;
-};
-
 CHECK_OFFSET(s_effect_source, cluster_index, 0x20);
 CHECK_OFFSET(s_effect_datum, direction_j_bits, 0x40);
 CHECK_OFFSET(s_effect_datum, direction_k_bits, 0x44);
 CHECK_SIZE(s_effect_datum, 0x190);
 CHECK_SIZE(s_effect_location_datum, 0x3c);
-CHECK_OFFSET(s_effect_object, location, 0x28);
-CHECK_OFFSET(s_effect_object, node_matrices_offset, 0x116);
-CHECK_OFFSET(s_effect_object, death_time, 0x2e0);
 CHECK_SIZE(s_object_marker, 0x70);
 CHECK_OFFSET(s_object_marker, node_matrix, 4);
 CHECK_OFFSET(s_object_marker, matrix, 0x38);
@@ -182,13 +149,13 @@ __declspec(noinline) s_camera_observer_view *camera_observer_player_get_view_sta
 void effect_apply_accelerations(s_effect_datum *effect);
 void __stdcall effect_create_event_parts(s_effect_datum *effect);
 
-#define OBJECT_GET(index) ((s_effect_object *)OBJECT_DATUM_AT(index))
 // Remove the first person weapon bit without changing NONE.
 #define EFFECT_NODE_INDEX(node_index) ((node_index) == NONE ? NONE : (node_index) & k_effect_node_index_mask)
 
+// Returns the node transform from the variable-sized block at the object's node offset.
 static inline transform4x3f *effect_object_node_matrix(long object_index, short node_index)
 {
-	s_effect_object *object = OBJECT_GET(object_index);
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 
 	return (transform4x3f *)((byte *)object + object->node_matrices_offset) + node_index;
 }
@@ -235,6 +202,7 @@ static inline void effect_location_from_point(s_location *location, point3f *poi
 	location->bsp_index = g_scenario_loaded_structure;
 }
 
+// Requests a stop for the loop and clears the effect's link to it.
 static inline void effect_stop_looping_sound(s_effect_datum *effect)
 {
 	if (effect->looping_sound_index != NONE)
@@ -244,6 +212,7 @@ static inline void effect_stop_looping_sound(s_effect_datum *effect)
 	}
 }
 
+// Clears the object, player and team credited with the effect.
 static inline void effect_owner_set_none(s_effect_owner *owner)
 {
 	owner->object_index = NONE;
@@ -251,6 +220,7 @@ static inline void effect_owner_set_none(s_effect_owner *owner)
 	owner->team = NONE;
 }
 
+// Resets creation parameters to a free effect at unit scale with neutral colors.
 static inline void effect_parameters_initialize_inline(s_effect_parameters *parameters)
 {
 	memset(parameters, 0, sizeof(*parameters));
@@ -278,7 +248,7 @@ void effect_marker_get_node_transform(s_object_marker *out, s_effect_marker_sour
 long effect_add_location(
 	s_object_marker const *marker, s_effect_datum *effect, short location_index, bool for_first_person);
 __declspec(noinline) bool effect_particle_system_is_allowed(
-	s_effect_datum *effect, short const *definition_words, long in_first_person);
+	s_effect_datum *effect, s_effect_particle_system_definition const *definition, long in_first_person);
 __declspec(noinline) bool effect_object_is_shown(long root_index, long object_index);
 void effect_create_locations(
 	long effect_index, long object_index, long user_index, s_effect_marker *markers, long marker_count, long node_index);
@@ -382,6 +352,7 @@ void effects_dispose_from_old_map(void)
 	g_effect_locations->valid = false;
 }
 
+// Returns the first occupied slot at or after index, or NONE.
 PRIVATE __forceinline long effect_pool_find_used_slot(s_record_pool *pool, long index)
 {
 	if (index >= 0)
@@ -440,13 +411,13 @@ void effects_delete_all(void)
 
 /* Returns the live object if its type is in type_mask, or null if the index is stale, missing or
    of the wrong type. This copy of object_try_get stays out of line to match the original's code. */
-PRIVATE __declspec(noinline) s_object *effect_try_get_object(long object_index, dword type_mask)
+PRIVATE __declspec(noinline) s_object_common_datum *effect_try_get_object(long object_index, dword type_mask)
 {
 	s_object_header_datum *header = 0;
 
 	if (object_index != NONE)
 	{
-		long index = object_index & k_record_pool_index_mask;
+		long index = object_index & k_object_pool_index_mask;
 		if (index < g_object_headers->high_water_index)
 		{
 			s_object_header_datum *candidate = (s_object_header_datum *)(g_object_headers->data + g_object_headers->size * index);
@@ -455,9 +426,9 @@ PRIVATE __declspec(noinline) s_object *effect_try_get_object(long object_index, 
 		}
 	}
 
-	s_object *result = 0;
+	s_object_common_datum *result = 0;
 	if (header && (type_mask & (1 << header->type)))
-		result = (s_object *)header->object;
+		result = header->object;
 	return result;
 }
 
@@ -473,7 +444,7 @@ void effects_update_locations(void)
 		s_effect_datum *effect = (s_effect_datum *)g_effects->data + index;
 		if (effect->object_index != NONE)
 		{
-			s_effect_object *object = (s_effect_object *)effect_try_get_object(effect->object_index, (dword)NONE);
+			s_object_common_datum *object = effect_try_get_object(effect->object_index, (dword)NONE);
 			if (!object)
 			{
 				effect->object_index = NONE;
@@ -522,7 +493,8 @@ void effect_parameters_initialize(s_effect_parameters *parameters)
 bool biped_is_long_dead(long object_index)
 {
 	bool result = false;
-	s_effect_object *object = (s_effect_object *)object_try_get(object_index, k_object_biped_flag);
+	// Only a biped supplies the unit death time for this test.
+	s_unit_record *object = (s_unit_record *)object_try_get(object_index, k_object_biped_flag);
 
 	if (object && TEST_FIELD_BIT(object->body_depleted))
 	{
@@ -767,10 +739,11 @@ void effect_detach_from_object(long effect_index)
 
 	if (effect)
 	{
-		s_effect_object *object = (s_effect_object *)object_try_get(effect->object_index, NONE);
+		s_object_common_datum *object = (s_object_common_datum *)object_try_get(effect->object_index, NONE);
 
 		if (object)
 		{
+			// The attachment slots occupy a block at a byte offset from the object.
 			long count = (long)((dword)(long)object->attachments_size / sizeof(s_object_attachment_slot));
 			s_object_attachment_slot *attachments = (s_object_attachment_slot *)((byte *)object + object->attachments_offset);
 
@@ -856,9 +829,9 @@ bool effects_delete_one_cosmetic(void)
 	return result;
 }
 
-// Allocates an effect for a tag and owner and starts its first event. A tag marked deterministic needs force,
-// and may take the place of an effect that is not deterministic when the pool is full. The original sets
-// has_no_owner and then clears all flags, so that flag is never kept.
+// Allocates an effect for the tag and owner, starts its first event and returns the effect index or NONE on failure.
+// A deterministic tag requires force. When the pool is full it can displace a nondeterministic effect.
+// The original sets has_no_owner and then clears all flags, so that flag is never kept.
 // @retail 0x178120
 long effect_create_empty(long tag_index, s_effect_owner const *owner, bool force)
 {
@@ -901,9 +874,9 @@ long effect_create_empty(long tag_index, s_effect_owner const *owner, bool force
 				effect->color_b = k_default_effect_color;
 				effect->previous_event_index = NONE;
 				// Keep both clears relative to the width so the compiler uses the same stores.
-				real *spawn_extents = &effect->spawn_half_width;
-				spawn_extents[0] = 0.0f;
-				spawn_extents[1] = 0.0f;
+				real *first_spawn_extent = &effect->spawn_half_width;
+				first_spawn_extent[0] = 0.0f;
+				first_spawn_extent[1] = 0.0f;
 				effect_start_event(effect_index, k_first_effect_event);
 			}
 		}
@@ -1070,7 +1043,8 @@ bool effect_object_is_shown(long root_index, long object_index)
 {
 	bool result = false;
 
-	if (((s_object_header_datum *)g_object_headers->data)[root_index & k_record_pool_index_mask].flags & k_object_header_active)
+	if (((s_object_header_datum *)g_object_headers->data)[root_index & k_object_pool_index_mask].flags &
+		k_object_header_active)
 	{
 		if (!object_or_parent_hidden(object_index))
 			result = true;
@@ -1182,7 +1156,7 @@ void effect_node_to_world(short node_index, s_effect_datum *effect, transform4x3
 	else
 	{
 		short index = EFFECT_NODE_INDEX(node_index);
-		s_effect_object *object = OBJECT_GET(effect->object_index);
+		s_object_common_datum *object = OBJECT_DATUM_AT(effect->object_index);
 		transform4x3f const *nodes = (transform4x3f const *)((byte *)object + object->node_matrices_offset);
 
 		*matrix = nodes[index];
@@ -1222,12 +1196,13 @@ void effect_remove_particle_system(long effect_index, long particle_system_index
 bool effect_is_on_user_unit(long effect_index, long user_index)
 {
 	bool result = false;
-	s_effect_object *object = (s_effect_object *)object_try_get(
+	// Both accepted object types have the unit record with the controlling player.
+	s_unit_record *object = (s_unit_record *)object_try_get(
 		DATUM(g_effects, s_effect_datum, effect_index)->object_index, k_object_biped_flag | k_object_vehicle_flag);
 
 	if (object)
 	{
-		long player_index = object->player_index;
+		long player_index = object->controlling_player;
 
 		if (player_index != NONE)
 			result = DATUM(g_player_records, s_player_datum, player_index)->user_index == user_index;
@@ -1244,30 +1219,31 @@ PRIVATE __forceinline byte effect_particle_mode_is_allowed(s_effect_datum const 
 	return biped_mode != _effect_only_on_dead_biped;
 }
 
-enum
-{
-	k_particle_biped_mode_word = offsetof(s_effect_particle_system_definition, create_in_mode) / sizeof(short),
-	k_particle_location_mode_word = offsetof(s_effect_particle_system_definition, location_mode) / sizeof(short)
-};
+// Creation reads signed shorts at the field offsets to match the original's code.
+// The event loop below reads location_mode as the unsigned word declared in the tag.
+#define PARTICLE_MODE_SHORT(definition, field) \
+	(((short const *)(definition))[offsetof(s_effect_particle_system_definition, field) / sizeof(short)])
 
 // Tells whether the particle system may be created for the effect's biped mode and camera view.
 // Checks the view only when there is exactly one local user.
-// Read the definition as shorts to match the original's code.
 // @retail 0x17b270
-bool effect_particle_system_is_allowed(s_effect_datum *effect, short const *definition_words, long in_first_person)
+bool effect_particle_system_is_allowed(s_effect_datum *effect,
+	s_effect_particle_system_definition const *definition, long in_first_person)
 {
-	bool result = effect_particle_mode_is_allowed(effect, definition_words[k_particle_biped_mode_word]) != 0;
+	bool result = effect_particle_mode_is_allowed(effect, PARTICLE_MODE_SHORT(definition, create_in_mode)) != 0;
 	if (g_local_player_assignments->user_count == 1)
 	{
 		if (result &&
-			(definition_words[k_particle_location_mode_word] != _effect_location_third_person_only ||
+			(PARTICLE_MODE_SHORT(definition, location_mode) != _effect_location_third_person_only ||
 				in_first_person == 0) &&
-			(definition_words[k_particle_location_mode_word] != _effect_location_first_person || in_first_person == 1))
+			(PARTICLE_MODE_SHORT(definition, location_mode) != _effect_location_first_person || in_first_person == 1))
 			return true;
 		return false;
 	}
 	return result;
 }
+
+#undef PARTICLE_MODE_SHORT
 
 // Sets all of an effect's location list heads to one value.
 // @retail 0x17b750
@@ -1300,7 +1276,7 @@ long __stdcall effect_new_from_parameters(s_effect_parameters *parameters)
 			if (g_current_game->game_type == _game_state_multiplayer && game_engine_is_large_match() &&
 				parameters->object_index != NONE)
 			{
-				s_effect_object *object = OBJECT_GET(parameters->object_index);
+				s_object_common_datum *object = OBJECT_DATUM_AT(parameters->object_index);
 
 				if (TEST_FIELD_BIT(TAG_GET(s_object_definition, object->definition_index)->suppresses_effect_objects))
 					effect->suppresses_object_parts = true;
@@ -1459,8 +1435,8 @@ long effect_new_from_impact(
 	return NONE;
 }
 
-// Starts an effect on an object that follows the object's functions. The function names are those for the two scales,
-// tint_color_index says which of the object's tint colors to use. Zero skips the tint lookup.
+// Starts an effect driven by object functions and returns its index or NONE on failure.
+// Each named function supplies one scale. tint_color_index selects an object color. Zero skips the tint lookup.
 // @retail 0x1766b0
 long effect_new_as_object_attachment(
 	long object_index, long tag_index, long scale_a_function, long scale_b_function, short tint_color_index)
@@ -1486,6 +1462,7 @@ long effect_new_as_object_attachment(
 }
 
 // Starts an effect attached to an object, with the given owner, scales and tint color.
+// Returns its index or NONE on failure.
 // @retail 0x176780
 long effect_start_at_object_position(
 	long tag_index, s_effect_owner const *owner, long object_index, real scale_a, real scale_b,
@@ -1644,6 +1621,7 @@ struct s_effect_marker_source
 	s_effect_marker *markers;
 };
 
+// Returns the index of the first supplied marker of this name, or NONE.
 static inline long effect_marker_find(s_effect_marker const *markers, long marker_count, dword name)
 {
 	long result = NONE;
@@ -1748,7 +1726,7 @@ void effect_create_locations(
 // Record a full location pool at most once per minute of game time.
 long g_effect_location_exhausted_time = k_initial_location_exhausted_time;
 
-// Allocates a location for a marker and puts it at the head of the effect's list for that marker name.
+// Returns the index of a new marker location at the head of the effect's list for that name.
 // for_first_person says that the marker is on a first person weapon. Returns NONE if the pool is full.
 // @retail 0x1785c0
 long effect_add_location(s_object_marker const *marker, s_effect_datum *effect, short location_index, bool for_first_person)
@@ -1767,7 +1745,7 @@ long effect_add_location(s_object_marker const *marker, s_effect_datum *effect, 
 		location->matrix = marker->node_matrix;
 		if (cluster_is_in_current_sky(effect->location.cluster_index) && effect->object_index != NONE)
 		{
-			s_effect_object *object = OBJECT_GET(effect->object_index);
+			s_object_common_datum *object = OBJECT_DATUM_AT(effect->object_index);
 			point3f const &position = object->position;
 			vector3f offset;
 
@@ -1869,7 +1847,7 @@ transform4x3f *effect_location_get_matrix(
 		matrix4x3_concatenate(&node_matrix, &location->matrix, matrix);
 		if (cluster_is_in_current_sky(effect->location.cluster_index) && effect->object_index != NONE)
 		{
-			s_effect_object *object = OBJECT_GET(effect->object_index);
+			s_object_common_datum *object = OBJECT_DATUM_AT(effect->object_index);
 			point3f const &position = object->position;
 			vector3f offset;
 
@@ -1948,9 +1926,9 @@ void effect_emit_particle_system(
 	}
 }
 
-// Tries to create a particle system for the current event if the biped and view modes allow it and the first
-// matching location passes the water test. Links the system and updates its emitters at each eligible marker
-// with a zero time step.
+// Returns a new particle system for the current event, or null if creation fails.
+// The biped and view modes must allow creation and the first matching location must pass the water test.
+// Once linked, the system updates its emitters at each eligible marker with a zero time step.
 // @retail 0x178eb0
 s_particle_system_datum *effect_create_particle_system(long effect_index, long definition_index)
 {
@@ -1961,7 +1939,7 @@ s_particle_system_datum *effect_create_particle_system(long effect_index, long d
 
 	if (effect->weapon_view_index != NONE && camera_get_view_type(effect->weapon_view_index) == _camera_view_first_person)
 		in_first_person = 1;
-	if (effect_particle_system_is_allowed(effect, (short const *)definition, in_first_person))
+	if (effect_particle_system_is_allowed(effect, definition, in_first_person))
 	{
 		long location_index = definition->location_index;
 
@@ -2029,7 +2007,7 @@ PRIVATE inline s_particle_system_datum *effect_event_slot_particle_system(
 
 // Returns true if the biped mode and, with one local user, the camera view allow the system to emit.
 // This is the same test as effect_particle_system_is_allowed. To match the original's code, the event
-// loop reads the fields by name inline. Creation calls the function above and reads them as shorts.
+// loop reads location_mode as a word inline. Creation calls the function above and reads it as a signed short.
 PRIVATE __forceinline bool effect_particle_system_is_allowed_inline(
 	s_effect_particle_system_definition const *definition, s_effect_datum *effect, long const *in_first_person)
 {
@@ -2238,9 +2216,10 @@ bool __stdcall effect_update_from_object(long effect_index)
 	{
 		// Follow the root object even when the effect is on an attachment.
 		long root_index = object_get_root(effect->object_index);
-		s_effect_object *root = OBJECT_GET(root_index);
+		s_object_common_datum *root = OBJECT_DATUM_AT(root_index);
 
-		if (TEST_FIELD_BIT(root->is_in_clusters))
+		// The placement view names the cluster membership bit in object_flags.
+		if (TEST_FIELD_BIT(((s_object_default_placement_view *)root)->is_in_clusters))
 		{
 			vector3f *velocity = &effect->velocity;
 
@@ -2325,6 +2304,7 @@ bool __stdcall effect_update_from_object(long effect_index)
 	return effect == 0;
 }
 
+// Returns true for an attached effect in a cluster of the current sky.
 static inline bool effect_is_attached_in_sky(s_effect_datum *effect)
 {
 	return cluster_is_in_current_sky(effect->location.cluster_index) && effect->object_index != NONE;
@@ -2417,7 +2397,7 @@ void effect_apply_accelerations(s_effect_datum *effect)
 	if (effect->object_index != NONE)
 	{
 		s_object_definition *object_definition = TAG_GET(s_object_definition,
-			OBJECT_GET(effect->object_index)->definition_index);
+			OBJECT_DATUM_AT(effect->object_index)->definition_index);
 
 		for (long i = 0; i < event->acceleration_count; i++)
 		{
@@ -2455,7 +2435,7 @@ void effect_apply_accelerations(s_effect_datum *effect)
 					normalize3d(&impulse);
 					vector3f_scale(&impulse, acceleration->acceleration * object_definition->acceleration_scale, &impulse);
 
-					s_effect_object *object = OBJECT_GET(effect->object_index);
+					s_object_common_datum *object = OBJECT_DATUM_AT(effect->object_index);
 
 					// Credit the push to the effect owner.
 					object->owner_object_index = effect->owner.object_index;
@@ -2896,7 +2876,7 @@ bool effects_any_near_player(void)
 					break;
 				if (player->unit_index != NONE)
 				{
-					s_effect_object *unit = OBJECT_GET(player->unit_index);
+					s_object_common_datum *unit = OBJECT_DATUM_AT(player->unit_index);
 					long location_index = effect->location_indices[k_first_effect_location];
 					s_effect_location_datum *location;
 
@@ -3079,7 +3059,7 @@ void __stdcall effect_submit_beams(s_effect_datum *effect)
 	}
 }
 
-// Queues the lens flares, light beams and beams of every effect whose event is running and visible.
+// Queues lens flares and both kinds of beams and updates liquid opacity for running, visible events.
 // @retail 0x176bb0
 void effects_submit_visible_parts(void)
 {
@@ -3251,7 +3231,7 @@ bool effect_sustain_with_motion(
 // @retail 0x17b1d0
 void object_update_effect_locations(long object_index)
 {
-	s_effect_object *object = OBJECT_GET(object_index);
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	long count = object->attachments_size / sizeof(s_object_attachment_slot);
 	s_object_attachment_slot *attachments = (s_object_attachment_slot *)((byte *)object + object->attachments_offset);
 
@@ -3471,17 +3451,18 @@ done:
 CHECK_LAYOUT(offsetof(c_window_manager, menu_windows) + k_window_channel_shared_window * sizeof(c_menu_window_channel)
 	+ offsetof(c_window_channel, focus) == 0x1c8);
 
-// Returns the index of the record in a pool's slot: the slot number with the record's salt, its first word, in the
-// high half. NONE stays NONE.
+// Returns the slot number with the record's salt (its first word) in the high half. NONE stays NONE.
+// The salt distinguishes successive uses of the same slot. This lookup stays inline to match the original code.
 PRIVATE __forceinline long effect_pool_datum_index(s_record_pool *pool, long index)
 {
 	long datum_index = NONE;
 	if (index != NONE)
-		datum_index = (((short *)(pool->data + pool->size * index))[0] << k_record_pool_salt_shift) | index;
+		datum_index = (((s_record_pool_slot *)(pool->data + pool->size * index))->salt << k_record_pool_salt_shift) | index;
 	return datum_index;
 }
 
-// Queues visible parts of running effects and the particle systems of every effect, including hidden effects.
+// Queues parts and updates liquid opacity for visible, running events.
+// Particle systems go into the queue even for hidden effects.
 // Does this only while the title screen or top menu has the focus.
 // @retail 0x176cb0
 void effects_submit_for_menu(void)

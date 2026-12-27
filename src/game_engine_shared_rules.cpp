@@ -4336,8 +4336,8 @@ void game_engine_player_death(long attacker_index, long victim_index, bool kill_
 	long kill_award = NONE;
 	long damage_type = damage & k_damage_reporting_mask;
 	long damage_modifier = damage >> k_damage_modifier_shift;
-	bool melee = damage_type == _damage_melee_3 || damage_type == _damage_melee_1a ||
-		damage_type == _damage_melee_18 || damage_type == _damage_melee_17 || damage_type == _damage_melee_14;
+	bool melee = damage_type == _damage_melee_ordinary || damage_type == _damage_melee_1a ||
+		damage_type == _damage_melee_18 || damage_type == _damage_melee_17 || damage_type == _damage_melee_battery_drain;
 
 	// Apply a suicide penalty to the victim or a team kill penalty to the attacker.
 	victim->death_round_ticks = MAX(0, g_game_time_globals->game_time - g_multiplayer_match_state->round_start_time);

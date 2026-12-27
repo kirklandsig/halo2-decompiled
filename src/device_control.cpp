@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Controls, the devices that a unit switches by touch: a toggle switch, an on button, an off button and a
-   call button, which asks for a set value. A control passes the value on to a device group. */
+   call button, which asks for a set value. A control passes the value on to a device group.
+   Placement also supplies flags and a text override. The prompt lookup uses the definition alone. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -31,9 +32,9 @@ enum
 };
 
 #define k_scenario_control_usable_from_both_sides_flag 1
-// Placement bit 4 becomes bit 1 on the live control.
-#define k_scenario_control_bit4_flag 0x10
-#define k_control_bit1_flag 2
+// Placement bit 4 becomes bit 1 on the live control. Its later effect is unknown.
+#define k_scenario_control_copied_to_live_flag 0x10
+#define k_control_copied_from_placement_flag 2
 #define k_control_on_threshold 0.5f
 
 struct s_control_object_view
@@ -82,8 +83,8 @@ void __stdcall control_place_from_scenario(long control_index, s_scenario_contro
 
 	if (placement->flags & k_scenario_control_usable_from_both_sides_flag)
 		control->flags |= k_control_usable_from_both_sides_flag;
-	if (placement->flags & k_scenario_control_bit4_flag)
-		control->flags |= k_control_bit1_flag;
+	if (placement->flags & k_scenario_control_copied_to_live_flag)
+		control->flags |= k_control_copied_from_placement_flag;
 	control->hud_override_index = placement->hud_override_string_list_index - 1;
 }
 

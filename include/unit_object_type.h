@@ -96,13 +96,12 @@ enum
 	_select_most_recent_weapon = 0
 };
 
-/* The kinds of blast in unit_cause_area_damage, then the damage reporting code of a melee strike. */
+/* The kinds of blast in unit_cause_area_damage. */
 enum
 {
 	_area_damage_melee = 0,
 	_area_damage_landing = 1,
-	_area_damage_flurry = 2,
-	_melee_attack_category = 3
+	_area_damage_flurry = 2
 };
 
 /* What unit_animation_get_event_phase returns, then a flag of the animation control. */
