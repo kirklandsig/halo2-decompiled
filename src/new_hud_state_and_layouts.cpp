@@ -287,10 +287,10 @@ void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *val
 			value = status->selected_grenade_count == 0 ? 1.0f : 0.0f;
 			break;
 		case _hud_input_first_grenade_count:
-			value = status->grenade_count_0;
+			value = status->first_grenade_count;
 			break;
 		case _hud_input_second_grenade_count:
-			value = status->grenade_count_1;
+			value = status->second_grenade_count;
 			break;
 		case _hud_input_seconds_while_shield_low:
 			value = status->shield_vitality < k_low_shield_blink_fraction ?
@@ -299,10 +299,10 @@ void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *val
 		case _hud_input_camouflage_left:
 			value = 1.0f - status->camouflage_spent_fraction;
 			break;
-		case _hud_input_unused_32:
+		case _hud_input_zero_32:
 			value = 0.0f;
 			break;
-		case _hud_input_unused_33:
+		case _hud_input_zero_33:
 			value = 0.0f;
 			break;
 		case _hud_input_loaded_rounds:

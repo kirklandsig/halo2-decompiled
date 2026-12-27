@@ -49,8 +49,8 @@ enum e_hud_widget_input
 	_hud_input_second_grenade_count,
 	_hud_input_seconds_while_shield_low,
 	_hud_input_camouflage_left = 24,
-	_hud_input_unused_32 = 32,
-	_hud_input_unused_33,
+	_hud_input_zero_32 = 32,
+	_hud_input_zero_33,
 
 	_hud_input_loaded_rounds = 48,
 	_hud_input_heat,

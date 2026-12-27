@@ -14,6 +14,7 @@
 #include "new_hud_state_and_layouts.h"
 #include "hud_message_display.h"
 #include "interface.h"
+#include "tag_links.h"
 
 bool g_hud_items_disabled;
 bool g_4ee4c1; // HUD allocation clears this flag. Nothing reads it.
@@ -24,6 +25,7 @@ enum { _interface_tag_hud_globals = 6 };
 /* The size of s_motion_sensor_globals, which radar_blips.cpp reserves. */
 enum { k_motion_sensor_globals_size = 0xbc8 };
 
+// Allocates the shared HUD state and the displays for all local players.
 // @retail 0x19170f
 void hud_allocate_all_state(void)
 {
@@ -48,8 +50,9 @@ void hud_reset_for_map(void)
 	flags->tutorials_enabled = false;
 	flags->draw_messages = true;
 
+	// The interface list supplies the tag index for this map's HUD settings.
 	g_hud_tag_settings = (s_hud_globals_definition *)
-		g_tag_instances[interface_globals_tag_at(_interface_tag_hud_globals) & 0xffff].bytes;
+		g_tag_instances[interface_globals_tag_at(_interface_tag_hud_globals) & k_tag_index_mask].bytes;
 	memset(g_hud_state, 0, sizeof(s_hud_state));
 	memset(g_hud_player_waypoints, NONE, k_hud_user_count * sizeof(s_nav_points));
 	memset(g_motion_sensor_globals, 0, k_motion_sensor_globals_size);

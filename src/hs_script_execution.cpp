@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* The script interpreter runs scenario scripts and individual expressions. Start at hs_thread_run.
    Each thread saves unfinished calls on its stack so the interpreter can resume after a wait.
-   External globals give scripts access to values in the engine. */
+   External globals give scripts access to values in the engine. The tables at the top bind those
+   globals. The evaluators start at hs_evaluate_wake_named_script. The signatures at the end include
+   calls that ignore their arguments or discard their values. */
 
 #include "game_loop.h"
 #include "object_kinds.h"
@@ -2085,8 +2087,9 @@ long g_hs_running_thread_index;
 bool g_hs_scheduler_active;
 
 /* Reserves one 32-bit slot in the current frame and returns its address.
-   Each visit to an evaluator reserves the same slots in the same order. Resetting the frame
-   size leaves the values in place, so a parent can read a child's result when it resumes. */
+   Evaluators read each slot as the type of the value they store there. Each visit reserves
+   the same slots in the same order. Resetting the frame size leaves the values in place,
+   so a parent can read a child's result when it resumes. */
 static inline long *hs_frame_allocate_value(long thread_index)
 {
 	s_hs_frame *frame = hs_thread_get(thread_index)->frame;
@@ -2465,12 +2468,14 @@ void __stdcall hs_evaluate_random_sequence(short function_index, long thread_ind
 			next = hs_expression_get(next)->next_node_index;
 			(*count)++;
 		}
-		memset(used, 0, ((*count + 31) >> (int)k_hs_word_shift) * sizeof(dword));
+		memset(used, 0, ((*count + (int)k_hs_word_bit_mask) >> (int)k_hs_word_shift) * sizeof(dword));
 	}
 	short choice_count = *count;
 	g_random_seeds->deterministic_seed = g_random_seeds->deterministic_seed * (int)k_random_multiplier +
 		(int)k_random_increment;
-	short first = (short)(((g_random_seeds->deterministic_seed >> (int)k_random_result_shift) * choice_count) >> 16);
+	// The high 16 bits supply the sample. The high half of the product selects an argument.
+	short first = (short)(((g_random_seeds->deterministic_seed >> (int)k_random_result_shift) * choice_count)
+		>> (int)k_random_result_shift);
 	short offset = 0;
 	for (; offset < *count; offset++)
 	{
@@ -2667,6 +2672,7 @@ void hs_thread_run(long thread_index)
 // @retail 0x209490
 long hs_evaluate_expression_immediately(long expression_index)
 {
+	// The reference keeps the expression index on the stack as in the original.
 	long const *expression_reference = &expression_index;
 	long result = NONE;
 	if (g_hs_scheduler_active && *expression_reference != NONE)
@@ -2718,7 +2724,7 @@ void __stdcall hs_evaluate_set_variable_from_expression(short function_index, lo
 		}
 		long index = variable->value;
 		long slot = HS_GLOBAL_SLOT(index);
-		long *value = (long *)&((s_hs_global_value *)g_hs_global_values->data)[slot].value;
+		long *value = &((s_hs_global_value *)g_hs_global_values->data)[slot].value.long_integer;
 		// The extra reference preserves the original's code.
 		long *const &destination = value;
 		hs_thread_evaluate_expression(thread_index, destination, hs_expression_get(variable_index)->next_node_index);
@@ -2774,7 +2780,7 @@ void hs_scheduler_map_begin(void)
 				&((s_hs_global_value *)g_hs_global_values->data)[value_index & k_record_pool_index_mask];
 			thread->script_index = NONE;
 			thread->frame->size = 0;
-			long *result = (long *)&value->value;
+			long *result = &value->value.long_integer;
 			// The extra reference preserves the original's code.
 			long *const &destination = result;
 			hs_thread_evaluate_expression(thread_index, destination, global->initial_value_node_index);
@@ -2878,6 +2884,7 @@ extern t_script_value_formatter const g_hs_value_formatters_table[k_hs_type_coun
 // @retail 0x208e10
 void __stdcall hs_evaluate_verbose_expression(short function_index, long thread_index, bool initialize)
 {
+	// This call passes the type as a short through a table shared by several formatter signatures.
 	typedef void (__stdcall *t_local_formatter)(short, long, char *, long);
 	char buffer[k_hs_verbose_buffer_size];
 	s_hs_thread *thread = hs_thread_get(thread_index);

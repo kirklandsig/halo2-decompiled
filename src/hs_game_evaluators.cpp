@@ -1,8 +1,10 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Game scripts use these built-in functions to read and change game state.
+   Helpers for objects, damage, player profiles, strings and weather precede the evaluators.
    The first evaluator, hs_evaluate_boolean_negation [25], shows how a call returns a result.
    Its signature gives the evaluator, result type and argument types. The collector evaluates
-   one argument at a time. A null return means the thread must come back.
+   one argument at a time. A null return means the thread must come back. Evaluators send
+   the result to the script through hs_thread_return_value, with real numbers passed as raw bits.
 
    The subject index in hs_game_evaluators.h follows g_hs_functions_table in hs_evaluation.cpp.
    Brackets give the table index. Compiled scripts call functions by index, so definitions
@@ -61,6 +63,7 @@
 #include "object_queries.h"
 #include "slot_handler.h"
 #include "object_iterator.h"
+#include "object_regions.h"
 #include "animation_graph_lookups.h"
 #include <string.h>
 #include <math.h>
@@ -178,9 +181,7 @@ enum
 	k_no_required_object_header_flags = 0,
 	k_first_animation_frame = 0,
 	k_script_sound_default_label = 0,
-	k_last_timer_corner = 4,
 	k_animation_end_margin_ticks = 2,
-	k_breakable_surface_state_size = 0x4201,
 	k_all_surfaces_whole = 0xff,
 	k_maximum_temporary_shield_stun_ticks = 0x7ffe,
 	k_permanent_shield_stun_ticks = 0x7fff
@@ -237,12 +238,12 @@ enum
 	_player_look_disabled_bit = 0
 };
 
+// object_get returns a partial record. The common object record supplies physics flags,
+// vitality flags and shield timers.
 // The unit flags expose the player entry restriction and lethal hit as individual bits.
 struct s_unit
 {
-	byte unknown000[0x12c];
-	long actor_index;
-	byte unknown130[4];
+	byte unknown000[0x134];
 	union
 	{
 		dword unit_flags;
@@ -256,9 +257,7 @@ struct s_unit
 		};
 	};
 	short team_index;
-	byte unknown13a[0x1fc - 0x13a];
-	short parent_seat_index;
-	byte unknown1fe[0x23e - 0x1fe];
+	byte unknown13a[0x23e - 0x13a];
 	char grenade_counts[k_unit_grenade_type_count];
 	byte unknown240[0x248 - 0x240];
 	long driver_index;
@@ -299,38 +298,16 @@ struct s_timed_effect_view
 	real fade_exponent;
 	real fade_start_time;
 	real fade_end_time;
-	real channel_scales[NUMBEROF(((s_timed_effect_globals *)0)->channel_scales)];
-	real near_clip_distance;
-	real far_clip_distance;
-	bool blend_requested;
-	byte unknown199[3];
-	real initial_blend_value;
-	real target_blend_value;
-	real blend_start_time;
-	real blend_end_time;
+	byte unknown180[0x1ac - 0x180];
 	bool bitmap_enabled;
-	byte unknown1ad[0x1b4 - 0x1ad];
-	bool custom_colors_enabled;
-	byte unknown1b5[3];
-	color4f first_color;
-	color4f second_color;
-	byte unknown1d8[0x3f8 - 0x1d8];
-	real screen_gamma;
 };
 
-CHECK_OFFSET(s_timed_effect_view, screen_gamma, 0x3f8);
-CHECK_SIZE(s_timed_effect_view, sizeof(s_timed_effect_globals));
+CHECK_OFFSET(s_timed_effect_view, is_enabled, 0xac);
+CHECK_OFFSET(s_timed_effect_view, fade_start_pending, offsetof(s_timed_effect_globals, fade_start_pending));
+CHECK_OFFSET(s_timed_effect_view, bitmap_enabled, offsetof(s_timed_effect_globals, bitmap_enabled));
 
 byte g_hs_paired_flags_first;
 byte g_hs_paired_flags_second;
-
-// Suppressing feedback leaves controller input enabled.
-struct s_input_globals_view
-{
-	bool initialized;
-	bool suppressed;
-	bool feedback_suppressed;
-};
 
 s_bloom_overrides *g_bloom_overrides;
 
@@ -345,7 +322,7 @@ struct s_flock_spawning_view
 CHECK_SIZE(s_flock_spawning_view, 0x28);
 
 // Sets when the script thread can run again.
-// A command script resumes its own thread when the actor can take the next order.
+// A command script gives orders to an AI actor. It resumes its own thread when the actor can take the next order.
 inline void hs_thread_set_sleep(long thread_index, long sleep_until)
 {
 	((s_hs_thread *)g_hs_threads->data)[thread_index & k_record_pool_index_mask].sleep_until = sleep_until;
@@ -381,10 +358,7 @@ struct s_hud_timer_view
 
 struct s_hud_state_view
 {
-	byte unknown0000[0x1380];
-	long highlight_start_time;
-	bool is_tutorial_highlighted;
-	byte unknown1385[0x1398 - 0x1385];
+	byte unknown0000[offsetof(s_hud_state, timer_start_time)];
 	s_hud_timer_view timer;
 };
 
@@ -398,15 +372,6 @@ byte g_object_camera_replaces_view;
 long *g_mission_objective_states;
 byte g_cutscene_object_shadows_enabled;
 long g_command_script_current_actor_index;
-
-/* These flags affect all four local player slots and precede their entries in g_local_player_assignments. */
-struct s_local_player_flags_view
-{
-	byte unknown00[5];
-	bool any_player_dead;
-	bool control_disabled;
-	bool allows_look_only;
-};
 
 point3f g_screen_fade_color;
 
@@ -484,6 +449,7 @@ inline real distance3d_inline(point3f const *from, point3f const *to)
 }
 
 /* Returns true if all the listed object centers lie inside the volume, or if any do when all is false.
+   A trigger volume is a region of the level that scripts can test for entry.
    An empty list passes the test for all and fails the test for any.
    The repeated checks for NONE match the original's code. */
 // @retail 0x29f6c0
@@ -497,7 +463,7 @@ bool trigger_volume_has_listed_objects(long list_index, short trigger_volume_ind
 	while (object_index != NONE)
 	{
 		point3f const *center = object_index == NONE ? NULL :
-			&((s_object_common_datum *)object_get(object_index))->bounds_center;
+			&object_get(object_index)->bounds_center;
 		if (trigger_volume_contains_point(trigger_volume_index, center))
 		{
 			if (!all)
@@ -571,7 +537,8 @@ PRIVATE __forceinline bool object_is_inside_volume(long object_index, short trig
 }
 
 /* Tries to move players who start outside the volume to a spot near the cutscene flag.
-   Players inside stay put. The selected units turn to face the flag's direction.
+   A cutscene flag marks a position and facing in the level. Players inside stay put.
+   The selected units turn to face the flag's direction.
    Failed placement reserves the unit for respawn. */
 // @retail 0x29f5b0
 void players_teleport_outside_volume(short trigger_volume_index, short cutscene_flag_index)
@@ -636,7 +603,7 @@ bool unit_can_see_object(long object_index, long unit_index, real degrees)
 		}
 		else
 		{
-			point = ((s_object_common_datum *)object_get(object_index))->bounds_center;
+			point = object_get(object_index)->bounds_center;
 		}
 		result = unit_is_facing_point(unit_index, &point, degrees * DEGREES_TO_RADIANS);
 	}
@@ -764,9 +731,9 @@ void object_set_named_region_state(long object_index, long region_name, short st
 {
 	if (object_index != NONE)
 	{
-		s_object_common_datum *object = (s_object_common_datum *)object_get(object_index);
+		s_slot_object_view *object = object_get(object_index);
 		s_object_definition *definition =
-			(s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
+			(s_object_definition *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes;
 		// An unknown region gives NONE and requests the change for every region, as in the original.
 		if (definition->model_tag_index != NONE)
 			object_region_change_damage_state(object_index,
@@ -815,18 +782,18 @@ void objects_purge_tag_instances(long definition_index)
 {
 	struct
 	{
-		s_object_common_datum *object;
+		s_object *object;
 		s_object_table_cursor iterator;
 	} state;
 
 	object_iterator_new(&state.iterator, k_object_iterator_all_types, k_no_required_object_header_flags);
-	while ((state.object = (s_object_common_datum *)object_advance_walk(&state.iterator)) != NULL)
+	while ((state.object = object_advance_walk(&state.iterator)) != NULL)
 	{
 		if (state.object->definition_index == definition_index)
 			object_request_deletion(state.iterator.object_index);
 	}
 	objects_collect_garbage();
-	loop_compact((s_loop_allocator *)g_object_memory);
+	loop_compact(g_object_memory);
 }
 
 /* Places the effect at the flag, facing along its yaw and pitch.
@@ -1265,7 +1232,7 @@ void __stdcall hs_volume_has_object(short function_index, long thread_index, boo
 		bool inside = false;
 		if (object_index != NONE)
 		{
-			s_object_common_datum *object = (s_object_common_datum *)object_get(object_index);
+			s_slot_object_view *object = object_get(object_index);
 			point3f *center = &object->bounds_center;
 			if (trigger_volume_contains_point(trigger_volume_index, center))
 				inside = true;
@@ -2719,6 +2686,7 @@ extern s_hs_builtin_signature const g_hs_objects_nontexture_preload_signature =
 };
 
 /* [102-104] Request the resources listed by an object definition.
+   The preload list is a tag array of predicted resources.
    Entries 102 and 104 include bitmaps and 103 skips them. */
 // @retail 0x2a2400
 void __stdcall hs_definition_predict_resources(short function_index, long thread_index, bool initialize)
@@ -2730,8 +2698,8 @@ void __stdcall hs_definition_predict_resources(short function_index, long thread
 	{
 		long definition_index = arguments[0].long_integer;
 		if (definition_index != NONE)
-			predicted_resources_request((s_predicted_resource_block const *)(
-				g_tag_instances[definition_index & k_tag_index_mask].bytes + (long)offsetof(s_object_definition, preload_list)),
+			predicted_resources_request((s_predicted_resource_block const *)
+				&((s_object_definition *)g_tag_instances[definition_index & k_tag_index_mask].bytes)->preload_list,
 				_predicted_resources_textures_only_predicted);
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -2753,8 +2721,8 @@ void __stdcall hs_definition_preload_without_textures(short function_index, long
 	{
 		long definition_index = arguments[0].long_integer;
 		if (definition_index != NONE)
-			predicted_resources_request((s_predicted_resource_block const *)(
-				g_tag_instances[definition_index & k_tag_index_mask].bytes + (long)offsetof(s_object_definition, preload_list)),
+			predicted_resources_request((s_predicted_resource_block const *)
+				&((s_object_definition *)g_tag_instances[definition_index & k_tag_index_mask].bytes)->preload_list,
 				_predicted_resources_without_bitmaps);
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -3045,9 +3013,8 @@ void __stdcall hs_evaluate_shader_resources(short function_index, long thread_in
 	{
 		long definition_index = arguments[0].long_integer;
 		if (definition_index != NONE)
-			predicted_resources_request((s_predicted_resource_block const *)(
-				g_tag_instances[definition_index & k_tag_index_mask].bytes +
-					(long)offsetof(s_shader_resource_view, predicted_resources)),
+			predicted_resources_request(
+				&((s_shader_resource_view *)g_tag_instances[definition_index & k_tag_index_mask].bytes)->predicted_resources,
 				_predicted_resources_all);
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -3277,7 +3244,7 @@ void __stdcall hs_surfaces_enable_breaking(short function_index, long thread_ind
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		*g_breakable_surface_state = arguments[0].byte_value;
+		((s_breakable_surface_state *)g_breakable_surface_state)->breaking_enabled = arguments[0].byte_value;
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -3291,7 +3258,7 @@ extern s_hs_builtin_signature const g_hs_surface_breaking_signature =
 // @retail 0x2a2cb0
 void __stdcall hs_surfaces_restore_all(short function_index, long thread_index, bool initialize)
 {
-	memset(g_breakable_surface_state, k_all_surfaces_whole, k_breakable_surface_state_size);
+	memset(g_breakable_surface_state, k_all_surfaces_whole, (long)sizeof(s_breakable_surface_state));
 	hs_thread_return_value(thread_index, 0);
 }
 
@@ -4180,7 +4147,7 @@ extern s_hs_builtin_signature const g_hs_vehicle_entry_blocked_signature =
 inline bool unit_has_parent_seat(long unit_index)
 {
 	bool result = false;
-	if (unit_index != NONE && ((s_unit *)object_get(unit_index))->parent_seat_index != NONE)
+	if (unit_index != NONE && object_get(unit_index)->seat_index != NONE)
 		result = true;
 	return result;
 }
@@ -4435,9 +4402,9 @@ void __stdcall hs_unit_request_exit(short function_index, long thread_index, boo
 
 		if (unit_index != NONE)
 		{
-			s_object_common_datum *unit = (s_object_common_datum *)object_get(unit_index);
+			s_slot_object_view *unit = object_get(unit_index);
 
-			if (unit->parent_index != NONE && ((s_unit *)unit)->parent_seat_index != NONE)
+			if (unit->parent_index != NONE && unit->seat_index != NONE)
 				unit_request_by_type(unit_index, _unit_request_vehicle_exit);
 		}
 #if GAME_BUILD
@@ -5420,7 +5387,8 @@ inline long ai_get_unit(long ai_index)
 	return unit_index;
 }
 
-/* [284, 285] The same unit index serves as an object result or a unit result. */
+/* [284, 285] The script receives the first selected actor's unit, or NONE for an empty selection.
+   The same unit index serves as an object result or a unit result. */
 // @retail 0x2a4e10
 void __stdcall hs_evaluate_ai_unit(short function_index, long thread_index, bool initialize)
 {
@@ -5493,7 +5461,7 @@ void __stdcall hs_ai_detach_unit(short function_index, long thread_index, bool i
 		long unit_index = arguments[0].long_integer;
 		if (unit_index != NONE)
 		{
-			s_unit *unit = (s_unit *)object_get(unit_index);
+			s_slot_object_view *unit = object_get(unit_index);
 			if (unit->actor_index != NONE)
 				actor_release_and_unlink(unit->actor_index, false);
 		}
@@ -9340,7 +9308,7 @@ extern s_hs_builtin_signature const g_hs_players_reset_zoom_signature =
 	_hs_type_void, 0, hs_players_reset_zoom, NULL, 0
 };
 
-/* [474, 475] Local players share the control switch.
+/* [474, 475] A script can switch control on or off for all local players at once.
    With control enabled, a separate flag limits local players to looking. */
 // @retail 0x2a8ee0
 void __stdcall hs_players_enable_control(short function_index, long thread_index, bool initialize)
@@ -9350,7 +9318,8 @@ void __stdcall hs_players_enable_control(short function_index, long thread_index
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		((s_local_player_flags_view *)g_local_player_assignments)->control_disabled = !arguments[0].boolean;
+		// A bool store keeps the load of the player record before the inversion.
+		*(bool *)&g_local_player_assignments->control_disabled = !arguments[0].boolean;
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -9369,7 +9338,7 @@ void __stdcall hs_players_allow_look_only(short function_index, long thread_inde
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		((s_local_player_flags_view *)g_local_player_assignments)->allows_look_only = arguments[0].boolean;
+		g_local_player_assignments->allows_look_only = arguments[0].boolean;
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -10267,8 +10236,9 @@ void __stdcall hs_checkpoint_is_projectile_clear(short function_index, long thre
 {
 	script_value result = { 0 };
 	long projectile_index;
+	// The full player record names the death flag just before the control flags.
 	result.boolean = !projectile_find_first(&projectile_index) &&
-		!((s_local_player_flags_view *)g_local_player_assignments)->any_player_dead;
+		!((s_players_globals *)g_local_player_assignments)->any_player_dead;
 	hs_thread_return_value(thread_index, result.bits);
 }
 
@@ -10691,11 +10661,12 @@ extern s_hs_builtin_signature const g_hs_looping_sound_alternate_signature =
 	{ _hs_type_looping_sound, _hs_type_boolean }
 };
 
-inline void sound_classes_fade_script_ticks(char const *name, real gain, short ticks)
+// Fades matching sound classes to the target level over the given number of script ticks.
+inline void sound_classes_fade_script_ticks(char const *name, real target_decibels, short ticks)
 {
 	// sound_classes_fade_by_name takes the target decibels as raw bits in a long.
-	real *gain_reference = &gain;
-	sound_classes_fade_by_name(name, *(long *)gain_reference, (real)ticks * k_seconds_per_script_tick);
+	real *target_decibels_reference = &target_decibels;
+	sound_classes_fade_by_name(name, *(long *)target_decibels_reference, (real)ticks * k_seconds_per_script_tick);
 }
 
 /* [615, 616] Fades every sound class whose name contains the supplied text.
@@ -10978,7 +10949,7 @@ void __stdcall hs_hud_set_tutorial_highlight(short function_index, long thread_i
 	if (arguments)
 	{
 		bool enabled = arguments[0].boolean;
-		s_hud_state_view *hud = (s_hud_state_view *)g_hud_state;
+		s_hud_state *hud = g_hud_state;
 		if (enabled && !hud->is_tutorial_highlighted)
 			hud->highlight_start_time = g_game_time_globals->game_time;
 		hud->is_tutorial_highlighted = enabled;
@@ -10995,7 +10966,7 @@ extern s_hs_builtin_signature const g_hs_hud_tutorial_highlight_signature =
 // @retail 0x2aa770
 void __stdcall hs_hud_restart_tutorial_highlight(short function_index, long thread_index, bool initialize)
 {
-	s_hud_state_view *hud = (s_hud_state_view *)g_hud_state;
+	s_hud_state *hud = g_hud_state;
 	if (hud->is_tutorial_highlighted)
 		hud->highlight_start_time = g_game_time_globals->game_time;
 	hs_thread_return_value(thread_index, 0);
@@ -11523,7 +11494,7 @@ void __stdcall hs_hud_set_secondary_time(short function_index, long thread_index
 	{
 		short minutes = arguments[0].short_integer;
 		short seconds = arguments[1].short_integer;
-		((s_hud_state_view *)g_hud_state)->timer.secondary_ticks =
+		g_hud_state->secondary_ticks =
 			(short)((minutes * k_seconds_per_minute + seconds) * g_game_time_globals->ticks_per_second);
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -11537,9 +11508,9 @@ extern s_hs_builtin_signature const g_hs_hud_secondary_time_signature =
 
 __forceinline void place_hud_timer(short offset_x, short offset_y, short corner)
 {
-	((s_hud_state_view *)g_hud_state)->timer.offset_x = offset_x;
-	((s_hud_state_view *)g_hud_state)->timer.offset_y = offset_y;
-	((s_hud_state_view *)g_hud_state)->timer.timer_corner = PIN(corner, 0, k_last_timer_corner);
+	g_hud_state->offset_x = offset_x;
+	g_hud_state->offset_y = offset_y;
+	g_hud_state->timer_corner = PIN(corner, 0, k_last_timer_corner);
 }
 
 /* [669] Positions the timer by horizontal and vertical offsets from a corner.
@@ -11666,7 +11637,7 @@ void __stdcall hs_effect_set_channel_scale(short function_index, long thread_ind
 	if (arguments)
 	{
 		short index = arguments[0].short_integer;
-		s_timed_effect_view *globals = (s_timed_effect_view *)g_timed_effect_globals;
+		s_timed_effect_globals *globals = g_timed_effect_globals;
 		if (globals)
 		{
 			if (index >= 0 && index < (long)NUMBEROF(globals->channel_scales))
@@ -11792,7 +11763,7 @@ extern s_hs_builtin_signature const g_hs_effect_fade_exponent_signature =
 // @retail 0x2ab370
 void __stdcall hs_effect_reset(short function_index, long thread_index, bool initialize)
 {
-	s_timed_effect_view *globals = (s_timed_effect_view *)g_timed_effect_globals;
+	s_timed_effect_globals *globals = g_timed_effect_globals;
 	if (globals)
 	{
 		memset(globals, 0, sizeof(*globals));
@@ -11818,7 +11789,7 @@ void __stdcall hs_effect_set_near_depth(short function_index, long thread_index,
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		s_timed_effect_view *globals = (s_timed_effect_view *)g_timed_effect_globals;
+		s_timed_effect_globals *globals = g_timed_effect_globals;
 		if (globals)
 			globals->near_clip_distance = arguments[0].real_value;
 		hs_thread_return_value(thread_index, 0);
@@ -11839,7 +11810,7 @@ void __stdcall hs_effect_set_far_depth(short function_index, long thread_index, 
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		s_timed_effect_view *globals = (s_timed_effect_view *)g_timed_effect_globals;
+		s_timed_effect_globals *globals = g_timed_effect_globals;
 		if (globals)
 			globals->far_clip_distance = arguments[0].real_value;
 		hs_thread_return_value(thread_index, 0);
@@ -11854,7 +11825,7 @@ extern s_hs_builtin_signature const g_hs_effect_far_depth_signature =
 
 inline void timed_effect_start_blend(real initial_value, real target_value, real seconds)
 {
-	s_timed_effect_view *globals = (s_timed_effect_view *)g_timed_effect_globals;
+	s_timed_effect_globals *globals = g_timed_effect_globals;
 	if (globals)
 	{
 		globals->blend_requested = true;
@@ -11925,7 +11896,7 @@ extern s_hs_builtin_signature const g_hs_effect_enable_bitmap_signature =
 inline void timed_effect_set_colors(real red0, real green0, real blue0, real alpha0,
 	real red1, real green1, real blue1, real alpha1)
 {
-	s_timed_effect_view *globals = (s_timed_effect_view *)g_timed_effect_globals;
+	s_timed_effect_globals *globals = g_timed_effect_globals;
 	if (globals)
 	{
 		globals->custom_colors_enabled = true;
@@ -11968,7 +11939,7 @@ extern s_hs_builtin_signature const g_hs_effect_set_colors_signature =
 // @retail 0x2ab600
 void __stdcall hs_effect_disable_colors(short function_index, long thread_index, bool initialize)
 {
-	s_timed_effect_view *globals = (s_timed_effect_view *)g_timed_effect_globals;
+	s_timed_effect_globals *globals = g_timed_effect_globals;
 	if (globals)
 		globals->custom_colors_enabled = false;
 	hs_thread_return_value(thread_index, 0);
@@ -12134,7 +12105,7 @@ void __stdcall hs_disable_controller_rumble(short function_index, long thread_in
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		((s_input_globals_view *)&g_input_globals)->feedback_suppressed = arguments[0].boolean;
+		g_input_globals.feedback_suppressed = arguments[0].boolean;
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -12924,7 +12895,7 @@ void __stdcall hs_screen_set_gamma(short function_index, long thread_index, bool
 	{
 		real gamma = arguments[0].real_value;
 		gamma = PIN(gamma, 0.0f, k_maximum_screen_gamma);
-		((s_timed_effect_view *)g_timed_effect_globals)->screen_gamma = gamma;
+		g_timed_effect_globals->screen_gamma = gamma;
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -13009,7 +12980,8 @@ void __stdcall hs_bitmap_request_image(short function_index, long thread_index, 
 		long bitmap_index = arguments[0].long_integer;
 		if (bitmap_index != NONE)
 		{
-			s_bitmap_tag *group = (s_bitmap_tag *)g_tag_instances[bitmap_index & k_tag_index_mask].bytes;
+			s_bitmap_tag *group = g_tag_instances[bitmap_index & k_tag_index_mask].bitmap;
+			// The texture cache uses its own view of one image.
 			texture_cache_bitmap_request((s_bitmap_data *)&group->bitmaps[arguments[1].long_integer]);
 		}
 		hs_thread_return_value(thread_index, 0);

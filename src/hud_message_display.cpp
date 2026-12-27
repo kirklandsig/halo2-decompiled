@@ -91,7 +91,6 @@ enum
 
 enum
 {
-	k_last_timer_corner = 4,
 	k_hud_has_alternate_tutorial_color_flag = 1, /* s_hud_globals_definition::tutorial_color_flags */
 	k_prompt_quiet_fraction = 4 /* a quarter of a second */
 };
@@ -460,6 +459,7 @@ bool __stdcall hud_prompt_on_quad_draw(real *vertices, long flash_bits)
 
 	if (flash > 0.0f)
 	{
+		// The text callback receives the four corners of one letter as a flat array.
 		s_interface_quad_vertex *quad = (s_interface_quad_vertex *)vertices;
 		real center_x = (quad[0].position.x + quad[2].position.x) * 0.5f;
 		real center_y = (quad[0].position.y + quad[2].position.y) * 0.5f;
@@ -565,6 +565,7 @@ void hud_draw_player_messages(long local_player_index)
 			color.rgb = player_get_marker_color(local_player_index)->rgb;
 			color.alpha = new_hud_get_opacity(local_player_index);
 			long fade_ticks = g_game_time_globals->ticks_per_second / k_prompt_quiet_fraction;
+			// The shared black colors store RGB as a point and ARGB as alpha bits and a vector.
 			color3f const *black = (color3f *)g_color_rgb_black;
 			shadow_color.rgb = *black;
 			shadow_color.alpha = color.alpha;
@@ -670,7 +671,7 @@ void hud_draw_player_messages(long local_player_index)
 				if (message->count)
 				{
 					unicode_string_copy(text, message->text, k_hud_message_text_length);
-					((s_new_hud_globals *)g_new_hud_state)->text_count = message->count;
+					g_new_hud_state->text_count = message->count;
 					parse_text_substitutions(text, k_hud_message_text_length);
 					if (text_string_is_ready(text, g_text_draw_state.font))
 					{

@@ -1111,7 +1111,7 @@ struct s_loaded_scenario
 		s_hs_global *globals;
 	};
 	byte unknown1c8[0x1d0 - 0x1c8];
-	long script_string_binding_skip_count; /* A positive count skips string binding only when there are no scripts. */
+	long string_binding_skip_block_count; /* A positive count skips string binding only when there are no scripts. */
 	byte unknown1d4[4];
 	long scripting_data_count;
 	s_scenario_scripting_data *scripting_data;
@@ -1233,7 +1233,7 @@ CHECK_OFFSET(s_loaded_scenario, script_data, 0x1bc);
 CHECK_OFFSET(s_loaded_scenario, global_count, 0x1c0);
 CHECK_OFFSET(s_loaded_scenario, global_data, 0x1c4);
 CHECK_OFFSET(s_loaded_scenario, globals, 0x1c4);
-CHECK_OFFSET(s_loaded_scenario, script_string_binding_skip_count, 0x1d0);
+CHECK_OFFSET(s_loaded_scenario, string_binding_skip_block_count, 0x1d0);
 CHECK_OFFSET(s_loaded_scenario, cutscene_flags, 0x1e4);
 CHECK_OFFSET(s_loaded_scenario, camera_points, 0x1ec);
 CHECK_OFFSET(s_loaded_scenario, hud_messages_tag_index, 0x20c);
