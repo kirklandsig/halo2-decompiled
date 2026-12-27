@@ -100,9 +100,11 @@ def judge_type(look):
 def grenades_gone(look):
     """How many of the map's places that name only grenades have lost theirs. A player whose life begins on one has the
     grenade at once, whatever setting 0x58 says."""
+    if not look.values[0x56]:
+        return 0                # (the map has none to begin with)
     grenades = set(look.level.extras()[0])
     return sum(p.stands is None and set(p.names) <= grenades for p in look.level.places((POWER_PLACE, GRENADE_PLACE))
-               if p.names) if look.values[0x56] else 0
+               if p.names)
 
 
 def judge_bodies(look):

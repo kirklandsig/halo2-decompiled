@@ -1,6 +1,6 @@
 """These checks compare a simulated game's behavior with its variant settings and the game's source.
 Start at the_games_readings_are_where_the_source_keeps_them for memory offsets and tables.
-See a_running_game_shows_what_its_variant_sets for players and map objects.
+See a_running_game_shows_what_its_variant_sets and the two checks after it for players and map objects.
 The network checks begin at a_game_of_two_copies_ends_the_same_on_both.
 See a_game_is_held_to_its_variant for rounds, lives, waits and game endings."""
 import math
@@ -166,8 +166,10 @@ def judge_setup(engine, variant, change=None, teams=None, waits=False, **setting
     return [what for what, _, _, right in said if not right]
 
 
-def check_player_settings():
-    """Check that a mismatch names the player setting responsible."""
+@check
+def a_running_game_shows_what_its_variant_sets():
+    """{game holds NAME} on a made-up game: each thing the variant sets for its players and its round is found right
+    when the game has it so, and is named, and it alone, when the game has it another way."""
     wrong = judge_setup(SLAYER, {})
     assert wrong == [], wrong
     assert judge_setup(SLAYER, {}, shields=(1.0, 1.0)) == ["shields"]
@@ -186,7 +188,8 @@ def check_player_settings():
     assert judge_setup(SLAYER, {TIME_LIMIT: 60}, lambda game: game.put(game.ENGINE + CLOCK, "<h", 30)) == ["the clock"]
 
 
-def check_objectives():
+@check
+def the_things_of_a_type_are_those_its_variant_sets():
     """Check the roles, teams, timers and objects required by each game type."""
     own = PlayedGame.ENGINE + OWN_AT
     one = {0x47: 1, 0x48: 0, 0x49: 1}
@@ -239,8 +242,10 @@ def judge_map(values, *places):
         return judge_setup(SLAYER, {0x53: 0, 0x54: 1, 0x55: 1, 0x56: 1, 0x57: 0, 0x59: 0, 0x5e: 0} | values)
 
 
-def check_map_pickups():
-    """Check pickups against the map settings and leave the unlisted object (20) in place."""
+@check
+def what_stands_in_the_map_goes_by_the_variant():
+    """Check the weapons, grenades and powers at the map's places against the variant's settings.
+    An object that the rules do not name (20) always stands."""
     full = ((GRENADE_PLACE, [10], 10, 0), (POWER_PLACE, [12], 12, 0),
             (POWER_PLACE, [13], 13, 0), (GRENADE_PLACE, [20], 20, 0))
     empty = tuple((kind, names, None if names != [20] else 20, 0) for kind, names, _, _ in full)
@@ -256,22 +261,9 @@ def check_map_pickups():
     lies, gone = (GRENADE_PLACE, [10], 10, 0), (GRENADE_PLACE, [11], None, 0)
     assert judge_map({0x58: 0}, *[lies] * 5, *[gone] * 4) == []
     assert judge_map({0x58: 0}, *[lies] * 5, *[gone] * 3) == ["grenades"]
-
-
-def check_weapon_respawn():
-    """An empty weapon slot should have 27 seconds left after three seconds of a 30-second wait."""
+    # An empty weapon slot should have 27 seconds left after three seconds of a 30-second wait.
     assert judge_map({0x53: 1}, (WEAPON_PLACE, [1], None, 27)) == []
     assert judge_map({0x53: 1}, (WEAPON_PLACE, [1], None, 12)) == ["weapon respawn"]
-
-
-@check
-def a_running_game_shows_what_its_variant_sets():
-    """{game holds NAME} on a made-up game: each thing the variant sets is found right when the game has it so, and is
-    named, and it alone, when the game has it another way. (The map's places are made up too.)"""
-    check_player_settings()
-    check_objectives()
-    check_map_pickups()
-    check_weapon_respawn()
 
 
 @check

@@ -105,14 +105,16 @@ def frame_at(rows, second):
     return row[1] if row is not None else None
 
 
-def frame_intervals(rows, after=0.0):
-    """The seconds between rows showing new frames, from AFTER on (the counters are read every 0.1 s)."""
-    times, prev = [], None
-    for s, n in rows:
-        if prev is not None and n > prev and s >= after:
-            times.append(s)
-        prev = n
-    return [b - a for a, b in zip(times, times[1:]) if b > a]
+def frame_rate(rows, after=0.0):
+    """Count the frames from the second AFTER on, the seconds they took and the longest time between two looks that
+    saw a new one. Return None with less than ten seconds. ROWS are looks at the count of frames, some ten a second on Linux
+    and one on Windows, so the time between two frames is not in them."""
+    rows = [row for row in rows if row[0] >= after]
+    if not rows or rows[-1][0] - rows[0][0] < 10:
+        return None
+    news = [rows[0][0]] + [b[0] for a, b in zip(rows, rows[1:]) if b[1] > a[1]] + [rows[-1][0]]
+    return {"frames": sum(max(b[1] - a[1], 0) for a, b in zip(rows, rows[1:])), "seconds": round(rows[-1][0] - rows[0][0], 2),
+            "longest": round(max(b - a for a, b in zip(news, news[1:])), 2)}
 
 
 # a picture with less than one pixel in BLACK_PART lit is a black one: every menu screen draws over the 3D backdrop or a
