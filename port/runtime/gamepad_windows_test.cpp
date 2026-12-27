@@ -91,7 +91,6 @@ static XDEVICE_PREALLOC_TYPE g_device_types[] =
 /* What has to happen is waited for this long, in milliseconds: a wait ends when
    it has happened, and only a test that stands still comes to the end of the time */
 enum { TEST_STANDS_STILL = 60000 };
-enum { ALL_FOUR_PORTS = (1u << 4) - 1 };
 
 /* Collects insertions and removals in *seen_in and *seen_out until all
    requested port bits appear or the time runs out. With both requested
