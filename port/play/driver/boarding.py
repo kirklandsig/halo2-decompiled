@@ -1,4 +1,6 @@
-"""Into a vehicle that stands by the way, and out of seats that the driver has no use for."""
+"""Choose a vehicle, walk to it and get into the driver's seat.
+Start with board for a nearby vehicle and unwanted to leave the wrong seat.
+On the fourth level, fetch can send the unit back along the road for a vehicle."""
 import math
 
 from driver.geometry import SPEED, bearing, flat, half_turn, off_line
@@ -69,8 +71,10 @@ class Boarding:
     # ---- into one
 
     def by_road(self, pos):
-        """Whether there is a road for a vehicle where the unit is: in the fourth level always, in the fifth as far as
-        RIDE_TO, and in the sixth where its flight begins."""
+        """Return whether the level and the unit's progress allow a ride here.
+        The fourth level always allows one. The fifth allows one through goal 2073 while x is below RIDE_TO.
+        Levels six and seven require the goal board6. Once the unit visits volume 80 on level six,
+        it must wait for global 27 before boarding again."""
         if self.level in (6, 7):
             return self.goals[self.s.get("goal", 0)] == "board6" and \
                     (not self.peeked() or bool(self.s["globals"].get(27)))
@@ -78,8 +82,10 @@ class Boarding:
                 self.frame(pos)[0] < level5.RIDE_TO
 
     def board(self, tick, reads, pos, fw):
-        """On foot: to the nearest vehicle that nobody drives, and into it by the action button, from its sides in
-        turn. True while it does."""
+        """Walk to an undriven vehicle and try the action button from each side in turn.
+        Prefer a nearby vehicle the unit has driven before and wait for it to stop rolling.
+        Otherwise choose the nearest eligible vehicle at rest.
+        Return True while the attempt takes this sample, including waits between moves and presses."""
         s = self.s
         if not self.o["ride"] or self.level == 3 or s.get("later") or not self.by_road(pos):
             s.pop("board", None)

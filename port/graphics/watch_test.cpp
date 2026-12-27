@@ -1,7 +1,7 @@
-/* port/graphics/watch_test.cpp: the backend's order, layouts and lost cards, one part of the
-   program for each fault this guards against. test.py runs each part, most of them with the stand-in
-   for the host's Vulkan loader (host/vulkan_watch.c), which follows the order of the commands, what
-   is still in use, and can stand for host devices this machine has not.
+/* This program tests graphics command order, image layouts, memory use, device loss and timing.
+   Start at main to see how the first argument selects a test. watch_tests.py supplies the arguments
+   and checks the results for test.py. Most runs use host/vulkan_watch.c in place of the host's Vulkan
+   loader. It tracks command order and objects still in use. It can simulate devices this machine lacks.
 
      inside  textures and a lock whose memory holds a newer render target
              somewhere past its first byte: a cube map's second face, a
@@ -19,6 +19,8 @@
              with the room the backend has, each made again in every frame
              with room for 256 (HALO2_PORT_VULKAN_TEXTURE_ROOM, as the
              hours part has)
+     fresh   a new texture in each frame. The software driver must finish
+             drawing before the backend creates the next view (WATCH_LOCK).
      kill    the stages' alpha kill, in a draw that writes colour and in one
              that writes the depth alone (fault 11)
      card    says which host device was opened (fault 5: WATCH_CARDS)
@@ -26,6 +28,11 @@
              the backend goes on (fault 9: WATCH_MB)
      lost    draws, reads back, and ends; the watch says the device is lost on
              the way (fault 10: WATCH_FAIL)
+     ends    another thread ends the program during recovery. The watch
+             checks for driver calls after the backend shuts down.
+     unusable
+             a card opens but cannot be used. The test checks that the
+             backend keeps trying and spaces out its attempts.
      again   the same with a device that can be opened again:
              frames with a texture, a target drawn anew and read, the depth
              buffer and a visibility test, the frames read back checked
@@ -107,7 +114,7 @@ static void rows_header(void *header, DWORD format, DWORD data, DWORD w, DWORD h
 	t->Size = (w * 4 / 64 - 1) << 24 | (h - 1) << 12 | (w - 1);
 }
 
-/* and of one in the swizzled order (more: 4, a cube map) */
+/* Returns the base-2 logarithm of a texture dimension, rounded down. */
 static DWORD log2_of(DWORD n)
 {
 	DWORD k = 0;
@@ -116,6 +123,8 @@ static DWORD log2_of(DWORD n)
 	return k;
 }
 
+/* Builds a surface or texture header for pixels in swizzled order.
+   Pass 4 for more for a cube map and 0 otherwise. */
 static void swizzled_header(void *header, DWORD data, DWORD w, DWORD h, DWORD levels, DWORD more, DWORD common)
 {
 	D3DTexture *t = (D3DTexture *)header;
@@ -742,8 +751,9 @@ static void again_begin(void)
 static DWORD again_ground(int n) { return 0xff000000 | (n * 0x030201); }
 static DWORD again_mark(int n) { return 0xff000000 | (0x10 + n * 0x040302); }
 
-/* frame N. once: 1 where the target drawn once holds its picture, 0 where it is drawn when a card has taken a lost
-   one's place, below 0 after another loss */
+/* Draws frame n. When *once is 0, the target waits for a replacement card.
+   The first frame on that card fills the target and sets *once to 1. Later frames read it.
+   After another loss the caller sets *once to -1 and the scene skips that target. */
 static void again_scene(int n, int *once)
 {
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
@@ -881,10 +891,11 @@ static void stop_lock(void)
 	D3DSurface_UnlockRect(back);
 }
 
-/* WHAT: "marks" the marks alone; "lock", "fence" and "make" what takes long.
-   A quarter of a second is 15 blanks; the blanks' thread may be late on a
-   busy machine and give the few due before a stop inside it, or the few of
-   the stop's end after it */
+/* Checks that long stops inside device calls give the game at most 15 vertical blanks
+   per frame, a quarter of a second. "marks" puts the stop markers around a sleep.
+   "lock" delays a buffer lock, "fence" a wait during presentation, and "make" the
+   creation of a pipeline. On a busy machine the thread that delivers blanks can run
+   late. The checks allow a few blanks to arrive on either side of a stop boundary. */
 static void stop_part(char const *what)
 {
 	enum { MOST = 15, SPARE = 8 };
@@ -1002,7 +1013,8 @@ extern "C" unsigned int __cdecl alarm(unsigned int seconds);
 static volatile long blanks_so_far;
 static void __cdecl days_blank(D3DVBLANKDATA *data) { blanks_so_far = (long)*(DWORD *)data; }
 
-/* BEFORE is the blanks before the count comes round */
+/* Checks frame timing when the vertical blank counter wraps and visibility results
+   when the submission counter wraps. BEFORE is the number of blanks until the first wrap. */
 static void days_part(long before)
 {
 	enum { FRAMES = 160, LAYERS = 24, TESTS = 4 };
@@ -1239,7 +1251,8 @@ static void work_states(void)
 	D3DDevice_SetRenderState(D3DRS_STENCILPASS, next() >> 9 & 1 ? 0x1e01 : 0x1e00);
 }
 
-/* a rectangle anywhere in the target; turn: which of a cube map's three slants it reads along */
+/* Draws a rectangle at a random position in the target. For a cube map, turn selects
+   a fixed z coordinate of -1, 0 or 1 while x and y vary across the rectangle. */
 static void work_quad(int const read[2], int turn)
 {
 	DWORD tw = targets[work_colour].w, th = targets[work_colour].h;

@@ -12,8 +12,11 @@
    levels, a coordinate that is NaN, an alpha test, a blend, a depth test
    and the stencil come now and then.
 
-   Argument 1: how many draws; 2: another row of random numbers; 3: a fault put
-   in on purpose, 1 a stage forgotten, 2 a stage more.
+   Argument 1 sets the number of draws. Argument 2 selects another sequence
+   of random numbers. Argument 3 selects a deliberate fault in the second draw.
+   With 1, remove the lowest numbered stage that discards pixels if at least
+   two do so. With 2, make stages 0 and 1 discard pixels on zero alpha if
+   sampler 1 is on.
 
    Prints "alpha_kill: <draws> draws, <plans> side by side, <pixels> pixels
    shaded, <wrong> wrong". */

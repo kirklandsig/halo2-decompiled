@@ -220,9 +220,10 @@ static double outside(double value, double one, double other)
 	return value < least ? least - value : value > most ? value - most : 0;
 }
 
-/* one axis from end to end. sign: 1 when the device's highest number is the
-   game's positive end; offset: where input_apply_layouts leaves the push, and
-   its own sign */
+/* Results for one stick axis. came means every sample in the sweep arrives.
+   ends means both extremes give the full stick value and push. rest means
+   the middle gives no push. even means the push never changes direction
+   as the device value increases. */
 struct sweep
 {
 	bool came, ends, rest, even;
@@ -235,7 +236,7 @@ static sweep sweep_axis(int code, int axis_index, int sign, int offset, int push
 {
 	const kind *k = g_kind;
 	const long steps = k->maximum - k->minimum, middle = (k->minimum + k->maximum + 1) / 2;
-	const long by = steps > 4096 ? 7 : 1; /* (every seventh of 65536 is every kind of rounding) */
+	const long by = steps > 4096 ? 7 : 1; /* Sample every seventh value on the two large ranges. The loop always includes both ends. */
 	const double step = 2.0 / steps;
 	sweep result = { true, true, true, true, 0.0, 0.0, 2.0 };
 	XINPUT_STATE state;
@@ -266,7 +267,7 @@ static sweep sweep_axis(int code, int axis_index, int sign, int offset, int push
 		if (!result.came || value == k->maximum)
 			break;
 	}
-	/* back to the middle, which the steps above may have passed over */
+	/* Check the middle separately because the sweep can skip it. */
 	give(EV_ABS, code, middle, &state);
 	input_update_all();
 	input_apply_layouts();

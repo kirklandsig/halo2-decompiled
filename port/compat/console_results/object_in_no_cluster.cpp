@@ -1,5 +1,6 @@
-// port/compat/console_results/object_in_no_cluster.cpp: an object in no cluster beside a group of actors
-// (src/ai_clumps.cpp). The console looks at it whatever the stack held.
+// Check that updating an actor group's list of nearby objects looks up an object with no cluster
+// exactly once. The group has no actors. The console looks up the object whatever the stack holds.
+// The update is in src/ai_clumps.cpp.
 
 #include "../../../src/ai_clumps.cpp"
 #include "check.h"

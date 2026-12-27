@@ -1,5 +1,8 @@
-/* port/graphics/host/vulkan_watch_commands.c: the watch checks passes, barriers, clears and copies as the
-   backend records them. It stops commands that would send the host driver a handle to a destroyed object. */
+/* port/graphics/host/vulkan_watch_commands.c checks passes, barriers, clears and copies as the
+   backend records them. It stops commands that would send the host driver a handle to a destroyed object.
+   Start with vkCmdPipelineBarrier to follow a command from its checks to the driver.
+   For a render pass, follow the attachment layouts and dependencies from vkCreateRenderPass
+   through vkCmdBeginRenderPass and vkCmdEndRenderPass. */
 
 #include "vulkan_watch.h"
 

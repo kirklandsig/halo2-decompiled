@@ -20,7 +20,8 @@ bool __fastcall havok_shape_has_contact(transform4x3f const *, void *, long, lon
 	return blocked;
 }
 
-/* Returns the ball that a body with so many takes, when it has the one of this number now. */
+/* Returns the index of the next sphere the body takes, or NONE if it keeps its current sphere.
+   The body has count spheres and starts at index now. */
 static long takes(long count, long now)
 {
 	static s_biped_movement definition;

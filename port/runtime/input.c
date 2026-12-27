@@ -150,8 +150,9 @@ void PORT_HOST_CALL port_gamepad_disconnect(int port)
 	pthread_mutex_unlock(&port_input_lock);
 }
 
-/* plugs a gamepad into the lowest free one of some ports (a bit each),
-   or the keyboard's lent port if none is free */
+/* Connects a gamepad and returns its port number, or -1 if no port is available.
+   Each bit in ports allows one port. Skip ports reserved for a script.
+   Take the lowest free port, then try the keyboard's lent port if allowed. */
 static int port_gamepad_take(unsigned ports)
 {
 	int port, result = -1;
@@ -708,14 +709,15 @@ static void port_input_take_seat(void)
 
 /* ---- the game's side ---- */
 
-/* input_open_devices asks for four gamepads and voice devices. The slots
-   are fixed, so the allocation requests need no work. The first call
-   registers the motor stop at exit.
+/* Starts the gamepad script or the host's gamepad backend.
+   A script chooses its own ports. Otherwise the Android, Windows, Linux
+   or Mac backend finds the gamepads. The Mac supplies its own
+   port_evdev_start (port/macos/host/gamepad_mac.c).
+   XGetDeviceChanges reports each gamepad as the backend finds it.
 
-   A script chooses its own ports and takes the place of the host backend.
-   Otherwise start the Android, Windows, Linux or Mac backend. The Mac
-   supplies its own port_evdev_start (port/macos/host/gamepad_mac.c).
-   XGetDeviceChanges reports each gamepad as the backend finds it. */
+   input_open_devices asks for four gamepads and voice devices. The slots
+   are fixed, so the allocation requests need no work. The first call
+   registers the motor stop at exit. */
 PORT_EXPORT(XInitDevices, "_XInitDevices@8");
 void WINAPI port_XInitDevices(DWORD count, XDEVICE_PREALLOC_TYPE *types)
 {
@@ -765,7 +767,8 @@ BOOL WINAPI port_XGetDeviceChanges(struct port_xdevice_type *type, DWORD *insert
 	return changed;
 }
 
-/* a device handle's object is the game's port plus one; -1 for no such handle */
+/* Returns the game's port number, or -1 for an invalid device handle.
+   The handle stores the port number plus one. */
 static int port_device_seat(HANDLE device)
 {
 	void *object = port_handle_object(device, PORT_HANDLE_DEVICE);

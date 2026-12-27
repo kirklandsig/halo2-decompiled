@@ -20,8 +20,11 @@ and first error) and summary.txt (what is printed). The files that fail are grou
                    port/platform when it is of the console's libraries, and else into port/compat
   other            anything else
 
-The port's other tools take from here how a game file is compiled (command and settings) and what a Windows build on
-Linux needs (the last part)."""
+Start at main() to follow a probe. compile_file() runs the compiler on one file. first_error() classifies a failure.
+With --objects, symbol_survey() lists the names the compiled files need from outside.
+
+Other port tools use settings() and command() to compile game files. The section that starts with WINDOWS_START
+also supplies the tools and settings for a Windows build on Linux."""
 
 import argparse
 import collections
@@ -137,8 +140,8 @@ def host_include_dirs():
 
 
 def settings(**own):
-    """What command() goes by, as this file's own options are by themselves for the port's Linux program; a tool that
-    compiles game files names what it has otherwise."""
+    """Return the options that command() uses for the port's Linux build.
+    Each keyword argument replaces one default."""
     usual = dict(compiler="clang", target="msvc-elf", std="gnu++11", cc="fastcall", host_dirs=[], strip_asm=False,
                  compat="port/compat", platform="port/platform", as_written=False, plain_floats=False, game_build=False,
                  no_game_build=False)
@@ -737,14 +740,19 @@ def windows_import_libraries(tools, dll_dir, win, run):
 
 
 def windows_decorated_libraries(tools, dll_dir, win, run, objects):
-    """import libraries for the system DLLs (WINDOWS_DECORATED_LIBRARIES)
-    in which every standard call the objects define (_Name@N: the game's
-    namesakes, which the port's own objects give) or import (__imp__Name@N:
-    the host calls of the runtime and of the start-up) carries its argument
-    bytes, as a Windows SDK's import library gives them (_Sleep@4); the
-    DLL's own name stays Sleep. Returns (the libraries, {name: bytes} for
-    the names defined, {symbol: the object defining it}, {name: the DLL}
-    for the namesakes)."""
+    """Build import libraries for the DLLs in WINDOWS_DECORATED_LIBRARIES.
+    For standard calls, the Windows SDK includes the argument size in the
+    symbol name. For example, _Sleep@4 calls Sleep in the DLL.
+
+    The port defines _Name@N for game calls that share a name with a DLL
+    function. The runtime and startup code use __imp__Name@N to call the
+    host function. In both forms N is the number of argument bytes.
+
+    Return four items in order:
+      the import libraries,
+      a map from each defined call's name to its argument size in bytes,
+      a map from each defined symbol to the name of its object file,
+      a map from each shared name to the DLL that exports it."""
     own, owner, imported = {}, {}, {}
     for obj, (defined, undefined) in coff_names(tools, objects, run).items():
         for s in defined:

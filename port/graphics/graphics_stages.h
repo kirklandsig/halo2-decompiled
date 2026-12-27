@@ -169,8 +169,11 @@ static inline float const *port_part(struct port_triangle const *triangle, int c
 	return &triangle->texture[corner][(part - 4) / 4][(part - 4) % 4];
 }
 
-/* the planes of port_triangle_lod_planes, with the stages SPREADS among them
-   (port_pixel_spreads: those that take several reads) on any triangle */
+/* Build the planes used to find the texture level of detail at each pixel.
+   Return 1 if any planes are needed, 0 otherwise. In addition to the stages
+   covered by port_triangle_lod_planes, include the stages marked in SPREADS
+   on every triangle. port_pixel_spreads marks stages that take several
+   texture samples. */
 int port_triangle_planes(struct port_triangle const *triangle, struct port_pixel_state const *state,
 	struct port_lod_planes *planes, unsigned spreads);
 

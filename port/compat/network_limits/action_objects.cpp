@@ -14,7 +14,8 @@ void player_action_initialize(s_player_action *action)
 }
 bool player_action_input_has_valid_values(s_player_action const *) { return true; }
 
-/* Writes an action with these objects and this player, reads it back, and tells whether the game takes it. */
+/* Writes an action and reads it back. Returns true if the game accepts it and the three object indexes
+   and the player index all match the ones sent. */
 static bool takes(long used, long struck, long aimed_at, long player = NONE)
 {
 	static byte packet[256];

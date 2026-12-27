@@ -3,6 +3,10 @@
    has an overshield. full_house_test.cpp and full_house_plans_test.cpp include
    this file.
 
+   Start at looks_frame to see what each copy records. For pickups, start at
+   finds_host_frame to see where the host puts players and finds_pad to see
+   how a local player takes or drops a second weapon.
+
    In every game each copy writes down when one of these changes there.
    DIR/NAME-looks has four numbers a line: the clock that all copies share, 0, a
    player's number times LOOKS and what it is about (LOOK_* below), and the
@@ -210,9 +214,10 @@ static bool has_sticking_grenades(long player)
 	return unit && unit->grenade_counts[STICKING_GRENADE] > 0;
 }
 
-/* the host: every FIND_EVERY milliseconds the next thing of the wanted kinds that
-   lies about gets the next player who lives, does not have one yet, is not busy (a
-   bit for each who is) and has not just been put somewhere */
+/* The host tries to move a player to the next item of a wanted kind every
+   FIND_EVERY milliseconds. It skips dead players, players it recently moved
+   and players whose bit is set in busy. For a weapon it also skips anyone
+   holding two weapons. For a sticking grenade it skips anyone who has one. */
 static void finds_host_frame(dword wanted, dword busy)
 {
 	static unsigned int last;

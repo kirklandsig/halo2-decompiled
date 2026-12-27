@@ -1,10 +1,11 @@
-"""port/winplay/driver_rules/arms.py: the weapons that lie about on the later levels.
+"""Choose and fetch weapons on later levels and adjust how the unit fights with the ammunition it has.
 
-With its weapons dry or nearly so the driver looks at every weapon in the game's own list of objects that nobody carries,
-how far it is and what is left in it. It goes to one near enough with more in it than the unit has left, and a fight that
-would be fought with nothing waits while the unit fetches one close by.
+Start with Arms.later_sample for the search, take for a direct pickup and later_walk for a planned route.
+rounds_now corrects the ammunition readings. fight decides when a pickup takes priority and how far to fire.
 
-Where a level holds the unit still, as on a ship, it fires farther than elsewhere."""
+When ammunition runs low, the driver checks the distance and ammunition of every weapon nobody carries.
+It goes to a nearby weapon with more ammunition than the unit has left. An empty unit can put off a fight
+to fetch one close by. Where a level holds the unit still, as on a ship, it fires farther than elsewhere."""
 
 import collections
 import math
@@ -205,7 +206,8 @@ class Arms(Rule):
     # ---- the weapon in hand
 
     def rounds_now(self, reads, blade=None):
-        # (without the numbers that mean nothing: the rounds of a weapon that fires from a charge, and a blade's charge)
+        # Give the driver corrected readings so it can count the ammunition left.
+        # A weapon that fires from a charge has no rounds. A blade has neither usable rounds nor a usable charge.
         watches, nothing = self.parts.watches, {}
         table = reads.get(watches.DEFINITIONS)
         for i in range(4):

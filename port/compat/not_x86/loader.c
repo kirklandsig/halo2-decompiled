@@ -1,4 +1,7 @@
 /* Loads the embedded AArch64 game executable below 4 GB so its addresses fit in four bytes.
+   Start with port_load for the app or main for the standalone program.
+   Both call map_image to reserve space and copy the segments. Then prepare_image
+   fixes the addresses, sets page permissions and finds the constructors.
    The host executable or app library can load anywhere. The build supplies the ELF image,
    its section headers and the relocations retained by lld's --emit-relocs. No player file is read. */
 
@@ -80,8 +83,10 @@ static void *low(uintptr_t address, size_t size)
 	return (void *)(address + slide);
 }
 
-/* An ordinary hint is safe also on kernels that do not understand
-   MAP_FIXED_NOREPLACE. Never replace a neighbour, even in the test. */
+/* Return 1 if mmap reserves size inaccessible bytes at exactly at.
+   Release any mapping elsewhere and return 0 on failure.
+   An address hint works even on kernels that lack MAP_FIXED_NOREPLACE.
+   Never replace a neighboring mapping, even in the test. */
 static int reserve(uintptr_t at, size_t size)
 {
 	void *room = mmap((void *)at, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -99,8 +104,9 @@ extern const struct port_import
 	void *address;
 } port_imports[];
 
-/* Bionic chooses a library namespace by the return address of dlopen.
-   Keep that address in libgame.so. The low image is unknown to Bionic. */
+/* Call dlopen from libgame.so and keep its return address there.
+   Bionic uses that address to choose a library namespace.
+   It does not know about the low image. */
 __attribute__((disable_tail_calls))
 static void *app_dlopen(const char *name, int flags)
 {
@@ -117,8 +123,10 @@ static void *import_address(const char *name)
 	return NULL;
 }
 #else
-/* RTLD_NEXT needs a caller known to the system linker. The low image
-   has its own exit and pthread_create but neither is in the link map. */
+/* Look up the name with RTLD_DEFAULT in place of RTLD_NEXT.
+   Pass other handles through unchanged. RTLD_NEXT needs a caller known
+   to the system linker. The low image has its own exit and pthread_create,
+   but neither appears in the linker's list of loaded objects. */
 static void *lookup(void *handle, const char *name)
 {
 	return dlsym(handle == RTLD_NEXT ? RTLD_DEFAULT : handle, name);
@@ -363,7 +371,10 @@ static const Elf64_Shdr *prepare_image(void)
 }
 
 #ifdef PORT_APP
-/* Failure jumps back to launch in app.c. */
+/* Load the game and return its entry point. Put the constructor array in
+   *starts and its length in *count. The caller decides when to run the
+   constructors. The addresses remain valid until port_unload.
+   Failure jumps back to launch in app.c. */
 port_entry port_load(port_init **starts, size_t *count)
 {
 	base = limit = slide = imports = words = pointers = 0;

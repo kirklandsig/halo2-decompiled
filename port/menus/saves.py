@@ -1,4 +1,8 @@
-"""port/menus/saves.py: what a run leaves of the player's saves
+"""port/menus/saves.py checks which saves survive a run or an interruption.
+
+Start with saves_in to see how one folder is judged. Then read verdict to
+see which saves must survive an action. steps_table uses snapshots from
+the disk log. watched_table uses changes that watch sees while the game runs.
 
 The port keeps each of the player's saves (a profile, a variant of a game) in
 a folder of its own on the saves' drive: a file with the save's name, which

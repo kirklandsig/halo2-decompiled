@@ -257,8 +257,10 @@ static void late_part(int pause)
 	TEST_CHECK("late", "a shape's own pipeline draws what the open one drew before it", hashes[0] == hashes[1]);
 }
 
-/* what is made of a level that is left is what was in time, and what the
-   threads had in hand then */
+/* Leave each level as soon as it arrives, then load one more.
+   Report the last level's list size, the total pipelines ready in time for
+   the earlier levels, and the pipelines released without a draw.
+   Workers may finish builds they already have in hand when a level ends. */
 static void left_part(int levels)
 {
 	level_counts counts;
@@ -322,8 +324,9 @@ static void ends_part(void)
 
 /* ---- stood, asked, part, back, kept and away ---- */
 
-/* every shape of the level's draws has a pipeline of its own, or was
-   refused one */
+/* Draw level 0 for at least 40 frames. Keep drawing while an open pipeline
+   stands in for a shape's own pipeline. Stop after 1,000 frames even if
+   some builds still have no answer. */
 static void until_settled(int small)
 {
 	level_counts counts;

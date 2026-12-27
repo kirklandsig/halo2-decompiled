@@ -1,6 +1,8 @@
-/* The two rooms' echo (docs/mixing.md, "Rooms"). Each room gives a group of
-   early reflections and a late field that decays, one for the two speakers in
-   front and another for the two behind. */
+/* Renders the echo of the two rooms (docs/mixing.md, "Rooms"). Each room
+   gives the front and rear speaker pairs their own early reflections and
+   a late field that fades away. Start at sound_room_set for the settings.
+   For playback, sound_room_mix calls room_block to spread the input over
+   time, feed the delay lines and mix the reflections. */
 #include "state.h"
 #include <float.h>
 #include <math.h>
@@ -133,8 +135,8 @@ void sound_room_set(struct sound_image *image, DWORD effect)
     double reference = p->flHFReference > 0 ? bound(p->flHFReference, 30, 20000) : 5000;
     sound_bands_set(&r->input, 1, sound_level(p->lRoomHF), reference);
 
-    /* the late field's lines: shorter ones in a less dense room, each with the loss that its length takes of the
-       decay time */
+    /* Higher density shortens the late field's delay lines. Each line loses
+       the share of the sound that decays during one trip through it. */
     double spacing = 1 - .45 * bound(p->flDensity, 0, 100) / 100;
     double decay = bound(p->flDecayTime, .05, 30);
     double hf_decay = decay * bound(p->flDecayHFRatio, .1, 4);

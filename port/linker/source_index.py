@@ -1,4 +1,7 @@
-"""What the text of the game's source and the port's headers defines and declares, by name."""
+"""Index definitions and declarations by name in the game's source and the port's headers.
+
+Start with SourceIndex.scan to see which files it reads and when it reuses saved results.
+SourceIndex.scan_file finds definitions and declarations in one file from its text alone."""
 
 import bisect
 import collections
@@ -301,8 +304,10 @@ class SourceIndex:
         return src, 0
 
     def is_game_name(self, name):
-        """Recognise a game name by a definition outside src/stubs/, a retail address suffix,
-        or a declaration outside port/ and src/stubs/ other than a function prototype."""
+        """Return True if the index recognizes name as a game name.
+        A retail address suffix qualifies. So does a definition outside src/stubs/ if it
+        defines a variable or the function's full name matches name.
+        A declaration outside port/ and src/stubs/ also qualifies unless it is a function prototype."""
         if any(not d.file.startswith("src/stubs/") and (d.kind != "function" or d.type == name)
                for d in self.defs.get(name, ())) or ADDR_NAME_RE.search(name):
             return True

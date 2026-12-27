@@ -1,4 +1,6 @@
-"""A lobby's game while it runs: its clock, scores, players and things, and the level around them."""
+"""Read a running lobby game's rules, clock, scores, players and objects.
+Start with read_game for one reading of the game and Level for objects in the map.
+weapon_choices and start_choices read the game's source to find which weapons the settings select."""
 import os
 import re
 import struct
@@ -271,5 +273,5 @@ def values_of_game(game):
 
 
 def settings_of(got):
-    """The same of a look GOT at a running game (read_game)."""
+    """Return the settings by number and the game type from a reading GOT made by read_game."""
     return variant_values(got["variant"]), struct.unpack_from("<i", got["variant"], VARIANT_ENGINE)[0]

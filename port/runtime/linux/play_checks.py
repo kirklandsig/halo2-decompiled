@@ -1,6 +1,10 @@
-"""port/runtime/linux/play_checks.py: play.sh, the game's start file, in a
-folder folder.py made, with a script in the game's place that writes down what
-it was started with."""
+"""port/runtime/linux/play_checks.py tests how play.sh starts the game.
+
+Start with play_checks for the list of cases. Play uses folder.py to make a
+player's folder. A script in place of the game records the settings it gets.
+alone_checks builds a small program with the port's runtime to test what
+happens when the player starts the program directly.
+"""
 
 import concurrent.futures
 import os
@@ -222,7 +226,10 @@ GOOD_GAME = ["port runtime: this game's settings: HALO2_PORT_GRAPHICS=vulkan", "
 
 
 def after_checks(shell):
-    """after a game: one message for a player who could not read its lines, when the next one could be better"""
+    """Check that play.sh shows one message about problems the player can fix
+    for the next game. It stays quiet when the player can read the terminal,
+    another program sets HALO2_PORT_WINDOW, or the game reports its own crash.
+    """
     check = Checks()
     play = Play(shell, 13)
     log = play.home / ".local/share/halo2-port/log.txt"

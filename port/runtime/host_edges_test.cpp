@@ -5,6 +5,7 @@
    thread that ends while others wait for it, the odd forms of a path, and
    memory in sizes about a page; on ARM also what the program says of a
    division by zero (arm_faults.c). It goes through the game's declarations.
+   Start at main for the list of tests in the order they run.
 
    On Linux a named pipe in the game's folder keeps a call under way: a read of
    an empty pipe and a write to a full one wait, so each case is the same in
@@ -415,8 +416,9 @@ static void waits_on_a_semaphore()
 	CloseHandle(semaphore);
 }
 
-/* its owner may take it again, another thread waits until the last release,
-   and only the owner can release it */
+/* Checks that the owner can take a mutex twice and that another thread
+   waits until the second release. test_refused_releases in
+   clock_threads_test.cpp checks that only the owner can release it. */
 static void waits_on_a_mutex()
 {
 	HANDLE mutex = CreateMutexA(NULL, TRUE, NULL);
@@ -521,7 +523,8 @@ static bool bytes_are(const char *bytes, long count, char value)
 #else
 #define ROOM_WORD 14
 #endif
-/* the bytes a new file has on the disk once its length is set, nothing written */
+/* Returns the number of bytes allocated on disk for a new file after
+   setting its length without writing to it. Returns -1 on failure. */
 static long room_of_length(long length)
 {
 	long status[32]; /* the host's struct: its count of 512-byte blocks at +0x38, on ARM at +0x40 */
@@ -561,7 +564,9 @@ static void pieces_of_a_file(HANDLE file)
 	TEST_CHECK("ReadFile", "pieces of odd sizes at odd places, across pages", whole);
 }
 
-/* FILE has the 0x3000 bytes of pieces_of_a_file */
+/* Checks reads and writes across and past the end of a file, how the
+   file grows, and which seeks fail. FILE must contain the 0x3000 bytes
+   that pieces_of_a_file writes. */
 static void past_a_files_end(HANDLE file)
 {
 	DWORD count = 0;

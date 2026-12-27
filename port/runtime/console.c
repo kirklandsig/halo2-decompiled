@@ -57,8 +57,9 @@ static DWORD port_language_of(const char *locale)
 	return 0;
 }
 
-/* the same for a list, "de:en", the most wanted first: the first language in it
-   that the game has. A locale by itself is a list of one */
+/* Return the console number of the first recognized language in a list
+   such as "de:en", or 0 if none is recognized. The player lists languages
+   in order of preference. A single locale is a list of one. */
 static DWORD port_language_wanted(const char *list)
 {
 	DWORD language = 0;
@@ -121,7 +122,8 @@ DWORD WINAPI port_XGetVideoFlags(void)
 	return port_setting_on("HALO2_PORT_WIDESCREEN") ? others | PORT_VIDEO_WIDE : others;
 }
 
-/* the game's own reading of the two (video_settings_read) */
+/* Return 1 when the game uses 50 Hz. As in video_settings_read, this
+   requires standard 3 with the 60 Hz flag clear. */
 int port_video_fifty(void)
 {
 	return port_XGetVideoStandard() == 3 && !(port_XGetVideoFlags() & 0x40);
@@ -245,11 +247,11 @@ static void port_dashboard_say(const LD_LAUNCH_DASHBOARD *dashboard)
 	port_player_say_end("port runtime: ", line);
 }
 
-/* The game launches the demo player or the downloader by its PATH and, if that
-   returns, the dashboard, which has none (xbox_image_launch.cpp). The port cannot
-   run console programs, so a path returns at once. The dashboard ends the program
-   through exit with status 0, the host's way of leaving a game (the port's
-   choice).
+/* Return with ERROR_FILE_NOT_FOUND for a launch by path, or end the program
+   through exit with status 0 for a dashboard request. The port cannot run
+   console programs. The game first tries the demo player or downloader by
+   path. If that call returns, it requests the dashboard with no path
+   (xbox_image_launch.cpp). The port treats this as a normal exit on the host.
 
    The log says so, with the page and the first words of the launch data (zeros
    after a demo or downloader launch). So a run's log tells this end from others,

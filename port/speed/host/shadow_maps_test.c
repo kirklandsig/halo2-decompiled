@@ -2,14 +2,21 @@
    the software path (port_sample_shadow in graphics_texel_reads.c, PORT_W(shadow)
    in graphics_pixel_lanes_levels.h), a host C test of port/speed/test.py's.
 
+   Start at test_one. It builds the maps, calls test_expected for the
+   ordinary draws and submits the rectangle. main checks the finished
+   pixels and computes the checksum.
+
    Each draw is a rectangle whose first three stages each read a depth map of
    random depths, of any size from 1 by 1 to 64 by 64, in rows (now and then in
    the swizzled order), through one of the eight compares, with random filters
-   and address modes, a border of one colour or of four different parts, and
+   and address modes, and a border with equal or different channel values.
 
-   double: the texels around the place each compared with the third coordinate,
-   and the answers weighed. A pixel too near a texel's edge, a compare's turn
-   or a rounding step is passed over and counted.
+   The test calculates the expected pixel in double precision. One stage
+   supplies the color and one supplies the alpha. They can be the same
+   stage. The test compares each sampled depth with the third coordinate
+   after division by the fourth. For linear filtering it weights the four
+   answers. It skips and counts pixels too close to a point sample's texel
+   edge, a change in the comparison result or a rounding step.
 
    Every fourth draw is a wild one: places without number or without end, very
    far ones, a fourth coordinate that goes through 0, different filters near
@@ -174,7 +181,9 @@ static void test_give(struct test_map const *map, unsigned stage, struct D3DPixe
 	state[D3DTSS_MINFILTER] = wild ? 1 + test_next(2) : map->filter;
 }
 
-/* any places over the map, at most STEPS texels from one pixel to the next */
+/* Sets the four coordinate planes for a map. Before division by the fourth
+   coordinate, each of the first two changes by at most STEPS texels per
+   pixel across or down. */
 static void test_random_places(struct test_map *map, double steps)
 {
 	struct test_plane *p = map->place;

@@ -2,7 +2,12 @@
    its buffers and streams, mix bins, filters, envelopes, low-frequency
    oscillators, 3d and reverb parameters, the effects image, wave formats,
    media packets and the in-memory WMA decoder. Part of the platform
-   layer's xtl.h; the calls are made in port/sound.
+   layer's xtl.h. The calls are made in port/sound.
+
+   Start at "the calls" for the C functions or "the objects" for their
+   C++ member forms. The sections above them describe the records and
+   flags they take. The decoder's virtual methods are under "the
+   in-memory decoder".
 
    Every field offset, size and value below was read from the game's own
    compiled code (the matched function named beside it). Fields the game
@@ -319,8 +324,10 @@ struct XMediaObject
 };
 #endif
 
-/* how the decoder reads the compressed data, as wma_codec_read_callback is
-   written (context, offset, byte count, where to put the data pointer) */
+/* wma_codec_read_callback gives the decoder a pointer to compressed
+   data at the requested offset and returns the number of bytes it
+   can read, up to byte_count. The context is the codec. The callback
+   writes the pointer to *data. */
 typedef DWORD (CALLBACK *port_wma_read_callback)(LPVOID context, DWORD offset, DWORD byte_count, PORT_ADDRESS(LPVOID) *data);
 
 /* ---- the calls (C linkage; argument counts as in the game's build) ---- */

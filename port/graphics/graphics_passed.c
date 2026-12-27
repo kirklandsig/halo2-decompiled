@@ -323,7 +323,9 @@ static void port_passed_not_written(void)
 	port_graphics_note("graphics: the list of what the device passes over (HALO2_PORT_PASSED_OVER) could not be written");
 }
 
-/* the setting, read once: every row gets its rule */
+/* Initializes the report on the first call and returns 1 if reporting is
+   on, 0 otherwise. Each state listed in the tables gets its rule.
+   Other states keep a null rule. */
 int port_passed_read(void)
 {
 	char const *word = getenv("HALO2_PORT_PASSED_OVER");
@@ -431,8 +433,9 @@ static void port_passed_drawn(struct port_passed_row *row)
 		row->more_draws++;
 }
 
-/* the switch a reader's state is read under: while it is off the state's
-   value reaches no pixel, and a draw is not counted for it */
+/* Returns the number of the render state that enables this state, or 0
+   if it has no such switch. While the switch is off, the value reaches
+   no pixel and the draw does not count for this state. */
 static DWORD port_passed_switch(DWORD state)
 {
 	switch (state)

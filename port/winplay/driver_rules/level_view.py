@@ -1,9 +1,11 @@
-"""port/winplay/driver_rules/level_view.py: the view is level again before the unit fires at somebody above or below it.
+"""Skip a passing shot if aiming at the chosen enemy would interfere with leveling the view.
 
-The driver takes no step while its view is far up or down, as after a rest: it levels the view first. And it fires while it
-walks, for which it turns the view to the nearest enemy. With that one under the unit's feet, or a step below it, each undid
-the other in every sample, and the unit stood there until it was dead. That is where a unit comes down that leaves a vehicle
-over a group of enemies. So while the view is being levelled the only target is one that is itself level with the unit."""
+The driver levels a steeply tilted view before taking a step, as after a rest. It also turns to fire as it walks.
+If the unit lands among enemies after leaving a vehicle, aiming at one just below its feet can undo the correction
+on every sample. The unit can stand there until it dies.
+
+While the driver levels the view, keep its chosen target only if the aim is within LEVEL_WITHIN degrees of horizontal.
+Otherwise skip the shot without choosing another target."""
 
 import math
 

@@ -48,7 +48,8 @@ def read_by(rule):
 
 
 def write_whole(path, data):
-    """Another compile may read the file at any moment: it is there whole or not at all."""
+    """Write the data to a temporary file and replace the destination atomically.
+    Another compile may read the destination at any moment. It must never see a partial file."""
     import tempfile     # (not at the top: a find goes without it, and is over sooner)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     handle, made = tempfile.mkstemp(dir=os.path.dirname(path))

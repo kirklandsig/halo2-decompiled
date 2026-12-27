@@ -1,4 +1,8 @@
-"""The port's own files: which of them a link takes, their objects, and the ones it leaves out."""
+"""Choose and compile the port's source files and report which ones the link leaves out.
+
+Start with port_link_files for the Linux source list and build_port_sources for the compile commands
+and results. scratch_sources checks replacements requested with --source. left_out_line summarizes
+the omissions for either link."""
 
 import collections
 import glob

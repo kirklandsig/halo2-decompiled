@@ -1,5 +1,7 @@
-/* port: the native test's part about the quality-of-service probes, in one
-   process. online_native_test.cpp includes this file and nothing else does. */
+/* port: Tests quality-of-service probes in one process. Start with qos for
+   the usual lookups, limits and cleanup. qos_port_taken tests what happens
+   when another program holds the probe port.
+   Only online_native_test.cpp includes this file. */
 #ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_PROBES_H
 #define PORT_ONLINE_ONLINE_NATIVE_TEST_PROBES_H
 
@@ -35,8 +37,8 @@ static bool qos_wait(const XNQOS *qos, int milliseconds)
 
 static const char test_description[] = "a session's description";
 
-/* what the probes' checks share: a session's key, listened under; a key that is
-   not; and a lookup's two targets, this machine under each */
+/* Both lookup targets use this machine's address and the same session key.
+   They have different key identifiers. The listener answers only the first. */
 static struct
 {
 	XNKID kid, stranger;
@@ -66,7 +68,9 @@ static void qos_start(void)
 	qos_test.keys[0] = qos_test.keys[1] = &qos_test.key;
 }
 
-/* network_session_set_key 0x5fb00, then session_listing_update_probe_reply 0x731d0 */
+/* Starts a listener, sets its reply data and rate, and checks the size limit.
+   The game sets up the listener in network_session_set_key 0x5fb00 and then
+   updates its reply in session_listing_update_probe_reply 0x731d0. */
 static void qos_listen(void)
 {
 	check(XNetQosListen(&qos_test.kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0, "listen under the key (1)");
@@ -80,9 +84,11 @@ static void qos_listen(void)
 	check(XNetQosListen(&qos_test.stranger, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE) != 0, "no listener to stop for a key not listened under");
 }
 
-/* network_observer_channel_probe 0x77480: 8 probes, 16384 bits a
-   second (qos_lookup's rate for NONE); one target answers, one (a key
-   not listened under) does not and completes when its time is up */
+/* Checks a lookup of two targets and returns the result for the caller to
+   release. One target answers. The other has no listener for its key
+   identifier and finishes when its time runs out. Like
+   network_observer_channel_probe 0x77480, the test asks for 8 probes at
+   16384 bits a second, the rate qos_lookup uses for NONE. */
 static XNQOS *qos_two_targets(void)
 {
 	XNQOS *probe = NULL;
@@ -108,7 +114,8 @@ static XNQOS *qos_two_targets(void)
 	return probe;
 }
 
-/* session_state_joining_update_lookup 0x6f4b0: no probes, only the data */
+/* Checks a lookup for data alone and returns the result for the caller to
+   release. session_state_joining_update_lookup 0x6f4b0 asks for zero probes. */
 static XNQOS *qos_data_only(void)
 {
 	XNQOS *data_only = NULL;

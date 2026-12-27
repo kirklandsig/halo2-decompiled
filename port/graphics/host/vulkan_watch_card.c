@@ -1,7 +1,8 @@
-/* port/graphics/host/vulkan_watch_card.c: simulates Vulkan cards for the backend's tests.
-   WATCH_CARDS sets the list of devices the backend sees. WATCH_CARD sets
-   a card's limits, features, formats, memory kinds and queue families.
-   This file also handles instance and device creation and destruction. */
+/* port/graphics/host/vulkan_watch_card.c simulates Vulkan cards for the backend's tests.
+   Start with cards_read for the devices WATCH_CARDS lists. Start with made_cards for the card
+   WATCH_CARD selects and its limits, features, formats, memory types and queue families.
+   This file also creates and destroys instances and devices. See vkGetDeviceQueue for the point
+   where the watch starts tracking a device as the open one. */
 
 #include "vulkan_watch.h"
 
@@ -696,8 +697,9 @@ EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, 
 	return r;
 }
 
-/* nothing is remembered of the open device, which was destroyed or left as it is: the next one's objects may have the
-   same names, and all of its room is its own */
+/* Drop the tracked objects, reset live resource counts and mark earlier submissions as finished.
+   The backend either destroys the device or leaves it behind. The next device can reuse its handles
+   and has its full memory budget. */
 static void objects_forget(void)
 {
 	struct object *o;

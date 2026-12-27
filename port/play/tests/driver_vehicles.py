@@ -1,4 +1,6 @@
-"""The driver in a vehicle, on the fourth and the fifth level's roads."""
+"""Test how the driver boards, drives and leaves vehicles on the roads of levels four and five.
+Start with ride, which sets up a ToyRide simulation. The last group tests how the driver handles
+tipping, slopes and bumps that can throw the vehicle into the air."""
 import math
 
 from driver import boarding, driving, geometry, levels, watches

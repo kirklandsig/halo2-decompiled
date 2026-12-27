@@ -1,7 +1,8 @@
-"""port/winplay/tests/test_on_board.py: the fight on board of an object, by a way file's deck lines.
+"""Test how the player uses a way file's deck lines to fight aboard a ship.
 
-The object is a ship with a slope from its upper floor to its lower one, where the waited volume hangs; the crew of one stands
-below, where no line reaches it."""
+Start with deck_fight for a full run. Start with level_on_board for tests of individual rules.
+A slope connects the upper deck to the lower deck, where the trigger volume is.
+The only crew member starts below, out of sight from the upper deck."""
 
 import os
 import struct
@@ -254,8 +255,10 @@ def aboard(lv, phase):
 
 @check
 def deck_errands():
-    """A weapon that lies there and is gone for comes before the walk back to the post, until it is let be or the unit is hit.
-    Just set back, a place on board is one of before it: no push, and none of the rest of its rules."""
+    """Check when the unit fetches a weapon instead of returning to its post.
+    It returns to the post when it gives up on the weapon or takes a hit.
+    After a checkpoint restore, the last position can still be from before the restore.
+    The deck rules issue no movement commands and stay inactive until DECK_STALE seconds pass."""
     lv, said = stubbed()
     for arm, hit in ((None, None), ({"index": 12}, None), ({"index": 12}, 9.5)):
         aboard(lv, "post")

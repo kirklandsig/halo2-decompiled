@@ -1,5 +1,9 @@
-/* port/graphics/graphics_shader_combine.c: the game's pixel program as a fragment shader's steps: the
-   texture stages, the register combiners, the alpha test and the blend. */
+/* port/graphics/graphics_shader_combine.c generates fragment shader instructions for the game's pixel
+   program, alpha test and blend.
+
+   Start at port_fragment_program. It runs the texture stages, discards pixels that fail a stage's
+   alpha check and combines the register values into a color. The caller adds port_fragment_alpha_test
+   and port_shader_blend when the draw needs them. */
 
 #define _GNU_SOURCE
 #include <string.h>
@@ -388,7 +392,12 @@ static void port_fragment_stage(struct port_fragment *f, DWORD stage, uint32_t d
 	}
 }
 
-/* the general combiners and the final one (port_combine) */
+/* Generate the instructions that combine register values into the pixel's color and alpha (port_combine).
+   Both halves of each general stage read the old registers and write to next. Their results become
+   visible together at the next stage.
+
+   The final stage makes V1 + R0 and E * F available as inputs. It computes each color channel as
+   A * B + (1 - A) * C + D and takes alpha from G. It clamps all four results to [0, 1]. */
 static void port_fragment_combine(struct port_fragment *f, uint32_t out[4])
 {
 	struct port_shader_key const *key = f->key;

@@ -26,8 +26,11 @@ def wait_of(d, game, values, teams):
 
 
 def judge_deaths(game, values, teams):
-    """The waits for the next life and the lives of a game's deaths (game_engine_player_death,
-    player_is_out_of_lives)."""
+    """Return verdicts on respawn waits and remaining lives under the game's settings.
+    Check recorded waits against game_engine_player_death, including any betrayal penalty.
+    When the number of active players is limited, count time with a place free.
+    In a single round with only self-inflicted deaths, also check any score penalties.
+    With limited lives, check each death against the rules of player_is_out_of_lives."""
     out, deaths = [], [d for d in game["deaths"] if d["asked"] is not None]
     if deaths:
         wrong = [d for d in deaths if abs(d["asked"] - wait_of(d, game, values, teams)) > WAIT_SLACK]
@@ -112,7 +115,8 @@ def judge_active(game, deaths, values, teams):
 
 
 def judge_lives(game, lives):
-    """Setting 0x10: each death of a round takes one life, and no life follows the last."""
+    """Check that each death costs one life under setting 0x10.
+    A player who loses the last life can return only in a later round."""
     wrong, seen = [], []
     for i in sorted(set(d["player"] for d in game["deaths"])):
         for number in sorted(set(d["round"] for d in game["deaths"] if d["player"] == i)):

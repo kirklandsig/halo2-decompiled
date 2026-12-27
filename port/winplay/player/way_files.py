@@ -1,4 +1,7 @@
-"""port/winplay/player/way_files.py: read the routes and rules for a level from a way file in ways/.
+"""Read the routes and rules for a level from a way file in ways/.
+
+Start with read_ways(). It uses LINES to find the function for each keyword.
+complete() supplies empty entries for missing kinds of lines.
 
 Each line begins with a keyword. A # begins a comment. V and W are trigger volume numbers and G is a script global.
 Unless the line specifies another frame, X Y Z are relative to the start frame, with X forward, Y left and Z up.

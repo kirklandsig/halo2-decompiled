@@ -45,7 +45,9 @@ struct port_window_backend
 	   that place in PICTURE, or 0 when it was not drawn */
 	int (*show)(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 		struct port_window_picture *picture);
-	/* takes every waiting event and hands it to the calls for events below */
+	/* Passes waiting events to the calls below. The desktop backends take at most
+	   4,096 events per call so a flood of events cannot hold up a frame.
+	   A backend with its own event thread takes no events here. */
 	void (*pump)(void);
 	/* the mouse captured (hidden, held in the window, its motion relative) or let go; 1 when
 	   the backend did it */
@@ -63,9 +65,9 @@ struct port_window_backend
 	/* the window's title from now on (plain ASCII text); 1 when the backend set it, 0 when
 	   it cannot (it says why in a note) */
 	int (*title)(const char *text);
-	/* the window taken off the display at once, at the player's close (port_window_end). The
-	   program may go on for a while, but nothing is drawn in the window or asked of it after
-	   that; 1 when the backend did it */
+	/* Hides the window immediately when port_window_end closes it. Returns 1 on
+	   success. The program may keep running for a while. It draws no more frames,
+	   but a status request can still call window_id. */
 	int (*hide)(void);
 	/* 0 when the system's queue holds no message now, so that a pump would take nothing, and
 	   1 when it may hold one. Asked at a frame whose events the game's next read can take
@@ -151,11 +153,16 @@ int port_window_level_ticks(unsigned *ticks);
 
 /* ---- the picture's place and its drawing (window_draw.c) ----
 
-   The player may resize the window or switch it to full screen. The frame keeps its shape:
-   the picture is the largest of the frame's shape (a third wider with
-   HALO2_PORT_WIDESCREEN=1) that fits the window's inside, or with
-   HALO2_PORT_WINDOW_FIT=whole the largest whole multiple of the frame, centered, and the rest
-   is black bars. A backend draws it by port_window_draw, or has the system or the graphics card scale
+   The player may resize the window or switch to full screen. The picture keeps
+   the frame's shape, a third wider with HALO2_PORT_WIDESCREEN=1. It fills as
+   much of the window as possible and sits centered between black bars.
+
+   With HALO2_PORT_WINDOW_FIT=whole, the height is the largest whole multiple
+   of the frame height that fits at that shape. The width rounds to the nearest
+   pixel. If even the original height does not fit at that shape, the picture
+   uses the largest size that fits.
+
+   A backend calls port_window_draw or asks the system or graphics card to scale
    the frame to that place. */
 
 /* The window's first inside size (window.c), which a backend's open asks for before it
@@ -183,9 +190,11 @@ void port_window_draw(unsigned char *area, size_t area_pitch, const unsigned cha
      multiple of the frame both ways.
    - PORT_WINDOW_LINEAR: each is blended from the four frame pixels round its centre, weighted
      by distance. So with linear, and with sharp where no whole factor above 1 fits.
-   - PORT_WINDOW_SHARP: the frame is first made factor_x times wider and factor_y times taller,
-     each pixel repeated, and that blended to the picture's size, so only the seams between the
-     frame's pixels are blended. It is never larger than the picture that way.
+   - PORT_WINDOW_SHARP: repeat each frame pixel factor_x times across and
+     factor_y times down, then blend the result to the picture's size.
+     Repeated copies of the same pixel blend to the same color. Each axis
+     uses the largest whole factor that fits, with a minimum of 1. If the
+     picture is smaller along one axis, the last step shrinks that axis.
 
    The factors are 1 but for the last */
 #define PORT_WINDOW_NEAREST 0
@@ -249,7 +258,8 @@ void port_window_on_loop(int begins);
 
 /* a setting's text; NULL where it is not set, or empty */
 const char *port_window_setting(const char *name);
-/* a line on the standard error, once for each text */
+/* Prints a line to standard error unless its text is among the recent notes
+   kept by port_window_note in window.c. */
 void port_window_note(const char *text);
 
 #endif

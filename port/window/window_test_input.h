@@ -1,6 +1,10 @@
-/* port/window/window_test_input.h: a part of window_test.cpp, the keyboard and
-   the mouse as the game reads them: taps, a map of the player's, the walk key,
-   the scripts of keys and of a gamepad, and a gamepad beside the keyboard. */
+/* port/window/window_test_input.h: tests how the game reads the keyboard
+   and mouse as a gamepad in window_test.cpp. Start at mode_input for keys,
+   taps, films, mouse motion, the wheel and focus. mode_late_input opens
+   the window before the game starts input.
+   See mode_script and mode_keys for scripts, mode_walk for the walk key,
+   mode_map and the next two modes for custom maps, and mode_beside and
+   the following modes for gamepads alongside the keyboard. */
 
 static void input_keys()
 {
@@ -275,12 +279,12 @@ static void mode_input()
 	input_focus();
 }
 
-/* the window opens at the first frame here, and the game starts its
-   input after it. The event-device backend's start then
-   takes the runtime's own call before a read; the window's call is kept
-   for its port alone (port_gamepad_port_calls), so every read of that
-   port still goes through it. Keys, a tap shorter than a frame and a
-   wheel notch must arrive. */
+/* Check that keyboard and mouse input still reaches the game when the
+   first frame opens the window before the game starts input. The event
+   device backend then installs the runtime's callback before a read.
+   The window keeps a separate callback for its own port through
+   port_gamepad_port_calls. Every read of that port must still call it.
+   Check a held key, a tap shorter than a frame and a wheel notch. */
 static void mode_late_input()
 {
 	struct port_window_status status;
@@ -808,8 +812,10 @@ static void mode_map()
 		g_state.Gamepad.sThumbRY > 9000 && g_state.Gamepad.sThumbRX == 0);
 }
 
-/* a line of changes (CHANGES in test.py): F is the left trigger, V white and
-   the right mouse button the right stick pressed; all else is the port's own */
+/* Check the changes in CHANGES from test_tools.py. F pulls the left
+   trigger, V presses White and the right mouse button presses the right
+   stick. Each changed control loses its old bindings. The middle mouse
+   button now does nothing. Unaffected controls keep their defaults. */
 static void mode_changes()
 {
 	start_input();
@@ -849,8 +855,8 @@ static void mode_map_file()
 		read_pad(g_pad) && nothing_held());
 }
 
-/* the keyboard's port beside a gamepad of the event-device backend: each
-   reads its own */
+/* Write one Linux input event to the pipe that stands in for a gamepad.
+   The event device backend reads the other end. */
 static void send_pad_event(int fd, unsigned short type, unsigned short code, long value)
 {
 	struct { unsigned long seconds, microseconds; unsigned short type, code; long value; } event;

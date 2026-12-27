@@ -12,17 +12,22 @@
    - "ask:NAME": NAME first, a folder or a disc image that was dropped on
      the program; when it is of no use the player is told why, and asked.
 
-   And with the plain name of a disc image, in either form, the image's files
-   are taken. A folder's name, and no name, change nothing here.
+   Start at first_start. It calls start_with_question for "ask" and
+   "ask:NAME". For a plain file name it calls start_with_file, which uses
+   the file without asking or saving the choice for next time. A plain
+   folder name or no setting leaves the drive unchanged.
 
-   What the player is asked for is one file, since the desktops' windows
-   choose either files or folders: the disc image, or default.xbe in the
-   folder that has the disc's files. Of an image the maps folder, the films'
-   folder and the executable are copied, once, to the folder d beside the saves
-   (port_disc_check looks at the image first and says what is wrong with it).
-   Then HALO2_PORT_DRIVE_D is the folder, for the rest of this program, and
-   data-folder.txt has it for the next start. A player who gives none ends
-   the program, with PORT_NO_COPY_STATUS.
+   The desktop dialogs choose either files or folders, so the program asks
+   for one file. The player chooses a disc image or default.xbe in the
+   folder that holds the disc's files. For an image, port_disc_check first
+   checks the files and reports any problem. The program copies the maps
+   folder, the films folder if present and the executable to the folder d
+   beside the saves. It keeps complete files from an earlier copy.
+
+   Both paths set HALO2_PORT_DRIVE_D to the game folder for this run.
+   Only start_with_question remembers the folder in data-folder.txt for
+   the next start. If the player gives up, the program ends with
+   PORT_NO_COPY_STATUS.
 
    How it asks: on Windows with the system's own windows. On Linux with the
    desktop's program for it, zenity or kdialog, which works where the system
@@ -213,8 +218,10 @@ static int remembered(char *folder, size_t size)
 	return *folder != 0;
 }
 
-/* A power cut must not leave a file's name without its bytes. A disk that
-   has no such call (some network folders) keeps them in its own time. */
+/* Asks the disk to store the file's bytes before the file gets its name.
+   This keeps a power failure from leaving a name without the bytes.
+   Returns true if fsync succeeds or reports EINVAL or EBADF. Some network
+   folders lack this operation and store the bytes in their own time. */
 static int on_the_disk(int fd)
 {
 	return fsync(fd) == 0 || errno == EINVAL || errno == EBADF;
@@ -557,8 +564,10 @@ static int say_progress(void *user, long long done, long long all)
 	return progress_say(hundredths);
 }
 
-/* One name: 0, and folder is the copy's; -1, and why says what is wrong with
-   it; 1, the player stopped the copy. */
+/* Finds the game folder from a folder name, a file in it or a disc image.
+   For an image, checks the files and copies them into disc_folder.
+   Returns 0 with the game folder in folder, -1 with the problem in why,
+   or 1 if the player stops the copy. */
 static int take(const char *name, char *folder, size_t size, char *why, size_t why_size)
 {
 	static char fault[PORT_DISC_WHY], text[NAME + 512];
@@ -666,8 +675,10 @@ static int copy_tree(const char *from, const char *to)
 	return 0;
 }
 
-/* the folder "drives" beside play.cmd with the newest u folder, in a folder
-   of this one or in one of those: found is it, and newest the time of u */
+/* Searches up to depth levels below folder for an older installation
+   with play.cmd and drives/u. If a u folder has a modification time
+   later than *newest, stores its drives path in found and its time in
+   *newest. Examines at most 1000 entries in each folder. */
 static void find_saves(const char *folder, int depth, char *found, size_t size, long long *newest)
 {
 	DIR *directory = opendir(folder);
@@ -886,8 +897,8 @@ static void ask_for_copy(void)
 	}
 }
 
-/* A name typed in a terminal may start from the folder the player is in: the
-   next start may be from another. */
+/* Tries to turn folder into an absolute path. A player may type a path
+   relative to the current folder and start the game somewhere else next time. */
 static void make_whole(void)
 {
 #ifdef _WIN32

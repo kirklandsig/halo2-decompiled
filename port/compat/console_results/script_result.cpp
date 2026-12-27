@@ -6,8 +6,9 @@
 #include <string.h>
 #include "check.h"
 
-/* The comparison and logical operators set only the low byte on the console. The port clears the other three.
-   All three pass the word to hs_thread_return_value, which looks up the result width in the script type table. */
+/* Greater than, equality and AND each pass a word to hs_thread_return_value.
+   On the console these operators set only the low byte. The port clears the other three bytes.
+   hs_thread_return_value looks up the result width in the script type table. */
 enum { k_equal = 13, k_test_function = 900 };
 static s_record_pool port_threads, port_nodes;
 s_record_pool *g_hs_expression_nodes = &port_nodes;
@@ -88,7 +89,9 @@ static void port_test(void)
 		port_soil_stack();
 		hs_evaluate_compare_typed_values(k_equal, 0, false);
 		wrong += port_stored != truth;
-		/* (and true TRUTH): no expression is left to work out, TRUTH came back last */
+		/* Resume (and true TRUTH) after the last operand. Slot 0 says no expression remains.
+		   Slot 1 holds TRUTH, the last operand. The first byte of slot 2 holds the running
+		   result, which is true before AND combines it with TRUTH. */
 		slots = (long *)((byte *)port_call(_hs_function_and, _hs_type_boolean, 0, _hs_type_boolean) + offsetof(s_hs_frame, data));
 		slots[0] = NONE;
 		slots[1] = truth;

@@ -3,13 +3,19 @@
    of mode 6, in the software path (graphics_samplers.c, "the anisotropic
    filter"), a host C test of port/speed/test.py's.
 
+   Start at test_one to see how the test sets up a draw. In main, the test
+   checks its pixels against test_colour for the filter or test_nearest
+   for the alpha test.
+
    Each draw covers the target with two triangles or a mesh of small ones, on a
    plane seen at a slant or straight on. Its pixels give one stage's texel, or
    two stages' product with the first stage's alpha, the textures random colours with all their levels; a
    stage asks for up to four reads, for two, or for one. A pixel's colour is
-   worked out here from the rule alone, in double, with this file's own reading
-   of a texel, and may be a step of 255 away. A pixel whose number of reads
-   stands within a hair of the next one's is passed over and counted. Every
+   worked out here from the rule alone, in double precision, with this file's
+   own texel reads. Each channel may differ by at most 1 on a scale of 0 to
+   255. The test skips and counts pixels near a change in the number of reads
+   or in which side is longer. For the alpha test it skips pixels near a
+   texel edge. Every
    seventh draw is of the other kind: a stage of mode 6 that is not moved,
    whose texels' alpha is 0 or not, with the stage's alpha state on or off:
    with it on, a pixel of alpha 0 must be left as it was.

@@ -1,5 +1,12 @@
-/* The game's side of check_runtime (../linux_names.py): tests the C library functions that
-   port/link/game_runtime.c defines, as the game calls them, through port/compat's headers.
+/* This file tests the C library functions in port/link/game_runtime.c through the
+   headers the game uses in port/compat. It is the game's side of check_runtime
+   in ../linux_names.py.
+
+   Start with port_test_main and the tests array at the end of the file.
+   The array lists the individual tests first. t_linux_names groups the calls
+   specific to builds with Linux names. t_host_names groups the other tests
+   that compare results with the PC's own library.
+
    The compiler writes the structure copy and registers a static object's destructor.
    With Linux names it can copy inline and registers through __cxa_atexit.
 

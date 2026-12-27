@@ -29,7 +29,9 @@ void __stdcall biped_get_collision_capsule(long object_index, point3f *center, r
 
 long __fastcall actor_resolve_object_prop(long object_index, long, bool) { return 1000 + object_index; }
 
-/* The number of the one who stands before the muzzle of a shot to the north, NONE for nobody. */
+/* Returns the object number of the friend who blocks a shot to the north, or NONE if the shot is clear.
+   The game gives a reference for a player but gives NONE for a member of the shooter's group.
+   Each body stands at its own number on the east axis, so the shot's east coordinate identifies that member. */
 static long hit_by_shot_at(real east, long friends, long excluded)
 {
 	point3f origin = { east, -5.0f, 0.0f };

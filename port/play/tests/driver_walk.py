@@ -1,4 +1,6 @@
-"""The walk over a level's known ways, and the search where they end."""
+"""Check how the driver follows known routes, searches for a way forward and reads its options.
+Start with walks_go_where_they_are_aimed for movement and way_after_the_search for the return to a known route.
+The option and route file checks start at options_of_other_folders."""
 import math
 import os
 import re
@@ -79,8 +81,9 @@ LANDING = RUN_UP[:3] + [(3.0, 3.0, 1.3), (6.0, 3.0, 1.6)]
 
 @check
 def way_jump_onto_a_landing():
-    """A place marked "jump", a landing about 1.0 up: avoided where the walk takes up a way; one push from the place
-    before it, crouched in the air; not up, back to that place for another run at it, twelve times."""
+    """Check how the driver jumps onto a landing about 1.0 above the run-up.
+    When joining the route, it avoids starting at the point marked "jump". It pushes once from the preceding
+    point and crouches in the air. After a miss it returns to the run-up. After twelve misses it gives up."""
     d, sent, log = on_way(LANDING)
     assert d.nearest_point(LANDING, (1.5, 2.9, 1.0)) == 3 and d.nearest_point(LANDING, (1.4, 3.0, 0.0)) == 1
     for k in range(12):
@@ -107,8 +110,9 @@ def way_after_a_jump():
 
 @check
 def run_up_overhead():
-    """The run-up's place 0.3 away at the unit's height is not one it is under: a short push at it, no try used up; 1.0
-    over the unit it is."""
+    """Check when approaching the run-up costs a restart.
+    From 0.3 away at the same height, the driver makes a short push without using a restart.
+    From 1.0 below the run-up, it uses one."""
     for z, tries in ((0.0, 0), (-1.0, 1)):
         d, _, log = on_way(LANDING, known_point=1)
         d.approach(9, FAR_BOX, (0.0, 2.7, z), AHEAD, 1000, 1.0)
@@ -341,7 +345,9 @@ def search_keeps_out_of_volumes_that_kill():
 
 @check
 def options_of_other_folders():
-    """Every driver option that a program of another folder hands to run.py is one the driver has."""
+    """Check that the driver accepts literal options found in Python files elsewhere under port/.
+    The scan looks for "--drive-opt" followed by a double-quoted "name=value" with only word characters
+    in the name and value."""
     found = []
     for folder, _, names in os.walk(os.path.join(ROOT, "port")):
         if folder.startswith(HERE):

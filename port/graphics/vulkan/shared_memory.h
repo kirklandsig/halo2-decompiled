@@ -1,7 +1,8 @@
-/* port/graphics/vulkan/shared_memory.h: targets of several shapes over one block of memory. Each shape keeps an image of
-   its own. The one whose target is over the memory now is in use; the others are parked, hold nothing, and are filled
-   again when their target comes back. What an image drew goes on to the next one through the carry buffer
-   (carried_ranges.h), or, where that cannot be, through the game's memory.
+/* port/graphics/vulkan/shared_memory.h: Keeps a separate image for each target shape that shares a block of memory.
+   Start at port_vk_image_of. When a target takes over the memory, port_vk_image_park saves any newer pixels
+   from the previous image in the carry buffer (carried_ranges.h) or, if that fails, in the game's memory.
+   A parked image holds no valid pixels. When its target returns, port_vk_upload in target_images.h fills it
+   from the carry buffer or the game's memory unless a full clear replaces its pixels first.
    Part of graphics_vulkan.c. */
 
 static int port_vk_copy_back(struct port_vulkan_image *image, int why);

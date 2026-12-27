@@ -17,12 +17,13 @@
      network_observer_answer_connect_request 0x785d0 refuses a request from
      it).
 
-   So the port hands out secure addresses of its own, 0.x.y.z, one for each
-   peer it knows (an "association": the peer's console address and the key it
-   was last used under). Every secure datagram has a header (online_host.h)
-   that names the sender's console address and that key. The far end checks that the key
-   is registered there, makes an association for the sender, and hands the game
-   that association's address as the sender's. */
+   The port gives each peer it knows a secure address of its own, 0.x.y.z.
+   An "association" links that address to the peer's console address and
+   the identifier of the last key used with it. Every secure datagram carries
+   the sender's console address and the key identifier in its header
+   (online_host.h). The receiver checks that the identifier is registered,
+   finds or creates the sender's association and gives the game its secure
+   address as the sender's address. */
 
 #ifdef PORT_ONLINE_NATIVE
 
@@ -72,7 +73,9 @@ const DWORD port_not_connected = 0;
 
 /* ---- ports: game port p is host port p + base (online_host.h) ---- */
 
-/* port 0 (any port) stays 0; false when the sum is not a port */
+/* Adds the base to the game port in place. Returns true on success.
+   Port 0 (any port) stays 0. If the sum exceeds 65535, the port stays
+   unchanged and the function returns false. */
 bool port_add_base(port_net_address *plain, unsigned base)
 {
 	unsigned port = port_read_be16(plain->port);
@@ -165,9 +168,10 @@ DWORD port_loopback(void)
    (cfgSecRegMax). An association goes when the last registered key it was used
    under is released, or at XNetCleanup.
 
-   Any machine that has read a session's key off the network can send
-   datagrams under it with any console address as the sender's, so what a
-   datagram says is not believed further than this:
+   Any machine that knows a session's key identifier can send datagrams
+   with that identifier and any console address as the sender's. The
+   identifier travels in the header. The port therefore limits how much
+   it trusts an incoming datagram.
    - With 40 associations a new peer takes the place of the one unused
      longest among those only a datagram made, which the game never asked
      for (by its console address, or by connecting to it). One the game

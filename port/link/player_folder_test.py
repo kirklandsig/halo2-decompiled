@@ -5,7 +5,8 @@
     python3 port/link/player_folder_test.py game --program FILE --data COPY [--xbe FILE] [--only NAME,NAME]
 
 By default, all parts except game run with stand-ins and made-up game files. The first-start tests use the small
-program from first_start_test.py, which includes the game's own code for finding the player's copy.
+program from first_start_test.py. It links the port's first_start.c, disc_image.c and data_folder.c to find
+and check the player's copy.
 Only game needs a program built by port/link.py and the player's own files. No test opens a window.
 Commands that run different parts can run at the same time.
 
@@ -106,7 +107,8 @@ def linux_program(turn=1, libraries=("libc.so.6", "libm.so.6"), version=34, code
 
 
 def written_folders(base):
-    """{system: [(the folder, the one file beside it, {name: bytes}), the same made once more]}"""
+    """Build each system's folder twice. Return a dictionary keyed by system.
+    Each value is a list of two triples (folder path, archive bytes, {file name: file bytes})."""
     made = {}
     for turn in (1, 2):
         # another time of the linker's, another folder of the machine's

@@ -1,8 +1,9 @@
-/* port/graphics/room_test.cpp: the backend when time passes and when the
-   card's memory runs short. One part for each fault this guards against;
-   test.py runs them under host/vulkan_watch.c with a clock the program can
-   move on (host/test_clock.c). The made-up level, its materials and its
-   drawing are levels_test.h's.
+/* port/graphics/room_test.cpp tests how the Vulkan backend handles time,
+   memory limits, device failures and shutdown during a draw.
+   Start with the list below. main selects a test by name and reads its arguments.
+   test.py runs the tests under host/vulkan_watch.c. The program can advance
+   the clock in host/test_clock.c. levels_test.h supplies the test level,
+   its materials and the code that draws it.
 
      ahead   twelve of a level's materials drawn, eleven minutes of play, then
              eight more: the shapes made ahead of the level are still there
@@ -37,8 +38,12 @@
              after every game: what was made ahead of it is still there, also
              where every pipeline is kept (a room of 0), and with a small room
              no more is kept than the room has place for
+     blocks  textures of different sizes come and go. Sharing memory blocks
+             reduces allocations and gives the same picture.
      emptied a new target that the card has no room for while a block of its
              memory lies empty: the block goes, and no texture that is read
+     addresses  the backend prepares a level's pipelines when it has enough
+             address space. With little space left, it waits for draws to ask.
      corners the buffer the corners are written to lies in the card's own
              memory where the processor sees it and there is room, else in
              the host's: the same picture
@@ -104,7 +109,9 @@ static void some_frames(int level, int from, int to, int small, int count)
 	}
 }
 
-/* until no draw stands on an open shape any more */
+/* Draws frames until each draw has its own pipeline.
+   An open pipeline can serve in its place while the device builds it.
+   After 4,000 frames, report how many shapes still use a substitute. */
 static void settle(int level, int from, int to, int small)
 {
 	level_counts counts;
@@ -338,8 +345,10 @@ static double seconds(void)
 	return (double)(now[0] - first) + (double)(long)now[1] / 1e9;
 }
 
-/* TIMES: the devices that hang in the run; AGAIN: whether the backend draws
-   at its end */
+/* Checks how long a hung device holds up the game and whether the backend recovers.
+   Compare pictures only in frames without a hang. The first frame can hang too.
+   TIMES is the expected number of hangs. AGAIN says whether the backend
+   should be drawing at the end. */
 static void hang_part(int times, int again)
 {
 	enum { FRAMES = 60 };
@@ -471,7 +480,11 @@ static DWORD plain_frame(int from, int to)
 	return hash;
 }
 
-/* ROOM: the megabytes the device has */
+/* Checks how the device answers the window's requests for memory.
+   A card always answers yes because its memory uses none of the program's
+   addresses. On the processor, check that unused textures make room,
+   recently read textures stay, and a reservation can be released.
+   ROOM is the device's capacity in megabytes. */
 static void asks_part(int room, int processor)
 {
 	enum { FITS, HOLD, LET_GO };
@@ -594,7 +607,9 @@ static void corners_part(int seen)
 	TEST_CHECK("corners", "every picture is the same", wrong == 0 && port_vulkan_on());
 }
 
-/* parts: whether each command buffer has a part of the rings */
+/* Checks whether filling the vertex buffer makes the device wait for all
+   submitted work. With PARTS set, each command buffer has its own part
+   of the rings and needs no such wait. The pictures must match either way. */
 static void parts_part(int parts)
 {
 	enum { RING = 1 };                       /* its place among the reasons for a wait */
@@ -641,7 +656,10 @@ static DWORD many_frame(int draws)
 	return hash;
 }
 
-/* parts: whether each command buffer has a part of the rings */
+/* Checks what happens when a frame needs more slots for draw constants
+   than one part of the ring holds. With PARTS set, each command buffer
+   has its own part and the frame goes to the card in two pieces.
+   With one shared part, the device waits. The pictures must match. */
 static void many_part(int parts)
 {
 	enum { DRAWS = 6000, FRAMES = 4, TURNS = 6 };   /* (TURNS: its place among the counts) */
@@ -1049,7 +1067,9 @@ extern "C" int __cdecl __wrap_port_window_wanted(void)
 	return window_there || __real_port_window_wanted();
 }
 
-/* it reads the first frame for half a second, and the program ends meanwhile */
+/* Simulates a window that takes half a second to read the first frame.
+   Start shutdown on another thread and count the allocations still held
+   before the window returns. */
 extern "C" int __cdecl __wrap_port_window_present(void const *, DWORD, DWORD, DWORD, DWORD)
 {
 	if (!ended_beside)

@@ -1,5 +1,6 @@
-"""Link three Linux images. image.elf shows what the objects define. image-host.elf adds the host libraries
-to find unresolved names. image-run.elf adds stand-ins so the program can run."""
+"""Link three Linux images. Start with link_plain, which makes image.elf to show what the objects define.
+link_with_libraries adds the host libraries to make image-host.elf and find unresolved names.
+link_program adds stand-ins to make the runnable image-run.elf."""
 
 import collections
 import os

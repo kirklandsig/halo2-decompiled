@@ -1,7 +1,13 @@
-/* port/speed/host/wide_reads_test.c: a stage's eight reads at once
-   (graphics_pixel_lanes_flat.h's PORT_W(flat)) against the reads that take any
-   lanes, a host C test of port/speed/test.py's. It takes graphics_plan.c,
-   graphics_wide.c and graphics_kept.c in whole, for their own parts.
+/* port/speed/host/wide_reads_test.c checks eight simultaneous texture
+   reads against the general reader and checks cached levels against memory.
+   This host C test for port/speed/test.py includes graphics_plan.c,
+   graphics_wide.c and graphics_kept.c to access their internal state.
+
+   Start at test_draws for the order of the checks. In test_span each
+   group of eight pixels goes through three paths. The first can use
+   PORT_W(flat) from graphics_pixel_lanes_flat.h. The other two use the
+   general reader, first with direct memory reads and then with cached
+   levels allowed. Both comparisons use the direct reads as the reference.
 
    Each draw is a random stage: compressed blocks of the three kinds, 32-bit
    texels, a palette's indices or greys in the swizzled order, or 32-bit texels
@@ -173,11 +179,12 @@ way:
 	test_pixel.texture_modes[0] = s->cube ? 3 : 1;
 }
 
-/* the marks of a notice of some memory against the rule asked of each level
-   alone: a level is marked when a byte of its own or of its palette is
-   among those told of. Made-up levels, whose memory is never read; the
-   ranges told of often begin or end at or near a level's ends.
-   Clears the table of kept levels. The marks that went wrong */
+/* Check which cached levels a reported memory change marks. A level
+   should be marked if the range touches any byte of the level or its
+   palette. The test uses made-up addresses and never reads their memory.
+   Many ranges start or end close to a level's boundaries.
+   Clear the table of cached levels before returning. Return the number
+   of incorrect marks plus one if fewer than 2000 overlaps occur. */
 static unsigned long test_marks(void)
 {
 	static unsigned const sizes[] = { 1, 2, 3, 4, 5, 6, 7, 8, 50, 1001, 6000 };
@@ -263,8 +270,12 @@ static unsigned long test_notices(void)
 			wrong++;
 			continue;
 		}
-		/* told, then written (0 to 2: anywhere, that memory alone, every
-		   draw done; 3: a draw writes it; 4: its palette) */
+		/* Report a change before writing. Cases 0 through 2 report a
+		   change anywhere, a change to this texture, and a change
+		   followed by completion of all draws. Case 3 reports a draw
+		   that writes the texture. Cases 4 and 5 change palette entry 0.
+		   Case 4 reports a change anywhere. Case 5 reports only entry 7
+		   to check that a change anywhere in the palette marks the level. */
 		if (way == 0 || way == 4)
 			port_pixel_kept_moved();
 		else if (way == 1)

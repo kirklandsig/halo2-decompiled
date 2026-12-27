@@ -44,7 +44,8 @@ static bool open_device(void)
 	return true;
 }
 
-/* The font texture and two glyphs in it */
+/* Create the font texture and fill it with two glyphs.
+   Return false if the device cannot create the texture. Otherwise return true. */
 static bool make_font(void)
 {
 	g_font = D3DDevice_CreateTexture2(256, 256, 1, 1, 0, (D3DFORMAT)0x1d, D3DRTYPE_TEXTURE);
@@ -66,8 +67,9 @@ static bool make_font(void)
 	return true;
 }
 
-/* For test.py's test of the shapes kept from run to run: a draw through a stipple pattern, a shape no other draw here
-   has, so that every later shape gets another number than in a run without it. The next clear takes its pixels away */
+/* Draw a stippled quad with a shape no other draw in this test uses.
+   This gives every later shape a different number from the one it gets without this draw.
+   test.py uses the change to test shapes saved between runs. The next clear removes the quad's pixels. */
 static void draw_a_shape_of_its_own(void)
 {
 	static DWORD pattern[32];

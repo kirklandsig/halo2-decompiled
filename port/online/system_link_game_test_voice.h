@@ -1,7 +1,8 @@
-/* port: the system link game test: talk. This file has the calls and the
-   counts that all the talk needs, and the talk in the lobby; the turns in the
-   map are in system_link_game_test_voice_map.h. full_house_test.cpp includes
-   both too. */
+/* port: This file tests voice in the system link lobby and supplies the calls
+   and counts shared by the voice tests. Start with voice_in_the_lobby for
+   numbered frames from every headset, or speak_in_the_lobby for a sound file
+   that the host speaks. The turns in the map are in system_link_game_test_voice_map.h.
+   full_house_test.cpp includes both files too. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_VOICE_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_VOICE_H
 
@@ -25,12 +26,15 @@
    In the map the players take turns of VOICE_TURN, in the order of their slots,
    by the game's tick count, so on every copy alike. The turn's player talks from
    VOICE_TALK_FROM to VOICE_TALK_TO. In a map the voice goes by distance: the
-   talker's copy sends it to the players within voice_reach. So the gamepads
-   rest after the walk, and as a turn begins the host puts the other players at a
-   distance from the talker: in the first round, a turn each, they stay where
-   they are, in the second they stand VOICE_EDGE inside its reach, in the third
-   VOICE_EDGE outside it, and so on in turn. Who stays inside must hear the
-   talker, and who stays outside nothing of it.
+   talker's copy sends it to the players within voice_reach. In a game without
+   gamepad actions, the gamepads rest after the walk. The first round gives
+   each player one turn where the players already stand. At the start of each
+   turn in the second round, the host tries to put the listeners VOICE_EDGE
+   inside the talker's reach. In the third round it tries to put them VOICE_EDGE
+   outside. The rounds alternate from there. With gamepad actions, the players
+   keep playing and the test uses the distances that result.
+   For ordinary speech between players who have not muted each other, a listener
+   who stays inside must hear the talker. One who stays outside must hear nothing.
 
    By radio (PORT_TEST_RADIO 1, a game of teams) the talker of a round outside
    holds the white button while it talks, and VOICE_RADIO_AROUND before and
@@ -261,8 +265,11 @@ static void speak_and_look(bool hosting, s_speak_look *look)
 	port_voice_talk(0, 0);	/* also when one long frame went over the whole listen: the talk in the map begins the file anew */
 }
 
-/* a client: what its speakers had of the talk, which the engine got GOT frames
-   of. A copy with a headset plays nothing on them */
+/* Reports how the client plays the talk through its speakers. The engine
+   receives got frames. If speakers is true, checks that the game routes the
+   talk to the speakers, feeds every frame to the sound device and finishes
+   playback. A client with a headset plays nothing on the speakers and only
+   reports the counts. */
 static void speak_on_the_speakers(const s_speak_look *look, unsigned int got, bool speakers)
 {
 	long talker = look->talker;

@@ -4,8 +4,11 @@
    The queue holds no vertex buffers or texels (graphics_calls.c): the game asks before it writes over them,
    and then every queued call has run. Here each piece of memory kept for the check is
    summed up when the first call that needs it is queued, and once more when all have run: a piece that
-   changed was written while a draw might still have to read it. Memory set as a target may change by
-   the device's own hand, which brings a target's pixels back to it, and is left out of the reports. */
+   changed was written while a draw might still have to read it.
+   The device itself can write pixels back to target memory. The check
+   suppresses reports for any piece that overlaps a recorded target range.
+   It keeps up to 256 target ranges across queue drains. Once that table
+   fills, it records no more ranges. */
 
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -99,7 +102,9 @@ void port_calls_check_done(void)
 	port_kept_count = 0;
 }
 
-/* BYTES of the console's memory from a physical address on, as far as it goes */
+/* Registers BYTES starting at physical address FROM for the checksum check.
+   Ignore a start outside game and device memory. Shorten the range if it
+   extends past the end of physical memory. */
 static void port_keep_physical(unsigned long long from, unsigned long long bytes, char const *what)
 {
 	if (from < 0x61000u || from >= PORT_VIDEO_PHYSICAL_END)

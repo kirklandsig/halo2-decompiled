@@ -1,7 +1,11 @@
-"""The seventh level of the campaign, 130 trigger volumes: on through the sixth one's tower, up its core to the great
-machine that hangs over it, a flight, and the last building.
+"""Guide the unit through the seventh campaign level and its 130 trigger volumes.
+The route continues through the sixth level's tower, climbs the core to the hanging machine,
+then takes the unit on a flight and through the last building.
 
-A goal's number is its volume's and THOUSAND. Places are written as the sixth level's, with the world's heights."""
+Start with GOALS for the order of play, WORLD_WAYS for walking routes and Level7.goal7 for special waits.
+level7_top.py handles the work at the top of the core's lift. flying.py handles the flight.
+
+A numeric goal is THOUSAND plus the volume number. WORLD_WAYS uses world heights, as in level 6."""
 from driver.geometry import flat
 from driver.levels.level6 import START, lowered, weapon_way
 
@@ -218,7 +222,10 @@ class Level7:
         return "after the sixth" if there else None
 
     def goal7(self, seconds, tick, reads, pos, fw, goal):
-        """The goals of this level that are no walk into a volume, or that a step back may undo."""
+        """Handle special goals and return to an earlier goal when the unit loses progress.
+        Return True when this method handles the sample. This includes a return to a volume
+        that the driver starts walking toward on the next sample.
+        Return False to let the ordinary walk continue."""
         if goal in ("cut7", "down7"):
             (self.cut7 if goal == "cut7" else self.down7)(seconds, tick, reads, pos, fw)
             return True
@@ -308,7 +315,8 @@ class Level7:
             self.rest(fw, tick)
 
     def in_yard(self, seconds, tick, pos, fw):
-        """The hall's waves, which come by themselves, until its south door is free."""
+        """Wait through the hall's waves until the south door is free and the shield has recovered.
+        The waves arrive on their own. Hunt when healed or hold the stand in the hall."""
         if self.yard_is_free(tick, pos, "yard7") and self.healed():
             self.passed(seconds, tick, pos, "the hall's south door is free (script 221, device 367)")
         elif not self.hunt_when_healed(seconds, tick, pos, fw, 26.0):
@@ -450,8 +458,10 @@ class Level7:
         self.s["trail"], self.s["trail_healed"] = [], []
 
     def plate(self, tick, pos):
-        """Whether the unit is on the shaft's lift, in s["plate7"]: the way it came by is no way back once it is, for
-        the lift goes with or without it. The same on the floor of the hall under the ledge, 2.0 down."""
+        """Discard the retreat trail when the unit boards the shaft's lift or drops to the hall floor.
+        The lift moves with or without the unit. The hall floor lies 2.0 below the ledge.
+        In either case the old route no longer leads back.
+        Record the lift and floor states in s["plate7"] and s["floor7"]."""
         s, at = self.s, self.frame(pos)
         on = self.goal == "lift7" and abs(at[0]) <= 5.6 and 77.0 <= at[1] <= 86.9
         if on and not s.get("plate7"):

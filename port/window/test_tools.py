@@ -1,5 +1,8 @@
-"""port/window/test_tools.py: what the window's tests share: where they build, the runs asked for by name, a program's run and
-its settings, and the words that both systems' runs are given and are read by."""
+"""port/window/test_tools.py supplies build paths, run settings, input scripts and output checks
+for the Linux and Windows window tests.
+Start with asked_for to see which runs the user selects, environment to see how a Linux run
+is set up and run to see how a command is logged. keys_scripts makes the two input scripts.
+key_states_differ compares the gamepad readings from two runs."""
 
 import ast
 import os
@@ -42,7 +45,9 @@ CHANGES = "lefttrigger:f, White : V, rightstick:mouseright, blak:b"
 
 
 def changes_check(lines, where):
-    """the log's lines of the changes mode"""
+    """Checks the log for the changes mode and returns (PASS or FAIL, where, message).
+    PASS requires exactly one rejected binding, "blak:b", with a list of valid buttons,
+    and a line naming the changed default map with 33 bindings."""
     slips = [line for line in lines if ' is left out: ' in line]
     ok = len(slips) == 1 and slips[0].startswith('port window: map: "blak:b" is left out: ') and "a, b, x, y, black" in slips[0] and \
         any('map "default, changed" (33 bindings)' in line for line in lines)

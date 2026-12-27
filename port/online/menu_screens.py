@@ -1,10 +1,15 @@
-"""port/online/menu_screens.py: what the menu tests read from a copy's memory: the
-names of an image's addresses, the screens the game shows, the lists on them
-with the item in focus, the session, and the results.
+"""Read a running game's memory for the menu tests.
 
-Nothing here changes the game's memory. Each reader is made for one image, since
-a Linux and a Windows program have their own addresses. The session and results
-readers also keep logs on the copy and in its folder."""
+Start with Screens.objects to find the screens the game shows.
+ScreenReader.read calls the reader for a particular screen. The list
+readers find the visible items and the one in focus. Session.look tracks
+the session state and its leader. Session.look_house records the players,
+machines, game type and map. Results.look records the post-game results.
+Names.where gives a function name for a code address.
+
+Nothing here changes the game's memory. Each reader is made for one image,
+since the Linux and Windows programs have their own addresses. The session
+and results readers also keep logs on the copy and in its folder."""
 import os
 import re
 import struct

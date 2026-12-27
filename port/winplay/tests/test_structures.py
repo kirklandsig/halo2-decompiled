@@ -134,9 +134,10 @@ class WaveWorld(StructureWorld):
 
 @check
 def level_row_back():
-    """The row of the structure table that leads back to a structure the answer left is left alone while the scripts first seen
-    since then wait at a volume, and gone for once they wait on the index themselves. A script of the level before, read at a
-    volume's wait as that level ended, does not keep it shut."""
+    """Check when the player can follow a table row back to a structure it left.
+    A script first seen after the change can keep the return route closed. Here script 46 first waits for
+    volume 28. The route opens when that script waits for structure 0 instead.
+    A volume wait from script 76 at the end of the previous level cannot keep the route closed."""
     boxes = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff), 20: ((6.0, 3.0, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff),
              21: ((3.0, 7.0, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff), 28: ((9.0, 5.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}
     go = lambda **kw: level_world_run(limit=600.0, boxes=boxes, waits=(9,), kind=WaveWorld, wave=28,

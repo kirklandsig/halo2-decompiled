@@ -1,5 +1,7 @@
-/* port: checks the native families (online_native.h) on the loopback
-   interface, calling it the way the game's callers do: start-up as
+/* port: This file tests the native network and voice calls in online_native.h
+   on the loopback interface. Start with main for the order of the checks.
+   Some checks are in the online_native_test_*.h files included below.
+   The test makes the calls as the game does. It checks start-up as
    transport_start_network_libraries 0x8d840 makes it, the transport's datagram
    endpoints (UDP and the voice-and-data kind), a TCP connection made without
    blocking and watched with select as transport_endpoint_test_connection
@@ -609,8 +611,9 @@ static void client_joins(long s, const XNKID *kid, unsigned client_base)
 	check(sendto(s, "welcome", 7, 0, (const sockaddr *)&from, 0x10) == 7, "the answer, to the client's secure address");
 }
 
-/* the host goes on with its frames (answering the client's probes) until the
-   client is done: its exit status, or -1 if stopped after about 15 seconds */
+/* The host answers probes each frame until the client exits. Return the
+   client's exit status, or -1 on failure. After about 60 seconds, stop
+   the client and return -1. */
 static int serve_until_done(int child)
 {
 	int status = child > 0 ? -2 : -1;
@@ -681,8 +684,11 @@ static bool free_link_base(unsigned *base)
 	return false;
 }
 
-/* Whoever knew the number of a copy's next search could send one with it
-   first, and the copy's own would be dropped as one that came before */
+/* Check that each of 16 broadcasts after the first has a number outside
+   the range from 256 below the previous number to 255 above it. The range
+   wraps at the ends of an unsigned 32-bit number. Anyone who can predict
+   the next search number can send it first. The copy then drops its own
+   search as a duplicate. */
 static void numbers_tell_nothing(long s, long reader)
 {
 	const test_socket_address everyone = test_ipv4(0xffffffffUL, 1001);

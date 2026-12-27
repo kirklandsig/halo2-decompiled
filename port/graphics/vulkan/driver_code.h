@@ -1,5 +1,6 @@
-/* port/graphics/vulkan/driver_code.h: the driver's finished code, kept for the
-   next start.
+/* port/graphics/vulkan/driver_code.h: saves the driver's Vulkan pipeline cache for the next start.
+   Start at port_vk_code_open. port_vk_code_more starts the writer when the cache has data.
+   port_vk_code_main runs the writer and port_vk_code_close stops it.
    Part of graphics_vulkan.c.
 
    Pipelines are normally asked for with the interface's cache object, which
@@ -8,13 +9,15 @@
    (graphics_code.c has the file, and which bytes a driver is given at all).
    So a second start may wait less for the compiler.
 
-   The bytes are asked for and written on a thread of their own, some seconds
-   after a pipeline was made and once more when the device goes, as the driver may
-   take a while over them and they are megabytes. Of the first PORT_VK_CODE_TRIES
-   pipelines, the first after which the object holds more than its head begins
-   that thread. The driver that draws
-   on the processor keeps its code in a folder of its own and gives the object
-   nothing (port_code_folder): there no thread is begun and no file written. */
+   A separate thread reads and saves the cache because the driver may take a while
+   to return several megabytes. It normally waits a few seconds after a pipeline
+   is made. At device close it tries to save pending changes immediately unless
+   the device is lost or hung.
+   After each of the first PORT_VK_CODE_TRIES pipelines, the backend checks whether
+   the cache holds more than its header. The first such result starts the thread.
+   The driver that draws on the processor keeps its code in a folder of its own
+   and puts nothing in the cache (port_code_folder). In that case the backend
+   starts no writer and writes no file. */
 #ifndef PORT_VK_CODE_REST                /* (a test's build has shorter ones) */
 #define PORT_VK_CODE_REST 20000          /* milliseconds from the first pipeline not written yet to the writing */
 #endif
@@ -89,11 +92,12 @@ static void port_vk_code_open(void)
 	port_vk_code_runs = port_vk_code_ends = 0;
 }
 
-/* The object's bytes to the file. An object only grows, and it still holds what
-   earlier versions of the port and other settings asked for. So once it is past
-   the file's most the file goes, and the next start begins from nothing. Where
-   an object that began from nothing is past it, as much is kept as there is room
-   for, which the interface promises is of use to the driver too */
+/* Saves the pipeline cache when its size changes. The cache only grows and can
+   still contain entries from earlier versions of the port and other settings.
+   If a cache loaded from disk exceeds PORT_CODE_BYTES, delete the file so the
+   next run starts with an empty cache. If a cache that starts empty exceeds
+   the same limit, save as much as fits. Vulkan guarantees that the driver can
+   use the partial data too. */
 static void port_vk_code_write(void)
 {
 	size_t size = 0;

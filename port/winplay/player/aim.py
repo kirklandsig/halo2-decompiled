@@ -85,7 +85,9 @@ class Aim:
         return -a * self.turn_sign, b * (-1 if view.inverted else 1) * self.pitch_sign
 
     def may_throw(self, o, foes, note, second, aimed):
-        """Whether a grenade may go at the enemy O of FOES; not where the aim by the look rule does more (AIMED)."""
+        """Return True if the player may throw a grenade at enemy O among FOES.
+        AIMED rules out a grenade. It means the look rule is available and the player
+        has a weapon that may still have ammunition."""
         return not aimed and (THROW_NEAR if self.deck is None else THROW_DECK) <= o["distance"] <= LEVEL_THROW_FAR and \
             note.get("throws", 0) < THROWS and self.grenades != 0 and \
             (self.threw_at is None or second - self.threw_at >= THROW_EVERY) and (
@@ -96,7 +98,10 @@ class Aim:
     # ---- one read's aim
 
     def track_step(self, view, pad, now, second, r, s):
-        """One read's aim at the enemy of the shot S (fight.py)."""
+        """Replace the pending aim and trigger commands for shot S (fight.py).
+        Predict where the enemy moves during the push and subtract the turn still due
+        from the previous push. Schedule fire if the aim and weapon allow it.
+        Return True because this step handles the fight for this reading."""
         f, o, p, rule = self.fight, s.enemy, r["point"], self.rule
         (pitch, yaw), seen = angles(r["direction"]), now - max(0.0, second - r["second"])
         own = self.look_now()

@@ -1,6 +1,10 @@
-/* port/runtime/windows/strict_system.c simulates Windows behaviour that
+/* port/runtime/windows/strict_system.c simulates Windows behavior that
    Wine does not reproduce in the runtime tests. strict_system.h redirects
-   selected system calls here. The tests control the following cases.
+   selected system calls here. Start with the test settings and counters
+   below the imported calls. For each redirected call, look for its name
+   with the port_strict_ prefix. port_strict_GetProcAddress substitutes
+   the message window and clock calls.
+   The tests control the following cases.
 
    - Reject plain paths of 260 characters or more (error 3), or 248 when
      creating a folder (error 206). Both counts exclude the final zero.
@@ -47,8 +51,10 @@
      Otherwise the parent exits with status 90. It exits with status 91
      if its shutdown level is outside 0x100 through 0x27f. The parent
      must stay alive until the child exits.
-   - port_strict_early set: a timed wait or a sleep ends before its time, by
-     half, as a Windows one may by up to one tick of its timer.
+   - port_strict_early halves timeouts greater than one millisecond to
+     simulate a Windows wait or sleep ending up to one timer tick early.
+     An infinite condition variable wait stays infinite. SleepEx also
+     halves the value that requests an infinite sleep.
 
    - port_strict_window lets the test open a console handle.
      A console write waits up to a minute for port_strict_selecting

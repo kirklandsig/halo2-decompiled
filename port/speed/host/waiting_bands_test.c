@@ -1,6 +1,12 @@
-/* port/speed/host/waiting_bands_test.c: draws that wait for earlier ones,
-   handed to the bands all the same ("bands that wait" in graphics_bands.c), a
-   host C test of port/speed/test.py's. It takes the queue's files in whole.
+/* port/speed/host/waiting_bands_test.c checks that the queue can assign
+   draws to bands while they still wait for earlier draws. See "bands that
+   wait" in graphics_bands.c. This host C test for port/speed/test.py
+   includes the queue's source files directly.
+
+   Start at main. It calls test_fast_ones to check which processors count
+   toward the drawing thread limit. It then calls test_scene twice with
+   the same starting memory and random seed, first with the queue off
+   and then with it on.
 
    Each scene is one memory and a long row of draws, clears and copies in it.
    Targets, depth buffers and textures are places in that memory, in two
@@ -304,7 +310,8 @@ static void *test_waits(void *argument)
 	return NULL;
 }
 
-/* the processors counted for drawing: those at least half as fast as the fastest */
+/* Check four groups of processors. Return true if each count includes
+   exactly those processors at least half as fast as the fastest one. */
 static int test_fast_ones(void)
 {
 	static long const alike[4] = { 1024, 1024, 1024, 1024 }, phone[8] = { 290, 290, 290, 290, 780, 780, 780, 1024 };

@@ -1,7 +1,9 @@
-/* Reserve the fixed ranges before the game runs. If one is taken, start a
-   suspended copy and reserve its ranges before any other libraries load.
-   The parent waits for that copy and returns its exit status. If every
-   attempt fails, memory.c handles the missing range when it is needed. */
+/* Reserve the fixed ranges before the game runs. Start at port_windows_places.
+   If a range is taken, port_start_again creates a suspended copy and
+   reserves its ranges before any other libraries load.
+   In port_again_stand_by the parent lets the child run, waits for it
+   and exits with its status. If every attempt fails, memory.c handles
+   the missing range when it is needed. */
 
 #ifdef _WIN32
 
@@ -137,13 +139,13 @@ int port_host_pages_given(const void *start, size_t length)
 
 /* ---- the new start ---- */
 
-/* Ctrl+C, the text window's closing and the like are the second process's
-   to answer. This one normally ends when that one has. The system runs
-   this on a thread of its own, which waits unless the job allows an early
-   end. At the window's closing the
-   system ends a process as soon as this returns, and a process that ends
-   while one of its threads is still starting or ending may lose its status
-   (seen under Wine) */
+/* The parent's event handler leaves Ctrl+C, window closing and similar
+   events to the child. The parent normally waits for the child to exit.
+   The system runs the handler on a separate thread. That thread waits
+   unless the job rules let the parent exit early.
+   When the window closes, the system ends the process as soon as its
+   handler returns. Under Wine a process can lose its exit status if
+   it exits while one of its threads is starting or ending. */
 static int port_again_events;
 /* the job the second process is in (port_again_job) */
 static void *port_again_rule;
@@ -175,8 +177,8 @@ static void port_again_await_event(void)
 		NtWaitForSingleObject(GetCurrentProcess(), 0, &millisecond);
 }
 
-/* the rules of the second process's job; 1 when it has them, or there is
-   no job */
+/* Sets the rules for the child's job. Returns true if the system accepts
+   the rules or there is no job. */
 static int port_again_job_rules(unsigned long flags)
 {
 	struct port_job_rules rules;
@@ -206,8 +208,8 @@ static void *port_again_handle(unsigned long which)
 	return handle;
 }
 
-/* the places held in a process that has not begun: the number of the first
-   that is taken, or -1 */
+/* Reserves the fixed ranges in the suspended child. Returns the index
+   of the first range it cannot reserve, or -1 if it reserves them all. */
 static int port_hold_in(void *process, const struct port_host_place *places, int count)
 {
 	int i;

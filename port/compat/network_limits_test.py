@@ -9,8 +9,9 @@ past the end of what it stands for, and a message may speak for a machine that d
 relies on it in a few places. The port checks there, under GAME_BUILD, and refuses the message as the game refuses a
 damaged one. limits.py says how the tests run.
 
-network_limits/decoders.tsv names every function that reads from a message, with what bounds each number in it. The
-test fails when the source has one that the list lacks."""
+network_limits/decoders.tsv lists functions that call the message readers named by READS.
+It records what bounds each number they read. The test fails if a file and function pair
+appears only in the source or only in the list."""
 
 import re
 import sys

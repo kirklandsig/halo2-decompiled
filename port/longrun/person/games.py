@@ -90,7 +90,7 @@ class Games:
             yield from self.until(lambda: self.game.state != state, seconds)
 
     def to_statistics(self):
-        """A split screen game ended by its first player."""
+        """Have the first player end the split screen game. Wait for the statistics screen or the lobby."""
         for _ in range(4):
             if self.game.state != SHARED:
                 break

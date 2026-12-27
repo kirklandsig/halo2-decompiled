@@ -33,11 +33,12 @@
      with its swizzle's masks and how its texels are read;
    - whether the draw's spans may go side by side (graphics_wide.c).
 
-   HALO2_PORT_PIXEL_PLAN: unset or 1, the plan (the default); 0, the plain way alone
-   (the reference); check, both at every pixel, compared bit for bit (the level of
-   detail at the pixel, the colour, the alpha test's and the blend's result, the
-   bytes written), the plan's kept, the counts on the error output ("graphics:
-   pixel plan check: ..."). */
+   HALO2_PORT_PIXEL_PLAN selects how to draw. Unset or 1 uses the plan by default.
+   Set it to 0 to use the plain way alone as the reference. Set it to check to
+   run both ways on draws that get a plan. The check compares each pixel's level
+   of detail, color, alpha test and blend results, and bytes written bit for bit.
+   It keeps the plan's result and prints the counts on the error output
+   ("graphics: pixel plan check: ..."). */
 
 /* the bands' own parts, one for each band, shared by every plan: with a
    set a plan, a band's thread would work in other memory at every draw,
@@ -188,17 +189,21 @@ static int port_pixel_signs(struct port_pixel_state const *state)
 	return signs != 0;
 }
 
-/* the stages whose texel's alpha of 0 leaves a pixel out (state->kill), side
-   by side: the span's texels are read, a lane with such a texel is marked,
-   and the rest of the span goes on as any other. The mark is the pixel's
-   alpha: a number that is none, of a kind (its top fraction bit 0) no sum,
-   product or bound ever makes, so graphics_raster_lanes.h, which finishes the
-   span, tells such a lane by its bits alone (PORT_PIXEL_LEFT_OUT). A draw goes so where each of these stages reads a flat
-   texture at its own coordinates, or moved from them as the water's are;
-   another, and every triangle that goes a pixel at a time, goes through
-   port_pixel_shade.
-   HALO2_PORT_PIXEL_KILL: unset or 1, so; 0, every such draw a pixel at a
-   time */
+/* port_plan_kill_of returns 1 if the stages in state->kill allow the plan
+   to test several pixels together. Each such stage must read a flat texture
+   at its own coordinates or at shifted coordinates, as the water does.
+   The draw must also pass port_plan_wide_of's checks. Other draws with
+   alpha kill and triangles drawn one pixel at a time use port_pixel_shade.
+
+   A stage discards a pixel if the texel's alpha is at least -PORT_ALPHA_KILLED
+   and less than PORT_ALPHA_KILLED. The span marks that lane and continues
+   with the others. The mark replaces the pixel's alpha with PORT_PIXEL_LEFT_OUT,
+   a NaN whose top fraction bit is 0. No sum, product or bound produces that
+   kind of NaN, so graphics_raster_lanes.h recognizes it by its bits alone
+   when it finishes the span.
+
+   HALO2_PORT_PIXEL_KILL allows this test when unset or 1. Set it to 0 to
+   draw every such draw one pixel at a time. */
 static int port_pixel_kill_value = -1;
 
 static int port_plan_kill_of(struct port_pixel_state const *state)
@@ -247,8 +252,9 @@ static void port_plan_texture_begin(struct port_pixel_plan *plan, struct port_pi
 				port_plan_face_level_of(&t->faces[face][level], s, level, (size_t)face * s->face_bytes);
 }
 
-/* a plan made for a draw; NULL for a draw that has to go a pixel at a time, or
-   when the plan is another's */
+/* Prepare and return the draw's plan. Return NULL if plans are off, the
+   draw needs the plain way, or another draw holds this plan. A plan can
+   shade one pixel at a time or several together. */
 static struct port_pixel_plan *port_plan_begin_in(struct port_pixel_plan *plan, struct port_pixel_state const *state)
 {
 	int const mode = port_pixel_plan_mode();

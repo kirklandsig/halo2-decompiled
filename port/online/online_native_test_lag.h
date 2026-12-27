@@ -52,7 +52,8 @@ static void lag_delay(void)
 	check(waited && took >= 60 && took < 30000 && recvfrom(lag_test.a, buffer, sizeof(buffer), 0, NULL, NULL) == 1, "lag: select waits for the delay");
 }
 
-/* jitter: some overtake, none is lost */
+/* Check that some datagrams arrive out of order and none are lost.
+   Each waits 5 milliseconds plus a random 0 to 40 milliseconds. */
 static void lag_jitter(void)
 {
 	port_net_lag before, after;

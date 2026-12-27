@@ -146,8 +146,10 @@ def last_writer(register, before):
 
 
 def judge(listing):
-    """(function, register, what is wrong or None, the block) for each register that a block reads before it has set it.
-    Two are left out: what a function's first block reads, and the compiler's own pointer to the variables in esi."""
+    """Check each register that an assembly block reads before setting it.
+    Return the function, register, problem or None, and block text for each check.
+    Skip a block if it is the first row of the function. Skip esi if an earlier
+    compiler instruction sets it to esp as a pointer to the local variables."""
     got = []
     for function, rows in functions(listing).items():
         for i, (what, block) in enumerate(rows):

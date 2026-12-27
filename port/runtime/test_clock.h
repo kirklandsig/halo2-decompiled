@@ -1,11 +1,15 @@
 /* port/runtime/test_clock.h: the host's steady clock, as a test moves it on.
 
-   test_clock_take(THREADS) stops the clock. From then on the test's own
-   Sleep moves it, by as long as it says and in no time of the PC's, and
-   returns when each of the runtime's THREADS that sleep has done what was
-   due and sleeps again. So the runtime sees the same moments however busy
-   the PC is. A test that includes this links with the host's clock and its
-   nanosleep wrapped (test.py, CLOCK_WRAPS; windows_tests.py, CLOCK_WRAPS). */
+   test_clock_take(THREADS) puts the test's thread in charge of the steady
+   clock. Its Sleep advances the clock in steps of up to 5 milliseconds.
+   At each step it gives the runtime's THREADS time to finish any work
+   due and go back to sleep. This keeps the clock readings independent
+   of how busy the PC is. The test waits on the real clock for the threads
+   to catch up. If they take too long, it records a failure and stops
+   waiting for them.
+
+   A test that includes this links with the host's clock and its nanosleep
+   wrapped (test.py, CLOCK_WRAPS; windows_tests.py, CLOCK_WRAPS). */
 #ifndef PORT_TEST_CLOCK_H
 #define PORT_TEST_CLOCK_H
 
@@ -68,7 +72,9 @@ static int test_clock_sleepers()
 	return count;
 }
 
-/* until all the threads sleep. One that does not in a minute of the PC's is waited for no more */
+/* Wait for all the expected threads to sleep past the current test time.
+   After 200000 attempts, about a minute of requested sleep on the real
+   clock, record a failure and skip this wait for all subsequent steps. */
 static void test_clock_settle()
 {
 	for (int i = 0; i < 200000 && test_clock_sleepers() < g_test_clock_threads; i++)
@@ -110,7 +116,9 @@ extern "C" int __cdecl TEST_CLOCK_SLEEP(__wrap_)(const test_moment *wait, test_m
 	return 0;
 }
 
-/* Called by the test's thread, before the runtime's THREADS that sleep by the clock start */
+/* Give the calling test thread control of the steady clock.
+   Call this before the runtime threads that sleep on this clock start.
+   Pass the number of those threads, at most TEST_CLOCK_THREADS. */
 static void test_clock_take(int threads)
 {
 	TEST_CLOCK_CALL(__real_)(TEST_CLOCK_STEADY, &g_test_clock_from);

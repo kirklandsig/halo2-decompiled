@@ -178,7 +178,9 @@ static int port_save_name_change(const char *folder, const WCHAR *old, const WCH
 	return 0;
 }
 
-/* Gives each save whose name one before it has another one, and tells the player in the log. */
+/* Keeps the first save with each name and tries to number later duplicates.
+   If the change on disk succeeds, update the list and tell the player in
+   the log. Otherwise the save keeps its original name. */
 void port_save_names_apart(XGAME_FIND_DATA *saves, size_t count, const char *host_root)
 {
 	size_t i;

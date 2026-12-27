@@ -76,8 +76,9 @@ void sound_game_back(void)
 void sound_waits_tick(unsigned ms)
 {
     static unsigned seen, waited;
-    /* The state first: a wait counts itself before it says that it waits. The other way round, the start of a
-       wait could be taken for a long one that is over. */
+    /* Read the state before the wait count. The game increments the count before it announces a wait.
+       Reading the count first could pair the old count with a new wait and give it the previous wait's
+       elapsed time. */
     int waiting = __atomic_load_n(&state, __ATOMIC_ACQUIRE) == game_waits;
     unsigned now = __atomic_load_n(&entered, __ATOMIC_RELAXED);
     if (!waiting || now != seen) {

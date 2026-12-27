@@ -126,7 +126,8 @@ int port_game_waits_long(void)
 		now = (uint32_t)(port_monotonic_ns() / 1000u);
 	if (__atomic_load_n(&port_wait_shown.turns, __ATOMIC_RELAXED) < 2 || now - begun < PORT_WAIT_LONG_US)
 		return 0;
-	/* (between two turns it looks at its flag, for a moment) */
+	/* The game thread checks its flag between turns. Count that short
+	   gap as part of the wait so the file thread still sees it. */
 	return in_turn || now - __atomic_load_n(&port_wait_shown.last, __ATOMIC_RELAXED) < PORT_WAIT_GAP_NS / 1000;
 }
 

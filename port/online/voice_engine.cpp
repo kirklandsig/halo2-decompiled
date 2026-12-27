@@ -28,13 +28,15 @@ const unsigned int port_voice_talking_milliseconds = 250;
    (voice_channel_add_packet 0x55b40) */
 const int port_voice_frames_a_call = 8;
 
-/* The next five are for the order of a talker's frames, below. The places for
-   frames that wait: one that is 15 numbers early still has one, and 15 is all
-   that the game's queue holds */
+/* The next five constants control the order of a remote talker's frames.
+   The queue has room for a frame up to 15 numbers ahead of the next one.
+   The game's own queue holds at most 15 frames. */
 const int port_voice_hold = 16;
-/* a frame waits so long, about two of the game's sends, */
+/* A frame waits at most this long for an earlier frame.
+   The game sends about twice in that time. */
 const unsigned int port_voice_wait_milliseconds = 200;
-/* and no longer once less than so many milliseconds of the talk are left to play */
+/* Stop waiting sooner if the active talk has fewer than this many
+   milliseconds left to play. */
 const int port_voice_left_least = 60;
 /* the first frame after a pause longer than this begins a new run, */
 const unsigned int port_voice_silence_milliseconds = 500;
@@ -408,11 +410,11 @@ HRESULT __stdcall XHVEngineCreate(XHV_RUNTIME_PARAMS *parameters, XHVEngine **en
 	return S_OK;
 }
 
-/* The modes are pointers out of the game's own table
-   (g_voice_processing_mode_table). The console's library has an object of its own
-   behind each, but a build from source leaves the table empty
-   (src/view_limits.cpp). So the engine takes any mode and does nothing with it.
-   The game itself drops the frames of a player whose voice is off or not allowed
+/* Accepts every processing mode and ignores it.
+   The modes are pointers from the game's g_voice_processing_mode_table.
+   Each points to an object in the console's library. A build from source
+   leaves the table empty (src/view_limits.cpp). The game itself drops
+   the frames of a player whose voice is off or not allowed
    (voice_send_local_chat_data 0x53a20). */
 HRESULT __stdcall XHVEngine::EnableProcessingMode(XHV_PROCESSING_MODE mode) { (void)mode; return S_OK; }
 
@@ -540,8 +542,9 @@ HRESULT __stdcall XHVEngine::SetVoiceMask(DWORD port, const XHV_VOICE_MASK *mask
    from the headset or speakers. The host side gets the frames within the talker's
    allowance and plays them only where the talker is on. */
 
-/* Passes a talker's mix bins to the host for playback on the speakers
-   (voice_talker_set_speaker_mix). A headset has no mix bins of its own. */
+/* Passes the talker's speaker mix to the host (voice_talker_set_speaker_mix).
+   Each entry pairs a sound destination, called a mix bin, with a volume
+   in hundredths of a decibel. A headset has no mix bins of its own. */
 HRESULT __stdcall XHVEngine::SetMixBinMapping(XUID xuid, DWORD port, const void *bins)
 {
 	if (port == PORT_VOICE_SPEAKERS)
@@ -561,8 +564,10 @@ HRESULT __stdcall XHVEngine::SetPlaybackPriority(XUID xuid, DWORD port, XHV_PLAY
 	return S_OK;
 }
 
-/* a frame that another PC sent (voice_xhv_submit_packet 0x553b0); the game only
-   notes a failure */
+/* Processes one frame from another PC (voice_xhv_submit_packet 0x553b0).
+   Returns E_FAIL for an unknown talker, missing data or the wrong frame
+   size. Otherwise returns S_OK even if the frame waits or is dropped.
+   The game only notes a failure. */
 HRESULT __stdcall XHVEngine::SubmitIncomingVoicePacket(XUID xuid, void *data, DWORD size)
 {
 	port_voice_remote *entry = port_voice_find(&xuid);

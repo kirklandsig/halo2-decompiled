@@ -1,4 +1,9 @@
-"""The sixth level: its play begun, the blade it begins with, its waits, and the flight at its end."""
+"""Check how the driver plays level 6, from the opening scenes to the landing.
+
+Start with sixth_level_ways for the routes. The next checks cover teams, the starting blade
+and narrow floors. Waits simulates the doors, lift and rooms. Flight simulates the trip out.
+The final checks cover vehicle assignments and the landing.
+"""
 import math
 import struct
 import types
@@ -272,9 +277,11 @@ def flight_of_the_sixth_level():
 
 @check
 def vehicles_for_the_flight():
-    """Before the flight the first two of three players have a vehicle each: the wingman's is the nearer to it of the
-    two that no friend takes, the first waits until it sits there, but not for ever, and takes the other. None between
-    two flights, nor for one player."""
+    """Check how the leader and wingman get separate vehicles in a three-player game.
+    The wingman gets the nearer of the two vehicles available after reserving the middle one for friends.
+    The leader waits up to VEHICLE_WAIT ticks for the wingman to board and takes the other vehicle.
+    A lone player skips the wait. Between flights the wingman gets no assignment while the leader
+    is on foot. Once the leader is seated, the wingman can get a vehicle again."""
     seat = {"seat": 0, "handle": 9, "place": (100.0, 0.0, 30.0)}
     parked = [objects.Vehicle(n, 0, (115.5, y, 26.5), 1.0, 0.0, 0, 0.0) for n, y in ((7, 3.0), (8, 0.0), (9, -3.0))]
     w = Waits("board6", globals={27: 0}, seat=None, pool_seen=(3, 3))

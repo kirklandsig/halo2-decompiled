@@ -160,7 +160,9 @@ struct entry
 	size_t length;
 };
 
-/* 1; 0 for an entry that holds nothing; -1 where it reaches past the table */
+/* Reads the entry at byte offset place in the folder table.
+   Returns 1 and fills entry for a file or folder, 0 for padding, or -1
+   if the entry extends past the table. */
 static int read_entry(const unsigned char *table, unsigned long size, size_t place, struct entry *entry)
 {
 	const unsigned char *bytes;
@@ -202,8 +204,9 @@ static int add_file(struct port_disc *disc, const char *name, const struct entry
 
 static int read_folder(struct port_disc *disc, const char *folder, unsigned long sector, unsigned long size, int depth);
 
-/* What an entry names, at the disc's top only what is_taken names: what the
-   disc has beside these is not looked at. 0, or -1. */
+/* Adds a file to the list or reads a folder and its contents.
+   At the top of the disc, skips everything that is_taken does not select.
+   Returns 0 on success, including a skipped entry, or -1 on failure. */
 static int take_entry(struct port_disc *disc, const char *folder, const struct entry *entry, int depth)
 {
 	char name[PORT_DISC_NAME];
@@ -228,7 +231,8 @@ static int read_table(struct port_disc *disc, const char *folder, const unsigned
 		size_t place = (size_t)next[--waiting] * 4;
 		struct entry entry;
 		int is_one = read_entry(table, size, place, &entry), i;
-		/* (an entry that is named twice is a list in a circle) */
+		/* Reject a second visit to an entry. The branches may form a
+			   loop or two branches may point to the same entry. */
 		if (is_one < 0 || seen[place / 4]++)
 			return -1;
 		if (!is_one)
@@ -567,7 +571,9 @@ enum
 	COPY_ENDED = 1 /* said ended it */
 };
 
-/* so many more bytes are there */
+/* Adds bytes to the completed count and reports progress if the caller
+   supplies a callback. Returns COPY_ENDED if the callback asks to stop,
+   otherwise COPY_GOES_ON. */
 static int say_done(struct copy *copy, unsigned long bytes)
 {
 	copy->done += bytes;

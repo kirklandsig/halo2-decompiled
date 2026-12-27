@@ -177,11 +177,14 @@ static inline __attribute__((always_inline)) void PORT_W(flat_end)(struct port_p
 		out[3] = port_w_splat(1.0f);
 }
 
-/* FIRST gives each lane's starting mip level. The two starting levels
-   must be adjacent. Read both for every lane, plus a third if any lane
-   starting at the second blends in the next. REST is each lane's weight
-   for its next level. WEIGHED marks live lanes with a positive weight.
-   Return 0 if the levels are too far apart or any read fails. */
+/* Sample two adjacent starting mip levels and return 1 on success.
+   FIRST gives each lane's starting level. Take the lower of the two
+   end lanes' levels as the base. Return 0 if any lane starts outside
+   that level and the next, even if the two levels are adjacent.
+   Read both levels for every lane. Read a third if any lane starting
+   at the second blends in the next. REST is each lane's weight for
+   its next level. WEIGHED marks live lanes with a positive weight.
+   Return 0 if any read fails. */
 static __attribute__((noinline)) int PORT_W(flat_two)(struct port_pixel_state const *state,
 	struct port_plan_texture const *t, struct port_plan_level const *l, wide_vec u, wide_vec v, wide_ivec linear,
 	int linear_bits, wide_ivec first, wide_vec rest, int weighed, unsigned band, DWORD stage, wide_vec out[4], int flat)

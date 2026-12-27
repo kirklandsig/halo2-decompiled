@@ -12,7 +12,12 @@
 
    Recovery finishes a delete or removes the old save if its replacement
    is complete. Otherwise it restores the old name and removes the unfinished
-   replacement, provided the old save still has player data. */
+   replacement, provided the old save still has player data.
+
+   Start with port_save_pair_begin, which records a possible replacement.
+   port_save_put_away handles the game's delete request. port_save_file_done
+   checks whether a write completes the rename. For recovery after an
+   interruption, start with port_save_put_right. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */

@@ -19,7 +19,8 @@ real vector3f_normalize_get_length(vector3f *vector)
 	return length;
 }
 
-/* Whether two vectors of length 1 point the same way. */
+/* Returns true if the dot product is close to 1. For two unit vectors this tests whether they point
+   the same way. For a vector paired with itself it tests whether its length is close to 1. */
 static bool agree(vector3f const *first, vector3f const *second)
 {
 	real product = first->i * second->i + first->j * second->j + first->k * second->k;

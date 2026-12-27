@@ -121,7 +121,9 @@ def water():
         return
     check(what + ": texture mode 6 and the pairs of bytes, every pixel by the rule, in seven forms",
           *right(runs, "300 draws, "))
-    # draws, pixels, skipped pixels, pixels from signed pairs, pixels fed by a mode 6 stage, pixels left out, wrong
+    # The parser also counts the 6 in "mode 6" as a separate number.
+    # In order the fields are draws, pixels, skipped pixels, pixels from signed pairs,
+    # pixels fed by a mode 6 stage, the literal 6, pixels left out and wrong pixels.
     numbers = runs[0].numbers
     check(what + ": signed pairs, stages fed by one of the same mode, and pixels left out by an alpha of 0, all many",
           len(numbers) == 8 and min(numbers[3:5]) > 300000 and numbers[6] > 100000, runs[0].line)

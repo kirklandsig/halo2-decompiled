@@ -1,5 +1,7 @@
 """Report conflicting definitions, function signatures and global sizes across files.
-Compare the findings with port/link/names_known.tsv."""
+Start with list_bodies for definitions read from object files.
+Start with list_signatures for disagreements that reach.py finds in the compiler's output.
+Both compare their findings with port/link/names_known.tsv."""
 
 import collections
 import hashlib
@@ -90,7 +92,9 @@ class ObjectBodies:
         return bytes(raw), refs
 
     def local(self, shndx, start, off, way):
-        """The file's own function or table at start, by what it holds; off is the place in it that is meant."""
+        """Describe the local function or table at start by its contents and the offset off within it.
+        Return ("again", off) if this path already visits the definition or contains more than four
+        definitions. This stops cycles and limits how far the comparison follows references."""
         if (shndx, start) in way or len(way) > 4:
             return "again", off
         length = max(n for at, n, _ in self.placed[shndx] if at == start)

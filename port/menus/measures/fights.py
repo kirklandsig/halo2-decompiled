@@ -1,4 +1,6 @@
-"""Steps in which players fight: what a shot, a strike or a life is worth by the variant's settings."""
+"""Test what shots, strikes and deaths are worth under the game's settings.
+Start with Fight.run for the fight itself. Its three subclasses check kills, friendly fire and shield damage.
+end_own_lives tests deaths by grenade, strike_for_points checks scoring and fire_rounds checks ammunition."""
 import math
 
 from measures.game import (
@@ -80,11 +82,13 @@ def throw_grenade(probe):
 
 
 def points_of_a_strike(values, engine, points, ones, killer, victim):
-    """The points KILLER has for a life of VICTIM taken with a strike, (least, most), by the POINTS each player had: in
-    the first type one, and with setting 0x1c one more for the strike (an award of game_engine_player_death's) and one
-    for the life of the leader (c_kill_scoring_engine::on_player_kill, which asks once the killer has its first point;
-    who shares the lead is one by the other counts). In the juggernaut's one for a juggernaut (ONES), and between two
-    who are none -1 with setting 0x44, else nothing."""
+    """Return the minimum and maximum points KILLER earns for killing VICTIM with a strike.
+    POINTS gives each player's score before the kill. A kill normally earns one point.
+    In Slayer with setting 0x1c, game_engine_player_death adds a point for the strike.
+    c_kill_scoring_engine::on_player_kill checks the lead after the killer gets the first point.
+    Killing the sole leader earns another point. If the victim shares the lead, accept either total.
+    In Juggernaut, ONES lists the juggernauts. Killing one earns nothing. A juggernaut earns one point
+    for killing anyone else. Between two other players the killer loses one point with 0x44, otherwise none."""
     if engine == JUGGERNAUT:
         if victim in ones:
             return 0, 0             # (it is one from then on)
@@ -185,9 +189,10 @@ def fire_rounds(probe, seconds):
 
 
 class Fight:
-    """The player at the step's gamepad goes to the nearest other player it may attack, one of another team if there
-    is one, which comes to meet it, and fires and strikes at it until the fight is over. The kinds of fight below say
-    who strikes only, who stays put, when it is over and what came of it."""
+    """Move the step's player toward the nearest eligible target and attack with shots and strikes.
+    If another team is in the game, wait for an eligible opponent instead of attacking a teammate.
+    A local target comes to meet the attacker unless the fight calls for it to stay put.
+    The subclasses below decide who can only strike, who stays put, when to stop and what to check."""
 
     CLOSE = False           # whether it is fired from close by only, to keep hills and walls out of the way
     LOOK_TICKS = 4          # the ticks between two looks
@@ -341,7 +346,8 @@ class FightForLives(Fight):
 
 
 class FightWithoutHarm(Fight):
-    """Until it has fired for so many seconds, which must do the other no harm."""
+    """Check that friendly fire leaves the target unharmed for TIMES seconds of firing.
+    Stop early and fail if the target's body vitality falls below 0.99 or another player loses a life."""
 
     CLOSE = True
 

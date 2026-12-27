@@ -4,9 +4,7 @@
    src/multiplayer_map_packages.cpp). The packs, their maps and the shared map
    file beside them are made up: a record with the game's own sum, alone in a
    patch.lvl or with others in a patch_v3.lvl, and a map that is a header with
-   a little padding behind it. What the log says of them is output_checks.py's to check.
 
-   In a second run (HALO2_PORT_TEST_MODE look, with HALO2_PORT_DATA_CHECK) the
    program only looks at the test's files: the search's lines come before main,
    and before the game has a list of maps. */
 
@@ -372,7 +370,8 @@ static void make_misplaced_packs()
 	make_map("t:\\content", "map_u.map", usual_map(), 1);
 }
 
-/* what the game does with a package: it reads one patch.lvl's length and closes the file (level_load_map_patch) */
+/* Returns true if the first record of patch.lvl matches the expected record byte for byte.
+   Like level_load_map_patch, it reads one record and closes the file. */
 static bool gives_record(const char *directory, const made_patch &made)
 {
 	char path[MAX_PATH];
@@ -421,8 +420,11 @@ static void test_later_packs()
 		}
 		while (XFindNextContent(find, &g_content));
 	XFindClose(find);
-	/* the 12 from before; 5, 2, 2, 1, 1, 0 and 1 maps, and a refusal for four of the seven packs; of the misplaced
-	   ones two maps and two refusals */
+	/* The first 12 entries include four refusals for the empty folder, the wrong kind,
+	   the short patch and the wrong sum.
+	   Packs z1 through z7 add 5, 2, 2, 1, 1, 0 and 1 maps. Packs z2, z4, z5 and z6
+	   also add one refusal each.
+	   The misplaced packs add two maps and two refusals. */
 	TEST_CHECK("XFindNextContent", "gives the game each map of a pack with several", packages == 12 + 12 + 4 + 2 + 2);
 	TEST_CHECK("XFindNextContent", "and a package to refuse for a pack with a fault, once", refused == 4 + 4 + 2);
 	TEST_CHECK("CreateFileA", "a package to refuse has no patch.lvl", !opened);

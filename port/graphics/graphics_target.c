@@ -1,10 +1,13 @@
-/* port/graphics/graphics_target.c: the device's colour targets and its depth and stencil buffer: which of the game's
-   surfaces it can work on, where their pixels are, and the clear.
+/* port/graphics/graphics_target.c describes and clears the device's color targets and depth and stencil buffers.
+   Start at port_target_clear for a clear. port_target_describe, port_depth_describe and port_swizzled_describe
+   say which surfaces the device can use and where their pixels are.
 
-   The software path clears in the target's own memory. The drawing backend (graphics_vulkan.c) clears an image of its
-   own, and this file keeps that image and the memory in step: the image's pixels come to the memory before the game
-   reads or writes it, and the memory's go to the image before the backend works on it again. With
-   HALO2_PORT_GRAPHICS_CHECK the clear is done both ways. */
+   The software path clears the target's own memory. The drawing backend (graphics_vulkan.c) clears its own image.
+   Before the game reads or writes the memory, it gets the image's newer pixels. Before the backend uses the image
+   again, it gets any changes from memory. With HALO2_PORT_GRAPHICS_CHECK the clear runs both ways.
+
+   Start at port_raster_wait for queued draws and port_memory_changes for texture comparisons after a write.
+   port_target_passed decides which draws and clears to keep in a skipped frame. */
 
 #define _GNU_SOURCE
 #include <stdlib.h>
@@ -260,7 +263,8 @@ int port_swizzled_open(struct port_target const *swizzled, struct port_target *r
 	return 1;
 }
 
-/* ROWS: what port_swizzled_open gave (the device's copy, or the queue's) */
+/* Copies the rows back to the target in swizzled order. Pass the rows that port_swizzled_open returns,
+   whether they belong to the device or the queue. */
 void port_swizzled_close(struct port_target const *swizzled, struct port_target const *rows)
 {
 	DWORD x, y;
@@ -417,8 +421,10 @@ static DWORD port_clear_mask(DWORD flags)
 		((flags & 0x40) ? 0x000000ffu : 0) | ((flags & 0x80) ? 0xff000000u : 0);
 }
 
-/* every depth clear uses 1.0 but render_target_clear, which passes on its caller's. The public register descriptions
-   have the depth in a word as a fraction of the largest 24-bit number */
+/* Converts a clear value to the nearest 24-bit depth. Values at or below 0 and NaN give 0.
+   Values at or above 1 give PORT_DEPTH_MAX. The public register descriptions express depth as a fraction
+   of the largest 24-bit number. Every depth clear uses 1.0 except render_target_clear, which passes along
+   its caller's value. */
 DWORD port_depth_of(float z)
 {
 	if (!(z > 0.0f))
@@ -634,7 +640,9 @@ void port_queued_copy_counts(unsigned long counts[4])
 	counts[3] = port_target_counts.swizzled_queue_different;
 }
 
-/* Tests whether the surface header describes a usable depth target or a color target in rows, without reading pixels. */
+/* Returns a mask of the targets the surface header describes without reading pixels.
+   Bit 1 (value 2) means a usable color target in rows. Bit 0 (value 1) means a usable depth target.
+   Zero means neither. */
 int port_surface_taken(void const *surface)
 {
 	struct port_target target;
@@ -642,7 +650,8 @@ int port_surface_taken(void const *surface)
 		(port_target_describe((struct D3DPixelContainer const *)surface, &target) ? 2 : 0);
 }
 
-/* (these three with every queued draw in them) */
+/* The next three functions report depth counts, draw counts and backend counts.
+   Each waits for all queued draws to finish before reading the counts. */
 void port_backend_depth_counts(unsigned long counts[5])
 {
 	port_raster_wait(PORT_STEP_CHECK);

@@ -1,9 +1,12 @@
-/* port: what the parts of the system link game test do when something goes wrong
-   round them: a copy that never comes, a frame that takes seconds, a disk that is
-   full, a game longer than there is room for its samples. They must say so and
-   not pass. The parts (system_link_game_test_run.h, _walk.h, _voice.h) run here
-   without the game, in a made-up world with a clock, a folder and a headset of its
-   own, so nothing waits. system_link_game_parts_test.py builds and runs it. */
+/* port: checks how the system link game test handles problems without running
+   the game. A missing copy or a full disk must cause a check to fail. The
+   microphone must turn off even when one frame takes seconds. When the sample
+   array fills, recording must stop and the test must say so once. We also
+   check that the host never counts as the last client.
+
+   The parts (system_link_game_test_run.h, _walk.h, _voice.h) use a simulated
+   clock, folder and headset so nothing waits. system_link_game_parts_test.py
+   builds and runs this program. */
 #include "base_definitions.h"
 #include <xtl.h>
 #include <math.h>

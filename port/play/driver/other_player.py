@@ -97,10 +97,12 @@ class OtherPlayer:
     # ---- a look
 
     def look(self, seconds, tick, reads, first, plays=True, close=True, into=None, car=None, turn=None, flight=None):
-        """One look. first: the first player's place, None where it has no unit. plays: no scene, no menu. close:
-        whether it may come right up to a first one that stands. into: the volume in which a script waits for both. car:
-        what the first one sits in, or one that is this player's own. turn: the rule for the look stick, (degrees to
-        the side, up) to the stick and its ticks. flight: "on" while the first one flies, "over" for a while after."""
+        """Read the follower's state and decide what to send to its gamepad at this sample.
+        first is the first player's position, or None if that player has no unit. plays is true outside scenes
+        and menus. close allows the follower to come right up to the first player when that player stands still.
+        into is the volume where a script waits for both players. car is the first player's vehicle or one
+        for the follower. turn takes angles in degrees to the side and up and returns the stick position and
+        how many ticks to hold it. flight is "on" while the first player flies and "over" for a while afterward."""
         unit, at, faces = reads.get(self.specs.index), triple(reads.get(self.specs.place)), \
                 triple(reads.get(self.specs.facing))
         if tick is None or not isinstance(unit, int):
@@ -291,10 +293,12 @@ class OtherPlayer:
         return self.foot is not None
 
     def held_at(self, seconds, tick, at, to):
-        """No nearer to a place of the trail for so long: steps to either side in turn, each pair longer, SIDES
-        of them; then, unless it last went back for this place, back to the nearest it has come by at its own height,
-        there once more; else the trail's next places are taken. Fallen off beside a ramp, say, onto the floor it leads
-        to, it goes on from where the trail comes to that height."""
+        """Try to get past a point on the trail that the follower cannot reach.
+        Alternate steps to either side, making each pair longer. After two steps, if the target is far above
+        or below the follower, look ahead for a point at the follower's height. A fall beside a ramp can
+        land the follower on the floor the ramp leads to.
+        After SIDES steps, go back to the nearest past point at the same height and try again. If there is
+        no such point or the last attempt to go back was for this target, skip ahead if the trail continues."""
         here = next((i for i, p in enumerate(self.trail) if abs(p[2] - at[2]) < LEVEL), None) if self.sides >= 2 and \
                 abs(to[2] - at[2]) > 1.0 else None
         behind = [(math.dist(p, at), i) for i, p in enumerate(self.past) if abs(p[2] - at[2]) < LEVEL]
@@ -393,8 +397,10 @@ class OtherPlayer:
 
     @staticmethod
     def up_to_car(tick, at, c, car):
-        """The way from there to its middle, until it is near or something holds it; to one of its own only beside the
-        seat, 0.34 behind the middle, for who stands upon that is offered nothing. None once it is there."""
+        """Return (dx, dy) for the approach from the chosen side of the vehicle.
+        Aim for the middle of the first player's vehicle. For the follower's own vehicle, aim beside the seat,
+        0.34 behind the middle. The game offers no seat to a player standing on it.
+        Return None and start looking for a seat when the approach ends or time runs out."""
         place, ahead = car["place"], car["forward"]
         dx, dy = place[0] - at[0], place[1] - at[1]
         off = math.hypot(dx, dy)

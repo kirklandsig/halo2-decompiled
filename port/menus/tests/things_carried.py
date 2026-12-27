@@ -1,4 +1,7 @@
-"""The steps with a flag, a bomb or a ball, on a made-up field."""
+"""Test the runner's steps for flags, bombs and balls on simulated levels.
+Start with MadeUpField for the rules of flag captures, bomb planting and overtime.
+The tests also check marker visibility and carrier settings. They compare the
+memory layouts and rules the runner uses with the game's source."""
 import glob
 import itertools
 import math

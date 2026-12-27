@@ -29,14 +29,15 @@ void *limit_memory_before_a_wall(unsigned size)
 	return block + pages - size;
 }
 
-/* Lines that are written before the program is stopped are out. */
+/* Flush all output streams so the test results are visible even if the next check stops the program. */
 void limit_flush(void)
 {
 	fflush(0);
 }
 
-/* Ends a program that has worked for so many seconds: one in an endless loop. A busy PC does not make it end early. The
-   caller of a program under Wine waits for its end by itself. */
+/* On Linux, stop the program after it uses the given number of seconds of user CPU time.
+   This catches an endless loop. Time spent waiting for a busy PC does not count.
+   On Windows this function does nothing. The caller sets the time limit under Wine. */
 void limit_seconds(unsigned seconds)
 {
 #ifndef _WIN32

@@ -11,7 +11,11 @@
    first is named, once, and the second is not.
 
    A third ("no-files") starts the backend while the program can open no more
-   files. test.py reads that the log says why no gamepad plays. */
+   files. test.py reads that the log says why no gamepad plays.
+
+   Start at main for the three runs. In the ordinary run, check_attached
+   opens the first stream. The checks that follow use its state in order
+   until check_end_of_stream closes it. check_rumble uses the fourth port. */
 
 #include "test.h"
 #include "test_root.h"

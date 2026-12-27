@@ -121,9 +121,11 @@ unsigned long port_vulkan_clear_some_done(void)
 	return n;
 }
 
-/* A target's image at a present: it is brought up to date with the memory, the recorded
-   commands are given to the card, and with the check the image is compared with the memory.
-   0 where the target has no image or a step failed */
+/* Brings a target's image up to date with memory and submits the recorded
+   commands at present time. Returns 0 if there is no image or the update,
+   submission or required wait fails. Otherwise it returns 1.
+   With the check enabled, it also tries to compare the image with memory.
+   The comparison does not change the return value. */
 int port_vulkan_settle(struct port_target const *target)
 {
 	struct port_vulkan_image *image;

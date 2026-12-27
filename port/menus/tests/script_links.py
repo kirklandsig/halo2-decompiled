@@ -1,4 +1,9 @@
-"""The scripts of copies that play one game together: each copy's steps come in the order that the others' need."""
+"""Check that scripts for a shared game schedule each player's presses in the order the others need.
+The checks cover system link and split screen. Some also check the game's source for the rules the scripts rely on.
+
+Start with menu_seconds and in_game_seconds. The first counts from the start of the script.
+The second counts from the start of the level. The functions marked @check group the scripts by what the players do.
+"""
 import os
 import re
 
@@ -68,8 +73,10 @@ def dialogs_end(dialogs):
 
 
 def loopback_group(paths, names):
-    """The paths of a group of system link scripts, each checked to be here, to start a game and to name every other
-    copy's base."""
+    """Return the paths of the system link scripts in NAMES after checking that each exists and starts a game.
+    Each copy uses a base number for its network ports. Its --online-loopback setting lists its own base first,
+    then the bases of all the other copies in the group.
+    """
     for name in names:
         assert name in paths, "%s.txt is not a script here" % name
     own = dict((n, PLAY.online_loopback(script_settings(paths[n])[0]["--online-loopback"][-1])) for n in names)

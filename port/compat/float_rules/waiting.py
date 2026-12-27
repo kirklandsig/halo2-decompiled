@@ -175,7 +175,9 @@ def reaches(function, i, use):
 
 
 def lasting(function, on):
-    """By basic block, the values that are on the float unit as it begins, whatever path led there, and as it ends."""
+    """Returns the sets of values that can still be on the float unit at the start and end of each basic block.
+    A value must reach the start on every incoming path. Calls and vector square roots clear the values that
+    could cross a branch. in_memory then checks which values the compiler has to store for other reasons."""
     f = function
     before = [set() for _ in range(f.block_count)]
     after = [set() for _ in range(f.block_count)]

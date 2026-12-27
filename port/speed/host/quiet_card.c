@@ -1,5 +1,7 @@
-/* port/speed/host/quiet_card.c: a stand-in for the host's Vulkan loader, with a
-   graphics card behind it that takes no time and draws nothing.
+/* Stands in for the host's Vulkan loader and a graphics card that takes no
+   time and draws nothing. Start at vkGetPhysicalDeviceProperties for the
+   card the game sees. MAKES and DROPS handle objects that need only a
+   number. See answer for the visibility results the game reads back.
 
    Without a graphics card the Vulkan path is drawn by a driver that works on
    the processor. It takes the processors, the caches and the memory from the
@@ -18,11 +20,11 @@
      QUIET_PIXELS   the pixels every visibility test has seen (1000), so that
                     what the game draws only when a test saw something is drawn
      QUIET_ORDER    set to anything: a card with those ordered reads, of depths too
-     QUIET_LOG      a file for how often each call was made, and the bytes given
-                    to images and buffers. It is written anew every 256
-                    submissions. A program that ends as programs do writes it
-                    once more; the game does not (it ends at once, without its
-                    libraries' last functions)
+     QUIET_LOG      a file with counts for the calls in PORT_VULKAN_CALLS
+                    and the bytes that copies to images and between buffers
+                    would move. The file is rewritten every 256 submissions.
+                    A normal exit writes it once more. The game exits at once
+                    without running its libraries' final functions.
 
    run.py --graphics quiet builds this file into the run's folder, which it puts
    first in the program's library path; small_pc.py does the same for Windows.
@@ -35,10 +37,10 @@
 #include <string.h>
 #include <sys/mman.h>
 #else
-/* for the Windows program: the few calls it needs, from the system's own C
-   library (port/speed/measure/builds.py names them to the linker). The file is
-   compiled with standard calls as the rule, as Vulkan's are there, so these
-   say that they are none */
+/* Declares the Windows C library functions this file uses.
+   port/speed/measure/builds.py gives their names to the linker.
+   The Windows build defaults to __stdcall for Vulkan calls.
+   The C library functions need __cdecl instead. */
 typedef struct port_file FILE;
 void *__cdecl calloc(size_t count, size_t size);
 void __cdecl free(void *memory);
@@ -512,7 +514,8 @@ VkResult vkBindImageMemory(VkDevice d, VkImage i, VkDeviceMemory m, VkDeviceSize
 	return VK_SUCCESS;
 }
 
-/* ---- commands: done as they are given, which for this card is nothing ---- */
+/* ---- Commands take effect as they arrive. Drawing does nothing.
+   Copies count bytes, and visibility queries can write results. ---- */
 
 VkResult vkAllocateCommandBuffers(VkDevice d, const VkCommandBufferAllocateInfo *info, VkCommandBuffer *out)
 {

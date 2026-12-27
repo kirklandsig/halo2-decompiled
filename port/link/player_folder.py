@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
-"""port/link/player_folder.py: makes the folder a player gets, one for each
-system, from this tree in one command.
+"""Build a player folder and its archive for Windows, Linux or both.
+
+Start at main near the end of this file. It checks the options and builds
+the programs. For each system, folder_files collects the files and
+make_folder checks them for names from this machine before writing them.
+The long section headed "the page for the player" supplies the instructions
+that go into READ ME FIRST.txt.
 
     python3 port/link/player_folder.py --windows DIR
     python3 port/link/player_folder.py --linux DIR
@@ -698,7 +703,8 @@ def machine_in(files, places, names, known=in_the_source):
 
 
 def report_files(folder):
-    """what makes the one file to send on Windows, from the program that makes the check of the PC"""
+    """Return the name and bytes of make-report.cmd in a dictionary.
+    The Windows PC check build supplies this script. It makes report.txt."""
     return {name: (folder / name).read_bytes() for name in ("make-report.cmd",)}
 
 

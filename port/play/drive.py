@@ -120,9 +120,11 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         return ["now mark"] + list(lines) if lines and lines[0].startswith("+") else lines
 
     def steps_made(self, seconds, steps):
-        """The script's lines the runtime made since the last sample, as (line, its seconds since the game's input
-        start-up): kept in the run's seconds. The two clocks' difference is the least a sample shows after a step, but
-        for the twentieth part (a line can be made while the sample is taken)."""
+        """Record when the runtime executes each script line, in seconds from the start of the run.
+        Each step gives a line number and seconds since the game's input starts.
+        Each sample gives one estimate of the clock offset from its latest step.
+        Sort the last 200 estimates and take the first after the lowest twentieth.
+        A step can run during sampling and give an unusually low estimate."""
         if not steps:
             return
         s = self.s
@@ -148,8 +150,9 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         return rounds(reads, blade)
 
     def sample(self, seconds, tick, reads, scripts=None):
-        """One look at the run: its second, the game's tick (or None), {watch place: value} and link.py's script threads
-        ((game time, threads) or None)."""
+        """Update the driver and decide what to press for this sample.
+        The inputs are seconds since the run starts, the game tick or None, a dictionary of watched
+        locations and their values, and link.py's script information as (game time, threads) or None."""
         s, reads = self.s, self.with_volumes(reads)
         self.sample_rate(tick)
         pos, fw = triple(reads.get(watches.PLACE)), triple(reads.get(watches.FACING))

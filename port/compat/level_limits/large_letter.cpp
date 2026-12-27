@@ -46,7 +46,8 @@ static void letter_of(short width, short height, long dots)
 		picture[i] = NO_DOT;
 }
 
-/* Tells whether the letter comes into the picture whole. */
+/* Returns true if the letter takes the first slot, both opposite corners have ink,
+   and the dot just to the right of the top row stays blank. */
 static bool shows(short width, short height, long dots)
 {
 	letter_of(width, height, dots);

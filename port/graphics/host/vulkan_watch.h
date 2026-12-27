@@ -1,6 +1,7 @@
-/* port/graphics/host/vulkan_watch.h: what the files of the stand-in for the Vulkan loader share (vulkan_watch*.c, one
-   library): its settings, the objects it follows, and what each file has for the others. README.md explains the
-   settings (WATCH_...) that the comments here name. */
+/* port/graphics/host/vulkan_watch.h declares what the Vulkan loader stand-in shares across vulkan_watch*.c.
+   These files build one library. Start with struct object for the objects it tracks and struct access for
+   the reads and writes it checks. The declarations below the call macros are grouped by source file.
+   README.md explains the WATCH_ settings named here. */
 #ifndef PORT_VULKAN_WATCH_H
 #define PORT_VULKAN_WATCH_H
 
@@ -196,8 +197,11 @@ extern struct memory_kind memory_kinds[8];
 extern uint32_t memory_kind_count, heap_count, image_kinds, buffer_kinds;
 extern double heap_mb[4], heap_live[4];   /* a heap's room where it has its own (0: the host's), and what is live there */
 
-/* the version asked for, the features and the ordered read of the target asked for on the open device and at the
-   last attempt to open one (the backend also opens one only to see whether it opens); their cards */
+/* asked_version records the API version the application requests.
+   features_on, order_on and open_card describe the device whose queue the backend uses.
+   last_features_on and last_order_on record the latest request that reaches the feature checks.
+   last_card records the latest card passed to the driver's vkCreateDevice.
+   The backend also opens a device just to see whether it opens. */
 extern uint32_t asked_version;
 extern VkBool32 features_on[PORT_VK_FEATURE_WORDS], last_features_on[PORT_VK_FEATURE_WORDS];
 extern int order_on, last_order_on;
@@ -222,7 +226,9 @@ extern long device_submits;
 /* WATCH_LOST: the device open now is lost; WATCH_GONE: the openings still to refuse */
 extern int device_is_lost, openings_to_refuse;
 extern double first_loss_at;   /* when the first was, in milliseconds */
-/* WATCH_HANG: the device open now finishes nothing any more (for good, or for WATCH_HANG_MS), and since when, in milliseconds */
+/* WATCH_HANG sets device_hangs and records the start time in milliseconds.
+   After WATCH_HANG_MS, fence waits succeed again. Without it, they keep timing out.
+   The flag stays set in either case. The watch still withholds submissions and reports fences as not ready. */
 extern int device_hangs;
 extern double device_hangs_from;
 /* a wait for it ended without an answer: the thread that draws is to make nothing more on it */

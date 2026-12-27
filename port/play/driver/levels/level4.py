@@ -1,8 +1,11 @@
-"""The fourth level of the campaign, 132 trigger volumes: its goals, the ways to them, its road for a vehicle,
-and what its fights need.
+"""Define the walking routes, vehicle route, fights and waits for the fourth campaign level.
+The level has 132 trigger volumes.
 
-A numeric goal is THOUSAND plus the volume number. Levels 4 and 5 share START as their origin and use the world's
-axes. The routes follow the collision mesh from ways.py."""
+Start with GOALS for the order of play. WAYS gives the walking routes. ROAD gives the vehicle route
+and supplies the last walking routes through road_way. Level4.goal4 handles the yard and gate.
+
+A numeric goal is THOUSAND plus the volume number. Levels 4 and 5 share START as their origin and use
+the world's axes. The routes follow the collision mesh from ways.py."""
 import math
 
 from driver.geometry import box_at, flat
@@ -155,7 +158,7 @@ def road_way(first, last):
     return list(ROAD[i:j + 1])
 
 
-# Use stretches of ROAD as walking routes for these goals, replacing the route to 1063 above.
+# Use stretches of ROAD as walking routes for the last six volume goals.
 WAYS.update({1084: road_way((27.2, 553.2, -9.4), (13.6, 658.1, -9.4)),
              1063: road_way((13.6, 658.1, -9.4), (20.6, 678.1, -9.4)),
              1069: road_way((20.6, 678.1, -9.4), (-4.6, 761.7, -9.4)),
@@ -231,7 +234,8 @@ class Level4:
                                                       else 2400) <= last_tick < tick < 9000 else None
 
     def goal4(self, seconds, tick, reads, pos, fw, goal):
-        """The goals of this level that are no walk into a volume."""
+        """Handle the first waves in the yard and the opening of the gate.
+        Return True for either goal, including while the unit waits. Return False for other goals."""
         s = self.s
         if goal == "waves4":
             if self.script_global(43):

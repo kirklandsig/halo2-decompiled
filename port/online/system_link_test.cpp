@@ -4,14 +4,19 @@
    code: this file only calls the game's functions in the game's order and reads
    what they leave. No map is loaded.
 
+   Start at system_link_test_main. It runs host or client. In join mode,
+   client calls join after it checks the host's entry in the list.
+
    Usage (system_link_test.py runs it and gives the settings):
      system_link_test host DIR [join]
      system_link_test client DIR [alone|join]
-   The two copies share DIR. The host writes its summary there once it hosts
-   (summary.bin), and runs until the client writes "done", or for 60 s. The client
-   waits for the summary, searches, and checks what it found against it. With
-   "alone" it must find nothing: its broadcasts reach no host. Each copy prints a
-   line for each check that fails, and ends with 0 when all pass.
+   The copies share DIR. Once the host has a session, it writes summary.bin
+   there and waits up to 60 seconds for the client to write "done". When
+   the host sees "joining", it adds 30 join frame intervals to the limit.
+   The client waits for the summary, searches and checks what it finds
+   against the summary. With "alone" it skips the wait and must find
+   nothing because its broadcasts reach no host. Each copy prints a line
+   for each check that fails and ends with 0 when all pass.
 
    The start-up is the game's (start_the_network in system_link_test_network.h)
    but for what finding does not need. That is the first steps of program_run
@@ -183,7 +188,7 @@ static void host(const char *directory)
 		{
 			joining_at = port_link_test_milliseconds();
 			period = join_frame_ms();
-			limit += 30u * (unsigned)period;	/* as long again as the client gives its join */
+			limit += 30u * (unsigned)period;	/* give the host 30 more frame intervals for the join */
 			if (period != FRAME_MS)
 				printf("host: the client's join started; a frame every %d ms from now\n", period);
 		}
@@ -253,7 +258,8 @@ static void join(long index, const test_summary *hosted, const char *directory)
 	session_search_menu_join(index);
 	check(joining->has_target_parameters, "the join starts (session_search_menu_join 0x199c47, network_session_manager_join_description)");
 	unsigned int start = port_link_test_milliseconds();
-	/* ten seconds, and 30 frames at least */
+	/* Allow ten seconds or 30 frame intervals, whichever is longer.
+	   Stop as soon as the join has a result. */
 	unsigned int limit = 10000u > 30u * (unsigned)period ? 10000u : 30u * (unsigned)period;
 	join_view last[3], now[3];
 	join_look(last);

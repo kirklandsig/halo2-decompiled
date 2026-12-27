@@ -14,7 +14,8 @@ static s_random_globals seeds;
 static s_effect_definition definition;
 static s_effect_event events[EVENTS];
 
-/* The event that comes after the last one of an effect that starts over. */
+/* Returns the index of the next event when the effect starts over.
+   If the game reaches its limit on skipped events, it returns EVENTS to end the effect. */
 static long follows(real first, real second, real third, dword seed)
 {
 	s_effect_datum effect;

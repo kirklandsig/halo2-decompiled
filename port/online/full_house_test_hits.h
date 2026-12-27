@@ -1,5 +1,10 @@
-/* port: what the distance between the copies does to a fight, in the full
-   house. full_house_test.cpp and full_house_plans_test.cpp include this file.
+/* port: this test measures how the delay between copies affects a fight
+   in the full house. full_house_test.cpp and full_house_plans_test.cpp
+   include this file.
+
+   Start at hits_frame. It reads the plan and watches each fight on every
+   copy. On the host it also calls hits_host_frame to choose the pairs and
+   move the shooters. hits_pad controls the local players.
 
    A client's shot goes to the host as an event or by the trigger in its
    controls, and the host decides the damage (simulation_event_send_weapon_fire 0xa7d50,

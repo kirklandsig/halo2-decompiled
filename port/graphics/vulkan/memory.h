@@ -7,14 +7,16 @@
 static int port_vk_textures_release(int all);
 static int port_vk_short;                /* the last call of port_vk_allocate failed */
 
-/* Whether a piece has addresses. Where the processor draws, its memory is the
-   program's own addresses, 4 GB for everything. The software driver counts a
-   piece's bytes when it is allocated, but looks for its addresses only when it is
-   first mapped, by the port or, for an image, by the driver itself. With none left
-   both calls say success, and the address given is the system's own word for
-   failure, all bits set: a write there ends the game without a word. So each piece
-   is mapped at once, and one without addresses is given back and counts as not to
-   be had */
+/* Checks that host-visible memory has a usable address when the processor
+   draws. Returns 1 without mapping on other devices or for memory the
+   processor cannot see.
+   The software driver shares the program's 4 GB of address space. It counts
+   the bytes at allocation but looks for addresses only on the first mapping,
+   by the port or, for an image, by the driver itself. With no addresses left,
+   both calls can report success and give the system's failure address, with
+   all bits set. A write there ends the game without a word.
+   The test maps the memory at once and returns 0 on failure so the caller
+   can give it back. */
 static int port_vk_reached(VkDeviceMemory memory, VkDeviceSize size, VkFlags kind)
 {
 	void *bytes = NULL;
@@ -99,9 +101,10 @@ static int port_vk_room_hold(int hold, unsigned megabytes)
 	return held;
 }
 
-/* The watch's question. WHAT: whether a piece of so many megabytes fits, one is held
-   back, or that one is let go. Where a piece does not fit, the driver is asked again
-   if letting go what no draw has read lately frees any room */
+/* Answers the window's request to test, reserve or release memory.
+   Returns 1 on success or when there is no processor device to ask.
+   Returns 0 if the requested allocation fails. For a test, it tries
+   again if releasing textures that no draw has read lately frees room. */
 int PORT_WINDOW_CALL port_vulkan_room(int what, unsigned megabytes)
 {
 	int fits;

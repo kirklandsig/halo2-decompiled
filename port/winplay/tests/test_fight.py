@@ -1,5 +1,7 @@
-"""port/winplay/tests/test_fight.py: the level answer in a fight: when it begins, strength read, the
-weapon in hand, blows, grenades and rams."""
+"""port/winplay/tests/test_fight.py checks how the automated player fights in a simulated level.
+Start with level_fight for a fight from start to finish. level_vitality checks health, shields and deaths.
+level_load covers weapons, level_backing covers enemies that strike at close range, level_throw covers
+grenades and level_aside covers vehicles that try to ram the player."""
 
 import os
 import re
@@ -128,9 +130,10 @@ def level_fight_not():
 
 @check
 def level_fight_begins():
-    """There is no fight before a wait is gone for: units stand at touching distance in a level's opening scene, its teams not
-    yet set. One whose body is held just above none is no enemy to fight. One further off than a fight begins for is not let
-    go while the shots tell, and is a while after they did."""
+    """Check when the player starts a fight and when it stops following a target that moves out of starting range.
+    The player first needs to pursue a script wait. Units can stand together in the opening scene before the level
+    assigns their teams. The player ignores a unit with almost no health. It keeps fighting a more distant enemy
+    while its shots do damage and stops after a time without damage."""
     lv = beside_enemy(0.5)
     step = lambda: lv.fight_step(VIEW, None, 10.0, 10.0, at_east(0.0))
     lv.hops = []
@@ -344,9 +347,10 @@ def level_backing():
 
 @check
 def level_throw():
-    """A grenade at an enemy with a shield 2.8 to 6.5 away that the view is on, at most three in a fight and 5 s apart, none
-    with a unit at peace within 3.0 of it, and none at a lone enemy whose shield is gone; the fight is over sooner by them.
-    """
+    """Check that grenades shorten a fight against a shielded enemy in view.
+    The enemy must be between THROW_NEAR and LEVEL_THROW_FAR away. The player throws at most three grenades
+    per fight, at least 5 seconds apart. It holds fire if a friendly unit is within 3.0 of the target or if
+    the lone enemy has lost its shield."""
     class ThrowWorld(FightWorld):
         """A grenade takes the shield, or 0.6 of the body, 2 s after its press."""
 

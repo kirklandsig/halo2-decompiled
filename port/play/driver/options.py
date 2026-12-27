@@ -31,7 +31,8 @@ DEFAULTS = {
     "fight_near": 4.0,      # and one this near at once
     "step_away": 2.2,       # a step back from one nearer than this
     "melee": 1.5,           # a blow at one this near
-    "charge": 4,            # full bursts at one target after which the unit goes up to it for a blow (0: never)
+    "charge": 4,            # full bursts without much damage before the unit may close for a blow
+                            # Empty weapons can bypass the count. Zero disables the charge.
     "dry": 4,               # full bursts that take nothing from a target before it is left alone (0: skip this test)
 }
 

@@ -173,7 +173,10 @@ class ReportRun:
 
 
 def report_checks(shell):
-    """[(what, whether it is so)]"""
+    """Run make-report.sh under this shell for each available case.
+    Return one pair per case. The first entry names the case and lists any
+    problems. The second is True if all checks for that case pass.
+    """
     runs = [how for how in RUNS if how != "another awk" or other_awk()]
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
         return [("make-report.sh, %s: %s" % (run.how, "; ".join(run.wrong)), not run.wrong)

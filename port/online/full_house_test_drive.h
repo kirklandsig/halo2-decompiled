@@ -1,6 +1,10 @@
 /* port: players who drive about, in the full house (PORT_TEST_DRIVE 1).
    full_house_test.cpp and full_house_plans_test.cpp include this file.
 
+   Start at drive_frame for the host's choice of players and vehicles.
+   drive_pad controls each local player. drive_ends reports the results
+   and checks that this copy saw a vehicle move.
+
    The host puts players on foot beside vehicles that nobody drives, one after
    another, and they get in with X as in full_house_test_board.h. Who drives
    heads for some other player at full speed, picks a target every few
@@ -50,7 +54,8 @@ static long drive_fires;		/* frames of these in which the vehicle's gun fired */
 static long drive_flights;		/* and in which it was one that does tricks */
 static long drive_puts;			/* how often the host put somebody beside a vehicle */
 
-/* whether a vehicle flies, and so can do tricks */
+/* Returns true if the vehicle's control hint calls for tricks. The test
+   uses this hint to decide which vehicles get roll and loop commands. */
 static bool drive_flies(long vehicle)
 {
 	const s_unit_record *object = unit_data(vehicle);
@@ -69,9 +74,10 @@ static bool drive_is_free(long vehicle)
 	return free;
 }
 
-/* whom a driver at a place heads for: the nearest opponent farther away than
-   so much and outside the vehicle, skipping up to so many but keeping the last;
-   or NONE */
+/* Returns a living opponent outside the driver's vehicle, or NONE if
+   none is more than farther units away. Start with the nearest such
+   opponent. Up to skip times, pick the next strictly greater distance.
+   Keep the last choice if nobody is farther away. */
 static long drive_target(long player, const real *at, real farther, long skip)
 {
 	long mine = NONE, best = NONE;

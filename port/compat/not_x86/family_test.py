@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Headless checks of an AArch64 link's own objects, without any game data.
+"""Tests an AArch64 build without game data, a graphics driver, a window system or sound output.
 
     python3 port/compat/not_x86/family_test.py [--tag arm64] [FAMILY ...]
     python3 port/compat/not_x86/family_test.py --loader
     python3 port/compat/not_x86/family_test.py --app
 
-Each C++ fixture is a game object. Use the objects of the AArch64 link
-for the port. No graphics driver, window system or sound output is needed.
+Start at main for test selection and FamilyTests.check for one test.
+Each C++ test is built as game code and uses the port objects from the link.
+The link tests start the game on an empty drive and check its error screen.
+--loader checks startup at the preferred address and after relocation.
+--app checks parts of the runtime and compares the library's picture on
+both page sizes with the picture from the fixed link.
 """
 
 import argparse
@@ -47,8 +51,12 @@ APP_PARTS = {
 
 
 class Program:
-    """What a test program is made of beside the C library, the functions that the linker puts the test's in front of,
-    and its runs: the settings of all, and the words of each."""
+    """Describes how to link and run one test program.
+
+    objects lists the object files. wraps names the functions whose calls
+    the linker redirects to test wrappers. settings applies to every run.
+    Each entry in cases gives the command arguments for one run.
+    """
 
     def __init__(self, objects, wraps=(), settings=(), cases=((),)):
         self.objects, self.wraps, self.settings, self.cases = list(objects), list(wraps), list(settings), cases
@@ -302,8 +310,11 @@ class FamilyTests:
 
     @staticmethod
     def play_until(command, root, settings, shown):
-        """starts a program that does not end by itself, and stops it once SHOWN(what it printed), or after GIVE_UP: (what
-        it printed, STOPPED or the status it ended with before that)"""
+        """Runs a program until shown returns true for its output or GIVE_UP seconds pass.
+        The program normally keeps running, so stop it at either limit.
+        Return the output and STOPPED if this function kills the program.
+        If the program exits on its own, return its output and exit status.
+        """
         printed = root / "printed.txt"
         with open(printed, "wb") as out:
             game = subprocess.Popen(command, cwd=root, env=settings, stdout=out, stderr=subprocess.STDOUT)
@@ -351,7 +362,9 @@ class FamilyTests:
     # ---- the tests, one after another ----
 
     def check(self, folder, test):
-        """makes one test and says how it went: whether well"""
+        """Builds and runs one test, prints the result and saves the output in its log.
+        Return true if the test passes and false if it fails or times out.
+        """
         name = folder + "-" + test
         try:
             if folder != "link":

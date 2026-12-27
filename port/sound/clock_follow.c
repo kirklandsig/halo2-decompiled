@@ -38,11 +38,14 @@ int sound_follow_change(struct clock_follow *f, unsigned queued)
     return change;
 }
 
-/* The end of a window: its mean level is held against the level to keep. The
-   first window finds that level. Where a host that stood still has filled the
-   queue meanwhile, the queue's part of it is the one from before, or the sound
-   would stay that much later for good. LEAD is what the queue keeps ahead: a
-   level that is START away from the one to keep is far from it. */
+/* Compares the mean number of frames in the queue and host with the
+   target and updates the correction rate. The first window sets the target.
+   If a stalled host lets the queue grow past the threshold in that window,
+   use the queue's early average instead. Otherwise the extra delay would
+   last for the rest of playback.
+   LEAD is the number of frames the queue keeps ahead. The threshold for
+   starting correction is a quarter of LEAD or one host write, whichever
+   is greater. */
 static void end_window(struct clock_follow *f, unsigned lead)
 {
     double start = lead / 4.0 > sound_host_period ? lead / 4.0 : sound_host_period;

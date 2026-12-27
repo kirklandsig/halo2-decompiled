@@ -155,11 +155,13 @@ static void port_test_signal(int number)
 	}
 }
 
-/* how long port_net_wait takes on a socket with nothing to read, in milliseconds,
-   while the signals come; -1 when it fails or outlasts the signals, as one that began
-   anew at each of them does. A process that is held up gets one signal for all of that
-   time, so their number tells it where the time would not. Replaces and cancels any
-   earlier real-time timer */
+/* Measure how many milliseconds port_net_wait takes on an empty socket
+   while signals interrupt it. Return -1 if the wait fails, the socket
+   becomes ready or all 50 signals arrive before the wait ends. A wait
+   that restarts after each signal lasts through all 50. A process that
+   cannot run for a while can take just as long but gets only one signal
+   for that interval. This test replaces and cancels any earlier real-time
+   timer. */
 int PORT_TEST_CALL port_test_interrupted_wait(int s, int milliseconds)
 {
 	struct itimerval every, none;

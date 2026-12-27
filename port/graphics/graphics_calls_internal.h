@@ -41,7 +41,9 @@ extern DWORD port_looked_streams[16][3];
 /* with the check, a draw is queued: sums are kept for the vertex range given by START and COUNT or
    spanned by INDICES (COUNT 0: none), and for the textures and palettes set on its stages */
 void port_calls_check_draw(UINT start, UINT count, WORD const *indices);
-/* and a target is set: the device writes its memory itself */
+/* Records the memory range of a color or depth target, if there is room.
+   The check skips reports for ranges that overlap it because the device
+   itself can write that memory. */
 void port_calls_check_target(struct D3DPixelContainer const *target);
 
 #endif

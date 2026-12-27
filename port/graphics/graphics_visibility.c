@@ -103,9 +103,13 @@ enum
 	PORT_VIS_LOST, PORT_VIS_UNCLEARED, PORT_VIS_PASSED, PORT_VIS_KNOWN
 };
 
-/* a count that comes after its draw, a query's result or a queued draw's: to the count still running where it is that
-   one's, else to the test that took that count. software: what goes to the software path's own count beside the answer
-   (the pixels again for a queued draw, 0 for a query). A count whose test is gone is counted as lost */
+/* Adds a late pixel count to the test identified by serial. The test may
+   still be running or may already have an index. If another test now
+   uses that index, the ring keeps the old total until it is complete.
+   That total updates only the slot's last known count.
+   A count whose test is gone counts as lost. The software argument adds
+   to the software path's own count. It is the same pixel count for a
+   queued draw and 0 for a backend query. */
 static void port_visibility_late(unsigned long serial, unsigned long pixels, unsigned long software)
 {
 	struct port_visibility_test *test;
@@ -357,9 +361,15 @@ HRESULT WINAPI port_D3DDevice_EndVisibilityTest(DWORD index)
 	return S_OK;
 }
 
-/* D3DDevice_GetVisibilityTestResult(index, pixels, timestamp): S_OK with the pixels that passed, 0 for an index never
-   ended. A skipped test or a read that cannot wait for a pending count gets the slot's guess. The timestamp is the
-   frames presented when the test ended, or at the read for those guesses; no caller uses it */
+/* Returns S_OK with the number of pixels that pass, or zero pixels for
+   an index with no completed test or pending count. An index outside
+   the table gets E_FAIL.
+   A skipped test or a read that cannot wait for a pending count gets
+   the slot's guess and the number of frames presented at the read.
+   Other reads get the frame count at the end of the test. This holds
+   even if a wait leaves queries outstanding and the answer comes from
+   a nonzero software count or, failing that, the slot's guess.
+   No caller uses the timestamp. */
 PORT_GFX_CALL(D3DDevice_GetVisibilityTestResult);
 HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels, ULONGLONG *timestamp)
 {

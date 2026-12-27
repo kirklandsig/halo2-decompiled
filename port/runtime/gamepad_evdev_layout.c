@@ -1,8 +1,10 @@
-/* port/runtime/gamepad_evdev_layout.c: what the events of a gamepad on Linux
-   mean, by the names the kernel gives its buttons and axes. (A pad that is
-   read by a line hands them on to gamepad_evdev_binds.c.) Also what a device
-   has down when it is opened, and which of its axes are sticks and which are
-   triggers. */
+/* port/runtime/gamepad_evdev_layout.c: turns Linux gamepad events into the
+   game's button and stick values. It uses the kernel's names for buttons
+   and axes. For a pad with a mapping, gamepad_evdev_binds.c reads the events.
+
+   Start with port_evdev_init_axes to see how the pad's sticks and triggers
+   are identified. port_evdev_sync reads the current controls when the pad
+   opens or events are lost. port_evdev_event handles each incoming event. */
 
 #define _GNU_SOURCE
 #include <string.h>
@@ -264,11 +266,12 @@ static int port_evdev_is_silent(const struct port_evdev_pad *pad)
 	return ends;
 }
 
-/* Some pads of the kernel's layout have their right stick on ABS_Z and
-   ABS_RZ and their triggers on ABS_RX and ABS_RY. Let go, a stick is in the
-   middle and a trigger at its lowest, so the pad itself says which is which.
-   (Where the lowest of ABS_RX is below 0 a driver has named it for a stick.)
-   1 when it has just been found to be such a pad */
+/* Detects whether the right stick and trigger axes are exchanged and
+   returns 1 only when it first corrects their ranges. On such a pad the
+   right stick uses ABS_Z and ABS_RZ, and the triggers use ABS_RX and ABS_RY.
+   At rest a stick is near the middle and a trigger near its minimum.
+   A negative minimum on ABS_RX means the driver identifies it as a stick.
+   If the readings fit neither layout, try again on a later report. */
 static int port_evdev_rest(struct port_evdev_pad *pad)
 {
 	enum { RX_AND_RY = 1 | 2, Z_AND_RZ = 4 | 8 }; /* a bit for each of the codes below */

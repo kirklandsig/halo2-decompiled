@@ -39,7 +39,8 @@ void port_android_begin_picture(void)
 	pthread_mutex_unlock(&session->lock);
 }
 
-/* Ignore alpha. A black frame during the fade can be opaque. */
+/* Return 1 if any pixel has a nonzero red, green or blue component.
+   Ignore alpha because a black frame during the fade can be opaque. */
 static int has_colour(const void *pixels, unsigned width, unsigned height, unsigned pitch)
 {
 	for (unsigned y = 0; y < height; y++)
@@ -52,8 +53,10 @@ static int has_colour(const void *pixels, unsigned width, unsigned height, unsig
 	return 0;
 }
 
-/* The surface can be a frame behind the game. A queued copy from the
-   loading screen cannot end the wait for a menu or level. */
+/* End the wait when a nonblack menu or level frame appears outside a film.
+   Record the elapsed time for the first such frame of the run.
+   The surface can be a frame behind the game, so a queued copy from
+   the loading screen cannot end the wait for a menu or level. */
 void port_android_shown(unsigned long frame, const void *pixels, unsigned width, unsigned height, unsigned pitch)
 {
 	if (!first_frame || frame < first_frame || playing_film() || !has_colour(pixels, width, height, pitch))
@@ -68,7 +71,8 @@ void port_android_shown(unsigned long frame, const void *pixels, unsigned width,
 	pthread_mutex_unlock(&session->lock);
 }
 
-/* The driver cache writer saves sooner while a picture or a pause is pending. */
+/* Return 1 while the game waits for a visible picture or a pause is pending.
+   The driver cache writer saves sooner in either case. */
 int port_android_preparing(void)
 {
 	pthread_mutex_lock(&session->lock);
@@ -90,7 +94,9 @@ void port_android_program_made(void)
 _Static_assert(PORT_WORKS == sizeof(((struct port_pictures *)0)->files) / sizeof(uint64_t),
 	"one time for each kind of file work");
 
-/* Loading frames contribute to the totals but neither of the two frame averages. */
+/* Add this frame's times and counts to the run's totals. Keep separate
+   frame counts and elapsed times for menus and levels.
+   Loading frames contribute to the totals but neither of the two frame averages. */
 static void measure_picture(const struct port_slow_frame *picture)
 {
 	const uint64_t *ns = picture->ns;

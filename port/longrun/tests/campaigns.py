@@ -52,8 +52,9 @@ def campaigns(_):
 
 
 def leaving():
-    """Check that Leave takes over at the requested second, sends one quit sequence
-    and terminates the game after allowing time in the menu for the profile write."""
+    """Check that Leave takes over at the requested second and sends one quit sequence.
+    The samples include time in the menu for the profile write. Check that Leave
+    sends one termination signal over the whole run."""
     sent, notes = [], []
     with mock.patch.object(campaign.os, "kill") as kill:
         leave = campaign.Leave(10, sent.append, notes.append)

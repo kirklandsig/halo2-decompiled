@@ -1,5 +1,10 @@
-"""Checks for port/link/link_test.py covering the bridge between Linux and Microsoft names, replacements for game
-definitions, and C runtime calls."""
+"""Check how the linker connects Linux and Microsoft names, replaces game definitions and routes C runtime calls.
+
+For game objects with Linux names, start with check_bridge for calls and globals and check_members
+for class members and the replacement of a hand-built object.
+For Microsoft names, check_replaced tests which definition wins in either link order.
+check_runtime tests C runtime calls with both kinds of names.
+port/link/link_test.py runs these checks."""
 
 import argparse
 import re

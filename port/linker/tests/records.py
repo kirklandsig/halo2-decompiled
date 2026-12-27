@@ -1,4 +1,6 @@
-"""Globals that lie inside another object's record, and places past a variable's end."""
+"""Test how the linker handles globals inside records and references outside variables.
+Start with check_inside to see when a global shares storage with a field of a record.
+Start with check_past to see which out-of-bounds references the linker reports."""
 
 import collections
 import os
@@ -143,9 +145,11 @@ long *port_test_past_nowhere = &port_test_past_elsewhere[9];
 
 
 def check_past(link, compile_cmd, out):
-    """The places past a variable's end (port/link/past.py): the made-up files' four are listed, each with its distance and
-    its file. The same files with those four places in bounds give none. A place in a variable no object defines is not
-    judged, nor what the code of a file marked as C names. An object that cannot be read is said."""
+    """Check which out-of-bounds references port/link/past.py reports.
+    The test files contain two in code and two in initializers. Each report gives the file and byte offset.
+    Moving all four references in bounds clears the report. A variable with no definition is skipped.
+    For files marked as C, the check skips code but still examines initializers.
+    The summary counts unreadable objects."""
     pdir, bad = out / "past", []
     shutil.rmtree(pdir, ignore_errors=True)
     pdir.mkdir(parents=True)
@@ -243,7 +247,9 @@ class InsideCase:
         return self.planned(self.build(*defines, suffix="-other.o"), known)[1]
 
     def answer(self, objects, tables, rows, name):
-        """What the program says, linked with the rows joined (None: with the names apart), and the names off their places."""
+        """Link and run the program. Return its output and a list of joined names missing or at the wrong address.
+        Pass None for rows to keep the globals separate from their records.
+        If the link fails, return the error message and an empty list."""
         link, keys, paths = self.link, list(objects), list(objects.values())
         names, unlink = link.link_name_map(tables) if self.case.ms_names else ({}, {})
         if names:
@@ -266,9 +272,11 @@ class InsideCase:
         self.expect(got == INSIDE_WANTED, "the verdicts: %s" % sorted(set(got.items()) ^ set(INSIDE_WANTED.items())))
 
     def apart_and_joined(self):
-        """Runs the program with the globals separate from their records and joined to them, and checks what each sees.
-        Only the joined globals see the records' writes and contribute their own initial values to the records' sum.
-        The separate link gives g_600018 a definition so the program can read it safely."""
+        """Run the program with separate and joined globals and check which writes each run sees.
+        With separate storage, only the initial values tested by bits 4, 6 and 7 match (0d0).
+        The record sum stays at 1 + 0 + 3 + 11 + 0 = 15. The separate link defines g_600018 so it is safe to read.
+        With shared storage, all 11 bits match (7ff). The globals supply 2 and 6, so the sum starts at 23.
+        Writes through the globals change the sum to 1 + 20 + 3 + 30 + 60 = 114."""
         lacked = self.case.compiled(self.folder, "lacked.cpp", "long g_600018;\n")
         apart = dict(self.objects, **{rel(lacked): lacked})
         self.before, _ = self.answer(apart, self.read(apart), None, "before.elf")
@@ -346,7 +354,8 @@ class InsideCase:
                         "a table's alignment, %s: %s" % (more, why))
 
     def other_constant(self):
-        """A constant that says another thing than the object's is not joined, and said."""
+        """Check that the linker reports a constant whose value differs from the value in the record.
+        The constant stays separate from the record."""
         rows = self.rows_with("PORT_TEST_WRONG_CONSTANT")
         self.expect([r.ident for r in rows if "DIFFER" in r.why] == ["g_600604"] and
                     "THAT DIFFER: g_600604 in g_600600" in self.link.inside_lines(rows, [])[0],

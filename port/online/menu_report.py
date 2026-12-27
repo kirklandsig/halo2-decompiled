@@ -1,5 +1,8 @@
-"""port/online/menu_report.py: the menu tests' summary of each copy after a run:
-how it ended, what it showed, what its plan did, its games and its online service calls."""
+"""Summarize each copy after a menu test run.
+
+Start at summarise. It puts the sections in report order, covering how
+the copy ended, what it showed, what its plan did, its games and its
+online service calls."""
 import os
 import re
 import signal

@@ -18,7 +18,9 @@ struct place
 	unsigned char state[16];
 };
 
-/* gives the state of a gamepad (0 to 3), or NOT_THERE while it is pulled out */
+/* Copy the state of gamepad 0 to 3 into state and return 0 on success.
+   Return NOT_THERE without changing state if the number is out of range,
+   the gamepad is unplugged or its record cannot be read. */
 unsigned long __stdcall stand_in_state(unsigned long number, void *state)
 {
 	const char *name = getenv("STAND_IN_PADS");

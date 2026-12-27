@@ -39,7 +39,8 @@ static unsigned test_count_of(int argc, char **argv, unsigned count)
 	return argc > 1 ? (unsigned)strtoul(argv[1], NULL, 0) : count;
 }
 
-/* argument 2: another row of random numbers */
+/* Advances the random sequence by 1,000 calls to test_next for each unit
+   of argument 2. With no second argument it leaves the sequence alone. */
 static void test_other_row(int argc, char **argv)
 {
 	unsigned k, passed = argc > 2 ? 1000u * (unsigned)atoi(argv[2]) : 0;

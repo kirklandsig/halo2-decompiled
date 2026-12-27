@@ -1,5 +1,7 @@
 /* port/graphics/graphics_program_code.c: compiles vertex programs to machine code
    for the blocks of vertices in graphics_program_rows.c and caches the code for reuse.
+   Start at port_row_code_find to see how a program gets its code.
+   Start at port_row_code_run to see how a block runs and when it needs the loops.
 
    The loops in graphics_program_rows.c interpret the plan for every block
    of vertices. The writers in vertex_code_x86.h and vertex_code_arm64.h

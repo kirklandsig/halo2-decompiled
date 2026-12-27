@@ -12,9 +12,11 @@
    Each triangle that passes the tests increments the stencil. Summing
    those increments at the kept pixels gives the expected visibility count.
 
-   The scenes vary the depth test (off, z or w), blending and alpha testing.
-   A separate scene without a pixel stage checks the pattern without using
-   stencil counts. test.py runs both paths and the backend's check. */
+   Start at scene_checked for the comparison. scene draws the triangles
+   and pattern_of builds the pattern. The scenes vary the depth test
+   (off, z or w), blending and alpha testing. A separate scene without
+   a pixel stage checks the pattern without using stencil counts.
+   test.py runs both paths and the backend's check. */
 
 #include "test_drawing.h"
 

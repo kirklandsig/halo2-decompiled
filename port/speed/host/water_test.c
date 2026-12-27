@@ -1,14 +1,20 @@
-/* port/speed/host/water_test.c: the water's texture mode, 6, and its texture
-   of pairs of bytes, in the software path (graphics_pixel.c, "the water"), a
-   host C test of port/speed/test.py's.
+/* port/speed/host/water_test.c checks how the software renderer draws
+   water with texture mode 6 and textures that store two bytes per texel.
+   See "the water" in graphics_pixel.c. This is a host C test for
+   port/speed/test.py.
+
+   Start at main for the batches of draws and the pixel comparisons.
+   test_one sets up each draw and changes its settings after submission.
+   test_expected computes the reference result for one pixel.
 
    Each draw is a rectangle whose stage 0 reads a texture of pairs (the parts
    signed or not by the stage's colour sign, in the swizzled order or in rows)
    and whose stages 1 to 3 are each of mode 6 or, stage 1 apart, read nothing:
    random numbers on each stage, stages 2 and 3 fed by any stage before them,
    each stage reading a texture of random colours, a quarter of them with an
-   alpha of 0. In half the draws one of these stages leaves a pixel out where
-   its texel's alpha is 0, as the game's does. The pixel gives one stage's
+   alpha of 0. In half the draws the test picks a stage from 1 through 3.
+   If that stage is active, it discards pixels where its texel has zero
+   alpha, as the game does. The pixel gives one stage's
    texel as it is. What it must be is worked out here from the rule alone, in
    double, with this file's own reading of a texel: the stage's place, moved by
    the feeding texel's two parts through the stage's four numbers. A pixel

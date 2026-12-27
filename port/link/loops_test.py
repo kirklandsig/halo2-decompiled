@@ -3,7 +3,8 @@
 
     python3 port/link/loops_test.py
 
-It needs clang and objdump, as loops.py does, and none of the game's files.
+The test uses clang to assemble the loops. loops.py uses objdump to read the object.
+The test needs none of the game's files.
 """
 
 import contextlib

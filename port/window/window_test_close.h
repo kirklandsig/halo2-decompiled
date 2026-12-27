@@ -175,7 +175,9 @@ static DWORD WINAPI answer_elsewhere(LPVOID unused)
 	return 0;
 }
 
-/* the events that wait, and when an answer takes none */
+/* Check that an answer takes waiting events on the presenting thread.
+   It must leave them alone on another thread or within 50 ms of a poll
+   by a frame, a gamepad read or another answer. */
 static void answer_events()
 {
 	struct port_window_status status;
@@ -189,7 +191,7 @@ static void answer_events()
 	TEST_CHECK("answer", "within a frame, with no read, 50 ms after the last events: the answer takes the waiting "
 		"ones (a key and a button)", first == 1 && status.events == events + 2 && status.reads == reads &&
 		status.answers == 1);
-	double since = host_seconds(HOST_CLOCK_STEADY); /* before the events were taken last */
+	double since = host_seconds(HOST_CLOCK_STEADY); /* just after the first answer takes the events */
 	TEST_CHECK("answer", "the game's next read: W and the left button held", read_pad(g_pad) &&
 		g_state.Gamepad.sThumbLY == 32767 && g_state.Gamepad.bAnalogButtons[7] == 255);
 	int quick = 0;
@@ -218,7 +220,8 @@ static void answer_events()
 	int after_frame = 0, after_read = 0;
 	for (int what = 0; what < 2; what++)
 	{
-		/* (once more when the host held the test up between the two calls) */
+		/* Try up to 200 times if the host delays the calls long enough
+			   for the next poll to be due. */
 		double from;
 		int took = 0, tries = 0;
 		do

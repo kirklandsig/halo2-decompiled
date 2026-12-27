@@ -26,9 +26,12 @@ list keeps changing, so the walk stops at a depth or step limit.
 The walk skips loops longer than MAX_LOOP instructions, ignoring no-ops.
 It stops at calls and indirect jumps.
 
-The analysis uses objdump's listing and needs no list of functions to
-check. port/link.py writes the results to loops.tsv and compares two
-builds with --compare. To run this file alone:
+Start at scan for a set of objects. object_loops reads objdump's listing
+and needs no list of functions to check. function_loops finds the loops
+and their entries. Walk.run follows the paths from one entry.
+
+port/link.py writes the results to loops.tsv and compares two builds
+with --compare. To run this file alone:
 
     python3 port/link/loops.py [--jobs N] [--list FILE] [--kept FILE] OBJECT-OR-FOLDER [...]
 
@@ -74,6 +77,14 @@ PART_MASK = {"low": 0xff, "high": 0xff, "word": 0xffff, "full": 0xffffffff}
 
 class GiveUp(Exception):
     """The walk met a value that grows or an instruction it cannot follow."""
+
+
+# The walk represents values as tuples so it can compare states.
+# ("n", number) is a known number.
+# ("in", name) is an unknown input, such as a register at entry.
+# ("op", depth, operation, ...) is a result built from other values.
+# ("at", depth, segment, displacement, terms) is a memory address.
+# Each term is a pair of a register value and its scale.
 
 
 def number(v):
@@ -461,8 +472,11 @@ def choose(state, cond):
 
 
 def components(succ):
-    """The strongly connected parts of the flow with a cycle (Tarjan's, with
-    its own stack)."""
+    """Return groups of instructions that can all reach one another.
+    Each group is as large as possible. Include a single instruction
+    only if it leads back to itself. Use Tarjan's algorithm with an
+    explicit stack. Return the instruction indices in each group in
+    listing order."""
     n = len(succ)
     num, low, held, stack, out, count = [0] * n, [0] * n, [False] * n, [], [], 0
     for root in range(n):
@@ -527,10 +541,10 @@ def function_loops(name, code):
         if sum(1 for i in loop if not code[i][1].startswith("nop")) > MAX_LOOP:
             continue
         inside = set(loop)
-        # Start at the function entry, an edge from outside the loop, or
-        # an instruction with no predecessor. Calls have no outgoing edge
-        # here, so also try the instruction after a call. If none qualify,
-        # start at the first instruction in the listing for this loop.
+        # Start at the function entry or wherever control enters the loop
+        # from outside. Calls have no outgoing edge here, so also try the
+        # instruction after a call. If none qualify, start at the first
+        # instruction in the listing for this loop.
         entries = [i for i in loop if i == 0 or any(b not in inside for b in before[i]) or not before[i] or
                    code[i - 1][1].startswith("call")]
         kind, given_up = None, False
@@ -579,8 +593,10 @@ def object_loops(path, objdump="objdump"):
 
 
 def reader(objdump="objdump"):
-    """What reads the objects, as one word that changes with it: this file's
-    own bytes and the disassembler's file (its real place, size and time)."""
+    """Return the hash that identifies the reader in the cache.
+    Hash this script's bytes and the disassembler's resolved path.
+    Include the disassembler's file size and modification time when
+    available."""
     place = os.path.realpath(shutil.which(objdump) or objdump)
     try:
         st = os.stat(place)

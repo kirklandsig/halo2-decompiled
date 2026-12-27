@@ -1,7 +1,11 @@
 /* port/runtime/memory_test.cpp: tests of the memory calls through the game's
    declarations (memory.c), of the block that is seen at two addresses, and of the
    memory for instructions written at run time (code_memory.c; host_memory.h has
-   both). How the program gets its fixed places is places_test.cpp's.
+   both). places_test.cpp checks how the program gets its fixed addresses.
+
+   Start at main for the order of the tests. test_twin_block checks how the
+   game and graphics device share the address space. test_code_memory and
+   test_code_pages check the two ways to write and run instructions.
 
    As a Windows program it runs twice more, by HALO2_PORT_TEST_MODE:
    - crash: a function written at run time reads address 0x10, and the start-up's
@@ -201,7 +205,8 @@ static bool host_hex(const char **text, DWORD *value)
 	return true;
 }
 
-/* Linux's map of the process as a text, NULL where it cannot be read */
+/* Returns the text read from /proc/self/maps, or NULL if the file fails to open.
+   The text ends when the buffer fills, a read fails or the file ends. */
 static const char *host_map()
 {
 	static char map[0x40000];
@@ -349,7 +354,8 @@ static void test_many_blocks()
 	TEST_CHECK("VirtualFree", "frees them all", again);
 }
 
-/* then more than there is room for below */
+/* Checks that VirtualAlloc uses addresses above 0x80000000 once the lower
+   range fills, then uses the lower range again after the blocks are freed. */
 static void test_full_below()
 {
 	enum { LARGE = 40, LARGE_SIZE = 0x4000000 };
@@ -693,7 +699,8 @@ static void test_code_beside(BYTE *code)
 		written, rounds, beside);
 }
 
-/* a second block; the refusals */
+/* Checks that a one-byte request gets a separate page that can run code.
+   Invalid lengths give EINVAL. A valid request too large for the host gives ENOMEM. */
 static void test_code_refusals(BYTE *code, BYTE *other)
 {
 	bool apart = other != NULL && ((DWORD)other & 0xfff) == 0 && (other + 0x1000 <= code || other >= code + whole);

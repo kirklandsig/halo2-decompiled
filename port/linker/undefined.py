@@ -1,4 +1,5 @@
-"""The names no object defines, each in the group that says where its definition should have come from."""
+"""Group the names no object defines by where their definitions should come from.
+Start at group_missing, which writes undefined.tsv. Grouping.group_of shows which checks run first."""
 
 import collections
 import csv

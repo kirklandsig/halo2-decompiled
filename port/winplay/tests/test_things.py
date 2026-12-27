@@ -1,4 +1,8 @@
-"""port/winplay/tests/test_things.py: what is used on the way: switches, loose things, a flight, vehicles."""
+"""Test how the player uses switches, a blade and vehicles to follow a way file.
+
+Start with level_use for a lift switch and level_switch_on_way for a switch beside the route.
+level_cut covers picking up a blade and striking objects. level_flight_flown covers boarding and flying.
+level_vehicles checks what the player records about nearby vehicles."""
 
 import os
 import struct
@@ -315,7 +319,8 @@ def ways_of(text):
 
 
 def fly(kind, ways, boxes, limit=150.0):
-    """A run in KIND's world, whose flight ends within 60 s: (the world, the level answer)."""
+    """Run the flight test in KIND's world for LIMIT seconds and return the world and the level answer.
+    Each frame takes 0.05 seconds. The harness samples the world every 0.1 seconds."""
     with put_back(DeviceWorld):
         DeviceWorld.FRAME = 0.05
         return fire_world_run(watcher=FlyWatcher, kind=kind, ways=ways, boxes=boxes, fight=True, limit=limit, read_every=0.1)

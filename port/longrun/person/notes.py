@@ -103,7 +103,7 @@ class Notes:
         return name
 
     def stop(self, place):
-        """One of the places measured each time round."""
+        """Record the measurements for PLACE in stops.tsv on each lap. Keep a copy of the frame if available."""
         g, pid = self.game, self.game.memory.pid
         settings = " ".join("-" if s is None else "%s/%s/%s" % s for s in g.slots)
         words = ["%.0f" % self.now, utc(), self.lap, place, g.map or "-", g.tick, self.rate(),

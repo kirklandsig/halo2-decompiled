@@ -80,8 +80,11 @@ int main(void)
 
 
 def older_linux_checks():
-    """[(what, whether it is so)]: the program asks the C library for nothing
-    newer than an older system has (port/runtime/older_linux.c)"""
+    """Check the glibc version required by a program linked with the runtime.
+    Check that its dynamic symbol table has no __isoc23_ names and that
+    the number and text readers in port/runtime/older_linux.c work.
+    Return pairs of a check description and True if the check passes.
+    If the build fails, return just the failed build check."""
     folder = OUT / "older"
     folder.mkdir(parents=True)
     source, program, plain = folder / "older.c", folder / "older", folder / "plain"

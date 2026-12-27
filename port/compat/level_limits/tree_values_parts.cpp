@@ -40,8 +40,9 @@ static void tree_make(unsigned char const *values, long size, long axis)
 	*next = _havok_tree_command_leaf_0 + 3;
 }
 
-/* Tells whether a view and a sphere, which end 100 units from the corner of the tree, both find the leaf: by itself when
-   its box lies partly outside, else as the first and the last leaf of a box that lies inside. */
+/* Returns true if both the view and the sphere find the leaf in the expected list.
+   The view ends at the plane x + y + z = 100. The sphere has a radius of 100 and centers on the tree's corner.
+   A box partly outside gives a single leaf. A box wholly inside gives that leaf as both its first and its last. */
 static bool finds_leaf(unsigned char const *values, long size, long axis)
 {
 	plane3f plane;

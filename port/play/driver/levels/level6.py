@@ -225,8 +225,9 @@ class Level6:
             self.stand_in_tower("lift6", LIFT_SIDE, seconds, tick, pos, fw)
 
     def west_of_lift(self, seconds, tick, pos, fw):
-        """A goal of its own: a rail and a gap are round the lift's other sides, and its middle is the
-        nearest place from them."""
+        """Guide the unit to the west side of the lift before it boards.
+        This needs a separate goal because the lift's center is the nearest waypoint from the other sides,
+        where a rail and a gap block the approach."""
         if flat(pos, LIFT_WEST) <= 0.7:
             self.passed(seconds, tick, pos, "west of the lift")
         else:

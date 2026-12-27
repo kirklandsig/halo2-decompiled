@@ -8,10 +8,11 @@
    a bias and levels), a random plane of 1/w, two coordinates' planes (some far
    from 0, where their steps cancel) and a box of pixels. The coordinates are
    scaled to the largest the bound still answers for, skipping cases where it
-   never answers; there each sampled pixel's level by port_pixel_lods_at (and eight
-   at a time, where the machine has them) must be 0. How near the edge is to
-   the truth is counted too: the cases where a tenth more finds a pixel with a
-   level.
+   never answers. At that scale, port_pixel_lods_at must give level 0 for
+   every sampled pixel. The eight-pixel calculation must also succeed and
+   give level 0 where the machine supports it. The test counts a case as
+   close if increasing the scale by a tenth gives a nonzero level or the
+   eight-pixel calculation fails.
 
    Argument 2, "cubes": the stage is a cube map's, its three coordinates a
    direction. A longer direction reads the same texel, so here the changes

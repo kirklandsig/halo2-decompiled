@@ -45,8 +45,10 @@ def driver_with(rules, foe, rested):
 
 
 def samples_to_get_by(rules, foe, height, pitch, rested):
-    """(the samples in which the unit walks 2.0 on, None if SAMPLES are too few; the first one in which it aims at the enemy).
-    HEIGHT: how high it stands over the enemy's floor when it is not on its head; PITCH: its view's at the start."""
+    """Return the zero-based indexes of the sample when the unit walks 2.0 units and the first sample when it aims.
+    Each result is None if that event never occurs within SAMPLES.
+    HEIGHT is the unit's height above the enemy's floor when it is off the enemy's head.
+    PITCH is the initial viewing angle in degrees."""
     d = driver_with(rules, foe, rested)
     x, aimed = 0.0, None
     for k in range(SAMPLES):

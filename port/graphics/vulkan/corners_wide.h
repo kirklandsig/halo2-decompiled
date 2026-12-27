@@ -1,12 +1,15 @@
-/* port/graphics/vulkan/corners_wide.h: write a triangle's three corners and record to the buffer
-   using SSE, 160 floats in all. host/wide_test.c checks that every float the shader uses
-   matches port_vk_record_one (corners.h) bit for bit.
+/* port/graphics/vulkan/corners_wide.h: writes a triangle's three corners and record to the buffer
+   using SSE, 160 floats in all. Start at port_vk_record_each for a draw and port_vk_record_wide
+   for one triangle. host/wide_test.c checks that every float the shader uses matches
+   port_vk_record_one (corners.h) bit for bit.
    Part of graphics_vulkan.c.
 
    - Use one lane per corner for positions. Compute the area in double precision so the products
      of step differences (each difference below 2^25) and their difference are exact.
-   - The shader computes the texture level at each pixel. For the triangle count, compare rho
-     with a cached threshold instead of taking a logarithm for each triangle.
+   - The shader computes the texture level at each pixel. For the triangle count, measure the
+     change in texture coordinates in texels across one pixel in x and in y. The larger of the
+     two squared lengths is rho. Compare it with a cached threshold to avoid taking a logarithm
+     for each triangle.
    - Prefetch the ten cache lines of a triangle PORT_VK_RECORD_AHEAD triangles ahead.
 
    Use port_vk_record_one for the whole draw unless both x87 and SSE round to nearest.
@@ -247,7 +250,8 @@ PORT_VK_WIDE void port_vk_wide_steps(struct port_vk_corners const *from, struct 
 	t->over = _mm_div_ps(_mm_set1_ps(1.0f), _mm_shuffle_ps(w, last, _MM_SHUFFLE(2, 0, 1, 0)));
 }
 
-/* what every plane is worked out with (graphics_planes.c's arithmetic) */
+/* Computes the edge differences, reciprocal denominator and three 1/w values that the planes
+   share. Each value fills all four lanes. The arithmetic follows graphics_planes.c. */
 PORT_VK_WIDE void port_vk_wide_edges(struct port_vk_wide *t)
 {
 	__m128 const none = _mm_setzero_ps();
@@ -266,7 +270,9 @@ PORT_VK_WIDE void port_vk_wide_edges(struct port_vk_wide *t)
 	t->over_w[2] = PORT_VK_SPLAT(t->over, 2);
 }
 
-/* a stage's planes (port_vk_planes_four's steps), straight to the record. The lanes set where one is NaN */
+/* Writes the four texture coordinate planes for one stage directly into the record.
+   It follows the steps in port_vk_planes_four. Each returned lane has all bits set if any
+   of that coordinate's three plane values is NaN and all bits clear otherwise. */
 PORT_VK_WIDE __m128 port_vk_wide_stage(struct port_vk_corners const *from, struct port_vk_wide const *t, DWORD stage,
 	float *to)
 {

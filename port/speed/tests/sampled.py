@@ -1,4 +1,7 @@
-"""Test sampling and address resolution, and check the exports of the stand-in Vulkan libraries."""
+"""Test the sampler, the names it finds for addresses and the stand-in Vulkan libraries.
+Start with sampler for the sampling tests and quiet_card for the Vulkan tests.
+The C programs below give the sampler known work and exercise the stand-in card.
+quiet_card_windows checks the Windows library's exports without running it."""
 import os
 import re
 import shutil
@@ -114,11 +117,11 @@ int main(void)
 	return 0;
 }
 """
-# A program whose disk is full from the first look at the maps on: a write of a
-# map comes back with an error, as the C library gives it when the file is closed.
-# The first look finds room, the second none. The sampler's thread is held where it
-# would wait for its next look, and then the program ends: an end in the middle of a
-# later look would leave that one's temporary file.
+# Test that a full disk leaves the last complete map of the program's code in place.
+# The first map closes normally. Starting with the second map, fclose reports a
+# write error, as the C library can do when it closes a file on a full disk.
+# Hold the sampler's thread where it waits for its next look, then end the program.
+# Ending it in the middle of a later look could leave that map's temporary file.
 FULL_PROGRAM = r"""
 #define _GNU_SOURCE
 #include <dlfcn.h>

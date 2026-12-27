@@ -1,4 +1,10 @@
-"""--sample and --watch: a running program read as it goes."""
+"""Test how the linker samples a running program and reports what it finds.
+
+Start with check_sample for threads and callers, check_watches for values in memory
+and check_sampled_bodies for scripts. check_module_views tests what a sample module
+sees. check_watch_growth tests watches added during a run. check_sample_chains
+tests which threads get call chains and when the sampler computes them.
+"""
 
 import contextlib
 import json
@@ -189,7 +195,7 @@ class MadeUpScripts:
         return bytes(got) if None not in got else None
 
     def load(self):
-        """The scenario comes."""
+        """Load the two scripts, their expression nodes and function 9's evaluator into the simulated memory."""
         link = self.link
         self.word(self.addresses["g_hs_expression_nodes"], self.NODES)
         # each node: its function, script or type, its flags, the next node, its value (a call's value names its name node)
@@ -558,8 +564,9 @@ def sample(view):
 
 
 def check_watch_file(link, out):
-    """What WatchFile's looks at a file that grows give: nothing new, nothing given; a last line with no end once it stays the
-    same; and the others again when a line is taken out."""
+    """Check what WatchFile.look returns as the file changes and which --watch-file arguments the linker refuses.
+    A change, including a deletion, returns the full list of watches. An unchanged file normally returns an empty list.
+    A last line without a newline must stay the same for two reads unless the caller asks for the whole file."""
     folder = fresh(out / "watch-file")
     file, whole = folder / "looks.txt", folder / "whole.txt"
     reader = link.WatchFile(str(file))

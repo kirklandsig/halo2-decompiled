@@ -131,11 +131,16 @@ class ImageCode:
         return found, inner
 
     def callers_among(self, words, pc):
-        """The callers of the place pc, innermost first, by a stack's words alone, as a report from a player has them: [(return
-        address, sure)]. Return addresses of calls that were over lie between them. So of all the ways outwards the one that
-        fits best is taken. A call by displacement names the function it goes to: when that is the function inside it, the link
-        is sure. When it is another, the link counts as broken even if that one jumped on to the function inside. A call of a
-        linker's stub leads to a place in a library. Of a call through a register or memory nobody can tell."""
+        """Return the callers of pc as (return address, sure) pairs, innermost first.
+        Use only the stack words available in a player's report. They can include return addresses
+        from calls that already ended, so choose the chain with the highest total score.
+
+        A link is sure when a direct call targets the function immediately inside it.
+        A different target counts as a broken link even if that function jumps to the inner one.
+        A call to a linker stub counts as a call outside the program, into a library.
+        A call through a register or memory has an unknown target. It scores lower when a direct
+        call to the inner function is available. Two successive copies of the same indirect
+        return address count as a broken link."""
         calls = []                      # (the return address, the start of the function it goes to or None, the caller's start)
         for word in words:
             call, caller = self.call_before(word), self.function(word - 1)
@@ -173,9 +178,10 @@ class ImageCode:
         return found
 
     def callers_by_frames(self, words, frames, pc):
-        """The callers of the place pc as callers_among gives them, with the return addresses along the frame pointers known. From
-        the first of these on they are the callers. Below it lie those of functions that keep no frame pointer, but none after
-        a crash in a library that was called from there."""
+        """Return the callers of pc in the same form as callers_among. Mark every address in frames as sure.
+        Use callers_among to find inner callers that keep no frame pointer. With no frames, use it
+        for the whole chain. If pc is outside the program's known functions and the first frame
+        calls indirectly or through a library stub, return only the known frames."""
         if not frames:
             return self.callers_among(words, pc)
         call = self.call_before(frames[0])

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""port/link/name_report_test.py: name_report.py on made-up reports of a made-up program, linked for both systems.
+"""Check how name_report.py finds the function that crashed and its callers on Linux and Windows.
+
+Start at main for the checks. CALLS describes the functions and calls in the small program
+that the test links for both systems. The test makes up crash reports from their addresses.
+It also checks which reports and programs name_report.py refuses.
 
     python3 port/link/name_report_test.py
 
@@ -149,7 +153,9 @@ def check_windows_library(folder, program):
 
 
 def check_windows_frames(folder, program):
-    """From the first frame on the frame pointers tell the callers, whatever older calls left on the stack."""
+    """Check that the frame pointers identify the callers from the first recorded frame outward.
+    Closer to the crash, the stack can supply callers that keep no frame pointer.
+    Old return addresses on the stack must not displace the recorded callers."""
     left_over = [place(name, 5) for name in ("made_calls_the_jump", "made_start", "made_earlier", "made_first")]
     frames = "port windows: the frames at the crash: %s %s\n" % (place("made_by_pointer", 2), place("made_leftover", 5))
     got = ask(folder, program, crash_line(INSIDE, left_over + [place("made_by_pointer", 2)]) + frames)

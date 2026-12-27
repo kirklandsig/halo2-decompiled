@@ -1,6 +1,8 @@
-/* Compares portable vector operations with x86 instructions for x86_in_c_test.py, which compares checksums
-   across processors. Floating-point comparisons accept any two NaNs because processors can propagate
-   different operands. The ordered operations also check which NaN the instruction returns. */
+/* Compares portable vector operations with x86 instructions for x86_in_c_test.py.
+   Start at every_call for the groups of operations and at compare for the comparison rules.
+   The Python driver compares checksums across processors.
+   Floating-point comparisons accept any two NaNs because processors can propagate different operands.
+   The ordered operations also check which NaN the instruction returns. */
 
 #include <fenv.h>
 #include <stdint.h>

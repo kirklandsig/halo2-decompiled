@@ -1,4 +1,7 @@
-"""port/winplay/tests/test_planning.py: plan.py as a process, the surfaces of an object that moves, and the check of a way file."""
+"""Test route planning, visibility and way file checks.
+
+Start with plan_process for requests to plan.py. PLAN_STAND_IN supplies its floor and movement rules.
+Start with plan_carried for moving floors and walls, and way_file_check for checks on saved routes."""
 
 import json
 import math
@@ -92,7 +95,7 @@ def plan_process():
         assert d["whole"] and d["length"] > 2.0 and len(d["way"]) > 1, d
         # (the way's third place has no floor at its height, its fourth none at all)
         assert e["whole"] and e["via"] == 1 and geometry.flat(e["way"][-1], [3.75, 4.25]) < 0.3, e
-        # the same with "near": to the reachable place nearest to it
+        # Retry the destination that has no floor. With "near", the planner returns a route to the nearest reachable place.
         c = plans(1, [dict(asked[2], near=True)])[0]
         assert c["way"] and not c["whole"] and c["why"] == "no floor at the place" and c["left"] == round(
             geometry.flat(c["way"][-1], asked[2]["to"]), 2) and c["left"] < 37.75, c

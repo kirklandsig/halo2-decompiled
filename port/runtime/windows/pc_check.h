@@ -110,7 +110,9 @@ const char *outside_words(char *to, size_t size, const char *from);
 #define PATH_ROOM 1200
 
 int own_folder(char *folder, size_t size);
-/* the game's program beside this one: 1, 0 when there is none, or -1 */
+/* Finds the game's program beside this one. Returns 1 and puts its path in
+   image on success. Returns 0 if there is no such program or -1 if the
+   program's folder cannot be found or opened. Both leave image empty. */
 int find_image(char *image, size_t size);
 int is_folder(const char *path);
 int is_file(const char *path);

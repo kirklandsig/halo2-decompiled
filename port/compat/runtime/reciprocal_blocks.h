@@ -50,10 +50,13 @@ void port_reciprocal_block(unsigned char *state, int instruction, unsigned opera
 #define PORT_TEXT_(x) #x
 #define PORT_TEXT(x) PORT_TEXT_(x)
 #define PORT_NAME(name) PORT_TEXT(__USER_LABEL_PREFIX__) #name
-/* The direct path runs instruction. The table path calls C with an empty
-   x87 stack and a 16-byte aligned stack, then restores the edited state.
-   from is the number of argument bytes to pop on return. A pushed operand
-   lies at 4(%esp) on entry and 40(%ebp) after pushfl and pushal. */
+/* Define a replacement routine for one x86 instruction.
+   The direct path runs instruction. On the table path, which selects
+   the operation in port_reciprocal_block. The routine calls C with
+   an empty x87 stack and a 16-byte aligned stack, then restores the
+   edited state. from is the number of argument bytes to pop on return.
+   A pushed operand lies at 4(%esp) on entry and 40(%ebp) after
+   pushfl and pushal. */
 #define PORT_RECIPROCAL_ROUTINE(name, instruction, which, from) \
 	__asm__( \
 		".text\n" \

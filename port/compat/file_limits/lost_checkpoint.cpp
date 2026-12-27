@@ -30,7 +30,8 @@ void file_path_append_name(char *, char const *) {}
 void file_path_string_cut_last_part(char *) {}
 char *__cdecl csprintf_1024(char *buffer, char const *, ...) { return buffer; }
 
-/* The file is one header with nothing but sevens behind it. */
+/* Copies up to readable bytes into memory and returns the number copied. The file has a header followed by bytes
+   whose value is seven. For the first bad_reads reads, the copy has the wrong map identifier. */
 static dword bytes_from_disk(void *memory, dword size)
 {
 	dword count = size < readable ? size : readable;

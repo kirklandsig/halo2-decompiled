@@ -1,7 +1,11 @@
 /* port/graphics/graphics_kept.c: caches frequently read texture levels as
    rows of 32-bit texels for the software renderer. Drawing threads can
    share the decoded rows across bands and draws. The queue tells the
-   cache when the source bytes may have changed. */
+   cache when the source bytes may have changed.
+
+   Start with port_kept_ask. It chooses a cached level or direct reads
+   from memory for the draw. If another thread is checking the level,
+   the caller reads memory for now and can ask again later. */
 
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -160,7 +164,8 @@ static int32_t port_kept_place(void const *at)
 	return (int32_t)((uint32_t)(uintptr_t)at ^ 0x80000000u);
 }
 
-/* a level just known into the list of spans (with the lock, or with no draw queued) */
+/* Adds the new level's source range and any palette range to the list
+   of spans. The caller must hold the lock or have no draws queued. */
 static void port_kept_list(struct port_kept_level *k)
 {
 	unsigned n = port_kept_span_count;
@@ -191,9 +196,10 @@ static int port_kept_is_written(struct port_kept_level const *k)
 	return 0;
 }
 
-/* the device's thread: the memory may have changed anywhere (the time
-   leaves out 0 when it goes round, the mark of a level that is not
-   compared yet) */
+/* Makes every cached level require another check because memory may
+   have changed anywhere. The device thread advances port_kept_now
+   and adds PORT_KEPT_MOVE beats. The counter skips 0 when it wraps
+   because 0 marks a level that still needs a check. */
 void port_pixel_kept_moved(void)
 {
 	__atomic_store_n(&port_kept_now, port_kept_now + 1 ? port_kept_now + 1 : 1, __ATOMIC_RELEASE);
@@ -206,7 +212,9 @@ void port_pixel_kept_beat(void)
 	__atomic_store_n(&port_kept_beats, port_kept_beats + 1, __ATOMIC_RELEASE);
 }
 
-/* the device's thread: the memory of BYTES from BITS on may change, and no queued draw reads it any more */
+/* Clears the check on every level whose source or palette overlaps
+   the bytes starting at bits. The device thread calls this when the
+   range may change and no queued draw still reads it. */
 void port_pixel_kept_changes(void const *bits, size_t bytes)
 {
 	int32_t from = port_kept_place(bits), to = port_kept_place((BYTE const *)bits + bytes);
@@ -246,8 +254,9 @@ static void port_kept_writes_forget(void)
 		}
 }
 
-/* the device's thread: a draw, a clear or a copy about to be queued (or
-   drawn) writes the memory of BYTES from BITS on */
+/* Records a write so that reads of overlapping levels bypass the cache.
+   The device thread calls this before it queues or performs a draw,
+   clear or copy that writes bytes starting at bits. */
 void port_pixel_kept_written(void const *bits, size_t bytes)
 {
 	BYTE const *from = (BYTE const *)bits, *to;
@@ -573,9 +582,11 @@ static enum port_kept_told port_kept_record_change(struct port_kept_level *k, in
 	return PORT_TOLD_LEFT_CHANGING;
 }
 
-/* the level K, this thread's alone meanwhile, brought up to the memory at the
-   time NOW: compared, and worked out when it is new or has changed. 0, or why
-   it is left */
+/* Checks the cached level against memory for the current value of now.
+   Decodes the level if it is new or has changed and the cache can keep it.
+   The caller must have exclusive access to the level for this check.
+   Returns 0 when the cached texels are ready to use. Otherwise returns
+   the reason to read memory directly. */
 static enum port_kept_told port_kept_bring(struct port_kept_level *k, unsigned long now)
 {
 	int const right = __atomic_load_n(&k->checked, __ATOMIC_ACQUIRE) == now;

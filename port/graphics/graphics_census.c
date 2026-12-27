@@ -214,8 +214,9 @@ static void port_census_write(void)
 	rename(temporary, path);
 }
 
-/* The caller holds the queue lock and has summed WRITTEN and COUNTS
-   across all bands. Add this draw to its shape's totals. */
+/* Adds this draw to its shape's totals and writes the report when due.
+   The caller holds the queue lock and has summed WRITTEN and COUNTS
+   across all bands. */
 void port_census_draw(struct port_pipe_draw const *d, unsigned long written, struct port_pixel_counts const *counts)
 {
 	struct port_raster_queued const *q = d->q;

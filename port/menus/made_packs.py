@@ -61,7 +61,8 @@ def patch(map_id, file_name, name, order, flags=0, colour=0xff3060c0, kind=NEW_M
     data[FLAGS_AT] = flags
     data[TEAMS_AT:TEAMS_AT + 16] = bytes([8]) * 16
     data[PICTURE_AT:] = struct.pack("<I", colour) * (PICTURE_ROW // 4 * PICTURE_ROWS)
-    # the game's sum: a CRC-32 that is not turned round at its end, over the file with 0 in the sum's own place
+    # The game computes CRC-32 over the file with the checksum field set to zero.
+    # Undo the final bit inversion that binascii.crc32 applies.
     total = binascii.crc32(data) ^ 0xffffffff
     struct.pack_into("<I", data, SUM_AT, total if good_sum else total ^ 1)
     return bytes(data)

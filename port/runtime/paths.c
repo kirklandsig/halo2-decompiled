@@ -169,8 +169,9 @@ static void port_folder_slashes(char *folder)
 #endif
 }
 
-/* Keep the slash of a root. On Windows E: alone means the current folder
-   on that drive. */
+/* Returns 1 if SLASH is the first character of FOLDER or the slash
+   after a Windows drive letter and colon. Keep that slash because
+   E: alone means the current folder on that drive. */
 static int port_root_slash(const char *folder, const char *slash)
 {
 #ifdef _WIN32

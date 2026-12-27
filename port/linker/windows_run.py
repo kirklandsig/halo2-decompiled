@@ -1,4 +1,8 @@
-"""--windows-run: the Windows program under Wine, and how it ended."""
+"""Run the Windows program under Wine and report how it ends.
+
+Start at run_windows_program(). WindowsRun.link_with_stand_ins() builds the program,
+go() runs it, and report() writes the log and summarizes the results.
+"""
 
 import os
 import shutil
@@ -236,7 +240,7 @@ class WindowsRun:
         self.both = self.text + self.errors
 
     def write_log(self):
-        """windows/run.log; returns its words for the streams it cut."""
+        """Write windows/run.log and return a description of the streams cut short, or an empty string if all fit."""
         first = "%s under Wine%s, %.1f s, exit %s" % (self.program.name, self.where, self.took, self.status)
         if self.desktop:
             first += " (the program's status %s; Wine's explorer exit %s)" % (
@@ -356,7 +360,8 @@ class WindowsRun:
         self.notes.append(words)
 
     def say_drives(self):
-        """What the run left in the console's drives; what it made there then goes, with the picture."""
+        """Report what the run leaves in the console's drives.
+        Remove the files it creates and the picture unless --keep-run-files is set."""
         drives = drive_summary(self.root) or "none"
         self.row("drives", "", drives, self.root_shown)
         self.notes.append("the drives after the run (%s): %s" % (self.root_shown, drives))

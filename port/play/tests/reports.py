@@ -1,4 +1,6 @@
-"""What a run's report and frames say."""
+"""Check run reports, saved frames, map letters and the play guides.
+Start with time_per_frame for report calculations and frames_counts_and_png for saved pictures.
+The map letter checks start at map_letters_text. readme_is_a_document checks the README and its guides."""
 import json
 import os
 import re

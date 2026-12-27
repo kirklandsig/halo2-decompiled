@@ -1,9 +1,14 @@
-/* port/link/thread_start.c: the Linux threads started through pthread_create here,
-   the port's own and those that a library (the graphics driver, the sound server's
-   client) starts inside itself. The runtime tries to give each a stack for signals,
-   so that a stack overflow can still be reported; each lets the signals of its own
-   faults in and gets 2 MB of stack where no attributes were supplied. They are
-   counted and the first ones written into a table, which port/link.py reads for its reports.
+/* Start Linux threads for the port and for libraries such as the graphics
+   driver and the sound server's client. When the caller supplies no thread
+   attributes, request a 2 MB stack.
+
+   Each thread that runs port_link_thread_begin unblocks its fault signals.
+   The runtime tries to give it a separate signal stack so it can report a
+   stack overflow. We count these threads and record the first ones in a
+   table that port/link.py reads for its reports.
+
+   If we cannot allocate the startup record, the thread runs the caller's
+   routine directly. It skips the signal setup, the count and the table.
 
    On Windows the file is empty: the start-up there does what is needed
    (port/runtime/windows/start.c). */
@@ -71,7 +76,7 @@ struct port_link_thread_row
 	volatile unsigned int what;
 };
 struct port_link_thread_row port_link_thread_rows[PORT_LINK_THREAD_ROWS];
-/* every thread counts here, those past the table's end too */
+/* Count every attempt to record a thread, even after the table fills. */
 volatile unsigned long port_link_thread_rows_taken;
 
 static void port_link_thread_write(unsigned int what)

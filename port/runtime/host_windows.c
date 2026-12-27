@@ -196,7 +196,9 @@ int port_host_fprintf(FILE *stream, const char *format, ...)
 	return needed;
 }
 
-/* For stderr return 0 even if the write fails. */
+/* Writes text to the stream without adding a newline. For stderr it
+   returns 0 even if the write fails. For other streams it returns
+   the C library's fputs result. */
 int port_host_fputs(const char *text, FILE *stream)
 {
 	if (stream != stderr)
@@ -477,7 +479,10 @@ static int port_host_folder_given(const unsigned short *name, char *folder, size
 	return length > 0 && !lost ? 0 : -1;
 }
 
-/* asked for by name, in a library only this needs */
+/* Writes the path of the user's local application data folder into
+   folder. Returns 0 on success or -1 if the path cannot be obtained
+   or converted to fit. This is the only call that needs shell32.dll,
+   so it looks up SHGetFolderPathW by name. */
 int port_host_user_folder(char *folder, size_t size)
 {
 	unsigned short name[PORT_HOST_WIDE_SIZE];
@@ -586,13 +591,15 @@ int port_host_shared_close(void *block)
 
 /* ---- libraries loaded at run time ---- */
 
-/* A library that cannot be loaded gives NULL and nothing else. Without the
-   error mode, Windows may show a window for a library it finds but cannot
-   load (one of that library's own libraries missing, or a file that is
-   not a library of this kind) and wait for a click there, which a run
-   without a desktop would never get. The mode is the calling thread's
-   own, and is put back after the load. POSIX's NULL name, for the program
-   itself, is not given. */
+/* Loads the named library and returns its handle, or NULL on failure.
+   Each successful load needs a matching port_host_dlclose. The flags
+   have no effect. A NULL name returns NULL. POSIX uses that name for
+   the program itself.
+   Windows can ask for a click when it finds a library but cannot load
+   it because a dependency is missing or the file is the wrong kind.
+   A program without a desktop could wait forever. This call suppresses
+   those error windows for the calling thread and restores its previous
+   error mode after the load. */
 void *port_host_dlopen(const char *name, int flags)
 {
 	unsigned long before;
@@ -847,7 +854,9 @@ double port_host_exp2(double x)
 	return ldexp(exp((x - whole) * 0.693147180559945309417), (int)whole);
 }
 
-/* here, where the compiler cannot see a 2 for x (host_windows.h) */
+/* Returns x raised to the power y as a float. Keeping the definition
+   outside host_windows.h hides a constant base of 2 from the compiler.
+   Otherwise it can replace pow with exp2, which msvcrt.dll lacks. */
 float port_host_powf(float x, float y)
 {
 	return (float)pow(x, y);

@@ -1,7 +1,8 @@
-/* port/compat/not_x86/app.c: starts, pauses and stops the game inside an app (app.h has
-   the calls). A thread, the monitor, loads the game below 4 GB, runs it and unloads it.
-   It owns the game's image from load to unload. Whoever reads the status or the log uses
-   the session alone, which is still there when the image is gone. */
+/* Starts, pauses and stops the game inside an app. app.h declares the calls.
+   Start with port_start, then follow start_monitor to run_game. The monitor thread loads
+   the game below 4 GB, runs it and unloads it. It owns the game's image from load to unload.
+   Status and log readers use only the session, which stays alive after the image is gone.
+   The Android calls at the end handle gamepads, taps during films and controller vibration. */
 #define _GNU_SOURCE
 #include "app_internal.h"
 #include <setjmp.h>
@@ -35,8 +36,8 @@ _Noreturn void port_load_failed(const char *why)
 }
 
 #ifdef __ANDROID__
-/* A permanent presentation failure would otherwise leave a game playing
-   behind a black screen. End at the normal frame boundary. */
+/* Records a display error and asks the game to stop at the normal frame boundary.
+   Otherwise a permanent display failure leaves the game running behind a black screen. */
 void port_surface_error(const char *what, int code)
 {
 	pthread_mutex_lock(&app.lock);

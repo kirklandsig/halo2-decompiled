@@ -1,4 +1,7 @@
-"""port/winplay/tests/test_view.py: the answer for the look tests, and what follows a death there."""
+"""Test how the player answers the four look tests and repeats them after a return to a checkpoint.
+
+Start with look_by_counts for normal and inverted controls. revert_answer checks how game time and
+the trigger volume count distinguish a checkpoint return from a level start or a change of level."""
 
 import json
 
@@ -10,10 +13,12 @@ from winplay.tests.worlds import DEVICE_COLS, DeviceWorld
 
 
 class LookWorld(DeviceWorld):
-    """DeviceWorld with the second level's four look tests: from TESTS_FROM seconds, with GAP reads between tests. Global 17
-    counts a pitch at or past 15 degrees the asked way (up, down, up, down) with the look stick let go or held that way.
-    Global 18 counts the stick held against the waiting test, whatever the pitch. Each sets the other to 0. Their slots
-    read with other bits above the count, as the level's do.
+    """Simulate the second level's four look tests in DeviceWorld. They start at TESTS_FROM seconds with GAP
+    reads between tests. The player must look up, down, up and down.
+
+    If the look stick points at least 0.3 in the opposite direction, global 18 counts a pass at any pitch.
+    Otherwise global 17 counts a pass when the pitch reaches 15 degrees in the requested direction.
+    Each counter resets the other to zero. As in the level, the slots contain other bits above the counts.
     WALL: the move stick does nothing while the player faces within 45 degrees of turn angle 0. SECOND_VIEW: every third read
     of the camera is a view 57 away, turned. SCENE_UNTIL: a scene's camera until then."""
 

@@ -5,6 +5,10 @@
    port/online/online_offline.cpp and, natively, online_native.cpp and
    online_accounts.cpp answer the calls so that the game carries on without one.
 
+   Start at "the calls" for what the game asks and how the port answers
+   with and without the native network. The preceding sections give
+   the records and constants for each service.
+
    Every layout and constant here was read from the game's own code: field
    offsets, widths and sizes from the matched functions named beside them
    (in our own build, which is byte-identical to retail for those
@@ -485,9 +489,12 @@ typedef struct port_xonline_feedback_params
 } XONLINE_FEEDBACK_PARAMS;
 
 /* ---- the calls ---------------------------------------------------------
-   Each returns an HRESULT unless noted; a task-starting call takes an
-   event (the game always passes NULL) and the task's address. Arguments
-   the game always passes as 0 are declared DWORD, and as NULL const void *.
+   Each call returns an HRESULT unless noted. Calls that start a task
+   take the address of its handle. Most also take an event, which the
+   game always passes as NULL. The storage transfers have zero arguments
+   before the task address in place of a named event parameter.
+   Arguments the game always passes as 0 are declared DWORD. Those it
+   always passes as NULL are declared const void *.
 
    Calling convention: at every call site in the game's compiled code the
    arguments are pushed and the caller never takes them off the stack
@@ -538,9 +545,8 @@ typedef struct port_xonline_feedback_params
      XOnlineGetNotificationEx (FALSE if reached), XOnlineGetNatType (0),
      XOnlineArbitrationCreateRoundID (online_round_create_id 0x73ae0), and the
      result calls of presence, clans, statistics, storage and matchmaking,
-     which take a task that started. XOnlineMessageDestroy is called only
-     for a message XOnlineMessageCreate made (online_message_block_reset
-     0x8eee0), so a failing XOnlineMessageCreate leaves nothing to destroy.
+     which take a task that started. See XOnlineMessageCreate below for
+     when the game calls XOnlineMessageDestroy.
      XOnlineFriendsJoinGame needs a friend from the signed-in friends list
      (online_friend_join_game 0x2395dc), and its result is not read.
    - Reached offline, without sign-in:
@@ -550,9 +556,8 @@ typedef struct port_xonline_feedback_params
      XOnlineGetLogonUsers: NULL (online_get_logon_users 0x6ced0 then
      leaves the four users cleared).
      XOnlineFriendsGetAcceptedGameInvite: a failure (no invitation).
-     XOnlineStorageCreateServerPath: called before the sign-in test in the
-     storage helpers (online_storage_build_server_path 0xb4120); a negative HRESULT makes the
-     helper return its error 1 without starting a task.
+     XOnlineStorageCreateServerPath fails. See the storage calls below
+     for what the game does next.
      XOnlineFriendsGetTitleName: a failure; online_get_title_name 0x6b590
      then shows "?".
      XOnlineSaveLogonState: a failure; xbox_launch_content_downloader 0x22387b then tries
@@ -637,7 +642,9 @@ HRESULT __stdcall XOnlineMessageDownloadAttachmentToMemory(XONLINETASK_HANDLE de
 	BYTE *buffer, DWORD size, HANDLE event, PXONLINETASK_HANDLE task);
 HRESULT __stdcall XOnlineMessageDownloadAttachmentToMemoryGetResults(XONLINETASK_HANDLE task, BYTE **data,
 	DWORD *received_size, DWORD *total_size);
-/* Fails to create a message, leaving online_message_block_reset with nothing to destroy. */
+/* XOnlineMessageCreate returns a failure. The game calls
+   XOnlineMessageDestroy only for a message it creates successfully,
+   so online_message_block_reset (0x8eee0) has nothing to destroy. */
 HRESULT __stdcall XOnlineMessageCreate(BYTE type, WORD property_count, DWORD zero, ULONGLONG context,
 	DWORD flags, WORD expire_minutes, XONLINE_MSG_HANDLE *message);
 HRESULT __stdcall XOnlineMessageSetProperty(XONLINE_MSG_HANDLE message, WORD tag, DWORD size, const void *value, DWORD zero);
@@ -703,8 +710,10 @@ HRESULT __stdcall XOnlineArbitrationReport(const XONLINE_ARB_ID *id, DWORD count
 	const XONLINE_STAT_PROC *procedures, const void *null, DWORD flags, HANDLE event, PXONLINETASK_HANDLE task);
 
 /* storage */
-/* Fails the request for a server path. The storage helpers ask for the path
-   before checking sign-in, so they return an error without starting a transfer. */
+/* XOnlineStorageCreateServerPath returns a negative HRESULT.
+   The storage helpers ask for the path before checking sign-in,
+   so online_storage_build_server_path (0xb4120) returns error 1
+   without starting a transfer task. */
 HRESULT __stdcall XOnlineStorageCreateServerPath(DWORD facility, ULONGLONG user, ULONGLONG team,
 	const WCHAR *name, WCHAR *path, DWORD *path_size);
 HRESULT __stdcall XOnlineStorageDownload(DWORD facility, DWORD user, const WCHAR *path, const char *directory,

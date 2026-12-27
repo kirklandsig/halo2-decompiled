@@ -578,11 +578,12 @@ static void test_no_drawing_threads(void)
 	unsetenv("HALO2_PORT_RASTER_THREADS");
 }
 
-/* the notes: each thread gives a hundred messages at the same moment as the
-   other three, then every message three times, from its own place in the
-   list on; so in a few copies of the test one after another, each with the
-   notes this one has given so far, as two threads must meet in a moment to
-   show a table without its lock */
+/* Checks that the device prints each message address at most once and gives
+   one warning when its table fills. Four threads wait for each other before
+   each of the first hundred messages. Each then sends the whole list three
+   times from its own starting point.
+   Repeat in child processes that inherit the parent's table of earlier notes.
+   Each run gives the threads another chance to overlap and expose a missing lock. */
 #define TEST_NOTES 300
 #define TEST_NOTE_ROUNDS 8
 static char test_notes[TEST_NOTES][32];

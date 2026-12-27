@@ -1,8 +1,12 @@
-"""port/winplay/player/view.py: the first level played: its look tests, then the walks.
+"""Direct the automated player from the first look test through the later levels, or resume a saved game.
 
-It opens with tests of the player's look (look_tests.py). After them the player walks a spiral (spiral.py) until it is near a
-control, which the device answer (device.py) goes to and uses; then a trigger volume is walked into (volume.py). Once the
-volume answer has seen another level, the level answer (level.py) plays on from there."""
+ViewAnswer.poll() starts with the look tests (look_tests.py). The player then walks a spiral (spiral.py)
+until it nears a control. The device answer (device.py) approaches and uses the control.
+The volume answer (volume.py) walks into a trigger volume. When it detects another level,
+the level answer (level.py) takes over.
+
+For a saved game, play_resumed() waits for the opening script and the level to load.
+It then runs the level answer alone."""
 
 import collections
 

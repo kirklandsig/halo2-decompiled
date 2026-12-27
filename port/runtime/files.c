@@ -1,6 +1,10 @@
 /* Implements the game's file and directory calls on the host and waits for pending writes at shutdown.
-   Allocates a handle before creating or truncating a file. saves.c handles save replacement and recovery,
-   map_copies.c the special handling of map copies, and file_search.c the searches. */
+   Start with port_CreateFileA to follow a file from its console path to an open host file.
+   It allocates a handle before it creates or truncates the file. port_file_close finishes the writes
+   and releases the file. Start with port_files_finish for the wait at shutdown.
+
+   saves.c handles save replacement and recovery. map_copies.c handles the special rules for map
+   copies. file_search.c handles searches. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -111,7 +115,8 @@ int PORT_HOST_CALL port_host_saves_rest(void)
 
 /* ---- open files ---- */
 
-/* what a file is to somebody who waits for it */
+/* Returns the category in which game_waits.c counts time the game spends
+   waiting for reads from this file. */
 static int port_file_work_of(const struct port_file *file, const char *path)
 {
 	if (file->copy_length || file->drive == 'd')
@@ -185,8 +190,12 @@ static struct port_file *port_file_hold(HANDLE handle)
 	return (struct port_file *)port_handle_hold(handle, PORT_HANDLE_FILE);
 }
 
-/* A write in memory moves the host position and copies the bytes in
-   separate steps. Keep them together, including the switch to disk. */
+/* Holds the file behind the handle and locks its position if the file has
+   a lock for writes in memory. Returns NULL for an invalid handle.
+   Release a successful hold with port_position_drop.
+
+   A write in memory moves the host position and copies the bytes in
+   separate steps. The lock keeps them together, including the switch to disk. */
 static struct port_file *port_position_hold(HANDLE handle)
 {
 	struct port_file *file = port_file_hold(handle);
@@ -280,7 +289,9 @@ static int port_open_held(const char *host_path, int open_flags)
 }
 #endif
 
-/* the host's file, by the drive it is on */
+/* Opens the host file and returns its descriptor or -1 on failure.
+   For writes on z: and n:, try to make a read-only file writable.
+   On Windows, also retry a read/write open if access is still denied. */
 static int port_open_host(const struct port_file *file, const char *host_path, int open_flags)
 {
 	int descriptor;
@@ -565,15 +576,24 @@ DWORD WINAPI port_SetFilePointer(HANDLE handle, LONG distance, LONG *distance_hi
 	return (DWORD)(uint64_t)position;
 }
 
-/* Where the disk allows it, reserve room with the file's length. The game
-   makes a new name's file so before it deletes the old one, and goes back when
-   it cannot; and as it starts it gives its two files for a level's checkpoints
-   their length (0x40b000 bytes, game_state_cache_files_open,
-   game_state_cache.cpp) and writes them only as a level is played. On a disk that
-   had filled up in between, a checkpoint would have no place, and a death would
-   begin the level anew. The copies of the maps (80 MB and more each) take their
-   room as they are written: a level needs a part of it, and drives.c says at
-   the start how much may still come. (Windows gives the room itself) */
+/* Reserves disk space for the requested file length where the disk allows it.
+   Returns -1 for a full disk, a quota failure or an I/O error. Other errors
+   are ignored. Windows reserves the space itself.
+
+   port_SetEndOfFile requests space for saves and for files up to
+   PORT_FILE_ROOM_AT_ONCE bytes long. When the game renames a save, it sets
+   the new file's length before it deletes the old file. It can still back
+   out if there is no room.
+
+   At startup the game sets the length of each of its two checkpoint files
+   to 0x40b000 bytes (game_state_cache_files_open in game_state_cache.cpp).
+   It writes the checkpoints during play. If the disk fills up in between,
+   a lost checkpoint can send the player back to the start of the level
+   after a death.
+
+   Map copies are 80 MB or more each. They take space as the game writes
+   them because a level needs only part of a copy. At startup drives.c
+   reports how much space the copies may still need. */
 #define PORT_FILE_ROOM_AT_ONCE 0x800000
 static int port_file_reserve(struct port_file *file, off_t length)
 {

@@ -1,4 +1,6 @@
-"""What a finished run reached and where it stopped, from the files that link.py and the driver leave."""
+"""Read the files that link.py and the driver leave after a run.
+Start with summarise for the run's progress, stop and gamepad steps. held_frames estimates how many frames
+each press lasts. The log readers at the end check for port failures and report the driver's progress."""
 import os
 import re
 

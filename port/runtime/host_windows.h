@@ -8,6 +8,12 @@
    host_windows_files.c the files and folders, host_windows_threads.c the
    clocks and threads, host_windows.c all else.
 
+   Start with the section for the call you need. The declarations run
+   from the C library and streams through files, time, threads, memory,
+   the floating-point environment and libraries loaded at run time.
+   The last two sections cover gamepads that the Windows gamepad library
+   misses and the math calls.
+
    Why the second rule matters. 41 calls the runtime gives the game
    (CreateFileA, ReadFile, CloseHandle, Sleep, GetTickCount,
    VirtualAlloc ...) are also exported by Windows's kernel32.dll under the
@@ -260,8 +266,9 @@ int port_host_disk_fills_room(int handle);
    file, port~saves.lock, which goes with it, however the program ends */
 int port_host_folder_take(const char *folder, intptr_t *lock);
 void port_host_folder_let_go(intptr_t lock);
-/* what a folder is, whatever name it is given: 0, or -1 when the system
-   does not say */
+/* Writes the folder's identity into two 64-bit words. Compare both words
+   to tell whether two paths name the same folder. Returns 0 on success
+   or -1 if the system cannot supply the identity. */
 int port_host_folder_identity(const char *folder, uint64_t identity[2]);
 unsigned long port_host_process_id(void);
 /* a line in the program's text window too, when the standard error goes

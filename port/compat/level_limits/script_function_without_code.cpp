@@ -20,7 +20,8 @@ static s_record_pool *pool_of(void *records)
 	return pool;
 }
 
-/* Runs a script that adds up a number and what this function gives. The sum is left in the thread's first frame. */
+/* Runs a script that calls the selected function with 1.5 and 2.0.
+   Returns the bits of the result from the thread's first frame. */
 static long runs(short function_index)
 {
 	static s_hs_script script;

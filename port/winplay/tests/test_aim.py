@@ -68,9 +68,12 @@ class SpunWorld(ClimbWorld):
 
 @check
 def level_spin():
-    """A turn with the look stick right over goes further than its length says, past 180 degrees for a long one. The turn's
-    end the other way round is read as the long way, its later reads count more, and an enemy behind the unit is fired at
-    after a turn or two; without the rule the unit swings past it again and again."""
+    """Check that the unit defeats an enemy behind it in at most three turns with the look stick fully over.
+    The turn speeds up and can pass 180 degrees. The rule gives later reads more weight and can recognize
+    a long turn even when the shortest angle points the other way.
+
+    In a separate calculation, the rule brings an enemy 138 degrees off target within 40 degrees in at
+    most two turns. Without the rule the view still swings past it after eleven turns."""
     w, lv = fire_world_run(watcher=FightWatcher, kind=SpunWorld, foe_until=1e9, fight=True, foe=(-1.4, 0.3, 1.0),
                            turn=-10.0, shield=0.03, body=0.01, limit=120.0)
     turns = [q for q in lv.rows if "the fight, a turn" in q["what"]]
@@ -101,9 +104,10 @@ def level_spin():
 
 @check
 def level_look_slow():
-    """The aim on a machine so busy that the game's frames come a fifth of a second apart: a push of the look stick lasts three
-    of them at the least, for the game holds the stick for a whole one, and the enemy is gone. With pushes as short as at a
-    quick pace each turns the view too far, and nothing tells."""
+    """Check that the unit keeps its aim and defeats the enemy when frames come 0.2 seconds apart.
+    The game holds the stick for a whole frame, so each push lasts at least three frames. With that
+    minimum the view is on target in over 80 percent of reads. With the short pushes used at a faster
+    pace the view turns too far, stays on target in under 20 percent of reads and the enemy survives."""
     got = []
     for frames in (common.LOOK_LEAST_FRAMES, 0):
         with put_back(DeviceWorld):
@@ -154,9 +158,9 @@ def since_begun(lv, second):
 
 @check
 def level_look_rule():
-    """The fight's aim by that rule: at an enemy that walks round the first shot that tells comes sooner and more of the fire
-    tells than by the pushes one after another, and the enemy is gone sooner; the push after it lets the trigger and the
-    stick go."""
+    """Compare the game's look rule with aiming one push at a time at an enemy that walks in a circle.
+    With the rule the first hit comes no later, a larger share of shots hit and the enemy dies sooner.
+    The next push releases the trigger and the stick."""
     (a, la, gone), (b, lb, slower) = rule_run(), rule_run(rule=False)
     first, part = [since_begun(lv, w.first_told) for w, lv in ((a, la), (b, lb))], [w.told / max(1.0, w.fired) for w in (a, b)]
     assert la.problem is None and a.deaths == 0 and la.tracks[0] > 20 and not lb.tracks[0], (la.problem, a.deaths, la.tracks)
@@ -183,9 +187,10 @@ def level_look_late():
 
 @check
 def level_look_pulls():
-    """A weapon fired pull by pull is pulled on over the pushes that are made again ten times a second, at its own pace: one
-    that gives a shot a pull sooner than one that fires a burst. No grenade is thrown while the view is kept so and there is
-    something to fire, and letting go drops what waits."""
+    """Check that trigger pulls keep the weapon's firing pace while aim updates ten times a second.
+    A single-shot weapon gets another pull sooner than a burst weapon. While tracking the enemy with
+    ammunition available, the unit throws no grenade. Ending tracking cancels pending commands and
+    releases the trigger and the look stick."""
     w = RuleWorld([0.0, 0.0, 1.6], {}, (9,), record=False)          # (the view is the one given here)
     lv, sent = answer_of(w, RuleWatcher), []
     lv._row = lambda *args: None

@@ -72,7 +72,9 @@ struct port_report_kind
 	   NOW is the steady clock in milliseconds. Return the length in bytes,
 	   0 to wait, or -1 to let the caller send motor reports. */
 	long (*begin)(struct port_report_pad *pad, int port, long long now, unsigned char *report);
-	/* NULL, or the report that leaves the pad to other programs as it was found, or 0 */
+	/* Build a report in the zeroed buffer REPORT to leave the pad as it
+	   was found for other programs. Return its length in bytes or 0 if
+	   there is nothing to send. The callback itself may be NULL. */
 	unsigned long (*leave)(struct port_report_pad *pad, unsigned char *report);
 	/* NULL for a whole pad. For a Joy-Con, identify the side from the
 	   model or the grip's reply. Return PORT_REPORT_WHOLE until known. */

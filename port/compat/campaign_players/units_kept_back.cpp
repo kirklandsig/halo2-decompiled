@@ -72,7 +72,9 @@ static void a_change_of_structure_leaves_it()
 void players_save_loadouts(s_game_options *options);
 long unit_find_unused_weapon(long) { return NONE; }
 
-/* what the player takes to the next level: the first loadout, whose first byte says that there is one */
+/* Return the player's first loadout for the next level. Its first byte says whether
+   the player has a loadout. Each call rebuilds the same options and overwrites
+   the previous result. Copy the bytes before calling again to compare two results. */
 enum { k_loadout_offset = 0xac, k_loadout_size = 0x1c, k_grenades_offset = 0x1a };
 
 static byte const *taken_along(long number)

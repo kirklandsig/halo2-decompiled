@@ -210,8 +210,12 @@ T by_a_divisor_with_a_name(float *o, float a, float b, float c) { float d = a * 
 T parameters_by_a_sum(float *o, float a, float b, float c) { o[0] = b / (a + c); o[1] = c / (a + c); o[2] = a / (a + c); }
 T product_with_its_sign_turned(float *o, float a, float b, float c, float e) { float k = a * b + c; o[0] = -(k * e); o[1] = k * a; }
 
-/* three products added in one expression (float_order.py): the highest rank often comes earlier, except for squares of
-   numbers in memory. A sum over several statements, or with another term than a product, is added as it is written */
+/* These patterns test the order in which the console adds three products in one expression.
+   float_order.py ranks factors by their byte offsets in an array or structure, or by the order
+   of the first stores to separate variables. A larger offset or a later store ranks higher.
+   If the third product ranks above the first, the console often adds the last two products first.
+   Three squares of values read from memory keep their order. So does a sum written over several
+   statements or a sum with a term that is not a product. */
 struct rows { v3 i, j, k; float scale; };
 inline float dot(v3 const *a, v3 const *b) { return a->i * b->i + a->j * b->j + a->k * b->k; }
 inline float size(v3 const *a) { return a->i * a->i + a->j * a->j + a->k * a->k; }

@@ -1,6 +1,8 @@
 /* Plays the mixer's stereo or six-channel sound through Windows' wave output.
+   Start at sound_windows_open for setup and wave_play for each block.
    The runtime loads the wave calls (port/runtime/host_wave.h).
-   A separate COM query finds the default device's speaker layout. */
+   sound_windows_speakers uses a separate COM query to find the default
+   device's speaker layout. */
 #ifdef _WIN32
 #include "host_output.h"
 #include "wave_file.h"
@@ -167,8 +169,9 @@ static int wave_play(const int16_t *frames_in, unsigned frames)
     return 1;
 }
 
-/* A driver can give blocks back before the sound is heard. Count that
-   extra delay when the device reports its position in samples. */
+/* Estimates how many frames Windows has accepted but has yet to play.
+   A driver can return blocks before the sound is heard. Count that extra
+   delay when the device reports its position in samples. */
 static unsigned wave_holding(void)
 {
     unsigned frames = 0;
@@ -360,8 +363,11 @@ static int open_device(void)
 const struct sound_host sound_windows_host = {"windows", wave_play, wave_finish, 0, wave_blocks * sound_host_period,
                                               wave_holding};
 
-/* HALO2_PORT_SOUND_WINDOWS_LIBRARY names another library with the same
-   calls to load in its place (the sound test's stand-in). */
+/* Opens the default Windows wave output. Returns 1 if the device opens
+   and pauses, 0 if the attempt fails and can be retried, or -1 if the
+   library or a required call is missing.
+   HALO2_PORT_SOUND_WINDOWS_LIBRARY selects a replacement library with
+   the same calls for the sound test. */
 int sound_windows_open(void)
 {
     wave = port_host_wave_calls(port_setting("HALO2_PORT_SOUND_WINDOWS_LIBRARY"));

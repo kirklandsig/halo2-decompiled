@@ -10,7 +10,8 @@
 
 enum { block_frames = 256 };
 
-/* One block with VALUE in every sample. 0 when the file does not open. */
+/* Records one stereo block with VALUE in every sample.
+   Returns 1 if the file opens and the whole block is written, otherwise 0. */
 static int record(const char *path, int16_t value)
 {
     const struct sound_sink *sink = NULL;

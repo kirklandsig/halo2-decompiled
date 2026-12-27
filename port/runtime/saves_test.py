@@ -223,8 +223,9 @@ def pair(part):
 
 
 def power(host, kind, one_in=1, first=0):
-    """Record a save on host and simulate power cuts on disk kind.
-    Start the program on every one_in-th resulting disk, starting at index first.
+    """Return a function that records a save on host and simulates power cuts on disk kind.
+    The function starts the program on every one_in-th resulting disk,
+    starting at index first.
     """
     def run(part):
         record = part.root / "record.bin"

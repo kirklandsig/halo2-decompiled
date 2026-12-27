@@ -13,15 +13,19 @@
 # It lies beside the game's program, halo2-port, and check-pc.sh
 # (port/link/player_folder.py makes such a folder).
 #
+# To follow a launch, start at the call to find_settings. The code after
+# choose selects the game copy and sets defaults. The command after
+# trap ':' TERM runs the game. The case below it handles the exit status.
+#
 # The copy: the word it was started with, else HALO2_PORT_DRIVE_D in the
 # environment or the settings file, else this folder when maps is here; else the
 # program takes the one of last time, or asks for one.
 #
-# The game's own settings (the HALO2_PORT_ names) are left as they are where
-# they are set, in the environment or in the player's settings file; the ones
-# below are what a player wants and the program does not do by itself: a
-# window, the graphics card, the sound. HALO2_PORT_FILE_FIRST names those that
-# this file chose, so that the program puts the settings file before them.
+# COPY on the command line overrides HALO2_PORT_DRIVE_D in the environment
+# and the settings file. For defaults such as the window, graphics card
+# and sound, choose keeps a nonempty environment value. It lists the
+# defaults it supplies in HALO2_PORT_FILE_FIRST so the program gives the
+# player's settings file precedence over them.
 #
 # With nobody reading its lines it tries a message window. When the program
 # cannot start, or has no window to open, check-pc.sh says why. After a game
@@ -129,7 +133,10 @@ place()
 	printf '%s\n' "$named"
 }
 
-# the file is where the saves are when nothing in it says otherwise
+# Find settings.txt under HALO2_PORT_ROOT from the environment or in
+# the default saves folder. HALO2_PORT_SETTINGS_FILE names another file
+# or disables it with 0. A root set inside the file moves the saves
+# and leaves the settings file where it is.
 find_settings()
 {
 	settings=${HALO2_PORT_SETTINGS_FILE:-${HALO2_PORT_ROOT:-$drives}/settings.txt}
@@ -217,7 +224,8 @@ then
 	say "The game's program, halo2-port, is not beside play.sh. Unpack the whole folder and start it there."
 	exit 1
 fi
-# whether the program is this file's build: its name stands in it
+# If this script has a build name, check it against the name in the
+# program. A script without a build name skips the check.
 if [ "$build" ]
 then
 	other=$(LC_ALL=C grep -a -o 'port build: [A-Za-z0-9][A-Za-z0-9 .()-]*' "$program" 2> /dev/null | sed -n '1s/^port build: //p')
@@ -245,11 +253,12 @@ part()
 	[ -z "$lines" ] || printf '%s\n%s\n\n' "$1" "$lines"
 }
 
-# One message for a player who could not read the game's own lines, when the
-# next game could be better. The text window on Windows tells the same, by the
-# same lines (port/runtime/launch_windows.c). A program that starts the game by
-# itself says whether there is a window, and gets no message. It stays when
-# this file has ended, so nothing waits for the player to close it
+# Show one message about problems the player can fix before the next
+# game if nobody reads standard error. Skip it if the caller sets
+# HALO2_PORT_WINDOW itself. HALO2_PORT_FILE_FIRST tells us whether the
+# launcher supplied that setting. The Windows message uses the same
+# log lines (port/runtime/launch_windows.c). Run the viewer in the
+# background so the script can end while the message stays open.
 after_game()
 {
 	read_by_somebody && return

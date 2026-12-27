@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """port/macos/build_host.py: builds the loader that runs the game image on the Mac (build/port/macos/loader).
-It compiles the Mac's own calls and the port's C files, applying the second pass where needed.
+It compiles the Mac's own calls and the port's C files. Where these files use the game's addresses,
+pass/host_bias.cpp moves those addresses into the loader's memory window. Mac addresses stay unchanged.
 After link_game.py, it uses build/port/macos/stand_ins.txt to build the table of names the Mac supplies, including libm's.
 
     --silent   for tests: build/port/macos/loader-silent, whose sound output can reach only the stand-in for Apple's

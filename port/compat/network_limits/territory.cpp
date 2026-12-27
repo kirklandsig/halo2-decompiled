@@ -44,7 +44,8 @@ static void port_test(void)
 	limit_check(!takes(k_maximum_territories), "one at a ninth is refused");
 	limit_check(!takes(14), "one at the last that the bits can name is refused");
 
-	/* the message ends behind the state of the round */
+	/* The message ends after two zero bits that say the teams and round state are absent.
+	   The next bit would say whether the game has finished. */
 	start_reading(&stream, memory_before_a_wall(BYTES), BYTES, BYTES * k_stream_bits_per_byte - 2);
 	game_engine_globals_read_update(0, &update.globals, &stream, &read);
 	limit_check(read == 0, "a message that breaks off has nothing behind its end");

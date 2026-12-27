@@ -20,19 +20,22 @@ intptr_t __cdecl _get_osfhandle(int file);
 
 #if defined(PORT_PC_CHECK_GAME)
 
-/* The test's game: what the check starts in the place of the game's program.
-   It ends with status 9 when a setting is missing that the check must give
-   it, and otherwise with 1, since the made files are no whole copy of the
-   game, which is no fault of the start's. Like an older program of the
-   port's it makes a folder for the disc where the saves are. Words of
-   PORT_PC_CHECK_PC change it:
-     game-fault   it ends at a fault
-     game-second  its second start does (the file PORT_PC_CHECK_MARK tells)
-     game-stuck   it does not end
-     game-map     it finds a map that is cut short
-     game-xbe     it finds an executable that is not the game's
-     game-shut    it finds one that it may not open
-     game-packs   it finds map packs, one with a fault, and nothing else is wrong */
+/* Stands in for the game's program when the check starts it.
+   Returns 9 if a required setting is missing or the data check or window
+   setting has the wrong value. Normally returns 1 because the test files
+   are an incomplete copy of the game. That result means startup worked.
+   Like an older version of the port, it creates a folder for the disc
+   inside the saves folder.
+   PORT_PC_CHECK_PC selects these cases.
+     game-fault   The program crashes.
+     game-second The program crashes on its second start. The file named
+                 by PORT_PC_CHECK_MARK records the first start.
+     game-stuck   The program never exits.
+     game-map     A map file is too short.
+     game-xbe     The executable is not the game's.
+     game-shut    The executable cannot be opened.
+     game-packs   One map pack has a fault. Everything else passes and
+                  the program returns 0. */
 int __cdecl main(int count, char **words)
 {
 	const char *how = port_setting("PORT_PC_CHECK_PC"), *look = port_setting("HALO2_PORT_DATA_CHECK"), *window = port_setting("HALO2_PORT_WINDOW");

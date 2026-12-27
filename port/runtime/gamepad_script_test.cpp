@@ -4,10 +4,14 @@
    which the script finds by the game's names for them. The script is a followed
    file, so each part adds its lines and reads what they press.
 
-   Steps in seconds are 0.4 s apart, and the test looks between them, by a clock
-   of its own (test_clock.h): the script's thread has made each step that is due
-   when the test reads. Steps in reads are exact, since the test makes each read itself. A second run
-   ("never", HALO2_PORT_TEST_MODE) has a script whose step never comes. */
+   Start at run_parts for the order of the tests. They share one replay.
+   Its first steps are in g_script. Later tests add lines to the file.
+
+   The test advances its own clock (test_clock.h) and reads the pad between
+   timed steps. The script's thread finishes the steps due before the test
+   reads. The test controls the read count by making each read itself.
+   On Linux, HALO2_PORT_TEST_MODE set to "never" selects run_never, a
+   separate run with a step that never comes. */
 
 #include "test.h"
 #include "test_root.h"
@@ -82,8 +86,10 @@ static s_test_widget g_screen, g_dialog, g_list, g_item, g_pool, g_label, g_butt
 static unsigned g_used;
 enum { WINDOW_SHARED = 0x194, WINDOW_FRONT = 0x404 }; /* menu_windows[4], where the menus are, and priority_dialog_window */
 
-/* a screen in one of the windows, opening or open; its focus on row ROW of
-   ROWS of a list of records, or on none */
+/* Sets up a screen in a window and puts the focus on row ROW of a list
+   of ROWS records, or on the screen itself if ROW is zero. A screen
+   number of zero clears the window. The transition flag used here marks
+   the screen as closing. The script waits during either transition. */
 static void show(unsigned window, s_test_widget *screen, unsigned number, bool opening, unsigned row, unsigned rows)
 {
 	*(unsigned *)(g_windows + window + PORT_GAME_WINDOW_SCREEN) = number ? (unsigned)screen : 0;
@@ -589,8 +595,10 @@ static void test_levels(HANDLE pad)
 	TEST_CHECK("XInputGetState", "then up", nothing_down(pad));
 }
 
-/* on to a tick far past a level's first ticks and the few a look can see, so that going back from it is a later
-   state restored on any host */
+/* Checks that ticks played again after a restore count toward a delay
+   in ticks. The test starts far enough into the level that the earlier
+   tick still counts as a restored state on any host. It is past both
+   the level's first ticks and the few ticks between checks. */
 static void test_ticks_replayed(HANDLE pad)
 {
 	g_time.game_time = 1000;
@@ -661,7 +669,10 @@ static void test_checkpoint(HANDLE pad)
 	TEST_CHECK("XInputGetState", "nor at the script thread's later looks", nothing_down(pad));
 }
 
-/* a drop: "level tap y-button" (test_checkpoint) still waits for the next level */
+/* Checks that drop cancels a pad's pending steps but keeps the release
+   of a press already under way. A drop on another pad leaves these steps
+   alone. The "level tap y-button" from test_checkpoint is still waiting
+   for the next level when this test starts. */
 static void test_drop(HANDLE pad)
 {
 	double added = now();

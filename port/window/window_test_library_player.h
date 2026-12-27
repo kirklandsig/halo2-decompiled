@@ -1,7 +1,11 @@
-/* port/window/window_test_library_player.h: part of window_test_library.c.
-   Checks how taps reach game updates, mouse capture, focus changes, gamepads
-   sharing a port with the keyboard, and scripted input, with a simulated
-   SDL 2 ("the library"). */
+/* port/window/window_test_library_player.h checks what input reaches the
+   game through the simulated SDL 2 library of window_test_library.c.
+
+   Start at part_tap() for short presses and updated_picture() for the
+   game's reads and updates. part_late_mouse() begins the mouse capture
+   tests. part_focus() checks input as focus changes. part_pads() begins
+   the tests of gamepads sharing a port with the keyboard. part_script()
+   checks scripted input without focus. */
 
 /* ---- taps, as the game takes them in a level ---- */
 
@@ -153,8 +157,9 @@ static void part_tap(void)
 	}
 }
 
-/* a Wayland desktop holds the pointer only for a mouse that is there when
-   the capture is made */
+/* Check when the window captures the mouse again after a period of rest
+   or a change of focus. A Wayland desktop holds the pointer only for a
+   mouse that is present when the window captures it. */
 static void part_late_mouse(void)
 {
 	unsigned long taken, again;
@@ -217,8 +222,10 @@ static int view_turns(int across)
 	return pad.right_x != 0 || pad.right_y != 0;
 }
 
-/* a switch to full screen, or back, as a Wayland desktop makes it: the new size, then, with the next motion, the place the
-   captured pointer has in the window by then, which the library tells as a motion */
+/* Switch to full screen or back and return true if the view turns.
+   Simulate the order of events on Wayland. The new size arrives first.
+   With the next mouse movement, the library reports the captured
+   pointer's new position in the window as if the mouse moved that far. */
 static int switch_and_leap(const char *driver, double pause)
 {
 	int leapt;

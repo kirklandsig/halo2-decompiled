@@ -1,4 +1,9 @@
-"""Who takes a flag, a bomb or a ball, how far it is carried and let fall, and what carrying it changes."""
+"""Test who can carry a flag, bomb or ball and how carrying it affects play.
+
+Start with pick_up and drop_thing for taking and dropping an object.
+outlast_round checks extra time while a flag or bomb stays in play.
+run_ahead checks the speed of ordinary players, carriers and Juggernauts.
+"""
 import math
 import struct
 
@@ -115,8 +120,10 @@ def let_fall(probe, walker, me, thing, side, units, look=lambda: False, back=Non
     fell, spare = not carries_something(got, me), {"seconds": None, "off": 0.0}
 
     def gone():
-        """One look: the seconds it was given, and whether the player is far enough from it (or it lies there no
-        more)."""
+        """Return True when the walk can stop.
+        Stop if LOOK says so, the game or player is missing, the object is
+        no longer away from home, or the player is far enough away.
+        Record the first available return time and the latest distance in spare."""
         now = read_game(probe.mem, probe.at)
         if look() or not now or me not in now["players"]:
             return True
@@ -227,7 +234,8 @@ class HeldRound:
         self.clocks = set()
 
     def is_held(self, got):
-        """Whether somebody has the thing, or stands near it and may take it."""
+        """Return True if the player at this step's gamepad carries any objective
+        or if any player stands within reach of this one and may take it."""
         if carries_something(got, player_at(self.probe)):
             return True
         at = self.level.place(self.thing)
@@ -296,9 +304,13 @@ def outlast_round(probe, seconds):
 
 
 def run_ahead(probe, seconds):
-    """The player at the step's gamepad runs ahead for so many SECONDS, turning where a wall holds it. The second
-    quickest third of a second counts (a place may be a tick old, which makes one of them quicker than the player was):
-    a juggernaut's is 0.75, 1 or 1.5 times (setting 0x60) the first run's speed with its multiplier taken out."""
+    """Run ahead for SECONDS, turn when blocked and check the player's speed.
+    Use the second fastest sample over a third of a second when there are at
+    least three samples. A position can be a tick old and make one sample
+    too fast. With fewer samples, use the fastest speed seen.
+    Divide the first run's speed by its multiplier to get the base speed.
+    Setting 0x60 gives a Juggernaut a multiplier of 0.75, 1 or 1.5.
+    A carrier uses the speed setting for the object carried."""
     axes, _ = feet(probe)
     got, me, best = read_game(probe.mem, probe.at), player_at(probe), 0.0
     unit, end = got["players"][me]["unit"], probe.tick + seconds * TICKS

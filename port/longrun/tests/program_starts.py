@@ -1,5 +1,6 @@
 """Test how trouble.py sets up a run on Linux and Windows.
 
+Start at program_starts(). It builds the stand-ins and runs the checks.
 Small programs in host/ exercise the stand-in clock and sound card. Temporary drives exercise
 write restrictions and a full disk. The Windows tests check startup files, process selection,
 symbol lookup and the exports of the sound and gamepad libraries without running Wine."""
@@ -216,7 +217,8 @@ def windows_names(folder):
 
 
 def windows_process(folder):
-    """The start-up may start the program a second time, and the first one then only waits for it."""
+    """Check that attach() selects the process in which the game has begun.
+    The program may start a second copy of itself and wait for that copy to finish."""
     run = UnderWine.__new__(UnderWine)
     run.prefix, run.args = folder, SimpleNamespace(image=folder / "image.exe", symbols={})
     waits, plays = [subprocess.Popen(["sleep", "20"], env=dict(os.environ, WINEPREFIX=str(folder))) for _ in range(2)]

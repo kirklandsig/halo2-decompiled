@@ -1,3 +1,6 @@
+// Test file imports, map packs, saved reports, touch controls and gamepads on the host.
+// Folder stands in for the player's files. game.c stands in for the game across JNI.
+// Start at main() for the order of the tests. resume() continues the copy that copy() interrupts.
 package io.github.kirklandsig.halo2port;
 
 import java.io.*;

@@ -10,6 +10,10 @@
      releases, locks, or shows the picture (graphics_calls_after.c). The queue is emptied first, and the
      device is then the game's thread's, as without the second thread.
 
+   Start at port_call_room for an ordinary call and port_draw_call_room for a draw.
+   port_calls_queued decides whether to queue the call. port_calls_give hands the device
+   to the drawing thread. port_calls_finish waits for the queued calls and takes it back.
+
    What the device looks at in the game's memory only when it draws are the headers of the textures, the
    palettes, the targets and the vertex buffers, the vertices' layout and the stipple pattern. A picture's
    queued draws find copies of them: before each draw the game's thread compares them with those it sent
@@ -241,17 +245,22 @@ void port_calls_finish(void)
 		port_calls_check_done();
 }
 
-/* after a picture's first clear, made on the game's thread: a new level's shapes are made there, and the
-   window is this thread's. The software way has threads of its own, and the push recorder asks which of
-   the game's functions wrote */
+/* Records the game's drawing thread and decides whether it can queue calls
+   after a clear on that thread. The first clear stays on the game's thread
+   because it owns the window and prepares a new level's shapes.
+   Only Vulkan uses the second thread. Software drawing has its own threads.
+   Recording also keeps calls on the game's thread because the recorder
+   needs to identify the game functions that write the push words. */
 static void port_calls_begin(void)
 {
 	port_calls_thread = port_this_thread();
 	port_calls_open = port_second_mode() != PORT_SECOND_OFF && port_vulkan_on() && !port_record_active() && port_second_ready();
 }
 
-/* whether calls are queued now. If so the device is the second thread's, and the words the game wrote
-   before this call have run or are in the queue */
+/* Prepares to queue a call and returns 1 if queuing is open, or 0 otherwise.
+   On success, hands the device to the second thread if needed and processes
+   the game's pending push words. Those words have run or are in the queue
+   before this call goes in. */
 static int port_calls_queued(void)
 {
 	if (!port_calls_open)
@@ -271,7 +280,10 @@ static void *port_call_room(void (*run)(void const *call), size_t bytes)
 	return room;
 }
 
-/* the same for a call that draws. For Begin, port_second_go waits until End */
+/* Reserves room for a draw after queuing changes to the rounding controls
+   and the data the device reads at draw time. Returns NULL if the game's
+   thread must make the call itself. In that case it has the device back.
+   For Begin, the game calls port_second_go at End. */
 static void *port_draw_call_room(void (*run)(void const *call), size_t bytes)
 {
 	if (port_calls_queued())

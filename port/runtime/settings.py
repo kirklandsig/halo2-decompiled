@@ -114,7 +114,8 @@ def text_of(data):
 
 def parse(data, path, names=None, home=None):
     """Parse the bytes of the settings file at path. Resolve relative paths
-    beside that file and use home for ~ when supplied.
+    beside that file. Outside Windows, expand ~ and ~/ using home if supplied
+    or the current user's home folder otherwise.
 
     Return (values, errors), where values maps names to strings and errors
     contains (line number, message) pairs. An empty or invalid assignment

@@ -52,8 +52,9 @@ static float test_value(void)
 /* the operations they use, by the numbers an instruction has for them: one of the vector ones and one of the scalar */
 enum { NO_OPERATION = 0, MOVE = 1, MULTIPLY = 2, MULTIPLY_ADD = 4, DOT_3 = 5, DOT_3_ADD = 6, DOT_4 = 7, LARGER = 10 };
 enum { SCALAR_MOVE = 1, RECIPROCAL = 2, INVERSE_ROOT = 4, POWER_OF_TWO = 5, LIGHTING = 7 };
-/* an operand: a temporary, the input or the constant, its number (given separately for a constant),
-   and its swizzle (two bits a part) */
+/* An operand names a temporary register, an input or a constant. The instruction gives the constant
+   number separately. The swizzle selects a source component for each result component. Read its four
+   pairs of bits from high to low for x, y, z and w. Each pair selects x, y, z or w with 0, 1, 2 or 3. */
 enum { TEMPORARY = 1, INPUT = 2, CONSTANT = 3 };
 enum { AS_IT_IS = 0x1b, ALL_X = 0x00, ALL_Y = 0x55, ALL_W = 0xff, XZXZ = 0x22 };
 struct test_operand
@@ -316,7 +317,8 @@ static void test_random_words(DWORD *words, DWORD most, int kinds)
 	}
 }
 
-/* the same, loaded and selected */
+/* Generates a random program of up to MOST instructions with the options in KINDS.
+   Loads it at address 0 and selects it for execution. */
 static void test_random_program(DWORD most, int kinds)
 {
 	static DWORD words[1 + 4 * 32];
@@ -628,9 +630,11 @@ static int test_block_alone(float const numbers[PORT_PROGRAM_BLOCK])
 	return same;
 }
 
-/* The exponential and the logarithm where only their exponents are taken (port_row_exponent), as the game's invisible
-   figures have them at each corner. A vertex alone calls the C library, a block avoids it where it can and must agree: for
-   the numbers around each power of two, where the library's logarithm may round up to it, and for random ones */
+/* Tests the shortcut for powers of two and logarithms when the program skips the z component
+   (port_row_exponent). The two masks select x, y and w or just x and w. The game uses these
+   operations at each vertex of an invisible figure. A block avoids C library calls where it can
+   and must match the library result for each vertex run alone. The inputs include random numbers
+   and numbers near powers of two, where the library's logarithm can round up to an integer. */
 #define TEST_NEAR 300                  /* so many numbers to each side of a power of two */
 static void test_exponents(void)
 {
@@ -671,8 +675,9 @@ static void test_exponents(void)
 	printf("exponents alone: %lu blocks, different %lu\n", blocks, different);
 }
 
-/* an invisible figure's distance: 2 to the power of the exponent of a number that is often 0. The logarithm of 0 is minus
-   infinity and the power of that 0, no reason to run the block again by the loops */
+/* Checks that a block matches the individual vertices without a retry through the loops.
+   The distance calculation for an invisible figure raises 2 to the exponent of a number
+   that is often zero. The logarithm of zero is minus infinity. Raising 2 to that power gives zero. */
 static void test_exponent_of_nothing(void)
 {
 	static DWORD words[1 + 4 * 32];

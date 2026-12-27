@@ -10,7 +10,11 @@
    description says Windows does, or refuse what it refuses; the rest go to
    the library underneath. The headset: the stand-in for the wave devices
    (online_native_test_server_windows.h), whose devices go away while
-   PORT_TEST_WAVE_GONE is set. */
+   PORT_TEST_WAVE_GONE is set.
+
+   Start at main for the list of tests. The first section defines the socket
+   stand-ins. The socket tests start at test_sockets and the headset tests
+   at test_headset. */
 
 #if defined(PORT_ONLINE_NATIVE) && defined(_WIN32)
 
@@ -372,8 +376,8 @@ static void stand_in(const char *name, void *call, void *was)
 
 /* ---- the sockets ---- */
 
-/* a datagram socket on a free port of the loopback interface, and its address;
-   -1 when 200 ports in a row are taken */
+/* Returns a datagram socket bound to a loopback port and fills in its
+   address. Returns -1 if all 200 attempts to bind fail. */
 static int bound_socket(struct port_net_address *address)
 {
 	static unsigned int turn;
@@ -404,7 +408,9 @@ static void pause_ms(long milliseconds)
 	nanosleep(&wait, NULL);
 }
 
-/* a datagram that should be there, tried for half a second on a nonblocking socket */
+/* Reads an expected datagram and returns the number of bytes copied into
+   data, or -1 on failure. On a nonblocking socket it retries for up to
+   half a second if the read would block. */
 static int receive(int s, char *data, int room)
 {
 	struct port_net_address from;
@@ -569,7 +575,8 @@ static void test_sockets(void)
 	port_net_close(stream);
 }
 
-/* more sockets than the host's part keeps the way of */
+/* Checks what happens when the host runs out of room to track which
+   sockets block. It has room for 256 sockets. */
 static void test_many_sockets(void)
 {
 	static int many[400];
@@ -732,7 +739,8 @@ static int holds_address(const unsigned char *address)
 	return port_net_card_of(&list, address) != NULL;
 }
 
-/* whether the port, whose own thread asks for the adapters, comes to say that an address is there: a minute at most */
+/* Returns true if the port gives the address the requested classification
+   within a minute. The port checks the adapters on its own thread. */
 static int place_becomes(const unsigned char *address, int place)
 {
 	unsigned int start = port_net_milliseconds();

@@ -1,6 +1,10 @@
 /* port/graphics/graphics_shader_spirv.c builds SPIR-V modules and emits the arithmetic that lets
    the exact shaders match the software path.
 
+   Start with port_spirv_start and port_spirv_finish to see how a module is built.
+   For the arithmetic, start with port_inverse and port_root for rounding, or port_to_whole
+   for conversion to integers.
+
    Each instruction starts with its word count and opcode, followed by its operands. The writer
    allocates ids as needed and collects declarations separately so they precede the function code.
    port_spirv_finish returns NULL if memory or space for constants runs out. */

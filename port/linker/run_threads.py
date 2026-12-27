@@ -1,4 +1,8 @@
-"""The threads of a running program, read from /proc: where each is, and whose it is."""
+"""Find where each Linux thread is running, who starts it and which fault signals it blocks.
+
+Start with thread_snapshot for registers and stacks and thread_census for thread origins
+and signal masks. The link checks tell whether the program intercepts thread creation.
+The census combines the program's thread table, when available, with readings from /proc."""
 
 import collections
 import os

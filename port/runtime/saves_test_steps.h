@@ -1,6 +1,7 @@
-/* port/runtime/saves_test_steps.h: part of the test of the saves
-   (saves_test.cpp): a save made again and again, each time with something
-   else in its way. Each check goes on with the save the one before it left. */
+/* port/runtime/saves_test_steps.h tests how a save survives repeated changes
+   and failures in the steps mode of saves_test.cpp. Start with steps() at
+   the end of this file for the order of the checks. Each check uses the
+   save that the previous check leaves behind. */
 
 #ifndef __ELF__
 static DWORD WINAPI let_go_later(void *held)
@@ -227,8 +228,10 @@ static void save_held_by_another()
 		campaign_is(g_number));
 }
 
-/* a program ended between its last steps, or on a system that
-   takes the old name away first */
+/* Check how the runtime recovers a save from its complete .port-whole copy.
+   The program can stop between the last steps of a save, or the system can
+   remove the old name first. The copy must survive a failed write in place.
+   It must never bring back an older save after a successful write or deletion. */
 static void ended_between_its_steps()
 {
 	static BYTE older[CAMPAIGN + MARK];

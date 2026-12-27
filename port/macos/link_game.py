@@ -7,7 +7,9 @@ Reuse the PC build's object order, inline function sources and choices of symbol
 The LLVM pass in port/macos/pass moves the game's memory accesses into the loader's address window.
 
 The loader starts the game and connects missing functions to their Mac implementations.
-A call through an empty slot stops the run. Missing data gets zero-filled storage."""
+A call through an empty slot stops the run. Missing data gets zero-filled storage.
+
+Start at main for the steps from compiling the sources to linking game.elf."""
 
 import argparse
 import concurrent.futures
@@ -216,7 +218,10 @@ def prepare_link_objects(pc, out, arm, pool, objects):
 
 
 def find_missing_symbols(pool, copies, joins):
-    """Find the names still missing after accounting for aliases, constructors and shared variables."""
+    """Find the names still missing after accounting for aliases, constructors and shared variables.
+    Return all missing names, the ones treated as data, and the addresses of shared variables.
+    In the image's spelling, names containing ~~3 or starting with ??_ count as data, except
+    for the ??_U and ??_V prefixes in the second test. Other missing names get function slots."""
     defined, wanted = set(), set()
     for names in pool.map(read_symbols, copies):
         for name, kind in names:

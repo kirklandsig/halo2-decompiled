@@ -54,7 +54,8 @@ class Runs:
         return flat(pos, centre(volume)) < reach + (3.0 if runs else 0.0) and -below <= height <= volume.extent[2] + above
 
     def off_slope_platform(self, seconds, tick, pos, goal):
-        """Off the third level's platform on the slope (PLATFORM), before it goes up again with the unit on it."""
+        """Start a run off the third level's sloping platform before it carries the unit back up.
+        Return True when the unit has waited at the lower end for the time in PLATFORM and starts the run."""
         s = self.s
         if goal not in level3.PLATFORM or "origin" not in s:
             return False

@@ -1,5 +1,8 @@
-"""port/winplay/tests/test_arms.py: the weapons in hand and those that lie about: how each is fired, and when another is
-fetched."""
+"""Test how the level answer uses the weapons it holds and decides when to pick up another.
+
+Start with armed_run() for weapon changes, close combat and nearby pickups. The next checks cover
+who holds a weapon, overheating and trigger behavior. charge_run() supplies weapons that use a charge.
+fetch_run() supplies a route planner for tests of detours, pickups and plans that arrive late."""
 
 import struct
 import types
@@ -193,9 +196,10 @@ def charge_run(left=60, foe=(30.0, 30.0, 1.0), **weapon):
 
 @check
 def level_charge():
-    """A weapon with a charge has no rounds and no magazine: what is left of its charge counts as rounds, so it is taken up
-    when it lies near and the unit has next to nothing, fires, and is empty once the charge is gone. One with a magazine and
-    no round, or with nothing left, is not gone to."""
+    """Check that a unit low on ammunition picks up a nearby weapon whose charge counts as rounds.
+    The weapon has no magazine or ordinary rounds. The unit leaves a weapon with an empty magazine
+    and one with no charge. Check separately that zero loaded and spare rounds mean empty and that
+    one loaded round is enough to fire."""
     for weapon in ({"magazines": 1}, {"left": 0}):      # (an empty weapon with a magazine, and one with no charge left)
         w, _, gone = charge_run(**weapon)
         assert not gone and w.lying is not None, (weapon, gone)
@@ -415,8 +419,10 @@ def level_fetch_long_way():
 
 @check
 def level_plan_stale():
-    """A plan that comes when the unit has left the place it was asked from is not walked, for its first place lies across what
-    is between them: it is asked for anew, PLAN_STALES times at most."""
+    """Check how the unit handles a plan that arrives after it moves away from the requested start.
+    An obstacle may now separate the unit from the first point. For a weapon, the unit discards up to
+    PLAN_STALES consecutive plans and keeps the next one. For a volume, discarding a plan restores
+    the attempt, and the unit accepts a new plan that arrives while it is still at the start."""
     lv = BesideAWeapon().answer
     here, far, tries = place(2.0, 7.4), place(2.0 + plans.PLAN_LEFT + 0.5, 7.4), []
     lv.planner.whole, lv.vital = True, dict(lv.vital, shield=1.0)

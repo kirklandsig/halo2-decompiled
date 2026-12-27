@@ -1,5 +1,6 @@
-"""port/online/build_test_windows.py: build the offline, native networking
-and Windows host tests for build_test.py --windows.
+"""Build the offline, native networking and Windows host tests for build_test.py --windows.
+Start at windows(). It calls the methods of WindowsBuild to compile the files,
+check names, build import libraries, link the tests and optionally run them.
 
 Compile the game files for the probe's msvc target. Compile the host files
 as port/link.py does, retrying with the runtime's stand-in headers if a
@@ -10,8 +11,9 @@ The import libraries come from the exports of 32-bit Windows DLLs
 (--windows-dlls, by default Wine's). The stand-in sound DLL goes beside
 the tests.
 
-Check each link map. Where the game and a system DLL share a name, the
-port's own object must supply it and the program must not import it.
+Check the link map of each test executable. The game and the system DLLs
+must share at least one stdcall name. The port's own object must supply
+each shared name and the executable must not import it.
 
 With --wine, run the tests if the Wine prefix needs no update (wine_ready).
 This script neither starts nor stops Wine services.
@@ -83,8 +85,9 @@ class WindowsBuild:
     # ---- the objects
 
     def compile_host_file(self, src):
-        """A host file, as the Windows image builds a port C file: the compiler's own
-        headers first, then over the runtime's stand-in headers."""
+        """Compile one host C file as the Windows build does. Return True on success.
+        Try the compiler's own headers first. If the compiler reports a missing
+        header, retry with the runtime's stand-in headers on the include path."""
         obj = os.path.join(self.folder, src[:-2] + ".obj")
         cc = [c for c in self.probe.WINDOWS_PORT_CC if c != "-w"] + ["-Wall", "-Wextra", NATIVE_FLAG]
         rest = ["-c", os.path.join(HERE, src), "-o", obj]

@@ -65,8 +65,10 @@ def wait(poll, seconds=120.0):
 
 
 def a_copy_runs_on_its_own_desktop(link, d):
-    """Found by its image and its own drives' folder beside another copy with
-    the same image; its output followed, its status its own, no display."""
+    """Check that the runner can tell two copies of the same program apart.
+    It uses the executable and each copy's own drive folder to find the
+    process. Check the captured output, exit status and desktop settings,
+    including the absence of DISPLAY."""
     wine, image = os.path.join(d, "wine"), os.path.join(d, "image")
     with open(wine, "w") as f:
         f.write(FAKE_WINE % sys.executable)

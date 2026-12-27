@@ -37,6 +37,10 @@ A third request asks what can be seen from a place:
 The reply gives "id" and one boolean in "sees" per target, in order. A clear line of sight gives true.
 If the level mesh is unavailable, "sees" is null and "why" gives the reason.
 
+If the planner raises an exception on any request, the reply gives "id", "way" set to null,
+"whole" set to false and the error in "why". This reply has no "sees" field.
+The planner discards its state and continues with the next request.
+
 The level mesh excludes doors and other machines. Any request can add object surfaces with
 "on" [object address, definition table address] or a list of such pairs.
 The planner uses the object's node positions for both routes and sight lines."""

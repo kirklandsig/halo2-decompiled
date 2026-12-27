@@ -1,4 +1,6 @@
-// The text about the last run that a player can share, without paths or names.
+// Build a report of the last run that the player can share without paths
+// or folder names. Prepare a separate list of map pack faults with folder
+// names for the player's own screen.
 package io.github.kirklandsig.halo2port;
 
 final class Report {

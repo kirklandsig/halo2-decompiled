@@ -191,8 +191,9 @@ static void events_parts(const struct port_window_status &a, const struct port_w
 		parts[i] = (unsigned long)(b.event_part_nanoseconds[source][i] - a.event_part_nanoseconds[source][i]) * 1e-9;
 }
 
-/* the same parts in whole microseconds agree with them: within a
-   microsecond each, both being cut from the same sums */
+/* Return true if the nanosecond and microsecond counters give elapsed
+   times within one microsecond of each other for every event source
+   and part. Both counters come from the same sums. */
 static bool events_parts_agree(const struct port_window_status &a, const struct port_window_status &b)
 {
 	for (int source = 0; source < PORT_WINDOW_SOURCES; source++)

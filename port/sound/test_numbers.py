@@ -1,5 +1,7 @@
-"""What comes out for the numbers the game gives the device: how loud a full mix is, how loud and how even the rooms' echo
-comes back, and each pitch, level, filter and time by itself. All on the test clock, into wave files."""
+"""Check the sound the device produces for the numbers the game gives it.
+Start with full_scale_part for the loudest mix, echo_part for the level and evenness of the rooms' echoes,
+and numbers_part for individual pitches, levels, filters and times. All use the test clock and record wave files.
+"""
 import cmath
 import math
 import operator
@@ -182,7 +184,10 @@ class Numbers:
         return tone_level(self.heard(what, 48000, hz, *numbers, ms=ms), hz, **stretch)
 
     def compare(self, name, unit, most, rows):
-        """ROWS: what was given, what it stands for and what came out"""
+        """Report measurements whose error exceeds MOST and write all measurements to the bench log.
+        Each row gives the input, the expected value and the measured value.
+        For Hz and seconds, measure error as a fraction of the expected value. Use absolute error otherwise.
+        """
         errors = [abs(got - wanted) / (abs(wanted) if unit in IN_PARTS else 1) for _, wanted, got in rows]
         told = f"{100 * max(errors):.2g}%" if unit in IN_PARTS else f"{max(errors):.2g} {unit}"
         self.check(f"{name} ({len(rows)} values, {rows[0][0]} to {rows[-1][0]}): within {told}",

@@ -11,7 +11,11 @@ top of the tree, with Python 3 and clang:
 README.md ("Tests") has a table of the modes. No window ever reaches a display. The Linux program has a fresh runtime
 folder and no display named in its environment. It opens windows on the off-screen or dummy driver. Wine has no display
 driver. Without the 32-bit window library the modes that need it are reported as skipped and the rest must pass.
-Output: build/port/window/ (the objects, the programs, each mode's output, summary.txt)."""
+Output: build/port/window/ (the objects, the programs, each mode's output, summary.txt).
+
+Start at main for the build and the order of the tests. linux_runs lists the Linux modes.
+run_mode starts one process and reads its checks. made_up_runs builds and runs separate
+programs that simulate the window library, the window system or the game."""
 
 import argparse
 import concurrent.futures
@@ -131,8 +135,10 @@ def key_state_checks():
 
 
 class Checks(list):
-    """the checks of the runs asked for: run_mode turns `dropping` on at a
-    run that was not, and what is read out of it then counts for nothing"""
+    """Collects checks for the runs the user selects.
+    For each run outside made_up_runs, run_mode sets dropping on all Checks
+    lists. If it skips the run, append and += ignore the checks that follow
+    until the flag is cleared. take clears it before adding checks."""
     dropping = False
 
     def append(self, check):
@@ -145,7 +151,7 @@ class Checks(list):
         return self
 
     def take(self, checks):
-        """the checks of a function that left out its own runs' already"""
+        """Resumes collecting checks and adds results the caller has already filtered."""
         Checks.dropping = False
         list.extend(self, checks)
 
@@ -1019,8 +1025,10 @@ def accelerates_here(exe, log, notes):
 
 
 def renderer_runs(exe, log, checks, notes, offscreen_auto):
-    """the two ways to draw (docs/picture.md): each setting on both drivers, the renderer it must give
-    there (OFFSCREEN_AUTO: the off-screen driver's own), and the one line it must say (none: no line of its own)"""
+    """Checks which renderer each combination of driver and setting selects and what the window logs.
+    See docs/picture.md for the two ways to draw. offscreen_auto is the expected result when the
+    off-screen driver chooses for itself. In the table, expect names the renderer or "none" for
+    the window's surface. If said is None, the renderer should have no log line of its own."""
     for label, name, setting, expect, said in (
             ("renderer-auto-offscreen", "offscreen", None, offscreen_auto, None),
             ("renderer-accelerated-offscreen", "offscreen", "accelerated", offscreen_auto,

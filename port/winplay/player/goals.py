@@ -1,4 +1,8 @@
-"""Match a way file to the current level and decide which goals the player can pursue.
+"""Match a way file to the current level, decide which goals the player can pursue and answer
+requests for routes from outside the run.
+
+Start with ways_here to see how the player selects a file. goal_waits filters the script waits
+and goal_change chooses a change of structure. answer_plans handles requests in the run's folder.
 
 The file gives positions relative to the player's starting position and facing. This lets the same ways
 work wherever the level lies in the world. See way_files.py for the file format."""

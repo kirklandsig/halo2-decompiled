@@ -1,7 +1,8 @@
-// port/compat/console_results/water_sheet.cpp: how far to its sides a level's sheet of water reaches in each window of
-// one to four players, in the 4:3 and in the wide picture (water_update_transform in src/render_queue.cpp). The console
-// widens the sheet by the shape of the window without the margins that a television hid. A PC's display shows them, so
-// where a window is wide and short the sea ended before its edges.
+// Check that the water reaches both sides of every player's window and that the port preserves the console's
+// width where the 4:3 test requires it. Test water_update_transform in src/render_queue.cpp with one to four
+// players in both 4:3 and widescreen.
+// The console widens the sheet to fit the window without the margins a television hides. A PC shows those
+// margins, so the console's width can leave gaps at the edges of a wide, short window.
 // @with src/render_queue.cpp src/shader_pass_parameters.cpp
 //
 // The windows and their cameras are made as render_view_initialize makes them. The sheets are made up: they reach from
@@ -50,7 +51,9 @@ static void look_through(long window, long windows, double degrees)
 	g_render_view_storage.camera.forward = player.forward;
 }
 
-/* how far the sheet reaches to each side for a step ahead, at one of its far corners */
+/* Returns the sheet's sideways reach after the game adjusts its width. own_reach is the starting reach.
+   Both measure the half-width at the far edge divided by the distance from the camera to that edge's midpoint.
+   The camera sits one unit above the water. */
 static real sheet_reach(real own_reach)
 {
 	s_water_plane_view sheet = {};
@@ -62,7 +65,9 @@ static real sheet_reach(real own_reach)
 	return corner.y / sqrtf(corner.x * corner.x + 1.0f);
 }
 
-/* Checks that the water reaches both sides of every player's window at each field of view. */
+/* Checks that the water reaches both sides of every player's window at each field of view.
+   In 4:3, also checks that the width matches the console's for one player and for any split
+   window where the console's sheet already reaches both sides. */
 static void test_windows(bool wide, long windows, char const *what)
 {
 	static double const cameras[] = { 70.0, 35.0, 7.0 };       // on foot and through two scopes

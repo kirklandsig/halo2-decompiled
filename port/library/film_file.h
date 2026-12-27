@@ -132,7 +132,9 @@ static int film_file_open(struct film_file *file, const char *name, const char *
 	return 0;
 }
 
-/* Reads the frame index into buffer and counts the complete frames, even in a truncated film.
+/* Reads the frame index into buffer and counts the complete frames.
+   Returns 1 if the index passes all checks and at least one frame is complete.
+   The rest of the film may be cut off. On failure, returns 0 and sets *why.
    The caller keeps film_file_index_bytes(file) bytes for the film's lifetime, including the final end offset.
    The reader clears the low flag bit before comparing offsets. */
 static int film_file_read_index(struct film_file *file, uint32_t *buffer, const char **why)

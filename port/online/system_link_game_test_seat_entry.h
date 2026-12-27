@@ -1,7 +1,8 @@
-/* port: the system link game test: whether the game would offer a player a
-   seat from a place. The host asks before it puts a player there, and each copy
-   writes down what the game says once its player stands there.
-   full_house_test.cpp includes it too. */
+/* port: The system link game test checks whether a player can enter a
+   vehicle from a given place. Start at seat_test_at_place for the host's
+   prediction before it moves the player. Then see seat_check_frame for
+   what each copy records when its player tries to enter.
+   full_house_test.cpp includes this file too. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_SEAT_ENTRY_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_SEAT_ENTRY_H
 
@@ -25,9 +26,10 @@
       from which one throws a rider out, needs an enemy in the seat it leads to.
       A player also needs a clear line from its middle to the vehicle's.
 
-   The host judges a place by all but the animation: for a player who stands
-   there at rest and faces as its copy will turn it, and for a vehicle that
-   nobody rides (seat_test_at_place). The markers alone would not do. A low
+   The host predicts whether a place allows entry into an empty vehicle
+   (seat_test_at_place). It assumes the player stands there at rest and
+   faces the way its copy will turn it. It skips the animation and relative
+   speed tests. The markers alone would not do. A low
    vehicle that nobody rides has one seat open, the driver's, whose marker
    reaches 1.25; those of its boarding seats reach 1.5 to 3, and only the last
    rule refuses them. Nor would a rule of distances: between two vehicles side by
@@ -82,10 +84,10 @@ static bool seat_offered_to(const byte *vehicle_object, const byte *seat, const 
 	return true;
 }
 
-/* Checks whether the boarding rules or a weapon in either hand would keep the
-   unit out of a seat in an empty vehicle. It follows vehicle_seat_can_take_unit
-   (0xc92c0) with no riders aboard and leaves the test of a clear line to
-   the vehicle to seat_test_at_place */
+/* Returns true if the boarding rules and the weapons in both hands allow
+   the unit to enter this seat in an empty vehicle. It follows
+   vehicle_seat_can_take_unit (0xc92c0) with no riders aboard.
+   seat_test_at_place checks the clear line to the vehicle separately. */
 static bool seat_open_when_empty(const byte *seat, const byte *unit_object)
 {
 	const s_unit_record *unit = (const s_unit_record *)unit_object;
@@ -461,8 +463,10 @@ static void seat_check_frame(long own, long this_try, bool holding, long vehicle
 	if (leave)
 		check_enterable++;
 
-	/* whether the two agree. The game's asks for the speeds as well, so a
-	   place that only this file's passes counts with the player at rest alone */
+	/* Compare the two marker tests. Only the game checks relative speed.
+	   If only this file's test passes, count the disagreement only when
+	   the player's speed relative to the vehicle is below 0.05.
+	   If only the game's test passes, always count the disagreement. */
 	vector3f unit_velocity, vehicle_velocity;
 	object_root_read_velocities(unit_index, &unit_velocity, NULL);
 	object_root_read_velocities(vehicle, &vehicle_velocity, NULL);

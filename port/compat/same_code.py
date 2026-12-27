@@ -22,7 +22,10 @@ status is 0 when nothing differs, 1 when something does: read each function name
 behaviour.
 
 --this-port builds COMMIT's source with this checkout's port/ too, so that only the game's source is compared, where the
-port's own headers have changed as well. --name carries over a name that the two lists do not have."""
+port's own headers have changed as well. --name carries over a name that the two lists do not have.
+
+Start with main for the choice of files and the two builds. Follow compare to see how it matches names
+and finds differences. See made_of for the bytes and references that count in a comparison."""
 
 import argparse
 import bisect
@@ -258,8 +261,12 @@ def by_code(side, single):
 
 
 def compare(old, new, names):
-    """Two lists of objects as (how many names are in both, those of them that differ, those in one only, how many have
-    the same code under a new name that the lists of renames lack, as a class's members do)."""
+    """Compare functions and data in two sets of object files after applying the known renames.
+    Return four results in order:
+    - the number of names found on both sides,
+    - the (file, name) pairs for shared names whose contents differ,
+    - the (file, name) pairs left on only one side after matching identical contents,
+    - the number of additional renames found by matching contents, as can happen with class members."""
     before, after = collections.defaultdict(set), collections.defaultdict(set)
     where = {}
     for made, side, rename in [(o, before, names.decorated) for o in old] + [(o, after, lambda n: n) for o in new]:
@@ -374,7 +381,8 @@ def before_renaming(files, rows, tree):
 
 
 def report(both, differ, single, named_anew):
-    """Prints what compare() found: whether all code is the same."""
+    """Print the comparison and return True if no differences or unmatched names remain.
+    A new name with the same code counts as a match."""
     for words, found in (("differs", differ), ("in one only", single)):
         for file, name in found:
             print("%s: %s: %s" % (words, file.replace("src_", "", 1).replace("_cpp", ".cpp"), name))

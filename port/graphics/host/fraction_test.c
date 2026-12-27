@@ -72,8 +72,12 @@ static uint32_t word_of_bits(uint32_t bits)
 	return e >= 127 ? 0xffffffu : depth;
 }
 
-/* graphics_shader_spirv.c's port_nearest_inverse, step for step: one over b from any
-   quotient near it */
+/* Rounds 1/b to the nearest float from a nearby estimate, following
+   port_nearest_inverse in graphics_shader_spirv.c step for step.
+   Clamp the estimate's magnitude to the range for the reciprocal's exponent.
+   Search from four float steps below that value to three above it.
+   Return near unchanged if the biased exponent of b is outside 1 through 252
+   or the estimate lies more than eight steps outside the range. */
 static inline float inverse(float b, float near)
 {
 	uint32_t const bits = bits_of(b), size = bits & 0x7fffffffu, m = (size & 0x7fffffu) | 0x800000u;
@@ -96,8 +100,10 @@ static inline float inverse(float b, float near)
 	return whole ? float_of((uint32_t)made | (bits & 0x80000000u)) : near;
 }
 
-/* graphics_shader_spirv.c's port_nearest_root, step for step: the square root of x
-   from any number near it */
+/* Rounds the square root of a positive normal float to the nearest float,
+   following port_nearest_root in graphics_shader_spirv.c step for step.
+   Clamp the estimate to the range for the root's exponent. Search from
+   16 steps below that estimate to 15 above it in the root's significand. */
 static inline float root(float x, float near)
 {
 	uint32_t const bits = bits_of(x), e = bits >> 23, start = (e + 127) >> 1 << 23;

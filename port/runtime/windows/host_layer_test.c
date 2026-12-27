@@ -1,5 +1,12 @@
-/* port/runtime/windows/host_layer_test.c: tests of the C and POSIX calls the port's
-   host code is written against, as host_windows.h gives them on Windows.
+/* port/runtime/windows/host_layer_test.c tests the C and POSIX calls that
+   host_windows.h provides for the port's host code on Windows.
+
+   Start at main at the end of this file for the order of the tests.
+   test_files groups the file tests. test_strict_system groups the extra
+   file tests that simulate Windows behavior under Wine. With
+   HALO2_PORT_TEST_MODE set to "message", the regular Windows build runs
+   only test_message, which checks the system's own message window.
+
    It is plain host C, as the graphics and sound devices' files are, and
    includes the same headers they do: on Linux those are the system's, so
    the run there shows that each check asks for what C and POSIX really do;
@@ -96,8 +103,8 @@ __declspec(dllimport) long __stdcall NtWaitForSingleObject(void *handle, unsigne
 __declspec(dllimport) long __stdcall NtClose(void *handle);
 unsigned long port_host_thread_id(void);
 int port_host_thread_id_source(void);
-/* the id of the current thread's handle: what port_host_thread_id gave
-   before it took the system's current-thread-id call, the reference here */
+/* Get the current thread's ID from its handle. The test compares this
+   value with the ID that port_host_thread_id gets from GetCurrentThreadId. */
 __declspec(dllimport) void *__stdcall GetCurrentThread(void);
 __declspec(dllimport) unsigned long __stdcall GetThreadId(void *thread);
 #include "../host_wave.h"
@@ -198,8 +205,8 @@ static void *wake_the_waiter(void *argument)
 
 /* ---- the way out ---- */
 
-/* written with write, not printf: the line must not wait in a buffer the
-   C library empties after this */
+/* Report that the exit handler runs. Use write so the line does not
+   wait in a buffer that the C library empties after this handler returns. */
 static void at_exit(void)
 {
 	static const char line[] = "PASS atexit the routine runs on the way out\n";
@@ -280,7 +287,7 @@ static void *sleep_a_while(void *argument)
 /* ---- names, open files and waits, as a real Windows PC has them
    (host_windows_files.c, "names") ---- */
 
-/* whether a folder lists a name, byte for byte */
+/* Return true if the folder lists the name exactly once, byte for byte. */
 static int is_listed(const char *folder, const char *name)
 {
 	DIR *directory = opendir(folder);
@@ -477,9 +484,10 @@ static void empty_folder(const char *folder)
 }
 #endif
 
-/* the calls that must fail with no room left (EMFILE), and what the disk
-   holds after them: a file of theirs keeps its bytes, and no new one is
-   there */
+/* Return true if the calls fail as expected when the table is full
+   (EMFILE). Test fopen alone when streams is set, otherwise test both
+   open and fopen. After it frees some room, test_full_tables checks
+   that the existing file keeps its bytes and no new file appears. */
 static int refused_without_room(const char *kept, const char *fresh, int streams)
 {
 	FILE *stream;
@@ -622,9 +630,14 @@ static int replace_two_open_files(const char *folder)
 }
 
 #ifdef PORT_STRICT_SYSTEM
-/* the first 20 old files kept open through more renames of their name than
-   there are names to put old files aside under: more in a row than a rename
-   is tried again for */
+/* Replace the same file repeatedly and keep the first 20 old files open.
+   Return true if every replacement succeeds, the name holds the new
+   bytes and the first open file still holds the original bytes.
+
+   port_rename_aside cycles through 256 temporary names per thread.
+   The caller asks for 300 replacements so the count wraps around.
+   The first 20 names then belong to open files. The rename must skip
+   them even though 20 exceeds the usual retry limit for a held file. */
 static int replace_with_old_ones_open(const char *folder, int times)
 {
 	static char name[1100], fresh[1100];
@@ -981,8 +994,10 @@ static struct timespec seconds_from_now(int seconds)
 	return when;
 }
 
-/* half the threads put items, one signal each; half take them, each wait
-   with a limit no wake that came would reach */
+/* Add one item at a time and signal once per item. Alternate between
+   signaling before and after releasing the mutex. Half the threads
+   add items and half take them. The 60-second limit gives the test
+   time to receive a signal and lets it finish if a signal is lost. */
 static void *put_items(void *argument)
 {
 	int i;
@@ -1101,8 +1116,12 @@ static void test_many_threads(void)
 			nanosleep(&moment, NULL);
 		TEST_CHECK("clock_gettime", "a detached thread's clock fails (EINVAL) once the thread is gone",
 			have && failed && errno == EINVAL);
-		/* whatever its memory holds by then: here every word is Windows's
-		   name for the calling thread (-2), whose times could be read */
+		/* Try to reuse the detached thread's memory. On 32-bit Windows,
+		   port_thread_record in host_windows_threads.c takes seven
+		   4-byte words. The clock ID encodes the record's address.
+		   Fill every word with -2, the Windows handle for the calling
+		   thread. A clock that still reads the freed record could then
+		   return the calling thread's time instead of failing. */
 		for (i = 0; i < 200; i++)
 		{
 			blocks[i] = malloc(28);
@@ -1600,8 +1619,9 @@ static void test_old_renames(const char *root)
 	unlink(path);
 }
 
-/* the same with other programs at the old file as it is deleted, once the new
-   one has its name (two calls) */
+/* Check that a rename leaves no old file behind on a system without
+   POSIX rename. Once the new file has the name, simulate another
+   program holding the old file for two attempts to delete it. */
 static void test_old_files_aside(const char *root)
 {
 	static char folder[1100], path[1100], other[1100];

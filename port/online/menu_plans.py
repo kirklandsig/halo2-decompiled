@@ -1,5 +1,9 @@
-"""port/online/menu_plans.py: the plans for a copy's gamepad: which steps it
-takes through the menus. menu_planner.py carries them out."""
+"""Define the steps each copy's gamepad takes through the menus and games.
+
+Start at plan_of to see how a script name and command-line options select
+the steps. PLANS holds the named plans. game_plan builds the plans that
+can span several games. The step reference below describes what
+menu_planner.py does with each step."""
 from menu_screens import (LOBBY_SCREEN, RESULTS_SCREEN, SESSION_IN_GAME, SESSION_MARK, SESSION_POST_GAME,
                           SESSION_PRE_GAME)
 
@@ -125,10 +129,12 @@ from menu_screens import (LOBBY_SCREEN, RESULTS_SCREEN, SESSION_IN_GAME, SESSION
 #       stop for --profile-name, otherwise press A on the item in focus.
 #       For a new profile, START accepts the suggested name. Stop if
 #       --profile new selects a saved profile instead.
-#       If --profile kept opens the name screen and the drive had a saved
-#       profile at the start, retry once. B returns to the title, START
-#       reopens the list, and down then A selects the first saved profile
-#       below "create new profile". Otherwise stop at the name screen.
+#       If --profile kept opens the name screen, retry once if the drive
+#       starts with a named save folder. These folders can also hold game
+#       variants, so the count does not guarantee a saved profile.
+#       B returns to the title, START reopens the list, and down then A
+#       tries the first item below "create new profile". Stop at the name
+#       screen if there is no named save or the retry reaches it again.
 SETTLE = 8.0
 CHANGE_WAIT = 30.0
 PRESSES = 8

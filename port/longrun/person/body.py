@@ -85,7 +85,8 @@ class Reading:
 
 
 def thing(memory, table, handle):
-    """An object's address by its handle, or None. The slot's salt is not checked."""
+    """Return the object's address or None. The low 16 bits of the handle select a table slot.
+    The upper 16 bits identify the occupant and are not checked. A reused slot can give another object's address."""
     return memory.word(table + (handle & 0xffff) * 12 + 8) if table and handle not in (None, -1) else None
 
 

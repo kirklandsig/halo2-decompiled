@@ -1,12 +1,15 @@
-/* port/runtime/gamepad_script_lines.h: a gamepad script's file read into a list
-   of steps, for gamepad_script.c alone. docs/gamepad_script.md has the form of a
-   line. A press is two steps, its down and its up. */
+/* port/runtime/gamepad_script_lines.h reads a gamepad script into a list
+   of steps for gamepad_script.c alone. Start at port_script_read.
+   port_script_take_text splits the file into lines. For each line,
+   port_script_take_line calls port_script_parse_line to get the steps
+   and port_script_place to set their times. A press has two steps,
+   one down and one up. docs/gamepad_script.md describes the lines. */
 #ifndef PORT_GAMEPAD_SCRIPT_LINES_H
 #define PORT_GAMEPAD_SCRIPT_LINES_H
 
 #define PORT_SCRIPT_PORT 0          /* the first pad's port */
 #define PORT_SCRIPT_PADS 4          /* the game's four ports */
-#define PORT_SCRIPT_LINE 512        /* a longer line is left out */
+#define PORT_SCRIPT_LINE 512        /* skip lines with more than 510 bytes before the newline */
 #define PORT_SCRIPT_ROWS 0x2000     /* the most rows a list can have */
 #define PORT_SCRIPT_DEFAULT_HOLD 0.5
 
@@ -446,11 +449,15 @@ static int port_script_parse_line(char *text, struct port_script_step *steps, st
 
 /* ---- the file's lines as steps ---- */
 
-/* gives a step its time. One that counts from a clock's start, or from the
-   moment its line was read, is known at once. One that counts from the step
-   ANCHOR (-1: from that moment too) is known when that step's own time is
-   known on the same clock; otherwise port_script_resolve finds it once that
-   step is made */
+/* Sets a step's time or records what determines it.
+   Times measured from the start of a clock or from the moment the line
+   is read are known at once. A relative time counts from step ANCHOR,
+   or from the moment the line is read if ANCHOR is -1.
+   If the anchor's time is known on the same clock, add the offset now.
+   Otherwise port_script_resolve adds it when the anchor's time becomes
+   known on that clock or the anchor runs.
+   For a screen or player wait, port_script_look_waiting sets the time
+   when a read finds what the step needs. */
 static void port_script_place(struct port_script *script, struct port_script_step *step,
 	const struct port_script_time *time, int anchor)
 {

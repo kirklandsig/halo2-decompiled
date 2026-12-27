@@ -1,6 +1,10 @@
 """Test the Vulkan backend on simulated cards and a real driver without its card.
-Check the choice of shading, the loader's validation messages and what the player sees when Vulkan cannot start.
-Also test the rules enforced by the stand-in for the Vulkan loader."""
+Start with run_least_test and run_made_test for picture comparisons.
+run_cardless_test checks which pipelines the real driver builds without drawing.
+run_light_test checks shading choices. run_told_test checks what the player
+sees when Vulkan cannot start. run_layer_test checks validation messages.
+run_rules_test checks the rules that the stand-in for the Vulkan loader enforces.
+The tables above the runners give the cases and expected results for each test."""
 
 import concurrent.futures
 import os
@@ -87,7 +91,9 @@ LIGHT_NOTE = "graphics: the lighter way of shading"
 # what a player is told, and what draws, when the drawing cannot start as asked (TOLD_TEST behind the stand-in): the
 # stand-in's and the port's settings, parts of the lines the log must have, and whether a card draws in the end.
 # "empty": the loader's file is there and is no library, as on a PC with no Vulkan at all; "lacks": the loader has no
-# such call. (A card lost while it draws is WATCH_AGAIN's.)
+# such call. WATCH_AGAIN covers a card lost while drawing.
+# WATCH_FAIL gives the call name, first call to fail, number of calls to fail
+# and result code, separated by colons. The first call is number 1.
 TOLD_TEST = "draw_test.cpp"
 TOLD_LACKS = "vkCreateDevice"
 TOLD_LAYERS = "graphics: other programs' layers for Vulkan on this PC: "
@@ -267,8 +273,9 @@ def run_cardless_test(objs, log, report):
 
 
 def blends_apart(pictures):
-    """What is wrong with the frame of every blend, which is not held to the headless device's: the shaders make one picture
-    of it, and the cards that blend by themselves one more, the same for all, as one driver stands behind them"""
+    """Return an empty list if the blend frame has one or two distinct results, or a list with one error otherwise.
+    This frame need not match the headless device. The shaders can produce one result and
+    the cards that blend on their own can produce another. Those cards share one driver."""
     frames = set(line for (test, _), lines in pictures.items() for line in lines if (test, line.split()[1]) == EVERY_BLEND)
     return ["the frame of every blend: %s" % ", ".join(sorted(frames))] if not 1 <= len(frames) <= 2 else []
 

@@ -1,5 +1,7 @@
-"""Use port/link/whole.py to choose between game and port definitions and find reachable missing names.
-Report the choices and missing names for Linux and Windows."""
+"""Choose between game and port definitions and report reachable missing names for Linux and Windows.
+Start with choose_definitions. It uses port/link/whole.py to choose definitions for the Linux link.
+find_lacking checks which missing names prevent that build.
+list_doubled_and_missing reports the results for both systems."""
 
 import re
 import shutil
@@ -141,7 +143,9 @@ def find_unfilled(link):
 
 
 def say_unfilled(link, unfilled):
-    """The summary's end for them. The link goes on: the program runs, without what the port meant to do with them."""
+    """Record unfilled port placeholders and warn about them in the summary.
+    The link continues. The program runs, but the port still uses the empty placeholders
+    in place of the game's definitions."""
     plain = demangle_all(set(name for pair in unfilled for name in pair[:2]))
     link.record["unfilled"] = [list(row) for row in unfilled]
     if unfilled:

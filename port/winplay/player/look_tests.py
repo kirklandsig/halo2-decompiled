@@ -23,8 +23,10 @@ LOOK_TAP_GAP = 0.5              # seconds between a tap's judging and the next
 LOOK_STILL, LOOK_HELD = 0.6, 1.0    # the player's own view: its point moves less than this as it tilts (a scene's camera
                                 # flies), and it holds still when nothing turns it, within so many degrees
 LOOK_TAP_MOVED = 1.0            # degrees a tap must tilt the view to count as moving it
-# and to show which way the stick goes: so many, the camera still for so many seconds before, in so many taps in a row, for a
-# scene's camera moves too. Once a test has passed the normal way that is known
+# To learn whether the stick is inverted, require at least LOOK_WAY_MOVED degrees of tilt
+# after LOOK_TAP_QUIET seconds of quiet. A scene's camera can move too.
+# Change the assumed direction after LOOK_WAY_TAPS qualifying taps in a row contradict it.
+# Once a test passes the normal way, keep that direction.
 LOOK_WAY_MOVED, LOOK_TAP_QUIET, LOOK_WAY_TAPS = 3.0, 1.0, 2
 WALKED = 0.5                    # the camera's point moved this far in a try: the player walks
 WALK_TRY_READS, WALK_TRY_TURN = 12, 90.0    # the reads of a try, and the degrees turned between two
@@ -39,13 +41,14 @@ class LookTests:
         self.begin_look_tests()
 
     def begin_look_tests(self):
-        """From the first look test on, at the start and after a set back."""
+        """Resets the counts seen, pending actions and direction checks for a new attempt.
+        Keeps the learned rates, turn direction and record of earlier attempts."""
         self.seen_counts = None     # globals 17 and 18 as last read
         self.branch = None          # after the four: "normal", "inverted" or "other"
         self.tap = None             # the tap, turn or walk try that is out
         self.need_turn = False      # a walk try moved nothing: a turn comes next
         self.holding = False        # whether the view is held for the count
-        self.unanswered_taps = 0       # taps in a row with no clear answer, twice for one that moved nothing
+        self.unanswered_taps = 0       # a nonzero value limits the next look tap to one read and lengthens the pause
         self.against = 0            # clean taps in a row that moved it against the stick's way taken
         self.way_known = False      # a test passed the normal way
 
@@ -83,7 +86,9 @@ class LookTests:
     # ---- the pushes
 
     def answer_tests(self, pad, now, second, samples):
-        """One look at the tests, or at the walk tries after them."""
+        """Advances the look tests and the walking attempts by one poll.
+        Finish a pending push first. When the delay ends and a view is available,
+        tap the look stick, try walking or turn after a failed walk."""
         if self.tap is not None:
             self.tap_over(pad, now, second, samples)
             return
@@ -175,7 +180,8 @@ class LookTests:
         self.next_at = second + gap * self.pace
 
     def judge_look(self, t, after, row):
-        """What a tap of the look stick did; the seconds until the next."""
+        """Records whether the tap answered a look test and learns from the camera when available.
+        Returns the delay in seconds before tap_over scales it by the player's pace."""
         row["what"] = "look test %d: the view %s, %d reads" % (t["answers"] + 1, "up" if t["want"] > 0 else "down", t["reads"])
         row["answered"] = self.answers > t["answers"]
         if row["answered"]:
@@ -224,7 +230,8 @@ class LookTests:
         return LOOK_TAP_GAP
 
     def judge_try(self, t, after, row):
-        """Whether the player walked."""
+        """Records whether the player walked and returns the delay before the next action.
+        A failed attempt calls for a turn. A successful one starts the walk phase immediately."""
         moved = distance(t["before"].point, after.point) if after is not None else 0.0
         walked = moved >= WALKED
         row.update({"what": "a walk tried (%d reads)" % t["reads"], "answered": walked, "moved": round(moved, 2)})

@@ -83,9 +83,12 @@ static void make_numbers(unsigned *block, float scale, int directions)
 	memcpy(block, number, sizeof(number));
 }
 
-/* The input with this number, repeatable for the same function, shape and only_truths setting.
-   A float argument is a share of one, or in every other input a number from -64 to 64,
-   for decibels, angles in degrees and speeds. */
+/* Fill t with the numbered input. Its pointers refer to the working copy that run
+   fills before each call. The same number gives the same input for the same
+   function, shape and only_truths setting.
+   Float arguments range from 0 up to 1 on even inputs and from -64 up to 64
+   on odd inputs. Both ranges exclude the upper end. The wider range covers
+   decibels, angles in degrees and speeds. */
 static void make_input(struct function const *f, unsigned number, struct trial *t)
 {
 	int i, blocks = 0;

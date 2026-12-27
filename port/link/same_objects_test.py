@@ -199,8 +199,10 @@ def parts(data):
 
 
 def differences(before, after):
-    """[(how, a part's name)] of two objects' parts: "another", "new", "gone", or one ("order", "") for the same parts in
-    another order"""
+    """Return a list of (change, name) pairs for the two objects.
+    "another" means the name occurs in both objects with different contents.
+    "new" and "gone" mean the name occurs only after or only before the change.
+    Return [("order", "")] if only the order changes, or an empty list if the objects agree."""
     old, new = collections.defaultdict(list), collections.defaultdict(list)
     for side, all_ in ((old, before), (new, after)):
         for name, what in all_:
@@ -337,7 +339,7 @@ PLANTS = [
 
 
 def plain_name(name):
-    """a decorated name's own word"""
+    """Return the name before the first @, without any leading question marks."""
     return name.lstrip("?").split("@")[0]
 
 

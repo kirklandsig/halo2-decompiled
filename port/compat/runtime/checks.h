@@ -1,7 +1,10 @@
-/* Report failed assumptions and compiler checks at the game source
-   location. Suppress repeats while the game runs. HALO2_PORT_ASSUME_STOP=1
-   stops on a failed assumption. A failed stack check stops immediately
-   because the return address may be damaged.
+/* Report failed assumptions and compiler checks at their game source
+   locations. Start at port_assume_reached for __assume(0). The three
+   __ubsan_handle_ functions check invalid bool values, indirect calls
+   through the wrong type and overflowing float conversions.
+   Suppress repeat reports while the game runs. HALO2_PORT_ASSUME_STOP=1
+   stops on a failed assumption. __security_check_cookie stops immediately
+   on a failed stack check because the return address may be damaged.
    Part of msvc_runtime.c. */
 #define PORT_ASSUME_PLACES 64
 

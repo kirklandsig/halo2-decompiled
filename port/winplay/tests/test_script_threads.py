@@ -1,4 +1,7 @@
-"""port/winplay/tests/test_script_threads.py: the level's script threads, read from a made-up program's memory."""
+"""Test how the harness reads a level's script threads from simulated program memory.
+
+Start with script_reader for a thread that changes from waiting to sleeping. script_world builds the memory
+it reads. The last two checks cover command options and requests for Windows thread locations."""
 
 import os
 import re

@@ -144,8 +144,9 @@ static bool read_table(void)
 	return true;
 }
 
-/* Finds the recorder's row for a writer, method and same_method flag, or returns 0.
-   A return address just past the function's entry identifies the writer. */
+/* Returns the first row that matches the method, same_method flag and writer address range, or 0 if none matches.
+   The recorder stores the return address of the space request. This test accepts an address more than zero
+   and less than 0x400 bytes past the function's entry. Nearby functions can have overlapping ranges. */
 static struct row *find(void *function, unsigned long method, int same_method)
 {
 	for (int i = 0; i < row_count; i++)

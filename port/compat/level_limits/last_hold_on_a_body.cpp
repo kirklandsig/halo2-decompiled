@@ -45,7 +45,9 @@ void __fastcall havok_entity_request_late_update(hkEntity const *entity)
 	body->updated = true;
 }
 
-/* Ends a step in which this body fell asleep and tells whether the game asked it while it was there. */
+/* Ends a step in which the body falls asleep. Returns true if the game makes no call on the body after
+   destruction, requests an update exactly when the body still sleeps, and destroys it exactly when
+   the step holds the last reference. */
 static bool step_asks(c_test_body *body, short holds, bool awake)
 {
 	static c_havok_reference_counted *bodies[1];

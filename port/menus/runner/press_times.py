@@ -1,4 +1,6 @@
-"""What the frames between a press and its finished screen are spent on (run.py --times)."""
+"""Measure where the time goes between a button press and its finished screen (run.py --times).
+Start with FrameWatcher to see how the runner collects samples. See press_frames for how it
+uses them to time one press."""
 import bisect
 import os
 import pathlib
@@ -238,8 +240,9 @@ def press_frames(samples, parts, press, read, turn, target, until):
 
 
 def timed_presses(rows, turns, samples, parts):
-    """Puts into each press's row what went by up to its finished screen (press_frames), from the seconds of every
-    change the runner saw (TURNS). A press with no change before the next recorded press read has none."""
+    """Adds timings through the finished screen to each press's row. TURNS gives the run second of each change
+    the runner sees. Look for a change before the next press with a recorded read. Use that press's read time
+    if its press time is missing. Leave the timings empty if there is no change in that interval."""
     reads = [r["read"]["second"] if r.get("read") else None for r in rows]
     for i, r in enumerate(rows):
         r["frames"] = None

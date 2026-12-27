@@ -1,7 +1,12 @@
-/* port/runtime/host_windows_threads.c: the host layer's clocks, sleeps and
-   threads, on Windows: mutexes and conditions on slim locks and condition
-   variables, a thread's processor time, and per-thread values. Built only
-   for Windows. */
+/* port/runtime/host_windows_threads.c implements the host layer's clocks,
+   sleeps and threads on Windows. It also provides per-thread values and
+   builds mutexes and condition waits on Windows slim locks and condition
+   variables. Built only for Windows.
+
+   Start at port_host_clock_gettime for the clocks, including a thread's
+   processor time. For locking, start at port_mutex_take. The comment on
+   port_thread_record explains who keeps and frees each thread's record
+   and handle. */
 
 #ifdef _WIN32
 
@@ -332,10 +337,11 @@ int pthread_cond_destroy(pthread_cond_t *condition)
 	return 0;
 }
 
-/* gives the mutex up and sleeps on the condition in one step (the slim
-   lock is held from the give-up until the sleep releases it, so a signal
-   sent once the mutex is free cannot be missed), then takes the mutex
-   back with its count */
+/* Releases the mutex and waits on the condition in one step, then takes
+   the mutex back with its original count. The waiting thread holds the
+   slim lock until the sleep releases it. A thread that takes the same
+   mutex before signaling therefore cannot signal in the gap between
+   release and sleep. */
 static int port_condition_wait(pthread_cond_t *condition, pthread_mutex_t *mutex, int clock,
 	const struct timespec *deadline)
 {

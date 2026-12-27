@@ -20,6 +20,9 @@ static dword port_visible[k_game_cluster_mask_words];
 static int port_next;
 
 void *actor_get_character_perception_settings(long) { return 0; }
+/* Add the actor's visible clusters to the group's mask.
+   The caller passes the group's mask as both the first input and
+   the destination, so the stub reads it through destination. */
 void bitset_or(dword const *, dword const *b, dword *destination, long bit_count)
 {
 	for (int i = 0; i < (bit_count + k_cluster_bit_mask) >> k_cluster_word_shift; i++)

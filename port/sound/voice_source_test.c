@@ -297,7 +297,9 @@ static void everybody_talks(void)
         sound_voice_enable(talker, 0);
 }
 
-/* What the engine asks before it gives a missing piece up. */
+/* Checks how many milliseconds of playback remain, including the startup wait.
+   A recent break in a word gives 0. No talk gives -1.
+   The engine uses this result to decide when to give up on a missing piece. */
 static void what_is_left(void)
 {
     static int16_t tone[1600];

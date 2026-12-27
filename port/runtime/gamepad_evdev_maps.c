@@ -1,10 +1,15 @@
-/* port/runtime/gamepad_evdev_maps.c: which line a gamepad on Linux is read by.
+/* port/runtime/gamepad_evdev_maps.c: identifies Linux gamepads and chooses
+   how to read their buttons and axes. Each SDL controller mapping is one
+   line that assigns the device's controls to positions on a gamepad.
 
-   A line, in the form of SDL's game controller mappings, says which button and
-   axis of a device is which on a gamepad. The player's own, a launcher's and
-   those of the window library are kept here, and the few of the port. For
-   each device the one that fits is chosen, or none where the kernel's names
-   are right. gamepad_evdev_binds.c reads the line itself. */
+   Start with port_evdev_choose_map for the order of preference. It chooses
+   a line from the player, a launcher, the window library or the port, or
+   returns NULL to use the kernel's names. gamepad_evdev_binds.c reads the
+   chosen line.
+
+   port_evdev_describe reads a device's identity and controls.
+   port_evdev_load_maps loads the player's and launcher's mappings and
+   the lists of devices to include or ignore. */
 
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -176,7 +181,8 @@ static int port_evdev_library_text(struct dl_phdr_info *library, size_t size, vo
 	return 0;
 }
 
-/* The library stays loaded: the window has it open too */
+/* Opens the window library and collects mappings from the loaded SDL
+   libraries. The library stays open because the window uses it too. */
 static void port_evdev_load_known_pads(void)
 {
 	const char *file = port_setting("HALO2_PORT_WINDOW_LIBRARY");
@@ -272,12 +278,17 @@ int port_evdev_ignored_device(const struct port_evdev_description *description)
 	return 1;
 }
 
-/* the line for a device, or NULL: the bus, vendor and product (or name) must
-   agree, and the name's check where the line gives one other than 0. The version
-   agreeing or a match by name counts 4, a nonzero check field 2, and in the GUID a check of 0 or the
-   name's 1; the best, and of equals the last read. For a half of a gamepad
-   (gamepad_evdev_halves.c) the player's own lines alone count: by one of the
-   lists that launchers hand on it would play by itself, with one stick */
+/* Returns the highest scoring mapping for the device, or NULL if none fits.
+   The last line read wins a tie. The bus and the vendor and product must
+   match. Without vendor and product numbers, the name in the GUID must
+   match instead. A nonzero crc field must match the device name's checksum.
+
+   A matching version or a match by name earns 4 points. A nonzero crc
+   field earns 2. The checksum inside the GUID earns 1 if it is zero or
+   matches the device name's checksum.
+
+   For half a gamepad (gamepad_evdev_halves.c), only the player's own lines
+   count. A launcher's list could make the half play alone with one stick. */
 static const char *port_evdev_find_map(const struct port_evdev_maps *maps, const struct port_evdev_description *description)
 {
 	const int is_half = port_evdev_which_half(description) != PORT_EVDEV_WHOLE;

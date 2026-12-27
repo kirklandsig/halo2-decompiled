@@ -132,7 +132,8 @@ DASHBOARD_PLAYER_LINE = r"port runtime: the game asked for the console's page fo
 
 
 def console_line_checks(output, errors, mode):
-    """a delete that fails, a note of the game's and the dashboard's end say so on the standard error, the last two once"""
+    """Check the messages on standard error for a failed deletion, the game's notes and a request for the dashboard.
+    Each distinct note and each of the two dashboard messages must appear once."""
     lines = errors.replace("\r", "").splitlines()
     deleted = errors.partition("a delete that fails begins")[2].partition("a delete that fails is over")[0]
     return [("PASS" if DRIVES_PREFIX in deleted and "another program holds it" in deleted else "FAIL", "XDeleteSaveGame",
@@ -435,14 +436,15 @@ def make_drives_folders(root, stem):
     (root / "forbidden").chmod(0o555)
     # (another user's; a folder of the test's own with no right to read it could not be cleared away after the run)
     (root / "unlisted").symlink_to("/proc/1/fd")
-    # saved games as an earlier program left them (save_folders.c,
-    # port_saves_start): two it was ended in the middle of making, a whole
-    # one, one that another program may be making just now, two that a folder
-    # kept the same on two PCs has not whole yet, two with empty files, one of
-    # them with a byte in another, a folder with a name the runtime gives
-    # none, and a file with a save folder's name; then three with profiles
-    # of zeros: one without a campaign, one with a copy of the whole
-    # save's, and one with a campaign that is its own
+    # Make the saves that port_saves_start in save_folders.c finds at startup.
+    # The last two digits of each folder name identify the case.
+    # 01 and 02 are interrupted saves. 03 is complete. Another program may
+    # still be writing 04. 05 is a file with a save folder's name.
+    # 06 and 07 may still be arriving from another PC.
+    # 08 and 09 have empty profiles. 09 also has a nonempty file named other.
+    # Halo is a folder with a name the runtime never gives a save.
+    # 0A, 0B and 0C have profiles full of zeros. 0A has no campaign.
+    # 0B has a copy of 03's campaign. 0C has a campaign of its own.
     (root / "u").mkdir()
     long_ago, today = time.time() - 2 * 86400, time.time() - 3600
     for name, files, when in (("00000001", ("savename.port",), long_ago), ("00000002", (), long_ago),
@@ -587,7 +589,9 @@ def closed_gamepad_checks(output, errors, mode):
 
 
 def map_line_checks(output, errors, mode):
-    """what the Linux backend says of a pad with buttons of its own numbers, and of a player's lines that are none for it"""
+    """Check how Linux reports gamepad mappings it cannot use.
+    A mapping for another system leaves the pad needing a mapping. With unreadable lines,
+    the test also expects a message naming the mapping the pad uses."""
     lines = [line[len("port runtime: gamepads: "):] for line in errors.splitlines() if line.startswith("port runtime: gamepads: ")]
     if mode == "no-line":
         want = [r"HALO2_PORT_GAMEPAD_MAP has lines for another system alone\. Copy .* platform:Linux ",
@@ -609,8 +613,10 @@ def joypad_line_checks(errors):
 
 
 def gamepad_line_checks(output, errors, mode):
-    """the backend's line about a pad that Windows has and its gamepad library
-    does not know: one for each model, once, and none while a gamepad plays"""
+    """Check the Windows gamepad test's messages for the selected mode.
+    The controller tests count reports about connections, button mappings and motors.
+    Each model the gamepad library does not recognize gets one warning unless another
+    gamepad is playing. The stack overflow tests check the crash report."""
     if mode == "joypads-sticks":
         plays = re.findall(r"port runtime: gamepads: a gamepad that .* \((\w+:\w+)\) is in port 1 all the same", errors)
         guessed = re.findall(r"port runtime: gamepads: the list is that of PlayStation pads, .* the one with (\w+) in its first word", errors)

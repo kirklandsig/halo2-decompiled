@@ -1,5 +1,6 @@
 /* Test the port's C runtime from a caller compiled like the game.
    msvc_runtime_test.py builds this program and checks the output.
+   Start at main for the choice of run and the list of ordinary tests.
    The ordinary run prints each failed check and returns a nonzero
    status if any fail. Text and sorting have separate test headers.
 
@@ -101,12 +102,12 @@ extern "C" size_t __cdecl port_operator_new_blocks(void);
    so port/compat's stdlib.h does not declare it */
 extern "C" char *__cdecl getenv(const char *name);
 
-/* The second mode: an object constructed in a pool (static storage here,
-   as the game's pools are blocks of its own) is released with delete, as
-   a class does whose deleting destructor reaches operator delete instead
-   of the pool's release. The runtime's operator delete must refuse the
-   address and stop the program; a return from it is the failure. The
-   object's address is printed first, to be found in the message. */
+/* Test that operator delete refuses an object in a pool and stops the
+   program. A return from operator delete means the test fails.
+   The game owns its pool storage. This test uses static storage and
+   calls delete to reproduce what happens when a class's destructor
+   calls operator delete instead of returning the object to the pool.
+   Print the address first so the driver can check it in the message. */
 static int delete_pool_object(void)
 {
 	static long pool[64];

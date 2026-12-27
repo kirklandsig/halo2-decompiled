@@ -1,5 +1,6 @@
 // Checks that unhandled light projection modes give the same shadow constants as mode 2, whatever the stack holds.
-// A light can have mode zero between levels. Clang used a distance that the switch left unset.
+// A light can have mode zero between levels. The test fills the stack with a large value
+// so that a distance left unset by the switch can change the shadow constants.
 
 #include "../../../src/light_shadow_constants.cpp"
 #include "check.h"
@@ -16,7 +17,8 @@ void render_target_set_size(long, dword, dword) {}
 long real_ceiled_to_long(real value) { return (long)value; }
 extern "C" void __cdecl port_assume_reached(const char *, int, const char *) { port_unreached++; }
 
-/* what an earlier call leaves on the stack, where a value that is never set would come from */
+/* Fills 512 words on the stack with value and returns the last word.
+   A later call can read these values if it leaves a local variable unset. */
 static __declspec(noinline) real port_fill_stack(real value)
 {
 	real volatile words[512];

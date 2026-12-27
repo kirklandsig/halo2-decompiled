@@ -24,7 +24,8 @@ class AtTheKeyboard(Vehicles, Things, Walking, Careful):
         self.tried = []             # (the inputs of a press, what was wrong with it or None), each in turn
 
     def made(self, last):
-        """Whether the window reports the last script line. For a press, wait for the key-up report."""
+        """Return whether the last 40 log lines include the window's report for the last script line.
+        A press counts only when the window reports the key release."""
         mark = re.compile(r"key script: .*\(line %d,.*%s$" % (self.lines_said, " up" if " press " in last else ""))
         return any(mark.search(line) for line in self.run.lines()[-40:])
 

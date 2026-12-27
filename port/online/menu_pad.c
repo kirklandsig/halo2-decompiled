@@ -6,6 +6,10 @@
    timed from the start, a slow copy can get one before its screen is there.
    Without the setting PORT_ONLINE_MENU_PAD this file does nothing.
 
+   Start at menu_pad_thread, which reads the commands. Follow a command
+   through menu_pad_whole_line. For taps and steering, menu_pad_before_read
+   runs on the game's thread and advances the gamepad before each read.
+
    With PORT_ONLINE_MENU_PAD naming a file, a thread plugs one gamepad into the
    runtime's first free port at the start and reads the lines added to the file
    from then on, every 50 ms (10 ms while steering). The file may not exist
@@ -59,8 +63,10 @@
    How the reads are counted. The runtime calls menu_pad_before_read before each
    of the game's reads. That is the hook of a backend that reads its devices when
    asked, so taps and steer lines need HALO2_PORT_GAMEPADS=0, which turns off
-   the device search. Otherwise a tap is a press of 0.1 s, as it is when the game does
-   not read the gamepad for 30 s, and a steer line is reported once and left out.
+   the device search. Otherwise each button in a tap is pressed for 0.1 s.
+   Steer lines are ignored with one warning. A tap that counts reads has
+   30 s to finish. If no read starts it, each button is pressed for 0.1 s
+   instead. If it starts but does not finish, the gamepad is released.
    With the setting the reads are counted from the start (menu_pad_reads;
    menu_copies.py reads it for the copy's frame times).
 
@@ -318,9 +324,11 @@ static void menu_pad_press_each(int port, const struct menu_pad_button *const *b
 	menu_pad_set(port, buttons[count - 1], 0);
 }
 
-/* gives a tap to the game's next reads and waits until they have taken it:
-   returns the state before setting it idle (idle: it was made whole).
-   reads: how many there were meanwhile */
+/* Queue a tap for the game's next reads and wait up to MENU_PAD_TAP_WAIT
+   seconds. Store the number of reads during the wait in *reads.
+   Return the state before resetting it to idle. MENU_PAD_IDLE means the
+   tap finished. MENU_PAD_PENDING means no read started it. MENU_PAD_DOWN
+   or MENU_PAD_UP means the wait expired partway through the tap. */
 static int menu_pad_tap_by_reads(struct menu_pad *pad, const struct menu_pad_button *const *buttons, int count, unsigned long *reads)
 {
 	double start = menu_pad_now();
@@ -350,8 +358,9 @@ static int menu_pad_tap_by_reads(struct menu_pad *pad, const struct menu_pad_but
 	return state;
 }
 
-/* a tap of one button or several in turn (see the top of the file), made
-   before it returns */
+/* Tap one button or several in turn and wait for the tap to finish.
+   If the game stops reading partway through, release the gamepad and
+   return. See the top of the file for the timed fallback. */
 static void menu_pad_tap(struct menu_pad *pad, const struct menu_pad_button *const *buttons, int count)
 {
 	const char *who = menu_pad_who(pad);
@@ -547,8 +556,10 @@ static int menu_pad_press_line(struct menu_pad *pad, char **words)
 	return 1;
 }
 
-/* splits one line of the file in place and carries out its command.
-   Any command but "end" can begin with "pad N" */
+/* Split one line in place and handle its command. Any command but "end"
+   can begin with "pad N". Return 0 if the caller should report a bad line.
+   A nonzero result also covers a command skipped because menu_pad_plug
+   already reported that no port was free. */
 static int menu_pad_whole_line(char *line)
 {
 	struct menu_pad *pad = menu_pads;

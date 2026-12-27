@@ -1,5 +1,8 @@
-"""The queue between the mixer and the host (host_output.c): the runs through it, and what each must give. A judge takes an
-OutputRun and the output's name and gives the check's label and its problems."""
+"""Check how the queue in host_output.c delivers the mixer's frames to the host.
+Start with minute_runs for the long tests on the PC clock. test_outputs.py also runs the shorter cases.
+A judge takes an OutputRun and the output's name and returns a label and a list of problems.
+For tests on the clock that follow_test.c controls, start with FOLLOW_CASES and follow_check.
+"""
 import collections
 from functools import partial
 import re
@@ -219,14 +222,17 @@ class Drifted:
         return f"steps between frames {sorted(self.steps.items())[:6]}"
 
     def check_lines(self, kind, excused):
-        """What it said beside the following: its counts, with frames dropped only where the skips are EXCUSED"""
+        """Check the log lines other than the report of clock corrections.
+        Allow only counts of underruns and dropped frames. Allow drops only when EXCUSED is true.
+        Without that exception, even a count line requires a dry spell."""
         counts = rf"sound: {kind} output: \d+ underruns, {self.dropped if excused else 0} frames dropped"
         if (self.dropped or self.other_lines and not self.spells) and not excused or \
                 any(not re.fullmatch(counts, line) for line in self.other_lines):
             self.problems.append("said " + " | ".join(self.other_lines))
 
     def check_told(self):
-        """The counts of the following, said when it changed anything"""
+        """Check that the output reports the frames left out and repeated in the recording.
+        Expect one report if either count is nonzero and none otherwise."""
         changed = self.left_out, self.repeated
         if self.told != ([changed] if any(changed) else []):
             self.problems.append(f"said {self.told}, not {changed}")
@@ -246,8 +252,10 @@ def drift_owed(ppm, seen):
 
 
 def followed(run, kind, ppm):
-    """A device off the clock, followed. Skips pass where a busy machine caused them: with a dry spell seen, or, as a slow
-    device's queue is fuller than its lead, with the following done all the same"""
+    """Check that the queue repeats frames for a fast device and leaves frames out for a slow one.
+    A busy machine can also cause skips. Accept them only if they account for all reported drops
+    and the device runs dry or a slow device still gets the minimum clock correction.
+    A slow device can skip frames without running dry because its queue holds more than its lead."""
     seen = Drifted(run, kind, ppm)
     changed, other = (seen.repeated, seen.left_out) if ppm > 0 else (seen.left_out, seen.repeated)
     owed = drift_owed(ppm, seen)

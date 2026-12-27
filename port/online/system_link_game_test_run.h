@@ -1,7 +1,9 @@
-/* port: a copy of the game as the system link game test and the full house
-   test run it: its start-up, a frame of the game's main loop, the game's and
-   the session's state in words, the files by which the copies tell each other
-   how far they are, and the sign-in. Both tests include this file first. */
+/* port: The system link game test and the full house test use this file to
+   start and run each copy of the game. Both tests include it first.
+   Begin with start_up and main_menu_first. Follow frames into frame for one
+   pass of the main loop and pace for the wait at the end of a frame.
+   This file also handles sign-in, reports the game and session state, and
+   writes the files that tell the other copies how far this copy has come. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_RUN_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_RUN_H
 
@@ -365,7 +367,10 @@ static bool late_asked;
    The clock is the one that all copies share (port_link_test_shared_milliseconds) */
 static bool samples_by_clock;
 
-/* a file's name with the number of the game: the second one's end in "-2" */
+/* Returns the file name with the game number appended, such as "-2" for
+   the second game. For the first game it returns name itself. Otherwise
+   the result stays valid until the fourth subsequent call that appends
+   a game number. */
 static const char *numbered(const char *name)
 {
 	static char buffer[4][64];
@@ -377,7 +382,8 @@ static const char *numbered(const char *name)
 	return out;
 }
 
-/* the name of a client's file in the shared folder: its own and what happened */
+/* Returns a shared file name made from the client's name and what happened.
+   The result stays valid until the fourth subsequent call to client_file. */
 static const char *client_file(const char *what)
 {
 	static char buffer[4][48];

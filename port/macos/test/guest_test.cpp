@@ -1,5 +1,6 @@
-/* port/macos/test/guest_test.cpp: a small program built like a game file (port/probe.py, arm64-32) with the
-   window's pass, and run by port/macos/test/loader.c. Each bit of the result is one check that passed. No game data. */
+/* Test the LLVM pass that maps the game's 32-bit addresses into a 4 GB region of the Mac process.
+   port/probe.py builds this program like a game file for arm64-32. port/macos/test/loader.c runs it.
+   Each set bit in the result represents one check that passed. The test needs no game data. */
 
 struct host {
     void (*print)(const char *text);

@@ -1,6 +1,8 @@
 /* Measure how the host sorts ties and rounds math results.
-   Repeat the math calls at the game's 53-bit x87 precision.
-   The game uses its own sort so every host orders ties alike.
+   Start at port_sort_test for the order of ties. The game uses
+   its own sort so every host orders ties alike.
+   Start at port_math_test for rounding. It repeats the math calls
+   at the game's 53-bit x87 precision.
    host_differences_test.py builds this for 32-bit hosts and passes
    an optional sample count for each function. Differences are printed
    for inspection and leave the exit status unchanged. */
@@ -153,7 +155,8 @@ static void port_sort_test(void)
    For float functions, also compare with the double function rounded to
    float. Repeat the host calls at the game's 53-bit x87 precision. */
 
-/* the distance in units in the last place between two doubles */
+/* Count the steps between a and b through consecutive double values.
+   Each step is one unit in the last place. Positive and negative zero count as one value. */
 static long long port_ulps(double a, double b)
 {
 	long long x, y;

@@ -124,7 +124,9 @@ def plain(name):
 # ---- the save ----
 
 def saved(path):
-    """the state in a saved campaign, or in the newest auxilary.bin below a folder, even if empty"""
+    """Return the state bytes of a saved campaign.
+    For a folder, choose the newest auxilary.bin below it, even if it is empty.
+    Raise Unusable if the chosen file has no campaign. Do not try an older file."""
     if path.is_dir():
         found = sorted(path.rglob(FILE), key=lambda p: p.stat().st_mtime)
         if not found:

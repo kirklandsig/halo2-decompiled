@@ -1,6 +1,7 @@
-/* The streams' calls as the game makes them: the queue of two packets, a
-   function that hands on the next packet, the pitch, both kinds of flush, the
-   settings, and a stream that plays into a buffer. */
+/* Test the stream calls the game makes. Start with queue_checks for the
+   two-packet queue, the callback that submits another packet, pauses and
+   both kinds of flush. Then see voice_checks for pitch, voice settings
+   and a stream that plays into a buffer. */
 #include "checks.h"
 
 /* The state's bit for a stream that has not played out (stream.c). */
@@ -46,7 +47,9 @@ static void work_after(DWORD ms)
     DirectSoundDoWork();
 }
 
-/* A stream with no room for a packet is refused. The queue's own is made. */
+/* Check that the device refuses a stream with no room for a packet.
+   Then open the queue's stream and prepare its refill packet. Return
+   true if the queue's stream opens. */
 static bool open_queue(LPDIRECTSOUND sound, queue *q)
 {
     WAVEFORMATEX wave = {WAVE_FORMAT_PCM, 2, 1000, 4000, 4, 16, 0};

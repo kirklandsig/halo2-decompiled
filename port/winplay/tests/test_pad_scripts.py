@@ -1,5 +1,8 @@
-"""port/winplay/tests/test_pad_scripts.py: the script a run reads: when it begins, how long its presses are, what comes after
-it, and a run begun again when its first press came too early."""
+"""Test how the harness prepares gamepad scripts and decides when to restart a run.
+
+Start with script_delay for delays and press lengths, difficulty_taps for menu choices,
+and second_script_copy for a second script. Start with pad_step_forms for runtime records
+and title_frames for the title screen timing that tells the harness when a first press is too early."""
 
 import math
 import os
@@ -56,7 +59,7 @@ def script_delay():
         assert pad and pad[0]["note"] == steps[1]["note"], pad
         status, _, err = capture(stage.argv("--no-data", "--script", "title", "--script-delay", "-1"), stage.env())
         assert status != 0 and "--script-delay" in err
-    # a script with times counted from the step before: only the first moves
+    # Only the first timestamp changes. The relative +3 stays the same, so both steps run five seconds later.
     got = script_copied("# a test script\n2 press start-button 1 # first\n+3 press a-button 1 # second\n", 5)
     assert [g["time"] for g in got] == [7.0, 10.0] and got[1]["note"] == "second", got
     return "%d steps, each 12.5 s later" % len(steps)

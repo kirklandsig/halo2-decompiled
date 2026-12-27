@@ -1,8 +1,9 @@
-/* A sound's way from its samples to the sums of a block: the speakers', the
-   rooms' and those of the input buffers. A route is one line of the voice's
-   list, a bin and a level. A placed sound's levels come from where it stands,
-   and a level that moves glides to its new value (docs/mixing.md, "Levels and
-   the way to the speakers" and "Placed sounds"). */
+/* Routes a block of samples to speakers, rooms and input buffers.
+   Start at sound_route_paths for the source's level and position.
+   Then follow route_one to the destination of each route. A route is one
+   entry in the voice's list, with a bin and a level. A placed sound's
+   position sets its levels. Each changing level glides to its new value.
+   See docs/mixing.md, "Levels and the way to the speakers" and "Placed sounds". */
 #include "routing.h"
 #include <float.h>
 #include <math.h>
@@ -354,7 +355,9 @@ static uint32_t glide_silent(struct sound_glide *glide, unsigned route)
    in add_sends or voice_observer_compute_mix_bins. With no front or no rear corner listed,
    both scales are zero and fold supplies the shares.
 
-   Both bins carry the same samples. Adding their levels can give up to 1.21 times the sound's level.
+   Both bins carry the same samples. For a placed sound directly to one side,
+   the front and rear shares are each the square root of one half. Adding them
+   gives about 1.41 times the sound's level.
    The scale brings each side's sum to the square root of the sum of squares, as sound_driver_channel_update
    measures the level across four speakers. On two speakers add_source_mixbins moves a rear sound to the
    front at full level, and add_effect_sends_split omits the rear sends.

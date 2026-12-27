@@ -8,9 +8,10 @@
 A picture here is one pass through main_loop_run_frame. An update is one call to game_loop_tick.
 update_rate_test_count.c counts calls between successive starts of the main loop.
 
-Compare mean calls per picture for pictures with 0, 1 and 2 updates. A steady count suggests
-a function runs per picture. A count proportional to the number of updates suggests it runs
-per update. Check these classifications against ROWS, taken from port/compat/docs/picture_and_clock.md.
+Start at report to see how the test checks the counts against ROWS from port/compat/docs/picture_and_clock.md.
+For each function, means gives the average calls per picture for pictures with 0, 1 and 2 updates.
+The function sort classifies these averages. A steady count suggests the function runs per picture.
+A count proportional to the number of updates suggests it runs per update.
 
 The program is one of port/link.py's for Linux, with a call at the start of each of the game's functions:
 

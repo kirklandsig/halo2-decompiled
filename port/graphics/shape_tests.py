@@ -1,5 +1,9 @@
-"""Pipelines made ahead of their draws: the shapes kept from run to run, a level's shapes and those of the game's own
-passes."""
+"""Test how Vulkan prepares pipelines before their first draw.
+Start with run_shapes_test for shapes saved between runs. It compares drawing
+immediately with waiting for the saved pipelines.
+run_levels_test checks preparation, reuse and memory use as levels change.
+run_own_test checks the game's own passes with and without saved shapes.
+The last two compare pictures with the software path."""
 
 import concurrent.futures
 import os

@@ -1,6 +1,12 @@
-/* port/runtime/sse_fixup.c: the fix-up of SSE instructions whose memory
-   operand has to be on a 16-byte boundary and is not, in every program that
-   links the runtime, on 32-bit x86 Linux and Windows.
+/* port/runtime/sse_fixup.c handles SSE instructions that fault because
+   their memory operands miss a required 16-byte boundary. It serves every
+   program that links the runtime on 32-bit x86 Linux and Windows.
+   On Linux it also reports crashes and stack overflows, sends the program
+   an interrupt and limits how long shutdown can take.
+
+   Start at port_sse_vectored on Windows or port_sse_handler on Linux.
+   Both use port_sse_decode to recognize an instruction. For shutdown on
+   Linux, start at port_host_interrupt and port_host_end_limit.
 
    Why. The console's compiler happens to put some of the game's stack
    buffers on a 16-byte boundary, and the game's code then reads the
@@ -46,9 +52,11 @@
    that is not writable, fails there and not in the handler), or through a
    pipe where the system refuses the two calls; on Windows
    after VirtualQuery says every page of the 16 bytes is committed and
-   readable, or writable for a store. A store the host takes only in part
-   (its end on a page it refuses) has its first part put back. An instruction
-   that cannot be done so is not done: the fault goes on as below.
+   readable, or writable for a store. If process_vm_writev writes only
+   the first part of a store because the next page refuses it, the handler
+   tries to restore the original bytes. It does not check whether that
+   write succeeds. If the handler cannot complete the instruction, it
+   passes the fault on as described below.
 
    What goes on. Any other fault, and one that cannot be answered so, goes to
    what handled faults before: on Linux the signal's handler that was in
@@ -95,8 +103,9 @@
    address, the stack pointer, the thread's stack and the callers), and
    the fault goes on as any other (above): to the run image's report, or
    the default action, so the process ends as it did. On Windows the
-   start-up keeps room on each stack for its crash report
-   (windows/start.c) and the call, host_windows_threads.c's there, does nothing.
+   startup code reserves room for a crash report on stacks large enough
+   to hold it (windows/start_crash.h). The call to port_host_fault_stack
+   in host_windows_threads.c reports whether that startup code is present.
 
    A crash on Linux. With the default action the kernel ends
    the process and writes nothing: the shell of a terminal says one word,
@@ -318,8 +327,10 @@ static int port_sse_kind(unsigned int prefix, unsigned int second, struct port_s
 	return move->name != NULL;
 }
 
-/* the address of an operand in memory: ModRM at *AT, then SIB and the
-   displacement (32-bit addressing). *AT goes past them */
+/* Return the memory operand's 32-bit address and advance *at past its
+   encoding. The first byte (ModRM) selects the addressing mode and the
+   base register or a second byte (SIB). That byte gives the scale, index
+   and base. A displacement follows when the mode or base requires one. */
 static uint32_t port_sse_operand(const unsigned char **at, const uint32_t registers[8])
 {
 	const unsigned char *next = *at;
@@ -451,11 +462,12 @@ static int port_sse_write(uint32_t address, const void *bytes, size_t length)
 
 #else
 
-/* The two calls below may be refused: a sandbox's rule does it (Firejail's
-   usual one names the reading call), and a kernel can be built without them.
-   Then the bytes go through a pipe, whose read and write likewise fail at
-   memory that is not there and raise no fault. All of it may be called from
-   a signal handler. */
+/* Copy length bytes from from to to through a pipe. Return 1 only if
+   both the write and the read transfer all the bytes. An invalid address
+   makes the transfer fail without raising a fault in the handler.
+   This works in a signal handler when the kernel lacks process_vm_readv
+   or process_vm_writev or a sandbox refuses them. Firejail's usual rule
+   names the read call. */
 static int port_sse_through_pipe(void *to, const void *from, size_t length)
 {
 	int ends[2], good;
@@ -517,8 +529,10 @@ static int port_sse_write(uint32_t address, const void *bytes, size_t length)
 
 #endif
 
-/* the instruction itself, on the register's 16 bytes and the word of rounding
-   and marks in the saved state */
+/* Execute the instruction using the saved 16-byte XMM register and
+   the saved rounding mode and exception flags in MXCSR. Return 1 if
+   the thread can resume after the instruction. Return 0 if the memory
+   access fails. */
 static int port_sse_make(const struct port_sse_move *move, unsigned char *xmm, void *mxcsr)
 {
 	unsigned char operand[16];
@@ -1429,8 +1443,10 @@ static void *port_end_limit(void *unused)
 	_exit(128 + SIGINT);
 }
 
-/* its thread, with every signal but its own faults held off: a signal for
-   the program is for the program's threads. The first call counts */
+/* Start a thread that limits shutdown to PORT_END_SECONDS. Only the
+   first call sets the status and tries to start the thread. The thread
+   blocks all signals except the fault signals so the program's other
+   threads receive signals sent to the process. */
 void PORT_HOST_CALL port_host_end_limit(int status)
 {
 	static int begun;

@@ -54,8 +54,10 @@ def by_variables(lines):
 
 
 def written_out(function, divisor, first):
-    """What stands written out as the divisor of each quotient is worked out behind the FIRST one's own number, a variable before
-    it: by such a product or sum the console divides each time."""
+    """Returns true if the first quotient looks like a division by an expression written out in each quotient.
+    The numerator and divisor are both arithmetic results in the same block as the division. The numerator has
+    one use and comes first. A divisor saved in a variable comes before the numerator instead. The console
+    divides separately each time it sees the written-out expression."""
     f, (line, m) = function, first
     by, own = f.defined.get(divisor), f.defined.get(m.group(4))
     return f.steps.get(by, ("",))[0] == "binary" and f.steps.get(own, ("",))[0] == "binary" and own < by < line and \

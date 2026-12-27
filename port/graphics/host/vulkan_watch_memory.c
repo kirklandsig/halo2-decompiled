@@ -1,5 +1,8 @@
-/* port/graphics/host/vulkan_watch_memory.c: the Vulkan watch tracks images, their views, buffers and the memory
-   they occupy. It checks their uses and bindings and the ranges the processor maps, flushes or invalidates. */
+/* port/graphics/host/vulkan_watch_memory.c tracks images, their views, buffers and the memory they occupy
+   for the Vulkan watch. It checks their uses and the ranges the processor maps, flushes or invalidates.
+   Start at object_place to see how the watch checks and records both image and buffer bindings.
+   vkAllocateMemory applies the simulated memory limits. check_ranges tracks which writes the
+   processor and the card can see. */
 
 #include "vulkan_watch.h"
 
@@ -404,7 +407,9 @@ static int has_cached_coherent_host_memory(void)
 	return k < memory_kind_count;
 }
 
-/* Hollow memory maps successfully with all address bits set. */
+/* Check the allocation and the requested range. Record the mapping and where it ends.
+   WATCH_HOLLOW can give the caller an allocation with no usable addresses when a memory
+   limit is exceeded. Mapping such an allocation succeeds with all address bits set. */
 EXPORT VkResult vkMapMemory(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDeviceSize n, VkFlags f, void **p)
 {
 	struct object *o;

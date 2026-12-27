@@ -1,5 +1,6 @@
-/* port/graphics/device_test.cpp: test the graphics device through the game's own declarations
-   on the software path. Follow the game from start-up through drawing to shutdown.
+/* port/graphics/device_test.cpp tests the graphics device on the software path through
+   the game's own declarations. Start at main at the end of the file. Its calls follow
+   the game from startup through drawing to shutdown.
    test.py requires a check for every function and data word the device defines for the game.
    A check marked "returns" only checks that the call returns. */
 
@@ -441,8 +442,10 @@ static void register_game_headers(void)
 /* Either thread can wake late on a busy PC. One measurement within tolerance is enough. */
 enum { PACE_TRIES = 5 };
 
-/* Sleep for the requested milliseconds. Check the callback count against the
-   actual elapsed time at RATE calls per second, allowing 70 ms worth of calls either way. */
+/* Returns true if the vertical blank callback count is within tolerance on any try.
+   Each try sleeps for the requested number of milliseconds. The expected count
+   uses the actual elapsed time and rate in calls per second. The count can be
+   off by up to 70 ms worth of calls either way. */
 static bool blanks_keep_to(int rate, unsigned milliseconds)
 {
 	double const apart = rate * 0.07;
@@ -510,7 +513,9 @@ static void resets(void)
 	TEST_CHECK("D3DDevice_Reset", "forty resets between two sizes: each gets its size, so no memory is lost", fits);
 }
 
-/* another rate from the next blank on: 200 Hz, then video_settings_read's 50. (Half a second tells 50 from 60) */
+/* Checks the vertical blank rate after a reset to 200 Hz and then to the 50 Hz
+   that video_settings_read uses. Counting starts 40 ms after each reset.
+   Half a second of counting distinguishes 50 Hz from 60 Hz. */
 static void refresh_rates(void)
 {
 	static int const rates[2] = { 200, 50 };
@@ -584,7 +589,10 @@ static void intervals(void)
 	D3DDevice_Reset(&parameters);
 }
 
-/* push_buffer_reserve */
+/* Checks that MakeRequestedSpace gives push_buffer_reserve writable space
+   for a request smaller than a segment, a whole segment and more than the
+   entire buffer. After the largest request, the limit must still leave
+   writable space at the end of the buffer. */
 static void requested_space(void)
 {
 	DWORD *device = (DWORD *)D3D__pDevice;

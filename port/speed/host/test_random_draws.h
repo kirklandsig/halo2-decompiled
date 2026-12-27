@@ -1,6 +1,11 @@
 /* port/speed/host/test_random_draws.h: random draws of a few triangles over
    random textures, and random colour programs, for the host tests of what a
-   draw's plan makes of its program. */
+   draw's plan makes of its program.
+
+   Start with test_textures_made to fill the textures. test_random_draw
+   builds a complete draw. A test can also assemble its own draw from the
+   parts below. Call test_memory_before for each draw to set the initial
+   color and depth words and occasionally change a texture. */
 
 #ifndef PORT_SPEED_TEST_RANDOM_DRAWS_H
 #define PORT_SPEED_TEST_RANDOM_DRAWS_H
@@ -15,11 +20,13 @@ static BYTE __attribute__((aligned(64))) test_bytes[TEST_TEXTURES][TEST_ROOM];
 static DWORD test_palettes[TEST_TEXTURES][256];
 static struct port_sampler test_textures[TEST_TEXTURES];
 
-/* Texture WHICH, of a kind that goes with its number: words and half words in
-   rows or in the swizzled order, greys, a palette, compressed blocks. One in
-   five is one colour all over. In the others each texel or block is random,
-   random with an alpha of 0, or all bytes 0; with DARK most textures have more
-   of the zeros, whole stretches of them. */
+/* Fills texture WHICH in the format its number selects. The formats include
+   words and half words, gray values, palette indices and compressed blocks.
+   The layout is in rows, in swizzled order or in blocks.
+   One texture in five repeats its first texel or compressed block. A block
+   can contain several colors. The others use random bytes or zeros. For
+   some formats the test also sets some or all alpha values to zero.
+   With DARK, most textures get extra stretches of zeros. */
 static void test_texture(unsigned which, int dark)
 {
 	static int const kinds[TEST_KINDS] = { PORT_TEXEL_ARGB8888, PORT_TEXEL_ARGB8888, PORT_TEXEL_ARGB4444, PORT_TEXEL_ARGB1555,
@@ -51,7 +58,7 @@ static void test_texture(unsigned which, int dark)
 	for (i = 0; i + unit <= past; i += unit)
 	{
 		BYTE *to = &test_bytes[which][i];
-		unsigned part, like = test_next(zeros ? 12 : 3);        /* 1: an alpha of 0; 2: all bytes 0 */
+		unsigned part, like = test_next(zeros ? 12 : 3);        /* 1 requests zero alpha where handled below. 2 clears all bytes. */
 		if (one_colour && i)
 		{
 			memcpy(to, test_bytes[which], unit);
@@ -236,7 +243,7 @@ static DWORD test_outputs(int alpha)
 	if (!alpha && test_next(6) == 0 && !sum)
 		out |= 1u << (12 + test_next(2));       /* one of the products a dot product */
 	if (test_next(8) == 0)
-		out |= 1u << 14;                        /* one of the products by R0's alpha, not the sum */
+		out |= 1u << 14;                        /* R0's alpha selects one of the two products in place of their sum */
 	return out;
 }
 

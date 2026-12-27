@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""port/compat/console_code_test.py: the port's functions beside the console's own code.
+"""Compare the port's functions with the console's code on the same inputs.
+
+Start at main. choose finds functions that both programs can run in isolation.
+answers builds and runs the comparison. report separates known differences
+from new ones and lists the reasons for skipping functions.
 
     python3 port/compat/console_code_test.py --tag TAG            # functions with at least two float arithmetic instructions
     python3 port/compat/console_code_test.py --tag TAG --all      # the others too
@@ -123,8 +127,13 @@ def port_symbols(program):
 
 
 def variables_of(console, port, start):
-    """[(the console's address, the port's, size)] of the variables that a function uses; None where one is not the game's by
-    name, as the end of a longer one shows that has no name"""
+    """Return the console address, port address and test size of each global variable
+    the function or its callees use. Limit each size to the space in one test block.
+
+    Return None if the function cannot run in isolation, uses too many variables
+    or lacks a unique match in the port for any variable. Also reject an offset
+    beyond the matched variable's last byte. An unnamed variable can look like
+    an extension of the preceding named one."""
     used = console.works_on(start)
     if used is None or len(used) > PLACES["variables"]:
         return None

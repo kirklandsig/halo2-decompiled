@@ -1,10 +1,15 @@
-/* port/window/window.h: the port's window as plain C calls, for the graphics
-   device, which hands it each presented frame, and for other host code. Without
-   HALO2_PORT_WINDOW=1 nothing is loaded and no window is opened; on Android it is
-   on unless that is 0 (README.md). "The library" below is SDL 2, the window library on
-   Linux and macOS. The calls have the C calling convention and no
-   platform type, so host code and a game file (Microsoft's ABI, fast call by
-   default) can both include this. */
+/* port/window/window.h declares the C calls that show the game's frames and
+   handle window events. Start with port_window_present, which the graphics
+   device calls for each frame. Below it are the calls for mouse aiming,
+   checks for free address space and port_window_read_status for tests and reports.
+
+   Without HALO2_PORT_WINDOW=1 nothing is loaded and no window opens. On Android
+   the window is on unless that setting is 0 (README.md). "The library" below
+   means SDL 2, the window library on Linux and macOS.
+
+   The calls use the C calling convention and no platform types. Both host code
+   and game files can include this header. Game files use Microsoft's ABI and
+   default to fast call. */
 #ifndef PORT_WINDOW_H
 #define PORT_WINDOW_H
 
@@ -49,11 +54,13 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
    work when this is 0. Cheap. */
 int PORT_WINDOW_CALL port_window_wanted(void);
 
-/* The window answered within a long frame. Its events are taken at each presented
-   frame and at the game's reads of its gamepad. A frame that takes seconds, as one
-   that waits for a slow graphics card, leaves it unanswered that long, and a
-   desktop then calls it not responding. So a caller on the presenting thread that
-   waits within a frame calls this every few milliseconds of the wait.
+/* Handles window events and updates the title while the presenting thread waits
+   within a frame. Call this every few milliseconds of the wait.
+
+   The presenting thread normally handles events when it presents a frame or
+   the game reads the window's gamepad on that thread. A slow graphics card can
+   delay the next such call for seconds. The desktop may then report that the
+   window is not responding.
 
    The waiting events are taken as a frame's are, and the title is kept up to date.
    Nothing is drawn: a window resized meanwhile gets the next frame at its new size.
@@ -134,10 +141,11 @@ enum
 #define PORT_WINDOW_MESSAGE_OTHER 2
 #define PORT_WINDOW_MESSAGE_KINDS 3
 
-/* Everything there is to tell of the window. The times are sums of the wall clock
-   since the window opened, in whole microseconds modulo 2 to the 32nd: a sum goes
-   round after 71 minutes of its part. A difference over less time than that is right
-   all the same (b - a in unsigned arithmetic). */
+/* The window's state, counts and timings. Accumulated times measure elapsed
+   time since the window opened, in whole microseconds unless marked otherwise.
+   Where unsigned long has 32 bits, a microsecond sum wraps after about 71
+   minutes spent in that part. Unsigned subtraction (b - a) still gives the
+   correct difference for a shorter interval. */
 struct port_window_status
 {
 	int state; /* one of the four above */
@@ -146,7 +154,9 @@ struct port_window_status
 	unsigned width, height;                 /* the window's inside in the display's pixels, as the last
 	                                           frame was drawn into it */
 	unsigned scale;                         /* the current whole scale of the window's natural size */
-	unsigned frame_width, frame_height;     /* the last frame's size */
+	unsigned frame_width, frame_height;     /* the latest frame size used to track window resizing.
+	                                           A minimized window outside full screen keeps the previous
+	                                           size until it can report its inside size again. */
 	unsigned picture_x, picture_y;          /* the picture's place in the window's inside (the rest is bars) */
 	unsigned picture_width, picture_height; /* and its size */
 	int fullscreen;                         /* 1 while the window covers the display */
@@ -227,10 +237,11 @@ struct port_window_status
 	unsigned long key_script_made;    /* the steps made so far (a press's release is not a step) */
 	unsigned long key_script_refused; /* the lines the script could not read, left out */
 
-	/* event_part_microseconds in nanoseconds, of the same sums: one taking's part of
-	   less than a microsecond can leave those unchanged, and these still move. They go
-	   round after 4.29 s of a part. (Whole numbers, not a double: the game's files, which
-	   read this too, align a double otherwise than the window's own code does) */
+	/* The same sums as event_part_microseconds, in nanoseconds. A part that takes
+	   less than a microsecond can change these while leaving the microsecond sums
+	   unchanged. Where unsigned long has 32 bits, each sum wraps after 4.29 seconds
+	   spent in that part. These are integers because the game files that read this
+	   structure and the window code align a double differently. */
 	unsigned long event_part_nanoseconds[PORT_WINDOW_SOURCES][PORT_WINDOW_EVENT_PARTS];
 
 	/* ---- a thread of the window's own (Windows alone; docs/desktops.md, "Held by its

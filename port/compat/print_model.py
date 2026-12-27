@@ -113,8 +113,14 @@ def printed(fmt, bits):
 
 
 def random_doubles(count, seed=254):
-    """(format, bits) of random doubles of several kinds. None is a signalling NaN: a 32-bit PC may pass a double
-    through its old float unit, which makes that a quiet one."""
+    """Return random doubles as (format, bits) pairs.
+    Exclude signaling NaNs because a 32-bit PC may pass a double through its x87 unit,
+    which turns a signaling NaN into a quiet one.
+
+    The special cases start with both zeros, the smallest positive subnormal and both infinities.
+    Next come a positive quiet NaN, Microsoft's indefinite value and another negative quiet NaN.
+    The last two hexadecimal values are the largest finite double and the largest subnormal.
+    The remaining cases exercise decimal rounding."""
     rng = random.Random(seed)
     special = (0, 1 << 63, 1, 0x7ff0000000000000, 0xfff0000000000000, 0x7ff8000000000000,
                0xfff8000000000000, 0xfff8000000000001, 0x7fefffffffffffff, 0x000fffffffffffff,

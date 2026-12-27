@@ -1,4 +1,6 @@
-"""Tests the command for the play harness and the main table produced from made-up runs."""
+"""Test the play harness command, the speed tables and the reader for the drawing log.
+Start with main_table for a made-up run and drawing_checks for the log.
+The log tests also check the queue's counts and the cost of draws by shape."""
 import json
 import os
 import re

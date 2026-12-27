@@ -1,7 +1,8 @@
-/* Optional playback (stereo, or six speakers) through the Linux kernel's
-   sound library (ALSA), loaded at run time, for a host without a sound
-   server, and the question to its device about its speakers. Linux
-   only. */
+/* Plays stereo or six channels through ALSA on Linux and asks the
+   device how many speakers it has. This optional output loads the
+   library at run time for a host without a sound server.
+   Start at sound_alsa_speakers for the speaker query and sound_alsa_open
+   for playback. */
 #ifndef _WIN32
 #include "host_output.h"
 #include "output_linux.h"
@@ -96,9 +97,11 @@ static int six_places(const struct alsa_map *map, unsigned char order[6])
     return 1;
 }
 
-/* A device that ran dry answers with a broken pipe: that is an underrun.
-   The library's own recovery prepares the device again (and resumes it
-   after a suspend), then the same frames are written. */
+/* Writes the frames in the device's channel order. Returns 1 if the
+   device takes every frame, or 0 if playback fails.
+   A device that runs dry reports a broken pipe (an underrun).
+   The library prepares the device again or resumes it after a suspend.
+   Playback then retries the unwritten frames. */
 static int alsa_play(const int16_t *samples, unsigned frames)
 {
     unsigned retries = 0, width = device_channels;
@@ -246,8 +249,10 @@ static int take_shape(unsigned channels)
 
 const struct sound_host sound_alsa_host = {"alsa", alsa_play, alsa_finish, 0, sound_host_reserve, alsa_holding};
 
-/* HALO2_PORT_SOUND_ALSA_DEVICE names a device other than the library's
-   default. */
+/* Opens the playback device. Returns 1 on success, 0 if a later attempt
+   may succeed, or -1 if the library or a required part is missing.
+   HALO2_PORT_SOUND_ALSA_DEVICE selects a device in place of the default.
+   If the device refuses six channels, the output tries stereo. */
 int sound_alsa_open(void)
 {
     const char *device = port_setting("HALO2_PORT_SOUND_ALSA_DEVICE");

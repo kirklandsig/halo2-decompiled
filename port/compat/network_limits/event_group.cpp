@@ -1,5 +1,6 @@
-// An event of a multiplayer game, such as a kill or a captured flag. The game has a table of texts and sounds for nine
-// groups of events, and the four bits of the message can say 15.
+// Tests which groups the game accepts for multiplayer events such as a kill or a captured flag.
+// Nine groups have text and sound responses. Their numbers run from 0 through 10 with gaps at 5 and 7.
+// The four bits in the message can name any number from 0 through 15.
 // @with src/bitstream_reading_and_writing.cpp
 
 #include "../../../src/simulation_item_events.cpp"

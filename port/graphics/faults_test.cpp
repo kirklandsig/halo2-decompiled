@@ -392,9 +392,13 @@ static void sliver_part(void)
 
 /* ---- zcut, range ---- */
 
-/* one triangle at a time on z with the depth clip control at 1, against the
-   pixels it covers before the eye with a depth in the range, worked out at
-   each pixel's centre from its corners before the division */
+/* Checks which pixels survive depth clipping with the depth clip control set to 1.
+   Draws one triangle at a time, first with all corners in front of the eye and
+   then with one behind it. The reference uses the corners before division by w
+   to find each pixel center that lies inside the triangle, in front of the eye
+   and within the depth range. A triangle fails if more than 1,000 pixels are
+   missing or more than 1,000 extra pixels appear. Each group of 120 triangles
+   must have more than 60 with visible pixels in the reference. */
 static void zcut_part(void)
 {
 	show_register(&g_program, 0, 4);
@@ -846,7 +850,9 @@ static float w_of(float x, float y)
 	return 1.0f / (1.0f / 9.0e4f + (x - 100.0f) * 3.1e-8f + (y - 100.0f) * 1.7e-8f);
 }
 
-/* a rectangle of the wall, NEARER parts of its w before it */
+/* Draws a rectangle at the wall's depth or closer to the eye.
+   The parameter nearer gives the fraction by which to reduce each corner's w.
+   Zero puts the rectangle on the wall. */
 static void wall(float x0, float y0, float x1, float y1, float nearer, DWORD color)
 {
 	float const xs[4] = { x0, x1, x1, x0 }, ys[4] = { y0, y0, y1, y1 };

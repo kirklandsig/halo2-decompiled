@@ -27,9 +27,10 @@ RIDE_UP, RIDE_MAX_GAP, RIDE_FOR, RIDE_NEAR = 0.2, 4.0, 45.0, 8.0
 # The way that is walked, self.kept: begin_way() makes it of the way file's lines, and planned_way() in plans.py of a planner's
 # answer. The walk itself (way_walk.py) changes it, and so do the parts named here.
 #   volume                      the volume it leads to, None for a way to an enemy, a weapon or a thing
-#   places, hows, runs          its places in the world; how each is come to, "walk", "crouched" or "leap" (not there when all
-#                               are walked); and whether the leg there is run, "dash" with the stick kept over
-#   leap run                    {a leap's index: the reads of its run}
+#   places, hows, runs          world positions, how the unit reaches each one, and whether it runs that leg
+#                               A file uses "walk", "crouched" or "leap" and omits hows when every leg is a walk.
+#                               A planner can also specify "jump". A run marked "dash" keeps the stick held over.
+#   leap run                    {a leap's index: the distance to run before jumping}
 #   at                          the index of the place gone to now
 #   note                        its note in the report
 #   planned, file from          True for a planner's way; where the file's own places begin again in it (plans.py)
@@ -342,7 +343,8 @@ class Walking(WayWalk):
                        "rests": set(j - start for j in k.get("rests") or () if j >= start), "tries": 0}
 
     def detour_place(self, d):
-        """The place of the rest D to plan to at its next try, or None when none is left."""
+        """Return the next place to rejoin the saved portion of the route in D.
+        Skip jump legs and places too close to obstacles. Return None when no candidate remains."""
         while d["tries"] < len(DETOUR_ON):
             along, want = 0.0, DETOUR_ON[d["tries"]]
             d["tries"] += 1

@@ -1,8 +1,12 @@
-/* The game's own sound driver on the device: its start-up, the impulse it
-   writes and plays, its streams with their packets from the cache and from the
-   music's codec, its work once a frame, and its end. With a word on the command
-   line it also prints which frames of the recording have what
-   (test_reference.py). */
+/* Tests the game's own sound driver on the device from start-up through
+   shutdown. Start with main. It uses the real clock to test the impulse
+   the driver writes and plays, the cached streams and the music decoder.
+   It then switches to the test clock for mono and stereo ADPCM playback.
+   The driver does its work once per frame.
+
+   With no arguments, the test also reuses two channels for 90,000 game ticks.
+   With a word on the command line, it skips that test and prints the frame
+   ranges of the recorded sounds for test_reference.py. */
 #include "checks.h"
 #include "../compat/symbol_names.h"
 #include "static_memory_pool_state.h"
@@ -177,8 +181,12 @@ static void cached_adpcm(s_sound_stream *channel, unsigned channels, bool captur
         printf("CACHED %u %lu %lu\n", channels, begin, test_mix_frame());
 }
 
-/* Reuse two channels for 90000 game ticks. One drains its last packet and
-   the other receives a release while its second packet is still queued. */
+/* Tests whether two channels can be reused every eight ticks for 90,000 game
+   ticks. One drains its last packet. The other receives a release while its
+   second packet is still queued.
+   Returns true if both start and stop every time, all cache locks and references
+   clear between uses, and the mixer produces the expected number of frames.
+   The longest runs must take one tick and four ticks respectively. */
 static bool repeated_stream_endings(s_sound_stream *channels)
 {
     const unsigned ticks = 90000, period = 8, ticks_per_second = 30;

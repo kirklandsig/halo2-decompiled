@@ -10,9 +10,13 @@ parts conflict when one writes what the other reads or writes.
     python3 port/compat/evaluation_order_test.py            the whole source
     python3 port/compat/evaluation_order_test.py --files src/weapons.cpp
 
-It reads clang's syntax tree of every game file and builds nothing. First come
-a small file of its own with known answers, and two game files read without the
-port's own part (GAME_BUILD), where the order is known to matter. Memory is told
+It reads clang's syntax tree of every game file and builds nothing. Start at
+check_source. For each file, scan uses Reader to record what each function
+reads, writes and calls. In join, Program follows the calls and checks which
+parts of an expression conflict.
+
+The search first checks a small file of its own with known answers and two
+game files where the order matters without the port's own part (GAME_BUILD). Memory is told
 apart by a global's name, a field's name or the type read through a pointer, so
 a conflict can be a false one: those are in KNOWN, each with its reason. The exit
 status is 0 when all files read, the known answers come out and every conflict
@@ -676,7 +680,9 @@ def finds_what_the_port_answers(command, pool):
 
 
 def check_source(command, pool, files, every_file, list_known):
-    """Reads the game's files and prints new conflicts, or all if asked. A full scan must find every known one."""
+    """Read the game's files and print new conflicts, or all conflicts if asked.
+    Return True if clang reads every file and all conflicts are known.
+    A full scan must also find a conflict in every function in KNOWN."""
     cover = files_with_every_header(files)
     results = list(pool.map(scan, [(command(f), f, f in cover) for f in files], chunksize=4))
     unread = [r[4] for r in results if r[4]]

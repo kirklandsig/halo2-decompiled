@@ -186,7 +186,8 @@ class Attempt:
             self.answer.poll(self.pad, now, second, self.watcher.samples)
 
     def note_frame(self, second):
-        """The newest frame's number, when it is a new one; whether it is."""
+        """Append the run second and frame number to progress and return True if the frame number is new.
+        Return False if the number is missing or matches the last entry."""
         frame_file = self.run.frame_file
         number = self.run.play.frame_note_number(frame_file + ".txt") if frame_file else None
         if number is None or self.progress and number == self.progress[-1][1]:
@@ -484,7 +485,8 @@ class Run:
         return files
 
     def go(self):
-        """The whole of it; the report."""
+        """Prepare the run, play the game and return the report written to the run's folder.
+        Check whether the supplied game data and executable changed and remove the scratch folders."""
         args = self.args
         self.make_folders()
         self.fill_folders()

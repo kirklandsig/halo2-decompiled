@@ -23,7 +23,10 @@ static s_fog_entry_ramp_link links[LINKS];
 static s_fog_cluster_distance near_places[PLACES];
 static s_fog_entry *changed;
 
-/* Works out the fogs of so many places whose fog has so many others. */
+/* Returns the number of places that get a blended fog. The places share one fog with link_count links.
+   The game writes the blends to changed and records each blend's index in near_places.
+   Two half-strength links leave a quarter of the original fog. The first layer then starts at
+   0.25 * 0 + 0.75 * (16 + 32) / 2 = 18. */
 static long changes(long place_count, long link_count)
 {
 	fogs[0].ramp_link_count = link_count;

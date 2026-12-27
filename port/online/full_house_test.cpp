@@ -2,6 +2,10 @@
    sees for full_house_compare.py. The copies can share a network or run in
    separate networks, each with its own split-screen players.
 
+   Start with full_house to follow a copy from startup through the games
+   and back to the lobby. play_the_house shows what happens each frame
+   during play. full_house_test_main reads the settings.
+
    A copy starts, runs its frames and signs in as the system link game test's do
    (system_link_game_test_run.h and the headers beside it). Here each copy
    signs in PORT_TEST_LOCAL controllers (1 to 4) with a profile each, except
@@ -561,7 +565,8 @@ static const char *map_of_this_game(const char *names)
 	return name;
 }
 
-/* the leader's choice of the map, as the lobby sets it */
+/* Selects the leader's map through the same call the lobby uses.
+   Returns true if the map has a path and the session accepts the selection. */
 static bool choose_the_map(long map_id, const char *map_path)
 {
 	/* with a second team the lobby's screen stops the countdown for a map

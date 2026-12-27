@@ -1,8 +1,13 @@
-/* port/graphics/water_test.cpp: the way the game draws its water, texture mode 6. Stage 0 reads a pair
-   of bytes; each of the stages 1 to 3 reads its own texture at its own place moved by such a pair, which
-   the stage's four numbers turn (the rule is in graphics_pixel.c, "the water"). Part one holds single
-   reads against that rule; parts two to five draw whole pictures and print their sums. picture_tests.py
-   runs the program on the software path, on the backend and there with its check: the sums must agree. */
+/* port/graphics/water_test.cpp tests how the game draws water with texture mode 6.
+   Stage 0 reads a pair of bytes. Each of stages 1 through 3 uses four numbers to turn
+   a pair into an offset for its own texture coordinates. See "the water" in graphics_pixel.c.
+
+   Start at main for the five tests in order. The first checks individual reads against
+   the rule. The others draw random quads, read textures drawn in the same frame, alternate
+   between targets that share memory, and update individual mip levels.
+
+   Parts two through five print checksums. picture_tests.py runs the program on the software
+   path, on the backend and on the backend with its comparison enabled. The sums must agree. */
 
 #include "test_drawing.h"
 
@@ -179,10 +184,10 @@ static long wrapped(double place)
 /* what stage 0 reads: one_pair, one_block or one_word */
 enum { PAIR, BLOCKS, WORDS };
 
-/* draws a rectangle whose `stage` reads by mode 6 and holds a pixel of it
-   against the rule: 1 right, 0 wrong. NUMBER chooses the pair and the place,
-   IS_SIGNED has a bit for each part that is signed: 8 blue, 4 green, 2 red, 1
-   alpha */
+/* Draws a rectangle with stage in mode 6 and checks its center pixel against the rule.
+   Returns 1 if red, green and blue match, or 0 otherwise. number chooses the pair
+   and the texture coordinates. Each bit of signed_parts marks a signed channel.
+   Blue uses 8, green 4, red 2 and alpha 1. */
 static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD signed_parts, int kind)
 {
 	/* the pair's low byte (its blue, the first part) and its high one (its
@@ -315,10 +320,10 @@ static void random_draw(void)
 
 /* ---- part three: stage 0 reads what the frame has just drawn ----
 
-   Some of the game's pairs are drawn into their texture in the same frame. The
-   same words are drawn into one texture of each kind and written into another
-   through its memory: both must give the same picture, and the backend must not
-   bring one back into the memory for it. */
+   The game draws some pairs into their texture in the same frame. For each format,
+   the test draws the words into one texture and writes them directly into another.
+   Both must give the same picture. Reading a drawn texture must require no copy
+   back to the processor. The Vulkan comparison run may copy images back to check them. */
 
 enum { KINDS = 4, KINDS_IN_ROWS = 2 };      /* the first two are in rows */
 static DWORD const drawn_formats[KINDS] = { IN_ROWS, IN_ROWS_NO_ALPHA, SWIZZLED, SWIZZLED_NO_ALPHA };
@@ -425,10 +430,10 @@ static void read_noise(D3DTexture *const textures[KINDS])
 
 /* ---- part four: two targets in the same memory ----
 
-   The sky that water mirrors is a swizzled target whose memory other targets of
-   the frame use in rows. Here two such targets are drawn over in part by turns,
-   so every word of one has to be in its place in the other, and again nothing
-   may come back into the memory for it. */
+   The sky reflected in the water is a swizzled target. Other targets in the frame
+   use the same memory in rows. The test alternates partial draws into two such targets.
+   Each word must appear in the right place in both. As in part three, only the Vulkan
+   comparison run may copy images back to the processor for the check. */
 
 enum { SHAPES = 4, ROW = 80, ROW_BYTES = ROW * 4 };     /* the pixels a row of the target in rows, and its bytes */
 static WORD const shared_sizes[SHAPES][2] = { { 128, 64 }, { 64, 128 }, { 64, 64 }, { 32, 16 } };

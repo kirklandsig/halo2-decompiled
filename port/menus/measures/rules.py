@@ -198,7 +198,10 @@ def judge_equipment(look):
 
 
 def is_grown(probe):
-    """Whether a juggernaut has the shields and the camouflage its settings give it: both come up over some seconds."""
+    """Return True when the caller can stop waiting for juggernaut powers.
+    Shields and camouflage take several seconds to build up. In a Juggernaut game, at least one
+    juggernaut must be readable and each one read must have the powers its settings enable.
+    Also return True if the game cannot be read or uses another game type."""
     got = read_game(probe.mem, probe.at)
     values, engine = settings_of(got) if got else ({}, None)
     if engine != JUGGERNAUT:

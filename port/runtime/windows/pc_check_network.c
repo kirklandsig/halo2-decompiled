@@ -1,5 +1,8 @@
-/* port/runtime/windows/pc_check_network.c: the part of check-pc.exe on the network: its cards, the game's ports, the
-   firewall's rules for the game's program, and packets from this PC to itself. */
+/* port/runtime/windows/pc_check_network.c checks whether this PC can play system link games.
+   Start with part_network at the end. It checks the network address, firewall rules,
+   game ports and packets sent within this PC.
+   The first sections supply functions the Windows socket code needs and simulate
+   network failures for the tests. */
 
 #include "pc_check.h"
 #include "../../online/online_host.h"
@@ -20,7 +23,9 @@ int port_net_record(int reason, int detail)
 int PORT_NET_CALL port_net_fail(int reason) { return port_net_record(reason, 0); }
 int PORT_NET_CALL port_net_bind(int s, const struct port_net_address *address) { return port_net_host_bind(s, address, 0); }
 
-/* a card's broadcast address, as online_host.c works it out */
+/* Calculates the card's broadcast address as online_host_cards.c does.
+   Writes zeros if the card cannot broadcast, the mask is missing or the
+   network has room for only one or two addresses. */
 void port_net_card_broadcast(struct port_net_card *card, int broadcasts)
 {
 	static const unsigned char zeros[4];
@@ -99,10 +104,12 @@ static void loopback(struct port_net_address *address, unsigned int port)
 	address->address[3] = 1;
 }
 
-/* How many of the ports FIRST to LAST another program holds. The system's list
-   of ports in use has those on any of this PC's addresses, and asking for it
-   opens nothing. A port that is not in it is tried on the address for this PC
-   alone: on the game's own address the firewall would ask. */
+/* Counts ports from FIRST through LAST that Windows lists as in use or that
+   a test socket cannot bind. The list covers all addresses on this PC and
+   reading it opens nothing.
+   For an unlisted port, tries to bind on the loopback address because using
+   the game's own address would prompt the firewall to ask the user.
+   If no test socket can be opened, the unlisted port does not count. */
 static int ports_held(unsigned int first, unsigned int last)
 {
 	static unsigned long table[16384]; /* how many, then an address and a port for each */
@@ -260,8 +267,11 @@ static void look_at_firewall(void)
 /* two hundred ports for the check's own sockets, above the game's */
 #define OWN_PORTS 41000
 
-/* Three copies of the game on one PC, played by three sockets: STAYS plays on, SECOND asks for the port that STAYS has, and
-   LEAVES ends in the middle of the game. */
+/* Checks that two copies of the game cannot take the same port and that one
+   copy can still receive packets after another quits.
+   Three sockets play the copies on this PC. STAYS keeps playing, SECOND asks
+   for the port STAYS holds and LEAVES quits in the middle of the game.
+   A new socket then sends a packet to STAYS. */
 static void look_at_packets(void)
 {
 	struct port_net_address here, there, from;
@@ -399,8 +409,10 @@ static void look_at_address(const char *chosen)
 	}
 }
 
-/* whether PORT_ONLINE_PORT_BASE names a base, by the game's own rule
-   (port/online/online_host.c): a number whose ports are all ports */
+/* Reads PORT_ONLINE_PORT_BASE by the game's rule in port/online/online_host.c.
+   Returns 1 and writes the base if the setting gives a number from 0 through
+   PORT_NET_PORT_BASE_MOST. This keeps the highest game port within 65535.
+   Returns 0 and leaves the base unchanged if the setting is absent or invalid. */
 static int port_base_named(unsigned int *base)
 {
 	const char *set = port_setting("PORT_ONLINE_PORT_BASE");

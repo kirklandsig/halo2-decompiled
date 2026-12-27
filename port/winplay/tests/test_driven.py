@@ -1,4 +1,4 @@
-"""port/winplay/tests/test_driven.py: driven.py's join to port/play's driver, and its table of what the program holds."""
+"""Test how driven.py connects to the driver in port/play and records the running program's memory and handle use."""
 
 import os
 import subprocess
@@ -74,7 +74,8 @@ def driven_pieces():
 
 @check
 def driven_record():
-    """A row of what a program holds every so many seconds and one as the run ends; no row for a process that is gone."""
+    """Check that the recorder writes a row of process memory and handle measurements at each interval
+    and one when the run ends. It writes no row for a process that has exited."""
     with scratch_folder() as folder, mock.patch.object(d, "read_room", lambda pid: (1200, 1777)):
         path = os.path.join(folder, "held.tsv")
         record = d.Record(path, 600)

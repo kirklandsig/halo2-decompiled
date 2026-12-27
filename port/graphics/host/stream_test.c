@@ -112,7 +112,9 @@ static BYTE *test_bytes(void)
 	return bytes;
 }
 
-/* sixteen random attributes in the bytes, two in three of them there, that the vertices up to MOST can read */
+/* Builds a random attribute table for 16 registers. Each register has a two in three
+   chance of getting an attribute. The bytes must hold every vertex through index most.
+   Half the time the last attribute byte for that index touches the unreadable page. */
 static void test_attributes(BYTE const *bytes, UINT most, BYTE const *first[16], DWORD stride[16], DWORD format[16],
 	DWORD one_stride)
 {

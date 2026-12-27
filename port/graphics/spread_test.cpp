@@ -9,10 +9,12 @@
    runs with one read per texture per pixel (HALO2_PORT_PIXEL_SPREAD=0). Switching
    to one read must change either every software frame or none of them.
 
-   With "mean", two checks precede the random draws. The first computes
-   the expected grey of each pixel from evenly spaced reads across a
-   strip. The second gives each mip level a different grey so the result
-   reveals which levels the filter samples. */
+   Start at main for the order of the tests and random_draw for the
+   floors and walls. With "mean", main calls mean_of_reads before the
+   random draws. Its first check computes the expected gray of each pixel
+   from evenly spaced reads across a strip. Its second check gives each
+   mip level a different gray so the result reveals which levels the
+   filter samples. */
 
 #include "test_drawing.h"
 
@@ -47,7 +49,9 @@ static void use_pixel_program(DWORD one, DWORD two)
 	D3DDevice_SetPixelShaderProgram(&program);
 }
 
-/* most: the reads a pixel gets at most, with FILTER_SEVERAL */
+/* Sets one texture stage's filters and address modes. With FILTER_SEVERAL,
+   most limits the number of reads per pixel. Resets the level bias, maximum
+   mip level, color sign and alpha kill to zero. */
 static void sampler_states(DWORD stage, DWORD filter, DWORD most, DWORD mip, DWORD address_u, DWORD address_v)
 {
 	D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSU, address_u);

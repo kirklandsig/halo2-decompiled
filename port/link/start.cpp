@@ -21,9 +21,12 @@
 #include <stddef.h>
 #include <stdio.h>
 
-/* The game's table of its map files, of which only the failed copies are read
-   here. It comes from the game's own header, so that a table with another name or
-   form there stops the build: a weak name alone would only be missing. */
+/* Read the failed copy records from the game's map file table.
+   Each file slot before those records takes 0x804 bytes for a handle and a
+   map header (include/cache_file_record.h). We need the size to locate the
+   records but never read the slots.
+   Use the game's table header so a change to its name or layout stops the
+   build. A weak declaration alone could leave the table missing. */
 struct s_cache_file
 {
 	unsigned char unread[0x804];

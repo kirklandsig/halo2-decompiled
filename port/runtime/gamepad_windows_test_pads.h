@@ -50,7 +50,7 @@ struct fake_joypad
 	volatile unsigned long axis[6]; /* X, Y, Z, R, U, V, from 0 to 65535 */
 	volatile unsigned long buttons;
 	volatile unsigned long direction;
-	volatile long checking; /* pause the search while another pad goes */
+	volatile long checking; /* 1 requests a pause while another pad disconnects, 2 means the search is waiting, 0 lets it resume */
 	volatile long state_calls;
 };
 

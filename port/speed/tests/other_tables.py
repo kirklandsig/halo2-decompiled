@@ -21,7 +21,8 @@ def window(start, end, frames, main, others, device=0.0):
 
 
 def analysed(out, name, **kept):
-    """A run of the folder OUT that has been analysed: its speed.json."""
+    """Write a simulated run's speed.json in the folder NAME under OUT.
+    Create the folder if needed. KEPT supplies fields and can replace the default header and function list."""
     os.makedirs(os.path.join(out, name), exist_ok=True)
     folders.write(os.path.join(out, name, "speed.json"),
                   json.dumps(dict({"header": {"interval_us": 2000}, "functions": []}, **kept)))

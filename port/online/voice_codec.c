@@ -1,6 +1,12 @@
-/* port: the port's own speech codec and the voice mask (voice_codec.h): 20 ms
-   of speech at 8,000 samples a second in 72 bits. Plain arithmetic, no host
-   calls but the C library's mathematics and memory operations.
+/* port: encodes and decodes speech and applies the voice mask (voice_codec.h).
+   A frame holds 20 ms of speech at 8,000 samples a second in 72 bits.
+   The only host calls are the C library's math and memory operations.
+
+   Start with port_voice_encode for the search that picks the predictor,
+   pitch and shape. port_voice_decode reads those choices and makes the
+   sound one half frame at a time. port_voice_mask_block works on speech
+   samples before encoding. It separates the throat's sound from the
+   mouth's shape, changes the sound and puts the two back together.
 
    The codec is a linear-prediction coder with analysis by synthesis, the
    textbook kind. Each frame carries a short-term predictor (the shape of the
@@ -417,8 +423,9 @@ static void choose_pitch(const struct port_voice_encoder *encoder, struct half_f
 	}
 }
 
-/* the shape that makes the best of what the pitch part leaves; with each the
-   pitch part is taken as if its share could still move */
+/* Chooses the shape and sign that best fit the target alongside the pitch.
+   When the pitch gain is nonzero, the score allows for a change in that
+   gain. The search leaves the gain itself unchanged. */
 static void choose_shape(struct half_frame *half)
 {
 	float shape[PART], heard[PART], best = -1.0f;
@@ -734,7 +741,8 @@ static int read_half(struct port_voice_decoder *decoder, const unsigned char *fr
 	return (int)get_bits(frame, at, 8);
 }
 
-/* the same for a half of a lost frame: the last one goes on, quieter each time */
+/* Returns a random shape and sign for half of a lost frame.
+   Keeps the last pitch period and reduces both gains each half frame. */
 static int fill_half(struct port_voice_decoder *decoder)
 {
 	float fade = decoder->lost == 1 ? 0.9f : 0.6f;

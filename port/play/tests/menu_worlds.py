@@ -128,7 +128,8 @@ class SharedScreens:
         self.lose, self.frame, self.made, self.asks = lose, frame, made, asks
         self.waits, self.lines, self.made_to = [], 0, 0
         self.screen, self.row, self.who, self.sec, self.up = TITLE, None, 1, 0.0, 0.0
-        # order is the selected row in the level list. level is the difficulty row. on is the campaign start time.
+        # order is the selected row in the level list. difficulty_row is the selected difficulty row.
+        # on is the campaign start time.
         self.players, self.campaign, self.order, self.difficulty_row, self.on = set(), False, 0, 1, None
 
     def take(self, lines):

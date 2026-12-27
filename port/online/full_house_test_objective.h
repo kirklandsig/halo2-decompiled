@@ -4,6 +4,11 @@
    helps the players to it, and every copy writes down what its own game says
    of it. full_house_test.cpp includes this file and nothing else does.
 
+   Start at objective_frame for what each copy records. It calls
+   objective_host_frame on the host to move players. objective_pad controls
+   each local player. In the lobby, objective_take_teams assigns the local
+   players to teams.
+
    The help. Players who only run about never carry a flag home. So the host
    puts one of them where the kind of game wants a player, again and again: at
    a ball or a flag that lies free; who carries one, at the place it goes to; on
@@ -351,9 +356,10 @@ static bool objective_opponents(long player, long other)
 	return player != other && ((juggernauts >> player | juggernauts >> other) & 1);
 }
 
-/* these kinds go by kills, and players who shoot as they run hit nobody: a
-   player turns to the nearest opponent in sight and in reach, and fires or
-   strikes a blow. True while it faces one */
+/* Turns the player toward the nearest opponent in sight and in reach,
+   stops the player and fires or strikes a blow. These games score kills,
+   and players who shoot as they run hit nobody. If there is no such
+   opponent, the gamepad stays as it is. */
 static bool objective_duel(long local, long player, const real *at, unsigned int now, s_pad_state *pad)
 {
 	real there[3], best = OBJECTIVE_DUEL;
@@ -417,8 +423,10 @@ static bool objective_takes(long player, const real *at, const s_game_engine_obj
 	return false;
 }
 
-/* a player's gamepad where there are balls, flags or bombs: still, whether it is
-   to stand still, and take, to hold X there. False when that is all it does */
+/* Sets the player's controls for a ball, flag or bomb. Returns true when
+   the caller should use still to decide whether to stop and take to decide
+   whether to hold X. Returns false when the controls are complete for
+   this frame. */
 static bool objective_things_pad(long local, long player, const real *at, unsigned int now, s_pad_state *pad, bool *still, bool *take)
 {
 	s_game_engine_object_entry *things;

@@ -17,8 +17,10 @@ struct call
 	double unit;    /* result on the x87 stack */
 };
 
-/* The byte offsets below follow struct call. Push the stack arguments in reverse order,
-   load the registers, then save all three possible results. */
+/* Call the function at call->at and save all three possible results.
+   The byte offsets below follow struct call. Push the stack arguments in reverse
+   order and load the registers before the call. After the call or a fault,
+   restore the x87 control word 0x27f for 53-bit precision with all exceptions masked. */
 void __attribute__((naked, cdecl)) make_call(struct call *call)
 {
 	__asm__("push %ebp\n mov %esp, %ebp\n push %ebx\n push %esi\n push %edi\n"
@@ -62,7 +64,8 @@ static void looked_at_the_clock(int number)
 		call_state = ONE_TICK;
 }
 
-/* 0 when the call faulted or did not end */
+/* Run the function described by call. Return 1 if it finishes normally.
+   Return 0 on a fault or timeout. fault_at holds the fault address or the timeout marker. */
 static int calls(struct call *call)
 {
 	if (sigsetjmp(out_of_the_call, 0))

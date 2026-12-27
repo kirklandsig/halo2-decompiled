@@ -1,6 +1,11 @@
-/* port/window/window_test_library_made_up.h: a fake SDL library for
-   window_test_library.c. It simulates one window, an event queue and a
-   renderer. The loader lets a test make any SDL call missing or fail. */
+/* port/window/window_test_library_made_up.h simulates SDL 2 for
+   window_test_library.c. It supplies one window, an event queue, a
+   renderer and a window surface.
+
+   Start with library for what a test can set and observe. Find an SDL
+   name in calls[] to see its implementation and failure result.
+   __wrap_dlsym() can hide a call or substitute failing_call(), which
+   makes the call fail for the range of uses the test selects. */
 
 #define FLAG_SHOWN 0x4u
 #define FLAG_FOCUS 0x200u

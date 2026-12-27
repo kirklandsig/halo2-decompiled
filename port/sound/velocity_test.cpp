@@ -8,7 +8,9 @@
 
 s_sound_system_clock_view *g_sound_system_globals;
 
-/* The game's writer gives a running channel its pitch: one of the three sample rates, and cents. */
+/* Sets a running channel's pitch with the game's writer. FORMAT selects one of the three sample rates.
+   CENTS gives the pitch change from that rate. The writer skips small changes, so the test sets the
+   previous pitch to 32767, above the highest pitch the writer can send. */
 void program_pitch(LPDIRECTSOUNDSTREAM stream, long format, real cents)
 {
     static s_sound_driver_globals driver;

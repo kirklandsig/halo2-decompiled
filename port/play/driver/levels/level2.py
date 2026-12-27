@@ -1,8 +1,11 @@
-"""The second level of the campaign, 7 trigger volumes: three tests of the controls, a lift, and the floor above.
+"""Play the second campaign level with a saved gamepad script and help from the driver.
 
-The kept gamepad script plays it, by the ticks each part takes; the driver steps in where the time or the place depends
-on the run: it answers the look tests as they come, and walks into the device test's box (volume 5), onto the lift (0)
-and back off it (3). In between it gives the script the lines that were held for it, a part at a time."""
+The level has 7 trigger volumes, three control tests, a lift and the floor above.
+Start with Level2.second_level, which handles each sample. Level2.level2 chooses what to do in the current phase.
+
+The script times its steps in ticks. The driver takes over where the timing or position depends on the run.
+It answers the look tests as they come and walks into the device test's box (volume 5), onto the lift (0)
+and back off it (3). In between, it gives the script its held lines one part at a time."""
 import math
 import re
 
@@ -22,8 +25,10 @@ CONTROL_ROUND = ((-0.45, -3.7), (-0.4, -4.75))
 
 
 def step_ticks(text):
-    """Of a script's last line timed in seconds from the input's start its second, the ticks of the lines after it, and
-    whether every one of those is in ticks."""
+    """Return (second, ticks, plain) for the part of the script after its last absolute time.
+    second is that time in seconds from the start of input. ticks is the sum of the following tick delays.
+    plain is True if every following command uses a tick delay.
+    Without an absolute time, return None, the sum of all tick delays and True."""
     second, ticks, plain = None, 0, True
     for line in text.split("\n"):
         when = line.split("#")[0].split()[:1]
@@ -88,7 +93,9 @@ class Level2:
             self.give_back(tick, "no step in seconds" if second is None else "the option level2 is 0", last=True)
 
     def level2(self, seconds, tick, reads, pos, fw, scripts=None):
-        """The phase the level is in."""
+        """Handle one sample of the current phase.
+        Answer a look test, wait for the script or walk to the device or lift.
+        Give the script its next part if the required volume cannot be read."""
         l2 = self.s["l2"]
         if l2["phase"] == "looks" or l2["phase"] == "wait" and "moved_at" not in l2 and not l2.get("looked"):
             if self.look_tests(seconds, tick, scripts, pos, fw):
@@ -304,8 +311,9 @@ class Level2:
         return lines, after
 
     def give_back(self, tick, why, last=False):
-        """The next part of the held lines goes back to the script, up to the next hand-over, or, with
-        last, whatever that is."""
+        """Send the next part of the held script and wait for the next recognized hand-over.
+        Skip unrecognized hand-overs. With last=True, send all remaining parts and mark the driver done
+        with this level."""
         lines, after = self.next_part()
         if lines:
             self.send(lines)

@@ -1,4 +1,8 @@
-"""Reading objects and linked programs: symbols, sections, code addresses, alignment."""
+"""Read symbols and sections from object files and linked programs.
+
+Start with read_symbols for one object and Symbols for the definitions and references across a link.
+alignment_check compares the alignment each object requests with the addresses in the program.
+Use text_symbols and symbol_at to look up code addresses, or data_symbols and data_at for variables."""
 
 import collections
 import bisect
@@ -388,7 +392,9 @@ class Symbols:
     """Who defines and who asks for each name, over all the objects of a link."""
 
     def __init__(self, tables, same=None):
-        """same: {name: the name it stands for} of the references a linker turns to another name."""
+        """Index definitions and references by name and list the names that have no definition.
+        tables maps each object to its symbols. For references only, same maps a name to the
+        name the linker uses in its place."""
         self.strong = collections.defaultdict(list)     # name -> [(object, size)]
         self.weak = collections.defaultdict(list)
         self.code = set()                               # defined strongly as code: a function

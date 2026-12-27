@@ -7,7 +7,8 @@
 
 byte g_network_empty_identifier[sizeof(XUID)];
 
-/* Reads a list of so many parties and players into memory that ends with the list. */
+/* Returns true if the game accepts the summary and reads both counts back unchanged.
+   The readable memory ends immediately after the summary. */
 static bool takes(long parties, long players)
 {
 	static byte packet[4096];

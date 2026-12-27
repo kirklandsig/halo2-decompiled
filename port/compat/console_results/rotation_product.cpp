@@ -7,10 +7,12 @@
 #include <string.h>
 #include "check.h"
 
-/* The two rotations to multiply are at 4 and at 8 of a row. The unit rotation at 16, made from the four numbers at 0,
-   turns the vector at 12. What the console's code gives follows: the product at 20, the turned vector at 24. The
-   console subtracts from the product of the two scalar parts before it rounds that, and it rounds the factor
-   2w^2 - 1 once. */
+/* Each row gives two rotations to multiply and a vector to turn. The rotations start at 4 and 8.
+   The unit quaternion at 16 comes from the four numbers at 0 and turns the vector at 12.
+   The console's product starts at 20 and its rotated vector at 24.
+   To get the scalar part of the product, the console multiplies the two scalar parts and subtracts
+   the dot product of the two vector parts before rounding. To turn the vector, it rounds 2w^2 - 1
+   once. Here w is the scalar part of the unit quaternion. */
 static unsigned long const port_turns[][27] =
 {
 	{ 0xbf9a2036, 0xbeca172b, 0x3f200a42, 0xbfbb166b, 0x3ea7c46a, 0xbe4efbf9, 0x401403e4, 0xbfae172b,

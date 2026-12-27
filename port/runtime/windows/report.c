@@ -1,5 +1,10 @@
-/* Builds report.txt for check-pc.exe. It decodes lines to wide text, removes private names, paths,
-   addresses and identifiers, and writes UTF-8. Stable numbers let a reader follow an item across log lines.
+/* Builds report.txt for check-pc.exe. Start with port_report_begin, which records the names to hide
+   and the player's settings before the check changes them. port_report_write assembles the report
+   and writes UTF-8.
+
+   For the rules that remove private information, start at clean. It takes a line of wide text.
+   hide applies rules for particular log messages. clean_line then checks paths, identifiers,
+   addresses and names. Stable numbers let a reader follow an item across log lines.
    pc_check_test.py and linux/report_checks.py use the same report cases. */
 
 #include "../host_windows.h"
@@ -159,7 +164,8 @@ static void put_name(struct name *list, int *count, const port_wide *text, size_
 	++*count;
 }
 
-/* A whole drive or share says nothing about the folders on it. */
+/* Returns true for a path that names a folder below a root.
+   A drive or network share alone says nothing about the folders on it. */
 static int is_folder(const port_wide *path, size_t length)
 {
 	size_t at = 0;
@@ -742,7 +748,9 @@ static int is_systems(const port_wide *line, size_t length, size_t at)
 	return 0;
 }
 
-/* Under Wine the system below may have its own paths in a log. */
+/* Returns true if the text at AT looks like a host path to hide.
+   Wine logs can contain paths from the host system. Common system
+   directories such as /usr and /lib are exempt. */
 static int is_below(const port_wide *line, size_t length, size_t at)
 {
 	size_t end;
@@ -881,7 +889,9 @@ static port_wide *hide(const port_wide *line, size_t *length)
 	return last;
 }
 
-/* of a crash's list of stack words those that are places in the program */
+/* Copies the stack words that point inside the program and reports how many
+   it leaves out. Returns the position after the last word it scans.
+   add_program reads the image base and size from the executable. */
 static size_t base, span;
 static size_t add_stack_words(struct wide_text *out, const port_wide *line, size_t length, size_t at)
 {
@@ -902,8 +912,9 @@ static size_t add_stack_words(struct wide_text *out, const port_wide *line, size
 	return at;
 }
 
-/* A stop may end the sentence or go on with another folder's name.
-   A space may be in that name too, if a slash follows in the next words. */
+/* Returns true if the path can end at AT. A period may end the sentence
+   or be part of a longer folder name. A space may belong to the name
+   too if a slash follows in the next few words. */
 static int path_end(const port_wide *line, size_t length, size_t at)
 {
 	if (at < length && line[at] == '.')
@@ -1375,7 +1386,8 @@ static void add_settings(struct wide_text *out)
 		add(out, "none: every setting is as the game has it by itself\n");
 }
 
-/* the text with Windows's line ends as UTF-8; 0, or -1 */
+/* Writes the report as UTF-8 with Windows line endings.
+   Returns 0 on success or -1 on failure. A partial file may remain. */
 static int write_text(const char *path, const struct wide_text *text)
 {
 	const int need = WideCharToMultiByte(UTF_8, 0, text->at, (int)text->length, NULL, 0, NULL, NULL);

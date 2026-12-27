@@ -126,7 +126,9 @@ static int test_guard_broken(BYTE const *past)
 	return 0;
 }
 
-/* a level's bytes over their divisors against its texels decoded */
+/* Checks that dividing each output byte by its channel's divisor gives
+   the exact float from port_sampler_decode. Returns true if conversion
+   fails, a float differs in any bit, or the bytes past the output change. */
 static int test_bytes_wrong(struct port_sampler const *s, unsigned which, DWORD level, DWORD face, size_t texels)
 {
 	int wrong;

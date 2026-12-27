@@ -1,8 +1,12 @@
-/* port/runtime/saves_test_watch.h: part of the test of the saves
-   (saves_test.cpp): the functions that the linker's --wrap puts in the place
-   of the host's calls. They count the calls, make them fail as a full disk, a
-   server or another program does, end the program at one, or write down what
-   the disk is told. */
+/* port/runtime/saves_test_watch.h lets saves_test.cpp count, interrupt and
+   record the host calls that make a save. The linker's --wrap puts these
+   functions in place of the host calls. They can simulate a full disk,
+   a server that refuses a call or another program that holds a file.
+
+   Start with watch() and counted() to see how the test selects a call.
+   HOST_WRITE shows how the program can stop halfway through a write.
+   power_goes() simulates the loss of unflushed data and, when requested,
+   name changes. The record mode logs disk operations for power_cut.py. */
 
 /* what is watched: the calls on the save's folder and its files */
 static bool g_watch;
@@ -473,7 +477,9 @@ static void file_goes_to(const char *from, const char *to)
 		HOST_CLOSE(__real_)(out);
 }
 
-/* a name that changes: noted, and the file it had before kept */
+/* Record a name change so power_goes() can undo it. An empty source means
+   creation. An empty destination means deletion. For a deletion, keep a
+   copy of the source. For a rename, keep a copy of any file it replaces. */
 static void name_changes(const char *from, const char *to)
 {
 	const char *gone = to[0] ? to : from;

@@ -1,6 +1,8 @@
-/* Microsoft-style %e, %f and %g for print.h. Round half up twice,
-   first to 17 significant digits and then to the requested precision.
-   Even the letters in a NaN or infinity pass through the second round. */
+/* Format %e, %f and %g for print.h using Microsoft's rounding rules.
+   Start at port_format_float. For finite numbers, port_float_digits
+   rounds half up to 17 significant digits. Then port_round_digits
+   rounds half up to the requested precision. Even the letters in
+   a NaN or infinity pass through the second round. */
 
 #define PORT_FLOAT_DIGITS 17
 #define PORT_MAX_PRECISION 512
@@ -216,7 +218,8 @@ static char *port_layout_fixed(char *p, const char *digits, int point, int decim
 	return p;
 }
 
-/* The exponent always has a sign and three digits. */
+/* Write the number in exponential notation and return the next
+   write position. The exponent always has a sign and three digits. */
 static char *port_layout_exponent(char *p, const char *digits, int exponent, int decimals,
                                   int force_point, int upper)
 {
@@ -253,7 +256,9 @@ static void port_crop_zeros(char *text)
 	memmove(last, end, strlen(end) + 1);
 }
 
-/* Keep these buffers off the stack for formats without floats. */
+/* Round and write one floating-point argument in the requested format.
+   Keep this function out of line so formats without floats do not
+   put these buffers on the stack. */
 static __attribute__((noinline)) void port_format_float(struct port_output *out, double value,
                                                         const struct port_spec *spec)
 {

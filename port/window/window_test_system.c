@@ -1,8 +1,14 @@
 /* port/window/window_test_system.c: checks of the window's Windows backend
    (window_system.h) on Linux, without Windows and without Wine. The backend's
    own files are built into this program, and a small made-up window system
-   answers their calls. So every run is the same, and any call can fail when a
-   check needs it.
+   answers their calls. The checks can make the system refuse to read or set a
+   window's placement. Some calls always give the same answer. In busy mode the
+   number of frames depends on how the two threads share the processor.
+
+   Start at main for the order of the checks. The checks begin below the
+   stand-ins for window.c. The first half of this file implements the Windows
+   calls. window_test_system_made_up.h supplies the message queue and the calls
+   that always give the same answer.
 
    The made-up system does what Windows's public documentation says of the few
    things the checks are about: a maximised window and the place it had before,
@@ -594,8 +600,9 @@ void port_window_on_wheel(int steps)
 	__atomic_add_fetch(&wheel_notches, steps, __ATOMIC_RELAXED);
 }
 void port_window_on_close(void) {}
-/* The session ends, told on the window's own thread, while the game's thread ends the window
-   too. This goes on once the game's thread has asked for the window to be hidden. */
+/* Tells the game's thread that the window thread is handling the end of the session.
+   The window thread then waits for the game's thread to send its request to hide the
+   window. With no separate window thread, this call returns at once. */
 void port_window_end(void)
 {
 	if (!own_threads)
@@ -673,9 +680,9 @@ static int same(const struct port_system_rect *a, const struct port_system_rect 
 	return port_system_same(a, b);
 }
 
-/* The events of a later frame: every message posted so far is handled, and the window looks
-   after what it keeps. A window with a thread of its own does that at its timer, whose message
-   comes from here. */
+/* Processes the events of a later frame. If the window has its own thread, this
+   sends it a timer message and waits until it has handled all sent and posted
+   messages and is waiting for another. */
 static void later(void)
 {
 	const struct port_window_backend *window = &port_window_system_backend;
@@ -717,10 +724,11 @@ static void go(int back)
 	tell(back ? PORT_SYSTEM_SET_FOCUS : PORT_SYSTEM_KILL_FOCUS, 0, 0);
 }
 
-/* A key of the player's, as the system hands it on. Its own shortcuts come first, whatever
-   window has the focus: control with escape opens the start menu, and five presses of a shift
-   key in a row bring the question of the sticky keys, where their shortcut works. Then the
-   window gets the key. */
+/* Updates the keyboard state and sends the key to the window if it has focus.
+   The system checks its own shortcuts first, regardless of focus. Ctrl+Escape
+   opens the Start menu. Five Shift presses in a row bring up the Sticky Keys
+   prompt if the shortcut is enabled and Sticky Keys is off. Either action takes
+   focus away from the game and consumes the press. */
 static void key(uint32_t virtual_key, unsigned scan, int down)
 {
 	const int window_has_it = made_up.focus, right = scan == RIGHT_SHIFT_SCAN;

@@ -1,5 +1,9 @@
-/* port/graphics/graphics_triangles_named.c: a draw's triangles named by their
-   corners' numbers among the draw's vertices, for both ways of drawing.
+/* port/graphics/graphics_triangles_named.c: Builds a list of triangles for
+   both drawing paths. Each triangle holds three vertex numbers.
+
+   Start at port_assemble_named. It returns 1 with the list after clipping,
+   culling and rounding to the raster step. If it returns 0, the original
+   vertices and counts are intact and the caller uses port_assemble.
 
    A triangle written out has 348 bytes, its three corners' numbers 12. The long
    way (graphics_target_draw.c) writes every triangle of a draw out, copies the
@@ -325,8 +329,10 @@ static inline unsigned port_corner_word(unsigned char const *at)
 	return word;
 }
 
-/* four triangles whose corners no cut may touch: the cull and the ones
-   with no area in lanes; the lanes kept, and the counts */
+/* Tests four triangles that need no clipping, one per vector lane.
+   Returns a four-bit mask. Bit i is set if triangle i survives both
+   the cull mode and the test for coincident corners with zero area.
+   Adds only the triangles dropped by the cull mode to draw->culled. */
 static inline __attribute__((always_inline)) unsigned port_corner_four(struct port_corner_draw *draw, __m128 xa, __m128 ya,
 	__m128 xb, __m128 yb, __m128 xc, __m128 yc, DWORD mode)
 {
@@ -360,7 +366,9 @@ static inline __attribute__((always_inline)) void port_corner_kept(struct port_c
 			_mm_setzero_si128()))];
 }
 
-/* a strip: every other triangle turned round, so all keep one winding */
+/* Processes a triangle strip and returns 1 on success. Returns 0 if the
+   caller must use ordinary assembly for the whole draw. Swapping the
+   first two corners of every other triangle keeps the winding consistent. */
 static inline __attribute__((always_inline)) int port_corner_strip(struct port_corner_draw *draw, DWORD mode)
 {
 	unsigned const count = draw->count;

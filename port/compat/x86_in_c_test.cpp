@@ -1,5 +1,6 @@
 /* Compares the game's assembly blocks with their C++ replacements for x86_in_c_test.py.
-   The sampled tests accept two NaNs as equal. The exhaustive pass compares every bit, including NaN bits.
+   Start at subjects for the sampled tests. On x86, try_xmmintrin also checks the replacements in xmmintrin.h.
+   The sampled tests accept two NaNs as equal. The exhaustive test in every compares every bit, including NaN bits.
    On ARM, the program reports checksums of the replacements for the driver to compare with the x86 run. */
 
 #include <pthread.h>

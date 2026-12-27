@@ -145,9 +145,11 @@ static void note_the_fire(s_fire_cycle *cycle, bool firing, bool sits)
 		cycle->hurt = port_link_test_shared_milliseconds();
 }
 
-/* half a second after the fire: a vehicle whose gunner held the trigger for the
-   whole fire and hurt nobody is left out from now on, unless it is the last one
-   the shooters can choose. Each copy judges by its own record */
+/* Decides whether to leave a vehicle out of later cycles. Each copy uses
+   its own record half a second after firing ends. The shooter must be the
+   vehicle's gunner at the start and occupy a seat in every firing frame.
+   If nobody takes damage, the copy leaves the vehicle out provided the
+   shooters have another choice and the exclusion list has room. */
 static void judge_the_fire(s_fire_cycle *cycle)
 {
 	cycle->judged = 1;

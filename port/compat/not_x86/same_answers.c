@@ -1,6 +1,8 @@
-/* Calls game functions with the same inputs on a PC and on ARM for same_answers.py
-   to compare their results and memory changes. A child runs successive trials of
-   one function. After a crash the parent starts a fresh child for any further trials. */
+/* Call game functions with the same inputs on a PC and on ARM so same_answers.py
+   can compare their results and memory changes. Start at work for the choice
+   between a batch and a single call. write_answers runs the batch for one function.
+   A child runs successive trials. After a crash the parent starts a fresh child
+   for any further trials. one runs a trial and show prints a single call in detail. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fenv.h>
@@ -383,7 +385,8 @@ static int call_in_a_process(int number, int trial, int trials)
 	return how;
 }
 
-/* The reader in same_answers.py expects seven words followed by
+/* Write one answer and return true only if the entire record is written.
+   The reader in same_answers.py expects seven words followed by
    triples of offset, new value and original value. */
 static int write_answer(FILE *out, const struct answer *a)
 {
@@ -391,7 +394,9 @@ static int write_answer(FILE *out, const struct answer *a)
 	return fwrite(a, sizeof(uint32_t), count, out) == count;
 }
 
-/* Runs one function's trials and writes their answers, stopping early after repeated crashes or timeouts. */
+/* Run one function's trials and write their answers. Return zero on a
+   process, timer or write error. Return one on success, even when
+   repeated crashes or timeouts end the trials early. */
 static int write_answers(int number, int trials, FILE *out)
 {
 	int crashes = 0, slow = 0;

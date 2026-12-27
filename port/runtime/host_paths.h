@@ -27,10 +27,13 @@ extern "C" {
    "z:\preferences.dat", or a name without a drive, which is on d:) into
    host_path, which has size bytes. docs/files.md has the rules ("Console paths"):
    the drive's folder under the root and never above it, slashes for
-   backslashes, and the name in another case where the exact one is missing. A
-   drive's folder that is missing is made, unless a setting names it as the
-   player's copy of the game or its disk was pulled out. Nothing else is made,
-   so a missing file stays missing.
+   backslashes, and the name in another case where the exact one is missing.
+   The runtime tries to create the drive's folder and any missing parents.
+   It skips this during the data check, for the player's copy named by
+   HALO2_PORT_DRIVE_D, and for a folder it has already found at that path.
+   The last rule keeps it from recreating the folder after the disk is
+   removed. A successful path lookup does not guarantee that the folder
+   exists. A missing file stays missing.
 
    0, or -1 with errno and the console's last error set: EINVAL with no path or
    no room for the answer, ENOENT for an empty path, ENAMETOOLONG when the host

@@ -1,5 +1,7 @@
-"""Placed sounds (routing.c), every sample of them worked out here as well: their shares of the four speakers, their send to
-the rooms, and the glide of their gains from move to move. positions_test.c plays them on the test clock."""
+"""Check every sample of the sounds that routing.c places and positions_test.c plays on the test clock.
+Start with positions_part for the four speaker gains, room_sends_part for the sound sent to the rooms,
+or moving_part for changes in gain as a sound moves. GlidingVoice models how the gains change between moves.
+"""
 import math
 
 from test_reference import single
@@ -222,7 +224,7 @@ class GlidingVoice:
         return tuple(glide_gain(a, b, back) for a, b in zip(start, end))
 
     def sounding(self, route, known):
-        """Whether a route was at any level, or is still on its way"""
+        """Return True if a known path of this route has a nonzero target gain or an unfinished glide."""
         return any(path in known and (any(self.paths[path][1]) or self.paths[path][3] < self.paths[path][2])
                    for path in range(3 * route, 3 * route + 3))
 
@@ -275,7 +277,8 @@ def side_gains(state, side, frames, share=1.0):
 
 
 def glide_problems(voice, wanted):
-    """The glides of a voice that the capture proved, against those WANTED"""
+    """Return problems with the modeled glides or the largest gain change in one frame.
+    WANTED gives the expected glides in the same form as voice.glides."""
     problems = [] if voice.glides == wanted else [f"the glides (frames, rendered) are {voice.glides}, not {wanted}"]
     if voice.steepest > 1 / GLIDE_LEAST:
         problems.append(f"a gain changes by {voice.steepest:.6f} of full level in one frame")

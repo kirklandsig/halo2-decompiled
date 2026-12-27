@@ -3,11 +3,13 @@
    finds in the system's decoding library, music_test_windows.c the one call
    that music_windows.c finds and the two objects behind it.
 
-   They decode nothing. A block's first four bytes are its number N, and it
-   stands for 2,048 pairs, pair K holding (2048 N + K) % 30000 + 1 on the left
-   and the same below zero on the right. As a real decoder does, they give a
-   block's sound only when the next one comes, or at the end. A block whose
-   fifth byte is 255 is refused.
+   They generate known samples without decoding the music. A block's first
+   four bytes give its number N. Each block has 2,048 frames. In frame K
+   the first channel holds (2048 N + K) % 30000 + 1. A second channel holds
+   its negative. For mono the port repeats the first channel on both sides.
+   As a real decoder does, each stand-in holds a block until it accepts
+   the next one or reaches the end. It refuses a block whose fifth byte
+   is 255 and keeps the block it already holds.
 
    The settings, in the environment:
 

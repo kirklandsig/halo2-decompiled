@@ -1,8 +1,11 @@
-"""port/winplay/player/retreat.py: back to where the unit's shield fills again.
+"""Move the unit back to let its shield recharge, then resume the walk.
 
-With its shield low the unit goes back along its own track, or by the way file's places to one out of sight (its "cover"
-lines), stands there until the shield is whole, and walks on. It does not go back from an enemy in sight close by,
-who would only follow, nor from near the middle of the volume it is about to enter."""
+Start with retreat_step(). The unit follows its own track back or takes a "cover" route from the
+way file to a place out of sight. It waits there for its shield to fill. It avoids retreating near
+the center of the target volume or from a nearby enemy in sight who would only follow.
+
+end_retreat() rejoins the current route. If the unit takes cover while waiting without a route,
+sally_step() can lead it back out."""
 
 import math
 
@@ -105,8 +108,9 @@ class Retreat:
         return True
 
     def pushes_most(self, walk, left):
-        """The pushes at the place the retreat, or the way out after it, goes to now, before it is passed over; LEFT: how far
-        that is."""
+        """Return the push limit for the current waypoint on the retreat or the walk back out.
+        Use the initial distance LEFT to set the limit. After RETREAT_PUSHES consecutive pushes
+        with too little progress, return the number already made so the caller skips this waypoint."""
         if walk["tries"] == 0:
             walk["most"], walk["held"], walk["left"] = RETREAT_PUSHES + int(left / (LEVEL_SEARCH_READS * self.pace())), 0, left
         elif walk["tries"] != walk.get("told"):
@@ -213,8 +217,9 @@ class Retreat:
         return (path, length, 0) if path and length >= LEVEL_RETREAT_MIN else None
 
     def begin_retreat(self, second, r, last, note=None):
-        """A retreat along the track from its place LAST back; False when there is nowhere to go. NOTE: that of the retreat
-        that is to go further back."""
+        """Start a retreat or extend one farther back. Return False if there is nowhere to go.
+        A new retreat uses a nearby cover route if available. Otherwise the search starts at
+        track index LAST. Pass the existing NOTE to extend a retreat without trying cover again."""
         u, v = r["unit centre"], self.vital or {}
         cover = self.cover_near(u) if note is None else None
         got = self.back_path(u, last, cover)

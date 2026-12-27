@@ -35,12 +35,16 @@ class NextWorld(BackWorld):
 
 @check
 def level_next():
-    """--answer-level when a level ends and the next begins: the game time falls as at a set back, but the count of trigger
-    volumes is another's. It is told as another level, not as a set back or a death, what was kept of the level before is
-    forgotten (a run from a save is one no more, the structures left can be gone to), and the next level's waits are
-    answered; also when the new count is read before the time's fall. A second fall soon after, no wait passed, is the end of
-    the new level's opening scene; also for an answer that begins during that scene, or so soon that the first time it reads
-    is the level's before. The same count is a set back."""
+    """Check how --answer-level distinguishes a new level from a return to a checkpoint when game time falls.
+    A change in the trigger volume count identifies a new level, even if the new count arrives first.
+    The same count means a return to a checkpoint.
+
+    A new level clears the previous level's history. The run no longer counts as resumed from a save,
+    and the player can revisit structures it left. Check that the player answers the new waits and that
+    the report records the level change without a checkpoint return or a death.
+
+    A second drop in time soon afterward, before any wait passes, marks the end of the opening scene.
+    Also check a player that starts during the scene or early enough to read the previous level's clock."""
     boxes = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
              12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
     told = []
@@ -104,8 +108,10 @@ def level_set_back():
 
 @check
 def level_pace_learnt():
-    """The free walk's size: one that carried the unit across a set back is not learnt from. One faster walk is none yet, two
-    are, and they are forgotten RATE_KEPT walks later. A set back has it learnt again, not from the jump back itself."""
+    """Check how the player estimates walking speed and learns it again after a return to a checkpoint.
+    With at least three samples the estimate is the second-highest recent speed. One unusually fast walk
+    cannot set the pace by itself. The faster walks drop out after RATE_KEPT more walks.
+    The player rejects a jump in position across a checkpoint return."""
     lv = still_answer()
     for moved in (0.50, 0.52, 0.48, 0.50, 0.51):
         assert lv.learn_rate(moved, 2)

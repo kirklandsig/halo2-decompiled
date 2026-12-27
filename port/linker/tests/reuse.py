@@ -1,5 +1,8 @@
-"""Tests for reusing build results and starting the previous executable while the link runs.
-Also covers symbol readers, parallel compilation, Windows process waits and output line limits."""
+"""Test when the linker can reuse build results and start the previous executable while it links.
+Start with check_command_key and check_made_of for the inputs that determine object reuse.
+See check_symbols for symbol readers, check_source_index for saved source information
+and check_kept_or_built for parallel compilation. Early start checks begin at check_start_key.
+The file also tests Windows process waits and output line limits."""
 
 import argparse
 import concurrent.futures
@@ -119,7 +122,9 @@ def check_compilers(link, out):
 
 
 def check_changed_meanwhile(link, out):
-    """A file changed while the link runs takes the records of the objects made of it with it; a header's takes all."""
+    """Check which reuse records the linker deletes when a file changes during the link.
+    A changed source invalidates the records of objects built from it.
+    A changed header invalidates every record written during the link."""
     folder, faults = made_of_tree(out / "changed"), []
     (folder / "own.cpp").write_text("int own;\n")
     for changed, want in (("c.inl", ["b.cmd"]), ("x.h", ["b.cmd", "x.cmd"]), (None, [])):
@@ -322,8 +327,9 @@ def check_refused(link, compile_cmd, out):
 
 
 def check_refused_for_source(link):
-    """A compiler's answer is one on the source only where it names a place in an existing file and the compiler was not killed,
-    found no room, failed itself or lacked a header."""
+    """Check when refused_for_source returns true so the linker can reuse a source error.
+    Both the object compile and the syntax check must exit with status 1 and identify a location in an existing file.
+    A missing header, a killed compiler, an internal compiler error or a lack of memory rules out reuse."""
     faults, place = [], "%s:1:5: error: port_test\n" % rel(__file__)
     for code, log, want in ((1, place, True), (4, place, False), (-9, place, False), (1, "no place\n", False),
                             (1, "gone.cpp:1:5: error: port_test\n", False),
@@ -545,9 +551,10 @@ def check_source_index(link, out):
 
 
 def check_source_record(link, out):
-    """The record itself: another source_index.py's, a cut-off one and one of another shape are read past and written again.
-    It is the
-    same when a process of its own reads the source beside a first link's compilers; one that fails is not taken for done."""
+    """Check that the source index replaces invalid records and recognizes a successful background scan.
+    A record with a different source_index.py hash, a truncated record or a record with the wrong structure
+    must be rebuilt. A separate process that scans alongside the compilers must write the same record.
+    A failed process does not count as a completed scan."""
     with index_tree(link, out, "source-record") as tree:
         record, index = tree.record, link.SourceIndex
         index().scan(record)
@@ -688,10 +695,11 @@ KEY_FILES = ("src/a.cpp", "include/a.h", "port/link.py", "port/link/a.c", "port/
 
 
 def check_start_key(link, out):
-    """start_key: the same for the same files, options and command; another one after a source, a header, a script or a list
-    changed (its size and modification time kept), came or went, and with another build option, command or CPATH.
-    None for a start that looks
-    into the run."""
+    """Check which build inputs change the key for starting the previous executable early.
+    The same inputs give the same key. Adding or removing a build input changes it.
+    Changes to source files, headers, scripts and lists count even when size and modification time stay the same.
+    Build options, the compiler command and CPATH also count.
+    In these tests, start_key returns None without --reuse or --run, or with sampling or a pad script."""
     tree, faults = fresh(out / "start-key"), []
     for name in KEY_FILES:
         (tree / name).parent.mkdir(parents=True, exist_ok=True)
@@ -814,9 +822,11 @@ def check_start_record(link, out):
 
 
 def check_early_run(link, out):
-    """A Run that takes up a program started before it: it reads all the program wrote before, counts the time limit from the
-    program's start and by no clock that is set, takes a Ctrl+C that came first, and gives the program's own end where that
-    came first. A program that link.py leaves behind is ended."""
+    """Check how Run takes over a program that starts before the wait begins.
+    Run collects earlier output and measures the time limit from the program's start.
+    Setting the system clock back or forward leaves the time limit unchanged.
+    Run handles an earlier Ctrl+C and preserves the program's exit status if it exits first.
+    The test also checks that cleanup stops a program left running."""
     starts, faults = EarlyStarts(link, fresh(out / "early-run")), []
     wrote = "port link: game data: a made-up line\nroot %s\ntold 15\n" % (starts.tag / "run" / "root").resolve()
     tell = lambda run: "status %s, %s, %.1f s, %r" % (run.status, run.ended, run.took, run.err)

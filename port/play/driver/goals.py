@@ -1,4 +1,5 @@
-"""From goal to goal: what a sample of the play is spent on, and when a goal is passed."""
+"""Choose what the driver does at each sample and when it advances to the next goal.
+Start with Goals.play for the order of actions. Goals.passed records a completed goal and starts the next one."""
 import math
 
 from driver import levels, look
@@ -87,7 +88,7 @@ class Goals:
         return True
 
     def on_moving_ground(self, seconds, tick, reads, pos):
-        """Whether the unit is on the fifth level's platform or on the seventh one's lift."""
+        """Update the platform and boarding state on level five or the lift and floor state on level seven."""
         if self.level == 5:
             self.platform(tick, reads, pos)
             self.deck(seconds, tick, pos)
@@ -145,7 +146,8 @@ class Goals:
                 jump["t0"] <= tick < jump["t0"] + max(jump["n"] + 5, 50 if jump.get("up") else 0)
 
     def in_danger(self, seconds, tick, pos, fw, goal, volume):
-        """The runs, retreats and fights, in the order of who may break off whom."""
+        """Decide whether danger interrupts the walk to the goal. Return True if another action takes
+        this sample. A run suppresses fighting and retreat but lets the caller continue toward the goal."""
         s, foes = self.s, [a for a in self.s.get("actors") or () if self.enemy(a.team)]
         hit = tick - s.get("hit_at", -10000) <= 100
         runs = self.rush(seconds, tick, pos, goal, volume) or self.refuge(seconds, tick, pos) or self.lure(tick, pos)

@@ -1,5 +1,9 @@
 """Run frame_test.cpp, draw_test.cpp and pixel_test.cpp on the headless device and on Vulkan.
-Compare frames, depth words and frame files across runs. Each test also runs with the settings that affect it."""
+Compare frames, depth words and frame files across runs. Check the work each backend
+reports when a setting changes.
+
+Start at run_frame_tests. FrameTest.go runs one test under the settings that affect it.
+FrameTest.look_at checks each run on its own. FrameTest.compare checks the runs together."""
 
 import concurrent.futures
 import os
@@ -17,10 +21,12 @@ FRAME_TESTS = ["frame_test.cpp", "draw_test.cpp", "pixel_test.cpp"]
 FRAME_FILE_NUMBER = 4
 FRAME_RUNS_AT_ONCE = 3  # runs of a frame test side by side
 WINDOW_MODES = ("headless-window", "vulkan-window")
-# The frame file off the frame's path (graphics_frame_file.c): frame_test.cpp with no frame number and no time between two
-# files, so that every frame the writer's thread can take is written. The file left at the end is the frame its notes
-# name, byte for byte, and a later one than the first. The headless run takes its frames from copies made in the
-# software path's queue; a third run compares each such copy with the target's memory after a wait.
+# Test the background frame writer in graphics_frame_file.c. Run frame_test.cpp without a frame
+# number or a delay between writes. The presenting thread writes the first frame. The writer
+# thread writes every later frame it can take. The final file must match the frame its notes
+# name byte for byte, and that frame must be later than the first.
+# The headless runs use copies made in the software queue. EVERY_CHECK_MODE also waits for
+# the queued work and compares each copy with the target's memory.
 EVERY_CHECK_MODE = "headless-every-check"
 EVERY_MODES = ("headless-every", "vulkan-every", EVERY_CHECK_MODE)
 # the frame file's notes alone, every frame, in frame_test.cpp: no picture written, the last presented frame's notes
@@ -224,10 +230,12 @@ class Run:
         self.env = env
 
     def open_window(self, env, name):
-        """the window on, on the library's driver that shows nothing, with no display to reach. Delete and remake the
-        run's runtime folder. The gamepads' code reads no device. No frame file (its read back would wait for the card
-        at that frame) but the frame the window was handed with that number, which must be the test's own frame and
-        the headless file's bytes"""
+        """Configure the run to capture the numbered frame handed to the window.
+        The usual frame file would make the run wait for the card to read back that frame.
+        The window's copy must match the test's expected frame and the headless file byte for byte.
+
+        Delete and recreate the run's runtime folder. Use a video driver that shows nothing,
+        remove access to the display and keep the gamepad code from reading devices."""
         runtime_dir = OUT / "window-runtime" / name
         shutil.rmtree(runtime_dir, ignore_errors=True)
         runtime_dir.mkdir(parents=True, mode=0o700)
@@ -563,8 +571,10 @@ class FrameTest:
         self.tell(fine, "vertex stage (%s, %s): %s" % (self.test, run.mode, words if fine else "FAILS (%r, %r)" % (reuse, plan)))
 
     def newest_file(self, run):
-        """Without a frame number the first frame is written, then the newest at most once a second: one of the test's
-        frames, the one its notes name"""
+        """Check that the file holds a frame the test presents.
+        Without a frame number the writer saves the first frame, then the newest at most once
+        a second. Check the frame named in the notes first. If that fails, accept any matching
+        presented frame because the writer can still be updating the notes at exit."""
         held, number, how = frame_file_known(run.frame_file, run.picture, run.frames, run.drawn)
         presented = max([0, *run.frames, *run.drawn])
         words = "holds frame %d of %d presented (the frame its notes name), byte for byte, by %s" % (number, presented, how)
@@ -729,8 +739,10 @@ class FrameTest:
                   plain[0], counts)
 
     def places(self, counts):
-        """the draws made from their triangles' places, their triangles, those handed back, and the check's draws compared and
-        different: the check makes none so"""
+        """Check that Vulkan draws triangles by vertex index in the plain run.
+        The first three counts give the draws that use indices, their triangles and the
+        number handed back. The check compares indices with triangles written out.
+        It counts comparisons and differences without drawing by index."""
         plain, checked = counts.get("vulkan"), counts.get(PLACES_CHECK_MODE)
         self.told(plain and checked and plain[1] >= plain[0] > 0 and plain[3] == 0 and checked[0] == 0 and checked[3] > 0 and
                   checked[4] == 0, "draws by places",
@@ -748,7 +760,9 @@ class FrameTest:
                       *made[:3], floats[1]), counts)
 
     def texture_fours(self, counts):
-        """the images of fours made and filled: none with the switch at 0, or with the state read from the uniform buffer"""
+        """Check how many images Vulkan creates and fills with four source texels packed into each image texel.
+        It must create and fill none when HALO2_PORT_VULKAN_TEXTURE_FOURS is 0 or when
+        the shader reads the texture state from the uniform buffer."""
         made = counts.get("vulkan")
         self.told(made and made[1] >= made[0] > 0 and counts.get(FOURS_OFF_MODE) == counts.get(STATE_READ_MODE) == [0, 0],
                   "textures' images of fours",
@@ -825,7 +839,9 @@ class FrameTest:
 
     def same_drawn_frames(self):
         """Report how the "drawn" checksums compare with the headless run.
-        Each change of settings must preserve its own path's plain checksums.
+        Require the settings, window and ring tests to match their own backend's plain run.
+        Require the single drawing thread to match the plain headless run.
+        Report differences for vulkan-check without failing this comparison.
         Report the host blend separately because its rounding can differ."""
         drawn = {mode: run.said("drawn ") for mode, run in self.runs.items()}
         if not any(drawn.values()):

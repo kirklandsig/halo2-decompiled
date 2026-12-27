@@ -13,9 +13,11 @@ void sound_image_dispose(void)
     }
 }
 
-/* sound_effects_load_image and sound_effects_reload_image request the named section and supply
-   indices 9 and 10. The voice layer borrows the returned descriptor.
-   Reloading resets the rooms and maps in place. */
+/* Creates writable state for the effects and returns a descriptor that
+   the voice layer borrows. Reloading resets the rooms and maps in place.
+   sound_effects_load_image and sound_effects_reload_image request the
+   named section and supply indices 9 and 10. The port builds the maps
+   here without reading the section. */
 ENTRY(XAudioDownloadEffectsImage, 16);
 HRESULT WINAPI XAudioDownloadEffectsImage(const char *name, const DSEFFECTIMAGELOC *location,
                                           DWORD flags, PORT_ADDRESS(LPDSEFFECTIMAGEDESC) *out)
@@ -65,8 +67,11 @@ static int in_range(LPDIRECTSOUND sound, DWORD effect, DWORD offset, DWORD size)
            offset <= state_bytes && size <= state_bytes - offset;
 }
 
-/* sound_effects_load_image reads eight bytes at offset 0x20. sound_effects_create_input_voices reads
-   an entire sixty-byte state header from the same memory as the map. */
+/* Copies bytes from the effect's mapped state. An invalid effect or
+   range gives zeros for the whole request.
+   sound_effects_load_image reads eight bytes at offset 0x20.
+   sound_effects_create_input_voices reads the entire 60-byte state
+   header from the same memory as the map. */
 ENTRY(IDirectSound_GetEffectData, 20);
 void WINAPI IDirectSound_GetEffectData(LPDIRECTSOUND sound, DWORD effect, DWORD offset, void *out, DWORD size)
 {
@@ -92,8 +97,11 @@ void WINAPI IDirectSound_SetEffectData(LPDIRECTSOUND sound, DWORD effect, DWORD 
     sound_unlock();
 }
 
-/* sound_driver_set_reverb builds type 12 and its reverb values on the stack.
-   sound_driver_apply_effect_blocks can send that same description from a tagged block. */
+/* Saves the full description for reverb and only the type for other
+   effects. If the effect controls a room, the room updates immediately.
+   sound_driver_set_reverb builds type 12 and its reverb values on the
+   stack. sound_driver_apply_effect_blocks can send the same description
+   from a tagged block. */
 ENTRY(XAudioSetEffectData, 12);
 void WINAPI XAudioSetEffectData(DWORD effect, LPCDSFX_HIGH_LEVEL_EFFECT_DESCRIPTION desc, void *reserved)
 {

@@ -1,9 +1,11 @@
 /* port/graphics/graphics_shader_light.c builds the lighter Vulkan shaders for small graphics chips
    (docs/shaders.md, "The lighter way").
+   Start at port_shader_light_vertex for the shared vertex shader or port_light_fragment for the
+   fragment shader built for each draw's shape.
 
-   The card interpolates colours and coordinates, blends pixels and usually handles filtering and early
+   The card interpolates colors and coordinates, blends pixels and usually handles filtering and early
    depth tests. Both paths use the same code to generate the game's pixel program.
-   A colour channel can differ from the exact shader's result by a step or two out of 255. */
+   A color channel can differ from the exact shader's result by a step or two out of 255. */
 
 #define _GNU_SOURCE
 #include <string.h>

@@ -1,4 +1,7 @@
-"""The films: the one the game opens with, the one over an idle title, and the runner's way past them."""
+"""These checks cover the opening film, the film at an idle title and how the runner skips films.
+Start at another_runner_can_leave_the_films_to_films_py for skipping and the_opening_film_has_nothing_under_it
+for startup timing. The restart checks begin at the_opening_follows_a_program_that_starts_itself_again.
+See a_film_comes_when_nobody_presses for idle playback."""
 import contextlib
 import io
 import os

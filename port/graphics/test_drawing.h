@@ -71,6 +71,7 @@ static inline void own_program_tail(DWORD *words)
 struct own_move { DWORD from, to; };
 
 /* Loads and selects a vertex program with the requested moves followed by the color and position instructions.
+   Supply at most eight moves. The buffer reserves four more instructions for color and position.
    The program header holds the instruction count. */
 static inline void load_own_program(own_move const *moves, DWORD count)
 {

@@ -1,4 +1,10 @@
-"""Stand-ins for the programs a check starts: games of a few lines of C, and harnesses that start them."""
+"""Supply small games, scripts and programs that take the place of the game's test harnesses.
+Start with GAME_C, GUARD_PLAY and GUARD_SCRIPT for a game, the program that starts it and a script.
+build_game compiles a C source string into the run image for each requested tag.
+CLOCK_C lets the runner's watch advance the games' clocks.
+
+FRAME_WRITER supplies pictures and their notes. WINDOWS_GAME_C and WINE_SH let checks run the Windows path.
+"""
 import os
 import shutil
 import subprocess
@@ -472,7 +478,7 @@ WHOLE_PLAY = textwrap.dedent("""\
     if mode == "silent":
         sys.exit(1)
     game = subprocess.Popen([image], env=dict(os.environ, MENUS_TEST_MODE=mode))
-    game.wait(timeout=300)              # (it stands still for ever)
+    game.wait(timeout=300)              # Limit the wait in case the watch stops advancing the game's clock.
     # the runtime notes a press a little before the game reads it
     presses = ((3, 5.8, 0.8, "start-button down"), (4, 6.3, 1.3, "a-button down"), (5, 6.8, 1.8, "b-button down"),
                (6, 7.3, 2.3, "dpad-up tap (down for one read of the game)"))
@@ -538,7 +544,8 @@ READY_GAME_C = WHOLE_GAME_C.split("static void press(")[0] + textwrap.dedent("""
         fclose(file);
         rename(coming, name);
     }
-    /* draws the next picture, 64 x 48 and all of it lit, once 40 ms have passed since the last one */
+    /* Draw the next 64 x 48 picture with every pixel lit if it is due.
+       Picture N is due at N times 40 ms on the game's clock. Each call draws at most one picture. */
     static void draw(void)
     {
         enum { WIDE = 64, HIGH = 48, HEAD = 54, BYTES = HEAD + WIDE * HIGH * 4 };
@@ -638,7 +645,7 @@ READY_PLAY = textwrap.dedent("""\
     log = os.path.join(d, "log")
     env = dict(os.environ, MENUS_TEST_SCRIPT=a.script, MENUS_TEST_LOG=log, MENUS_TEST_SECONDS=str(min(float(a.seconds), 40)))
     p = subprocess.Popen([os.path.join(os.environ["MENUS_TEST_PORT"], a.tag, "image-run.elf")], env=env)
-    status = p.wait(300)                # (it stands still for ever)
+    status = p.wait(300)                # Limit the wait in case the watch stops advancing the game's clock.
     pad = []
     for row in open(log):
         line, at, button = row.split()

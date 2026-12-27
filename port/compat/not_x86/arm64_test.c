@@ -1,6 +1,8 @@
-/* The native AArch64 C side of the test of calls to and from game code with four-byte pointers.
-   It calls arm64_test_game.cpp and the game's array sort. Both call back into C
-   using memory and stacks below 4 GB. */
+/* Tests calls between native AArch64 C and game code with four-byte pointers.
+   Start at main for the list of checks. arm64_test_game.cpp and the game's
+   array sort call back into C using memory and stacks below 4 GB.
+   The tests also check stack reuse, x86 shifts and float conversions,
+   and access to volatile values at odd addresses. */
 #include <pthread.h>
 #include <semaphore.h>
 #include <stdint.h>

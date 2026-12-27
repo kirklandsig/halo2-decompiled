@@ -1,6 +1,12 @@
-/* port/runtime/gamepad_windows_test_joypads.h tests the Windows joystick reader
-   for gamepad_windows_test.cpp. It covers player-supplied maps, known models,
-   layouts inferred from the controls and a pad also presented by the gamepad library. */
+/* port/runtime/gamepad_windows_test_joypads.h tests the Windows joystick
+   reader for gamepad_windows_test.cpp. Start at run_with_joypads for the
+   controls of two mapped pads and what happens when they come and go.
+
+   run_joypad_search reconnects a pad during a search. run_with_forms
+   tests layouts inferred from the controls. run_with_two_sticks tests
+   known and unknown models with button triggers. run_with_twins tests
+   a pad that the gamepad library also presents. run_with_maps tests
+   the player's own mappings and list of devices to ignore. */
 
 static fake_joypad *g_joypads;
 
@@ -54,8 +60,10 @@ static bool joypad_buttons(HANDLE pad, int id, const joypad_button *buttons, int
 	return sample_and_read(pad) && buttons_are(0, -1, 0) && right;
 }
 
-/* a pad's four stick axes, each alone at every 257th place, which is every
-   step of an 8-bit one; the axes by their place in the calls' state */
+/* Tests each stick axis alone at every 257th position, covering every
+   step of an 8-bit axis. AXES gives the four positions in the joystick
+   state in the game's stick order. Returns true if each moving axis has
+   the expected value and the other three each read 0 or -1 at center. */
 static bool joypad_sticks(HANDLE pad, int id, const int axes[4])
 {
 	const short *const read[4] = {&g_state.Gamepad.sThumbLX, &g_state.Gamepad.sThumbLY, &g_state.Gamepad.sThumbRX, &g_state.Gamepad.sThumbRY};

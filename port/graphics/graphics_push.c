@@ -63,9 +63,13 @@ void port_push_destroy(void)
 	port_graphics.push_words = 0;
 }
 
-/* room for that many words at the push pointer: when the words up to the
-   end (with the slack the game may write past the limit) do not fit, the
-   buffer starts again from the top, its contents dropped */
+/* Returns a pointer with room for the requested words. The caller writes them
+   and advances the device's push pointer. The game may write into the slack
+   past the limit.
+   If the pointer reaches the limit or the request no longer fits, the buffer
+   starts over and drops its contents. A request too large for the whole buffer
+   replaces it with a larger one. Returns NULL if the device or buffer is absent
+   or the allocation fails. */
 DWORD *port_push_reserve(DWORD words)
 {
 	struct port_device_words *device = port_device_words();
@@ -197,8 +201,9 @@ void WINAPI port_D3DDevice_KickPushBuffer(void)
 {
 }
 
-/* D3DDevice_IsBusy(): 13 game files call it after a kick. It waits for
-   queued software draws and advances the memory epoch. Declared void. */
+/* D3DDevice_IsBusy waits for queued software draws and advances the memory
+   epoch so Vulkan checks texture memory again on its next use.
+   The 13 game files that call it do so after a kick. It returns no value. */
 PORT_GFX_CALL(D3DDevice_IsBusy);
 void WINAPI port_D3DDevice_IsBusy(void)
 {
@@ -308,8 +313,10 @@ static unsigned port_inline_words_of(DWORD type, DWORD count)
 	}
 }
 
-/* the words one vertex of an inline array takes (0 when there is no table
-   or a type the device does not know) */
+/* Returns the number of words in one inline vertex.
+   Returns 0 if the attribute table is absent, has no active attributes,
+   uses an unknown type for an active attribute or describes a vertex
+   too large for port_inline_words. */
 static unsigned port_inline_size(void)
 {
 	unsigned words = 0, i;

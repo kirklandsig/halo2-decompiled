@@ -1,5 +1,6 @@
-"""Made-up games in memory, which keep the source's rules or break the one a check names.
-Reading memory leaves the file position unchanged."""
+"""These classes simulate game memory for checks that follow the game's rules or deliberately break a named rule.
+Use FakeMemory for a byte buffer, PlayedLevel for gamepad and profile measurements, and PlayedGame for lobby games,
+rounds and respawns. Reading memory leaves the file position unchanged."""
 import itertools
 import math
 import struct
@@ -137,7 +138,8 @@ class PlayedLevel(object):
                  *((0, 0) if quiet or not fires else (20000, 9000)))
 
     def view(self, seconds):
-        """The view's part of a frame, by the SECONDS since the one before."""
+        """Update movement and viewing angles from the sticks and write the new state to memory.
+        SECONDS is the time since the previous frame."""
         drives = dict(zip(AXES[0 if "sticks" in self.faults else self.wanted["sticks"]],
                           self.sticks["left"] + self.sticks["right"]))
         look = -drives["look"] if self.wanted["inverted"] and "inversion" not in self.faults else drives["look"]
@@ -151,11 +153,11 @@ class PlayedLevel(object):
         self.show()
 
     def measure(self, name="here", frames=(1,), looks=(1,)):
-        """One measurement from its asking to its end: its reading. The game
-        goes on in frames of so many thirtieths of a second (FRAMES, over and
-        over), and the runner looks after so many sixtieths (LOOKS). As in the game's own loop,
-        a frame begins with the view, which moves by the time the one before
-        took, and then runs its ticks, two at most."""
+        """Run measurement NAME to completion and return the probe's results.
+        FRAMES repeats the frame lengths in thirtieths of a second.
+        LOOKS repeats the intervals between the runner's readings in sixtieths of a second.
+        As in the game's own loop, each frame updates the view using the previous frame's duration.
+        It then runs at most two ticks."""
         probe = Probe(self.line, self.names.get, lambda mem: self.session)
         assert not probe.done(name, self.pad)
         now, before, due, looks = 0, 1, 0, itertools.cycle(looks)

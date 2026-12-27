@@ -191,7 +191,8 @@ class Fight:
         return bool(self.seen[-1])
 
     def change(self, who, **new):
-        """The foe or the soft one with other values, in the list that the unit goes by too."""
+        """Replaces an enemy with a copy that has the supplied changes.
+        Update both the original actor list and the list the rule shows to the fight."""
         was, now = getattr(self, who), getattr(self, who)._replace(**new)
         setattr(self, who, now)
         for actors in (self.around, self.unit.s["actors"]):

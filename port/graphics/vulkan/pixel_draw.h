@@ -1,4 +1,8 @@
-/* port/graphics/vulkan/pixel_draw.h: a draw through the pixel stage.
+/* port/graphics/vulkan/pixel_draw.h: Records a draw through the pixel stage for Vulkan.
+   Start at port_vk_draw_done. It selects the shader, textures, target images and pipeline.
+   port_vk_draw_record splits the draw into commands as space permits.
+   When the check also draws in memory, port_vulkan_software_drew updates the saved copies
+   of the color and depth buffers.
    Part of graphics_vulkan.c. */
 
 /* where the count of draws starts: 0; watch_test.cpp's own build starts it

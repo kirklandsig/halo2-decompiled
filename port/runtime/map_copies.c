@@ -89,8 +89,9 @@ static void port_copy_empty(const char *host_path)
 		unlink(host_path); /* one that may not be written to */
 }
 
-/* the header of a map or of a copy, by its console path: 1, or 0 where there
-   is none to read */
+/* Resolves a map or copy's console path into host_path and reads its
+   header into header. Returns 1 only if the full header is read and
+   begins with "daeh". Otherwise returns 0. */
 static int port_copy_header(const char *path, char *host_path, char *header)
 {
 	int file, good;
@@ -190,10 +191,13 @@ static int port_length_costs(int descriptor, off_t size)
 #endif
 }
 
-/* the length of a map's copy that an earlier start left shorter: the game
-   would take it for a wrong file, and empty it and delete every copy after
-   it. One that is shorter than its own header says was cut short by something
-   else: that one the game is to make anew */
+/* Records the expected length of a short map copy from an earlier run.
+   Otherwise the game treats the length as an error, empties this file
+   and deletes every copy after it.
+
+   Leave the actual length visible if the first three header words cannot
+   be read or if a recognized header says the map exceeds the file's size.
+   The game must make an incomplete copy again. */
 void port_copy_promise(struct port_file *file)
 {
 	int32_t header[3]; /* s_cache_header (map_tags_and_load_progress.h): its mark, its version, its map's size */
@@ -262,9 +266,13 @@ static HANDLE port_flusher_handle;
 static int port_flusher_discard; /* a write of this copy already failed */
 static int port_flusher_state; /* 0 not begun, 1 runs, -1 the host gave no thread */
 
-/* a flush of an unbuffered file failed. The game does not ask how a flush
-   went. On the console the write of the lost piece would have failed; here the
-   next write does (port_WriteFile), so the game copies the map again. */
+/* Reports a flush failure to the drive and saves the error for the next
+   write. If a write has already failed and the copy is abandoned, report
+   the background flush error without saving it for the next copy.
+
+   The game ignores the result of a flush. On the console the write of the
+   lost piece fails. Here port_WriteFile fails the next write so the game
+   copies the map again. */
 static void port_flush_failed(struct port_file *file, int e, int beside)
 {
 	pthread_mutex_lock(&port_flusher_lock);

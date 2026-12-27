@@ -1,6 +1,9 @@
-/* port: tests of how native networking handles nonmembers, departing peers
+/* port: Tests how native networking handles nonmembers, departing peers
    and lost quality-of-service (QoS) probes.
-   online_native_test.cpp includes this file and nothing else does. */
+   Start with last_word for a departing peer, outsiders for datagrams from
+   other machines, and probes_lost for missing probes and replies.
+   broadcast_endpoint opens a socket for the broadcast tests in
+   online_native_test.cpp. Only that file includes this one. */
 #ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_STRANGERS_H
 #define PORT_ONLINE_ONLINE_NATIVE_TEST_STRANGERS_H
 

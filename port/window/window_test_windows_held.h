@@ -1,6 +1,11 @@
-/* port/window/window_test_windows_held.h: tests for window_test_windows.c
-   while the player holds the title bar or opens the system menu
-   (docs/desktops.md, "Held by its title bar").
+/* port/window/window_test_windows_held.h tests how the game responds
+   while the player holds the title bar or opens the system menu.
+   It is part of window_test_windows.c. See docs/desktops.md,
+   "Held by its title bar".
+
+   Start at mode_held for the sequence of tests. See held_run for the
+   game's frames and reads and held_player for the player's actions.
+   The close test enters through held_close.
 
    Windows runs its own message loop on the thread that owns the window.
    A helper thread starts and ends the drag or menu. Meanwhile the test
@@ -8,9 +13,9 @@
    continues when the window has its own thread and stalls when the
    presenting thread owns the window.
 
-   The hold begins when the system's loop is seen to run, and what the
-   window's own thread is to do is waited for: a busy PC makes a mode
-   longer and changes nothing else. */
+   The test waits for the system's loop before timing the hold.
+   It also waits for the window's own thread to finish its work.
+   These waits let a busy PC take longer to run the same test. */
 static struct
 {
 	int menu;                /* the system menu, else the title bar */
@@ -386,8 +391,10 @@ static void held_close(void)
 	test_check("close", "the program ended at the close", 0);
 }
 
-/* the window opened, with the default answers and the raw input that a PC gives (PC) or Wine: 1, or 0 when there is none.
-   OWN: it has a thread of its own */
+/* Open the window and return 1 if the test finds it, or 0 otherwise.
+   If pc is set, simulate the PC's move loop. Otherwise use Wine's loop.
+   Both use the same simulated raw mouse input. Check that the window
+   has its own thread if own is set and uses the presenting thread otherwise. */
 static int held_open(int pc, int own)
 {
 	struct port_window_status status;

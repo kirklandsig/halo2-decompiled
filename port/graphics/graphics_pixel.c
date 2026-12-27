@@ -1,13 +1,18 @@
-/* port/graphics/graphics_pixel.c: the pixel stage of the software drawing, one
-   pixel at a time: a draw's state gathered for its pixels, the four texture stages
-   (their modes, the dot products, the water), the level of detail, the alpha test,
-   the depth and stencil tests' compares (the rasteriser weighs the depth,
-   graphics_raster.c) and the blend with the target's pixel. A stage's texture is
-   read in graphics_texel_reads.c, the colour program runs in graphics_pixel_colour.c.
-   This is the plain way: graphics_plan.c and the files it names do the same for
-   several pixels at once, and are held against it. A draw the drawing backend does
-   not take comes here too (graphics_target_draw.c), and the backend's shaders do the
-   same arithmetic (graphics_shader_*.c).
+/* port/graphics/graphics_pixel.c draws one pixel at a time in software.
+   Start with port_pixel_begin, which gathers the draw's state.
+   port_pixel_triangle sets the triangle's texture levels. When the levels
+   vary across the triangle, port_pixel_lods_at calculates them at each pixel.
+   port_pixel_shade runs the four texture stages, including the dot products
+   and the water effect. graphics_texel_reads.c reads the textures and
+   graphics_pixel_colour.c runs the color program.
+   port_pixel_finish tests alpha and blends the color with the target pixel.
+   This file also compares depth and stencil values. The rasterizer
+   interpolates the depth (graphics_raster.c).
+
+   graphics_plan.c and the files it names run the same steps for several
+   pixels at once. The checks compare their results with this path.
+   Draws the backend declines come here too (graphics_target_draw.c).
+   The backend's shaders use the same arithmetic (graphics_shader_*.c).
 
    What the game's code shows:
    - Blending: render_state_set_blend_mode's tables give the source factor (g_render_blend_source_factor_table),
@@ -143,11 +148,13 @@ static void port_pixel_begin_stage(struct port_pixel_state *state, DWORD stage)
 	}
 }
 
-/* the fog register (3) as an input of a general stage's halves or of the final
-   combiner, with fog on (the game turns it on at start-up, render_device.cpp,
-   and sets no fog table mode, range or density anywhere: the factor is the
-   vertex program's own fog output): the register's alpha is then that factor
-   weighed across the triangle, kept within 0 to 1; counted */
+/* Returns 1 if a general combiner stage reads the fog register (3) in
+   its color or alpha inputs, or if the final combiner reads it.
+   port_pixel_begin checks that fog is on and counts these draws.
+   The game enables fog at startup in render_device.cpp and sets no fog
+   table mode, range or density. The vertex program supplies the fog
+   factor. The pixel stage interpolates it across the triangle and
+   clamps it to 0 through 1 for the fog register's alpha. */
 static int port_pixel_reads_fog(D3DPIXELSHADERDEF const *definition)
 {
 	DWORD count = definition->PSCombinerCount & 0xff, i, shift;
@@ -870,10 +877,11 @@ void port_stage_lod_numbers(struct port_sampler const *s, float numbers[8])
 	numbers[7] = s->mip_filter == D3DTEXF_LINEAR ? 1.0f : 0.0f;
 }
 
-/* a stage whose largest level is past level 0 reads no level before it:
-   under the minifying filter always (numbers[6]).
+/* Calculates the texture level and selects the filter for one stage.
    A result of 0 selects magnification. Without linear mip interpolation,
-   0.25 selects level 0 alone with the minifying filter. */
+   0.25 selects level 0 alone with the minifying filter.
+   If the first allowed level is past level 0 (numbers[6]), the stage
+   always uses the minifying filter and reads no earlier level. */
 float port_stage_lod(float rho, float half_log, float const numbers[8])
 {
 	float exact = half_log + numbers[2], nearest;
@@ -938,8 +946,9 @@ static void port_lods_last_report(void)
 static int port_pixel_lods_one(struct port_pixel_state const *state, float const dtdx[4][4], float const dtdy[4][4],
 	float lods[PORT_TEXTURE_STAGES]);
 
-/* the levels with the logarithm only where it is read; *skipped counts
-   the stages left without it */
+/* Calculates the triangle's texture levels and returns 1 if any exceeds
+   0.25. It takes the logarithm only where the result matters and adds
+   the number of logarithms it skips to *skipped. */
 static inline __attribute__((always_inline)) int port_pixel_lods_read(struct port_pixel_state const *state,
 	float const dtdx[4][4], float const dtdy[4][4], float lods[PORT_TEXTURE_STAGES], unsigned *skipped)
 {
@@ -972,8 +981,10 @@ static inline __attribute__((always_inline)) int port_pixel_lods_read(struct por
 	return past;
 }
 
-/* the plain form, and the check of both (mode 0 or 2), out of the
-   default's way */
+/* Calculates the triangle's texture levels with the plain method and
+   returns 1 if any exceeds 0.25. Mode 0 uses this method alone.
+   Mode 2 also compares both methods and keeps the plain result.
+   The default path skips this function. */
 static __attribute__((noinline)) int port_pixel_lods_other(int mode, struct port_pixel_state const *state,
 	float const dtdx[4][4], float const dtdy[4][4], float lods[PORT_TEXTURE_STAGES])
 {
@@ -1003,9 +1014,10 @@ int port_pixel_lods(struct port_pixel_state const *state, float const dtdx[4][4]
 	return port_pixel_lods_other(mode, state, dtdx, dtdy, lods);
 }
 
-/* Calculates a triangle's level of detail one stage at a time, using
-   the logarithm of the texture coordinate change. Cube map and
-   dot-product lookups get zero here. */
+/* Calculates a triangle's texture levels and returns 1 if any exceeds
+   0.25. Each stage uses the logarithm of the texture coordinate change.
+   Cube map and dot-product lookups get zero here because their levels
+   are calculated at each pixel. */
 static int port_pixel_lods_one(struct port_pixel_state const *state, float const dtdx[4][4], float const dtdy[4][4],
 	float lods[PORT_TEXTURE_STAGES])
 {

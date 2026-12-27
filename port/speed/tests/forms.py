@@ -90,8 +90,10 @@ def names_of_a_program():
 
 
 def memory_of_a_run():
-    """A program that starts itself again, as the port does for its layout; and one that has ended is ended once more
-    without harm. The program goes on at a word of the test's, and says when it has started again."""
+    """Check that the test runner can read a variable across a program restart and write it afterward.
+    The program restarts itself as the port does to set up its memory layout.
+    It waits for a byte from the test and signals when it has restarted.
+    After the program exits, a read must raise GameEnded and ending it again must be harmless."""
     program = compiled("again", (
         "#include <unistd.h>\nint port_own = 3;\nint main(int c, char **v) { char *w[] = { v[0], \"again\", 0 }, "
         "word; if (c == 1 && read(0, &word, 1) == 1) execv(\"/proc/self/exe\", w); port_own = 5; "
@@ -121,7 +123,8 @@ def memory_of_a_run():
 
 
 def work_of_the_main_thread():
-    """A program whose second thread works while its main one sleeps."""
+    """Check that main-thread processor time excludes work done by other threads.
+    A second thread works while the main thread sleeps."""
     program = compiled("two", (
         "#include <pthread.h>\n#include <unistd.h>\nstatic void *work(void *p) { for (;;) *(volatile int *)p += 1; }\n"
         "int main(void) { static int n; pthread_t t; pthread_create(&t, 0, work, &n); sleep(20); return 0; }\n"),

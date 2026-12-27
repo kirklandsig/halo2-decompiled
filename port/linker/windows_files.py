@@ -1,4 +1,6 @@
-"""Compile the game, its generated inline units, the port and the start-up code for Windows."""
+"""Compile the game, its generated inline units, the port and the startup code for Windows.
+Start at WindowsFiles.make for the build order. WindowsFiles.kept checks whether an earlier
+object can be used again with --reuse."""
 
 import argparse
 import glob

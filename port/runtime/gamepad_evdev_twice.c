@@ -39,8 +39,9 @@ unsigned port_evdev_down(const struct port_evdev_pad *pad)
 	return down;
 }
 
-/* Finds a port for a pad that has none; with the lock. A program's pad takes that
-   of a real one if no real pad has ever said anything there */
+/* Finds a port for a pad that has none. The caller holds the lock.
+   A virtual pad first tries the lowest port held by a real pad that
+   has sent no input in that port since it claimed it. */
 static void port_evdev_play(struct port_evdev_pad *pad)
 {
 	int i, silent = -1;

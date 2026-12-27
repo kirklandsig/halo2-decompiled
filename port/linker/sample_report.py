@@ -1,4 +1,7 @@
-"""Write the --sample reports in samples.tsv, scripts.tsv, watch.tsv, script-bodies.txt and run.txt."""
+"""Write the reports for --sample.
+
+Start with write_samples. It uses SampleReport to write samples.tsv, scripts.tsv,
+watch.tsv and script-bodies.txt as requested. It returns the summary and rows for run.txt."""
 
 import collections
 

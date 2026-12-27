@@ -48,8 +48,12 @@ struct decoder_methods {
 static const struct decoder_methods methods = {NULL, release, NULL, NULL, process};
 #endif
 
-/* c_wma_codec::start passes an uninitialized output format. sound_driver_get_stream_format
-   configures the downstream channel for stereo 44100 Hz, 16-bit PCM. */
+/* Creates a decoder that keeps the game's read callback and context.
+   On success it fills FORMAT and returns the decoder through OUT.
+   On failure it leaves OUT null if the caller supplies an output slot.
+   c_wma_codec::start passes an uninitialized format. The decoder supplies
+   the same 44,100 Hz, 16-bit stereo PCM that sound_driver_get_stream_format
+   sets for the downstream channel. */
 ENTRY(WmaCreateInMemoryDecoder, 20);
 void WINAPI WmaCreateInMemoryDecoder(port_wma_read_callback read, void *context, DWORD value,
                                      WAVEFORMATEX *format, PORT_ADDRESS(struct XMediaObject *) *out)

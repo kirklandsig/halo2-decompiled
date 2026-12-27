@@ -1,4 +1,8 @@
-"""The later levels' walk by the planner's ways: along them, past what holds the unit, up columns and over gaps."""
+"""Check how the driver follows planned routes in the later levels.
+
+Start with later_level_walked for a complete simulated level. OneWay tests individual moves,
+including turns, blocked paths and rides up columns. AtWait and Gap test jumps and falls.
+"""
 import math
 
 from driver import conditions, look, watches
@@ -150,7 +154,8 @@ class OneWay:
         self.sent += [walk_of(*w[3:]) for w in (l.split() for l in lines) if w[1:3] == ["stick", "left"]]
 
     def follow(self, tick, w, pos=(2.0, 0.0, 0.0), view=0.0):
-        """One look along the way from a place, the view so many degrees off to the left: the first walk."""
+        """Run one sample on the route and return the first nonzero movement, or STILL if there is none.
+        The view starts at the given angle in degrees to the left."""
         del self.sent[:]
         self.d.s["view"] = view, 0.0
         ahead = math.cos(math.radians(view)), math.sin(math.radians(view)), 0.0
@@ -197,8 +202,9 @@ def later_wide_turn():
 
 @check
 def later_pushes_end():
-    """The lines of a look take the ends of the last one's pushes with them. So the view stops once it is where the walk
-    goes, and a jump lasts as long as it is to, not as long as the walk before it."""
+    """Check that new commands cancel stick releases scheduled by the previous sample.
+    The view stops turning when it faces the route. The jump keeps the movement stick down for its
+    full duration even if the previous walk ends sooner."""
     with made_up_level(UP):
         script, one = Due(), OneWay()
         one.d.send, sticks = script.send, {"left": STILL, "right": STILL}
@@ -366,8 +372,9 @@ OVER, BACK = (TO, "crouched"), (FROM, False)            # a jump over, and a wal
 
 @check
 def later_leap():
-    """To its place first, then crouched over, again after 70 ticks, and back to that place after one that fell
-    short; from what lies over the first place, and nearer than that one, on from there."""
+    """Check that the unit reaches the takeoff point and makes a crouching jump.
+    It waits more than 70 ticks before trying again. If it falls short, it returns to the takeoff point
+    unless it stands higher and closer to the destination. In that case it jumps from there."""
     with made_up_level(LEAP):
         w = AtWait("up")
         for tick in range(1000, 1160, 4):

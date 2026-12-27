@@ -1,13 +1,14 @@
-/* port/runtime/runtime.h: what the runtime's own files share (host code
-   only, never included by a game file): the export macro that gives each
-   call the game's symbol and calling convention, the handle table, the
-   last-error helpers and the console-path mapping.
+/* This header declares what the runtime's host files share. Game files
+   never include it.
 
-   The runtime includes the platform layer's system headers, so each call
-   defined with PORT_EXPORT is checked against the game's declaration:
-   PORT_EXPORT declares port_<name> with the type of the header's <name>
-   (calling convention included) under the game's symbol, and the
-   definition that follows must agree with it. */
+   Start at PORT_EXPORT to see how the game calls the runtime. The sections
+   below cover errors and handles, paths and map packs, settings and drives,
+   messages and logs, fixed memory addresses, files, gamepads and time.
+
+   The runtime includes the platform layer's system headers. PORT_EXPORT
+   declares port_<name> under the game's symbol with the type and calling
+   convention of <name> in those headers. The compiler checks that the
+   definition that follows agrees with the game's declaration. */
 #ifndef PORT_RUNTIME_H
 #define PORT_RUNTIME_H
 
@@ -343,15 +344,19 @@ void port_find_free(void *find);
    system's gamepad library on Windows */
 void port_evdev_start(void);
 void port_windows_gamepads_start(void);
-/* gamepads on Windows that that library does not present and that the port
-   reads by their own reports (gamepad_reports.c); gamepad_windows.c calls
-   these four. A search for new ones, with LIBRARY as in
-   port_host_other_gamepads (host_windows.h); whether gamepads of the library
-   play, one of which may be such a gamepad, shown to Windows twice, and when
-   the newest of them came (the steady clock, in milliseconds); what
-   each has to be sent: its start-up, and the motor speeds the game has asked
-   for, changed or due again; and every motor off for good with a short
-   wait for the lock, for a crash */
+/* gamepad_reports.c reads gamepads directly from their device reports
+   when the Windows gamepad library does not provide them. Windows can
+   also present the same pad through both routes. gamepad_windows.c calls
+   these four functions.
+
+   port_report_pads_search looks for new pads. Pass the same library as
+   to port_host_other_gamepads (host_windows.h).
+   port_report_pads_beside records whether any library pads are in play
+   and when the newest arrived, in milliseconds on the steady clock.
+   port_report_pads_send sends startup commands and the requested motor
+   speeds when they change or need to be sent again.
+   port_report_pads_off stops all motors for good. It waits only briefly
+   for the lock so it can run after a crash. */
 void port_report_pads_search(void *library);
 void port_report_pads_beside(int others_play, long long newest);
 void port_report_pads_send(void);
@@ -359,11 +364,15 @@ void port_report_pads_off(void);
 /* whether the program is at its end, and the motors stand still for good
    (input.c) */
 int port_gamepad_ending(void);
-/* and what that file asks gamepad_windows.c: which gamepad of the library in
-   a port has had a press since a moment (the steady clock, in milliseconds)
-   and has its sticks where these four are, or -1, with the moment of its
-   last press and how many it has had in all; with no sticks, these two of
-   the gamepad SINCE; and a gamepad into another port, which is free */
+/* port_windows_gamepad_like finds a library pad assigned to a port with
+   similar stick positions and a press at or after since. Give since in
+   milliseconds on the steady clock. It returns the pad number or -1.
+   With stick NULL, pass a previously matched pad number in since instead.
+   In either case a match gives the last press time in *when and the
+   total press count in *presses.
+
+   port_windows_gamepad_moves moves a library pad to another port if it
+   can claim that port. gamepad_reports.c calls both functions. */
 int port_windows_gamepad_like(const short stick[4], long long since, long long *when, unsigned *presses);
 void port_windows_gamepad_moves(int number, int port);
 

@@ -24,7 +24,9 @@ NODES, NODE_SIZE = 0x78, 0x5c
 
 
 class MapFile:
-    """A map file read as the game's memory: its tags at their own addresses, and one structure at its own."""
+    """Read map data by the addresses the game uses in memory.
+    at reads a file offset. bytes translates a game address to a file offset using the two tag sections
+    and the current structure. Calling structure replaces the previous structure's mapping."""
 
     def __init__(self, path):
         self.file = open(path, "rb", buffering=0)
@@ -137,8 +139,8 @@ class MapFile:
         return self.word(self.instances + (index & 0xffff) * INSTANCE + 8)
 
     def shape(self, index):
-        """A placed machine's own collision surfaces in the world, [(corners, the way up)]: the first look of each
-        region where the model's nodes first are (an animation may move it)."""
+        """Return the machine's collision surfaces as (corners, outward face normal) pairs in world coordinates.
+        Use the first variant of each region with the model's nodes at rest. Animation may move them."""
         kind, _, place, yaw, _ = self.machine(index)
         model = self.tag_of(self.type_tag(kind), b"hlmt", 0xc0)
         shape = self.tag_of(model, b"coll", 0x100) if model else 0

@@ -1,7 +1,10 @@
 /* Route messages to the player and record the active settings.
-   On Linux, keep early messages in memory if nobody reads standard error.
-   When the game starts or fails, move them to a log and show errors on
-   the desktop. The watcher in log_limit.c shares the lock for that move. */
+   On Linux, start at port_player_start. It keeps early messages in memory
+   if nobody reads standard error. When the game starts or fails,
+   port_player_keep moves them to a log. The watcher in log_limit.c shares
+   the lock for that move.
+   On both systems, start at port_player_say to see how a message reaches
+   the log and the player's screen. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -63,10 +66,10 @@ int port_log_own(void)
 
 /* ---- the message window ---- */
 
-/* The programs the desktops have for it: the one of the player's desktop
-   first. The shell starts it behind itself and is gone at once, so the
-   game waits for nothing and has no child left. $1 the title, $2 the text,
-   $3 the desktop's name. */
+/* Start a message program in the background. Try the one for the player's
+   desktop first. The game waits for the shell to exit so it has no child
+   left. It does not wait for the player to close the window.
+   $1 is the title, $2 the text and $3 the desktop's name. */
 static const char port_player_script[] =
 	"(case \"$3\" in *KDE*) order='kdialog zenity xmessage';; *) order='zenity kdialog xmessage';; esac\n"
 	"for program in $order; do\n"

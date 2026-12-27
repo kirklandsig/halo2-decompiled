@@ -1,4 +1,10 @@
-"""A Windows program's run: its drives, its samples and its threads' places."""
+"""Test how the linker runs a Windows program and reports what happens.
+
+Start with check_windows_drives for the files a run keeps, check_windows_log for
+its output and check_windows_sample for values read from memory. check_windows_requests
+tests thread locations during a run. check_windows_places and check_windows_places_at_crash
+test the reports at the time limit and at a crash.
+"""
 
 import argparse
 import os

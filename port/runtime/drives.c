@@ -98,12 +98,15 @@ static uint32_t port_folder_number(const char *folder)
 	return number ? number : 1;
 }
 
-/* A folder that was there and has gone is not made again: its disk was
-   unplugged, and one made in its place would take what the game writes from
-   then on. The game's own disc is only ever read, so a folder that
-   $HALO2_PORT_DRIVE_D names is never made. A program that only looks
-   (HALO2_PORT_DATA_CHECK) makes none: a folder "drives" left beside a
-   player's start file would be taken for the one with the saves. */
+/* Create the drive's folder and its parents if needed and remember the
+   folder when found. Return 0 if it exists or matches the last folder
+   found for this drive. Otherwise return an errno value.
+   Leave a missing folder alone if it matches the last one found. Its disk
+   may be unplugged, and a replacement would receive the game's later writes.
+   The game only reads its own disc, so never create a folder named by
+   $HALO2_PORT_DRIVE_D. HALO2_PORT_DATA_CHECK creates no folders. A "drives"
+   folder left beside the player's start file would be mistaken for the
+   folder containing the saves. */
 int port_drive_make(char drive, const char *folder)
 {
 	const uint32_t number = port_folder_number(folder);
@@ -383,7 +386,8 @@ int port_copies_fit(void)
 	return port_copies_room(shown, wants, room) != 0 || (room[0] >= wants[0] && room[1] >= wants[1]);
 }
 
-/* the line about it, at the start */
+/* Warn at startup if the remaining map copies may need more disk space
+   than is free. Give no warning if the available space is unknown. */
 static void port_look_at_room(void)
 {
 	char line[PORT_LINE_SIZE], shown[2][PORT_PATH_SIZE], free_text[32], wants_text[32];
@@ -609,9 +613,10 @@ static void port_say_in_use(char drive, int ends)
 		port_say(line);
 }
 
-/* the folders themselves; the room only where they can be written to.
-   Without make a folder that is not there yet stays so, and the one it
-   would be made in is tried */
+/* Test whether the game can write to each drive folder and report failures.
+   With make set, create missing folders first. Otherwise test the nearest
+   existing parent of a missing folder. Check space for map copies only
+   if no write or creation test fails. */
 static void port_look_at_drives(int make)
 {
 	static const char drives[] = {'z', 'n', 'u'};

@@ -1,7 +1,11 @@
-/* port/runtime/host_windows_files.c: the host layer's files and folders, on
-   Windows: by their wide names ("names", below), with POSIX's rules for a
-   file that is open, and folder listings on the C library. Built only for
-   Windows. */
+/* port/runtime/host_windows_files.c implements the host layer's file and
+   folder calls on Windows. It uses wide paths, supports POSIX rules for
+   open files where possible and lists folders through the C library.
+   Built only for Windows.
+
+   Start at "names" for the Windows rules these calls have to handle.
+   Follow port_host_wide_name to see how a path reaches Windows and
+   port_host_open to see how a Windows handle becomes a file descriptor. */
 
 #ifdef _WIN32
 
@@ -456,11 +460,12 @@ static int port_delete(const unsigned short *wide);
 #define PORT_O_TEXT 0x4000
 #define PORT_O_BINARY 0x8000
 
-/* an open of a name by the C library's flags, up to the C library's place
-   for it (words: how that is to treat it): the place's number, or -1. A
-   file that must be emptied is not yet (the caller does it), and
-   *made says whether the file is new, so an open that fails later can
-   leave the disk as it was (port_opened_undo) */
+/* Opens the file and returns a C library file descriptor, or -1 on failure.
+   flags controls how Windows opens the file. words tells the C library
+   how to handle the descriptor, including text, binary and append modes.
+   The caller must truncate the file if requested. *made tells the caller
+   whether the file is new, so port_opened_undo can remove it if a later
+   step fails and leave the disk as it was. */
 static int port_open_place(const unsigned short *wide, int flags, int words, int *made)
 {
 	/* a file is emptied through its handle, which needs the right to write */
@@ -809,11 +814,13 @@ int port_host_rmdir(const char *path)
 	return 0;
 }
 
-/* A disk that fills up may take a part of a write. Wine's C library calls that
-   a failure, does not say how much was written, and gives the system's last
-   error for the reason, which is some earlier call's: "file not found", say. So
-   there is no last error before the call, and a failure without one is a part
-   (the file's position tells how much), or nothing for want of room */
+/* Writes up to size bytes and returns the number written, or -1 on failure.
+   When the disk fills up, Wine's C library may report a partial write as
+   a failure. It gives no byte count and may report an earlier system error
+   such as "file not found". Clear that error before writing. If the write
+   fails without a system error and the descriptor is valid, the change in
+   file position gives the byte count. If the position does not advance,
+   report that the disk is full. */
 ssize_t port_host_write(int handle, const void *data, size_t size)
 {
 	const long long from = _lseeki64(handle, 0, SEEK_CUR);
@@ -989,10 +996,11 @@ struct port_new_name
    older Windows, a memory stick's file system, Wine): the file there is
    moved aside in its own folder, which an open file allows, the new one
    takes its place, and the old one is deleted. When the second step fails
-   the call tries to put the old file back. The names' lock is held alone
-   meanwhile, so an open or a status sees no gap. Another program may,
-   and a program that is stopped between the two steps leaves the old file
-   under its other name ("port~", 8 hex digits, ".old"). The digits are the
+   the call tries to put the old file back. The exclusive names lock keeps
+   this layer's opens and status checks out during the moves. Another
+   program can see the gap. If the program stops between the moves or
+   cannot restore the old file, the old file can remain under its other
+   name ("port~", 8 hex digits, ".old"). The digits are the
    low 24 bits of the thread's id and a count. A file at that name may be
    replaced. The count comes round after 256 tries, so a name whose file
    is still open and cannot be replaced is passed over for the next.
@@ -1084,8 +1092,10 @@ static unsigned long port_rename_once(const unsigned short *from, const struct p
 	return (data.attributes & PORT_FILE_IS_FOLDER) ? PORT_NAME_IS_FOLDER : PORT_NAME_ASIDE;
 }
 
-/* the second name in a function of its own: a frame with both would pass
-   4 KB */
+/* Converts the destination path and renames the source, retrying temporary
+   failures and moving the destination aside when necessary. Returns 0 on
+   success or -1 with errno set. The caller converts the source separately
+   because both paths in one stack frame would exceed 4 KB. */
 static __attribute__((noinline)) int port_rename_from(const unsigned short *from, const char *to)
 {
 	struct port_new_name name;
@@ -1160,11 +1170,12 @@ struct port_host_directory
 	struct dirent entry;
 };
 
-/* the first name of a search, by the folder's pattern; -1 with errno set. The
-   C library says EINVAL for every failure but a missing folder, so the
-   system is asked for its own error then: a folder that may not be read is
-   EACCES. A server that does not answer stays EINVAL, since ENOENT would say
-   that the folder is missing */
+/* Starts a search for the folder's pattern, puts the first entry in data
+   and returns the search handle. Returns -1 with errno set on failure.
+   The C library reports EINVAL for every failure except a missing folder.
+   Check the system error in that case so an unreadable folder gets EACCES.
+   Keep EINVAL for a server that does not answer because ENOENT would say
+   the folder is missing. */
 static __attribute__((noinline)) intptr_t port_search_first(const char *pattern, struct port_finddata64 *data)
 {
 	unsigned short wide[PORT_HOST_WIDE_SIZE];

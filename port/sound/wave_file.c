@@ -69,8 +69,10 @@ static int wave_header(void)
     return write_at(0, header, size);
 }
 
-/* Ends the recording when a write fails or the file has the 4 GB that its
-   sizes can count. */
+/* Appends as many whole frames as the wave file's 32-bit sizes allow.
+   Returns 1 only if it writes every requested frame and updates the header.
+   A write failure or a request beyond the 4 GB limit returns 0, which
+   ends the recording. */
 static int wave_write(const int16_t *frames, unsigned count)
 {
     unsigned frame = 2 * channels;

@@ -2,9 +2,10 @@
 """port/online/system_link_game_parts_test.py: what the parts of the system
 link game test do without the game. Two things:
 
-- the frame that the whole-game tests run (frame in system_link_game_test_run.h)
-  makes the same calls in the same order as the game's own main loop
-  (main_loop_run_frame in src/main_loop_frame.cpp), but for its drawing;
+- compare the names of calls in the tests' frame (frame in system_link_game_test_run.h)
+  with those in the game's main loop (main_loop_run_frame in src/main_loop_frame.cpp).
+  They must appear in the same order in the source. Skip the game's drawing call
+  and the tests' call to look_at_streams.
 - when something goes wrong round a test, it says so and does not pass, in a
   made-up world (system_link_game_parts_test.cpp).
 
@@ -31,8 +32,10 @@ KEYWORDS = ("if", "while", "for", "switch", "sizeof", "return")
 
 
 def calls_of(path, function):
-    """The names a function calls, in the order of its text, as the port's
-    compiler reads it (GAME_BUILD is 1); None when the file has no such function."""
+    """Returns the apparent call names in source order, or None if the function
+    definition does not match. Looks for void NAME(void), optionally static,
+    with the opening brace on the next line and the closing brace in column one.
+    For simple #if GAME_BUILD blocks it keeps the branch for GAME_BUILD equal to 1."""
     with open(path) as f:
         text = f.read()
     text = re.sub(r"//[^\n]*", "", re.sub(r"/\*.*?\*/", "", text, flags=re.S))
@@ -61,7 +64,9 @@ def frame_is_the_games(online):
 
 
 def world_is_told(online, out):
-    """Builds the made-up world with the tests' files and runs it."""
+    """Builds and runs the failure tests with headers from online, using this
+    folder for any missing headers. Returns true if the build succeeds and the
+    test program exits with status 0."""
     os.makedirs(out, exist_ok=True)
     # built from a copy: a file finds those beside it before any folder it is given
     source = shutil.copy(os.path.join(HERE, NAME + ".cpp"), out)

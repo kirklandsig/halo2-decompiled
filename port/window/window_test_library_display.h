@@ -1,9 +1,16 @@
-/* port/window/window_test_library_display.h: part of window_test_library.c.
-   Checks window placement after full screen, display removal, minimising the
-   window, driver selection and what happens when no window is visible, with a
-   simulated SDL 2 ("the library"). */
+/* port/window/window_test_library_display.h checks how the window responds
+   to changes in the desktop and its displays. It uses the simulated SDL 2
+   library of window_test_library.c.
 
-/* a desktop on which the way back puts the window lower by its title bar */
+   Start at part_place() for the return from full screen and part_unplugged()
+   for a missing display. part_display_gone() checks how the window protects
+   memory that SDL reads after freeing it. The remaining tests cover the
+   screen saver, window size, pixel scale, driver selection, refresh rate
+   and what the player learns when no window is visible. */
+
+/* Check that leaving full screen preserves the window's size and corrects
+   a shift of one title bar. Leave the window alone if the desktop puts it
+   back correctly or moves it far away, as when a display disappears. */
 static void part_place(void)
 {
 	int i, kept = 1, sizes = 1;
@@ -197,8 +204,11 @@ static void part_size_while_minimised(void)
 		"them", library.width == width / 2 && library.height == height / 2);
 }
 
-/* a display of twice the scale: the picture's pixels for each of the window's units, by what draws it (its driver's
-   name; NULL: a renderer that is no OpenGL one; or the window's surface), and how many windows were made for it */
+/* Check the picture's pixels per window unit and the number of windows
+   created on a display with twice the usual pixel density. Check that a
+   trip through full screen preserves the size in desktop units.
+   Set surface to use the window's surface. Otherwise driver_of names
+   the OpenGL driver, or is NULL for a renderer that uses no OpenGL. */
 static void scaled(int surface, const char *driver_of, unsigned pixels, int made, const char *what)
 {
 	struct port_window_status status;
@@ -304,7 +314,9 @@ void PORT_HOST_CALL port_host_player_no_window(const char *why)
 	times_told++;
 }
 
-/* If setting is present, the player explicitly requests this driver. */
+/* Check how often the window reports a missing display to the runtime
+   and whether the state file reports an open window or no display.
+   If setting is present, the player explicitly requests this driver. */
 static void unseen(const char *driver, const char *setting, int expected_reports, const char *what)
 {
 	unsetenv("WAYLAND_DISPLAY");

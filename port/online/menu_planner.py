@@ -1,6 +1,9 @@
-"""port/online/menu_planner.py: carries out a plan of menu_plans.py on one copy: it
-looks at the copy's screens and lists (menu_screens.py) and writes the presses for
-its gamepad (menu_pad.c). Guests plays the gamepads beside the first."""
+"""Run a plan from menu_plans.py on one copy of the game.
+
+Start with Planner.step. It uses the screens and lists from menu_screens.py
+to decide when to send commands to menu_pad.c. It calls a step here or in
+ProfileSteps, GuestSteps or EndSteps. The Guests thread controls the extra
+gamepads during play."""
 import os
 import random
 import threading
@@ -131,7 +134,7 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
         self.index = len(self.steps)
 
     def give_up(self, t, why):
-        """The same with the note."""
+        """Record why the plan stops and halt it at the current step."""
         self.note(t, "%s: the plan stops at step %d" % (why, self.index + 1))
         self.halt()
 
@@ -148,8 +151,9 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
         self.note(t, "%s %s (%s)" % ("tap" if hold is None else "press", button, why))
 
     def step(self, t, screens, history):
-        """One look at the copy, about a second after the last: SCREENS is what
-        it shows now, HISTORY what each copy has shown, and since when."""
+        """Advance the current step if it is ready, or leave it for the next call.
+        Calls come about a second apart. SCREENS gives the screens this copy
+        shows now. HISTORY records what each copy has shown and since when."""
         if screens is None:
             return
         if screens != self.shown:
@@ -206,7 +210,10 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
             self.pressed = (t, screens, count + 1)
 
     def press_step(self, t, screens, settled, screen, button, hold, a_move=False):
-        """("press", ...) and, with A_MOVE, ("move", ...)."""
+        """Press a button once the requested screen has settled.
+        A "press" waits for a screen change and retries if needed.
+        With A_MOVE, a "move" advances immediately and delays the next
+        step by MOVE_WAIT seconds."""
         if not settled or (screen != "*" and screen not in screens):
             return
         self.press(t, button, hold, "step %d, on %s" % (self.index + 1, ", ".join(screens) or "none"))

@@ -1,5 +1,8 @@
-/* Run the Android backend with a headless surface. On selected frames
-   copy the finished swapchain image before the presentation engine gets it. */
+/* Test Android drawing and window removal on a Vulkan surface without a display.
+   Start at main for failed window and swapchain setup and the choice of image sizes.
+   check tests timeouts, reopening and removal while the driver holds a frame.
+   For each filter, picture copies the finished swapchain image before presentation
+   and compares it with the software drawing. */
 #define _GNU_SOURCE
 #define VK_USE_PLATFORM_ANDROID_KHR
 #include <vulkan/vulkan.h>

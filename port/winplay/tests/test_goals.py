@@ -1,5 +1,7 @@
-"""port/winplay/tests/test_goals.py: the order of the waits by a way file: its goals, and the waits
-that are too early or passed before."""
+"""port/winplay/tests/test_goals.py checks how a way file orders the script waits that the player follows.
+Start with goal_run for ordered goals and after_run for waits that must start later. level_way_of_each
+checks how the player selects and rereads the file for a level. The last checks cover waits the player
+has already passed."""
 
 import json
 import os
@@ -36,7 +38,8 @@ def goal_run(goals, boxes=None, limit=200.0, **kw):
 
 @check
 def way_goals_lines():
-    """The "goals" lines of a way file, and those that are none."""
+    """Check how the parser reads groups of volumes, structure goals and files with no goals.
+    An invalid goals line must give the file name and line number."""
     for lines, goals in (("goals 9/20 12\ngoals 21\n", [[9, 20], [12], [21]]), ("goals 9 s1 12\n", [[9], ["s1"], [12]]),
                          ("goals 9 s1/3 12\n", [[9], ["s1/3"], [12]]), ("way 9  1 1 0\n", [])):
         got = way_text("start 0 0 0 0\n" + lines)["goals"]
@@ -215,7 +218,7 @@ def level_after():
 
 @check
 def level_after_look():
-    """Until then the view rests on the place of a "look" line, if there is one."""
+    """Check that the player faces the point on the "look" line while a script global delays volume 12."""
     turned = {}
     for looks in (True, False):
         class RestWorld(LateWorld):
@@ -247,9 +250,11 @@ def level_after_structure():
 
 @check
 def level_after_again():
-    """A volume passed since the last set back is too early for no other script, nor after a set back to a tick later than its
-    pass; it is again after one to a tick before that. For a run from a save that has passed no wait it is while the unit
-    stands by the volume's own way, not once it is by a way that leads on from there."""
+    """Check when an "after" rule applies again to a volume the player has passed.
+    Passing the volume clears the delay for other scripts too. Returning to a checkpoint keeps that result
+    if the checkpoint comes after the pass. An earlier checkpoint restores the delay.
+    When play resumes from a save with no recorded pass, the delay still applies near the route to the volume.
+    It no longer applies near the route that leads on from there."""
     lv = still_answer()
     lv.ways = {"level": None, "start": None, "file": "stand-in", "holds": {}, "avoid": {},
                "ways": {12: [[1.0, 0.0, 0.0], [3.0, 2.0, 0.0]], 25: [[3.5, 2.5, 0.0], [6.0, 5.0, 0.0]]},

@@ -9,7 +9,8 @@
 static void port_direct(vector3f *out, real const *given)
 {
 	static byte place[0x100];
-	/* The event header precedes yaw and pitch. A zero event type includes the facing direction. */
+	/* The event header precedes yaw and pitch. This test calls the angle reader directly.
+	   With type zero the reader writes the facing direction, although the decoder skips that event type. */
 	real from[3] = { 0.0f, given[0], given[1] };
 	byte *cursor = place;
 	recorded_animation_on_shared_angles(

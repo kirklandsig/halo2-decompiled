@@ -13,6 +13,9 @@
    With the word "broken" the game's side writes over vertices that a queued draw still needs and does not
    ask: HALO2_PORT_SECOND_THREAD=check has to find that.
 
+   Start with the rows table. It pairs each drawing function with the function that gives the expected
+   color of each cell. rows_picture draws and checks those rows. main runs the other tests afterward.
+
    test.py runs it with the second thread off and on. The sums must match except where SECOND_ROUNDED allows. */
 #include "test_drawing.h"
 
@@ -410,7 +413,9 @@ static struct
 };
 enum { ROWS = sizeof(rows) / sizeof(rows[0]) };
 
-/* every pixel of a row's cells: the colour within, the clear's around it */
+/* Returns true if every pixel in the row has the expected RGB color.
+   Each cell has its assigned color inside the rectangle and the clear color
+   around it. The comparison ignores alpha. */
 static bool row_is_right(DWORD const *pixels, int row)
 {
 	for (int y = row * HIGH; y < (row + 1) * HIGH; y++)
@@ -483,7 +488,9 @@ static void states_picture(void)
 	D3DDevice_Swap(0);
 }
 
-/* a visibility test's count, read two pictures later among calls that wait, and in the picture of its end */
+/* Returns the visibility test's pixel count, or ~0u if the result call fails.
+   The test reads the count two pictures later among calls that wait,
+   then repeats the test and reads its new count in the picture where it ends. */
 static UINT count_of(DWORD index)
 {
 	UINT pixels = 0;
@@ -646,7 +653,9 @@ static void release_picture(void)
 	D3DDevice_Swap(0);
 }
 
-/* more calls in a picture than the queue has room for */
+/* Checks that drawing still works when one picture has more calls than the queue holds.
+   Every row draws with constants_row, so only rows whose expected color function
+   is color_of have the right comparison in the rows table. */
 static void full_picture(void)
 {
 	static float constants[96 * 4];
@@ -669,7 +678,8 @@ static void full_picture(void)
 	D3DDevice_Swap(0);
 }
 
-/* the game's side breaks its own rule */
+/* Overwrites vertices that a queued draw still needs, without waiting for the buffer.
+   The second thread's memory check must catch the overwrite. */
 static void broken_picture(void)
 {
 	begin_picture();

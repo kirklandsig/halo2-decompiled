@@ -1,6 +1,11 @@
-/* The wave calls and the component library's calls that output_windows.c
-   makes, for test.py (outputs_test_host.h). test_windows.py exports them
-   from a Windows DLL under the system's names. */
+/* Simulates Windows sound playback and the default device's speaker
+   query for test.py. test_windows.py exports the calls that
+   output_windows.c makes from a Windows DLL under the system's names.
+   See outputs_test_host.h for the settings.
+
+   For playback, start at stand_in_open. The play thread returns blocks
+   when their sound finishes. For the speaker query, start at stand_in_setup,
+   which builds the tables of calls for the three objects below. */
 #include "outputs_test_host.h"
 #include "bytes.h"
 
@@ -302,14 +307,18 @@ unsigned __stdcall stand_in_close(void *device)
     return 0;
 }
 
-/* The component library's four calls the speaker question makes, and its
-   three objects: the device list, its default device, and that device's
-   audio client, whose mix format is given in memory the caller frees
-   with the library's call. Each object's first word points to its table
-   of standard calls, each taking the object first; the first three are
-   the interface question (refused), a reference more and a reference
-   less. The let-go lists what the question left behind:
-   objects with references and formats not freed. */
+/* Simulates the four component library calls and three objects used to
+   find the default device's speakers. The caller gets the device list,
+   asks for its default device and opens that device's audio client.
+   The client allocates the mix format. The caller must free it with
+   the library's stand_in_free call.
+
+   Each object's first word points to its table of calls. Each call takes
+   the object as its first argument. The first three calls request another
+   interface, add a reference and release a reference. This library
+   refuses requests for another interface. At shutdown, stand_in_let_go
+   reports how many objects still have references and how many formats
+   the caller has yet to free. */
 struct stand_in_id { uint32_t first; uint16_t second, third; uint8_t rest[8]; };
 struct stand_in_object { void **calls; long references; const char *what; };
 static long objects_alive, formats_out;
@@ -362,8 +371,10 @@ static void *given(struct stand_in_object *object)
     return object;
 }
 
-/* The mix format: "CHANNELS:MASK" gives the extended format with that
-   speaker mask (and a plain one with no mask); unset, the stereo pair. */
+/* Returns the device's mix format in memory the caller must free.
+   In "CHANNELS:MASK", a nonzero hexadecimal speaker mask selects the
+   extended format. A zero or missing mask selects the plain format.
+   With no setting, the device reports the stereo pair with mask 3. */
 static long __stdcall client_mix_format(struct stand_in_object *self, void **format)
 {
     const char *setting = speakers_setting();

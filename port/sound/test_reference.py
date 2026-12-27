@@ -1,4 +1,8 @@
-"""Compute the expected sound in Python and compare it with the mixer and processing test recordings."""
+"""Compute the expected sound in Python and compare it with the test recordings.
+Start with mixer_part for the mixer, the game's sound driver, wave files and output selection.
+Start with processing_part for filters, changes in pitch and level, the effect of walls and rooms,
+and the effect of changing how often the device runs.
+"""
 import math
 import operator
 from pathlib import Path
@@ -81,7 +85,10 @@ def mix_reference():
 
 def filter_reference(signal, hz, db, peak=False, quality=2, shifts=None):
     """Filter SIGNAL using the game's quantized settings. DB sets the low-pass resonance or, with PEAK,
-    the equalizer gain. SHIFTS moves the low-pass cutoff by the given number of octaves per sample."""
+    the equalizer gain. SHIFTS moves the low-pass cutoff by the given number of octaves per sample.
+    The frequency word uses 4096 steps per octave, or 5909.2788 per unit of natural logarithm.
+    Multiplying decibels by .115129255 gives the natural logarithm of the amplitude ratio.
+    The peak gain word measures the change from unity in units of 1/8192."""
     word = -32768 if hz < 30 else 0 if hz > 8000 else int(math.log(2 * math.sin(math.pi * hz / 48000)) * 5909.2788)
     out = []
     if not peak:
@@ -163,7 +170,8 @@ def modulation_cases():
 
 def dulled(signal, levels):
     """Yield the filtered samples of SIGNAL. Each pair in LEVELS gives the gains at low frequencies and at
-    5,000 Hz. Equal gains bypass the low-pass filter but still update its state."""
+    5,000 Hz. Equal gains bypass the low-pass filter but still update its state.
+    In that case split is 7 so that split / (1 + split) gives the open filter step of 7/8 in environment.c."""
     previous = low = 0
     for x, (bass, treble) in zip(signal, levels):
         part = max(.001, treble / bass)

@@ -47,7 +47,8 @@ static unsigned int port_x87_control_from_hardware(unsigned int word)
 	return result;
 }
 
-/* Preserve reserved bits, including bit 6 which reads as one. */
+/* Convert Microsoft's control value to an x87 control word.
+   Keep the reserved bits from old_word, including bit 6 which reads as one. */
 static unsigned int port_x87_control_to_hardware(unsigned int value, unsigned int old_word)
 {
 	unsigned int word = (old_word & ~0x1f3fu) | port_x87_exceptions_to_hardware(value);

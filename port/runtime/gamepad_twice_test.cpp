@@ -7,6 +7,11 @@
    test chooses the time that each event carries, so no result depends on how
    busy the PC is.
 
+   Start at main for the order of the checks. The first run tests the
+   device search, then uses timed presses to tell a copy from another
+   player's pad. Some checks leave pads connected for the next check.
+   The backend also remembers which ports the pads had.
+
    A second run ("taken", HALO2_PORT_TEST_MODE) has a program's pad beside the
    real one, which the program has closed to everybody else. test.py then looks
    that the log does not ask the player to mend that. */
@@ -135,8 +140,10 @@ static void send(stand_in *pad, unsigned short type, unsigned short code, long v
 	write(pad->end, events, sizeof(events));
 }
 
-/* the ports the game is told of within so many milliseconds; it stops early
-   once it has WANT_IN and WANT_OUT, unless both are zero */
+/* Collects insertions in g_in and removals in g_out for up to MOST
+   milliseconds. Returns true if both masks match WANT_IN and WANT_OUT
+   exactly. Stops at the first match unless both wanted masks are zero.
+   The caller can inspect both masks even when the result is false. */
 static DWORD g_in, g_out;
 static bool told(DWORD want_in, DWORD want_out, long most)
 {
@@ -236,8 +243,9 @@ static void searched(const char *root)
 		lay_down(root, make(0x045e, (unsigned short)(0x1000 + k)), kinds[k].name, kinds[k].place);
 }
 
-/* event5 as a gamepad that this user may not read, by a device that no plain
-   user may; whether there is one */
+/* Sets up event5 as a gamepad this user cannot read. Returns false if
+   /dev/mem is missing or this user can read it. Otherwise it writes the
+   gamepad's capabilities, links event5 to /dev/mem and returns true. */
 static bool closed(const char *root)
 {
 	static const char *const parts[] = {"", "/device", "/device/capabilities"};

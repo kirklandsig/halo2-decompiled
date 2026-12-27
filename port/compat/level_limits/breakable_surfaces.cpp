@@ -1,5 +1,6 @@
-// The surfaces of a level that can break, such as panes of glass. The structure can have 256 of them, each piece that
-// stands in it 8, and a network game keeps 256 of all of them in step.
+// Tests how many breakable surfaces, such as panes of glass, get a network slot. The structure can have 256
+// breakable surfaces and each piece in it can have 8. A network game keeps up to 256 of them in step,
+// in groups of 32.
 
 #include "../../../src/breakable_surface_groups.cpp"
 #include "../network_limits/limits.h"

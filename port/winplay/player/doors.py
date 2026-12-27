@@ -1,9 +1,13 @@
-"""port/winplay/player/doors.py: the doors near the unit, and what else can stand in its way.
+"""Find doors and other obstacles near the player and decide how to get past them.
 
-A door opens by itself for a living unit allowed to open it, which the game looks for every few ticks, and takes about a
-second to. Some do not (DOOR_NOT_ITSELF: a script opens them), and some open from one side only. It stays open while such
-a unit is in its reach, and a script may wait for the shut door behind the player: then the unit itself goes on into the
-box, and an enemy that holds the door open is gone for."""
+Start with read_doors for the door states and things_on for loose objects. door_wait decides when
+to stop at a shut door. leave_door and door_hunt handle a script that may be waiting for a door
+behind the player to close.
+
+The game checks every few ticks for a living unit allowed to open a door. The door takes about
+a second to open and stays open while such a unit is in reach. Some doors open only by script
+(DOOR_NOT_ITSELF). Others open from one side only. To let a door close, the player moves farther
+into the trigger volume or hunts enemies near the door."""
 
 import collections
 import math
@@ -61,7 +65,8 @@ class Doors:
     # ---- what is read
 
     def door_kind(self, index, handle):
-        """What a machine's definition says: {type, radius, seconds}, read once; None where it cannot be read."""
+        """Return the machine's handle, type, radius and opening time in seconds, or None if the read fails.
+        Reuse the definition for this object index until its handle changes."""
         kind = self.door_kinds.get(index)
         if kind is None or kind["handle"] != handle:
             at = self.watcher.record("!", handle)
@@ -313,8 +318,9 @@ class Doors:
         return sorted(got, key=lambda o: o["from door"])
 
     def leave_door(self, view, pad, now, second, r):
-        """In a volume's box whose wait goes on, with the unit itself in the reach of an open door: whether it goes on into
-        the box, out of that reach. A place that two pushes bring it no nearer to is passed over."""
+        """Move farther into the trigger volume to let a door close while the script still waits.
+        Return True if the unit takes a step or skips a place after two pushes fail to bring it
+        close enough to that place. Return False if this action leaves the turn to the caller."""
         u, went = r["unit centre"], self.leaves.setdefault(self.target, {"pushes": 0, "by": None, "at": 0, "last": None})
         if self.inside_since is None or r["second"] - self.inside_since < DOOR_LEAVE_AFTER or went["pushes"] >= DOOR_LEAVES:
             return False
@@ -361,8 +367,10 @@ class Doors:
         return places[:end + 1] if end is not None else []
 
     def door_hunt(self, view, pad, now, second, r):
-        """In a volume's box whose wait goes on: whether the unit hunts enemies while somebody holds a nearby door open.
-        The box may be left for the hunt, and is gone back to when the hunt is over."""
+        """Return True while a hunt by an open door takes the player's turn.
+        The hunt starts if another unit holds a nearby door open during a long wait in the box.
+        Once it starts, the hunt uses time and recent activity to decide when to stop.
+        The player may leave the box for the hunt and returns to it afterward."""
         if self.door_hunted is not None and self.door_hunted["target"] != self.target:
             self.door_hunted, self.finish = None, set()
         if self.door_hunted is None and not self.begin_door_hunt(second, r):

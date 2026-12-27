@@ -1,5 +1,9 @@
-"""port/winplay/tests/level_worlds.py: stand-in levels: a player's unit that walks by the gamepad's lines, scripts that wait
-for it in volumes, walls and stairs."""
+"""Test the level answer in stand-in levels where gamepad commands move the player and scripts wait for the
+player to enter trigger volumes.
+
+Start with level_world_run(). LevelWorld simulates the level. LevelScripts and LevelWatcher supply the
+script threads and watched values. The subclasses add machine and script waits, walls, stairs, changes
+of structure, returns to checkpoints, and saving and resuming play."""
 
 from winplay import geometry
 from winplay.player import common, device, level, saves, scripts_read, structures, view, volume
@@ -155,9 +159,10 @@ def still_answer():
 
 
 def play(w, lv, limit, read_every=0.5, begins=0.0, over=lambda: False):
-    """The world W played to LIMIT seconds, or until OVER() is so, with the level answer LV at the pad from the second BEGINS
-    on: behind a view answer whose device answer is done and whose volume answer is at another level, which it gives back.
-    The watches are read at the first frame and then at intervals of at least READ_EVERY seconds."""
+    """Play world W until its clock reaches LIMIT seconds or OVER() returns true. Return the ViewAnswer.
+    Its device answer is done and its volume answer is at another level. From BEGINS seconds on, the view
+    answer lets the level answer LV control the gamepad. Read the watches on the first frame and then at
+    intervals of at least READ_EVERY seconds."""
     w.yaw = 0.0
     d, v = device.DeviceAnswer(dict(DEVICE_COLS)), volume.VolumeAnswer(dict(VOLUME_COLS))
     d.state, d.set_at, v.state = "done", 0.0, "another level"
@@ -324,13 +329,16 @@ class StairWorld(WallWorld):
 
 
 def stair_level(shift=(0.0, 0.0), island=True):
-    """A stand-in level in the shape the runs' records give the room of the next level's volume 7 (no number of it is the
-    level's): an upper floor 2.0 above the lowest one, the waited box on its edge and partly over the lower floor; beside the
-    box a stair of two flights 1.15 wide, the lower one rising away from the box to a landing 1.0 up (a second lower flight
-    comes up to the landing from the far side), the upper one coming back beside it to the upper floor; and a platform 0.5
-    high between the player's start and the box, got onto by a ramp on its far side. SHIFT moves the whole level, so the
-    search's grid lies otherwise on it. Gives level_world_run's settings: boxes, walls, surfaces, holes, and the player's
-    start."""
+    """Return the boxes, walls, surfaces, holes and starting point for level_world_run() to build a stair test.
+    The layout follows what the runs show of the room around volume 7 of the next level. The dimensions
+    are for the test.
+
+    The upper floor is 2.0 above the lowest floor. The trigger box sits on its edge and extends over the
+    lower floor. Beside the box, stairs 1.15 wide lead away from it to a landing 1.0 up. Another flight
+    reaches the landing from the far side. The upper flight leads back to the upper floor.
+
+    With ISLAND true, a platform 0.5 high lies between the start and the box. A ramp on its far side
+    leads up to it. SHIFT moves the whole level relative to the search grid."""
     sx, sy = shift
 
     def r(x0, y0, x1, y1):

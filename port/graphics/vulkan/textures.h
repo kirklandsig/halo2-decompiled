@@ -1,6 +1,10 @@
-/* port/graphics/vulkan/textures.h: the textures' images. One is made from the game's memory when a draw first reads the
-   texture, and found again at the next draw. The game writes its textures without saying so: an image keeps a copy of the
-   bytes it was made from, and is filled again when the memory has others (docs/vulkan.md, "Textures").
+/* port/graphics/vulkan/textures.h supplies texture images to each stage of a draw.
+   Start at port_vk_texture_of. It tries a render target or a copy on the card first.
+   Otherwise it makes an image from game memory on the first read and looks it up on later draws.
+   The game can change a texture without notice. The port keeps a copy of the source bytes
+   and refills the image when they change (docs/vulkan.md, "Textures").
+   The port_vk_back_kind functions count copies from render targets back to game memory
+   and group them by reason for the diagnostic notes.
    Part of graphics_vulkan.c. */
 
 /* Returns the number of layers a texture needs. A flat texture takes one, a cube map six in the software

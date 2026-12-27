@@ -1,4 +1,6 @@
-"""The gamepad scripts, and the readers of them."""
+"""Check the gamepad scripts and how the Python and C readers interpret them.
+Start with scripts_read for the scripts and scripts_runtime_reader for the comparison of step counts.
+The Python reader checks start at reader_refusals."""
 import os
 import shutil
 import subprocess
@@ -377,7 +379,8 @@ def reader_refusals():
         shutil.rmtree(work)
 
 
-# the forms counted in reads: the lines both readers take, and the ones they refuse
+# Examples with times measured in gamepad reads. Both readers get the valid lines.
+# Only the Python reader gets the invalid lines in this group.
 READ_FORMS_GOOD = textwrap.dedent("""\
     8 press start-button 6     # seconds
     600r tap start-button      # after the game's 600th read

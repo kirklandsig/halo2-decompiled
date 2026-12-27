@@ -5,7 +5,12 @@
    it the game measures the way to another machine and gets the description of
    that machine's session. The port sends and answers probes itself, over one
    socket of its own. Copies of the port also find each other over that socket,
-   by a hello. */
+   by a hello.
+
+   Start at XNetQosLookup to follow a request or XNetQosListen to see what
+   a machine offers in reply. port_probes_run reads incoming datagrams,
+   completes targets and sends the next probes. port_hello announces this
+   copy to the others. */
 
 #ifdef PORT_ONLINE_NATIVE
 
@@ -70,9 +75,13 @@ static DWORD port_last_lookup;                    /* for a host without a random
 static int port_qos_socket = -1;
 static unsigned long port_service_probes;   /* XNetQosServiceLookup's calls, for the trace */
 
-/* a probe: the lookup (4 bytes), the target, the probe, and whether it
-   asks for the data; an answer has the first six again, then what it says
-   of the data (a port_qos_data_*), the rate (4) and the data's size (2) */
+/* A probe and its reply share bytes 0 through 5. Bytes 0 through 3 hold
+   the lookup ID, byte 4 the target index and byte 5 the probe index.
+   In a probe, byte 6 asks for the session data when nonzero.
+   In a reply, byte 6 gives the data status (port_qos_data_*).
+   Both send zero in byte 7. A reply adds the rate in bytes 8 through 11
+   and the data size in bytes 12 and 13, followed by the data.
+   Numbers that span several bytes have the low byte first. */
 const int port_probe_size = 8;
 const int port_reply_size = 14;
 const BYTE port_qos_data_none = 0;             /* the machine has none, or was not asked */
@@ -272,7 +281,11 @@ static void port_qos_finish(port_lookup *lookup, int target)
 	lookup->qos->cxnqosPending--;
 }
 
-/* an answer counts only under the key its target was asked under */
+/* Records a probe's first accepted answer in the target's result.
+   The key identifier must match the one used to ask that target.
+   Each answer updates the round trips and download rate. The first
+   session data that fits stays in the result. For a data-only request,
+   any accepted answer except "later" completes the target. */
 static void port_qos_record(const port_net_frame *frame, const BYTE *body, int size, unsigned now)
 {
 	port_lookup *lookup = port_find_lookup(port_read_le32(body));
@@ -303,11 +316,13 @@ static void port_qos_record(const port_net_frame *frame, const BYTE *body, int s
 		port_qos_finish(lookup, target);
 }
 
-/* sends a lookup's next probe to every target when its time has come: one at
-   a time even after a long frame, since two at once would measure the same
-   moment. A target to which the host cannot send the first probe is done at
-   once, so a lookup without a network does not wait. A later probe that cannot
-   go out counts as lost */
+/* Sends the next probe to each unfinished target when it is due.
+   Even after a long frame, only one probe per target goes out at a time.
+   Two at once would measure the same moment.
+   If the first send fails, the target completes at once so a lookup
+   without a network does not wait. A later failed send uses up one
+   scheduled attempt. Only successful sends count toward the number
+   of answers the port waits for. */
 static void port_qos_send(port_lookup *lookup)
 {
 	unsigned now = port_net_milliseconds();

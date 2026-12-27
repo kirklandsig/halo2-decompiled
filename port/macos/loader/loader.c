@@ -1,6 +1,7 @@
-/* port/macos/loader/loader.c: puts the game's image (port/macos/link_game.py) into the window at GUEST_BIAS, runs its
-   static constructors and its start, and on a stop says where: the stand-in's name, or the function and the address.
-   It trusts the image, which the same checkout built. */
+/* port/macos/loader/loader.c loads the game's image (port/macos/link_game.py) into the window at GUEST_BIAS and
+   runs its static constructors and entry point. It trusts the image, which comes from the same checkout.
+   Start at main for the order of operations. stopped reports the missing function's name or the function and fault
+   address. With --explore it returns zero from a missing function so the game can continue. */
 #include <execinfo.h>
 #include <libkern/OSCacheControl.h>
 #include <pthread.h>

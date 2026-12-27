@@ -41,7 +41,8 @@ def window_row(label, name, w):
 
 
 def shader_line(name, run):
-    """Estimate shader time per frame from the JIT samples in the function rows saved in speed.json."""
+    """Estimate the host graphics device's shader time per frame from the function rows saved in speed.json.
+    The estimate counts samples in anonymous code classified as compiled shaders (JIT)."""
     frames = sum(w["frames"] for w in run["windows"])
     samples = sum(n for _, _, stage, n in run["functions"] if stage == JIT)
     seconds = samples * run["header"].get("interval_us", 2000) / 1e6

@@ -1,7 +1,11 @@
-/* port/graphics/graphics_samplers.c: the textures of a draw's four stages, as the
-   software drawing reads them: a texture's format, size, levels and the stage's
-   states made one record (struct port_sampler). graphics_texel_reads.c reads a
-   pixel's texels by it.
+/* port/graphics/graphics_samplers.c builds a sampler for each of a draw's four
+   texture stages. Each struct port_sampler combines the texture's format, size
+   and levels with the stage's settings. The software path uses it to read
+   texels in graphics_texel_reads.c.
+
+   Start with port_sampler_setup. It selects how port_sampler_setup_by finds
+   the levels. port_level_chain_of caches their layout. port_sampler_setup_mips
+   copies the cached levels when they fit or finds them one at a time.
 
    What the game's code shows:
    - The loading text (text_draw_characters through interface_quad_set_material) sets its font
@@ -471,12 +475,15 @@ static void port_sampler_setup_format(struct port_sampler *s, DWORD stage, struc
 	}
 }
 
-/* the sampler of a stage: the texture set on it, its levels, the
-   stage's address modes and filters; kind: what the mode reads, 0 a flat
-   texture, 1 a cube map, 2 a volume. MODE 0 works the levels out itself,
-   1 takes them from the shape's chain (above), -1 does as 0 and counts
-   nothing (the check's: the drawing threads add to the same counts
-   meanwhile, so they can't be put back after it) */
+/* Builds the stage's sampler from its texture, levels, address modes and filters.
+   KIND says how the stage reads the texture. 0 means flat, 1 means a cube map
+   and 2 means a volume. The texture header can describe a different kind.
+
+   MODE selects how to find the levels. 0 works them out directly. 1 allows
+   a cached layout for flat and cube reads of textures without a size word.
+   The comparison run uses -1 to work them out directly without adding to
+   the counts. The drawing threads update the same counts during the check,
+   so restoring the old counts afterward would lose their updates. */
 static void port_sampler_setup_by(DWORD stage, struct port_sampler *s, int kind, int mode)
 {
 	struct D3DPixelContainer const *texture = (struct D3DPixelContainer const *)port_graphics.textures[stage];

@@ -59,7 +59,9 @@ static long expected_form(real size, real height)
 	return form;
 }
 
-/* Whether every size of a wall, in the steps of four dots that the game keeps, gets the form that SCALE gives. */
+/* Return true if the game selects the expected wall detail for all 256 sizes.
+   Each step adds four pixels before scaling. The game uses g_render_detail_scale.
+   We use scale and the player's window height to calculate the expected detail. */
 static bool forms_follow_scale(long players, real scale)
 {
 	bool right = true;

@@ -92,10 +92,10 @@ struct pulse_server {
     struct pa_stream *stream;
 };
 
-/* One turn of the library's main loop, which sends what was written and
-   makes the calls that the server's words ask for: how many things it did.
-   With WAIT it lasts until there is one. Below 0 the connection, or the
-   stream on it, is over. */
+/* Runs the library's main loop once to send pending data and call the
+   callbacks for server events. Returns the number of events handled,
+   zero if there is no work, or a negative value if the loop fails or
+   the connection or stream ends. With WAIT set, the loop waits for work. */
 static inline int pulse_turn(struct pulse_server *server, int wait)
 {
     int did = pulse.loop_turn(server->loop, wait, NULL);

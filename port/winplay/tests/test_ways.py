@@ -1,5 +1,8 @@
-"""port/winplay/tests/test_ways.py: a way file's lines, and the walk along its ways: where it is joined, what blocks it, holds
-and stand places."""
+"""port/winplay/tests/test_ways.py checks how the player reads a way file and follows its ways.
+
+Start with way_lines for the file format and way_stair for a complete walk. The other checks cover
+where the player joins a way, what blocks it, when to wait and where to stand. way_kept_file checks
+the third level's recorded ways."""
 
 import math
 import os

@@ -17,7 +17,8 @@ static unsigned int port_heap_bits;    /* 0 before the first block */
 static size_t port_heap_blocks;        /* occupied slots */
 static volatile int port_heap_lock;
 
-/* Drop the three alignment bits before hashing the address. */
+/* Return the first table slot to search for this address.
+   Drop the three alignment bits before hashing it. */
 static size_t port_heap_home(const void *block, unsigned int bits)
 {
 	return (size_t)(((unsigned int)(size_t)block >> 3) * 2654435761u) >> (32 - bits);
@@ -59,7 +60,8 @@ static int port_heap_note(void *block)
 	return 1;
 }
 
-/* The caller holds the lock while the slot number is in use. */
+/* Return the slot that holds block, or -1 if the address is absent.
+   The caller holds the lock while the slot number is in use. */
 static long port_heap_find(const void *block)
 {
 	size_t mask, i;
@@ -109,7 +111,9 @@ static int port_heap_forget(const void *block)
 #define PORT_HEAP_WHOLE(block) ((void *)(block))
 #endif
 
-/* Check ownership without releasing the block. */
+/* Return true if the address is still recorded for operator new.
+   Leave the block and the table unchanged. A direct call to free
+   leaves the address recorded. */
 int port_operator_new_owns(const void *block)
 {
 	int owns;

@@ -1,6 +1,10 @@
 /* port/runtime/gamepad_windows_maps.c reads gamepads through the Windows
    joystick calls. A map translates their numbered buttons and axes into
    the state that gamepad_windows.c reads from the gamepad library.
+
+   Start at port_joypad_open. It gets the model's map from port_joy_map,
+   matches the controls to the pad and calls port_joypad_read for the
+   first sample. port_joypad_read also translates each later sample.
    gamepad_windows.c assigns the ports. On Linux gamepad_evdev.c reads
    every kind of pad.
 
@@ -555,8 +559,11 @@ static unsigned port_joy_hat(unsigned long angle)
 	return bits;
 }
 
-/* An axis as a bind takes it: *VALUE from -32768 to 32767, or from 0 to 32767
-   for one of its halves. 0 while the axis is on the other half. */
+/* Converts the axis reading to the range the binding uses.
+   Returns 1 and sets *VALUE to a number from -32768 to 32767 for a
+   full axis or from 0 to 32767 for half an axis.
+   Returns 0 if the reading falls on the other half. In that case
+   the caller must ignore *VALUE. */
 static int port_joy_axis(const struct port_joypad *pad, const struct port_joypad_bind *bind,
 	const struct port_joy_state *now, long *value)
 {

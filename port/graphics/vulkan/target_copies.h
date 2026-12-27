@@ -152,11 +152,11 @@ static struct port_vulkan_texture *port_vk_target_snapshot(struct port_sampler c
 	return texture;
 }
 
-/* render_target_fill_levels draws each mip level into a separate target.
-   Combine their images into one texture on the card, starting with held
-   at level 0. Reuse the copy until a level changes. This avoids a wait
-   for each level when many draws read the same light's texture.
-   Return NULL if a level lacks a matching image or the copy fails. */
+/* Returns one texture on the card that combines the target images, with held at level 0.
+   render_target_fill_levels draws each mip level into a separate target.
+   The copy stays valid until a level changes. Reusing it avoids a wait for each
+   level when many draws read the same light's texture.
+   Returns NULL if a level lacks a matching image or the copy fails. */
 static struct port_vulkan_texture *port_vk_target_levels(struct port_sampler const *s,
 	struct port_vulkan_image *held, uint64_t draw, DWORD format)
 {

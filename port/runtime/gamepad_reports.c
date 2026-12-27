@@ -3,8 +3,13 @@
    they are to Windows: devices that describe their own reports. What a report
    of a kind of pad says and what its motors want is in a file for each kind,
    gamepad_playstation.c and gamepad_nintendo.c; this one has what they share.
-   Built only for Windows; on Linux the kernel's drivers turn these pads into
-   event devices (gamepad_evdev.c).
+   This file builds only on Windows. On Linux the kernel's drivers turn
+   these pads into event devices (gamepad_evdev.c).
+
+   Start at port_report_pads_search to see how a pad gets a reader.
+   Follow port_report_thread for input and port_report_pads_send for output.
+   Each Joy-Con has its own reader. port_report_join combines the two
+   halves into one gamepad before the game sees it.
 
    How one is read. The system's list of input devices has the pad's path
    (port_host_other_gamepads, host_windows.h). The path opens like a file,
@@ -199,7 +204,8 @@ static unsigned port_report_down(const struct port_report_state *state)
 	return down;
 }
 
-/* the presses that are looked at, and those that were shared so far */
+/* Clear the press under comparison, the last button state and the run
+   of matching presses. Keep the total press count for this table slot. */
 static void port_report_forget_presses(struct port_report_pad *pad)
 {
 	pad->pressed = 0;
@@ -294,7 +300,9 @@ static void port_report_give_way(struct port_report_pad *pad)
 		"too, and plays as that one now\n", pad->kind->name, pad->model >> 16, pad->model & 0xffff, port + 1);
 }
 
-/* the pad's state goes to its port; a pad without one takes one first */
+/* Send the pad's state to the game when it gets a port or its state
+   changes. If it has no port, try to claim one only when the duplicate
+   check allows it. Send nothing if it still has no port. */
 static void port_report_publish(struct port_report_pad *pad, const struct port_report_state *state)
 {
 	int came = 0, out = 0, may_play;
@@ -424,9 +432,10 @@ static void port_report_match(struct port_report_pad *pad)
 		port_report_tell_half(pad, waits);
 }
 
-/* the state that the game gets from a half's share of it: the other half's
-   put to it, and the record with their port, or NULL while there is no other
-   half. (Of what the console's pad has, neither has anything of the other's) */
+/* Save this half's input and try to pair it if it is alone. Return NULL
+   if it still has no partner. Otherwise combine both halves in STATE and
+   return the record that holds their port. Each control belongs to just
+   one half, so a bitwise OR combines their values. */
 static struct port_report_pad *port_report_join(struct port_report_pad *pad, struct port_report_state *state)
 {
 	const struct port_report_state *other;
@@ -445,7 +454,9 @@ static struct port_report_pad *port_report_join(struct port_report_pad *pad, str
 	return port_report_front(pad);
 }
 
-/* a state that a pad has told of, the turn lock held */
+/* Process a decoded state with the turn lock held. Join the halves
+   first if needed. Once the pad is complete, check for a duplicate,
+   give up the port to a matching library pad and try to publish the state. */
 static void port_report_take(struct port_report_pad *pad, struct port_report_state *state)
 {
 	struct port_report_pad *front = pad->kind->half ? port_report_join(pad, state) : pad;

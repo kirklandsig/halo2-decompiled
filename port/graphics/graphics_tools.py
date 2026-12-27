@@ -1,6 +1,10 @@
-"""What the tests of port/graphics share: the commands the device, its tests and the game's files are built with, a test
-program built and run, the pictures and lines it leaves, and the stand-in for the host's Vulkan loader. test.py runs
-the tests; each *_tests.py has those of one subject."""
+"""Build and run graphics tests and read their output and pictures.
+
+Start with run_test for a test built with the game's compiler settings or
+run_host_test for a host C test. Both use run_test_program to limit the run.
+This module also builds the device, game objects and a stand-in for the
+host's Vulkan loader. test.py runs the tests. Each *_tests.py covers one subject.
+"""
 
 import argparse
 import ast
@@ -119,9 +123,10 @@ def run_test_program(command, env, most=PROCESSOR_SECONDS, still=STILL_SECONDS):
 
 def game_cxx():
     """Return a copy of the compiler command for a game object, without the source file.
-    Use the probe's settings from port/link.py and replace -fsyntax-only with -O1.
-    If the --compat folder lacks string.h, put an empty header last on the include
-    path. <xtl.h> includes it, and some tests need its declaration of memcpy."""
+    Call port/probe.py with the game build settings and replace -fsyntax-only
+    with -O1. If the --compat folder lacks string.h, put an empty header last
+    on the include path so <xtl.h> can include it. Some tests need the memcpy
+    declaration from a real string.h. The empty header supplies no declarations."""
     with _GAME_CXX_LOCK:
         if not _GAME_CXX:
             sys.dont_write_bytecode = True

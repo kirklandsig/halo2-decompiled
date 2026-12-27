@@ -1,4 +1,6 @@
-"""At a vehicle's wheel: along the level's road, round what stands in the way, its gun at whoever is before it."""
+"""Drive along the level's road, steer around obstacles and fire at enemies ahead.
+Start at ride, which handles one sample at the wheel. way_on chooses the heading.
+wheel controls forward and reverse motion. tips and gets_out decide when to release the stick or leave the vehicle."""
 import math
 
 from driver.boarding import ON_FOOT, WALKED
@@ -19,9 +21,11 @@ SHOT_EVERY = 40             # ticks from shot to shot of the fifth level's vehic
 
 
 def round_bumps(at, aim, bumps, clear=2.2):
-    """The place to drive at from at, for one ahead at aim: beside the first of the bumps (places where the vehicle was
-    held, or where another one stands, each with the side to pass it by, 1 left or -1 right, and some with how far) that
-    lies less than clear off the line there. By a big one it goes on level with it until it is behind."""
+    """Return a point to steer toward from at, or aim itself if the path is clear.
+    A bump marks a place where the vehicle got stuck or another vehicle stands.
+    Its side is 1 for left or -1 for right. Its optional clear value overrides the default clearance.
+    Steer around the first bump within that distance of the path.
+    Keep steering alongside a wide bump until the vehicle passes it."""
     long = flat(at, aim)
     if long < 0.1:
         return aim

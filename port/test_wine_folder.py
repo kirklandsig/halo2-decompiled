@@ -21,7 +21,9 @@ def callers_prefix():
 
 
 def own_prefix(of, folder):
-    """A Wine folder for one test: the registry of OF copied, its drive C: linked. It has a Wine server of its own"""
+    """Replace the destination folder with a Wine prefix for one test and return its path.
+    The test has its own copy of the source registry and its own Wine server.
+    A link lets it share the source prefix's drive C:."""
     of, folder = pathlib.Path(of), pathlib.Path(folder)
     shutil.rmtree(folder, ignore_errors=True)
     (folder / "dosdevices").mkdir(parents=True)

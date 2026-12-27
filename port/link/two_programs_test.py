@@ -6,6 +6,8 @@ For example, it can turn pow(2.0, x) into exp2(x) on just one system. Different 
 players' games drift apart over a network.
 
 Compare the Linux and Windows objects from a --windows build, one game function at a time.
+Start with compare for the checks across files. read_pair compares one pair of objects.
+main runs the examples first and decides whether the build passes.
 
   calls  Compare the external functions each game function calls. Allow for the port's library names,
          operations the compiler can write out directly (WRITTEN_OUT), and calls moved into a function
@@ -323,7 +325,9 @@ def plant():
 
 
 def plant_results():
-    """a plain link, an optimised one, and one whose results.json is damaged or not there"""
+    """Return True if order_left_out gives the expected answer for every sample link.
+    Check call order for a plain build and skip it for an optimized build.
+    A missing or damaged results.json must give NO_COMMAND, which fails the test."""
     wanted = {'{"command": ["clang++", "-O0"]}': None, '{"command": ["clang++", "-O2"]}': OPTIMISED,
               "{": NO_COMMAND, None: NO_COMMAND}
     wrong = []
@@ -339,7 +343,7 @@ def plant_results():
 
 
 def plant_filling():
-    """the room behind a function, as three compilers fill it, and code there"""
+    """Return True if FILLING accepts all three compilers' padding samples and rejects every code sample."""
     filled = ["cc" * 7, "90" * 15, "00" * 3, "6666662e0f1f840000000000" + "0f1f4000" + "90", "0f1f00" + "0f1f440000" + "0f1f8000000000"]
     code = ["c3", "90c3", "0f1f4000" + "31c0", "0f1f84", "558bec5dc3"]
     wrong = [text for text in filled + code if bool(FILLING.fullmatch(bytes.fromhex(text))) != (text in filled)]

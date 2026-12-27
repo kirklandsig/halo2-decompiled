@@ -1,9 +1,10 @@
-/* port/graphics/graphics_shader_weigh.c generates the fragment shader's interpolation of colours,
+/* port/graphics/graphics_shader_weigh.c generates the fragment shader's interpolation of colors,
    texture coordinates and fog from the three corners in the buffer.
 
-   Follow port_raster_plain_weigh in graphics_raster_plain.c, keeping the same order of operations.
-   When all three w values are positive and they differ, use perspective weights from the three edges.
-   Otherwise interpolate linearly across the screen using planes. */
+   Start with port_shader_weigh. It emits two branches and joins their results in loaded.
+   The arithmetic follows port_raster_plain_weigh in graphics_raster_plain.c in the same order.
+   When all three w values are positive and are not all equal, use perspective weights
+   from the three edges. Otherwise interpolate linearly across the screen using planes. */
 
 #define _GNU_SOURCE
 #include <string.h>

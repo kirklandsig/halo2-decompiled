@@ -1,5 +1,7 @@
-"""The steps that a later level's waits are made of, on foot: controls, holes, jumps, stands, and going
-after whoever is left."""
+"""Carry out the steps on foot during waits in the later levels. These include using controls, entering
+holes, jumping, holding position and chasing the remaining enemies.
+Start with LaterPlay.one_step in later_play.py to see which action runs. Here, step_to starts a move
+and later_stop cancels it."""
 import collections
 import math
 

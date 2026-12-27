@@ -1,4 +1,5 @@
-"""{game scores N} and {game returns N}: a flag is brought to a goal, and one that lies about is sent home."""
+"""{game scores N} tests bringing a flag to a goal.
+{game returns N} tests whether a dropped flag or bomb goes home on contact or when its timer runs out."""
 import math
 
 from measures.carrying import goals, set_out, step_aside

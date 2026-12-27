@@ -1,13 +1,17 @@
-/* port/runtime/test_stand_in_pads.h: gamepads that are not there, for the tests
-   of the Linux backend (gamepad_kinds_test.cpp, gamepad_halves_test.cpp). A
-   socket's end carries the kernel's input events, or a pty stands in the folder
-   the backend searches, and the backend's ioctl calls are answered here (test.py
-   links the test with the linker's --wrap for the name the backend's object
-   calls, HOST_IOCTL). A test describes each pad as the kernel would. Include
-   it after test.h.
+/* port/runtime/test_stand_in_pads.h: simulate Linux gamepads and check what
+   the game sees in gamepad_kinds_test.cpp and gamepad_halves_test.cpp.
+   Include this after test.h.
 
-   As with the kernel, an axis reads 0 until the device has first said where
-   it is, whatever its range. */
+   Start with kind, which describes a pad as the kernel would. Each act pairs
+   an input event with the control the game should see. plug_in connects a
+   pad through a socket that carries input events. lay_down puts a link to
+   a pseudoterminal in the folder the backend searches. wrong_acts tries
+   each act and counts how many give the wrong game state.
+
+   This header answers the backend's ioctl calls. test.py uses the linker's
+   --wrap for HOST_IOCTL, the name the backend's object calls.
+   As with the kernel, an axis reads 0 until the device first reports its
+   position, whatever its range. */
 #ifndef PORT_RUNTIME_TEST_STAND_IN_PADS_H
 #define PORT_RUNTIME_TEST_STAND_IN_PADS_H
 
@@ -211,8 +215,9 @@ static void report(stand_in *pad, int type, int code, long value)
 	event(pad, EV_SYN, 0, 0);
 }
 
-/* what the backend answers for a pad plugged in by its stream.
-   Only -1 leaves the backend's end for the caller to close. */
+/* Connect a pad through a socket and return its port number.
+   A return of -2 means the backend accepts the stream but has no port
+   for it yet. Only -1 leaves the backend's end for the caller to close. */
 static int plug_in(stand_in *pad, const kind *k)
 {
 	int pair[2];
@@ -224,7 +229,9 @@ static int plug_in(stand_in *pad, const kind *k)
 	return port_evdev_attach(pair[0]);
 }
 
-/* (the backend closes its end, whose number is then free for another file) */
+/* Disconnect the pad by closing the test's end of the socket.
+   Clear the pad's identity because the backend closes its end and
+   another file can then get the same descriptor number. */
 static void pull_out(stand_in *pad)
 {
 	close(pad->other);

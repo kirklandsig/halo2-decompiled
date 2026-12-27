@@ -1,5 +1,9 @@
-/* port/window/window_system_input.c: the keys and the mouse of the window on
-   Windows (window_system.h), on their way to window_player.c.
+/* port/window/window_system_input.c: turns Windows keyboard and mouse
+   messages into input for window_player.c. Start at port_system_input_came
+   for individual messages. port_system_focus_came handles changes of focus
+   and the Windows accessibility shortcuts. port_system_input_turn checks
+   for missed Shift releases and restores the pointer's hold when it can.
+   window_system.h declares the calls shared with the other Windows files.
 
    A key comes by its scan code, its place on the keyboard, and is given on as
    the USB HID usage that a map uses. The mouse's motion is the system's raw
@@ -190,9 +194,10 @@ static int port_system_is_down(int key)
 	return port_system.key_now && (port_system.key_now(key) & 0x8000) != 0;
 }
 
-/* Detects the synthetic left Ctrl that Windows sends before right Alt on some layouts.
-   A right Alt message with the same timestamp as the next keyboard message identifies the Ctrl
-   message to leave out so it cannot trigger a game action. */
+/* Detects the extra left Ctrl that Windows sends before right Alt on some
+   keyboard layouts. Return 1 if the next keyboard message is for right Alt
+   and has the same timestamp as the current Ctrl message. The caller skips
+   that Ctrl message so it cannot trigger a game action. */
 static int port_system_made_up_control(void)
 {
 	struct port_system_message next;

@@ -1,4 +1,7 @@
-/* Owned and caller-backed sample buffers, their playback cursors and sources. */
+/* Manages sound buffers, their playback cursors and their source settings.
+   A buffer can own its samples, use the caller's memory or take sound
+   from other voices. Start at create_buffer for setup and sound_buffer_mix
+   for sample playback. bus.c mixes the inputs from other voices. */
 #include "state.h"
 #include <stdlib.h>
 
@@ -131,8 +134,11 @@ void WINAPI IDirectSoundBuffer_SetBufferData(LPDIRECTSOUNDBUFFER b, void *data, 
     sound_unlock();
 }
 
-/* sound_driver_trigger_impulse writes every returned byte and omits both wrap outputs.
-   Both ranges point into the current allocation. No lock stays held. */
+/* Returns a writable range at the requested byte offset. If the range
+   wraps, the second part starts at the beginning of the buffer.
+   Both parts point into the current allocation. No lock stays held.
+   sound_driver_trigger_impulse writes every returned byte and omits
+   both outputs for the second part. */
 ENTRY(IDirectSoundBuffer_Lock, 32);
 void WINAPI IDirectSoundBuffer_Lock(LPDIRECTSOUNDBUFFER b, DWORD offset, DWORD count,
                                     PORT_ADDRESS(void *) *first, DWORD *first_size, PORT_ADDRESS(void *) *second, DWORD *second_size, DWORD flags)
@@ -192,7 +198,10 @@ void WINAPI IDirectSoundBuffer_Pause(LPDIRECTSOUNDBUFFER b, DWORD pause)
     sound_unlock();
 }
 
-/* sound_voice_assign_channel uses bit zero to choose a free voice.
+/* Reports bit zero as set when the buffer is playing and is not paused.
+   A MIXIN buffer also counts as playing while an unpaused stream with
+   packets feeds it. Pausing the buffer clears the reported bit either way.
+   sound_voice_assign_channel uses this bit to choose a free voice.
    sound_driver_channel_update checks it before starting or stopping a submix. */
 ENTRY(IDirectSoundBuffer_GetStatus, 8);
 void WINAPI IDirectSoundBuffer_GetStatus(LPDIRECTSOUNDBUFFER b, DWORD *status)
@@ -332,7 +341,9 @@ void WINAPI IDirectSoundBuffer_SetConeOutsideVolume(LPDIRECTSOUNDBUFFER b, LONG 
     SPATIAL_WRITE(b, spatial, cone_volume, volume, apply);
 }
 
-/* sound_driver_dispose drops its references. Pool-backed sample memory belongs to the game. */
+/* Removes the buffer from the device, disconnects streams that feed it
+   and frees the buffer and its own allocation. Pool-backed sample memory
+   belongs to the game. sound_driver_dispose drops its references here. */
 ENTRY(IDirectSoundBuffer_Release, 4);
 void WINAPI IDirectSoundBuffer_Release(LPDIRECTSOUNDBUFFER b)
 {

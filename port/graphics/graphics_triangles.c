@@ -42,7 +42,9 @@ unsigned port_cull(struct port_triangle *triangles, unsigned count, DWORD mode)
 	return kept;
 }
 
-/* (on the device's thread alone, so nothing else changes them meanwhile) */
+/* Save and restore the triangle counts so a check or a second attempt at
+   the same draw does not count the first attempt twice. Use these calls
+   only on the device thread so nothing else changes the counts meanwhile. */
 void port_triangle_counts_read(struct port_triangle_counts *to)
 {
 	to->culled = port_pixel_counts.culled;
@@ -84,9 +86,11 @@ void port_triangle_counts_set(struct port_triangle_counts const *from)
    and the software path give a line the same pixels. The width is the line
    width state's float (D3DRS_LINEWIDTH: immediate_primitive_begin sets 1.0 for its
    lines and immediate_primitive_end sets it back to 1.0; the weather's
-   streaks, weather_particles_render, set their tag's width); a width not above 0 or
-   NaN (a state never set) draws one pixel wide, a working device's
-   start. A line with its ends at one place makes none. */
+   streaks, weather_particles_render, set their tag's width). A width of
+   zero or less, a width of 4096 pixels or more, or NaN selects the device's
+   initial width of one pixel. The game never sets NaN. If the endpoints
+   coincide after rounding down to sixteenths of a pixel, the function
+   writes no triangles and returns 0. */
 static unsigned port_line_triangles(struct port_triangle *out, struct port_vertex_out const *a,
 	struct port_vertex_out const *b, float width)
 {

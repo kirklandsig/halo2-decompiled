@@ -1,5 +1,6 @@
 """Join globals to the records that contain them in the console game, using port/link/inside.py.
-Also list references outside a variable's bounds with port/link/past.py."""
+Start with join_names. check_joined verifies the offsets in the linked image.
+For references outside a variable's bounds, start with list_past, which uses port/link/past.py."""
 
 import collections
 import concurrent.futures
@@ -167,8 +168,8 @@ def inside_lines(rows, gone):
 
 
 def past_places(built, path, jobs):
-    """(the lines for the places the objects name outside their variables, those places): port/link/past.py over the link's
-    objects as they were compiled, and past.tsv when it finds one."""
+    """Check the original compiled objects for references outside their variables with port/link/past.py.
+    Write past.tsv if any are found. Return (summary lines, out-of-bounds references)."""
     files = dict((str(ROOT / r["object"]), r["file"]) for r in built)
     # Treat C objects as optimised. past.outside checks their initial values and skips references in their code.
     places, total, unread = past.outside(files, jobs, [o for o, f in files.items() if f.endswith(".c")])

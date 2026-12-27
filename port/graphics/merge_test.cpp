@@ -94,7 +94,7 @@ static void set_part(int part, int value)
 		break;
 	case PART_BLEND:
 		D3DDevice_SetRenderState(D3DRS_SRCBLEND, value ? D3DBLEND_CONSTANTCOLOR : D3DBLEND_SRCALPHA);
-		D3DDevice_SetRenderState(D3DRS_DESTBLEND, value ? 0x8002 /* one less that colour */ : D3DBLEND_INVSRCALPHA);
+		D3DDevice_SetRenderState(D3DRS_DESTBLEND, value ? 0x8002 /* one minus the constant color */ : D3DBLEND_INVSRCALPHA);
 		break;
 	case PART_BLEND_COLOUR:
 		D3DDevice_SetRenderState(D3DRS_BLENDCOLOR, value ? 0x40a06020 : 0xc02060a0);
@@ -141,7 +141,7 @@ static void counted_quad(DWORD index)
 	D3DDevice_EndVisibilityTest(index);
 }
 
-/* and its count */
+/* Return the visibility test's pixel count, or 0xfffffffe if the call fails. */
 static UINT count_of(DWORD index)
 {
 	UINT pixels = 0xffffffffu;
@@ -580,7 +580,9 @@ enum { FAR_X = 630, FAR_Y = 470, IN_X = 110, IN_Y = 90 };
 static D3DVIEWPORT8 whole_view = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f }, part_view = { 100, 80, 40, 30, 0.0f, 1.0f };
 static D3DVIEWPORT8 upper_view = { 0, 0, WIDTH, HEIGHT / 2, 0.0f, 1.0f }, little_view = { 0, 0, SMALL, SMALL, 0.0f, 1.0f };
 
-/* (counts, here and below: whether the passes are the drawing's own, and not the check's as well) */
+/* Check a clear before the first draw and full and partial clears between draws.
+   Here and below, counts means the pass totals include only the drawing itself.
+   The software comparison can add passes of its own. */
 static void clears_among_draws(bool counts)
 {
 	unsigned long begun;
@@ -703,11 +705,14 @@ static void clears_of_other_targets(void)
 		word_at(depth, FAR_X, FAR_Y) == 0xffffff05 && word_at(depth, 5, 5) < 0x80000100 && word_at(depth, SMALL, 5) == 0xffffff05);
 }
 
-/* Clears and draws in turn. A driver that draws tile by tile loads and stores
-   the whole target at a pass's start and end, so neither a clear nor a counted
-   draw has a pass of its own: the passes of each case (but with the check, which
-   reads the images back in between), and what its clears left, inside the
-   rectangle of part_view and outside it, away from the draws */
+/* Check what clears and draws leave in the targets and how many render passes they use.
+   Check the clear values inside part_view and outside it, away from the draws.
+
+   A driver that draws tile by tile loads and stores the whole target at the start
+   and end of a pass. A separate pass for a clear or a counted draw costs extra.
+   Check pass counts only when Vulkan runs without the software comparison,
+   which reads the images back between operations. For counted draws, also
+   require precise visibility queries before checking for a single pass. */
 static void clears_and_passes(void)
 {
 	bool const counts = port_vulkan_on() && !port_vulkan_checking();

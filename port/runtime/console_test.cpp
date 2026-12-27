@@ -7,7 +7,13 @@
    save signatures (saved_preferences.cpp, saved_game_file_tasks.cpp). The last check leaves through the dashboard, which
    ends the program, with launch data for the online menu as
    xbox_open_system_menu fills it; the runtime's line about it on the standard
-   error is test.py's to check. */
+   error is test.py's to check.
+
+   Start at main for the order of the tests. The tests on u: create, list,
+   delete and order saves. Those on w: run out of open files or have two
+   threads ask for the same save. Those on v: check incomplete saves, file
+   locks, name lengths and access by another copy of the game.
+   Several tests on v: use the save that the preceding test leaves behind. */
 
 #include "test.h"
 #include "test_root.h"
@@ -377,8 +383,9 @@ static unsigned long __stdcall other_copy_thread(void *parameter)
 	return 0;
 }
 
-/* a call made while another copy is at its own, which ends after 300 ms:
-   how long it took */
+/* Return how many milliseconds the supplied call takes while another copy
+   holds the save folder lock. A thread releases the lock after 300 ms.
+   If the test cannot take the lock, return -1 without making the call. */
 template <class call_type> static long beside_other_copy(const call_type &call)
 {
 	if (!other_copy_begins())

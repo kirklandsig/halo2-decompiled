@@ -1,4 +1,8 @@
-"""From the menus' end to the play and back to it: a level's beginning, its end, set backs and saves."""
+"""Check how the driver takes over a script, starts and ends levels, saves and resumes play.
+Start with two_levels_walked for a run through two simulated levels. The separate checks cover
+the driver's parts and options, the second level's controls, the third level's scenes and saves,
+and recovery after a return to a checkpoint. The last checks cover actor and volume readings
+and when the runtime starts each batch of commands."""
 import math
 import os
 import re
@@ -210,8 +214,9 @@ def tutorial():
 
 
 def at_the_looks(made=0, menus=""):
-    """A driver as the second level's look tests begin, after so many of the lines from the script's first look on were
-    made (None: none told of), and what it sends."""
+    """Return the driver and the commands it sends as the second level's look tests begin.
+    made counts the lines the runtime executes starting with the script's first look command.
+    Zero means that command is still to come. None means the runtime reports no line number."""
     drive, sent, text = load_drive(), [], tutorial()
     d = drive.Driver(sent.extend, lambda: text, lambda text: None, ["+1t stick left 0 0"], drive.parse_opts([]))
     d.made_line, d.o["menus"] = None if made is None else level2.look_part(text)[0] - 1 + made, menus
@@ -448,8 +453,9 @@ BEFORE_IT = ((1.0, 18700), (2.0, 18712), (3.0, 18724))              # the looks 
 
 @check
 def saves_and_goes_on():
-    """The state saved before a goal and gone on from: the pause's presses 60 ticks after the way is open, the menus'
-    once the level is gone, no walk until the save's ticks run on, and once a goal."""
+    """Check that the driver saves once before a goal and resumes play from that save.
+    It sends the pause commands 60 ticks after the way opens. It sends the menu commands
+    once the level is gone. It waits to walk until the game's tick advances from the saved tick."""
     w = KeptSave()
     assert not any("start-button" in l for l in w.play(BEFORE_IT)), w.sent
     assert w.look(5.0, 18790) == ["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0", *saves.QUIT_LINES], w.sent
@@ -505,7 +511,7 @@ def save_asked_for():
 
 @check
 def pause_that_did_not_open():
-    """It is closed, and the walk taken up after 90 seconds."""
+    """Check that the driver presses B and resumes the walk after 90 seconds if the pause menu fails to open."""
     w = KeptSave()
     w.play(BEFORE_IT)
     w.d.s.update(saved_for=[2], saving={"phase": "quit", "at": 200.0, "out": 0, "tries": 1})

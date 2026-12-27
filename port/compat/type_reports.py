@@ -84,8 +84,9 @@ def declared_type(text):
 
 
 def call_differences(function, pointer_text):
-    """What a call through a pointer hands over otherwise than the function takes it, or None where one of the two types
-    cannot be read."""
+    """Compare the function's declared type with the pointer type used for the call.
+    Return a list of differences in calling convention, parameter count or widths.
+    An empty list means the checks find no difference. None means either type cannot be read."""
     own, pointer = declared_type(function), narrow_parameters.function_type(pointer_text)
     if not own or not pointer:
         return None

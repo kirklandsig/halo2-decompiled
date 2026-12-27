@@ -1,5 +1,7 @@
 /* Loads FFmpeg's libavcodec and libavutil once at run time for movie.c.
-   Each film has its own picture decoder and, if sound is enabled, a sound decoder. */
+   Start at film_library_ready to follow the search for the libraries.
+   Each film has its own picture decoder and, if sound is enabled, a sound decoder.
+   Start at film_picture_open and film_sound_open to see how each decoder is set up. */
 #ifndef PORT_LIBRARY_MOVIE_DECODER_H
 #define PORT_LIBRARY_MOVIE_DECODER_H
 
@@ -309,7 +311,10 @@ static enum film_packet_result film_send_packet(struct film_decoder *decoder, co
 	return result < 0 ? packet_rejected : packet_sent;
 }
 
-/* The next picture. 0 when there is none, or one of another size or form. */
+/* Decodes one picture and returns 1 with its three color planes in *picture.
+   The library owns the planes until the next decode.
+   Returns 0 if decoding fails, the dimensions differ from those requested,
+   the pixel format is unsupported or a plane is missing or too narrow. */
 static int film_picture_decode(struct film_decoder *decoder, const uint8_t *bytes, unsigned count, unsigned width,
 	unsigned height, struct film_picture *picture)
 {

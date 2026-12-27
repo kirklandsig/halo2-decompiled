@@ -1,7 +1,9 @@
 /* Reproduce one Intel processor's approximate reciprocals and
-   reciprocal square roots. The tables give the high 12 fraction bits
-   of the result. The code below handles signs, exponents and special
-   values without relying on the host's estimate. */
+   reciprocal square roots. Start with port_reciprocal and
+   port_reciprocal_root at the end of this file.
+   The tables give the high 12 fraction bits of the result.
+   The functions handle signs, exponents and special values
+   without relying on the host's estimate. */
 
 #ifndef PORT_RECIPROCAL_H
 #define PORT_RECIPROCAL_H

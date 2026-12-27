@@ -1,7 +1,9 @@
-/* port: the system link game test: the players walking in the map. Where a
-   player's unit is, the samples that every copy takes of all of them in each
-   frame, what the samples say of a walk, and what the gamepads do.
-   full_house_test.cpp includes it too. */
+/* port: This file drives the players' walks in a system link game and checks
+   how the walks appear on each copy. Start with host_stick and client_stick
+   for the gamepad movements. Each frame, sample_players records the positions
+   of the players' units. walked measures a path and compare_with_host compares
+   a client's positions with the host's. pad_actions supplies the plain actions
+   after the walk. full_house_test.cpp includes this file too. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_WALK_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_WALK_H
 
@@ -234,14 +236,15 @@ static bool height_above_ground(long unit_index, const real *position, real *hei
 	return true;
 }
 
-/* no player hangs in the air: a unit on foot that has not moved for the last
-   second of this copy's frames in the map must have the ground within half
-   a unit under it. Called right after those frames, while the world is as
-   the last sample has it. (A player can stop just past the top of a jump
-   and stay there, which the walking checks do not see:
-   docs/system_link_game.md, "What can stop a game or a player". The actions step
-   after each jump, so a player still hanging here is one that its own stick did
-   not wake.) */
+/* Checks that a player who stands still on foot for the last 31 samples
+   has ground within half a unit below it. At 30 frames a second the samples
+   span one second. Call this just after the frames in the map, while the
+   world still matches the last sample. If the sample buffer fills earlier,
+   the check uses the last recorded positions against the world at the end.
+   A player can stop just past the top of a jump and stay there. The walking
+   checks miss this (docs/system_link_game.md, "What can stop a game or a player").
+   The actions include a step after each jump, so a player still hanging here
+   is one that its own stick does not wake. */
 static void none_hangs(void)
 {
 	if (own_samples.count < 31)
@@ -279,10 +282,11 @@ static void none_hangs(void)
 	check(hanging == 0, "no player hangs in the air (a unit that stood still for the last second has the ground within 0.5 under it)");
 }
 
-/* how far a player's unit went across: the length of its path in x and y from
-   sample to sample. A step of more than 0.5 is left out, since it is a new unit
-   somewhere else. With on_ground a step counts only when it rises or drops no
-   more than it goes across: a slope does so, and a fall does not */
+/* Returns the length of the player's path in x and y between consecutive
+   samples that have a unit. Skip horizontal steps over 0.5. A new unit can
+   appear elsewhere, and a delayed network update can also give a long step.
+   With on_ground, count a step only if its rise or drop is at most its
+   horizontal length plus 0.01. This allows slopes and excludes steep falls. */
 static real walked(const s_host_samples *samples, long player_index, bool on_ground)
 {
 	const real *last = NULL;
@@ -478,15 +482,18 @@ static void client_stick(unsigned int milliseconds, s_pad_state *pad)
 	}
 }
 
-/* The plain actions (PORT_TEST_ACTIONS 1), after the ten seconds of the walk: a
-   cycle of sixteen seconds, over and over, with what each button does in the
-   game's default layout. milliseconds counts from the cycle's start.
-   The short step forward and back is for a player who hangs at the top of the
-   jump (docs/system_link_game.md, "What can stop a game or a player"): the
-   physics library has put its body to sleep there, and only the stick wakes it,
-   as a thumb would. After the player's first rest, the island listener replaces
-   the game's deactivator with the library's ordinary motion deactivator on
-   waking. The replacement lacks the game's rule that keeps an airborne biped awake. */
+/* Sets the gamepad for the plain actions (PORT_TEST_ACTIONS 1) after the
+   ten-second walk. The actions use the game's default button layout and
+   repeat every sixteen seconds. milliseconds counts from the cycle's start.
+   The short step forward and back wakes a player who hangs at the top of
+   a jump (docs/system_link_game.md, "What can stop a game or a player").
+   The physics library can put the player's body to sleep there, and only
+   moving the stick wakes it, as a thumb would.
+   When the body wakes after its first rest, the code that handles the wake
+   event (the island listener) changes the rules for putting it to sleep.
+   It replaces the game's deactivator with the library's ordinary motion
+   deactivator. The latter lacks the game's rule that keeps an airborne
+   biped awake. */
 static void pad_actions(unsigned int milliseconds, s_pad_state *pad)
 {
 	unsigned int c = milliseconds % 16000;

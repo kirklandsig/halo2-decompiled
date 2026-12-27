@@ -74,8 +74,9 @@ static DWORD WINAPI late_writer(void *)
 	return 0;
 }
 
-/* (the thread's save may never be made: the C library may hold the thread
-   until the process ends) */
+/* Starts a thread to save the profile and writes a separate save during exit.
+   The profile may never be written because the C library may hold the thread
+   until the process ends. */
 static void __cdecl late(void)
 {
 	CreateThread(NULL, 0, late_writer, NULL, 0, NULL);
@@ -124,7 +125,8 @@ static DWORD WINAPI writer(void *)
 	return 0;
 }
 
-/* registered before the first write, so it runs once the end has waited */
+/* Prints the elapsed time since shutdown began. Registration before the
+   first write lets this function run after the runtime waits for saves. */
 static void __cdecl waited(void)
 {
 	printf("the end waited %lu ms\n", GetTickCount() - g_end_begins);

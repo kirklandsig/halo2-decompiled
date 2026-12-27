@@ -1,9 +1,14 @@
-/* port/graphics/graphics_combiners.c: a draw's colour program (the console's
-   register combiners) as the processor's own code for four pixels, the plan's
-   stages one after the other: for a processor without SSE4.1, and for a draw whose
-   program graphics_combiners_eight.c does not take. The memory for both files' code
-   is given out here. A draw that neither takes goes through the combiners in C
-   (port_span_combine in graphics_plan_colour.c). */
+/* port/graphics/graphics_combiners.c: compile a draw's register combiners
+   into machine code that computes the colors of four pixels at once.
+   This file also allocates code memory for both combiner compilers.
+
+   Start at port_plan_code_of. It calls port_code_stage for each stage
+   in order and port_code_final for the output color.
+
+   The four-pixel code serves processors without SSE4.1 and draws that
+   graphics_combiners_eight.c cannot handle. If neither compiler can
+   handle a draw, port_span_combine in graphics_plan_colour.c runs
+   the combiners in C. */
 
 #define _GNU_SOURCE
 #include <math.h>
@@ -405,8 +410,10 @@ static void port_code_final_input(struct port_code *c, struct port_pixel_plan co
 		port_code_invert(c, xmm, spare);
 }
 
-/* port_span_combine's final combiner, its parts into the working values
-   12 to 15 */
+/* Emits the final combiner from port_span_combine into working slots 12 to 15.
+   Each color part is D + (A * B + (1 - A) * C). G supplies alpha.
+   The code clamps all four results to [0, 1].
+   Returns 1 if the inputs are valid and 0 if the draw needs the C combiners. */
 static int port_code_final(struct port_code *c, struct port_pixel_plan const *plan)
 {
 	enum { SUM = 0, EF = 1, OUT = 12 };
@@ -519,7 +526,9 @@ unsigned char *port_code_region(struct port_pixel_plan const *plan)
 }
 #endif
 
-/* the draw's code (plan->code), or none */
+/* Compiles the draw's four-pixel combiners and sets plan->code to their
+   entry point. Leaves it NULL when the C combiners must run instead.
+   Sets plan->code_check when each span must also run through the C code. */
 void port_plan_code_of(struct port_pixel_plan *plan)
 {
 	plan->code = NULL;

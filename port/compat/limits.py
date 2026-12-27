@@ -1,16 +1,22 @@
-"""What network_limits_test.py, file_limits_test.py and level_limits_test.py share.
+"""Build and run the tests for network_limits_test.py, file_limits_test.py and level_limits_test.py.
 
-Each file of their folders calls the game's own function with made-up data that says more than there is room for, and with
-right data. It runs as the port is built, where every check has to pass, and without the port's part (GAME_BUILD=0), where
-it has to fail: so a test that would not notice the missing check does not count as passed. A line "// @with FILE..." at
-its head names what else is linked, and "// @without passes: WHY" a test that no build without the port's part can fail.
+Each test calls a game function with valid data and with made-up data that exceeds a limit.
+By default, run each Linux test at -O0 and -O2, both with and without the port's checks.
+The test must pass with the checks and fail without them (GAME_BUILD=0). This catches tests
+that would miss the absence of a check.
 
-    --wine    the same as Windows programs, under Wine
-    --arm     the same for 32-bit and for 64-bit ARM, in an emulator
-    NAME      these files alone
+At the top of a test, "// @with FILE..." names the other files to link.
+"// @without passes: WHY" explains why the test must pass even without the port's checks.
 
-Those two run each test as the port is built, optimised. Needs clang with a 32-bit host C library; --wine needs lld-link and
-a Wine prefix, --arm Debian's cross libraries and qemu. No game data."""
+    --wine    run Windows programs under Wine
+    --arm     run both 32-bit and 64-bit ARM programs in an emulator
+    NAME      run only the named tests
+
+Selecting either or both platforms replaces the Linux runs. These platforms run only
+the optimized build with the port's checks.
+
+The tests need clang and a 32-bit host C library. --wine also needs lld-link and a Wine
+prefix. --arm needs Debian's cross libraries and qemu. No game data is needed."""
 
 import argparse
 import concurrent.futures
@@ -117,8 +123,10 @@ class Arm:
         self.host = [HOST, RUNTIME] + ([ARM + "/low_memory.c"] if self.low else [])
 
     def linkable(self, obj):
-        """The object with ~ for the @ of its names, which a linker takes for a version. low_memory.c runs what the start
-        of a 64-bit program would run, on its low stack."""
+        """Prepare the object for linking in place. Replace @ with ~ in symbol names
+        because the linker treats @ as a version separator.
+        On 64-bit ARM, rename .init_array to game_starts so low_memory.c can run
+        the startup functions on its low stack."""
         names = sorted({line.split()[0] for line in must([self.nm, "-P", obj]).splitlines()})
         pairs = obj + ".names"
         Path(pairs).write_text("".join("%s %s\n" % (name, name.replace("@", "~")) for name in names if "@" in name))

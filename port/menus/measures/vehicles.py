@@ -1,4 +1,6 @@
-"""Test whether an objective carrier can drive a vehicle and when a vehicle driven away gets replaced."""
+"""Test whether an objective carrier can drive a vehicle and when a vehicle driven away gets replaced.
+Start with board_vehicle for the carrier test or drive_vehicle for the replacement test.
+Both use Boarding to find a vehicle and try to get into the driver's seat."""
 import math
 import struct
 
@@ -356,7 +358,9 @@ class DrivenAway:
             (tick - self.free_since) / TICKS)
 
     def verdicts(self, units, value, seconds, wait):
-        """What setting 0x4b at VALUE makes of a place of so many SECONDS: a WAIT."""
+        """Return verdicts on the distance driven, the respawn countdown and the replacement time.
+        SECONDS is the map's delay. Setting 0x4b at VALUE changes it to WAIT seconds.
+        Skip the countdown check when destruction starts the timer."""
         one, wanted, came, asked = self.vehicle, self.due(wait), self.came, self.wait_asked
         out = [("the old vehicle", "driven %d units away" % units, "%.1f units from its place" % self.far,
                 self.far >= units - 1)]

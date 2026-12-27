@@ -1,5 +1,5 @@
-"""What runs keep between them under build/play: the locks, the game's cache drives with its preferences, the saved
-games; and the clean-up."""
+"""Manage run locks, cache drives, preferences and saved games under build/play.
+Start with Held for the locks a run needs and clean for what cleanup removes."""
 import json
 import os
 import shutil
@@ -78,7 +78,8 @@ def run_lock_paths(out_root, name, tag):
 
 
 def run_locks(out_root, name, tag):
-    """Takes both, or neither."""
+    """Take the run name and build tag locks and return their paths.
+    Release the name lock if the tag lock is refused."""
     name_lock, tag_lock = run_lock_paths(out_root, name, tag)
     take_lock(name_lock,
               "--name %s is in use by process %%d (a run going now); two runs at once need names of their own" % name)
@@ -240,7 +241,7 @@ def remove(path):
 
 
 def clean_caches(caches):
-    """The kept cache drives but for those that a run going now holds."""
+    """Delete caches that no other live process holds. Return the number of cache folders removed."""
     gone = live = 0
     for name in sorted(os.listdir(caches)) if os.path.isdir(caches) else ():
         path = os.path.join(caches, name)

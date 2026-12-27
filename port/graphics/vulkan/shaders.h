@@ -1,4 +1,7 @@
-/* port/graphics/vulkan/shaders.h: the pixel stage's shapes: a draw's key, and one shader for each.
+/* port/graphics/vulkan/shaders.h: Builds a key for each pixel shader shape and keeps one shader per key.
+   Start at port_vk_key_of for the draw's state and port_vk_fixed_of for each texture stage.
+   port_vk_shader_of finds or creates the shader. On first use, port_vk_pixel_start makes
+   the shared vertex shader and the layouts for the pixel stage.
    Part of graphics_vulkan.c. */
 
 /* ---- the pixel stage's shaders (graphics_shader_*.c) ----
@@ -163,18 +166,10 @@ static void port_vk_key_of(struct port_pixel_state const *state, int color_pass,
 	}
 }
 
-/* what a draw settles of a stage's texel reads, for the shape's key
-   (graphics_shader.h's PORT_FIXED_ bits): the numbers port_vk_pixel_uniforms
-   writes for the stage that are flags or modes and not sizes. bytes: the
-   stage reads an image of bytes; fours: the divisors of the image of fours
-   it reads, or NULL. What the read never looks at is left out (one level
-   and one filter: the mip filter, the bias and the rest; no volume: the third address
-   mode; a cube map's faces always clamp), so that two draws whose shaders
-   would be the same have the same key. A read under mode 2 except a shadow
-   compare is a volume's, also where the texture is flat (one slice).
-   A volume's depth is always a power of two.
-   HALO2_PORT_VULKAN_FIXED_STATE: unset or 1, so; 0, the exact shaders leave
-   only the spread in the key. -1 not read yet */
+/* HALO2_PORT_VULKAN_FIXED_STATE controls which texture settings the exact shaders
+   take from the key. Unset or 1 selects the settings described at port_vk_fixed_of.
+   With 0, only the sampling spread stays in this part of the key.
+   The initial value -1 means the setting has not been read yet. */
 static int port_vk_fixed_state = -1;
 
 /* open shapes alone (port_vk_open_shape): a draw's own shape
@@ -212,6 +207,16 @@ static DWORD port_vk_spread_of(struct port_sampler const *s, DWORD mode)
 	return mode == 1 && s->on && !s->cube && !s->volume && s->format != PORT_SHADOW_FORMAT ? port_sampler_spread(s) : 1;
 }
 
+/* Returns the PORT_FIXED_ bits for one texture stage in the shader key (graphics_shader.h).
+   These encode flags and modes from port_vk_pixel_uniforms. Texture sizes stay in the uniform buffer.
+   bytes means the stage reads an image of bytes. fours gives the divisors for an image of fours,
+   or NULL. by_hand means the lighter shader reads the texels itself.
+
+   Omit settings the shader never uses so draws that need the same shader share a key.
+   With one level and matching filters, the mip filter, bias and other level settings have no effect.
+   Only a volume uses the third address mode. Cube faces always clamp.
+   Mode 2 reads a volume unless it compares shadows. A flat texture then counts as one slice.
+   A volume's depth is always a power of two. */
 static DWORD port_vk_fixed_of(struct port_sampler const *s, DWORD mode, int shadow, int bytes, float const *fours,
 	int by_hand)
 {

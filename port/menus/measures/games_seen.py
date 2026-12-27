@@ -41,7 +41,8 @@ class GamesSeen:
             self.now["alive"].append([tick, got["round"], sides])
         hills = self.now["hills"]
         if got["going"] == 1 and (not hills or hills[-1][:2] != [got["round"], got["hill"][0]]):
-            # (the tick it came, from what is left of its time)
+            # Save the tick when we first see this hill and its remaining ticks.
+            # judge_hills in endings.py uses both to find when the hill appeared.
             hills.append([got["round"], got["hill"][0], tick, got["hill"][1]])
         if got["finish"] and self.now["finish"] is None:
             self.now["finish"] = tick

@@ -24,8 +24,9 @@ static void *port_test_library_main(void *unused)
 	port_test_library_deep(1);
 	return 0;
 }
-/* blocks all four fault signals, so that a thread started next begins so: the graphics
-   drivers start theirs with three of the four fault signals blocked */
+/* Block all signals that the thread can block and save its old mask in before.
+   The next thread inherits this mask, including all four fault signals.
+   The graphics drivers start their threads with three of the four blocked. */
 static void port_test_library_block(sigset_t *before)
 {
 	sigset_t all;

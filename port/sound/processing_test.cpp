@@ -1,10 +1,14 @@
 /* Exercises the game's voice controls on an exact frame clock for test_reference.py.
-   Covers filters, oscillators, envelopes, obstruction, occlusion, room effects, pitch and Doppler shift.
-   The settings come from the game's writers through parameters_test.cpp and velocity_test.cpp.
-   SPAN names each stretch of frames for which test_reference.py computes the expected samples.
+   Start at main for the sequence of tests. They cover filters, oscillators,
+   envelopes, obstruction, occlusion, room effects, pitch and Doppler shift.
+   The game's own functions supply settings through parameters_test.cpp
+   and velocity_test.cpp.
 
-   With any word behind it the program calls the device at odd times instead of
-   once for a span. The recording has to be the same. */
+   render prints a SPAN line with the name, first frame and length of each
+   stretch of sound. test_reference.py computes the expected samples for it.
+   Normally render advances the clock and calls the device once per span.
+   With any command-line argument it splits each span into uneven steps
+   and calls the device after each step. The recording must stay the same. */
 #include "checks.h"
 #include "sound_mixbins.h"
 #include "sound_driver.h"

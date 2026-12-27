@@ -1,7 +1,9 @@
-/* port/graphics/vulkan/level_shapes.h: which pipelines are made before a level's
-   first frame: those of the game's own passes, and those of the level's
-   materials. shapes_ahead.h has the list they go on and the threads that make
-   them.
+/* port/graphics/vulkan/level_shapes.h prepares pipelines for the game's own
+   passes and the materials of each level before its first frame.
+   Start at port_vulkan_level. port_vk_own_begin starts the game's own passes.
+   port_vk_level_begin starts a new level's list. port_vk_level_list chooses
+   the order, and port_vk_level_wait limits how long the game waits.
+   shapes_ahead.h holds the list and runs the threads that make the pipelines.
    Part of graphics_vulkan.c.
 
    Shapes that earlier runs drew with come from the file. For each level,
@@ -153,8 +155,10 @@ static int port_vk_own_pass(struct port_level_pass const *pass, void *unused)
 	return 1;
 }
 
-/* those of the chosen rank or below, once for a device, at the first clear with
-   a depth buffer (the backend's lock held). HALO2_PORT_SHAPES_WAIT=1: wait for the list */
+/* Starts work on the game's own passes at or below the chosen rank.
+   This runs once per device at the first clear with a depth buffer.
+   The caller holds the backend's lock. HALO2_PORT_SHAPES_WAIT=1 makes
+   the caller wait for the list. */
 static void port_vk_own_begin(void)
 {
 	char const *wait = getenv("HALO2_PORT_SHAPES_WAIT");
@@ -314,7 +318,9 @@ static struct port_vk_level_told
 } *port_vk_level_told;
 static int port_vk_level_told_count, port_vk_level_told_room;
 
-/* one more of them; 0 without the memory for it */
+/* Records one material pass and its hash for the level's list.
+   Returns 1 to continue, even if the software path handles the pass.
+   Returns 0 if the list needs more memory and cannot get it. */
 static int port_vk_level_pass(struct port_level_pass const *pass, void *unused)
 {
 	struct port_vk_level_told *told;
@@ -620,8 +626,9 @@ static void port_vk_level_wait(uint64_t from, int any)
 	pthread_mutex_unlock(&port_vk_shapes_lock);
 }
 
-/* at each clear, on the thread that draws (graphics_calls.c): the game's own passes
-   once, and a level's shapes when a new level is there */
+/* Starts the game's own passes once and prepares each new level's shapes.
+   port_D3DDevice_Clear in graphics_device.c calls this at each clear
+   on the thread that draws. */
 void port_vulkan_level(void)
 {
 	int there, any;

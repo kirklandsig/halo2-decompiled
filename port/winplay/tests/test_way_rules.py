@@ -1,5 +1,10 @@
-"""port/winplay/tests/test_way_rules.py: which way is walked, and how: ways that lead on, that are run or dashed along, that have
-another beside them, that an object carries, and the way back from a fall."""
+"""port/winplay/tests/test_way_rules.py checks how the player chooses and follows recorded ways.
+
+Start with level_way_first for the choice between waits and level_reread for changes to the way file.
+The onward checks follow one way into another. level_run and level_dash check speed and stops.
+level_look_walk checks how the player steers between camera updates. level_other_way checks alternate routes.
+level_carried follows a box on a moving object. level_go_back checks when a fall sends the player back
+to a checkpoint."""
 
 import math
 import os
@@ -265,8 +270,9 @@ def level_onward_moving_floor():
 
 @check
 def level_onward_in_a_fight():
-    """A wait is seen gone while the way on is still walked, its script's reads counted under a push too, and the wait of that
-    way's end gone for."""
+    """Check that the player notices the end of volume 9's wait during a fight on the way to volume 12.
+    Reads of the script count even while the player pushes the stick. The player must notice within
+    12 seconds and answer the wait at volume 12."""
     ways = {"level": None, "start": None, "file": "stand-in", "holds": {}, "avoid": {}, "onwards": {9: (12, 0.0)}, "runs": {12},
             "ways": {12: [[3.0, 2.0, 0.0], [1.0, 2.5, 0.0], [-1.0, 3.5, 0.0], [-3.0, 4.5, 0.0], [-5.0, 5.5, 0.0],
                           [-6.0, 6.0, 0.0]]}}
@@ -636,8 +642,9 @@ def level_go_back():
 
 @check
 def level_fall_forgotten():
-    """A drop with a wait passed after it led on, as the third level's last way does: it is forgotten, not gone back for. In a
-    stand, whose wait has passed, a fall is gone back for too, but the clock alone sends nobody back."""
+    """Check that the player forgets a fall if another wait passes after it.
+    Such a drop leads onward on the third level's last way. While the player stands after a wait passes,
+    a new fall can still send the player back to the checkpoint. Time alone cannot."""
     _, lv, _, _ = pit_run()
     fell, below, above = {"second": 0.0, "height": 9.0, "volume": 12}, [0.0, 0.0, 0.0], [0.0, 0.0, 9.0]
     lv.stuck_on, lv.saving, lv.stuck_tries, lv.kept, lv.planned, lv.gain_at = True, None, 0, None, None, 100.0

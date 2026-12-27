@@ -55,9 +55,11 @@ def armoured_grenade_given_up():
 
 @check
 def armoured_fight():
-    """An enemy from which blows take nothing is left out of the fight while the unit has nothing to fire, and back in it
-    after: fired at as far as any, and stepped back from farther. On the way to a volume it is run past, not every moment.
-    A third member of its squad, or enough harm to one of them, and blows had only missed it."""
+    """Check how the driver recognizes an armored squad and changes how it fights.
+    Repeated blows that do no damage at close range mark the squad as armored.
+    The unit ignores that enemy when out of ammunition. With ammunition it fires at the usual
+    range and backs away farther. On the way to a volume it can run past, with a pause between runs.
+    A third squad member or enough damage to a member clears the mark because the blows may have missed."""
     f = Fight()
     d, table, n = f.unit, f.table, armoured.BLOWS + 1
     d.fight(0.0, 3000, (-0.5, 0.0, 0.0), HERE)      # (from too far off to count)

@@ -1,7 +1,10 @@
-/* port/window/window_test_windows_input.h: tests for window_test_windows.c
-   that check how Windows keyboard and mouse input reaches the game's
-   gamepad. They cover the default and custom bindings, the walk key,
-   scripted input and sharing the gamepad ports with a gamepad script. */
+/* port/window/window_test_windows_input.h tests how Windows keyboard
+   and mouse input reaches the game's gamepad in window_test_windows.c.
+
+   Start at mode_input for the default bindings, taps, mouse and focus.
+   See mode_walk for the walk key and mode_changes for custom bindings.
+   mode_keys runs a keyboard and mouse script. mode_script checks how
+   the window shares gamepad ports with a gamepad script. */
 
 static void input_keys(void)
 {
@@ -245,9 +248,9 @@ static void mode_input(void)
 	input_focus();
 }
 
-/* wine_test.py sets HALO2_PORT_GAMEPAD_SCRIPT to a Windows path.
-   Check that the script gets port 0 and the window sends its gamepad
-   state only to port 1. */
+/* Check that the gamepad script gets port 0 and the window sends
+   its gamepad state only to port 1. wine_test.py sets
+   HALO2_PORT_GAMEPAD_SCRIPT to the script's Windows path. */
 static void mode_script(void)
 {
 	struct port_window_status status;

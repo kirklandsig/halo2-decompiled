@@ -39,14 +39,15 @@ void SOUND_VOICE_CALL sound_voice_route(unsigned talker, const struct port_dsmix
    voice mail to the speakers by a flag of its own and never by priority. */
 void SOUND_VOICE_CALL sound_voice_enable(unsigned talker, int on);
 
-/* Adds decoded samples to the talker's queue (1 s at most: the oldest
-   give way). A talker starts when it holds its lead (initially 120 ms),
-   or when its first sample has waited that long. A mid-word break fades
-   over 10 ms and adds to the next talk's lead. Speech arriving within half
-   a second resumes with a 60 ms lead. A game's talker that has held more
-   than it needs for six seconds trims the excess from its pauses
-   (voice_source.c). Samples fed at a moment play after the sound the device
-   has rendered up to that moment. */
+/* Adds decoded samples to the talker's queue. It holds at most one second
+   and drops the oldest samples first. Playback starts when the queue holds
+   its lead (initially 120 ms) or the first sample has waited that long.
+   A mid-word break fades over 10 ms and adds to the next talk's lead.
+   Speech arriving within half a second resumes with a 60 ms lead.
+   Every six seconds a live talker checks for excess sound to trim from
+   later pauses. With more than 600 ms queued it can skip a block even
+   during speech (voice_source.c). Voice mail skips both cuts.
+   New samples play after the sound the device has rendered so far. */
 void SOUND_VOICE_CALL sound_voice_feed(unsigned talker, const int16_t *samples, unsigned count);
 
 /* The samples the talker holds and has not played. */

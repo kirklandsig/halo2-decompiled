@@ -80,8 +80,9 @@ static inline int test_end(void)
 		} \
 	} while (0)
 
-/* writes a pattern over a block and reads it back (memory the game will
-   write must be real) */
+/* Returns true if the block is nonnull and every byte reads back as written.
+   The test overwrites the block with a pattern and leaves it there.
+   Memory the game writes must have real storage. */
 static inline bool test_writable(void *block, unsigned long size, unsigned char seed)
 {
 	unsigned char *bytes = (unsigned char *)block;

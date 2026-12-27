@@ -1,5 +1,7 @@
-/* port/runtime/windows/pc_check_devices.c: the parts of check-pc.exe on what is connected to the PC and on its windows: the
-   text window, the graphics card, sound, music and microphone, gamepads, keyboards and displays. */
+/* port/runtime/windows/pc_check_devices.c checks the PC's devices and windows for check-pc.exe.
+   Start with the part_ function for the check you want. The parts table in pc_check.c
+   lists them in report order. They cover the console window, graphics card, sound,
+   music, microphone, gamepads, keyboards and displays. */
 
 #include "pc_check.h"
 #include "../host_input.h" /* PORT_MAP_DIGITS */
@@ -503,7 +505,9 @@ static long (__stdcall *display_scale)(void *display, int kind, unsigned int *ac
 static unsigned int scales[MOST_SCALES];
 static unsigned int displays; /* how many there are */
 
-/* Windows calls this for each display */
+/* Counts each display Windows lists. Records the scale of the first MOST_SCALES displays
+   and reports the size and scale of the first SHOWN_DISPLAYS.
+   Returns 1 so Windows continues to the next display. */
 static int __stdcall one_display(void *display, void *unused, long *edges, intptr_t word)
 {
 	struct port_display information;

@@ -1,4 +1,6 @@
-"""A fault in the program, in words: what it touched, where, and who called."""
+"""Explain what the program touched when it failed, where it failed and who called it.
+Start with fault_description for a signal report and frame_chain for the callers.
+runtime_overflows reads the separate stack overflow reports from the port's runtime."""
 
 import re
 import subprocess
@@ -95,7 +97,8 @@ def instruction_at(image, addr):
 
 
 def has_memory_operand(insn):
-    """Whether an AT&T instruction has an operand in memory, one that is no register (%) and no number ($)."""
+    """Return true if an operand starts with neither % nor $ in AT&T syntax.
+    This test misses memory operands that start with a segment register such as %fs:."""
     parts = insn.split(None, 1)
     if len(parts) < 2:
         return False

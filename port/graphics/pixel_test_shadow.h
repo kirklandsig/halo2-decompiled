@@ -1,6 +1,7 @@
-/* port/graphics/pixel_test_shadow.h: pixel_test.cpp's shadow maps: drawn as the light passes draw them, with their
-   depth states, and read through the depth compare.
-   Part of pixel_test.cpp. */
+/* port/graphics/pixel_test_shadow.h tests how the game's light passes draw and read shadow maps.
+   Start with the two calls in pixel_test_stages.h's draw_stage_frame. test_shadow_map stores known depths
+   using w and checks the shadow comparisons. test_light_pass_depth checks the game's depth states on z,
+   then checks clipping at the eye's plane with depth disabled. */
 #ifndef PORT_GRAPHICS_PIXEL_TEST_SHADOW_H
 #define PORT_GRAPHICS_PIXEL_TEST_SHADOW_H
 
@@ -214,8 +215,9 @@ static bool depth_near(DWORD word, double depth, double within)
 	return (word & 0xffu) == 0 && got >= depth - within && got <= depth + within;
 }
 
-/* The checksum of all of the map's words, under a name. test.py wants the same in every run, as the backend's depth on
-   z is the software path's word for word */
+/* Prints a named checksum of all the words in the 64 x 32 target. test.py expects the same checksum in every
+   run. For the caster tests the backend's depth on z must match the software path word for word.
+   The eye-plane test checks color words with depth disabled. */
 static void print_depth_words(D3DTexture *texture, char const *name)
 {
 	if (!texture)

@@ -1,4 +1,8 @@
-"""port/winplay/tests/test_waits.py: which wait the unit goes for next, how long it stands, and what it is out of."""
+"""port/winplay/tests/test_waits.py checks how the player answers a level's script waits.
+
+Start with level_answer for the choice between volumes. level_stand checks when the player stays put.
+level_out and level_out_no_way check waits that require the player to stay outside a volume.
+level_endless checks which waits the player can ignore."""
 
 import os
 

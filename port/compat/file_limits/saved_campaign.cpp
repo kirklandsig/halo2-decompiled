@@ -35,7 +35,9 @@ void game_state_cache_lock_release(void *, long) {}
 void async_wait_until_done(bool volatile *, bool) {}
 extern "C" void __cdecl port_game_note(char const *) { told++; }
 
-/* The file has one header with the same number behind it all the way. */
+/* Simulates a read and returns true to say that the task starts. The task finishes here. It succeeds only if the
+   read still gets the saved game and the game has its signature. The file has a header followed by copies of one
+   number. After good_reads reads, that number changes. */
 bool __stdcall saved_game_auxiliary_read_begin(long, void *head, long head_size, void *body, long body_size,
 	s_saved_game_file_task_view *task)
 {

@@ -1,4 +1,6 @@
-"""Where a Windows program's threads are, asked of its start-up while it runs."""
+"""Read the thread locations that the Windows startup code reports.
+Start at WindowsPlaceRequests to ask for a sample during a run.
+Start at windows_thread_places for the report at a crash or the time limit."""
 
 import itertools
 import re
@@ -27,9 +29,10 @@ def windows_exception_words(code):
 
 
 def fuller_stack(words, callers):
-    """The list that shows more of the crashed thread's stack: words, the thread's stack words in the list of threads, or
-    callers, the return addresses in the crash's own line. Both begin at the stack pointer and end after so many, but the
-    callers may come from further out."""
+    """Return words if it contains every address in callers in order, with gaps allowed. Otherwise return callers.
+    words holds the crashed thread's stack words from the thread list. callers holds the return addresses
+    from the crash line. Both searches start at the stack pointer and have limits. The crash line can
+    include callers farther up the stack."""
     left = iter(words)
     return words if all(caller in left for caller in callers) else callers
 
@@ -65,11 +68,19 @@ WINDOWS_REQUEST_TRIES = 3
 
 
 def windows_request_lists(text, mark=None):
-    """The lists of threads' places a Windows run wrote on request, and the text without them: ([{number, said (the count its
-    first line gives), words (the stack words a thread), places (WINDOWS_PLACE_RE's matches), lines (the thread lines, in that
-    form or not), ended (the count its last line gives, or None)}], the rest). A list ends at its last line, or where the next
-    one begins; a line another thread wrote meanwhile stays in the rest. mark: a function of a list's dict whose line stands
-    in the rest where the list began."""
+    """Return the thread lists written on request and the text that remains after removing them.
+
+    Each list is a dictionary with these fields.
+        number    The request number.
+        said      The thread count in the first line.
+        words     The maximum number of stack words per thread.
+        places    The matches for WINDOWS_PLACE_RE.
+        lines     The number of thread lines, including those that do not match.
+        ended     The count in the last line, or None if that line is missing.
+
+    A list ends at its closing line or where the next list begins. Messages from other threads
+    stay in the remaining text. If supplied, mark takes a list's dictionary and returns a line
+    to put in the remaining text where that list began."""
     heads = list(WINDOWS_REQUEST_HEAD_RE.finditer(text))
     if not heads:
         return [], text

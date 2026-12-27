@@ -62,7 +62,10 @@ static int half_store(void)
 	return 0;
 }
 
-/* the status of a child that does it, as waitpid gives it; -1, which is no end at all, where there was no child */
+/* Runs what in a child and returns the status from waitpid. Returns -1 if
+   fork or waitpid fails. If error is nonzero, the child first installs a
+   filter that makes both memory calls fail with that error. The child exits
+   with status 77 if it cannot install the filter. */
 static int in_a_child(int (*what)(void), int error)
 {
 	int status;

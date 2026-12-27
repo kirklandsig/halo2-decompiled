@@ -1,6 +1,9 @@
 /* port/graphics/host/vulkan_watch_submit.c: the Vulkan watch checks command buffers and fences
-   and tracks which submissions have finished. submission_recorded is the number being recorded.
-   Numbers above submission_finished and below submission_recorded are still in flight. */
+   and tracks which submissions have finished. Start at vkQueueSubmit to see how the watch
+   checks and numbers a submission. A successful fence check or wait tells the watch which
+   submissions have finished. WATCH_LAZY delays sending submissions to the driver.
+   submission_recorded is the number being recorded. Numbers above submission_finished
+   and below submission_recorded are still in flight. */
 
 #include "vulkan_watch.h"
 

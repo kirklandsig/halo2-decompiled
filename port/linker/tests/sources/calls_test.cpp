@@ -1,11 +1,15 @@
-/* The program of the checks of the stand-ins and of the handler for faults (../faults.py,
-   ../samples.py). It calls functions that nobody has written, one of each kind the game
-   makes, and reads the stack pointer before and after each: a stand-in that takes off too
-   much or too little shows so. With an argument it does something it must not instead, or
-   goes on until the time limit (port_test_main).
+/* This program tests stand-ins for missing functions, fault handling and sampling
+   (../faults.py, ../samples.py). Start at port_test_main to see how it selects a test.
+   With no arguments it calls a missing function of each kind the game uses. It checks
+   the stack pointer around each call to catch a stand-in that removes too many or too
+   few bytes.
 
-   Built without optimisation, which would use one call's place for arguments for the
-   next. */
+   Other modes trigger faults, read missing globals or run until the time limit.
+   In "deep" mode, port_test_scripts sets up a script thread and three scripts.
+   The sampler reads them, the call chain and the globals set up for --watch.
+
+   Build without optimization. Otherwise the compiler can reuse the space for one
+   call's arguments for the next call. */
 struct port_test_class
 {
 	long member(long a, long b, long c);
@@ -256,7 +260,10 @@ enum
 	does_chain              /* writes through a null pointer under a large frame */
 };
 
-/* returns a bit for each kind of call that moved the stack pointer or failed the float result check */
+/* Run the test selected by what. In does_calls mode, return a mask with one bit set
+   for each call that moves the stack pointer or fails the float result check.
+   does_missing_global returns the sum of two reads. The other modes trigger a fault,
+   stop the program or keep it running until the time limit. */
 static int __attribute__((noinline)) port_test_calls(int what)
 {
 	int bad = 0;
@@ -313,9 +320,11 @@ static int __attribute__((noinline)) port_test_calls(int what)
 	return bad;
 }
 
-/* The first letter of an argument says what to do (faults.py and samples.py write the
-   whole word). With any other word the number of arguments does. Without one the status is
-   the number of the first call that fails the stack or float check, 0 where none does. */
+/* Select a test by the first letter of the first argument. faults.py and samples.py
+   pass the whole word. For any other word, the argument count selects the test.
+   First return PORT_TEST_SAME_STATUS if the two classes' same methods do not give
+   their separate results. With no arguments, then return the number of the first
+   call that fails the stack or float check, or 0 if all pass. */
 extern "C" int __cdecl port_test_main(int argc, char **argv)
 {
 	port_test_left left;

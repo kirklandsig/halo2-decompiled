@@ -46,17 +46,19 @@ static int port_vk_texture_fours_on(void)
 	return port_vk_texture_fours_mode && port_vk_fixed_state;
 }
 
-/* whether a texture's bytes are the nearest ones to its values and no more: a
-   volume, a format whose channels are no whole numbers over their divisors, and
-   one with signed parts */
+/* Returns 1 when the lighter path uses rounded bytes for this texture.
+   This applies to volumes, signed channels, formats outside the byte
+   format table and formats that failed exact byte encoding. */
 static int port_vk_rounds(struct port_sampler const *s)
 {
 	return s->volume || (s->signs & 15) || s->format >= 256 || port_vk_bytes_refused[s->format];
 }
 
-/* the divisors of a sampler's texture's four channels (red, green, blue, alpha) when its image is
-   one of bytes, 4 (the bytes a texel), or of fours, PORT_VK_FOURS; else 16 (four floats; divisors
-   untouched). The formats as graphics_samplers.c's port_texel_kind lists them */
+/* Chooses how the image stores each texel. Returns 4 for four bytes,
+   PORT_VK_FOURS for four neighboring texels packed together, or 16 for
+   four floats. For either byte encoding, fills divisors in red, green,
+   blue, alpha order. For floats, leaves divisors untouched.
+   The format numbers follow port_texel_kind in graphics_samplers.c. */
 static DWORD port_vk_texture_divisors(struct port_sampler const *s, float divisors[4])
 {
 	float d[4] = {255.0f, 255.0f, 255.0f, 255.0f};
@@ -178,9 +180,11 @@ static int port_vk_texels_rounded(struct port_sampler const *s, DWORD level, DWO
 	return 1;
 }
 
-/* One face in the staging buffer. Supply the format's own divisors.
-   Only fours need an intermediate face of texels. Refill it even for a
-   texture at the same address, since the game can rewrite it or its palette. */
+/* Writes one face of a mip level to the staging buffer. Returns 1 on
+   success or 0 if the caller needs to try another encoding.
+   Supply the format's own divisors. Only fours need an intermediate
+   face of texels. Refill it even for a texture at the same address,
+   since the game can rewrite it or its palette. */
 int port_vulkan_texture_level(struct port_sampler const *s, DWORD level, DWORD face, float const divisors[4],
 	int fours, BYTE *out)
 {

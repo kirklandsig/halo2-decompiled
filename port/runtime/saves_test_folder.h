@@ -1,6 +1,8 @@
-/* port/runtime/saves_test_folder.h: the "broken" tests in saves_test.cpp.
-   Check which damaged or unfinished saves the game lists or recovers,
-   and whether it can still create and delete a save beside them. */
+/* port/runtime/saves_test_folder.h tests how the game handles damaged,
+   unfinished and copied saves in the "broken" mode of saves_test.cpp.
+   Start with broken() for the order of the checks. They cover listing
+   and recovery, creating and deleting saves beside damaged ones,
+   duplicate and unusually long names, and save dates on Linux. */
 
 static const wchar_t g_second_name[] = L"Second";
 

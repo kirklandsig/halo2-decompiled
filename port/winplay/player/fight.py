@@ -1,10 +1,16 @@
-"""port/winplay/player/fight.py: the fight with the enemies near.
+"""Fight nearby enemies one gamepad action at a time.
 
-It begins when one comes near, or when the unit is hit, and has the unit until none is left, its time is over or the shield
-is low (retreat.py). At each step it takes one enemy, brings the view to it and fires: by the game's own rule for the look
-stick where that is read (aim.py), else a turn, a tilt and a burst at a time. A burst is judged a second later by what the
-enemy has left; one that no burst tells on is left alone for a while. An enemy seen with a shield can kill with one stroke, so
-the unit walks away from it while it fires. At arm's length it strikes, with a burst after the blow if it can."""
+Start with fight_step. It decides whether to fight, calls judge_fire to check the last attack,
+picks a target with pick_enemy and sends the next action through fight_push.
+
+A nearby enemy or a recent hit can start a fight. The fight ends when no eligible enemy remains,
+time runs out or a low shield calls for a retreat (retreat.py). The player aims with the game's
+look-stick rule when available (aim.py). Otherwise it turns, tilts and fires in separate steps.
+
+The player checks the enemy's remaining body and shield a second after a burst. It leaves an enemy
+alone for a while after repeated ineffective bursts. An enemy seen with a shield can kill with
+one blow, so the player backs away while firing. At arm's length the player can strike and follow
+the blow with a burst."""
 
 import math
 import types
@@ -223,7 +229,10 @@ class Fight:
     # ---- which enemy, and what the last burst did to it
 
     def judge_fire(self, foes, second):
-        """What the burst before did to its target, once that is seen; FOES, without one that is left alone for it."""
+        """Judge the pending attack when a fresh enough reading arrives and return the remaining FOES.
+        The attack counts as effective if the target disappears or loses at least TOLD_LEAST in
+        body and shield combined. Only a miss marked sure counts toward FIGHT_DRY. At that limit,
+        leave the target alone for a while and remove it from the returned list."""
         f, v, fired = self.fight, self.vital, self.fight["fired"]
         if fired is None:
             return foes
@@ -271,7 +280,9 @@ class Fight:
         return clear
 
     def pick_enemy(self, foes):
-        """The enemy to take on: the same as before, unless another is much nearer; one whose shield is down goes first."""
+        """Choose a target, keeping the current one unless another is much closer.
+        If no enemy is within melee range, give priority to a nearby enemy previously seen
+        with a shield whose shield is now down."""
         f = self.fight
         o = next((o for o in foes if o["index"] == f["target"]), None)
         if o is None or o["distance"] > max(1.5 * foes[0]["distance"], 1.5):
@@ -482,7 +493,9 @@ class Fight:
         return True
 
     def throw(self, view, pad, now, second, r, s):
-        """A grenade."""
+        """Throw a grenade at the target and record its strength for a later damage check.
+        A miss does not count toward the limit for leaving this enemy alone.
+        Return True after sending the gamepad action."""
         f, o = self.fight, s.enemy
         self.threw_at, f["note"]["throws"] = second, f["note"].get("throws", 0) + 1
         f["fired"] = {"index": o["index"], "total": o["body"] + o["shield"], "second": second + 2.0, "sure": False,

@@ -5,9 +5,10 @@
 #include <string.h>
 #include "check.h"
 
-/* Each row holds 16 inputs followed by 13 console results. The console takes the square root of the
-   sum of the two squares before rounding that sum to float. Some lengths use an unrounded y difference
-   in one factor of the square. The corner choice also depends on comparing unrounded path lengths. */
+/* Each row holds 15 inputs, one unused word and 13 console results. The results start at index 16.
+   The console takes the square root of the sum of the two squares before rounding that sum to float.
+   Some lengths use an unrounded y difference in one factor of the square. The corner choice also
+   depends on comparing unrounded path lengths. */
 static unsigned long const port_paths[][29] =
 {
 	{ 0xc0af67e9, 0xbe5bb4c1, 0xbf4beeb2, 0x3e1e756e, 0xc0dfe279, 0xbf892c4b, 0xbee45671, 0xc0d036ab,

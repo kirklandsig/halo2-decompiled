@@ -1,5 +1,5 @@
-// The arcs of one liquid. Each keeps a noise of its own while the liquid lives, and there is room for three. A level can
-// also number the segments of an arc below zero, which means none.
+// Tests how many arcs of a liquid keep their own noise as time passes. There is room for three.
+// Also tests a negative subdivision count. The game leaves the four starting segments undivided.
 // @with src/liquid_draw.cpp src/record_pool.cpp
 
 #include "../../../src/liquids.cpp"

@@ -2,9 +2,9 @@
 
 Some checks can go by no clock but the PC's: sound that a device takes
 in real time, or two whole games that answer each other. When such a
-check fails while the PC held programs up, that says nothing of the
-port. A test then makes the run again, a few times at most, and says
-so. A fault of the port's fails in every run.
+    check fails during a delay, the delay may explain the failure. A test
+    then repeats the run a few times at most and reports each retry.
+    A successful retry does not rule out an intermittent fault in the port.
 
     with test_witness.Witness() as witness:
         good = run()

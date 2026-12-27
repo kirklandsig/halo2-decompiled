@@ -1,4 +1,8 @@
-"""The tables: which read belongs to which press, what is called wrong, and the summary."""
+"""Check how the runner turns a run into a table of presses, a list of faults and a summary.
+Start with runner_table_from_a_stand_in_run for a complete example.
+The smaller checks supply reports, screen readings and pictures to test how the runner matches presses
+to game reads, judges the results and measures the time to a visible change.
+"""
 import json
 import os
 import subprocess
@@ -288,10 +292,13 @@ def two_presses_of_a_button_close_together_keep_their_own_reads():
 
 @check
 def a_press_has_the_runtimes_own_time():
-    """A harness notes a press a tenth to four tenths of a second late. A tap the runner's poll did not see counted
-    (known by the runtime's release alone) is held to the row from before it all the same, since the steps the runner
-    made itself say how the runtime's seconds and its own go together; with fewer than three of them the times stay as
-    they are. The game's reads, all of them late on a slow machine, do not move a press."""
+    """Check that correcting press times lets the runner judge a tap against the row in focus before the tap.
+    Here the harness logs presses 0.1 to 0.4 seconds late. Only the runtime's release tells the runner
+    that the game reads the last tap. By the time the harness logs it, the row has changed.
+
+    The runner uses at least three steps it makes itself to put the runtime's times on its own clock.
+    With fewer steps the times stay unchanged. Late reads by the game do not shift the press times.
+    """
     def report():
         pad = []
         for line, at, late, what in ((1, 10.0, 0.1, "dpad-down"), (2, 12.0, 0.3, "dpad-down"),

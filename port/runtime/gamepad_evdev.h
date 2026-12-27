@@ -1,6 +1,8 @@
-/* port/runtime/gamepad_evdev.h: what the files of the Linux gamepad backend
-   share. gamepad_evdev.c says which file does what. The game's digital button
-   bits and analog button bytes are in runtime.h: PORT_PAD_ and PORT_ANALOG_. */
+/* port/runtime/gamepad_evdev.h defines the records and calls shared by the
+   Linux gamepad backend. Start with struct port_evdev_pad for the state of
+   one device. The declarations below the records are grouped by source file.
+   gamepad_evdev.c describes each file's job. runtime.h defines the game's
+   digital button bits (PORT_PAD_) and analog button bytes (PORT_ANALOG_). */
 
 #ifndef PORT_GAMEPAD_EVDEV_H
 #define PORT_GAMEPAD_EVDEV_H
@@ -17,13 +19,16 @@
 #define PORT_EVDEV_WAITS (-2) /* port_evdev_add: taken, with no port yet */
 #define PORT_EVDEV_STIRS 32 /* a real pad's last presses, for a copy that is read after several */
 
-/* two makers, by the vendor's number in struct input_id and no pad takes rumble */
+/* Vendor numbers in struct input_id. Rumble depends on write access and
+   the device's FF_RUMBLE flag, regardless of the vendor. */
 #define PORT_EVDEV_SONY 0x054c
 #define PORT_EVDEV_NINTENDO 0x057e
 
-/* The bits of "slides" that matter without a map. A hat that slides is none: a
-   touch pad or a trigger is reported by its axes (port_evdev_slides,
-   gamepad_evdev_maps.c) */
+/* These bits of "slides" matter when the pad has no map. A hat is a
+   direction switch with two axes that each report -1, 0 or 1.
+   Some devices use the same axis codes for a touch pad or trigger.
+   port_evdev_slides in gamepad_evdev_maps.c marks those pairs so the
+   backend reads them as ordinary axes. */
 #define PORT_EVDEV_HAT0_SLIDES 1 /* ABS_HAT0X and ABS_HAT0Y */
 #define PORT_EVDEV_HAT2_SLIDES 4 /* ABS_HAT2X and ABS_HAT2Y */
 
@@ -225,8 +230,10 @@ extern struct port_evdev_last port_evdev_last[PORT_EVDEV_PORTS];
 
 /* ---- gamepad_evdev.c. WHO is NULL for a stream that is no device ---- */
 
-/* makes an open device or stream a gamepad: its port, PORT_EVDEV_WAITS, or -1
-   (the descriptor stays the caller's) */
+/* Adds an open device or stream as a gamepad. Returns its port number or
+   PORT_EVDEV_WAITS if the backend accepts it without a port.
+   The backend owns the descriptor in either case. Only a return of -1
+   leaves the descriptor with the caller. */
 int port_evdev_add(int fd, dev_t device, int is_virtual);
 /* a port for a gamepad that has just come, or PORT_EVDEV_WAITS or -1 */
 int port_evdev_choose_port(int is_virtual, const struct port_evdev_identity *who);
@@ -239,7 +246,7 @@ void port_evdev_publish(const struct port_evdev_pad *pad);
 
 /* ---- gamepad_evdev_search.c ---- */
 
-/* one search for gamepads that are not plugged in yet */
+/* Scans the input folder once for gamepads the backend has yet to attach. */
 void port_evdev_search(void);
 
 /* ---- gamepad_evdev_maps.c ---- */
@@ -316,7 +323,8 @@ void port_evdev_part(struct port_evdev_pad *pad);
 
 /* whether a stream takes motor speeds */
 int port_evdev_takes_rumble(int fd);
-/* sends every pad the speeds that the game last asked for, where they have changed */
+/* Sends the requested motor speeds to each pad that accepts rumble.
+   Sends them when they change and refreshes a running effect before it ends. */
 void PORT_HOST_CALL port_evdev_send_rumble(void);
 
 /* bit N of a list of bits, as the kernel gives them */

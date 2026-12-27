@@ -71,7 +71,7 @@ static VkResult create_instance(const Vulkan *vk, int portability, VkInstance *i
 	return made;
 }
 
-/* Select the first physical device or report that none was found. */
+/* Store the first physical device in *device and return 1. If there is none, print a message and return 0. */
 static int find_first_device(const Vulkan *vk, VkInstance instance, VkPhysicalDevice *device)
 {
 	uint32_t count = 8;

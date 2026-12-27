@@ -1,4 +1,8 @@
-"""--sample and the devices' counters for a Windows program, read from its Wine process."""
+"""Read device counters and take --sample readings from a Windows program under Wine.
+
+Start at WindowsProgressReader.run(). It finds the process, records changes in the
+counters and calls WindowsSampler when a sample is due.
+"""
 
 import os
 import re
@@ -112,7 +116,7 @@ class WindowsSampler(WatchList):
 
     @property
     def threads(self):
-        """Whether a sample has a thread's place, and samples.tsv then a row a thread."""
+        """Return True if any sample has thread locations. In that case samples.tsv has one row per thread."""
         return any(s[1] for s in self.samples)
 
     def places(self, answer):

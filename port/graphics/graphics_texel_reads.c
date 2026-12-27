@@ -1,7 +1,10 @@
-/* port/graphics/graphics_texel_reads.c: a texel of any format, a whole level of
-   them, and the filtered reads by a sampler (graphics_samplers.c): a flat texture, a
-   volume, a cube map, a depth map through the shadow compare. One pixel at a time:
-   the plain way, which graphics_wide.c is held against. */
+/* port/graphics/graphics_texel_reads.c decodes texture data and filters samples for one pixel at a time.
+   Start at port_texel for one texel of any supported format or port_sampler_decode for a whole level
+   of a flat texture, a cube face or a volume slice.
+
+   For filtered reads, start at port_sample_flat, port_sample_volume, port_sample_cube or port_sample_shadow.
+   The last compares depth texels with a reference. graphics_samplers.c sets up the samplers.
+   These reads provide the reference for graphics_wide.c. */
 
 #include <math.h>
 #include <stdlib.h>

@@ -1,6 +1,9 @@
-/* The calls of the sound server's client library that pulse.c makes, for
-   test.py (outputs_test_host.h). As with the library's own, nothing comes of
-   a question before the main loop is turned. */
+/* Simulates the sound server's client library for test.py by answering
+   the calls that pulse.c makes. See outputs_test_host.h for the settings.
+
+   Start at pa_mainloop_iterate. It advances the connection, reports the
+   default output's speakers or handles playback requests. As in the real
+   library, a request gets no answer until the main loop runs. */
 #include "outputs_test_host.h"
 
 struct stand_in_spec { int format; uint32_t rate; uint8_t channels; };
@@ -245,7 +248,9 @@ void pa_stream_unref(void *s)
     stream.state = 0;
 }
 
-/* What the stream has to tell on this turn: how many things that were. */
+/* Advances the stream and returns the number of events on this turn.
+   Opening the stream counts as one event, whether it succeeds or fails.
+   Otherwise each timing or drain callback counts as one. */
 static int stream_step(void)
 {
     stand_in_told timing = stream.timing, drain = stream.drain;

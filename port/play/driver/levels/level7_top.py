@@ -1,5 +1,9 @@
-"""The seventh level at the top of its core's lift: the three parts by which the great machine
-hangs are cut with a blade."""
+"""Guide the unit across the swinging floor at the top of the seventh level's core lift.
+
+Start with Top.cut7 for the three blade cuts that release the hanging machine.
+Top.down7 takes the unit back to the lift and down. Top.swung converts positions between
+the still floor and the moving floor. Top.tower_footing checks steps on narrow floors
+in levels 6 and 7."""
 import heapq
 import math
 import struct
@@ -73,8 +77,9 @@ class Top:
     places are looked up where they are by now (swung)."""
 
     def on_top_floor(self, seconds, tick, reads, pos, fw, goal):
-        """The floor has no cover, and those on it come to arm's length: neither a stand after a set back nor a way back
-        nor the gun's fight there. True while the unit is on it at its work."""
+        """Run cut7 and return True when the unit reaches the top floor with cut7 as its goal.
+        The floor has no cover and enemies come within arm's reach. Skip the usual wait after
+        a setback, retreat and gunfight while this method handles the sample."""
         if goal != "cut7" or pos[2] < 91.0:
             return False
         self.cut7(seconds, tick, reads, pos, fw)
@@ -134,8 +139,9 @@ class Top:
         return got
 
     def swung(self, p, still=False):
-        """A place of the still floor, where it is now; with still, a place in the world as it was on the still
-        floor."""
+        """Convert a point on the still floor to its current world position.
+        With still=True, convert a world position back to the still floor.
+        Return the original coordinates if the floor's axes are unavailable."""
         if "hung7" not in self.s:
             return tuple(p)
         axes = self.s["hung7"]
@@ -235,8 +241,9 @@ class Top:
             self.send(["+0 press %s 6t" % ("right-trigger" if cuts % 2 == 0 else "b-button")])
 
     def awaits_crew(self, name, place, seconds, tick, pos, fw):
-        """The unit stays at a wide place for those who come to it, before the first cut and after the last: on the way
-        over a neck they would push it off. For 900 ticks at most; True while it stays."""
+        """Move to a wide place and wait for nearby enemies before the first cut and after the last.
+        They could push the unit off a narrow crossing. Return True during the walk and the wait,
+        for up to 900 ticks in all."""
         s = self.s
         where, since = s.get("crew7") or (None, tick)
         if where != name or not 0 <= tick - since < 3000:
@@ -313,8 +320,10 @@ class Top:
         self.send(["+0 press right-trigger %dt" % (24 if what == "shots" and not self.single() else 6)])
 
     def clears_landing(self, tick, pos, fw):
-        """On the landing under the core whoever comes up to the unit pushes it off: it stands and shoots at those near
-        it on its level that see it, for 600 ticks at most. True while it does."""
+        """Stop and shoot nearby enemies on the landing under the core before they push the unit off.
+        Target only enemies at about the same height that can see the unit.
+        Return True while holding position to fire, for up to 600 ticks.
+        Return False if the unit holds a blade or has no rounds in its current weapon."""
         s = self.s
         there = [a for a in self.foes(pos, 4.0, 0.6) if self.sees(a)]
         (_, blade_in_hand), (rounds, _) = self.blade_carried_and_in_hand(), s.get("rounds") or (0, 0)
@@ -349,8 +358,10 @@ class Top:
             gone[blade], s["grabs"] = tick, 0
 
     def down7(self, seconds, tick, reads, pos, fw):
-        """Back to the plate in the middle and down again by its control, which works once the lift hangs on the falling
-        part (device 393 at 1). Who stands beside the unit is struck first: one pushes it off the narrow places."""
+        """Return to the center plate and use its control to ride the lift down.
+        Strike nearby enemies first because they can push the unit off narrow crossings.
+        The control works once the lift hangs from the falling part and device 393 reads 1.
+        The driver logs that reading and keeps trying the control without waiting for it to reach 1."""
         s, (x, y, z) = self.s, level7.CORE_LIFT
         if pos[2] < 50.0:
             self.passed(seconds, tick, pos, "down from the top floor")

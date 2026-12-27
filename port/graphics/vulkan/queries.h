@@ -1,8 +1,10 @@
-/* port/graphics/vulkan/queries.h: the visibility tests' pixel counts, and the waits for the card counted by what asked.
+/* port/graphics/vulkan/queries.h: Collects pixel counts for visibility tests and tracks waits for the card by cause.
 
-   While a visibility test counts (graphics_visibility.c), each draw command has an occlusion query around it. Its result
-   is how many pixels of that part of the draw passed the depth and stencil tests and were not left out by the shader. It
-   goes to the test the query counted for, once the card has finished the submission that holds it. */
+   Start at port_vk_query_reserve. While a visibility test runs (graphics_visibility.c), each draw command
+   gets an occlusion query. It counts pixels that pass the depth and stencil tests and survive the shader.
+   port_vk_queries_copy records commands to copy the results when a results buffer is available.
+   port_vk_queries_finished gives each count to its test once the card finishes the submission.
+   Start at port_vulkan_queries_settle to see what the game waits for when it asks for one test's count. */
 
 /* ---- waits for everything the card was given ----
 
@@ -104,9 +106,10 @@ static void port_vk_queries_reset(void)
 	}
 }
 
-/* the next query, for the test with this serial; -1 when no test counts, or
-   the pool is used up (the caller waits for the card then:
-   port_vk_queries_full) */
+/* Reserves the next query for the test with this serial and returns its pool slot.
+   Returns -1 if no test is counting, the pool is unavailable or the pool is full.
+   Before recording a test's draw, port_vk_draw_some checks port_vk_queries_full
+   and waits for the card if it needs room. */
 static int port_vk_query_reserve(unsigned long serial)
 {
 	int query;

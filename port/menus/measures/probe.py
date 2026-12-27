@@ -33,8 +33,11 @@ def probe_name(note):
 
 
 class Probe:
-    """One run's measurements. The step driver asks done(NAME) when the step that carries it could be made; from then on
-    look() is called at every look of the runner until the measurement is over.
+    """Run one measurement at a time for the step driver.
+    When a step is ready, the driver calls done(NAME). It starts the measurement if idle and returns True
+    only when NAME has finished. The runner calls look() at each reading to test the current wait and
+    advance the measurement. leave(NAME) clears completion or abandons an unfinished measurement of that
+    name, so a later step can run it again.
 
     ADD adds one line to the end of the script the game follows, ADDRESS gives a global's place by its name, SESSION the
     session's in the memory given, and PUT writes bytes at an address. PAGE gives the results' page on top, MEMBERS who

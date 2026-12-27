@@ -805,8 +805,10 @@ class Fighter:
             self.go(foe.at, foe)
 
     def waits(self, foe):
-        """Whether this player is the one of the two that waits, and does
-        now: the one that fires, or the first of two that do."""
+        """Return True when this player should pause its pursuit now.
+        Only a player that fires waits. If both fire, the player with
+        the lower index waits. It waits for HOLD ticks at the start of
+        the cycle if it sees the enemy and at the end otherwise."""
         if not self.fires or (foe.index < self.me and foe.index in [f.me for f in Fighter.FIRING]):
             return False
         since = (self.tick - self.quiet) % (WALK_FIRST + HOLD)

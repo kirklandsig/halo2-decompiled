@@ -16,14 +16,14 @@
 
 #include "graphics_stages.h"
 
-/* the cull mode: the game draws its text with 0x901
-   (interface_quad_set_material, render_device.cpp) as fans whose corners
-   go round clockwise on the screen (text_draw_glyph_quad: top left, top right,
-   bottom right, bottom left), and those are drawn: so 0x901 drops the
-   triangles that turn the other way, and 0x900
-   (cloth_draw_pass writes D3DCULL_CW) those that turn clockwise. The
-   turn is taken from the corners in the window, y downwards. 1 when the mode
-   drops a triangle with these corners */
+/* Returns 1 if the cull mode drops a triangle with these corners.
+   The test uses window coordinates, with y increasing downward.
+   The game draws text with mode 0x901 (interface_quad_set_material in
+   render_device.cpp). Its fans run clockwise on the screen, from top
+   left to top right, bottom right and bottom left (text_draw_glyph_quad).
+   Since those appear on screen, 0x901 drops triangles that do not turn
+   clockwise. Mode 0x900 drops clockwise triangles (cloth_draw_pass
+   writes D3DCULL_CW). */
 static inline __attribute__((always_inline)) int port_cull_drops(float x0, float y0, float x1, float y1, float x2,
 	float y2, DWORD mode)
 {

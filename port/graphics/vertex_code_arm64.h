@@ -14,6 +14,10 @@
    sums and negations is taken into one of two running maxima (a NaN stays in it). A signaling compare of each at the end
    sets the processor's invalid-operation flag for a NaN. port_row_code_run asks that flag, as on x86.
 
+   Start at port_row_code_write at the end of this file. port_values_from_plan builds the list of values.
+   port_values_stores selects the output rows. port_values_uses finds the values they need and records
+   where each is read. port_value_emit assigns registers and writes instructions for those values.
+
    Included after the kept-program table and PORT_ROW_* and before port_row_code_find. */
 
 /* ---- the list of values ---- */
@@ -273,7 +277,8 @@ static int port_step_over_held(int x)
 	return port_v2(PORT_V_XOR, size, port_v2(PORT_V_AND, negative, port_v_float(-0.0f)));
 }
 
-/* the scalar operation's, likewise */
+/* Fills scalar with the four result values of the step's scalar operation.
+   An unused operation gives four zeros. For a call, each value names one part of the same call's result. */
 static void port_step_scalar(struct port_row_step const *step, int const c[4], int scalar[4])
 {
 	int const one = port_v0(PORT_V_ONE, 0);
@@ -307,8 +312,9 @@ static void port_step_scalar(struct port_row_step const *step, int const c[4], i
 		scalar[i] = value;
 }
 
-/* the step's writes, in the loops' order; temporary 12 is output 0 itself, where an output the step writes there too
-   stays */
+/* Records the step's writes in the same order as the loops.
+   For each part, the scalar write follows the vector write. Output writes come last.
+   Temporary 12 shares its rows with output 0, so an explicit write to output 0 wins for that part. */
 static void port_step_writes(struct port_state *s, struct port_row_step const *step, int const vector[4],
 	int const scalar[4])
 {
@@ -769,7 +775,9 @@ static void port_value_emit(int k)
 	port_value_used(k, k - 1);              /* frees it where nothing reads it */
 }
 
-/* the current plan (port_row_steps, count of them) as code at `at`, at most `room` bytes; 0: not taken */
+/* Writes ARM64 code for count steps of port_row_steps at `at`, using at most `room` bytes.
+   Returns 1 and sets *end to the first byte after the code on success.
+   Returns 0 if the writer cannot produce usable code. In that case *end stays unchanged. */
 static int port_row_code_write(unsigned char *at, size_t room, int count, unsigned char **end)
 {
 	static struct port_state state;

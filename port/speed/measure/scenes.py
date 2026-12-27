@@ -30,7 +30,7 @@ def parse_window(text):
 
 
 def in_scene(draws, wanted):
-    """Whether so many draws a frame are those of the scene with WANTED."""
+    """Return True if DRAWS is within SCENE_NEAR times WANTED of the requested draw count per frame."""
     return abs(draws - wanted) <= SCENE_NEAR * wanted
 
 

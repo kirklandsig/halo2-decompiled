@@ -258,9 +258,11 @@ static void PORT_HOST_CALL backend_send_at_exit(void)
 
 extern "C" int __cdecl atexit(void (__cdecl *function)(void));
 
-/* registered before XInitDevices, as the port's end of a run is
-   registered before the game's main function runs: so it runs after the
-   runtime's exit-time stop */
+/* Checks that the motors stop at exit and stay stopped when the game
+   requests new speeds. Then it prints the test's final line.
+   The test registers this function before XInitDevices so it runs after
+   the runtime stops the motors. The port likewise registers its shutdown
+   function before the game's main function runs. */
 static void __cdecl check_at_exit(void)
 {
 	XINPUT_FEEDBACK feedback;
@@ -505,9 +507,11 @@ static unsigned __int64 nanoseconds(void)
 }
 
 /* Simulate one frame on a real gamepad. After an initial read, timestamp
-   alternating presses and releases at the millisecond offsets in at,
-   ending at -1. Wait until at least until milliseconds have elapsed,
-   then record count reads in found. Allow at least five bytes for retries.
+   alternating presses and releases at the millisecond offsets in at.
+   The list ends with -1. The parameter until gives the minimum delay
+   in milliseconds from the end of the initial read to the first recorded
+   read. Record count reads in found. Allow count + 1 bytes for the result
+   and at least five bytes for retries.
    
    With until set to zero, read immediately. Retry if the initial read
    takes 2 ms or more, or the immediate read misses the 30 ms limit. */

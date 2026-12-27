@@ -1,5 +1,6 @@
-// Test a grenade throw near more than 32 friendly actors and up to four players. The game caps the actor
-// list at 32 and appends the players. Check that it tests every player without overwriting the stack.
+// Test a grenade throw near more than 32 friendly actors and up to four players.
+// The game caps the actor list at 32 and appends the players. Check that the number of player
+// capsule tests matches the number of players and that the stack guard stays intact.
 // @with src/ai.cpp
 // @flags -fstack-protector-all
 //

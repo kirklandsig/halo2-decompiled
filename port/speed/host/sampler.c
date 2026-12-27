@@ -1,12 +1,18 @@
-/* port/speed/host/sampler.c: a sampling profiler for a run of the port. run.py
-   builds it for 32-bit Linux as a shared object and loads it into the game
-   from outside (LD_PRELOAD); nothing of it is linked into the port.
+/* port/speed/host/sampler.c: This profiler samples the game's threads to find
+   where they spend processor time. run.py builds it for 32-bit Linux as a
+   shared object and loads it into the game with LD_PRELOAD. Nothing in the
+   port links to it.
 
-   Each thread gets a timer on its own processor time. At a tick the
-   interrupted thread writes down its id, the time and the address it was at
-   into a ring in memory, and a thread of the sampler's empties the ring into
-   a file every 20 ms: at most that much is lost however the run ends. So a
-   thread's samples show where its processor time went.
+   Start at speed_begin, which sets up sampling. speed_tick records a sample
+   in the interrupted thread. speed_watch calls speed_drain to write samples
+   to the file. pthread_create sets up sampling for new threads.
+
+   Each sampled thread has a timer that counts its own processor time.
+   At each tick the interrupted thread records its ID, the time and the
+   instruction address in a ring in memory. Its samples show where it spends
+   processor time. A separate thread writes samples from the ring to a file
+   and sleeps for 20 ms between passes. If the run stops abruptly, samples
+   still in the ring can be lost.
 
    The settings:
      HALO2_SPEED_SAMPLES      the file; without it the sampler does nothing
@@ -303,7 +309,8 @@ struct speed_start_of {
 	void *argument;
 };
 
-/* takes and frees ARGUMENT before calling the thread's function */
+/* Set up the new thread's sampling timer before calling its function.
+   Copy the start information from ARGUMENT and free ARGUMENT first. */
 static void *speed_thread_start(void *argument)
 {
 	struct speed_start_of of = *(struct speed_start_of *)argument;

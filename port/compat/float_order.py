@@ -138,7 +138,9 @@ class Body:
         return self.lines[self.line[value]] if value in self.line else ""
 
     def where(self, pointer, depth=0):
-        """(what an address starts from, the distance): two that start from the same can be compared"""
+        """Return the address's base and its constant byte offset.
+        The base includes any variable indices and their strides.
+        When two bases match, compare the offsets to rank the addresses."""
         m = PLACE.match(self.text(pointer))
         if m and depth < 20:
             try:

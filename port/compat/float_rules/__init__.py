@@ -12,8 +12,9 @@ between clang's optimiser and its code writer, and the game's source stays as it
 block is a run of instructions without a branch, its predecessors are the blocks that branch to it, a value is live from
 where it is made to its last use, and an edge leads from one block to another:
 
-- in a file the console builds without SSE arithmetic (its own line of flags says so, or --whole here) every step of float
-  arithmetic is on the float unit, across branches and loops too;
+- The processor's other arithmetic unit (SSE) rounds the result of each float operation to a float. In a file the
+  console builds without SSE arithmetic, every step of float arithmetic runs on the float unit, even across branches
+  and loops. The file's compiler flags or the --whole option here select this case.
 - in the others only this is: the result of a root, a sine and their like, of a function that returns a float, of a
   conversion from a double, an unsigned 32-bit integer or a 64-bit integer; what is worked out from such a value
   in the same basic block; an expression that serves nothing but one of these, or a return; and a variable that nothing

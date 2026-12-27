@@ -4,10 +4,15 @@
    of different scales, the second of which is plugged in and out, a keyboard, a
    mouse, and another program to go to.
 
-   After every step the rules that a player counts on are checked. A key that is
-   held plays and one that is up does not. The pointer is held only while the
-   window has the focus. The window has the size the player gave it and lies on a
-   display, and full screen covers its display.
+   Start at main. Each turn, step chooses a player action, later runs the game
+   for eleven frames, and rules checks the result. The first part of the file
+   supplies the simulated PC and the gamepad that the game reads.
+
+   The game should see the keys the player presses while the window has focus.
+   Losing focus or starting a move or resize clears the expected input, even
+   for keys still down. The pointer is held only while the window has focus.
+   The window keeps the size the player gives it and lies on a display.
+   Full screen covers its display.
 
        made_up_walk SEED STEPS [v]
 
@@ -162,7 +167,8 @@ static intptr_t PORT_SYSTEM_CALL my_send(void *window, uint32_t message, uintptr
 	return !late;
 }
 
-/* a message of the player's or of the system's: the window's answer to it */
+/* Send a player or system message and wait for the window to handle it
+   or for the wait to expire. */
 static intptr_t tell(uint32_t message, uintptr_t wparam, intptr_t lparam)
 {
 	uintptr_t answer = 0;
@@ -170,8 +176,9 @@ static intptr_t tell(uint32_t message, uintptr_t wparam, intptr_t lparam)
 	return (intptr_t)answer;
 }
 
-/* the display that has the most of a rectangle. Where none has any of it: the nearest one, or -1
-   when that is not asked for */
+/* Return the index of the connected display that contains the most of the rectangle.
+   If none overlaps it, return -1 unless nearest is set. In that case choose the
+   display whose center is closest to the rectangle's center horizontally. */
 static int display_of(const rect_t *rect, int nearest)
 {
 	int i, best = -1;
@@ -738,8 +745,9 @@ static void press(int which, int on)
 		(intptr_t)((key[which].scan << 16) | 1u | (on ? 0u : 0xc0000000u)));
 }
 
-/* eleven frames of the game, each with its read; after each a thread of the window's own handles
-   its messages and its timer's */
+/* Present eleven frames and simulate a gamepad read after each one.
+   If the window has its own thread, post a timer message after each read
+   and wait until that thread has emptied its queue. */
 static void later(void)
 {
 	static unsigned char pixels[640 * 480 * 4];

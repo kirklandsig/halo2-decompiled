@@ -88,8 +88,8 @@ class Objects:
         return got
 
     def left_in(self, raw, table):
-        """What is left in the weapon with this record: rounds, or the hundredths of a charge.
-        None for a blade."""
+        """Return the rounds left in the weapon or its remaining charge in hundredths.
+        Return None for a blade or an unreadable weapon definition."""
         make = self.make_of(struct.unpack_from("<I", raw)[0], table)
         if make is None or not make.fires:
             return None
@@ -98,8 +98,8 @@ class Objects:
         return sum(max(n, 0) for n in struct.unpack_from("<2h", raw, ROUNDS))
 
     def make_of(self, kind, table):
-        """What a weapon of that kind is (Make), by the game's own definition; None where that is not read. Each kind is
-        read once in a level."""
+        """Return a Make from the game's weapon definition, or None if the definition cannot be read.
+        Keep each successful result for the rest of the level. A failed read can be tried again."""
         makes = self.s.setdefault("makes", {})
         if kind not in makes:
             entry = self.memory(table + 16 * (kind & NONE) + 8, 4)

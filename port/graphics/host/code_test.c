@@ -218,9 +218,13 @@ static void *reader(void *missed)
 	return NULL;
 }
 
-/* Checks whether the driver is told of its folder with NAME set to VALUE, or no change if NAME is NULL.
-   Returns 1 for yes, 0 for no, 2 if a thread missed an environment setting, -1 if the child ended abnormally.
-   Each case runs in its own process because the folder is chosen once per run. */
+/* Checks whether the driver gets the expected cache folder and size limit.
+   The child sets name to value first if name is not NULL. It calls port_code_folder
+   twice in either case. Each case needs its own process because the port chooses
+   the folder once per run.
+   Returns 1 if the settings match and CODE_TEST_FOLDER remains present, or 0 otherwise.
+   Returns 2 if a reader reports an unexpected environment value and -1 if the child
+   ends abnormally. */
 static int told(char const *name, char const *value, int threads)
 {
 	pid_t const child = fork();

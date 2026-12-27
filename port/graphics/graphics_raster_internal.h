@@ -44,7 +44,9 @@ static inline __attribute__((always_inline)) unsigned long long *port_raster_lis
 	return (unsigned long long *)(void *)(list + count);
 }
 
-/* Test coverage for boxes up to eight columns by PORT_RASTER_COVERED_ROWS.
+/* Returns 1 if the corner differences allow the coverage test to use
+   32-bit edge values. The caller checks that the box spans at most
+   eight columns and PORT_RASTER_COVERED_ROWS rows.
    Each coordinate of corners 1 and 2 must differ from corner 0 by
    -4096 through 4095 steps. This keeps any two corners less than 8192
    steps apart on each axis, so the edge values fit in 32 bits. */
@@ -57,7 +59,10 @@ static inline __attribute__((always_inline)) int port_raster_covered_fits(struct
 	return fits;
 }
 
-/* HALO2_PORT_RASTER_BAND's number: 0, 1 or 2, the check */
+/* Returns the mode selected by HALO2_PORT_RASTER_BAND.
+   0 skips the shared triangle list and uses the plain calculations.
+   1 uses the list and the faster calculations.
+   2 checks the results against the plain calculations. */
 int port_corners_mode(void);
 
 /* The band check compares triangle setup, band membership, depth and
@@ -121,15 +126,19 @@ port_raster_covers port_raster_covers_of_form(void);
 
 /* ---- a triangle's rows on a band (graphics_raster.c) ---- */
 
-/* the last pixels of the band's triangles, too few for a span of their
-   own, that wait for the next triangle's of the same draw: PENDING of
-   them, their places, depths, inputs and levels of detail (a vector of
-   eight, or four, and as many past it, a number: 25 inputs, four levels
-   and three numbers for each stage that takes several reads
-   (graphics_plan.h's PORT_PIXEL_SPREAD), the column, the row and the
-   depth), and the box they lie in. Pixels apart from each other give the
-   same bytes in any order; a triangle with a pixel at the place of one
-   that waits sends those that wait out first. */
+/* Holds pixels that need more pixels from the same draw to fill a span.
+   PENDING is the number waiting on this band. The box encloses them.
+
+   Each row of numbers holds one value across pixels. There is room for
+   two groups of up to eight pixels so the next group can follow the
+   waiting pixels. A group has four or eight pixels. The rows hold
+   25 inputs, four levels of detail, three more values for each stage
+   that takes several reads (PORT_PIXEL_SPREAD in graphics_plan.h),
+   then the column, row and depth.
+
+   Pixels at different places give the same bytes in any order.
+   If a triangle can draw at the place of a waiting pixel, the waiting
+   pixels must go first. */
 #define PORT_RASTER_CARRY_LEVELS 25
 #define PORT_RASTER_CARRY_COLUMN (PORT_RASTER_CARRY_LEVELS + PORT_PIXEL_LEVELS)
 #define PORT_RASTER_CARRY_ROW (PORT_RASTER_CARRY_COLUMN + 1)

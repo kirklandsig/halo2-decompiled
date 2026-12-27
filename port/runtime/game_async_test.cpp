@@ -1,5 +1,7 @@
-/* port/runtime/game_async_test.cpp: tests the game's asynchronous task queue
+/* port/runtime/game_async_test.cpp: Tests the game's asynchronous task queue
    and file tasks against the runtime's threads, locks and files.
+   Start at main. The first three tests cover the queue.
+   The file tests begin with opened_by_a_task.
 
    test.py links the game's async.cpp, async_file_tasks.cpp and path helpers
    with the compiler layer's C runtime. The game files need its C headers too.
@@ -160,7 +162,9 @@ static void priorities()
 	TEST_CHECK("async.cpp", "async_task_set_priority refuses a finished task", !async_task_set_priority(low, 9));
 }
 
-/* async_task_node_allocate waits (SwitchToThread) until the worker frees one */
+/* Checks that 400 tasks run once each through a pool of 150 nodes.
+   When all nodes are in use, async_task_node_allocate calls SwitchToThread
+   until the worker frees one. */
 static void more_tasks_than_nodes()
 {
 	static bool volatile flags[400];

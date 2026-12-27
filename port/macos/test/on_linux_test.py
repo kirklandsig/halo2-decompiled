@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""port/macos/test/on_linux_test.py: the Mac's plain C, tested on Linux.
+"""Test the Mac port's plain C code on Linux.
 
     python3 port/macos/test/on_linux_test.py
 
-The files of port/macos/app and port/macos/host that need little of Apple's are built with clang against small stand-ins
-for Apple's headers (HEADERS and CALLS, below) and run: the copying of a disc image, the application's executable, the
-heap, the threads' stacks, the program's end, the player's language and the answers without a network. Of the sound the
-lists of files alone are looked at (port/macos/sound/build.py), and of the keyboard the lines that are for one system. This shows the files' own work and nothing of Apple's side. It needs clang; no game data, no window, some seconds."""
+Start at main() for the list of checks. The Python checks compile small C programs from the strings below
+and files in port/macos/app and port/macos/host. HEADERS and CALLS stand in for Apple's headers and functions.
+
+The programs test disc copying, the application launcher, the heap, thread stacks, shutdown, language selection
+and the answers the game gets without a network. The sound check examines the file lists in port/macos/sound/build.py.
+The keyboard check tests which lines of a key mapping apply to the Mac.
+
+These checks cover the port's own code. They cannot test Apple's implementation.
+They need clang and take a few seconds. They need no game data or window."""
 
 import ast
 import concurrent.futures
@@ -150,7 +155,8 @@ int pthread_cond_timedwait_relative_np(pthread_cond_t *cond, pthread_mutex_t *mu
     until.tv_nsec = (until.tv_nsec + rest->tv_nsec) % 1000000000;
     return pthread_cond_timedwait(cond, mutex, &until);
 }
-/* the Mac's first call is about users, and answers a thread that has taken nobody's place with an error */
+/* Return the thread ID for the Mac's SYS_thread_selfid.
+   The Mac's SYS_gettid concerns user identities. It returns an error for a thread that assumes no other identity. */
 int mac_syscall(int number) { return number == 372 ? gettid() : -1; }
 const void *const kCFRunLoopDefaultMode;
 int CFRunLoopRunInMode(const void *mode, double seconds, _Bool once) { return 1; }
@@ -374,7 +380,8 @@ def check(good, what, more=""):
 
 
 def build(name, texts, files=(), flags=()):
-    """A program of the texts, each written to a file, and of port/macos's files."""
+    """Compile the supplied C texts and files and return the executable's path.
+    Write each text to a separate file. Resolve the supplied file names relative to port/macos."""
     sources = [str(MAC / file) for file in files]
     for number, text in enumerate(texts):
         source = OUT / ("%s_%d.c" % (name, number))
@@ -418,7 +425,8 @@ def disc_images():
     folder, bad = OUT / "disc", 0
 
     def copy(name):
-        """Clears the destination first. (status, the lines of a log that takes both outputs, the files that came)"""
+        """Copy the disc image and return the exit status, combined output lines and extracted files.
+        Clear the destination before each copy."""
         shutil.rmtree(folder, ignore_errors=True)
         with open(OUT / "xiso.log", "w") as log:
             status = subprocess.run([str(xiso), str(OUT / name), str(folder)], stdout=log, stderr=log, timeout=60).returncode
@@ -564,8 +572,9 @@ def keyboard_lines():
 
 
 def sound_lists():
-    """port/macos/sound/build.py makes four programs of port/sound's files, each from a list. What a file of a list asks of
-    port/sound must be in the same list, or in the Mac's own files."""
+    """Check the four sound file lists from port/macos/sound/build.py for missing dependencies.
+    Compile the listed port/sound files and read their symbols with nm. Each unresolved sound_ name
+    must have a definition in the same list or appear in the Mac's own sound sources."""
     tree = ast.parse((MAC / "sound" / "build.py").read_text())
     device = next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "DEVICE")
     lists = {"the device": {name + ".c" for name in device}, "the device with Linux's outputs": {name + ".c" for name in device} | {

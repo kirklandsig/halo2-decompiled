@@ -40,8 +40,11 @@ void port_shader_few_parts(int few)
 	port_shader_few = few;
 }
 
-/* the output rows, their numbers in OUTPUTS and INTERFACE: how many. With port_shader_few the flat rows are left out (0),
-   and *record_vector is the output that has the index of the record's first vector in their place */
+/* Declare the vertex outputs and return the number of IDs written to interface.
+   outputs holds each ID at its row number. interface lists the declared IDs without gaps.
+   With port_shader_few, leave zero in outputs for each omitted flat row and put the ID
+   of the replacement integer output in *record_vector. That integer gives the index
+   of the record's first vector. Otherwise *record_vector is zero. */
 static uint32_t port_vertex_outputs(struct port_spirv *s, uint32_t outputs[PORT_CORNER_VECTORS], uint32_t interface[],
 	uint32_t *record_vector)
 {

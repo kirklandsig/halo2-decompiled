@@ -49,7 +49,8 @@ class Things:
         return self.about(WEAPON, other)
 
     def second_weapon(self):
-        """A weapon off the ground into the left hand, one of a kind that can be held so."""
+        """Try to pick up a weapon that the player can hold in the left hand.
+        Return True when the left hand holds a weapon. Otherwise report a fault and return False."""
         tried = set()
         while len(tried) < 8:
             near = [w for w in self.lying(EITHER_HAND) if w[1] not in tried]

@@ -1,9 +1,11 @@
-/* port/graphics/host/vulkan_watch.c: a stand-in for the host's Vulkan loader (libvulkan.so.1) for the backend's
-   tests, by the public specification. Calls normally go on to the host's own loader, and what breaks one of the
-   specification's rules on the way is reported. It can also play cards this PC has not, and lose, slow or refuse
-   what it is asked to. README.md has the rules it holds and its settings.
+/* port/graphics/host/vulkan_watch.c supplies a stand-in for the host's Vulkan loader (libvulkan.so.1)
+   for the backend's tests. The watch normally forwards calls to the host's loader and reports violations
+   of the public Vulkan specification. It can simulate other cards, device loss, delays and failed calls.
+   README.md lists the rules it checks and the settings.
 
-   This file has the settings, the report, the faults asked for, and the library's start and end. */
+   Start with watch_start to see how the library opens the loader and reads the settings.
+   This file also handles the report, simulated failures and shutdown. While a test runs, it can
+   query the watch with watch_ask, request failures with watch_fail and signal shutdown with watch_ended. */
 
 #include "vulkan_watch.h"
 
@@ -163,7 +165,7 @@ int call_fails(char const *name, int *result)
 	return hit;
 }
 
-/* the rest that WATCH_SLOW has before a call of this name */
+/* Sleep for the number of milliseconds in WATCH_SLOW if it names this call. */
 void call_slow(char const *name)
 {
 	char const *v = getenv("WATCH_SLOW");
@@ -420,7 +422,9 @@ EXPORT long watch_ask(char const *what)
 	return !strcmp(what, "mb") ? (long)megabytes_live : -1;
 }
 
-/* the next COUNT calls of this name fail with this result; with a COUNT of 0 no more of them do */
+/* Set the first matching entry to fail the next COUNT calls with this result.
+   A count of zero cancels failures from that entry. Other entries for the same name still apply.
+   If the name is new, add an entry unless the table is full. */
 EXPORT void watch_fail(char const *name, long count, int result)
 {
 	int i;

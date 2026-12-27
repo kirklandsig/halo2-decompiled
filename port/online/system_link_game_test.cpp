@@ -47,8 +47,11 @@
                            cycle (_actions.h), 4 the vehicle fire (_fire.h)
    PORT_TEST_KILL_EDGE     with the vehicle fire: a vehicle is moved to the edge
                            of a place that kills (_kill_volumes.h)
-   PORT_TEST_END_GAME      0 leaves out step 7 and what follows, and also who is
-                           to come late or to go (1)
+   PORT_TEST_END_GAME      0 skips step 7 and what follows. It also skips the
+                           host's invitation to the late client and the test
+                           of a machine leaving without warning (1).
+                           Keep this on with PORT_TEST_LATE or the late client
+                           waits for an invitation that never comes.
    PORT_TEST_SECOND_GAME   0 leaves out step 8 (1)
    PORT_TEST_VOICE         everybody talks, in the lobby and in the map, with the
                            scripted headset (_voice.h, _voice_map.h)
@@ -56,8 +59,9 @@
                            white button
    PORT_TEST_MUTE          with PORT_TEST_VOICE: the first client mutes the host
                            (_mute.h)
-   PORT_TEST_SPEAK         the host speaks a sound file, for so many milliseconds,
-                           with the sound headset (_voice.h, _voice_map.h)
+   PORT_TEST_SPEAK         the host speaks a sound file for this many milliseconds
+                           with the sound headset (_voice.h, _voice_map.h).
+                           PORT_TEST_VOICE turns this setting off.
    PORT_TEST_SPEAKERS      with PORT_TEST_SPEAK: this copy has no headset and
                            plays the talk on its speakers
    PORT_TEST_LATE          the last client joins when the game is on (_end.h)
@@ -192,7 +196,9 @@ static void to_the_map(const char *directory, unsigned int limit)
 static bool map_from_tables;
 static const char *given_map_path = NULL;
 
-/* the host hosts, and every client joins it, within 60 s; whether they all did */
+/* Hosts a session and waits up to 60 seconds for the initial clients to join.
+   Returns true if the session has at least the expected number of members.
+   The check requires exactly that many. A late client does not count yet. */
 static bool host_a_session(const char *directory)
 {
 	step("host: network_session_manager_host_system_link 0x591f0");

@@ -1,7 +1,10 @@
-/* port/graphics/frame_test.cpp: tests for test.py of viewport clears, direct writes to the back buffer,
-   depth and stencil clears, and the pixels presented. The test makes each frame with the game's calls
-   and compares its own copies of the expected buffers byte for byte with both the memory the game
-   locks and the pixels the backend holds.
+/* port/graphics/frame_test.cpp tests viewport clears, direct writes to the back buffer,
+   depth and stencil clears, and the pixels presented. Start at main for the order of the tests.
+   They also cover other render targets, reuse of video memory, resizing the buffers and
+   creating a second device.
+
+   The test makes each frame with the game's calls. It compares its own copies of the expected
+   buffers byte for byte with both the memory the game locks and the pixels the backend holds.
 
    test.py runs it on the software path, whose pixels lie in the back buffer's memory; on the Vulkan
    backend, whose pixels lie in an image; there with the check (HALO2_PORT_GRAPHICS_CHECK), which keeps
@@ -240,7 +243,8 @@ static counts read_counts(void)
 	return c;
 }
 
-/* Sets the x87 precision to the game's 53 bits or the host's 64 for the depth clear tests.
+/* Sets the x87 precision for color and depth clear tests.
+   Use 0x200 for the game's 53 bits and 0x300 for the host's 64 bits.
    Does nothing on ARM, where there is no x87 unit and doubles already have 53 bits of precision. */
 static void x87_precision(unsigned short bits)
 {
@@ -439,10 +443,13 @@ static void fifth_frame(void)
 		"byte for byte", shown_holds_expected());
 }
 
-/* a 64 x 64 texture's level as the target (small_render_targets_create's render textures,
-   surface_select_with_viewport's targets 16, 29 and 17; the title draws into one: the format word 0x06610629). Its
-   texels lie in bitmap_get_swizzled_offsets's order (test_drawing.h's swizzled), so a clear of the viewport's rectangle
-   must find the words its pixels have in that order */
+/* Checks that a clear reaches the right texels in a swizzled render target and that a clear
+   after release leaves the back buffer alone. The 64 x 64 texture stores its texels in the
+   order given by bitmap_get_swizzled_offsets, called swizzled in test_drawing.h.
+   A viewport clear must find each pixel's word in that order.
+
+   small_render_targets_create makes these textures for targets 16, 29 and 17 in
+   surface_select_with_viewport. The title draws into one with format word 0x06610629. */
 static void swizzled_level_as_target(void)
 {
 	D3DTexture *texture = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);

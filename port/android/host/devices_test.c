@@ -1,5 +1,7 @@
 /* Test the app's window and gamepad slots without Android devices.
-   A stand-in keeps a frame in flight while the app removes the window. */
+   A stand-in keeps a frame in flight while the app removes the window.
+   Also check that a failed worker limits how long stop waits and that
+   the game cannot restart until the old game thread exits. */
 #define _GNU_SOURCE
 #include "app_internal.h"
 #include "app_calls.h"
@@ -131,7 +133,8 @@ static void late_driver_test(void)
 	struct ANativeWindow first = {0, 6, 4}, second = {0, 6, 4}, third = {0, 6, 4};
 	int closed = closes;
 
-	/* The renderer has waited for it as the app paused. */
+	/* The driver fails to answer the renderer during a pause.
+	   Keep the old window until the driver answers. */
 	port_window(&first);
 	assert(picture());
 	presents = 0;

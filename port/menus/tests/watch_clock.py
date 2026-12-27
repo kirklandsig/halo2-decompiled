@@ -18,7 +18,7 @@ from runner.linux_program import symbol_address  # noqa: E402
 from runner.processes import end_run as pc_end_run  # noqa: E402
 
 CLOCK = "g_watch_clock"
-# a game that comes to no wait for so many real seconds stands still for ever: the watch goes on without it
+# The watch waits at most this many real seconds for the game to catch up each time it advances the clock.
 STANDS_STILL = 120.0
 NEVER = 1 << 30
 
@@ -41,7 +41,9 @@ class GameClock:
         return struct.unpack("<i", got)[0] if len(got) == 4 else NEVER
 
     def go_on(self, seconds):
-        """Moves the clock on by SECONDS, and returns when the game waits for a later time or has ended."""
+        """Advance the clock by SECONDS and wait for the game to request a later time.
+        Stop waiting after STANDS_STILL real seconds. If the game's clock can no longer
+        be read, sleep for SECONDS in real time so its harness has time to finish."""
         self.now += round(seconds * 1000)
         try:
             self.memory.seek(self.at)

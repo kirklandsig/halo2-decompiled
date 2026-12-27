@@ -1,5 +1,11 @@
-"""The backend over a long time and under trouble: a card lost and opened again, memory running out, the room for textures,
-counts that come round, frames left out and frames handed on while the drawing is behind."""
+"""Test how the graphics backend handles failures, long runs and delays in drawing.
+
+Start with the four functions that test.py calls.
+run_watch_test checks command order, device loss and recovery, and counters that wrap.
+run_room_test checks timing, texture storage and shortages of device memory.
+run_frames_test checks skipped frames and visibility results.
+run_behind_test checks the frames sent to a file or window while drawing falls behind.
+"""
 
 import concurrent.futures
 import os
@@ -18,12 +24,11 @@ from graphics_tools import (
     run_built, run_test, run_test_program)
 from shape_tests import LEVELS_DRAWN, LEVELS_OWN, LEVELS_SHAPES, LEVELS_TEST, OWN_PASSES, OWN_TEST
 
-# the frames handed on while the drawing threads are behind (behind_test.cpp), on the headless device with one drawing
-# thread: once with the frame file's frames (every one the writer can take: no interval) and once with the window on
-# (its driver that shows nothing) and the window's frame BEHIND_WINDOW_FRAME written. The file left must be a frame of
-# the test's second pass (from BEHIND_FIRST on: drawn with no lock, each present at once after the draws are queued),
-# byte for byte: a copy handed on before it is whole holds another frame's pixels. The test's own checks say that a
-# present did wait
+# behind_test.cpp checks the frames handed off while one drawing thread falls behind on the headless device.
+# One run saves every frame the writer can take, with no interval. The other uses a dummy window driver
+# and saves BEHIND_WINDOW_FRAME. The saved size and checksum must match a frame from the second pass.
+# That pass starts at BEHIND_FIRST. It queues the draws and presents at once without a lock.
+# An incomplete copy can contain pixels from another frame. The program also checks that a present waits.
 BEHIND_TEST = "behind_test.cpp"
 BEHIND_FIRST = 5
 BEHIND_WINDOW_FRAME = 5
@@ -48,9 +53,10 @@ WATCH_FULL = (1.0, 8.0, 12.2, 12.7, 20.2, 20.7)     # the full part's room, in M
 # the stop part's waits that take long: a lock's, a present's two submissions back, a new pipeline's
 WATCH_STOPS = (("lock", "vkWaitForFences:1200"), ("fence", "vkWaitForFences:1200"), ("make", "vkCreateGraphicsPipelines:1200"))
 WATCH_LOST = (2, 5, 9)           # the submission the device is lost at
-# devices lost and opened again (the again part): its words (how many are lost, opened again, whether the
-# backend is on at the end, a rest a frame while there is none) and the watch's settings; the lines the log must have.
-# (The device here is the software one unless HALO2_PORT_VULKAN_DEVICE names another)
+# Each case gives a name, arguments for the again test, watch settings and required log messages.
+# The arguments give the expected losses, reopenings and final backend state (1 for on).
+# The optional fourth argument gives milliseconds to sleep per frame while the device is lost
+# or a replacement card is in use. The software device runs unless HALO2_PORT_VULKAN_DEVICE names another.
 WATCH_AGAIN = (
     ("none", "0 0 1", {}, ()),
     ("early", "1 1 1", {"WATCH_LOST": "3"}, ("the processor's own graphics driver was lost", "the processor's own graphics driver is open again")),
@@ -59,7 +65,10 @@ WATCH_AGAIN = (
     ("twice", "2 2 1", {"WATCH_LOST": "7,12", "WATCH_LAZY": "1"}, ("driver is open again",)),
     ("gone", "1 1 1 200", {"WATCH_LOST": "9", "WATCH_GONE": "2"}, ("cannot be opened yet", "at try 3")),
     ("five", "5 4 0", {"WATCH_LOST": "6,6,6,6,6"}, ("that was the 5th time",)),
-    # first said by a call that makes something or begins or ends a command buffer
+    # These cases first report device loss while creating an object or starting or ending a command buffer.
+    # WATCH_FAIL uses call:first:count:result. Calls start at 1. Starting at first, the watch returns
+    # result for count calls. Here -4 means device loss. Other cases use -2 for exhausted device
+    # memory and -3 for failed initialization.
     ("image", "1 1 1", {"WATCH_FAIL": "vkCreateImage:1:1:-4"}, ("driver is open again",)),
     ("made", "1 1 1", {"WATCH_FAIL": "vkCreateGraphicsPipelines:3:1:-4"}, ("driver is open again",)),
     ("begun", "1 1 1", {"WATCH_FAIL": "vkBeginCommandBuffer:6:1:-4"}, ("driver is open again",)),
@@ -208,11 +217,12 @@ WATCH_AT_ONCE = 4
 WATCH_PROGRAMS = ("frame_test.cpp", "draw_test.cpp", "pixel_test.cpp", "merge_test.cpp", "stipple_test.cpp", "frames_test.cpp",
                   "outside_test.cpp", "water_test.cpp")
 
-# the frames left out and the visibility tests answered without a wait (frames_test.cpp): its parts on the headless
-# device, on the backend and there with the check; then plain frames with one in FRAMES_EVERY drawn, for the frame file
-# (every drawn frame the writer can take: the file left must be a drawn one after the first, byte for byte), for the
-# numbered frame (FRAMES_NUMBER, one that would be left out, an even number of presents after the last one drawn) and for
-# the window's frame (FRAMES_WINDOW, a drawn one), on both
+# frames_test.cpp checks skipped frames and visibility results returned without waiting.
+# Run its parts on the headless device, on Vulkan and on Vulkan with the software comparison enabled.
+# On both paths, draw one frame in FRAMES_EVERY for the file, numbered frame and window tests.
+# The writer takes every drawn frame it can. The last file must match the size and checksum of a drawn
+# frame after the first. FRAMES_NUMBER would normally be skipped. It falls an even number of presents
+# after the last drawn frame. FRAMES_WINDOW is a drawn frame.
 FRAMES_TEST = "frames_test.cpp"
 FRAMES_EVERY = 5
 FRAMES_NUMBER = 10
@@ -338,8 +348,13 @@ def build_watch_programs(objs, log):
 
 
 def run_watched(folder, programs, job):
-    """one run of a program of build_watch_programs: job is its name, its words, and the watch's settings or None for the
-    headless device. Returns the status, the output's lines, the watch's faults and its totals"""
+    """Run one test and return its exit status, output lines, watch faults and totals.
+
+    The job gives the run name, command arguments and watch settings. None selects the headless device.
+    The run name identifies the output files. If the first argument names a built program, run it
+    with the remaining arguments. Otherwise pass all arguments to the watch program. Use the late
+    build for hours and days and the soon build for other runs whose names start with soon-.
+    """
     name, words, watch = job
     env = dict((n, v) for n, v in test_settings.fresh().items() if not n.startswith("WATCH_"))
     env.update(HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_SHAPES="0")
@@ -646,7 +661,8 @@ def skip_unavailable_frame_run(run, lines, title, report):
     return False
 
 
-# Check that the program finished with every expected check passing.
+# Return the frame checks, the number that pass and whether the run succeeds.
+# Success requires a clean exit, a completion message and exactly the expected checks, all passing.
 # A numbered frame has a check of its own.
 def check_all_frame_tests_passed(run, result):
     checks = result["calls"].get("frames", [])
@@ -656,7 +672,9 @@ def check_all_frame_tests_passed(run, result):
     return checks, good, fine
 
 
-# Report the frame and visibility counts and check that Vulkan matched the software path.
+# Return the pass flag and a summary of frame and visibility counts.
+# Only vulkan-check adds a requirement to the incoming flag. It must compare at least
+# 30 frames with the software path and find no differences.
 def check_vulkan_frames_match_software(backend, lines, fine):
     said = "; ".join([next((line for line in lines if line.startswith("frames: ")), "no count")] +
                      [line for line in lines if line.startswith("visibility reads: ")])
@@ -749,8 +767,10 @@ def run_frames_test(objs, log, report):
 
 
 def run_behind_test(objs, log, report):
-    """behind_test.cpp twice (BEHIND_TEST above); returns 0 when its checks pass and the file each run leaves is
-    the frame it names, byte for byte, skipping the window run without a window"""
+    """Run behind_test.cpp once for the frame file and once for the window.
+    Return 0 if the checks pass and each saved picture matches the expected frame's size and checksum.
+    Skip the window run if no window is available. See BEHIND_TEST above for the two passes.
+    """
     status = 0
     for mode in ("file", "window"):
         frame_file = OUT / ("behind_test-%s.bmp" % mode)

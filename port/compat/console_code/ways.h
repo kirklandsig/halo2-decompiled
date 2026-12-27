@@ -1,6 +1,7 @@
 /* Infer how a console function receives arguments and returns a float.
    Try register and stack assignments against the port's results. Keep the
-   highest-scoring assignment and count ties.
+   highest-scoring assignment and count ties until two assignments have
+   perfect scores. Then the search can stop.
    Part of test.c. */
 
 enum { TRIES = 600, FIRST_TRIES = 50 };
@@ -137,7 +138,8 @@ static void try_ways(struct function const *f, struct trial const *tests, struct
 		}
 }
 
-/* finds the way that the console's function is called */
+/* Try calling conventions on the same set of inputs and record the best score in best.
+   The caller checks for a positive score and uses best.ways to detect a tie. */
 static void find_way(struct function const *f)
 {
 	struct way console = {{0}, 0};

@@ -1,17 +1,21 @@
-/* port/runtime/gamepad_evdev.c: gamepads on Linux, by the kernel's event
-   devices. This file has the thread that reads them, the pads that are
-   plugged in and the game's port each of them has. Beside it:
+/* port/runtime/gamepad_evdev.c reads Linux gamepads through the kernel's
+   event devices and assigns them to the game's ports.
+
+   Start with port_evdev_start for startup and port_evdev_add for a new pad.
+   port_evdev_thread watches for devices and reads their events.
+   port_evdev_before_read also reads pending events just before the game
+   reads a port, if it can take the lock without waiting.
 
    gamepad_evdev_search.c   finds the devices
-   gamepad_evdev_maps.c     the line a pad is read by, if it needs one
-   gamepad_evdev_binds.c    reads a pad by its line
+   gamepad_evdev_maps.c     chooses an SDL mapping for a pad that needs one
+   gamepad_evdev_binds.c    reads a pad through that mapping
    gamepad_evdev_layout.c   reads the others by the kernel's names
    gamepad_evdev_halves.c   two halves of a gamepad that play as one
    gamepad_evdev_twice.c    a pad that a program shows a second time
    gamepad_evdev_rumble.c   the motors
 
-   Each report goes to input.c, which has the game's side: it keeps
-   short presses that the console would have sampled for the game's next reads. */
+   Each report goes to input.c, which keeps short presses that the console
+   would have sampled for the game's next reads. */
 
 #define _GNU_SOURCE
 #include <errno.h>
@@ -103,10 +107,16 @@ void port_evdev_remember(int port, const struct port_evdev_identity *who)
 		port_evdev_last[port].who = *who;
 }
 
-/* The port the gamepad last had when that is free, else the lowest free one, or
-   the one lent to the keyboard, else -1; called with the lock. A pad with a number of its own that is in another socket
-   now is looked for by the number alone, after the ports whose last pad was in
-   this one */
+/* Claims a port for the gamepad and returns its number, or -1 if none
+   is available. The caller holds port_evdev_lock.
+
+   Try the pad's previous port first. Match the full identity, including
+   the socket. If the pad has a device number, try again without the socket
+   so a pad can move. The bus, vendor, product, version and device number
+   must still match.
+
+   If neither search succeeds, take the lowest free port or, failing
+   that, the port lent to the keyboard. */
 int port_evdev_claim(const struct port_evdev_identity *who)
 {
 	int port, moved, claimed = -1;

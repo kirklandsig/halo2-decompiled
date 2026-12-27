@@ -548,7 +548,11 @@ static int port_raster_still_of(struct port_raster_wide const *w)
 	return !moves;
 }
 
-/* Writes the triangle's numbers into NUMBERS despite the const. */
+/* Prepares the triangle's colors, texture coordinates and levels of detail
+   for drawing several pixels at a time. Normally this runs when the first
+   pixel passes the depth and stencil tests. It also checks whether pixels
+   can share a color or reuse texture reads.
+   The function writes to NUMBERS despite the const qualifier. */
 static __attribute__((noinline)) void port_raster_set_up(struct port_raster_wide const *numbers)
 {
 	struct port_raster_wide *w = (struct port_raster_wide *)numbers;
@@ -730,10 +734,12 @@ static void port_raster_walk_begin(struct port_raster_walk *k, struct port_targe
 	}
 }
 
-/* the band's triangle at T or after it, by the draw's list alone and without
-   reading the triangles it passes over (the count where there is none); the
-   one after it is sent for, as its 348 bytes are in memory that another thread
-   wrote */
+/* Returns the index of the first triangle for this band at or after T,
+   or the triangle count if none remains. Without band masks it returns T.
+   With masks it skips triangles without reading them. It also looks ahead
+   up to 63 more entries for the next triangle in this band. If it finds
+   one, it prefetches its corner record and its 348 bytes of triangle data
+   because another thread wrote them. */
 static inline unsigned port_raster_walk_next(struct port_raster_walk *k, unsigned t)
 {
 	unsigned next, most;
@@ -853,8 +859,10 @@ static inline void port_raster_walk_distances(struct port_raster_wide *w)
 	}
 }
 
-/* what a triangle's hidden blocks leave of its box; 0 for nothing. A draw that
-   has none among its first triangles stops asking */
+/* Trims hidden blocks from the triangle's box on this band.
+   Returns 0 if nothing remains, 1 if the box is unchanged, or 2 if smaller.
+   After PORT_COARSE_TRIES attempts, the band stops testing for this draw
+   if fewer than one box in 16 shrinks or disappears. */
 static inline int port_raster_walk_hidden(struct port_raster_walk *k)
 {
 	struct port_raster_wide *w = &k->w;

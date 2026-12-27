@@ -1,7 +1,11 @@
-/* port: the stand-in for a POSIX desktop's sound server library: the calls of
-   port/sound/pulse_server.h, the headset's for a recording (voice_sound_posix.c) and
-   the sound output's (port/sound/pulse.c). online_native_test_server.c includes this
-   file and nothing else does, and says what the settings do. */
+/* port: This file stands in for a POSIX desktop's sound server library.
+   It implements the calls in port/sound/pulse_server.h used by the headset
+   (voice_sound_posix.c) and the sound output (port/sound/pulse.c).
+   Start with stand_in_open. Follow pa_stream_peek for recording and
+   pa_stream_write for playback. On the first read or write,
+   stand_in_thread_stack can log the alternate signal stack size or cause
+   a stack overflow for a test.
+   Only online_native_test_server.c includes this file. It explains the settings. */
 #ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_SERVER_POSIX_H
 #define PORT_ONLINE_ONLINE_NATIVE_TEST_SERVER_POSIX_H
 

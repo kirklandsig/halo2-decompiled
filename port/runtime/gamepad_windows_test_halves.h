@@ -1,7 +1,12 @@
-/* port/runtime/gamepad_windows_test_halves.h: part of the Windows gamepad test
-   (gamepad_windows_test.cpp): Nintendo's Joy-Con, gamepads in two halves that
-   are each a device of its own (gamepad_reports.c, "a gamepad in two halves").
-   To the stand-in a half is a Switch pad with one side alone. */
+/* port/runtime/gamepad_windows_test_halves.h tests how Windows presents
+   two Nintendo Joy-Con devices to the game as one gamepad. It is part of
+   gamepad_windows_test.cpp. The stand-in represents each half as a Switch
+   pad with only one side. See "a gamepad in two halves" in gamepad_reports.c.
+
+   Start at run_halves for pairing, controls and replacement halves.
+   run_halves_grip tests the charging grip and retries when a half fails
+   to answer. run_halves_beside tests a pair that also appears as an Xbox
+   gamepad. */
 
 /* Connects a stand-in Joy-Con half. SITS is 1 for left and 2 for right.
    The grip test also uses 0 with mute set for an empty side and 13 for
@@ -71,7 +76,8 @@ static bool half_was_asked(int half, long orders)
 	return one.asked == orders && one.motors_on && one.full && one.wrong == 0;
 }
 
-/* whether a half that has had these orders brings nobody into a port in so long */
+/* Returns true if the half receives the expected startup orders and
+   no port gains or loses a gamepad during the next MILLISECONDS. */
 static bool half_waits(int half, long orders, DWORD milliseconds)
 {
 	return half_was_asked(half, orders) && nothing_changes(milliseconds);

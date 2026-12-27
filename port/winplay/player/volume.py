@@ -1,9 +1,14 @@
-"""port/winplay/player/volume.py: the player walks into a trigger volume of the first level (--answer-volume).
+"""Walk the player back into a trigger volume in the first level and continue after the lift (--answer-volume).
 
-A trigger volume is a box from its position along its forward, left and up vectors to its three extents; the game tests
-whether the unit's centre is inside. Once the control is used, the level wants the player back in volume 0. The answer waits
-until the level's next wait begins (a script global changes), walks the player back along its own path, which it has walked
-once already, to the place nearest the box, then to its middle, and stands there."""
+A trigger volume is a box. Its three extents run from its position along its forward, left and up vectors.
+The game tests whether the center of the player's unit is inside.
+
+Start with VolumeAnswer.poll(). After the player uses the control, the level wants the player back in volume 0.
+A change in a script global signals the next wait. The player retraces its own path to the point nearest
+the center of the box, then walks to the center and stands there.
+
+If a lift carries the player out through the top, poll() waits for the height to settle.
+When other volumes are watched, next_volume() looks for the nearest one on that floor to visit next."""
 
 import math
 

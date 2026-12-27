@@ -23,7 +23,8 @@
    the queue's thread sleeps or waits for frames. So nothing here depends on how busy the
    machine is: the same run gives the same counts every time.
 
-   Without retry and answer it prints two lines, in frames:
+   Without retry and answer it prints two lines of measurements followed by DONE.
+   The measurements count frames except for the number of times the card runs dry.
 
      BEHIND        how far the queue's answer to "how far behind the mixer does the host
                    play" was from what the queue and the card really held, at most; the

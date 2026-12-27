@@ -1,7 +1,9 @@
-/* port/graphics/vulkan/pipelines.h: the table of pipelines. A draw finds the one for its shape and state here. One that is
-   missing is taken from those made ahead (shapes_ahead.h) or made at the draw; while a thread makes it, the draw uses the
-   pipeline of its open shape. One that the driver refused is asked for again later, and those unused for long are given
-   back.
+/* port/graphics/vulkan/pipelines.h: Finds or makes a pipeline for each draw's shader shape and drawing state.
+   Start at port_vk_pixel_pipeline. It looks in the table, takes a pipeline made ahead (shapes_ahead.h)
+   or makes one at the draw. While a worker makes the requested pipeline, the draw can use an open shape.
+   Its shader reads the texture level settings from the draw's uniform buffer.
+   The table also records refusals so a draw can try again later.
+   Start at port_vk_pipelines_give_back to see how unused pipelines leave the table.
    Part of graphics_vulkan.c. */
 
 /* ---- pipelines given back ----
@@ -420,8 +422,8 @@ static void port_vk_shapes_add(struct port_vk_shape_record const *record)
 	port_shapes_add(record);
 }
 
-/* Turns a shape into its open one; 1 where the shape reads a texture, so that it has
-   one (also where it was open already).
+/* Opens the texture level settings of each stage with PORT_FIXED_SET.
+   Returns 1 if any stage has that bit, even if its settings are already open.
 
    A shape's key settles how each stage's levels of detail are read, for a
    shorter shader: whether there is one level alone, a bias, a filter between
@@ -693,10 +695,10 @@ static VkPipeline port_vk_pixel_pipeline(struct port_vulkan_pipeline_key const *
 	record.pipeline.shader = 0;
 	listed = port_vk_shapes_find(&record);
 	state = port_vk_shapes_state(listed);
-	/* Not made yet: the draw takes its open shape's pipeline, and a thread is asked for its own. It is
-	   asked again where the shape fell off the list as another level came, or where its pipeline was
-	   given back before this draw came to it. But where the driver has refused it to the thread, the
-	   draw tries to make it here */
+	/* Use the open pipeline while a worker makes the draw's own pipeline.
+	   Ask again if a level change removes the shape from the list or its pipeline is given
+	   back before the draw takes it. If this entry already uses the open pipeline and the
+	   driver refuses the worker's request, the draw tries to make its own pipeline here. */
 	if (state != PORT_VK_SHAPE_MADE && !(stood && state == PORT_VK_SHAPE_REFUSED) &&
 		(open = port_vk_pipeline_open(&record)) >= 0 &&
 		((stood && state < PORT_VK_SHAPE_GONE) || port_vk_shapes_ask(&record, listed)))

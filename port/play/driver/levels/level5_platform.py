@@ -1,4 +1,8 @@
-"""The fifth level's last fight: on the great platform that walks along the street."""
+"""Guide the unit onto the walking platform for the fifth level's last fight.
+
+Start with Platform.aboard for the crossing and Platform.on_board for the fight.
+Platform.platform tracks the moving body. Platform.deck records when the unit gets on or off.
+Routes on the platform use the body's coordinates."""
 import math
 import struct
 
@@ -119,8 +123,9 @@ class Platform:
     # ---- onto it
 
     def aboard(self, seconds, tick, pos, fw):
-        """The platform at its last place: from the ledge's rim onto its upper floor, and the fight there. False while
-        the walk to the ledge goes on."""
+        """Guide the unit from the ledge onto the stopped platform and fight its crew.
+        Return True while handling the rim, the crossing or the fight on board.
+        Return False to let the caller approach the ledge, including when the body cannot be read."""
         if self.body_frame(pos) is None:
             return False
         if self.s.get("on_deck") is not None:
@@ -223,7 +228,7 @@ class Platform:
     def on_board(self, seconds, tick, pos, fw):
         """Recover on the roof if needed, then hold the front and draw enemies up the slope.
         After QUIET ticks, visit volume 85, return to the front and wait again before hunting survivors.
-        "fronts" counts completed visits to the front. "due" is the number required."""
+        "fronts" counts completed visits to the front. "fronts_due" is the number required."""
         s, high = self.s, self.body_frame(pos)[2]
         if self.burster(tick):
             self.change_weapon(tick)
@@ -270,9 +275,12 @@ class Platform:
         self.walk_on_board("front5", DECK_FRONT[-1], way, pos, fw, tick, seconds)
 
     def call_up(self, seconds, tick, pos, fw):
-        """Those on the lower floor called up to the stand at the front: from the slope's head a grenade down to its
-        foot, two the first time, or a shot with none held; then back to the front (due). A call that brought nobody up
-        counts (calls), one that did does not."""
+        """Draw enemies up from the lower floor and send the unit back to the front.
+        From the head of the slope, aim at its foot. Try up to two grenades on the first call
+        and one on later calls. Fire a shot if the unit has no grenades.
+        Each completed call adds one to "calls" and requests another visit to the front.
+        A fight or hit during a call cancels it. A fight or hit after the last call resets the count
+        when the next call begins."""
         s, c = self.s, self.s.get("call")
         if c is None:
             if s.get("last_call_at") is not None and max((s.get("fight") or {}).get("ended", 0),
@@ -297,8 +305,10 @@ class Platform:
             self.reset_walk()
 
     def refuge(self, seconds, tick, pos):
-        """On the upper floor with the shield under 0.45 and just hit: to the roof with no fight, for 500 ticks at most,
-        by the side with the fewer enemies. True while the unit is on its way there."""
+        """Start and track a retreat to the roof without fighting.
+        A recent hit on the upper floor can trigger a retreat when the shield is below 0.45.
+        Choose the side with fewer enemies. Return True while the unit is on its way there,
+        for up to 500 ticks. on_roof handles the walk and recovery."""
         s, at, r = self.s, self.body_frame(pos), self.s.get("roof5")
         if s.get("on_deck") is None or at is None:
             s["roof5"] = None

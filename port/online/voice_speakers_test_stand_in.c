@@ -31,7 +31,8 @@ static struct port_test_speakers port_test_speakers_seen = {
 	.on = {[sound_voice_mail] = 1, [sound_voice_mail + 1] = 1, [sound_voice_mail + 2] = 1, [sound_voice_mail + 3] = 1}
 };
 
-/* the voice mail talkers start on, as the voice source's do */
+/* Clear the recorded calls and sample counts and restore the initial settings.
+   Only the voice mail talkers start on, as they do in the voice source. */
 void PORT_NET_CALL port_test_speakers_reset(void)
 {
 	int i;

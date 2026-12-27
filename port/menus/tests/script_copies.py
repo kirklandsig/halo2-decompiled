@@ -1,4 +1,9 @@
-"""The copies of the scripts with other waits, and the commands that play them."""
+"""Check the script copies and commands the runner prepares for Linux and Windows.
+
+Start with dry_run_commands for the commands and pace_shortens_every_wait_alike for the waits.
+Other checks cover the clock shared by copies of a game, cache preferences, build options
+and the choice of free network ports. the_windows_commands checks the Windows commands and exit reports.
+"""
 import json
 import os
 import re
@@ -81,12 +86,12 @@ level mark                    # [any]: this copy's first level (at 412 s)
 
 @check
 def pace_shortens_every_wait_alike():
-    """--pace plays copies of the scripts, line for line the scripts, with every wait times the factor: each step's
-    second and each step's seconds after the level mark, so that the copies of a group keep their order, whatever it is.
-    A hold is shortened too but never below PACE_HOLD (nor is a shorter one made longer), a time counted in the game's
-    reads or ticks stays, and the time limit keeps PACE_ROOM for the waits that are the game's own; a path that walks in
-    its game keeps the whole of it. On every script here: the same steps, comments, rows and level mark, and nothing the
-    format check says no to."""
+    """Check that --pace scales waits in seconds and preserves the order of steps across copies.
+    This includes times after the level mark. A hold can shrink to PACE_HOLD, and a shorter hold stays
+    as it is. Times in game reads or ticks stay the same. The scaled time limit includes PACE_ROOM
+    for the game's own waits. A script that walks in the game keeps its full time limit only when
+    the runner makes the readings. Every copy must pass the format check and keep the original
+    steps, comments, rows and level mark."""
     text = textwrap.dedent("""\
         # a script with waits in seconds and reads
         # menus: --seconds 900 --game-start --cache c

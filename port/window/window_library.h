@@ -180,7 +180,8 @@ void port_library_choose_drawing(void);
 void port_library_stop_drawing(void);
 /* whether a graphics card draws, as far as the driver tells */
 int port_library_card_draws(void);
-/* a frame: where it went, in *PICTURE */
+/* Draws a frame in the window. Returns 1 with its position and size in *picture,
+   or 0 if the frame is not drawn. */
 int port_library_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture);
 /* the graphics device was lost, and the textures with it */
@@ -195,7 +196,9 @@ int port_library_make_window(int own_pixels);
 int port_library_is_scaled(void);
 void port_library_resize(unsigned width, unsigned height);
 void port_library_size(unsigned *width, unsigned *height);
-/* the whole display the window is on, in the desktop's own mode, or the window as it was before */
+/* Switches full screen on or off. Returns 1 if SDL accepts the change.
+   Full screen uses the whole display in the desktop's own mode.
+   Turning it off restores the window's previous size and position. */
 int port_library_fullscreen(int on);
 /* before the events: what the way back from full screen still needs */
 void port_library_place_turn(void);

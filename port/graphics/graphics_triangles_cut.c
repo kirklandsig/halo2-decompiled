@@ -271,11 +271,11 @@ static unsigned port_clip_depth_bound(struct port_triangle const *triangles, uns
 unsigned port_clip_depth_range(struct port_triangle const *triangles, unsigned count, struct port_triangle *out,
 	struct port_triangle *between, float largest)
 {
-	/* the eye's plane first: the two bounds meet where w is 0, so the edge
-	   the first leaves along z w = 0 was cut by the second at a corner with
-	   no window place, and the piece with it was lost. Up to two pieces a
-	   triangle from each cut, eight in all. OUT needs eight per triangle,
-	   BETWEEN four */
+	/* Cut at the eye's plane first. The two depth bounds meet where w is
+	   0. Without the eye cut, the second bound can cut the edge left by
+	   the first at a corner with no window position. The whole piece
+	   with that corner is then lost. Each cut can double the number of
+	   triangles. OUT needs room for eight per input triangle, BETWEEN four. */
 	unsigned made = port_clip_eye(triangles, count, out);
 	made = port_clip_depth_bound(out, made, between, 1, 0.0f);
 	return port_clip_depth_bound(between, made, out, 0, largest);

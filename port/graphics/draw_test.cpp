@@ -973,9 +973,11 @@ static void draw_two_streams(void)
 	}
 }
 
-/* a quad from a first vertex, a strip and a list through indices. The strip's four indices are all different; the
-   list's six name four vertices: its fourth and fifth are taken from the draw's runs of its first and third (each run
-   again, and compared, with the vertex plan's check), unless HALO2_PORT_VERTEX_REUSE=0 runs every one */
+/* Draws a quad from a starting vertex, then an indexed strip and an indexed triangle list.
+   The strip uses four different indices. The list's fourth and fifth indices repeat its
+   first and third. The device normally reuses those two vertex results.
+   HALO2_PORT_VERTEX_PLAN=check runs the reused vertices again and compares the results.
+   HALO2_PORT_VERTEX_REUSE=0 runs every vertex and reuses no results. */
 static void draw_streams(void)
 {
 	static WORD const strip[4] = { 8, 9, 10, 11 };

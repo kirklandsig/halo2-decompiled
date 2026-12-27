@@ -1,7 +1,12 @@
-/* port/runtime/gamepad_evdev_binds.c: a gamepad on Linux that is read by a line
-   (gamepad_evdev_maps.c). The line's elements are bound to the device's
-   codes, its events set the elements, and those make the game's state. The
-   lines are in the form of SDL's, which is "the library" in these comments. */
+/* port/runtime/gamepad_evdev_binds.c translates Linux gamepad events into
+   the game's buttons and sticks using an SDL mapping from gamepad_evdev_maps.c.
+   For example, a:b1 binds the device's button numbered 1 to SDL's A button.
+   These comments call SDL "the library".
+
+   Start with port_evdev_init_map. It builds the bindings from one mapping
+   line. port_map_key, port_map_abs and port_map_hat update the mapped
+   controls as events arrive. port_map_state converts those controls to
+   the game's button bits, analog bytes and stick positions. */
 
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -36,8 +41,9 @@ static int port_map_button_code(const struct port_evdev_description *description
 	return -1;
 }
 
-/* its axis code for the library's axis N, or -1. A hat's two axes are none, but
-   for one that slides */
+/* Returns the device code for SDL axis N, or -1 if the device has no such
+   axis. SDL axis numbers skip both axes of a direction switch. They include
+   hat codes that the device uses for a sliding control. */
 static int port_map_axis_code(const struct port_evdev_description *description, int n)
 {
 	int code;
@@ -62,8 +68,10 @@ static int port_map_hat_number(const struct port_evdev_description *description,
 	return -1;
 }
 
-/* A whole number at TEXT; its end in *END, or NULL when there is none. Six digits
-   at most: no device has so many parts */
+/* Reads a decimal integer at text and returns its value. Sets *end to the
+   first unread character, or NULL if there are no digits.
+   Stop at limit or once the value reaches 100000. No device has that many
+   parts. Leading zeros do not bring the value closer to the cutoff. */
 static int port_map_number(const char *text, const char *limit, const char **end)
 {
 	int number = 0;

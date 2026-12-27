@@ -18,7 +18,8 @@ unsigned int PORT_LINK_TEST_CALL port_link_test_milliseconds(void);
    Wine too */
 unsigned int PORT_LINK_TEST_CALL port_link_test_shared_milliseconds(void);
 
-/* a whole file, which appears at once under its name; 0, or -1 */
+/* Writes the whole file so it appears at once under its name.
+   Returns 0 on success or -1 on failure. */
 int PORT_LINK_TEST_CALL port_link_test_write(const char *path, const void *data, int size);
 /* at most size bytes of a file: how many, or -1 when it cannot be opened */
 int PORT_LINK_TEST_CALL port_link_test_read(const char *path, void *data, int size);

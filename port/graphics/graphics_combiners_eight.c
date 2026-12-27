@@ -139,7 +139,9 @@ static int port_mix_turned(struct port_mix *m, int x)
 	return m->v[x >> 1].op == PORT_MIX_NUMBER ? port_mix_number(m, -m->v[x >> 1].number) : x ^ 1;
 }
 
-/* the value with its sign in it */
+/* Returns a reference to the same result with the negation bit clear.
+   If the bit is set, build the negation into a subtraction. Reverse
+   the operands of an existing subtraction when possible. */
 static int port_mix_whole(struct port_mix *m, int x)
 {
 	struct port_mix_value const *v = &m->v[x >> 1];
@@ -422,7 +424,10 @@ static int port_mix_final_input(struct port_mix_program *p, int k, int part, int
 	return in.invert ? port_mix_rest(m, x) : x;
 }
 
-/* port_span_combine's final combiner */
+/* Builds references to the final red, green, blue and alpha values in out.
+   It follows the final combiner in port_span_combine.
+   Returns 1 for valid inputs and 0 for an invalid slot or alpha lane.
+   The caller also checks m->failed for lack of space. */
 static int port_mix_final(struct port_mix_program *p, int out[4])
 {
 	struct port_pixel_plan const *plan = p->plan;
@@ -558,7 +563,8 @@ struct port_mix_list
 	unsigned long long lent;     /* the places of the numbers put there for one step */
 };
 
-/* A full list flags failure and returns its last step. */
+/* Appends a step for work and returns it with its other fields cleared.
+   If the list is full, sets m->failed and returns the last step in the list. */
 static struct port_mix_do *port_mix_do(struct port_mix_list *list, int work)
 {
 	struct port_mix_do *step = list->at;
@@ -970,8 +976,12 @@ static void port_mix_write(struct port_mix *m)
 	}
 }
 
-/* the code's first instructions: mov eax, [esp + 4] (the span's
-   registers), mov edx, [esp + 8] (the colours), mov ecx, the numbers */
+/* port_mix_moved updates the address of the number pool after a cached
+   program moves to another region. The pool starts at the new region.
+   The first two instructions load the span's registers from [esp + 4]
+   into eax and the output colors from [esp + 8] into edx. The next
+   instruction loads ecx with the pool address. Its address field starts
+   9 bytes from the first instruction. */
 #define PORT_MIX_ECX 9
 
 static void port_mix_moved(unsigned char *region, unsigned start)
@@ -1305,7 +1315,10 @@ static void port_mix_kept_last_report(void)
 		port_mix_kept_report("at the end, ");
 }
 
-/* the program of a KEY, if it is kept, into REGION; 0 when it is not */
+/* Looks up the key and copies the saved description into made and any
+   program bytes into region. Returns 1 for a hit and 0 for a miss.
+   A hit with made->bytes equal to 0 means the draw needs the four-pixel
+   combiners. */
 static int port_mix_find(struct port_mix_kept *set, struct port_mix_key const *key, uint32_t hash, unsigned char *region,
 	struct port_mix_made *made)
 {

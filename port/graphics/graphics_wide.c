@@ -14,7 +14,11 @@
    block expands to sixteen words in a stage's tile. The lanes filter the
    components the combiners need, along each row and then between rows,
    as in port_sample. A volume needs two such slices.
-   graphics_combiners_eight.c supplies the eight-pixel colour programs.
+   graphics_combiners_eight.c supplies the eight-pixel color programs.
+
+   Screen passes can reuse texture reads across stages and filtered rows
+   across groups of eight pixels. Start with port_wide_even below for the
+   data a pass keeps and graphics_pixel_lanes_passes.h for how it uses them.
 
    Three shortcuts preserve the single-pixel results bit for bit.
 
@@ -855,8 +859,9 @@ static int port_wide_flat_of(struct port_plan_texture const *t, struct port_samp
 	return t->rows_words ? 3 : 0;
 }
 
-/* a stage that sets its register: how its texels are read side by side; 0 when
-   it has to go pixel by pixel */
+/* Chooses how a stage that sets its register reads texels during wide shading.
+   Returns 1 if the stage can take part, even if it reads each lane separately.
+   Returns 0 if the whole draw must run one pixel at a time. */
 static int port_wide_texture_of(struct port_pixel_plan *plan, struct port_pixel_state const *state, DWORD stage)
 {
 	struct port_plan_texture *t = &plan->textures[stage];
@@ -914,7 +919,8 @@ static void port_wide_like_of(struct port_pixel_plan *plan, struct port_pixel_st
 }
 
 /* Chooses how to shade this draw's spans and records the inputs for wide shading in plan->wide_reads when enabled.
-   A stage that cannot be read side by side leaves the whole draw to the walk of a pixel at a time. */
+   A stage can read its lanes separately and still use wide shading.
+   If port_wide_texture_of returns 0, the whole draw runs one pixel at a time. */
 void port_plan_wide_of(struct port_pixel_plan *plan, struct port_pixel_state const *state)
 {
 	DWORD u;
@@ -1062,8 +1068,8 @@ static __attribute__((noinline)) void port_wide_alone(struct port_pixel_plan *pl
 #define PORT_EVEN_COLUMNS 640
 static int port_pixel_even_value = -1;
 
-/* the inputs (PORT_W(span)'s 25) of the eight pixels from COLUMN of ROW on, of the
-   triangle OF is about, as the longer way works them out */
+/* Fills the 25 inputs to PORT_W(span) for eight pixels starting at COLUMN on ROW.
+   OF supplies the triangle data for the ordinary raster calculation. */
 typedef void (*port_even_places)(void const *of, long column, long row, void *inputs);
 
 static struct __attribute__((aligned(64))) port_wide_even

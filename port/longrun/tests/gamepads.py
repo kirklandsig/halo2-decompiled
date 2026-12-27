@@ -17,7 +17,9 @@ SAYS = ["a 1 address stand-in:1 stick 32767", "event 1 304 1", "event 1 304 0",
 
 
 def gamepads(folder):
-    """A gamepad's buttons, its end when it is pulled out, and its old address when it is put back."""
+    """Check Linux gamepad input, disconnection and reuse of the same address.
+    Also check that a press waits for a late read, that the reader rejects a
+    reused terminal and that the Windows library reports the expected states."""
     library, asker, place = pads.build(str(folder)), folder / "asks_a_gamepad", folder / "input"
     subprocess.run(["clang", "--target=i686-linux-gnu", "-m32", "-O1", "-Wall", "-Werror",
                     str(ROOT / "port/longrun/host/asks_a_gamepad.c"), "-o", str(asker)], check=True)

@@ -163,9 +163,11 @@ static int play_at(const float *at, unsigned gap, float farthest)
     return 1;
 }
 
-/* "moving" and the three modes after it. The voice stands at (1, 0, 2) until its
-   first move. Each move is made between two work calls, so a glide begins with
-   the next work call's first block of 256 frames. */
+/* These four modes move the source, turn the listener, restart the sound
+   or stop and resume it. In "turning" the voice stays at (1, 0, 2).
+   The other modes start playback at positions[0].
+   Moves occur between work calls, so a glide begins with the next work
+   call's first block of 256 frames. */
 enum moving_kind { not_moving, moving_source, turning_listener, restarting_sound, stopping_sound };
 
 static int play_moving(LPDIRECTSOUND device, enum moving_kind kind)

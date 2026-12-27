@@ -127,7 +127,9 @@ PORT_W_INLINE wide_vec PORT_W(lookup_lod)(struct port_pixel_state const *state, 
 	return lod;
 }
 
-/* a flat texture at PLACE, for the modes that work out their place from an earlier texel (6 and 9) */
+/* Sample a flat texture at PLACE for modes 6 and 9, which get their
+   coordinates from an earlier texel. Return a bit for each lane that
+   needs a single-pixel read. Return 0 if all lanes are read together. */
 PORT_W_INLINE int PORT_W(placed)(struct port_pixel_state const *state, struct port_plan_texture const *t,
 	struct port_sampler const *sampler, wide_vec const place[3], wide_vec const *lod, int live, unsigned band, DWORD stage,
 	wide_vec out[4])

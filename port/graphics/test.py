@@ -25,9 +25,12 @@ over, and the game's own texture and push buffer code on the device. The other t
     second_tests.py     a second thread for the drawing, and checks for races
     graphics_tools.py   what they all use
 
-And two screens: every name the device defines for the game is one the game's source uses, and its symbol is the one a
-game object references (name, calling convention, argument bytes). Output goes to build/port/graphics/ (objects,
-programs, their output, summary.txt, test.log).
+Start at main. It calls build_all to build the shared files, then runs the functions in PARTS in report order.
+
+Two checks cover the names the device exports for the game. The first looks for each unqualified name as a word
+in the game's source or headers. The second compiles a file that references the exports through the declarations
+the game sees. It checks the resulting symbols for the name, calling convention and argument bytes.
+Output goes to build/port/graphics/ (objects, programs, their output, summary.txt, test.log).
 """
 
 import argparse
@@ -178,9 +181,11 @@ def game_source_words():
 
 
 def screen_exports(objs, log):
-    """every name the device exports is one the game's source uses, and each
-    export's symbol is the one a game object built with the platform headers
-    references"""
+    """Return the exports, names absent from the game's source and headers, and symbols that fail to match.
+
+    Look for the last part of each name as a word. Compile a reference file with the game's declarations
+    to check the symbols. If compilation fails, report every export as a mismatch.
+    """
     exports = {}
     for obj in objs:
         for s in symbols(obj, True):
@@ -652,8 +657,12 @@ def run_game_tests(objs, log, report):
 
 
 def run_settings_screen(_objs, _log, report):
-    """port/docs/settings.md has each setting that the device's files read, and those under its groups of this folder's own are read
-    by them; returns 0 when both hold"""
+    """Check the device's setting names against port/docs/settings.md.
+
+    Return 0 if the source names at least one setting, the graphics groups document more than 50,
+    every source setting appears in the documentation and every setting in those groups appears
+    in the source. Count groups for graphics alone or for graphics and speed together.
+    """
     code = "".join(path.read_text() for path in sorted(GRAPHICS.glob("*.[ch]")) + sorted(GRAPHICS.glob("vulkan/*.h")))
     read = set(re.findall(r'"(HALO2_PORT_[A-Z0-9_]+)"', re.sub(r"/\*.*?\*/", "", code, flags=re.S)))
     told, ours, own = set(), set(), False

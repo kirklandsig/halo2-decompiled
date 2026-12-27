@@ -1,7 +1,14 @@
-/* port/graphics/graphics_test_calls.h: the device's own functions that its tests call too, declared once
-   for both: what it counts (the notes beside a frame file print most of it), its memory, and the switches
-   a test turns. graphics_core.h includes this and so does test.h, so the compiler holds the two sides
-   against each other. Nothing here is a call of the game's. */
+/* port/graphics/graphics_test_calls.h declares the device functions that tests use to inspect
+   memory, read counters and change settings. The notes beside a frame file print most counters.
+   The game calls none of these functions.
+
+   Start at the section for the part of the device you want to test. Memory and waits come first,
+   followed by the drawing stages, frames, visibility tests and other counters. The last section
+   covers Vulkan.
+
+   graphics_core.h and test.h share these declarations so the compiler checks both sides.
+   test.h includes them through test_looks.h, which waits for queued calls before a test
+   reads the device's state. */
 #ifndef PORT_GRAPHICS_TEST_CALLS_H
 #define PORT_GRAPHICS_TEST_CALLS_H
 
@@ -54,9 +61,12 @@ struct port_stop_counts
 	unsigned long sleeps; /* times the program did not run (port_vblank_missed) */
 };
 void __cdecl port_stop_counts_get(struct port_stop_counts *out);
-/* the busy tests (graphics_resources.c's port_busy_memory): those of a texture or a surface that
-   marked its own memory, the kept textures all marks marked, those of a header of type 0 (the
-   geometry cache's vertex words) that moved the whole epoch, and those of any other kind that did */
+/* Reports what the busy tests in graphics_resources.c's port_busy_memory mark for checking.
+   [0] Tests that mark only a texture's or surface's own memory.
+   [1] Vulkan textures newly marked because their pixels or palette overlap that memory.
+   [2] Tests of type 0 headers for the geometry cache's vertex data.
+   [3] Other tests without a known range in video memory.
+   The last two groups advance the global memory counter, so the change can affect any texture. */
 void __cdecl port_busy_counts(unsigned long long counts[4]);
 /* the locks' and the vertex blocks' waits for their own memory
    alone (HALO2_PORT_RESOURCE_WAITS), and with its check those compared
@@ -110,14 +120,16 @@ void __cdecl port_stream_reuse_counts(unsigned long *reused, unsigned long *chec
    (HALO2_PORT_STREAM_PLAN); with its check, the vertices read both ways
    and compared, and those that differed */
 void __cdecl port_stream_plan_counts(unsigned long *draws, unsigned long *checked, unsigned long *different);
-/* the blocks whose attributes were read straight into the vertex stage's rows
-   (HALO2_PORT_STREAM_ROWS); with its check, the vertices read both ways and
-   compared, and those that differed. port_stream_rows_try: the check on a
-   caller's own attributes (host/stream_test.c): for each register with a format
-   (the attribute table's: the type in the low four bits, the count in the
-   next), where the first vertex's is and the vertex size; lanes (a multiple of
-   four, at most PORT_PROGRAM_BLOCK) vertices by their indices; the lanes that
-   differ */
+/* port_stream_rows_counts reports how many blocks supply attributes directly to the vertex
+   stage's rows (HALO2_PORT_STREAM_ROWS). In check mode it also reports how many vertices
+   are read both ways and how many differ.
+
+   port_stream_rows_try compares both ways of reading the caller's attributes and returns
+   the number of vertices whose registers differ. host/stream_test.c supplies the inputs.
+   For each register with a format, first gives the first vertex's attribute address and
+   stride gives the vertex size in bytes. The low four bits of format give the type and
+   the next four give the component count. index selects the vertices.
+   lanes must be a multiple of four and at most PORT_PROGRAM_BLOCK. */
 void __cdecl port_stream_rows_counts(unsigned long *blocks, unsigned long *checked, unsigned long *different);
 unsigned __cdecl port_stream_rows_try(BYTE const *const first[16], DWORD const stride[16], DWORD const format[16],
 	UINT const *index, int lanes);
@@ -138,8 +150,14 @@ void __cdecl port_raster_lists_bytes(unsigned long bytes[2]);
 
 /* ---- the software pixel stage (graphics_samplers.c) ---- */
 
-/* the counts of textures read as another kind and of volume reads, for
-   the tests */
+/* Reports seven texture sampling counts in array order.
+   [0] Flat textures read as cube maps.
+   [1] Volumes read as flat textures.
+   [2] Flat textures read as volumes.
+   [3] Pixels read from volumes.
+   [4] Volumes read as cube maps.
+   [5] Stages set up with a depth texture.
+   [6] Pixels read through the shadow comparison. */
 void __cdecl port_pixel_kind_counts(unsigned long counts[7]);
 /* how many triangles read a texture past level 0 */
 unsigned long __cdecl port_pixel_past_level0_count(void);
@@ -207,7 +225,8 @@ unsigned long __cdecl port_frames_kept_back(void);
 
 /* ---- frames left out (graphics_frames.c) ---- */
 
-/* the frames drawn and left out, and what was passed over in them */
+/* Counts drawn and skipped frames. In skipped frames, draws and clears count
+   the operations skipped. kept counts the individual draws and clears performed. */
 struct port_frames_counts
 {
 	unsigned long drawn, left_out;   /* frames */
@@ -215,7 +234,9 @@ struct port_frames_counts
 	unsigned long kept;
 };
 void __cdecl port_frames_counts_of(struct port_frames_counts *out);
-/* for the test: the setting as if it had been in the environment */
+/* Sets the frame interval and visibility wait as HALO2_PORT_DRAW_FRAMES and
+   HALO2_PORT_VISIBILITY_WAIT do. A visibility_wait of -1 uses the default.
+   The current frame is marked for drawing and starts the new interval. */
 void __cdecl port_frames_choose(char const *value, int visibility_wait);
 
 /* ---- the visibility tests (graphics_visibility.c) ---- */
@@ -235,12 +256,24 @@ unsigned long __cdecl port_time_passes(void);
 
 /* ---- what is passed over (graphics_passed.c) ---- */
 
-/* for the tests: a render state's (stage below 0) or a stage state's sets
-   by kind (done, not read but the device's way, read with a value not
-   known, not read) and the draws under a value of the last two kinds; and
-   the draws, clears, draws with no pixel program, of them with a texture
-   on stage 0, draws with a compare word, clears with a bit not known; and
-   the three calls counted by port_passed_other */
+/* port_passed_counts_of reports how the device handles a state. A negative stage selects
+   a render state. Other stages select texture stage states.
+   [0] Settings the device applies.
+   [1] Settings the device ignores because it already acts that way.
+   [2] Settings the device reads with an unknown value.
+   [3] Settings the device does not read.
+   [4] Draws with a setting from group 2 or 3.
+
+   port_passed_unset_of returns the number of draws that read the state before its first
+   setting. It uses the same stage convention.
+
+   port_passed_totals reports, in order, draws, clears, draws without a pixel program,
+   those draws with a texture on stage 0, draws with a compare word and clears with an
+   unknown flag bit.
+
+   port_passed_others reports the calls that port_passed_other counts for arguments
+   outside the game's usual values. The order is scissor rectangles, back buffer scales
+   and constant modes. */
 void __cdecl port_passed_counts_of(int stage, DWORD state, unsigned long counts[5]);
 unsigned long __cdecl port_passed_unset_of(int stage, DWORD state);
 void __cdecl port_passed_totals(unsigned long counts[6]);
@@ -390,11 +423,14 @@ void __cdecl port_vulkan_level_counts(struct port_vulkan_level_counts *out);
 /* pipelines made ahead of a level and undrawn when the next one
    came: taken by that one, kept behind it for a later one */
 void __cdecl port_vulkan_level_handed(unsigned long counts[2]);
-/* whether a piece of so many megabytes fits the host device, one
-   is held back, or that one let go (port/window/window.h's three words; the
-   window's watch over the addresses asks), and for the notes the questions,
-   those that had something let go first, and those answered no.
-   Without an open CPU device all three calls return 1 */
+/* port_vulkan_room handles the window's requests for host device memory.
+   The window's address space monitor selects an operation from port/window/window.h.
+   PORT_WINDOW_ROOM_FITS asks whether the requested number of megabytes fits.
+   PORT_WINDOW_ROOM_HOLD reserves that much memory. PORT_WINDOW_ROOM_LET_GO releases it.
+   Without an open CPU device, port_vulkan_room returns 1 for all three operations.
+
+   port_vulkan_room_asks reports the number of fit requests, those retried after
+   freeing memory and those that fail, in that order. */
 int __cdecl port_vulkan_room(int what, unsigned megabytes);
 void __cdecl port_vulkan_room_asks(unsigned long counts[3]);
 /* the shapes of the game's own passes (graphics_own.c): put on

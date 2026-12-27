@@ -1,6 +1,9 @@
-/* port: the system link game test: players who get into vehicles: which
-   vehicles a try for a seat may use, beside which one the host puts whom, and
-   how the tries are counted. full_house_test.cpp includes it too. */
+/* port: This file helps the system link game test check whether players
+   can get into vehicles. Start with seat_try_frame in system_link_game_test_map.h.
+   It calls the helpers here to choose vehicles, place players beside them,
+   turn players toward them and count the tries.
+   This file also finds the first local player and turns that player toward
+   a vehicle during the vehicle fire test. full_house_test.cpp includes it too. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_SEATS_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_SEATS_H
 
@@ -353,10 +356,10 @@ static void face_nearest_vehicle(long own, long local_index, bool armed)
 		player_control_point_view(local_index, &forward);
 }
 
-/* this copy's own player, the first of its local ones, as an index into the
-   players, or NONE while there is none. local_index, if given, gets its number
-   among the local ones. The game keeps a player's index with a check number in
-   the high half, which goes here */
+/* Returns the index of this copy's first local player, or NONE if it has none.
+   If given, local_index gets the player's local slot, or NONE.
+   The game stores a check number in the high half of the index. This function
+   discards that half and returns the low half. */
 static long own_player(long *local_index = NULL)
 {
 	if (local_index)

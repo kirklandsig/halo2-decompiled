@@ -29,23 +29,27 @@ struct sound_host {
 };
 #define sound_host_unknown (~0u)
 
-/* PERIOD, 10 ms, is the most one write to a host takes. RESERVE, 100 ms, is the
-   buffer that each output asks its host for. That is as much as the default
-   queue keeps ahead in all, so that almost all of it lies with the host: what
-   still waits in the queue does not help while the thread that hands it on is
-   held up, which on a PC whose processors all draw is 50 to 145 ms now and
-   then. */
+/* PERIOD is the most sound one write carries, 10 ms. The write itself
+   may take longer. RESERVE is the 100 ms of buffer each output asks
+   its host for. This equals the default lead, so the host can hold
+   almost all of it. Frames still in the queue cannot help while the
+   writer thread is held up. On a PC where all processors draw, that
+   sometimes lasts 50 to 145 ms. */
 enum { sound_host_period = sound_output_rate / 100, sound_host_reserve = sound_output_rate / 10 };
 
-/* Calls FUNCTION with NAME on the queue's thread, for whatever goes into a
-   host's library, and waits five seconds at most: 1 when it came back.
-   A library can wait for ever for a server that does not answer. The game then
-   goes on (0), with a queue in LATER for frames of so many CHANNELS, and hears
-   nothing. When the call does come back and has started an output, that is
-   opened once more, with those channels, and plays from this queue; when it has
-   started none, the mixer's next write ends the queue.
-   LATER is NULL when the call could not be made: the thread is still in the
-   call of an earlier device, and no output starts until it is back. */
+/* Runs FUNCTION with NAME on the queue's thread for calls into the host
+   library. Returns 1 if the call finishes while the game waits.
+   The usual timeout is five seconds. Time spent asleep may extend it.
+   If the call has already started an output, wait for it to return.
+   A library can wait forever for a server that does not answer.
+   On timeout, return 0 and put a queue for CHANNELS in LATER if possible.
+   The game continues in silence. If the call later starts an output,
+   the thread reopens it with those channels and plays from this queue.
+   If it starts none, the mixer's next write ends the queue.
+   A return of 0 with LATER set to NULL means no queue is available.
+   The thread may be unavailable, an output may already be open, or
+   allocation may fail. A thread still in an abandoned call must return
+   before another output can start. */
 int sound_host_call(void (*function)(const char *name), const char *name, unsigned channels,
                     const struct sound_sink **later);
 
@@ -55,10 +59,10 @@ int sound_host_call(void (*function)(const char *name), const char *name, unsign
    and returns 1 when it is open. With AGAIN NULL a failure ends the output. */
 const struct sound_sink *sound_host_start(const struct sound_host *host, int (*again)(void));
 
-/* From again, on the queue's thread: the host that opened is HOST, which
-   may be the one the queue was started for, and AGAIN opens it from now on
-   (auto, which waits for whichever of its outputs has a host first). Both
-   have the same reserve. */
+/* Sets the queue's host to HOST and its retry function to AGAIN.
+   Call this from the retry function on the queue's thread when automatic
+   selection finds the first available host. It may be the original host.
+   The old and new hosts must have the same reserve. */
 void sound_host_change(const struct sound_host *host, int (*again)(void));
 
 /* How far behind the mixer the host plays, in frames, as a mean over the

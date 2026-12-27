@@ -48,7 +48,8 @@ class SetBacks:
         """Return True while waiting for the shield or turning toward the suspected attacker.
         Skip both on routes that avoid combat. Otherwise wait for a full shield up to STAND_MOST ticks.
         Repeat restores normally require at least STAND_MORE ticks and a turn toward the last hit.
-        A shield that falls during the wait, to below 0.7, ends it and cancels the turn."""
+        End the wait and cancel the turn if the shield drops below 0.7 and falls more than SHIELD_STEP
+        from its highest reading during the wait."""
         s, r, fw = self.s, self.s.get("restored"), self.s.get("facing")
         if not r:
             return False

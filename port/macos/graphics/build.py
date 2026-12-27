@@ -6,11 +6,14 @@ Output under build/port/macos-gfx/ (summary.txt). A failed test does not change 
 
     python3 port/macos/graphics/build.py
 
-Two builds. "plain": the port's C as it is, host C tests and game-style
-tests. "lp64+bias": the game-style tests again, for what needs the video
-memory below 4 GB: a copy of port/platform whose game addresses are native
-pointers (NOT the shipping 4-byte layout), and the pass
-port/macos/pass/host_bias.cpp over the device and the tests.
+Start at main for the two builds. The "plain" build uses the port's C as it
+is. It runs the host C tests and checks which game-style C++ tests build.
+
+The translated function builds and runs the game-style tests again under
+"lp64+bias". This lets tests use video memory at game addresses below 4 GB.
+It uses a copy of port/platform with native pointers in place of the game's
+4-byte addresses. This differs from the shipping layout. The compiler applies
+port/macos/pass/host_bias.cpp to the device and the tests.
 """
 import concurrent.futures
 import os
@@ -145,7 +148,8 @@ def build_tests(say, where, tests, library, link_more=()):
 
 
 def write_game_program():
-    """port/graphics/test.py's write_game_program, its output here"""
+    """Write the game's built-in vertex program to OUT/game_program.h.
+    Read the source path and array name from GAME_PROGRAM in port/graphics/test.py."""
     text = (ROOT / "port" / "graphics" / "test.py").read_text()
     path, name = re.search(r'^GAME_PROGRAM = \("([^"]+)", "(\w+)"\)', text, re.M).groups()
     source = (ROOT / path).read_text(errors="replace")

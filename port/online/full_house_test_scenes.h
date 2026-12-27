@@ -1,6 +1,9 @@
-/* port: who comes, leaves, sleeps or is booted in the full house: the lobby fills,
-   the scenes of PORT_TEST_SCENE are played, and the others go on.
-   full_house_test.cpp includes this file and nothing else does. */
+/* port: Tests how a full house fills its lobby and keeps playing when a
+   machine leaves, goes to sleep or gets booted.
+   Start at full_house in full_house_test.cpp, the only file that includes
+   this one. PORT_TEST_SCENE selects the scene. only_joins runs the repeated
+   joins. For a game, follow fill_the_lobby, lobby_to_the_map and then
+   somebody_leaves. */
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_SCENES_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_SCENES_H
 
@@ -43,8 +46,10 @@ static void sleep_and_wake(const char *directory)
 	}
 }
 
-/* waits until the machines from to to - 1 (the host is 0) have written
-   their file of that name, or returns silently at the time limit */
+/* Waits for each machine to write its file for the event named by what.
+   Start at machine from and stop before machine to. The host is machine 0.
+   All machines share one time limit in milliseconds. Return silently
+   when it expires. */
 static void wait_for_files(const char *directory, const char *what, long from, long to, unsigned int limit)
 {
 	unsigned int start = port_link_test_milliseconds();
@@ -111,8 +116,10 @@ static bool fill_the_lobby(const char *directory, const s_house_size *size)
 	return full;
 }
 
-/* the host leaves, in the lobby or in the game; the others run frames until
-   their session has another leader. False on the host, which is done */
+/* Makes the host leave the lobby or game. Returns false on the host,
+   which is done. The other copies adjust the expected counts and run
+   frames for up to a minute while the session settles under a new leader.
+   They return true even if time runs out. The caller checks the session. */
 static bool the_leader_leaves(bool hosting, s_house_size *size, const char *what)
 {
 	if (hosting)

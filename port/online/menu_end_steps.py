@@ -1,7 +1,13 @@
-"""port/online/menu_end_steps.py: the steps of a plan (menu_plans.py) from the pause list
-of a running game to the lobby after it: ending or quitting the game, its results,
-and leaving from them. menu_planner.py's Planner has them, and all that they keep
-is in it."""
+"""port/online/menu_end_steps.py runs the menu steps for ending or quitting
+a game, handling its results and reviewing them later in the lobby.
+
+Start with end_game_step for the pause menu or pause_look_step to inspect
+it without choosing anything. results_step returns to the lobby.
+leave_results_step leaves the session. review_step opens the last game's
+results from the lobby.
+
+menu_plans.py defines the plans. Planner in menu_planner.py runs these
+steps and keeps their state."""
 from menu_plans import CHANGE_WAIT, END_SETTLE, END_WAIT, PRESSES
 from menu_screens import (ChoiceDialog, DIALOG_END_GAME, DIALOG_LEAVE, DIALOG_QUIT, DIALOG_SCREEN, LOBBY_SCREEN,
                           PAUSE_END_GAME, PAUSE_QUIT, PAUSE_SCREEN, PauseList, RESULTS_REVIEW, RESULTS_SCREEN,
@@ -153,8 +159,12 @@ class EndSteps:
         return view
 
     def pause_target(self, t, view, item, quit, if_leader):
-        """(the item's position, its name), one past the visible list to scroll,
-        or (None, None) when absent: what follows is done here."""
+        """Return the pause item's position and name. To scroll down, return
+        the position just past the visible list and the item's name.
+
+        If the full list lacks the item, return (None, None). For
+        end-if-leader, press B and wait for the pause screen to close.
+        Otherwise stop the plan."""
         number, name = item
         targets = [i for i, one in enumerate(view["items"]) if one["item"] == number]
         if targets:
@@ -425,7 +435,8 @@ class EndSteps:
             self.give_up(t, "the copy is still in the post-game state %d s after the first choice" % (CHANGE_WAIT * 2))
 
     def answer_leaving(self, t, at):
-        """The first choice of the question whether to leave, asked for AT."""
+        """Move the focus to the first choice of the leave dialog and press
+        A once it has focus. The copy asks to leave at time at."""
         if self.leave_move is None and t - self.since < END_SETTLE:
             return
         view = self.end_view(t, self.read_choice, ChoiceDialog, "the dialog", at)

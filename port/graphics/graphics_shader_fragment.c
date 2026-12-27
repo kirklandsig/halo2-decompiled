@@ -1,8 +1,10 @@
 /* port/graphics/graphics_shader_fragment.c builds a Vulkan fragment shader for a draw's shape (struct port_shader_key).
-   Materials can share a shader because the draw supplies their constants in a uniform block.
+   Start at port_shader_fragment. To see how the draw's pixel state determines part of the key, see
+   port_shader_key_of at the end of this file. The backend fills in the rest. Materials can share a shader
+   because the draw supplies their constants in a uniform block.
 
    The exact shader follows the software path's arithmetic (HALO2_PORT_GRAPHICS_CHECK compares the two).
-   This file handles depth and assembles the other parts. graphics_shader_weigh.c interpolates colours and
+   This file handles depth and assembles the other parts. graphics_shader_weigh.c interpolates colors and
    coordinates, graphics_shader_lod.c chooses texture levels, graphics_shader_texture.c reads texels and
    graphics_shader_combine.c handles the combiners, alpha test and blend. graphics_shader_light.c builds the
    lighter shader.

@@ -443,7 +443,8 @@ def plain_of(name):
 
 
 def ident_of(name):
-    """The plain name of a global as an object spells it, or None."""
+    """Return the source name of a g_ global, or None if IDENT_RE does not
+    recognize the object's spelling. The name need not contain an address."""
     m = IDENT_RE.match(name)
     return (m.group(1) or m.group(2)) if m else None
 
@@ -701,8 +702,11 @@ class Planner:
         return faults, notes, carry, align
 
     def alignment_uses(self, t, state):
-        """What in its files' code needs a name's alignment. A pair the known
-        list has is looked at in the code, a new one is said."""
+        """Return reasons to keep the variable's 16-byte alignment.
+        For a new pair, or without the reviewed list or the instruction
+        check, assume the code may need that alignment. Otherwise check
+        each defining file. An empty list means the check finds no use
+        that requires the alignment."""
         if self.aligned is None or self.known is None or state == "new":
             return ["its file may count on its alignment (16)"]
         return [use for use in (self.aligned(key, t.name) for key in t.homes) if use]

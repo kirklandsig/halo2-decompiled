@@ -1,6 +1,8 @@
-/* port/macos/host/window.c: the window, the 4 GB of a Mac process that the game's 4-byte addresses stand for
-   (pass/guest_bias.h). All of it is reserved with no access before the program's own start-up code runs. Outside the
-   console's physical memory, pages get access when taken and lose it when given back; the heap uses such pages. */
+/* port/macos/host/window.c reserves and manages the 4 GB that the game's 4-byte addresses cover in a Mac process
+   (pass/guest_bias.h). Start at reserve. It reserves the whole window with no access before the port's startup code runs.
+   window_pages hands out pages. Outside the console's physical memory, pages gain access on allocation and lose it
+   on release. window_alloc takes blocks from those pages through one of two heaps. The default heap groups free blocks
+   by size. The older heap keeps one list. */
 #include <crt_externs.h>
 #include <mach-o/dyld.h>
 #include <mach-o/loader.h>
@@ -83,7 +85,8 @@ static void mirror(void)
     }
 }
 
-/* before the port's own start-up code, which already takes blocks */
+/* Reserves the window and maps the shared variables, both views of the console's memory and the program itself.
+   This runs before the port's startup code because that code already allocates blocks. */
 static void reserve(void)
 {
     if (mmap((void *)GUEST_BIAS, 0x100000000ULL, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0) != (void *)GUEST_BIAS) {
@@ -360,7 +363,8 @@ static void older_free(struct block *b)
 
 /* ---- the heap's calls ---- */
 
-/* which heap: the environment's word at the first allocation, for the whole run */
+/* Returns true for the heap with free lists by size. HALO2_PORT_MACOS_HEAP=0 selects the older heap.
+   The first allocation fixes the choice for the whole run. */
 static int binned(void)
 {
     static int chosen = -1;

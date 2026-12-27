@@ -1,5 +1,12 @@
-/* port/graphics/graphics_pixel.h: the pixel stage (graphics_pixel.c, graphics_samplers.c, graphics_texel_reads.c): the
-   textures a draw reads, its state, and the steps from a triangle's numbers to a pixel. */
+/* port/graphics/graphics_pixel.h describes the textures and state of a
+   draw and the steps that turn a triangle's numbers into a pixel.
+   Start with port_pixel_begin. Follow port_pixel_triangle for the
+   triangle's texture levels, then port_pixel_lods_at when the levels
+   vary across the triangle. port_pixel_shade computes the color and
+   port_pixel_finish applies the alpha test and blending.
+   The plan interface runs the same steps with a compiled pixel program.
+   port_pixel_counts lists what the drawing code counts.
+   See graphics_pixel.c, graphics_samplers.c and graphics_texel_reads.c. */
 #ifndef PORT_GRAPHICS_PIXEL_H
 #define PORT_GRAPHICS_PIXEL_H
 
@@ -143,13 +150,19 @@ int port_pixel_begin_ahead(struct port_pixel_state *state);
    alpha), the level's width a row, rows from the top (the drawing
    backend's copy of it) */
 void port_sampler_decode(struct port_sampler const *sampler, DWORD level, DWORD face, float *out);
-/* the same as bytes, a word a texel, red lowest: each channel's step, not its
-   value; 0: the read is refused. And the kind a format is read as */
+/* Decodes one face of a level into one word per texel, with red in the
+   low byte. Divide each byte by its channel's divisor for this format
+   to get the value port_sampler_decode gives. The caller knows the
+   divisors. Returns 1 on success or 0 if it refuses the read.
+   port_sampler_kind_of returns the kind used to read a format. */
 int port_sampler_decode_bytes(struct port_sampler const *sampler, DWORD level, DWORD face, uint32_t *out);
 int port_sampler_kind_of(DWORD format);
-/* The same steps for the image's divisors. On refusal nothing is written.
-   Fours puts each texel with its right, lower and lower right neighbours,
-   wrapping at the last column and row. */
+/* port_sampler_bytes writes the four channel bytes of each texel in
+   red, green, blue, alpha order. The caller supplies the image's four
+   divisors. Returns 1 on success. It returns 0 and writes nothing if
+   the divisors do not match the format or it refuses the read.
+   port_texels_fours groups each texel with its right, lower and lower
+   right neighbors, wrapping at the last column and row. */
 int port_sampler_bytes(struct port_sampler const *sampler, DWORD level, DWORD face, float const divisors[4], BYTE *out);
 void port_texels_fours(uint32_t const *texels, DWORD width, DWORD height, BYTE *out);
 /* a triangle's level of detail on each stage, from those planes, with the
@@ -297,15 +310,22 @@ DWORD const (*port_pixel_push_holding(void))[4];
 /* the alpha test (0: the pixel is not written) and the blend with the
    target's word, into color */
 int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWORD destination);
-/* the compiled pixel program (graphics_plan.c): made once a draw from the state, a band's part of
-   it per band (PORT_RASTER_BANDS at most, graphics_stages.h's), and a pixel through it as through
-   port_pixel_shade, port_pixel_lods_at and port_pixel_finish. The mode is HALO2_PORT_PIXEL_PLAN's;
-   port_pixel_rounds_nearest whether the host rounds a channel's byte to the nearest, ties to even */
+/* port_pixel_plan_begin builds a compiled pixel program for one draw
+   from its state (graphics_plan.c). Both begin functions return NULL
+   if plans are off, the draw needs the ordinary pixel path or the
+   selected plan is busy. In that case use the ordinary pixel path.
+   Otherwise call port_pixel_plan_band for each drawing band, up to
+   PORT_RASTER_BANDS (graphics_stages.h). Call port_pixel_plan_end
+   after the draw to release the plan.
+   The plan runs the same steps as port_pixel_shade, port_pixel_lods_at
+   and port_pixel_finish. HALO2_PORT_PIXEL_PLAN selects the mode.
+   port_pixel_rounds_nearest returns 1 if the host rounds a channel's
+   byte to the nearest integer with ties to even. */
 struct port_pixel_plan;
 int port_pixel_plan_mode(void);
 struct port_pixel_plan *port_pixel_plan_begin(struct port_pixel_state const *state);
-/* a queued draw's plan, the pool's plan WHICH (modulo the pool's size); NULL as
-   port_pixel_plan_begin's */
+/* Builds a plan for a queued draw. Selects slot WHICH modulo the pool
+   size. The same rules for returning NULL apply as for port_pixel_plan_begin. */
 struct port_pixel_plan *port_pixel_plan_begin_at(struct port_pixel_state const *state, unsigned which);
 void port_pixel_plan_band(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state);
 void port_pixel_plan_end(struct port_pixel_plan *plan);
@@ -355,8 +375,8 @@ struct port_pixel_counts
 	unsigned long alpha_tested_out;     /* pixels the alpha test kept out */
 	unsigned long culled;               /* triangles the cull mode dropped */
 	unsigned long formats_unknown;      /* stages with a texture of a format the stage does not read */
-	unsigned long volume_as_cube;       /* stages with a volume texture where a cube map is read (its
-	                                       first slice as every face; before it, not read) */
+	unsigned long volume_as_cube;       /* stages that use the first slice of a volume
+	                                       texture for every face of a cube map */
 	unsigned long texture_modes_unknown;/* stages in a texture mode the stage does not run */
 	unsigned long software_for_backend; /* draws the drawing backend handed to this path */
 	unsigned long depth_tested_out;     /* pixels the depth test kept out */
@@ -366,7 +386,7 @@ struct port_pixel_counts
 	unsigned long stencil_tested_out;   /* pixels the stencil test kept out */
 	unsigned long perspective;          /* triangles whose colours and texture coordinates were weighed through 1/w */
 	unsigned long cube_lookups;         /* pixels read from a cube map */
-	unsigned long dot_lookups;          /* pixels read through a dot-product texture mode */
+	unsigned long dot_lookups;          /* attempted dot-product texture lookups, even with the sampler off */
 	unsigned long fog_reads;            /* draws with fog on whose pixel program reads the fog register */
 	unsigned long fog_unwritten;        /* vertices whose program wrote no fog output (the factor read as 1) */
 	/* (these two are found by work of their own that no pixel needs: the

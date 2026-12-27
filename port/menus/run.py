@@ -176,7 +176,10 @@ class Pass:
 
 
 def play_pass(args):
-    """The runner's exit status."""
+    """Run the requested scripts or judge their saved tables and return the exit status.
+    Checking scripts, printing commands and relinking the Windows program each
+    stop after that task. When judging paths, return 0 only if every script
+    has a result and none of the results reports a wrong step."""
     one_pass = Pass(args)
     if args.check:
         print("menus/run.py: %d scripts read with no problem" % len(one_pass.scripts))

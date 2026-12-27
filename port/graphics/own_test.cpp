@@ -9,7 +9,9 @@
 
      own RANK [few | turn]
 
-   Include passes up to RANK. The output gives these counts in order.
+   Include passes up to RANK. Rank 0 covers passes seen on more than one
+   map. Rank 1 adds those seen on one map or known from the code alone.
+   The output gives these counts in order.
 
      pass   Pass number, picture checksum, pipelines made at this draw.
      own    Passes, shapes added to the list, made ahead, used by a draw,

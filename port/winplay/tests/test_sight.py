@@ -49,8 +49,9 @@ class AmbushPlanner(SightPlanner):
 
 
 def ambush_run(out, times=stands.AMBUSH_TIMES):
-    """A stand for the end of an enemy behind something: (the world, [(second, how near the enemy was)] on ways to it, the
-    seconds the way waited for it, those the wait was given up)."""
+    """Run an encounter in which the player approaches a hidden enemy and waits for it to come out.
+    Return the world, the (run second, enemy distance) samples along the approach, the run seconds when
+    each wait begins and the run seconds when the player gives up waiting."""
     planner, near, begin, step = AmbushPlanner(out), [], level.LevelAnswer.__init__, level.LevelAnswer.read_vitals
 
     def noted(self, *a, **k):

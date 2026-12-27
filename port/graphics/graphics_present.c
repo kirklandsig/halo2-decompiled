@@ -1,6 +1,11 @@
-/* port/graphics/graphics_present.c: a frame's way out of the device. At the game's present the finished back buffer goes
-   to the window (port/window) and to the frame file (graphics_frame_file.c), through the brightness curve the game last
-   sent, from the memory or from the drawing backend's image. */
+/* port/graphics/graphics_present.c sends finished frames to the window
+   (port/window) and the frame file (graphics_frame_file.c). The pixels
+   come from memory or the drawing backend's image. Each frame uses the
+   brightness curve the game last set when it presented that frame.
+
+   Start at port_target_present. port_target_present_drawn handles a new
+   picture. port_target_present_left_out can deliver a pending copy of an
+   earlier picture when the game skips a frame. */
 
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -272,7 +277,10 @@ static void port_window_frame_read(struct port_target const *target, unsigned lo
 	port_window_taken = number;
 }
 
-/* the frame to the window or file. copied asks for a backend copy, possibly from an earlier present */
+/* Deliver a frame to the window or the frame file. With Vulkan, copied
+   tells us to collect a copy the backend has already submitted. It may
+   be from an earlier present. With the window off, we still collect a
+   copy if the frame file awaits one. */
 static void port_window_frame(struct port_target const *target, int copied)
 {
 	unsigned long const number = port_graphics.swaps + 1;
@@ -392,8 +400,10 @@ static void port_target_present_drawn(void)
 	port_time_leave();
 }
 
-/* (the check's time and the frame file's are parts of their own; the window's frame, the frame going out, is in the
-   frame file's) */
+/* Handle the game's present for a drawn or skipped frame. Give Vulkan
+   a chance to reopen a lost device before the next frame.
+   The check and the frame file have separate timers. The frame file's
+   timer includes delivery to the window. */
 void port_target_present(void)
 {
 	port_time_enter(PORT_TIME_PRESENT);

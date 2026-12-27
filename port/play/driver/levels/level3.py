@@ -1,7 +1,11 @@
-"""The third level of the campaign, 52 trigger volumes: its goals, the ways to them, and what its fights need.
+"""Define the routes, fights and waits for the third campaign level, which has 52 trigger volumes.
 
-A goal is a trigger volume its scripts wait for, by its number, or a state that has a name. Places are x forward and y
-left of where its play begins, by the way the unit looks then, and the height over that place."""
+Start with GOALS for the order of play and WAYS for the walking routes. Level3.goal3 handles the device,
+the lift ride and the last fight. Level3.script_is_past and Level3.wait_is_over check when waits end.
+
+A goal is the number of a trigger volume that a script waits for, or the name of a game state.
+Coordinates measure distance forward, distance left and height above the starting position.
+The unit's initial facing sets the forward direction."""
 import math
 import re
 
@@ -324,22 +328,28 @@ def start_frame(reads):
 
 
 def door2(driver):
-    """Door 416 before volume 2: script 344 sets global 36 and unlocks it after its last wave's spoken
-    lines, some 1,100 ticks on."""
+    """Check whether the unit can proceed through door 416 before volume 2.
+    The first result is True if global 36 is set or the door is at least halfway open.
+    It is None if neither reading is available, so Goals.hold can check again.
+    Script 344 sets global 36 and unlocks the door after the last wave's dialogue, about 1,100 ticks later."""
     told, door = driver.script_global(36), driver.device(416)
     is_open = None if told is None and door is None else bool(told) or (door or 0.0) >= 0.5
     return is_open, 1500, "global 36 not set, device 416 shut (%d of at most %d ticks)", 1
 
 
 def door17(driver):
-    """Doors 445 and 446 before volume 17: script 346 unlocks them after its lines in volume 42, and they
-    open for a unit near by."""
+    """Check whether either door before volume 17 has started to open.
+    The first result is True if device 445 or 446 reads at least 0.1. It is None if neither can be read.
+    Script 346 unlocks both doors after its dialogue in volume 42. They open when a unit comes near."""
     doors = [d for d in (driver.device(445), driver.device(446)) if d is not None]
     return max(doors) >= 0.1 if doors else None, 120, "devices 445 and 446 shut (%d of at most %d ticks)", 1
 
 
 def door21(driver):
-    """Door 424 before volume 21 opens once a group of script 373's is down to 0.35 of its strength."""
+    """Check whether the unit can proceed through door 424 before volume 21.
+    The first result is True if the door is at least halfway open or cannot be read.
+    Goals.hold remembers either result as open. The door opens when a group in script 373
+    falls to 0.35 of its strength."""
     door = driver.device(424)
     return door is None or door >= 0.5, None, "device 424 shut (%d ticks)", 1
 
@@ -404,7 +414,9 @@ class Level3:
         return None
 
     def goal3(self, seconds, tick, reads, pos, fw, goal):
-        """The goals of this level that are no walk into a volume."""
+        """Handle the device, the last fight and the wait on the lift to volume 22.
+        Return True when this method handles the current sample, even if the goal is still pending.
+        Return False to let the driver continue with its ordinary walk."""
         s = self.s
         if goal == "device":
             self.device_goal(seconds, tick, reads, pos)
@@ -420,7 +432,7 @@ class Level3:
 
     @staticmethod
     def inside_volume(reads, n, pos):
-        """An unread volume counts as inside."""
+        """Return True if pos is inside volume n. An unread volume also counts as inside."""
         b = box(reads, n)
         return b is None or inside(pos, b)
 
@@ -437,8 +449,8 @@ class Level3:
                 since, "%.2f" % value if value is not None else "unread"))
 
     def last_group(self, seconds, tick, pos, fw):
-        """The level's last group, whose fall ends it (script 380): off the lift by the known way, for 900
-        ticks at most, and at them."""
+        """Lead the unit off the lift and hunt the last group of enemies.
+        Allow up to 900 ticks for the walk off the lift. Defeating the group ends the level in script 380."""
         s, way = self.s, self.ways["last"]
         since = self.passed_at(tick)
         if s.get("off_lift") != since and tick - since < 900:

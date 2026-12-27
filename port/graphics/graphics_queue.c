@@ -2,15 +2,20 @@
    device's thread sees it: it puts draws, clears and copies in, goes on with
    the game, and waits only where it has to.
 
-   port_raster copies a draw into the queue's next place: its target's
-   description, its triangles, its rectangle and mask, its pixel state and
-   whatever else it can depend on. The drawing threads draw the queued draws
-   in the order they came (graphics_bands.c). Every pixel is the same as when
-   the draw is drawn at once: the same code works on copies of the same values
-   in the same environment, and nothing else touches the memory before a wait.
-   The device waits before anything reads or writes memory a draw may still
-   write, or reads what a draw counts (port_raster_wait in graphics_target.c,
-   which calls port_raster_finish).
+   Start at port_raster_list under "the device's draw". It decides whether
+   to queue the draw or draw it here. port_raster_enqueue saves the target's
+   description, the triangles, the rectangle and mask, the pixel state and
+   everything else the draw depends on.
+
+   Each band draws its rows in queue order. Bands can run ahead of one
+   another (graphics_bands.c). Each pixel gets the same result as an
+   immediate draw because the same code uses copies of the same values in
+   the same environment. Draws that share memory across bands wait for
+   one another as needed (graphics_meets.c).
+
+   The device waits before it reads or writes memory a queued draw may
+   still write, or reads what a draw counts. For a wait for every draw,
+   port_raster_wait in graphics_target.c calls port_raster_finish.
 
    Draws before the device's first wait are drawn at once, as a device
    without waits (a test's) must have them. The device waits for a queued
@@ -746,15 +751,16 @@ static int port_raster_join(struct port_target const *target, struct port_triang
 
 /* ---- a draw put into the queue ---- */
 
-/* triangles copied into a draw's place. The drawing threads read the place's
-   list and this thread never does again, so the words are stored past the
-   caches, in a third less time than the processor's own string move takes.
-   Those up to the first 16-byte boundary go one at a time, then 16 bytes a
-   store, then the rest.
+/* Copies COUNT triangles from FROM to TO. For a queued draw, the drawing
+   threads read the copy and the device thread has no further use for it.
+   Stores that bypass the caches take a third less time here than the
+   processor's own string move. The copy starts one word at a time up to
+   the first 16-byte boundary, then stores 16 bytes at a time and finishes
+   with the remaining words.
 
-   (Handing the caller's list over instead would save nothing: the device would
-   then write its next triangles into a list that the drawing threads read last,
-   and the lists would go round until each had grown to the longest draw) */
+   Handing the caller's list to the drawing threads would save nothing.
+   The device would write its next triangles into a list the drawing
+   threads read last. Each list in turn would grow to fit the longest draw. */
 static inline __attribute__((always_inline)) void port_raster_list_copy(struct port_triangle *to,
 	struct port_triangle const *from, unsigned count)
 {
@@ -877,9 +883,11 @@ static void port_raster_visibility_ask(struct port_raster_queued *q)
 	port_raster_visibility_last = 1;
 }
 
-/* the draw into the queue; 0 when it cannot be (no thread, no memory for
-   its triangles): then it is drawn at once. ANSWERED: the caller waits for it
-   and takes its pixels */
+/* Returns 1 if the queue takes the draw, including a draw held for
+   joining or added to an earlier draw. Returns 0 if no drawing thread
+   starts or there is no room for the triangles. The caller then tries
+   to draw the triangles itself.
+   With ANSWERED set, the caller waits for the draw and takes its pixel count. */
 static int port_raster_enqueue(struct port_target const *target, struct port_triangle_list const *list, DWORD x0, DWORD y0,
 	DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state const *pixel, int answered)
 {

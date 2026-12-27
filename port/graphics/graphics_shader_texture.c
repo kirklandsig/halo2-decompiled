@@ -1,5 +1,9 @@
-/* port/graphics/graphics_shader_texture.c: a fragment shader's texture reads: the texels fetched,
-   addressed and filtered, at the level of detail graphics_shader_lod.c works out. */
+/* port/graphics/graphics_shader_texture.c emits fragment shader instructions to address,
+   fetch and filter texels at the level of detail calculated by graphics_shader_lod.c.
+
+   Start with port_shader_sample_flat, port_shader_sample_shadow or port_shader_sample_cube.
+   port_shader_sample_lod selects the levels for flat textures, cube faces and volumes.
+   port_shader_level and port_shader_volume_level read one level each. */
 
 #define _GNU_SOURCE
 
@@ -14,18 +18,21 @@
    the same numbers in the same steps, and an alpha the alpha test reads
    falls on the same side of its reference in both. ---- */
 
-/* a texel's place along one axis (low, whole already) and the one after it,
-   through the address mode the draw's key settles: wrap on a size that is a
-   power of two below 65536, or clamp (port_shader_level_places' two quick ways, the
-   same places). size: the level's as an integer, size_f as a float.
-   Wrapped: the place's low 16 bits alone, as the fraction of the place over
-   65536, which 128 plus it holds in its own low bits; a place of 2 to the
-   31 or more either way, or no number, counts as 0, whose low bits
-   port_to_whole's 0x80000000 has. Clamped: held within the level while still a
-   float; a place of 2 to the 31 or more, or no number, counts as -1, as
-   port_to_whole's 0x80000000 is below 0. The clamp gives 0 for no number, so
-   that no driver reads outside the level, whatever it makes of the compare
-   before it */
+/* Emit the addressed coordinates of texel low and its neighbor on one axis.
+   low is a whole number stored as a float. size and size_f give the level's length
+   as an integer and a float. The draw's key selects one of the two shortcuts in
+   port_shader_level_places. Both give the same coordinates as the general calculation.
+
+   Wrap requires a power of two below 65536. Only the low 16 bits of low matter.
+   Adding 128 to the fractional part of low / 65536 puts those bits in the low
+   bits of the float. A magnitude of 2^31 or more, or a NaN, gives zero there,
+   just as port_to_whole's 0x80000000 does.
+
+   Clamp keeps both coordinates within the level before converting them to integers.
+   A value at least 2^31 or a NaN counts as -1, so both coordinates clamp to zero.
+   This matches the negative result 0x80000000 from port_to_whole. The clamp itself
+   also maps a NaN to zero, so the read stays inside the level even if the driver
+   handles the preceding comparison differently. */
 static void port_shader_settled_places(struct port_spirv *s, uint32_t low, uint32_t size, uint32_t size_f, int wraps,
 	uint32_t out[2])
 {
@@ -495,14 +502,20 @@ static uint32_t port_shader_weigh_four(struct port_spirv *s, uint32_t texel[2][2
 	return port_shader_mix(s, top, bottom, weight[1]);
 }
 
-/* A read's four texels. A flat texture's are fetched (and through the shadow
-   compare) first; then, behind a branch on the draw's flag for an image of
-   bytes (bytes), the bytes taken back for all four, each channel divided by its
-   divisor; then the border colour where each lands on the border (inside, border:
-   0 for a read with none). An image of four floats needs none of the
-   divisions. A cube map's four the same way: its places are always on its face.
-   An image of fours: one fetch for the four where the places are settled (quick),
-   else each from its own place, its first word */
+/* Emit the four texels for one read and store their result IDs in texel.
+   *block gives the current block's label on entry and the continuation's label on return.
+
+   For float and byte images, fetch all four texels and apply any shadow comparison.
+   When bytes is true, recover the bytes and divide each channel by its divisor.
+   Float images skip this conversion.
+
+   An image of fours packs four neighboring texels into one fetch. When quick is true,
+   use all four words from that fetch. Otherwise fetch each texel at its own coordinates
+   and use the first word.
+
+   Finally, use the border color wherever an axis falls outside the texture in border mode.
+   Cube coordinates stay on their face. Reads without a border need no inside tests
+   and take zero for border. */
 static void port_shader_level_texels(struct port_fragment *f, DWORD stage, int cube, int quick, uint32_t image,
 	uint32_t layer, uint32_t level, uint32_t bytes, uint32_t border, uint32_t x[2][2],
 	uint32_t inside[2][2], uint32_t texel[2][2], uint32_t *block)
@@ -697,14 +710,16 @@ static uint32_t port_shader_volume_level(struct port_fragment *f, DWORD stage, u
 	return port_shader_mix(s, slices[0], slices[1], weight[2]);
 }
 
-/* port_sample_lod: a flat texture, or a cube map's face (its number a
-   layer), at u, v through the stage's level of detail: 0 or below, the
-   magnifying filter on level 0; above, the minifying filter on the level
-   the whole part names (the last at most) and, with the linear mip
-   filter, a part left over and a level after it, on that level too, the
-   two weighed by the part. The second level is behind a branch, so a
-   read of one level does none of it. The four parts. texture_kind: 1 a
-   cube map's face, 2 a volume at u, v and face_or_w, its third coordinate. */
+/* Emit a texture read at the stage's level of detail and put the four component
+   IDs in out, following port_sample_lod. texture_kind selects a flat texture (0),
+   a cube face (1) or a volume (2). All use u and v. face_or_w gives the cube's
+   layer number or the volume's third coordinate.
+
+   At a level of detail of zero or below, use the magnifying filter on level 0.
+   Above zero, use the minifying filter on the integer part of the level of detail,
+   limited to the last level. With linear mip filtering, use the fractional part
+   to blend in the next level if one exists. A branch skips the second read
+   when its weight is zero. */
 void port_shader_sample_lod(struct port_fragment *f, DWORD stage, int texture_kind, uint32_t u, uint32_t v,
 	uint32_t face_or_w, uint32_t out[4])
 {

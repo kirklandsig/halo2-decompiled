@@ -1,7 +1,10 @@
-/* port: tests of what a changing network, a stranger and a flood of
-   datagrams do to the native networking (online_native.h). It is built as a
-   game file is, and each part is a run of its own in a private network
-   (changing_network_test.py).
+/* port: tests how the native networking (online_native.h) handles network
+   changes, strangers and floods of datagrams. Start with the parts table
+   in main to find a test by name. receive_frame and transport_frame
+   simulate the game's network calls for one frame.
+
+   This file builds like a game file. changing_network_test.py runs each
+   part separately in a private network.
 
    It makes the console's calls in the game's order: a receive frame reads the four
    sockets until none gives a packet (network_link_receive 0x92f80), then polls the
@@ -216,9 +219,11 @@ static void key_of(XNKID *kid, XNKEY *key)
 	XNetRegisterKey(kid, key);
 }
 
-/* a datagram's header as another copy of the port writes it with
-   PORT_ONLINE_ADDRESS set and a port base; its length. The sender is an XNADDR as bytes:
-   the address, the base at 8, and the machine's name at 10, which is both */
+/* Writes a datagram header to out and returns its length in bytes.
+   It matches a copy of the port with PORT_ONLINE_ADDRESS and a port
+   base set. In the sender's XNADDR, the address starts at byte 0 and
+   the port base at byte 8. The machine name at byte 10 repeats the
+   four address bytes followed by the two port base bytes. */
 static int header(BYTE *out, int kind, const BYTE *host, unsigned base, const XNKID *kid)
 {
 	port_net_frame frame;
@@ -324,9 +329,11 @@ static void late(void)
 
 /* ---- slow-list: the system takes three seconds to list its cards ---- */
 
-/* the PC has no network at the start, then one, then a better one. The game goes over to each once the list is there, and its
-   own thread never asks the system for a list: neither for the cards nor for their hardware addresses, which name the
-   machine */
+/* Checks that the game takes the first network that appears and then
+   switches to a better one as each list arrives. The PC starts without
+   a network. After the initial list, the game's own thread must never
+   ask the system for the cards or their hardware addresses, which
+   identify the machine. */
 static void slow_list(void)
 {
 	transport_frame();
@@ -846,7 +853,8 @@ static void probes(void)
 	XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE);
 }
 
-/* ---- doubles: a datagram that comes three ways, one for another machine, one of another state of the port ---- */
+/* ---- doubles: repeated datagrams, a datagram for another machine,
+   and one with a different protocol signature ---- */
 
 /* how many of the datagrams the game reads that are sent so many times */
 static unsigned read_after(int s, const BYTE *data, int length, int times)

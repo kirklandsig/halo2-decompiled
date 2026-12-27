@@ -52,7 +52,8 @@ def without_sse(source):
 
 
 def is_optimised(command):
-    """Whether the command asks for clang's optimiser."""
+    """Return True if the last optimization option enables the rounding pass.
+    This test excludes a bare -O, -O0 and commands without an optimization option."""
     levels = [argument for argument in command if re.fullmatch(r"-O[\w]*", argument)]
     return bool(levels) and levels[-1] not in ("-O0", "-O")
 

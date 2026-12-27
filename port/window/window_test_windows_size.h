@@ -1,9 +1,14 @@
-/* port/window/window_test_windows_size.h: a part of window_test_windows.c, the
-   size and the place of the window: the player's resizing, full screen, the
-   wide picture, the scale that fits the display; each reading of the display
-   made to fail; the window cut to nothing; and no display at all. */
+/* port/window/window_test_windows_size.h tests the size and position of
+   the Windows window for window_test_windows.c.
+   Start with mode_resize for the player's resizing and full-screen keys.
+   mode_wide and mode_scale_auto test the wide picture and the opening scale.
+   mode_fullscreen_display tests how the window follows the display.
+   The stand-ins below it let mode_display_fail, mode_display_none and
+   mode_cut simulate failed readings and a window shrunk to nothing.
+   mode_no_display tests a run with no display at all. */
 
-/* the window's place against the display's, both read now */
+/* Returns true if the window and display rectangles can both be read
+   now and match in size and position. */
 static int over_display(void)
 {
 	struct test_rect display, at;
@@ -135,7 +140,8 @@ static void resize_by_player(void)
 	present_sized(100, 90, 4);
 }
 
-/* F11 */
+/* Checks that F11 stays out of the game, switches to full screen with
+   the picture fitted, then restores the window's frame and size. */
 static void resize_f11(void)
 {
 	struct port_window_status status;
@@ -323,10 +329,10 @@ static void mode_scale_auto(void)
 #define TEST_HOLD_MS 6000
 #define TEST_SETTLE_MS 250
 
-/* the window left off the display, as a switch in a moment the display
-   read as another's leaves it: 100 x 60 larger than the display, at its
-   corner (not the 1920 x 826 seen under Wine, so that a moment of that
-   reading during the check cannot pass for the display) */
+/* Places the window at the display's corner, 100 pixels wider and
+   60 pixels taller. This simulates a switch while Wine reports another
+   display's size. The test avoids the 1920 x 826 size seen under Wine
+   so a brief return of that reading cannot make the window appear to fit. */
 static void place_off_display(const struct test_rect *display)
 {
 	system_place(test_window, NULL, display->left, display->top, display->right - display->left + 100,
@@ -709,9 +715,10 @@ static unsigned expected_scale(int display_width, int display_height)
 	return 1;
 }
 
-/* the window over the rectangle; NULL: over the desktop window's
-   rectangle as it reads now (it can read otherwise for a moment while
-   another program of the prefix starts, docs/desktops.md) */
+/* Returns true if the window matches the expected rectangle exactly.
+   With NULL, use the desktop window's current rectangle. It can change
+   briefly while another program starts in the same Wine prefix.
+   See docs/desktops.md. */
 static int over_expected(const struct test_rect *expect)
 {
 	struct test_rect desktop;
@@ -805,7 +812,8 @@ static int display_opens(void)
 	return 1;
 }
 
-/* the display named for the window */
+/* Checks that full screen uses the monitor returned for this window
+   and that leaving full screen restores the original rectangle. */
 static void display_by_name(void)
 {
 	struct port_window_status status;

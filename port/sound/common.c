@@ -58,7 +58,10 @@ static void set_levels(struct voice_settings *voice)
         voice->levels[i] = sound_level(voice->pairs[i].lVolume);
 }
 
-/* The game compares the order and all eight possible pairs. */
+/* Replaces the voice's routes and copies up to eight bin and volume
+   pairs. A null list clears the routing flag. An empty list keeps
+   the flag set with no routes. The game compares the order and all
+   eight possible pairs. */
 void sound_set_bins(struct voice_settings *voice, const DSMIXBINS *bins)
 {
     sound_lock_and_mix();
@@ -73,8 +76,9 @@ void sound_set_bins(struct voice_settings *voice, const DSMIXBINS *bins)
     sound_unlock();
 }
 
-/* The game sends one volume per distinct bin, including repeats in
-   the original routing. The identity and order of the routes stay intact. */
+/* Updates every route whose bin matches a supplied volume. The game
+   sends one volume per distinct bin, so repeated routes get the same
+   volume. The identity and order of the routes stay intact. */
 void sound_set_levels(struct voice_settings *voice, const DSMIXBINS *bins)
 {
     sound_lock_and_mix();

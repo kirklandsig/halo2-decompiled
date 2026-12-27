@@ -1,4 +1,6 @@
-// Host one game in the Android game process.
+// Host one game in the Android game process and return its report to the launcher.
+// Start at update to see when the game runs or pauses. Follow end to see
+// how it stops and returns the result.
 // The UI thread owns the surface and input. A separate thread runs the
 // control calls that can wait for a game frame.
 package io.github.kirklandsig.halo2port;

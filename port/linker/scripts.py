@@ -1,4 +1,8 @@
-"""The game's own scripts, read from a running program's memory."""
+"""Read the game's scripts from a running program's memory.
+
+Start with read_scripts for the game clock and live script threads.
+ScriptBodies.take records the requested script bodies as they change.
+Both readers use hs_expression to follow calls and their arguments."""
 
 import collections
 import re

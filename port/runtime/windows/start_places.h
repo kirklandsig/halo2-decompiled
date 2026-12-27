@@ -1,8 +1,9 @@
-/* port/runtime/windows/start_places.h: where the program's threads are, for the start-up's reports (start.c): the callers
-   on a stack, and a line for each thread, at a crash (start_crash.h), at a time limit and on request (start_watch.h).
+/* port/runtime/windows/start_places.h reports where the program's threads are at a crash (start_crash.h),
+   at a time limit or on request (start_watch.h). It is part of start.c.
+   Start with port_threads_places for the list of threads and port_callers for the search for callers on a stack.
 
-   Any of the threads may hold any lock, so this reads memory and registers and takes none of the C library's or the
-   heap's while one is held still. */
+   Any thread may hold any lock. While a thread is suspended, the report reads memory and registers
+   without taking any lock of the C library or the heap. */
 #ifndef PORT_WINDOWS_START_PLACES_H
 #define PORT_WINDOWS_START_PLACES_H
 
@@ -175,7 +176,10 @@ static void port_main_thread_place(void)
 	port_say(text);
 }
 
-/* Only read memory while a thread is suspended. It may hold any lock,
+/* Copies up to port_place_words words from the stack pointer toward the
+   top of the stack. Returns the number copied, or zero if the pointer is
+   out of bounds, is unaligned or has no whole word left to read.
+   Only read memory while a thread is suspended. It may hold any lock,
    including the heap's and standard error's. */
 static unsigned long port_copy_stack_words(const struct port_thread_context *place, unsigned long *words)
 {
@@ -283,8 +287,9 @@ static void port_thread_place(unsigned long id, const struct port_thread_context
    A line before the list gives the thread count and one after it gives the number of lines written.
 
    At a crash, adds the faulting thread first, with the registers saved by the exception.
-   At the time limit (CRASHED null and REQUEST zero), also omits the sleeping fallback thread.
-   A nonzero REQUEST identifies the request whose thread writes the report. */
+   When CRASHED is null, omits the fallback thread if its ID is known.
+   A zero REQUEST then means the time limit. A nonzero REQUEST identifies
+   the request whose thread writes the report. */
 static void port_threads_places(const struct port_thread_context *crashed, unsigned long request)
 {
 	static unsigned long ids[PORT_PLACE_THREADS];

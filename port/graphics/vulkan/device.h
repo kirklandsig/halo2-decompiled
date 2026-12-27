@@ -1,5 +1,6 @@
 /* port/graphics/vulkan/device.h: opens the backend's Vulkan device, chooses its features and formats
    and creates the command buffers, fences and render passes shared by all frames.
+   Start at port_vulkan_start_one to see how the backend sets up one card.
    Vulkan 1.0 is enough. "What it asks of the card" in ../docs/vulkan.md covers optional features and fallbacks.
    Part of graphics_vulkan.c. */
 
@@ -29,8 +30,8 @@ static int port_vk_image_fits(uint32_t format, VkFlags usage, VkExtent3D const *
 
 static int port_vk_hung;                 /* (commands.h) */
 
-/* an image, where the card makes such a one; 1 when it did. A device that hangs
-   is not asked: the wait for what was let go to make room may have shown it */
+/* Checks whether the card supports the requested image and returns 1 if it creates the image.
+   Skip a hung device. The wait to free resources for this image may reveal the hang. */
 static int port_vk_image_make(VkImageCreateInfo const *info, VkImage *image)
 {
 	return !port_vk_hung && port_vk_image_kind_fits(info->format, info->imageType, info->flags, info->usage, &info->extent,
@@ -194,7 +195,9 @@ static char const *port_vk_ordered_ask(VkPhysicalDeviceRasterizationOrderAttachm
 	return port_vk_blend_reads ? name : NULL;
 }
 
-/* the device, with what it has of the features and the extension wanted */
+/* Opens the logical device with the selected features and optional extension.
+   Gets its queue and records which memory types the backend can use.
+   Returns 1 on success. */
 static int port_vk_device_open(void)
 {
 	static float const priority = 1.0f;
@@ -365,8 +368,9 @@ static int port_vk_pass_make(uint32_t format, int colour, int depth, VkRenderPas
 	return 0;
 }
 
-/* all of them: the colour's, and the depth buffer's where the card has a
-   format for it */
+/* Creates every render pass with at least one attachment, loading or clearing each
+   attachment at the start. Includes depth only if the card has a suitable format.
+   Returns 1 if all the required passes are ready. */
 static int port_vk_passes_make(void)
 {
 	int colour, depth;

@@ -14,7 +14,10 @@
    Threads. Only the signal handler has a thread to help it. macOS wants devices looked at on the program's first thread,
    where the game runs. The gamepads are read at each XInputGetState (before_read) and at each XGetDeviceChanges for
    gamepads (port_mac_gamepads_poll), once a frame whether or not a gamepad is in, so one plugged in later is found.
-   A press that begins and ends between two reads is lost. Only the motors' stop may come from another thread. */
+   A press that begins and ends between two reads is lost. Only the motors' stop may come from another thread.
+
+   Shutdown starts at stop_on_signals, even when gamepads are off. For signals that would end the program,
+   a helper thread waits for pending saves and tries to stop the motors before it sends the signal again. */
 #include <CoreFoundation/CoreFoundation.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -149,7 +152,8 @@ static int initialize(void)
     return 0;
 }
 
-/* lock held, as for the rest of what touches pads */
+/* Close the controller, clear its slot and tell the runtime that the gamepad is gone.
+   The caller holds the lock, as for all access to pads. */
 static void take_out(int port)
 {
     sdl.GameControllerClose(pads[port].controller);
@@ -271,7 +275,9 @@ static void motors(void)
     }
 }
 
-/* lock held, on the first thread. The window's way out after a failed start ends the whole library: start again */
+/* Refresh SDL's controller state and discard the queued joystick events. Return 1 when the state is ready.
+   Call on the first thread with the lock held. If the window shuts down SDL after a failed start,
+   disconnect the old controllers and restart the controller subsystem. Return 0 and stop polling if that fails. */
 static int update(void)
 {
     if (!sdl.WasInit(SDL_INIT_GAMECONTROLLER)) {

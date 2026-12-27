@@ -1,7 +1,11 @@
-/* port/graphics/graphics_raster_lanes.h: the band walk's rows, several columns
-   at a time. A part of graphics_raster.c, which includes it once a form
-   (graphics_lanes.h) and says at "the band walk four or eight columns at a
-   time" what each lane does. */
+/* port/graphics/graphics_raster_lanes.h draws a triangle's rows in one band,
+   four or eight columns at a time. Start at PORT_W(rows_of) for the row
+   loop. PORT_W(rows) chooses its form. PORT_W(covered) separately finds
+   the rows of a small triangle that have a covered pixel.
+
+   graphics_raster.c includes this file once for each form in graphics_lanes.h.
+   Its section "the band walk four or eight columns at a time" explains
+   what each lane does. */
 
 #include "graphics_lanes.h"
 
@@ -510,15 +514,16 @@ static __attribute__((noinline)) unsigned long PORT_W(out_even)(struct port_rast
 	return PORT_W(finish)(w, p->column, p->row, p->depth, PORT_WIDE_LANES, 1, out);
 }
 
-/* COUNT such groups of one row from COLUMN on, of a draw without a depth or
-   stencil test, in place of the walk's own steps at each group (its edges,
-   its places set out and read again). Where every stage reads all four
-   parts and none is gray, the unscaled reads take the four together
-   (graphics_wide.c's port_wide_even.plain), which is where the time goes;
-   the walk alone is not what such a pass waits for. The colours of the
-   columns at hand are written before the run goes on to the next, as a draw
-   that weighs a colour needs its own at every group
-   (port/speed/host/row_reads_test.c). */
+/* Draw COUNT full groups starting at COLUMN in ROW and return the number
+   of pixels written. The texture stages read by rows. The draw has no
+   depth or stencil test, so the loop skips the usual work of computing
+   edges and storing and reading back pixel positions for each group.
+
+   When every stage reads all four parts and none is gray, unscaled reads
+   take all four together (port_wide_even.plain in graphics_wide.c).
+   These reads take much of the time even with the shorter row loop.
+   Finish each group before advancing because a draw that interpolates
+   color needs each group's own color (port/speed/host/row_reads_test.c). */
 static __attribute__((noinline)) unsigned long PORT_W(even_run)(struct port_raster_wide const *w, long column, long row,
 	unsigned count)
 {
@@ -541,11 +546,12 @@ static __attribute__((noinline)) unsigned long PORT_W(even_run)(struct port_rast
 }
 #endif
 
-/* how many of the GROUPS from the one whose edges' values are AT are whole,
-   at least the one: a row's kept columns lie side by side, so where the
-   last of some groups is whole, so are those before (a triangle whose
-   edges' values do not fit goes through its rows' kept columns alone: each
-   group full of them is whole) */
+/* Return a safe number of whole groups to draw together, starting at AT.
+   The first group is whole. Try the last of GROUPS and then the one
+   before it. If neither is whole, return 1 even if more groups are whole.
+   The covered columns form one run, so every group between two whole
+   groups is whole. When the edge values do not fit in 32 bits, the caller
+   already has only covered columns and can take every full group. */
 PORT_W_INLINE int PORT_W(whole_groups)(wide_ivec const at[3], wide_ivec const ahead[3],
 	wide_ivec const edge_threshold[3], long groups)
 {
@@ -707,10 +713,11 @@ static __attribute__((noinline)) void PORT_W(carry_begin)(struct port_raster_wid
 	carry->used_count = (unsigned)count;
 }
 
-/* a triangle's or a row's last pixels, too few for a span (the lanes past
-   them take the first one's numbers): behind the draw's that wait, or,
-   where a level of detail is NaN or a stage looks at an earlier one's
-   texel, a span of their own */
+/* Add the triangle's remaining pixels in this band to the draw's waiting
+   pixels. Return the number of pixels finished now. There are too few new
+   pixels for a full span, so unused lanes take the first pixel's values.
+   If a level of detail is NaN or a stage uses an earlier stage's texel,
+   draw the new pixels in a span of their own. */
 static __attribute__((noinline)) unsigned long PORT_W(rest)(struct port_raster_wide const *w, struct PORT_W(waiting) *p,
 	unsigned lanes)
 {
@@ -1090,7 +1097,7 @@ PORT_W_INLINE void PORT_W(row_shares)(struct PORT_W(row) const *r, wide_vec edge
 #endif
 }
 
-/* and a group on */
+/* Advance all three edge values to the next group of columns. */
 PORT_W_INLINE void PORT_W(row_on)(struct PORT_W(row) *r, struct PORT_W(edges) const *e)
 {
 	int i;
@@ -1352,7 +1359,7 @@ PORT_W_INLINE void PORT_W(test_group)(struct port_raster_wide const *w, struct P
 }
 
 /* Whole groups go straight to the pixel stage. Other lanes wait here
-   until they fill a span or the row or triangle ends. */
+   across rows until they fill a span or the triangle ends in this band. */
 struct PORT_W(spans)
 {
 	struct PORT_W(waiting) waits, whole;
@@ -1427,7 +1434,10 @@ PORT_W_INLINE void PORT_W(count_rejected)(struct port_pixel_counts *counts, stru
 	counts->stencil_tested_out += out->stencil;
 }
 
-/* Draw the triangle's rows in this band and return the number of pixels written.
+/* Draw the triangle's rows in this band and return the number of pixels
+   finished during this call. The count includes any waiting pixels from
+   earlier triangles finished here. It excludes pixels left waiting for
+   the next triangle.
    APART is the distance between columns, 1 normally or 2 for even columns only. */
 PORT_W_INLINE unsigned long PORT_W(rows_of)(struct port_raster_wide const *w, DWORD depth_kind, int stencil, int holes,
 	int apart)

@@ -1,5 +1,6 @@
-/* port/runtime/windows/start_watch.h: what a run can be watched by (start.c), each by a setting: a time limit that ends the
-   program with a list of its threads, the same list on request, and a line for each thread as it starts and ends. */
+/* port/runtime/windows/start_watch.h lets start.c monitor a run through three settings.
+   Start with port_start_watchers for a list of threads on request or a time limit that lists the threads
+   and ends the program. Start with port_seen_threads_start for the log of thread starts and ends. */
 #ifndef PORT_WINDOWS_START_WATCH_H
 #define PORT_WINDOWS_START_WATCH_H
 
@@ -166,10 +167,13 @@ static void port_seen_say(struct port_seen_thread *seen)
 	port_say(text);
 }
 
-/* the thread-local callback: reason 1 the image's load (on the main
-   thread), 2 a thread's start, 3 a thread's end. A thread's information
-   block holds its id at 0x24, its stack's top at 4 and the lowest address
-   reserved for its stack at 0xe0c */
+/* Records thread starts and logs starts and ends when logging is on.
+   Before startup reads the setting, the callback saves up to
+   PORT_SEEN_THREADS starts for later reporting. It does not save ends.
+   Windows calls this thread-local callback with reason 1 when the image
+   loads on the main thread, 2 when a thread starts and 3 when one ends.
+   A thread's information block holds its ID at 0x24, its stack's top at 4
+   and the lowest address reserved for its stack at 0xe0c. */
 static void __stdcall port_thread_seen(void *image, unsigned long reason, void *reserved)
 {
 	struct port_seen_thread own, *seen = &own;

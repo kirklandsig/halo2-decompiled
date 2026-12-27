@@ -1,5 +1,9 @@
-/* port/runtime/windows/start_test.c: the test of the port's Windows start-up (start.c, with start_msvcrt.c or
-   start_ucrtbase.c). Only for Windows.
+/* port/runtime/windows/start_test.c tests the port's Windows start-up (start.c with start_msvcrt.c or
+   start_ucrtbase.c). It also stands in for the game in tests of launch_windows.c, play.cmd and
+   windows/run_program.py. It builds only for Windows.
+
+   Start with main at the end of the file. It looks up the requested mode in port_modes.
+   If no mode matches, port_plain_checks tests what start-up provides for main and registers the exit functions.
 
    A plain C program, linked with the start-up for each Windows C library and started under Wine in several modes
    (HALO2_PORT_TEST_MODE). The ordinary runs have the arguments "first" and "two words" and HALO2_PORT_TEST_VALUE=start
@@ -398,10 +402,12 @@ __attribute__((noinline)) static void port_call_driver(void *(__cdecl *fill)(voi
 	__asm__ volatile("pushl $64\n\tpushl $1\n\tpushl $16\n\tmovl $16, %%ebp\n\tcall *%0" : : "a"(fill) : "memory");
 }
 
-/* each level keeps 20 KB of zeroed variables below its caller's return
-   address, and uses its callee's result (no tail call). Asking for the frame's
-   address gives it a frame pointer, as every function of the game has. The
-   last one crashes, or in a library where it is given one's function */
+/* Builds a chain of calls that crashes at level zero. If port_deep_fill is set,
+   port_call_driver causes the crash in the C library's memset. Otherwise
+   port_deep writes to an invalid address itself.
+   Each call keeps 20 KB of zeroed variables below its caller's return address.
+   It uses the next call's result to prevent a tail call. Asking for the frame's
+   address gives it a frame pointer, as every function of the game has. */
 static void *(__cdecl *port_deep_fill)(void *, int, unsigned int);
 __attribute__((noinline)) static int port_deep(int level)
 {

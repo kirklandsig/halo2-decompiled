@@ -1,5 +1,7 @@
 /* Tests the game library from a host that loads it as an app does.
-   It checks pause, restart and what remains of the host's state after shutdown. */
+   Start at main for the order of the pause, restart and shutdown checks.
+   The host also checks that the game leaves its memory and other state intact.
+   check_java_range tests how the game borrows and returns Java heap pages. */
 #define _GNU_SOURCE
 #include "app.h"
 #include <dirent.h>
@@ -61,8 +63,9 @@ static void *host_thread(void *block)
 	return NULL;
 }
 
-/* Inspect the actual mappings too: a counter alone could miss one
-   that never made the list in the first place. */
+/* Counts mappings that start below 4 GB. Rejects any mapping that is
+   both writable and executable. Read the actual mappings because the
+   game's counter could miss one that never made its list. */
 static unsigned low_maps(void)
 {
 	FILE *maps = fopen("/proc/self/maps", "r");
@@ -111,8 +114,11 @@ static unsigned char *java_range(uintptr_t start, const char *name)
 }
 
 /* Checks which pages of a simulated Java heap the game can borrow and how it returns them.
-   Zero runs means startup must fail. Each stop must preserve the host's values
-   and leave the borrowed pages zeroed and writable. */
+   Zero runs means startup must fail. The first case has a page in use.
+   The second puts the game's address inside the first 64 MB that Java keeps.
+   The third has the wrong heap name. The fourth allows two successful starts.
+   Each stop must preserve the host's values and leave the borrowed pages
+   zeroed and writable. */
 static void check_java_range(void)
 {
 	static const struct { uintptr_t start, used; int runs; const char *name; } cases[] = {

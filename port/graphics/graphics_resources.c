@@ -1,8 +1,12 @@
-/* port/graphics/graphics_resources.c: the device's resources: textures (flat, cube, volume), palettes and surfaces, made,
-   locked, tested for busy, described and released, and the headers the game builds itself.
+/* port/graphics/graphics_resources.c creates, registers, locks, tests, describes and releases
+   textures (flat, cube and volume), palettes and surfaces.
 
-   A resource is a header the game sees and real memory of the size that header describes, in the device's video memory
-   (graphics_memory.c), until the game releases it. Each call says above it what its callers rely on. */
+   Start with port_resource_new and port_D3DResource_Release to see who owns the memory.
+   The game sees a header. A resource the device creates can own video memory
+   (graphics_memory.c). A surface for a texture level shares the texture's memory
+   and holds a reference to the texture. The game also builds headers for its own memory.
+
+   The comments above the calls explain what their callers rely on. */
 
 #define _GNU_SOURCE
 #include <pthread.h>
@@ -103,17 +107,26 @@ static BYTE *port_container_bits(struct D3DPixelContainer const *container, DWOR
 
 /* ---- creating ---- */
 
-/* D3DDevice_CreateTexture2(width, height, depth, levels, usage, format, type): texture_create_2d (flat: depth
-   1), texture_build_cubemap (cube: width = height = the edge) and texture_build_volume (volume) pass the levels
-   the bitmap has (levels + 1), a usage word from g_texture_usage_flags_table and a device format from
-   g_texture_hardware_format_table (row 0 swizzled, row 1 linear), and test the result for null; then the game
-   locks level 0 (placeholder_textures_create fills g_placeholder_flat_texture, g_placeholder_volume_texture and
-   g_placeholder_cube_texture), takes level 0's surface (small_render_targets_create) and releases each with
-   D3DResource_Release (small_render_targets_dispose). So: a header of the game's texture form (the common word
-   0x1040001 its inlined creation writes, the format word as texture_cache_bitmap_build_texture builds it: log2
-   sizes for a swizzled format; a linear one is (format << 8) | 0x10029 with the size word, as
-   texture_cache_level_build_texture builds it) and memory for every face and level. A linear texture has one
-   level. Null for a size that is not a power of two where the format word needs one, or no memory. */
+/* D3DDevice_CreateTexture2 returns a texture header with memory for every face and level.
+   It returns NULL if the dimensions or format do not fit, the layout gives no bytes
+   or allocation fails. A swizzled texture needs power-of-two dimensions.
+   A linear texture has one level.
+
+   texture_create_2d passes depth 1. texture_build_cubemap passes the edge length
+   for both width and height. texture_build_volume creates a volume. All three pass
+   the bitmap's level count (levels + 1), a usage word from g_texture_usage_flags_table
+   and a device format from g_texture_hardware_format_table (row 0 swizzled, row 1 linear).
+   They test the result for NULL.
+
+   The common word is 0x1040001, as in the game's inline creation code.
+   texture_cache_bitmap_build_texture stores the base-2 logarithms of the dimensions
+   in the format word. For a linear texture, texture_cache_level_build_texture uses
+   (format << 8) | 0x10029 and a separate size word.
+
+   placeholder_textures_create locks level 0 to fill g_placeholder_flat_texture,
+   g_placeholder_volume_texture and g_placeholder_cube_texture.
+   small_render_targets_create takes the surface of level 0.
+   small_render_targets_dispose releases the surfaces and textures with D3DResource_Release. */
 PORT_GFX_CALL(D3DDevice_CreateTexture2);
 struct D3DTexture *WINAPI port_D3DDevice_CreateTexture2(UINT width, UINT height, UINT depth, UINT levels, DWORD usage,
 	D3DFORMAT format, port_d3dresourcetype type)
@@ -241,18 +254,20 @@ static int port_is_set(void const *header)
 	return 0;
 }
 
-/* D3DResource_Release(resource): the game releases what it created
-   (small_render_targets_dispose: the two render textures and their level surfaces, a surface
-   before its texture; placeholder_textures_dispose; bitmap_release_texture_and_memory's
-   bitmaps), what it got (frame_buffers_release, back_buffer_swap, screen_overlay_draw: frame
-   buffers) and one header it built itself (decals_free_vertex_memory's g_decal_vertex_buffer);
-   One reference less; a resource the device created, except a frame buffer, goes away with
-   its last (a level's surface releases its texture); a header the game built itself only loses
-   the reference. A texture or a palette a stage still has set goes only when the stage is given
-   another (port_resource_unset below), as the console's device keeps what is set on it. The
-   draws read the stage's header until then; and texture_stages_apply sets a texture only where
-   its address differs from the last one's, so a new texture must not get the address
-   of one still set. */
+/* D3DResource_Release drops one reference if any remain. At zero references it frees
+   a resource the device creates unless it is a frame buffer or a stage still uses it.
+   A surface for a texture level also releases its parent texture. A header the game
+   builds itself only loses the reference.
+
+   The console's device keeps a texture or palette while a stage uses it.
+   port_resource_unset frees it once the last stage lets it go and no references remain.
+   Draws read the header until then. texture_stages_apply sets a texture only when its
+   address changes, so a new texture must never get the address of one still set.
+
+   small_render_targets_dispose releases the surfaces before their two render textures.
+   placeholder_textures_dispose and bitmap_release_texture_and_memory release textures too.
+   frame_buffers_release, back_buffer_swap and screen_overlay_draw release frame buffers.
+   decals_free_vertex_memory releases a header the game builds, g_decal_vertex_buffer. */
 PORT_GFX_CALL(D3DResource_Release);
 void WINAPI port_D3DResource_Release(struct D3DResource *resource)
 {
@@ -398,11 +413,10 @@ void port_busy_counts(unsigned long long counts[4])
 		counts[i] = port_busy_marks[i];
 }
 
-/* D3DResource_IsBusy(resource): render_target_release and render_targets_update test
-   an entry's headers before they reuse its memory, and the texture cache
-   (texture_cache_entry_busy) tests a resident entry with a read task.
-   The game tests the result for nonzero (or > 0 through the member
-   form). Wait for the resource's memory, then return FALSE. */
+/* D3DResource_IsBusy waits for the resource's memory and always returns FALSE.
+   The game treats a nonzero result as busy (greater than zero in the member form).
+   render_target_release and render_targets_update test an entry's headers before
+   reusing its memory. texture_cache_entry_busy tests a resident entry with a read task. */
 PORT_GFX_CALL(D3DResource_IsBusy);
 BOOL WINAPI port_D3DResource_IsBusy(struct D3DResource *resource)
 {
@@ -552,11 +566,13 @@ void WINAPI port_D3DPalette_Unlock(struct D3DPalette *palette)
 
 /* ---- surfaces ---- */
 
-/* D3DTexture_GetSurfaceLevel2(texture, level): small_render_targets_create takes level
-   0 of its two 64 x 64 render textures (the surfaces of g_surface_resource_pairs), tests each
-   for null and releases them before the textures (small_render_targets_dispose). So:
-   a surface header (0x18 bytes) over the level's memory, with the
-   texture as its parent, holding a reference on the texture. */
+/* D3DTexture_GetSurfaceLevel2 returns a surface that shares the level's memory
+   and holds a reference to its parent texture. Its header takes 0x18 bytes.
+   It returns NULL if the level is missing or allocation fails.
+
+   small_render_targets_create takes level 0 of its two 64 x 64 render textures
+   for the surfaces in g_surface_resource_pairs and checks each result for NULL.
+   small_render_targets_dispose releases the surfaces before the textures. */
 PORT_GFX_CALL(D3DTexture_GetSurfaceLevel2);
 struct D3DSurface *WINAPI port_D3DTexture_GetSurfaceLevel2(struct D3DTexture *texture, UINT level)
 {

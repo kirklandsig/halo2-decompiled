@@ -352,7 +352,8 @@ def timing(said, late=0.0):
 
 
 def within(what, values, least, most):
-    """a problem's words when one of the values is outside, or there is none"""
+    """Return an empty list if there is at least one value and all values are within the inclusive limits.
+    Otherwise return a list with one description of the problem."""
     if values and min(values) >= least and max(values) <= most:
         return []
     return ["%s from %s to %s s, not %.4f to %.4f" % (what, min(values, default=None), max(values, default=None), least,
@@ -778,7 +779,8 @@ def pictures_match_surface(said, whole_pictures):
         p["sum"] == whole_pictures.get(p["number"]) for p in said["pictures"])
 
 
-# Check every pixel of a picture copied away from the top left corner.
+# Compare the moved pictures with the originals by checksum and sample colors.
+# Check that the bytes outside each picture stay intact.
 def check_offset_picture_fits_wider_surface(cases, plain, whole_pictures):
     said = cases.play(plain, "samples=1", "pitch=400", "x=5", "y=3", "rows=60", "skip=6")
     cases.check("a wider surface, the film at column 5 and row 3: every pixel in its place, nothing beside it",

@@ -1,4 +1,6 @@
-"""--watch: values read from a running program through names, offsets and indexes."""
+"""Read values from a running program by name, offset and index.
+Start at watch_parse for the --watch syntax and watch_globals for the addresses.
+read_watches takes one sample. WatchList adds watches while the program runs."""
 
 import os
 import re
@@ -92,8 +94,10 @@ def watch_kind(m):
 
 
 def watch_parse(spec, labels):
-    """Parse one --watch spec into (label or None, expression, kind). Raise WatchError for an invalid spec.
+    """Parse one --watch spec into (label or None, expression, kind).
     labels maps earlier labels to (position, kind).
+    The parser reports invalid specs with WatchError. A number that matches the pattern but fails
+    conversion, such as the offset in g+08, can raise ValueError directly.
 
     expression   (NAME, list of steps)
     step         ("add", number), ("through", offset) or ("index", source, mask or None, scale)

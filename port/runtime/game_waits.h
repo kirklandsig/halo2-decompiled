@@ -9,9 +9,11 @@
    identified by the return address of the SwitchToThread call. */
 void port_wait_turn(const void *place);
 
-/* Return 1 if the game thread has been polling for at least two turns
-   and two milliseconds. The file thread can then stop waiting for a map
-   flush while the flush continues in the background (map_copies.c). */
+/* Returns 1 if the game thread is still polling and the wait has lasted
+   at least two turns and two milliseconds. A turn must be in progress
+   or have ended less than a millisecond ago.
+   The file thread can then stop waiting for a map flush while the flush
+   continues in the background (map_copies.c). */
 int port_game_waits_long(void);
 
 /* around a call that does file work (enum port_file_work). Nothing on the

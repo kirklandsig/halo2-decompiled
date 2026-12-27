@@ -1,11 +1,16 @@
-/* port/graphics/graphics_state.c: the headless device's state: the render
-   and texture-stage state tables the game also reads and writes by name,
-   the simple render states' method words, the shaders and their
-   constants, the textures, palettes and indices set on the stages, the
-   scissors, the stipple and the depth clip planes. A state set is kept,
-   and read back where the game reads it.
+/* port/graphics/graphics_state.c keeps the graphics device's state and
+   returns the values the game reads back.
 
-   Each call says above it what its callers rely on. */
+   Start at port_render_state_set. It runs pending commands with the old
+   state before it changes the render state table. Some state changes also
+   update the constants that the next draw takes from the pixel program.
+
+   The game also reads and writes the render and texture stage tables by
+   name. This file supplies the method words for simple render states and
+   handles shaders, their constants, vertex streams, textures, palettes,
+   indices, scissors, stipple patterns and depth clip planes.
+
+   The comments above the calls describe what their callers rely on. */
 
 #define _GNU_SOURCE
 #include <string.h>

@@ -38,9 +38,12 @@ def judge_end(game, asked):
 
 
 def why_ended(entry, values, teams, players):
-    """Why a round ended, from what stood there as it did: the time (game_engine_update_round_clock), a side's score
-    (game_engine_add_player_score, game_engine_add_team_score), or fewer than two sides where there were more
-    (game_engine_find_last_side_in_play)."""
+    """Return the first reason that fits the round's final state.
+    "score" means a side reaches the limit (game_engine_add_player_score,
+    game_engine_add_team_score). "time" means the round clock runs out
+    (game_engine_update_round_clock). "left" means fewer than two sides
+    remain where there were more (game_engine_find_last_side_in_play).
+    Treat the end as "menu" if none of these tests applies."""
     limit, best = limit_of(values), max([s[2] for s in entry["scores"]] or [0])
     if teams:
         best = max([s[1] for s in entry["team_scores"]] or [0])
@@ -93,9 +96,12 @@ def judge_ties(ended):
 
 
 def judge_clock(ended):
-    """The rounds that their time ended. The clock is the host's. A guest counts ticks of its own from the moment it
-    came in, more of them than the host's clock where the host is slow and fewer where it is slow itself, so there only
-    the clock can be held: it ran down to 0."""
+    """Check the clock in rounds that end on time.
+    For a guest with a recorded arrival, check that the host's clock starts
+    above zero and within the round limit at arrival and reaches zero or less.
+    The guest counts its own ticks after joining. Either machine can run slower
+    than the other, so those ticks need not agree with the host's clock.
+    Otherwise, compare elapsed ticks with the round limit plus any extra time."""
     asks, more = ended.values[0xa], ended.game.get("extra", 0.0)    # ({game extends N} held one round open for so long)
     shown, right = [], True
     for r in ended.ended_by("time"):
@@ -187,8 +193,9 @@ def judge_standings(game, shown):
 
 
 def team_score(way, scores):
-    """What game_engine_add_team_score makes of a team's players' SCORES by setting 0x17: their sum, or the least or the
-    most of them, which only rises."""
+    """Return the expected team score for game_engine_add_team_score.
+    Setting 0x17 selects the sum (0), minimum (1) or maximum (2) of the
+    players' SCORES. Raise a negative minimum or maximum to zero."""
     return sum(scores) if way == 0 else max(0, min(scores) if way == 1 else max(scores))
 
 

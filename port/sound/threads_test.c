@@ -93,7 +93,8 @@ void SOUND_VOICE_CALL __wrap_sound_voice_mix(struct sound_mix *mix, unsigned fra
 }
 #endif
 
-/* The queue's thread: the output that it plays to. */
+/* Calls visit() on the queue thread and discards the samples.
+   Returns 1 to tell the queue that the host accepts every frame. */
 static int play(const int16_t *samples, unsigned frames)
 {
     (void)samples;
@@ -107,9 +108,10 @@ static void finish(int played)
     (void)played;
 }
 
-/* Waits until the other thread has come by, WAIT_MS at most, and gives whether
-   it has. With an overflow the program should end meanwhile. If it still runs
-   after WAIT_MS more, that is a failure. */
+/* Returns 1 if the other thread reaches visit() and no overflow is requested.
+   Waits for up to wait_ms sleeps of one millisecond each for the thread to arrive.
+   An overflow should end the program. If it survives another wait_ms sleeps,
+   report a failure and return 0. */
 static int waited(void)
 {
     for (unsigned ms = 0; ms < wait_ms && !__atomic_load_n(&seen, __ATOMIC_ACQUIRE); ++ms)

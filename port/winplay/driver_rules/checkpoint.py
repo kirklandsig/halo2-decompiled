@@ -165,7 +165,9 @@ class Checkpoint(Rule):
             "has made its checkpoint, or waits no more", tick - k["since"], self.where(pos)))
 
     def keeps(self, seconds, tick, pos, fw):
-        """The rule for one sample: whether the unit does nothing else for it."""
+        """Manage the wait for a checkpoint and any retreat to a safer place.
+        Return True when waiting or retreating takes the unit's turn.
+        Return False when the driver can act normally again."""
         s = self.s
         if (s.get("keeping") or {"since": tick})["since"] > tick:
             s.pop("keeping")                    # (the level was set back since)

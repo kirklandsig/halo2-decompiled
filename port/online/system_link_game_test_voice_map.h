@@ -1,6 +1,10 @@
-/* port: the system link game test: voice mail, the turns of talk in the map, and
-   the sound file that the host speaks there. What the talk is and what it needs:
-   system_link_game_test_voice.h. full_house_test.cpp includes this file too. */
+/* port: This file tests voice mail and speech in the map in a system link game.
+   Start with voice_mail_on_the_host for recording and playback. For turns of
+   speech, voice_frame collects the observations and voice_report checks them.
+   For the sound file that the host speaks, follow speak_map_begin,
+   speak_map_frame and speak_map_report.
+   system_link_game_test_voice.h explains the tests and what they need.
+   full_house_test.cpp includes this file too. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_VOICE_MAP_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_VOICE_MAP_H
 
@@ -201,15 +205,17 @@ struct s_voice_places
 	long count;
 };
 
-/* puts player i VOICE_EDGE inside the talker's reach or outside it, unless it
-   stands there already. at: where it stands; centre: where the talker does.
-   The place is on the far side of the talker, or else a sixteenth of a turn at a
-   time round from there, the first with level ground at that distance. When no
-   direction has any, the same again 1.5 and then 3 farther from the reach's
-   edge. A move of a client's player holds on both copies only when it is longer
-   than 3 (docs/system_link_game.md, "The host's moves of a client's player"), so
-   no nearer place is taken, and none that is too near another player or in a kill
-   volume */
+/* Tries to put player i VOICE_EDGE inside or outside the talker's reach.
+   The player starts at at and the talker stands at centre. If the player is
+   already within VOICE_MARGIN of the desired distance, it stays there.
+   The search starts beyond the talker, with a small turn for each player.
+   It tries directions on either side in steps of a sixteenth of a turn.
+   If none works, it tries again 1.5 and then 3 units farther from the edge.
+   A target needs level ground outside kill volumes and at least VOICE_APART
+   between it and other listeners or targets already assigned in this turn.
+   The move must cover at least 3.5 units. A client's move holds on both copies
+   only if it exceeds 3 units (docs/system_link_game.md, "The host's moves of
+   a client's player"). If no target works, the player stays where it is. */
 static void voice_place_player(long i, long unit_index, const real *at, long talker, const real *centre, bool inside,
 	s_voice_places *places)
 {
@@ -261,12 +267,9 @@ static void voice_place_player(long i, long unit_index, const real *at, long tal
 			inside ? "inside" : "outside", talker, i, now);
 }
 
-/* The host tries to put every other player on foot inside or outside the talker's
-   reach. Nobody moves unless the talker is on foot. If no direction works,
-   voice_place_player tries 1.5 and then 3 units farther from the edge.
-   It keeps targets at least VOICE_APART from other listeners and at least
-   3.5 units from the player's current position. A client's move holds on both
-   copies only if it exceeds 3 units (docs/system_link_game.md). */
+/* The host tries to put every other player on foot inside or outside the
+   talker's reach. Nobody moves unless the talker is on foot.
+   voice_place_player chooses a position for each listener. */
 static void voice_place(long talker, bool inside)
 {
 	real centre[3];
@@ -603,7 +606,7 @@ static bool safe_walk_told;
 struct s_speak_map
 {
 	bool wanted;		/* there is to be one */
-	bool placed;		/* the host has put the others in their places */
+	bool placed;		/* the host has tried to place the other players */
 	bool begun;
 	bool ended;		/* the listen too */
 	long frames;		/* this copy's frames from the talk's start to the listen's end */
@@ -719,8 +722,9 @@ static void speak_map_report(long own, bool hosting)
 		return;
 	}
 
-	/* the talker: the lobby's, or else the player that the game most often took
-	   as talking; and where it was */
+	/* Use the lobby's talker if known. Otherwise take the first other player
+	   in slot order that the game marks as talking in at least one frame.
+	   The distance measurements are available only for the lobby's talker. */
 	long talker = speak_lobby_talker;
 	for (long i = 0; talker == NONE && i < SAMPLED_PLAYERS; i++)
 		if (i != own && speak_map.marked[i] > 0 && (talker == NONE || speak_map.marked[i] > speak_map.marked[talker]))

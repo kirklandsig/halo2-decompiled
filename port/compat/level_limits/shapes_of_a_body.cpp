@@ -58,7 +58,8 @@ c_physics_shape_list::c_physics_shape_list(c_havok_reference_counted **shapes, l
 		listed += shapes[i] == (c_havok_reference_counted *)&made;
 }
 
-/* Returns how many shapes the new list of a body with so many has. */
+/* Returns the number of shapes in the new list for a body with count shapes.
+   Returns NONE if the number of shapes in the list differs from the number the game makes. */
 static long shapes_of(long count)
 {
 	static c_test_list list;

@@ -1,14 +1,18 @@
-/* port/window/window_test_library_walk.c: a made-up player's long random
-   walk over the window's common part and its library backend, on the
-   made-up library of window_test_library.c. After every step what the game
-   reads must be what the player holds, and what the library was told must
-   fit: the mouse is the window's with the focus only, the picture stays
-   within the window, no event is left lying.
+/* port/window/window_test_library_walk.c tests the common window code
+   and its SDL backend with a long sequence of random player actions.
+   It uses the simulated library of window_test_library.c.
+
+   Start at main() for the loop. step() chooses an action. After each
+   action, input_rules() checks what the game reads against what the
+   player holds. library_rules() checks that the window captures the
+   mouse only while focused, keeps the player's window size when it
+   applies, draws within the window and leaves no events in the queue.
 
        made_up_library_walk SEED STEPS surface|renderer [v]
 
-   A seed always gives the same steps. The first rule broken is printed with
-   the last 16 steps including that one (v: every step as it is made). */
+   A seed always gives the same steps. The program prints the first
+   broken rule and the last 16 steps, including the step that breaks it.
+   Use v to print every step as it happens. */
 #define main library_checks
 #include "window_test_library.c"
 #undef main

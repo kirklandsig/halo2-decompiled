@@ -123,9 +123,11 @@ void *port_app_mmap(void *start, size_t size, int prot, int flags, int fd, off_t
 		struct mapping *mapping = malloc(sizeof(*mapping));
 		if (mapping)
 		{
-			/* A kernel without MAP_FIXED_NOREPLACE takes the address as a hint, so its answer is held against the place
-			   below. The flag is passed on all the same: for a hint that is taken, the emulator of the tests looks for
-			   another place, and with pages of 16 KB it finds none in one process of fifty (ENOMEM in place of EEXIST) */
+			/* Check that mmap returns the requested address. A kernel that ignores MAP_FIXED_NOREPLACE
+			   treats the address as a hint. Undo a mapping elsewhere and report EEXIST.
+			   Keep the flag for the test emulator. Without it, the emulator looks elsewhere if the
+			   address is taken. With 16 KB pages it finds no space in about one process in fifty
+			   and reports ENOMEM instead of EEXIST. */
 			result = mmap(start, size, prot, flags, fd, offset);
 			if (result != MAP_FAILED && (flags & MAP_FIXED_NOREPLACE) && result != start)
 			{

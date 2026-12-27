@@ -1,4 +1,8 @@
-"""--reuse: the record beside each object of what it was made of, and when an object may be kept."""
+"""Decide which earlier build results --reuse can keep.
+
+Start with made_of for the digest of the build inputs and reusable for the check against an object's
+saved record. refused_for_source decides when a compiler's rejection can also be kept.
+changed_meanwhile discards affected records if files change during the build."""
 
 import hashlib
 import json
@@ -78,8 +82,9 @@ def shown_path(path):
 
 
 def headers_state(root=None):
-    """The digest of every header a compile may read, names and texts, and of the source files a header includes by name,
-    followed as source_files follows them."""
+    """Return one digest for the names and contents of the readable headers matched by REUSE_HEADER_GLOBS
+    and the files without a suffix directly under port/compat. Skip headers that cannot be read.
+    Include the source files these headers name in quoted includes, following the same rules as source_files."""
     root = Path(root) if root is not None else ROOT
     key = (str(root), "headers")
     if key in STATES:

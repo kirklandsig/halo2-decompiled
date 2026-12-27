@@ -1,4 +1,6 @@
-"""The third level's waits and weapons, and what the levels have in common."""
+"""Test the third level's waits, fights and weapon pickups, then check behavior shared across levels.
+Start with waiting for the door tests. The last tests cover weapon routes, returns to a checkpoint
+when trapped and the state that survives a level change."""
 import math
 import struct
 
@@ -142,9 +144,10 @@ def fire_from_the_doorway():
 
 @check
 def rounds_for_the_last_lift():
-    """Rounds in both weapons for the third level's lift (ARMS_UNDER): with 230 left the unit takes a kept weapon
-    before the hall and before the last group, not with 260. Elsewhere not above ARMS_UNDER, 200, except for
-    volume 46's waves with 290, at its checkpoint."""
+    """Check when the driver seeks a stored weapon by counting the rounds in both weapons together.
+    The default limit is 200 rounds. The third level raises ARMS_UNDER to 250 before the hall and
+    the last group to prepare for the lift, and to 300 for the waves at volume 46's checkpoint.
+    The driver seeks a weapon at or below the limit."""
     for goal, rounds, box_at, takes in ((31, (230, 0), (-7.6, -67.0, -13.0), True),
                                         (31, (251, 0), (-7.6, -67.0, -13.0), False),
                                         (31, (150, 40), (-7.6, -67.0, -13.0), True),
@@ -189,7 +192,8 @@ def lines_from_the_racks():
 
 @check
 def kept_weapons_ways():
-    """Every kept weapon's way ends in reach of its box or in it, on a floor of its own height."""
+    """Check that each weapon route belongs to a known goal and has three coordinates per point.
+    Its last point must lie within the allowed horizontal distance of the weapon box on each axis."""
     for goal, known in levels.ARMS.items():
         assert goal in level3.GOALS + level4.GOALS + level5.GOALS + level6.GOALS + level7.GOALS, goal
         for way, (x0, x1, y0, y1) in known:

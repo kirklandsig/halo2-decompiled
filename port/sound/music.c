@@ -1,6 +1,12 @@
 /* Reads ASF music through the game's callback, assembles WMA blocks
    from the packets and passes them to the host decoder for decoder.c.
 
+   Start at sound_music_read. On the first read, open_music checks the
+   header. next_packet reads the packets and block_part assembles the
+   blocks. Without a decoder, the reader supplies silence for the
+   duration of the music. For unrecognized input, read_plain counts
+   input bytes as silence instead.
+
    Each header object starts with a 16-byte name and a 64-bit size.
    The file properties give the packet size. The stream properties give
    the audio format. Packets follow the data object's 50-byte header.
@@ -269,8 +275,10 @@ struct cursor {
     int good;
 };
 
-/* The low two bits of WIDTH select 0, 1, 2 or 4 bytes. Read the field
-   and advance the cursor. Clear c->good if the field runs past the end. */
+/* Reads a little-endian integer and advances the cursor.
+   The low two bits of WIDTH select 0, 1, 2 or 4 bytes.
+   If the field runs past the end, clear c->good and return 0
+   without advancing the cursor. */
 static unsigned long field(struct cursor *c, unsigned width)
 {
     unsigned bytes = (width & 3) == 3 ? 4 : width & 3;

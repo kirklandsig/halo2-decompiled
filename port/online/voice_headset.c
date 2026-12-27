@@ -110,7 +110,8 @@ int PORT_NET_CALL port_voice_headset(int port)
 	return port >= 0 && port < PORT_VOICE_PORTS && port_voice_ports[port];
 }
 
-/* the host's own microphone ignores this switch */
+/* Sets the port's talk button for the scripted headset and the file
+   microphone. The host's own microphone ignores this switch. */
 void PORT_NET_CALL port_voice_talk(int port, int on)
 {
 	if (port >= 0 && port < PORT_VOICE_PORTS)

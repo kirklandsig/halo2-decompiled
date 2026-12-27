@@ -90,7 +90,8 @@ class View:
         return True
 
     def rest(self, fw, tick):
-        """In a long stand the view goes down to the floor, for speed, once nothing has hit the unit for a while."""
+        """Lower the view to the floor for speed once the unit has gone a while without a hit.
+        Return True while the view is tilting."""
         s = self.s
         if tick - s.get("hit_at", -10000) > CALM_FOR and (not s.get("rested") or s.get("tilt")):
             s["rested"] = True

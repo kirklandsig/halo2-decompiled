@@ -1,9 +1,16 @@
-/* port/runtime/saves.c: the files inside a save. The game writes a file over
-   the old one, its signature last. Here it writes beside the old one: the new
-   file is flushed, renamed to .port-whole and then to the name it is to have.
-   Where a rename fails, the next start still tries to put what is left there
-   in its place. save_full_disk.c has what is done where the disk has no room
-   for a second file. save_folders.h names the files about the saves' folders. */
+/* port/runtime/saves.c: writes and recovers the files inside a save.
+   The game overwrites a file and writes its signature last. The runtime
+   normally directs those writes to a numbered .port-new- file beside the
+   original. It flushes the new file, renames it to .port-whole and then
+   gives it the original file's name.
+
+   Start with port_save_open. At close, port_side_finish tries to put the
+   new file in place and port_save_file_end handles the result.
+   If a rename fails, the next start can still recover the file.
+   port_save_settle checks a folder for both kinds of leftover files.
+
+   See save_full_disk.c for saves on a disk with no room for a second file.
+   save_folders.h lists the files that manage save folders. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -300,8 +307,10 @@ void port_save_settle(const char *folder)
 	closedir(directory);
 }
 
-/* the side files that programs which ended have left of one of the game's
-   files, away; descriptor: the one made now */
+/* Removes numbered side files for this target whose modification times
+   differ from the new file's by more than PORT_SAVE_LEFT_SECONDS.
+   The descriptor belongs to the new file. A side file close to it in
+   time may still belong to another program that is writing the save. */
 static void port_side_clear(const char *host_path, int descriptor)
 {
 	char path[PORT_PATH_SIZE + 256];
@@ -346,9 +355,11 @@ static int port_file_is_held(int e)
 #endif
 }
 
-/* the save there is, opened to be read, if the game may write it: only its
-   end needs more than that of a file another program holds. -1 for one that
-   may not be written, or that nobody may open for longer than the patience */
+/* Opens the existing save for copying and returns its descriptor or -1.
+   Try read-write access first to check that the game may write the file.
+   If another program holds it and its mode permits writing, read-only
+   access is enough to make the copy. The game needs to replace the original
+   only at the end. Retry while the file is held, up to PORT_SAVE_HELD_MS. */
 static int port_old_open(const char *host_path, unsigned int mode)
 {
 	const int64_t until = port_monotonic_ms() + PORT_SAVE_HELD_MS;

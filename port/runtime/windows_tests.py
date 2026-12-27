@@ -1,4 +1,7 @@
-"""port/runtime/windows_tests.py: the runtime's tests as Windows programs, for test.py --windows.
+"""port/runtime/windows_tests.py builds and checks the runtime's Windows programs for test.py --windows.
+
+Start with run_all(). WindowsBuild prepares the objects and import libraries. With --wine, run_parts() builds
+and runs the selected families, host layer tests and startup tests.
 
 Every program is linked with lld-link, the port's own Windows start (windows/start.c and the part for one of Windows's
 two C libraries) and import libraries made from the DLLs' lists of names. In those the system calls carry the size of
@@ -9,8 +12,9 @@ runtime's very name. The port's objects stand before the import libraries on the
 - a host object that imports one of them has to stop the link ("duplicate symbol"), so that no wrong one passes unseen;
 - a program without the runtime has to get Windows's own, which shows that the test can tell the two apart.
 
-Under Wine then run the tests of each family, the host layer's (port/runtime/windows/host_layer_test.c) and the start's
-(windows_start_tests.py), side by side, since most of a run is waiting. Each has a folder of its own."""
+Under Wine the family tests, the host layer tests (port/runtime/windows/host_layer_test.c) and the startup tests
+(windows_start_tests.py) run side by side because most of a run is waiting. The family tests share a build folder.
+Each family and each host layer program gets a separate folder for its drives."""
 
 import concurrent.futures
 import os
@@ -259,8 +263,10 @@ class WindowsBuild:
     """The runtime's Windows objects and all that a test program is linked with."""
 
     def __init__(self, args, lists):
-        """args: test.py's options. lists: test.py, for its lists of the runtime's Windows files and flags.
-        Clears the chosen Windows build folder before building."""
+        """Builds the Windows objects and import libraries for the tests.
+        Clears the chosen Windows build folder first. args holds the options
+        from test.py. lists is the test.py module, which supplies the runtime's
+        Windows files and compiler flags."""
         self.lists, self.library, self.log = lists, args.windows_library, []
         self.probe = tools.load_probe()
         self.out = tools.OUT / ("windows" if self.library == "msvcrt" else "windows-" + self.library)
@@ -286,7 +292,7 @@ class WindowsBuild:
         return obj
 
     def host_object(self, source, more=(), name=None):
-        """a C file of the runtime's"""
+        """Compiles a C file under port/runtime/ and returns the path to its object file."""
         return self.compile([*self.lists.WINDOWS_CC, *more], "port/runtime/" + source, name or pathlib.Path(source).stem)
 
     def game_object(self, source, name, more=(), log=None):

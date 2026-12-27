@@ -1,4 +1,8 @@
-"""A sound host that does not answer, fails or loses its device: the runs, and what each must give."""
+"""Test what happens when a sound host stops answering, fails or loses its device.
+Start with failing_host_runs for scripted calls and lost_device_runs for playback across a device loss.
+Each case supplies arguments, settings and a judge. The judge takes the completed run and the output name
+and returns a label and a list of problems. test_outputs.py starts the runs and calls the judges.
+"""
 from functools import partial
 import re
 
@@ -77,7 +81,10 @@ def last_sound_hangs(s):
 
 
 def opens_late(s):
-    """The game has gone by the pair since, though the host had said six before it stalled"""
+    """Check that playback resumes in stereo after the host opens late.
+    The host reports six speakers before it stalls. The game chooses stereo when its wait ends
+    and keeps that choice when the host responds.
+    """
     s.expect("said", s.said, [UNANSWERED_YET, found_line(s.kind)])
     s.expect("opened", [(opened, channels) for opened, _, channels in s.opens], [(True, "2")])
     s.within("the open", s.opens[0][1], HOST_PATIENCE_MS, HOST_PATIENCE_MS)
@@ -217,7 +224,9 @@ def judged(judge, run, kind):
 
 
 def failing_host_runs(kind):
-    """(arguments, settings, judge) of each"""
+    """Return the scripted host failure cases for KIND.
+    Each case gives the program arguments, settings and a judge that returns a label and a list of problems.
+    """
     def case(judge, *steps, **settings):
         settings = {f"SOUND_STAND_IN_{name}": value for name, value in settings.items()}
         return ["steps", *steps], dict(settings, SOUND_STAND_IN_APPEND="1"), partial(judged, judge)
@@ -248,7 +257,10 @@ def failing_host_runs(kind):
 
 
 def late_card_run(settings):
-    """auto opened late, with a server that has nothing and no card's library yet, and then the card. SETTINGS: a run's"""
+    """Return the case where automatic output selection falls back to ALSA after a late server response.
+    The server refuses playback and the ALSA library is unavailable at first.
+    SETTINGS supplies the library path that the test restores during playback.
+    """
     card = settings["HALO2_PORT_SOUND_ALSA_LIBRARY"]
     return (["steps", "open", "set:SOUND_STAND_IN_STALL=", "write:3500", f"set:HALO2_PORT_SOUND_ALSA_LIBRARY={card}",
              "write:3000", "close"],
@@ -313,7 +325,9 @@ def lost_device(run, kind, how, auto=None):
 
 
 def lost_device_runs(kind):
-    """(arguments, settings, judge) of each"""
+    """Return the device loss and recovery cases for KIND.
+    Each case gives the program arguments, settings and a judge that returns a label and a list of problems.
+    """
     runs = [(["passes", LOST_FRAMES, "20"], lost_settings(kind, how), partial(lost_device, how=how))
             for how in LOST_BY[kind]]
     if kind == "windows":

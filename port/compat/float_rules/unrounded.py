@@ -31,7 +31,8 @@ def rewrite(lines, whole, needed, in_place=IN_PLACE):
 
 
 class Unrounded:
-    """The new text of one function: every result on the float unit has an unrounded form, a double, beside the rounded one"""
+    """Writes one function with a double for each result on the float unit. It also writes the rounded float
+    unless the result comes from a musttail call. Nothing may come between that call and its return."""
 
     def __init__(self, function, on, stored, whole, needed):
         self.f, self.on, self.needed = function, on, needed

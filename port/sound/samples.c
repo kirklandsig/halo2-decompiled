@@ -18,7 +18,9 @@ static const int steps[89] = {
 };
 static const int adjust[8] = {-1, -1, -1, -1, 2, 4, 6, 8};
 
-/* A packed block has 36 bytes for each channel: 4 of header and 32 of codes. */
+/* Returns true if the mixer can read this mono or stereo format.
+   It accepts 8-bit or 16-bit PCM and the game's 4-bit packed samples.
+   A packed block has 36 bytes per channel, 4 for the header and 32 for codes. */
 int sound_format_supported(const struct sound_format *format)
 {
     const WAVEFORMATEX *w = &format->wave;

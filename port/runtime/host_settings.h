@@ -55,9 +55,11 @@ static inline int port_setting_on(const char *name)
 	return value && value[0] == '1' && !value[1];
 }
 
-/* a setting that is a whole number, written as in C (0x in front: a
-   hexadecimal one, 0: an octal one), or USUAL where it is not set or no such
-   number */
+/* Returns the setting as an unsigned long, or USUAL if it is missing,
+   empty or has characters left after conversion. strtoul accepts leading
+   whitespace and a sign. A leading 0x selects hexadecimal and a leading
+   0 selects octal. On overflow the result is strtoul's value, even if
+   it sets errno. */
 static inline unsigned long port_setting_number(const char *name, unsigned long usual)
 {
 	const char *value = port_setting(name);

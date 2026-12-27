@@ -1,6 +1,9 @@
 /* Queues decoded speech and voice mail from the voice engine and mixes them
-   into the device's output. Each talker is resampled and takes the same
-   routes as a mono game sound (voice_source.h). */
+   into the device's output. Start at sound_voice_feed to see how samples
+   enter a queue and at mix_talker to see how they play. start_when_ready
+   sets the starting time and catch_up trims delays in live speech.
+   Each talker is resampled and follows the same routes as a mono game
+   sound (voice_source.h). */
 #include "state.h"
 #include "voice_source.h"
 #include <stdlib.h>
@@ -266,8 +269,9 @@ unsigned SOUND_VOICE_CALL sound_voice_held(unsigned talker)
 }
 
 /* Gives the engine the milliseconds of queued sound left to play, including the startup wait.
-   A recent mid-word break gives 0 until playback resumes, even with new samples waiting to play.
-   An inactive or invalid talker gives -1. */
+   For half a second after a mid-word break, returns 0 while playback has yet to resume,
+   even with new samples waiting. Otherwise an empty queue gives -1.
+   A disabled or invalid talker also gives -1. */
 int SOUND_VOICE_CALL sound_voice_left(unsigned talker)
 {
     if (talker >= sound_voice_talkers)

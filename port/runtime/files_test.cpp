@@ -1,11 +1,16 @@
-/* port/runtime/files_test.cpp: tests of the file, directory, attribute,
-   free-space and search calls through the game's declarations, with the
-   results and error values the game's callers test (files.cpp,
-   file_search.cpp, async_file_tasks.cpp, saved_game_file_tasks.cpp,
-   saved_game_storage_blocks.cpp). test.py runs it with HALO2_PORT_ROOT set to a folder
-   that holds the three files of y/times, whose times it set, and its
-   mark. The test writes on d: too, so it starts only in a marked
-   folder (test_root.h). */
+/* port/runtime/files_test.cpp: Tests the file, directory, attribute,
+   free-space and search calls through the game's declarations.
+   It checks the results and errors the game uses in files.cpp,
+   file_search.cpp, async_file_tasks.cpp, saved_game_file_tasks.cpp
+   and saved_game_storage_blocks.cpp.
+
+   Start at main for the order of the tests. See copies_on_each_disk
+   for when map copies reach disk and game_waits for how the runtime
+   measures the time the game waits for its file thread.
+
+   test.py sets HALO2_PORT_ROOT to a folder that holds its mark and
+   three files in y/times whose timestamps it sets. The test writes
+   on d: too, so it starts only in a marked folder (test_root.h). */
 
 #include "test.h"
 #include "test_root.h"
@@ -193,9 +198,9 @@ extern "C" void *__cdecl HOST_LIST(__wrap_)(const char *folder)
 	return HOST_LIST(__real_)(folder);
 }
 
-/* a disk that writes the room of a longer length out, as a memory stick's
-   file system does (the linker puts these in the runtime's way too), and the
-   longest length a file was given */
+/* Simulates a file system that allocates disk space when a file grows,
+   as a memory stick's file system does. The linker redirects the runtime's
+   calls here. The test records the largest file length the runtime requests. */
 static bool g_fills_room;
 static long long g_longest_length;
 #ifdef __ELF__
@@ -843,8 +848,10 @@ static DWORD WINAPI no_file_work(void *)
 	return 0;
 }
 
-/* the game's loop round SwitchToThread until WORK is done; which kind of wait
-   the runtime counted most, and whether it counted at least half the time and no more than the wait */
+/* Runs WORK on another thread and calls SwitchToThread until it finishes,
+   as the game does. Returns the kind of work with the most recorded wait time.
+   Sets *whole to true if the total covers at least half the measured wait
+   and exceeds it by at most two milliseconds. */
 static int waited_for(DWORD (WINAPI *work)(void *), HANDLE file, bool *whole)
 {
 	port_game_waits before, after;
@@ -1132,7 +1139,9 @@ static void deleted_files()
 	TEST_CHECK("CreateFileA", "a delete-on-close file is gone after CloseHandle", GetFileAttributesA("z:\\test\\temporary.bin") == 0xFFFFFFFF);
 }
 
-/* searches (file_search_next: folder + "\\" + pattern, skipping . and ..) */
+/* Checks that a search returns every name, including . and ..
+   The game's file_search_next joins the folder and pattern with "\\"
+   and skips those two names. */
 static void every_name()
 {
 	WIN32_FIND_DATA found;

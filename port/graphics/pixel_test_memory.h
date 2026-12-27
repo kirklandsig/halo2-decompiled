@@ -1,6 +1,8 @@
-/* port/graphics/pixel_test_memory.h: pixel_test.cpp's draws that read or write memory which another draw, a target or
-   the game itself has used: targets read as textures, targets over one another's memory, textures written between
-   draws. */
+/* port/graphics/pixel_test_memory.h tests what draws see when targets share memory or the game changes a texture
+   between draws. Start in pixel_test.cpp's main at test_target_read_as_texture for reads from color and depth
+   targets, overlapping targets, waits, busy tests and locks.
+   For swizzled targets and two targets with different row lengths over the same memory, start in
+   pixel_test_stages.h's draw_stage_frame at test_fans_into_a_swizzled_target. */
 #ifndef PORT_GRAPHICS_PIXEL_TEST_MEMORY_H
 #define PORT_GRAPHICS_PIXEL_TEST_MEMORY_H
 
@@ -246,7 +248,9 @@ struct depth_word_errors
 	DWORD wrong, first_got, first_wanted;
 };
 
-/* Checks the quad to within one step per channel and every depth word outside it exactly. */
+/* Returns true if the quad matches within one step per channel, every depth word outside it matches exactly
+   and the two saved depth clears give different words. Adds mismatches to errors and records the first
+   actual and expected words if the count starts at zero. */
 static bool strip_preserves_depth_words(D3DTexture *memory, DWORD const *depth_words, depth_word_errors *errors)
 {
 	bool words = true;
@@ -860,7 +864,8 @@ static void draw_swizzled_pattern(D3DSurface *read_level)
 	fan(30.0f, 30.0f, 45.0f, 37.0f, 0x80ff0000u);
 }
 
-/* Compares the back buffer with the expected rows of texels at the given column in the stages' frame. */
+/* Puts the expected rows of texels at the given column in the expected frame. Returns true if the whole
+   back buffer passes the frame comparison. */
 static bool swizzled_rows_match(DWORD column, bool later, char const *what)
 {
 	for (DWORD y = 0; y < 64; y++)
@@ -869,7 +874,8 @@ static bool swizzled_rows_match(DWORD column, bool later, char const *what)
 	return drawn_as_expected(what);
 }
 
-/* Reads the three fans onto columns 170 to 233 and counts any copies back before the first lock. */
+/* Draws the three fans as a texture in columns 170 to 233. Returns true if the resulting frame passes the
+   comparison. Records the target and texture counts around the draw to catch copies back before the first lock. */
 static bool read_swizzled_pattern(D3DTexture *read, swizzled_read_counts *before, swizzled_read_counts *after)
 {
 	port_backend_counts(before->targets);
@@ -907,7 +913,9 @@ static void edit_swizzled_texels(D3DTexture *read, bool *words_right)
 	D3DTexture_UnlockRect(read, 0);
 }
 
-/* Draws the fourth fan away from both edited texels so the read at columns 250 to 313 must still show them. */
+/* Draws the fourth fan and reads the target into columns 250 to 313. Returns true if the frame passes the
+   comparison with the fourth fan and both edited texels in place. The fan misses both edits so they must
+   still be visible. */
 static bool read_edited_swizzled_target(D3DTexture *read, D3DSurface *read_level)
 {
 	D3DDevice_SetRenderTarget(read_level, NULL);

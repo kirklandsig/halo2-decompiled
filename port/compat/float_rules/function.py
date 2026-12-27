@@ -1,5 +1,9 @@
-"""port/compat/float_rules/function.py: part of a compiler pass over LLVM's text form (__init__.py): one function, its
-basic blocks, and the questions of control flow and liveness that every rule asks of it."""
+"""This part of the compiler pass in __init__.py tracks control flow and the lifetime of values in one LLVM function.
+
+Start with Function.__init__. It records each line's basic block and where each value is defined and used.
+part and sink change which block the rounding rules assign to a line. written_block keeps the original assignment.
+Start with live_range to see how the rules follow a value across blocks. A phi picks a value according to which
+block control comes from."""
 
 import re
 

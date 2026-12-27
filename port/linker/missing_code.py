@@ -1,4 +1,5 @@
-"""Stand-ins for what a program still lacks: a function that reports itself, a zero-filled global."""
+"""Generate stand-ins for missing functions and globals and a handler that reports faults.
+standins_text fills in missing_code.s and adds functions that report their calls and zero-filled globals."""
 
 import re
 from pathlib import Path
@@ -24,6 +25,7 @@ def registers_text():
 
 
 # System call 174 installs one signal handler. The placeholders are the signal number and action label.
+# ESI gives the size of the kernel signal mask in bytes.
 INSTALL_ONE = """	movl	$174, %%eax
 	movl	$%d, %%ebx
 	movl	$%s, %%ecx

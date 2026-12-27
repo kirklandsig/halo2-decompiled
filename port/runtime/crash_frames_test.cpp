@@ -71,8 +71,9 @@ static void frame(int at, uint32_t above, uint32_t back)
 
 static uint32_t shows_draws, plays_shows, starts_plays;
 
-/* lays out the usual case: STARTS calls PLAYS, that calls SHOWS, that calls DRAWS, each with a frame. The stack pointer
-   is at the stack's first word */
+/* Sets up the usual call chain. STARTS calls PLAYS, PLAYS calls SHOWS, and SHOWS calls DRAWS.
+   The frames of DRAWS, SHOWS and PLAYS hold the return addresses in their callers.
+   The stack pointer starts at the first word of the stack. */
 static void lay_out()
 {
 	int i;

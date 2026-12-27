@@ -13,7 +13,7 @@ CHANGES = {"add", "append", "clear", "discard", "extend", "pop", "remove", "upda
 
 
 def is_state(node):
-    """Whether the expression is s, self.s or d.s."""
+    """Return True for the name s or any attribute named s, including self.s and d.s."""
     return isinstance(node, ast.Name) and node.id == "s" or isinstance(node, ast.Attribute) and node.attr == "s"
 
 
@@ -23,7 +23,8 @@ def text_of(node):
 
 
 def key_of(node):
-    """The key whose value the expression reads: s["key"], s.get("key") or s.setdefault("key"); None for any other."""
+    """Return the string literal key in a state subscript or a call to get, pop or setdefault.
+    Return None for other expressions or keys that are not string literals."""
     if isinstance(node, ast.Subscript):
         return text_of(node.slice) if is_state(node.value) else None
     called = node.func if isinstance(node, ast.Call) else None

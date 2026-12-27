@@ -1,4 +1,9 @@
-"""The fourth level: its play begun, the stand between its first waves, the gate, and its scripts' waits."""
+"""Check how the driver plays level 4.
+
+Start with fourth_level_ways and fourth_level_begins for the routes and the start of play.
+The other checks cover the waves in the yard, the gate, script waits, deadly volumes,
+weapons, pursuit and when to run past enemies.
+"""
 import math
 import struct
 
@@ -31,7 +36,9 @@ def world(at, tick_globals=(), boxes=(), fw=(1.0, 0.0, 0.0), more=()):
 
 
 def at_goal(goal, at, **more):
-    """The same at a goal of the level, the unit at a place of the world."""
+    """Return a driver at the given goal and world position, its sent commands and its log.
+    Mark earlier goals as passed at tick 900. If there are none, record the start at that tick.
+    Apply the extra state supplied by the caller and clear the commands and log."""
     d, sent, logs = a_driver()
     d.s.update({"play": 1.0, "level_seen_at": 0.5})
     d.begin_level(1.0, 1000, at, goal, "a check")
@@ -144,9 +151,8 @@ def waves_and_gate():
 
 @check
 def sections_are_passed():
-    """Each section by the unit inside its volume or by its script's global, and by no rule of the third level's."""
-    # a section's volume: passed by the unit inside its box (of the volume's own number), or by the global its
-    # script sets past the wait, and by no rule of the third level's volume of that number
+    """Check that a section ends when the unit enters its volume or the script sets the corresponding global.
+    Use the volume's own number to read its box. Rules for the same volume number in level 3 do not apply."""
     for goal, inside, said, done in ((1016, True, (), True), (1016, False, (37,), True), (1016, False, (), False),
                                      (1018, False, (36,), True), (1018, False, (37,), False),
                                      (1017, False, (36,), False), (1043, False, (24,), False),
@@ -159,7 +165,8 @@ def sections_are_passed():
 
 @check
 def volumes_that_kill_are_read():
-    """Up to the level's own count."""
+    """Check that the driver reads only kill volumes numbered below the level's volume count.
+    It reads none when the count is unavailable."""
     d, sent, logs = a_driver()
     kill = world(START, (), [(48, FAR, 2.0), (100, YARD, 2.0)])
     kill.update({watches.kill_spec(48): 1, watches.kill_spec(100): 2})

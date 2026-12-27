@@ -1,4 +1,5 @@
-/* Stop with two unfinished saves, one still held after CloseHandle. */
+/* Tests that shutdown closes two unfinished saves without replacing either old file.
+   One save still has an open handle. The other still has a reference after CloseHandle. */
 #define _GNU_SOURCE
 #include <fcntl.h>
 #include <errno.h>

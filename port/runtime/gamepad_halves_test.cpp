@@ -1,7 +1,13 @@
 /* port/runtime/gamepad_halves_test.cpp tests how the Linux backend pairs
    Joy-Con halves and reads them as one gamepad (gamepad_evdev_halves.c).
    Stand-ins (test_stand_in_pads.h) supply the events that the kernel's
-   hid-nintendo driver would send. No real pad was available. */
+   hid-nintendo driver would send. No real pad is available for this test.
+
+   Start at main for the order of the checks. check_pair leaves its halves
+   connected for check_leaving. check_copy tests how the backend recognizes
+   a second copy of the pair that another program presents as one gamepad.
+   check_search checks that the device search pairs the halves and ignores
+   a motion sensor and a touch pad. */
 
 #include "test.h"
 #include "test_root.h"
@@ -140,7 +146,9 @@ static void check_pair(void)
 	XInputClose(game);
 }
 
-/* (the two of check_pair play in the first port) */
+/* Checks how a pair loses and regains a port when one half leaves.
+   The pair from check_pair starts in the first port. The remaining half
+   must leave that port free and can pair with a replacement half. */
 static void check_leaving(void)
 {
 	pull_out(&g_pads[1]);
@@ -167,8 +175,11 @@ static void check_leaving(void)
 	ports(0);
 }
 
-/* Two players' gamepads, the halves of the first in stand-ins 4 and 5, of the
-   second in 6 and 7: none of them has played before */
+/* Checks that two players get their own pairs and ports back, and that
+   holding both bumpers lets them form a new pair. Stand-ins 4 and 5
+   represent the first player's halves and 6 and 7 the second player's.
+   All four halves are new to the backend. Stand-in 4 now represents a
+   left half instead of the right half in a grip from check_leaving. */
 static void check_two_players(void)
 {
 	plug_in(&g_pads[4], &g_left);

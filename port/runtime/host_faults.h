@@ -54,10 +54,12 @@ unsigned long PORT_HOST_CALL port_sse_fixup_count(unsigned long *places);
    stack and records the normal stack bounds to identify overflows.
    On ARM Linux, arm_faults.c supplies the alternate stack.
 
-   On Windows, windows/start_crash.h supplies the call that reserves room for crash reports on the
-   main thread and each thread the host layer starts. This call in
-   host_windows_threads.c returns 1 if the program has that startup
-   code and 0 otherwise.
+   On Windows, the startup code in windows/start_crash.h requests room
+   for crash reports on the main thread and each thread the host layer
+   starts if the stack is large enough. The request can fail.
+   port_host_fault_stack in host_windows_threads.c returns 1 if the
+   program has that startup code and 0 otherwise. It does not check
+   whether the request succeeded.
 
    Do not call from a signal handler.
 

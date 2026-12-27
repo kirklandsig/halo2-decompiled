@@ -1,5 +1,6 @@
-"""port/winplay/tests/test_first_level.py: the first two levels: the tutorial's control, and the volumes one after
-another."""
+"""port/winplay/tests/test_first_level.py checks how the automated player uses the tutorial control and
+enters trigger volumes in the first two levels. Start with device_answer_world for the control and
+volume_world_run for the walk back, the lift and the choice of the next volume."""
 
 import json
 import math

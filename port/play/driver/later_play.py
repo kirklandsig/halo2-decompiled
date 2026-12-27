@@ -1,5 +1,6 @@
-"""The play of the eighth to the fifteenth level: from goal to goal, by the volumes and the waits of
-driver/levels/later.py."""
+"""Play levels eight through fifteen using the goals in driver/levels/later.py.
+Start with LaterPlay.later_sample for each reading of the game. LaterPlay.later_walk handles numbered
+trigger volumes and sends named waits to LaterPlay.one_step."""
 import math
 
 from driver import watches
@@ -279,9 +280,9 @@ class LaterPlay:
         return True
 
     def carried_up(self, seconds, tick, pos):
-        """Whether the piston of the shaft gone down last has brought the unit up again: it may come to stand on that
-        one's top, 2.4 under the hole's edge, as it is about to go back. The shaft is gone down once more then. Its
-        floor is 3.4 down and more."""
+        """Return True if the driver rolls back to the last shaft goal to try the descent again.
+        The unit can land on the piston 2.4 below the rim as the piston starts back up. The floor is at
+        least 3.4 below the rim. Retry when the unit is back near the rim and its height is steady."""
         s, shaft = self.s, self.s.get("later_shaft")
         if shaft is None:
             return False

@@ -1,11 +1,16 @@
 /* port/window/window_system_place.c: sizes and positions the Windows window.
-   Requested sizes describe the inside of the window in display pixels.
+   Start at port_system_make_window for the initial size and position.
+   port_system_resize_here requests a new inside size in display pixels.
    Under Wine, display readings can briefly fail and the window can come
    out too small. We keep the requested size for a retry.
 
+   port_system_fullscreen_here switches between the two window styles.
    Full screen removes the frame and covers the current display without
    changing its mode. On leaving full screen, restore the window's frame,
-   size and position on an available display. */
+   size and position on an available display.
+
+   After the messages, port_system_place_turn retries a size request or
+   fits the full-screen window to a change in its display. */
 
 #ifdef _WIN32
 
@@ -171,9 +176,10 @@ static void port_system_ask(unsigned width, unsigned height)
 	port_system_sizes.tries = 0;
 }
 
-/* Our own resizes are checked by the caller after placement.
-   Treat other size changes as the player's choice while the main display
-   can be measured. Otherwise keep the previous size and check for a retry. */
+/* Remember a change in the window's inside size as the player's choice
+   when we can measure the main display. Otherwise keep the previous size
+   and check for a retry. Ignore changes while minimized or in full screen.
+   The caller checks our own size requests after placing the window. */
 void port_system_size_came(uintptr_t kind)
 {
 	struct port_system_rect inside, display;

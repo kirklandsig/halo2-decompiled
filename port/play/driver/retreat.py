@@ -1,4 +1,8 @@
-"""Out of a fight that goes badly: back to cover until the shield is full, and forward again."""
+"""Move the unit to cover when its shield is low and guide it forward again.
+
+Start at shield for the decision to retreat and the walk back. shelter moves the unit to cover
+during a planned wait. returning follows the way forward after a retreat or a trip to a weapon.
+It also guides the unit back to a vehicle."""
 import math
 
 from driver import levels
@@ -78,7 +82,9 @@ class Retreat:
     # ---- back
 
     def shield(self, seconds, tick, pos, fw):
-        """With the shield too low the unit goes back, and stands there until it is full again. True while it does."""
+        """Start or continue a retreat when the shield is low. Return True while the retreat controls the unit.
+        The unit normally waits for the shield to reach 0.95. The retreat can also end after RETREAT_FOR
+        ticks or when the unit keeps taking hits in cover."""
         s, vitality = self.s, self.s.get("vitality")
         if not vitality:
             return False
@@ -168,8 +174,9 @@ class Retreat:
         return next((k for k in range(i, len(trail)) if math.dist(trail[k], pos) <= 1.2), len(trail) - 1)
 
     def on_retreat(self, seconds, tick, pos, fw, vitality):
-        """The way back, the stand at its end, and what ends that. While it stands there still hit, in_danger
-        (goals.py) may fight from there."""
+        """Continue the retreat or wait at the end of its path. Return True while the retreat continues.
+        Return False when the unit can go forward again or gives up the wait. If the unit still takes hits
+        while it waits, in_danger in goals.py may start a fight from there."""
         s, pend = self.s, self.s.get("pending")
         if pend and tick < pend["t0"] + pend["n"] + 5:
             return True

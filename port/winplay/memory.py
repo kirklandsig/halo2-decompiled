@@ -242,7 +242,9 @@ class Watcher:
     # ---- the objects
 
     def object_address(self, handle):
-        """The address of the object in the handle's slot, or None. The salt is not checked."""
+        """Return the address of the object in the handle's slot, or None.
+        The low 16 bits select the slot. The high 16 bits are its salt, which distinguishes uses of
+        the same slot. This lookup ignores the salt, so an old handle can give a different object."""
         return self.record("@", handle)
 
     def unit_centre(self, handle):

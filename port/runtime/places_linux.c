@@ -56,11 +56,15 @@ void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, cha
    second view's place at every start */
 #define PORT_STACK_USUAL ((rlim_t)8 << 20)
 
-/* Starts the program again, with its arguments: the libraries then lie
-   elsewhere. First with the host's address randomization off, where they
-   sit above 0xf4000000; should that not be allowed (a container may forbid
-   it) or not help, with it on, up to PORT_AGAIN_MOST starts in all. It returns
-   only when the program cannot be started again, and then all is as it was. */
+/* Restarts the program with the same arguments to move the libraries
+   out of the game's fixed ranges. It tries at most PORT_AGAIN_MOST times.
+   It lowers a large finite stack limit to PORT_STACK_USUAL.
+   On the first retry it tries to turn address randomization off if it
+   is on, so the libraries lie above 0xf4000000. If it is already off,
+   the program tries to turn it on unless it just lowered the stack limit.
+   A container may forbid either change.
+   This function returns only if it cannot restart the program. It then
+   restores the previous stack limit and address layout settings. */
 static void port_start_again(char **argv, int attempts, char *holder)
 {
 	int count;

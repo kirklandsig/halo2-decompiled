@@ -72,7 +72,7 @@ void aim_test_zoom(real magnification)
 	g_test_magnification = magnification;
 }
 
-/* or a player of another PC */
+/* Marks the test player as a player on another PC by setting the local user index to NONE. */
 void aim_test_far_player()
 {
 	g_test_player.user_index = NONE;

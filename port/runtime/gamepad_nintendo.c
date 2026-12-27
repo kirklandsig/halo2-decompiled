@@ -4,6 +4,11 @@
    reads it and gives it its port. Built only for Windows; on Linux the kernel
    does this work (gamepad_evdev.c).
 
+   Start with port_switch_kind and port_joy_con_kind at the end of this
+   file. They list the functions gamepad_reports.c calls for each pad.
+   port_switch_begin builds the next command. port_switch_read handles
+   incoming reports and passes replies to port_switch_answer.
+
    Start-up. A wired pad waits for a greeting. A wireless pad starts with
    a short report on each change. Full reports let us use the pad's stick
    calibration. The backend sends the following commands in order, skipping
@@ -216,8 +221,11 @@ static void port_switch_tell_silent(const struct port_report_pad *pad)
 			model, port_switch_cable(pad) ? "Pull its cable out and put it in again." : "Switch it off and on again.");
 }
 
-/* the next step's report. A step is over once it is answered or was sent
-   often enough; one that the pad needs goes on until the answer */
+/* Builds the next startup or lamp report and returns its length in bytes.
+   Returns 0 to wait or -1 to let the caller send a motor report.
+   A reply completes a startup step. An optional step also ends after
+   enough attempts. A required step keeps trying until the pad answers.
+   Once startup ends, later calls handle the lamps. */
 static long port_switch_begin(struct port_report_pad *pad, int port, long long now, unsigned char *report)
 {
 	struct port_switch_pad *begun = &pad->begun;

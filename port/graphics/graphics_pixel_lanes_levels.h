@@ -1,6 +1,8 @@
 /* port/graphics/graphics_pixel_lanes_levels.h: choose a texture level for each
-   pixel of a span. Read cube maps and shadow maps, and average several
-   samples along the longer side of a pixel in texture space.
+   pixel of a span. Start at PORT_W(lods) to see how the levels are chosen.
+   PORT_W(cube) reads cube maps. PORT_W(spread) averages several samples
+   along the longer side of a pixel in texture space. PORT_W(shadow)
+   compares and filters depths from a shadow map.
    graphics_pixel_lanes.h includes this file once per vector form. */
 
 /* graphics_lod.h's cube map steps at this width */

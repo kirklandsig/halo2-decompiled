@@ -201,9 +201,8 @@ def demo_options(log, dry, env, lines):
 
 
 def demo_in_tree(log, env, data, lines, fake):
-    """the tree: demo.py builds in the tree itself, and only where the
-    graphics device calls the window; elsewhere a run is refused. The FAKE argument is ignored.
-    OUT/demo-fake-tree is replaced and left for the checks after"""
+    """Check that demo.py builds in the source tree and refuses to run unless the graphics device calls the window.
+    Replace the test tree at FAKE and leave it in place for the following checks."""
     checks = []
     in_tree = demo.device_hands_frames(ROOT)
     said = next((line for line in lines if line.startswith("port window demo: ")), "")

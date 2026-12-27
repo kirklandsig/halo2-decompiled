@@ -51,7 +51,9 @@ class Planner(Surfaces):
         self.up = UNIT_UP                       # the unit's centre over its floor, as the last search found it
 
     def ride(self, on):
-        """Has the object ON among what a way is laid out over, as it stands now; none where ON is None."""
+        """Include the moving surfaces of ON in the route search. Use none when ON is None.
+        Keep the grid if the mesh count stays the same and each node's position and forward vector
+        change by at most CARRIED_LAID. Otherwise discard the grid when adding or removing surfaces."""
         carried = self.all_carried(on)
         at = [m for _, m, _ in carried]
         if self.riding_at is not None and len(at) == len(self.riding_at) and all(

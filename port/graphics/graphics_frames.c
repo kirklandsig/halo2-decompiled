@@ -44,7 +44,9 @@ static struct timespec port_frames_last_time;     /* start of the interval for t
 static int port_frames_visibility_wait = -1;      /* HALO2_PORT_VISIBILITY_WAIT: -1 not set, 0, 1 */
 static struct port_frames_counts port_frames_count = {1, 0, 0, 0, 0};
 
-/* the setting's words; anything else is every frame, said once */
+/* Sets the drawing interval from HALO2_PORT_DRAW_FRAMES. An absent
+   or empty setting draws every frame. An invalid setting also draws
+   every frame and produces a warning when the setting is read. */
 static void port_frames_read(char const *value)
 {
 	char *end;
@@ -84,8 +86,9 @@ static void port_frames_ask(void)
 	clock_gettime(CLOCK_MONOTONIC, &port_frames_last_time);
 }
 
-/* D3DDevice_Swap, once the frame is presented and counted: whether the
-   next one is drawn */
+/* Decides whether to draw the next frame, updates the counts and sets
+   port_frame_left_out. D3DDevice_Swap calls this after it presents
+   and counts the current frame. */
 void port_frames_next(void)
 {
 	unsigned long const next = port_graphics.swaps + 1;

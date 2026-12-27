@@ -1,6 +1,8 @@
-/* port: the system link game test: the end of a game and the way back to the
-   lobby, a machine that goes without a word in the middle of a game, and one that
-   joins a game that is on.
+/* The system link game test checks how a game ends and how the players
+   return to the lobby. Start at end_of_game and then to_the_lobby.
+   without_the_vanished tests what happens when a machine stops without
+   warning during a game. For a client that joins a game in progress, start
+   at late_comer_arrives on the other machines and arrive_late on the client.
    Part of system_link_game_test.cpp. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_END_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_END_H
@@ -452,8 +454,10 @@ static void late_one_compares(long own, bool have)
 		"the late client's player walks with its stick, here and on the host (more than 1 across on the ground)");
 }
 
-/* the late client from its join to the end of its walk: true when it is in the
-   game */
+/* Runs the late client's checks from joining the game through its walk.
+   Returns true if the client reaches the in-game state with the map loaded.
+   This can be true even if its player never gets a unit. In that case the
+   unit check fails and the client skips the walk. */
 static bool arrive_late(const char *directory)
 {
 	bool in_map = false;

@@ -1,4 +1,6 @@
-"""Guide players through a level by recording routes as they walk and exploring where no route is known."""
+"""Guide players through a level and record routes as they walk.
+Start with Walker to reach a goal or explore to walk without one. Ground stores the routes
+that players share. Use read_in_one_tick to read a unit's state and the game clock together."""
 import heapq
 import itertools
 import math

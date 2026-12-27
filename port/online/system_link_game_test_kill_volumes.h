@@ -1,7 +1,8 @@
-/* port: the system link game test: the kill volumes near the vehicles. The place
-   survey says which of the places that the host may give a player lie in one,
-   and PORT_TEST_KILL_EDGE moves a vehicle to the edge of one, so that the rules
-   for places have something to refuse.
+/* The system link game test checks for kill volumes near vehicles.
+   Start at survey_places to see which places the host might give a player
+   lie in a kill volume. With PORT_TEST_KILL_EDGE, kill_edge_move tries to
+   move a vehicle to the edge of a kill volume so the placement rules have
+   a place to refuse.
    Part of system_link_game_test.cpp. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_KILL_VOLUMES_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_KILL_VOLUMES_H
@@ -219,9 +220,13 @@ static void survey_places(bool armed, long others)
    its left lies in the volume. The rules must refuse at least one place beside
    a vehicle or in front of one (check_host_fire).
 
-   The spots looked at are along each side of each upright, unscaled kill volume's
-   box that is on, about KILL_EDGE_STEP apart, at heights from the box's top to
-   its bottom, and KILL_EDGE_OUT outside it. Of these the vehicle goes to the nearest one that
+   The search follows each side of every active, upright, unscaled box.
+   It samples points about KILL_EDGE_STEP apart along the side. At each
+   point it works down from the top of the box and tries the distances
+   outside the box in KILL_EDGE_OUT order. As soon as a spot improves on
+   the best so far, the search moves on to the next point along the side.
+   A change in height counts KILL_EDGE_CLIMB times as much as the same
+   distance on level ground. The search keeps a nearer spot only if it
    - has ground, no more than KILL_EDGE_DROP below the vehicle's own (the box
      under a whole map has its spots at the foot of the cliffs);
    - is in no kill volume, and is level: from a slope the vehicle would slide
@@ -303,9 +308,10 @@ static bool kill_edge_try(s_kill_edge *best, const real *edge, const real *out, 
 	return false;
 }
 
-/* Searches along one side of a kill volume's box for a nearer spot for the
-   vehicle with the first place on its left inside the volume. Returns false
-   if the side lies flat */
+/* Searches one side of a kill volume's box for a nearer spot for the vehicle
+   with the first place on its left inside the volume. Returns true if it
+   searches the side, even if it finds no better spot. Returns false if the
+   side lies too flat to search. */
 static bool kill_edge_side(s_kill_edge *best, const transform4x3f *matrix, const real *extents, int axis, bool far_side,
 	long index, long volume, const point3f *origin, real height)
 {

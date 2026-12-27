@@ -1,7 +1,7 @@
-/* port/speed/host/joined_draws_test.c: small draws of one state joined in the
-   drawing queue (graphics_queue.c: a letter of the menus' text is a draw of
-   two triangles), a host C test of port/speed/test.py's. It takes that file in
-   whole.
+/* Tests whether joining small draws with the same state in the drawing
+   queue preserves the result. A menu letter is one such draw of two triangles.
+   This host C test for port/speed/test.py includes graphics_queue.c in full.
+   Start at main for the comparison and test_scene for how it repeats a scene.
 
    Each scene is a row of small draws, most of them the draw before with other
    triangles, over two targets, two textures and one depth buffer. Between two
@@ -11,10 +11,10 @@
    the processor's rounding; or something comes
    between: a clear, a copy, a wait for the texture's memory and new texels in
    it, a wait for other memory, a large draw, a draw that reads the other
-   target, a wait for everything. A scene is drawn with every draw apart, and
-   then with small draws joined and half of all draws given by their corners'
-   numbers among vertices: both targets, the depth and the copies must be the same
-   to the last bit.
+   target, a wait for everything. The first run keeps every draw separate.
+   The second joins small draws and gives each draw a one-in-two chance of
+   using vertex indices for its corners. Both targets, the depth buffer and
+   the copies must match the first run to the last bit.
 
    Prints "joined_draws: <scenes> scenes, <draws> draws, <joined> of them
    joined, <pixels> pixels changed, <wrong> wrong". */
@@ -229,8 +229,9 @@ static void test_change(struct test_common *c, unsigned what, DWORD number)
 	}
 }
 
-/* the scene, small draws joined and half of the draws given by their corners where SHORTER is 1: every random number
-   is drawn whatever way the draws go */
+/* Draws the scene from the saved random state. When SHORTER is 1, the queue
+   joins small draws and a random bit selects which draws use vertex indices.
+   Both runs consume the same sequence of random numbers. */
 static void test_scene(int shorter, struct test_memory *m, unsigned long long state)
 {
 	static struct port_triangle list[TEST_LARGE];

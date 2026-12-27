@@ -1,4 +1,10 @@
-"""How a program ends: by itself, at its time limit, by a signal, and with link.py gone."""
+"""Check how a program ends and how its threads handle stack overflows and fault signals.
+
+Start with check_exit for a normal exit and check_link_killed for the loss of link.py.
+check_time_end covers the time limit and Ctrl+C through link.py.
+check_thread_stack and check_library_thread_stack cover overflows. check_thread_census checks
+signal stacks and blocked signals. check_exit_faults covers faults during shutdown.
+check_signal_end sends signals directly to the program."""
 
 import collections
 import os
@@ -297,8 +303,9 @@ def check_thread_stack(link, thread_stacks):
 
 
 def check_library_thread_stack(link, thread_stacks):
-    """The same for a thread that a host's library starts inside itself: the program exports its own thread start, so the
-    library's comes through it, also with every signal blocked."""
+    """Check that a stack overflow in a thread started by a host library gets reported.
+    The program exports its own thread start, so the library's calls go through it.
+    Try this also when the library blocks all signals before it starts the thread."""
     t, (started, given) = thread_stacks, link.THREAD_LIBRARY_LABELS[:2]
     blocked = {"PORT_TEST_LIBRARY_BLOCKED": "1"}
     runs = dict((what, t.run(image, library=True, **env)) for what, image, env in (
@@ -317,9 +324,11 @@ def check_library_thread_stack(link, thread_stacks):
 
 
 def check_thread_census(link, thread_stacks):
-    """The threads at the time limit, by their rows: the main one, one of the port's code, one a library starts with every signal
-    blocked, time_limit.c's, each with a stack for signals, the library's with its four fault signals let in; and the C
-    library's timer helper, which has no row and blocks them."""
+    """Check which threads have rows at the time limit and which fault signals they block.
+    Expect a signal stack for main, a port thread, time_limit.c's thread and a library thread.
+    The two port threads share a key in by, so the stack check covers only the last of those two.
+    The library starts its thread with all signals blocked. Its four fault signals must be open by then.
+    The C library's timer helper has no row and blocks fault signals."""
     run = thread_stacks.run("wrapped", limit=3, library=True, PORT_TEST_CENSUS="1")
     main, library, given, opened, blocked = (getattr(link, "THREAD_" + word) for word in ("MAIN", "LIBRARY", "GIVEN", "OPENED", "BLOCKED"))
     threads = [(t["what"], t["blocked"]) for t in ((run.census or {}).get("threads") or {}).values()]

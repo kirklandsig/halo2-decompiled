@@ -1,9 +1,10 @@
 """port/winplay/follow_pad.py: the gamepad played by port/runtime's own script reader, to whose script lines are added as the
 run goes (--pad follow).
 
-With FOLLOW_SETTING the reader reads its file again some times a second, from the end of its last whole line. An action
-gives one step, a press two. A "+" time counts from the action before, or from the moment the lines were read. So nothing
-is written into the run's process, and every step is made on the game's own gamepad path. The rounds of a second script
+With FOLLOW_SETTING the reader checks the file several times a second and resumes at the end of the last complete line.
+An action gives one step, a press two. A "+" time on the first action in a new batch counts from when the reader reads
+the batch. On later actions it counts from the previous action. The harness writes nothing into the running process.
+Every step goes through the game's own gamepad code. The rounds of a second script
 (--then) are added one at a time, each after the previous round's last action line is noted, and the answers' steps as
 they choose them."""
 

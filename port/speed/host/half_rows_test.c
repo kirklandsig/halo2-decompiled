@@ -24,8 +24,9 @@
               the first draw's, each pixel stands in two columns of two rows, and
               a count is four times that of the even columns of the even rows
 
-   Prints "half_rows: <draws> draws, <of them> with every second row, <pixels>
-   pixels written, <wrong> wrong". The pixel figure counts changed colour and depth words. */
+   Prints "half_rows: <draws> draws, <of them> with every second row, <words>
+   words changed, <wrong> wrong". The count includes changed color and depth
+   words separately. */
 
 #include "../../graphics/graphics_raster.c"
 #define TEST_WIDTH 96

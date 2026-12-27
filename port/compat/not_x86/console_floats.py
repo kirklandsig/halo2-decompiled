@@ -64,7 +64,8 @@ class Floats:
 
 
 def optimised(code):
-    """What LLVM's optimiser makes of the text for a PC."""
+    """Optimize the intermediate form as PC code, then restore the original target and math names.
+    The target and the math functions LLVM recognizes affect which operations reach the rounding rules."""
     from arm64 import tool
     own, pc = iter(PROCESSOR.findall(code)), iter(PC_PROCESSOR)
     code = PC_NAMED.sub("@" + PC_NAME, PROCESSOR.sub(lambda line: next(pc), code))
@@ -110,7 +111,10 @@ def is_cplusplus(text):
 
 
 def rounded(code, whole):
-    """The text optimised and with the console's roundings."""
+    """Optimize the text and apply the console's rounding rules.
+    Set whole for files that use no SSE arithmetic on the console.
+    Keep the replacements for assembly blocks as calls until rounding is settled.
+    Then restore their internal definitions so the compiler can inline them."""
     from source import CALLS
     bodies = {name for _, _, call in CALLS for name in re.findall(r"\b(x8[67]_\w+)\(", call)} - {"x86_read"}
     first_line = r'^define %%s (?=[^\n]*@"\?(?:%s)@@)' % "|".join(sorted(bodies))

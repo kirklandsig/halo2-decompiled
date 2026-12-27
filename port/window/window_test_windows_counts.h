@@ -1,6 +1,7 @@
-/* port/window/window_test_windows_counts.h: Windows tests for window_test_windows.c.
-   Check that the window responds during long frames, displays the frame
-   rate and accounts for the messages it handles and the time they take. */
+/* port/window/window_test_windows_counts.h tests window responsiveness,
+   frame rates and message counts for window_test_windows.c.
+   Start at mode_answer for long frames, mode_title for the displayed
+   frame rate, or mode_events for message counts and handling times. */
 
 /* port_window_answer handles waiting messages on the presenting thread
    at most once every 50 ms. The next gamepad read must see the input.
@@ -30,7 +31,9 @@ static void answer_for(double seconds)
 	} while ((double)(now.tv_sec - began.tv_sec) + (double)(now.tv_nsec - began.tv_nsec) * 1e-9 < seconds);
 }
 
-/* the window opened, with the focus, and a read of the gamepad made: 1, or 0 */
+/* Open the window, request focus if needed and read the gamepad.
+   Return 1 after the read, or 0 if the window or the callback that
+   runs before a read is missing. */
 static int answer_begins(void)
 {
 	present_test_frame();
@@ -201,12 +204,12 @@ static int title_rate(const char *title, double *rate)
 	return 1;
 }
 
-/* wine_test.py enables HALO2_PORT_WINDOW_TITLE_RATE for this mode.
-   Present 160 frames 10 ms apart and minimise the window for the last 50.
-   At each update, compare the system's title with the reported title and
-   check the rate against the frame count and elapsed time. Count every
-   frame since the previous update, including undrawn frames. The first
-   interval starts when the window opens. */
+/* Check that the system shows the title the window reports and that
+   each displayed rate agrees with the frame count and elapsed time.
+   wine_test.py enables HALO2_PORT_WINDOW_TITLE_RATE for this mode.
+   Present 160 frames 10 ms apart and minimize the window for the last 50.
+   Count every frame since the previous update, including undrawn frames.
+   The first interval starts when the window opens. */
 static void mode_title(void)
 {
 	enum { FRAMES = 160, MINIMISE_AT = 110 };
@@ -389,7 +392,10 @@ static void events_title(void)
 	port_window_system_stand_in("SetWindowTextA", NULL);
 }
 
-/* the window opened, with the focus: 1, or 0 when there is none */
+/* Open the window, request focus if needed, present another frame
+   and read the gamepad. Return 1 after the read. Return 0 if the
+   first frame fails or the window or the callback that runs before
+   a read is missing. */
 static int events_begin(void)
 {
 	if (!present_test_frame())

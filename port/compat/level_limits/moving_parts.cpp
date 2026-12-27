@@ -14,7 +14,8 @@ extern "C" void __cdecl port_game_note(char const *) { told++; }
 static s_path_object_node node;
 static s_pair_table table;
 
-/* The object that stands behind the last number, when the lift's floor has this one. */
+/* Returns the object index in the last slot after the game tries to bind the lift's floor to slot number.
+   The last slot starts empty, with index NONE. */
 static long last_has(short number)
 {
 	node.binding_index = number;

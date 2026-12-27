@@ -1,6 +1,8 @@
 /* The campaign tests share a game with up to four players and one vehicle (game.cpp).
    Player N starts at x = N. Player numbers start at zero and double as unit numbers.
-   In a player mask, bit N represents player N. */
+   In a player mask, bit N represents player N.
+   A test handle holds the slot number in the low 16 bits and a fixed salt of 1
+   in the high 16 bits. The game uses the salt to detect reused slots. */
 
 #include "base_definitions.h"
 #include "campaign_players.h"
@@ -59,7 +61,8 @@ long players_without_unit();
 long hidden_units();
 
 void script_calls(s_hs_builtin_signature const &function);
-/* A script puts this player's unit and its partner at a flag, which stands at x = the flag's number. */
+/* Ask the script to place the unit at a flag and bring its partner along if it has one.
+   The flag stands at x = the flag's number. Either unit can fail to find room. */
 void script_places(long number, short flag);
 /* where a unit is */
 real place_of(long number);

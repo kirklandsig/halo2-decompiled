@@ -61,10 +61,12 @@ int PORT_HOST_CALL port_gamepad_state_read(int port);
    that keeps presses of its own (port/window/window_player.c). */
 void PORT_HOST_CALL port_gamepad_film(int shown);
 unsigned PORT_HOST_CALL port_gamepad_forgotten(void);
-/* what the game has down by its last reads, in words ("gamepad 1: a (255)",
-   the keyboard and mouse as the gamepad of their port), into SIZE bytes:
-   how many buttons. It takes an analog button from the read before the last
-   (input_read_gamepads), so both count for those eight */
+/* Lists the buttons the game sees as held and returns their count, even
+   if the list does not fit in the SIZE bytes of text. An entry looks like
+   "gamepad 1: a (255)". The keyboard and mouse appear as the gamepad
+   of their port. Digital buttons use the last read. For each of the eight
+   analog buttons, the larger value from the last two reads counts, since
+   input_read_gamepads also uses the previous read. */
 int PORT_HOST_CALL port_gamepad_down(char *text, unsigned size);
 /* Write the last requested motor speeds to *left and *right.
    Both read as zero while the player is away from this gamepad. */

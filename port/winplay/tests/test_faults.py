@@ -1,5 +1,6 @@
-"""port/winplay/tests/test_faults.py: checks for test.py of how the harness reports why a run stopped, reads the
-host's fault record and traces the files the program asked for."""
+"""port/winplay/tests/test_faults.py checks how the harness traces file opens and reports why a run stops.
+Start with files_trace for Wine's file log, FaultStage for the host's fault records and fault_stop_text for
+the report. test.py runs these checks."""
 
 import json
 import os
@@ -377,8 +378,9 @@ def fault_record_deleted():
 
 
 def real_fault(folder, inside):
-    """A process of the host's in FOLDER that a signal ends, if its record is let on for a run whose folder is INSIDE: (the
-    record's keeper, which has the problem where it is not; the process's number)."""
+    """Start a host process in FOLDER and send it SIGSEGV if the harness allows a fault record for the run in INSIDE.
+    Return the FaultRecord and the process ID. Its problem field explains any refusal by poll.
+    Raise Skip if the host cannot write a record in the process's folder here."""
     keeper = fault_record.FaultRecord(inside)
     if keeper.problem is not None:
         raise Skip("the host writes no record into a process's folder here")

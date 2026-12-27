@@ -1,10 +1,15 @@
-/* port/graphics/game_graphics_test.cpp: the game's own graphics code on the headless device. test.py compiles
-   src/texture_creation.cpp (the texture, cube, volume and palette creation wrappers, the map's palette headers,
-   the palette lookups and the releases) and src/push_buffer_reserve.cpp (the push buffer space the game
-   reserves itself) as game objects and links them with this test and the device. The test calls them as the
-   game's start-up and frames do (small_render_targets_create, placeholder_textures_create,
-   palette_create_from_colors, render_device_initialize, lightmap_palettes_load's map palettes,
-   effect_sprite_draw_quad's push words) and checks what the game reads back. */
+/* port/graphics/game_graphics_test.cpp tests the game's graphics functions on the headless device.
+   Start at main. The first run checks textures, palettes, push buffer reservations and releases.
+   The second run turns on the push recorder and checks that each reservation goes through the device.
+
+   test.py compiles src/texture_creation.cpp and src/push_buffer_reserve.cpp as game objects
+   and links them with this test and the device. The first supplies the texture, cube, volume
+   and palette creation functions, the map's palette headers, palette lookups and releases.
+   The second reserves push buffer space for the game.
+
+   The test follows the calls in small_render_targets_create, placeholder_textures_create,
+   palette_create_from_colors and render_device_initialize. It also checks the map palettes
+   that lightmap_palettes_load sets up and the space that effect_sprite_draw_quad requests. */
 
 #include "test.h"
 #include "globals.h"
@@ -175,7 +180,9 @@ static void lightmap_palettes(void)
 	D3DResource_Release(store);
 }
 
-/* push_buffer_reserve: push buffer space, as effect_sprite_draw_quad asks for it */
+/* Checks that push_buffer_reserve gets fresh space past the buffer limit,
+   refuses a request for 0x800 words and handles 5,000 successive reservations.
+   Each repeated request is for 0x2e words, as in effect_sprite_draw_quad. */
 static void push_buffer_space(void)
 {
 	dword *push = NULL;

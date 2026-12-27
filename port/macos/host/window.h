@@ -5,7 +5,7 @@
 
 /* zeroed, readable and writable pages; NULL when there is no room. fixed: at that game address, else anywhere */
 void *window_pages(size_t size, uint32_t fixed);
-/* gives back the whole run if the address lies in its first page; 0 otherwise */
+/* Releases the whole run and returns 1 if the address lies in its first page. Otherwise returns 0. */
 int window_release(void *address);
 /* a block of the heap, on a 16-byte boundary, cleared with zero set; NULL when there is no room */
 void *window_alloc(size_t size, int zero);

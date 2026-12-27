@@ -8,6 +8,10 @@
    "content", or some folders deeper, as a copy of a whole drive has them, and
    gives the game a package for each record in them.
 
+   Start at port_packs_search. It searches both content folders.
+   port_pack_look reads one pack and finds its records. port_pack_record
+   decides which records become packages for the game.
+
    The log says what was found. After a line on all the packs comes a line
    "fault: pack 3: ..." for each one with a map that cannot be played: what is
    wrong and what to do. A player sees these after the game (launch_windows.c,
@@ -595,10 +599,12 @@ static int port_is_record(const struct port_pack *pack, long at)
 		port_word_at(bytes + PATCH_KIND) == PATCH_NEW_MAP && port_sum_is_right(bytes, PATCH_BYTES);
 }
 
-/* The bytes from AT to END are no record. They are a fault where they could
-   have been one: when there are enough of them, or when the file ends in what
-   begins like one. The log says what stands there, also by what other length
-   their sum would be right: a later version's records may be longer ones. */
+/* Logs the bytes skipped from AT up to END and decides whether to mark
+   the pack for refusal. A gap large enough for a record counts as a fault.
+   So does a shorter gap at the end of the file if it extends past
+   PATCH_MAP_PATH and starts with the expected file type.
+   The log also reports whether the checksum matches a different length.
+   A later version of the game may use longer records. */
 static void port_pack_no_record(struct port_packs *found, struct port_pack *pack, long at, long end)
 {
 	const unsigned char *bytes = pack->bytes + at;
@@ -724,8 +730,10 @@ static void port_pack_record(struct port_packs *found, struct port_pack *pack, l
 	port_line_end(&found->facts, &line);
 }
 
-/* reads the pack's file with records, and says which files there are. A patch.lvl beside a patch_v3.lvl is passed over.
-   Where that is alone, the game reads the length of one record from its beginning, and so does this */
+/* Reads the pack's records and logs which files the folder contains.
+   If patch_v3.lvl is present, reads up to PATCH_MOST records' worth of
+   bytes from it and ignores patch.lvl. Otherwise reads at most one
+   record from the start of patch.lvl, just as the game does. */
 static void port_pack_read(struct port_packs *found, struct port_pack *pack)
 {
 	char alone[PORT_PATH_SIZE], shown[PORT_PATH_SIZE];
@@ -766,7 +774,8 @@ static void port_pack_read(struct port_packs *found, struct port_pack *pack)
 	port_line_end(&found->facts, &line);
 }
 
-/* the player's own line on a pack */
+/* Adds the pack's highest-priority fault and its folder to the fault log
+   for the player. */
 static void port_pack_say_fault(struct port_packs *found, const struct port_pack *pack)
 {
 	char shown[PORT_PATH_SIZE];
@@ -848,8 +857,10 @@ static void port_packs_below(struct port_packs *found, const char *folder, int d
 	port_names_free(&names);
 }
 
-/* what a folder has in the place of a pack that the game finds: one that lies too deep, or one that is still packed into
-   a file; PACK_IS_GOOD when there is neither, DEEPER levels down */
+/* Searches the folder and up to DEEPER levels below it to explain why
+   the normal search finds no pack. Returns PACK_IS_TOO_DEEP if it finds
+   a pack there. Otherwise returns PACK_IS_PACKED if it finds an archive,
+   or PACK_IS_GOOD if it finds neither. */
 static enum port_pack_fault port_pack_instead(const char *folder, int deeper)
 {
 	struct port_names names = port_names_in(folder);
@@ -1023,10 +1034,13 @@ static int port_content_next(struct port_content_search *search, XCONTENT_FIND_D
 	return found;
 }
 
-/* "None" must fail with ERROR_FILE_NOT_FOUND and the end of the list with
-   ERROR_NO_MORE_FILES: content_find_first and content_find_next
-   (src/online_content.cpp) take any other error as a failed read, and the main
-   menu then says so. The game asks for t: alone, and passes 0 as flags. */
+/* Starts a new search, fills DATA with the first package and returns a
+   search handle. Returns INVALID_HANDLE_VALUE on failure.
+   The game asks for t: alone and passes 0 as flags.
+   An empty search must give ERROR_FILE_NOT_FOUND. The next call after
+   the last package must give ERROR_NO_MORE_FILES. content_find_first and
+   content_find_next (src/online_content.cpp) treat any other error as a
+   failed read, and the main menu reports it. */
 PORT_EXPORT(XFindFirstContent, "_XFindFirstContent@12");
 HANDLE WINAPI port_XFindFirstContent(const char *root, DWORD flags, XCONTENT_FIND_DATA *data)
 {

@@ -47,8 +47,9 @@ static void house_turn_ends(void)
 	house_turn_on = false;
 }
 
-/* a turn begins: who talks in it. One that this copy did not see begin is not
-   judged */
+/* Starts a turn and returns true if it finds at least one talker.
+   The talkers still take their turn if seen is false. This copy skips
+   the checks for a turn whose start it misses. */
 static bool house_turn_begins(long turn, bool seen, unsigned int now)
 {
 	memset(&house_turn, 0, sizeof(house_turn));
@@ -72,9 +73,12 @@ static bool house_turn_begins(long turn, bool seen, unsigned int now)
 	return true;
 }
 
-/* by where this copy has everybody: whether one of its players is surely in reach
-   of a talker now, and whether one may be. A talker's voice may come for a while
-   after that (house_maybe_until). Returns how far away the nearest player is */
+/* Sets sure and maybe to say whether a local player is definitely or
+   possibly in reach of the talker, using the positions this copy sees.
+   Muted pairs do not count. A pair with an unknown position or two dead
+   players counts as possible but gives no distance.
+   Returns the shortest distance measured, or 1000 if none is smaller.
+   Speech may still arrive for a while afterward (house_maybe_until). */
 static real house_in_reach(long talker, unsigned int now, bool *sure, bool *maybe)
 {
 	real there[3], here[3], least = 1000.0f;

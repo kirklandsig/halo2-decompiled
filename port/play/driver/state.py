@@ -1,7 +1,8 @@
 """port/play/driver/state.py: what the driver keeps of its run, the dictionary s of drive.py's Driver.
 
-new_state() makes it, empty: a key is there from its first use on. KEYS lists every key by subject, with the parts of the
-driver that write it and what it holds. tests/driver_state.py compares the list with the code.
+new_state() makes an empty dictionary. The driver adds keys as it needs them and removes some when it resets.
+KEYS lists every key by subject, the parts of the driver that write it and what it holds.
+tests/driver_state.py compares the list with the code.
 
 A tick is one of the game's, a second one of the run's, and a key that ends in _at holds the tick at which the thing was
 last done, unless the list says otherwise. A place is (x, y, z) in the world. Of the last level only level_changes.KEPT

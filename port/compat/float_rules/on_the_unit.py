@@ -7,8 +7,10 @@ from float_rules.waiting import reaches
 
 
 def held(function, whole):
-    """The lines whose results are worked out on the float unit; and of those, for a file with SSE, the ones that an
-    expression in SSE beside them reads, so that they lie in memory (None for a whole file)."""
+    """Returns two sets of line numbers. The first contains results computed on the float unit and calls that
+    return a rounded float in SSE. Both need a double form. The second contains results that an SSE expression
+    in the same block reads from memory. It is None for a file without SSE. in_memory also treats the rounded
+    calls as stored as soon as they return."""
     f, sources, on = function, set(), set()
     for i, (kind, m) in f.steps.items():
         if kind == "narrow":

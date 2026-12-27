@@ -56,7 +56,8 @@ class Corridor:
         return bool(path)
 
     def asked_at(self, tick, pos, holds=None):
-        """The rule at TICK with the unit at POS and the game's request open: whether it takes the unit in hand."""
+        """Sample the open checkpoint request at TICK with the unit at POS.
+        Return True if the checkpoint rule takes over movement to wait or retreat on this tick."""
         reads = {checkpoint.STAGE: self.stage, checkpoint.SINCE: self.since}
         if holds is not None:
             reads[checkpoint.HOLDS] = holds
@@ -78,7 +79,8 @@ class Corridor:
                 self.look()
 
     def look(self):
-        """The game's look at whether the place is safe: three of them in a row make the checkpoint."""
+        """Check whether the game can make a checkpoint here.
+        Three consecutive safe checks make the checkpoint. An unsafe check resets the count."""
         away = abs(self.foe[0] - self.at[-1])
         seen = self.tick - self.saw < 90
         self.safe = 0 if away < 4.0 or away < 12.0 and seen or away < 15.0 and self.x > 0.0 else self.safe + 1

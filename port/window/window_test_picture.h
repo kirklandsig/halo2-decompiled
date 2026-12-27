@@ -1,7 +1,14 @@
-/* port/window/window_test_picture.h, part of window_test.cpp.
-   Check the pixels the window draws at different sizes and with each
-   filter. Test recovery from renderer failures and print picture checksums
-   for comparing two builds. */
+/* port/window/window_test_picture.h tests the pixels that window_test.cpp
+   reads from the window and checks recovery from renderer failures.
+
+   Start at mode_frames for the window's surface or mode_renderer for
+   the choice of renderer and the pictures it draws. mode_filter checks
+   each filter. expected_fit gives the picture's size and position.
+   filtered_byte gives the expected blend for one color byte.
+
+   mode_lost tests recovery and the switch to the surface after repeated
+   failures. mode_frame_file shows a frame from the graphics device.
+   mode_identical prints picture checksums for comparing two builds. */
 
 /* ---- the picture in a window of another size (docs/picture.md, "The
    picture"), worked out here again from its rule ---- */
@@ -698,8 +705,11 @@ static void mode_lost()
 		shown_right(320, 240, 320 * 4, false));
 }
 
-/* Check linear and sharp against the blend, and nearest by the renderer
-   test's rule for ties at frame pixel edges. */
+/* Return true if the picture matches the selected filter.
+   Linear and sharp use the expected blend. For nearest, the surface must
+   match exactly. A renderer may use the neighboring pixel if the center
+   lies less than 1/16 of a frame pixel from the edge, unless whole is true.
+   With whole true, the renderer must also match nearest exactly. */
 static bool matches_filter(int filter, unsigned int width, unsigned int height, unsigned int pitch, bool whole)
 {
 	return filter ? filtered_right(width, height, pitch) : shown_right(width, height, pitch, whole);
@@ -911,14 +921,8 @@ static void mode_frame_file(const char *path)
 	printf("NOTE frame file: %u x %u, checksum %08lx, colour bytes not zero %lu\n", width, height, sum & 0xffffffffu, lit);
 }
 
-/* Fills every input byte with repeatable noise, including each pixel's fourth byte
-   and any row padding. mode_identical compares builds on seven pictures in both
-   formats. It resizes the window to add and remove bars, then changes the frame
-   size. IDENTICAL_RUNS in test.py lists the scales.
-
-   As in mode_renderer, the test checks the colors and black bars. On the surface
-   it also checks that every pixel is opaque. Each picture's printed checksum
-   covers all four bytes of every output pixel, including the bars. */
+/* Fill every input byte with repeatable noise, including each pixel's
+   fourth byte and any row padding. */
 static void make_identical_frame(unsigned int width, unsigned int height, unsigned int pitch, unsigned int seed)
 {
 	for (unsigned int y = 0; y < height; y++)
@@ -991,6 +995,13 @@ static void identical_step(const char *what, unsigned int width, unsigned int he
 		read ? identical_checksum(area, area_width, area_height, area_pitch) : 0ul, wrong, fourth, near);
 }
 
+/* Print checksums for comparing two builds on seven pictures using both
+   frame formats. Resize the window to add and remove bars, then change
+   the frame size. IDENTICAL_RUNS in test.py lists the scales.
+
+   As in mode_renderer, check the colors and black bars. On the surface,
+   also check that every pixel is opaque. Each checksum covers all four
+   bytes of every output pixel, including the bars. */
 static void mode_identical()
 {
 	struct port_window_status status;

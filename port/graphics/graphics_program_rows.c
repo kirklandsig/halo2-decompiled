@@ -1,4 +1,8 @@
-/* port/graphics/graphics_program_rows.c: a block of vertices through the selected vertex program, in rows.
+/* port/graphics/graphics_program_rows.c: runs a block of vertices through the selected vertex program in rows.
+
+   Start at port_program_run_rows. It calls port_rows_ready when the program needs preparation,
+   initializes the rows, fills the inputs, runs port_rows_steps and collects each group's
+   vertices with port_rows_results.
 
    Each part of each register is a row (graphics_program_internal.h): a host register for each group of four vertices,
    one vertex a lane, so that each step's operand fetch, test and switch are paid once for a block. Each step of the
@@ -507,8 +511,9 @@ static int port_rows_differ(port_row *rows, port_row *others, int output, int pa
 	return different;
 }
 
-/* HALO2_PORT_VERTEX_CODE=check: the block by the program's code and by the loops, their result rows compared
-   where the code accepts the block */
+/* Runs the block both ways and compares the output rows for HALO2_PORT_VERTEX_CODE=check.
+   If the machine code rejects the block, the loops supply the results before the comparison.
+   That block therefore counts as a match. */
 static void port_rows_check(port_row *rows, int groups)
 {
 	static port_row again[PORT_ROWS];
@@ -544,7 +549,8 @@ static void port_rows_steps(port_row *rows, int groups)
 	port_row_lane_steps += (unsigned long)(port_row_shape.lane_steps * groups);
 }
 
-/* a fog output that is no finite number brought to an end in each lane (port_fog_end) */
+/* Keeps finite fog values in each lane, as in port_fog_end.
+   Positive infinity becomes 1. Negative infinity and NaN become 0. */
 static inline __m128 port_fog_ends(__m128 fog)
 {
 	__m128 zero = _mm_setzero_ps(), finite = _mm_cmpeq_ps(_mm_sub_ps(fog, fog), zero);

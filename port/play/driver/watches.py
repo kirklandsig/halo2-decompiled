@@ -1,8 +1,11 @@
-"""What is read of the running game at each look, as places for port/link.py's --watch, and what the values mean.
+"""Define what the driver asks port/link.py to read from the running game and decode the results.
 
-link.py's own form: NAME= names a value that later places use, ->OFF follows a pointer, :floatN and :N read N floats
-or an N-byte integer. `reads` below is always the dict {place: value} that link.py gives with a look, a float
-place's value as its bytes."""
+Start with WATCHES at the end of the file for the regular reads. LaterPlay.later_watch adds reads for the
+current level's waits.
+
+In link.py's notation, NAME= names a value for later reads. ->OFF follows a pointer. :floatN reads N floats
+and :N reads an N-byte integer. `reads` is the dictionary {place: value} that link.py returns for one sample.
+It gives float values as bytes."""
 import collections
 import math
 import struct
@@ -255,9 +258,10 @@ FILM_READS = ("g_movie_player_state", "g_movie_player_state+0x8", "g_movie_playe
 
 
 def read_film(reads):
-    """None, or whether a film that plays in front of the screens "may end" by a button or "goes on": the game
-    takes one only for a film opened with bit 1, and for one that hides a loading (bit 8) only once that is
-    over (the byte at +3)."""
+    """Return "may end" if a button can end the film in front of the screens, or "goes on" if it cannot.
+    Return None if the film state or handle is missing, films are disabled or the handle is zero.
+    The game accepts a button only for a film opened with bit 1 set. If the film hides loading (bit 8),
+    the byte at +3 must also show that loading is over."""
     state, flags, movie = (reads.get(w) for w in FILM_READS)
     if not isinstance(state, int) or not state & 0xff or not isinstance(movie, int) or not movie:
         return None

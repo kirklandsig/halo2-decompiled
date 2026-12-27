@@ -17,8 +17,9 @@ void s_havok_quaternion_rotated_vector::havok_quaternion_rotate_vector(s_havok_q
 	v = _mm_setzero_ps();
 }
 
-/* Each row holds the sweep radius, three angular velocity components and the console's sweep distance.
-   turn advances the motion by 1/30 second at that angular velocity. */
+/* Check the sweep distance after one step against the console's result for each of six rows.
+   Each row holds the sweep radius, three angular velocity components and the console's sweep distance.
+   The supplied turn function advances the motion by 1/30 second at that angular velocity. */
 template <class t_motion>
 static void port_check_steps(unsigned long const (*steps)[5],
 	void (*turn)(t_motion *motion, unsigned long const *speed))

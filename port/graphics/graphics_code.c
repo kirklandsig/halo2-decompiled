@@ -123,8 +123,8 @@ void port_code_forget(void)
 		remove(path);
 }
 
-/* the bytes of this card and its driver in place of those kept; 0 when they
-   are not (the old ones stay) */
+/* Saves the pipeline cache for this card and driver. Returns 1 if the new
+   file replaces the old one. Returns 0 on failure and leaves the old file intact. */
 int port_code_write(struct port_code_card const *card, void const *bytes, size_t size)
 {
 	char path[PORT_CODE_PATH], beside[PORT_CODE_PATH];

@@ -1,4 +1,6 @@
-/* port: the online service past start-up, checked through the game's own code.
+/* port: tests how the game handles an unavailable online service after startup.
+   Start at online_service_test_main(), the program's main function. It starts
+   the network and runs the tests in order.
 
    One copy of the whole game starts up with a host address, so its link is up and
    its transport starts. Then it tries sign-in, presence and service calls

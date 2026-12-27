@@ -1,12 +1,16 @@
-/* port/graphics/host/rules_test.c: a small program that breaks one rule of the public Vulkan specification in each run,
-   so that test.py sees the stand-in for the host's loader (vulkan_watch.c) report it. In a few runs it keeps every rule,
-   and nothing may be reported. It draws nothing of the game, and most of what breaks a rule is recorded and never given
-   to the driver.
+/* port/graphics/host/rules_test.c tests the stand-in for the host's Vulkan loader (vulkan_watch.c).
+   Each run selects one case. Some cases break a Vulkan rule or one of the port's own rules so that
+   test.py can check the report. Others keep every rule and must produce no report. Some test how
+   the stand-in counts calls across threads or tracks resources when a device hangs.
+
+   The program draws nothing of the game. It records most commands that break a rule without
+   sending them to the driver.
 
        rules_test NAME
 
-   NAME is a case in the list at the end. card_tests.py (RULES) has what each must report or return and which card the
-   stand-in plays for it. The last line is "done NAME". A line "result N" gives a call's answer or a count of refusals. */
+   Start with the list at the end to find the function for NAME. RULES in card_tests.py gives
+   the card the stand-in plays and the expected report or result for each case.
+   The last line is "done NAME". A line "result N" gives a call's answer or a count of refusals. */
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
@@ -654,9 +658,12 @@ static void all_back(void)
 	vkDestroyInstance(instance, NULL);
 }
 
-/* A submission of two command buffers, the first recorded beside the frame's and run before it. It fills the image, and
-   the frame's changes the image's layout. FRAME_FIRST: the other way round, so that what runs first works on an image the
-   frame has used, which breaks the rule; SWAPPED: the two given in the wrong order */
+/* Tests the order of two command buffers recorded side by side. Normally the first buffer
+   fills the image and the frame's buffer changes its layout. They run in that order.
+   With FRAME_FIRST, the frame fills the image and the buffer due to run first changes its
+   layout. This breaks the rule against using an image the frame already uses. The stand-in
+   detects it while recording, so this case stops before submission.
+   With SWAPPED, the commands stay in their normal buffers but the submission reverses them. */
 static void ahead_of_frame(VkBuffer buffer, VkImage image, int frame_first, int swapped)
 {
 	VkCommandBuffer const frame = commands;
@@ -898,8 +905,9 @@ static void rule_map_twice(int variant)
 	printf("result %d\n", (int)vkMapMemory(device, memory, 0, BYTES, 0, &at));
 }
 
-/* Both mappings start 64 bytes in. With below set, the unsigned size
-   wraps to 2^64 - 16, so adding the offset would wrap again. */
+/* Requests a mapping that extends past the allocation. Both variants start 64 bytes in.
+   The first asks for the full allocation size. With below set, the unsigned size wraps
+   to 2^64 - 16, so adding the offset would wrap again. */
 static void rule_map_past(int below)
 {
 	VkDeviceMemory memory = 0;
@@ -955,8 +963,10 @@ static void rule_put_askew(int variant)
 	vkBindBufferMemory(device, buffer, memory, 1);
 }
 
-/* The allocation fits the buffer exactly. With below set, subtracting
-   four alignment units from zero gives a huge unsigned offset. */
+/* Tries to bind a buffer at an offset that leaves too little room for it.
+   The allocation fits the buffer exactly at offset zero. The usual offset is four
+   alignment units. With below set, subtracting those units from zero gives a huge
+   unsigned offset. */
 static void rule_put_short(int below)
 {
 	VkDeviceMemory memory = 0;

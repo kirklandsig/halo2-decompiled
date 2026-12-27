@@ -84,7 +84,9 @@ class Blades:
     # ---- one step
 
     def cut_step(self, view, pad, now, second, r):
-        """One step at what a "cut" line names; False when there is nothing to strike down here."""
+        """Take one step toward destroying an object named by a "cut" line.
+        Return True if this task takes the step, including a retreat or a wait.
+        Return False if there is no eligible target or another task can take the step."""
         u, push = r["unit centre"], (view, pad, now, second, r)
         if self.arms is None or self.seat_now() is not None or self.riding(u, second):
             return False
@@ -137,7 +139,8 @@ class Blades:
             self.kept = None
 
     def let_thing_be(self, index, why, second, r):
-        """The thing INDEX is not gone for for a while."""
+        """Leave object INDEX alone for CUT_REST seconds and record why.
+        Return False so another task can take this step."""
         self.cut_rests[index] = second + CUT_REST
         self._row(second, why % index + " let be for %g s" % CUT_REST, r)
         return False

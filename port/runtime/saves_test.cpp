@@ -151,8 +151,10 @@ static int new_name(const char *host, int step)
 
 /* ---- the power cut ---- */
 
-/* a save made as the game does it: the profile's file empty, then the
-   profile, then a campaign */
+/* Record the disk calls as the game creates, changes, renames and deletes a save.
+   Start with an empty profile file, then write the profile and the campaign.
+   Return true if the record opens and the checked save operations succeed.
+   The result does not include the final deletion. */
 static bool record(const char *path, bool refused, bool held)
 {
 	g_body = SMALL_BODY;

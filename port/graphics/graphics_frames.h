@@ -10,7 +10,8 @@
 
 extern int port_frame_left_out;     /* the current frame is skipped */
 extern int port_frames_fewer;       /* frame skipping is enabled, even on a drawn frame */
-/* D3DDevice_Swap, once a frame is counted: whether the next is drawn */
+/* Sets port_frame_left_out for the next frame. D3DDevice_Swap calls
+   this after it counts the frame it just presented. */
 void port_frames_next(void);
 /* Whether to wait for a pending visibility count. HALO2_PORT_VISIBILITY_WAIT
    selects 1 to wait or 0 to use the slot's last known count if still pending.

@@ -1,5 +1,6 @@
-/* port/graphics/pixel_test_depth.h: pixel_test.cpp's frame of the depth test: the depth buffer holding w, visibility
-   tests over it, and the depth offset. */
+/* port/graphics/pixel_test_depth.h tests depth stored as w, visibility counts, depth offsets and the sky in
+   split-screen views. Start at draw_depth_frame at the end. The visibility tests use the depth buffer left by
+   the earlier draws. The sky test clears the frame and draws both views. */
 #ifndef PORT_GRAPHICS_PIXEL_TEST_DEPTH_H
 #define PORT_GRAPHICS_PIXEL_TEST_DEPTH_H
 
@@ -388,10 +389,12 @@ static void test_stencils_drawn_as_colours(void)
 		!g_drawing || after[COPIES_BACK] == before[COPIES_BACK]);
 }
 
-/* The views of a split screen share one depth buffer, and each clears its own part. Their sky lies past the largest
-   depth word, with no far plane to cut it (D3DRS_DEPTHCLIPCONTROL 0x10, render_model_draw_with_nodes): its pixels have
-   that word, which the cleared buffer holds too, and are drawn. The draw on z before them is for the lighter way, whose
-   buffer then holds the words' fractions and not one over them (port_vk_depth_kind) */
+/* Checks that the sky fills both views of a split screen when each view clears its own part of the shared depth
+   buffer. The left sky crosses the largest depth the buffer can store. The right sky lies entirely beyond it.
+   D3DRS_DEPTHCLIPCONTROL 0x10 disables the far plane, as in render_model_draw_with_nodes. Pixels beyond the
+   limit get the largest depth word. It equals the cleared depth, so they pass the test.
+   The initial draw on z makes the lighter shading path store depth words as fractions of the maximum instead
+   of storing their reciprocals (port_vk_depth_kind). */
 static void test_sky_in_views(void)
 {
 	D3DDevice_Clear(0, NULL, CLEAR_COLOR | CLEAR_DEPTH | CLEAR_STENCIL, 0xff000000, 1.0f, 0);
@@ -417,7 +420,8 @@ static void test_sky_in_views(void)
 		drawn_as_expected("sky"));
 }
 
-/* The whole frame; its tests go on over what the ones before them drew */
+/* Runs the depth tests and presents the frame. Each test keeps the earlier draws until test_sky_in_views
+   clears the frame. */
 static void draw_depth_frame(void)
 {
 	set_depth_states();

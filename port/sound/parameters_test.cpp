@@ -6,10 +6,12 @@
 s_bink_sound_settings *g_sound_driver_globals;
 static s_sound_driver_globals driver;
 
-/* The pitch oscillator, the one for the filter's corner and the level, or both;
-   neither switches them off. The usual numbers come to whole steps of the device
-   (a delay of 3, 512 a step, depths of 64, 24 and -48), the extremes are beyond
-   its limits. */
+/* Sets the pitch oscillator, the oscillator that controls filter cutoff
+   and volume, or both. If pitch and combined are both false, the driver
+   turns both oscillators off.
+   The usual settings give a pitch delay of 3 steps, a rate of 512 units
+   per step and depths of 64, 24 and -48. The extreme settings exceed
+   the device's limits. */
 void program_oscillators(LPDIRECTSOUNDSTREAM stream, bool pitch, bool combined, bool extremes)
 {
     g_sound_driver_globals = (s_bink_sound_settings *)&driver;

@@ -1,5 +1,7 @@
-"""The hands in a fight: the trigger, blows, grenades and the change of weapon; and fire at an
-enemy while the unit walks."""
+"""Control the unit's aim, weapons and steps in a fight and fire at enemies during a walk.
+
+Start at aim_and_fire for a fight. It coordinates movement with shots, blows, grenades and weapon changes.
+Start at moving for shots at a passing enemy while the unit continues its walk."""
 import math
 
 from driver import levels
@@ -97,9 +99,10 @@ class Shooting:
         return lines + self.let_go()
 
     def no_shot(self, f, pos, d, a, bursts):
-        """Whether a shot would be lost or do the unit harm: a third burst at one that does not see the unit, a
-        wall between them most often; and with a weapon whose rounds burst any at such a one, at arm's length, or
-        between the platform's walls."""
+        """Return True to skip a shot that may go to waste or hurt the unit.
+        With explosive rounds, skip shots at enemies that cannot see the unit, at targets less than 2 units
+        away and between the platform's walls. With other rounds, stop after two bursts at an enemy that
+        cannot see the unit unless the enemy is within ambush range at an ambush. A wall often blocks the shot."""
         if bursts and (d < 2.0 or self.s.get("on_deck") is not None):
             return True
         return a.sight in (0, -1) and (bursts or f.get("on_it", 0) >= 2 and

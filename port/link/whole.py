@@ -24,7 +24,8 @@ DOUBLED_FILE = "port/link/doubled_known.tsv"
 MISSING_FILE = "port/link/missing_known.tsv"
 
 GAME, PORT = "game", "port"
-# what doubled_known.tsv may say of a name: the rule's two answers, and the port's whatever the game's calls
+# doubled_known.tsv records whether the rule chooses the game or the port (RULED_PORT).
+# ALWAYS_PORT tells the rule to keep the port's definition even when the game's is whole.
 RULED_PORT, ALWAYS_PORT = "port until the game's is whole", "port"
 SIDES = (GAME, RULED_PORT, ALWAYS_PORT)
 REACHED, NOT_REACHED = "reached", "not reached"

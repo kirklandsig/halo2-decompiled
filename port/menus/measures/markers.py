@@ -62,7 +62,7 @@ def stack_ends(lines, look):
 
 
 def stacks(probe):
-    """The same for the game that is running, looked for once a run."""
+    """Return the running game's stack top addresses in order. Save them for the rest of this run."""
     if "stacks" not in probe.kept:
         with open("/proc/%s/maps" % probe.mem.name.split("/")[2]) as f:
             probe.kept["stacks"] = stack_ends(f, lambda at, size: read_block(probe.mem, at, size))

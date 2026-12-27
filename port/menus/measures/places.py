@@ -55,7 +55,9 @@ def came_right(asks, tick):
 
 
 def judge_map_places(got):
-    """What stands at each of the map's places against the settings."""
+    """Return verdicts on vehicle and weapon station choices and their respawn times.
+    Skip places marked for other game types when checking choices.
+    Check the longest countdowns and the ticks when objects appear or empty countdowns restart."""
     out, objects = [], got["objects"]
     if not got["places"] or len(objects) != 12:
         return [("vehicles", "a map with places for them", "none", False)]

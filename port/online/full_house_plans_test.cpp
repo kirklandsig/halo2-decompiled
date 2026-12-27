@@ -3,6 +3,8 @@
    gamepad (_drive.h), which copies hear of a meeting (_hits.h) and whom a copy
    holds for near enough to be heard (_voice_map.h). The files run here in a made-up
    world with a clock and files of its own, so nothing waits.
+   Start at main for the checks in order. The code above the full_house_test
+   includes supplies the world and the calls those headers need.
    full_house_plans_test.py builds and runs it. */
 #define PORT_ONLINE_NATIVE	/* what online_host.h declares is for this */
 #include "base_definitions.h"
@@ -273,7 +275,9 @@ static struct { char name[64]; int size; byte bytes[256]; } shared_files[4];
 
 unsigned int PORT_LINK_TEST_CALL port_link_test_milliseconds(void) { return world_clock; }
 unsigned int PORT_LINK_TEST_CALL port_link_test_shared_milliseconds(void) { return world_clock; }
-/* creates or replaces a file in memory and returns -1 if there is no room for a new file */
+/* Creates or replaces a file in memory. Returns 0 on success or -1 if a new
+   file needs a slot and all four are in use. The caller must supply a name
+   of at most 63 characters and no more than 256 bytes of data. */
 int PORT_LINK_TEST_CALL port_link_test_write(const char *name, const void *data, int size)
 {
 	for (long i = 0; i < 4; i++)
@@ -389,8 +393,9 @@ static void a_driver_backs_off(void)
 	check(backs_off(), "and so does one with nobody to head for");
 }
 
-/* the frames of a new play, for longer than from a plan to its first shot; the
-   meetings this copy heard of */
+/* Runs five seconds of hit checks and returns the number of meetings this
+   copy knows about. The run lasts longer than the wait from a plan to its
+   first shot. */
 static long meetings_of_a_play(void)
 {
 	for (unsigned int end = world_clock + 5000; world_clock < end; world_clock += FRAME)
@@ -448,10 +453,11 @@ static void players_find_things(void)
 	unit_bytes_of(1)->secondary_weapon_index = NONE;
 }
 
-/* --voice: a minute in which each talker is far away in its own turn, and stands
-   beside this copy's player until PARTED milliseconds before it; its voice still
-   comes for so long after that. The milliseconds heard of talkers that this copy
-   holds for never in reach */
+/* Simulates a minute of --voice and returns the milliseconds of speech
+   this copy counts as coming from talkers who were never in reach.
+   Each remote talker moves away parted milliseconds before its turn.
+   Speech starts after the quiet part of the turn and stops when lasts
+   milliseconds have passed since the talker moved away. */
 static unsigned int far_talk_of_a_minute(unsigned int parted, unsigned int lasts)
 {
 	house_talks = true;

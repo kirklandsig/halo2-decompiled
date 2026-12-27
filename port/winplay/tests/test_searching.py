@@ -1,4 +1,7 @@
-"""port/winplay/tests/test_searching.py: ways looked for: by walking, by the planner, round what stands on a file's way."""
+"""Test how the player finds a route to a trigger volume when the direct path is blocked.
+
+Start with level_search for a player that explores on foot. level_plan shows how the player uses a planner.
+level_detour shows how it gets around an obstacle and rejoins a route from a way file."""
 
 import os
 import re
@@ -58,13 +61,16 @@ class DeckWorld(WallWorld):
 
 @check
 def level_stair():
-    """The finer search near a box on another floor (the stand-in level stair_level(), whose stair is open toward the
-    platform: the next level's is not, and the stand-in that has its shape is test_ways.py's strip_level()): the wide search
-    brings the player near the box, the finer one finds the stair's foot, the flights are climbed by steps the same way while
-    the unit rises, and the wait passes, from three starting places and with three widths of the wide grid;
-    the report says so. Without the finer search the same level is not passed from the first of
-    them. Then the grid's own rules: its cells near the box only, a cell given up only once every side stood in has failed,
-    and the doubt of a straight step."""
+    """Check that a fine search finds the foot of the stairs and gets the player into a box on another floor.
+    The wide search brings the player near the box. The player keeps stepping in the same direction while
+    climbing each flight. Check that the wait ends and the report records the search for three starting
+    positions and three wide grid sizes. Without the fine search the first starting position fails.
+
+    In stair_level() the stairs open toward the platform. The next level's stairs do not.
+    See strip_level() in test_ways.py for that layout.
+
+    Also check that the fine grid stays near the box and gives up on a cell only after every approach from
+    a visited neighbor fails. Check how earlier failures affect the cost of a straight step."""
     notes = []
     with put_back():
         change(LEVEL_SEARCH_MOST=4000.0, LEVEL_FINE_MOST=3800.0)     # (the stand-in's pushes are slow)
@@ -499,9 +505,10 @@ def round_first_wall(request, number):
 
 @check
 def level_detour():
-    """A file's way held by what stands on it is come back to: the way asked for leads to one of its next places, DETOUR_ON
-    along it or more and clear of the thing read on the leg, and the file's own places go on from there. Without the rule the
-    volume alone is asked for, and the walk straight at it stays at the second wall."""
+    """Check that the player gets around an obstacle and rejoins the route from the way file.
+    The player asks for a route to a point at least DETOUR_ON farther along and clear of the obstacle.
+    It follows the rest of the file's route from there. With detours disabled it asks only for the volume
+    and gets stuck at the second wall on the direct walk."""
     asked, w, lv = detour_run(round_first_wall)
     s, first = lv.summary(), asked[0]
     walked = s["way file"]["walked"]

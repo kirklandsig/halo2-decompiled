@@ -1,10 +1,15 @@
-/* port/runtime/gamepad_windows.c: the host input backend for gamepads on
-   Windows: it asks the system's gamepad library which gamepads are plugged
-   in, puts each into a free port of the runtime's four (input.c), turns
-   the library's state into the state the game reads with XInputGetState,
-   and sends the motor speeds the game asks for with XInputSetState. Built
-   only for Windows; on Linux gamepad_evdev.c does this work on the
-   kernel's event devices.
+/* port/runtime/gamepad_windows.c finds and reads gamepads on Windows
+   and sends motor speeds to them. It assigns each pad a free port
+   among the four in input.c. It translates the library's state for
+   the game's XInputGetState and sends the speeds the game requests
+   with XInputSetState.
+
+   Start at port_windows_gamepads_start. It starts port_winpad_thread,
+   which searches for pads and sends motor speeds. That thread starts
+   port_winpad_read_thread to poll the pads it finds.
+
+   This file builds only on Windows. On Linux gamepad_evdev.c does
+   this work through the kernel's event devices.
 
    The library. Windows numbers up to four gamepads from 0 to 3.
    The backend tries xinput1_4.dll, xinput1_3.dll and xinput9_1_0.dll

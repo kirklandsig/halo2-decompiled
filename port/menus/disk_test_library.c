@@ -1,13 +1,16 @@
 /* port/menus/disk_test_library.c: a disk that fails or stops at a chosen step, for the
    tests of the player's saves (port/menus/saves.py).
 
-   A small library put in front of the host's C library in a run of the Linux
-   program (LD_PRELOAD; it is 32-bit, as the program is). It counts every step
-   that changes something in one folder, the drive of the saves: a folder or
-   a file made, bytes written, a length set, room on the disk taken, a file
-   synced to the disk, closed after writing, deleted or renamed. The steps come
-   in the same order in every run of one script on one set of saves, so a step
-   has a number.
+   LD_PRELOAD puts this library ahead of the host's C library when the Linux
+   program runs. Both are 32-bit. Start at step_begins() and step_ends().
+   See write() for an example of a call between them.
+
+   The library counts operations in the saves folder. It counts opening a file
+   for writing, writing bytes, setting the length, reserving space, syncing and
+   closing the file. It also counts creating a folder, removing a file or folder
+   and renaming a file. A counted operation can fail or leave the file unchanged.
+   The steps come in the same order in every run of one script on one set of
+   saves, so a step has a number.
 
      HALO2_MENUS_DISK       the folder (without it the library does nothing)
      HALO2_MENUS_DISK_LOG   a file: a line for each step, its number, what it
@@ -225,8 +228,10 @@ static const char *written_place(int file)
 	return root_length && file >= 0 && file < FILES ? places[file] : NULL;
 }
 
-/* A write on a full disk: what lies in the room the file has goes through,
-   and the rest finds none (a file system gives out whole blocks). */
+/* Return how many of the requested bytes fit at AT when the disk is full.
+   A file system allocates whole blocks, so count the space already allocated
+   to the file. Return -1 if the file status is unavailable or no space remains
+   at AT. In the latter case set errno to ENOSPC. */
 static ssize_t room_for(int file, size_t size, off64_t at)
 {
 	struct stat64 status;

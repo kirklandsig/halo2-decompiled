@@ -36,10 +36,15 @@ int __cdecl _strnicmp(const char *a, const char *b, size_t count);
 
 PORT_EXTERN_C_END
 
-/* With /Oi the console copies constant sizes forward, in four-byte words
-   then bytes. visible_geometry_reset relies on this to spread one cleared
-   entry through the array. Without /Oi the console calls the library even
-   for constant sizes. Those files have no such upward overlap.
+/* Copy forward in four-byte words, then copy the remaining bytes.
+   Return the destination. The memcpy macro uses this helper when
+   the compiler knows the size at compile time.
+
+   This matches the console's /Oi option for inline library calls.
+   visible_geometry_reset relies on forward copying to spread one
+   cleared entry through the array. Without /Oi the console calls
+   the library even for constant sizes. Those files have no such
+   overlap with the destination above the source.
 
    Variable sizes use memmove order so the virtual keyboard can shift
    text to the right before inserting a character. Copies the compiler

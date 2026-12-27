@@ -76,7 +76,8 @@ void WINAPI IDirectSound_SetMixBinHeadroom(LPDIRECTSOUND sound, DWORD bin, DWORD
         STORE(sound->headroom[bin], headroom);
 }
 
-/* sound_driver_initialize selects this spatial mode before loading the effects. */
+/* Enables positional sound and gradual changes in gain between settings.
+   sound_driver_initialize selects this mode before loading the effects. */
 ENTRY(DirectSoundUseLightHRTF4Channel, 0);
 void WINAPI DirectSoundUseLightHRTF4Channel(void)
 {
@@ -138,8 +139,11 @@ void WINAPI IDirectSound_SynchPlayback(LPDIRECTSOUND sound)
     sound_unlock();
 }
 
-/* sound_driver_dispose releases streams and voices, including their submixes, first.
-   Its effects, reverb returns and impulse buffers have no separate releases at shutdown. */
+/* Drops a device reference. The last release stops the mixer, frees
+   the remaining streams, buffers and effects image, and clears the device.
+   sound_driver_dispose releases streams and voices, including their
+   submixes, first. It has no separate releases for the effects, reverb
+   returns or impulse buffers at shutdown. */
 ENTRY(IDirectSound_Release, 4);
 void WINAPI IDirectSound_Release(LPDIRECTSOUND sound)
 {

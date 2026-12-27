@@ -241,8 +241,9 @@ static int read_stored(struct reader *reader, struct s_block_state *block, struc
 }
 
 /* Builds the literal and distance trees from a dynamic block's header.
-   A third tree decodes their code widths. Its symbols give a width directly,
-   repeat the previous width or supply a run of zeros. */
+   A third tree decodes their code widths. Symbols 0 through 15 give a
+   width directly. Symbol 16 repeats the previous width 3 to 6 times.
+   Symbol 17 supplies 3 to 10 zeros and symbol 18 supplies 11 to 138 zeros. */
 static int read_trees(struct reader *reader, struct s_block_state *block, struct s_inflate_stream *stream)
 {
 	static const byte order[] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};

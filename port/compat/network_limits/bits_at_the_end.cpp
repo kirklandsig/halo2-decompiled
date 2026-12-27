@@ -20,7 +20,8 @@ static s_bitstream *message_read_to(long position, long mode)
 	return &stream;
 }
 
-/* What the reader of a packet's messages leaves of it, for a packet that a skipped reader goes through. */
+/* Returns true if the packet reader starts at bit position and stops at bit read_to.
+   In skip mode it advances past each message fragment without saving it. */
 static bool packet_ends(long position, long read_to)
 {
 	static long reader[sizeof(c_network_message_stream) / sizeof(long)];

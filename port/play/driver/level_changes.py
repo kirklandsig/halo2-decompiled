@@ -108,9 +108,9 @@ class LevelChanges:
                 seconds, tick, prev_tick, s["fixed"]))
 
     def begin_from_save(self, seconds, tick, prev_tick, count, reads, pos):
-        """The play from the goal that the resume option names: in the sixth and seventh level from their start,
-        whose play begins as after the level before; else from a kept save, once the ticks run on from the save's
-        and the unit is there."""
+        """Start play at the goal named by the resume option. For the first goal of level six or seven,
+        use the same opening checks as after the previous level. For other goals, wait for the unit to
+        appear and the ticks to advance from the saved game."""
         s, goal = self.s, self.o["resume"]
         for level, begins in ((level6, self.opening6), (level7, self.opening7)):
             if goal == level.GOALS[0]:

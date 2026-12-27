@@ -88,7 +88,7 @@ def wrong_words(action, words, clock, pad):
 
 
 def read_script(path):
-    """script_steps' answer for a file."""
+    """Read a script file and return its steps and its list of (line number, message) problems."""
     with open(path) as f:
         return script_steps(f)
 

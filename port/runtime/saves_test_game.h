@@ -128,7 +128,7 @@ static int left_over()
 	return count;
 }
 
-/* The next call overwrites the path returned here. */
+/* Return the host path with end appended. The next call overwrites the result. */
 static const char *beside(const char *host, const char *end)
 {
 	static char path[1200];
@@ -196,9 +196,12 @@ static void look(const char *what, const char *path, DWORD size, int which)
 
 static bool g_old_name_held; /* another program holds the old save's name as it is to go */
 
-/* Renames a save as the game does, starting with a zero-filled profile and copying any campaign.
-   It requests deletion of the old save before writing the numbered profile. If left_out is true, it stops
-   after the request to simulate an unfinished rename. */
+/* Rename a save as the game does. Start with a zero-filled profile and copy
+   any campaign that opens. Request deletion of the old save before writing
+   the numbered profile. The test ignores the result of the deletion request.
+   Return true if preparation succeeds and the numbered profile is written.
+   If left_out is true, stop after the deletion request and return true
+   to simulate an unfinished rename. */
 static bool rename_save(const wchar_t *from, const wchar_t *to, DWORD number, bool left_out = false)
 {
 	static BYTE copy[CAMPAIGN + MARK];

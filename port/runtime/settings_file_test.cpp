@@ -18,7 +18,9 @@
 extern "C" int __cdecl port_settings_from(const char *name);
 extern "C" const char *__cdecl port_settings_file(void);
 
-/* A disk that reports a failed write only at flush or close. */
+/* Simulate a disk that reports a failed write only at flush or close.
+   Linux reports an I/O error (errno 5). On Windows, the C library reports
+   a bad file descriptor (errno 9) for a Windows access denial (error 5). */
 #ifdef __ELF__
 #define HOST_SHORTEN(prefix) prefix##ftruncate64
 #define HOST_FLUSH(prefix) prefix##fsync

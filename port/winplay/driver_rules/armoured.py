@@ -15,8 +15,8 @@ EQUIPMENT_KIND = 3              # the kind of what is taken up by walking over i
 
 # which squads count as armoured. The pair in the twelfth level's last hall needs no trial: {goal: its squad}
 KNOWN = {9075: (225,), 9018: (225,), 9047: (225,)}
-BLOWS = 5                       # so many blows, none of which took more than
-BLOW_LITTLE = 0.1               # this of its body and shield together, make a squad armoured
+BLOWS = 5                       # this many close blows in one count mark a small squad as armored
+BLOW_LITTLE = 0.1               # restart the count when body and shield together fall by more than this from its first reading
 BLOWS_KEPT = 1500               # ticks after which blows without effect are forgotten
 SQUAD_MOST = 2                  # a squad of more than so many is not armoured,
 HARM = 0.3                      # nor one of which a unit lost so much between two looks
@@ -142,8 +142,9 @@ class Armoured(Rule):
             self.note_blow(tick, pos, before)
 
     def runs_past(self, seconds, tick, pos, around, hard):
-        """With one near and nobody else to fight, or nothing in hand, on the way to a volume: a run past it, not every
-        moment."""
+        """Start a run past a nearby armored enemy toward a trigger volume and return True if the run starts.
+        Run only if there are no other nearby enemies or the unit has nothing to fire.
+        Fetch a weapon first if needed. Allow RUN_PAUSE ticks between runs."""
         s, dry = self.s, self.dry()
         one = any(a.squad in hard and math.dist(a.place, pos) <= RUN_NEAR for a in around)
         others = any(self.enemy(a.team) and a.squad not in hard and math.dist(a.place, pos) <= NEAR for a in around)

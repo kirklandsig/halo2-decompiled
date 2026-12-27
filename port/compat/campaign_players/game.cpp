@@ -1,5 +1,7 @@
 /* Set up the game shared by the campaign tests. Stand in for functions that need a level,
-   a physics world or a screen, and record what the game's own functions do. */
+   a physics world or a screen, and record what the game's own functions do.
+   Start at game_begin for the players and units and at tick for one update.
+   main runs the campaign_test supplied by each test file. */
 
 #include "game.h"
 #include "game_loop.h"
@@ -43,7 +45,8 @@ short g_scenario_loaded_structure;
 
 static s_object_common_datum *unit_at(long number) { return (s_object_common_datum *)&units[number]; }
 
-/* The tests do not link src/data_iterator.cpp. Supply the iterator that the game functions call. */
+/* Advance to the next occupied slot. Return true if there is a record there.
+   The tests supply this iterator because they do not link src/data_iterator.cpp. */
 __attribute__((used)) bool data_datum_iterator_next(s_data_datum_iterator *iterator)
 {
 	iterator->index = record_pool_get_next_used_index(iterator->data, iterator->index + 1);

@@ -1,4 +1,7 @@
-"""port/winplay/driver_rules/last_fight.py: escape from under the hall's walkway and fight the last opponent.
+"""Guide the unit out from under the hall's walkway and through the fight with the last opponent.
+
+Start with LastFight.later_walk for movement. It calls climb to escape the walkway and keep_away to move
+on the round floor. Start with fight for the decision to fire.
 
 The driver waits for the guards and jumps from the ledge onto the round floor. The level's scripts count down
 short windows when the opponent can take damage. Between windows it can kill the unit in one or two blows.

@@ -1,6 +1,11 @@
-"""port/online/menu_copies.py: a copy of the game in a menu run: its
-process, its output, its pictures and its drives, and what is noted of it all the
-while: its frames, its map cache, and the globals that --watch names."""
+"""port/online/menu_copies.py manages a copy of the game during a menu run.
+
+Start with Copy. It keeps the process, its output and the observations
+for one copy. DesktopCopy starts a Windows copy on its own Wine desktop.
+
+The drive helpers read saves and profiles. CacheSlots tracks the maps
+on the drives. snapshot saves pictures, FrameTimes measures frame times,
+and Watch records changes in the globals named by --watch."""
 import glob
 import os
 import pathlib

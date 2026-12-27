@@ -1,5 +1,8 @@
-/* The game opens a film, waits for each picture and copies it to a texture.
-   film_file.h reads the container and movie_decoder.h decodes its packets.
+/* Plays the game's films and copies their pictures to textures.
+   Start at bink_open_movie. For each picture the game calls bink_decode_current_frame,
+   bink_advance_movie_frame and bink_copy_decoded_frame, in that order.
+   It polls bink_is_frame_pending before the next picture.
+   film_file.h reads the film file and movie_decoder.h decodes its packets.
    A feeder thread queues sound. The game thread times the pictures by
    the sound the player hears, or by the host clock for a silent film. */
 #ifdef __linux__
@@ -161,8 +164,8 @@ static struct film *film_from_handle(void *movie)
     return movie && film_replace_handle(movie, movie) ? movie : NULL;
 }
 
-/* An idle menu keeps retrying the same film. Report each failure
-   once per name and cap the number of reports. */
+/* Reports each failure once per film name and limits the total number of reports.
+   The idle menu keeps trying to open the same film. */
 static void film_report_once(const char *name, const char *why)
 {
     static struct { uint32_t name; const char *why; } said[32];
@@ -262,8 +265,9 @@ static void film_poll_stream(struct film *film)
     film_stream_call(film->stream, status)(film->stream, &status);
 }
 
-/* A failed submission ends the sound. Keep PORT_STORE in each
-   caller because the app reports its function name on a bad address. */
+/* Submits the samples in the current slot to the sound device.
+   Returns 1 if the device accepts the packet. Failure ends the sound.
+   Keep PORT_STORE in each caller because the app reports its function name on a bad address. */
 static int film_sound_send(struct film *film)
 {
     XMEDIAPACKET packet;
@@ -309,7 +313,10 @@ static int16_t *film_wait_for_slot(struct film *film)
     }
 }
 
-/* A decoded packet can span several slots, or fill only part of one. */
+/* Copies decoded samples into the queue and submits each full slot.
+   A packet can span several slots or fill only part of one.
+   Returns 1 after taking all the samples. Returns 0 to stop decoding
+   if the film closes while waiting for a slot or the device rejects a packet. */
 static int film_queue_samples(void *context, const int16_t *samples, unsigned frames)
 {
     struct film *film = context;
@@ -545,8 +552,9 @@ static double film_follow_sound(struct film *film, double step, double time)
     return time;
 }
 
-/* The mixer runs ahead of the speakers. Subtract the queued output,
-   but never run the picture clock backwards if that delay increases. */
+/* Returns the picture clock in seconds since playback starts.
+   The mixer runs ahead of the speakers, so subtract the queued output.
+   Never move the picture clock backward if that delay increases. */
 static double film_now(struct film *film)
 {
     double host, step, time;
@@ -627,7 +635,8 @@ static void film_rewind(struct film *film)
     film_sound_start(film);
 }
 
-/* Also handles a partially opened film. */
+/* Stops the sound and releases the stream, decoders, files, lock and film memory.
+   It also handles a partially opened film. */
 static void film_end(struct film *film)
 {
     film_sound_stop(film);
@@ -720,7 +729,9 @@ static const char *film_prepare(struct film *film)
     return NULL;
 }
 
-/* Opening a film clears queued gamepad presses. */
+/* Opens a film for playback and returns its handle, or NULL on failure.
+   A successful open clears queued gamepad presses and starts filling the
+   sound queue if there is a stream. The stream stays paused until film_start. */
 void *__stdcall bink_open_movie(const char *name, DWORD flags)
     __asm__("?bink_open_movie@@Y" PORT_CC("G") "PAXPBDK@Z");
 void *__stdcall bink_open_movie(const char *name, DWORD flags)
@@ -773,7 +784,9 @@ bad:
     return NULL;
 }
 
-/* Only the first track plays. Each new output starts at full volume. */
+/* Selects up to eight outputs for the first sound track, each at full volume.
+   Only the first track plays. Returns 1 if the request goes to the device,
+   even if the device rejects it. Returns 0 otherwise. */
 int __stdcall bink_track_set_mix_bins(void *movie, DWORD track, DWORD *bins, DWORD count)
     __asm__("?bink_track_set_mix_bins@@Y" PORT_CC("G") "HPAXKPAKK@Z");
 int __stdcall bink_track_set_mix_bins(void *movie, DWORD track, DWORD *bins, DWORD count)
@@ -794,7 +807,9 @@ int __stdcall bink_track_set_mix_bins(void *movie, DWORD track, DWORD *bins, DWO
     return 1;
 }
 
-/* Change only the named outputs that the track already uses. */
+/* Sets the volume of each named output that the first track already uses.
+   Returns 1 if the request goes to the device, even if no names match
+   or the device rejects it. Returns 0 otherwise. */
 int __stdcall bink_track_set_bin_volumes(void *movie, DWORD track, DWORD *bins, LONG *volumes, DWORD count)
     __asm__("?bink_track_set_bin_volumes@@Y" PORT_CC("G") "HPAXKPAKPAJK@Z");
 int __stdcall bink_track_set_bin_volumes(void *movie, DWORD track, DWORD *bins, LONG *volumes, DWORD count)
@@ -813,7 +828,10 @@ int __stdcall bink_track_set_bin_volumes(void *movie, DWORD track, DWORD *bins, 
     return 1;
 }
 
-/* Picture N is due after N - 1 periods. The first wait starts sound and picture time.
+/* Returns 1 while the game must wait for the next picture.
+   Returns 0 when the picture is due, the handle is invalid, the film ends
+   or the picture number wraps to 1.
+   The first wait starts sound and picture time. Picture N is due after N - 1 periods.
    Sleep between polls unless the deadline is close. */
 int __stdcall bink_is_frame_pending(void *movie) __asm__("?bink_is_frame_pending@@Y" PORT_CC("G") "HPAX@Z");
 int __stdcall bink_is_frame_pending(void *movie)

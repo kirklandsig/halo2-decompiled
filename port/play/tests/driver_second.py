@@ -1,4 +1,6 @@
-"""The second player of a campaign for two: the walk after the first one, the seat beside it, and the waits for both."""
+"""Test how extra players follow the first player in a shared campaign.
+Start with Follower for walking and Rider for taking a seat. Most tests use the second player.
+The tests also check the third and fourth players' controls and when the first player waits for the second."""
 import argparse
 import math
 import struct
@@ -359,9 +361,10 @@ def second_takes_a_seat():
 
 @check
 def second_goes_for_its_own():
-    """To a vehicle of its own only once it is near the first one, by the way still to walk as well, or that one is in
-    the air: a wall may stand between. What it has begun it goes on with. Not from too far off, nor to one it has
-    refused."""
+    """Check when the second player goes to a vehicle of its own.
+    It must be near the first player both directly and along the remaining trail, since a wall may separate
+    them. It can keep going once it starts or go while the first player flies. It skips vehicles that are
+    too far away, have no known position or are already on its list of refusals."""
     two = other_player.OtherPlayer(lambda lines: 1, lambda text: None, 2)
     own, at = {"handle": CAR, "own": True, "place": (3.0, 0.0, 0.0)}, (3.0, 6.0, 0.0)
     for first, begun, flight, goes in (((3.0, -3.0, 0.0), None, None, False), ((3.0, 1.0, 0.0), None, None, True),

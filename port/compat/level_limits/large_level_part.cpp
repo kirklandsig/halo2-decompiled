@@ -22,7 +22,7 @@ static s_structure_bsp_tag part;
 static s_structure_portal portals[PORTALS + 1];
 static s_tag_instance tags[1];
 
-/* Loads the part with another number in one of its counts, which then gets its old number back. */
+/* Returns true if the part loads with the given count. Restores the original count after the attempt. */
 static bool loads_with(long &count, long number)
 {
 	long before = count;

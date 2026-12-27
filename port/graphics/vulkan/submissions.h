@@ -107,9 +107,10 @@ static int port_vk_ring_turn(void)
 	return port_vk_give(0);
 }
 
-/* the recorded commands to the host device with their buffer's fence; the
-   next commands go into the other buffer (present: a present's, counted
-   for the notes) */
+/* Submits the recorded commands with their buffer's fence without waiting.
+   Returns 1 on success, including when there are no commands to submit.
+   After a submission the next commands go into the other buffer.
+   If present is set, the submission counts as a frame presented without a wait. */
 static int port_vk_give(int present)
 {
 	VkCommandBuffer buffers[2];

@@ -1,4 +1,7 @@
-"""The driver's fights: from when to when, with whom, and what the hands and feet do in them."""
+"""Check when the driver fights, which enemy it targets and how it moves and attacks.
+Start with fight_begins_and_ends for a complete fight. The next checks cover turns, steps,
+blows, grenades and when to break off. The later checks cover threats near particular volumes,
+target choice, enemies hidden from view and weapon changes."""
 import math
 import struct
 
@@ -141,9 +144,11 @@ def fight_steps_on_known_floor():
 
 @check
 def fight_blows():
-    """A blow at one in reach and in front, once in 25 ticks, with bursts between. Up to one that stands after its full
-    bursts, for a blow; at once with both weapons dry, but not with a weapon just taken, that may still fire; and not
-    into three that see the unit with rounds left."""
+    """Check when the driver strikes an enemy and when it moves closer for a blow.
+    It strikes an enemy in front and in reach once every 25 ticks and fires bursts between blows.
+    It moves closer if the enemy survives the full bursts. It goes at once if both weapons are
+    empty, unless it just picked up a weapon that may still fire. If three enemies see the unit,
+    it moves in only when both weapons are empty."""
     d, sent, _ = fighter([Actor(0, 60, 3, (1.0, 0.0, 0.25))], step_away=0)
     for tick, blow in ((1000, True), (1010, False), (1026, True)):
         del sent[:]
@@ -317,8 +322,9 @@ def before_volume(goal, actors, **more):
 
 @check
 def fight_before_volume_42():
-    """On the way to volume 42 an enemy 2.4 above is walked past, one on the same floor fought; a blow is not gone up to
-    one out of reach above."""
+    """Check that the driver fights an enemy on the same floor on the way to volume 42.
+    It walks past an enemy 2.4 units above it there but fights that enemy on the way to volume 43.
+    It never moves closer for a blow when the enemy is too high to reach."""
     for goal, height, fights in ((42, 2.4, False), (42, 0.25, True), (43, 2.4, True)):
         d, log = before_volume(goal, [Actor(0, 62, 3, (2.4, 0.0, height))], hit_at=1000, vitality=Vitality(30.0, 70.0, 1.0, 1.0),
                                devices={445: 1.0})

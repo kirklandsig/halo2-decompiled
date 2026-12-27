@@ -8,7 +8,8 @@ WALK_TURN = 0.5                 # seconds of a full turn right after each
 
 
 class Spiral:
-    """The walks and the turns between them. push: {"kind", "began", "ends"}."""
+    """Track the walks and the turns between them.
+    Each push has "kind" and "ends". A walk also has "began"."""
 
     def fresh(self):
         self.begin_spiral()

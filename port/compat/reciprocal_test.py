@@ -5,15 +5,18 @@ reciprocal square root (port/compat/reciprocal.h, HALO2_PORT_RECIPROCAL=table).
 
     python3 port/compat/reciprocal_test.py [all] [--windows]
 
-On Intel processors "all" holds every one of the 2^32 arguments against the
-instructions (a quarter of a minute), otherwise every 256th. Then the runtime's
-five routines that stand in the game's assembly blocks where the instructions
-stood (reciprocal_block_test.c): each is called from a state of the whole
-processor and must change the result alone, to the instruction's word without
-the table and to the table's word with it. Last comes the setting itself:
-a small program linked with the compiler layer's runtime (msvc_runtime.c)
-says whether the runtime turns the table on, with the setting, without it,
-with another word in it and with it empty. Needs clang with a 32-bit host C library.
+On Intel processors the test compares every 256th input with the instructions.
+With "all" it compares all 2^32 inputs in about a quarter of a minute.
+
+reciprocal_block_test.c checks the five routines that replace instructions in
+the game's assembly blocks. Each must give the instruction's result with the
+table off and the table's result with it on. The rest of the processor state
+must match an empty call, except for the x87 pointers. A mark below the stack
+shows whether the routine uses the table even when the two results agree.
+
+A small program linked with the runtime (msvc_runtime.c) checks whether the
+runtime turns the table on. It tries the setting with "table", with another
+value, empty and absent. The Linux build needs clang and a 32-bit host C library.
 
 With --windows the same three programs are built as Windows programs, each
 once for each Windows C library the port links with, and run under Wine: the

@@ -1,12 +1,21 @@
-/* port/runtime/gamepad_windows_test_playstation.h: part of the Windows gamepad
-   test (gamepad_windows_test.cpp): PlayStation pads, read by their own reports
-   (gamepad_reports.c, gamepad_playstation.c). The stand-in has four: two
-   PlayStation 5 pads (0 and 1), a PlayStation 4 pad (2) and the wireless
-   adapter for such a pad (3). */
+/* port/runtime/gamepad_windows_test_playstation.h
+
+   This part of gamepad_windows_test.cpp tests how gamepad_reports.c and
+   gamepad_playstation.c handle PlayStation pads through device reports.
+   The stand-in has two PlayStation 5 pads (0 and 1), a PlayStation 4 pad
+   (2) and its wireless adapter (3).
+
+   Start with run_playstation for wired input, ports and motors.
+   The other run_playstation_ functions test unreadable reports (form),
+   pads reserved by a launcher (kept), possible duplicates in XInput
+   (beside), wireless reports, the adapter, pending motor writes (busy)
+   and the motor stop after a crash. */
 
 static fake_report_pad *g_report_pads;
 
-/* the stand-in's side of these pads; none is in the list of devices yet */
+/* Finds the stand-in's PlayStation pad records and sets up report reads
+   with an empty device list. Returns true if the pad records, device
+   list and wait hook are all available. */
 static bool report_pads_there(void *library)
 {
 	g_report_pads = (fake_report_pad *)GetProcAddress(library, "port_fake_report_pads");

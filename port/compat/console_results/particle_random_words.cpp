@@ -1,5 +1,5 @@
-// port/compat/console_results/particle_random_words.cpp: a new particle's four random words
-// (src/particle_spawning.cpp). Each is the upper half of one draw.
+// Check the four random words that src/particle_spawning.cpp gives a new particle.
+// The first draw sets the collision countdown. Each word is the upper half of one of the next four draws.
 
 #include "../../../src/particle_spawning.cpp"
 #include "check.h"

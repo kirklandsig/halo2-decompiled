@@ -1,5 +1,7 @@
-/* port: whether the game goes on while the system takes its time over the list
-   of this PC's network cards (online_host_cards.c).
+/* port: Tests whether the game keeps running while the system takes its
+   time listing this PC's network cards (online_host_cards.c).
+   Start at main for the test cases. See frame_has for the network calls
+   and checks the test makes in one game frame.
 
    The test's own call stands in for the system's (a linker's wrap of
    port_net_host_cards): it gives made-up cards, and can keep the thread that
@@ -119,7 +121,8 @@ static int frame_has(int networks)
 	return port_net_broadcast(ways, PORT_NET_WAYS_MAX) == networks && port_net_place(friends_pc) == PORT_NET_PLACE_NEAR && there;
 }
 
-/* how many of so many frames are so */
+/* Runs the requested number of frames and returns how many have the
+   expected address and broadcast count and see the friend's PC as nearby. */
 static int frames_have(int networks, int frames)
 {
 	int i, good = 0;
@@ -128,9 +131,10 @@ static int frames_have(int networks, int frames)
 	return good;
 }
 
-/* plays frames until the thread asks and is kept, each a little of the PC's own
-   time apart: whether it came to that, and each frame was so. A minute at most,
-   for a thread that never asks, and not once the game had to ask for itself */
+/* Runs frames until the background thread asks for the list and has to wait.
+   Returns true if the thread reaches that point and every frame passes.
+   Each frame advances the test clock and pauses briefly in real time.
+   Stop after 60000 frames or if the game asks for the list again itself. */
 static int plays_until_asked(int networks)
 {
 	int i, good = 1;
@@ -202,8 +206,10 @@ static void no_answer(void)
 	check((unsigned int)before <= (clock_now - CLOCK_START) / 1000, "the system was asked once a second at most");
 }
 
-/* the PC has no card at the start. The game's own thread asked for that list and asks no more: the thread brings the first
-   card, and its hardware address with it, which the game names itself by */
+/* Checks that the background thread finds the first card on a PC that
+   starts without one. The game thread asks only for the initial list.
+   The background thread asks once for the hardware address the game uses
+   to identify itself. The stand-in supplies no hardware address. */
 static void card_comes_late(void)
 {
 	int i, without = 0;

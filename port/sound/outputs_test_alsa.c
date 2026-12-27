@@ -154,8 +154,9 @@ void snd_pcm_free_chmaps(struct stand_in_offered **maps)
     free(maps);
 }
 
-/* The playback device's own map: the offered one of its channels (listed
-   in the device's calls), or NULL. */
+/* Returns a copy of the first offered map with the playback device's
+   channel count, or NULL if none matches or allocation fails.
+   Records the matching map in the device's list of calls. */
 struct stand_in_map *snd_pcm_get_chmap(struct stand_in_stream *s)
 {
     struct stand_in_shape shape;

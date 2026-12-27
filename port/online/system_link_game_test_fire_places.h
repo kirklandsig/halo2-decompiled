@@ -1,7 +1,8 @@
-/* port: the system link game test: where the host puts the players that a
-   shooter in a vehicle fires at: on a way out from the vehicle, clear if
-   possible, at places that keep the rules of system_link_game_test_places.h.
-   system_link_game_test_fire.h has the fire's plan.
+/* The system link game test places players where a shooter in a vehicle
+   can fire at them. Start at place_before_vehicle to see how the host
+   searches for a clear shot and what it tries if none is clear.
+   Every place must meet the rules in system_link_game_test_places.h.
+   system_link_game_test_fire.h describes the firing cycle.
    Part of system_link_game_test.cpp. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_FIRE_PLACES_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_FIRE_PLACES_H
@@ -220,8 +221,9 @@ static void put_on_the_way(const s_fire_party *party, const s_way_out *way)
      over the edge of the platform that a turret stands on;
    - the vehicle's forward at the first distance, though it is not clear;
    - any way that has ground.
-   How many players it put: 0 when the vehicle is gone or nobody is on foot, -1
-   when no way keeps the rules */
+   Returns 0 if the vehicle is gone. Returns -1 if no way meets the rules.
+   Otherwise it returns the number of players it places, which is 0 if
+   nobody is on foot. */
 static long place_before_vehicle(long shooter, long vehicle)
 {
 	const s_unit_record *object = unit_data(vehicle);

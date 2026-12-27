@@ -37,7 +37,8 @@ def weapon_kind(watcher, obj):
 
 
 def weapon_kinds(watcher, obj):
-    """The kinds the weapon at OBJ counts as: its own, and the one that names."""
+    """Return the weapon's own definition handle and the handle of any other kind its definition names.
+    Omit missing or unreadable handles."""
     kind = weapon_kind(watcher, obj)
     like = definition_field(watcher, kind, DEFINITION_LIKE, "<i")
     return [k for k in (kind, like and like[0]) if k not in (None, -1)]

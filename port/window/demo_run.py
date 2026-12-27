@@ -1,4 +1,5 @@
-"""port/window/demo_run.py: start port/link.py, watch for the game's window and report the run's outcome.
+"""Start port/link.py, watch for the game's window and report the run's outcome.
+Start with run_link to follow the running game or report_run to read its logs and reports.
 
 The link runs in a separate session so demo.py receives the terminal's Ctrl+C first.
 LinkRun.hand_on decides which processes to signal. A window that fails to open also requests a stop."""
@@ -154,7 +155,9 @@ class LinkRun:
         self.ends_by_group = False      # the link's process group gets them; a game on Wine's desktop may be outside it
 
     def look(self):
-        """What the next window says, printed once. False: it could not open. Remove the file for the next program."""
+        """Print the next window's message once and return whether to keep running.
+        Return True while waiting for a complete message or if the window opens.
+        Return False if it fails to open. Remove the file for the next program."""
         said = window_state(self.state) if self.state is not None and self.waiting else None
         if not said:
             return True
@@ -176,10 +179,17 @@ class LinkRun:
         return opened
 
     def hand_on(self, count):
-        """The interrupt number COUNT. A game that takes one gets the first and ends as when its window is closed.
-        A game that ignores it leaves it to the link, which ends the run as at its time limit. With a Windows game or
-        no game yet, signal the link's process group. A second interrupt goes to the link or group as before, otherwise
-        the group gets a termination signal."""
+        """Send a signal to stop the run. COUNT is the number of stop requests so far.
+        A failed window also counts as a request.
+
+        On the first request, send an interrupt to a game that accepts it.
+        The game ends as it does when its window closes. If the game ignores
+        interrupts, send one to the link, which ends the run as at its time limit.
+        For a Windows game or no game yet, signal the link's process group.
+
+        On the second request, repeat the interrupt if the link or the Windows
+        game's group received the first one. Otherwise send the group a termination
+        signal. Further requests also send the group a termination signal."""
         self.handled = count
         first = count == 1
         game = running_game(self.link.pid, self.out) if first else None

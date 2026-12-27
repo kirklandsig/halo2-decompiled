@@ -8,11 +8,14 @@ choice. The game's own compiler may have left padding there, and so may an
 unoptimised build, while the next build puts the return address or a saved
 register there (port/link/docs/program.md, "An optimised game build").
 
-Compile each file to LLVM text with its own flags. Read two versions, one
-after mem2reg and one with additional passes that unroll small loops.
+Start at main. It sends each file to text_form, which compiles it to LLVM
+text with its own flags. File reads two versions of that text. One uses
+mem2reg to turn local memory operations into register operations. The other
+uses additional passes that unroll small loops.
 
-For each pointer parameter, find the range of bytes read and written at
-fixed offsets, including accesses through calls. Compare those ranges with
+Program combines the files for each version. For each pointer parameter,
+Program.reach finds the range of bytes read and written at fixed offsets,
+including accesses through calls. Program.rows compares those ranges with
 the sizes of locals, by-value parameters and globals. A reported access
 may lie on a path no caller takes.
 
@@ -399,7 +402,8 @@ class File:
                 self.call(unquote(m.group(2)), split_args(m.group(3)), now.values, touch, now.calls, line)
 
     def any_of(self, operands, values):
-        """The pointers a value may be that is one of these."""
+        """Return all distinct addresses the operands may give this pointer.
+        Return an empty tuple if there are more than MAX_POINTERS addresses."""
         found = set().union(*[self.pointer(operand, values) for operand in operands])
         return tuple(found) if len(found) <= MAX_POINTERS else ()
 
@@ -630,8 +634,12 @@ class Program:
             ((None, name), self.shared[name]) if name in self.shared else (None, None)
 
     def reach(self, source, name, index):
-        """{"read"/"write": ((first, where, calls), (last, where, calls))} of
-        a function's parameter."""
+        """Return the byte ranges reached through one pointer parameter.
+        Each key, "read" or "write", maps to a pair of (offset, where, calls)
+        tuples. The first offset is the lowest byte accessed. The second is
+        one past the highest byte accessed. Both are relative to the pointer.
+        A missing function or a call back to a parameter still being checked
+        contributes no ranges."""
         key, f = self.find(source, name)
         if not f:
             return {}

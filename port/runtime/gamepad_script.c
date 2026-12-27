@@ -8,7 +8,11 @@
    it, for a screen of the game or for players. Two threads make the steps
    that are due, under one lock: the script's own, and the game's just before
    it reads a gamepad. The script's thread also reads the lines that are added
-   to a followed file. */
+   to a followed file.
+
+   Start at port_script_start_once to see how the script gets its first
+   pad. Both port_script_thread and port_script_before_read call
+   port_script_make_all_due to run the steps due on each clock. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -404,10 +408,11 @@ static void port_script_note_made(struct port_script_step *step, double now)
 	step->made_at[PORT_SCRIPT_LEVELS] = (double)port_script_levels;
 }
 
-/* a drop (the step at AT, being made): every step of its pad from a line
-   before it that is not made yet is dropped, made with nothing done, but
-   the release of a press whose press was made (it would leave the button
-   down). Its text for the log. The lock is held. */
+/* Run the drop at AT and write its description for the log. Cancel
+   pending steps from earlier lines for this pad. Keep the release of
+   any press that took effect, or the button would stay down. Canceled
+   steps count as completed now without changing the pad. The caller
+   holds the script lock. */
 static void port_script_drop(struct port_script *script, int at, double now, char *text, size_t size)
 {
 	const struct port_script_step *drop = &script->steps[at];
@@ -442,8 +447,10 @@ static void port_script_drop(struct port_script *script, int at, double now, cha
 			count == 1 ? "" : "s", first_line, last_line, kept ? "; a press's release kept" : "");
 }
 
-/* the steps whose time waited for a step just made get it (and the steps
-   that wait on those, when on the same clock) */
+/* Set the times of steps that count from an earlier step. On the same
+   clock, add the offset to the earlier step's scheduled time as soon
+   as it is known. Otherwise wait for that step to finish and add the
+   offset to the time recorded for the new step's clock. */
 static void port_script_resolve(struct port_script *script)
 {
 	int changed = 1, i;
@@ -740,10 +747,11 @@ static int port_script_make(struct port_script *script, int at, double now)
 	return sends;
 }
 
-/* the steps of one clock that are due (seconds: their time has come;
-   reads: the game has read the first pad that many times, only just
-   before its read; ticks and levels: the game has run that many, as last
-   looked), a time's steps together as one state. The lock is held. */
+/* Run the steps due on one clock. Send one state per pad for all steps
+   due at the same time. The clocks count seconds elapsed, reads of the
+   first pad, game ticks and levels begun. Use the latest counts for
+   ticks and levels. Run steps timed in reads only just before the game
+   reads the first pad. The caller holds the script lock. */
 static void port_script_make_due(struct port_script *script, int clock, int before_read)
 {
 	int next;

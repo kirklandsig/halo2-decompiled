@@ -156,8 +156,9 @@ static void case_ended(D3DSurface *back)
 	D3DResource_Release(back);
 }
 
-/* For the run with HALO2_PORT_PLACES=check: a draw that the cull drops whole, then one with the state on, which has more
-   vertices. The second must not be compared with the first one's */
+/* Checks for differences in triangle positions after a draw loses all its triangles to culling.
+   With HALO2_PORT_PLACES=check, the next draw turns on two-sided lighting and supplies more
+   vertices. The comparison must not use vertices from the first draw. */
 static void places_compared(D3DSurface *depth)
 {
 	unsigned long counts[5];

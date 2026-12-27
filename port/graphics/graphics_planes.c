@@ -1,6 +1,11 @@
-/* port/graphics/graphics_planes.c: prepares triangles for the software and Vulkan drawing paths.
-   Rounds the corners to subpixel steps and calculates the depth, texture coordinate and level-of-detail
-   planes. Both paths use the same arithmetic so their results agree bit for bit. */
+/* port/graphics/graphics_planes.c prepares triangles for the software and Vulkan drawing paths.
+   Both paths use the same arithmetic so their results agree bit for bit.
+
+   Start with port_raster_snap_corners for rounding corners to subpixel steps.
+   port_triangle_texture_planes computes texture coordinate changes.
+   port_triangle_depth_plane and port_triangle_z_plane compute depth from 1/w and window z.
+   For per-pixel levels of detail, start with port_triangle_planes.
+   port_lod_planes_one shows the calculation one coordinate at a time. */
 
 #define _GNU_SOURCE
 
@@ -209,8 +214,10 @@ static inline int port_setup_any(port_ivec v)
 	return _mm_movemask_ps((__m128)v) != 0;
 }
 
-/* the same in the quick form, a stage at a time, its four coordinates a
-   lane each; 0 where one is NaN: the plain form's then */
+/* Compute the changes in texture coordinates per pixel in x and y.
+   The quick form handles one stage at a time, one coordinate per lane.
+   Return 1 on success. Return 0 if any change is NaN so the caller
+   uses the plain form. */
 static inline __attribute__((always_inline)) int port_texture_planes_four(struct port_triangle const *triangle,
 	float dtdx[4][4], float dtdy[4][4])
 {
@@ -482,7 +489,9 @@ static __attribute__((noinline)) int port_lod_planes_other(int mode, struct port
 	return made;
 }
 
-/* Builds the planes for per-pixel level of detail, including stages with several reads on any triangle. */
+/* Build the planes for per-pixel level of detail. Include stages with
+   several reads on any triangle. Return 1 if the calculation produces
+   planes or 0 if none are needed. */
 int port_triangle_planes(struct port_triangle const *triangle, struct port_pixel_state const *state,
 	struct port_lod_planes *planes, unsigned spreads)
 {

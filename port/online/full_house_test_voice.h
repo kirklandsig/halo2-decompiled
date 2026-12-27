@@ -1,5 +1,6 @@
-/* port: voice in the full house (PORT_TEST_VOICE 1), and the talk in its
-   lobby; the turns in the map are in full_house_test_voice_map.h.
+/* port: Tests voice in the full house when PORT_TEST_VOICE is 1.
+   Start at house_voice_in_the_lobby for the lobby test. For play in the
+   map, see s_house_turn here and house_voice_frame in full_house_test_voice_map.h.
    full_house_test.cpp and full_house_plans_test.cpp include this file.
 
    The headset's frames carry numbers (online_host.h), so a copy knows how
@@ -12,11 +13,12 @@
    sends a live player's voice to those within its reach
    (voice_player_settings_update_proximity 0x57080), and between two that are
    dead on the same side at any distance (voice_player_settings_get_game_recipients 0x56bd0). So
-   each copy counts for how long a talker was surely in reach of one of its own
-   players, and for how long it may have been, by its own view of the places.
-   What it heard must lie between the two. The turns go by the clock that all
-   copies share, since the game's own starts over on a copy that joins a new
-   host's world. */
+   each copy uses the positions it sees to estimate how long a talker is
+   surely in reach of a local player and how long it may be in reach.
+   house_turn_ends checks how much speech arrives against those estimates.
+   It allows for timing differences and lost frames. The turns use the
+   shared clock because the game clock starts over when a copy joins a
+   new host's world. */
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_VOICE_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_VOICE_H
 
@@ -206,7 +208,9 @@ static unsigned int house_talk_in_turns(unsigned int begin, long machines)
 	return spoiled_in_all;
 }
 
-/* and all at once: the same */
+/* Makes everyone talk at once and checks that this copy hears at least
+   one frame from every other talker. Returns the total number of their
+   frames that arrive changed or out of order. */
 static unsigned int house_talk_together(unsigned int from)
 {
 	port_voice_heard marks[PLAYERS];

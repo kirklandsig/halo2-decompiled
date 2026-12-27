@@ -1,6 +1,10 @@
-"""port/runtime/player_checks.py: player_test.cpp started in each way a Linux desktop starts a program: with a standard
-error that nobody reads, that has a reader, or that is the system's log; with each program that can show a message; and
-ending in several kinds of crash. test.py runs it."""
+"""Check how a Linux desktop launch affects the game's log and messages.
+
+Start at checks, which test.py calls. Each method in Ways tests a way to
+run player_test.cpp. PlayerRun sets up the run and collects its output.
+Standard error can have a reader, go unread or go to the system log.
+The tests try each message program and several kinds of crash.
+"""
 
 import concurrent.futures
 import os
@@ -151,7 +155,9 @@ def lines_of_play(word="a run"):
 
 
 def said(call, what, good, run):
-    """(the check, the run it is of), with some of what the run left where it is not as it should be"""
+    """Return the check and its run so checks can collect the program's output.
+    The check gives PASS or FAIL, the call and what it should do.
+    On failure it also includes the status, logs and message details."""
     return ("PASS" if good else "FAIL", call, what + ("" if good else " (status %s, logs %s, %s; %r; %r)" % (
         run.status, run.logs(), run.lines(), run.written[-300:], run.message(0)))), run
 

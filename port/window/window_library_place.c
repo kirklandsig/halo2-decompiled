@@ -1,7 +1,14 @@
-/* port/window/window_library_place.c: the size and the place of the window on Linux and
-   macOS, through SDL 2 ("the library" from here on; window_library.h): the window made,
-   full screen and the way back from it, and a display that goes away. docs/desktops.md, "A player's first hour", has what each
-   desktop does here. */
+/* port/window/window_library_place.c creates and positions the SDL 2 window on
+   Linux and macOS. It also handles full screen and the loss of a display.
+   SDL 2 is "the library" here (window_library.h).
+
+   Start with port_library_make_window for the initial size and position.
+   port_library_fullscreen starts a switch, and port_library_place_turn
+   checks what remains to do before each batch of events.
+   port_library_keep_displays and port_library_watch_displays guard against
+   the library freeing a display's record twice.
+
+   See docs/desktops.md, "A player's first hour", for what each desktop does. */
 
 #ifndef _WIN32
 
@@ -168,10 +175,14 @@ int port_library_fullscreen(int on)
    record back, reads it, and gives it back once more, unless it was the last display
    of its list: the program ended there, with the level's progress. The library tells
    of the display before it does so, and lets a program put its own calls in the place
-   of the ones that take and give back memory. So what is given back from that event
-   to the next look at the events is kept for a while, and the second time is left
-   out. Only the window's thread is held up so. What is kept is some hundred bytes a
-   display, and the oldest goes when the places are used up. */
+   of the ones that take and give back memory.
+
+   From that event until the next batch of events starts, the window thread
+   saves each block the library tries to free. It ignores a second request
+   for the same block. Other threads free memory as usual.
+   The next batch stops this collection. The saved blocks stay in memory,
+   a few hundred bytes per display. Once the list is full, each new block
+   replaces and frees the oldest one. */
 #define PORT_LIBRARY_DISPLAY_EVENT 0x150u /* SDL_DISPLAYEVENT */
 #define PORT_LIBRARY_DISPLAY_GONE 3       /* SDL_DISPLAYEVENT_DISCONNECTED */
 #define PORT_LIBRARY_PIECES 256

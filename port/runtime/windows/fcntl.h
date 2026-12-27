@@ -1,4 +1,4 @@
-/* port/runtime/windows/fcntl.h: for a Windows build of the port's host code. The file's
-   <fcntl.h> finds this header (the folder comes first on the include path), and every
-   C and POSIX name such code uses comes from the runtime's host layer. */
+/* port/runtime/windows/fcntl.h supplies the runtime's host layer in place of <fcntl.h>
+   for Windows builds of the port's host code. Its folder follows port/platform on
+   the include path. The host layer supplies the C and POSIX names this code uses. */
 #include "../host_windows.h"

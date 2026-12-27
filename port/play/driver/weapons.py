@@ -1,5 +1,7 @@
-"""The weapons: what is in the unit's hand and what is left in it, and going for another, one that lies about or one
-that the level keeps."""
+"""Track the unit's weapons and ammunition and fetch another weapon when needed.
+
+Start with Weapons.weapon_in_hand for what the unit carries at each sample.
+Weapons.take starts or continues a trip to a weapon on the ground or one the level keeps at a known place."""
 import math
 import struct
 
@@ -147,9 +149,11 @@ class Weapons:
         s["beside"] = [(place, tick) for place, make in near if self.fits_left(make)]
 
     def arms(self, tick, pos, only_ask=False):
-        """The way, in the world's places, to the nearest of the goal's known weapons (ARMS) whose box the
-        unit is in, or None: none that two trips were in vain for, but with both dry. Back through a room or two only
-        with next to nothing left. With only_ask the whole way in the start's frame, not counted as gone to."""
+        """Return the shortest eligible route to a known weapon in ARMS, or None if none qualifies.
+        The unit must be in the route's box. A long walk back through rooms requires low ammunition.
+        Skip a weapon after two fruitless trips unless both weapons are dry.
+        Normally record the trip and return world coordinates from the nearest waypoint onward.
+        With only_ask, return the whole route in the start's frame without recording a trip."""
         s = self.s
         known = levels.ARMS.get(self.goal, ()) if "goal" in s and "origin" in s else ()
         went = s["arms"] = {k: at for k, at in s.get("arms", {}).items() if tick - ARMS_AGAIN <= at <= tick}
@@ -253,8 +257,8 @@ class Weapons:
         return self.s["take"]
 
     def can_fetch(self, place, pos):
-        """Whether a weapon that lies there is worth the walk: near, on this floor, not at a seat that refused the unit,
-        and not by an open edge."""
+        """Return True if the weapon is nearby, on this floor and safe to walk to.
+        Avoid open edges and places where trying to take a weapon put the unit into a seat by mistake."""
         x, y, z = place
         x0, x1, y0, y1, low = level7.GANGWAY
         return flat(place, pos) <= 7.0 and abs(z - pos[2]) <= 0.5 and \

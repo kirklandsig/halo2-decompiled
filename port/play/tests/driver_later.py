@@ -1,4 +1,8 @@
-"""The eighth to the fifteenth level: their lists, and what a goal of theirs asks of the driver."""
+"""Check the goals and driver behavior for levels 8 through 15.
+
+Start with later_goals, later_waits and later_lists_by_level to see how a level describes its goals.
+The remaining checks cover planning around other players, entering volumes and completing waits.
+"""
 import math
 import struct
 
@@ -9,7 +13,7 @@ from driver.levels import later, level3, level4, level5, level6, level7
 from tests.common import AHEAD, ORIGIN, box_reads, check, load_drive
 from tests.worlds import NoPlanner, made_up_level
 
-# the kinds of steps that a wait has: how many words tell what each is about
+# A 1 means the step takes a place before any other arguments or conditions.
 STEPS = {"wait": 0, "hold": 0, "use": 1, "stand": 1, "fall": 1, "leap": 1, "board": 1, "aboard": 1, "take": 1,
          "fly": 1, "land": 1, "spring": 1}
 # the kinds of conditions, with the numbers each has
@@ -54,8 +58,8 @@ def later_goals():
 
 
 def check_step(name, what, rest):
-    """One step of a wait: what it is about has its form, and its conditions are known ones.
-    Take the words before the conditions out of rest."""
+    """Check the arguments of one step and the name and argument count of each condition.
+    Remove the step's arguments from rest so that only the conditions remain."""
     place = rest.pop(0) if STEPS[what] else None
     if what in ("fly", "land"):
         assert len(place) > 1 and all(len(p) == 3 for p in place), (name, place)
@@ -121,8 +125,9 @@ def people_in_the_plan():
 
 @check
 def one_left_alone_is_gone_up_to():
-    """Where a script waits for the last one's fall, one that bursts did no harm is gone up to, and fought again at
-    arm's length; one that was not left alone is looked at first from near."""
+    """Check how the driver hunts the last enemy when a script waits for its defeat.
+    If bursts do no damage, the driver approaches the skipped enemy and resumes fighting at close range.
+    For a nearby enemy it has not skipped, the driver first turns to face it."""
     for far, alone, walks, again in ((4.0, True, True, False), (2.0, True, True, True), (4.0, False, False, False),
                                      (9.0, False, True, False)):
         planner, there = NoPlanner(121), (far, 0.0, 0.0)

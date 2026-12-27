@@ -1,8 +1,16 @@
-/* port/graphics/host/wide_test.c: the Vulkan backend's record of a
-   triangle written from the SSE registers (vulkan/corners_wide.h's
-   port_vk_record_wide) on random draws, a host C test of
-   test.py's (one folder down, and port/link.py leaves tests out by
-   name too). Each draw has a
+/* Tests how the Vulkan backend writes triangle records and sets the
+   depth of their corners. Start with main for the comparisons on random
+   draws and test_corners_depth for the check at each pixel.
+
+   The test compares records written from SSE registers by port_vk_record_wide
+   in vulkan/corners_wide.h with records written one number at a time.
+   It also checks that looking up corners by vertex index gives the same
+   records and counts as supplying whole triangles. Where the lighter
+   calculation applies, its corners must match the full calculation bit for bit.
+
+   test.py runs this host C test. It sits one folder below the files
+   port/link.py collects, and port/link.py also skips tests by name.
+   Each draw has a
    random pixel state (stages on and off, their texture modes with the
    cube map's and the dot-product reads' among them, sizes, linear or not,
    mip filters, level counts, largest levels and level biases, the depth
@@ -229,7 +237,9 @@ static void test_places(struct port_triangle const *triangles, unsigned count, s
 		}
 }
 
-/* The device has already put a draw by places on the rasteriser's step. */
+/* Rounds a coordinate to the rasterizer's grid of 256 steps per pixel.
+   Leaves it alone if its magnitude is at least 1048576 or it is NaN.
+   The device already applies this rounding to draws that use vertex indices. */
 static float test_step(float x)
 {
 	return fabsf(x) < 1048576.0f ? nearbyintf((x - 0.5f) * 256.0f) / 256.0f + 0.5f : x;

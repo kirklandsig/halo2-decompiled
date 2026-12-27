@@ -2,8 +2,9 @@
    with one colour takes (channel_clear.h): its two shaders, and the buffer all corners go through.
    Part of graphics_vulkan.c. */
 
-/* a shader's words (graphics_shader.h) as the driver's module, and let go; 0 without words or where the
-   driver refused them */
+/* Creates a shader module from the words supplied by graphics_shader.h.
+   Returns 1 with the module in *out on success. Returns 0 if words is NULL or
+   the driver rejects the shader. Frees the supplied words even on failure. */
 static int port_vk_shader(uint32_t *words, size_t count, VkShaderModule *out)
 {
 	VkShaderModuleCreateInfo info;

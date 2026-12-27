@@ -230,8 +230,9 @@ void port_pixel_note(char const *message);
 /* ---- a pixel, one at a time (graphics_pixel.c, graphics_pixel_colour.c) ---- */
 
 void port_combine(struct port_pixel_state const *state, float registers[16][4], float out[4]);
-/* Run a pixel's texture stages at the coordinates TEXTURE and put what each reads into its register (T0 to T3). The
-   register of a stage that reads nothing keeps its value. */
+/* Run a pixel's texture stages at the coordinates TEXTURE and put each result in its register (T0 to T3).
+   Mode 4 writes the coordinates themselves, clamped to [0, 1]. A stage that produces no register
+   result leaves its register unchanged. */
 void port_pixel_textures(struct port_pixel_state const *state, float const texture[4][4], float registers[16][4]);
 void port_dot_vector(float const texel[4], DWORD mapping, float out[3]);
 void port_pixel_push_numbers(DWORD stage, float numbers[4]);
@@ -598,8 +599,8 @@ struct port_pixel_plan
 	unsigned wide_reads, wide_zero;
 	void (*code_eight)(void *s, void *colours);
 	struct port_mix_do const *steps;
-	/* the stages whose texel's alpha of 0 leaves the pixel out
-	   (port_plan_kill_of) */
+	/* The stages that discard a pixel when the texel's alpha is at least
+	   -PORT_ALPHA_KILLED and less than PORT_ALPHA_KILLED. See port_plan_kill_of. */
 	unsigned kill;
 	/* the stages (a bit each) whose texture is one colour, and its parts
 	   (port_plan_alike_of) */

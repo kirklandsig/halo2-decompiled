@@ -14,7 +14,9 @@ SETTLE = 0.6            # seconds after a push's end before it is judged; two pi
 
 
 def toward(degrees, share=1.0):
-    """A stick's words for DEGREES left of straight ahead: with the move stick, of the way the view points."""
+    """Return the stick's horizontal and vertical settings as strings.
+    DEGREES measures the angle to the left of straight ahead. For the move stick, straight ahead
+    follows the view. SHARE scales the stick's deflection."""
     a = math.radians(degrees)
     return ["%.2f" % (-math.sin(a) * share), "%.2f" % (math.cos(a) * share)]
 

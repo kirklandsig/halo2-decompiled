@@ -98,4 +98,6 @@ LEVEL_ARMS_PUSHES = 8           # pushes toward one weapon at most
 LEVEL_ARMS_SWAP = 4.0           # seconds between two changes of the weapon in hand
 USE_AT, USE_PITCH = 0.7, 12.0   # a switch is stepped up to until this near, and the view tilted to it this near
 USE_HOLD, USE_WAIT = 10, 5.0    # the button held for so many reads, and what comes of it waited for so long
-CUT_BLADE = 1.5                 # a weapon this near a "blade" line's place is a blade
+CUT_BLADE = 1.5                 # Match weapons to marked places within this distance.
+                                # A blade kind must match two places, or one if only one is marked.
+                                # Keep following a route while its target stays within this distance of the original goal.

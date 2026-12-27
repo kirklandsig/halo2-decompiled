@@ -21,7 +21,9 @@ bool player_appearance_decode(s_bitstream *, s_player_appearance *appearance)
 	return true;
 }
 
-/* Tells whether the game accepts a session description with the indicated name left unterminated, or none. */
+/* Returns true if the game accepts the description and the second player's name starts with 'a'.
+   Name 0 is the game's name. The players' names follow in order. The selected name lacks its final zero.
+   NONE leaves all names terminated. */
 static bool takes(long name_without_an_end)
 {
 	static byte packet[4096];

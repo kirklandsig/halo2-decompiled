@@ -80,9 +80,11 @@ unsigned sound_modulate(LPDIRECTSOUNDSTREAM s, unsigned count)
     return count;
 }
 
-/* The envelope and the oscillator's level over a block of the stream, which
-   goes in a straight line from its first frame's gain to the next block's. A
-   stream that is let go falls from the gain it had to nothing at flush_at. */
+/* Applies the envelope and the oscillator's level to a block of samples.
+   The envelope changes in a straight line from its gain at the start
+   of this block to its gain at the start of the next. The oscillator's
+   level stays fixed within this block. During release the envelope falls
+   from its gain at release to zero at flush_at. */
 void sound_shape(LPDIRECTSOUNDSTREAM s, struct sound_pair *samples, unsigned count)
 {
     double first = sound_attack_gain(s, s->age);

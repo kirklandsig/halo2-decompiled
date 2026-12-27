@@ -94,7 +94,8 @@ class Look:
         return self.share(abs(v)) * self.speed[axis] * (seconds + extra)
 
     def least(self, axis, degrees, held=0.0, most=3.0):
-        """The seconds the axis takes for so many degrees at full deflection."""
+        """Return the seconds needed to turn the axis by the requested angle at full deflection.
+        Return most if the turn takes longer."""
         low, high = 0.0, most
         for _ in range(24):
             mid = (low + high) / 2.0
@@ -102,7 +103,8 @@ class Look:
         return high
 
     def deflection(self, axis, degrees, seconds, held=0.0):
-        """The deflection past the dead zone (0 to 1) that turns the axis so many degrees in that time."""
+        """Return the deflection past the dead zone needed to turn the axis by the requested angle in that time.
+        The result ranges from 0 to 1. Return 1 if even full deflection falls short."""
         low, high = 0.0, 1.0
         for _ in range(20):
             mid = (low + high) / 2.0

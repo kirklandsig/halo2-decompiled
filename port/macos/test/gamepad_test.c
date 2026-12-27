@@ -1,5 +1,6 @@
-/* port/macos/test/gamepad_test.c: port/macos/host/gamepad_mac.c under port/runtime/input.c, asked through the game's own
-   XInput calls, with SDL's virtual joystick as the gamepad. No window, no sound, no real pad (a DualSense is ignored).
+/* Test port/macos/host/gamepad_mac.c through the game's XInput calls in port/runtime/input.c.
+   Start at main() for the checks in order. They use SDL's virtual joystick and need no window, sound or real pad.
+   The virtual test ignores a DualSense. real_pad() reads a connected pad and tries its motors.
 
        sh port/macos/test/gamepad.sh            the test
        sh port/macos/test/gamepad.sh real       the real pad: its name and idle state, then one 0.3 s rumble */

@@ -1,4 +1,6 @@
-"""Generate a translation unit for each game file that needs to emit inline functions for other files to call."""
+"""Generate a translation unit for each game file that needs to emit inline functions for other files to call.
+Start with keep_inline_functions. Unit.make tries different ways to get the compiler to emit the functions
+and selects the object to use in place of the original."""
 
 import collections
 import concurrent.futures
@@ -51,10 +53,10 @@ KEEP_PLAIN_INLINE = "#undef __forceinline\n#define __forceinline inline\n"
 
 
 def keep_statement(k, mangled, demangled, q, form):
-    """Returns (template text, statement) to make the compiler emit function q, or (None, reason).
+    """Return (template text, statement) to make the compiler emit function q, or (None, reason).
     Except for constructors and destructors, "plain" takes its address and "typed" selects an overload.
-    "call" uses placeholder arguments because a virtual function's address can name a thunk.
-    The generated function never runs."""
+    A virtual function's address can point to code that calls the function. The "call" form calls
+    the function directly with placeholder arguments. The generated function never runs."""
     ident = q.split("::")[-1]
     scope = q.rsplit("::", 1)[0] if "::" in q else ""
     sig = split_signature(demangled)

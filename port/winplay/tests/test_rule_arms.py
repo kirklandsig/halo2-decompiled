@@ -13,7 +13,8 @@ from winplay.tests.arms_worlds import (
 
 @check
 def arms_join():
-    """The rule fits a driver that has what it goes by, once."""
+    """Check that the driver gets the Arms rule only when the required weapon readers are available.
+    Applying the rule again returns the same driver class."""
     field = Field()
     unit = type(field.unit())
     assert with_rules(Driver, SimpleNamespace(), (Arms,)) is Driver and issubclass(unit, Arms) and \
@@ -104,8 +105,11 @@ def arms_given_up():
 
 @check
 def arms_choice():
-    """Between two the unit stays with the one it chose, until the other is nearer by more than a step; it goes up to one and
-    not down to it, and not for as much again as it has. An enemy that a car carries is where its body is."""
+    """Check which weapon the unit chooses and how it locates an enemy riding in a vehicle.
+    The current choice gets a distance advantage of KEEP_CHOICE. The unit can climb farther
+    than it can safely descend. A weapon must offer at least WORTH_MORE extra rounds.
+    With 50 rounds available, 38 rounds in hand qualify and 39 do not.
+    For a rider whose body is far from its recorded position, the driver uses the body's position."""
     two = [arms.Weapon(1, (2.0, 0.0, 0.0), 50), arms.Weapon(2, (-2.5, 0.0, 0.0), 50)]
     assert [arms.choice(two, (x, 0.0, 0.0), {}, 10, last).handle for x, last in (
         (0.0, None), (-0.5, 1), (-1.5, 1), (0.2, 2), (1.0, 2))] == [1, 1, 2, 2, 1]

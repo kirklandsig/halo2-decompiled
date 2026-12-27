@@ -1,7 +1,10 @@
 /* port/speed/host/row_reads_test.c: the pixel stage's shorter ways for a draw
    whose reads are simple (graphics_wide.c, graphics_raster.c), a host C test
-   of port/speed/test.py's. It takes graphics_wide.c in whole, to turn its
-   settings.
+   of port/speed/test.py's. It takes graphics_wide.c in whole so the test can
+   change its settings.
+
+   Start at main for the two runs and their comparison. test_draw builds
+   either a rectangular pass or a set of random triangles.
 
    - A pass whose stages step a texel a pixel reads each texture straight from
      its row (port_wide8_even_begin).
@@ -32,7 +35,7 @@
    texture's bytes change between two draws, with the wait the device makes;
    and now and then the draw before is made again over new bytes, as the game
    makes its glow in every frame, or over the same ones a little to the side.
-   Every pixel must have the same colour word both ways.
+   Both ways must give each pixel the same color and depth words.
 
    Prints "row_reads: <draws> draws, <passes> passes read by rows, <scaled> of
    them larger or smaller, <given> of them off the grid, <moved> with a moved

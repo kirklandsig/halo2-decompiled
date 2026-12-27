@@ -1,4 +1,9 @@
-"""Made-up worlds for the driver's checks: no game and none of its data."""
+"""Simulate parts of the game for the driver's tests without using the game or its data.
+
+Start with ToyWorld.run for the walk through levels two and three, ToyAim.on for a fight
+with a moving target, or ToyRide.run for boarding and driving a vehicle.
+MadeUpMap builds the map that the route planner reads. made_up_level and NoPlanner
+let tests supply a later level or a planner that never answers."""
 import contextlib
 import math
 import re
@@ -617,7 +622,8 @@ class MadeUpMap:
         return at
 
     def mesh(self, where, base, faces):
-        """Append the mesh to where and return its 0x40-byte header. Each face has edges and corners of its own."""
+        """Append the mesh to where and return its 0x40-byte header.
+        Each input face must have four corners. Each face gets its own edges and corners."""
         planes, rows, edges, points = b"", b"", b"", b""
         for i, face in enumerate(faces):
             a, b, c = face[:3]

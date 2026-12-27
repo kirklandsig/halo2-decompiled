@@ -1,5 +1,7 @@
-"""port/winplay/tests/test_runs.py: whole runs against the stand-ins: how each ends, what its report says, and two of them
-compared."""
+"""Test how the Windows harness runs the stand-ins, reports each stop and compares two runs.
+
+Start with whole_run_to_the_limit for a complete run. The first checks also verify the names other programs
+import and the messages and exit statuses in the Windows startup source."""
 
 import ast
 import glob
@@ -19,7 +21,8 @@ from winplay.tests.stage import Stage
 
 
 def start_up_text():
-    """The source of the Windows start-up: start.c's parts and itself; none where it is not there."""
+    """Return the text of the Windows start_*.h files in name order, followed by start.c.
+    Return an empty string if none of these files exist."""
     paths = sorted(glob.glob(os.path.join(ROOT, "port", "runtime", "windows", "start_*.h")))
     text = ""
     for path in paths + glob.glob(os.path.join(ROOT, "port", "runtime", "windows", "start.c")):
@@ -386,7 +389,7 @@ def comparison():
     assert "     10 pixels: frames 1,5,9 | 1,12: the same picture (colours 2,2,2 | 2,2)" in text, text
     assert "l: frame 12 (last change at 3.0 s); stopped: signal 11 at function_example+0x63" in text
     assert "w: frame 9 (last change at 2.0 s); stopped: still going at the time limit of 2 s" in text
-    # the time limit's own end, and one a signal ended after the runtime's lines (once in 13 runs)
+    # After the runtime reports the time limit, the program either exits on its own or ends on a signal.
     limit = windows["summary"]["stop"]
     assert report.stop_text(limit) == ["stopped: still going at the time limit of 2 s (the program ended itself, "
                                     "exit status 5)"], report.stop_text(limit)

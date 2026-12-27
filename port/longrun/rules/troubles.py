@@ -68,7 +68,7 @@ def judge_card(ticks, heard_before, heard_after, lines):
 
 
 def judge_cards(times, lines):
-    """What the port counted by the end of a run whose card was taken TIMES times."""
+    """Report a fault unless the log gives exactly one final count of TIMES sound card losses."""
     counted = [int(m.group(1)) for m in (
         re.match(r"sound: .* the host stopped (\d+) times", line) for line in lines) if m]
     return [] if counted == [times] else ["the card went %d times, the port counted %s" % (times, counted or "none")]

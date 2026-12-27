@@ -1,8 +1,12 @@
-/* port/graphics/graphics_pixel_lanes.h: the pixel stage's steps on a span's
-   pixels side by side. A part of graphics_wide.c, which includes it once a
-   form (graphics_lanes.h). Here are the small steps all stages share, a span's
-   stages one after another, its colour program and the span as a whole; how a
-   stage is read is in the parts this file includes:
+/* port/graphics/graphics_pixel_lanes.h: shade a span of pixels side by side.
+   Start at PORT_W(span). It normally calls PORT_W(levels) to choose texture
+   levels and PORT_W(shade) to run the texture stages and color program.
+   It also handles stages that use earlier texels and spans that need the
+   single-pixel reader.
+
+   graphics_wide.c includes this file once for each vector form defined
+   in graphics_lanes.h. This file also supplies the steps the stages share.
+   The following files handle the texture reads and full-screen passes:
 
      graphics_pixel_lanes_reads.h    the texels, each lane from its own level
      graphics_pixel_lanes_flat.h     a flat stage's eight pixels, level by level
@@ -291,11 +295,13 @@ PORT_W_INLINE int PORT_W(none_of)(wide_vec const r[4], unsigned parts)
 	return port_w_bits(none);
 }
 
-/* the lanes whose colours, fog factor and stage coordinates give a sum
-   of a usual size: a sum with one that is none, or is past every bound,
-   is none of a usual size. (A coordinate over a q near 0 may be past
-   every bound too. Lanes with such a q, including 0, are worked out
-   all the same) */
+/* Return a mask of lanes whose inputs pass the checks for skipping work
+   in PORT_W(textures_dark). Multiplying a NaN by zero still gives a NaN.
+   The sum of the colors, fog factor and absolute coordinate values used
+   here must be less than 2^40. A NaN fails that test.
+   Where the stage divides by q, its absolute value must exceed 2^-40.
+   A smaller divisor can make the projected coordinates too large.
+   Lanes that fail either check still run through the pixel program. */
 static __attribute__((noinline)) int PORT_W(numbers)(struct port_pixel_plan const *plan, struct port_pixel_state const *state,
 	wide_vec const *in, wide_vec (*s)[4])
 {
@@ -419,8 +425,12 @@ static __attribute__((noinline)) void PORT_W(alone)(struct port_pixel_plan *plan
 			((float *)&out[i])[from] = 0.0f;
 }
 
-/* port_wideN_levels' for a draw whose stages, or all but its dot
-   products, go through the words */
+/* Fill LODS for stages whose levels can be chosen before reading texels.
+   Use the per-pixel levels from PLANES where available. Otherwise use the
+   triangle's level and one sample, or level 0 for a cube map.
+   LODS holds PORT_PIXEL_LEVELS vectors, including sample counts and steps.
+   Return 0 if PORT_W(lods) rejects the inputs, otherwise 1.
+   Draws with dot products can use this step for their other stages. */
 PORT_W_INLINE int PORT_W(levels_of)(struct port_pixel_plan const *plan, struct port_pixel_state const *state,
 	struct port_lod_planes const *planes, int const *columns, int const *rows, wide_vec lods[PORT_TEXTURE_STAGES])
 {

@@ -1,7 +1,9 @@
-/* port/graphics/host/vulkan_watch_objects.c: the watch tracks live objects by kind and handle.
-   Each image and buffer has a list of outstanding reads and writes. Barriers record which later
-   accesses must wait and which can see earlier writes. The watch reports conflicting accesses
-   without the required order or visibility. */
+/* port/graphics/host/vulkan_watch_objects.c tracks live Vulkan objects and reports conflicting
+   reads and writes that lack the required order or visibility.
+   Start at object_find for lookup by kind and handle. For each image and buffer, access_check
+   checks and records reads and writes. access_order records which later accesses must wait
+   at a barrier and which can see earlier writes. submissions_end removes the records of
+   finished work. */
 
 #include "vulkan_watch.h"
 
@@ -24,9 +26,11 @@ static unsigned object_slot(int kind, uint64_t handle)
 	return (unsigned)((handle ^ handle >> 16 ^ (uint64_t)kind << 11) * 2654435761u >> 16) & 65535;
 }
 
-/* Pipeline threads create and destroy shader modules while the drawing thread records commands.
-   object_find, object_make and object_drop take watch_lock themselves. Callers hold the same
-   recursive lock across a sequence of operations on an object. */
+/* Return the live object with this kind and handle, or NULL if there is none.
+   object_find releases its own lock before it returns. Callers hold watch_lock across
+   a sequence of operations on an object. The lock is recursive because object_find,
+   object_make and object_drop also take it themselves. Pipeline threads create and
+   destroy shader modules while the drawing thread records commands. */
 struct object *object_find(int kind, uint64_t handle)
 {
 	struct object *o;
@@ -232,8 +236,10 @@ int pass_number, in_pass;
 VkCommandBuffer frame_commands;
 int into_buffer_ahead, pass_of_frame;
 
-/* The watch sees commands in recording order, but the second buffer runs first.
-   Report any image it touches that the frame buffer already uses in this submission. */
+/* Record which images the frame's command buffer uses in this submission.
+   Report an image if the second command buffer touches it after the watch records
+   its use by the frame. The watch sees commands in recording order, but the second
+   command buffer runs first. */
 static void check_ahead_of_frame(struct object *o)
 {
 	if (o->kind != IMAGE)
@@ -293,7 +299,8 @@ static void access_add(struct object *o, uint32_t stage, uint32_t access, int wr
 	snprintf(a->what, sizeof(a->what), "%s", what);
 }
 
-/* a command reads or writes an image or the bytes of a buffer from START to END (~0 at an image: all of it) */
+/* Check a command's read or write against earlier accesses and record it for later checks.
+   A buffer range includes START and excludes END. For a whole image, use START 0 and END ~0. */
 void access_check(struct object *o, uint32_t stage, uint32_t access, int write, uint64_t start, uint64_t end,
 	char const *what)
 {
@@ -330,7 +337,7 @@ void access_check(struct object *o, uint32_t stage, uint32_t access, int write, 
 		if (a->start >= end || start >= a->end || (!a->write && !write))
 			continue;
 		if (in_pass && a->pass == pass_number)
-			continue;       /* one pass's own attachments: in the order drawn */
+			continue;       /* Attachments follow draw order. The watch skips all accesses in the same pass. */
 		if (a->write)
 			safe = a->avail && (a->seen_stage & stage) && (write || (a->seen_access & access) == access);
 		else
@@ -374,7 +381,10 @@ void access_order(struct object *o, uint32_t src, uint32_t sa, uint32_t dst, uin
 	}
 }
 
-/* a layout change: a write of its own between the two scopes */
+/* Check that earlier accesses finish before the layout change and that earlier writes
+   are available to it. Replace those accesses with one write for the layout change.
+   This write falls between the barrier's source and destination stages. The destination
+   masks say which stages and accesses can see it. */
 void image_change_layout(struct object *o, uint32_t src, uint32_t sa, uint32_t dst, uint32_t da, uint32_t to,
 	char const *what)
 {

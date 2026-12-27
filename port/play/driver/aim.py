@@ -73,8 +73,8 @@ class Aim:
 
     @staticmethod
     def drift(moves, since, to):
-        """Return the displacement (dx, dy) from since to to, in seconds.
-        Each move is a steps.Move and lasts until the next one."""
+        """Return the horizontal displacement (dx, dy) over the requested time interval.
+        Both endpoints are in seconds. Each move is a steps.Move and lasts until the next one."""
         x = y = 0.0
         for k, (at, vx, vy) in enumerate(moves):
             long = min(to, moves[k + 1].second if k + 1 < len(moves) else to) - max(since, at)

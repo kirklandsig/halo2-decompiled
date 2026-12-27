@@ -1,6 +1,8 @@
 /* The qsort tests for msvc_runtime_test.cpp compare the port's sort with
    the game's own quicksort, including ties. They also check that every
-   entry survives and the bytes on either side stay intact. */
+   entry survives and the bytes on either side stay intact.
+   Start at test_sort for the list of tests. test_sort_against_game
+   shows how the two sorts get the same inputs and comparisons. */
 
 #include "../../src/array_sort.cpp" /* the game's own sort, against which the port's is held */
 

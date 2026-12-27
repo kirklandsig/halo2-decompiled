@@ -171,7 +171,8 @@ def other_options(ap):
 
 
 def test_options(ap):
-    """What only the checks set: stand-ins for the programs and folders the harness uses."""
+    """Add options hidden from --help. They set the pace of the answers and override the paths
+    to programs, source files and output folders. The checks use them to supply substitutes."""
     ap.add_argument("--answer-pace", type=float, default=1.0, help=argparse.SUPPRESS)
     ap.add_argument("--script-source", default=SCRIPT_SOURCE, help=argparse.SUPPRESS)
     ap.add_argument("--link", default=LINK, help=argparse.SUPPRESS)

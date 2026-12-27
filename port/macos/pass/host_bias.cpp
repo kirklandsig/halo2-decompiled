@@ -1,9 +1,12 @@
-/* port/macos/pass/host_bias.cpp: the second pass, for the port's C built natively for the Mac (clang -fpass-plugin).
+/* port/macos/pass/host_bias.cpp adapts the port's native Mac C code to the game's addresses and calling conventions.
+ * This is the second LLVM pass (clang -fpass-plugin). Start at run. It assigns shared variables their places in the
+ * window, connects names to the game's image, defers constructors and adjusts how functions receive arguments.
  *
- * The game hands the host addresses of 4 bytes. macOS maps nothing below 4 GB in a 64-bit program, so an address with a
- * zero upper half can only be the game's: it gets the window's base before memory is reached through it, before a call
- * through it, and when it is handed to a system function. An address of the host's own keeps its upper half and is left
- * alone. */
+ * The game hands the host 4-byte addresses. macOS maps nothing below 4 GB in a 64-bit program. For memory accesses
+ * the pass adds the window's base to addresses below 4 GB. It leaves the host's own addresses alone.
+ * For indirect calls and pointer arguments to outside code, it also leaves values below least_address alone.
+ * Small values can stand for actions such as signal handlers. The library handles passed to dlsym and dlclose
+ * also stay unchanged. */
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/IntrinsicInst.h"
@@ -182,8 +185,9 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
         }
     }
 
-    /* The port's constructors write into the image, which is not there yet when the program starts. So they are not
-       the system's to run: their addresses go into a section the loader calls through once the image is loaded. */
+    /* Moves constructor addresses into sections that the loader calls after loading the image.
+       The port's constructors write into the image, so the system cannot run them at program startup.
+       The loader runs the copies of shared variables before the other constructors. */
     static void later(Module &m) {
         GlobalVariable *list = m.getNamedGlobal("llvm.global_ctors");
         if (!list || !list->hasInitializer())
@@ -204,8 +208,9 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
         appendToUsed(m, kept);
     }
 
-    /* The game's side follows the ELF rules: a bool or a short comes in a register whose upper bits are anything, where
-       Apple's rules have the caller fill them. So nothing here may count on them. */
+    /* Removes assumptions about the upper bits of arguments to functions that other files can call.
+       Apple's rules require the caller to fill those bits for a bool or a short. The game's ELF rules leave them
+       unspecified. Report functions that may also need arguments on the stack, where the two rules differ. */
     static void widths(Function &f) {
         if (f.isDeclaration() || f.hasLocalLinkage())
             return;

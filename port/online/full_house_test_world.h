@@ -1,6 +1,9 @@
-/* port: the map's own things in the full house: the vehicles, the crates, the
-   weapons and grenades that lie about, and the machines (a wheel that turns, a
-   gate). full_house_test.cpp includes this file and nothing else does.
+/* port: Records the map's objects for comparison across copies of a full
+   house and tests the switch that opens a gate.
+   Start at world_frame and world_ends for the records of vehicles, crates,
+   loose weapons and grenades, scenery and machines such as a wheel or gate.
+   For the switch, start at switch_frame and follow the player's input in
+   switch_pad. Only full_house_test.cpp includes this file.
 
    A session gives each such object a number that every copy knows it by
    (network_entity_index, include/simulation_objects.h), so what two copies say
@@ -171,9 +174,10 @@ static bool switch_is_on(const byte *control)
 	return *(real *)(g_device_groups.groups->data + (*(long *)(control + CONTROL_GROUP) & 0xffff) * GROUP_SIZE + GROUP_VALUE) > 0.5f;
 }
 
-/* a place on the ground from which a player who looks at the switch can use
-   it (player_interaction_consider_control, 0x1516c0: it is within one of the
-   eyes, seen from the usable side) */
+/* Looks for a spot on the ground from which a player can use the switch.
+   Returns true if it finds one and puts its coordinates in place.
+   The player must face the usable side with the switch within one unit
+   of the player's eyes (player_interaction_consider_control, 0x1516c0). */
 static bool switch_place(real *place)
 {
 	long control;

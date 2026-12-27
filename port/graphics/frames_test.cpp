@@ -31,8 +31,8 @@
       several frames in a row that ask for it alone
    9  with the drawing backend, what a frame left out draws goes
       to the host device at its own present
-   10 a swizzled target asked for in frame after frame is made
-      by the first 32 of them, and again after three that did not ask
+   10 a swizzled target requested in consecutive skipped frames is updated
+      in the first 32 and again after two frames without a request
    11 the test that says whether the game draws its water: where
       its count is not known it never answers 0, so the water is in the
       first frame drawn after the player turned to it; the flares' tests
@@ -226,8 +226,9 @@ static DWORD index_of(DWORD set)
 	return (SLOT + 20) * 3 + set;
 }
 
-/* two pixels of a frame buffer (0 the back one, -1 the front one), the
-   same where a frame's quad covers it all */
+/* Returns the common color of two pixels, or 0x00bad000 if they differ.
+   Use 0 for the back buffer and -1 for the front buffer.
+   A quad that fills the frame gives both pixels the same color. */
 static DWORD shown(int which)
 {
 	D3DSurface *surface = NULL;
@@ -569,7 +570,8 @@ static void swizzled_in_a_row(void)
 	D3DResource_Release(texture);
 }
 
-/* a number of seconds */
+/* Checks that timed draws are at least 0.15 seconds apart, allowing 1 ms
+   of tolerance, and that an odd number of presents separates them. */
 static void by_the_clock(void)
 {
 	DWORD last = presented + 1, drawn = 0;
@@ -602,7 +604,8 @@ static void by_the_clock(void)
 		drawn == 3 && odd && spaced);
 }
 
-/* a setting that says neither */
+/* Checks that an invalid frame interval or an interval of one frame
+   makes the device draw every frame. */
 static void neither_setting(void)
 {
 	static char const *const words[] = { "", "0", "1", "-3", "2.5", "x", "s", "10 s", "5sec" };
@@ -806,7 +809,9 @@ static void water_test(void)
 	water_without_a_wait();
 }
 
-/* visibility_slots_read_results's reads: the tests of two frames before */
+/* Returns true if every visibility result read two frames later matches
+   the original test's pixel count. The game reads results this way in
+   visibility_slots_read_results. */
 static bool tests_of_two_frames_before(void)
 {
 	enum { TESTS = 12, FRAMES = 40 };

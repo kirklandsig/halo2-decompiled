@@ -1,5 +1,9 @@
-/* port/graphics/graphics_time.c: where a frame's time goes. The drawing
-   thread's time is split into the device's parts (the vertex stage, a draw's
+/* port/graphics/graphics_time.c measures where a frame's time goes.
+   Start with port_time_enter and port_time_leave to see how a thread
+   charges time to a part. Follow port_time_frame to see how the sums
+   become a report and a row in the times file.
+
+   The drawing thread's time is split into the device's parts (the vertex stage, a draw's
    triangles, the backend's recording, its texture uploads and pipelines, the
    game's memory to and from the backend's images, the waits for the host
    device, the software rasteriser, the clears, the present, the check, the
@@ -29,8 +33,10 @@
    the frame notes (HALO2_PORT_FRAME_FILE, whose "time:" lines give the totals). Else only the
    rare and long steps are (port_time_rare: a shader made, a texture made ready,
    a wait for the card), some tens of clock reads in a frame, for the log's
-   lines about slow frames (graphics_slow.c); the other parts' time is then the
-   game's. With HALO2_PORT_SLOW_FRAMES=0 too no clock is read. The notes' other
+   lines about slow frames (graphics_slow.c). An untimed part counts toward
+   the innermost timed part around it. Outside all timed parts, time on the
+   game thread counts toward the game. Time on the second thread is left out.
+   With HALO2_PORT_SLOW_FRAMES=0 too, no clock is read. The notes' other
    counts (passes, pipeline barriers, copies) are kept in any case. */
 
 #define _GNU_SOURCE

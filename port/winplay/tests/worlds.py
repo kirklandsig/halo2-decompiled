@@ -1,4 +1,8 @@
-"""port/winplay/tests/worlds.py: stand-ins for the first two levels: a control to use, and volumes on two floors."""
+"""port/winplay/tests/worlds.py supplies simulated levels and process memory for the harness tests.
+
+Start with DeviceWorld.read to see how one gamepad read moves the player and operates a control.
+VolumeWorld adds trigger volumes, a script countdown and floors that lift or carry the player.
+ScriptMemory supplies bytes at chosen addresses for the memory and script reader tests."""
 
 import struct
 
@@ -101,8 +105,10 @@ class DeviceWorld:
         self.made_lines[line] = made_again(self.made_lines.get(line), self.t)
 
     def target_taken(self):
-        """segment_intersects_sphere and control_is_usable_from_direction's tests, as the game makes them for the action
-        button's target."""
+        """Return True if the control is within reach and the player looks at it from an allowed direction.
+        The game tests a segment one unit long from the eyes against the control's sphere with
+        segment_intersects_sphere. It checks the view against the control's front with
+        control_is_usable_from_direction. read checks the object type and power separately."""
         d = self.direction()
         delta = [e - c for e, c in zip(self.eye, self.centre)]
         c = sum(x * x for x in delta) - self.radius ** 2

@@ -1,4 +1,8 @@
-"""The device's own clock (mixer.c), and the order in which a device's outputs and threads start and end."""
+"""Test the device clock in mixer.c and the lifetimes of outputs and threads.
+Start with clock_part for playback between game calls and clock_edges_part for wave files,
+room decay and clock jumps. See order_part and order_wave_part for three successive devices
+using a host output or a single wave file.
+"""
 import array
 import os
 import re
@@ -107,7 +111,10 @@ def clock_part(bench, check):
 
 
 def pause_problems(run, moved=0):
-    """MOVED: the pauses over which the device has to render with no call of the game's"""
+    """Return problems with clock progress and packet completions.
+    MOVED is the number of pauses during which the device must render without a game call.
+    Check the completion counts before and after the work call and the order of the packets.
+    """
     problems = []
     if run.value("MOVED") != [str(moved), str(PAUSES)]:
         problems.append(f"the device rendered with no call over {run.value('MOVED')} pauses")

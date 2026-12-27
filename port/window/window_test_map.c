@@ -1,6 +1,9 @@
-/* port/window/window_test_map.c: the map of keys (window_map.c) alone. Its two
-   settings and the log are the test's own, so each case is a line as a player
-   writes it, the map that comes of it and what the log says.
+/* port/window/window_test_map.c tests how window_map.c reads a player's
+   key map. The test supplies both settings and collects the log messages.
+   Each case checks the resulting map and what the log says.
+
+   Start at main for the groups of tests. changes saves the default map
+   in own so rest can check which buttons keep their original keys.
 
        made_up_map [FILE]
 
@@ -38,7 +41,8 @@ const char *port_window_setting(const char *name)
 		strcmp(name, "HALO2_PORT_WINDOW_MAP_FILE") == 0 ? file_setting : NULL;
 }
 
-/* each text once, as window.c's */
+/* Record a message unless its text already appears anywhere in the test log.
+   window.c checks for an exact match with a previous message. */
 void port_window_note(const char *text)
 {
 	if (strstr(said, text))

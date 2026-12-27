@@ -14,12 +14,15 @@
    the window, read a pixel, post a message, move the focus) are loaded at
    run time. The backend imports most of its own directly.
 
-   One mode a run, the first argument. README.md ("Tests") and docs/tests_on_windows.md list the modes, and
-   the part of this program that has a mode says what it does. Each check writes
-   "PASS <part> <what>" or "FAIL <part> <what>" to the file that the second
-   argument names: a program started on another desktop has no standard output that
-   the test's script could read. A thread ends the program after 90 s whatever
-   happens, as nothing outside ever has to stop it. Another writes "MOMENT display
+   Start at main. It passes the first argument to run_mode, which selects one
+   test for the run. The test_modes table lists the modes that take no extra
+   argument. The window_test_windows_*.h files included above the table contain
+   the tests. README.md ("Tests") and docs/tests_on_windows.md list the modes.
+
+   Each check writes "PASS <part> <what>" or "FAIL <part> <what>" to the file
+   named by the second argument. A program on another desktop has no standard
+   output that the test script can read. A watchdog thread ends the program
+   after ten minutes so nothing outside has to stop it. Another writes "MOMENT display
    <when>" each time the display stops reading a size, as it does under Wine for a
    moment while another program of the prefix starts (docs/desktops.md, "Full screen and
    the display's size"): wine_test.py runs a mode that failed again, three times in all
@@ -577,9 +580,10 @@ int main(int argc, char **argv)
 		test_line("FAIL", "test", "no such mode");
 		return 1;
 	}
-	/* After a check that failed, wait up to a second for the screen's
-	   metrics to give a size, then another 50 ms. test_moments writes a
-	   line even when the display reads no size from the start. */
+	/* After a failed check, allow up to a second for the screen metrics
+	   to give a size, then another 50 ms. With the test clock stopped,
+	   these delays advance that clock without waiting for the PC.
+	   test_moments logs a missing size even at its first reading. */
 	if (test_failures)
 	{
 		int waited;

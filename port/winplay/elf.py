@@ -55,7 +55,8 @@ class ElfFile:
                 p += size + 3 & ~3
 
     def sections(self):
-        """The file's sections: [(kind, place in the file, bytes, the section it goes with, bytes an entry)]."""
+        """Return one tuple per section (type, file offset, size in bytes, link, bytes per entry).
+        For a symbol table, link is the index of the section that holds its names."""
         form = "<IIQQQQIIQQ" if self.wide else "<10I"
         table = self.read(self.sections_at, self.section_size * self.section_count)
         rows = [struct.unpack_from(form, table, i * self.section_size) for i in range(self.section_count)]

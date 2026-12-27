@@ -56,8 +56,9 @@ static int open_stream(unsigned channels)
 	return 1;
 }
 
-/* If six channels fail, open a stereo stream and mix down in play().
-   The mixer keeps all six channels. */
+/* Opens and starts an AAudio stream for the mixer's channel count.
+   Returns 1 if a stream starts and 0 otherwise. If six channels fail,
+   tries stereo and mixes down in play(). The mixer keeps all six channels. */
 int sound_aaudio_open(void)
 {
 	unsigned channels = sound_output_channels();

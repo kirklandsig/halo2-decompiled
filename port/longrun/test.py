@@ -8,16 +8,21 @@ which a run reaches after days, tried in a minute.
 The device's sources are copied to build/port/longrun/ and each counter
 there gets a start value from the environment, just below 2^32 (the port's
 own files are only read). The drawing runs must give the same pictures and
-counts as a normal run. No hand-over in the pace test may take more than
-four blanks, and every run must end. One more run stops the program for
+counts as a normal run. The pace test allows four blanks for a frame swap.
+It subtracts the time either the calling thread or the vertical blank thread
+spends ready to run but waiting for a processor. Every run must end. One more run stops the program for
 some seconds, as a PC's sleep does, and counts the vertical blanks that come
 at once after it.
 
 The exit status is 0 when every edge holds, 1 when one fails, and 3 when
 none fails but those of the Vulkan backend could not be tried here.
 
-docs/counters.md has the list of the counters and what each edge would do. Python 3
-and clang, no game data, no window.
+Start with COUNTERS for what each counter measures and RUNS for the starting
+points to try. main builds the programs and reports the results. run_edges
+runs the comparisons and the stop test.
+
+docs/counters.md lists the counters and what can happen at each edge.
+The tests need Python 3 and clang. They need no game data or window.
 """
 import argparse
 import concurrent.futures
@@ -146,7 +151,8 @@ def run(program, vulkan, settings, words=()):
 
 
 def results(lines):
-    """the lines of a merge_test run two runs share: its checks, its pictures' sums"""
+    """Return the checks and picture sums from merge_test for comparison between runs.
+    Remove trailing source line numbers from the results."""
     return [re.sub(r" \(line \d+\)$", "", line) for line in lines if line.startswith(("PASS ", "FAIL ", "merge "))]
 
 

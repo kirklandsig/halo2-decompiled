@@ -31,7 +31,9 @@
    Options before the mode:
      pieces N       Write up to N numbered frames at a time, as the mixer
                     does during modulation (modulation.c).
-     silent         Write zeros for stereo output only.
+     silent         Replace the samples with zeros. Use only with stereo
+                    output. The zero buffer holds two samples per frame,
+                    so do not combine this option with six.
      wait MS        Stay alive after close so a library thread can keep running.
                     Applies to modes other than steps.
      limit SECONDS  Exit with status 5 after this long. The timer thread
@@ -110,7 +112,8 @@ static void *limit(void *seconds)
     return NULL;
 }
 
-/* 0 once the thread runs. */
+/* Starts the time limit thread and waits for it to signal that it runs.
+   Returns 0 after the signal or -1 if the thread cannot be created. */
 static int start_limit(unsigned long seconds)
 {
     pthread_t thread;

@@ -1,8 +1,18 @@
-/* port/graphics/graphics_streams.c: the draws from vertex streams, through indices or not. A draw
-   works out once where each attribute lies (port_stream_plan); its vertices are gathered a block at a
-   time and their attributes read straight into the vertex stage's rows (port_stream_rows_fill); a
-   vertex that is named again is not run again. A draw that names a vertex past the end of the
-   console's memory is not made. */
+/* port/graphics/graphics_streams.c draws vertices from streams in sequence
+   or through indices.
+
+   Start at port_stream_draw. It calls port_stream_plan to locate each
+   attribute and port_stream_all_within to check the vertex indices.
+   It skips a draw that reaches past the end of the console's memory.
+
+   port_stream_run_each runs one vertex at a time. port_stream_run_blocks
+   gathers vertices in blocks and can use port_stream_rows_fill to read
+   attributes straight into the vertex program's rows. port_stream_run_named
+   runs each distinct index once and gives the triangles its result number.
+
+   An indexed draw can reuse a result unless the program writes constants
+   that a later vertex may read. Settings can turn reuse off or run a
+   repeated vertex again to check the result. */
 
 #define _GNU_SOURCE
 #include <stdlib.h>
@@ -63,12 +73,14 @@ static int port_stream_registers(UINT index, float registers[PORT_VERTEX_REGISTE
    attribute's place in vertex 0 (the stream's base, the stream's offset,
    the table's offset), the stream's vertex size, the type and the count
    are the same for every vertex, though port_stream_registers above looks
-   for them at each. port_stream_plan tests the table the same way in
-   the same order (a stream that cannot be read, then a type the device
-   does not read, which it notes) and gives 0 where
-   port_stream_registers would give 0 for every vertex of the draw. Each
-   vertex then reads only its attributes, into registers that hold the
-   vertex registers elsewhere, as port_stream_registers fills them.
+   for them at each. port_stream_plan checks each stream and then its
+   attribute type in the same order as port_stream_registers. It returns
+   0 for an unreadable stream or an unsupported type and reports the
+   unsupported type. It also returns 0 if the first vertex's attribute
+   extends past the end of the console's memory. Otherwise it records the
+   last vertex index that fits all the attributes. Each vertex then reads
+   only its attributes. The other registers keep the values from the
+   vertex data calls, as they do in port_stream_registers.
    HALO2_PORT_STREAM_PLAN: unset or 1 the plan, 0 port_stream_registers at
    every vertex, "check" both at every vertex, the registers
    compared bit for bit (the differences counted and noted). */
@@ -686,7 +698,10 @@ static int port_stream_named_for(UINT count)
 	return 1;
 }
 
-/* the order and the different indices; how many */
+/* Assign a vertex number to each distinct index in order of first use.
+   Return the number of distinct indices. port_stream_order maps each
+   position in the draw to a vertex number. port_stream_different maps
+   that number to the stream index with the index base added. */
 static UINT port_stream_name(WORD const *indices, UINT count)
 {
 	UINT i, used = 0;

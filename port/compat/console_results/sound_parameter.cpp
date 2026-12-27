@@ -4,7 +4,9 @@
 #include "../../../src/sound_dsp_fixed_point.cpp"
 #include "check.h"
 
-/* the float unit's tag word: 0xffff when its stack is empty */
+/* Return the tag word that records which floating-point registers are empty.
+   It is 0xffff when the stack is empty. In the 28-byte environment saved by fnstenv,
+   the tag word starts at byte 8, which is state[4]. Restore the environment after reading it. */
 static unsigned int port_tags(void)
 {
 	unsigned short state[14];

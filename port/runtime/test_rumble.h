@@ -112,9 +112,11 @@ extern "C" int __cdecl TEST_PASTE(__wrap_, HOST_IOCTL)(int fd, unsigned long req
 }
 #endif
 
-/* the next EV_FF event the backend wrote to the device, within two
-   seconds (wait false: only one already there): its code (the effect)
-   and value (1 play, 0 stop), or false */
+/* Read the next event from the backend and return true if it is EV_FF.
+   For a complete event, store its code and value even if the type differs.
+   For EV_FF the code identifies the effect and the value is 1 for play
+   or 0 for stop. Return false if the event is incomplete.
+   With wait false, try once. Otherwise retry for about two seconds. */
 static bool device_event(bool wait, unsigned short *code, long *value)
 {
 	host_input_event event;

@@ -8,8 +8,9 @@ Each exit case checks the order of the messages and the final status or signal.
 
 - The game calls exit, returns, reaches the time limit or receives Ctrl+C.
 - Two requests to end the run overlap, or eight threads call exit. The exit handlers must run once
-  each, in sequence. The first caller determines the status unless a signal ends the process.
-- An exit handler calls exit. The remaining handlers must still run.
+  each, in sequence. When threads compete, the first caller determines the status unless a signal
+  ends the process.
+- An exit handler calls exit again. The remaining handlers must still run. The second call sets the status.
 - An exit handler stalls. A second Ctrl+C must end the process promptly.
 
 The tests also check when the program reports abandoned map copies and whether it flushes buffered output.
@@ -132,7 +133,7 @@ static void *caller(void *data)
 	exit(7);
 	return 0;
 }
-/* the size of the calling thread's stack, once a part of it is used */
+/* Print the calling thread's stack size after using part of the stack. Return a null pointer. */
 static void *measured(void *data)
 {
 	pthread_attr_t own;

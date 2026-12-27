@@ -50,8 +50,9 @@ def in_reach(pos, place):
 
 
 def car_first(driver, tick, pos):
-    """Whether the car is in reach, and has not been for so long without a boarding that something holds the unit.
-    Then the car comes first unless a guard is at arm's length."""
+    """Return True while the unit should try to board a car within reach.
+    After TRY_TICKS without boarding, pause for TRY_PAUSE ticks in case something blocks the way.
+    During an attempt, fight() still lets the unit strike a guard at arm's length."""
     s, (place, _) = driver.s, chief(driver, pos) or (None, None)
     if s.get("seat") or place is None or not in_reach(pos, place):
         s.pop("car_since", None)

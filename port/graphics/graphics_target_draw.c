@@ -1,7 +1,10 @@
-/* port/graphics/graphics_target_draw.c: a draw's way from its vertices to the path that draws it. The vertices become
-   triangles (graphics_triangles.c), which are cut, culled, stepped onto the grid the pixels are covered by and left out
-   where they lie beside the draw's rectangle, alike for both paths; then they go to the drawing backend
-   (graphics_vulkan.c) or to the software path (graphics_queue.c). */
+/* port/graphics/graphics_target_draw.c turns a draw's vertices into triangles and sends them to Vulkan
+   (graphics_vulkan.c) or the software queue (graphics_queue.c). Start at port_target_draw near the end.
+
+   port_target_draw_on first tries to name each triangle by three vertex indices (graphics_triangles_named.c).
+   When that route gives the draw back, it writes out each triangle in full (graphics_triangles.c).
+   Both routes clip and cull triangles, round corners to the pixel coverage grid and check which triangles
+   lie outside the draw's rectangle. */
 
 #define _GNU_SOURCE
 #include <emmintrin.h>   /* the corners' step four at a time */
@@ -424,9 +427,11 @@ static void port_target_places(struct port_triangle *triangles, unsigned count, 
 
 /* ---- the triangles to the path that draws them ---- */
 
-/* The draw's triangles to the path that draws them (pixel_on 0: no pixel stage). With the backend on, every draw is
-   offered to it first, so that one rasteriser writes all the depths that a test for equal depth compares later. What it
-   does not take the software path draws in the memory (port_target_software): then the answer is 0 */
+/* Sends the triangles to the drawing path. Returns 0 only when Vulkan is on but declines the draw
+   and port_target_software takes over. Returns 1 when Vulkan accepts the draw or is off.
+   With pixel_on set to 0 there is no pixel stage.
+   Vulkan gets the first chance at every draw so one rasterizer writes the depths that a later test
+   compares for equality. */
 static int port_target_drawn_by(struct port_target const *target, struct port_triangle_list const *list, DWORD const at[4],
 	DWORD mask, struct port_pixel_state *state, int pixel_on)
 {
@@ -660,8 +665,10 @@ static void port_places_compare(struct port_triangle const *triangles, unsigned 
 			port_places_told.count, count, i);
 }
 
-/* a draw by its triangles' places: 1 when it is done with. pixel and pixel_on: its pixel state, begun
-   here (-1 left where it was not) */
+/* Tries to draw triangles by their vertex indices. Returns 1 when the caller can stop, even if no
+   triangles remain. On 0 the caller must assemble full triangles, including for the comparison in check mode.
+   Start *pixel_on at -1. If it stays -1, the caller still needs to start the pixel stage.
+   Otherwise pixel and *pixel_on hold the result of port_pixel_begin for the caller to reuse. */
 static int port_target_draw_places(D3DPRIMITIVETYPE primitive, struct port_target_vertices const *vertices,
 	struct port_target const *target, DWORD mask, struct port_pixel_state *pixel, int *pixel_on)
 {
@@ -801,7 +808,8 @@ static void port_target_draw_timed(D3DPRIMITIVETYPE primitive, struct port_targe
 	port_target_counts.undrawn++;
 }
 
-/* a draw's time (its parts take theirs out: graphics_time.c) */
+/* Draws the primitive on the current render target from the supplied vertices and corner order.
+   The time charged to the draw excludes the time its parts record separately (graphics_time.c). */
 void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vertices, unsigned used, unsigned room,
 	unsigned const *order, unsigned count)
 {

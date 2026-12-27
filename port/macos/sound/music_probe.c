@@ -29,7 +29,8 @@ static BYTE *load(const char *path, size_t *size)
 
 #ifdef PORT_MACOS_HOSTWIDTH
 struct file { BYTE *data; size_t size; };
-/* music.h's way to the file's bytes */
+/* Point *data at the file's bytes starting at offset and return the number
+   available, up to count. At or past the end, set *data to NULL and return 0. */
 static DWORD WINAPI read_file(void *context, DWORD offset, DWORD count, void **data)
 {
     struct file *file = context;

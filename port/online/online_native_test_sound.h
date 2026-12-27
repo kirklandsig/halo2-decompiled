@@ -1,7 +1,8 @@
-/* port: the native test's part about the sound headset: a sound file spoken at
-   one end and written at the other, and the host's sound through the test's
-   stand-in for its library (online_native_test_server.c).
-   online_native_test.cpp includes this file and nothing else does. */
+/* port: Tests the sound headset with files at both ends and with a stand-in
+   for the host sound library (online_native_test_server.c).
+   Start with voice_sound for the test sequence. sound_run feeds microphone
+   frames back to the engine as speech from a remote player.
+   Only online_native_test.cpp includes this file. */
 #ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_SOUND_H
 #define PORT_ONLINE_ONLINE_NATIVE_TEST_SOUND_H
 
@@ -126,9 +127,10 @@ static void sound_with_frames_lost(XHVEngine *engine)
 	sound_word(spoken, heard, 44, 1, 80, "sound: and the next word is heard whole");
 }
 
-/* the voice mask of the profile's settings, which the game sets by its
-   table's second entry (voice_apply_player_voice_mask 0x53810): the words are
-   heard at half the pitch, about as loud, and at their own again without it */
+/* Checks that the voice mask roughly halves the pitch of the first word
+   and that the whole word comes through. A second run without the mask
+   supplies the normal pitch. The game selects this mask from the second
+   entry in its profile settings table (voice_apply_player_voice_mask 0x53810). */
 static void sound_with_a_mask(XHVEngine *engine)
 {
 	XUID five = test_talker(5);

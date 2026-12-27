@@ -19,12 +19,16 @@ static int port_protection(DWORD protection)
 	}
 }
 
-/* pages the caller has no address for, below 0x80000000: right under the
-   last such pages, at a multiple of 64 KB as on the console, or 1 MB
-   further down each time something is there (64 KB in an app). Try once
-   more from the top when the bottom is reached, so freed places come
-   back into use. With no room below, an app fails, standalone ARM64 tries
-   a higher range and other builds let the host choose */
+/* port_pages_in searches down from LAST for free pages between BOTTOM
+   and TOP. It returns their address and updates LAST on success, or
+   returns NULL on failure. Each address is a multiple of 64 KB as on
+   the console. An occupied address moves the search down 1 MB, or
+   64 KB in an app. At the bottom it tries once more from the top so
+   freed addresses come back into use.
+
+   When the caller supplies no address, port_pages_new first searches
+   below 0x80000000. If that fails, an app gives up, standalone ARM64
+   searches a higher range and other builds let the host choose. */
 #ifdef PORT_APP
 #define PORT_VIRTUAL_START 0x10000u
 #define PORT_VIRTUAL_STEP 0x10000u

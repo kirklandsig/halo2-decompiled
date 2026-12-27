@@ -53,9 +53,12 @@ int port_mac_mutex_clocklock(pthread_mutex_t *m, clockid_t clock, const struct t
     }
 }
 
-/* macOS puts the end of a plain sleep off by some milliseconds to group wake-ups (seen: 3 ms at the median, 4 at the
-   most), which shows as uneven frames: the game's vertical blank is timed by this call. A timer of a kqueue marked
-   critical wakes on time (0.05 ms at the most). One queue a thread, made at its first sleep and kept */
+/* Sleep for the requested interval, or until the requested time on the given clock if flags is nonzero.
+   Return 0 on success or an error number on failure. If the queue wait is interrupted during a relative
+   sleep, it reports the full interval in *unslept when supplied. The fallback uses nanosleep.
+   This call times the game's vertical blank. macOS groups ordinary wake-ups, which makes frames uneven.
+   The measured delay has a median of 3 ms and a maximum of 4 ms. A kqueue timer marked critical has a
+   measured maximum delay of 0.05 ms. Each thread creates and keeps a queue from its first successful setup. */
 int port_mac_clock_nanosleep(clockid_t clock, int flags, const struct timespec *asked, struct timespec *unslept)
 {
     struct timespec rest = flags ? left(clock, asked) : *asked;

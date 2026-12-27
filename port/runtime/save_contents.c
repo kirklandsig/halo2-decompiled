@@ -1,6 +1,8 @@
-/* port/runtime/save_contents.c: what a save's folder holds: its display name,
-   the files that are the player's, and whether it is a save at all or only
-   what a program left that ended while it made one. */
+/* Inspect a save's folder to decide whether to list it or remove it.
+   Start at port_save_name for the display name and the test that hides
+   unfinished saves. port_save_has_files checks for player data.
+   port_save_is_bare decides whether cleanup can remove a folder left
+   by a program that stopped while making a save. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -43,8 +45,9 @@ static enum port_save_entry port_save_entry_of(const char *name)
 	return port_name_begins(name, PORT_SAVE_CAMPAIGN_FILE) ? PORT_SAVE_ENTRY_CAMPAIGN : PORT_SAVE_ENTRY_OWN;
 }
 
-/* A rename starts with a full-length file of zeros. Return 0 only if the
-   file is empty or every byte is zero. Treat an unreadable file as data. */
+/* Return 1 if the file may contain a nonzero byte. Treat an unreadable
+   file as data. Return 0 only if the file is empty or every byte is zero.
+   A rename starts with a full-length file of zeros. */
 static int port_file_may_have_nonzero_bytes(const char *path)
 {
 	char bytes[0x1000];

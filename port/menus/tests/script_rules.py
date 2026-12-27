@@ -1,4 +1,7 @@
-"""The scripts: each keeps the format and the rules of docs/writing_a_path.md, and names rows its lists have."""
+"""Check the menu scripts against docs/writing_a_path.md and the rows available in the game's lists.
+Start with scripts_read. The next checks follow the scripts from the title screen through menu choices and presses.
+The later checks also use small test scripts and reports to check what the reader and runner accept and report.
+"""
 import glob
 import os
 import re
@@ -178,8 +181,9 @@ def scripts_tap_the_dpad():
         for s in steps:
             if s["action"] in ("press", "down") and s["words"][0].startswith("dpad-"):
                 raise AssertionError("%s line %d holds the d-pad" % (os.path.basename(path), s["line"]))
-        # a game-start script's steps in the game count from the level's start: their seconds after it stand in for the
-        # time
+        # Menu times count from the start of the script. Game times count from the start of the level.
+        # Add a million seconds to put the game presses well past the menu presses for the spacing checks.
+        # This leaves the time between game presses unchanged.
         offsets, _ = level_offsets(path)
         ps = [dict(s, time=offsets[s["line"]] + 1e6) if s["time"] is None and s["line"] in offsets else s
               for s in presses(steps)]
@@ -339,8 +343,9 @@ def pad_steps_for_a_second_player():
 
 @check
 def a_step_names_its_row():
-    """The row and the rows after a step's screen id are held to the last reading before the game's read of the press;
-    '?' is not held, and a reading of another screen than the one the press acted on is no row."""
+    """Check the row number and row count in a step's note against the last reading before the game reads the press.
+    A '?' skips the check for that number. If the reading belongs to another screen, the runner reports no row.
+    """
     for note, want in (("a [0x6 4/5]: b", [4, 5]), ("a [0x6 ?/5]", [None, 5]), ("a [0x6 2/?]", [2, None]),
                        ("a [0x6]", None), ("a [any]", None), ("a [0x6 4 of 5]", None), ("none", None)):
         assert expected_row(note) == want, (note, expected_row(note))

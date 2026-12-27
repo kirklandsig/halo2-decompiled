@@ -1,8 +1,14 @@
 /* port/graphics/graphics_pixel_lanes_reads.h: fetch and filter texels for a
-   span of pixels. Each lane can read a different texture level. The texels
-   come from compressed blocks, cached levels, swizzled memory or rows.
-   Filtering runs across a row, between rows and between levels.
-   graphics_pixel_lanes.h includes this file once per vector form. */
+   span of pixels. Each lane can read a different texture level.
+   graphics_pixel_lanes.h includes this file once per vector form.
+
+   Start with PORT_W(sample_of) near the end. It chooses the levels
+   and filters for each lane and blends between levels. PORT_W(level)
+   samples one level per lane. It filters across rows, between rows
+   and, for a volume, between slices.
+
+   The eight-lane helpers at the top read compressed blocks, cached
+   levels, swizzled memory and rows of texels. */
 
 #if PORT_WIDE_LANES == 8
 /* Ensure the tile holds the compressed blocks needed by eight pixels
@@ -174,8 +180,8 @@ static inline __attribute__((always_inline)) int PORT_W(blocks_beside)(struct po
 	column = PORT_M(and_si256)(x0, PORT_M(set1_epi32)(4 * PORT_WIDE_TILE_COLUMNS - 1));
 	away = PORT_M(set1_epi32)(4 * PORT_WIDE_TILE_ROWS - 1);
 	valid = PORT_M(set1_epi32)(PORT_WIDE_TILE_ROW);
-	/* Find each pair's first texel. Here AWAY masks the tile row
-	   and VALID holds the row length in texels. */
+	/* Find each pair's first texel from its column and its row
+	   within the tile. */
 	PORT_M(store_si256)((__m256i *)(void *)from[0],
 		PORT_M(add_epi32)(PORT_M(mullo_epi16)(PORT_M(and_si256)(y0, away), valid), column));
 	PORT_M(store_si256)((__m256i *)(void *)from[1],
@@ -197,8 +203,10 @@ static inline __attribute__((always_inline)) int PORT_W(blocks_beside)(struct po
 	return 1;
 }
 
-/* port_wide_spread of eight coordinates' low bits (four bits at a time by
-   a table of sixteen), and their other bits above */
+/* Form the column or row part of eight swizzled texel addresses.
+   Put the low column bits in even bit positions and the low row bits
+   in odd positions. As in port_wide_spread, a table of 16 entries
+   spreads four bits at a time. Put the remaining bits above them. */
 static inline __attribute__((always_inline)) __m256i PORT_W(spread_places)(__m256i v, __m256i mask,
 	__m128i common, int down)
 {
@@ -323,7 +331,8 @@ static inline __attribute__((always_inline)) int PORT_W(kept_rows)(struct port_k
 	return 1;
 }
 
-/* the texel each of eight pixels reads of it alone */
+/* Return one texel per lane from a cached level at the eight
+   pairs of coordinates X and Y. */
 static inline __attribute__((always_inline)) __m256 PORT_W(kept_one)(struct port_kept_level const *k,
 	__m256i x, __m256i y)
 {
@@ -583,8 +592,12 @@ PORT_W_INLINE int PORT_W(places_bordered)(struct PORT_W(spots) const *spot, int 
 	return port_w_bits(any);
 }
 
-/* The same for mirrored or non-power-of-two wrapping. Only lanes that reach an edge need the full address calculation
-   (port_wide_edges, whose answer this returns). The others keep their places. */
+/* Find texel positions for mirrored wrapping or a size that is not
+   a power of two. Only lanes that reach an edge need the full address
+   calculation. The others keep their positions. port_wide_edges gives
+   ODD lanes position 0 because they are read separately.
+   Return eight bits per lane, one for each corner that takes the border
+   color. The first four bits cover the first slice. */
 PORT_W_INLINE unsigned long long PORT_W(places_by_lane)(struct port_plan_level const *const levels[],
 	struct PORT_W(spots) const *spot, int volume, int odd, struct port_wide_places *at)
 {
@@ -747,9 +760,11 @@ PORT_W_INLINE int PORT_W(level)(struct port_plan_texture const *t, struct port_p
 
 /* Select each lane's filter and mip levels from LOD. BASE points to
    level 0 of each lane's texture or cube face. Blend the next level
-   where the mip filter calls for it. Only LIVE lanes count towards
-   the statistics. Return a bit for each lane read separately at either
-   level. A flat read ignores W, so PORT_W(sample) passes V twice. */
+   where the mip filter calls for it. Only LIVE lanes count toward
+   the statistics. Return a bit for each lane whose coordinates fall
+   outside the vector reader's range at either level. Reading all lanes
+   separately because the texture has no vector reader does not itself
+   set these bits. A flat read ignores W, so PORT_W(sample) passes V twice. */
 PORT_W_INLINE int PORT_W(sample_of)(struct port_pixel_state const *state, struct port_plan_texture const *t,
 	struct port_sampler const *s, struct port_plan_level const *const base[], wide_vec u, wide_vec v, wide_vec w,
 	wide_vec lod, int live, unsigned band, DWORD stage, wide_vec out[4], int volume)

@@ -1,4 +1,6 @@
-"""--ready: makes each step of a script once the game shows the screen and the row it is for."""
+"""With --ready, run each script step when its screen and row are ready or its wait expires.
+Start with StepDriver.poll. It uses the screen, row and tick recorded by see and the picture
+recorded by shown to decide whether to wait or run the next step."""
 from films import BUTTON, Films
 from measures.layout import WALK_MOST
 from runner.ready import READY_END, READY_END_MOST
@@ -23,9 +25,10 @@ READY_LEVEL = 300.0                 # the longest wait for a level mark, in seco
 # screen (0xe7: 1 to 23 s of it), and a pause screen or a dialog that the step before closed takes the press for itself
 # for a moment.
 READY_MENUS, READY_GOES = (0x6, 0x9, 0xd, 0xe, 0x10, 0x1e), 30
-# With --pictures a press also waits for a picture of its own screen, begun so many seconds after the screen and the
-# press before came (screens and lists slide and fade in). Several pictures can be on their way to the file at a time,
-# so it is known by its frame's number: with N frames presented by then, the one being drawn is N + 1.
+# With --pictures a press also waits for a picture that starts at least READY_STILL seconds after both the screen
+# appears and the previous step runs. Screens and lists slide and fade in. Several pictures can be on their way to
+# the file at once, so use the frame number. With N frames presented when the wait ends, N + 1 is already being
+# drawn. The first frame that starts after the wait is N + 2.
 READY_STILL = 1.2
 # The main menu opens on the choice made last, which the game keeps in its preferences. The scripts are written for a
 # first start, so on kept preferences the runner brings the focus to the row that the first step there names, with moves
@@ -148,9 +151,10 @@ class StepDriver:
         return True
 
     def pass_film(self, now, second):
-        """While a film plays the script's clock stands still, and a button skips it when allowed unless measured.
-        A step's own wait goes on after it from where it stood: the game plays a film whenever nobody presses for a
-        while, and a step whose screen never comes would else never be given up."""
+        """Return True while a film plays so poll leaves the current step pending.
+        Pause the script clock and skip the film when allowed unless a measurement watches it.
+        Resume the step's wait where it left off. The game plays a film after a spell without a press.
+        Restarting the wait each time could keep a step waiting forever for a screen that never appears."""
         played = self.films.plays()
         if not self.films.look(self.film, second):
             if played:

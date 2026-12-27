@@ -1,4 +1,5 @@
-"""A player's profile: what its settings make of the gamepad, and whether a level showed that."""
+"""Check how a player's profile settings affect the gamepad and what the level shows.
+Save profiles and named game variants for comparison across runs."""
 import json
 import math
 import os

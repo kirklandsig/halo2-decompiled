@@ -1,4 +1,7 @@
-"""run.txt: how a run ended and what it reached."""
+"""Write run.txt to show how a run ends and what it reaches.
+
+Start with Report.say_end. The other say methods add findings to the report.
+Report.write writes the summary and rows and returns the summary."""
 
 import re
 import shutil

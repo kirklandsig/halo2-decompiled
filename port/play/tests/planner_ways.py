@@ -1,4 +1,6 @@
-"""The planner: ways over a level's floors, by its own process on a made-up map file, and by hand on made-up floors."""
+"""Check how the planner builds floor grids and finds routes over them.
+Start with answers_of_the_process for the planner process on a made-up map.
+Start with grid_of for routes on hand-built floors and region_of_a_structure for the bounds of a grid."""
 import argparse
 import fcntl
 import math
@@ -324,9 +326,10 @@ def footing_by_the_ground():
 
 @check
 def region_of_a_structure():
-    """Round the volumes inside the structure, not round those of another one far off; never larger than
-    round all of them, nor where fewer than three are inside; and the volumes that a level names for a
-    structure count before that."""
+    """Check how the planner chooses the bounds of a structure's floor grid.
+    It uses the volumes the level names for the structure if it supplies a list. Otherwise it starts with
+    all volumes unattached to objects. It narrows the grid only if at least three of their centers lie
+    inside the structure and their bounds give a smaller grid."""
     at = [(10.0 * i, 0.0, 0.0) for i in range(6)] + [(900.0 + 10.0 * i, 40.0, 700.0)
                                                      for i in range(6)] + [(20.0, 0.0, 400.0)]
     level = by_hand(None, dict((i, level_box(p, (2.0, 2.0, 2.0))) for i, p in enumerate(at)))

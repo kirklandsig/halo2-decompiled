@@ -1,4 +1,7 @@
-"""Running the Linux program: its start, its time limit, Ctrl+C and its end."""
+"""Start the Linux program and follow it until it exits, reaches its time limit or gets Ctrl+C.
+
+Start with Run.go. Run.watch_to_the_end collects output and samples while Run.wait watches for exit
+or an interrupt. Run.end records the threads and stops the program when the wait ends early."""
 
 import os
 import resource
@@ -86,8 +89,10 @@ def ends_with_link(env, first):
 
 
 def started_image(cmd, cwd, env, first=None):
-    """Start the child with terminal interrupts ignored and return its Popen object.
-    ends_with_link arranges what happens if link.py dies. first runs in the child before the program starts."""
+    """Start the child and return its Popen object.
+    On the main thread, ignore Ctrl+C so the child inherits that setting, then restore the parent's handler.
+    Other threads leave the handler unchanged. ends_with_link arranges what happens if link.py dies.
+    first runs in the child before the program starts."""
     held = hold_interrupt()
     env = dict(environment(), **(env or {}))
     try:

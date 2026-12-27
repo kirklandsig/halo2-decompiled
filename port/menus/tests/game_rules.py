@@ -1,4 +1,8 @@
-"""A game's rules: rounds, waits, lives, hills and ends, held to its variant."""
+"""These checks compare a simulated game's behavior with its variant settings and the game's source.
+Start at the_games_readings_are_where_the_source_keeps_them for memory offsets and tables.
+See a_running_game_shows_what_its_variant_sets for players and map objects.
+The network checks begin at a_game_of_two_copies_ends_the_same_on_both.
+See a_game_is_held_to_its_variant for rounds, lives, waits and game endings."""
 import math
 import os
 import re
@@ -112,7 +116,8 @@ def the_games_readings_are_where_the_source_keeps_them():
 
 
 def with_things(*sides):
-    """Puts a flag, bomb or ball of each of these sides into a made-up game, behind one that is not in the level."""
+    """Return a function that adds a flag, bomb or ball for each side to a simulated game.
+    The first entry represents an object absent from the level. The requested objects follow it."""
     def put(game):
         game.put(PlayedGame.ENGINE + THINGS, "<I", len(sides) + 1)
         game.put(PlayedGame.ENGINE + THINGS + 4, "<ih", -1, 5)
@@ -368,9 +373,8 @@ def a_tie_is_nobodys_and_settled_only_by_its_setting():
         assert judge_standings(game.seen.games[-1], shown)[3] == right, (settled, shown)
 
     def played(won, more=True, wrong=0):
-        """Plays a made-up game whose first round ends in a tie and returns the faults that judge_end reports.
-        WON credits the first player with the tied round. MORE lets play continue until that player has enough wins
-        unless WRONG cuts the game short."""
+        """Play a simulated game whose first round ends in a tie and return the faults that judge_end reports.
+        WON credits the first player with the tied round. MORE lets play continue until that player has enough wins."""
         game = PlayedGame(2, {0xa: 50, 0x0: 4, 0x2: 1})
         wins = 0
         game.run(50)
@@ -423,9 +427,9 @@ def a_game_of_two_copies_ends_the_same_on_both():
 
 @check
 def a_guests_game_ends_by_what_a_guest_keeps():
-    """Only the host keeps the state it asks a round for and the tick of a death (game_engine_update_round_clock asks
-    for the first only where the copy is no guest): on a guest the end, the clock and a wait are read from what the game
-    sends it."""
+    """Check that a guest can judge the game's end, clock and respawn wait from the data it receives.
+    Only the host keeps the requested round state and the tick of a death.
+    game_engine_update_round_clock checks the requested state only on a copy that is not a guest."""
     source = " ".join(open(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp"), errors="replace").read().split())
     assert "_simulation_distributed_client = %d," % GUEST in read_file(os.path.join(ROOT, "include", "game_loop.h"))
     assert "_match_round_active = 1," in read_file(os.path.join(ROOT, "include", "game_engine_shared_rules.h"))

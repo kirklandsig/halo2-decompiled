@@ -26,8 +26,8 @@ enum
 struct port_vk_compared
 {
 	unsigned long pixels;                /* those that differ */
-	struct port_vk_difference first, most;   /* the first, and the one most apart in color or depth, if any */
-	int steps;                           /* how far apart that one is, in a byte or in depth */
+	struct port_vk_difference first, most;   /* first differing pixel and, if steps is positive, the largest difference */
+	int steps;                           /* largest color byte or depth difference, zero if only stencils differ */
 	int far;                             /* some are more than a step apart, or have another stencil */
 	/* the depth buffer's: the depths more than a step apart, those by kind, and the other stencils */
 	unsigned long depths_far, far_by[PORT_VK_BY_KINDS], stencils;

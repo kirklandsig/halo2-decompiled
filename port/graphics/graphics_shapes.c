@@ -2,6 +2,10 @@
    build pipelines before their first draw. Each record is a fixed-size block of bytes containing
    the shader and pipeline keys (struct port_vk_shape_record in vulkan/shapes_ahead.h).
 
+   Start with port_shapes_open to see how the list is read and repaired.
+   port_shapes_choose selects and orders the records to keep. port_shapes_add appends
+   records as this run uses them.
+
    HALO2_PORT_SHAPES names the file. Set it to 0 to disable the list. The default is shapes.bin
    in the port's own folder if that folder exists. The keys include the game's pixel program words. */
 
@@ -52,7 +56,8 @@ int port_shapes_wanted(void)
 	return !(value && value[0] == '0' && !value[1]);
 }
 
-/* the file's name; 0 for no list */
+/* Set port_shapes_path and return 1 if the list is enabled and its path is available.
+   Return 0 if the list is disabled or the path cannot be set. */
 static int port_shapes_named(void)
 {
 	char const *value = getenv("HALO2_PORT_SHAPES");

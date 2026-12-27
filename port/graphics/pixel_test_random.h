@@ -1,6 +1,9 @@
-/* port/graphics/pixel_test_random.h: pixel_test.cpp's frames of random draws: large triangles, the texel filter, the
-   blend and the texture formats. The test has no copy of these: the frame the backend draws must be the software
-   path's, pixel for pixel (only where the card blends by itself, draw_blends allows it a few steps). */
+/* port/graphics/pixel_test_random.h compares frames of repeatable random draws from the backend and the
+   software path. Start with the four calls in pixel_test.cpp's main, in order: draw_large_triangles,
+   draw_filtered_texels, draw_blends and draw_texture_formats.
+   The test has no independently calculated frame for these draws. read_frame reads the backend's pixels.
+   frame_apart compares them with the pixels in memory. They must match exactly except when the card does
+   the blending itself, where draw_blends allows up to four steps per channel in the comparison run. */
 #ifndef PORT_GRAPHICS_PIXEL_TEST_RANDOM_H
 #define PORT_GRAPHICS_PIXEL_TEST_RANDOM_H
 

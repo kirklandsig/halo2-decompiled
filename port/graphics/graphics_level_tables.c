@@ -1,6 +1,8 @@
-/* port/graphics/graphics_level_tables.c: read a loaded level's tables and
-   build representative texture headers for its shader shapes.
-   port_level_at checks each requested range before the caller reads it. */
+/* port/graphics/graphics_level_tables.c: reads a loaded level's tables
+   and builds representative texture headers for its shader shapes.
+   Start with port_level_bitmap for a bitmap in a tag or port_level_own
+   for a texture the game supplies itself. Both use port_level_at to
+   check memory ranges before reading them. */
 
 #include <stddef.h>
 #include <stdint.h>
@@ -211,7 +213,10 @@ DWORD port_level_other(DWORD tag, DWORD index)
 	return PORT_LEVEL_NONE;
 }
 
-/* a bitmap of the globals' (a handle at some place in them) */
+/* Builds a texture header for bitmap index using the handle at byte
+   offset at in the render globals. Returns 1 if the header is available
+   and 0 otherwise, even when port_level_bitmap distinguishes two
+   kinds of success. */
 int port_level_global(DWORD at, DWORD index, DWORD *header, DWORD *size)
 {
 	unsigned char const *globals = port_level_at((DWORD)(uintptr_t)port_level_globals + at, 4);

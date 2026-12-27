@@ -1,4 +1,6 @@
-"""Back to cover on a low shield, forward again, and the runs without either."""
+"""Test how the driver retreats on a low shield, returns to its route and decides when to run instead.
+Start with retreat_along_the_trail for the route back through places the unit has visited.
+The next group tests known places out of sight. The last group covers failed retreats and runs."""
 import math
 import struct
 
@@ -136,8 +138,9 @@ def cover_from(goal, at, foe=None):
 
 @check
 def cover_of_volume_17():
-    """To the nearest place known to be out of the enemies' sight, whatever the trail: the number of the place, and of
-    the way's."""
+    """Check the route to the nearest known cover at volume 17, regardless of the unit's trail.
+    In each case to is the index in COVER_17 and n is the number of points on the route.
+    None and zero mean there is no route to cover."""
     for goal, at, to, n in ((41, (20.8, -45.2, -4.0), 0, 2), (17, (23.4, -46.7, -4.0), 1, 4),
                             (17, (23.4, -48.0, -4.0), 2, 2), (41, (21.4, -44.5, -4.0), 1, 4),
                             (41, (23.25, -50.0, -4.0), 3, 1), (41, (18.2, -44.5, -4.0), 0, 1),
@@ -201,7 +204,9 @@ def cover_above_the_unit():
 
 @check
 def retreat_place_not_reached():
-    """It is skipped, and with it the others as high where it is up over the unit."""
+    """Check that the driver skips a retreat point it cannot reach.
+    When the point is 0.5 above the unit, it also skips later points at that height.
+    When the point is only 0.1 above the unit, it keeps the later points."""
     for up, left in ((0.5, [(1.0, 5.0, 0.0)]), (0.1, [(3.0, 0.0, 0.1), (1.0, 5.0, 0.0), (4.0, 0.0, 0.1)])):
         path = [(2.0, 0.0, up), (3.0, 0.0, up), (1.0, 5.0, 0.0), (4.0, 0.0, up)]
         load_drive().Driver.skip_place(path, ORIGIN)

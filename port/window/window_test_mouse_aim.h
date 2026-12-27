@@ -1,5 +1,7 @@
-/* port/window/window_test_mouse_aim.h: window_test.cpp checks how mouse
-   motion turns the view with direct mouse aiming on or off.
+/* port/window/window_test_mouse_aim.h tests how mouse motion turns the
+   view in window_test.cpp. Start at mode_aim for direct aiming on or off.
+   mode_aim_map checks sensitivity and a reversed vertical mouse axis.
+
    window_test_aim.cpp supplies one simulated player for mouse_look.cpp.
    Each test frame reads the gamepad before applying the player's turn. */
 

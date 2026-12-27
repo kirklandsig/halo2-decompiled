@@ -1,5 +1,9 @@
-/* port/window/window_library.c: the window on Linux and macOS, through SDL 2 ("the library"
-   from here on; window_library.h): its opening, its events, its mouse and its end.
+/* port/window/window_library.c opens the window on Linux and macOS through SDL 2,
+   handles its events and mouse, and hides it at close. SDL 2 is "the library"
+   here (window_library.h).
+
+   Start with port_window_library_backend at the end of this file. Its open
+   and pump entries lead to port_library_open and port_library_pump.
 
    Only the library's video part is started here: the runtime reads gamepads
    (on Linux, port/runtime/gamepad_evdev.c). Its handlers for the interrupt and termination
@@ -187,17 +191,20 @@ static int port_library_capture(int on)
 #define PORT_LIBRARY_AWAY 60.0
 #define PORT_LIBRARY_REST 2.0
 
-/* 1, or 0 where it is not to be had now */
+/* Releases the mouse and tries to capture it again. Returns 1 if capture succeeds. */
 static int port_library_take_again(void)
 {
 	port_library.relative_mouse(0);
 	return port_library.relative_mouse(1) == 0;
 }
 
-/* Notes a motion of the mouse and tells whether it counts. On a Wayland desktop the first one
-   after a capture does not. When keyboard and mouse were gone and come back together, as
-   behind a switch for two PCs, the library makes that motion of the pointer's new place: it
-   is hundreds of pixels long, and the view would leap aside. */
+/* Records mouse motion and returns 1 if it passes this check. On Wayland the
+   first motion after capture or a resize normally fails the check. When a
+   keyboard and mouse reconnect together, as with a switch between two PCs,
+   the library can report the pointer's new position as a motion of hundreds
+   of pixels. The view would jump.
+   If another attempt to capture the mouse fails, this motion passes the
+   check and the next motion triggers another attempt. */
 static int port_library_motion_came(double now)
 {
 	const int first = port_library_mouse.captured && !port_library_mouse.moved_at;
@@ -242,7 +249,9 @@ static void port_library_pointer_moves(double now)
 	port_library_pointer.frame = port_window_frames_handed();
 }
 
-/* after the events of one go */
+/* Ends the wait for the pointer's new position after a resize. Motion can
+   count again in the next batch of events if this batch contains motion
+   and both the time and frame limits have passed. */
 static void port_library_pointer_turn(double now)
 {
 	if (port_library_pointer.came && now - port_library_pointer.at >= PORT_LIBRARY_PLACED &&
@@ -398,8 +407,9 @@ static void port_library_event_came(const union port_library_event *event, doubl
 	}
 }
 
-/* The library's queue emptied. Each ask of it and each event's handling is timed (docs/scripts_and_counts.md, "Where the
-   events' time goes") */
+/* Processes events until the queue is empty or the batch reaches PORT_LIBRARY_EVENTS.
+   Each poll and each event handler is timed (docs/scripts_and_counts.md, "Where the
+   events' time goes"). */
 #define PORT_LIBRARY_EVENTS 4096 /* the most in one go, so that a flood cannot hold the game */
 static void port_library_pump(void)
 {

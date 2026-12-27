@@ -12,11 +12,15 @@ static bool pcm(unsigned bits, unsigned channels, const BYTE *data, const short 
     return test_samples(&wave, data, 3 * align, actual, 3) == 3 && !memcmp(actual, expected, sizeof(actual));
 }
 
-/* Two packed blocks. The first starts at 200 with the smallest step. Its codes
-   go up a little and down again, to 215, and the rest of the block's leave
-   that as it is. The second starts anew at 32,000 with the largest step, so
-   its first code would go past the largest sample. The right channel does the
-   same downwards from -300 and -32,000. */
+/* Checks two packed blocks and a block cut short. The first starts at
+   200 with the smallest step. Its codes raise the sample a little, bring
+   it back to 215 and leave it there. The header supplies the first of
+   64 samples, so only 63 codes count. The high four bits of the last
+   byte of the eighth word hold an extra code that the decoder must ignore.
+
+   The second block starts anew at 32,000 with the largest step, so its
+   first code would go past the largest sample. The right channel does
+   the same downwards from -300 and -32,000. */
 static void compressed(unsigned channels)
 {
     WORD align = 36 * channels;

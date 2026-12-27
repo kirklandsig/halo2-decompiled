@@ -1,20 +1,26 @@
-/* port/window/window_test_library.c: checks of the window's common part
-   (window.c and the files of window_parts.h) and of its library backend (window_library.c) on Linux with
-   the window library, SDL 2, made up here: this program is linked with the port's
-   own objects of the two, and the linker hands it their calls of the
-   loader and of the clock (test.py). So any call of the library can be
-   missing or fail at the moment a check needs, the window can be without
-   the focus, hours pass at once, and every run is the same, on a host with
-   no window library too. The runtime's calls the window makes are answered
-   here as well: the gamepad's state is only kept. Each part runs in a
-   process of its own, as the window opens once in a program.
+/* port/window/window_test_library.c: tests the common window code
+   (window.c and the files of window_parts.h) and its Linux backend
+   (window_library.c) with a substitute for SDL 2.
 
-   With no argument every check except threads is made, as "PASS <part> <what>" or "FAIL
-   <part> <what>". With the argument threads (test.py builds the program a
-   second time for that, with the compiler's race detector and the calls
-   renamed by the compiler, as the linker would hand over the detector's
-   own too) the window is opened, drawn, read and answered from three
-   threads, and the detector says what it finds. */
+   Start at main for the list of checks in the headers included just
+   above it. With no argument, run_part runs each part in its own process
+   because the window opens once per program. Then every tests missing
+   and failing library calls. Checks print "PASS <part> <what>" or
+   "FAIL <part> <what>". Only the threads test runs separately.
+
+   test.py links the port's own window objects and directs their loader
+   and clock calls here. A check can make a library call fail or disappear
+   when needed, take focus away or advance the clock by hours at once.
+   This makes the checks repeatable even on a host without SDL 2.
+   This file also answers the window's runtime calls and keeps the
+   gamepad state in memory.
+
+   With the argument threads, threads runs the window on three threads.
+   One opens the window and presents frames, one reads the gamepad and
+   one calls port_window_answer and queries the window. The compiler's
+   race detector reports what it finds. For this run test.py builds the
+   program again and has the compiler rename the calls. Redirecting them
+   at link time would also redirect the detector's own calls. */
 
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -227,7 +233,8 @@ static void push_wheel(int y)
 #define HEIGHT 48
 static unsigned char frame[WIDTH * HEIGHT * 4];
 
-/* a frame, a sixtieth of a second after the last */
+/* Advance the test clock by one sixtieth of a second and present a frame.
+   Return 1 if the window shows the frame and 0 otherwise. */
 static int present(void)
 {
 	pass(1.0 / 60);
@@ -238,7 +245,8 @@ static int present(void)
 
 static int said_file = -1;
 
-/* how many of the lines said so far have these words in them */
+/* Count lines containing words in the first 65535 bytes of the captured
+   standard error. Return 0 if the read fails. */
 static int said(const char *words)
 {
 	static char text[65536];

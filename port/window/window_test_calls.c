@@ -1,8 +1,8 @@
-/* port/window/window_test_calls.c: counts how often a thread reads the host's clock
-   and takes a lock, for the window's Linux test program (window_test.cpp). test.py has
-   the linker lead both calls here, from every object of the program, and they go on to
-   the host's own. So a check can tell without timing anything that a call of the
-   window's costs nothing: port_window_answer with no window open does neither. */
+/* port/window/window_test_calls.c counts each thread's calls to clock_gettime and
+   pthread_mutex_lock for the Linux window tests in window_test.cpp. test.py tells
+   the linker to route both calls here from every object in the program. Each wrapper
+   counts the call and passes it on to the host. Without measuring elapsed time,
+   the test can check that port_window_answer makes neither call when no window is open. */
 
 #define _GNU_SOURCE
 #include <pthread.h>

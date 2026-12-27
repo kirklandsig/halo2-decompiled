@@ -1,5 +1,7 @@
-/* port/graphics/vulkan/draw_rings.h: the pixel stage's own rings: uniform slots, descriptor sets, texels
-   on their way to an image.
+/* port/graphics/vulkan/draw_rings.h: manages the pixel stage's uniform slots, descriptor sets
+   and staging space for texels on their way to an image. It also defines the texture table,
+   its storage limits and the keys and entries of the pipeline table.
+   Start at port_vk_pixel_draw_ready to see how the backend prepares these resources.
    Part of graphics_vulkan.c. */
 
 /* ---- the pixel stage's draws ----
@@ -242,11 +244,11 @@ static int port_vk_host_buffer(VkDeviceSize size, VkFlags usage, int use, VkBuff
 	return 1;
 }
 
-/* what the pixel stage's draws need besides the shapes: the pipelines'
-   table, the uniform buffer, the descriptor pools and the textures' staging
-   ring, the first time a draw or the making of shapes ahead needs them
-   (the lock held). Textures may need four floats a texel. A host device
-   that cannot read that format leaves the pixel stage to the software path. */
+/* port_vk_pixel_draw_ready prepares the pipeline table, uniform buffer, descriptor pools
+   and texture staging ring the first time a draw or advance preparation of shapes needs them.
+   The caller holds the lock. The function returns 1 when the pixel stage is ready.
+   Textures may need four floats per texel. A host device that cannot read that format
+   leaves the pixel stage to the software path. */
 static void port_vk_shapes_begin(void);
 
 static int port_vk_pixel_draw_ready(void)

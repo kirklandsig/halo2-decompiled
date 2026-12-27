@@ -1,5 +1,7 @@
 """Choose the next trigger volume for the player to visit.
 
+Start with Choosing.choose(). It gathers the possible waits, filters them and tries them in order.
+
 A wait is a (script, volume) pair. The script may need the player inside or outside the volume, or it may
 need a change of level structure that the volume triggers.
 

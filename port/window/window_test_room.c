@@ -1,7 +1,11 @@
 /* port/window/window_test_room.c tests how window_room.c ends the game
    when address space runs out or the player closes the window.
    The game and clock are simulated. The address reservations are real,
-   so each case runs in a fresh process. */
+   so each case runs in a fresh process.
+
+   Start at cases to find a test by name. main selects one case, starts
+   a simulated campaign level and runs five seconds of frames before
+   calling the test. */
 
 #ifndef _WIN32
 #define _GNU_SOURCE
@@ -127,7 +131,10 @@ static void frames(double seconds)
 	}
 }
 
-/* driver_lets_go: what the driver can make again, given back when it is asked */
+/* Simulate the driver's response to a request for address space.
+   Count each request for a nonzero size. On a fit check, release the
+   block in driver_lets_go, if any, because the driver can recreate it.
+   Return driver_fits. A true result tells the caller the space fits. */
 static int asked[3], driver_fits = 1;
 static void *driver_lets_go;
 static int PORT_WINDOW_CALL driver(int what, unsigned megabytes)

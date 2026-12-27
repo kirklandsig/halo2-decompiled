@@ -1,5 +1,10 @@
-/* port/graphics/graphics_level.c: the shapes of pixel stage a level can draw with, worked out from
-   the materials the game has loaded for it.
+/* port/graphics/graphics_level.c: finds the pixel shader shapes a level can use
+   from the materials and trails the game has loaded.
+
+   Start with port_level_passes. port_level_walk collects distinct passes
+   and trails. port_level_turns_of ranks the combinations of passes and
+   layer states. port_level_tell sets the device state for each combination
+   and calls the backend. port_level_passes restores the original state.
 
    The list a run leaves behind (graphics_shapes.c) helps with a level this computer has drawn
    before. A level never seen has its materials in memory all the same once the game has loaded it,
@@ -132,7 +137,10 @@ static int port_level_depth_off(unsigned char const *t, unsigned char const *rec
 	return flat;
 }
 
-/* a stage's texture from a place of the pass: the material's bitmap, or the globals' where it names none */
+/* Sets the stage's texture format and size in e from the material's
+   bitmap. Tries the default bitmap from the render globals if the
+   material supplies no usable bitmap for a matching place.
+   Returns a mask of additional texture variants to try. */
 static unsigned port_level_stage_place(struct port_level_use const *use, unsigned char name, DWORD stage, int way,
 	struct port_level_entry *e)
 {
@@ -352,8 +360,10 @@ static void port_level_material(DWORD parameters, unsigned const kinds[2])
 
 /* ---- the states of a pass ---- */
 
-/* a program put together from its parts, as shader_state_build_combiners does it, over
-   the record's own */
+/* Builds the pixel program in program from the record's texture settings
+   and the selected parts, as shader_state_build_combiners does.
+   Returns 1 on success. Returns 0 if a required table entry is missing
+   or the parts need more than eight ordinary combiner stages. */
 static int port_level_program(unsigned char const *t, unsigned char const *record, unsigned char const parts[8],
 	D3DPIXELSHADERDEF *program)
 {
@@ -760,7 +770,12 @@ static void port_level_tell(struct port_level_turn const *turns, unsigned count,
 	}
 }
 
-/* Returns the number of material turns prepared, excluding trails, even if PASS stops early. */
+/* Calls pass for trails first, then for material passes in order of
+   likelihood. Each material turn pairs a pass with one combination
+   of layer states. The device has those states set during the call.
+   Calls stop when pass returns 0. The original device state is restored.
+   Returns the number of material turns prepared, excluding trails,
+   even if pass stops early. */
 int port_level_passes(int (*pass)(struct port_level_pass const *, void *), void *context)
 {
 	struct port_level_saved *saved = malloc(sizeof(*saved));

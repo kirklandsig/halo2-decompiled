@@ -1,5 +1,7 @@
-/* port/graphics/pixel_test.h: what pixel_test.cpp's parts share: the test's own copy of the frame, and drawing the way
-   the game draws its text, its flat quads and its stencil marks. */
+/* port/graphics/pixel_test.h supplies the frame checks and drawing helpers shared by the pixel tests.
+   Start with drawn_as_expected to see how the test compares a frame with its own copy.
+   Start with set_text_registers to see how it draws text and flat quads as the game does.
+   The rest includes stencil modes, texture coordinates and expected texels for cube maps and volumes. */
 #ifndef PORT_GRAPHICS_PIXEL_TEST_H
 #define PORT_GRAPHICS_PIXEL_TEST_H
 
@@ -86,8 +88,9 @@ static bool far_from_expected(DWORD read, DWORD expected)
 	return false;
 }
 
-/* The lighter way's comparison of g_read with the test's copy. The copy then takes over what was drawn, so that a fault
-   fails the check it belongs to and none after it */
+/* Compare g_read with the test's copy for the lighter way of shading.
+   Return true if at most LIGHT_PIXELS pixels differ by more than LIGHT_STEPS in any channel.
+   Replace the copy with what was drawn even if the check fails, so a fault fails only its own check. */
 static bool nearly_expected(void)
 {
 	DWORD const *read = (DWORD const *)g_read;

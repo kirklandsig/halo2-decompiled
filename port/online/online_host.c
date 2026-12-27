@@ -3,6 +3,12 @@
    addresses and which ports the game uses, the machine's name, where a
    broadcast goes, and what the port says of all this on the standard error.
 
+   Start with port_net_title. On the first call or after port_net_reload,
+   port_net_know_settings reads the settings and chooses the ports and
+   address. On later calls port_net_look checks whether an automatically
+   chosen address still fits. port_net_broadcast builds the list of
+   destinations from the address, the cards and the settings.
+
    What differs between the hosts, their sockets above all, is in
    online_host_posix.c and online_host_windows.c, behind online_host_system.h.
    The list of the PC's network cards is kept by online_host_cards.c.
@@ -241,8 +247,10 @@ static void port_net_other_addresses(const struct port_net_card_list *list, unsi
 	}
 }
 
-/* whether a card has come with an address that the machine's does not name:
-   a VPN that was started after the game. One that went is no matter */
+/* Returns 1 if an address in the current list of up to PORT_NET_OTHERS
+   alternatives is missing from the list this machine gives its peers.
+   A VPN that starts after the game can add one. An address that disappears
+   does not by itself count as a change. */
 static int port_net_card_came(const struct port_net_card_list *list)
 {
 	unsigned char now[PORT_NET_OTHERS * 4];
@@ -343,7 +351,10 @@ static void port_net_give_up_claim(void)
 	port_net_claim = -1;
 }
 
-/* takes the base the setting names: 0, or -1 without one that can be taken */
+/* Sets the port base from PORT_ONLINE_PORT_BASE and returns 0 if the
+   setting is valid. It releases any previous claim and does not test
+   whether the new ports are free. Returns -1 for a missing or invalid
+   setting and leaves the claim alone. */
 static int port_net_take_given_base(void)
 {
 	static int said;
@@ -654,8 +665,11 @@ void PORT_NET_CALL port_net_report_other_version(const unsigned char *address)
 	fflush(stderr);
 }
 
-/* PORT_ONLINE_ACCOUNTS (online_host.h): the index-th gamertag that reads
-   whole, among the first PORT_ONLINE_ACCOUNTS_MAX */
+/* Returns 1 if index selects one of the first PORT_ONLINE_ACCOUNTS_MAX
+   valid gamertags in PORT_ONLINE_ACCOUNTS, or 0 otherwise. The first
+   valid name has index 0. On success, if name is not NULL, it receives
+   the gamertag and its final zero. It needs PORT_ONLINE_GAMERTAG_ROOM
+   bytes. See online_host.h for the rules for a valid name. */
 int PORT_NET_CALL port_online_account(int index, char *name)
 {
 	const char *text = port_setting("PORT_ONLINE_ACCOUNTS");

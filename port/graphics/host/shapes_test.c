@@ -1,9 +1,11 @@
-/* port/graphics/host/shapes_test.c: a host test that test.py runs to check how graphics_shapes.c keeps
-   a run's shapes for the next run. Runs one after
-   another on one file: what a run adds comes back in that run's order, the last run's first; damaged files, and one
-   whose read stops partway through the last entry, give the complete valid entries read and are mended;
-   a file that is something else is left as it was;
-   and random runs agree with a plain model of the list. The test removes the file SHAPES_TEST_FILE names. */
+/* Tests how graphics_shapes.c saves shapes for the next run. test.py runs this host test.
+   Start with run to see how one game reads and adds shapes. See main for the order of the tests.
+
+   The newest run's shapes come first. Within each run they keep their order of use.
+   The reader keeps complete valid entries and repairs damaged files, even when a read stops
+   partway through the last entry. It leaves unrelated files alone.
+   Random runs must agree with a simple model of the list.
+   The test removes the file named by SHAPES_TEST_FILE. */
 
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -48,8 +50,8 @@ static void record_of(int number, unsigned char out[TEST_BYTES])
 	memcpy(out, &number, sizeof(number));
 }
 
-/* a run: the list read (its numbers in GOT, -1 for a record that came back wrong; at most ROOM of them), then these
-   added. How many were read */
+/* Reads up to room records, adds the count records in add and returns the number read.
+   Stores each record's number in got, or -1 if its bytes do not match that number. */
 static int run(int const *add, int count, int *got, int room)
 {
 	int read = port_shapes_open(TEST_BYTES, room), i;

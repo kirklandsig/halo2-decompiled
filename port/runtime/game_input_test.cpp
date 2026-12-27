@@ -169,10 +169,11 @@ static void check_unplugged(int stream)
 	TEST_CHECK("input_gamepads.cpp", "and reports the removal on port 0 (0x1)", g_changes == 0x1);
 }
 
-/* the keyboard's port and a fourth gamepad: what the game is told of. A
-   change can end the film that the menus begin when left alone
-   (input_on_gamepad_change), so a gamepad that joins the keyboard in a port the
-   game has open must be none */
+/* Checks which device changes the game sees when a fourth gamepad shares
+   the keyboard's port. Joining an open port must cause no change because
+   input_on_gamepad_change can end the film that plays when the menus sit
+   idle. Unplugging the gamepad must report a removal. The next key press
+   must report an insertion. */
 static void check_keyboard_and_four()
 {
 	const unsigned char still[8] = {0, 0, 0, 0, 0, 0, 0, 0};

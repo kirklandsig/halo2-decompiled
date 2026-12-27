@@ -1,8 +1,12 @@
-"""port/winplay/player/riding.py: into a vehicle and through the air in it, by the way file's "board" and "fly" lines.
+"""Board a vehicle and fly the route in the way file's "board" and "fly" lines.
 
-A vehicle that nobody drives, upright, whole, open to the player and standing still is walked to, and its seat taken from
-behind. In the air the move stick is held ahead and the view kept on the next place, the way such a vehicle flies; over the
-last place the unit gets out."""
+Start with board_step() on foot. The unit approaches an upright, intact, stationary vehicle
+that has no driver and is open to the player. It first tries to board from behind.
+Some scripts wait for a flight destination only after the unit boards. air_step() handles
+boarding before such a request.
+
+In the vehicle, fly_step() steers by pointing the view at the next waypoint and pushing the
+move stick forward. The unit gets out near the last waypoint."""
 
 import math
 import struct
@@ -112,7 +116,8 @@ class Riding:
         return None
 
     def air_step(self, view, pad, now, second, r):
-        """No wait gone for and no way walked: into the vehicle for a flight that no script asks for yet."""
+        """Try to board for a flight before a script asks for it, while the unit has no wait or route to follow.
+        Return True if retreating or boarding takes this step."""
         to = self.air_asked(r["unit centre"]) if self.kept is None and self.ways and self.ways["flies"] else None
         return to is not None and self.fight is None and (
             self.retreat_step(view, pad, now, second, r) or self.board_step(view, pad, now, second, r, to))
@@ -173,7 +178,9 @@ class Riding:
     # ---- in the air
 
     def fly_step(self, view, pad, now, second, r):
-        """Whether the unit sits in a vehicle, and this has it."""
+        """Handle the flight, including steering, backing up and getting out.
+        Return True while the flight controls this step or waits for a position or view reading.
+        A seated unit can still return False while it waits for a script to request a flight."""
         if not self.ways or self.ways_off or not self.ways["flies"]:
             return False
         seat = self.seat_now()

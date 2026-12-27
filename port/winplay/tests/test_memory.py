@@ -1,4 +1,6 @@
-"""port/winplay/tests/test_memory.py: the running program's memory: watched places, and the room left below 4 GB."""
+"""port/winplay/tests/test_memory.py checks how the harness reads the running program's memory and reports
+what changes. Start with watch_spec_forms for memory addresses and watch_script_steps for matching samples
+to gamepad actions. address_room checks how much address space remains free below 4 GB."""
 
 import math
 import os

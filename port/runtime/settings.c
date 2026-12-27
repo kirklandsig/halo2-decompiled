@@ -82,7 +82,9 @@ static const struct port_setting_row port_setting_rows[] = {
 #undef SETTING
 #define PORT_SETTING_ROWS (sizeof(port_setting_rows) / sizeof(port_setting_rows[0]))
 
-/* whether a row is still one of the settings file's: they come first */
+/* Returns true while a scan from row zero can continue through the settings
+   allowed in the file. Stop at the first environment-only group or the end
+   of the table. This test does not look back at earlier group headings. */
 static int port_row_of_file(size_t row)
 {
 	return row < PORT_SETTING_ROWS && port_setting_rows[row].kind != PORT_ROW_VARIABLES &&
@@ -211,10 +213,10 @@ static int port_addresses(const char *text, int most)
 	return 0;
 }
 
-/* one part of the table's words for the values between two |, and whether it
-   allows a value: 0 no, 1 yes, 2 yes as the name of a file or folder. (The
-   forms with an open end or a second number are for variables alone, which
-   nobody checks here) */
+/* Checks the value against one of the alternatives separated by | in the
+   table. Returns 0 for a mismatch, 1 for a match or 2 for a file or folder
+   name. Only environment variables use open-ended ranges or a second number.
+   This function does not check those forms. */
 static int port_part_takes(const char *part, size_t length, const char *value)
 {
 	double low, high, number;
@@ -280,7 +282,7 @@ static void port_text_put(struct port_text *text, const char *words)
 	port_text_add(text, words, strlen(words));
 }
 
-/* what a value has to be, in words, for the line that says it is not */
+/* Appends a description of the allowed values to an error message. */
 static void port_takes_words(struct port_text *text, const char *takes)
 {
 	const char *at;
@@ -542,7 +544,8 @@ struct port_setting_value
 	char name[1];
 };
 
-/* the file's, from the load on */
+/* Keeps the file's recognized assignments in reverse order after loading.
+   The first entry for a name wins, even when its value is NULL. */
 static struct port_setting_value *port_file_values;
 
 static struct port_setting_value *port_value_new(const char *name, size_t length, const char *value)
@@ -656,10 +659,11 @@ static int port_takes_address(const struct port_setting_row *row)
 	return strstr(row->takes, "address") != NULL; /* one, or several */
 }
 
-/* what a line about a setting may say of its value: a folder or a file of the
-   player's is not named, nor an address. For free text, digits, colons, commas
-   and x alone pass for numbers and are shown,
-   and so is a plain word where the table takes no text */
+/* Returns the value a report may show. An exact match for a whole
+   alternative in the table is shown as written. Otherwise, hide addresses
+   and the player's file and folder names. Show free text only if it contains
+   just digits, colons, commas, x or s. Other settings may also show plain
+   words. */
 static const char *port_value_shown(const struct port_setting_row *row, const char *value)
 {
 	const int file = port_names_have(row->takes, "file"), folder = port_names_have(row->takes, "folder");
@@ -858,7 +862,11 @@ static void port_settings_take(const char *text, size_t length)
 	}
 }
 
-/* the file's values into the environment, where the player's own is not */
+/* Copies the file's winning values into the environment. The list runs
+   backward, so skip an entry if a later line sets or clears the same name.
+   Keep nonempty environment values unless HALO2_PORT_FILE_FIRST lists the
+   name or HALO2_PORT_DRIVE_D is set to ask. Record the names supplied by
+   the file so a restart can recognize them. */
 static void port_settings_give(void)
 {
 	struct port_text names = {NULL, 0, 0, 0};
@@ -972,8 +980,9 @@ static void port_remark(struct port_text *text, const char *words, const char *l
 	port_text_put(text, line_end);
 }
 
-/* the mark for the settings a file of this version has: their names, as one
-   number */
+/* Computes the mark for this version's list of settings allowed in the file.
+   It uses the 32-bit FNV-1a hash of the names in table order, with a space
+   after each name. */
 static unsigned port_settings_list(void)
 {
 	unsigned number = 2166136261u;
@@ -1000,8 +1009,10 @@ static void port_list_mark(struct port_text *text, const char *line_end)
 	port_text_put(text, line);
 }
 
-/* the settings a file has not: every one for a new file (HAS is NULL), else
-   those whose names stand nowhere in it, not even behind a #. How many */
+/* Appends commented defaults to text and returns the number of settings
+   added. For a new file, pass NULL for has to include every setting allowed
+   in the file. Otherwise, skip any name that appears anywhere in has,
+   even in a comment. */
 static int port_settings_put(struct port_text *text, const char *has, const char *line_end)
 {
 	const struct port_setting_row *group = NULL, *words = NULL;

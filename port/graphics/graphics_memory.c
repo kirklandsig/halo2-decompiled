@@ -1,5 +1,10 @@
-/* port/graphics/graphics_memory.c: the device's video memory: the part of the console's memory above
-   the game's own, seen at the console's two views.
+/* port/graphics/graphics_memory.c: maps the device's video memory at both
+   console addresses and allocates blocks from it. This memory occupies
+   the part of the console's memory above the game's own.
+
+   port_video_usage counts used and free bytes in that window.
+   The last section, port_addresses_left, estimates how much address
+   space remains free in the whole process.
 
    A resource's data word is a physical address. The game reads it at data | 0x80000000
    (decal_vertex_cache_get_vertices, lightmap_palette_get_color for a palette's colors),

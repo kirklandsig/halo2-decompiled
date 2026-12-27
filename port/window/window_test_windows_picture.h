@@ -1,7 +1,11 @@
-/* port/window/window_test_windows_picture.h is part of window_test_windows.c.
-   It reads pixels back from the Windows window to check frame scaling,
-   black bars and the linear and sharp filters (docs/picture.md, "Sharp or smooth
-   pixels"). */
+/* port/window/window_test_windows_picture.h reads pixels back from the
+   Windows window to check frame scaling, black bars and the linear and
+   sharp filters. It is part of window_test_windows.c.
+
+   Start at mode_frames for frame formats and scaling. The size tests in
+   window_test_windows_size.h use compare_fitted to check the picture's
+   position, size and black bars. Start at mode_filter for the filter
+   tests. See docs/picture.md, "Sharp or smooth pixels". */
 
 /* ---- frames ---- */
 
@@ -417,9 +421,10 @@ static void filter_inside(int width, int height)
 	system_place(test_window, NULL, 0, 0, outer.right - outer.left, outer.bottom - outer.top, 0x0002u | 0x0004u);
 }
 
-/* wine_test.py runs this mode with linear and sharp. Check a 160 x 120
-   noise frame at twice its size and after each resize. At whole multiples
-   sharp reproduces the nearest pixel while linear still blends neighbours. */
+/* Check the filtered pixels of a 160 x 120 noise frame at twice its
+   size and after each resize. wine_test.py runs this mode with linear
+   and sharp. At whole multiples sharp reproduces the nearest pixel
+   while linear still blends neighbors. */
 static void mode_filter(void)
 {
 	static const struct { int width, height; const char *what; } sizes[] = {

@@ -1,8 +1,10 @@
-/* The mixer by short sounds on an exact clock: formats, loops and pauses, levels
-   and bins, packets that follow one another, a timed flush, places, and a sum
-   that is too loud. SPAN names each stretch of frames that was played, with its
-   first frame and its length, and test_reference.py works out what has to be in
-   it. The game's own calls are used, and CHECK judges what they answer.
+/* Tests the mixer with short sounds on an exact clock. Start at main for
+   the sequence of tests and at advance and render for how the clock moves.
+   The tests cover formats, loops and pauses, levels and bins, successive
+   packets, a timed flush, sound positions and a sum that is too loud.
+   SPAN names each stretch of frames and gives its first frame and length.
+   test_reference.py works out the expected samples. The tests use the
+   game's own calls and CHECK judges their answers.
 
      mixer_test              all of it, in one recording
      mixer_test host         only the device, 10 ms of silence and the release: HOST
@@ -176,7 +178,8 @@ static void folds()
         b->SetMixBins(&bins);
         render(names[i], 1);
     }
-    /* the game's own four levels for a sound it places */
+    /* The game's four speaker levels for a placed sound, plus a silent
+       send to the rooms on bin 10. */
     DSMIXBINVOLUMEPAIR four[] = {{6, -600}, {7, -1200}, {8, -300}, {9, -6400}, {10, -6400}};
     bins = (DSMIXBINS){5, four};
     b->SetMixBins(&bins);

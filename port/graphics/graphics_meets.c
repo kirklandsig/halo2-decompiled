@@ -1,5 +1,11 @@
-/* port/graphics/graphics_meets.c: which memory a queued draw reads and
-   writes, and which earlier draws it therefore has to wait for.
+/* port/graphics/graphics_meets.c: finds which earlier draws a queued
+   draw must wait for by comparing the memory they read and write.
+
+   Start with port_pipe_ranges_of. It records the memory ranges for one
+   draw. port_pipe_same_writes groups consecutive draws with matching
+   writes. port_pipe_apart uses those groups to rule out waits quickly.
+   port_pipe_meets checks the remaining pairs and finds which bands
+   must wait. graphics_bands.c calls these functions.
 
    Two draws meet if one reads memory the other writes outside the same
    band's own rows, or if they write overlapping memory with different

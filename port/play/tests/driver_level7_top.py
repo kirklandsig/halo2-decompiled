@@ -1,5 +1,6 @@
-"""The seventh level from the top of its core's lift on: the swinging floor and its three parts, the way down again, the
-flight, and the last room."""
+"""Test the driver from the top of the seventh level's core lift through the last room.
+Start with Objects for simulated game memory and Top for a driver that records walking destinations.
+The tests cover the swinging floor, the three parts to cut, the descent, the flight and the last room."""
 import math
 import struct
 
@@ -250,8 +251,8 @@ def landing_is_cleared():
 
 @check
 def parts_come_before_all_else():
-    """On that floor before the stand after a set back, the way back on a low shield and the gun's fight; nor does a
-    unit stand after a set back where nobody is fought."""
+    """Check that cutting the parts takes priority over waiting after a restore, retreating and fighting.
+    The driver skips the wait after a restore on routes where it avoids combat."""
     d, calls = Waits("cut7").d, []
     for name in ("cut7", "restored", "shield", "fight"):
         setattr(d, name, lambda *_, name=name: calls.append(name) or True)
@@ -322,8 +323,9 @@ def core_once_more():
 
 @check
 def down_the_cores_ramp():
-    """On the floor above that door nothing is waited for: down the ramp and off its side, by the lead's places in turn,
-    on a made-up floor: the ramp from 30.0 down to 28.65, nothing past its inner side, and the lower floor there."""
+    """Check that the driver follows the route down the ramp and steps off its inner side without waiting.
+    The simulated ramp slopes from height 30.0 to 28.65. Past its inner edge the unit drops to the lower
+    floor, where the driver can wait at the door."""
     d, _, _ = a_driver()
     d.begin_level(1.0, 100, ORIGIN, "core8", "a check")
     core8, down = level7.GOALS.index("core8"), level6.START[2]
@@ -398,8 +400,8 @@ def flight_of_the_seventh_level():
 
 @check
 def place_ahead_on_a_line():
-    """So far ahead of the unit on the line that is flown, wherever the unit is, and over a place
-    onto the next stretch."""
+    """Check that the driver aims four units ahead of the nearest point on the current flight segment.
+    The distance carries over a bend and stops at the end of the route."""
     d, line = Waits("fly7").d, ((0.0, 0.0, 0.0), (10.0, 0.0, 0.0), (10.0, 10.0, 0.0))
     for i, at, to in ((1, (2.0, 0.0, 5.0), (6.0, 0.0, 0.0)), (1, (8.0, 0.0, 5.0), (10.0, 2.0, 0.0)),
                       (2, (10.0, 9.0, 0.0), (10.0, 10.0, 0.0))):

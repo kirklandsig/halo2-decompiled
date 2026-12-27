@@ -86,7 +86,11 @@ SIDE test_ten game_ten(int first)
 	return r;
 }
 
-/* any number of values */
+/* Reads the extra arguments in the order given by kinds.
+   'i' selects an int, 'd' a double and 'l' a long long.
+   Other codes select the first character of a string.
+   Each step multiplies the running total by three and adds the next value.
+   The result is the total converted to int. */
 SIDE int game_values(const char *kinds, ...)
 {
 	char *at;
@@ -121,7 +125,8 @@ static int g_order = c_dirty_byte(200);
 SIDE c_test *game_object() { return &g_object; }
 SIDE int game_order() { return g_order; }
 
-/* what C++ leaves open and a PC answers */
+/* Tests the x86 results for shifts and float conversions that C++ leaves
+   undefined, and reads and writes volatile values at odd addresses. */
 SIDE int game_shift(int value, int count) { return (value << count) ^ (value >> count); }
 SIDE int game_float_to_int(float value) { return (int)value; }
 SIDE unsigned int game_float_to_unsigned(float value) { return (unsigned int)value; }

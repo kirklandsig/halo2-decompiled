@@ -477,7 +477,8 @@ static int device_start(struct port_voice_device_loop *loop, int record, const c
 	return 0;
 }
 
-/* called with the lock not held: the thread may need it to finish */
+/* Stops the device thread, waits for it to finish and closes the device.
+   Call without holding the lock because the thread may need it to finish. */
 static void device_stop(struct port_voice_device_loop *loop)
 {
 	if (loop->running)

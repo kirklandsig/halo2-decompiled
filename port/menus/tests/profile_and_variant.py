@@ -1,4 +1,11 @@
-"""What a player's settings and a game's variant do in a made-up level."""
+"""Check how the runner measures player settings and game variants.
+
+Start with the_settings_readings_are_where_the_source_keeps_them for the source layout.
+a_level_shows_what_each_setting_does tests profiles in a simulated level.
+a_variant_is_held_to_the_one_that_was_kept checks saved variants.
+every_value_put_into_a_variant_is_one_the_game_keeps checks the values in the scripts.
+every_place_holds_what_its_setting_asks checks vehicles and respawn times.
+"""
 import glob
 import os
 import re

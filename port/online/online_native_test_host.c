@@ -1,8 +1,10 @@
-/* port: the host side of the native networking test
-   (online_native_test.cpp): what the test needs and the game never does
-   itself. Here is what every host shares: a base whose ports are free, the
-   check of the voice decoder, and the sound headset's files, made and
-   compared. Host code, built like online_host.c.
+/* port: This file supplies the host calls that online_native_test.cpp
+   needs and the game never makes itself. It builds like online_host.c.
+   Start with port_test_free_base for network ports, port_test_codec_recovers
+   for the voice decoder and port_test_clock for control of time.
+   port_test_speech starts the group that makes and compares headset
+   recordings. port_test_thread_stacks checks the space that headset
+   threads have for reporting faults.
 
    What differs is in online_native_test_host_posix.h and
    online_native_test_host_windows.h: free ports, the far end of a TCP
@@ -39,12 +41,13 @@ int PORT_TEST_CALL port_test_free_udp_port(unsigned short *port);
 #include "online_native_test_host_posix.h"
 #endif
 
-/* a port base under which the game's ports, 1000 to 1006, are all free, and
-   none of them one of the last base's: a check that takes two gives each to
-   a copy of its own. 0 when found */
+/* The game uses seven ports, 1000 through 1006. */
 #define PORT_TEST_PORTS 7
 
-/* Finds a base whose game ports are all free and do not overlap the previous base's ports. */
+/* Find a base that leaves all seven game ports free. Store it in *base
+   and return 0 on success. Return -1 if the search fails. Consecutive
+   bases must share no ports because a test can give them to two copies
+   that run together. */
 int PORT_TEST_CALL port_test_free_base(unsigned int *base)
 {
 	static unsigned int last;
@@ -76,9 +79,11 @@ int PORT_TEST_CALL port_test_send_raw(unsigned short port, const void *data, int
 	return port_test_send_from(0x7f000001u, port, data, length, 1);
 }
 
-/* a voice decoder given a minute of the same frame, the one that adds the
-   most to itself, then a tone as an encoder makes it, beside a decoder
-   that only gets the tone: 1 when the two end up about as loud */
+/* Check whether a voice decoder recovers after a minute of the frame
+   that adds the most to its own output. Feed the same encoded tone to
+   this decoder and a fresh one. Return 1 if the fresh decoder produces
+   sound and the energy of the other decoder's output in the last second
+   is more than half and less than twice that of the fresh decoder. */
 int PORT_TEST_CALL port_test_codec_recovers(void)
 {
 	static struct port_voice_encoder encoder;
@@ -283,10 +288,13 @@ static int port_test_sound(const char *name, int skip, short *samples, int room)
 	return count;
 }
 
-/* how a word of a spoken file came out in a heard one (its header skip
-   bytes long): the milliseconds it came later, how alike the two waves
-   are there (in hundredths, 100 the same), and how loud (in hundredths of
-   the spoken word). 0, or -1 without the files */
+/* Find the best match for a spoken word in the heard file after its
+   header of skip bytes. Report the delay in milliseconds, the similarity
+   in hundredths (100 for identical waves) and the loudness in hundredths
+   of the spoken word's loudness. Return -1 if either file cannot open or
+   the spoken file ends before the word does. Otherwise return 0. If no
+   whole word fits in the heard file, set alike to -200 and both later
+   and loud to 0. */
 int PORT_TEST_CALL port_test_heard(const char *spoken, const char *heard, int skip, int word, int *later, int *alike, int *loud)
 {
 	static short a[PORT_TEST_RATE * 8], b[PORT_TEST_RATE * 12];

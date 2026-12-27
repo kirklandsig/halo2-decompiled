@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""port/sound for macOS arm64, without changing it: the device as a static library, and its tests.
+"""Build the unchanged port/sound device as a static library for macOS arm64 and run its tests.
 
     python3 -B port/macos/sound/build.py [build] [outputs] [coreaudio] [device] [music]
 
-With no arguments, run all five steps. Output goes to build/port/macos-sound.
-The tests need no game image or game data. They run one at a time with stand-in audio devices.
-silent_program checks each test executable before it runs.
+Start at main, which runs the named steps or all five with no arguments.
+outputs tests the queue with Linux output libraries replaced by stand-ins.
+coreaudio tests the Mac output with its own stand-in. device runs the sound suite with host-width pointers.
+music checks the FFmpeg record layouts and compares decoded samples.
+
+Output goes to build/port/macos-sound. The tests need no game image or game data.
+They run one at a time with stand-in audio devices. silent_program checks each test executable before it runs.
 Failures are printed and need not give a nonzero exit status."""
 from concurrent.futures import ThreadPoolExecutor
 import functools

@@ -3,7 +3,10 @@
    the time stamp counter go forward at their rates. A thread runs, and
    async.cpp's pattern (two mutexes, a semaphore counting queued tasks, a worker
    thread waiting with INFINITE) finishes every task once. Each thread has a last
-   error of its own. */
+   error of its own.
+
+   Start at main for the order of the checks. For the queue, read fill_queue
+   to see how the main thread posts tasks and worker to see how it takes them. */
 
 #include "test.h"
 #include "test_root.h"
@@ -252,7 +255,8 @@ static void wait_for_queue(long expected)
 	TEST_CHECK("ReleaseSemaphore", "wakes the waiting thread", done == 100);
 }
 
-/* a semaphore past its maximum stays at it; a mutex is given back by its owner alone */
+/* Check the previous count reported for a release when the semaphore is full.
+   Check that a thread gets an error if it releases a mutex it does not own. */
 static void test_refused_releases(HANDLE small)
 {
 	LONG previous_count = -1;

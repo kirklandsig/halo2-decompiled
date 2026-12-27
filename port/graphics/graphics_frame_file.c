@@ -1,5 +1,12 @@
 /* port/graphics/graphics_frame_file.c: save presented frames as BMP files
    with notes beside them.
+   Start at port_frame_due to see when the backend needs to copy a frame.
+   Then follow port_frame_file to see who collects the pixels and writes
+   the files.
+   
+   A separate capture, port_window_frame_file, saves the picture handed
+   to the window after gamma processing. HALO2_PORT_WINDOW_FRAME_FILE
+   names that BMP. It saves only the frame selected by HALO2_PORT_FRAME_NUMBER.
 
    HALO2_PORT_FRAME_FILE names the picture. HALO2_PORT_FRAME_NUMBER selects
    a single frame, counting presents from 1. Otherwise save the first frame
@@ -353,10 +360,10 @@ enum port_frame_due port_frame_due(void)
 	return port_frame_writer_idle() ? PORT_FRAME_FOR_WRITER : PORT_FRAME_NOT_DUE;
 }
 
-/* the writer's frame on the headless device, copied in the queue's order:
-   only the check waits for the copy here. Its notes are taken now, so the
-   counts the drawing threads add when a draw is drawn may leave out draws
-   still queued. 0 when it cannot be queued */
+/* Queue a copy of a software-rendered frame for the writer.
+   Return 1 if the copy is queued and 0 otherwise. Only the check waits
+   for the copy here. The notes are taken now, so counts updated by the
+   drawing threads may leave out draws still in the queue. */
 static int port_frame_file_queued(struct port_target const *target, size_t bytes)
 {
 	if (port_vulkan_on() || !port_frame_queue_on())

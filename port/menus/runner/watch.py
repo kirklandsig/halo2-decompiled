@@ -1,8 +1,11 @@
-"""Watches one run: starts it, reads its game from outside until it ends, and stops it where it must not go on.
+"""Start one run, read the game's memory from outside and stop the run when the guard requires it.
 
-The windows' screens and the row in focus are read ten times a second, and at once when a button is first seen down; the
-counts of the buttons at every look. The guard ends a run whose game opens the campaign's screens or starts a game that
-its script did not ask for: port/play plays those."""
+Start with Watch.run. Once it finds the game, it calls look repeatedly. With --ready, the watch also
+gives the script driver the latest readings so it can send the next step and decide when to end the run.
+
+Read the screens and focused row ten times a second and again when a button first goes down.
+Read button counts at every look. The guard can stop the run when a campaign screen opens or a game
+starts without the script asking for it. port/play handles those runs."""
 import os
 import struct
 import subprocess
@@ -155,7 +158,9 @@ class Watch:
     # reading it
 
     def look(self):
-        """One look at the game."""
+        """Read saves and game state when each is due and check whether the guard must stop the run.
+        Read screens more often after a d-pad press. If the run can continue, give the driver a chance
+        to send a step, then check which buttons the game reads."""
         now, menus = time.time(), self.at[MANAGER] is not None
         if self.saves_root and now - self.saves_read >= SAVES_EVERY:
             self.saves_read = now

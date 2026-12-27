@@ -6,8 +6,8 @@
    Part of the platform layer's xtl.h (and of d3d8.h, which a few game
    files include); the calls are made in port/graphics.
 
-   Every value and field offset below was read from the game's own
-   compiled code (the matched function named beside it). The device's
+   The values and field offsets below come from the game's own compiled
+   code. Many have the matched function named beside them. The device's
    state calls are inline in the game's build (they store into the state
    tables and the push buffer directly), so the state numbers are the
    indices the game's code stores at; the port implements them as calls.

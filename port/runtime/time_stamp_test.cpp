@@ -1,9 +1,15 @@
-/* port/runtime/time_stamp_test.cpp: the processor's time stamp counter as the
-   game reads it. The game's own code reads it here: its timing counters
-   (src/timing_counters_and_fixups.cpp), the physics library's clock (src/havok_processor_clock.cpp)
-   and the wait for memory (include/texture_cache_allocation_retry.h). Each is held against the
-   performance counter, which is the steady clock in nanoseconds. The checks
-   of individual readings take the time before and after each reading. */
+/* port/runtime/time_stamp_test.cpp: check that the game reads the processor's
+   time stamp counter at the console's rate. Start at main for the checks.
+
+   On x86, port/compat/msvc.h adds a call after rdtsc to replace the hardware
+   count with the console count. The tests check that other registers survive
+   the call and that simultaneous readers see time move forward.
+
+   The tests also use the game's own timing counters (src/timing_counters_and_fixups.cpp),
+   the physics library's clock (src/havok_processor_clock.cpp) and the wait
+   for memory (include/texture_cache_allocation_retry.h). They compare these
+   with the performance counter, which gives steady time in nanoseconds.
+   For individual readings they take the time before and after each reading. */
 
 #include "test.h"
 #include "test_root.h"
@@ -59,8 +65,10 @@ static __declspec(align(16)) float g_vectors[8][4], g_vectors_after[8][4];
 static unsigned long g_after[6];
 static double g_stack_after[2];
 
-/* (on another processor the reading is a call like any other, which the
-   compiler knows to keep what a call keeps) */
+/* Check that reading the counter on x86 preserves the saved integer
+   registers, stack pointer, floating-point values and vector registers.
+   Other processors use an ordinary function call, so the compiler handles
+   register preservation and this check returns true. */
 #ifndef __i386__
 static bool keeps_registers(void) { return true; }
 #else
@@ -191,7 +199,8 @@ static void check_timing_counter(void)
 		seconds >= (double)(inside_end - inside) * 1e-9 - 0.0001 && seconds <= (double)(outside_end - outside) * 1e-9 + 0.0001);
 }
 
-/* the wait for memory: it gives up when its time has passed, not before */
+/* Check that the failed request for memory waits at least a tenth of a
+   second, allowing 100 microseconds for timing error. */
 static void check_wait_for_memory(void)
 {
 	static s_page_cache_allocator cache;

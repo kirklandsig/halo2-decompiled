@@ -1,6 +1,9 @@
 /* Plays the named film through the game's film calls with a simulated sound device
-   and prints the results for movie_test.py. By default movie_clock_test.c controls
-   time and thread scheduling. With clock=host the program uses the host's clock and threads. */
+   and prints the results for movie_test.py.
+   Start at main for the options and repeated runs. Read play for one film
+   and step for how the sound device plays its packets.
+   By default movie_clock_test.c controls time and thread scheduling.
+   With clock=host the program uses the host's clock and threads. */
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <malloc.h>
@@ -135,7 +138,8 @@ static void finish(LPDIRECTSOUNDSTREAM s, DWORD status)
     --s->count;
 }
 
-/* under the lock */
+/* Advance the stream to the current time and finish each packet it has played.
+   The caller holds the device lock. */
 static void step(LPDIRECTSOUNDSTREAM s)
 {
     double now = seconds();
@@ -429,8 +433,8 @@ static int surface_kept(const struct record *r, long x, long y)
     return 1;
 }
 
-/* The whole picture as one number: each of its pixels on the surface, row
-   by row from the top. It is another number where two pixels change places. */
+/* Compute a checksum of the visible pixels, row by row from the top.
+   Pixel order affects the checksum, but different pictures can give the same result. */
 static uint32_t picture_sum(const struct record *r, long x, long y)
 {
     long row, column, columns = labs(surface_pitch) / 4;

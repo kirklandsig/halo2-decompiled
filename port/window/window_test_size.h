@@ -1,6 +1,11 @@
-/* port/window/window_test_size.h: a part of window_test.cpp, the size of the
-   window: the player's resizing, the scale that fits the display, and full
-   screen. */
+/* port/window/window_test_size.h tests how window_test.cpp sizes the
+   window and switches between a window and full screen.
+
+   Start at mode_resize for changes to the frame or window size.
+   mode_scale_auto checks the scale that fits the display.
+   mode_fullscreen checks the keys and what happens when focus changes.
+   mode_fullscreen_start checks the first frame in full screen.
+   mode_fullscreen_key checks a different switch key or no key. */
 
 /* Use the library's size call to simulate a player resizing the window.
    The window follows changes in frame size while it has the previous

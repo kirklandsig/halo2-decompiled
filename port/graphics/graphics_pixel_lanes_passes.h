@@ -2,6 +2,10 @@
    of a screen pass together. Reuse texture reads across stages and rows.
    graphics_pixel_lanes.h includes this file once per vector form.
 
+   Start with PORT_W(even_begin). It checks whether a triangle can use
+   this path and prepares its texture reads. PORT_W(even_shade) uses
+   that information for each group of eight pixels.
+
    At one texel per pixel, the texture column is the screen column plus
    a fixed offset. The same holds for rows. The whole part of each offset
    selects the texels and the fraction gives the filter weight. The four
@@ -51,8 +55,10 @@ static inline int PORT_W(even_place)(float c, float scale, float f, float half, 
 	return 1;
 }
 
-/* the same for a step of STEP texels a pixel, a power of two from an eighth
-   to eight: column 0's place; 0 where a step may round */
+/* Find the texture coordinate in texels at screen column or row 0.
+   STEP is the number of texels per pixel. It must be a power of two
+   from 1/8 through 8. Return 1 with the coordinate in START, or 0
+   if the step is unsupported or the calculation may round. */
 static inline int PORT_W(even_start)(float c, float scale, float f, float step, float half, float *start)
 {
 	uint32_t bits;
@@ -168,10 +174,10 @@ static inline int PORT_W(even_in_range)(float c, float step, float scale, float 
 		scale > 0.0f && scale <= PORT_EVEN_FAR && f >= -1e6f && f <= 1e6f;
 }
 
-/* whether the draw is a pass with a moved read, as the part above has it:
-   stage 1 of mode 17 and stage 2 of mode 9, each on the texel of an earlier
-   stage of mode 1 with the parts each needs in its register, and a read of one
-   level */
+/* Return 1 if the pass can use the dot products of stages 1 and 2
+   as the two coordinates for a single-level read at stage 2.
+   Stage 1 uses mode 17 and stage 2 uses mode 9. Each needs an earlier
+   mode 1 stage with the required channels already in its register. */
 static int PORT_W(even_moved)(struct port_pixel_plan const *plan, struct port_pixel_state const *state)
 {
 	struct port_plan_texture const *t = &plan->textures[2];
@@ -221,8 +227,11 @@ static int PORT_W(even_serves)(struct port_plan_texture const *t, struct port_pi
 	return t->any_level || !((planes && (planes->stages & (1u << stage))) || !(state->lods[stage] <= 0.0f));
 }
 
-/* the pass's next stage as one whose rows are weighed along themselves; its bit in
-   WHICH when its columns (GIVEN) are to be worked out. 0 when it cannot go so */
+/* Prepare the next stage to cache rows of horizontally filtered texels.
+   Save its column settings in GIVEN. Set its bit in WHICH if even_give
+   must fill the columns from the rasterizer's coordinates.
+   Return 0 if the coordinates are out of range or the texture is
+   unavailable as rows of 32-bit texels. Return 1 on success. */
 static int PORT_W(even_add_rows)(struct port_wide_even *e, struct port_pixel_plan const *plan,
 	struct port_even_triangle const *of, DWORD stage, float half, struct port_even_across *given, unsigned *which)
 {
@@ -268,9 +277,12 @@ static int PORT_W(even_add_rows)(struct port_wide_even *e, struct port_pixel_pla
 	return 1;
 }
 
-/* the pass's next stage as one that steps a texel a pixel: its four texels among the
-   pass's, their weights, and the columns LEAST to MOST where they are all inside the
-   texture. 0 when it cannot go so */
+/* Prepare the next stage for a step of one texel per pixel.
+   Record its four indices in the pass's shared texel list and its
+   filter weights. Narrow LEAST through MOST to the starting columns
+   where all eight pixels read within the texture's width.
+   Return 0 if an offset may round or the texture is unavailable
+   as rows of 32-bit texels. Return 1 on success. */
 static int PORT_W(even_add_texels)(struct port_wide_even *e, struct port_plan_texture const *t,
 	struct port_even_triangle const *of, DWORD stage, float half, long *least, long *most)
 {
@@ -363,9 +375,11 @@ int PORT_W(even_begin)(struct port_pixel_plan const *plan, unsigned band, struct
 	return *least > *most ? 0 : e->moved ? 1 | 1 << 2 | 1 << 3 : 1;
 }
 
-/* the moved read of eight pixels (port_wideN_dots' steps for modes 17 and
-   9), the stages it takes its vectors from in their registers; 0, with
-   nothing counted: the read does not take these places */
+/* Sample stage 2 for eight pixels at the coordinates given by the two
+   dot products of modes 17 and 9, as in PORT_W(dots). The earlier
+   stages must have their vectors in their registers.
+   Return 1 with the texels in stage 2's register. Return 0 without
+   updating the counts if the flat reader cannot handle the coordinates. */
 static inline __attribute__((always_inline)) int PORT_W(even_move)(struct port_pixel_plan const *plan, struct port_pixel_state *state,
 	unsigned band, wide_vec const *in, wide_vec (*s)[4])
 {
@@ -433,7 +447,8 @@ static __attribute__((noinline)) void PORT_W(even_fill)(struct port_even_stage *
 		}
 }
 
-/* row AT of a stage's texture into one of its two, nothing of it worked out yet */
+/* Assign texture row AT to cache slot WHICH. Mark every group of
+   columns in that slot as still needing filtering. */
 static inline void PORT_W(even_row)(struct port_even_stage *stage, int which, long at)
 {
 	stage->of[which] = at;

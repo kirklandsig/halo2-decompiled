@@ -2,6 +2,11 @@
    (PORT_TEST_BOARD 1). full_house_test.cpp and full_house_plans_test.cpp
    include this file.
 
+   Start at board_frame. It calls board_host_frame to advance the host's
+   plan and records changes on every copy. board_pad controls each local
+   player. board_ends writes the records and checks the results. The driving
+   test also uses the seat helpers and the records.
+
    Some of a vehicle's seats are only for who attacks the rider of another seat
    (vehicle_boarding_seats.cpp). The host picks an upright vehicle and
    puts a player of one machine at the entry marker of its driver's seat. That
@@ -429,15 +434,17 @@ static bool board_puts_other(void)
 	return objective_put(board_plan.other, place);
 }
 
-/* the number of this vehicle on its roof: the next vehicle, player and side of the
-   vehicle have their turn by it. (board_turn goes on by two between two roofs, and
-   would pass by every second vehicle) */
+/* Returns the number of roof trials so far. It sets the starting vehicle,
+   player and side for this trial. In the mixed test board_turn advances
+   twice between roof trials and would skip every other vehicle. */
 static long board_roof_turn(void)
 {
 	return board_roofs_only ? board_rounds : board_rounds / 3;
 }
 
-/* a free vehicle that stands on its wheels is laid on its roof where it is */
+/* Turns an empty upright vehicle upside down and returns its object number,
+   or NONE if no vehicle qualifies. It lifts the vehicle 0.8 units above
+   its current position and gives it a downward push. */
 static long board_overturn(void)
 {
 	long vehicles[MAXIMUM_VEHICLES], count = find_vehicles(vehicles);
@@ -490,9 +497,10 @@ static bool board_beside(long unit, long vehicle, real *place)
 	return false;
 }
 
-/* whether the game turns the vehicle that somebody is to turn over (its flags at
-   0x348, bit 6: vehicle_update_flip_recovery 0xef870), and how near who it is
-   came */
+/* Counts each time the game starts to turn the vehicle upright. Keeps the
+   player's closest distance and the reach allowed at that point.
+   Bit 6 at 0x348 says whether the game is turning the vehicle
+   (vehicle_update_flip_recovery 0xef870). */
 static void board_watch_turn(const byte *object)
 {
 	bool turning = (*(const word *)(object + 0x348) >> 6 & 1) != 0;

@@ -22,10 +22,14 @@
    works", has what the text file may hold, what the check does to the PC,
    and the settings for its test.
 
-   Its files. This one has the program, the list of the parts and the text;
-   pc_check_base.c what every part needs; the other pc_check_*.c files
-   have the parts and the test's stand-ins;
-   pc_check.h what they share. */
+   Start at main. For a normal check, run_parts goes through the list of
+   parts and collects their results. With --part, do_part runs the named
+   check in this process.
+
+   This file also holds the list of parts and builds the text of the check.
+   pc_check_base.c supplies the functions the parts share. The other
+   pc_check_*.c files hold the parts and the test's stand-ins. pc_check.h
+   holds their shared declarations. */
 
 #include "pc_check.h"
 #include "../host_memory.h"
@@ -344,8 +348,10 @@ static void *start_once(void *argument)
 	return NULL;
 }
 
-/* nine more starts, side by side: each process has a layout of its own.
-   The first failure of all ten is told in full */
+/* Runs nine more memory checks in parallel and reports how many of the ten
+   starts succeed. Each process has its own memory layout. The caller already
+   reports the first start and passes a nonzero first if it succeeds.
+   Only the first failure of the ten gets a full report. */
 static void ten_starts(const struct part *part, int first)
 {
 	static struct one_start starts[9];

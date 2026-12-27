@@ -1,13 +1,20 @@
-/* port/runtime/gamepad_windows_test_library.h: the stand-in library of the
-   Windows gamepad test (gamepad_windows_test.cpp): the system's calls for
-   gamepads, answered from records that the test sets. It has no C library and
-   no entry point. The line above each stand-in begins with the call of Windows
-   that it stands for; test.py exports it under that name.
+/* port/runtime/gamepad_windows_test_library.h
 
-   A report for a pad's motors or its start-up is looked at here: its number
-   and its length by the kind of pad, its marks, its checksum or its count, and
-   that nothing else of the pad is touched. A bad report counts against
-   wrong but the write succeeds. */
+   This library stands in for the Windows gamepad calls in
+   gamepad_windows_test.cpp. It answers from records the test sets.
+   It has no C library and no entry point. The comment above each stand-in
+   begins with the Windows call that test.py exports it as.
+
+   Start with port_fake_get_state for XInput or port_fake_joy_caps for
+   joysticks. For pads that send reports, start with port_fake_devices
+   to see which pads the test can list. Follow port_fake_open,
+   port_fake_read and port_fake_write. The Switch helpers above those
+   calls handle both Pro Controllers and Joy-Con.
+
+   The library checks motor and startup reports against the pad's format.
+   It checks the report number, length, required bytes and checksum or
+   sequence number. It also checks that the report leaves the rest of
+   the pad alone. A bad report increments wrong but the write succeeds. */
 
 /* ---- the gamepad library ---- */
 
@@ -317,8 +324,9 @@ static int fake_fails(unsigned long error)
 
 /* ---- the Switch Pro Controllers, and the gamepads in two halves ---- */
 
-/* what a full report and an answer begin with, behind their number: a count,
-   the keys and the sticks. What a half has not is nothing */
+/* Fills the state shared by full reports and command replies after the
+   report number. It writes the read count, status, buttons and sticks.
+   For a Joy-Con it clears the other side's button byte and stick values. */
 static void fake_switch_state(const fake_switch_pad &pad, volatile unsigned char *to)
 {
 	to[1] = (unsigned char)pad.reads;
@@ -364,7 +372,11 @@ static long fake_switch_motor(const unsigned char *side)
 	return side[0] == 0 && side[1] % 2 == 1 && step <= 100 && low == (step % 2 ? 0xc040 : 0x4040) + step / 2 ? step : -1;
 }
 
-/* a word for the cable, in its place among the others: whether it is right */
+/* Checks a wired startup command. Returns true for a greeting (2),
+   a speed change (3) after a greeting, or a request to stay on the
+   cable (4) after at least two greetings. A wireless pad fails the check.
+   Unless the pad is mute, it counts each command and queues a reply
+   for all but the request to stay on the cable. */
 static bool fake_switch_cable_word(fake_switch_pad &pad, unsigned char word)
 {
 	const bool right = !pad.wireless && word >= 2 && word <= 4 && (word == 2 || pad.greeted) && (word != 4 || pad.greeted >= 2);
@@ -382,7 +394,10 @@ static bool fake_switch_cable_word(fake_switch_pad &pad, unsigned char word)
 	return right;
 }
 
-/* an order to read a measure: its answer says again where and how much */
+/* Handles a request for stick calibration data. Returns true if the
+   address and length match either the factory or the player record.
+   Unless the pad is mute, the reply repeats the address and length
+   before the calibration bytes. */
 static bool fake_switch_measure(fake_switch_pad &pad, const unsigned char *order)
 {
 	const unsigned long at = order[1] | order[2] << 8 | (unsigned long)order[3] << 16 | (unsigned long)order[4] << 24;

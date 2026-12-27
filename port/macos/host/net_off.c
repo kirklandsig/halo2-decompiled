@@ -1,7 +1,10 @@
-/* port/macos/host/net_off.c: the network and the voice are off on the Mac, whose build has none of port/online's host
-   files. The game's side gets stand-ins for the calls of port/online/online_host.h: no address, no socket, no last
-   error, nothing heard. The clock is in stubs.c. The calls that only tests make are left
-   out. Built with the second pass (pass/host_bias.cpp), as the game's addresses come in. */
+/* port/macos/host/net_off.c supplies the game's network and voice calls when both are off on the Mac.
+   The Mac build omits port/online's host files. build_host.py matches these functions to the game's calls
+   by name. Many stand-ins declare no parameters because they ignore all the arguments the game passes.
+   port/online/online_host.h gives the full calls. The game gets no address, no socket, no last error
+   and no incoming voice. It still gets random bytes for identifiers.
+   The clock is in stubs.c. Calls used only by tests are left out.
+   The second compiler pass (pass/host_bias.cpp) handles the game's addresses in the calls that use them. */
 #include <stdlib.h>
 #include <string.h>
 

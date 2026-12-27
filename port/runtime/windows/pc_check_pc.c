@@ -1,5 +1,8 @@
-/* port/runtime/windows/pc_check_pc.c: the parts of check-pc.exe on the PC itself: Windows, the game's fixed memory, the
-   folder of the saves and its lock, the clocks. */
+/* port/runtime/windows/pc_check_pc.c checks whether Windows can run the game,
+   reserve its memory, keep its saves and meet its timing needs.
+   Start with part_system for Windows and the processor, part_memory for fixed
+   addresses, part_drives for saves and settings, part_lock for two copies
+   sharing a saves folder or part_clock for power settings and short waits. */
 
 #include "pc_check.h"
 #include "../host_memory.h"
@@ -63,9 +66,11 @@ static const char *who_sits(char *to, size_t size, const char *words)
 	return to;
 }
 
-/* the places of the game's memory, which the runtime holds before main as
-   in the game, then the graphics memory's two views, where the graphics
-   device puts them; says what is wrong and gives 1, or 0 */
+/* Checks the fixed memory ranges the runtime reserves before main, as it does
+   in the game. Then maps the two views of graphics memory at the addresses
+   the graphics device uses and checks that a write through one is visible
+   through the other.
+   Reports the problem and returns 1 on failure. Returns 0 on success. */
 static int look_at_memory(void)
 {
 	const struct port_host_place *places;
@@ -131,7 +136,9 @@ static int put_file(const char *path, const char *text)
 	return close(file) == 0 && good ? 0 : -1;
 }
 
-/* the names in a folder that start as the host layer's own second names do */
+/* Counts entries in this folder whose names begin with port~.
+   The Windows file layer uses this prefix for temporary names when it
+   replaces or deletes open files. */
 static int second_names(const char *folder)
 {
 	DIR *list = opendir(folder);
@@ -224,7 +231,11 @@ static uint64_t bytes_of_copies(const char *root)
 #define COPIES_MB 1600
 #define IMAGE_MB 5000
 
-/* folder: a folder of the check's own in root, where the game's saves are */
+/* Reports the drive type, file system, precision of file times and available
+   space for map copies and saves. Also reports when unpacking a disc image
+   may need more space.
+   folder is the check's own directory inside root, the game's saves folder.
+   place identifies which saves folder the game uses. */
 static void look_at_drive(const char *folder, const char *root, int place)
 {
 	port_wide path[PORT_HOST_WIDE_SIZE], volume[300], kind[64];

@@ -1,7 +1,12 @@
-/* port: the host side of the native networking on a POSIX host
-   (online_host_system.h; online_host.c has the part that every host shares,
-   and online_host_windows.c is this file's twin for Windows). Host code.
-   Built only with PORT_ONLINE_NATIVE, and empty on Windows. */
+/* port: implements the native network calls on a POSIX host.
+   Start with port_net_socket to see how the game gets a socket.
+   port_net_host_send_frame and port_net_host_read_frame handle datagrams.
+   port_net_host_wait checks which sockets are ready. The last two sections
+   list network interfaces and supply random bytes.
+
+   online_host_system.h describes the host calls. online_host.c holds the
+   shared code and online_host_windows.c handles Windows. This is host code.
+   It builds only with PORT_ONLINE_NATIVE and is empty on Windows. */
 
 #if defined(PORT_ONLINE_NATIVE) && !defined(_WIN32)
 
@@ -78,7 +83,8 @@ union port_net_host_address
 	struct sockaddr_storage storage;
 };
 
-/* the host's address for a plain one; 0 for a family it cannot take */
+/* Converts address to the host's format in host and returns its size
+   in bytes. Returns 0 for a null address or an unsupported family. */
 static socklen_t port_net_to_host(const struct port_net_address *address, union port_net_host_address *host)
 {
 	memset(host, 0, sizeof(*host));
@@ -364,8 +370,9 @@ int port_net_host_is_datagram(int s)
 
 /* ---- the interfaces ---- */
 
-/* a datagram socket pointed at the other address, which sends nothing, is
-   given the one it would send from */
+/* Finds the local IPv4 address the host uses to reach to. Returns 0
+   with that address in from, or -1 on failure. Connecting a datagram
+   socket lets the host choose the address without sending anything. */
 int port_net_host_way_to(const unsigned char *to, unsigned char *from)
 {
 	struct sockaddr_in host;

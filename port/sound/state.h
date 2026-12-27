@@ -1,7 +1,7 @@
-/* What the files of the sound device share: the device with its buffers and
-   streams, the settings that the game gives each of them, and the functions
-   that one file calls in another. The tests in C++ see the first part, the
-   settings. */
+/* Defines the records and functions that the sound device's files share.
+   Start at struct IDirectSound for the device and its lists of buffers and
+   streams. Their records are just above it. The settings that the game
+   gives them come first and are the only part the C++ tests see. */
 #ifndef PORT_SOUND_STATE_H
 #define PORT_SOUND_STATE_H
 
@@ -143,10 +143,10 @@ static inline double sound_low_band(struct sound_split *s, double input, double 
     return s->low;
 }
 
-/* Once a block, for what a filter keeps: a value too small for a normal float counts
-   as silence. Left alone it may never get to zero, since each step among
-   the smallest numbers rounds back to the same one, and a processor can take
-   a hundred times as long over those. */
+/* Sets a filter's saved value to zero if it is too small for a normal float.
+   Call this once per block. Otherwise the value may never reach zero because
+   each step rounds back to the same number. A processor can take a hundred
+   times as long to work with numbers that small. */
 static inline void sound_settle(double *kept)
 {
     if (fabs(*kept) < FLT_MIN)

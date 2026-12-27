@@ -1,4 +1,7 @@
-// Run the launcher in its own process, separate from the game.
+// Manage the player's game files and map packs, launch the game and share
+// the last run's report. Start at onCreate for the buttons and onResume
+// for the check of the installed files.
+// The launcher runs in a separate process from the game.
 // One worker checks, copies and deletes files. Only the UI thread updates
 // the buttons and shows the result.
 package io.github.kirklandsig.halo2port;
@@ -149,7 +152,8 @@ public final class Main extends Activity {
         });
     }
 
-    // A restart must see the folder and the kind of copy that go together.
+    // Save the request to resume a copy, or clear it if tree is null.
+    // Save the folder and the kind of copy together so they match after a restart.
     private void remember(String tree, boolean packs) throws IOException {
         String previous = preferences.getString("tree", null);
         boolean previousPacks = preferences.getBoolean("packs", false);

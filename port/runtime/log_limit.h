@@ -1,6 +1,6 @@
-/* port/runtime/log_limit.h: whose turn it is at the log's file. Two take turns:
-   the cut that keeps it short (log_limit.c), and the lines' way from the memory
-   to the file at a start that nobody watches (player.c). */
+/* port/runtime/log_limit.h: declares the lock shared by two log operations.
+   log_limit.c trims the log. When the game starts without a terminal,
+   player.c can move the log from memory to a file. */
 #ifndef PORT_LOG_LIMIT_H
 #define PORT_LOG_LIMIT_H
 

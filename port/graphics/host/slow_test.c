@@ -1,7 +1,9 @@
-/* port/graphics/host/slow_test.c: tests of the log that graphics_slow.c
-   writes for unusually slow frames and a frame rate that stays low.
-   Check which frames get a line, how their causes are described and
-   ordered, how often lines appear and what the final summary says. */
+/* Tests the log that graphics_slow.c writes for unusually slow frames
+   and a frame rate that stays low. Start with main for the checks.
+   test_said runs a case in a child process and collects its log through exit.
+
+   The tests check which frames get a line, how the log describes and orders
+   the causes, how often lines appear and what the final summary says. */
 
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -169,7 +171,8 @@ static void test_measured(void)
 	port_time_frame();
 }
 
-/* the same with every part timed, as in the app and with a times' file */
+/* Repeats the frame measurement with every part timed, as in the app.
+   Requesting a timing file enables full timing. */
 static void test_measured_whole(void)
 {
 	setenv("HALO2_PORT_GRAPHICS_TIMES", "/dev/null", 1);
@@ -184,7 +187,9 @@ static unsigned long test_ms_before(char const *said, char const *words)
 	return at ? strtoul(at, NULL, 10) : 0;
 }
 
-/* Allow either sleep to run long on a busy machine while checking the thread's own time. */
+/* Returns true if the log reports 39 to 50 ms of work, at least 69 ms holding
+   a picture back and at least 49 ms with the thread idle.
+   Either sleep can run long on a busy machine. */
 static int test_measured_times_match(char const *said)
 {
 	unsigned long const worked = test_ms_before(said, " ms the game worked"),
@@ -455,7 +460,7 @@ static void test_brief_delays_and_50_hz_skip_the_rate_report(void)
 	test_check("none for a stop, for late pictures or at 50 Hz", !test_lines(test_said(test_not_low), "pictures a second"));
 }
 
-/* Check that a drop in speed gives individual lines only at first. */
+/* Check how many individual slow frame lines appear after a sudden drop in speed. */
 static void test_sudden_slowdown_logs_only_the_first_delays(void)
 {
 	unsigned const lines = test_lines(test_said(test_sudden), "a slow frame,");

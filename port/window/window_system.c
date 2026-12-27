@@ -1,6 +1,9 @@
-/* port/window/window_system.c: the window on Windows, through the system's own
-   calls: its class, its messages and its thread (window_system.h has the other
-   files). On Linux all of them are empty.
+/* port/window/window_system.c: opens the window on Windows and handles its
+   messages through the system's own calls. Start at port_system_open.
+   port_system_run takes messages on a dedicated thread. Without that thread,
+   port_system_pump takes them through port_system_take_messages.
+   Both paths dispatch messages to port_system_procedure.
+   window_system.h lists the other files. On Linux all of them are empty.
 
    The thread. While a player holds the window by its title bar or a border, or
    has its system menu open, the system keeps the window's messages in a loop of
@@ -105,16 +108,15 @@ void port_system_player_is_here(void)
 	port_system_front.turns = 0;
 }
 
-/* On a busy PC the program's text window can come up after the game's window
-   and take the front. The player then looks at text, and neither keys nor
-   gamepads reach the game (port_window_pads_away, window_player.c) until the
-   game's window is clicked. So in its first seconds the window takes the front
-   back from that one, and from no other: three times at most, since the text
-   window may be in front for a moment as this one opens, and come up again
-   later. With the first key or button here it is over: from then on a text
-   window in front is the player's doing.
-   (A terminal program that shows the text in a window of its own is that
-   window's owner.) */
+/* Bring the game back to the front if its own text window takes the front
+   during startup. A terminal that displays the text can own that window,
+   so check the owner too. Leave other programs alone.
+   On a busy PC the text window can appear late. Until the player clicks
+   the game, neither keys nor gamepads reach it (port_window_pads_away in
+   window_player.c). The text window can also appear more than once.
+   Take the front back at most three times in the first 30 seconds.
+   Stop at the first key or button press in the game. From then on, assume
+   the player brings the text window forward on purpose. */
 static void port_system_leave_text_behind(uint32_t now)
 {
 	void *front, *text;
@@ -147,10 +149,12 @@ static void port_system_turn(void)
 
 /* ---- the messages ---- */
 
-/* The session ends (a shutdown, a log off): the system may end the program once its
-   message is answered, so it closes as at the player's close and is given a while to run
-   its exit-time functions. What other threads ask of the window meanwhile is answered at
-   each look at the queue: the game's thread may be ending the window at this moment */
+/* Start the program's exit immediately when Windows shuts down or the user
+   logs off. Skip the wait for a save or a network session that a player's
+   close can request. Windows may end the program as soon as we answer,
+   so give the exit functions time to run before returning.
+   Keep checking the queue to answer requests from other threads.
+   The game's thread may itself be closing the window. */
 static void port_system_session_ends(void)
 {
 	const uint32_t from = port_system_now();

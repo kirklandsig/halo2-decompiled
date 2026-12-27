@@ -33,7 +33,8 @@ s_physics_node_body_lists *__fastcall physics_model_build_node_body_lists(s_phys
 	}
 	return lists;
 }
-/* Makes a body of its own for each node that has one. The number of the body is its address. */
+/* Returns true and makes one body for a nonempty group. The group belongs to a node, or holds the parts
+   without a node when node is NONE. An empty group returns false. The body's number serves as its address. */
 bool __fastcall havok_component_build_model_body(s_havok_component *, s_physics_model_owner *, char const *, bool,
 	long node, long *, dword *, s_physics_body_groups *groups, s_havok_model_body_result *result)
 {
@@ -52,7 +53,9 @@ void __fastcall havok_component_rigid_body_add(hkRigidBody *body, s_havok_compon
 }
 void __stdcall havok_component_build_constraints(s_havok_component *, s_physics_model_owner *) {}
 
-/* Builds an object whose first nodes have a body each. Returns how many bodies it gets. */
+/* Builds an object with one body per node, starting at the first node. If first_without_node is true,
+   the first body has no node. Returns the number of bodies added, or NONE if that count or the number
+   of the last body added differs from the number built. */
 static long bodies_of(long body_count, bool first_without_node)
 {
 	model.rigid_body_count = body_count;

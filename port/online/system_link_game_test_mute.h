@@ -1,5 +1,7 @@
-/* port: the system link game test: a player who mutes another, and one who turns
-   its voice output off, in the lobby. full_house_test.cpp includes it too. */
+/* port: Tests who can hear whom in a system link lobby when a player mutes
+   another player or turns voice output off. Start at voice_muting_in_the_lobby.
+   The first client saves the host's player number so it can mute the host
+   again in the map. full_house_test.cpp includes this file too. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_MUTE_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_MUTE_H
 
@@ -87,7 +89,8 @@ static void mute_list_read(long controller = 0)
 	g_player_slots[controller].live = false;
 }
 
-/* the number of a mask's only bit; NONE when it has none, or more */
+/* Returns the player number if exactly one bit is set in the mask and it
+   is one of bits 0 through 15. Otherwise returns NONE. */
 static long only_bit(dword mask)
 {
 	for (long i = 0; i < 16; i++)
@@ -155,9 +158,11 @@ static bool muting_talk(unsigned int from, s_mute_part *heard)
 	return marked_yet;
 }
 
-/* whether this copy's game has the marks of the part, and no others. muter: this
-   copy is the first client; all: the players; own: this copy's; host_player: the
-   host's */
+/* Checks how many players mute the host and how many have voice output off
+   in this part. When the host is muted, it also checks that this copy's
+   player mutes the host if and only if this copy is the first client.
+   muter says whether this is the first client. all is the player mask.
+   own and host_player identify this copy's player and the host's player. */
 static void check_mute_marks(long part, const char *what, bool muter, dword all, long own, long host_player)
 {
 	long who_muted = NONE, muters = 0, off = 0;

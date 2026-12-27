@@ -20,7 +20,8 @@ public:
 static struct { long count; c_simulation_entity_definition *kinds[1]; } registry;
 static long room[sizeof(c_simulation_entity_database) / sizeof(long)];
 
-/* Carries out an update that was read for an entity with a small state. The entry holds what the packet left there. */
+/* Returns the number of times the game calls the update handler for an update it reads for a small state.
+   The identifier and state size describe the entry after earlier messages in the packet take effect. */
 static long updates(dword identifier, long state_size)
 {
 	c_simulation_entity_database *database = (c_simulation_entity_database *)room;

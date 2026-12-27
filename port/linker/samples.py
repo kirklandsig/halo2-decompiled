@@ -1,4 +1,7 @@
-"""--sample: a running program looked at every few seconds."""
+"""Sample a running Linux program at the interval set by --sample.
+
+Start with Sampler.take to see when it reads threads, game memory and the frame file.
+SampleView describes what a --sample-module function can read and how it adds watches."""
 
 import bisect
 import contextlib

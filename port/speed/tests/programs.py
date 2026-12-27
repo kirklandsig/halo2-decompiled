@@ -110,9 +110,13 @@ def numbers_in(line):
 
 
 def host_test(what, source, forms, name=None, words=(), host=None, without=()):
-    """Builds a host test as the port is built (with the compiler's WORDS, and none of the drawing's files WITHOUT names)
-    and runs it in each of FORMS side by side: a form is its arguments, then its name in FORMS or (a name, settings).
-    Their Runs, none after a check that WHAT did not build. Take the last line beginning with the test's name."""
+    """Build the host test with the port's compiler settings and run the requested forms in parallel.
+    WORDS adds compiler options. WITHOUT names drawing files to leave out of the link.
+    Each entry in forms contains the program arguments followed by a key in the FORMS settings
+    table or a (name, settings) pair.
+    Return a list of Run records in input order. Each uses the last output line that starts
+    with the test's name and a colon, or an empty string if no line matches.
+    If the build fails, record a failed check for WHAT and return an empty list."""
     host, title = host or CHOSEN[0], source[:-len("_test.c")]
     program, said = built(host, source, name or title, words, without)
     if not os.path.exists(program):

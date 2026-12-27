@@ -43,8 +43,9 @@ static bool finds_leaves(void (*walk)(void), unsigned char const *values, long s
 	return leaf_count == 2 && leaves[0] == 12 && leaves[1] == 13;
 }
 
-/* room is how many values the record of the walk holds. Too few do not always show in what a walk finds: the numbers go
-   to whatever the compiler has put behind the record. */
+/* Checks that the walk finds the same two leaves with and without commands that set values.
+   room is the number of values the walk's record holds. Check it separately because a write past the record
+   can leave the results unchanged. It overwrites whatever the compiler puts after the record. */
 static void check_walk(void (*walk)(void), long room)
 {
 	limit_check(finds_leaves(walk, first_value, 0), "the walk finds what is in the tree");

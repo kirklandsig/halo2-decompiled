@@ -1,5 +1,7 @@
 """With --windows, link one Windows executable per C library after the Linux link.
-Reuse its generated inline units, symbol groups and choices between duplicate definitions."""
+Reuse its generated inline units, symbol groups and choices between duplicate definitions.
+Start at link_windows. WindowsLink.make shows the build order. compare_programs checks the
+Linux and Windows game objects for differences that can make a network game drift apart."""
 
 import collections
 import os

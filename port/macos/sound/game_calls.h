@@ -4,16 +4,18 @@
 #include <stdint.h>
 #include "../pass/guest_bias.h"
 
-/* An object of the window's that the game hands back as 4 bytes, where the port's lists hold the whole address: given
-   the window's base by host_bias.cpp's rule (only an address with an empty upper half is the game's). Needed wherever
-   one is compared; reaching through it needs nothing. */
+/* PORT_MAC_OBJECT restores the full address of an object so it compares equal to the pointer in the port's lists.
+   The game hands back only 4 bytes. The macro adds the window's base to a nonzero pointer with a zero upper half.
+   NULL and full host pointers stay unchanged. host_bias.cpp already handles access through the pointer. */
 #define PORT_MAC_OBJECT(p) \
     ((__typeof__(p))((uintptr_t)(p) - 1 < 0xffffffffu ? GUEST_BIAS | (uintptr_t)(p) : (uintptr_t)(p)))
 
-/* The game calls a slot through the program's second mapping (window.c's mirror), where a variable named directly has a
-   second address: a lock taken there is, to the system's waits, not the lock the other threads hold. The slot holds
-   NAME##_slot, which leaves at once for the original through a pointer the loader of the program filled with its own
-   address. As a call through a pointer it also gets the whole address of each of the game's pointers (host_bias.cpp). */
+/* PORT_MAC_SLOT makes a wrapper for the game's method table. The wrapper calls the original method through a
+   pointer that the program loader fills with the method's original address.
+   The game enters the wrapper through the program's second mapping (mirror in window.c). A method running there
+   would see a second address for a directly named lock. The system would treat it as a different lock from the
+   one the other threads use. The indirect call also lets host_bias.cpp restore the full addresses of the game's
+   pointer arguments. */
 #define PORT_MAC_SLOT(result, name, parameters, arguments)          \
     static result (METHOD *volatile name##_original) parameters = name; \
     static result METHOD name##_slot parameters                     \

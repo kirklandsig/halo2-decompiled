@@ -54,8 +54,10 @@ class Hands:
         return True
 
     def answered(self, true, seconds):
-        """Wait up to SECONDS after a press for TRUE and return whether it came. A slow machine can take longer than
-        that for one picture, so the game gets two seconds of its own time in any case, in at most a minute more."""
+        """Wait for TRUE after a press and return whether it holds at the end.
+        A slow machine can take longer than SECONDS to draw one picture. If the first wait times out,
+        allow up to one more minute for TRUE or for two seconds of game time since the press.
+        A pause or a tick below the starting tick also ends the extra wait."""
         tick = self.game.tick or 0
         if not (yield from self.until(true, seconds)):
             yield from self.until(lambda: true() or self.game.paused or not tick <= (self.game.tick or 0) < tick + 60, 60)

@@ -1,7 +1,16 @@
-/* port/runtime/gamepad_windows_test_switch.h: part of the Windows gamepad test
-   (gamepad_windows_test.cpp): Switch Pro Controllers, read by their own reports
-   (gamepad_reports.c, gamepad_nintendo.c). The stand-in has two, and behind
-   them the halves of gamepad_windows_test_halves.h, which begin alike. */
+/* port/runtime/gamepad_windows_test_switch.h
+
+   This part of gamepad_windows_test.cpp tests how gamepad_reports.c and
+   gamepad_nintendo.c handle Switch Pro Controllers through device reports.
+
+   Start with run_switch for wired and wireless startup, controls, stick
+   calibration, lamps and motors. run_switch_silent covers missing replies
+   and calibration data. run_switch_open checks a delay while opening a pad.
+   run_switch_end checks motor stops on exit and after a crash.
+
+   The first two stand-in pads are Pro Controllers. The Joy-Con and
+   charging grip tests in gamepad_windows_test_halves.h use the remaining
+   records and share the setup and input helpers here. */
 
 static fake_switch_pad *g_switch_pads;
 
@@ -101,7 +110,10 @@ static bool switch_lamps_reach(int pad, long lamps)
 	return g_switch_pads[pad].lamps == lamps;
 }
 
-/* a stick's place as the kernel of a Linux PC gives it */
+/* Computes the expected stick value using the Linux kernel's scale.
+   The center maps to 0 and the two ends to -32767 and 32767.
+   Scale each side separately. A small adjustment keeps floating-point
+   roundoff from losing a whole step when the result is truncated. */
 static int switch_place(int value, const int ends[3])
 {
 	const double far = value > ends[1] ?
@@ -389,8 +401,10 @@ static void check_motors_run_without_replies(HANDLE pad)
 	switch_motors_reach(1, 0, 0);
 }
 
-/* Check that short reports give positive values for up and right.
-   Each 12-bit position occupies the high bits of a 16-bit word, without calibration. */
+/* Check that the game reads up and right as positive from short reports.
+   The stand-in shifts each 12-bit position into the high bits of a
+   16-bit word and reverses Y because the report counts down as positive.
+   The game reads these positions without stick calibration. */
 static void check_short_reports_give_stick_positions(HANDLE pad, int number)
 {
 	bool good = true;

@@ -1,6 +1,9 @@
 """port/runtime/windows_start_tests.py: the tests of the port's Windows start (windows/start.c and the part for each of
 Windows's two C libraries), for windows_tests.py.
 
+Start with programs(), which builds the four test programs. StartProgram.run() runs the tests for one program.
+Its run_launched() method covers the ways a player starts the game.
+
 windows/start_test.c is linked with each C library's part, and once more with its main under the plain symbol "main":
 four programs. Each is run
 
@@ -423,7 +426,9 @@ def output_problems(lines, wanted, unwanted):
 
 
 def first_caller_problems(output, errors):
-    """whether the callers of a crash in a library begin in the function that called it, which the output names"""
+    """Returns any problem with the first caller listed for a crash in a library.
+    The test accepts an address 1 to 255 bytes past the start of the calling
+    function. The program prints that function's address."""
     called = re.search(r"^called in (0x[0-9a-f]{8})$", output, re.M)
     first = next((m for m in map(FRAMES_LINE.match, errors.splitlines()) if m), None)
     if called and first and 0 < int(first.group(1), 16) - int(called.group(1), 16) < 0x100:
@@ -789,9 +794,10 @@ def start_file_problems(launching, bare, library, wine, env):
 
 
 def second_start_problems(exe, library, wine, env):
-    """a second start from the folder of a game that runs: it ends with the
-    reason, and that game's log stays its own. (what was wrong, the log's
-    text)"""
+    """Checks what happens when a second game starts from the same folder.
+    The second game must explain why it stops and exit with status 1.
+    The first must report that it ends by itself and exit with status 0.
+    Returns the list of problems and the text of the test log."""
     folder = exe.parent / (exe.stem + ".second")
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir()

@@ -1,9 +1,13 @@
-/* port/graphics/levels_test.h: the made-up levels of levels_test.cpp and room_test.cpp: tables as the game's
-   own lie in memory, the materials they name, and a draw of each.
+/* port/graphics/levels_test.h: builds and draws the test levels for levels_test.cpp and room_test.cpp.
+   Start with build. It writes the tag tables in the game's layout in device memory.
+   level_there sets the game's pointers to those tables or clears them while a level loads.
+   frame draws the materials and returns a hash of the picture.
 
-   The program stands for the game: it defines the game's pointers to its loaded tags (graphics_level.c names
-   them weakly, so the ones here take their place), sets them to null while a level "loads", and lays a level's
-   materials in the device's memory. So one file of a program includes this. */
+   Follow one material through build_material and material_draw. Both use the same rules for
+   its program, render states and textures. The backend reads the tables to prepare for the draws.
+
+   Only one file in each program may include this header. It defines the game's pointers to
+   loaded tags in place of the weak definitions in graphics_level.c. */
 #ifndef PORT_GRAPHICS_LEVELS_TEST_H
 #define PORT_GRAPHICS_LEVELS_TEST_H
 
@@ -315,8 +319,9 @@ static void clear_all(DWORD color)
 	D3DDevice_Clear(0, NULL, 0xf3, color, 1.0f, 0);
 }
 
-/* one material's square in its cell: the states under every pass, and then the pass's own. SMALL: the bitmaps of
-   several levels are not all read from the disk yet */
+/* Draw one material as a rectangle in its cell. Set the states common to all passes first,
+   then the pass's own states. When small is set, a small bitmap stands in for a bitmap
+   whose smaller levels are still loading from disk. */
 static void material_draw(int level, int m, int way, int cell, int small)
 {
 	stage_kind const &kind = kinds[m % 4];

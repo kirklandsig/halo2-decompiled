@@ -1,4 +1,6 @@
-"""The steps in which a made-up player walks, fires, strikes and dies."""
+"""These checks simulate players walking, firing, striking and dying.
+Start at a_player_is_held_to_its_speed_and_rounds for speed and ammunition.
+See a_strikes_points_go_by_the_settings for scoring and a_walker_takes_the_way_another_found for shared routes."""
 import math
 import re
 import types
@@ -107,9 +109,10 @@ def a_player_is_held_to_its_speed_and_rounds():
 
 
 def faults_of_a_shot(kept, takes, variant={}, carrier=None, wall=False):
-    """{game hits 6}: the other player comes from ahead, and each press of the trigger takes TAKES of its
-    shields; or each strike, when the CARRIER of a ball is the one that is asked (0). A WALL is between the two
-    until the player turns away once."""
+    """Return the faults that {game hits 6} reports as the other player approaches from ahead.
+    CARRIER is the player holding the ball, or None for a game without a ball.
+    Player 0 strikes instead of firing when carrying the ball. Each hit takes TAKES from the other player's shields.
+    A WALL blocks hits until player 0 turns away once."""
     game = PlayedGame(2 if carrier is None else 3, {0x68: 0, 0x69: 0, 0x2c: 1, 0x66: 0} | variant)
     if carrier is not None:
         game.put(game.ENGINE + THINGS, "<Iihxxii", 1, 0x12, -1, 0x10 + carrier, 0x710000 + carrier)
@@ -177,8 +180,9 @@ def a_shot_takes_what_the_settings_say():
 
 @check
 def a_strikes_points_go_by_the_settings():
-    """{game strikes N} and {game spites N}: the points of a strike in the first type, with setting 0x1c and without it,
-    for the life of the leader, of another and of who shares the lead; and of one among those who are no juggernaut."""
+    """Check the minimum and maximum points for a kill in {game strikes N} and {game spites N}.
+    In Slayer, test setting 0x1c on and off for victims who lead, share the lead or trail.
+    In Juggernaut, check the score when the killer, the victim or a third player is the juggernaut."""
     for on, points, killer, victim, wants in ((0, {0: 0, 1: 0}, 0, 1, (1, 1)), (1, {0: 0, 1: 0}, 0, 1, (2, 2)),
                                               (1, {0: 2, 1: 0}, 1, 0, (3, 3)), (1, {0: 1, 1: 0}, 1, 0, (2, 3)),
                                               (1, {0: 4, 1: 0, 2: 1}, 1, 2, (2, 2)), (0, {0: 4, 1: 0}, 1, 0, (1, 1))):

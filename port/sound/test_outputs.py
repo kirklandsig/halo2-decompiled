@@ -1,6 +1,8 @@
-"""The host outputs (the table in output.c, host_output.c, alsa.c, pulse.c and output_windows.c), by outputs_test.c and the
-mixer's own fixtures, each against a stand-in of its host's library (outputs_test_host.h). No check needs a sound card or
-a sound server."""
+"""Test the host outputs in output.c, host_output.c, alsa.c, pulse.c and output_windows.c.
+Start with linux_outputs or windows_outputs. Both use outputs_test.c and the mixer's recordings
+with stand-ins for the host libraries (outputs_test_host.h). See installed_library for the system's
+ALSA library and wine_devices for Wine's wave calls. No check needs a sound card or a sound server.
+"""
 from pathlib import Path
 import struct
 import time
@@ -120,7 +122,9 @@ def auto_takes(runs, wanted, **settings):
 
 
 def linux_outputs(bench, check):
-    """Gives what checks the long runs once they are done"""
+    """Start the long Linux runs and perform the short checks.
+    Call the returned function to collect and check the clock and output runs that are still in progress.
+    """
     bench.program("outputs_test", FILES, WRAPS["linux"])
     bench.program("follow_test", ("clock_follow",))
     retry = bench.start("follow_test", ["retry"]).finish().value("RETRY")
@@ -188,9 +192,11 @@ def mixer_through(bench, check, kind):
 
 
 def installed_library(runs):
-    """This PC's own kernel sound library. First its default device is the way to a sound server, and the library's part for
-    that is not installed: no wait brings it. Then a device that does not exist: the output waits for one, with a look a
-    second that loads the library again, and what it read has to go with it"""
+    """Check how the installed ALSA library handles a missing plugin and a missing device.
+    A missing plugin for the sound server cannot appear by waiting for a device.
+    For a missing device the output retries once a second and reloads the library each time.
+    Check that the process does not keep accumulating memory as it retries.
+    """
     settings = {"HALO2_PORT_SOUND_ALSA_LIBRARY": "", "HALO2_PORT_SOUND_ALSA_DEVICE": "port_test_no_such_device"}
     devices = runs.bench.folder / "no_such_bridge.conf"
     devices.write_text("pcm.!default { type port_test_no_such_bridge }\n")
@@ -213,7 +219,9 @@ def installed_library(runs):
 
 
 def windows_outputs(bench, check):
-    """Gives what checks the long runs once they are done"""
+    """Start the long Windows runs and perform the short checks under Wine.
+    Call the returned function to check the long runs and then repeat the short playback test.
+    """
     bench.program("outputs_test", FILES, WRAPS["windows"])
     runs = Runs(bench, check)
     long_runs(runs, "windows")

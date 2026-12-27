@@ -1,6 +1,7 @@
 /* Finds space below 4 GB for the app's game image, heap and stacks.
    It skips the game's fixed physical and graphics addresses and prefers the upper half
-   so the game can allocate virtual memory in the lower half. */
+   so the game can allocate virtual memory in the lower half.
+   It also describes the mappings below 4 GB for reports when the search fails. */
 #ifndef PORT_APP_SPACE_H
 #define PORT_APP_SPACE_H
 #include <stdint.h>
@@ -32,8 +33,8 @@ static inline size_t port_stack_size(size_t requested)
 
 typedef int port_reserve_at(uintptr_t, size_t);
 
-/* take returns nonzero when it reserves size bytes at the proposed address.
-   Return the first address it reserves, or zero if none fits. */
+/* Return the first address that take reserves, or zero if none fits.
+   take returns nonzero when it reserves size bytes at the proposed address. */
 static inline uintptr_t port_find_space(size_t size, port_reserve_at *take)
 {
 	static const uintptr_t ranges[][2] = {
@@ -68,8 +69,10 @@ static inline int port_java_range(const char *line, char *name, size_t size)
 	return 1;
 }
 
-/* No paths, file offsets or permissions in the map sent back to the app.
-   Keep enough room for the reason and the end of the run. */
+/* Write the start address and byte count of each mapping below 4 GB in hex.
+   Include the Java heap name for large Java mappings. Omit paths, file offsets
+   and permissions from the report sent to the app. Keep enough room for the
+   reason and the end of the run. */
 static inline void port_low_map_text(char *text, size_t size)
 {
 	FILE *maps = fopen("/proc/self/maps", "r");

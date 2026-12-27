@@ -1,10 +1,16 @@
-"""port/winplay/player/level.py: the player of every level after the second (--answer-level).
+"""Play the campaign levels after the second with --answer-level.
 
-The level's own script threads say what it waits for, mostly that the player stands in a trigger volume. LevelAnswer goes for
-these waits one after another until the level is over. What it does on the way is in the modules beside this one, a class for
-each part with that part's state: fresh() has all of it, and calls begin_again() for what is kept only until a set back. This one
-holds them together: what is read at each look, the order in which the parts are asked, what happens at the volume itself,
-and what a way back to a checkpoint or another level makes of it all."""
+Start with LevelAnswer.poll. Each time it runs, read_all gathers the latest observations and
+checks whether the turn is already over. If the turn continues, do_first chooses the first action
+that needs attention.
+
+The level's script threads say what they wait for. Most waits require the player to stand in a
+trigger volume. LevelAnswer handles these waits in turn, including what happens inside the volume,
+when the game returns to a checkpoint and when another level begins.
+
+Each class in PARTS supplies behavior and state from a neighboring module. Its fresh() method
+sets up all its state. Where the class defines begin_again(), fresh() calls it to set up the state
+that resets when the game goes back to a checkpoint."""
 
 import collections
 import math
@@ -98,8 +104,9 @@ class LevelAnswer(*PARTS, VolumeAnswer):
     # ---- what is read
 
     def read(self, samples, after=None):
-        """The newest read of the camera and the unit, with the box gone for. The way the player faces is the look's own
-        record's where that is read: the camera's is as old as the last picture."""
+        """Return the latest camera and unit reading with the target box, or None if no reading qualifies.
+        Use the player's own yaw when available because the camera can lag by a picture.
+        Keep the camera's pitch and save its original direction under "camera" when replacing the yaw."""
         r = self.newest_read(samples, after, ("unit centre",))
         if r is None:
             return None
@@ -222,7 +229,9 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         return after if p.get("dash") else None
 
     def unit_step(self, view, pad, now, second, r, scripts):
-        """What the unit itself needs comes before any wait: it is on board of something, in danger, in a fight, or stuck."""
+        """Handle the player's immediate needs before pursuing a script wait.
+        Return True when riding, dodging, fighting, reloading or starting a save takes this turn.
+        A save can also start recovery when the player is stuck. Return False to continue the turn."""
         if self.deck_step(view, pad, now, second, r, scripts.tests) or \
                 self.playing() and self.dodge_step(view, pad, now, second, r) or self.fight_step(view, pad, now, second, r) or \
                 self.load_step(view, pad, now, second, r):
@@ -504,8 +513,10 @@ class LevelAnswer(*PARTS, VolumeAnswer):
     # ---- the level's clock
 
     def clock_went_back(self, view, pad, now, second):
-        """What the game time and the level's count of volumes say of a new read: whether another level began, this one's
-        play began, or it was set back. The two are not read at one instant, so another count alone has to be read twice."""
+        """Check the game clock and volume count for a level change, the start of play or a return to an earlier time.
+        Return True when set_back handles the change and the caller must end this poll.
+        A clock drop with no active progress to reset can return False.
+        The clock and count are read separately, so a changed count needs two readings unless the clock also drops."""
         gt = self.scripts.game_time()
         if gt is None:
             return False

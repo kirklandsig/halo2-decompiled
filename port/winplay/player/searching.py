@@ -1,7 +1,10 @@
 """Search for a way to a trigger volume when a direct walk stalls.
 
-WaySearch lays a grid around the unit. Each push aims for the next cell's centre. The unit's resulting
-position tells the grid which steps work. Near a box on another floor, a finer grid helps find narrow stairs."""
+Start with search_step(). It uses a WaySearch grid around the unit to choose the next cell
+and aims a push at its center. judge_step() uses the resulting position to record which steps
+work. Near a box on another floor, a finer grid helps find narrow stairs.
+
+Before each search step, search_to_way() can end the search and rejoin a route from the way file."""
 
 import math
 

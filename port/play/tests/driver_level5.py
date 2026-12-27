@@ -1,4 +1,9 @@
-"""The fifth level: its play begun, its waits, the way to the platform that walks, and the fight on it."""
+"""Check how the driver plays level 5 and boards the walking platform.
+
+Start with fifth_level_ways for the routes before the platform. The next checks cover the start
+of play, waits, shelter, running and weapons. Aboard simulates the platform for the checks
+of the jump from the ledge, movement on deck and fights with the crew.
+"""
 import math
 import struct
 
@@ -75,7 +80,8 @@ class Aboard:
                                                      *at4(*place))
 
     def jump(self):
-        """Onto it, once it has stood."""
+        """Sample the stationary platform from the ledge until the driver requests a jump.
+        The caller supplies the unit's position after the jump."""
         for tick in (10000, 10060, 10119, 10180):
             self.d.platform(tick, self.reads, LEDGE)
             self.d.aboard(100.0, tick, LEDGE, AHEAD)

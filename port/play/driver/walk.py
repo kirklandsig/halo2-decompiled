@@ -1,5 +1,8 @@
 """Walk to a goal along a known route, straight toward its volume or by grid search (search.py).
 
+Start with Walk.approach. It checks the last push and chooses how to continue.
+Walk.follow_way handles the next waypoint and obstacles on a known route.
+
 A known route lists waypoints in the start's frame as (x, y), (x, y, height) or (x, y, height, "jump").
 The driver calls these routes hints. In s, "known_line" selects a route and "known_point" its next waypoint.
 "known_fails" counts consecutive pushes that move less than 0.3, excluding fine adjustments.
@@ -227,8 +230,9 @@ class Walk:
             tick, s["search_kept"]["steps"], goal))
 
     def way_again(self, goal, way, pos, tick):
-        """The known way was given up as blocked and the walk straight at the volume has ended too: a later place of the
-        way within 3.0, if there is one, before any search, twice a goal."""
+        """Return True if the walk can resume at a later waypoint less than 3.0 away.
+        Try this after a blocked route and a failed straight walk, before starting a search.
+        Resume this way at most twice per goal."""
         s, again = self.s, self.s.setdefault("known_again", {})
         if not way or not self.o["hints"] or s.get("known_shut") is None or again.get(goal, 0) >= 2:
             return False
@@ -248,8 +252,9 @@ class Walk:
         return True
 
     def follow_way(self, goal, way, lines, pos, fw, tick, last, own):
-        """The next push along the known way. True while it is walked; False once it is walked to its end or given
-        up."""
+        """Advance the walk along the known route. Return True if this uses the current sample.
+        Return False if the route ends, the driver gives it up or it cannot push toward the next waypoint.
+        The caller can then try another way to the goal."""
         s = self.s
         if "known_point" not in s:
             s["known_point"], s["known_fails"] = self.nearest_point(way, pos), 0

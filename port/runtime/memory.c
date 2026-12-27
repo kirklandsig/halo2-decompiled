@@ -2,8 +2,13 @@
    memory, its physical memory at a fixed address, the default heap, how much is
    free), and one block seen at two addresses for the graphics memory
    (host_memory.h). The game's code has some of these addresses in it, so the
-   program holds them from its start, before a driver can take them. How the
-   host maps pages is in memory_linux.h and memory_windows.h. */
+   program holds them from its start, before a driver can take them.
+
+   Start with port_places_hold and port_places_start. They reserve the
+   fixed addresses and identify the part the game shares with the first
+   graphics view. port_host_map_twin maps the graphics memory.
+   port_XPhysicalAlloc gives the game its physical memory.
+   The host maps pages in memory_linux.h and memory_windows.h. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows, and its pages */
@@ -299,8 +304,10 @@ void port_places_tried(int count, const char *holder)
 	snprintf(port_again_holder, sizeof(port_again_holder), "%s", holder);
 }
 
-/* the start before this one's words, taken out of the environment: a
-   program this one starts has a start of its own. Whether there was one */
+/* Reads the retry count and the description of what blocked the first
+   start from PORT_AGAIN_SETTING. Returns 1 if the setting is present
+   and 0 otherwise. Removes it from the environment so a program we
+   start keeps its own count. */
 int port_places_before(void)
 {
 	const char *before = port_setting(PORT_AGAIN_SETTING);
@@ -390,7 +397,9 @@ __attribute__((constructor(101))) static void port_app_start(void)
 	port_places_start();
 }
 #else
-/* the Linux C library passes a start-up function the program's arguments */
+/* Sets up the Linux launch, settings, log and fixed memory ranges before
+   the game starts. The Linux C library passes the program's arguments
+   and environment to this function so it can hand them to port_start_beside. */
 __attribute__((constructor(101))) static void port_linux_start(int argc, char **argv, char **envp)
 {
 	if (port_start_beside)
@@ -433,11 +442,12 @@ static uintptr_t port_reservation_page(uintptr_t address)
 	return address;
 }
 
-/* pages of the reservation given to the game, in place, in each part:
-   below the tail's boundary committed in the reservation; above it
-   committed in the tail's own reservation, or, when the twin block holds
-   the tail, the block's pages zero-filled and given the protection
-   where possible (a shared 16 KB page stays writable). Whether it worked. */
+/* Gives the game pages at their reserved addresses. Returns 1 if every
+   part of the request succeeds and 0 otherwise.
+   Below the tail boundary, commits pages in the game's reservation.
+   Above it, commits pages in the tail's reservation if it still exists.
+   If the twin block holds the tail, clears those bytes and applies the
+   requested protection where possible. A shared 16 KB page stays writable. */
 static int port_reservation_commit(uintptr_t address, size_t length, int protection)
 {
 	uintptr_t end = address + length, split = port_tail_split(address, end);
@@ -729,7 +739,8 @@ static int port_twin_overlaps(uintptr_t from, uintptr_t to)
 	return 0;
 }
 
-/* whether a view that did not come has no place that is held for it */
+/* Returns true if the view has no assigned place or the runtime no
+   longer holds that place. */
 static int port_twin_lacks_place(int place)
 {
 	return place < 0 || !port_places[place].held;

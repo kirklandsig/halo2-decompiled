@@ -25,7 +25,9 @@ def within(point, boxes, margin):
 
 
 def off_box(box):
-    """From standing in a trigger volume."""
+    """Return a function that measures how far a point is from the target area of a trigger volume.
+    It returns the distance and whether the point is in that area. The area leaves a margin
+    inside each side and below the top. It extends 0.01 units below the bottom."""
     size = box.extent
     pad = [min(0.3, size[0] / 4.0), min(0.3, size[1] / 4.0)]
 
@@ -54,7 +56,8 @@ class Grid(menu_fight.Ways):
         self.falls = {}         # what deep() has worked out
 
     def around(self, column, reach, height, close):
-        """The places in the columns so far round one whose floor is nearer to a height than close."""
+        """Return the places within reach columns of the given column along each horizontal axis.
+        Keep only floors whose height differs from height by less than close."""
         return [(x, y, i) for x in range(column[0] - reach, column[0] + reach + 1)
                 for y in range(column[1] - reach, column[1] + reach + 1)
                 for i, h in enumerate(self.mesh.floors.get((x, y), ())) if abs(h - height) < close]
@@ -123,7 +126,8 @@ class Search:
         self.carried = {}       # place -> the steps that such a column makes from there
 
     def held_at(self, point):
-        """The unit was held at a point: another way is better."""
+        """Set the route penalty for places near the point where the unit got stuck.
+        This makes the search favor another route."""
         column = self.grid.place(point, 3)
         for place in self.grid.around(column, 2, point[2], 1.0) if column else ():
             self.worse[place] = HELD

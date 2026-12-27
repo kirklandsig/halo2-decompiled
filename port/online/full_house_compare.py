@@ -1,14 +1,19 @@
-"""port/online/full_house_compare.py: whether the copies of a full house agree.
-full_house_test.cpp plays the games; each copy writes down what it saw
-(full_house_test_*.h, a file for each subject), and here the lists are held
-against each other: the results, what the game says of a ball, a flag or a
-hill, where things lie, who jumps on whose screen, who hit whom, what each
-player looks like, and what the announcer has to say.
+"""Compare what each copy of the game records during a full house test.
+full_house_test.cpp plays the games. The full_house_test_*.h files record
+what each copy sees in a separate file for each subject.
 
-Each function that begins with same_ takes the folder of the copies' files and
-the copies' names, says what it found, and whether the copies agree. LATER is
-what the names of a later game's files end with. full_house_compare_test.py
-tries them on made-up lists."""
+Start with the same_ function for the subject you want to check.
+same_results checks scores and results. same_objective checks objectives
+or vehicle seats and rollovers. same_places checks where flags and balls
+lie. same_world checks objects and machines on the map. same_hits checks
+attacks, same_looks checks player appearance and equipment, and same_words
+checks announcements. same_jumps reports sudden movements. Their number
+depends on the network, so it fails only for missing or unfinished jump lists.
+
+Each same_ function takes the folder containing the files and the names of
+the copies. It prints its findings and returns True if its checks pass.
+LATER is the filename suffix for a later game. full_house_compare_test.py
+tests these functions with made-up lists."""
 import collections
 import functools
 import itertools
@@ -31,8 +36,8 @@ APART = {"beside": 10, "scope": 18, "needles": 10, "charged": 10}   # the two of
 
 
 def same_results(exchange, names, players, later=""):
-    """Whether these copies hold the same results of the game; says who
-    has what."""
+    """Return True if every copy records identical results with at least PLAYERS player rows.
+    Print the scores and show where the results differ."""
     held = {}
     for name in names:
         try:
@@ -349,9 +354,10 @@ class MachineWay:
         self.host, self.wheel, self.k = host, wheel, 0
 
     def off(self, look, turned):
-        """How far a look is from where the leader had it half a second before at
-        the most (both copies' looks may be a frame or two off); how far from
-        where it was at that very time goes into TURNED."""
+        """Return the smallest difference between this reading and the leader's machine motion
+        from 500 milliseconds before the reading through 100 milliseconds after it.
+        The copies can sample a frame or two apart. Append the difference at the reading's
+        own time to TURNED."""
         host, ways = self.host, []
         for before in range(-100, 501, 50):
             then = look[0] - before
@@ -718,10 +724,10 @@ class Fights:
 
 
 def shots_beside(kinds):
-    """Shots aimed beside: the game's help brings them to the other, and
-    who aims with the mouse has none. A round or two of theirs hit by the
-    rifle's own spread, and of the bent ones more than half. Whether the
-    mouse's missed."""
+    """Return True if at most a fraction BENT of the mouse rounds aimed beside the target hit.
+    The rifle's spread can cause a few hits. Aim assistance can make more than half the rounds
+    hit, but mouse players get no assistance. If nobody tries this with a mouse, report that
+    the run does not test it and return True."""
     missed = [fights for (shooter, _, _), fights in kinds.items() if shooter.endswith("the mouse")]
     rounds, hurts = sum(fights.rounds for fights in missed), sum(fights.hurts for fights in missed)
     if hurts > rounds * BENT:

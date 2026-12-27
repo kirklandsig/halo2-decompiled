@@ -156,7 +156,8 @@ class Air:
             self.note()
 
     def note(self):
-        """How the first player's flight goes."""
+        """Record the first player's greatest distance from the route and the tick of arrival.
+        After arrival, collect the player's positions during the wait at the end of the route."""
         if self.came is None:
             self.off = max(self.off, min(math.dist(self.one.at, self.d.along(LINE, k, self.one.at, 0.0))
                                          for k in (1, 2)))

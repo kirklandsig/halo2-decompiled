@@ -1,6 +1,9 @@
-"""port/window/demo_log.py: read a run's logs and reports for demo.py.
-Summarise the window and sound messages, group the sampled frames into
-stretches of black, repeated or changing pictures, and explain how the run ended.
+"""Read a run's logs and reports for demo.py.
+Start with print_frames to inspect saved logs. For a new run,
+demo_run.report_run calls run_logs and run_reports to find the files.
+
+The summaries cover window and sound messages, stretches of black,
+repeated or changing pictures, and the reason the run ended.
 HALO2_PORT_WINDOW_COUNTS sets the sampling interval in frames."""
 
 import pathlib

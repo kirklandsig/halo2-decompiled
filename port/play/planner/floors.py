@@ -1,4 +1,6 @@
-"""A level's floors, structure by structure: laid out on a grid from its map file, kept, and searched for ways."""
+"""Build and save floor grids from a level's map file and search them for routes.
+Start with Floors.answer for the driver's requests. Floors.grid loads a structure's grid or calls
+Floors.lay to build it from collision surfaces."""
 import fcntl
 import math
 import os
@@ -40,8 +42,9 @@ class Frame:
 
 
 class Region(menu_fight.Mesh):
-    """The floors of the surfaces that touch a region (x0, x1, y0, y1, z0, z1) of a frame, with more surfaces added. The
-    region may be a function: it is given what the structure's own surfaces take up."""
+    """Build floors from the structure's surfaces and any extra surfaces inside the selected bounds.
+    The bounds are (x0, x1, y0, y1, z0, z1) in the given frame. A function can choose them from the
+    bounds of the structure's own surfaces. Test each surface's bounding box before clipping its four sides."""
 
     def __init__(self, memory, frame, region, more=()):
         self.frame, self.region, self.more = frame, region, list(more)
@@ -82,7 +85,8 @@ class Region(menu_fight.Mesh):
         self.low -= lift
 
     def touches(self, corners):
-        """Whether what a surface takes up touches the region."""
+        """Return True if the surface's bounding box extends inside the region on all three axes.
+        Contact only at a boundary does not count."""
         at = list(zip(*(self.frame.into(c) for c in corners)))
         return all(min(at[k]) < self.region[2 * k + 1] and max(at[k]) > self.region[2 * k] for k in range(3))
 

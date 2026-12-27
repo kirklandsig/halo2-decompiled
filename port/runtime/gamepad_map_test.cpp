@@ -25,7 +25,12 @@
    stream that never runs dry (/dev/zero) must not hold the backend's other
    pads up, the search must open each device that is no gamepad once,
    and last it must take two pads in number order (pty slaves stand in
-   for them). */
+   for them).
+
+   Start at main for the order of the tests. When HALO2_PORT_TEST_MODE
+   is set to a nonempty string, run_lines tests a mapping file or a pad
+   with no matching line. In the main run, write_lines sets up the maps
+   that the tests use. */
 
 #include "test.h"
 #include "test_root.h"
@@ -272,7 +277,9 @@ static bool next_state(HANDLE pad, DWORD *counter)
 	return false;
 }
 
-/* the events, a report, and the state it hands over */
+/* Sends SYN_REPORT to finish the events already sent. Returns true if
+   the gamepad's change counter changes within 2000 tries. On success,
+   g_state holds the new state and *counter holds its change counter. */
 static bool report(int fd, HANDLE pad, DWORD *counter)
 {
 	send_event(fd, EV_SYN, SYN_REPORT, 0);
@@ -437,8 +444,11 @@ static const char *join(char *buffer, const char *folder, const char *name)
 	return buffer;
 }
 
-/* one line as editors of Windows save a file: with a mark in front, or WIDE, with
-   16 bits a letter behind another mark */
+/* Writes one mapping line with a byte order mark and a Windows line ending.
+   With wide set, it writes the little-endian UTF-16 mark and adds a zero
+   after each byte of the line. This widens the two UTF-8 bytes in the
+   pad's name separately. Otherwise it writes the UTF-8 mark and the line
+   as it stands. */
 static void write_as_an_editor(const char *path, bool wide)
 {
 	static const char line[] = "03000000777700000100000000000000,Pad \xc3\xa9,a:b1,b:b0,platform:Linux,\r\n";
@@ -624,7 +634,9 @@ static void plain_buttons(int plain_end, HANDLE pad, DWORD *counter)
 		analog_only(0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff));
 }
 
-/* (the buttons of plain_buttons are down as it begins) */
+/* Checks Back, Start, both stick buttons and the four directions of the
+   hat. The shoulder and trigger buttons from plain_buttons are still down
+   when this test starts. */
 static void plain_hat(int plain_end, HANDLE pad, DWORD *counter)
 {
 	send_event(plain_end, EV_KEY, BTN_TOP2, 0);
@@ -806,7 +818,10 @@ static void halves_buttons(int halves_end, HANDLE second, DWORD *second_counter)
 		g_state.Gamepad.sThumbRY == -32768);
 }
 
-/* halves and the rest. *halves_end: its other end, which stays open */
+/* Checks how the map splits an axis between triggers, reverses an axis
+   and maps buttons to axes and axes to buttons. It also checks how the
+   map numbers the hat and the axes after it. *halves_end receives the
+   test's end of the socket pair, which stays open. */
 static void test_halves_pad(int *halves_end)
 {
 	DWORD insertions, removals, second_counter;
@@ -1131,8 +1146,9 @@ static void test_flood(bool gone, int *after_end)
 	XInputClose(late);
 }
 
-/* the search's list of devices that are no gamepads: more of them than it once held, each opened once; and one whose node
-   went and came again is looked at again */
+/* Checks that the search opens 70 devices that are not gamepads once
+   each, in number order. It must check a device again when its entry
+   disappears and comes back. */
 static void test_strangers(const char *input)
 {
 	char path[512];

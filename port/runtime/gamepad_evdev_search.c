@@ -1,5 +1,10 @@
-/* port/runtime/gamepad_evdev_search.c: looks for gamepads among the kernel's
-   event devices, and tells the player once of one that the game cannot use. */
+/* port/runtime/gamepad_evdev_search.c: finds gamepads among Linux event
+   devices and warns the player once about pads the game cannot use.
+
+   Start with port_evdev_search for the order of the search and
+   port_evdev_try for one device. port_evdev_tell_closed handles pads the
+   player lacks permission to read. port_evdev_tell_unknown handles devices
+   whose button layout the game cannot identify. */
 
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -184,10 +189,11 @@ static int port_evdev_entry(const struct dirent *entry)
 
 /* ---- a gamepad that the user may not read ---- */
 
-/* The kernel tells everyone which keys and axes a device has, also of one that
-   only some may open: a line of numbers of this program's long, the lowest
-   codes last. It lies beside the devices' folder as the system has them
-   (/dev/input and /sys/class/input). WHAT: "key" or "abs" */
+/* Returns 1 if the kernel lists BIT among the device's keys or axes.
+   WHAT is "key" or "abs". The kernel makes these lists readable even
+   when the player cannot open the device. For devices in /dev/input the
+   lists are under /sys/class/input. Each line holds hexadecimal words
+   the size of this program's long, with the lowest codes in the last word. */
 static int port_evdev_told_bit(const char *folder, const char *entry, const char *what, int bit)
 {
 	const int bits = 8 * (int)sizeof(long);

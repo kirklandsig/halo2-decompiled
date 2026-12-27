@@ -131,8 +131,9 @@ static long __stdcall make(struct object *factory, void *outer, const unsigned c
 
 static void *const factory_calls[5] = {[2] = let_go, [3] = make};
 
-/* Like Wine's decoder, require COM on the caller. A second setup
-   returns 1. Undo our own call in either case. */
+/* Returns true if the calling thread already has COM initialized in
+   the requested mode. Wine's decoder requires COM on this thread.
+   A second setup returns 1. Undo our own setup whenever it succeeds. */
 static int thread_ready(void)
 {
     void *library = dlopen("ole32.dll", RTLD_NOW);

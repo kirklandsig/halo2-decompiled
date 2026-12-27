@@ -1,4 +1,6 @@
-"""What the checks share: the scratch folder, the runner's calls, and stand-ins for names of the runner's."""
+"""These helpers register and run menu checks and compare the runner's memory offsets with the game's source.
+Start at check for registration and console_compile for the console's memory layout.
+The other helpers read scripts, manage scratch files, run programs and temporarily replace parts of the runner."""
 import contextlib
 import json
 import os
@@ -50,8 +52,8 @@ def run_on_watch_clock(*args, env=None, timeout=600):
 
 
 def wait_for(event, most=300.0):
-    """What EVENT() gives as soon as it gives anything, or its last answer after MOST seconds, which are there for a check
-    that would stand still for ever."""
+    """Call EVENT() until its result tests true and return that result.
+    If MOST seconds pass, return the last result so a stalled check cannot wait forever."""
     until, got = time.monotonic() + most, event()
     while not got and time.monotonic() < until:
         time.sleep(0.02)

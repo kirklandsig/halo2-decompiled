@@ -1,16 +1,20 @@
-/* port/graphics/vulkan/texture_memory.h: how many textures are kept, when one may go, and the blocks of memory they lie in.
+/* port/graphics/vulkan/texture_memory.h manages the texture table and the memory behind its images.
    Part of graphics_vulkan.c.
 
-   For room in the table the texture unread for longest goes. A failed allocation can cost many textures.
-   Neither takes one the draw at hand reads. Each waits for the card. Age is counted in draws (used_at: last read). */
+   Start at port_vk_texture_room. It makes room by removing the least recently read texture first.
+   A failed allocation can make port_vk_textures_release remove many textures. Both protect the
+   current draw's textures and wait for the card before freeing them. The draw number in used_at
+   records the last read. See port_vk_block_take for how an image gets space in a shared block. */
 
 /* ---- when a texture may go ---- */
 
-/* Whether the card has finished every draw that read the texture, though it may
-   still work on a later submission: one that is finished was given when the
-   last of those draws was over. With HALO2_PORT_VULKAN_TEXTURE_UNREAD=0 the
-   answer is always no, so that the texture waits for the submission at work
-   too, which on a card with a full frame to draw takes most of that frame */
+/* Returns 1 if a finished submission proves that the card has finished
+   every draw that read the texture. Later submissions may still be running.
+   A draw can span submissions, so the draw count at submission must be
+   greater than the number of the last draw that read the texture.
+   HALO2_PORT_VULKAN_TEXTURE_UNREAD=0 always returns 0. The caller then
+   waits for pending work too, which can take most of a frame on a card
+   with a full frame to draw. */
 static int port_vk_texture_unread(struct port_vulkan_texture const *texture)
 {
 	static int asks = -1;
@@ -288,10 +292,12 @@ static uint64_t port_vk_draws_shown[2];
 #define PORT_VK_TEXTURE_SECONDS 10
 static uint64_t port_vk_draws_second[PORT_VK_TEXTURE_SECONDS + 1];
 
-/* memory made free for port_vk_allocate: every texture that the draw at hand
-   does not read (all), or that no draw has read since the present before the
-   last, and every block that is empty then; 0 when there was neither. (A
-   texture that is being made has no memory yet) */
+/* Frees texture memory for port_vk_allocate. Returns 0 if nothing goes.
+   Only textures with their own allocation or a reservation in a block
+   can go. A texture under construction has no memory yet.
+   Always keep textures the current draw reads. Unless all is set, also
+   keep those read since the next-to-last present that had draws.
+   Free every block that is empty afterward. */
 static int port_vk_textures_release(int all)
 {
 	int i, any = 0;

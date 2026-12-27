@@ -1,5 +1,9 @@
-/* port/graphics/graphics_slow.c: a line in the log for a frame that took
-   far longer than those before it, with its causes in words.
+/* port/graphics/graphics_slow.c logs why a frame takes much longer than
+   usual and where the time goes when the frame rate stays low.
+
+   Start at port_slow_frame. For a single slow frame, port_slow_split
+   divides the time by cause and port_slow_text writes the explanation.
+   For a low frame rate, follow port_steady_frame in the last section.
 
    A player who sees the game stand still for a moment can send the log,
    and no more: so the line has to say by itself what the time went to.
@@ -124,10 +128,12 @@ static int port_slow_is_rest(int part)
 	}
 }
 
-/* The game's waits are loops that keep the thread busy: their time and the
-   processor's in them go off first. What is left it worked, as far as it had
-   a processor (where the host counts that), and else it stood still. The two
-   clocks are not read at one moment, so no part may take more than there is */
+/* Divide the game thread's time outside the separately timed steps into
+   time waiting for another thread, time working and time without a processor.
+   The game waits in busy loops, so subtract both the elapsed time and the
+   processor time of those loops first. Where the host has no processor
+   clock, count the remaining time as work. The two clocks are read at
+   different times, so limit each share to the time still available. */
 struct port_slow_rest port_slow_rest(struct port_slow_frame const *f)
 {
 	struct port_slow_rest out = {0, 0, 0};
@@ -354,8 +360,10 @@ int port_slow_judge(uint64_t *usual, uint64_t frame_ns, uint64_t limit)
 
 static void port_steady_frame(struct port_slow_frame const *f);
 
-/* a frame's end (graphics_time.c): judged, told, and what was counted for
-   it begun anew */
+/* Check the finished frame against earlier frames and track the frame rate.
+   graphics_time.c calls this at the end of each measured frame. Add slow
+   frames to the exit report and log them as the line limit allows.
+   Clear the backend counts and wait reasons for the next frame. */
 void port_slow_frame(struct port_slow_frame *f)
 {
 	uint64_t const before = port_slow.usual;

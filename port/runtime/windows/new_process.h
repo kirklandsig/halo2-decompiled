@@ -22,8 +22,10 @@ struct port_process
 	unsigned long process_id, thread_id;
 };
 
-/* PROGRAM is the file's name and LINE the whole command line, which the call
-   may write into; INHERIT hands on every handle that may be */
+/* Starts a process and returns a nonzero value on success. PROCESS then holds
+   the handles and IDs of the new process and its first thread. PROGRAM names
+   the file. LINE holds the whole command line and the call may write into it.
+   If INHERIT is nonzero, the new process gets every inheritable handle. */
 __declspec(dllimport) int __stdcall CreateProcessW(const unsigned short *program, unsigned short *line, void *process_rules,
 	void *thread_rules, int inherit, unsigned long flags, void *environment, const unsigned short *folder,
 	struct port_start_up *start, struct port_process *process);

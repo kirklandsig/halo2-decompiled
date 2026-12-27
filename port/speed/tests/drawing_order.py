@@ -7,8 +7,9 @@ NO_PIXELS = ["graphics_pixel.c", "graphics_samplers.c"]
 
 
 def named_corners():
-    """A draw made from its different vertices against the device's whole way with the list written out, and three faults
-    put in on purpose."""
+    """Compare draws that refer to vertices by index with draws that list every vertex in full.
+    Check that both produce the same triangles, clipping results, counts and order.
+    Verify that the test detects three deliberate faults."""
     what = "the different vertices"
     runs = host_test(what, "named_corners_test.c", [
         (200000, fault, ("fault %d" % fault if fault else "as set", {})) for fault in range(4)], without=NO_PIXELS)

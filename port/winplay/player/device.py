@@ -1,4 +1,8 @@
-"""port/winplay/player/device.py: the first level's control, which its tutorial wants the player to use (--answer-device).
+"""Use the control required by the first level's tutorial (--answer-device).
+
+Start with DeviceAnswer.poll(). It decides when to walk, face the control, wait or press the button.
+DeviceAnswer.judge() measures the result of a push and adjusts the steering.
+VolumeAnswer and LevelAnswer also use these steering methods.
 
 The tutorial first wants the player near a flag of the level, then waits for a device group to read 1.0: the control's. The
 game considers a control for the action button when a line one unit long from the player's eyes meets its bounding sphere
@@ -179,9 +183,9 @@ class DeviceAnswer(Pushes):
         self.push.update(extra)
 
     def note_groups(self, r):
-        """Tracks the control's group and the group read through its "position group" handle.
-        When the position group watches and game memory are available, records when the control first
-        reads as usable and when its group first reads as set."""
+        """Track the sampled value of the control's group and read its power group through the power group handle.
+        Keep the first power and position group indices. When the power group watches and game memory
+        are available, record when the control first reads as usable and when its group first reads as set."""
         value = r["group"]
         self.first_group = value if self.first_group is None else self.first_group
         self.highest = value if self.highest is None else max(self.highest, value)

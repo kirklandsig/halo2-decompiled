@@ -68,8 +68,10 @@ static unsigned long const port_bodies[][32] =
 };
 
 /* Runs one surface velocity test and writes the body's velocity and packed state to out.
-   The first count moving materials are tried with an extra contact of the first material and possible support contacts.
-   A set flag disables pushes. Bit m of have says whether material m supplies a velocity. */
+   Mark one contact for each material from 1 through count as moving. Mark a second
+   contact for material 1 as moving too. The other contacts can provide support.
+   A set flag disables pushes. Bit m of have says whether material m supplies a velocity.
+   A material with its bit clear contributes zero velocity. */
 static void port_body(float const *in, float *out, unsigned count, unsigned flag, unsigned have)
 {
 	static __attribute__((aligned(16))) char component_room[0x400];
@@ -162,7 +164,8 @@ static int port_rows(unsigned long const (*bodies)[32], int rows)
 		memcpy(in, bodies[n], sizeof(in));
 		memcpy(&bits, &in[15], 4);
 		bits >>= 3;
-		/* The first case varies the material count and whether pushes are disabled. */
+		/* The first case varies the material count, whether pushes are disabled
+		   and whether material 1 supplies a velocity. */
 		port_body(in, out, 1 + bits % 3, (bits >> 4) & 1, 14 ^ (((bits >> 5) & 7) == 7 ? 2 : 0));
 		port_body(in, out + 4, 3, 0, 14);
 		port_body(in, out + 8, 2, 1, 14);

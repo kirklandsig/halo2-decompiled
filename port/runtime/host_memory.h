@@ -60,13 +60,15 @@ void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, cha
    port's graphics memory is one block that both addresses show: what is
    written at one is read back at the other.
 
-   On Linux the block is a file in memory, mapped twice; on Windows it is a
-   part of the page file's memory with two views. A view begins at a multiple
-   of 64 KB there. So the two addresses must lie at the same distance behind
-   such a multiple, and the block has that distance in front: for the graphics
-   memory the game's last 0x5000 bytes. It must then be mapped before the game
-   asks for its own memory, as a start-up function does. Any thread may make
-   the two calls. */
+   On Linux the block is a file in memory mapped twice. On Windows it is
+   part of the page file's memory with two views. Each view starts on a
+   mapping boundary, every 64 KB on Windows, 16 KB on phones and 4 KB
+   on other Linux builds. The two addresses must have the same offset
+   from the boundary below them. The block includes that many extra bytes
+   at the front. For graphics memory these are the game's last 0x5000
+   bytes on Windows and 0x1000 bytes on phones. When the two share memory,
+   a startup function must map the block before the game asks for its own
+   memory. Any thread may make the two calls. */
 
 /* what port_host_map_twin returns when an address it needs is in use */
 #define PORT_HOST_TWIN_TAKEN 1
@@ -78,9 +80,11 @@ void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, cha
    - PORT_HOST_TWIN_TAKEN: something sits in the range of one, or on Windows
      between it and the multiple of 64 KB below. Nothing is mapped;
    - -1 with errno set: EINVAL for the arguments, else the host's reason.
-   Where two views were asked for, the log has a line on why they are not
-   there: what of the host's sits in the way of either one, or the host's
-   reason. */
+   For two views, the runtime reports what occupies a missing fixed
+   address or why the host refuses the mapping. It reports the first
+   such failure and allows another report after a successful mapping
+   of two views. Invalid arguments and conflicts with the game's own
+   allocation can return without a message. */
 int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length);
 
 /* Takes the views away (the same arguments as the map), and the runtime holds

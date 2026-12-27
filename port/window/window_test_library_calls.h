@@ -1,6 +1,11 @@
-/* port/window/window_test_library_calls.h: part of window_test_library.c.
-   Checks logging, long-running counters, drawing and loading failures, and
-   concurrent window calls with a simulated clock and a simulated SDL 2 ("the library"). */
+/* port/window/window_test_library_calls.h checks how the window handles
+   missing and failing SDL 2 calls. It uses the simulated library and clock
+   of window_test_library.c.
+
+   Start at every() to see how each call is tested with both ways of
+   drawing. every_run() checks one case. The individual tests above cover
+   logging, long-running counters, drawing and loading failures.
+   Start at threads() for calls from three threads at once. */
 
 /* Send more distinct notes than the window remembers (32 in window.c).
    A repeated note must still appear just once. */

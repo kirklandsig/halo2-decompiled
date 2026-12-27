@@ -175,15 +175,19 @@ AMBUSH = {"aboard5": (1072.0, 1077.7, 637.0, 642.0, -7.9, -6.4)}
 
 
 def door2061(driver):
-    """The doors before volume 61: script 298 unlocks them once 287 has set global 33, some time after 291 has seen
-    the unit in 31 and 33."""
+    """Check whether the unit can proceed through the doors before volume 61.
+    The first result is True if global 33 is set or unread. Goals.hold then ends the wait for this goal.
+    Script 298 unlocks the doors when script 287 sets global 33, some time after script 291
+    sees the unit in volumes 31 and 33."""
     told = driver.script_global(33)
     return told is None or bool(told), 6000, "global 33 not set, the doors shut (%d of at most %d ticks)", 600
 
 
 def door2032(driver):
-    """The door behind volume 29: script 299 opens it once 301 has set global 26, when the hall's two groups are dead or
-    after some 7,000 ticks."""
+    """Check whether the unit can proceed through the door behind volume 29.
+    The first result is True if global 26 is set or unread. Goals.hold then ends the wait for this goal.
+    Script 299 opens the door when script 301 sets global 26. That happens when both groups in the hall
+    are dead or after about 7,000 ticks."""
     told = driver.script_global(26)
     return told is None or bool(told), 9000, "global 26 not set, the door shut (%d of at most %d ticks)", 600
 
@@ -205,7 +209,8 @@ class Level5:
         return "after the fourth (tick %d before)" % last_tick if over else None
 
     def goal5(self, seconds, tick, reads, pos, fw, goal):
-        """The goals of this level that are no walk into a volume: the platform's last place, and the fight on it."""
+        """Wait for the platform to stop, then board it and fight its crew.
+        Return True for either platform goal, even while waiting. Return False for other goals."""
         if goal == "platform5":
             if self.script_global(18):
                 self.passed(seconds, tick, pos, "global 18 set: the platform has come to its last place")

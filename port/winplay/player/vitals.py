@@ -126,7 +126,9 @@ class Vitals:
         return sorted(others, key=lambda o: o["distance"])
 
     def note_read(self, before, v, second):
-        """The read kept for the report when it is another than the one BEFORE, and as a hit when the unit lost something."""
+        """Compare V with BEFORE to decide whether to record a reading or a hit.
+        Keep the first reading and changes in nearby enemy counts, body or shield that meet the reporting thresholds.
+        A smaller shield loss can restart the hit timer without adding a hit to the report."""
         body, shield = (before["body"] - v["body"], before["shield"] - v["shield"]) if before is not None else (0.0, 0.0)
         if (before is None or abs(body) >= 0.01 or abs(shield) >= 0.05 or
                 before["others within"] != v["others within"]) and len(self.vital_rows) < ROWS_KEPT:

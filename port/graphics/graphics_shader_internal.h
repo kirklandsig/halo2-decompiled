@@ -1,8 +1,11 @@
-/* port/graphics/graphics_shader_internal.h: what the files that write the backend's shaders share
-   (graphics_shader_*.c): a module's words as they grow, the operation codes, the single steps every
-   part is made of, and what a fragment shader keeps while its parts are written.
+/* port/graphics/graphics_shader_internal.h defines the shared tools that graphics_shader_*.c uses
+   to build SPIR-V shaders.
 
-   A step's function writes its instruction into the module and returns the id of its result. */
+   Start with struct port_spirv for the words, types and constants of a module. The operation codes
+   and helpers below it describe individual instructions. A helper that computes a value writes its
+   instruction into the module and returns the ID of the result.
+
+   For the state shared by the parts of a fragment shader, start with struct port_fragment. */
 
 #ifndef GRAPHICS_SHADER_INTERNAL_H
 #define GRAPHICS_SHADER_INTERNAL_H
@@ -308,27 +311,27 @@ uint32_t port_to_whole_far(struct port_spirv *s, uint32_t x);
 
 /* ---- what the vertex shader passes to the fragment shader (graphics_shader_vertex.c) ---- */
 
-/* what the vertex shader passes on, by row: row 0 the place (already
-   given the way the device puts the window: vulkan/pixel_draw.h), rows 1
-   to 6 the colour, the specular colour and the four texture coordinates,
-   row 7 the triangle's level of detail on the four stages and rows 8 and
-   9 its depth plane or its plane of 1/w, with the triangle's first float
-   in the buffer, its flag and one over its area or plane denominator (flat), row 10
-   the fog factor in its first part (then one over the corner's
-   w or 1 for plane interpolation, and its x and y as the software path takes them), rows 11 to 22 its
-   planes of each coordinate over w on the four stages (flat;
-   port_lod_planes's numbers in order), row 23 the window z's
-   plane with the depth on z (flat: port_triangle_z_plane's first three
-   numbers); rows 1 to 23 are the fragment shader's inputs 0 to 22.
-   The shader reads the rows from the corners' buffer
-   (graphics_shader.h's PORT_PIXEL_TRIANGLE_FLOATS): the place, the colours, the
-   coordinates and the fog row from its corner, the rest from its
-   triangle's record */
+/* The vertex shader reads 24 rows from the corners' buffer (PORT_PIXEL_TRIANGLE_FLOATS in
+   graphics_shader.h). Row 0 supplies the position. Rows 1 through 23 correspond to fragment
+   inputs 0 through 22. Each row holds four floats.
+
+   Rows from the current corner:
+    0       Position adjusted for the device's window coordinates (vulkan/pixel_draw.h).
+    1-6     Color, specular color and four sets of texture coordinates.
+   10       Fog factor, then 1/w or 1 for plane interpolation, then x and y as the software path uses them.
+
+   Rows from the triangle's record are flat, so all three corners share their values:
+    7       Level of detail for each of the four texture stages.
+    8-9     Depth or 1/w plane, index of the triangle's first float in the buffer, flag for interpolation
+            through 1/w, and reciprocal of the area or plane denominator.
+   11-22    Planes of each texture coordinate divided by w for all four stages, in port_lod_planes order.
+   23       Window z plane for depth on z, the first three numbers from port_triangle_z_plane. */
 #define PORT_CORNER_VECTORS 24
 /* what the fragment shader takes of them: all but the place */
 #define PORT_FRAGMENT_INPUTS (PORT_CORNER_VECTORS - 1)
 
-/* the location of that number: the first flat row's */
+/* When the device has too few input components, the vertex shader uses the first flat input's
+   location to pass the index of the triangle record's first vector in the corners' buffer. */
 #define PORT_FEW_LOCATION 6
 
 extern int port_shader_few;

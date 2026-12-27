@@ -156,7 +156,8 @@ class ImageCode:
 
 
 def crash_stop(c, places, code):
-    """The stop of a crash line, C its match: the faulting place, and the callers among the stack's words."""
+    """Return the crash details, fault location and possible callers from the crash line matched by C.
+    Keep a possible return address unless the image's code rules it out."""
     base, at = int(c.group(3), 16), int(c.group(2), 16)
     own = [int(w, 16) - base + IMAGE_BASE for w in (c.group(6) or "").split() if 0 <= int(w, 16) - base < IMAGE_MOST]
     callers = [a for a in own if code is None or code.after_call(a) is not False]
@@ -171,8 +172,10 @@ def crash_stop(c, places, code):
 
 
 def find_stop(status, outs, errs, places, seconds, harness_stop=None, code=None, record=None):
-    """Where a run stopped: a crash, a missing function, the time limit, or its exit status. HARNESS_STOP: why it was stopped
-    from here; RECORD: the host's record of the fault (fault_record.py)."""
+    """Return the reason the run stopped and its exit status.
+    Check for a crash, a missing function, a stop requested by the harness and the time limit, in that order.
+    Otherwise report the exit itself. HARNESS_STOP gives the harness's reason for stopping the run.
+    Include the host's fault record from fault_record.py if RECORD is supplied."""
     both = outs + "\n" + errs
     stop = {"status": status, "started": STARTED_TEXT in both}
     crash, missing = CRASH_RE.search(both), MISSING_RE.search(both)

@@ -15,12 +15,16 @@ FRAME_KEYS = ("number", "second", "lit", "pixels", "colours", "crc")
 
 
 def own_times(report, rows, made):
-    """The report's presses at the runtime's own seconds, set to the runner's clock by the steps the runner made itself
-    (MADE, {line: second}): a harness notes a press when it reads the runtime's line, up to four tenths of a second late
-    and each time by another delay, while a move can have changed the row by then. The runtime has a step no earlier
-    than the runner makes it, and some of them at once, so the two clocks are apart by the longest time from the one to
-    the other. (The game's reads cannot say it: how long they come after the press is what the times are taken for.)
-    Updates the report's run seconds in place. Returns whether there were enough of them."""
+    """Converts the runtime's script seconds to the runner's clock and updates the report's run seconds in place.
+    Returns True if enough presses have times on both clocks. Otherwise leaves the report unchanged.
+
+    MADE maps each script line to the second when the runner makes the step. Subtract the runtime's script second
+    from that second for each matching press. The runtime gets a step no earlier than the runner makes it.
+    Some steps reach it at once, so the largest difference gives the offset to add to the runtime's clock.
+
+    The harness records a press when it reads the runtime's line. The delay varies by up to four tenths of a
+    second. A move can change the row in that time. The game's own reads cannot set the clock because the delay
+    from a press to its read is what we want to measure."""
     apart = [made[r["line"]] - r["script second"] for r in rows
              if r["line"] in made and r.get("script second") is not None]
     if len(apart) < OWN_LEAST:

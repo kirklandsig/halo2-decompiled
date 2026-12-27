@@ -1,5 +1,7 @@
-"""{game primes N}, {game plants N} and {game arms N}: a bomb is armed at the other side's goal, and let fall there,
-planted, or planted and waited for until it goes off."""
+"""Test how a bomb charges, drops, plants and goes off at the other side's goal.
+{game primes N} charges it for N seconds and drops it.
+{game plants N} checks that the planted bomb has at least N seconds left.
+{game arms N} waits for the blast and checks that the planter gains N points."""
 import math
 
 from measures.carrying import goals, let_fall, set_out, step_aside, way_home
@@ -14,8 +16,8 @@ def arm_bomb(probe, asked, ends):
     carrier stands within the goal's reach. What comes then is in ENDS:
     "falls": it stays for ASKED seconds and lets the bomb fall. The charge stays with setting 0x61, and is gone
     without it.
-    "planted": it stays until the bomb is armed, which takes setting 0x3f's seconds, and puts it down. ASKED seconds
-    are left until it goes off, for the next steps to look at it.
+    "planted": the carrier waits for the bomb to arm and puts it down. Setting 0x3f gives the arming time in seconds.
+    Check that at least ASKED seconds remain before the blast so the next steps can inspect the bomb.
     "gone off": the same, and it waits for that: ASKED points."""
     got, walker, began = read_game(probe.mem, probe.at), Walker(probe, probe.pad), probe.tick
     me, values = player_at(probe), settings_of(got)[0]

@@ -1,4 +1,6 @@
-"""What the unit carries, and going for another weapon."""
+"""Check how the driver counts ammunition and finds another weapon.
+Start with weapons_are_read for carried weapons and LyingAbout for weapons on the ground.
+The checks for trips to weapon racks start at racks_when."""
 import math
 import struct
 
@@ -354,8 +356,8 @@ def each_rack_once():
 
 @check
 def ways_between_the_racks():
-    """From one rack straight on to the row's next. The line back from the row's last one is the whole of it, wherever
-    the unit came to it from."""
+    """Check that the driver goes straight from one rack to the next in the same row.
+    From the last rack it follows the full route back along the row, even if it joins the row partway along."""
     d, _, log = near_the_racks(rounds=(20, 30), arms={RACK: 1000})
     assert d.take(3000, in_world(d, RACK), AHEAD) and "+18.50 -41.50" in log[-1], log
     d, _, _ = near_the_racks(arms={level3.ROWS_17[0][-1]: 1000, level3.ROWS_17[1][-1]: 1000})

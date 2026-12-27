@@ -1,6 +1,11 @@
-/* port/window/window_test_windows_pc.h is part of window_test_windows.c.
-   It tests Windows behaviour that Wine alone cannot reproduce, the end
-   of a session and the game's response when its console comes to the front. */
+/* port/window/window_test_windows_pc.h tests Windows behavior that Wine
+   alone cannot reproduce, the end of a session and the game's response
+   when its console comes to the front. It is part of window_test_windows.c.
+
+   Start at mode_pc for the tests with simulated Windows calls.
+   mode_pc_old tests missing calls. mode_pc_refused tests density calls
+   that fail. See mode_session_end for shutdown and mode_text_window
+   for the console coming to the front. */
 
 /* ---- what a real PC does (docs/desktops.md, "What a real Windows PC does") ----
 
@@ -238,9 +243,13 @@ static struct test_rect pc_inside(void)
 	return rect;
 }
 
-/* the first frame, and more of them for a second when the system cut the
-   window as it opened (Wine, while another program starts: the window asks
-   for its size again at a later frame's events) */
+/* Open the window, give it focus if needed and read the gamepad once.
+   Return 1 if a frame is shown, the test finds the window and the
+   window registers its call before a gamepad read. Otherwise return 0.
+
+   Wine can cut the window short as it opens while another program starts.
+   Retry the first frame up to 50 times, 20 ms apart, so the window can
+   ask for its size again when it handles a later frame's events. */
 static int pc_open(void)
 {
 	int i, shown = present_test_frame();
@@ -704,7 +713,10 @@ static void mode_pc(void)
 	pc_densities();
 }
 
-/* a Windows without the newer calls, one of whose others gives nothing */
+/* Test how the window handles missing Windows calls. At first the newer
+   display density calls are absent and MapVirtualKeyA gives no scan code.
+   Then remove the calls for key state, pointer bounds, mouse capture
+   and scan-code lookup and check input and full-screen switching again. */
 static void mode_pc_old(void)
 {
 	struct port_window_status status;

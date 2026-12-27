@@ -125,7 +125,8 @@ def round_lines(raws, shift, number, rounds):
 
 
 def then_lines(then, delay):
-    """The lines of every round of a second script. then["later_line"] becomes the copy's line where the second one begins."""
+    """Return the lines of every round of the second script.
+    Set then["later_line"] to the line in the copy where the second round begins, or None for one round."""
     with open(then["path"]) as f:
         raws = [raw.rstrip("\n") for raw in f]
     lines, then["later_line"] = [], None

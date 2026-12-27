@@ -1,6 +1,9 @@
-/* port/graphics/host/vulkan_watch_shaders.c: the watch checks SPIR-V instructions, layouts and pipelines
+/* port/graphics/host/vulkan_watch_shaders.c checks SPIR-V instructions, layouts and pipelines
    against the card's limits, the enabled features and the port's shader rules.
-   WATCH_CODE simulates a driver's pipeline cache and compilation time. */
+   Start at vkCreateShaderModule to see how the watch reads a shader and records its bindings.
+   vkCreateGraphicsPipelines checks the pipeline and collects the bindings from its shaders.
+   With WATCH_CODE set, it calls driver_compiles to simulate the driver's graphics pipeline
+   cache and compilation time. */
 
 #include "vulkan_watch.h"
 
@@ -235,7 +238,10 @@ static void shader_mark(struct shader_read *s, uint32_t const *word)
 		report("a location past those this card has");
 }
 
-/* steps whose answer a card may choose */
+/* Report arithmetic whose result can vary from card to card.
+   Check for operations the driver can combine unless the shader has a relaxed precision mark.
+   Also report minimum, maximum and clamp operations that can give different results for NaN,
+   and signed remainder operations that can give different results for negative operands. */
 static void shader_step(struct shader_read const *s, uint32_t op, uint32_t const *word)
 {
 	switch (op)
@@ -300,7 +306,9 @@ static void shader_block(struct shader_read const *s, uint32_t name, uint32_t me
 	}
 }
 
-/* an instruction of LENGTH words */
+/* Read one SPIR-V instruction of LENGTH words. Record the shader stage, bindings,
+   result marks and the number of components passed between stages. Check capabilities,
+   compute group size, buffer writes and arithmetic as their instructions appear. */
 static void shader_instruction(struct shader_read *s, uint32_t const *word, uint32_t length)
 {
 	uint32_t const op = word[0] & 0xffff;

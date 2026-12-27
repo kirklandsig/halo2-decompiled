@@ -1,21 +1,29 @@
-/* port/graphics/vulkan/corners.h: a triangle written into the corners' buffer one number at a time: its three
-   corners and its record, 160 floats. corners_wide.h writes nearly all of a level's triangles, the same numbers in
-   registers; this is the rule it is held against, and what writes the triangles it hands back.
-   Part of graphics_vulkan.c. */
+/* port/graphics/vulkan/corners.h: writes a triangle's three corners and shared record into
+   the corners' buffer. Together they occupy 160 floats. graphics_shader.h defines the layout.
+   Part of graphics_vulkan.c.
 
-/* ---- the record's planes for the stages read ----
+   Start at port_vk_record_one to follow one triangle from its input coordinates to the buffer.
+   corners_wide.h writes nearly all the triangles in a level using vector registers. This file
+   defines the results that writer must match and handles the triangles it passes back. */
 
-   A triangle's planes of each coordinate over w (struct port_lod_planes) are read by the shader on
-   two kinds of stage (graphics_shader_lod.c): those a cube map, a dot-product read or a read along
-   the slant needs (port_pixel_lookup_needs and spreads), and the flat stages whose level is worked out at
-   each pixel, on a triangle weighed through 1/w (the planes' stages). So the draw's masks are
-   worked out once (port_vk_record_stages_of), and a triangle's planes are made for those stages
-   alone, with the steps of the software path's port_triangle_lod_planes in the same order: each
-   number is the same, bit for bit. Where one is NaN, that call makes them all.
+/* ---- Texture coordinate planes in the triangle record ----
 
-   The other stages' places in the record are not written or used for the levels. A stage that takes
-   several reads along the slant has its planes on any triangle (the needs have it), and a draw with
-   one never goes to that call, which gives such stages by another way. */
+   Build planes only for the texture stages that the shader reads in graphics_shader_lod.c.
+   port_vk_record_stages_of computes the masks once per draw.
+
+   The needs mask includes stages required for cube maps, dot products and multiple samples
+   along the slant of a texture. These stages need planes on every triangle. On a triangle
+   with perspective interpolation, the stages mask also includes flat textures whose level
+   of detail the shader computes at each pixel.
+
+   port_vk_record_planes uses the union of these masks. Other stages keep their places in
+   the record, but the writer leaves them untouched and the shader ignores them for level
+   selection. The calculation follows the software path's operations in the same order
+   so the results match bit for bit.
+
+   If a result is NaN, port_triangle_lod_planes recomputes the planes. A draw with multiple
+   samples along the slant keeps the original results instead. The software path supplies
+   those stages separately, and port_triangle_lod_planes lacks that information. */
 /* the draw's masks: the stages on, of them those whose texture is flat (not a cube map's or a dot
    product's read: port_pixel_mode_looks_up), and the stages the reads need at the pixel */
 struct port_vk_record_stages
@@ -214,9 +222,13 @@ struct port_vk_one
 	float over_w[3], over_area;
 };
 
-/* Its planes, by the software path's own steps: the fragment shader works each pixel's depth and levels out from
-   them, not from the card's own weighing, so that both paths' are one number. The levels' plane of 1/w is the
-   depth's too, where they have one */
+/* Builds the planes the fragment shader uses for depth and texture levels. It follows
+   the software path's calculations so both paths get the same values at each pixel.
+
+   When texture levels need planes, plane holds their 1/w plane. Depth based on w
+   shares it or gets its own 1/w plane if no texture stage needs one. Depth based
+   on z has a separate z_plane so both planes can coexist. If no texture stage
+   needs a plane, the z plane also goes in plane. */
 static void port_vk_one_planes(struct port_vk_recording const *draw, struct port_triangle const *triangle,
 	struct port_vk_one *one)
 {

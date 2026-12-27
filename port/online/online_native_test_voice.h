@@ -1,7 +1,8 @@
-/* port: the native test's part about the voice engine, with the scripted
-   headset at both ends of one process: who can talk, the order of a talker's
-   frames, the speakers, voice mail, and a flood.
-   online_native_test.cpp includes this file and nothing else does. */
+/* port: tests the native voice engine with a scripted headset at both ends
+   of one process. Start at voice() near the end of this file. It checks
+   who can talk, the order of a talker's frames, the speakers, voice mail,
+   and what happens when a talker sends a flood of frames.
+   Only online_native_test.cpp includes this file. */
 #ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_VOICE_H
 #define PORT_ONLINE_ONLINE_NATIVE_TEST_VOICE_H
 
@@ -127,9 +128,10 @@ static bool test_headset(XHVEngine *engine, DWORD port)
 	return status.communicatorStatus == XHV_VOICE_COMMUNICATOR_STATUS_INSERTED;
 }
 
-/* a frame as the far end's game hands it over: the engine's number, then
-   the nine bytes of the headset's frame kept at payload (the scripted
-   numbers in those tell the headset's ear the talker's order) */
+/* Submits one frame as the game at the far end does. Returns true if
+   the engine accepts it. The engine uses number to put frames in order.
+   The nine bytes from frame payload of port 0 carry the scripted headset's
+   own number, so the test can check the order it hears. */
 static bool test_send(XHVEngine *engine, XUID talker, unsigned int number, DWORD payload)
 {
 	BYTE frame[10];
@@ -138,7 +140,9 @@ static bool test_send(XHVEngine *engine, XUID talker, unsigned int number, DWORD
 	return SUCCEEDED(engine->SubmitIncomingVoicePacket(talker, frame, 10));
 }
 
-/* frames of a talker in the order given: number base + payload */
+/* Submits every frame in the given order. Each entry selects a recorded
+   frame and gives its number in the packet when added to base.
+   Returns true if the engine accepts every frame. */
 static bool test_send_all(XHVEngine *engine, XUID talker, unsigned int base, const DWORD *order, DWORD count)
 {
 	bool taken = true;
@@ -510,8 +514,9 @@ static DWORD voice_talks(XHVEngine *engine)
 	engine->DoWork();
 	check(test_voice.frames[0] == 0 && test_voice.updates == 0, "voice: a headset that does not talk gives no frame");
 
-	/* the engine runs every 16 ms, as a frame does. The headset sees at the first of them that the talk has begun, and its
-	   first frame comes one interval later */
+	/* The test calls DoWork every 16 ms, once per game frame. The headset
+	   first sees that speech has begun on the first call. Its first voice
+	   frame is due 20 ms later. */
 	unsigned int from = port_net_milliseconds();
 	port_voice_talk(0, 1);
 	DWORD most = 0;

@@ -114,8 +114,9 @@ static int port_save_list(struct port_save_search *search, const char *root, con
 	return search->count > 0;
 }
 
-/* INVALID_HANDLE_VALUE when the root holds no save (saved_game_storage_count_directories counts
-   none then) */
+/* Puts the first save in data and returns a handle for finding the rest.
+   Returns INVALID_HANDLE_VALUE if the search fails or the root holds no
+   saves. In the latter case saved_game_storage_count_directories counts zero. */
 PORT_EXPORT(XFindFirstSaveGame, "_XFindFirstSaveGame@8");
 HANDLE WINAPI port_XFindFirstSaveGame(const char *root, XGAME_FIND_DATA *data)
 {

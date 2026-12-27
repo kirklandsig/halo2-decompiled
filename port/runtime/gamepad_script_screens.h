@@ -1,6 +1,8 @@
-/* port/runtime/gamepad_script_screens.h: which of the game's screens is in front
-   and which row of it has the focus, for gamepad_script.c alone: a step can wait
-   for a screen. game_screens.h has the places in the game's records. */
+/* port/runtime/gamepad_script_screens.h gives gamepad_script.c the front
+   screen, its focused row and the number of players in the session.
+   A script step can wait for a screen, a row or enough players.
+   Only gamepad_script.c includes this file. game_screens.h gives the
+   offsets in the game's records. */
 #ifndef PORT_GAMEPAD_SCRIPT_SCREENS_H
 #define PORT_GAMEPAD_SCRIPT_SCREENS_H
 

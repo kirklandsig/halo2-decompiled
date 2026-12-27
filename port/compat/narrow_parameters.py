@@ -135,7 +135,8 @@ def report_reads(files):
 
 
 def report_casts(files, jobs):
-    """the lines, and how many files do not compile"""
+    """Return the report lines for function pointer casts and the number of files that fail to compile.
+    The report lists width differences and counts casts with unequal parameter counts or unreadable types."""
     sys.path.insert(0, str(ROOT / "port"))
     import probe
     args = probe.settings(compiler="clang")

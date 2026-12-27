@@ -108,8 +108,10 @@ final class GameFiles {
         }
     }
 
-    // Takes the packs in a folder that lies DEPTH folders below content, and in those below it, as the game finds them:
-    // a pack is a folder with one of the two lists, and none is looked for inside another.
+    // Find packs in this folder and its subfolders. Depth counts folders below content.
+    // Either patch.lvl or patch_v3.lvl marks a pack. As in the game's search, stop
+    // at a pack below the starting folder. The starting folder itself can hold
+    // a pack and folders of other packs.
     private void scanPacks(String folder, String path, int depth) throws IOException {
         SortedMap<String, Entry> inside = inside(folder, path);
         boolean pack = inside.containsKey("patch.lvl") || inside.containsKey("patch_v3.lvl");

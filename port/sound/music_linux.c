@@ -165,9 +165,11 @@ static int16_t sample(const struct av_frame *frame, unsigned channels, unsigned 
     return 0;
 }
 
-/* Send one compressed block, or NULL to drain the decoder at the end.
-   Append every available frame as stereo pairs, repeating mono samples
-   on both channels. */
+/* Sends one compressed block, or NULL to drain the decoder at the end.
+   Appends every available frame as stereo pairs, repeating mono samples
+   on both channels. Returns 0 if packet allocation, submission or
+   output allocation fails. A negative result from receive_frame ends
+   the loop and returns 1, even if no samples are ready. */
 static int decode(void *made, const uint8_t *bytes, unsigned count, struct sound_music_pairs *sound)
 {
     struct decoder *d = made;

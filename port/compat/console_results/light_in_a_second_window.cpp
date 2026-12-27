@@ -19,7 +19,9 @@ bool geometry_cache_block_acquire(s_geometry_block_info *, dword) { return true;
 
 /* the finest level of detail and the next one, and the part of the model that each draws */
 enum { k_near = k_light_transfer_max_detail_level, k_far = k_near - 1, k_near_part = 0, k_far_part = 16 };
-enum { k_level_reals = 54, k_node_reals = 7 };      // (what one group with one column takes of the model, and gives)
+enum { k_level_reals = 54, k_node_reals = 7 };      // One group has a base color and one column of changes.
+// Each uses nine coefficients per color channel, for 54 input values.
+// The result holds three base values, one unused slot and three changes.
 
 static s_light_transfer_definition model;
 
@@ -47,8 +49,9 @@ static void begin_picture()
 	g_render_memory_arena.workspace.size = 0;
 }
 
-/* A window shows an object at a level. Returns whether its part finds light to be drawn with.
-   LIGHT gets the object's cached light even when the part finds none. */
+/* Shows the object at the requested level of detail. Returns true if the part finds light to draw with.
+   If light is supplied and the object has a cache entry, copies the cached light even when the part
+   finds none. Without an entry, the output stays unchanged. */
 static bool window_shows(long object, long level, real *light = NULL)
 {
 	static struct { long unknown; short node; word node_count; byte rest[0x3c]; real matrix[12]; } nodes =

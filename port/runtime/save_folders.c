@@ -90,12 +90,16 @@ void port_save_end(void)
 
 /* ---- a save by its name ---- */
 
-/* the folder name of the save with that display name; 0 when none, -1
-   (errno set) when it may be one that could not be read: "none" would then
-   let a second save of the name be made. Should two folders hold the same
-   name (a player has just copied one there, or an unfinished save left two;
-   the next search gives the second another: save_names.c), the first in the
-   search's order (by folder name) is the one, whatever the host's order. */
+/* Find a save by display name. On a match, put its folder name in
+   folder_name and return 1, even if another name could not be read.
+   Return 0 if no name matches. Return -1 with errno set if the root
+   cannot be opened or if there is no match and a save folder's name
+   file could not be read. Returning 0 in that case could let the game
+   make a second save with the same name.
+
+   A copied or unfinished save can leave two folders with the same display
+   name. Choose the first by folder name, regardless of the host's order.
+   The next search tries to rename the second save (save_names.c). */
 static int port_save_find(const char *host_root, const WCHAR *name, char *folder_name, size_t size)
 {
 	DIR *directory = opendir(host_root);

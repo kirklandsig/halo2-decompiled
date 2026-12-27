@@ -166,7 +166,8 @@ class LaterRides:
     # ---- cars of enemies
 
     def middle_of_actor(self, reads, a):
-        """Where the middle of an actor's unit is: one that sits in something has its own place counted from there."""
+        """Return the world position of the center of the actor's unit, or a.place if the read fails.
+        A seated unit's own position is relative to its vehicle."""
         unit, pool = reads.get(watches.actor_specs(a.record).unit), reads.get(watches.POOL)
         head = self.memory(pool + 12 * (unit & 0xffff), 12) if isinstance(unit, int) and isinstance(pool, int) else None
         *_, at = struct.unpack("<HBBII", head) if head else (None,)

@@ -55,9 +55,11 @@ static inline void test_copy(char *destination, const char *source)
 		;
 }
 
-/* on Linux the process's own limit of open files set to a number a test can
-   reach (its first word is the current limit, the second the most it may
-   be; 7: open files); Windows's C library has a table of a fixed length */
+/* On Linux, call test_few_files(true) to save the current open file limit
+   and set it to 64 so the test can reach it. Call test_few_files(false)
+   afterward to restore it. Resource 7 is the open file limit. The first
+   word is the current limit and the second is the maximum allowed.
+   On Windows this does nothing. The C library has a fixed number of slots. */
 #ifdef __ELF__
 #ifdef PORT_ARM64_32
 typedef unsigned long long host_limit;

@@ -1,6 +1,8 @@
-"""port/compat/float_rules/source_form.py: part of a compiler pass over LLVM's text form (__init__.py): a function as the
-game's source has it, where clang has folded or joined what the console's compiler kept apart: its returns, its branches,
-and the numbers that a root or a sine was taken of."""
+"""This part of the compiler pass in __init__.py restores distinctions that the console's compiler keeps when
+clang combines returns, folds branches or changes the arithmetic that feeds a square root, a sine or a similar call.
+
+Start with rewrite in unrounded.py for the order of the changes. It calls named here first so that the pass can
+move instructions without having to renumber them."""
 
 import collections
 import re

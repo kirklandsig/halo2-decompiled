@@ -185,9 +185,10 @@ static __declspec(noinline) void call_nowhere()
 	g_nowhere = NULL; /* so that the call is no jump */
 }
 
-/* the C library's own code reads there: the call is made through a pointer,
-   so the compiler makes nothing of it. Asking for its frame's address gives the
-   function a frame pointer, as every function of the game has */
+/* Cause a fault inside the C library by calling strlen with a null pointer.
+   Call through a volatile pointer so the compiler keeps the call.
+   Asking for the frame's address gives this function a frame pointer,
+   as every function of the game has. */
 static void *volatile g_frame;
 static __declspec(noinline) void call_library()
 {

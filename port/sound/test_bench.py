@@ -64,7 +64,8 @@ class Recording:
 
 
 class Bench:
-    """Build and run Linux sound tests. WindowsBench in test_windows.py shares program, settings and start."""
+    """Build and run Linux sound tests. WindowsBench in test_windows.py provides the same interface
+    for program, settings and start."""
     system = "linux"
     out = OUT
     outputs = ("alsa", "pulse")

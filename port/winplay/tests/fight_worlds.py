@@ -1,5 +1,10 @@
-"""port/winplay/tests/fight_worlds.py: stand-in levels in which somebody shoots back, and runs of the level answer in
-them."""
+"""Test how the level answer reacts to enemy fire and fights back in stand-in levels.
+
+Start with fire_world_run(). Each world simulates play. Its watcher supplies the values the level answer
+reads from the game. FireWorld models incoming fire. FightWorld adds return fire. Its subclasses model
+weapon climb, a squad wait, the game's look controls and weapons with limited ammunition.
+
+For tests that call the level answer directly, start with quiet_answer() or beside_enemy()."""
 
 import struct
 import types
@@ -364,7 +369,8 @@ def at_east(x, y=0.0):
 
 
 def quiet_answer():
-    """A level answer of no run: it says nothing and pushes nothing."""
+    """Return a level answer for tests that call it directly without running the world.
+    It records no rows and sends no gamepad commands."""
     w = FightWorld([0.0, 0.0, 1.6], {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}, (9,))
     lv = answer_of(w, FightWatcher)
     lv._row, lv._push = lambda *args: None, lambda *args, **kw: None

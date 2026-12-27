@@ -29,8 +29,10 @@ def drive_folders(proot):
 
 
 def traced_files(trace, proot):
-    """Summarizes file open attempts from the strace log by console drive path and counts distinct other host paths.
-    Returns (rows, count) in order of first completed call, including paths that never opened successfully.
+    """Summarize the file open attempts that TRACE_RE recognizes by console drive path.
+    The pattern requires a directory argument before the path, so ordinary open and creat calls do not count.
+    Return (rows, count), where count is the number of distinct other host paths. Order rows by the first
+    completed call and include paths that never opened successfully.
     The columns are drive, relative path, attempts, failures, write attempts, first error, current size and kind."""
     # When drive folders overlap, the longest matching path identifies the drive.
     folders = sorted(drive_folders(proot).items(), key=lambda kv: -len(kv[1]))

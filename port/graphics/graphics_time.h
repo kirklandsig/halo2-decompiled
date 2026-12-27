@@ -124,10 +124,13 @@ struct port_slow_rest
 struct port_slow_rest port_slow_rest(struct port_slow_frame const *frame);
 uint64_t port_slow_over(void);           /* the nanoseconds a frame may take, 0 never too many */
 void port_slow_count(int what, unsigned long number);
-/* keeps the pointer, even across frames */
+/* Sets the reason for the next wait for the graphics card. The timing code
+   keeps the pointer, even across frames. Keep the text valid. */
 void port_slow_waits_for(char const *words);
 void port_slow_waited(uint64_t ns);
-/* updates *usual even for a slow frame */
+/* Returns 1 if the frame takes longer than the limit and more than one and
+   a half times the usual time. With *usual at zero, the first frame sets
+   the usual time and returns 0. Every frame updates *usual, even a slow one. */
 int port_slow_judge(uint64_t *usual, uint64_t frame_ns, uint64_t limit);
 void port_slow_text(char *out, size_t room, struct port_slow_frame const *frame);
 void port_slow_frame(struct port_slow_frame *frame);

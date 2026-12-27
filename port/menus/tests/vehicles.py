@@ -1,4 +1,7 @@
-"""The steps with a vehicle, on a made-up road."""
+"""Test how the runner boards a vehicle and checks when the game replaces it.
+Start with MadeUpRoad for driving, replacement and the rules for players who
+carry an objective. a_vehicle_is_tried_from_every_side simulates the search
+for the driver's seat. The seat and carrier tests also check the game's source."""
 import itertools
 import math
 import os

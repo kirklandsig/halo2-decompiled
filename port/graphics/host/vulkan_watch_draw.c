@@ -1,5 +1,8 @@
-/* port/graphics/host/vulkan_watch_draw.c: the Vulkan watch checks pipeline bindings, draws, compute dispatches,
-   descriptor sets and queries. */
+/* port/graphics/host/vulkan_watch_draw.c checks pipeline bindings, draws, compute dispatches,
+   descriptor sets and queries for the Vulkan watch.
+   Start at vkCmdDraw. The commands above it record the drawing state. check_set_reads follows
+   the bindings that the pipeline's shaders declare. The descriptor set commands below record
+   what each binding holds. */
 
 #include "vulkan_watch.h"
 

@@ -682,8 +682,8 @@ static void test_volume_between_texels(void)
 		"clamps, wraps, mirrors and gives the border colour", drawn_as_expected("volume filter and address modes"));
 }
 
-/* Places below 0, whose remainder a card's own signed division may give any way it likes: along each axis of the
-   volume, one below 0 and the others not */
+/* Checks how a volume wraps and mirrors negative texture coordinates. Each draw puts one coordinate below zero
+   and keeps the other two positive. A graphics card can give different remainders for signed division. */
 static void test_volume_below_nought(void)
 {
 	for (int i = 0; i < 24; i++)
@@ -1201,9 +1201,11 @@ static void test_fog(void)
    what is there must have a place of its own):
 
        rows 20 to 60      the texture through 1/w
-       rows 70 to 140     columns 40 to 320 the colour slants (read back, not expected rectangles), and over them, in
-                          rows 110 to 118 from column 20 to column 350, the volumes and the shadow map's reads;
-                          columns 330 to 570 the levels of cube maps and dot-product reads
+       rows 70 to 140     columns 40 to 320 hold the color gradients, which the test reads back directly.
+                          Rows 110 to 118, columns 20 to 350, also hold the volume and shadow map reads,
+                          textures read as another type, negative coordinates on flat and volume textures,
+                          and NaN coordinates shown as colors.
+                          Columns 330 to 570 hold the mip levels of cube maps and dot-product reads.
        rows 150 to 240    the stencil tests
        rows 250 to 320    columns 40 to 160 the cube map and dot-product reads, 170 to 313 a swizzled target read as a
                           texture twice, 330 to 620 the triangles far outside the window

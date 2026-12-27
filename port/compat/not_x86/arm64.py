@@ -71,7 +71,8 @@ def split_values(text):
 
 
 def values_type(value):
-    """(type, size, place's multiple, the value itself) of one value that a variadic call hands over"""
+    """Return one variadic argument's type, size in bytes, alignment in bytes and value.
+    Strip the argument attributes from the value."""
     m = re.match(r"(\[\d+ x i(?:32|64)\]|\w+) (.*)$", value)
     kind, rest = m.groups()
     array = re.match(r"\[(\d+) x i(32|64)\]", kind)
@@ -126,9 +127,11 @@ def variadic(function):
 
 
 def convert(code, numbers=lambda code: code):
-    """The first step's text for the new processor. port/probe.py supplies numbers for console roundings and pc_numbers.
+    """Convert clang's 32-bit ARM intermediate form to 64-bit ARM code with 32-bit pointers.
+    Return the rewritten text after passing it through numbers. port/probe.py supplies
+    that function to apply the console's rounding rules and pc_numbers.
 
-    1. The names of the processor and the layout, and the first one's calling convention, which this one does not have.
+    1. Set the new processor and data layout. Remove the 32-bit ARM calling convention.
        And every name is said to lie in the program itself (dso_local): otherwise its address is read from a table of
        the linker's, whose entries have 8 bytes in a 64-bit program.
     2. A volatile access that keeps its place (-fms-volatile) becomes a plain access and a fence. The processor's own
@@ -171,7 +174,8 @@ def convert(code, numbers=lambda code: code):
 
 
 def narrow_parameters(line):
-    """a function's first line without what it says about the upper bits of its parameters. The result keeps its word"""
+    """Remove zeroext and signext from the parameters in a function definition.
+    Keep these attributes on the return type."""
     m = re.match(r"(define .*?@%s\()(.*)$" % NAME, line)
     return m.group(1) + re.sub(r"\b(?:zeroext|signext) ", "", m.group(2))
 

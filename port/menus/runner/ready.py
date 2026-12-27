@@ -49,10 +49,13 @@ def ready_steps(play, path):
 
 
 def ready_times(play, group, pace=1.0):
-    """The second of each step of a group's scripts on one clock, one {line: second} for each path of GROUP: the first
-    pads' own seconds up to a game's start, and from there the place group_clocks gives each copy's level, so a step
-    made in one copy's level comes in the scripts' order with the other copies'. A copy's steps never go back in time.
-    PACE is the factor for every one of them."""
+    """Return one {line: second} mapping for each path in GROUP, in group order.
+    Use the script's times before the level starts. The first timed step common to the script clock and the
+    group clock tells us where the group's first level starts in script seconds. Add the offset from group_clocks
+    for each copy's level so steps in different copies keep their order. If the clocks have no such step in
+    common, use the previous step's time for the level mark.
+
+    A step never comes before the previous step in its copy. Multiply all the resulting times by PACE."""
     scripts = []
     for path in group:
         offsets, mark = level_offsets(path)

@@ -7,9 +7,13 @@
    - into the library's surface of the window's pixels, each of them by
      window_draw.c.
 
-   The picture's filter is the renderer's scaling of the texture, nearest or
-   linear. For the sharp filter the renderer first draws the frame's texture into a
-   second one, each pixel repeated, and that one linear to the picture. */
+   Start with port_library_choose_drawing for the choice of drawing method
+   and port_library_show for one frame. If the renderer gives up,
+   port_library_show draws that frame and later frames on the window's surface.
+
+   The renderer scales a texture with the nearest or linear filter. For the
+   sharp filter it first repeats each pixel of the frame in a second texture.
+   It then scales that texture with the linear filter. */
 
 #ifndef _WIN32
 

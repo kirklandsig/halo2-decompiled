@@ -104,8 +104,9 @@ static int learn_length(void)
 	return 1;
 }
 
-/* Try one layout change for this failed input. Rerun the original case before testing
-   its length because the count search can change fault_at. */
+/* Return 1 if we can improve the layout for this failed input. Keep the first change
+   that works, trying a pointer, small integers and a longer block in that order.
+   Rerun the original case before testing its length because the count search can change fault_at. */
 static int learn_one(struct function const *f, unsigned number)
 {
 	return learn_pointer(f, number) || learn_whole_numbers(f, number) || (!port_runs(f, number) && learn_length());

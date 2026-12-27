@@ -1,5 +1,8 @@
-"""port/winplay/tests/test_doors.py: checks for test.py of how the level answer waits at shut doors, leaves them
-and deals with units that hold them open."""
+"""Test how the level answer waits at shut doors, resumes a route and deals with units that hold doors open.
+
+Start with door_run() for walks along a route. The next tests cover an enemy or the player holding
+a door open. Start with DoorWatcher for the checks that read machine records, report door states
+and find the tables in the program's map."""
 
 import math
 import os

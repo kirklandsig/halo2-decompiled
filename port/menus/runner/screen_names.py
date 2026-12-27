@@ -54,8 +54,9 @@ def screen_constructors(texts):
 
 
 def screen_bases(constructors):
-    """SCREEN_BASES and every class that is one of them for its own classes: its constructor takes the screen id first
-    and gives it to a base first."""
+    """Return the set of screen base classes. Start with SCREEN_BASES. Add each class whose constructor takes
+    screen_id as its first parameter and passes it as the first argument to a known screen base.
+    Repeat until no more classes qualify."""
     bases, more = set(), set(SCREEN_BASES)
     while more:
         bases |= more

@@ -1,4 +1,10 @@
-"""What the runner reads of the menus: offsets against the source, values out of a stand-in's memory."""
+"""Check how the runner identifies menu screens and reads the game's memory.
+
+The source checks cover screen names, button order, record layouts and game rules.
+Other checks cover symbol lookup and the names that Windows games use from run.py.
+Start with the_row_with_the_focus_from_a_stand_in_memory for menu selection
+or facts_from_a_stand_in_memory for a session and its report.
+"""
 import os
 import re
 import shutil
@@ -166,9 +172,10 @@ def run_py_has_what_the_windows_games_take_from_it():
 
 @check
 def image_symbols_come_from_one_nm():
-    """The runner reads an image's symbols with one nm, whatever the number of names it looks up (eleven a run before,
-    which on a busy machine put the first reading seconds late), keeps two images' apart (--parallel reads several), and
-    reads an image linked again afresh."""
+    """Check that the runner calls nm once per image, however many names it looks up.
+    Repeated calls can delay the first reading by seconds on a busy machine.
+    Parallel runs read several images, so each image needs its own symbols.
+    The runner reads the symbols again when the image is linked again."""
     clang = shutil.which("clang")
     if not clang:
         raise Skip("no clang")

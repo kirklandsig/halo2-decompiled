@@ -1,8 +1,9 @@
-/* port/window/window_test_lost.c: for test.py's lost mode, a stand-in for
-   SDL 2, the window library on Linux: the library itself (linked behind this
-   file, which answers first), whose renderer can be told to fail to take
-   frames, as one does whose graphics device is lost while the screen is
-   locked or after the PC slept. */
+/* port/window/window_test_lost.c lets test.py's lost mode make SDL 2
+   texture updates fail and control whether the window reports keyboard
+   focus. This simulates a renderer that loses its graphics device while
+   the screen is locked or after the PC sleeps.
+   On Linux the real SDL 2 library is linked behind this file. These two
+   functions answer first and pass calls through to SDL as needed. */
 
 #define _GNU_SOURCE
 #include <dlfcn.h>

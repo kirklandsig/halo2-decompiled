@@ -530,9 +530,11 @@ static void check_host_walk(long own, long acting)
 	}
 }
 
-/* the host: the fire from the vehicles. A cycle counts when its shooter sat in
-   a vehicle when the fire began and for some of it, and fired when the
-   vehicle's weapon had a barrel firing */
+/* The host checks that a player fires from a vehicle and that another player
+   takes damage when the map has vehicles. It counts cycles in which the shooter
+   has a seat when the fire begins and for at least one frame of the fire.
+   Of those cycles it counts separately how many have a barrel firing and how
+   many have another player hurt. */
 static void check_host_fire(const char *directory)
 {
 	long sat = 0, fired = 0, hurt = 0;
@@ -567,9 +569,9 @@ static void check_host_fire(const char *directory)
 	check(port_link_test_write(fire_file, &own_fire, (int)sizeof(own_fire)) == 0, "the host's fire cycles are written for the client");
 }
 
-/* a client: the hurt the host saw from the vehicles' fire, here: the same player
-   hurt in the same cycle (the host's damage reaches this copy through the
-   game's own networking) */
+/* The client checks that it sees the same player hurt in the same cycle as
+   the host. It compares only the cycles both copies record. The damage
+   reaches the client through the game's own networking. */
 static void check_client_fire(const char *directory)
 {
 	char fire_file[1024];

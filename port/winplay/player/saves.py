@@ -118,7 +118,9 @@ class Saves:
         return True
 
     def save_quit(self, view, pad, now, second, here):
-        """The wait until the level is left. HERE: whether it is still read."""
+        """Wait for the level to disappear, then send the menu presses to reload the save.
+        HERE says whether the level is still visible in the readings. Retry a timed-out quit.
+        Return False only when the last attempt fails and play can continue."""
         s = self.saving
         s["out"] = 0 if here else s["out"] + 1
         if s["out"] >= SAVE_GONE:

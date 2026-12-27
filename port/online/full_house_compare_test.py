@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""port/online/full_house_compare_test.py: full_house_compare.py has to find a
-copy that is wrong, in what the games say of a ball and the players' scores, in
-where a flag, a vehicle or a machine is, in who hit whom, in what a player
-looks like and in what the announcer says. Made-up lists take the place of the
-copies', most with one thing wrong, and some with nothing wrong.
+"""Test whether full_house_compare.py detects disagreements between copies of
+a game. The tests cover the ball, scores, flags, vehicles, machines, hits,
+player appearance and announcements. They also check how the script counts
+players and vehicles that jump on one screen alone.
+
+Start at main. Each table gives a case, the expected verdict and the data
+or function that produces the case. Most made-up lists have one thing
+wrong. Some agree with the host.
 
     python3 port/online/full_house_compare_test.py      # needs nothing, no time
 

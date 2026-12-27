@@ -22,7 +22,8 @@ DWORD __cdecl test_mix_frame(void);
 int __cdecl test_pulse_attempts(void);
 int __cdecl test_sink_open(void);
 void __cdecl test_real_clock(void);
-/* how many frames the bytes have; the first COUNT of them into OUT */
+/* Returns the total number of frames in the data. Writes up to COUNT
+   of them into OUT, with two shorts per frame. */
 DWORD __cdecl test_samples(const WAVEFORMATEX *wave, const BYTE *data, DWORD size, short *out, DWORD count);
 void __cdecl test_watch_free(void *address);
 int __cdecl test_freed(void); /* how often that was given back since */

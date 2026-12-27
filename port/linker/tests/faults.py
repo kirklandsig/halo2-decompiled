@@ -1,5 +1,9 @@
-"""Checks for port/link/link_test.py that use small programs to test stand-ins for missing functions and globals,
-fault reports, stack limits and timeouts."""
+"""Check stand-ins for missing functions and globals, fault reports, stack limits and timeouts for port/link/link_test.py.
+
+Start with Calls for the three ways to link and run sources/calls_test.cpp.
+check_calls tests returning stand-ins. check_first_missing tests a stand-in that stops the program.
+check_fault starts the fault cases. check_time_limit tests a running thread and a waiting one.
+check_runtime_overflow and check_run_order use sample reports. check_stack_limit runs a shell."""
 
 import functools
 import re

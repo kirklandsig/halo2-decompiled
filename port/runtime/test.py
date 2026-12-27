@@ -14,8 +14,12 @@ No test touches the player's own folders. Each starts with none of the port's se
 show that. And while the tests run, every setting that names a folder names a stand-in, which has to be as it was at the
 end (test_tools.StandIns).
 
-The tests need test_tools.py for what they share. output_checks.py has what each has to say and leave behind,
-player_checks.py and saves_test.py their own runs. The settings file's runs need settings_test.py."""
+Start at main. It sends Windows tests to windows_tests.run_all and Linux tests to run_linux.
+On Linux, run_family builds and runs one family's test. A full Linux run also calls check_port to check the
+settings and their documentation, the probe's list of stubs, and the log messages other programs look for.
+
+The tests share helpers in test_tools.py. output_checks.py describes what each test must print and leave behind.
+player_checks.py and saves_test.py run their own tests. settings_test.py supplies the settings file tests."""
 
 import argparse
 import concurrent.futures
@@ -193,7 +197,7 @@ LINUX_TEST_WRAPS = {"gamepad_script_test.cpp": CLOCK_WRAPS,
 
 
 def compile_object(command, source, obj, log):
-    """a warning stops the test like an error"""
+    """Compile one source file and return the path to its object file. A warning stops the test like an error."""
     p = tools.run([*command, "-c", source, "-o", obj], log)
     if p.returncode or p.stderr.strip():
         raise tools.BuildFailed("%s %s:\n%s" % (source, "does not compile" if p.returncode else "has warnings",
@@ -386,10 +390,10 @@ def screen_exports(runtime, log):
 
 
 def probe_survey_check():
-    """port/probe.py's only_stubs over a small tree of its own: a function
-    with a stub alone is told, also where a comment or a test names it; one
-    that a port file has, by either of its names, and one without a stub
-    are not. Returns the faults."""
+    """Test port/probe.py's only_stubs on a small source tree and return any failures.
+    It should report a function that has only a stub, even if a comment or a test names it.
+    It should skip functions without stubs and functions the port supplies under either
+    their source name or their linker symbol."""
     tree = tools.OUT / "survey"
     shutil.rmtree(tree, ignore_errors=True)
     files = {
@@ -469,7 +473,8 @@ def run_linux(args):
 
 
 def run_families(chosen, runtime, report, log):
-    """eight at a time, since a test mostly waits; reported in their order"""
+    """Run the selected families and record their results in the order given.
+    Run up to eight at once because a test spends most of its time waiting."""
     logs = [[] for _ in chosen]
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
         outcomes = list(pool.map(lambda one, own_log: run_family(*one, runtime, own_log), chosen, logs))

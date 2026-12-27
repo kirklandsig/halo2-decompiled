@@ -721,7 +721,9 @@ static void port_own_row_set(struct port_own_row const *row, int format, struct 
 	}
 }
 
-/* The same for a ramp. */
+/* Sets the device's program, render states and textures for a depth ramp.
+   Records in TOLD which stages read a surface and whether all textures
+   are known to have just one level. */
 static void port_own_ramp_set(struct port_own_ramp const *ramp, struct D3DBaseTexture *headers, struct port_level_pass *told)
 {
 	/* (each without the depth test and with it) */

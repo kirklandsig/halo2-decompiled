@@ -2,10 +2,11 @@
    Hold the lock through presentation and teardown so the app can release
    the window as soon as port_window returns.
 
-   A graphics driver can stop answering. The app must not wait for it for
-   good, so its surface is then left as it is: no call goes to the driver
-   for it, and the reference to its window keeps it valid. A later window
-   takes its place once the driver answers. */
+   A graphics driver can stop answering. The app must not wait forever.
+   Keep the window reference so the surface stays valid. Do not present
+   another frame or close the surface while the driver is late.
+   Check overdue frames without waiting. A later window takes the
+   current one's place once the driver answers. */
 #include "app.h"
 #include "app_calls.h"
 #include "screen.h"
@@ -30,7 +31,7 @@ void port_android_screen_driver(int answers)
 	atomic_store(&code_late, !answers);
 }
 
-/* The functions below are called with the lock. */
+/* Hold the lock when calling driver_is_late or replace_window. */
 static int driver_is_late(void)
 {
 	if (frame_late && port_surface_idle(0))

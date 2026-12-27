@@ -1,4 +1,7 @@
-/* Portable C++ equivalents of the game's x86 assembly blocks.
+/* Replace the game's x86 assembly blocks with portable C++.
+   Start with not_x86/source.py to find the function for a block.
+   For integer rounding and color packing, start with x87_rounded below.
+
    Keep the original order and round each operation separately
    (-ffp-contract=off). ARM can give an invalid result a different NaN
    sign, so handle the sign explicitly where the game tests it. */
@@ -14,7 +17,8 @@
 
 #define X86_BODY static inline
 
-/* Keep the unsigned long result expected by the game and test callers. */
+/* x86_bits returns the bit pattern of a float. x86_float turns the bits back into a float.
+   Keep the unsigned long result that the game and test callers expect from x86_bits. */
 X86_BODY unsigned long x86_bits(float value) { return port_reciprocal_bits(value); }
 X86_BODY float x86_float(unsigned int bits) { return port_reciprocal_real(bits); }
 
@@ -232,7 +236,8 @@ X86_BODY void x86_transform_product(float const *a, float const *b, float *resul
 
 /* ---- rotations: four numbers, i j k w ---- */
 
-/* Preserve the pairing of the four squared components before rounding. */
+/* Scale the rotation to approximately unit length using the reciprocal square root.
+   Pair the squares of i and k, then j and w, to preserve the assembly block's rounding. */
 X86_BODY void x86_normalize4(float const *q, float *result)
 {
 	const float ii = q[0] * q[0], jj = q[1] * q[1], kk = q[2] * q[2], ww = q[3] * q[3];

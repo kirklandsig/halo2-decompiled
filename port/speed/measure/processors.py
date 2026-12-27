@@ -28,7 +28,10 @@ def memory_nodes():
 
 
 def processor_times(text=None):
-    """{processor: (seconds at work, seconds of all)}, from /proc/stat's TEXT."""
+    """Return each processor's busy and total seconds from the /proc/stat text.
+    Sum the first eight counters, from user time through steal time. The later guest
+    counters repeat time already included in user and nice time.
+    Busy time excludes idle time and time waiting for I/O."""
     if text is None:
         with open("/proc/stat") as f:
             text = f.read()

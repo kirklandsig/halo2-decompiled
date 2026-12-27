@@ -3,6 +3,10 @@
    the whole list of triangles. A host C test of port/speed/test.py's. It links
    without the pixel stage, whose counts are its own.
 
+   Start at test_one. It calls port_assemble_named with the vertices and
+   test_device with the list written out. It then checks the counts and
+   compares the triangles in order.
+
    Random draws of every primitive the cull takes: 3 to 90 corners that name up
    to 40 vertices again and again, or each vertex once. A cut touches some
    vertices, some lie at the place of another, some have a texture coordinate
@@ -236,7 +240,8 @@ static void test_random_draw(struct test_draw *d)
 	d->rectangle[3] = d->rectangle[1] + 1 + test_next(600);
 }
 
-/* whether a coordinate that the draw reads is NaN at some corner */
+/* Returns true if any supplied vertex has a nonfinite texture coordinate
+   for an enabled stage. This includes vertices the draw never names. */
 static int test_nowhere(struct test_draw const *d)
 {
 	unsigned i, stage, k;

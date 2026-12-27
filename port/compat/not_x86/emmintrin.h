@@ -1,5 +1,8 @@
-/* SSE calls for the port's own C files on other processors. Use
-   native vectors where their results agree with x86. vectors_test.c
+/* Implements SSE calls for the port's C files on other processors.
+   Start with PORT_VECTOR to see how each function gets its _mm_ name.
+   The functions are grouped by operation. The ordered arithmetic helpers
+   near the end preserve operand order when a result is a NaN.
+   Use native vectors where their results agree with x86. vectors_test.c
    sets PORT_VECTOR_NAME to compare these calls with the instructions
    on the same inputs. */
 

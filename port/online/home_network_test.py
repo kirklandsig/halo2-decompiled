@@ -16,25 +16,23 @@ layouts put both programs on one PC. Each program chooses its own ports.
 Some layouts set PORT_ONLINE_BROADCAST to name the other PC. All traffic
 stays on this machine.
 
-Run one of these at a time. Making or removing a network holds up every program
-on the machine that asks for its cards, for seconds if several do it at once,
-and the game drops a session whose host is silent for two.
+Run this test alone, away from other tests that create or remove networks.
+The kernel uses one lock for all of them. Changes to several networks at
+once can stall programs that ask for their network cards for seconds.
+The game drops a session after two seconds of silence from its host.
 
 LAYOUTS describes each network. Four layouts expect the client's search
 to find nothing ("tunnel-unnamed", "no-broadcasts", "firewall-client"
-and "firewall-host"). The rest expect a successful join.
+and "firewall-host"). Each runs once. The rest expect a successful join.
+If one of those fails while the PC stalls for at least half a second,
+the test makes the layout again, up to five attempts in all.
 
 Needs Linux with user namespaces and the ip, nft and nsenter commands.
 Windows programs use a copy of an up-to-date Wine prefix (WINEPREFIX or
 ~/.wine). Programs sharing a prefix share the first program's network.
 
 Each layout has a folder under build/port/TAG/home-network/ (--name to
-change home-network), with an output.txt for each copy.
-
-Run it alone, not beside itself or another test that makes networks: the
-kernel has one lock for all of them, and a copy that asks for its cards
-then stands still for seconds. A layout that failed in such a time is
-made again."""
+change home-network), with an output.txt for each copy."""
 import argparse
 import fcntl
 import json

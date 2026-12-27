@@ -1,6 +1,8 @@
-"""port/online/menu_profile_steps.py: the steps of a plan (menu_plans.py) in the title's
-list of profiles, on the name screen and in the list of accounts. menu_planner.py's
-Planner has them, and all that they keep is in it."""
+"""Choose a profile and an account for a plan from menu_plans.py.
+
+Start at profile_step for the title's profile list and the name screen.
+Start at accounts_step for the account list. Planner in menu_planner.py
+inherits both methods and keeps the state they use between calls."""
 from menu_plans import (CHANGE_WAIT, MENU_SETTLE, MOVE_WAIT, PRESSES, PROFILE_AGAIN, PROFILE_DIALOGS,
                         PROFILE_NAME, PROFILE_TASK, PROFILE_TITLE)
 from menu_screens import AccountList, PROFILE_ACCOUNTS, PROFILE_LIST, ProfileList
@@ -35,10 +37,11 @@ class ProfileSteps:
         return focus, None
 
     def profile_read(self, t, screens):
-        """The list as the copy's memory holds it: the step's next press
-        (A on the item it wants, or one dpad tap towards it). False when the
-        list cannot be read, so the step stops for --profile-name or presses
-        A on the item in focus."""
+        """Read the profile list from memory and decide the next action.
+        Return True after pressing A, moving one item toward the target
+        or stopping the plan. Return False if the list cannot be read.
+        The caller then stops for --profile-name or presses A on the
+        item in focus."""
         view = self.read_list() if self.read_list else None
         if view is None or not view["items"] or view["focus"] is None:
             if self.read_list and not self.list_views:
@@ -156,11 +159,15 @@ class ProfileSteps:
             self.index += 1
 
     def answer_profile_name(self, t, screens):
-        """The name screen, for a new profile. When a saved one was asked for, the
-        focus was on "create new profile", since the preferences name no profile of
-        the drive. B goes back to the title, and the first saved profile is the item
-        under the first (profile_list_rebuild's order): so B, START, down and A. Once;
-        with no saved profile on the drive there is nothing to move to."""
+        """Accept the suggested name for a new profile or handle an unexpected
+        name screen. Stop if the plan requests a profile by name.
+
+        For --profile kept, the focus can start on "create new profile" when
+        the preferences name no profile on the drive. Try once more if the
+        drive starts with a named save folder. That count includes game
+        variants. B returns to the title and START reopens the list.
+        Down and A try the item below the first, where profile_list_rebuild
+        puts the first saved profile if there is one."""
         if self.profile_name is not None:
             self.give_up(t, "the list of profiles: the name screen follows A on the item named %r, no name taken" % self.profile_name)
         elif self.profile_want != "kept":
@@ -263,8 +270,10 @@ class ProfileSteps:
         the profile taken remembers (focus_signed_in_gamertag), so a
         profile that remembers one of the machine's accounts does not start
         on "Don't sign in". When the list cannot be read: A for "Don't
-        sign in", a tap of dpad-down and A for the first account. A copy whose link is down (no network, or no ports
-        for it) shows the main menu and no list: the plan goes on there."""
+        sign in", a tap of dpad-down and A for the first account. A copy
+        without a network or a free network port can show the main menu
+        without the list. Only a request for "Don't sign in" can advance
+        there, once the main menu has been up for MENU_SETTLE seconds."""
         what, where = "\"Don't sign in\"" if want is None else "account %d" % want, "the list of accounts"
         if self.accounts is not None:
             if PROFILE_ACCOUNTS not in screens:

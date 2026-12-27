@@ -5,6 +5,10 @@ It builds the port with port/link.py, runs it on the user's own copy of the game
 scripts, keeps the frames asked for while the run goes, and writes a report under build/play/NAME/: the frames and
 seconds reached, the gamepad's steps, the files the game opened, and where the run stopped.
 
+Start at main. Plan turns the options into a script, a command and settings.
+With --dry-run, main shows the plan. With --report-only, it calls write_report on the previous run.
+With --clean, it removes saved data and scratch files. None of these options starts the game.
+
     python3 port/play/run.py --script campaign --xbe FILE --seconds 600 --every 10 --name first
     python3 port/play/run.py --script tutorial --xbe FILE --drive --name walk   # the driver beside it, playing on
     python3 port/play/run.py --no-data --seconds 20                 # the start-up and the frame loop only

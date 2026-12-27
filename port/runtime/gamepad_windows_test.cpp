@@ -115,8 +115,10 @@ static void wait_for_changes(DWORD wanted_in, DWORD wanted_out, DWORD millisecon
 	}
 }
 
-/* whether the ports of these bits get a gamepad, however long that takes, and
-   nothing else changes until so long after it */
+/* Returns true if the combined insertion mask is exactly WANTED_IN and
+   no gamepad leaves. Waits up to TEST_STANDS_STILL milliseconds for the
+   requested insertions, then watches for another MILLISECONDS. With an
+   empty mask it watches only for MILLISECONDS. */
 static bool just_these_come(DWORD wanted_in, DWORD milliseconds)
 {
 	DWORD seen_in = 0, seen_out = 0, later_in, later_out;
@@ -233,8 +235,10 @@ static long *g_listed;
 
 static void __cdecl wait_a_moment(void) { Sleep(1); }
 
-/* the stand-in's side of pads that are read by their own reports: its list,
-   empty, and the wait in its reads (it has no calls of its own) */
+/* Prepares the stand-in library to read device reports. Returns false
+   if the library lacks its wait hook or device list. Otherwise it clears
+   the list, installs a one-millisecond wait for reads and returns true.
+   The library has no system calls of its own. */
 static bool reports_can_be_read(void *library)
 {
 	void (__cdecl **wait)(void) = (void (__cdecl **)(void))GetProcAddress(library, "port_fake_wait_hook");
@@ -502,7 +506,8 @@ static void check_short_presses(HANDLE pad)
 	TEST_CHECK("XInputGetState", "the backend reads a pad again soon enough for a press of 50 ms", g_read_shortest <= 25);
 }
 
-/* how often the library was asked about each number since the test's START */
+/* Checks the largest number of calls to any empty gamepad number
+   against the time since START. */
 static void check_empty_numbers(DWORD start)
 {
 	const long seconds = (long)((GetTickCount() - start) / 1000);
@@ -515,9 +520,10 @@ static void check_empty_numbers(DWORD start)
 		asks >= 2 && asks <= seconds + 2);
 }
 
-/* "taps": what the game's reads see of quick changes, and how often the library
-   is asked. At the end the library is slow with every call and main returns
-   with the motors running: the runtime's stop at exit is its last motor command. */
+/* "taps" checks which short presses reach the game and how often the
+   backend calls the library. At the end the library delays calls about
+   empty gamepad numbers and motor speeds. Main returns with the motors
+   running. The runtime's stop at exit is its last motor command. */
 static int run_taps(const char *, void *library)
 {
 	const DWORD start = GetTickCount();

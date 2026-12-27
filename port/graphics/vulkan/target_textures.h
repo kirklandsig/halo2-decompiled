@@ -2,8 +2,10 @@
    to the memory.
    Part of graphics_vulkan.c. */
 
-/* a target's image under a view of its own for reads in the format of S (FORMAT: its linear twin); the image stays the
-   target's. Format 0x1e reads its alpha as 1. NULL without room for it */
+/* Creates a texture view of the target image for reads in the format of s.
+   The target keeps ownership of the image. The format argument is the linear
+   equivalent of s->format. Format 0x1e reads alpha as 1.
+   Returns NULL if there is no room or the driver cannot create the view. */
 static struct port_vulkan_texture *port_vk_target_view(struct port_sampler const *s, struct port_vulkan_image *held,
 	uint64_t draw, DWORD format)
 {

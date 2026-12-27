@@ -134,8 +134,9 @@ def read_census(folder):
 
 
 def census_groups(rows):
-    """Group shapes by combiner stage count and whether any triangle uses 1/w weighting.
-    Return each group key with its summed counters, in descending order of CPU time."""
+    """Group shapes by the number of stages in the pixel program and the use of perspective correction.
+    A shape goes in the "through 1/w" group if any of its triangles use the reciprocal of w
+    to correct for perspective. Return each group key with its summed counters, highest CPU time first."""
     groups = {}
     for r in rows:
         stages = re.search(r"\bstages (\d+)", r["shape"])

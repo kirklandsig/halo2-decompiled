@@ -1,8 +1,12 @@
-/* port/runtime/sse_fixup_test.cpp: the test of the runtime's handling of
-   faults (host_faults.h): the fix-up of SSE instructions at unaligned
-   addresses (sse_fixup.c), and on Linux also the report of a stack overflow
-   and the program's own interrupt. It is built as a game object is and runs
-   on Linux and as a Windows program under Wine.
+/* port/runtime/sse_fixup_test.cpp tests how the runtime handles faults
+   (host_faults.h). It checks how sse_fixup.c handles SSE instructions at
+   unaligned addresses. On Linux it also checks stack overflow reports,
+   interrupts and the time limit on shutdown. The test builds like a game
+   object and runs on Linux and as a Windows program under Wine.
+
+   Start with main() at the end of this file for the order of the checks.
+   The packed instructions run last because they fill the runtime's list
+   of distinct instruction addresses.
 
    The instructions are written here in inline assembly, so each form of the
    memory operand is the one named. A fault that the fix-up must leave alone
@@ -173,10 +177,14 @@ static int __cdecl test_deeper(int depth)
 	return test_deeper(depth + 1) + g_frame[0] + frame[999];
 }
 
-/* a next handler of the test's own, unlike the run image's report (no
-   SA_ONSTACK here): the fix-up in front calls it; it ends the child with 3
-   when it runs on an alternate stack and the fault's address lies within
-   64 KB of the stack pointer, 6 when not on one, 7 for another address */
+/* Check the stack and fault address when the fix-up passes a stack
+   overflow to this handler. Unlike the program's crash reporter, this
+   handler does not request an alternate stack with SA_ONSTACK. It relies
+   on the fix-up to call it on that stack.
+
+   The child exits with 6 if the handler cannot confirm that it runs on
+   an alternate stack. Otherwise it exits with 3 if the fault address is
+   within 64 KB of the stack pointer, or 7 for any other address. */
 static void __cdecl test_overflow_heard(int signal_number, void *information, void *context)
 {
 	test_stack now;
@@ -769,14 +777,16 @@ __attribute__((noinline, optnone)) static float test_declared_shape(const float 
 
 /* ---- the packed instructions that compute on memory ----
 
-   Each is run on an aligned operand, by the processor alone, and on a copy of
-   it at an unaligned address, by the fix-up. The register and the marks the
-   processor keeps must be the same to the bit. */
+   Compare each instruction on an aligned operand with the same instruction
+   on an unaligned copy. The processor handles the first and the fix-up
+   handles the second. Both must give identical result bytes and identical
+   bits in MXCSR, the SSE control and status register. */
 
 typedef void test_packed_call(const unsigned char *to, const unsigned char *operand, unsigned char *result, unsigned long *state);
 
-/* the instruction in the text, with its operand 0x20 past %ecx, on %xmm5;
-   STATE is the word of rounding and marks before and after it */
+/* Run the instruction in text on %xmm5 with its memory operand 0x20 bytes
+   past %ecx. STATE supplies the initial MXCSR value and receives the value
+   after the instruction. */
 template <int number> struct test_packed;
 #define TEST_PACKED(number, text) \
 	template <> struct test_packed<number> \
@@ -838,8 +848,13 @@ static const unsigned long g_packed_values[][4] = {
 	{0x00000001, 0x7fff8000, 0x80017fff, 0xffffffff}};
 #define TEST_PACKED_VALUES (sizeof(g_packed_values) / sizeof(g_packed_values[0]))
 
-/* one instruction on every pair, and in the four ways of rounding, one of
-   them with tiny numbers taken for zero: NULL, or what differed first */
+/* Compare one instruction on every pair of inputs in all four rounding
+   modes. Return NULL if all checks pass or a description of the first
+   difference.
+
+   The MXCSR values below round to nearest, down, up and toward zero,
+   in that order. The third treats denormal inputs as zero. The fourth
+   flushes tiny results to zero. */
 static const char *packed_differs(test_packed_call *run, const char *name)
 {
 	static const unsigned long states[] = {0x1f80, 0x3f80, 0x5fc0, 0xff80};
@@ -855,7 +870,7 @@ static const char *packed_differs(test_packed_call *run, const char *name)
 				g_area[0x40 + k] = g_area[0x85 + i % 3 + k] = operand[k];
 			run(to, g_area + 0x40, own, &own_state);
 			const bool alone = test_moves() == moves;
-			/* (the copy is made anew: the two places are far enough apart) */
+			/* The loop above fills both copies before either run. They do not overlap. */
 			run(to, g_area + 0x85 + i % 3, made, &made_state);
 			if (alone && test_moves() == moves + 1 && test_bytes_are(made, own, 16) && made_state == own_state)
 				continue;

@@ -1,6 +1,9 @@
-/* Runs the app's game threads and callbacks on stacks below 4 GB. The monitor
-   keeps its host stack. Even detached game threads stay joinable because
-   only a join proves that libc has finished using their stacks. */
+/* Runs the app's game threads and callbacks on stacks below 4 GB.
+   Start with port_run to see how the monitor starts the game and joins its workers.
+   The monitor keeps its host stack. Even detached game threads stay joinable because
+   only a join proves that libc has finished using their stacks.
+   port_app_callback handles calls from other threads. The waits at the end of
+   the file let sleeping workers check for shutdown. */
 #define _GNU_SOURCE
 #include "app_internal.h"
 #include "app_calls.h"
@@ -31,8 +34,9 @@ static unsigned callback_stacks;
 static __thread jmp_buf *exit_point;
 int finishing;
 
-/* A stack belongs to its worker until the join. Keeping these out of
-   the game's mapping list also keeps the list lock out of thread start. */
+/* Return 1 if the stack fits at the requested address with a guard at the bottom.
+   Return 0 otherwise. A worker keeps its stack until the join. Keeping stacks
+   out of the game's mapping list lets threads start without taking the list lock. */
 static int reserve_stack(uintptr_t at, size_t size)
 {
 	void *block = mmap((void *)at, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -210,9 +214,10 @@ int port_run(void *(*start)(void *))
 	return session->progress.result;
 }
 
-/* A driver may already hold a lock it expects a callback to take
-   recursively. Keep the thread and its TLS, change just its stack.
-   Only the native adapter sees argument, which can itself be high. */
+/* Run call(argument) on the stack whose top is top, then restore the old stack.
+   Keep the same thread and its thread-local storage. A driver may already hold
+   a lock it expects the callback to take recursively.
+   Only the native adapter sees argument, which can itself be above 4 GB. */
 extern void port_on_stack(void *top, void (*call)(void *), void *argument);
 __asm__(
 	".text\n"

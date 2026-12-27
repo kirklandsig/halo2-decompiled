@@ -1,4 +1,9 @@
-"""--ready: when a step is made, on a clock of the check's own."""
+"""Check when --ready sends each script step to the game.
+
+Start with ready_pair to build the drivers and ready_drive to run them on a simulated clock.
+The checks cover waits shared by copies of a game, level starts, pictures, films and measurements.
+They also cover moves the runner makes to restore the focus and steps that stop a program.
+"""
 import os
 import re
 import struct
@@ -291,8 +296,9 @@ def ready_plays_every_script_in_its_groups_order():
 
 @check
 def a_press_waits_for_its_screens_picture():
-    """With --pictures a press waits until a picture is there that was begun READY_STILL after its screen, or the press
-    before, came, however long pictures are on their way to the file; without it the press comes as before."""
+    """Check that --pictures makes a press wait for a picture even when the file arrives late.
+    The frame must begin at least READY_STILL seconds after the screen opens or the previous press,
+    whichever comes later. The step still has a time limit. Without --pictures this wait does not apply."""
     for wants, late in ((False, 0.0), (True, 0.0), (True, 2.5)):
         steps = [{"line": n, "level": False, "press": True, "pad": 0, "button": "a-button", "screen": 6, "row": None,
                   "text": "+0 tap a-button"} for n in (1, 2)]

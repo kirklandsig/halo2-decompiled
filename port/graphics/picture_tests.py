@@ -1,5 +1,11 @@
-"""One picture on every path: tests of a single part of the drawing (rectangles, stipple, depth, water, slanted reads,
-colour programs, quotients, joined draws), whose software and Vulkan pictures must be the same."""
+"""Test individual drawing features and compare the software and Vulkan pictures.
+
+Start with the run_*_test function for the feature. Its constants give the
+test program, the modes to run and the expected counts. The tests cover
+rectangles, stipple, depth, water, slanted texture reads, color programs,
+division and joined draws. run_sides_test checks both sides of a triangle
+and the gamma ramp in the frame file and the window.
+"""
 
 import concurrent.futures
 import os
@@ -530,8 +536,10 @@ def run_water_test(objs, log, report):
 
 
 def run_merge_test(objs, log, report):
-    """merge_test.cpp in each of MERGE_MODES; returns 0 when its checks pass (with the backend's check at least
-    six frames are compared and none differ), also when all runs are skipped for lack of Vulkan"""
+    """Run merge_test.cpp in each of MERGE_MODES and return 0 if all checks pass.
+    Each run with the backend's check must compare exactly MERGE_FRAMES frames
+    and find no differences. The unchecked run must report zero comparisons
+    and zero differences. Return 0 also if all runs skip for lack of Vulkan."""
     status = 0
     exe = build_test(MERGE_TEST, objs, log)
     if exe is None:

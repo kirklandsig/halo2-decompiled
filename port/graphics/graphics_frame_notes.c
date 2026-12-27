@@ -1,5 +1,8 @@
-/* port/graphics/graphics_frame_notes.c: the notes beside a frame's picture (graphics_frame_file.c): the backend's name,
-   the frame's number and size, and what the device has counted up to that frame's present, a line each. */
+/* port/graphics/graphics_frame_notes.c: builds the text that graphics_frame_file.c
+   saves beside a frame's picture. The notes give the backend's name, the frame
+   number and size, and the device's counts up to that present.
+   Start at port_frame_notes at the end of this file. It calls the functions
+   that write each section in the order the sections appear in the notes. */
 
 #include <stdio.h>
 #include <stdlib.h>

@@ -1,4 +1,7 @@
-"""port/winplay/tests/test_hunts.py: a wait for a squad's end: the unit goes for the living."""
+"""port/winplay/tests/test_hunts.py checks how the automated player searches for enemies and detects a lack
+of progress. Start with squad_run for a script that waits for a squad to die and early_run for a planned
+route to an enemy. Start with level_nobody for the checkpoint timer, then see level_kept_door and
+level_long_way for what pauses or resets it."""
 
 import types
 
@@ -51,8 +54,9 @@ def level_hunt():
 
 @check
 def level_hunt_let_be():
-    """An enemy beyond the leash is left alone; so is one that no push brings nearer, though every push moves the unit, and for
-    longer each time."""
+    """Check that the player limits how far it goes from the waiting place to pursue an enemy.
+    It also gives up if each push moves it without closing the distance. It leaves that enemy alone
+    for longer each time it gives up."""
     with put_back():
         change(LEVEL_HUNT_LEASH=5.0)        # (within the usual one the fight's whole range reaches it)
         w, _, hunted = squad_run(foe=(3.0, 16.5, 1.0), foe_shield=0.0, limit=200.0)
@@ -283,8 +287,9 @@ def level_kept_door():
 
 @check
 def level_long_way():
-    """On a long way with no wait on it, fewer places left counts as getting on, whether walked by the file or round one
-    of them."""
+    """Check that fewer remaining waypoints count as progress on a long route with no script wait.
+    A detour replaces part of the route and changes the waypoint numbers. Once the player stops making
+    progress, it counts as stuck after STUCK_AFTER seconds."""
     lv, along, stuck = standing_answer(stand_for=None, target=(40, 9), box={}, stuck_on=True, saving=None, dropped=None,
                                        hop={"volume": 9}), [[2.0 * k, 0.0, 0.0] for k in range(200)], []
     for t in range(0, 1600, 4):

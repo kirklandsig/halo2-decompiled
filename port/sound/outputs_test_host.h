@@ -1,9 +1,12 @@
-/* What the stand-ins for the hosts' sound libraries have in common, for
-   test.py: outputs_test_alsa.c, outputs_test_pulse.c and, for Windows,
-   outputs_test_wave.c. With them no test needs a sound card or a server.
+/* Simulates playback and device failures for test.py without a sound card
+   or a server. The three libraries share this code: outputs_test_alsa.c,
+   outputs_test_pulse.c and, for Windows, outputs_test_wave.c.
 
-   Each plays at the pace of a real device on the PC's clock and tells how
-   much it holds that has not played yet. The settings, in the environment:
+   Start with setup, which reads the settings and resets the playback clock.
+   Each write calls take to set the time when the last frame finishes.
+   ahead uses that time and the PC's clock to count the frames still to play.
+
+   The settings come from the environment.
 
    SOUND_STAND_IN_RECORD=FILE   the frames taken go there as raw 16-bit words,
        the calls to FILE.calls, one a line, and the steps of the question for
@@ -315,7 +318,9 @@ static void lose_setting(void)
     }
 }
 
-/* One write to the device; 1 when it is gone by now. */
+/* Counts writes until the device fails and returns 1 if it is lost.
+   The device stays lost here even after the deadline. On the next
+   attempt to open or configure it, still_gone checks the deadline. */
 static int lost_now(void)
 {
     if (!gone && (lose_how == lose_write || lose_how == lose_stuck) && !gone_until && lose_writes++ >= lose_after) {
@@ -357,7 +362,9 @@ static inline unsigned long headset_ms(void)
     return setting ? strtoul(setting, NULL, 10) : 0;
 }
 
-/* How long a number of frames plays, in microseconds. */
+/* Returns the playback time of these frames in whole microseconds.
+   Carries the fraction into the next call and adds the frames and
+   whole microseconds to the totals reported at close. */
 static unsigned long play_us(unsigned long frames)
 {
     double us = frames * 1e6 * slow / (rate * (1 + ppm * 1e-6)) + carry_us;

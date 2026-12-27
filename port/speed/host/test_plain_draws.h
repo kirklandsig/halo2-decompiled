@@ -77,8 +77,10 @@ static void test_random_state(void)
 	}
 }
 
-/* a rectangle, of the whole target or begun left of LEFT and above TOP;
-   slivers; or a mesh of small triangles */
+/* Builds a random rectangle or a set of independent triangles of varying
+   sizes. The rectangle starts left of LEFT and above TOP and ends within
+   the target or on its edge. LEFT and TOP must be positive and no larger
+   than the target's width and height, respectively. */
 static void test_draw(unsigned left, unsigned top)
 {
 	unsigned kind = test_next(4), k, i;
@@ -111,7 +113,9 @@ static void test_draw(unsigned left, unsigned top)
 	}
 }
 
-/* the draw on WORDS, a target and a depth buffer; the pixels it wrote */
+/* Draws into WORDS, with the color target first and the depth buffer second.
+   Returns the number of pixels written, or zero if the draw stays in the
+   queue. */
 static unsigned long test_make(DWORD words[2][TEST_WORDS])
 {
 	struct port_target target = test_target_of(words[0], TEST_WIDTH, TEST_HEIGHT);

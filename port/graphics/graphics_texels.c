@@ -1,5 +1,10 @@
-/* port/graphics/graphics_texels.c: a whole level of a texture as bytes, as the
-   graphics card takes it (graphics_vulkan.c fills its images from here).
+/* port/graphics/graphics_texels.c converts a texture level to bytes for the
+   images that graphics_vulkan.c fills.
+
+   Start with port_sampler_bytes if the caller supplies the channel divisors,
+   or port_sampler_decode_bytes if it knows them already. Both use
+   port_bytes_level to choose a decoder. For an image of fours,
+   port_texels_fours packs each decoded texel with three neighbors.
 
    The backend's image of a texture holds each channel as a whole number, which
    over the channel's divisor is the value the software path reads. Most formats
@@ -239,9 +244,12 @@ int port_sampler_bytes(struct port_sampler const *sampler, DWORD level, DWORD fa
 	return 1;
 }
 
-/* the same for a caller that knows each kind's divisors itself. It takes a
-   volume that is read as a flat texture too (its first slice), and a swizzled
-   width that is no power of two, but no level wider than PORT_BYTES_WIDEST */
+/* Writes one face of a level as one word per texel, with red in the low byte.
+   The caller knows the channel divisors. Returns 1 on success or 0 without
+   writing on refusal. The sampler must read a flat texture or a cube map.
+   If a flat texture has several slices in storage, this reads the first.
+   A swizzled width need not be a power of two. The width must not exceed
+   PORT_BYTES_WIDEST. */
 #define PORT_BYTES_WIDEST 4096
 int port_sampler_decode_bytes(struct port_sampler const *sampler, DWORD level, DWORD face, uint32_t *out)
 {

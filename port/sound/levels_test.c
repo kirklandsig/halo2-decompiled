@@ -357,8 +357,9 @@ static int play_impulse(LPDIRECTSOUND device)
     return 1;
 }
 
-/* A packet of the sound's first FRAMES frames for the stream, at the levels of
-   ROW. Prints START with NUMBER, but for the first packet, 0. */
+/* Submits the first FRAMES frames of the sound at the levels in ROW.
+   Returns 1 if the stream accepts the packet. Prints START with NUMBER
+   for every packet except the first, whose number is 0. */
 static int restart_packet(LPDIRECTSOUNDSTREAM stream, const LONG *row, unsigned frames, unsigned number)
 {
     static DWORD done_bytes[restart_starts + 1], status[restart_starts + 1];
@@ -411,10 +412,11 @@ static int play_restart(LPDIRECTSOUND device)
     return played;
 }
 
-/* "centre": sounds with two different sides on the centre and low-frequency
-   bins 2 and 3, by the routing's own functions and with no device. A submix
-   gives each bin the mean of its sides, steady and while both levels glide. A
-   voice of two channels gives one to each bin in turn. */
+/* "centre" checks how the routing functions send two channels to the center
+   and low-frequency bins 2 and 3 without opening a device. Returns 0 if
+   both checks pass. A submix gives each bin the mean of its two channels,
+   both at steady levels and while the levels glide. A stereo voice gives
+   one channel to each bin in turn. */
 static int mixed_centre(void)
 {
     enum { frames = sound_block_frames };

@@ -1,8 +1,12 @@
-/* port/runtime/drives_test.cpp: tests of what the runtime tells the player
-   when the folders the game's drives are on fail (drives.c), through the
-   game's own file and save calls. The lines go to the standard error, which
-   test.py reads and output_checks.py checks (drives_line_checks); this program checks what
-   the calls return and what they leave on the disk.
+/* port/runtime/drives_test.cpp: Tests how the runtime handles drive failures
+   and what it keeps or removes from earlier runs at startup (drives.c).
+   Start at main to see which test each mode runs. In a_start, follow
+   the checks on map copies, saved games and locks on drive folders.
+
+   The tests use the game's own file and save calls. This program checks
+   what they return and what they leave on disk. test.py reads the messages
+   on standard error. drives_line_checks in output_checks.py checks what
+   the runtime tells the player.
 
    test.py makes these folders under HALO2_PORT_ROOT before the run, since a
    Windows program cannot make them: "full", whose files are links to a
@@ -11,7 +15,8 @@
    not list.
 
    HALO2_PORT_TEST_MODE:
-   - none: the game's start on folders with nothing wrong, then every reason;
+   - unset or empty: the game starts with working folders, then the test
+     tries each cause of a drive warning;
    - small: the start with the larger copies' folder on a disk too small for
      them; small-both: with both folders there;
    - second: the start while another copy has the folder of z: the program
@@ -81,9 +86,10 @@ extern "C" int __cdecl HOST_UNLINK(__wrap_)(const char *path)
 	return HOST_UNLINK(__real_)(path);
 }
 
-/* another copy of the game takes a drive's folder as the runtime takes it
-   (Linux: a lock on the folder itself; Windows: a file in it that nobody
-   else may open) */
+/* Tries to lock a drive's folder as another copy of the game would.
+   Returns true if it acquires the lock. The caller can release it by
+   closing *lock. Linux locks the folder itself. Windows opens a file
+   in it that nobody else may open. */
 static bool other_copy_takes(const char *drive, int *lock)
 {
 	char folder[1100];
@@ -338,8 +344,8 @@ static void an_unlisted_folder()
 }
 #endif
 
-/* a disk that fails as it is read: a file whose first bytes cannot be (a
-   link to the program's own memory, at address 0) */
+/* Tests a disk read that fails before it returns any bytes.
+   The file links to the program's own memory. The read starts at address 0. */
 static void a_failing_disk()
 {
 	char block[64];

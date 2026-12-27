@@ -82,12 +82,13 @@ static inline int port_stipple_rows(DWORD rows[32])
 
 /* ---- triangles from vertices (graphics_triangles.c, and by their corners' numbers graphics_triangles_named.c) ---- */
 
-/* the triangles of a primitive's vertices: of a list, a strip, a fan or a
-   list of quads; of lines, each two triangles a stroke_width wide
-   (port_line_triangles); of points, each a square of two triangles, with
-   stage 3's texture coordinates across it when sprites is set
-   (port_point_triangles). At most room of them (a list of n vertices makes
-   at most 2n) */
+/* Builds triangles from the vertices of a primitive and returns the number
+   written to out. It accepts triangle lists, strips and fans, and quad
+   lists and strips. Each line becomes two triangles spanning stroke_width
+   (port_line_triangles). Each point becomes a square of two triangles.
+   When sprites is set, stage 3's texture coordinates run across the square
+   (port_point_triangles). The function writes at most room triangles.
+   A list of n vertices makes at most 2n triangles. */
 unsigned port_assemble(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
 	struct port_triangle *out, unsigned room, float stroke_width, int sprites);
 /* the kind of a strip of quads, by the graphics unit's own numbers (points
@@ -102,7 +103,7 @@ struct port_named_triangles
 	unsigned (*corners)[3];  /* in memory of its own, until the next draw's */
 	unsigned count;
 	unsigned before_guard;   /* how many the cull left, before the guard lines cut them */
-	unsigned past;           /* of the count, those wholly past one side of the rectangle */
+	unsigned past;           /* triangles in count with all three corners more than one pixel past the same side */
 	int nowhere;             /* 1 where a coordinate the draw reads is NaN at some vertex */
 };
 /* The same triangles port_assemble makes with two-sided lighting off, after every cut, the cull and the
@@ -121,7 +122,9 @@ struct port_named_triangles
 int port_assemble_named(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vertices, unsigned used, unsigned room,
 	unsigned const *order, unsigned count, struct port_pixel_state const *pixel, int pixel_on, DWORD const rectangle[4],
 	struct port_named_triangles *out);
-/* the last draw's list packed in place without those past a side; how many are left */
+/* Removes triangles whose three corners lie more than one pixel past
+   the same side of the rectangle. Packs the last draw's list in place
+   and returns the number left. */
 unsigned port_named_inside(struct port_named_triangles const *named);
 /* what is counted while a draw's triangles are made (graphics_pixel.h says what
    each is), read and put back: for a list that is given up, or made twice */
@@ -241,8 +244,9 @@ static inline unsigned long port_raster(struct port_target const *target, struct
    alone, a visibility test for its draws and the present or frame file for
    its copy */
 void port_raster_finish(void);
-/* the wait for the queued draws and clears that read or write some memory
-   alone (a resource's, at its lock or its busy test). NULL or zero bytes waits for every draw */
+/* Waits through the last queued draw, clear or copy that touches the
+   specified memory. A resource lock or busy test uses this wait.
+   NULL or zero bytes waits for all queued work. */
 void port_raster_wait_memory(void const *bits, size_t bytes);
 /* the pixels of the queue's draws already drawn that
    port_target_counts.pixels does not have yet (it takes them at a wait for

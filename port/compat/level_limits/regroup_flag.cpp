@@ -46,7 +46,9 @@ void __stdcall player_relocate_on_bsp_switch(long player_index, long, point3f co
 	drives_to = alternate ? alternate->z : (real)NOBODY_MOVES;
 }
 
-/* Moves the second player to the first, with the flags at these heights. */
+/* Records where the game asks the second player to regroup on foot and in a vehicle.
+   If the flag for players on foot is inside solid ground, the game tries the first player's position.
+   If that position is also inside solid ground, the game asks for no move. */
 static void gathers(real walkers, real vehicles, real other_player)
 {
 	flags[WALKERS].position.z = walkers;

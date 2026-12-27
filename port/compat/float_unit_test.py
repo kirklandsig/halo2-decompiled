@@ -12,7 +12,10 @@
 3. float_returns.txt: each name in it is a function of the game that returns a float. What it is for has a test with the
    game's own code, port/compat/console_results/first_shot_delay.cpp.
 
-On ARM the same rules stand between other steps (not_x86/console_floats.py), and the checksums have to be the same.
+Start at main below the checksum table and the test program. It calls results to run the patterns,
+left_alone to compare machine code and not_of_the_game to check the names in float_returns.txt.
+
+On ARM the same rules run between other steps (not_x86/console_floats.py). The checksums must be the same.
 
 Needs clang for 32-bit Linux, --arm also what not_x86/README.md names; no game data. The exit status is 0 when everything
 agrees."""
@@ -213,7 +216,8 @@ static float next(void) { state = state * 1664525u + 1013904223u; return (float)
 extern "C" void test_fill(float *p) __asm__("?fill@@YAXPAUv3@@@Z");
 extern "C" void test_fill(float *p) { p[0] = next(); p[1] = next(); p[2] = next(); }
 static unsigned sum;
-/* (the root of a number below 0 is NaN, and only an x86 gives that a sign) */
+/* Give each NaN in the output array the negative sign that x86 gives the square root
+   of a negative number. The checksum includes the sign bit. */
 static void as_on_a_pc(float *o) {
 #ifndef __i386__
 	for (int i = 0; i < 24; i++) if (o[i] != o[i]) o[i] = -__builtin_nanf("");

@@ -1,4 +1,6 @@
-"""Reads game variants, team assignments, game options and the finish countdown for the watch and the run table."""
+"""Read game variants, team assignments, game options and the finish countdown for the watch and the run table.
+Start with read_facts for the running game or read_builtins for the variants in the saved game cache.
+facts_words and builtins_words format the readings. finish_lines reports each countdown."""
 import json
 
 from runner.memory import read_word, signed
@@ -96,8 +98,9 @@ def read_option_rows(mem, screen, tags):
 
 
 def read_facts(mem, addrs):
-    """What the game holds about a game's teams, by the names below; None for what is not there. ADDRS maps the globals'
-    names to their addresses (None when the image lacks one)."""
+    """Return a dictionary of variants, players, game options, the level tick and the finish countdown.
+    Missing readings have the value None. ADDRS maps each global's name to its address,
+    or to None when the image lacks that global."""
     variant, session_players = session_facts(mem, addrs.get(SESSION_MANAGER))
     options, edited = screen_facts(mem, addrs)
     game = addrs.get(GAME_OPTIONS) and read_word(mem, addrs[GAME_OPTIONS])

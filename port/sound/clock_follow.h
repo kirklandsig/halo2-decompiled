@@ -31,7 +31,8 @@ struct clock_follow {
     double before;          /* the host's part before the jump */
 };
 
-/* The level is another from here on: the first window finds it anew. */
+/* Clears the measurements and any pending correction. The first new
+   window sets the target number of frames in the queue and host together. */
 void sound_follow_restart(struct clock_follow *f);
 
 /* How many frames the next write leaves out (+) or repeats (-), with so

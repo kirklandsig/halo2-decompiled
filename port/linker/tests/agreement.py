@@ -1,5 +1,9 @@
-"""Checks for port/link/link_test.py covering the linker's reports of conflicting definitions and declarations,
-waits and endless loops, accesses beyond variables, and missing platform functions."""
+"""Check the linker's reports of disagreements between files, accesses beyond variables, loops and missing platform functions.
+
+Start with check_bodies and check_signatures for conflicting definitions and declarations.
+check_reach uses small examples. check_game_reach checks the game's files.
+check_loops covers waits and endless loops. check_work_list covers missing platform functions.
+port/link/link_test.py runs these checks."""
 
 import os
 import re
@@ -263,8 +267,9 @@ NAMES_SIGNATURES = {"port_test_result": ("sret 1", "sret 4"), "port_test_kept": 
 
 
 def check_signatures(case, link, ms_names):
-    """signatures.tsv: a function that a caller passes or is answered another way than its definition says, and a global one file
-    declares larger than it is; none of the names that agree."""
+    """Check that signatures.tsv lists disagreements about function arguments, return values and global sizes.
+    The caller passes arguments or expects a result in a different form from the definition.
+    One file declares a global larger than its definition. Names that agree must stay off the list."""
     if not ms_names:
         return passed("signatures: no part of a link with Linux names")
     files, faults = NamesFiles(case, "signatures"), []
@@ -442,9 +447,11 @@ def check_reach(link, compile_cmd, out, compiler):
 
 
 def check_game_reach(link, probe, args, out):
-    """port/link/reach.py over every game file (src/*.cpp) with port/link.py's game command for this compiler and target
-    (--reach's list, without the port's own files), held to port/link/reach_known.tsv: a variable the list lacks, or one
-    reached farther than it says, fails the check; a listed one gone or of another size is said."""
+    """Check the game's accesses against port/link/reach_known.tsv and its signature disagreements against the known names.
+    Run port/link/reach.py on src/*.cpp with port/link.py's game command for this compiler and target.
+    This is the --reach list without the port's own files. Every game file must be read.
+    A new variable or an access farther than listed fails the check. Report missing and resized variables too.
+    The signature report must be present. A new disagreement or more forms than listed fails the check."""
     if args.no_game_reach:
         return passed("gamereach: not run (--no-game-reach)")
     if args.compiler != "clang" or "msvc" not in args.target:

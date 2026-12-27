@@ -201,7 +201,8 @@ class Surfaces:
         return self.near
 
     def sees(self, req):
-        """Which of the places AT can be seen from the EYE. Only nearby level surfaces are tested."""
+        """Return which points in AT are visible from EYE.
+        Test nearby level surfaces and the moving objects listed in ON."""
         why = self.level()
         if why is not None:
             return {"id": req.get("id"), "sees": None, "why": why}

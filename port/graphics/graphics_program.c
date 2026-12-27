@@ -44,8 +44,9 @@
    (11), its address (3 to 10), whether it takes the scalar result (2),
    whether the constant is indexed by the address register (1) and the
    last instruction (0). A mask's bits are x (8), y, z and w (1). Temporary
-   12 is the position output itself. When both results go to temporaries
-   the scalar one goes to temporary 1.
+   12 is the position output itself. If an instruction has a vector
+   operation, its scalar result uses temporary 1 for any temporary write.
+   This holds even when the vector operation writes only an output.
 
    An instruction's fields are taken out of its words once,
    the first time its decoded fields are needed after loading (port_program_decode), and
@@ -378,12 +379,12 @@ static void port_registers_output(struct port_program_registers *r, int is_regis
 		port_write(port_graphics.vertex_constants[address], value, mask);
 }
 
-/* a fog output that is no finite number. Weighed across a triangle it is
-   NaN at every pixel, where the software path would draw black and the
-   backend the fog's colour. A corner's factor is
-   within 0 to 1 when it is used (the pixel stage cuts it there), so an
-   infinite one is 1 or 0 at its corner already, and one that is NaN 0.
-   A finite one stays as it is */
+/* Return a finite fog factor unchanged. Map positive infinity to 1
+   and negative infinity or NaN to 0. The pixel stage limits the factor
+   to the range from 0 to 1 when it uses it.
+   Interpolating a nonfinite corner value across a triangle can give
+   NaN at every pixel. The software path would draw black there and
+   the backend would draw the fog color. */
 static float port_fog_end(float fog)
 {
 	return fog - fog == 0.0f ? fog : fog > 0.0f ? 1.0f : 0.0f;
@@ -557,9 +558,11 @@ static int port_program_run_steps(float const inputs[PORT_VERTEX_REGISTERS][4], 
 
 /* ---- what the selected program is like ---- */
 
-/* whether it writes a constant (an instruction's output to a constant, where it has the result it outputs), from its
-   start to its last instruction; such a program changes what the next vertex reads, so neither the check nor a draw's
-   reuse of a vertex may run it again */
+/* Return 1 if the selected program sends a result to a constant.
+   Check instructions from the selected start through the last instruction.
+   A constant write can change what the next vertex reads. Running the
+   program again for a check would repeat the write. Reusing an earlier
+   vertex result would skip the write. */
 int port_program_writes_constants(void)
 {
 	DWORD pc;
@@ -669,8 +672,11 @@ int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_v
 	return 1;
 }
 
-/* n vertices (1 to PORT_PROGRAM_BLOCK) at once, in groups of four; the caller supplies inputs and output places
-   through the next multiple of four. With fill, it fills the rows' inputs, and inputs is NULL */
+/* Run n vertices in groups of four, with n from 1 to PORT_PROGRAM_BLOCK.
+   The caller supplies inputs and output places through the next multiple
+   of four. If port_program_rows_ready returns 1, the caller may instead
+   pass NULL for inputs and supply a fill callback. The callback writes
+   the inputs directly into the rows. The output padding still applies. */
 static int port_program_block(float const (*const inputs[])[4], port_program_fill *fill, void const *what,
 	struct port_vertex_out *const outs[], int n)
 {

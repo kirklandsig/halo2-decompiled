@@ -470,7 +470,8 @@ static inline __attribute__((always_inline)) port_vec port_plan_final_input(stru
 }
 
 /* Run the stages on one pixel's registers in r. The final combiner
-   writes A * B + (1 - A) * C + D to RGB and G to alpha in out. */
+   computes A * B + (1 - A) * C + D for RGB and uses G for alpha.
+   It clamps each result to [0, 1] and writes it to out. */
 void port_plan_combine(struct port_pixel_plan const *plan, port_vec *r, float out[4])
 {
 	port_vec zero = port_vsplat(0.0f), e, f, v1, r0, sum = zero, ef = zero, a, b, c, d, rgb;

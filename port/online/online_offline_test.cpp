@@ -8,7 +8,9 @@
    families (online_native_test.cpp checks those) and checks that sign-in
    without accounts and the remaining stand-ins still answer offline. It also
    checks the stand-ins' record of online service calls, which
-   online_service_test.cpp reads (online_service_calls.h names them). */
+   online_service_test.cpp reads (online_service_calls.h names them).
+   Start at main() for the order of the tests. sign_in() resets the record.
+   The service tests add to it until whole_record() checks it and clears it. */
 
 #include "xhv.h"
 #include <stdio.h>

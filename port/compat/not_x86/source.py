@@ -7,7 +7,8 @@ The game's source holds some 130 blocks of x86 assembly, and it is kept as it wa
 processor refuses each block. So this program reads src/ and include/, puts C code in the place of each block
 (mostly calls of port/compat/x86_in_c.h, which x86_in_c_test.py holds against the blocks), and writes the files
 that changed to OUT. The compiler is told by OUT/overlay.yaml (clang's -ivfsoverlay) to read those in the place of the
-source's own: every #include finds them, and messages and __FILE__ name the source's file. Lines keep their numbers.
+source's own. Every #include finds them, and messages and __FILE__ name the original file.
+Assembly replacements keep the original line breaks.
 
 port/probe.py does this by itself for its ARM targets unless given --as-written.
 
@@ -217,8 +218,8 @@ def with_names(call, names):
 
 
 def parameters(code, at):
-    """for the block at AT, if it begins the body of a function without a frame (naked), the place that says so and the
-    names of the function's parameters, otherwise None"""
+    """Return the span of __declspec(naked) and the function's parameter names.
+    Return None unless the block at AT starts the body of a function without its own stack frame."""
     m = re.search(r"(__declspec\(naked\))[^;{}()]*\(([^;{}()]*)\)\s*\{\s*$", code[:at])
     return m and (m.span(1), [re.findall(r"\w+", one)[-1] for one in m.group(2).split(",")])
 
@@ -228,8 +229,9 @@ class Unknown(Exception):
 
 
 def changed(name, text, places=None, used=None):
-    """the text of the source file NAME without assembly. places: a list that gets (file, line, function, call); used:
-    a set that gets the lines of CALLS that found a block"""
+    """Return the source file NAME with assembly, shared memory accesses and calling conventions adjusted.
+    Append (file, line, function, replacement) to places and add matched CALLS patterns to used.
+    Raise Unknown if a required passage fails to match exactly once or an assembly block has no replacement."""
     left, places, used = [], [] if places is None else places, set() if used is None else used
 
     def line_of(at):

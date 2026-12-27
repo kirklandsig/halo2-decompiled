@@ -24,7 +24,7 @@
 typedef void (*metal_compile)(void *device, void *name, CFStringRef text, void *options, void *done);
 static metal_compile metal_compile_before;
 
-/* every place of the one text in the other's stead */
+/* Replace every occurrence of from in text with to. */
 static void metal_text_replace(CFMutableStringRef text, const char *from, const char *to)
 {
     CFStringRef old = CFStringCreateWithCString(NULL, from, kCFStringEncodingUTF8);
@@ -56,7 +56,8 @@ static CFStringRef metal_text_inlined(CFStringRef text)
     return changed;
 }
 
-/* what stands in the place of the device's own call */
+/* Pass the shader source with the helpers inlined to the device's original compiler method.
+   Pass the original source if there is no source to copy or the copy fails. */
 static void metal_compile_inlined(void *device, void *name, CFStringRef text, void *options, void *done)
 {
     CFStringRef changed = text ? metal_text_inlined(text) : NULL;
@@ -65,7 +66,8 @@ static void metal_compile_inlined(void *device, void *name, CFStringRef text, vo
         CFRelease(changed);  /* (the device keeps what it still needs) */
 }
 
-/* before MoltenVK is opened (compat.c) */
+/* Replace the default Metal device class's shader compiler method with metal_compile_inlined.
+   Save the original method so the replacement can call it. compat.c calls this before it opens MoltenVK. */
 void port_mac_metal_inline(void)
 {
     const char *asked = getenv("HALO2_PORT_MACOS_INLINE_SUMS");

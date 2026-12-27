@@ -82,8 +82,10 @@ int port_save_open(struct port_file *file, const char *host_path, int open_flags
 /* a save that has to be written in place: its bytes in memory, for the game to
    write over. Without the memory it writes to the file */
 void port_save_gather(struct port_file *file, const char *host_path);
-/* a write that lies within the gathered bytes: 1; else they go out first,
-   and the write is the file's: 0 (-1 when that failed) */
+/* Store the write in memory and return 1 if it fits in the gathered bytes
+   and the file position can advance. Otherwise write the gathered bytes
+   to the file first. Return 0 if the caller must now write the current
+   buffer to the file, or -1 if writing the gathered bytes fails. */
 int port_save_gathered_write(struct port_file *file, const void *buffer, DWORD size);
 /* what was gathered, into the file; later writes go there too. The memory
    goes even on failure. 0, or errno's number */

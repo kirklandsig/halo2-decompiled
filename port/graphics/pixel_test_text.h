@@ -1,6 +1,8 @@
-/* port/graphics/pixel_test_text.h: pixel_test.cpp's flat draws on the window: text as the game draws it, textures of a
-   few texels, blend modes, the alpha test, the cull mode and the pixel program's mappings, every pixel known; then text
-   off the pixel grid. */
+/* port/graphics/pixel_test_text.h tests flat drawing and text placement for pixel_test.cpp.
+   Start with draw_flat_frame near the end. It lists the tests for text on the pixel grid, small textures,
+   a point sprite, blending, alpha testing, culling, pixel program mappings and constants, and color rounding.
+   The test knows the expected color of every pixel in this frame.
+   Then read draw_text_off_the_grid for text drawn at fractional pixel positions. */
 #ifndef PORT_GRAPHICS_PIXEL_TEST_TEXT_H
 #define PORT_GRAPHICS_PIXEL_TEST_TEXT_H
 

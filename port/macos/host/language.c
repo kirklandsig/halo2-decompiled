@@ -2,7 +2,9 @@
    that names one. */
 #include <CoreFoundation/CoreFoundation.h>
 
-/* "de-DE:en-DE", the most wanted first, as port/runtime/console.c reads a list; NULL where the system names none */
+/* Return the Mac's preferred languages in order, separated by colons, as port/runtime/console.c expects.
+   For example, "de-DE:en-DE" puts German first. The next call reuses the buffer.
+   Return NULL if the list cannot be obtained or converted to UTF-8 in that buffer. */
 const char *port_host_language(void)
 {
     static char list[1024];

@@ -1,8 +1,12 @@
-"""port/winplay/player/waits.py: read the level's script waits and decide when to pursue the next one.
+"""Read the level's script waits and decide when to pursue the next one.
 
-A thread with "sleep until" on its stack is waiting. Its innermost expression may show only part of the condition.
-A volume wait is a (script, volume) pair. When it passes, the player gives that script time to continue.
-During this "stand", the script's next volume wait takes priority."""
+Start with note_waits(). A thread with "sleep until" on its stack is waiting.
+Its innermost expression may show only part of the condition.
+Each volume wait is a (script, volume) pair. standing_boxes() checks which boxes the unit can pursue
+and tracks a box that moves with an object.
+
+When a wait passes, the player gives that script time to continue.
+During this "stand", the script's next volume wait takes priority. stand_by() decides when the stand ends."""
 
 import math
 
@@ -136,8 +140,9 @@ class Waits:
                                "expression": text[:WAIT_TEXT]})
 
     def squad_first(self, threads, choices, second, r):
-        """Whether a script's wait for a squad's end goes before the CHOICES, for none of them is near or has a way near;
-        once until the next set back."""
+        """Try to start a stand for a squad to die before pursuing distant volume waits.
+        Return True if the stand starts. Give it priority only once per reset, when no choice is nearby
+        or has a nearby way and none requires a structure change or lacks a box."""
         if self.living_first or not choices or any(
                 c.no_way == 0 or c.row is not None or c.no_box or c.far <= WAY_ELSE for c in choices):
             return False

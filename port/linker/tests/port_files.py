@@ -1,4 +1,7 @@
-"""Check which port files the linker builds, source substitutions, compiler flags and Ctrl+C handling."""
+"""Test how the linker selects and builds port files and handles Ctrl+C.
+Start with check_left_out for file selection and check_interrupt_notes for Ctrl+C.
+See check_twice_named for name conflicts and check_source_pairs for replacement sources.
+The compiler flag checks start at check_nopic."""
 
 import collections
 import contextlib
@@ -34,8 +37,9 @@ def made_files(folder, *names):
 
 
 def check_left_out(link, out):
-    """The port files a link leaves out by rule: a test, and a file outside the folders of port/; and those that do not compile,
-    which fail the link, but for GCC in a header of the game's."""
+    """Check which port files the linker skips and which compile errors make the link fail.
+    The linker skips tests and sources outside the immediate subfolders of port/.
+    A compile error makes the link fail unless GCC reports its first error under include/."""
     folder, faults = fresh(out / "left-out"), []
     made_files(folder, "port/a/in.c", "port/a/in.cpp", "port/a/in_test.c", "port/a/in_test_host.cpp", "port/a/b/deep.c",
                "port/a/b/deep_test.c", "port/top.c", "port/a/not.h")
@@ -56,7 +60,8 @@ def check_left_out(link, out):
 
 
 def check_left_out_words(link, out):
-    """The words for them, with the compiler's first error, and port-left-out.tsv, which has the ones that fail the link first."""
+    """Check the summary and port-left-out.tsv for files the linker leaves out.
+    The summary gives the compiler's first error. The table lists files that make the link fail first."""
     compiled = link.LEFT_OUT_COMPILE + " for Windows"
     rows = [("windows", "port/a/in_test.c", link.LEFT_OUT_TEST, "no", "", "", ""),
             ("windows", "port/a/in.c", compiled, "yes", "port/a/in.c:12", "use of undeclared identifier 'x'",
@@ -116,9 +121,10 @@ def check_interrupt_notes(link):
 
 
 def check_interrupt_at_end(link, out):
-    """A Ctrl+C that comes as a run ends by itself (INTERRUPT_AT_END_PROGRAM), with notes of the caller's and without:
-    the run's own end first, and the interrupt left for the caller, or the interrupt first, and then the run's end.
-    Sends SIGINT to all the main thread's children."""
+    """Check what Run reports when Ctrl+C arrives as INTERRUPT_AT_END_PROGRAM exits.
+    If Run collects the exit first, the caller gets the interrupt in its notes or as KeyboardInterrupt.
+    If Run handles the interrupt first, it records the interrupt and the child's exit in run.ended.
+    This test sends SIGINT to all the main thread's children."""
     folder, faults, seen = fresh(out / "interrupt-at-end"), [], collections.Counter()
     program = folder / "ends_at_interrupt.py"
     program.write_text(INTERRUPT_AT_END_PROGRAM)
@@ -219,9 +225,10 @@ def built_from(link, folder, port_file, form):
 
 
 def check_source_built(link, out):
-    """A port file built from a form that lies elsewhere: the object has the port file's name and the form's names, the folder's
-    headers are found, and the row, the summary's line and the reach list name the form. One that does not compile is a failed
-    file with the form's place."""
+    """Check that --source builds a replacement file from another folder under the original object's name.
+    The object defines the replacement's symbols. The compiler finds headers in the original source folder.
+    The build record, summary and reach list identify the replacement.
+    If compilation fails, the build record gives the error location in the replacement."""
     folder, target, faults = fresh(out / "source-built"), "port/runtime/paths.c", []
     form, bad = folder / "paths_form.c", folder / "paths_bad.c"
     form.write_text(SOURCE_FORM)
@@ -264,9 +271,11 @@ int port_test_nopic(int i) { return port_test_far[i & 3]; }
 
 
 def check_nopic(link, out):
-    """with_no_pic: -fno-pic at the end of a port C command, not added to one that names a kind of code itself;
-    build_port_sources gives it to a file of the runtime's folder, once, and a flag of --port-flag comes after it; an object
-    built with it has no place that reads the table of addresses, one built with -fPIC has."""
+    """Check when the compiler gets -fno-pic and how it accesses an external variable.
+    with_no_pic appends -fno-pic unless the command already specifies a PIC or PIE setting.
+    These settings control position-independent code and executables.
+    The runtime source gets -fno-pic once, before the flag supplied by --port-flag.
+    The test object uses the global offset table with -fPIC and accesses the variable directly with -fno-pic."""
     fails = []
     base = link.folder_c_command("port/link") or ["clang", "--target=i686-linux-gnu"] + link.PORT_C_FLAGS
     for cmd, want in ((base, base + ["-fno-pic"]), (base + ["-fPIC"], base + ["-fPIC"]),
@@ -429,8 +438,9 @@ def windows_commands_of(link, mode, out):
 
 
 def check_hostfp_windows(link, out):
-    """The same for the Windows program's three commands: the compiler layer's, the runtime's and the other port files'. Those
-    of the files that call the C library end with WINDOWS_C_FLAGS."""
+    """Check --host-fp in sse and folder modes for all three Windows compiler commands.
+    The compiler layer, runtime and other port files each have their own command.
+    The commands for files that call the C library end with WINDOWS_C_FLAGS."""
     folder, faults, flags = fresh(out / "hostfp-windows"), [], list(link.HOST_FP_FLAGS)
     (sse, owners), (plain, _) = (windows_commands_of(link, mode, folder) for mode in ("sse", "folder"))
     for kind, own in owners.items():

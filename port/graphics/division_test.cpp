@@ -1,10 +1,14 @@
-/* port/graphics/division_test.cpp: test whether rounding in the pixel stage
+/* port/graphics/division_test.cpp tests whether rounding in the pixel stage
    changes the picture. A small error in a quotient can select another texel
    or mip level, or change the result of a shadow comparison.
 
-   Draw one frame per test case and print its checksum. picture_tests.py
-   compares each Vulkan run with the software path, including runs that
-   simulate a card's inexact reciprocals (HALO2_PORT_VULKAN_DIVISION,
+   Start with enum kind for the test cases. At the end of the file, main draws
+   one frame per case and prints its checksum. For each rectangle, random_draw
+   calls use_kind to set up the textures and pixel program and corner_sets to
+   choose the coordinates at each corner.
+
+   picture_tests.py compares each Vulkan run with the software path, including
+   runs that simulate a card's inexact reciprocals (HALO2_PORT_VULKAN_DIVISION,
    port_inverse in graphics_shader_spirv.c). */
 
 #include "test_drawing.h"
@@ -175,9 +179,10 @@ static void use_pixel_program(DWORD modes, DWORD mappings, DWORD shown)
 	D3DDevice_SetPixelShaderProgram(&program);
 }
 
-/* an input of a combiner: a register that holds something (nothing, the
-   constants, the vertex's colours, two texels, the two temporaries), its
-   alpha or not, and one of so many mappings */
+/* Returns one random combiner input packed into a byte. The low four bits
+   select zero, a constant, a vertex color, a texel or a temporary register.
+   Bit 4 selects alpha. The upper three bits hold a mapping number from
+   zero through mappings - 1. */
 static DWORD any_input(DWORD mappings)
 {
 	static DWORD const registers[9] = { 0, 1, 2, 4, 5, 8, 9, 12, 13 };
@@ -401,8 +406,10 @@ static void corner_sets(draw_numbers const &d, int i, float q, float along, corn
 		s[3] = q;
 		break;
 	case CUBE:
-		/* a face, the largest part its own at each corner, and a place on
-		   it: 0 to 1 is -1 to 1 of that part */
+		/* The component with the largest magnitude selects the cube axis.
+		   Its sign selects the face. Its magnitude is q at this corner.
+		   Map the two texel boundaries from [0, 1] to [-q, q] to get
+		   the other two components. */
 		s[(d.turned + 2) % 3] = d.flip ? -q : q;
 		s[d.turned] = (d.lines[0] * 2.0f - 1.0f) * q;
 		s[(d.turned + 1) % 3] = (d.lines[1] * 2.0f - 1.0f) * q;
@@ -431,9 +438,10 @@ static void corner_sets(draw_numbers const &d, int i, float q, float along, corn
 		break;
 	}
 	case REFLECTED:
-		/* the vector is 0, 0 and a length of its own at each corner; the
-		   eye's reflection about it is the eye, its first two parts
-		   turned: a place on the line of the face its third part has */
+		/* The normal points along the positive z axis. Give it a different
+		   length at each corner. Reflection about this normal reverses
+		   the eye vector's x and y components and keeps z. The result
+		   points at texel boundaries on the positive z face. */
 		s[0] = s[1] = 0.5f;
 		c.sets[1][3] = (d.lines[0] * 2.0f - 1.0f) * q;
 		c.sets[2][3] = (d.lines[1] * 2.0f - 1.0f) * q;
@@ -448,8 +456,9 @@ static void corner_sets(draw_numbers const &d, int i, float q, float along, corn
 		c.sets[1][3] = q;
 		break;
 	case ONE_W:
-		/* so many texels a pixel that a step of the change across one
-		   is a good part of a texel at the rectangle's other end */
+		/* Keep w constant and cross many texels per pixel. A small rounding
+		   error in the coordinate change per pixel can then add up to a
+		   substantial fraction of a texel at the far end of the rectangle. */
 		c.w = d.w;
 		s[0] = (c.x - d.x0) * d.rate * 5.0f;
 		s[1] = (c.y - d.y0) * d.rate * 5.0f;

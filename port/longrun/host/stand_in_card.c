@@ -1,7 +1,8 @@
-/* port/longrun/host/stand_in_card.c: the sound test's stand-in for the
-   host's sound library (port/sound/outputs_test_host.h) with a card that goes
-   when it is asked to. starts/stand_ins.py builds it as the Linux sound server's
-   library and, with STAND_IN_WAVE, as the wave library of the Windows program.
+/* This test library makes a sound card disappear on request or ends the
+   game during a save. It uses the sound test's stand-in for the host's
+   sound library (port/sound/outputs_test_host.h). starts/stand_ins.py builds
+   it as the Linux sound server's library and, with STAND_IN_WAVE, as the
+   wave library of the Windows program.
 
    The asking is done by a file, whose name is in STAND_IN_CARD_ASK. It is
    looked for at each write of sound and removed once it is read. It says
@@ -68,8 +69,9 @@ static int is_new(const char *name, int keep)
 	return 1;
 }
 
-/* whether a file being written lies in the folder; keep: from now on the
-   ones there now do not count */
+/* Return 1 if the folder contains a save in progress whose name is not
+   already on the list of files left behind. With keep set, record such
+   names up to LEFT_MOST so later checks ignore them. */
 static int being_written(int keep)
 {
 	int found = 0;

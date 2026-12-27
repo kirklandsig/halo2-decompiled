@@ -1,7 +1,12 @@
-/* port/speed/host/test_twice.h: one draw made twice on the same memory, the
-   plain way and then the way a host test is about, and the two compared. It
-   takes graphics_plan.c and graphics_wide.c in whole, whose settings the tests
-   turn. */
+/* port/speed/host/test_twice.h: helps a host test compare two ways of making
+   the same draw. It includes graphics_plan.c and graphics_wide.c in full
+   so the caller can change their settings.
+
+   Set up the draw and fill test_before and test_depth_before. Select the
+   plain way, call test_make and save the result with test_keep_first.
+   Select the way under test and call test_make again. Each call restores
+   the initial color and depth buffers and clears the counts. Use
+   test_colour_differs and test_depth_differs to compare the results. */
 
 #ifndef PORT_SPEED_TEST_TWICE_H
 #define PORT_SPEED_TEST_TWICE_H

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""port/compat/not_x86/same_answers.py: the game's own functions on ARM beside a PC, answer by answer.
+"""Compare the results and memory changes of game functions on ARM and a PC.
+
+Start at main to see how the programs share a list of functions. Program.calls builds the code that calls them.
+Program.answers reads the records from same_answers.c. compare classifies the differences and writes the reports.
 
     python3 port/compat/not_x86/same_answers.py [--kinds arm,arm64-32] [--trials 10] [--jobs 6] [--only TEXT]
     python3 port/compat/not_x86/same_answers.py --show NAME TRIAL      # the first row with that name in every program
@@ -16,10 +19,10 @@ The summary counts the functions that gave an answer to one trial at least, and 
   last places      floats differ by at most 16 steps, or double results by at most one part in a million
   sign of no number  all that differs is the sign or the bits of a NaN
   division by zero  a PC stops with SIGFPE and ARM gives an answer
-  made up          the second PC program, optimized at another level and with the files in another order, gives a different
-                   answer or leaves no record of the call. The values may lead it past a table's end, to an unset variable
-                   or to a bool that is neither 0 nor 1
-  other            anything left over, including some calls that crash on one side alone: to be looked at one by one
+  made up          a difference that otherwise falls under "other" also gives a different answer or no record on the
+                   second PC program. That program uses another optimization level and reverses the file order.
+                   The inputs may lead it past a table's end, to an unset variable or to a bool that is neither 0 nor 1
+  other            any remaining difference, including some calls that crash on one side alone. Inspect these one by one
 Floats are rounded where the console does it, as in the game (../float_unit.py, console_floats.py); with --plain-floats at
 each step, in every program.
 
@@ -69,8 +72,9 @@ KINDS = {
 
 
 def one_processor():
-    """in front of an emulator that runs several threads: QEMU 8.2 lets a read pass the strict write before it, which ARM
-    forbids. A thread then misses its call, and one start of the game in five stands still. One processor keeps the order"""
+    """Return a taskset command prefix that runs an emulator on one available host CPU.
+    With several threads, QEMU 8.2 can let a read pass a preceding write that ARM requires it to follow.
+    A thread then misses its call and about one game start in five stalls. One CPU preserves the order."""
     return ["taskset", "-c", str(random.choice(sorted(os.sched_getaffinity(0))))]
 
 
@@ -120,8 +124,9 @@ def letter(kind):
 
 
 def signature(text):
-    """(convention, result, values, name) of a function from its C++ name's plain form, or None when a record goes by value,
-    the number of values is open, or it is no plain function"""
+    """Return the calling convention, result code, argument codes and name from a readable C++ declaration.
+    Include the object pointer for a member call. Return None for a declaration we cannot call, including
+    a record passed by value, a variable argument list or more than 14 explicit arguments."""
     m = re.match(r"(?:\[thunk\]: )?(?:(public|private|protected): )?(static |virtual )?(.*?)\b__(fastcall|cdecl|thiscall|stdcall) "
                  r"(.*)$", text)
     if not m or text.startswith("[thunk]") or "`" in text:
@@ -226,8 +231,9 @@ class Program:
         return "missing~" + name.replace("@", "~")
 
     def copies(self, pool):
-        """the objects under names that a linker takes, the missing ones apart from the C library's own, and the game
-        constructors under a name that the program finds itself"""
+        """Return copies of the game and runtime objects with names the linker accepts.
+        Give missing symbols separate names so they stay distinct from C library symbols.
+        Move the game constructors to game_starts so the test program can run them itself."""
         objcopy = self.link.tool("llvm-objcopy")
 
         def copy(path):
@@ -243,7 +249,9 @@ class Program:
         return list(pool.map(copy, self.files + [self.own]))
 
     def calls(self, rows, pool):
-        """the table and its calls: ordinary C++ code of this kind's own compiler"""
+        """Build and return the object files that call the game functions and record their answers.
+        Use the target's C++ compiler for the calls. Build the function table and the test driver too.
+        Supply a trap for missing functions and zeroed storage for missing data."""
         convention = (lambda word: "__" + word + " ") if self.target == "msvc-elf" else (lambda word: "")
         cc = ["clang++"] + (["--target=i686-pc-windows-msvc-elf", "-msse2"] if self.target == "msvc-elf" else self.cc)
         size, jobs = 1500, []
