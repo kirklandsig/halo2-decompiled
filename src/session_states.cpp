@@ -979,7 +979,7 @@ bool c_session_state_pre_game::tick_start_countdown()
 		{
 			countdown_tick_time = session_time_get();
 			last_countdown_seconds = --countdown;
-			network_session_start_countdown(session, true, countdown, _countdown_delay_none, NULL);
+			network_session_request_countdown_change(session, true, countdown, _countdown_delay_none, NULL);
 		}
 	}
 	return false;
@@ -1831,7 +1831,7 @@ bool c_session_state_start_match::update()
 				long remaining = remaining_raw < 0 ? 0 : remaining_raw;
 				// The host takes the lead before announcing the remaining seconds.
 				network_session_host_become_leader(match);
-				network_session_start_countdown(match, true,
+				network_session_request_countdown_change(match, true,
 					(remaining + k_milliseconds_per_second - 1) / k_milliseconds_per_second, _countdown_delay_none, NULL);
 				ready = remaining == 0;
 			}
@@ -1900,7 +1900,7 @@ bool c_session_state_pre_game::start_when_countdown_ends()
 			if (network_session_members_ready(party, NULL))
 				network_session_set_mode(party, _network_session_mode_start_game);
 			else
-				network_session_start_countdown(party, true, 1, _countdown_delay_by_machines, 0);
+				network_session_request_countdown_change(party, true, 1, _countdown_delay_by_machines, 0);
 		}
 	}
 	return false;

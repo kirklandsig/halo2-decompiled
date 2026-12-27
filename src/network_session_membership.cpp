@@ -43,7 +43,7 @@ static inline long network_clock_elapsed(long time)
 	return network_clock_now() - time;
 }
 
-// Finds the active reservation for this XUID, if there is one.
+// Finds the active reservation for this online user ID (XUID), if there is one.
 static inline bool session_find_reservation(c_network_game_session *session, const XUID *identity, s_network_session_reservation **reservation)
 {
 	return network_session_find_reservation(session, identity, reservation);
@@ -83,7 +83,7 @@ void network_session_add_player(c_network_game_session *session, long member_ind
 	}
 }
 
-// Returns true if the link state is one of a host.
+// Returns true if the session state makes this machine the host.
 PRIVATE __forceinline bool session_state_is_hosting(long session_state)
 {
 	if (SESSION_STATE_IS_HOSTING(session_state))
@@ -307,15 +307,25 @@ long session_peer_map_add_agreement(s_session_peer_map *map, const s_session_mem
 	return index;
 }
 
+// Each mask selects the low half of each group of bits.
+enum
+{
+	k_low_bit_in_pair = 0x55555555,
+	k_low_pair_in_nibble = 0x33333333,
+	k_low_nibble_in_byte = 0x0f0f0f0f,
+	k_low_byte_in_word = 0x00ff00ff,
+	k_low_word_in_dword = 0xffff
+};
+
 // Counts the set bits. Each line adds neighboring sums, first of single bits, then of 2, 4, 8 and 16 bits.
 // @retail 0x63ca0
 inline long count_bits(dword value)
 {
-	value = ((value >> 1) & 0x55555555) + (value & 0x55555555);
-	value = ((value >> 2) & 0x33333333) + (value & 0x33333333);
-	value = ((value >> 4) & 0x0f0f0f0f) + (value & 0x0f0f0f0f);
-	value = ((value >> 8) & 0x00ff00ff) + (value & 0x00ff00ff);
-	return (value >> 16) + (value & 0xffff);
+	value = ((value >> 1) & k_low_bit_in_pair) + (value & k_low_bit_in_pair);
+	value = ((value >> 2) & k_low_pair_in_nibble) + (value & k_low_pair_in_nibble);
+	value = ((value >> 4) & k_low_nibble_in_byte) + (value & k_low_nibble_in_byte);
+	value = ((value >> 8) & k_low_byte_in_word) + (value & k_low_byte_in_word);
+	return (value >> 16) + (value & k_low_word_in_dword);
 }
 
 // Returns the player's index in the summary, or NONE. user_address is the address of an XUID.
@@ -752,9 +762,9 @@ long session_summary_get_adjusted_level(s_session_summary *summary, long player_
 }
 
 /* These macros find a member or player in a roster (s_network_session_membership) and a change in the
-   outgoing update (s_membership_update). All of them arrive as byte buffers. The macros count from the
-   start of the buffer to match the original's code. The identity copies below also count bytes from
-   the start of each change to its machine_identity or user_identity field. */
+   outgoing update (s_membership_update). All of them arrive as byte buffers. To match the original's code, both
+   the macros and the identity copies use byte offsets. The macros count from the start of the buffer.
+   The copies count from entry to entry->machine_identity or entry->user_identity. */
 #define MEMBERSHIP_MEMBER(block, index) \
 	((block) + offsetof(s_network_session_membership, members) + (index) * (long)sizeof(s_session_member))
 #define MEMBERSHIP_PLAYER(block, index) ((const s_network_session_player *)((block) + \

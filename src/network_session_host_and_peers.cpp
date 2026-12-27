@@ -183,7 +183,8 @@ long network_session_find_member_by_machine(c_network_game_session *session, con
 	return result;
 }
 
-// Returns the session index of the player with this XUID, or NONE. A session player begins with its XUID.
+// Returns the session index for this online user ID (XUID), or NONE.
+// The ID spans user_id and user_flags at the start of a session player.
 // @retail 0x5f890
 long network_session_find_player(c_network_game_session *session, const XUID *identity)
 {
@@ -240,8 +241,9 @@ bool network_session_channel_is_host(c_network_game_session *session, long conne
 	return result;
 }
 
-// Sets up what this machine keeps about the connection to a member. A new channel starts without a baseline
-// for updates. A member joining during a mode change must acknowledge that change along with the other peers.
+// Sets up what this machine keeps about the connection to a member. A new channel has no baseline,
+// the version of the roster or settings from which the host can send just the changes.
+// A member joining during a mode change must acknowledge that change along with the other peers.
 // @retail 0x5f900
 void network_session_member_state_initialize(c_network_game_session *session,
 	long member_index, bool connected, long channel_index)
@@ -1004,7 +1006,7 @@ bool network_session_host_boot_member(c_network_game_session *session, long memb
 	return handled;
 }
 
-// Makes this machine the leader without a request from the current one. Only the host can do so.
+// Makes this machine the leader without a request from the current one and returns true for a live host.
 // @retail 0x5ae50
 bool network_session_host_become_leader(c_network_game_session *session)
 {
@@ -1196,7 +1198,8 @@ bool network_session_parameters_set_mode(c_network_game_session *session, long m
 	return result;
 }
 
-// Lets the leader switch the party between a game of its own and matchmaking. The session mode stays the same.
+// Requests a switch between the party's own game and matchmaking and returns true for the leader
+// of a live session. The session mode stays the same.
 // @retail 0x5b2c0
 bool network_session_parameters_set_lobby_mode(c_network_game_session *session, long lobby_mode)
 {
@@ -1243,7 +1246,7 @@ PRIVATE __forceinline bool network_session_request_game_end(c_network_game_sessi
 	return result;
 }
 
-// Lets the leader request the end of the current game.
+// Requests the end of the current game and returns true for the leader of a live session.
 // @retail 0x5b3a0
 bool network_session_parameters_request_end(c_network_game_session *session)
 {
@@ -1254,7 +1257,7 @@ bool network_session_parameters_request_end(c_network_game_session *session)
 	return result;
 }
 
-// Lets the leader select the matchmaking playlist, called a hopper in the code, by index.
+// Requests a matchmaking playlist (hopper) by index and returns true for the leader of a live session.
 // @retail 0x5b490
 bool network_session_parameters_set_hopper_index(c_network_game_session *session, long hopper_index)
 {
@@ -1280,7 +1283,7 @@ bool network_session_parameters_set_hopper_index(c_network_game_session *session
 	return result;
 }
 
-// Lets the leader clear the lobby status. The supplied value is ignored.
+// Requests a cleared lobby status and returns true for the leader of a live session. The supplied value is ignored.
 // @retail 0x5b570
 bool network_session_parameters_clear_lobby_status_code(c_network_game_session *session, long unused_value)
 {
@@ -1306,7 +1309,8 @@ bool network_session_parameters_clear_lobby_status_code(c_network_game_session *
 	return result;
 }
 
-// Lets the leader publish a validated matchmaking roster or clear it with a null summary.
+// Requests a new matchmaking roster and returns true for a live session's leader with a valid or null summary.
+// A null summary clears the roster summary.
 // @retail 0x5b650
 bool network_session_parameters_set_summary(c_network_game_session *session, const s_session_summary *summary)
 {
@@ -1347,7 +1351,7 @@ bool network_session_parameters_set_summary(c_network_game_session *session, con
 	return result;
 }
 
-// Copies at most size bytes and always ends the copy with a zero.
+// Copies at most size bytes, ends the copy with a zero and returns the destination.
 static inline char *string_copy_bounded(char *destination, const char *source, dword size)
 {
 	strncpy(destination, source, size);
@@ -1355,7 +1359,8 @@ static inline char *string_copy_bounded(char *destination, const char *source, d
 	return destination;
 }
 
-// Lets the leader select the map. The campaign ID, map ID and scenario path travel together even if only one changed.
+// Requests a map and returns true for the leader of a live session.
+// The campaign ID, map ID and scenario path travel together even if only one changed.
 // @retail 0x5b790
 bool network_session_parameters_set_map_selection(c_network_game_session *session,
 	long campaign_id, long map_id, const char *scenario_path)
@@ -1384,8 +1389,8 @@ bool network_session_parameters_set_map_selection(c_network_game_session *sessio
 	return result;
 }
 
-// Lets the leader choose the simulation kind, which determines the simulation mode each machine uses
-// when the game starts.
+// Requests a simulation kind and returns true for the leader of a live session.
+// The kind determines the simulation mode each machine uses when the game starts.
 // @retail 0x5b8e0
 bool network_session_parameters_set_simulation_kind(c_network_game_session *session, long simulation_kind)
 {
@@ -1418,7 +1423,8 @@ struct s_session_game_variant
 };
 CHECK_SIZE(s_session_game_variant, sizeof(s_game_variant));
 
-// Lets the leader set the multiplayer rules. Supplying no variant or an inactive engine clears them.
+// Requests multiplayer rules and returns true for the leader of a live session.
+// Supplying no variant or an inactive engine clears the rules.
 // @retail 0x5b9d0
 bool network_session_parameters_set_game_variant(c_network_game_session *session, const s_session_game_variant *variant)
 {
@@ -1449,7 +1455,7 @@ bool network_session_parameters_set_game_variant(c_network_game_session *session
 	return result;
 }
 
-// Lets the leader show the other members whether it is still editing the settings.
+// Reports whether the leader is still editing settings and returns true for the leader of a live session.
 // @retail 0x5bb20
 bool network_session_parameters_set_leader_editing_flags(c_network_game_session *session, const byte *leader_edits)
 {
@@ -1475,7 +1481,8 @@ bool network_session_parameters_set_leader_editing_flags(c_network_game_session 
 	return result;
 }
 
-// Lets the leader set the campaign difficulty. NONE selects multiplayer when the game starts.
+// Requests a campaign difficulty and returns true for the leader of a live session.
+// NONE selects multiplayer when the game starts.
 // @retail 0x5bc10
 bool network_session_parameters_set_campaign_difficulty(c_network_game_session *session, short difficulty)
 {
@@ -1501,8 +1508,8 @@ bool network_session_parameters_set_campaign_difficulty(c_network_game_session *
 	return result;
 }
 
-// Lets the leader set the session's language. A leader that is the host can set zero, but the host ignores zero
-// in a peer's language request.
+// Requests a session language and returns true for the leader of a live session.
+// A leader that is the host can set zero, but the host ignores zero in a peer's language request.
 // @retail 0x5bd00
 bool network_session_parameters_set_language(c_network_game_session *session, long language)
 {
@@ -1528,7 +1535,8 @@ bool network_session_parameters_set_language(c_network_game_session *session, lo
 	return result;
 }
 
-// Lets the leader choose the privacy level the host checks when a machine asks to join.
+// Requests a privacy level and returns true for the leader of a live session.
+// The host checks this level when a machine asks to join.
 // @retail 0x5bde0
 bool network_session_parameters_set_privacy(c_network_game_session *session, long privacy)
 {
@@ -1626,7 +1634,7 @@ bool network_session_stop_countdown(c_network_game_session *session)
 // A peer sends the request if it has a channel to the host. A player delaying the start supplies an XUID.
 // The countdown can stay the same even when the request succeeds.
 // @retail 0x5bf10
-bool network_session_start_countdown(c_network_game_session *session,
+bool network_session_request_countdown_change(c_network_game_session *session,
 	bool start, long countdown, long mode, const long *delaying_player_id)
 {
 	bool result = false;
@@ -1673,8 +1681,8 @@ bool network_session_id_differs(c_network_game_session *session, const s_session
 	return result;
 }
 
-// Lets the leader direct the party to another session or clear the destination with a null pointer.
-// The current session cannot be its own destination.
+// Requests a destination and returns true if a live session's leader names another session or clears the
+// destination with a null pointer. The current session cannot be its own destination.
 // @retail 0x5c010
 bool network_session_parameters_set_join_destination(c_network_game_session *session,
 	const s_session_join_destination *destination)
@@ -1719,7 +1727,7 @@ bool network_session_parameters_set_join_destination(c_network_game_session *ses
 	return result;
 }
 
-// Records the registration key of the online round for the session. Only the host can set it. A null ID clears it.
+// Records the online round ID and returns true for a live host. A null ID clears it.
 // @retail 0x5c1c0
 bool network_session_host_set_round_id(c_network_game_session *session, const s_session_id *id)
 {
@@ -1747,7 +1755,8 @@ bool network_session_host_set_round_id(c_network_game_session *session, const s_
 	return result;
 }
 
-// Clears an earlier request to stop matchmaking. The host does so when setting up a search.
+// Clears an earlier request to stop matchmaking and returns true for a live host.
+// The host does so when setting up a search.
 // @retail 0x5c240
 bool network_session_host_clear_matchmaking_stop_request(c_network_game_session *session)
 {
@@ -1768,7 +1777,7 @@ bool network_session_host_clear_matchmaking_stop_request(c_network_game_session 
 	return result;
 }
 
-// Publishes the state of matchmaking, an e_matchmaking_status, for the lobby. Only the host can set it.
+// Publishes the matchmaking status (e_matchmaking_status) to the lobby and returns true for a live host.
 // The settings version advances only when the status changes.
 // @retail 0x5c290
 bool network_session_host_set_lobby_status_code(c_network_game_session *session, long status)
@@ -1790,7 +1799,7 @@ bool network_session_host_set_lobby_status_code(c_network_game_session *session,
 	return result;
 }
 
-// Publishes the progress of the search or the wait for more players. Only the host can set it.
+// Publishes progress in the search or the wait for more players and returns true for a live host.
 // @retail 0x5c2e0
 bool network_session_host_set_matchmaking_progress(c_network_game_session *session, const dword *progress)
 {
@@ -1811,7 +1820,8 @@ bool network_session_host_set_matchmaking_progress(c_network_game_session *sessi
 	return result;
 }
 
-// Publishes a valid roster summary or clears it with a null pointer. The host can do so even when another peer leads.
+// Publishes or clears the roster summary and returns true if a live host receives a valid summary or null.
+// A null pointer clears it. Another member can be the leader.
 // @retail 0x5c350
 bool network_session_host_set_summary(c_network_game_session *session, const s_session_summary *summary)
 {
@@ -1837,8 +1847,8 @@ bool network_session_host_set_summary(c_network_game_session *session, const s_s
 	return result;
 }
 
-// Publishes a different session as the party's join destination or clears it with a null pointer. The host can
-// do so even when another member leads.
+// Sets the party's join destination and returns true if a live host names another session or clears
+// the destination with a null pointer. Another member can be the leader.
 // @retail 0x5c3f0
 bool network_session_host_set_join_destination(c_network_game_session *session, const s_session_join_destination *destination)
 {
@@ -2374,7 +2384,7 @@ bool network_session_handle_countdown_timer(const s_network_message_countdown_ti
 	return result;
 }
 
-// Acts on the host's notice that it ends the session for this machine. It cancels a pending join.
+// Handles a disband notice and returns true if it came from the host. It cancels a pending join.
 // An established peer treats it as a lost host and may elect a replacement.
 // @retail 0x5e150
 bool network_session_handle_session_disband(c_network_game_session *session, const s_network_address_and_port *address)
@@ -2395,7 +2405,7 @@ bool network_session_handle_session_disband(c_network_game_session *session, con
 	return result;
 }
 
-// Acts on the host's notice that this machine is booted. It ends a pending join or records
+// Handles a boot notice and returns true if it came from the host. It ends a pending join or records
 // that the host expelled this machine.
 // @retail 0x5e1a0
 bool network_session_handle_session_boot(c_network_game_session *session, const s_network_address_and_port *address)
@@ -2546,7 +2556,7 @@ bool network_session_handle_player_remove(c_network_game_session *session,
 // Returns true if the session accepts the channel. A peer accepts only the host's channel.
 // The host accepts channels for any of its members.
 // @retail 0x5f360
-bool c_network_game_session::channel_is_host_or_local(long channel_index)
+bool c_network_game_session::accepts_channel(long channel_index)
 {
 	c_network_game_session *session = this;
 	bool result = false;
@@ -2566,7 +2576,7 @@ bool c_network_game_session::channel_is_host_or_local(long channel_index)
 // @retail 0x5f3b0
 bool c_network_game_session::channel_is_trusted(long channel_index)
 {
-	return channel_is_host_or_local(channel_index);
+	return accepts_channel(channel_index);
 }
 
 // Checks whether a channel may retry its connection. The host normally skips machines with no players.
@@ -2604,8 +2614,8 @@ bool c_network_game_session::channel_may_retry_connection(long channel_index, bo
 	return result;
 }
 
-// Takes a peer that refuses the election out of the vote. The stability timer restarts if the peer had
-// agreed on the proposed host.
+// Takes a peer out of the vote and returns true for a refusal from a remote member during an election.
+// The stability timer restarts if the peer had agreed on the proposed host.
 // @retail 0x5ece0
 bool network_session_handle_election_refuse(c_network_game_session *session, const s_network_address_and_port *address)
 {
@@ -2671,8 +2681,8 @@ bool __stdcall network_session_handle_peer_properties(c_network_game_session *se
 	return result;
 }
 
-// Makes the member named by the current leader the new one. The host accepts the leader's request
-// even if it names the same leader again.
+// Transfers leadership and returns true if the host accepts the current leader's choice of member.
+// Choosing the same leader again also succeeds.
 // @retail 0x5ee70 standard
 bool __stdcall network_session_handle_delegate_leader(c_network_game_session *session,
 	long connection_index, const s_network_message_peer_identity *message)
@@ -2700,8 +2710,8 @@ bool __stdcall network_session_handle_delegate_leader(c_network_game_session *se
 	return result;
 }
 
-// Counts a peer's agreement to the proposed successor. The reply counts only if both the index and
-// identity match the proposal.
+// Records a peer's agreement to the proposed successor and returns true if the reply counts.
+// Both the index and identity must match the proposal.
 // @retail 0x5e340
 bool network_session_handle_host_handoff_acknowledge(c_network_game_session *session,
 	long connection_index, const byte *message_data)
@@ -2727,8 +2737,8 @@ bool network_session_handle_host_handoff_acknowledge(c_network_game_session *ses
 	return result;
 }
 
-// Boots another machine at the leader's request. It may also be the host itself.
-// A request can succeed without removing a peer during handoff or disbanding.
+// Boots another machine and returns true if the host accepts the leader's request. The target can
+// be the host itself. A request can succeed without removing a peer during handoff or disbanding.
 // @retail 0x5ef20 standard
 bool __stdcall network_session_handle_boot_machine(c_network_game_session *session,
 	long connection_index, const s_network_message_peer_identity *message)
@@ -3105,8 +3115,8 @@ bool __stdcall network_session_handle_host_handoff(c_network_game_session *sessi
 	return result;
 }
 
-// Stores the new controller, settings and voice flags of a player on the sending machine. The host accepts
-// an unchanged report without advancing the roster version.
+// Stores a player's controller, settings and voice flags and returns true if the host finds the player
+// on the sending machine. An unchanged report succeeds without advancing the roster version.
 // @retail 0x5f230
 bool network_session_handle_player_properties(c_network_game_session *session,
 	long connection_index, const s_network_message_player_properties *message)
@@ -4212,7 +4222,7 @@ bool __stdcall network_session_merge_parameters_update(c_network_game_session *s
 		}
 		else
 		{
-				// This computes &update->destination from the start of the message to match the original's code.
+			// This computes &update->destination from the start of the message to match the original's code.
 			const s_session_join_destination *destination = (const s_session_join_destination *)
 				(update_data + offsetof(s_message_parameters_update, destination));
 			if (network_session_id_differs(session, destination))
@@ -4701,7 +4711,7 @@ bool __stdcall network_session_handle_election(c_network_game_session *session,
 #pragma inline_depth()
 #undef PROPOSED_MAP
 
-// Installs the host's settings on a peer and confirms a mode change if asked.
+// Installs the host's settings on a peer and returns true on success. The peer confirms a mode change if asked.
 // An invalid update has the same effect as losing the host.
 // @retail 0x5d9e0
 bool __stdcall network_session_handle_parameters_update(c_network_game_session *session, const void *message)

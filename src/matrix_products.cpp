@@ -260,6 +260,7 @@ int __stdcall matrix4x3_apply_to_point_array(
 
 /* Combines two transforms into one that applies inner first, then outer. For a model node, outer is the
    parent's transform and inner is the node's local transform. Either input can hold the result.
+   Callers use the output transform and ignore the integer result.
    The assembly definition preserves the order of stores in callers to match the original's code. */
 // @retail 0x142a60
 int __fastcall matrix4x3_concatenate(

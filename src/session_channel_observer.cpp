@@ -782,7 +782,7 @@ bool network_observer_channel_needs_host_keepalive(s_network_observer *observer,
 			{
 				for (long owner = 0; owner < MAXIMUM_OBSERVER_OWNERS; owner++)
 				{
-					if ((channel->owner_mask & (1 << owner)) && observer->owners[owner].active->channel_is_host_or_local(channel_index))
+					if ((channel->owner_mask & (1 << owner)) && observer->owners[owner].active->accepts_channel(channel_index))
 					{
 						result = true;
 						goto finish_host_check;

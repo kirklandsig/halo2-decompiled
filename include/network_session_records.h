@@ -706,7 +706,7 @@ class c_network_game_session : public c_network_channel_owner
 public:
 	/* Both tests return true if the live session accepts the channel.
 	   A peer accepts only the host's channel. The host accepts any member's channel. */
-	bool channel_is_host_or_local(long channel_index);
+	bool accepts_channel(long channel_index);
 	bool channel_is_trusted(long channel_index);
 
 	/* Return true if the channel may retry its connection. The channel needs a member slot.
@@ -981,7 +981,7 @@ bool network_session_stop_countdown(c_network_game_session *session);
    Returns false only outside a live session. True does not mean that the countdown changed.
    Only the leader can start or stop the countdown. Other members can delay it. Supply seconds
    remaining, an e_countdown_delay and, for a player delay, a pointer to that player's XUID. */
-bool network_session_start_countdown(
+bool network_session_request_countdown_change(
 	c_network_game_session *session, bool start, long countdown, long mode, const long *delaying_player_id);
 
 /* Copies the session ID, XNKEY, registry slot and local address flag. All outputs are optional.

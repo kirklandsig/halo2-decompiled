@@ -86,7 +86,7 @@ void __stdcall session_client_remove_party(c_session_client *client, const s_ses
 
 // Fills in a player's entry in the game roster. It combines the session player's machine, controller,
 // name and appearance with the level and rating from matchmaking, if a playlist (hopper) is selected.
-// The flag at k_game_variant_rule_flags_offset is s_game_variant::teams_enabled.
+// The byte test reads s_game_variant::teams_enabled without loading the whole rule_flags word.
 // With teams, an assigned team is held within the eight that exist. Without them default_team, the
 // player's index, replaces it. An unassigned team stays unassigned.
 // @retail 0x6e910
@@ -98,7 +98,7 @@ void session_player_table_build_entry(const s_network_session_player *player, co
 	output->machine = machines[player->member_index];
 	output->index = (short)player->slot;
 	output->controller = player->controller_index;
-	// The session player begins with its XUID. Its address also serves for the lookup by XUID below.
+	// The session player begins with its online user ID (XUID). Its address also serves for the lookup by XUID below.
 	memcpy(&output->id, player, sizeof(output->id));
 	// The assigned properties fill the roster entry from name through hopper_rating.
 	memcpy(output->name, player->assigned_properties, sizeof(player->assigned_properties));
@@ -707,6 +707,9 @@ static inline bool session_dialog_is(c_ui_screen *screen, long dialog_id)
 	return result;
 }
 
+/* Every controller can answer a connection loss dialog in the shared window. */
+#define k_dialog_all_controllers ((word)-1)
+
 // Closes all windows and both sessions when the online connection is lost and shows a dialog that every
 // controller can answer. In a solo campaign the player gets a quit prompt. Otherwise the dialog offers
 // network settings or sign-out.
@@ -729,10 +732,10 @@ void online_connection_lost_leave_sessions(void)
 	if (!session_dialog_is(g_window_manager.dialog_windows[k_window_channel_shared_window].next, dialog_id) && !is_shown)
 	{
 		if (has_choice)
-			dialog_choice_show(_window_channel_dialog, dialog_id, k_window_channel_shared_window, (word)-1, accept,
+			dialog_choice_show(_window_channel_dialog, dialog_id, k_window_channel_shared_window, k_dialog_all_controllers, accept,
 				dialog_callback_sign_out_to_main_menu, 0);
 		else
-			dialog_ok_show(_window_channel_dialog, dialog_id, k_window_channel_shared_window, (word)-1, accept, 0);
+			dialog_ok_show(_window_channel_dialog, dialog_id, k_window_channel_shared_window, k_dialog_all_controllers, accept, 0);
 	}
 	c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.party_session;
 	if (session->state)
@@ -770,7 +773,7 @@ void __stdcall session_client_answer_all_requests(c_session_client *client, long
 
 // Reacts to the loss of the network link. It follows the online sign-out path when a logon task exists.
 // Otherwise, during a system link multiplayer game, it closes the party and match and shows a separate
-// warning. The controller mask of (word)-1 lets every controller answer.
+// warning that every controller can answer.
 // @retail 0x6cad0
 void __stdcall network_sessions_on_link_lost(long unused)
 {
@@ -796,7 +799,7 @@ void __stdcall network_sessions_on_link_lost(long unused)
 				network_session_end_round_early(session);
 				network_session_close(session);
 			}
-			dialog_ok_show(_window_channel_dialog, _dialog_network_session_lost, k_window_channel_shared_window, (word)-1, 0, 0);
+			dialog_ok_show(_window_channel_dialog, _dialog_network_session_lost, k_window_channel_shared_window, k_dialog_all_controllers, 0, 0);
 		}
 	}
 }
@@ -893,11 +896,10 @@ void session_state_joining_update_lookup(c_session_state_joining *self)
 		state->qos_lookup_index = NONE;
 	}
 
-	// The first step: look the session up by its number.
+	// The first step uses the session ID in the saved copy of the friend's record.
 	else
 	{
-		state->lookup_task_index = online_match_session_find((const XNKID *)(state->target + offsetof(XONLINE_FRIEND,
-			sessionID)));
+		state->lookup_task_index = online_match_session_find(&((const XONLINE_FRIEND *)state->target)->sessionID);
 		if (state->lookup_task_index == NONE)
 			state->join_result = _session_join_result_failed;
 	}

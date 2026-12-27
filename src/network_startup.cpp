@@ -123,7 +123,7 @@ void network_create_subsystems(void)
 		memset(g_network_message_registry, 0, (long)sizeof(*g_network_message_registry));
 		network_message_types_register_discovery(g_network_message_registry);
 		network_message_types_register_connection(g_network_message_registry);
-		network_message_join_and_host_messages(g_network_message_registry);
+		network_message_types_register_join_and_host(g_network_message_registry);
 		network_message_types_register_session_membership(g_network_message_registry);
 		network_message_types_register_session_parameters(g_network_message_registry);
 		network_message_types_register_view_establishment(g_network_message_registry);

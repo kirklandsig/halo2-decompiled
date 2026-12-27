@@ -865,19 +865,19 @@ void matchmaking_hopper_build_default_maps(s_matchmaking_hopper_map_block *block
 			memcpy(names, name, sizeof(name));
 			copy_bytes(names + sizeof(name), names, (k_language_count - 1) * sizeof(name));
 			map->weight = presets[i].weight;
-			game_variant_build_matchmaking_preset(presets[i].preset, (s_game_variant *)map->settings);
-			flags_set_bit(&((s_game_variant *)map->settings)->rule_flags, _variant_tiebreaker_bit, false);
-			flags_set_bit(&((s_game_variant *)map->settings)->rule_flags, _variant_optional_team_bit, false);
-			((s_game_variant *)map->settings)->menu_setting_0e = 0;
+			game_variant_build_matchmaking_preset(presets[i].preset, &map->variant);
+			flags_set_bit(&map->variant.rule_flags, _variant_tiebreaker_bit, false);
+			flags_set_bit(&map->variant.rule_flags, _variant_optional_team_bit, false);
+			map->variant.menu_setting_0e = 0;
 		}
 	}
 	else
 	{
 		block->maps[0].map_id = k_default_hopper_map_id;
 		block->map_count = 1;
-		game_variant_initialize_defaults((s_game_variant *)block->maps[0].settings, _variant_defaults_capture_the_flag);
-		((s_game_variant *)block->maps[0].settings)->score_limit = k_default_hopper_flag_score;
-		flags_set_bit(&((s_game_variant *)block->maps[0].settings)->rule_flags, _variant_tiebreaker_bit, false);
+		game_variant_initialize_defaults(&block->maps[0].variant, _variant_defaults_capture_the_flag);
+		block->maps[0].variant.score_limit = k_default_hopper_flag_score;
+		flags_set_bit(&block->maps[0].variant.rule_flags, _variant_tiebreaker_bit, false);
 	}
 }
 
@@ -940,7 +940,7 @@ static inline short pending_request_last_result(s_pending_request const *request
 	return request->last_result;
 }
 
-/* Unpacks the downloaded hopper list and saves it in the cache.
+/* Unpacks the downloaded hopper list and returns true if it saves the list in the cache.
    The game checks the expected unpacked size before borrowing space from the texture cache. */
 // @retail 0x194260
 bool __stdcall matchmaking_hopper_file_received(s_pending_request *request)
@@ -968,7 +968,7 @@ bool __stdcall matchmaking_hopper_file_received(s_pending_request *request)
 	return result;
 }
 
-// Saves the built-in list in the cache file, which the request asks for when the download fails.
+// Writes the built-in list to the cache after a failed download and returns true on success.
 // @retail 0x194160
 bool __stdcall matchmaking_hopper_file_set_defaults(s_pending_request *request)
 {

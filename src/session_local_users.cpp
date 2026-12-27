@@ -177,7 +177,7 @@ long network_session_interface_get_lobby_mode(void)
 // Requests a stop to the party's countdown.
 static inline bool session_interface_stop_countdown(c_network_game_session *session)
 {
-	return network_session_start_countdown(session, false, 0, _countdown_delay_none, 0);
+	return network_session_request_countdown_change(session, false, 0, _countdown_delay_none, 0);
 }
 
 // Sets the party's rules and how its machines share the simulation, then stops the countdown.
@@ -965,7 +965,7 @@ bool network_session_interface_set_map_selection_and_stop_countdown(long campaig
 	{
 		c_network_game_session *session = session_interface_get_open_party();
 		result = network_session_parameters_set_map_selection(session, campaign_id, map_id, scenario_path) &&
-			network_session_start_countdown(session, false, 0, _countdown_delay_none, 0);
+			network_session_request_countdown_change(session, false, 0, _countdown_delay_none, 0);
 	}
 	return result;
 }
@@ -980,7 +980,7 @@ bool network_session_interface_set_campaign_difficulty(short difficulty)
 	{
 		c_network_game_session *session = session_interface_get_open_party();
 		result = network_session_parameters_set_campaign_difficulty(session, difficulty) &&
-			network_session_start_countdown(session, false, 0, _countdown_delay_none, 0);
+			network_session_request_countdown_change(session, false, 0, _countdown_delay_none, 0);
 	}
 	return result;
 }
@@ -1052,7 +1052,7 @@ bool network_session_interface_start_countdown(long user_index, bool start, long
 		s_session_interface_user *user = &g_network_session_interface_globals.users[user_index];
 		if (user->valid)
 		{
-			if (network_session_start_countdown(session, start, countdown, delay, (const long *)&user->xuid))
+			if (network_session_request_countdown_change(session, start, countdown, delay, (const long *)&user->xuid))
 				result = true;
 		}
 	}

@@ -14,6 +14,7 @@
 #include <math.h>
 #include <string.h>
 #include "matrix4x3.h"
+#include "quaternion_and_segment_math.h"
 #include "vector_angle_and_perpendicular.h"
 #include "vector_magnitudes.h"
 #include "character_physics_walking.h"
@@ -132,7 +133,8 @@ void matrix4x3_from_forward_and_up(
 
 bool vector3f_axes_are_orthonormal(vector3f const *forward, vector3f const *left, vector3f const *up);
 
-quaternionf *g_real_math_identity_quaternion = (quaternionf *)&g_real_math_identity_orientation;
+// The shared pointer type lacks const. Its users only read the identity rotation.
+quaternionf *g_real_math_identity_quaternion = (quaternionf *)&g_real_math_identity_orientation.rotation;
 
 /* Rotates a vector by a unit quaternion. This is the vector form of quaternion_rotate_point.
    The order of the products matches the original's code. */

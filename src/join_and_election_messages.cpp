@@ -3,7 +3,7 @@
    The message table pairs each message type with two functions. An ..._encode function writes
    the message to a bit stream. An ..._decode function reads it back and returns true if the
    message passes its checks. The clock decoder checks for overflow only through the message type.
-   Start at network_message_join_and_host_messages, at the end. */
+   Start at network_message_types_register_join_and_host, at the end. */
 
 #include "base_definitions.h"
 #include "bitstream.h"
@@ -419,7 +419,7 @@ SESSION_CONTROL_DECODE(peer_establish)
 // its two functions. The sizes describe the records in memory. The number of bits sent depends on
 // their fields.
 // @retail 0xadab0
-void network_message_join_and_host_messages(c_network_message_type_table *collection)
+void network_message_types_register_join_and_host(c_network_message_type_table *collection)
 {
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_join_request, "join-request", sizeof(s_network_message_join_request),
 		message_join_request_encode, message_join_request_decode);

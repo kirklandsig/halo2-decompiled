@@ -1,4 +1,5 @@
-/* The gateway and connection streams use a shared table to check message sizes and select codecs.
+/* The gateway and connection streams use a shared table to check message sizes and select the functions that
+   write and read each message.
    Session settings, player actions and results can also travel as parts of larger messages. */
 
 #ifndef NETWORK_MESSAGE_TYPES_H
@@ -113,7 +114,7 @@ public:
 
 void network_message_types_register_discovery(c_network_message_type_table *collection);
 void network_message_types_register_connection(c_network_message_type_table *collection);
-void network_message_join_and_host_messages(c_network_message_type_table *collection);
+void network_message_types_register_join_and_host(c_network_message_type_table *collection);
 void network_message_types_register_session_membership(c_network_message_type_table *collection);
 void network_message_types_register_session_parameters(c_network_message_type_table *collection);
 void network_message_types_register_view_establishment(c_network_message_type_table *collection);
