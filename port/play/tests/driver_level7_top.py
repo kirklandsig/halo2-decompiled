@@ -106,6 +106,13 @@ def objects_are_found_by_number():
     got = d.named(500, objects.reads, (378, 93, 379, 92))
     assert sorted(got) == [93, 378] and got[93]["place"] == (8.0, 7.0, 95.0) and got[378]["body"] == 1.0, got
     assert d.named(520, {}, (378,)) == {}
+    # A cached slot can change owners between scans. The next scan picks up the new number.
+    objects.set(0, 379, (1.0, 2.0, 3.0), 0.5, proof=True)
+    assert sorted(d.named(559, objects.reads, (378, 93, 379, 92))) == [378]
+    got = d.named(560, objects.reads, (378, 93, 379, 92))
+    assert got[379] == {"place": (1.0, 2.0, 3.0), "body": 0.5, "proof": True}
+    objects.held[objects.FIRST] = objects.held[objects.FIRST][:objects.NODES]
+    assert d.named(561, objects.reads, (379,))[379]["place"] == ORIGIN
 
 
 @check

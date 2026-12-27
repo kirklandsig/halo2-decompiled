@@ -12,6 +12,11 @@ from driver import watches
 from driver.geometry import axes_of, flat, level_box
 from driver.levels import level6, level7
 from driver.look import LET_GO
+from driver.objects import PLACE
+
+SCRIPT_NUMBER = 0xac        # signed short in the object record
+VITALITY_OFFSET = 0xe4
+DAMAGE_FLAGS, INVULNERABLE = 0x10a, 1 << 7
 
 # The floor at that lift's top, 92.1 high in the middle and 93.65 on the ring round it, with three necks between the
 # two. The great machine over it hangs by three parts, script objects 378 to 380, which only a blade cuts, each at its
@@ -24,12 +29,9 @@ TOP_FLOOR, HANGS_BY = (392, 393), (0.0, 0.0, 114.8)
 TOP_OBJECTS = tuple(PARTS) + tuple(PARTS.values()) + TOP_FLOOR
 # (ways over it: from the plate to each side, and from side to side)
 WEST_SIDE = ((-1.5, 3.1, 92.1), (-1.1, 4.7, 92.1), (-1.1, 5.9, 92.1), (-1.3, 7.3, 92.1), (-3.7, 7.5, 92.1),
-             (-5.1, 6.9, 92.52),
-          (-6.3, 6.9, 93.35), (-7.9, 6.7, 93.65), (-10.5, 5.3, 93.65), (-9.9, 2.7, 93.65), (-8.5, 0.9, 92.47),
-             (-8.3, -0.7, 92.1),
-          (-6.5, -3.3, 92.1), (-5.7, -4.7, 92.1), (-4.6, -6.7, 92.1), (-3.5, -7.9, 92.51), (-3.1, -8.9, 93.25),
-             (-2.9, -9.9, 93.65),
-          (-1.5, -12.5, 93.65))
+             (-5.1, 6.9, 92.52), (-6.3, 6.9, 93.35), (-7.9, 6.7, 93.65), (-10.5, 5.3, 93.65), (-9.9, 2.7, 93.65),
+             (-8.5, 0.9, 92.47), (-8.3, -0.7, 92.1), (-6.5, -3.3, 92.1), (-5.7, -4.7, 92.1), (-4.6, -6.7, 92.1),
+             (-3.5, -7.9, 92.51), (-3.1, -8.9, 93.25), (-2.9, -9.9, 93.65), (-1.5, -12.5, 93.65))
 TOP_MIDDLE, TOP_SOUTH = (0.1, 0.5, 92.1), (0.0, -14.0, 93.65)
 # Where the unit cuts each part from: beside its mark and a little farther out. As a part is cut its mark jumps 0.9
 # toward the middle and throws the unit straight away from there, and nothing slows it for a second: from inside the
@@ -43,32 +45,60 @@ WEB = [[TOP_MIDDLE] + [(side * x, y, z) for x, y, z in WEST_SIDE] + [TOP_SOUTH] 
                                 for side in (1, -1)] + [[(-1.3, 7.3, 92.1), (1.3, 7.3, 92.1)]]
 # (where it has room for the unit: from y 11.1 south every 0.6, the stretches of x that have floor for 0.4 round
 # them, on both sides of x 0)
-TOP_ROWS = (((2.8, 3.2),), ((0, 4.6), (6.4, 12.6)), ((0.8, 2.2), (3.8, 5.2), (7, 7.8), (10.4, 13)),
-            ((1, 2), (4, 5), (7.2, 7.6),
-             (10.6, 13.4)), ((1, 2), (4, 5), (7.2, 7.6), (10.6, 13.8)),
-            ((0.6, 2.4), (3.6, 5.4), (6.8, 8), (10.2, 14)), ((0, 4.6),
-             (6.4, 14.4)), ((0, 1.2), (7, 14.8)), ((0, 1), (7.4, 15.2)), ((0, 1), (7.8, 15.4)), ((8.2, 15.2),),
-            ((1, 1.4), (8.4,
-             11.8), (13.6, 15.2)), ((1, 1.8), (8.8, 11.4), (13.8, 15)), ((1, 2), (9.2, 11.2), (13.6, 14.6)),
-            ((0, 2.4), (9.4, 11),
-             (13.4, 14.2)), ((0, 2.8), (9.4, 11.6), (12.8, 14)), ((0, 3.2), (11.8, 13.6)), ((0, 3.4), (12, 13.2)),
-            ((0, 3.8), (8.2,
-             8.6), (9.4, 9.8), (12, 12.8)), ((0, 4.2), (7.8, 10.4)), ((0, 3), (3.8, 4.6), (7.6, 8.8), (9.8, 11.2)),
-            ((0, 2.4), (7.2,
-             8.2), (10.6, 11.6)), ((0, 2.2), (5.2, 5.8), (6.8, 8.2), (10.6, 11.6)),
-            ((0, 2.6), (5, 8.6), (10.2, 11.2)), ((0, 3.6),
-             (4.6, 10.8)), ((4.6, 6.8), (8.8, 10.4)), ((5.2, 6.6), (9, 10.2)), ((5, 6.8), (9, 9.8)),
-            ((4.8, 7.6), (8.4, 9.4)), ((4.4, 5.6), (7.2, 9)), ((4, 5.2), (7.6, 8.8)), ((3.8, 5.2), (7.6, 8.4)),
-            ((4.4, 5.8), (7, 8.2)), ((4.2, 4.6), (5.2,
-             7.6)), ((2.8, 3.2), (5.8, 6.4), (7, 7.4)), ((0, 3.6),), ((0, 3.8),), ((0, 3), (4, 6.2)),
-            ((0, 2.4), (4.6, 6)), ((0,
-             2.2), (4.6, 5.6)), ((0, 2), (4.4, 5.2)), ((0, 2.2), (4, 5)), ((0, 4.6),), ((0, 4.2),),
-            ((0, 3.8),), ((0, 3.2),))
+TOP_FIRST_Y, TOP_ROW_SPACING = 11.1, 0.6
+TOP_ROWS = (
+    ((2.8, 3.2),),
+    ((0, 4.6), (6.4, 12.6)),
+    ((0.8, 2.2), (3.8, 5.2), (7, 7.8), (10.4, 13)),
+    ((1, 2), (4, 5), (7.2, 7.6), (10.6, 13.4)),
+    ((1, 2), (4, 5), (7.2, 7.6), (10.6, 13.8)),
+    ((0.6, 2.4), (3.6, 5.4), (6.8, 8), (10.2, 14)),
+    ((0, 4.6), (6.4, 14.4)),
+    ((0, 1.2), (7, 14.8)),
+    ((0, 1), (7.4, 15.2)),
+    ((0, 1), (7.8, 15.4)),
+    ((8.2, 15.2),),
+    ((1, 1.4), (8.4, 11.8), (13.6, 15.2)),
+    ((1, 1.8), (8.8, 11.4), (13.8, 15)),
+    ((1, 2), (9.2, 11.2), (13.6, 14.6)),
+    ((0, 2.4), (9.4, 11), (13.4, 14.2)),
+    ((0, 2.8), (9.4, 11.6), (12.8, 14)),
+    ((0, 3.2), (11.8, 13.6)),
+    ((0, 3.4), (12, 13.2)),
+    ((0, 3.8), (8.2, 8.6), (9.4, 9.8), (12, 12.8)),
+    ((0, 4.2), (7.8, 10.4)),
+    ((0, 3), (3.8, 4.6), (7.6, 8.8), (9.8, 11.2)),
+    ((0, 2.4), (7.2, 8.2), (10.6, 11.6)),
+    ((0, 2.2), (5.2, 5.8), (6.8, 8.2), (10.6, 11.6)),
+    ((0, 2.6), (5, 8.6), (10.2, 11.2)),
+    ((0, 3.6), (4.6, 10.8)),
+    ((4.6, 6.8), (8.8, 10.4)),
+    ((5.2, 6.6), (9, 10.2)),
+    ((5, 6.8), (9, 9.8)),
+    ((4.8, 7.6), (8.4, 9.4)),
+    ((4.4, 5.6), (7.2, 9)),
+    ((4, 5.2), (7.6, 8.8)),
+    ((3.8, 5.2), (7.6, 8.4)),
+    ((4.4, 5.8), (7, 8.2)),
+    ((4.2, 4.6), (5.2, 7.6)),
+    ((2.8, 3.2), (5.8, 6.4), (7, 7.4)),
+    ((0, 3.6),),
+    ((0, 3.8),),
+    ((0, 3), (4, 6.2)),
+    ((0, 2.4), (4.6, 6)),
+    ((0, 2.2), (4.6, 5.6)),
+    ((0, 2), (4.4, 5.2)),
+    ((0, 2.2), (4, 5)),
+    ((0, 4.6),),
+    ((0, 4.2),),
+    ((0, 3.8),),
+    ((0, 3.2),),
+)
 
 
 def top_floor(x, y):
     """Whether the seventh level's top floor has room for the unit at a place of it (TOP_ROWS)."""
-    k = int(round((11.1 - y) / 0.6))
+    k = round((TOP_FIRST_Y - y) / TOP_ROW_SPACING)
     return 0 <= k < len(TOP_ROWS) and any(x0 <= abs(x) <= x1 for x0, x1 in TOP_ROWS[k])
 
 
@@ -106,34 +136,43 @@ class Top:
                 return a0 <= x <= a1 and b0 <= y <= b1
         return True
 
-    def named(self, tick, reads, names):
-        """The level's own objects of those script object numbers, {number: {place, body, proof}}: the place of an
-        object's first node, which is in the world whatever it hangs on, what is left of its body, and whether nothing
-        harms it now (bit 7 of its flags at +0x10a, which scripts set and clear). The pool is gone through every 60
-        ticks, and what was found is read at each call. Also updates the floor's position and axes for swung."""
-        k, pool, got = self.s.setdefault("named", {}), reads.get(watches.POOL), {}
-        if not isinstance(pool, int):
-            return got
-        if not 0 <= tick - k.get("tick", tick + 1) < 60 or k.get("of") != names:
-            heads, at = self.memory(pool, 12 * watches.POOL_SIZE), {}
-            for i in range(watches.POOL_SIZE if heads else 0):
-                salt, _, _, _, a = struct.unpack_from("<HBBII", heads, 12 * i)       # (a hung object's flag 1 is clear)
-                raw = self.memory(a + 0xac, 2) if salt and a else None
-                if raw and struct.unpack("<h", raw)[0] in names:
-                    at[struct.unpack("<h", raw)[0]] = a
-            k.update(tick=tick, of=names, at=at)
-        for n, a in k["at"].items():
-            raw = self.memory(a, 0x118)
-            if not raw or struct.unpack_from("<h", raw, 0xac)[0] != n:
+    def script_addresses(self, reads, names):
+        """Find object addresses by script number, including parts attached to the hanging machine."""
+        addresses = {}
+        for handle, _, _, address in self.pool(reads):
+            # Attached objects can be inactive. A zero salt (the handle's upper half) marks a free slot.
+            if handle >> 16 == 0 or not address:
                 continue
-            nodes = a + struct.unpack_from("<h", raw, 0x116)[0]
-            body = self.memory(nodes, 0x34)
-            place = struct.unpack_from("<3f", body, 0x28) if body else struct.unpack_from("<3f", raw, 0x64)
-            vitality = watches.Vitality(*struct.unpack_from("<4f", raw, 0xe4))
-            got[n] = {"place": place, "body": vitality.body, "proof": bool(raw[0x10a] & 0x80)}
-            if n in TOP_FLOOR and not (n == TOP_FLOOR[1] and TOP_FLOOR[0] in k["at"]):
-                # (the floor's second node, the one that moves)
-                node = self.memory(nodes + 0x34, 0x34)
+            raw = self.memory(address + SCRIPT_NUMBER, 2)
+            if raw:
+                number, = struct.unpack("<h", raw)
+                if number in names:
+                    addresses[number] = address
+        return addresses
+
+    def named(self, tick, reads, names):
+        """Return each requested script object's world position, remaining body and protection from damage.
+        The result maps script numbers to place, body and proof. Scripts set or clear the invulnerability bit.
+        Scan the pool every 60 ticks and recheck each cached script number on every call.
+        The first node gives the world position even for attached objects. Use the floor's second node
+        for its movement in swung."""
+        cache = self.s.setdefault("named", {})
+        if not isinstance(reads.get(watches.POOL), int):
+            return {}
+        if not 0 <= tick - cache.get("tick", tick + 1) < 60 or cache.get("of") != names:
+            cache.update(tick=tick, of=names, at=self.script_addresses(reads, names))
+        got = {}
+        for n, address in cache["at"].items():
+            raw = self.memory(address, watches.OBJECT_PREFIX_SIZE)
+            if not raw or struct.unpack_from("<h", raw, SCRIPT_NUMBER)[0] != n:
+                continue
+            nodes = watches.node_address(address, raw)
+            body = self.memory(nodes, watches.NODE_SIZE)
+            place = axes_of(body).place if body else struct.unpack_from("<3f", raw, PLACE)
+            vitality = watches.Vitality(*struct.unpack_from("<4f", raw, VITALITY_OFFSET))
+            got[n] = {"place": place, "body": vitality.body, "proof": bool(raw[DAMAGE_FLAGS] & INVULNERABLE)}
+            if n in TOP_FLOOR and not (n == TOP_FLOOR[1] and TOP_FLOOR[0] in cache["at"]):
+                node = self.memory(nodes + watches.NODE_SIZE, watches.NODE_SIZE)
                 if node:
                     self.s["hung7"] = axes_of(node)
         return got
@@ -166,9 +205,10 @@ class Top:
             if a == goal:
                 break
             for b in links[a]:
-                if so_far + math.dist(a, b) < cost.get(b, 1e9):
-                    cost[b], before[b] = so_far + math.dist(a, b), a
-                    heapq.heappush(heap, (cost[b], b))
+                distance = so_far + math.dist(a, b)
+                if distance < cost.get(b, 1e9):
+                    cost[b], before[b] = distance, a
+                    heapq.heappush(heap, (distance, b))
         way = [goal]
         while way[-1] != start:
             way.append(before[way[-1]])

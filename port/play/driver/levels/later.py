@@ -20,7 +20,10 @@ or a wait told in its "waits":
   ("take", (n, ...), condition...)    into the seat of the last of these parked vehicles, by their script objects
   ("fly", ((x, y, z), ...), condition...)  in it along these places, and to and fro at their end
   ("land", ((x, y, z), ...), condition...)  along these, down at the last one and out of it
-and among the conditions are
+
+The first condition that holds ends the step. In "above", "lost" and "at", the unit stands once its height
+has changed by less than 0.02 between successive samples for at least 10 ticks (Conditions.stands).
+
   ("global", n)  the level's global n is set          ("clear", n)  it is 0
   ("device", n, least)  the device with script object n is at least so far; ("device", n, least, most) between the two
   ("structure", n)  the level has gone over to it     ("runs", n)  script n is running
@@ -35,6 +38,7 @@ and among the conditions are
   ("seated",)    the unit is in seat 0
   ("afoot",)     the unit is out of the vehicle and more than 30 ticks have passed since the step began
   ("dropped",)   the same test as "afoot", but the wait starts again at its first step
+
 "carried": from where to where a column carries whoever stands in it, by structure. "at once": volumes that count as
 soon as the unit is in them. "middle": the line a car goes along, by the goal that is a stand on it: which of x and y
 stays, and at what; a fight steps only back toward it. "machines": what is not in a structure's floors and does not move

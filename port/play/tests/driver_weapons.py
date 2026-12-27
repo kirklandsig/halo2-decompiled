@@ -160,6 +160,7 @@ def weapon_gone_to():
         d.s.update(CALM, rounds=(0, 0), hit_at=700)
         d.look_for_weapons(1000, there.reads)
         assert d.take(1000, ORIGIN, AHEAD) and d.s["pending"]["target"] == (3.0, 0.0), (d.s["pending"], logs)
+        assert d.s["pending"]["n"] == 40
         at, now = (2.9, 0.0, 0.0), 1100
         assert d.take(now, at, AHEAD) and sent[-1] == "+0 press x-button 30t", sent[-2:]
         if takes:
@@ -198,6 +199,17 @@ def near_a_weapon(rounds, **more):
 
 
 @check
+def weapons_at_equal_distances():
+    """Keep the first of two equally close weapons. A setback cancels the walk even if no new trip starts."""
+    first, second = (1.0, 0.0, 0.0), (-1.0, 0.0, 0.0)
+    d, _, _ = near_a_weapon((0, 0), weapons_lying=[(first, 900), (second, 900)])
+    assert d.take(1000, ORIGIN, AHEAD)
+    assert d.s["take"]["place"] == first and d.s["pending"]["n"] == 17
+    d.s["rounds"] = (200, 10)
+    assert not d.take(999, ORIGIN, AHEAD) and "take" not in d.s
+
+
+@check
 def second_weapon_is_changed():
     """With the second weapon dry and few rounds in the first, the dry one is taken into the hand before the action
     button, which changes the weapon in hand. With many rounds left, or a second that has some, nothing; nor with the
@@ -207,6 +219,7 @@ def second_weapon_is_changed():
         assert d.take(1000, BESIDE, AHEAD) == takes, rounds
         if takes:
             assert sent[-1] == "+0 press y-button 4t" and "the second weapon is dry" in log[-1], (sent, log)
+            assert d.s["take"]["changed"] == 1000 and "swapped" not in d.s
             assert d.take(1030, BESIDE, AHEAD) and sent[-1] == "+0 press y-button 4t", sent
             d.s.update(rounds=(0, 30), weapon=6)
             assert d.take(1041, BESIDE, AHEAD) and sent[-1] == "+0 press x-button 30t", sent
@@ -364,6 +377,17 @@ def ways_between_the_racks():
     assert len(way_to_a_rack(d, 1010, (18.5, -41.4, -4.0))) == 2
     back = [d.frame(q) for q in d.s["arms_back"]]
     assert len(back) == len(level3.ROWS_17[2]) - 1 and all(map(same, back, level3.ROWS_17[2][-2::-1])), back
+
+
+@check
+def rack_route_from_the_middle():
+    """A query returns the whole route. The trip joins at the closest waypoint and keeps the way back."""
+    d, _, _ = near_the_racks()
+    at = in_world(d, level3.RACK_17[1])
+    route = d.arms(1000, at, only_ask=True)
+    assert route == level3.RACK_17 and not d.s["arms"]
+    assert d.arms(1000, at) == [d.world(q) for q in route[1:]]
+    assert d.s["arms_back"] == [d.world(q) for q in route[1::-1]]
 
 
 @check

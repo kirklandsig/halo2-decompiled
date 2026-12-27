@@ -9,6 +9,9 @@ import struct
 from driver import watches
 from driver.geometry import SPEED, Box, axes_of, flat
 from driver.levels.level5 import LEDGE
+from driver.objects import PLACE
+
+MACHINE = 7                 # object type in the pool
 
 # In the platform's frame, DECK gives opposite corners of the upper landing area.
 # DECK_DOWN follows the central slope to volume 85 on the lower floor. LOWER_FLOOR gives its corner and extent.
@@ -58,16 +61,20 @@ class Platform:
                     math.dist(body.place, pos)))
 
     def find_platform(self, reads):
-        """(its place, its body or None), or None where it is not in the pool."""
-        pool, types = reads.get(watches.POOL), reads.get(watches.MACHINE_TYPES)
-        heads = self.memory(pool, 12 * watches.POOL_SIZE) if isinstance(pool, int) and isinstance(types, int) else None
-        kind = self.memory(types + 4, 4) if heads else None
-        for i in range(watches.POOL_SIZE if kind else 0):
-            _, flags, sort, _, at = struct.unpack_from("<HBBII", heads, 12 * i)
-            raw = self.memory(at, 0x118) if flags & 1 and sort == 7 and at else None
+        """Return the platform's position and body axes, or None if no active machine matches.
+        The platform uses the level's first machine definition. Its axes are None if the node read fails."""
+        types = reads.get(watches.MACHINE_TYPES)
+        pool = self.pool(reads) if isinstance(types, int) else ()
+        kind = self.memory(types + 4, 4) if pool else None
+        if not kind:
+            return None
+        for _, active, sort, address in pool:
+            if not active or sort != MACHINE or not address:
+                continue
+            raw = self.memory(address, watches.OBJECT_PREFIX_SIZE)
             if raw and raw[:4] == kind:
-                node = self.memory(at + struct.unpack_from("<h", raw, 0x116)[0], 0x34)
-                return struct.unpack_from("<3f", raw, 0x64), axes_of(node) if node else None
+                node = self.memory(watches.node_address(address, raw), watches.NODE_SIZE)
+                return struct.unpack_from("<3f", raw, PLACE), axes_of(node) if node else None
         return None
 
     def body_frame(self, pos):
@@ -206,9 +213,13 @@ class Platform:
             self.send(["+0 stick left 0 0"])
         return True
 
+    def last_fight_or_hit(self):
+        """Return the latest recorded fight end or hit, which can be ahead of the clock after a setback."""
+        return max((self.s.get("fight") or {}).get("ended", 0), self.s.get("hit_at", 0))
+
     def fought(self, tick):
         """The last tick of a fight or a hit, 0 where that is of a later game time."""
-        last = max((self.s.get("fight") or {}).get("ended", 0), self.s.get("hit_at", 0))
+        last = self.last_fight_or_hit()
         return last if last <= tick else 0
 
     # ---- on board
@@ -234,7 +245,7 @@ class Platform:
             self.change_weapon(tick)
         if self.on_roof(seconds, tick, pos, fw):
             return
-        below, fought = self.crew(0.4, 2.5), max((s.get("fight") or {}).get("ended", 0), s.get("hit_at", 0))
+        below, fought = self.crew(0.4, 2.5), self.last_fight_or_hit()
         quiet = tick - max(s["on_deck"], s.get("front_at") or 0, self.fought(tick))
         if s.get("call") and s["call"]["tick"] < fought <= tick:
             # (met on the way)
@@ -283,8 +294,7 @@ class Platform:
         when the next call begins."""
         s, c = self.s, self.s.get("call")
         if c is None:
-            if s.get("last_call_at") is not None and max((s.get("fight") or {}).get("ended", 0),
-                                                    s.get("hit_at", 0)) > s["last_call_at"]:
+            if s.get("last_call_at") is not None and self.last_fight_or_hit() > s["last_call_at"]:
                 s["calls"] = 0
             if not self.walk_on_board("call5", SLOPE_HEAD[-1], SLOPE_HEAD, pos, fw, tick, seconds, 0.7):
                 return
@@ -293,7 +303,7 @@ class Platform:
             self.log("%.1f s t%d: at the slope's head, %s: %d on the lower floor, grenades %s" % (
                 seconds, tick, self.where(pos), len(self.crew(0.4, 2.5)), s.get("grenades")))
         held = sum(s.get("grenades") or (0, 0))
-        most = min(c["call_tries"] + 1, 1) if not held else 1 if s.get("last_call_at") else 2
+        most = 1 if not held or s.get("last_call_at") else 2
         if tick - c["at"] >= 75 and c["call_tries"] < most and tick - c["tick"] < 400:
             if self.look_to(self.on_platform(SLOPE_FOOT), pos, fw, tick):
                 return

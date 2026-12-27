@@ -16,6 +16,9 @@ from driver.walk import WALK_STATE
 
 VOLUMES = 7
 START_UP = 76               # the number of the script that the level begins with
+LOOK_UP, LOOK_DOWN, WALK_TEST, LIFT_WAIT = 61, 62, 69, 72     # scripts called by START_UP
+WAIT_FUNCTION = 21          # a call to this function means the script is waiting
+ABSOLUTE_TIME = re.compile(r"^\d+(\.\d+)?$")
 # the ways into volumes 0 and 3, as places of the level's start frame, and the places to come at volume 5 by for a
 # unit that something holds
 WAYS = {0: [(0.32, -5.29), (0.26, -4.92), (0.63, -4.76), (0.68, -4.55), (0.90, -4.36), (1.42, -4.35), (2.17, -4.35),
@@ -34,7 +37,7 @@ def step_ticks(text):
         when = line.split("#")[0].split()[:1]
         if not when:
             continue
-        if re.match(r"^\d+(\.\d+)?$", when[0]):
+        if ABSOLUTE_TIME.match(when[0]):
             second, ticks, plain = float(when[0]), 0, True
         elif re.match(r"^\+\d+t$", when[0]):
             ticks += int(when[0][1:-1])
@@ -49,15 +52,31 @@ def look_part(text):
     script has no such push or its last step in seconds is no left-stick step. The driver's lines, from the first `now
     mark` on, are no part of it."""
     lines = text.split("\n")
-    lines = lines[:lines.index("now mark")] if "now mark" in lines else lines
-    steps = [(i, l.split("#")[0].split()) for i, l in enumerate(lines) if l.split("#")[0].strip()]
-    timed = [(i, w) for i, w in steps if re.match(r"^\d+(\.\d+)?$", w[0])]
-    looks = [i for i, w in timed if w[1:3] == ["stick", "right"]]
-    if not looks or timed[-1][1][1:3] != ["stick", "left"] or timed[-1][0] < looks[-1]:
+    first_look = None
+    for i, line in enumerate(lines):
+        if line == "now mark":
+            lines = lines[:i]
+            break
+        words = line.partition("#")[0].split()
+        if not words or not ABSOLUTE_TIME.match(words[0]):
+            continue
+        last = i, words
+        if first_look is None and words[1:3] == ["stick", "right"]:
+            first_look = last
+    if first_look is None:
         return None
-    last, words = timed[-1]
-    return looks[0] + 1, ["+0 " + " ".join(words[1:])] + [l for l in lines[last + 1:] if l.strip()], \
-            float(dict(timed)[looks[0]][0])
+    index, words = last
+    if words[1:3] != ["stick", "left"]:
+        return None
+    first, look = first_look
+    after = ["+0 " + " ".join(words[1:])]
+    after.extend(line for line in lines[index + 1:] if line.strip())
+    return first + 1, after, float(look[0])
+
+
+def short_push_ticks(distance, most):
+    """Return the ticks to walk 80% of the distance to the control or lift centre, rounded to the nearest tick."""
+    return max(2, min(most, int(distance / SPEED * 0.8 + 0.5)))
 
 
 class Level2:
@@ -78,11 +97,15 @@ class Level2:
         elif l2 and l2.get("phase") != "done" and isinstance(count, int) and count > VOLUMES:
             self.give_back(tick or 0, "the second level is over", last=True)
 
+    def record_start_frame(self, pos, fw):
+        """Use the current position and facing as the origin and forward direction for this level's routes."""
+        self.s["origin"], self.s["start_facing"] = pos, math.atan2(fw[1], fw[0])
+
     def begin_level2(self, seconds, tick, pos, fw):
         s = self.s
         second, ticks, plain = step_ticks(self.script())
         s["l2"] = {"phase": "wait", "rest": pos, "secs": second, "ticks": ticks, "walks": 0}
-        s["origin"], s["start_facing"] = pos, math.atan2(fw[1], fw[0])
+        self.record_start_frame(pos, fw)
         self.log("%.1f s t%d: the second level (7 volumes); its start frame taken at world %.2f %.2f %.2f; the held "
                  "lines (%d) wait for the script's steps: %s ticks after its step at %s s%s" % (
                      (seconds, tick) + tuple(pos) + (len(self.held), ticks, second,
@@ -118,7 +141,7 @@ class Level2:
         dropped before the first is made, and each test gets a full push while the level's start-up thread (script 76)
         waits in it, up in script 61 and down in 62, again after 60 ticks. The rest of the script goes on once the
         thread waits in script 69, the walk test, or after 6,000 ticks. True while the driver has the view."""
-        s, l2, (_, running) = self.s, self.s["l2"], scripts or (None, None)
+        l2, (_, running) = self.s["l2"], scripts or (None, None)
         if l2["phase"] == "wait":
             line, lines_after, second = look_part(self.script()) or (None, None, None)
             # (with the menus by their screens the driver's own lines, after the script's in the file, have been made
@@ -133,35 +156,36 @@ class Level2:
                 seconds, tick, line))
         calls = [call for thread in running or () if thread.script == START_UP for call in watches.calls_of(thread)]
         at, inner = next(((i, n) for i, (kind, n) in enumerate(calls) if kind == "script"), (len(calls), None))
-        waits = ("function", 21) in calls[:at]
+        waits = ("function", WAIT_FUNCTION) in calls[:at]
         late = tick - l2["looks_from"] > 6000
-        if inner == 69 and waits or late:
+        if inner == WALK_TEST and waits or late:
             timed = "\n".join(["0 " + l2["rest_lines"][0].split(" ", 1)[1]] + l2["rest_lines"][1:])
             _, ticks, _ = step_ticks(timed)
             l2.update(phase="wait", looked=True, secs=seconds, rest=pos, ticks=ticks)
             # (the facing had not settled at the level's first sample)
-            s["origin"], s["start_facing"] = pos, math.atan2(fw[1], fw[0])
+            self.record_start_frame(pos, fw)
             self.log("%.1f s t%d: %s after %d look pushes: the script goes on" % (
                 seconds, tick, "no walk test in 6,000 ticks" if late else "the walk test waits", l2["looks"]))
             self.send(l2["rest_lines"])
-        elif inner in (61, 62) and waits and (l2.get("look_in") != inner or tick >= l2.get("look_at", 0) + 60):
+        elif inner in (LOOK_UP, LOOK_DOWN) and waits and (
+                l2.get("look_in") != inner or tick >= l2.get("look_at", 0) + 60):
             l2.update(looks=l2["looks"] + 1, look_in=inner, look_at=tick)
             self.log("%.1f s t%d: look test in script %d: a full push %s" % (
-                seconds, tick, inner, "up" if inner == 61 else "down"))
-            self.send(["+0 stick right 0 %d" % (1 if inner == 61 else -1), "+%dt stick right 0 0" % (
+                seconds, tick, inner, "up" if inner == LOOK_UP else "down"))
+            self.send(["+0 stick right 0 %d" % (1 if inner == LOOK_UP else -1), "+%dt stick right 0 0" % (
                 8 if l2["looks"] == 1 else 12)])
         return True
 
     def script_has_run(self, seconds, tick, pos, fw):
         """Whether the script's steps up to its hand-over are made: their ticks after the walk test's step, which is
         seen as the unit's first move from its start, are over, and the unit stands."""
-        s, l2 = self.s, self.s["l2"]
+        l2 = self.s["l2"]
         last, l2["last"] = l2.get("last"), pos
         if "moved_at" not in l2:
             if seconds < l2["secs"] - 30:
                 # (the frame from the last sample over 30 seconds before the step, for the facing takes a while to settle)
                 l2["rest"] = pos
-                s["origin"], s["start_facing"] = pos, math.atan2(fw[1], fw[0])
+                self.record_start_frame(pos, fw)
             elif flat(pos, l2["rest"]) >= 0.3:
                 l2["moved_at"] = tick
                 self.log("%.1f s t%d: the unit's first move from its rest (%.2f): the script's step at %s s" % (
@@ -196,7 +220,7 @@ class Level2:
             if pend and flat(pos, pend["from"]) < 0.05 and not there:
                 l2["round"] = [self.unframe(q) for q in CONTROL_ROUND]
             to = l2["round"].pop(0) if l2.get("round") else c
-            self.push(pos, fw, to, max(2, min(40, int(flat(pos, to) / SPEED * 0.8 + 0.5))), tick, "volume 5")
+            self.push(pos, fw, to, short_push_ticks(flat(pos, to), 40), tick, "volume 5")
 
     def forget_walk(self):
         """The walk to a volume begins again."""
@@ -225,7 +249,7 @@ class Level2:
         s.pop("pending", None)
         if flat(pos, c) > 0.35 and l2.get("centre0", 0) < 3:
             l2["centre0"] = l2.get("centre0", 0) + 1
-            self.push(pos, fw, c, max(2, min(30, int(flat(pos, c) / SPEED * 0.8 + 0.5))), tick, "centre")
+            self.push(pos, fw, c, short_push_ticks(flat(pos, c), 30), tick, "centre")
             s["inside_since"] = tick
         elif tick - s["inside_since"] >= 30:
             self.forget_walk()
@@ -238,7 +262,7 @@ class Level2:
         What is left 20 ticks
         into script 72 is dropped: the device test is over."""
         s, l2 = self.s, self.s["l2"]
-        last, l2["last0"], over = l2.get("last0"), pos, s.get("l2_script") == 72
+        last, l2["last0"], over = l2.get("last0"), pos, s.get("l2_script") == LIFT_WAIT
         l2["still"] = l2["still"] + 1 if last is not None and flat(pos, last) <= 0.05 else 0
         made = self.made_line is not None and self.made_line >= l2["until_line"]
         if over and not l2.get("dropped"):

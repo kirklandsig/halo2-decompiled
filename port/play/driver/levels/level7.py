@@ -15,6 +15,8 @@ VOLUMES = 130
 PLAY_START = (1.08, 136.01)
 RIDES, RIDE_SIZE = {}, {}                   # no vehicle is driven here by the road's rules
 FRIENDS = (3, 7)                            # the teams that are no enemies here
+# The volume goals on the climb through the last building also allow longer pushes in Walk.push_on.
+UP = (4057, 4065, 4064, 4063, 4068, 4067, 4076, 4077, 4073, 4074, 4075, 4091, 4083)
 # A corridor with two walls across it, each open at one end; a room (volume 14) whose waves come until thirty have been
 # there or 8,000 ticks are over, while its far door 370 is shut; a shaft with a lift, 385, that goes down in steps once
 # the unit has been on it; round by the west side to a hall 24 long; the core, up its ramps to its own lift,
@@ -22,20 +24,18 @@ FRIENDS = (3, 7)                            # the teams that are no enemies here
 # level ends in, and up through that
 GOALS = (4013, 4014, "hall7", 4016, "mouth7", "lift7", 4018, 4019, 4020, 4021, "yard7", 4022, "door7",
          4024, 4026, 4029, 4030, 4031, 4032, "core7", 4035, "ride7", "cut7", "down7", "core8", 4049,
-         "fall7", 4050, 4051, 4053, "scene7", "fly7", "land7", 4057, 4065, 4064, 4063, 4068, 4067, 4076, 4077,
-         4073, 4074, 4075, 4091, 4083, "boss7", "end7")
+         "fall7", 4050, 4051, 4053, "scene7", "fly7", "land7", *UP, "boss7", "end7")
 # those at which the unit sits in the flying vehicle: the scene behind volume 53 can seat it before it counts as having
 # been in that volume
 IN_FLIGHT = (4053, "scene7", "fly7")
 DWELL = dict((goal, 5) for goal in GOALS if isinstance(goal, int))
-# (those of the last building)
-UP = (4057, 4065, 4064, 4063, 4068, 4067, 4076, 4077, 4073, 4074, 4075, 4091, 4083)
 HALL_WAIT, LIFT = (0.3, 109.5, 52.0), (0.0, 83.0, 51.8)
 # (the hall's stand is behind the wall at its north end, which few places of its floor see)
 YARD, DOOR, LIFT_MOUTH = (0.0, 67.0, 20.0), (2.0, 38.7, 20.0), (0.5, 91.2, 52.0)
 # (before the core's south door, 388, which opens for whoever is near it; and inside its north door, in volume 33)
 CORE_DOOR = (0.1, -12.5, 25.0)
 CORE_INSIDE = (0.1, 7.5, 24.5)
+SHAFT_BRINK = (0.1, 14.6, 25.0)
 # (the lift in the core's middle, 372, comes down to the upper floor once the unit has been there: beside it, on
 # it, and its control, 360)
 CORE_LIFT_SIDE, CORE_LIFT, CORE_LIFT_CONTROL = (-1.9, -4.3, 32.1), (0.0, 0.5, 32.4), (0.0, 1.5, 33.0)
@@ -54,6 +54,10 @@ GANGWAY = (-6.0, 6.0, 86.5, 90.8, 51.0)
 NARROW = (((-8.4, -5.0, 79.0, 85.0, 21.0), (-8.4, -5.0, 81.5, 82.7)),
           ((-5.0, 5.6, 77.0, 87.0, 21.0), (-5.0, 3.2, 78.4, 86.0)), (GANGWAY, (-0.7, 0.3, 87.9, 92.0)))
 # The ways to the goals, as the third level's.
+LIFT_AISLE = [(0.4, 96.2, 52.0), (2.0, 95.4, 52.0), (2.0, 94.4, 52.0), (2.0, 93.4, 52.0), (2.0, 92.4, 52.0),
+              (2.0, 91.6, 52.0)]
+OVER_BRIDGE = [(-5.0, 82.1, 22.0), (-7.0, 82.1, 22.0), (-9.7, 82.1, 22.0), (-9.8, 77.0, 22.0)]
+BRIDGE_19 = [*OVER_BRIDGE, (-9.8, 72.0, 22.0)]
 WORLD_WAYS = {
     4013: [(1.1, 136.0, 53.9), (1.9, 135.7, 53.9), (1.95, 134.8, 53.9), (1.9, 133.8, 53.9), (1.6, 131.5, 53.9),
            (1.6, 128.0, 53.9), (0.0, 127.0, 53.9), (-1.7, 126.4, 53.9), (-1.95, 125.4, 53.9), (-1.95, 124.2, 53.9),
@@ -64,17 +68,13 @@ WORLD_WAYS = {
     4016: [HALL_WAIT, (1.3, 104.7, 52.0), (0.7, 99.7, 52.0), (0.1, 98.5, 52.0), (0.4, 96.2, 52.0),
            (2.0, 95.4, 52.0)],
     # (three aisles: the middle one is closed half way, the others are 0.4 wide)
-    "mouth7": [(0.4, 96.2, 52.0), (2.0, 95.4, 52.0), (2.0, 94.4, 52.0), (2.0, 93.4, 52.0), (2.0, 92.4, 52.0),
-               (2.0, 91.6, 52.0), LIFT_MOUTH],
-    "lift7": [(0.4, 96.2, 52.0), (2.0, 95.4, 52.0), (2.0, 94.4, 52.0), (2.0, 93.4, 52.0), (2.0, 92.4, 52.0),
-              (2.0, 91.6, 52.0), (0.6, 91.3, 52.0), (0.1, 90.3, 52.0), (0.0, 87.0, 51.8), LIFT],
+    "mouth7": [*LIFT_AISLE, LIFT_MOUTH],
+    "lift7": [*LIFT_AISLE, (0.6, 91.3, 52.0), (0.1, 90.3, 52.0), (0.0, 87.0, 51.8), LIFT],
     # (round the control in the middle of the lift's plate)
-    4018: [(2.2, 83.6, 22.0), (0.0, 84.4, 22.0), (-2.2, 83.4, 22.0), (-3.4, 82.3, 22.0), (-5.0, 82.1, 22.0),
-           (-7.0, 82.1, 22.0), (-9.7, 82.1, 22.0), (-9.8, 77.0, 22.0)],
+    4018: [(2.2, 83.6, 22.0), (0.0, 84.4, 22.0), (-2.2, 83.4, 22.0), (-3.4, 82.3, 22.0), *OVER_BRIDGE],
     # (from the bridge on, onto which volume 18 reaches, through the door at its end)
-    4019: [(-5.0, 82.1, 22.0), (-7.0, 82.1, 22.0), (-9.7, 82.1, 22.0), (-9.8, 77.0, 22.0), (-9.8, 72.0, 22.0)],
-    4020: [(-5.0, 82.1, 22.0), (-7.0, 82.1, 22.0), (-9.7, 82.1, 22.0), (-9.8, 77.0, 22.0), (-9.8, 72.0, 22.0),
-           (-9.8, 66.0, 22.0), (-9.8, 62.1, 22.0)],
+    4019: BRIDGE_19,
+    4020: [*BRIDGE_19, (-9.8, 66.0, 22.0), (-9.8, 62.1, 22.0)],
     # (through the hall's north-west door onto a ledge 2.0 over its floor)
     4021: [(-9.8, 66.0, 22.0), (-9.8, 62.1, 22.0), (-8.9, 60.9, 22.0), (-7.2, 60.9, 22.0), (-6.0, 61.3, 22.0),
            (-4.5, 61.4, 20.0, "jump")],
@@ -109,7 +109,7 @@ WORLD_WAYS = {
               (-4.7, 0.3, 30.0), (-4.5, 1.5, 27.71), (-3.7, 1.9, 24.85), (-2.3, 3.3, 24.5), (-1.1, 4.7, 24.5),
               (-0.9, 6.5, 24.5), CORE_INSIDE],
     4049: [CORE_INSIDE, (0.1, 9.3, 25.0), (0.1, 11.1, 25.0), (0.1, 13.1, 25.0)],
-    "fall7": [(0.1, 11.1, 25.0), (0.1, 13.1, 25.0), (0.1, 14.6, 25.0)],
+    "fall7": [(0.1, 11.1, 25.0), (0.1, 13.1, 25.0), SHAFT_BRINK],
     # (round under the core by the east, between the pillars and the outer wall, to the door on its south side)
     4050: [(0.1, 15.5, 14.8), (0.1, 12.9, 15.0), (0.1, 10.3, 15.0), (1.3, 8.7, 15.0), (3.1, 8.1, 15.0),
            (5.3, 7.5, 14.78), (6.7, 6.1, 14.09), (8.5, 4.5, 13.5), (9.9, 3.1, 13.5), (9.9, 1.1, 13.5),
@@ -144,7 +144,7 @@ WORLD_WAYS = {
 }
 # (to the corner at the foot of that ramp, along the ways to the two volumes before it: a fight can end back there)
 WORLD_WAYS["lee7"] = WORLD_WAYS[4063][2:] + WORLD_WAYS[4068][1:9] + [RAMP_LEE]
-WAYS = dict((goal, lowered(way)) for goal, way in WORLD_WAYS.items())
+WAYS = {goal: lowered(way) for goal, way in WORLD_WAYS.items()}
 # other ways onto a known way, as the third level's: from the core's lower floor east of the ramp; and to its north door
 # from the floor 5.5 above it, down the ramp and off its inner side at its upper end
 LEADS = {4035: [(lowered(((8.3, -0.5, 25.0), (7.1, -1.5, 25.0), (5.7, -2.5, 25.0), (1.3, -3.3, 24.65))), 3)],
@@ -395,11 +395,11 @@ class Level7:
 
     def down_shaft(self, seconds, tick, pos, fw):
         """The drop behind the core's north door."""
-        here, brink = self.frame(pos), (0.1, 14.6, 25.0)
+        here = self.frame(pos)
         if here[2] + START[2] < 17.0:
             self.passed(seconds, tick, pos, "down the shaft")
-        elif flat(pos, brink) > 0.5 and here[1] < 14.4:
-            self.stand_in_tower("fall7", brink, seconds, tick, pos, fw, 0.4)
+        elif flat(pos, SHAFT_BRINK) > 0.5 and here[1] < 14.4:
+            self.stand_in_tower("fall7", SHAFT_BRINK, seconds, tick, pos, fw, 0.4)
         elif not 0 <= tick - (self.s.get("pending") or {}).get("t0", -1000) < 30:
             self.push(pos, fw, (0.1, 15.9, pos[2]), 24, tick, "drop", pace=0.5)
 

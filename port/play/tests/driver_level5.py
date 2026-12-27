@@ -315,6 +315,13 @@ def platform_is_found():
     d.platform(10700, {}, level4.START)
     assert d.s["platform"]["place"] is None and d.on_platform(ORIGIN) is None
     assert not d.aboard(107.0, 10700, LEDGE, AHEAD)
+    del p.held[p.OBJECT + 0x400]
+    assert d.find_platform(p.reads) == (got["place"], None)
+    pool = bytearray(p.held[p.POOL])
+    for active, sort in ((0, 7), (1, 6)):
+        struct.pack_into("<HBBII", pool, 12 * 7, 0xe001, active, sort, 0, p.OBJECT)
+        p.held[p.POOL] = bytes(pool)
+        assert d.find_platform(p.reads) is None
 
 
 @check
@@ -376,6 +383,7 @@ def stands_on_board():
     assert p.put(103.5, 12100, FRONT) and not p.asked and d.s["fronts"] == 1
     assert p.put(104.0, 12100 + QUIET - 60, FRONT) and not p.asked
     d.s["fight"]["ended"] = 12500                                       # (a fight: the stand begins again)
+    assert d.fought(12499) == 0 and d.fought(12500) == 12500
     assert p.put(104.1, 12100 + QUIET + 60, FRONT) and not p.asked
     assert p.put(104.2, 12500 + QUIET, FRONT) and p.goes("deck5") and p.by(DECK_DOWN), p.asked
     assert p.put(105.0, 13500, IN_85) and d.s["lower_visit_at"] == 13500
@@ -422,6 +430,20 @@ def crew_called_up():
     assert p.put(108.5, 21300 + QUIET, FRONT) and p.goes("deck5"), p.asked
     d.s["actors"] = []
     assert p.put(108.6, 23000, FRONT) and p.goes("deck5")               # (nobody there, the quiet wait over)
+
+
+@check
+def one_attempt_down_the_slope():
+    """Stop after one shot without grenades, after the last grenade, or after one grenade on a later call."""
+    for held, last, button in ((0, None, "right-trigger"), (1, None, "left-trigger"), (3, 20000, "left-trigger")):
+        p = Aboard()
+        d = p.on_board(on_deck=20000, fronts=1, fronts_due=1, grenades=(held, 0), last_call_at=last)
+        d.look_to = lambda *_: False
+        d.call_up(110.0, 21000, d.on_platform(HEAD), AHEAD)
+        assert p.pressed(button) == 1
+        d.s["grenades"] = (max(0, held - 1), 0)
+        d.call_up(113.0, 21080, d.on_platform(HEAD), AHEAD)
+        assert d.s["call"] is None and p.pressed("left-trigger") + p.pressed("right-trigger") == 1
 
 
 @check

@@ -8,7 +8,7 @@ import os
 import re
 import struct
 
-from driver import geometry, level_changes, saves, watches
+from driver import conditions, geometry, level_changes, saves, watches
 from driver.enemies import Actor
 from driver.levels import level2, level3
 from driver.watches import Vitality
@@ -126,6 +126,13 @@ def watches_and_options():
                  watches.device_specs(446).position):
         assert spec in drive.WATCHES, spec
     assert len(set(drive.WATCHES)) == len(drive.WATCHES)
+    assert watches.PLACE == "g_object_headers->0x44->8+[unit&0xffff]*12->0x64:float3"
+    assert watches.weapon_specs(3).rounds == "g_object_headers->0x44->8+[wp3&0xffff]*12->0x22a"
+    assert watches.other_specs(4).ride_on == "g_object_headers->0x44->8+[ride4&0xffff]*12->0x14"
+    assert watches.switch_spec(11) == "g_scenario->0x134->0x9a:6"
+    assert watches.global_spec(37) == conditions.global_place(37) == "g_hs_global_values->0x44->0x2214:2"
+    assert watches.global_spec(72) == conditions.global_place(72) == "g_hs_global_values->0x44->0x232c:2"
+    assert watches.global_spec(72) not in drive.WATCHES
     o = drive.parse_opts(["fight_near=5", "charge=2", "avoid=1,2,3/4,5,6", "hints=0"])
     assert o["fight_near"] == 5.0 and o["charge"] == 2 and o["avoid"] == ((1, 2, 3), (4, 5, 6))
 
@@ -169,6 +176,33 @@ def second_level_control():
         aims.append(tuple(round(x, 2) for x in d.s["pending"]["target"][:2]))
         at = aims[-1] + (0.0,)
     assert aims == [level2.CONTROL_ROUND[0], level2.CONTROL_ROUND[1], middle], aims
+
+
+@check
+def second_level_pushes():
+    """The control and lift use the same rounding but cap their final pushes at different lengths."""
+    for distance, control, lift in ((0.8, 10, 10), (4.0, 40, 30)):
+        volume = geometry.level_box((distance - 0.5, -0.5, -0.5), (1.0, 1.0, 1.0))
+        d, _, _ = in_level2("walk", walks=0)
+        d.to_device(1.0, 100, volume, ORIGIN, AHEAD)
+        assert d.s["pending"]["n"] == control
+        d, _, _ = in_level2("walk0")
+        d.approach = lambda *_: True
+        d.onto_lift(1.0, 100, volume, ORIGIN, AHEAD)
+        assert d.s["pending"]["n"] == lift
+
+
+@check
+def second_level_start_frame():
+    """Refresh the starting position and facing until 30 seconds before the first timed move."""
+    d, _, _ = in_level2("wait", ["+1t mark"])
+    d.script = lambda: "50 stick left 0 1"
+    d.begin_level2(1.0, 1, ORIGIN, AHEAD)
+    assert d.s["origin"] == ORIGIN and d.s["start_facing"] == 0.0
+    settled = (0.1, 0.2, 0.3)
+    assert not d.script_has_run(19.0, 570, settled, (0.0, 1.0, 0.0))
+    assert not d.script_has_run(20.0, 600, ORIGIN, AHEAD)
+    assert d.s["origin"] == settled and d.s["start_facing"] == math.pi / 2
 
 
 @check
@@ -245,6 +279,11 @@ def look_part_of_the_script():
     assert level2.look_part(text + "now mark\n+0 tap start-button\nnow mark\n+0 press a-button 4t\n") == (
         line, after, second)
     assert level2.look_part("30 press a-button 8\n") is None
+    assert level2.look_part("") is None
+    looks = "# look\n\n0 stick right 0 1\n2.5 stick right 0 -1\n"
+    assert level2.look_part(looks) is None
+    assert level2.look_part(looks + "3 stick left 0 1 # walk\n\n+4t stick left 0 0\nnow mark\n4 press y-button 4t") == (
+        3, ["+0 stick left 0 1", "+4t stick left 0 0"], 0.0)
 
 
 @check

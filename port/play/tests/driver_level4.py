@@ -62,6 +62,11 @@ def fourth_level_ways():
     assert not set(third) & set(fourth) and all(level4.THOUSAND <= g < level4.THOUSAND + level4.VOLUMES for g in fourth)
     assert len(set(level4.GOALS)) == len(level4.GOALS) and level4.GOALS[-1] == "end4"
     assert all(g in levels.WAYS and levels.DWELL[g] == 5 for g in fourth)
+    assert levels.WAYS[1079] == levels.WAYS["yard"] and levels.WAYS[1079][-1] == level4.YARD
+    assert levels.WAYS[1063] == [(13.6, 658.1, -9.4), (13.4, 664.1, -9.4), (16.8, 669.1, -9.6), (20.6, 678.1, -9.4)]
+    walkway = level4.HUNTS[2][:4]
+    assert levels.LEADS[1016][1][0][:4] == walkway[::-1]
+    assert all(way[:3] == tuple(walkway[:3]) for way, _ in level4.ARMS_YARD[1:])
     # each way goes on from near a place on an earlier way (ways planned ahead have no hole between them)
     recent_places = [level4.YARD]
     for g in fourth[1:]:

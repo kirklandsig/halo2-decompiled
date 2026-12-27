@@ -29,6 +29,13 @@ def sixth_level_ways():
     assert level6.GOALS[-1] == "end6" and len(set(level6.GOALS)) == len(level6.GOALS)
     assert not set(goals) & set(level3.GOALS + level4.GOALS + level5.GOALS)
     assert all(0 <= g - level6.THOUSAND < level6.VOLUMES and levels.DWELL[g] == 5 for g in goals)
+    ways = level6.WORLD_WAYS
+    assert ways[3009][-3:] == ways[3010][3:6]
+    assert ways[3010][-5:] == ways[3011][:5] and ways[3011][2][-1] == "jump"
+    assert ways[3012][-5:] == ways[3013][:5]
+    assert ways["west6"][-5:] == ways["ride6"][:-1] and ways["ride6"][-2:] == [level6.LIFT_WEST, level6.LIFT]
+    assert ways["panel6"][-5:] == ways[3047][4::-1]
+    assert levels.ARMS["lift6"] == ((((126.3, 0.1, 62.93), (127.37, 2.2, 62.93)), (120.0, 131.0, -4.5, 4.6)),)
     last = None
     for g in level6.GOALS:
         way = levels.WAYS.get(g)

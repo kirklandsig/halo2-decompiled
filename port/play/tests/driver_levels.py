@@ -179,6 +179,21 @@ def rounds_for_the_last_lift():
 
 
 @check
+def third_level_route_joins():
+    """The two climbs from the low floor join different stair steps. The moving arm has no fixed height."""
+    ways = level3.WAYS
+    low, join = level3.LEADS[17][0]
+    assert len(low) == 7 and low[-3:] == ways[42] and join == 1
+    assert level3.LEADS[41][-1] == (low, 0)
+    assert ways[31][-4:] == ways[26][:4] and all(len(q) == 2 for q in ways[26][:4])
+    assert ways[10][-6:] == ways[0][:6]
+    assert ways[17][7:13] == ways[41][5:11]
+    assert ways[41][14:19] == level3.LEADS[40][0][0]
+    assert ways[39][-4:] == ways[18][:4]
+    assert ways[35][-6:] == ways[4][2:8]
+
+
+@check
 def lines_from_the_racks():
     """From every rack of volume 17's room, a goal behind or two, a line leads on through the
     doorway and not the wall."""

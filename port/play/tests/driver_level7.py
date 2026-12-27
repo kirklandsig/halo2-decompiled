@@ -25,6 +25,10 @@ def seventh_level_ways():
     before = level3.GOALS + level4.GOALS + level5.GOALS + level6.GOALS
     assert level7.GOALS[-1] == "end7" and not set(level7.GOALS) & set(before)
     assert all(0 <= g - level7.THOUSAND < level7.VOLUMES and levels.DWELL[g] == 5 for g in goals)
+    assert level7.GOALS[level7.GOALS.index("land7") + 1:-2] == level7.UP and len(level7.UP) == 13
+    assert levels.WAYS["mouth7"][:-1] == levels.WAYS["lift7"][:6]
+    assert levels.WAYS[4018][-4:] == levels.WAYS[4019][:4]
+    assert levels.WAYS[4019] == levels.WAYS[4020][:-2]
     # from the bridge at the shaft's foot, where the game saves, every way goes through the door at its end, y 82.2,
     # first
     for g in (4018, 4019, 4020):
@@ -130,6 +134,15 @@ def lift_in_the_shaft():
     assert w.passes("lift7", (0.5, 83.0, 22.0), 990) and not pushed and not w.wait(4018, ON_LIFT, 990)
     assert [w.d.in_shaft(q) for q in ((0.0, 83.0, 40.0), (-7.0, 82.0, 22.0), (-9.7, 82.0, 22.0),
                                       (0.0, 91.0, 52.0))] == [True, True, False, False]
+
+
+@check
+def drop_behind_the_core():
+    """Walk to the route's last point before stepping over the shaft's edge."""
+    w = Waits("fall7")
+    assert w.stands("fall7", (0.1, 13.1, 25.0)) and w.place == levels.WAYS["fall7"][-1]
+    assert w.wait("fall7", (0.1, 14.6, 25.0), 210) and w.d.s["pending"]["why"] == "drop"
+    assert w.passes("fall7", (0.1, 15.5, 14.8), 250)
 
 
 @check

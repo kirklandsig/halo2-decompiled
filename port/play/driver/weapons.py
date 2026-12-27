@@ -7,8 +7,9 @@ import struct
 
 from driver import levels, watches
 from driver.both_hands import TAKE_LEFT
-from driver.geometry import flat, SPEED
+from driver.geometry import flat
 from driver.levels import level7
+from driver.walk import push_ticks
 from driver.watches import number
 
 OTHER_WEAPON = "press y-button 4t"          # the button that changes the weapon in hand
@@ -157,25 +158,33 @@ class Weapons:
         s = self.s
         known = levels.ARMS.get(self.goal, ()) if "goal" in s and "origin" in s else ()
         went = s["arms"] = {k: at for k, at in s.get("arms", {}).items() if tick - ARMS_AGAIN <= at <= tick}
-        at, vain = self.frame(pos) if known else None, {} if self.dry() else s.get("arms_vain", {})
-        left = [way for way, (x0, x1, y0, y1) in known if way[-1] not in went and vain.get(way[-1], 0) < 2 and
-                abs(min(way, key=lambda q: flat(q, at))[2] - at[2]) <= 0.5 and
-                x0 <= at[0] <= x1 and y0 <= at[1] <= y1]
-        if not left:
+        if not known:
             return None
-
-        def walk(way):      # (the walk's length and not the straight line: there are walls between)
-            k = min(range(len(way)), key=lambda i: flat(way[i], at))
-            return flat(way[k], at) + sum(flat(a, b) for a, b in zip(way[k:], way[k + 1:]))
-        way, have = min(left, key=walk), sum(n or 0 for n in s.get("rounds") or ())
-        if self.goal in (17, 41, 40) and walk(way) > (3.5 if have > 120 else 9.0 if have > 60 else 99.0):
+        at = self.frame(pos)
+        vain = {} if self.dry() else s.get("arms_vain", {})
+        routes = []
+        for way, (x0, x1, y0, y1) in known:
+            if way[-1] in went or vain.get(way[-1], 0) >= 2:
+                continue
+            if not (x0 <= at[0] <= x1 and y0 <= at[1] <= y1):
+                continue
+            nearest = min(range(len(way)), key=lambda i: flat(way[i], at))
+            if abs(way[nearest][2] - at[2]) <= 0.5:
+                # Count the walk around walls from the nearest waypoint.
+                rest = way[nearest:]
+                length = flat(rest[0], at) + sum(flat(a, b) for a, b in zip(rest, rest[1:]))
+                routes.append((length, way, rest))
+        if not routes:
+            return None
+        length, way, rest = min(routes, key=lambda route: route[0])
+        have = sum(n or 0 for n in s.get("rounds") or ())
+        if self.goal in (17, 41, 40) and length > (3.5 if have > 120 else 9.0 if have > 60 else 99.0):
             return None
         if only_ask:
             return way
         went[way[-1]], s["arms_last"] = tick, way[-1]
         s["arms_back"] = self.back_from(way)
-        k = min(range(len(way)), key=lambda i: flat(way[i], at))
-        return [self.world(q) for q in way[k:]]
+        return [self.world(q) for q in rest]
 
     def back_from(self, way):
         """The places of a way to a weapon turned round, as far as the first that is on the goal's own way."""
@@ -197,7 +206,8 @@ class Weapons:
                 s.get("arms", {}).pop(s.get("arms_last"), None)
             if t["t0"] <= tick:             # (else the level was set back)
                 self.in_vain(t)
-            t = s.pop("take") and None
+            del s["take"]
+            t = None
         if t:
             # (the known way is taken up again after it, at the place then nearest)
             for k in ("known_point", "known_line", "known_over", "known_fails"):
@@ -238,8 +248,7 @@ class Weapons:
                 self.can_fetch(place, pos)] if spare or self.dry() else ()
         if not near:
             return self.begin_take_left(tick, pos)
-        far = [flat(place, pos) for place, _ in near]
-        place, seen = near[far.index(min(far))]
+        place, seen = min(near, key=lambda item: flat(item[0], pos))
         s["weapons_lying"].remove((place, seen))
         s.setdefault("weapons_tried", []).append((place, tick))
         if s.get("on_deck") is not None:
@@ -307,12 +316,13 @@ class Weapons:
             t["walks"] = 0
         aside = ((0.0, 0.0), (0.7, 0.4), (-0.7, -0.4))[t["tries"]]
         spot = via[0] if via else (t["place"][0] + aside[0], t["place"][1] + aside[1])
-        if via or flat(pos, spot) > 0.4 and t["walks"] < 6:
+        distance = flat(pos, spot)
+        if via or distance > 0.4 and t["walks"] < 6:
             t["walks"] += 1
-            self.push(pos, fw, spot, max(4, min(40, int(flat(pos, spot) / SPEED) + 2)), tick, "away")
+            self.push(pos, fw, spot, push_ticks(distance, least=4, most=40), tick, "away")
         elif t.pop("spare", False):
             # (the button changes the weapon in hand for the one on the floor: the second one into the hand first)
-            self.send(["+0 press y-button 4t"])
+            self.send(["+0 " + OTHER_WEAPON])
             t["changed"] = tick
         else:
             self.send(["+0 " + TAKE_LEFT if t.get("left") else "+0 press x-button 30t"])
