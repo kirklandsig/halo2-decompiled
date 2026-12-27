@@ -19,11 +19,11 @@
 #include "host_windows.h" /* the same calls on Windows */
 #else
 #define _GNU_SOURCE
-#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
@@ -32,7 +32,6 @@
 #endif
 
 #include "runtime.h"
-#include "host_player.h"
 #include "monotonic.h"
 #include "save_folders.h"
 
@@ -155,24 +154,23 @@ struct port_save_own
    without one, or -1 when the folder cannot be read to its end. */
 static int port_save_own_find(const char *folder, struct port_save_own *own)
 {
-	DIR *directory = opendir(folder);
-	struct dirent *entry;
-	int best = PORT_SAVE_NAMED_FILES, i, fault;
-	if (!directory)
+	char *const names = port_folder_names(folder);
+	const char *there;
+	int best = PORT_SAVE_NAMED_FILES, i;
+	if (!names)
 		return -1;
-	while (errno = 0, (entry = readdir(directory)) != NULL)
+	for (there = names; *there; there = port_next_name(there))
 		for (i = 0; i <= best && i < PORT_SAVE_NAMED_FILES; i++)
 		{
 			const char *name = port_save_named_files[i].name;
-			if (strcasecmp(entry->d_name, name) != 0 || (i == best && strcmp(entry->d_name, name) != 0))
+			if (strcasecmp(there, name) != 0 || (i == best && strcmp(there, name) != 0))
 				continue;
 			best = i;
 			own->name_at = port_save_named_files[i].name_at;
-			snprintf(own->path, sizeof(own->path), "%s/%s", folder, entry->d_name);
+			snprintf(own->path, sizeof(own->path), "%s/%s", folder, there);
 		}
-	fault = errno;
-	closedir(directory);
-	return fault ? -1 : best < PORT_SAVE_NAMED_FILES;
+	free(names);
+	return best < PORT_SAVE_NAMED_FILES;
 }
 
 /* Reads that file: 0, or -1 when it cannot be read just now, or is a link, which the change would replace. */
@@ -272,20 +270,25 @@ static int port_save_name_change(const char *folder, const WCHAR *old, const WCH
 	return -1;
 }
 
-/* Tells in the log what became of a save's name. */
-static void port_save_names_say(const char *folder_name, int twin, int changed)
+/* What became of a save's name, for the log. TWIN: one before it has the same. CHANGED: port_save_name_change's answer. */
+static const char *port_save_name_news(int twin, int changed, int all_known)
 {
-	char line[PORT_PATH_SIZE + 512];
-	snprintf(line, sizeof(line), "the save in the folder %s %s", folder_name,
-		!twin ? "had another name inside its file. The file has the name now that the game lists it by." :
-		changed > 0 ? "had the name of another, and the game would take one for the other. It has a number behind its name now." :
-		"has the name of another, and cannot be changed now: another program holds it, or nothing can be written there. "
-		"The next start of the game tries again.");
-	port_host_player_note("port runtime: saves: ", line);
+	if (!twin)
+		return changed > 0 ? "had another name inside its file. The file has the name now that the game lists it by." :
+			"has a file that cannot be read or changed now, so the game did not look whether its two names agree. It stays as it is "
+			"until the next start of the game.";
+	if (changed > 0)
+		return "had the name of another, and the game would take one for the other. It has a number behind its name now.";
+	if (!all_known)
+		return "has the name of another, and gets a number behind it at the next start of the game. The name of a third save "
+			"cannot be read now, and that one may have the same number.";
+	return "has the name of another, and cannot be changed now: another program holds it, or nothing can be written there. "
+		"The next start of the game tries again.";
 }
 
-/* Gives each save whose name one before it has another one, and each whose two names differ the one beside its file. */
-void port_save_names_start(XGAME_FIND_DATA *saves, size_t count, const char *host_root)
+/* Gives each save whose name one before it has another one, and each whose two names differ the one beside its file.
+   Where not all names are known none gets a new one, which could be one of those. */
+void port_save_names_start(XGAME_FIND_DATA *saves, size_t count, int all_known, const char *host_root)
 {
 	const int64_t until = port_monotonic_ms() + PORT_SAVE_NAMES_MS;
 	size_t i;
@@ -296,13 +299,13 @@ void port_save_names_start(XGAME_FIND_DATA *saves, size_t count, const char *hos
 		const int twin = port_save_name_taken(saves, i, saves[i].szSaveGameName);
 		int changed;
 		memcpy(name, saves[i].szSaveGameName, sizeof(name));
-		if (twin)
+		if (twin && all_known)
 			port_save_name_numbered(saves, count, saves[i].szSaveGameName, name);
 		snprintf(folder, sizeof(folder), "%s/%s", host_root, saves[i].wfd.cFileName);
 		changed = port_save_name_change(folder, saves[i].szSaveGameName, name, until);
 		if (changed > 0)
 			memcpy(saves[i].szSaveGameName, name, sizeof(name));
-		if (changed > 0 || (changed && twin))
-			port_save_names_say(saves[i].wfd.cFileName, twin, changed);
+		if (changed || (twin && !all_known))
+			port_save_say(folder, port_save_name_news(twin, twin && !all_known ? 0 : changed, all_known));
 	}
 }

@@ -140,39 +140,48 @@ int port_save_sign_change(const unsigned char *before, unsigned char *after, siz
 	return 1;
 }
 
-int port_save_file_signed(const char *host_path)
+/* Whether the file's last 20 bytes are the signature of the rest of its SIZE bytes, made with this flag: 1, 0, or -1 where
+   it cannot be read just now. */
+static int port_signature_fits(int file, long long size, unsigned char flag)
 {
-	int kind, whole = 0, file = open(host_path, O_RDONLY | O_CLOEXEC);
-	unsigned char bytes[0x4000], digest[20];
-	struct stat status;
-	if (file < 0)
+	unsigned char bytes[0x4000], digest[PORT_SAVE_SIGNATURE];
+	long long left = size - PORT_SAVE_SIGNATURE;
+	ssize_t got = 0;
+	struct port_sha1 sha;
+	if (lseek(file, 0, SEEK_SET) != 0)
 		return -1;
-	/* (the flag is not kept with the file) */
-	for (kind = 0; kind < 2 && !whole && fstat(file, &status) == 0 && S_ISREG(status.st_mode) && status.st_size > 20 &&
-		lseek(file, 0, SEEK_SET) == 0; kind++)
+	port_signature_start(&sha, flag);
+	while (left > 0 && (got = read(file, bytes, left < (long long)sizeof(bytes) ? (size_t)left : sizeof(bytes))) > 0)
 	{
-		long long left = status.st_size - 20;
-		ssize_t got = 0;
-		struct port_sha1 sha;
-		port_signature_start(&sha, (unsigned char)kind);
-		while (left > 0 && (got = read(file, bytes, left < (long long)sizeof(bytes) ? (size_t)left : sizeof(bytes))) > 0)
-		{
-			port_sha1_add(&sha, bytes, (size_t)got);
-			left -= got;
-		}
-		port_sha1_end(&sha, digest);
-		if (got >= 0 && left == 0)
-			got = read(file, bytes, 20);
-		whole = got < 0 ? -1 : left == 0 && got == 20 && memcmp(bytes, digest, 20) == 0;
+		port_sha1_add(&sha, bytes, (size_t)got);
+		left -= got;
 	}
-	close(file);
-	return whole;
+	port_sha1_end(&sha, digest);
+	if (got >= 0 && left == 0)
+		got = read(file, bytes, sizeof(digest));
+	return got < 0 ? -1 : left == 0 && got == sizeof(digest) && memcmp(bytes, digest, sizeof(digest)) == 0;
 }
 
-/* Whether a file of a save can be read and ends in its signature. */
-int port_save_file_whole(const char *host_path)
+int port_save_file_signed(const char *host_path)
 {
-	return port_save_file_signed(host_path) > 0;
+	const int file = open(host_path, O_RDONLY | O_CLOEXEC);
+	struct stat status;
+	int is_signed;
+	if (file < 0)
+		return -1;
+	if (fstat(file, &status) != 0)
+		is_signed = -1;
+	else if (!S_ISREG(status.st_mode) || status.st_size <= PORT_SAVE_SIGNATURE)
+		is_signed = 0;
+	else
+	{
+		/* (the flag is not kept with the file) */
+		is_signed = port_signature_fits(file, status.st_size, 0);
+		if (!is_signed)
+			is_signed = port_signature_fits(file, status.st_size, 1);
+	}
+	close(file);
+	return is_signed;
 }
 
 PORT_EXPORT(XCalculateSignatureBegin, "_XCalculateSignatureBegin@4");

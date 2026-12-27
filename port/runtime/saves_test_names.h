@@ -199,23 +199,6 @@ static bool still_alike(DWORD number)
 		file_agrees(g_second, number, g_second.copied) && is_tidy(g_second);
 }
 
-/* takes the first save and its copy away with all that lies in their folders */
-static void neither_left()
-{
-	for (int i = 0; i < 2; i++)
-	{
-		WIN32_FIND_DATA data;
-		HANDLE find = FindFirstFileA(file_in(g_copied_twice[i], "*"), &data);
-		if (find == INVALID_HANDLE_VALUE)
-			continue;
-		do
-			DeleteFileA(file_in(g_copied_twice[i], data.cFileName));
-		while (FindNextFileA(find, &data));
-		CloseHandle(find);
-		RemoveDirectoryA(g_copied_twice[i].folder);
-	}
-}
-
 static void saves_of_two_players()
 {
 	const s_namesake too_long = {"u:\\00000001 - Kopie", g_namesakes[0].copied, g_namesakes[0].copied};
@@ -266,7 +249,7 @@ static void a_copy_that_comes_late()
 	TEST_CHECK("XFindFirstSaveGame", "the next start tells them apart", told_apart(2));
 	XDeleteSaveGame("u:\\", g_second.listed);
 	TEST_CHECK("XDeleteSaveGame", "and then a delete takes the one it means", list() == 1 && file_agrees(g_first, 1, g_first.listed));
-	neither_left();
+	empty_u();
 }
 
 /* ---- a name that cannot change now ---- */
@@ -299,7 +282,27 @@ static void names_that_cannot_change()
 #endif
 	port_saves_start();
 	TEST_CHECK("XFindFirstSaveGame", "and gets the new one in both places later", told_apart(2));
-	neither_left();
+	empty_u();
+}
+
+/* The number that the second save would get may be the name of a third, which cannot be read. */
+static void a_name_that_may_be_taken()
+{
+	const s_namesake third = {"u:\\00000003", g_second.listed, g_second.listed};
+	copied_save(g_first, 1);
+	copied_save(g_second, 2);
+	copied_save(third, 3);
+	g_held = "/00000003/savename.port";
+	port_saves_start();
+	unwatch();
+	const s_namesake as_they_were[3] = {g_first, g_both_alike[1], third};
+	TEST_CHECK("XFindFirstSaveGame", "a second save gets no number while a third save's name cannot be read",
+		namesakes_listed(as_they_were, 3) && file_agrees(g_second, 2, g_second.copied));
+	port_saves_start();
+	const s_namesake apart[3] = {g_first, {g_second.folder, g_second.copied, L"Profile: Halo0001 3"}, third};
+	TEST_CHECK("XFindFirstSaveGame", "and then one that is free", namesakes_listed(apart, 3) && file_agrees(third, 3, third.listed) &&
+		file_agrees(g_second, 2, apart[1].listed));
+	empty_u();
 }
 
 /* Another program comes between the two changes and is in the way of the way back too: the new name is in the file alone. */
@@ -323,7 +326,7 @@ static void names_changed_halfway()
 		good = file_agrees(three[i], i == 0 ? 1 : i == 1 ? 2 : 3, three[i].listed) && good;
 	TEST_CHECK("XFindFirstSaveGame", "and at the next start each has a name of its own", good);
 	XDeleteSaveGame("u:\\", g_second.listed);
-	neither_left();
+	empty_u();
 }
 
 /* ---- what else lies in the folder ---- */
@@ -349,9 +352,9 @@ static void newer_files_that_wait()
 	waiting_file(side, 3);
 	g_scanned_until = seconds_now() + 3600;
 	port_saves_start();
+	const bool kept = is_there(file_in(g_second, side)) && still_alike(2);
 	g_scanned_until = 0;
-	TEST_CHECK("XFindFirstSaveGame", "while a scanner holds that one, both saves stay as they are", is_there(file_in(g_second, side)) &&
-		file_agrees(g_second, 2, g_second.copied));
+	TEST_CHECK("XFindFirstSaveGame", "while a scanner holds that one, both saves stay as they are", kept);
 	port_saves_start();
 	TEST_CHECK("XFindFirstSaveGame", "and then the name goes into it", told_apart(3) && !is_there(file_in(g_second, side)));
 
@@ -360,9 +363,10 @@ static void newer_files_that_wait()
 	waiting_file(side, 3);
 	g_scanned_until = seconds_now() + 3600;
 	port_saves_start();
+	const bool stayed = is_there(file_in(g_second, side)) && namesakes_listed(g_both_alike, 2);
 	g_scanned_until = 0;
 	port_saves_start();
-	TEST_CHECK("XFindFirstSaveGame", "the same beside a damaged file", told_apart(3));
+	TEST_CHECK("XFindFirstSaveGame", "the same beside a damaged file", stayed && told_apart(3));
 
 	char host[1100];
 	waiting_file(side, 2);
@@ -372,7 +376,7 @@ static void newer_files_that_wait()
 	list();
 	unwatch();
 	TEST_CHECK("XFindFirstSaveGame", "an older file does not replace one that cannot be read", told_apart(3));
-	neither_left();
+	empty_u();
 }
 
 /* Files of other names: a damaged one, one in capitals and a player's own copies. */
@@ -397,7 +401,7 @@ static void files_of_other_names()
 	const bool campaign = read_back(file_in(g_second, "auxilary.bin"), PROFILE) == 2;
 	TEST_CHECK("XFindFirstSaveGame", "a save with names in capitals gets the name in its profile, and its campaign stays", campaign &&
 		same_words(name_in(g_second, g_back), seen_part(g_second.copied)) && told_apart(2));
-	neither_left();
+	empty_u();
 
 	static const char *const others[] = {"a profile", "profile - Copy", "profile.bak", "zz"};
 	copied_save(g_first, 1);
@@ -412,7 +416,7 @@ static void files_of_other_names()
 	for (int i = 0; i < 4; i++)
 		good = read_back(file_in(g_second, others[i]), PROFILE) == 5 && memcmp(g_back, g_data, PROFILE + MARK) == 0 && good;
 	TEST_CHECK("XFindFirstSaveGame", "a player's own copies of the file beside it stay as they are", good);
-	neither_left();
+	empty_u();
 }
 
 /* Two saves whose names fill the game's record to its last letter, as only a damaged or a made-up one can: the number of
@@ -441,7 +445,7 @@ static void saves_with_the_longest_name()
 
 /* ---- two names that differ ---- */
 
-/* The second save as an older build could leave it: its number is beside the file alone. */
+/* The second save with its number beside the file alone, as a change that was cut off or a file that came back leaves it. */
 static void numbered_beside_alone(DWORD number)
 {
 	copied_save(g_second, number);
@@ -472,7 +476,23 @@ static void names_that_differ()
 		GetDiskFreeSpaceExA("u:\\", &room, NULL, NULL);
 	XDeleteSaveGame("u:\\", g_first.listed);
 	TEST_CHECK("XDeleteSaveGame", "a save whose name was asked for can still be deleted", good && list() == 1 && !is_there(g_first.folder));
-	neither_left();
+	empty_u();
+}
+
+/* The only save is in a folder that Windows named as a copy, and its name cannot be read: it could be any. */
+static void a_copy_with_a_held_name()
+{
+	char folder[256];
+	copied_save(g_second, 2);
+	g_held = "/00000001 - Copy/savename.port";
+	const bool refused = XCreateSaveGame("u:\\", g_second.copied, CREATE_NEW, 0, folder, sizeof(folder)) != ERROR_SUCCESS &&
+		XCreateSaveGame("u:\\", g_second.copied, OPEN_ALWAYS, 0, folder, sizeof(folder)) != ERROR_SUCCESS;
+	list(); /* (a delete right behind a new save that failed is the game's clearing up) */
+	XDeleteSaveGame("u:\\", g_second.copied);
+	unwatch();
+	TEST_CHECK("XCreateSaveGame", "makes no second save of a name while a copied folder's name cannot be read", refused &&
+		list() == 1 && file_agrees(g_second, 2, g_second.copied));
+	empty_u();
 }
 
 static void names()
@@ -480,11 +500,13 @@ static void names()
 	saves_of_two_players();
 	a_copy_that_comes_late();
 	names_that_cannot_change();
+	a_name_that_may_be_taken();
 	names_changed_halfway();
 	newer_files_that_wait();
 	files_of_other_names();
 	saves_with_the_longest_name();
 	names_that_differ();
+	a_copy_with_a_held_name();
 }
 
 /* ---- the mode names ended: the start that gives a new name, ended at a call ---- */

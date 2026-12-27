@@ -20,6 +20,14 @@ static int g_renames, g_writes_not_flushed, g_renamed_not_flushed;
 static int g_refuse_name, g_refuse_whole; /* refusals left for the final name and .port-whole, or -1 for all */
 static bool g_refused, g_refuse_open;     /* a rename has been refused, and whether to block writes to the old file */
 static const char *g_held;                /* another program holds the files whose paths end so against every open */
+static bool g_held_from_reading;          /* only against opens that read */
+static bool g_held_fast;                  /* against a rename and a delete too */
+static const char *g_untold;              /* the disk does not tell whether there is anything at the paths that end so */
+static const char *g_unlisted;            /* nor what is in the folders whose paths end so, */
+static int g_lists_left;                  /* once it has told so many times, */
+static int g_list_ends;                   /* or not beyond this many of its names (-1: none at all) */
+static void *g_ending_list;               /* the list being read of such a folder, */
+static int g_names_left;                  /* and how many names it still gives */
 static bool g_hold_names;                 /* another program is in the way of each rename to savename.port */
 static int g_let_renames = -1;            /* renames that still work before one is in the way of all (-1: they all work) */
 static bool g_break_in_place;             /* each write into a save's own file fails in the middle */
@@ -54,7 +62,10 @@ static void unwatch()
 	g_end_in_the_save = false;
 	g_refuse_name = g_refuse_whole = 0;
 	g_refused = g_refuse_open = g_hold_names = g_break_in_place = g_fail_flush = g_empty_write = g_server = g_filled = false;
-	g_held = NULL;
+	g_held = g_untold = g_unlisted = NULL;
+	g_held_from_reading = g_held_fast = false;
+	g_lists_left = 0;
+	g_list_ends = -1;
 	g_let_renames = -1;
 	g_room = -1;
 	g_fill_at = g_fail_write = 0;
@@ -151,6 +162,9 @@ static bool ends_so(const char *path, const char *end)
 	const unsigned long a = test_length(path), b = test_length(end);
 	return a >= b && test_same(path + a - b, end);
 }
+
+/* whether another program holds this file against being renamed or deleted */
+static bool is_held_fast(const char *path) { return g_held_fast && g_held && ends_so(path, g_held); }
 
 static void name_changes(const char *from, const char *to);
 
@@ -254,7 +268,8 @@ int __cdecl HOST_FLUSH(__wrap_)(int file)
 int __cdecl HOST_RENAME(__real_)(const char *from, const char *to);
 int __cdecl HOST_RENAME(__wrap_)(const char *from, const char *to)
 {
-	if (is_scanned(from) || (g_hold_names && ends_so(to, "savename.port")) || (save_path_start(to) && !g_let_renames))
+	if (is_scanned(from) || is_held_fast(from) || is_held_fast(to) || (g_hold_names && ends_so(to, "savename.port")) ||
+		(save_path_start(to) && !g_let_renames))
 	{
 		host_error(HOST_REFUSED);
 		return -1;
@@ -293,6 +308,11 @@ int __cdecl HOST_RENAME(__wrap_)(const char *from, const char *to)
 int __cdecl HOST_UNLINK(__real_)(const char *path);
 int __cdecl HOST_UNLINK(__wrap_)(const char *path)
 {
+	if (is_held_fast(path))
+	{
+		host_error(HOST_REFUSED);
+		return -1;
+	}
 	if (save_path_start(path))
 	{
 		counted("unlink");
@@ -361,7 +381,8 @@ int __cdecl HOST_OPEN(__wrap_)(const char *path, int flags, int mode)
 	const char *save = save_path_start(path);
 	const bool second = save && (strstr(path, ".port-new") || strstr(path, "/savename.new"));
 	int file;
-	if ((read_only && is_scanned(path)) || (g_held && ends_so(path, g_held)))
+	if ((read_only && is_scanned(path)) || (g_held && ends_so(path, g_held) &&
+		!(g_held_from_reading && (flags & HOST_ACCESS_MASK) == HOST_WRITE_ONLY)))
 	{
 		host_error(HOST_REFUSED);
 		return -1;
@@ -408,6 +429,56 @@ int __cdecl HOST_OPEN(__wrap_)(const char *path, int flags, int mode)
 			recorded("open", file, flags & HOST_MAKE ? 1 : 0, flags & HOST_EMPTY ? 1 : 0, path);
 	}
 	return file;
+}
+
+/* what is at a path, and what is in a folder, where the disk does not tell */
+int __cdecl HOST_STATUS(__real_)(const char *path, void *status);
+int __cdecl HOST_STATUS(__wrap_)(const char *path, void *status)
+{
+	if (!g_untold || !ends_so(path, g_untold))
+		return HOST_STATUS(__real_)(path, status);
+	host_error(HOST_REFUSED);
+	return -1;
+}
+
+int __cdecl HOST_LINK_STATUS(__real_)(const char *path, void *status);
+int __cdecl HOST_LINK_STATUS(__wrap_)(const char *path, void *status)
+{
+	if (!g_untold || !ends_so(path, g_untold))
+		return HOST_LINK_STATUS(__real_)(path, status);
+	host_error(HOST_REFUSED);
+	return -1;
+}
+
+void *__cdecl HOST_LIST(__real_)(const char *folder);
+void *__cdecl HOST_LIST(__wrap_)(const char *folder)
+{
+	const bool ends = g_unlisted && ends_so(folder, g_unlisted) && !(g_lists_left && g_lists_left--);
+	if (ends && g_list_ends < 0)
+	{
+		host_error(HOST_REFUSED);
+		return NULL;
+	}
+	void *list = HOST_LIST(__real_)(folder);
+	if (ends)
+	{
+		g_ending_list = list;
+		g_names_left = g_list_ends;
+	}
+	else if (list == g_ending_list)
+		g_ending_list = NULL;
+	return list;
+}
+
+void *__cdecl HOST_NEXT_NAME(__real_)(void *list);
+void *__cdecl HOST_NEXT_NAME(__wrap_)(void *list)
+{
+	if (g_unlisted && list == g_ending_list && !g_names_left--)
+	{
+		host_error(HOST_FAILS);
+		return NULL;
+	}
+	return HOST_NEXT_NAME(__real_)(list);
 }
 
 int __cdecl HOST_CLOSE(__real_)(int file);

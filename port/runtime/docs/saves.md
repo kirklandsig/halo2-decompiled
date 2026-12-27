@@ -15,7 +15,7 @@ a search gives them in the order of their folders' names, so the game lists the 
   the new file even if the last rename to `NAME` has to wait. If another program holds the old name, the runtime
   retries for a second, then copies the file over the old one; a copy cut off is made again at the next start. A new
   file that a virus scanner holds for longer than six seconds gets its place when the game next opens the save or lists
-  the saves. A file that cannot be read is never taken for a damaged one: what would replace or remove it waits.
+  the saves.
 - **A mark against writing**, as on files and folders that came back from a backup or a disc. The runtime takes it off
   a save's folder at the first call for a save and off a file when the game writes it. With the mark such a save would
   stay as it was, and where the folder has it too no campaign could begin.
@@ -23,7 +23,8 @@ a search gives them in the order of their folders' names, so the game lists the 
   keeps the old one until that is whole: with its name put away (`savename.old-` and the new folder's number), or still
   listed where another program holds the name. After an end in between it has its name back at the next start.
 - **A new save that cannot be made** (a full disk, no room for another open file) leaves nothing, and the game says so.
-- **A delete** takes the name first and finishes at the next start when it was cut off. While another program holds the
+- **A delete** takes the name first and finishes at the next start when it was cut off or a file was held. The removal of
+  an unfinished save goes the same way. While another program holds the
   name the save stays, whole. The game takes no notice, so the runtime tells the player.
 - **Two saves of one name.** The game asks for a save and deletes it by its name alone, and offers "Halo0001" to the
   first player on every PC. When the saves of two PCs lie in one folder, the program's start gives the later one another
@@ -35,8 +36,8 @@ a search gives them in the order of their folders' names, so the game lists the 
   one beside its file. Both new files are written before the first takes its place. If either cannot, both names stay as
   they were until the next start.
 - **A delete that may mean another save** takes none, and the log says so (`port_save_delete_is_sure`). That is a delete
-  of a name that two saves have, or that one has whose name cannot be read now. It is also the one with which the game
-  clears up after a new save that it could not make: what has that name is an older save.
+  of a name that two saves have, or any delete while the name of another save cannot be read. It is also the one with
+  which the game clears up after a new save that it could not make: what has that name is an older save.
 - **A full disk.** The game's screen says the same thing whether a campaign was saved or not. The runtime tries
   to keep about 4 MB in `u:\port~saves.room` for a campaign or a replacement of an existing nonempty file.
   It avoids taking free space below the 4.6 MB the game checks for at sign-in. After using the reserve it tries
@@ -56,6 +57,28 @@ a search gives them in the order of their folders' names, so the game lists the 
 
 A missing or empty `savename.port` keeps a save out of the list. Its files stay. A nonempty name the game does
 not recognise can still reach the game, which calls the save damaged and offers to delete it.
+
+### What cannot be read just now
+
+Another program may hold a file, and a disk or a server may fail for a moment. So each question about a save has three
+answers: yes, no, and that it cannot be told now. On the third nothing is renamed, replaced, removed or taken for
+missing. The log names the folder, and the next search or the next start asks again. These functions keep to that:
+
+- `port_folder_names` gives all names in a folder or none. No other code about the saves lists a folder.
+- `port_is_there` says of a `stat` or an `open` whether nothing is there or only no answer came.
+- `port_save_file_signed` and `port_save_name` give -1 for what they could not read, `port_save_state` gives
+  `PORT_SAVE_MAIN_UNREAD`.
+
+| What cannot be read | What happens until it can |
+| --- | --- |
+| a save's display name | the save is not in the game's list, no new save is made, no other save is deleted, and no save gets a number behind its name, which could be that one's |
+| a save's file, or a newer one beside it | the save is listed, and the game reads the file that has the save's name, if it can. Nothing takes that file's place |
+| a save's folder | the same. A delete or a new name that was cut off there waits |
+| the folder of all saves | the game shows no saves, and the player is told why |
+
+A folder that the runtime did not name and that nobody may look into (`lost+found`) is no save.
+The mode `unread` of `saves_test.cpp` puts each file and folder out of reach at one start, in every state that an ended
+program can leave, and compares what the next start makes of it with a start where nothing was.
 
 ## The program's end
 

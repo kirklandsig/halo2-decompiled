@@ -18,8 +18,8 @@
      copy of the game has one of the same folders. Two would write over
      each other's maps and saved games (the console's game opens those files
      for itself alone, and the runtime does not enforce that), so the second
-     one ends. It also has the saves that were ended in the middle of their
-     making taken away (save_folders.c, port_saves_start), and the copy of the
+     one ends. It also has the saves made ready for the game
+     (save_folders.c, port_saves_start), and the copy of the
      menu's map and those whose headers differ from the player's maps emptied
      (map_copies.c, port_copies_start);
    - port_drive_fault, as a call on a file fails: a full disk, a folder the
@@ -429,11 +429,12 @@ static void port_look_at_room(void)
 void port_drives_want_room(char drive, unsigned long blocks)
 {
 	char folder[PORT_PATH_SIZE], nearest[PORT_PATH_SIZE], shown[PORT_PATH_SIZE], line[PORT_LINE_SIZE];
-	char free_text[32], wants_text[32], missing_text[32], saves_text[32], saves_words[96];
+	char free_text[32], wants_text[32], missing_text[32], saves_text[32], saves_words[96], count_text[24];
 	const uint64_t wants = (uint64_t)blocks * PORT_BLOCK_SIZE;
 	uint64_t room = 0, saves_size;
 	struct statvfs disk;
-	unsigned long saves, free_tenths, wanted_tenths;
+	unsigned long free_tenths, wanted_tenths;
+	long saves; /* -1 where the folder cannot be read: then no number is told */
 	int counted, trial;
 	if (drive < 'a' || drive > 'z' || port_drive_folder(drive, folder, sizeof(folder)) != 0)
 		return;
@@ -448,10 +449,13 @@ void port_drives_want_room(char drive, unsigned long blocks)
 	port_small_size_shown(free_tenths, free_text, sizeof(free_text));
 	port_small_size_shown(wanted_tenths, wants_text, sizeof(wants_text));
 	port_small_size_shown(port_tenths_mb(saves_size, 0), saves_text, sizeof(saves_text));
-	saves_words[0] = 0;
-	if (saves)
-		snprintf(saves_words, sizeof(saves_words), " (the %lu profile%s and other saves in that folder take %s)", saves,
+	saves_words[0] = count_text[0] = 0;
+	if (saves > 0)
+	{
+		snprintf(saves_words, sizeof(saves_words), " (the %ld profile%s and other saves in that folder take %s)", saves,
 			saves == 1 ? "" : "s", saves_text);
+		snprintf(count_text, sizeof(count_text), ": %ld", saves);
+	}
 	if (counted && room < wants)
 	{
 		/* the difference of the two as they are shown: the reader's own sum */
@@ -462,9 +466,9 @@ void port_drives_want_room(char drive, unsigned long blocks)
 			wants_text, free_text, missing_text, saves_words);
 	}
 	else if (!blocks)
-		snprintf(line, sizeof(line), "there are as many profiles and other saves in %s as the game can list: %lu. The console "
+		snprintf(line, sizeof(line), "there are as many profiles and other saves in %s as the game can list%s. The console "
 			"had a page of its own for deleting some; a PC has none, so the game has ended. Start it again and delete those you "
-			"no longer need in its own menus, or take the oldest folders out of that one.", shown, saves);
+			"no longer need in its own menus, or take the oldest folders out of that one.", shown, count_text);
 	else if ((trial = port_folder_trial(nearest)) != 0)
 		snprintf(line, sizeof(line), "the game cannot write in %s (%s), so it can keep no profile and no saved game, and it has "
 			"ended. Give your account the right to write there, or move the game's folder to a place of your own.", shown,

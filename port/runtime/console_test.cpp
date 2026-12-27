@@ -536,15 +536,25 @@ static void names_beside_a_hold()
 		XCreateSaveGame("v:\\", first_name, OPEN_EXISTING, 0, again, sizeof(again)) == ERROR_SUCCESS);
 	let_go();
 	XDeleteSaveGame("v:\\", second_name);
-	/* a folder the runtime did not name (a disk's own, whose savename.port nobody may
-	   read) stops no save */
-	CreateDirectoryA("v:\\of the disk", NULL);
-	make_empty("v:\\of the disk\\savename.port");
-	held = hold_file("of the disk", "savename.port", true);
-	TEST_CHECK("XCreateSaveGame", "a folder of another name that cannot be read is none of its saves", held &&
+	/* nor does a folder that the game cannot list, as its name is too long, stop a new save */
+	CreateDirectoryA("v:\\not one of the saves", NULL);
+	make_empty("v:\\not one of the saves\\savename.port");
+	held = hold_file("not one of the saves", "savename.port", true);
+	TEST_CHECK("XCreateSaveGame", "a folder with too long a name that cannot be read is none of its saves", held &&
 		XCreateSaveGame("v:\\", second_name, CREATE_NEW, 0, path, sizeof(path)) == ERROR_SUCCESS);
 	let_go();
 	XDeleteSaveGame("v:\\", second_name);
+#ifdef __ELF__
+	/* the disk's own, which nobody may look into */
+	CreateDirectoryA("v:\\lost+found", NULL);
+	held = hold_file("lost+found", "", true);
+	TEST_CHECK("XCreateSaveGame", "nor is the disk's own folder, whose names nobody may ask for", held &&
+		XCreateSaveGame("v:\\", second_name, CREATE_NEW, 0, path, sizeof(path)) == ERROR_SUCCESS);
+	XDeleteSaveGame("v:\\", second_name);
+	TEST_CHECK("XDeleteSaveGame", "and it is in the way of no delete", !is_there(path));
+	chmod(held_path, 0700);
+	RemoveDirectoryA("v:\\lost+found");
+#endif
 }
 
 /* the longest name that a search's record has room for, 129 letters, none

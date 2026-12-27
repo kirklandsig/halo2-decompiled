@@ -10,6 +10,7 @@
      saves_test_scanner.h  the mode scanner
      saves_test_folder.h   the mode broken
      saves_test_names.h    the modes names and names ended
+     saves_test_unread.h   the mode unread
 
    The test makes the campaign's save and the player's profile with the
    game's own steps (signed_file_write_work and saved_game_file_write,
@@ -53,6 +54,9 @@
      ends at the host call HALO2_PORT_TEST_STEP of that start; with "power" and
      "power names" the PC's power goes with the program; with "filled" the disk
      is full from that call on instead, and the program goes on;
+   - unread: each file and folder of the saves in turn out of reach at one
+     start of the game, and what the next start makes of it, for a third of
+     the states (HALO2_PORT_TEST_STEP: 0 to 2);
    - broken: what an end, a disk or a player's own copying can leave in the
      folder of the saves, and that a new profile can still be made there;
    - scanner: a new file that another program holds against reads and renames,
@@ -69,6 +73,7 @@ extern "C" char *__cdecl getenv(const char *name);
 extern "C" int __cdecl atoi(const char *text);
 extern "C" int __cdecl fflush(void *stream);
 extern "C" int __cdecl memcmp(const void *a, const void *b, unsigned int size);
+extern "C" int __cdecl strcmp(const char *a, const char *b);
 extern "C" char *__cdecl strstr(const char *text, const char *part);
 extern "C" int __cdecl sprintf(char *text, const char *format, ...);
 extern "C" void __cdecl port_saves_start(void); /* save_folders.c: the game's start */
@@ -86,6 +91,7 @@ static const char g_other_suffix[] = ".port-new-00000abc";
 #include "saves_test_scanner.h"
 #include "saves_test_folder.h"
 #include "saves_test_names.h"
+#include "saves_test_unread.h"
 
 /* The four words of told.bin, in the order tell() and look() use in saves_test_game.h. */
 enum { CAMPAIGN_BEGUN, CAMPAIGN_DONE, PROFILE_BEGUN, PROFILE_DONE };
@@ -393,6 +399,11 @@ int main()
 	if (test_same(mode, "names"))
 	{
 		names();
+		return done(!test_failures);
+	}
+	if (test_same(mode, "unread"))
+	{
+		unread(number);
 		return done(!test_failures);
 	}
 	if (test_same(mode, "names ended"))

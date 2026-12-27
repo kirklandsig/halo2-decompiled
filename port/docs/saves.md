@@ -34,6 +34,9 @@ file itself stays where it was. Here is what to look for in the drives' folder.
   sees no folder whose name is longer than 15 characters. If two of your profiles or game types then have the same name,
   the next start of the game puts a number behind the second's, in the menus and in play. Each profile keeps its own
   settings and its own campaign. Until that start the game deletes neither of the two: it tells them apart by name alone.
+- **A save that is missing from the menu, comes back after you deleted it, or cannot be made:** another program may be
+  holding a file of it, such as a backup, a virus scanner or a folder kept the same on two PCs. The game leaves alone what
+  it cannot read, and the log names the save's folder. Close that program or wait a moment, then open the menu again.
 - **A newer version** finds the usual saves wherever you unpack it. If you keep them in `drives`
   beside the program, move that folder beside the new program. On Windows, if you have no saves
   in the usual place yet, the first start also looks for an older copy nearby and copies its saves.

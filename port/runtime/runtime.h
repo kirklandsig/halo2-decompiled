@@ -206,17 +206,18 @@ void port_drive_fault(char drive, int e, enum port_drive_use use);
    ends the program: tells the player which folder is full and how much is
    missing, of so many of the game's blocks; 0 blocks: too many saves */
 void port_drives_want_room(char drive, unsigned long blocks);
-/* how many saves a drive's folder has, and the bytes their files hold
-   (save_folders.c) */
-unsigned long port_saves_count(const char *folder, uint64_t *bytes);
+/* how many saves a drive's folder has, and the bytes their files hold; -1
+   where the folder cannot be read (save_folders.c) */
+long port_saves_count(const char *folder, uint64_t *bytes);
 /* whether the disks have the room that all copies of the maps may still take;
    1 also when the room cannot be told */
 int port_copies_fit(void);
 /* the look at the drives' folders as the game starts; ends the program when
    another copy of the game has them */
 void port_drives_start(void);
-/* takes away unfinished saves whose folders are at least a day old and
-   have nothing of the player's to keep (save_folders.c) */
+/* at the game's start: keeps room for a campaign, finishes what an ended
+   program left undone, takes away unfinished saves whose folders are at least
+   a day old, and gives each save a name of its own (save_folders.c) */
 void port_saves_start(void);
 #ifndef _WIN32
 /* a folder for this program alone until it is let go or the program ends: 1
@@ -325,19 +326,6 @@ int port_make_writable(const char *host_path);
 
 /* a file's attributes for the game: a folder's or a normal file's */
 DWORD port_attributes_of(int is_folder);
-
-/* ---- searches (file_search.c), shared with the searches for saved games
-   (save_search.c) ---- */
-
-/* a search of a console pattern ("u:\\*" and the like), with its first
-   name; NULL (last error set) when the folder is missing or nothing
-   matches */
-void *port_find_open(const char *console_pattern, WIN32_FIND_DATA *data);
-/* the next name; FALSE with ERROR_NO_MORE_FILES at the end */
-BOOL port_find_continue(void *find, WIN32_FIND_DATA *data);
-/* the host folder a search lists */
-const char *port_find_folder(void *find);
-void port_find_free(void *find);
 
 /* ---- gamepads (input.c, gamepad_evdev.c, gamepad_windows.c,
    gamepad_script.c) ---- */

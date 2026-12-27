@@ -184,6 +184,64 @@ static bool copied_by_windows()
 		strstr(g_profile, " - Copy");
 }
 
+/* ---- the folder of all saves ---- */
+
+enum { MOST_NAMES = 24, NAME_SIZE = 80 };
+typedef char t_names[MOST_NAMES][NAME_SIZE];
+
+/* The names that match a pattern in alphabetical order: how many. */
+static int names_of(const char *pattern, t_names names)
+{
+	WIN32_FIND_DATA data;
+	int count = 0;
+	HANDLE find = FindFirstFileA(pattern, &data);
+	if (find == INVALID_HANDLE_VALUE)
+		return 0;
+	do
+		if (data.cFileName[0] != '.' && count < MOST_NAMES)
+		{
+			int at = count++;
+			for (; at && strcmp(names[at - 1], data.cFileName) > 0; at--)
+				test_copy(names[at], names[at - 1]);
+			test_copy(names[at], data.cFileName);
+		}
+	while (FindNextFileA(find, &data));
+	CloseHandle(find);
+	return count;
+}
+
+/* the end of each path in u:, "/00000001" and "/00000001/profile", and "/u" itself */
+static int paths_in_u(t_names paths)
+{
+	static t_names folders, files;
+	int count = 0;
+	test_copy(paths[count++], "/u");
+	const int folder_count = names_of("u:\\0*", folders);
+	for (int i = 0; i < folder_count; i++)
+	{
+		char pattern[300];
+		sprintf(paths[count++], "/%s", folders[i]);
+		sprintf(pattern, "u:\\%s\\*", folders[i]);
+		const int file_count = names_of(pattern, files);
+		for (int j = 0; j < file_count; j++)
+			sprintf(paths[count++], "/%s/%s", folders[i], files[j]);
+	}
+	return count;
+}
+
+/* takes away all saves with all that lies in their folders */
+static void empty_u()
+{
+	static t_names paths;
+	char path[300];
+	for (int at = paths_in_u(paths) - 1; at > 0; at--)
+	{
+		sprintf(path, "u:%s", paths[at]);
+		if (!DeleteFileA(path))
+			RemoveDirectoryA(path);
+	}
+}
+
 /* ---- the last save begun and the last one done ---- */
 
 static DWORD g_told[4]; /* 0 campaign begun, 1 campaign done, 2 profile begun, 3 profile done */

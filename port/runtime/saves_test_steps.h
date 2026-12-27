@@ -210,6 +210,25 @@ static void refused_names()
 	TEST_CHECK("CloseHandle", "both names refused for good: written in place, whole", good && campaign_is(g_number) && !left_over());
 }
 
+/* A save that cannot be read just now is written in place. When that fails with nothing written, the save must still be
+   there. */
+static void save_held_from_reading()
+{
+	watch();
+	g_held = "/auxilary.bin";
+	g_held_from_reading = true;
+	g_empty_write = true;
+	const bool good = !save_campaign(g_number + 1) && !g_empty_write;
+	unwatch();
+	TEST_CHECK("CloseHandle", "a save that cannot be read, and then not be written: it stays as it was", good &&
+		campaign_is(g_number) && !left_over());
+	watch();
+	g_untold = "/savename.port";
+	const bool beside_it = save_campaign(++g_number) && g_renames == 2;
+	unwatch();
+	TEST_CHECK("CloseHandle", "a file that may be a save's is written beside the old one", beside_it && campaign_is(g_number));
+}
+
 /* Checks that the new save stays readable when another program prevents both renaming
    and copying it over the old one at close, and that it takes its place once released. */
 static void save_held_by_another()
@@ -398,9 +417,15 @@ static void new_name_for_a_save()
 	XDeleteSaveGame("u:\\", g_other_name);
 	TEST_CHECK("XDeleteSaveGame", "a new name that was never written goes: the old save is back", good && list() == 1 &&
 		open_save(OPEN_EXISTING) && read_back(g_profile, PROFILE) == 4 && campaign_is(kept));
+	good = rename_save(g_name, g_other_name, 0, true);
+	g_hold_names = true;
+	XDeleteSaveGame("u:\\", g_other_name);
+	g_hold_names = false;
+	TEST_CHECK("XDeleteSaveGame", "the old name held for a moment then: it is back at the next search", good && list() == 1 &&
+		open_save(OPEN_EXISTING) && read_back(g_profile, PROFILE) == 4 && campaign_is(kept));
 }
 
-/* another program holds the old save's name as it is to go */
+/* another program holds the old save's name as it is to go, or the new save's file */
 static void new_name_beside_a_hold()
 {
 	char old[1100];
@@ -461,6 +486,7 @@ static void steps()
 	how_much_is_kept();
 	first_save_with_kept_room();
 	refused_names();
+	save_held_from_reading();
 	save_held_by_another();
 	ended_between_its_steps();
 	left_by_ended_programs();

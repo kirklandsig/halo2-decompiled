@@ -40,20 +40,33 @@ static void port_save_search_close(void *object)
 	free(search);
 }
 
-/* the folder search's current entry as a save of the root: its display
-   name and console directory filled in; 0 when the entry is not a save */
-static int port_save_fill(void *find, const char *root, XGAME_FIND_DATA *data)
+/* Fills DATA with the save in the folder NAME of the root: 1, 0 where that is none the game can list, or -1 where its name
+   cannot be read just now. */
+static int port_save_fill(const char *root, const char *host_root, const char *name, XGAME_FIND_DATA *data)
 {
 	char folder[PORT_PATH_SIZE + 256];
-	const char *name = data->wfd.cFileName;
-	if (name[0] == '.' || !(data->wfd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+	struct stat status;
+	int there, named;
+	memset(data, 0, sizeof(*data));
+	if (name[0] == '.' || port_save_directory(root, name, data->szSaveGameDirectory, PORT_SAVE_DIRECTORY_KEPT + 1) != 0)
 		return 0;
-	snprintf(folder, sizeof(folder), "%s/%s", port_find_folder(find), name);
+	snprintf(folder, sizeof(folder), "%s/%s", host_root, name);
+	there = port_is_there(stat(folder, &status));
+	if (!there || (there > 0 && !S_ISDIR(status.st_mode)))
+		return 0;
 	/* Check the name before recovery. Moving a file into place updates the
 	   folder's timestamp and could make an abandoned save look active. */
-	if (port_save_name(folder, data->szSaveGameName, PORT_SAVE_NAME_LENGTH) <= 0 ||
-		port_save_directory(root, name, data->szSaveGameDirectory, PORT_SAVE_DIRECTORY_KEPT + 1) != 0)
-		return 0;
+	named = port_save_name(folder, data->szSaveGameName, PORT_SAVE_NAME_LENGTH);
+	if (named < 0)
+		port_save_say(folder, "is not in the game's list, since its name cannot be read now. The save itself stays as it is. The "
+			"game looks again when it next lists the saves.");
+	if (named <= 0)
+		return named;
+	strcpy(data->wfd.cFileName, name);
+	data->wfd.dwFileAttributes = port_attributes_of(1);
+	if (there > 0)
+		port_file_time_store(&data->wfd.ftLastWriteTime,
+			port_file_time_from_unix(status.st_mtim.tv_sec, status.st_mtim.tv_nsec));
 	port_save_settle(folder); /* before the game looks which of its files are there */
 	return 1;
 }
@@ -63,53 +76,55 @@ static int port_save_order(const void *a, const void *b)
 	return strcmp(((const XGAME_FIND_DATA *)a)->wfd.cFileName, ((const XGAME_FIND_DATA *)b)->wfd.cFileName);
 }
 
-/* Collects the saves matching pattern under root and sorts them by folder name.
-   Returns 1 for a nonempty list, 0 for no results or a failed search open, and -1 if the array cannot grow.
-   Reports a failed open here because the game shows an unreadable folder as one with no saves. */
-static int port_save_list(struct port_save_search *search, const char *root, const char *pattern)
+/* Collects the saves of the root and sorts them by folder name. ALL_KNOWN says whether that is each save there: 0 where the
+   name of one cannot be read now. Returns 0, or errno's number where the root cannot be read or the memory is short.
+   The first of these the player is told here, because the game shows an unreadable folder as one with no saves. */
+static int port_save_list(struct port_save_search *search, const char *root, const char *host_root, int *all_known)
 {
-	XGAME_FIND_DATA entry;
+	char *const names = port_folder_names(host_root);
+	const char *name;
 	size_t room = 0;
-	void *find;
-	memset(&entry, 0, sizeof(entry));
-	errno = 0;
-	find = port_find_open(pattern, &entry.wfd);
-	if (!find)
+	*all_known = 1;
+	if (!names)
 	{
-		port_drive_fault(port_path_drive(root), errno, PORT_DRIVE_READ);
-		return 0;
+		const int fault = errno;
+		port_drive_fault(port_path_drive(root), fault, PORT_DRIVE_READ);
+		return fault;
 	}
-	do
+	for (name = names; *name; name = port_next_name(name))
 	{
-		if (!port_save_fill(find, root, &entry))
-			continue;
+		int filled;
 		if (search->count == room)
 		{
-			size_t more = room ? room * 2 : 16;
+			const size_t more = room ? room * 2 : 16;
 			XGAME_FIND_DATA *grown = (XGAME_FIND_DATA *)realloc(search->saves, more * sizeof(*grown));
 			if (!grown)
 			{
-				port_find_free(find);
-				return -1;
+				free(names);
+				return ENOMEM;
 			}
 			search->saves = grown;
 			room = more;
 		}
-		search->saves[search->count++] = entry;
-		memset(&entry, 0, sizeof(entry));
-	} while (port_find_continue(find, &entry.wfd));
-	port_find_free(find);
+		filled = port_save_fill(root, host_root, name, &search->saves[search->count]);
+		if (filled > 0)
+			search->count++;
+		else if (filled < 0)
+			*all_known = 0;
+	}
+	free(names);
 	if (search->count > 1)
 		qsort(search->saves, search->count, sizeof(*search->saves), port_save_order);
-	return search->count > 0;
+	return 0;
 }
 
 /* Has the names of all saves looked at, at the game's start (save_names.c). host_root is the folder of u: on the PC. */
 void port_save_search_start(const char *host_root)
 {
 	struct port_save_search search = {NULL, 0, 0};
-	if (port_save_list(&search, "u:\\", "u:\\*") > 0)
-		port_save_names_start(search.saves, search.count, host_root);
+	int all_known;
+	if (port_save_list(&search, "u:\\", host_root, &all_known) == 0)
+		port_save_names_start(search.saves, search.count, all_known, host_root);
 	free(search.saves);
 }
 
@@ -120,10 +135,9 @@ PORT_EXPORT(XFindFirstSaveGame, "_XFindFirstSaveGame@8");
 HANDLE WINAPI port_XFindFirstSaveGame(const char *root, XGAME_FIND_DATA *data)
 {
 	char host_root[PORT_PATH_SIZE];
-	char pattern[32];
 	HANDLE handle;
 	struct port_save_search *search;
-	int listed;
+	int fault, all_known;
 	port_save_not_made_forget();
 	if (port_save_root(root, host_root, sizeof(host_root)) != 0)
 		return INVALID_HANDLE_VALUE;
@@ -134,15 +148,14 @@ HANDLE WINAPI port_XFindFirstSaveGame(const char *root, XGAME_FIND_DATA *data)
 		port_set_error(PORT_ERROR_INVALID_PARAMETER);
 		return INVALID_HANDLE_VALUE;
 	}
-	snprintf(pattern, sizeof(pattern), "%s%s*", root, root[strlen(root) - 1] == '\\' ? "" : "\\");
 	memset(data, 0, sizeof(*data));
 	port_save_begin(root);
-	listed = port_save_list(search, root, pattern);
+	fault = port_save_list(search, root, host_root, &all_known);
 	port_save_end();
-	if (listed <= 0)
+	if (fault || !search->count)
 	{
 		port_save_search_close(search);
-		port_set_error(listed < 0 ? PORT_ERROR_NOT_ENOUGH_MEMORY : ERROR_FILE_NOT_FOUND);
+		port_set_error(fault == ENOMEM ? PORT_ERROR_NOT_ENOUGH_MEMORY : ERROR_FILE_NOT_FOUND);
 		return INVALID_HANDLE_VALUE;
 	}
 	*data = search->saves[0];

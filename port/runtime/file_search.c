@@ -1,5 +1,5 @@
 /* port/runtime/file_search.c: find files and folders that match a name pattern.
-   The game's file_search.cpp and the runtime's save_search.c use this search. */
+   The game's file_search.cpp uses this search. The one for saved games is in save_search.c. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -27,7 +27,7 @@ struct port_find
 };
 
 /* Close the directory and free the search, whether or not it received a handle. */
-void port_find_free(void *object)
+static void port_find_free(void *object)
 {
 	struct port_find *find = (struct port_find *)object;
 	if (find->directory)
@@ -124,7 +124,7 @@ static const char *port_find_name(const char *console_pattern)
 /* Opens a folder search for the console pattern and puts the first match in data.
    On failure, sets the last error and returns NULL. The caller owns the search
    until it calls port_find_free or hands the search to a handle. */
-void *port_find_open(const char *console_pattern, WIN32_FIND_DATA *data)
+static void *port_find_open(const char *console_pattern, WIN32_FIND_DATA *data)
 {
 	char console_folder[PORT_PATH_SIZE];
 	const char *name;
@@ -176,21 +176,6 @@ void *port_find_open(const char *console_pattern, WIN32_FIND_DATA *data)
 	return find;
 }
 
-BOOL port_find_continue(void *object, WIN32_FIND_DATA *data)
-{
-	if (!port_find_next((struct port_find *)object, data))
-	{
-		port_set_error(ERROR_NO_MORE_FILES);
-		return FALSE;
-	}
-	return TRUE;
-}
-
-const char *port_find_folder(void *object)
-{
-	return ((struct port_find *)object)->folder;
-}
-
 PORT_EXPORT(FindFirstFileA, "_FindFirstFileA@8");
 HANDLE WINAPI port_FindFirstFileA(const char *pattern, WIN32_FIND_DATA *data)
 {
@@ -214,7 +199,9 @@ BOOL WINAPI port_FindNextFileA(HANDLE handle, WIN32_FIND_DATA *data)
 	BOOL result;
 	if (!find)
 		return FALSE;
-	result = port_find_continue(find, data);
+	result = port_find_next((struct port_find *)find, data);
+	if (!result)
+		port_set_error(ERROR_NO_MORE_FILES);
 	port_handle_drop(handle);
 	return result;
 }

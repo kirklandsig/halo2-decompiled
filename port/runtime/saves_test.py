@@ -8,6 +8,7 @@ test.py builds the program and calls checks(). Use `--kills N` for N random inte
 """
 
 import concurrent.futures
+import functools
 import os
 import re
 import shutil
@@ -18,9 +19,11 @@ import power_cut
 
 # the linker's --wrap or /WRAP for the runtime's calls of the host (saves_test.cpp puts its own in their place)
 LINUX_WRAPS = ("write", "fsync", "rename", "unlink", "open64", "close", "ftruncate64", "fallocate64", "mkdir", "rmdir",
-               "statvfs64")
+               "statvfs64", "opendir", "readdir64", "__stat64_time64", "__lstat64_time64",
+               "stat64", "lstat64")     # (the last two on 64-bit ARM)
 WINDOWS_WRAPS = ("_write", "_commit", "port_host_rename", "port_host_unlink", "port_host_open", "_close",
-                 "port_host_ftruncate", "port_host_mkdir", "port_host_rmdir", "port_host_statvfs")
+                 "port_host_ftruncate", "port_host_mkdir", "port_host_rmdir", "port_host_statvfs",
+                 "port_host_opendir", "port_host_readdir", "port_host_stat", "port_host_lstat")
 
 KILLS = 12              # default number of random interruptions
 SERIES = 3              # divide the seeds among this many parallel runs
@@ -29,6 +32,7 @@ MOST_CALLS = 60         # limit for a save, which normally takes about 20 host c
 MOST_RENAME_CALLS = 120 # limit for a rename, which normally takes about 60
 FEWEST_DISKS = 51       # distinct disks before sampling under Wine
 ROWS = 3                # divide the rename call numbers among this many parallel runs
+STATE_ROWS = 3          # and the states of the mode unread (saves_test_unread.h)
 HOSTS = {"plain": "at each host call of a save",
          "first": "at each host call of a campaign's first save",
          "power": "with the PC's power at each host call of a save, what was not flushed lost",
@@ -112,9 +116,21 @@ class Part:
         self.found.append(("PASS" if good else "FAIL", call, what))
 
 
-def steps(part, mode="steps"):
-    output, code = part.start(mode)
+# what the log has to say in a mode, where something stays as it is because it cannot be read or changed now
+SAID = {
+    "names": ("cannot be changed now: another program holds it", "The name of a third save cannot be read now",
+              "the name of the save in the folder 00000001 - Copy cannot be read now. It could be the same one"),
+    "unread": ("has a file that may be newer than the one the game reads", "may have a delete or a new name to finish",
+               "is not in the game's list, since its name cannot be read now", "has a file that cannot be read or changed now")}
+
+
+def steps(part, mode="steps", step=0):
+    output, code = part.start(mode, step=step)
     part.found += re.findall(r"^(PASS|FAIL) (\S+) (.*)$", output, re.M)
+    if mode in SAID and not step:       # (the first of several parts has them all)
+        silent = [words for words in SAID[mode] if words not in output]
+        part.note(not silent, "XFindFirstSaveGame", "the log says what stays as it is, mode %s%s" % (
+            mode, "; it lacks: " + "; ".join(silent) if silent else ""))
     if "\ndone ok" not in "\n" + output and not any(state == "FAIL" for state, _, _ in part.found):
         part.note(False, "CloseHandle", "the checks of mode %s end with status %s" % (mode, code))
 
@@ -274,6 +290,7 @@ def checks(command, env, folder, mark, prefix="", kills=None, every_cut=False):
     kills = KILLS if kills is None else kills
     parts = [("steps", steps), ("broken", lambda part: steps(part, "broken")), ("scanner", lambda part: steps(part, "scanner")),
              ("names", lambda part: steps(part, "names")), ("pair", pair)]
+    parts += [("unread%d" % row, functools.partial(steps, mode="unread", step=row)) for row in range(STATE_ROWS)]
     # (Windows has no flush of a folder's names)
     parts += [(host, cut(host)) for host in HOSTS if host != "power names" or not prefix]
     parts += [("names ended " + host, names_ended(host)) for host in NAMES_ENDED if host != "power names" or not prefix]

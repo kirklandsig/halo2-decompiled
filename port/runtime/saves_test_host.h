@@ -20,11 +20,17 @@ enum { HOST_ERROR_BIT = 0x20000000u, /* PORT_ERROR_HOST in runtime.h */
 #define HOST_MAKE_FOLDER(prefix) prefix##mkdir
 #define HOST_REMOVE_FOLDER(prefix) prefix##rmdir
 #define HOST_DISK(prefix) prefix##statvfs64
+#define HOST_LIST(prefix) prefix##opendir
+#define HOST_NEXT_NAME(prefix) prefix##readdir64
 #ifdef PORT_ARM64_32
+#define HOST_STATUS(prefix) prefix##stat64
+#define HOST_LINK_STATUS(prefix) prefix##lstat64
 struct s_host_disk { unsigned long long block_size, unit, blocks, free_blocks, available, rest[11]; };
 #define HOST_UTIME utime
 #else
 #define HOST_UTIME __utime64
+#define HOST_STATUS(prefix) prefix##__stat64_time64
+#define HOST_LINK_STATUS(prefix) prefix##__lstat64_time64
 struct s_host_disk /* glibc's 32-bit statvfs64 */
 {
 	unsigned long block_size, unit;
@@ -57,6 +63,10 @@ static bool host_there(const char *path) { return access(path, 0) == 0; }
 #define HOST_MAKE_FOLDER(prefix) prefix##port_host_mkdir
 #define HOST_REMOVE_FOLDER(prefix) prefix##port_host_rmdir
 #define HOST_DISK(prefix) prefix##port_host_statvfs
+#define HOST_LIST(prefix) prefix##port_host_opendir
+#define HOST_NEXT_NAME(prefix) prefix##port_host_readdir
+#define HOST_STATUS(prefix) prefix##port_host_stat
+#define HOST_LINK_STATUS(prefix) prefix##port_host_lstat
 struct s_host_disk { unsigned long long available, blocks, free_blocks; unsigned long unit; }; /* host_windows.h */
 #define HOST_UTIME _utime64
 #define HOST_PLACE _lseeki64

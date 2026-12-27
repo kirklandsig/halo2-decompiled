@@ -44,7 +44,8 @@ struct port_file
 	int no_wait;     /* and how many flushes skip the initial wait (PORT_FLUSH_NO_WAIT) */
 	char *side_target; /* set only while a side file claims this name */
 	char *save_target; /* final path, also for a save written in place */
-	enum { PORT_WAS_WHOLE, PORT_WAS_WAITING, PORT_WAS_INCOMPLETE, PORT_WAS_ABSENT } before; /* what was there before one written in place */
+	/* what was there before one written in place: a whole file, or one that may be; or none, as the save WAITS beside it */
+	enum { PORT_WAS_WHOLE, PORT_WAS_WAITING, PORT_WAS_INCOMPLETE, PORT_WAS_ABSENT } before;
 	int may_have_room; /* the room kept for a full disk is for this file */
 	char *gathered;  /* what one written in place is to hold, until written out; NULL without */
 	off_t gathered_size; /* stays positive until close if the lock was made */
@@ -69,6 +70,36 @@ static inline int port_file_flush(int descriptor)
 /* Opens a file of z: or n: that is to be written. One with a mark against
    writing loses it (port_make_writable). */
 int port_open_own(const char *host_path, int open_flags);
+
+/* ---- what cannot be told just now ----
+
+   Another program may hold a file, and a disk or a server may fail for a
+   moment. So each question about a save has three answers: yes, no, and that
+   it cannot be told now (-1 or NULL, with errno set). On the third nothing is
+   renamed, replaced, removed or taken for missing. The next search or the
+   next start asks again, and the log says so. */
+
+/* What a stat, lstat or open says of its path: 1 where something is there, 0 where nothing is, -1 where it cannot be
+   told. Ask with errno still as the call left it. */
+static inline int port_is_there(int result)
+{
+	return result >= 0 ? 1 : errno == ENOENT || errno == ENOTDIR ? 0 : -1;
+}
+
+/* All names in a folder but "." and "..", each with its closing zero and an empty one behind the last. NULL with errno
+   set where the folder cannot be read to its end, since a part of the names would pass for all of them. The caller frees
+   them (save_contents.c). */
+char *port_folder_names(const char *folder);
+
+/* the name behind NAME among those */
+static inline const char *port_next_name(const char *name)
+{
+	return name + strlen(name) + 1;
+}
+
+/* Writes in the log what stays as it is in a save's folder and why, "the save in the folder 00000001 " and WHAT, once
+   for each folder and reason. Any thread may call it (save_contents.c). */
+void port_save_say(const char *folder, const char *what);
 
 /* ---- what files.c asks the files about the saves ---- */
 
@@ -96,11 +127,11 @@ void port_save_not_made_forget(void);
 
 /* ---- what the files about the saves ask each other ---- */
 
-/* a save's folder on the host: the whole files a program that ended has left
-   beside the save's own put in their places (saves.c). 0, or -1 where a newer
-   one may still wait beside them: another program holds it, or the folder
-   cannot be read. What is there under the save's own names is not the last
-   word then */
+/* a save's folder on the host: the newer files that a program that ended has
+   left beside the save's own put in their places (saves.c). 0, or -1 where a
+   newer one may still wait beside them: another program holds it, or the
+   folder cannot be read. What is there under the save's own names is not the
+   last word then */
 int port_save_settle(const char *folder);
 /* room for one more campaign on the disk of the saves, kept for the day the
    disk is full (save_full_disk.c) */
@@ -109,11 +140,9 @@ void port_save_room_keep(const char *host_root);
 int port_save_room_give(const char *host_path);
 /* keeps it again where it is missing, once a file of a save is closed */
 void port_save_room_again(const char *host_path);
-/* whether a file of a save ends in the signature of the rest of it,
-   with either value of the non-roamable flag (save_signatures.c) */
-int port_save_file_whole(const char *host_path);
-/* the same, for a caller that must not take a file that another program holds for a damaged one: 1, 0, or -1 where it
-   cannot be read just now */
+/* whether a file of a save ends in the signature of the rest of it, with
+   either value of the non-roamable flag: 1, 0, or -1 where it cannot be read
+   just now (save_signatures.c) */
 int port_save_file_signed(const char *host_path);
 /* AFTER, a changed copy of the bytes BEFORE of a profile's or a game type's file, gets a signature of its own: 1, or 0
    where BEFORE was not whole. SIZE counts the signature too (save_signatures.c) */

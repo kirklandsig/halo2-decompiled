@@ -50,9 +50,10 @@ size_t port_save_name_length(const WCHAR *name);
    without its name. 0, or -1 with errno set and no such file */
 int port_save_file_make(const char *folder, const char *file_name, const void *bytes, size_t size);
 /* Each of these saves gets a name of its own, the same beside its file and
-   inside, on the disk and in the list; under the lock. Only at the start,
-   before the game knows any of the names. */
-void port_save_names_start(XGAME_FIND_DATA *saves, size_t count, const char *host_root);
+   inside, on the disk; under the lock. Only at the start, before the game
+   knows any of the names. ALL_KNOWN: these are all saves, with none whose name
+   cannot be read now. Else two of one name keep it until the next start. */
+void port_save_names_start(XGAME_FIND_DATA *saves, size_t count, int all_known, const char *host_root);
 
 /* ---- save_search.c ---- */
 
@@ -62,12 +63,13 @@ void port_save_search_start(const char *host_root);
 /* ---- save_contents.c; all under the lock ---- */
 
 /* Read the display name into name, with room for count WCHARs including
-   the terminator. Return 1 for a usable name, 0 for a missing or empty name
-   or an unfinished save, and -1 with errno set on a read or open error. */
+   the terminator. Return 1 for a usable name, 0 for a missing or empty name,
+   an unfinished save or a folder that is none, and -1 with errno set where it
+   cannot be read just now. */
 int port_save_name(const char *folder, WCHAR *name, size_t count);
 /* Whether the folder contains player data. Ignore the display name and
    picture. A campaign copied during a rename may belong to another save.
-   If the folder cannot be opened, assume it contains player data. */
+   What cannot be read just now counts as player data. */
 int port_save_has_files(const char *folder);
 /* whether a save's folder may go: it holds nothing of the player's, and was
    not changed for a day (0 too for one that cannot be looked at) */
@@ -87,9 +89,10 @@ void port_save_made_forget(const char *folder_name);
 
 /* the folder's entries on the disk */
 void port_save_folder_flush(const char *folder);
-/* Remove the save tree. Pass the name file as last to defer its removal,
-   or NULL if no file needs to wait. */
-void port_save_remove(const char *folder, const char *last);
+/* Remove a save. Its name goes first, so that the game lists it no more, and
+   the rest at the next start where another program holds a file now. Return
+   errno's number where the name cannot go: the save stays whole then. */
+int port_save_delete(const char *folder);
 /* Register a newly created folder as a possible replacement for an old save. */
 void port_save_pair_begin(const char *folder);
 /* Delete the save or defer deletion until its replacement is complete.

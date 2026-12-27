@@ -18,8 +18,9 @@ static int committed;
 int port_parent_exists(const char *path) { return 1; }
 void port_save_file_done(const char *path) { committed++; }
 void port_save_folder_flush(const char *folder) {}
-int port_save_file_whole(const char *path) { return 1; }
 int port_save_file_signed(const char *path) { return 1; }
+char *port_folder_names(const char *folder) { return calloc(1, 1); }
+void port_save_say(const char *folder, const char *what) { abort(); }
 void port_save_not_made_forget(void) {}
 void port_drive_fault(char drive, int e, enum port_drive_use use) { abort(); }
 char port_path_drive(const char *path) { return 'u'; }
