@@ -278,6 +278,17 @@ static void part_missed_size(void)
 		status.height == (unsigned)library.height && said("missed that the window has another size") == 1);
 }
 
+static void part_renderer_long_reason(void)
+{
+	setenv("HALO2_PORT_WINDOW_VSYNC", "1", 1);
+	library.fails = "SDL_RenderCopy";
+	library.error = "a reason of the library's that goes on for longer than most of them do, as the words of a graphics "
+		"driver may, which name a file and a call";
+	present();
+	check("renderer", "a renderer gives way for a long reason: the line has its end all the same",
+		said("; the window's surface draws the frames from now on, with no wait for the display's refresh") == 1);
+}
+
 /* Checks which video drivers the window tries on a Wayland desktop, optionally
    with an environment setting. Each pair of brackets holds the driver hint for
    one attempt. Empty brackets leave the choice to the library. */
@@ -315,9 +326,23 @@ static void part_wayland_no_opengl_no_x(void)
 {
 	library.no_opengl = 1;
 	setenv("WAYLAND_DISPLAY", "wayland-0", 1);
+	unsetenv("SDL_VIDEODRIVER");
+	unsetenv("HALO2_PORT_WINDOW_DRIVER");
 	library.no_driver = "x11";
 	check("wayland", "without OpenGL and without an X server there is no window, and the game goes on", !present() &&
 		said("no window (no display") == 1);
+	check("wayland", "one line names both, and none a window of the X server's", said("OpenGL is not here") == 1 &&
+		said("no window of an X server opens (the made-up library's reason)") == 1 && said("X server's instead") == 0);
+}
+static void part_wayland_no_opengl_asked(void)
+{
+	library.no_opengl = 1;
+	setenv("WAYLAND_DISPLAY", "wayland-0", 1);
+	setenv("SDL_VIDEODRIVER", "wayland", 1);
+	unsetenv("HALO2_PORT_WINDOW_DRIVER");
+	check("wayland", "without OpenGL, and with a player's own SDL_VIDEODRIVER for Wayland: no window, and the line names both",
+		!present() && said("OpenGL is not here") == 1 && said("SDL_VIDEODRIVER asks for Wayland") == 1 &&
+		said("X server's instead") == 0);
 }
 static void part_wayland_other(void)
 {
@@ -355,18 +380,13 @@ static void part_refresh_unknown(void)
 	refresh(0, "waiting for the display's refresh;", "and none is named where the library knows none");
 }
 
-/* Whether the renderer waits for the refresh while another program has the focus. Afterwards it must wait again. */
-static int waits_without_focus(const char *driver)
+/* Whether the renderer waits for the refresh once the focus is this. */
+static int waits_with_focus(const char *driver, int focus)
 {
-	int waits;
 	driver_name = driver;
-	push_focus(0);
+	push_focus(focus);
 	present();
-	waits = library.waits;
-	push_focus(1);
-	present();
-	check("refresh", "the focus back: the renderer waits for the refresh", library.waits);
-	return waits;
+	return library.waits;
 }
 static void part_refresh_unseen(void)
 {
@@ -374,8 +394,18 @@ static void part_refresh_unseen(void)
 	driver_name = "wayland";
 	present();
 	check("refresh", "a Wayland window without the focus, which may be hidden: no wait for a refresh nobody tells it",
-		!waits_without_focus("wayland"));
-	check("refresh", "on X11 it goes on waiting", waits_without_focus("x11"));
+		!waits_with_focus("wayland", 0));
+	check("refresh", "the focus back: the renderer waits for the refresh", waits_with_focus("wayland", 1));
+	check("refresh", "on X11 it goes on waiting", waits_with_focus("x11", 0));
+}
+static void part_refresh_opened_unseen(void)
+{
+	setenv("HALO2_PORT_WINDOW_VSYNC", "1", 1);
+	driver_name = "wayland";
+	library.no_focus = 1;
+	present();
+	check("refresh", "a Wayland window that opens without the focus: no wait either", !library.waits);
+	check("refresh", "and from its first focus on it waits", waits_with_focus("wayland", 1));
 }
 static void part_refresh_not_asked(void)
 {

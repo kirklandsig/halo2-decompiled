@@ -101,14 +101,19 @@ static int port_library_start_asked(void)
 	return port_library_try_start();
 }
 
-/* The library's video started, with a driver that can draw: 1, or 0. On a Wayland desktop the library needs OpenGL.
-   Many PCs lack its 32-bit form, as the library's package does not ask for it. Version 2.30 then ends the program
-   as the window opens, and one made on version 3 can leave the window empty. An X window is drawn without OpenGL */
-static int port_library_start_video(void)
+/* The library's video started, with a driver that can draw: 1, or 0 with WHY. On a Wayland desktop the library needs
+   OpenGL. Many PCs lack its 32-bit form, as the library's package does not ask for it. Version 2.30 then ends the
+   program as the window opens, and one made on version 3 can leave the window empty. An X window is drawn without
+   OpenGL */
+static int port_library_start_video(char *why, size_t room)
 {
-	char text[240];
+	char lacks[200], text[320];
+	int started;
 	if (!port_library_start_asked())
+	{
+		snprintf(why, room, "no display: the window library could not start its video (%s)", port_library.error());
 		return 0;
+	}
 	if (!port_library_on_wayland() || !port_library.load_opengl || !port_library.leave_opengl)
 		return 1;
 	if (port_library.load_opengl(NULL) == 0)
@@ -116,13 +121,20 @@ static int port_library_start_video(void)
 		port_library.leave_opengl();
 		return 1;
 	}
-	snprintf(text, sizeof(text), "OpenGL is not here in its 32-bit form (%s), and a Wayland window needs it; the window "
-		"is the X server's instead", port_library.error());
-	port_window_note(text);
+	snprintf(lacks, sizeof(lacks), "OpenGL is not here in its 32-bit form (%s)", port_library.error());
 	port_library.stop();
 	port_library.set("SDL_VIDEODRIVER", "x11");
-	/* (a player's own SDL_VIDEODRIVER goes before the setting) */
-	return port_library_try_start() && !port_library_on_wayland();
+	started = port_library_try_start();
+	if (!started || port_library_on_wayland())
+	{
+		/* (a player's own SDL_VIDEODRIVER goes before the setting) */
+		snprintf(why, room, "no display: %s, which a Wayland window needs, and no window of an X server opens (%s)", lacks,
+			started ? "SDL_VIDEODRIVER asks for Wayland" : port_library.error());
+		return 0;
+	}
+	snprintf(text, sizeof(text), "%s, and a Wayland window needs it; the window is the X server's instead", lacks);
+	port_window_note(text);
+	return 1;
 }
 
 /* the window, and the way to draw in it: 1, or 0. On a scaled display its own pixels are many times the window's
@@ -148,9 +160,8 @@ static int port_library_open(char *why, size_t room)
 	if (!port_library_take_calls(why, room))
 		return 0;
 	port_library_keep_displays();
-	if (!port_library_start_video())
+	if (!port_library_start_video(why, room))
 	{
-		snprintf(why, room, "no display: the window library could not start its video (%s)", port_library.error());
 		port_library.stop();
 		port_library_leave_calls();
 		return 0;
@@ -200,9 +211,9 @@ static struct
 	int captured;
 	double moved_at; /* its last motion; 0: none since it was captured, or since the window got another size */
 	int rested;      /* taking it again was tried in this rest of the hand */
-	/* for port_library_take_loose: the pointer's place at the last look, whether a motion was told since then, and
-	   when the mouse was last taken again */
-	int x, y, told;
+	/* for port_library_take_loose: the pointer's place at the capture or the last look, whether a motion was told since
+	   then, whether the last try to take the mouse again failed, and when that was */
+	int x, y, told, failed;
 	double taken_at;
 } port_library_mouse;
 
@@ -217,6 +228,9 @@ static int port_library_capture(int on)
 	const int done = port_library.relative_mouse(on ? 1 : 0) == 0;
 	port_library_mouse.captured = on && done;
 	port_library_mouse.moved_at = 0;
+	port_library_mouse.failed = 0;
+	if (port_library.mouse_place)
+		port_library.mouse_place(&port_library_mouse.x, &port_library_mouse.y);
 	return done;
 }
 
@@ -243,21 +257,22 @@ static int port_library_take_again(void)
 
 /* A library made on version 3 holds the pointer of a mouse that is there at the capture. A mouse that is plugged in later
    stays loose: no motion of it is told, but its place changes. So the mouse is taken again when its place has changed and
-   no motion was told. It is not taken again at set times: a pointer that is held would be let go for that, and GNOME 46
-   can crash, with the player's whole session, when the mouse is unplugged just then. */
+   no motion was told, or the last try failed. It is not taken again at set times: a pointer that is held would be let go
+   for that, and GNOME 46 can crash, with the player's whole session, when the mouse is unplugged just then. */
 #define PORT_LIBRARY_LOOSE 0.25 /* seconds between two tries */
 static void port_library_take_loose(double now)
 {
 	int x = 0, y = 0, loose;
 	port_library.mouse_place(&x, &y);
-	loose = !port_library_mouse.told && (x != port_library_mouse.x || y != port_library_mouse.y);
+	loose = (!port_library_mouse.told || port_library_mouse.failed) &&
+		(x != port_library_mouse.x || y != port_library_mouse.y);
 	port_library_mouse.x = x;
 	port_library_mouse.y = y;
 	port_library_mouse.told = 0;
 	if (!loose || !port_library_mouse.captured || now - port_library_mouse.taken_at < PORT_LIBRARY_LOOSE)
 		return;
 	port_library_mouse.taken_at = now;
-	port_library_take_again();
+	port_library_mouse.failed = !port_library_take_again();
 	port_library.mouse_place(&port_library_mouse.x, &port_library_mouse.y);
 }
 

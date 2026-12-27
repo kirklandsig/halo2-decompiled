@@ -315,12 +315,15 @@ static void part_mouse_plugged_in(void)
 	unsigned long taken;
 	driver_name = "wayland";
 	library.patch = 70;
+	library.mouse_x = 300;
 	present();
+	check("late-mouse", "a library made on version 3: a pointer somewhere in the window as it opens is taken once",
+		library.taken == 1);
 	view_turns(3);
 	taken = library.taken;
 	frames(90);
 	view_turns(3);
-	check("late-mouse", "a library made on version 3: a mouse that rests or is held is not let go and taken again",
+	check("late-mouse", "a mouse that rests or is held is not let go and taken again",
 		library.taken == taken);
 	loose_mouse_moves();
 	check("late-mouse", "a mouse that is plugged in again: its first motion, which is not told, takes it",
@@ -334,6 +337,28 @@ static void part_mouse_plugged_in(void)
 	present();
 	loose_mouse_moves();
 	check("late-mouse", "without the focus the mouse is left alone", library.taken == taken + 2);
+	frames(0.3);
+	library.mouse_x += 40;
+	push_focus(1);
+	present();
+	check("late-mouse", "the focus back, with the pointer elsewhere: the mouse is taken once", library.taken == taken + 3);
+}
+
+/* The mouse is let go, and cannot be taken just then. A mouse that nobody holds tells its motions again. */
+static void part_mouse_plugged_in_fails_once(void)
+{
+	driver_name = "wayland";
+	library.patch = 70;
+	library.fails = "SDL_SetRelativeMouseMode";
+	library.fails_after = 2; /* the capture as the window opens, and the letting go */
+	library.fails_for = 1;
+	present();
+	loose_mouse_moves();
+	frames(0.3);
+	push_motion(3, 0);
+	library.mouse_x += 3;
+	present();
+	check("late-mouse", "a mouse plugged in again that could not be taken, once: its next motion takes it", library.captured);
 }
 
 /* Checks that motion or a click can recapture the mouse after one failed

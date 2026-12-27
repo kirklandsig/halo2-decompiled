@@ -3,8 +3,8 @@
 How the window behaves on Windows and on Linux desktops. On Linux the window uses the SDL 2 library.
 On Windows it calls the system directly.
 
-Newer Linux systems have an SDL 2 that is only a layer over SDL 3. Its version is 2.32 with a third
-number of 50 or more, such as 2.32.70, and the log's opening line has it. It behaves differently in a few places. The
+Newer Linux systems have an SDL 2 that is only a layer over SDL 3. The third number of its version is
+50 or more, as in 2.32.70, and the log's opening line has it. It behaves differently in a few places. The
 window works with both, and this page says where the two differ.
 
 ## What it does
@@ -130,7 +130,7 @@ What a desktop does to a player of keyboard and mouse, and what the window does 
 | a Wayland desktop puts the window back at its old place after full screen, also when that display was unplugged meanwhile: nobody can reach it | with fewer displays than when full screen began, the window is hidden and shown once, and the desktop gives it a new place | `unplugged` |
 | a display is unplugged or goes to sleep on Wayland. SDL 2.30.0 can read the freed display record and free it again | from that event until the next check for events, the window delays freeing memory on that thread and ignores a second request to free the same block | `display-gone` |
 | after full screen the X window's pointer is left outside the window on a Wayland desktop | on a Wayland desktop a library from version 2.30 on is asked for its Wayland driver first (`HALO2_PORT_WINDOW_DRIVER=x11` goes back) | `wayland` |
-| OpenGL is not there in its 32-bit form, which SDL's package does not ask for. On a Wayland desktop SDL 2.30 then ends the program as the window opens, and one made on SDL 3 can leave the window empty | the library is asked for OpenGL before the window opens. Without it the window is the X server's, which needs none, and one line of the log says so | `wayland` |
+| OpenGL is not there in its 32-bit form, which SDL's package does not ask for. On a Wayland desktop SDL 2.30 then ends the program as the window opens, and one made on SDL 3 can leave the window empty | the library is asked for OpenGL before the window opens. Without it the window is the X server's, which needs none, and one line of the log says so. Where no X server's window opens either, there is no window, and the line names both reasons | `wayland` |
 
 Known and left:
 
@@ -141,6 +141,5 @@ Known and left:
 - With an SDL 2 made on SDL 3, a window of GNOME's X server stands still when a key and a mouse
   button are held as the desktop's overview opens, until the overview is closed.
 - GNOME 46 can crash, with everything open in it, when keyboard and mouse are unplugged together
-  while an SDL 2 made on SDL 3 holds the pointer. That is between the library and the desktop. The
-  two were put together for a test: a system with such an SDL most often has a newer GNOME, which
-  was not tried.
+  while an SDL 2 made on SDL 3 holds the pointer. That is between the library and the desktop;
+  newer GNOME versions were not tried with such an SDL.

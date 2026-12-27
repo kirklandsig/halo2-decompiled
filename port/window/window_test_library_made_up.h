@@ -71,6 +71,7 @@ static struct
 	const char *lacks, *fails; /* names of the missing call and the failing call */
 	long fails_after, fails_for; /* calls to pass through before failing, then failures (-1 for all remaining calls) */
 	const char *loader_says; /* the library cannot be loaded: the loader's words */
+	const char *error;       /* the library's reason for a failure; NULL: a short one */
 	int no_focus, no_renderer;
 	double show_takes; /* the seconds the display takes for a frame */
 	/* the state */
@@ -141,7 +142,7 @@ static void my_stop_text(void)
 }
 static const char *my_error(void)
 {
-	return "the made-up library's reason";
+	return library.error ? library.error : "the made-up library's reason";
 }
 static int my_set(const char *name, const char *value)
 {
@@ -296,9 +297,11 @@ static uint32_t my_number(void *window)
 	return 1;
 }
 static const char *driver_name = "made-up";
+/* (as in the real library, the environment's word goes before a setting) */
 static const char *my_driver(void)
 {
-	return library.driver[0] ? library.driver : driver_name;
+	const char *asked = getenv("SDL_VIDEODRIVER");
+	return asked && *asked ? asked : library.driver[0] ? library.driver : driver_name;
 }
 static int my_opengl(const char *file)
 {
@@ -406,7 +409,7 @@ static int my_output_size(void *renderer, int *width, int *height)
 {
 	*width = library.target ? library.texture[library.target - A_TEXTURE].width : library.width * density();
 	*height = library.target ? library.texture[library.target - A_TEXTURE].height : library.height * density();
-	if (library.misses_size)
+	if (library.misses_size && !library.target)
 	{
 		*width = library.kept_width;
 		*height = library.kept_height;

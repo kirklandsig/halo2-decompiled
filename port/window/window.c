@@ -518,7 +518,7 @@ static void port_window_opening_line(char *text, size_t size)
    off screen. Returns 0 if the backend fails to open. */
 static int port_window_open(unsigned width, unsigned height)
 {
-	char why[200], text[480];
+	char why[400], text[480];
 	const char *unseen = NULL;
 	unsigned window_width, window_height;
 	port_window.opening_width = width;

@@ -112,7 +112,8 @@ static struct port_library_renderer_info port_library_renderer_tells(void)
 	return info;
 }
 
-/* the hand-over waits for the display's refresh, where the renderer can; else a note says that it does not */
+/* the hand-over waits for the display's refresh, where the renderer can; else a note says that it does not. A Wayland
+   window that opens without the focus waits from its first focus on (port_library_refresh_wait) */
 static void port_library_wait_for_refresh(void)
 {
 	struct port_library_mode mode;
@@ -136,6 +137,8 @@ static void port_library_wait_for_refresh(void)
 		mode.refresh_rate > 0 && mode.refresh_rate < 1000)
 		hertz = mode.refresh_rate;
 	port_window_on_refresh_wait(1, hertz);
+	if (port_library_on_wayland() && !(port_library.window_flags(port_library_window) & PORT_LIBRARY_INPUT_FOCUS))
+		port_library_refresh_wait(0);
 }
 
 /* A Wayland desktop tells no refresh to a window that nobody sees. The library then waits a
@@ -353,7 +356,7 @@ static int port_library_try_later(void)
 /* the renderer let go, with a line that says what it DID: -1, as the window's surface draws from now on */
 static int port_library_give_way(const char *did)
 {
-	char text[240];
+	char text[320];
 	snprintf(text, sizeof(text), "the window library's renderer %s; the window's surface draws the frames from now on%s",
 		did, port_library_drawing.waits ? ", with no wait for the display's refresh" : "");
 	port_window_note(text);
