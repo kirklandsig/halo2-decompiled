@@ -438,8 +438,11 @@ int port_net_host_hardware(unsigned char *addresses, int room)
 		const struct sockaddr_ll *hardware = (const struct sockaddr_ll *)entry->ifa_addr;
 		if (!hardware || hardware->sll_family != AF_PACKET || hardware->sll_halen != 6)
 			continue;
-		for (other = list; other && !(port_net_interface(other) && !strcmp(other->ifa_name, entry->ifa_name)); other = other->ifa_next)
-			;
+		for (other = list; other; other = other->ifa_next)
+		{
+			if (port_net_interface(other) && !strcmp(other->ifa_name, entry->ifa_name))
+				break;
+		}
 		if (other)
 			memcpy(addresses + 6 * count++, hardware->sll_addr, 6);
 	}

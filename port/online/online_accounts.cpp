@@ -21,7 +21,6 @@ extern "C" void __cdecl port_online_note_call(const void *function, const char *
 struct port_xonlinetask
 {
 	bool used;
-	bool ended;
 	unsigned started;          /* port_net_milliseconds at XOnlineLogon */
 	HRESULT result;            /* that it runs, and once ended, how */
 };
@@ -44,9 +43,11 @@ static port_xonlinetask *port_logon_task(XONLINETASK_HANDLE task)
    its id from run to run; never 0 */
 static ULONGLONG port_account_id(const char *name)
 {
-	ULONGLONG hash = 0xcbf29ce484222325ull;
+	const ULONGLONG fnv_offset_basis = 0xcbf29ce484222325ull;
+	const ULONGLONG fnv_prime = 0x100000001b3ull;
+	ULONGLONG hash = fnv_offset_basis;
 	for (; *name; name++)
-		hash = (hash ^ (unsigned char)*name) * 0x100000001b3ull;
+		hash = (hash ^ (unsigned char)*name) * fnv_prime;
 	return hash ? hash : 1;
 }
 
@@ -126,7 +127,6 @@ HRESULT __stdcall XOnlineLogon(const XONLINE_USER *users, const DWORD *services,
 		if (!entry->used)
 		{
 			entry->used = true;
-			entry->ended = false;
 			entry->started = port_net_milliseconds();
 			entry->result = XONLINETASK_S_RUNNING;
 			*task = entry;
@@ -159,11 +159,8 @@ HRESULT __stdcall XOnlineTaskContinue(XONLINETASK_HANDLE task)
 	port_xonlinetask *entry = port_logon_task(task);
 	if (!entry)
 		return E_FAIL;
-	if (!entry->ended && port_net_milliseconds() - entry->started >= PORT_LOGON_ATTEMPT_MS)
-	{
-		entry->ended = true;
+	if (entry->result == XONLINETASK_S_RUNNING && port_net_milliseconds() - entry->started >= PORT_LOGON_ATTEMPT_MS)
 		entry->result = XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE;
-	}
 	return entry->result;
 }
 

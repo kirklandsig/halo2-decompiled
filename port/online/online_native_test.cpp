@@ -537,9 +537,8 @@ static void ports_are_taken(void)
 	   drops, and the port prints one error line for it */
 	long taken = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
 	unsigned long reports = port_net_bind_reports();
-	int reason = 0;
-	check(taken != -1 && bind(taken, (const sockaddr *)&any, 0x10) == -1 && (reason = WSAGetLastError()) != 0 &&
-		reason != WSAEWOULDBLOCK && reason != WSAEHOSTUNREACH, "port 1000 again: the bind fails, with the host's reason");
+	check(taken != -1 && bind(taken, (const sockaddr *)&any, 0x10) == -1 && other_reason(),
+		"port 1000 again: the bind fails, with the host's reason");
 	check(port_net_bind_reports() == reports + 1, "and one error line is printed for it");
 	check(bind(taken, (const sockaddr *)&any, 0x10) == -1 && port_net_bind_reports() == reports + 1, "and none when it fails again");
 	closesocket(taken);
@@ -641,7 +640,7 @@ static void peers(void)
 	XNetGetTitleXnAddr(&second.host);
 	check(XNetCreateKey(&second.kid, &second.key) == 0 && XNetRegisterKey(&second.kid, &second.key) == 0, "the host's session key");
 	check(XNetQosListen(&second.kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0 &&
-		XNetQosListen(&second.kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0,
+		XNetQosListen(&second.kid, (const BYTE *)test_description, sizeof(test_description), 0, qos_with_data) == 0,
 		"the host listens for QoS probes, with its session's data");
 	long s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
 	test_socket_address any = test_ipv4(0, 1000);
@@ -710,6 +709,24 @@ static void numbers_tell_nothing(long s, long reader)
 	check(count == 16 && !told, "broadcasts: the number of one says nothing of the next one's");
 }
 
+static const char session_query[] = "session query";
+
+/* Return the byte count or socket error from broadcasting the session query. */
+static int send_query(long s, const test_socket_address &everyone)
+{
+	return sendto(s, session_query, sizeof(session_query), 0, (const sockaddr *)&everyone, 0x10);
+}
+
+/* Send a search and check that the listed copy and the sender both receive its full length. */
+static bool query_reaches_both(long own, long listed, const test_socket_address &everyone)
+{
+	char buffer[64];
+	test_socket_address from;
+	return send_query(own, everyone) == (int)sizeof(session_query) &&
+		receive_one(listed, buffer, sizeof(buffer), &from) == (int)sizeof(session_query) &&
+		receive_one(own, buffer, sizeof(buffer), &from) == (int)sizeof(session_query);
+}
+
 /* Checks that a system link broadcast reaches this copy's base, reaches a base
    listed twice in PORT_ONLINE_LINK_BASES once and skips an unlisted base.
    system_link_search_update 0xb2ea0 sends the query and network_message_answer_search
@@ -733,18 +750,18 @@ static void broadcasts(void)
 	long s_own = broadcast_endpoint(true);
 	check(s_own != -1 && s_listed != -1 && s_unlisted != -1, "broadcasts: three endpoints on port 1001, one per base");
 
-	static const char query[] = "session query";
 	test_socket_address everyone = test_ipv4(0xffffffffUL, 1001);
-	check(sendto(s_own, query, sizeof(query), 0, (const sockaddr *)&everyone, 0x10) == (int)sizeof(query),
+	check(send_query(s_own, everyone) == (int)sizeof(session_query),
 		"sendto 255.255.255.255:1001: all the bytes");
 	char buffer[64];
 	test_socket_address from;
 	memset(buffer, 0, sizeof(buffer));
-	check(receive_one(s_listed, buffer, sizeof(buffer), &from) == (int)sizeof(query) &&
-		memcmp(buffer, query, sizeof(query)) == 0, "a listed copy's base gets it (PORT_ONLINE_LINK_BASES; junk entries skipped)");
+	check(receive_one(s_listed, buffer, sizeof(buffer), &from) == (int)sizeof(session_query) &&
+		memcmp(buffer, session_query, sizeof(session_query)) == 0,
+		"a listed copy's base gets it (PORT_ONLINE_LINK_BASES; junk entries skipped)");
 	check(from.port == htons(1001) && from.ipv4_address == htonl(test_loopback),
 		"from the sender's game port 1001 (less the sender's base) at 127.0.0.1");
-	check(receive_one(s_own, buffer, sizeof(buffer), &from) == (int)sizeof(query),
+	check(receive_one(s_own, buffer, sizeof(buffer), &from) == (int)sizeof(session_query),
 		"this copy's own base gets it too, as a console hears its own broadcast");
 	check(!wait_readable(s_listed, 50), "the listed base gets it once (a base listed twice is sent once)");
 	check(!wait_readable(s_unlisted, 300), "a base not listed does not get it");
@@ -755,15 +772,11 @@ static void broadcasts(void)
 	   left out */
 	port_test_setenv("PORT_ONLINE_BROADCAST", "127.0.0.1");
 	set_base(own);
-	check(sendto(s_own, query, sizeof(query), 0, (const sockaddr *)&everyone, 0x10) == (int)sizeof(query) &&
-		receive_one(s_listed, buffer, sizeof(buffer), &from) == (int)sizeof(query) &&
-		receive_one(s_own, buffer, sizeof(buffer), &from) == (int)sizeof(query),
+	check(query_reaches_both(s_own, s_listed, everyone),
 		"PORT_ONLINE_BROADCAST=127.0.0.1: sent there, to both bases");
 	port_test_setenv("PORT_ONLINE_BROADCAST", "next door");
 	set_base(own);
-	check(sendto(s_own, query, sizeof(query), 0, (const sockaddr *)&everyone, 0x10) == (int)sizeof(query) &&
-		receive_one(s_listed, buffer, sizeof(buffer), &from) == (int)sizeof(query) &&
-		receive_one(s_own, buffer, sizeof(buffer), &from) == (int)sizeof(query),
+	check(query_reaches_both(s_own, s_listed, everyone),
 		"an unreadable PORT_ONLINE_BROADCAST is left out (127.255.255.255 again)");
 	port_test_setenv("PORT_ONLINE_BROADCAST", NULL);
 
@@ -774,14 +787,14 @@ static void broadcasts(void)
 	long quiet = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
 	test_socket_address any = test_ipv4(0, 0);
 	check(quiet != -1 && bind(quiet, (const sockaddr *)&any, 0x10) == 0 &&
-		sendto(quiet, query, sizeof(query), 0, (const sockaddr *)&everyone, 0x10) == -1 && other_reason(),
+		send_query(quiet, everyone) == -1 && other_reason(),
 		"without SO_BROADCAST a broadcast fails with the host's own reason");
 	closesocket(quiet);
 
 	/* with the link down there is nowhere to send it */
 	port_test_setenv("PORT_ONLINE_ADDRESS", "off");
 	set_base(own);
-	check(sendto(s_own, query, sizeof(query), 0, (const sockaddr *)&everyone, 0x10) == -1 &&
+	check(send_query(s_own, everyone) == -1 &&
 		WSAGetLastError() == WSAEHOSTUNREACH, "with the link down a broadcast has no route (WSAEHOSTUNREACH)");
 	port_test_setenv("PORT_ONLINE_ADDRESS", "127.0.0.1");
 	closesocket(s_own);

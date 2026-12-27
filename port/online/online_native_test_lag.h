@@ -83,6 +83,14 @@ static void lag_jitter(void)
 	check(behind > 0 && after.overtaking > before.overtaking, "lag: and some overtake earlier ones");
 }
 
+/* Replace the receiver and return true if it bound to the same address. */
+static bool lag_reopen_receiver(void)
+{
+	closesocket(lag_test.a);
+	lag_test.a = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+	return bind(lag_test.a, (const sockaddr *)&lag_test.to_a, 0x10) == 0;
+}
+
 /* loss: about the part asked for; a closed socket keeps nothing */
 static void lag_loss(void)
 {
@@ -103,9 +111,7 @@ static void lag_loss(void)
 	lag_of("20");
 	sendto(lag_test.b, buffer, 1, 0, (const sockaddr *)&lag_test.to_a, 0x10);
 	recvfrom(lag_test.a, buffer, sizeof(buffer), 0, NULL, NULL);
-	closesocket(lag_test.a);
-	lag_test.a = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-	check(bind(lag_test.a, (const sockaddr *)&lag_test.to_a, 0x10) == 0 && !wait_readable(lag_test.a, 60), "lag: what a closed socket had kept is gone");
+	check(lag_reopen_receiver() && !wait_readable(lag_test.a, 60), "lag: what a closed socket had kept is gone");
 }
 
 /* the most it keeps: the rest waits in the host's buffer */
@@ -124,9 +130,7 @@ static void lag_most(void)
 	port_net_lag_counts(&after);
 	check(after.read - before.read == 4096 && recvfrom(lag_test.a, buffer, sizeof(buffer), 0, NULL, NULL) == -1 && WSAGetLastError() == WSAEWOULDBLOCK,
 		"lag: of 5,000 datagrams it keeps 4,096 (WSAEWOULDBLOCK until one is due)");
-	closesocket(lag_test.a);
-	lag_test.a = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-	check(bind(lag_test.a, (const sockaddr *)&lag_test.to_a, 0x10) == 0, "lag: the socket closed and made anew");
+	check(lag_reopen_receiver(), "lag: the socket closed and made anew");
 	lag_of("20");
 	sendto(lag_test.b, buffer, 5, 0, (const sockaddr *)&lag_test.to_a, 0x10);
 	check(wait_readable(lag_test.a, 2000) && recvfrom(lag_test.a, buffer, sizeof(buffer), 0, NULL, NULL) == 5, "lag: and it keeps datagrams again");
@@ -137,11 +141,11 @@ static void lag_not_set(void)
 {
 	port_net_lag before, after;
 	char buffer[64];
-	static const char *const bad[4] = { "a", "20,", "20,10,2000", "1,2,3,4" };
+	static const char *const settings[] = { "a", "20,", "20,10,2000", "1,2,3,4", NULL };
 	bool plain = true;
-	for (int i = 0; i < 5; i++)
+	for (unsigned i = 0; i < sizeof(settings) / sizeof(settings[0]); i++)
 	{
-		lag_of(i < 4 ? bad[i] : NULL);
+		lag_of(settings[i]);
 		port_net_lag_counts(&before);
 		sendto(lag_test.b, buffer, 3, 0, (const sockaddr *)&lag_test.to_a, 0x10);
 		plain = wait_readable(lag_test.a, 2000) && recvfrom(lag_test.a, buffer, sizeof(buffer), 0, NULL, NULL) == 3 && plain;

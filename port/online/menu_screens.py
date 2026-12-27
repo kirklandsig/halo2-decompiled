@@ -3,7 +3,7 @@
 Start with Screens.objects to find the screens the game shows.
 ScreenReader.read calls the reader for a particular screen. The list
 readers find the visible items and the one in focus. Session.look tracks
-the session state and its leader. Session.look_house records the players,
+the session state and its leader. Session.log_session_details records the players,
 machines, game type and map. Results.look records the post-game results.
 Names.where gives a function name for a code address.
 
@@ -15,6 +15,8 @@ import re
 import struct
 import subprocess
 
+MIN_POINTER = 0x10000            # Ignore small integers where a pointer is expected.
+MAX_SYMBOL_OFFSET = 0x100000     # Beyond this, show the address without guessing a function.
 MAP_ROW_RE = re.compile(r"^\s*([0-9a-f]{4}):([0-9a-f]{8})\s+(\S+)\s+([0-9a-f]{8,16})\s+\S")
 MAP_SECTION_RE = re.compile(r"^\s*([0-9a-f]{4}):([0-9a-f]{8})\s+([0-9a-f]+)H\s+(\S+)\s+(CODE|DATA)\s*$")
 MAP_BASE_RE = re.compile(r"^\s*Preferred load address is ([0-9a-fA-F]+)")
@@ -122,7 +124,7 @@ class Names:
         if i < 0:
             return "0x%08x" % address
         base, name = self.syms[i]
-        if address - base > 0x100000:
+        if address - base > MAX_SYMBOL_OFFSET:
             return "0x%08x" % address
         if base in self.folded:
             return "%s+0x%x (one code for %d functions)" % (self.folded[base][0], address - base,
@@ -133,6 +135,8 @@ class Names:
 # ---------------------------------------------------------------- screens
 
 WINDOW_MANAGER = "g_window_manager"         # the game's window manager (include/window_channels.h)
+MANAGER_READ_LIMIT = 0x2000
+MANAGER_READ_DEFAULT = 0x1400     # bytes to read when no symbol follows the manager
 VTABLE_RE = re.compile(r"^\?\?_7([A-Za-z_]\w*)[@~][@~]6B[@~]$")
 
 
@@ -154,7 +158,7 @@ class Screens:
             if Names.plain(name) == WINDOW_MANAGER and kind in "bBdD":
                 self.manager = address
         later = [a for a in syms if self.manager is not None and a > self.manager]
-        self.size = min(min(later) - self.manager, 0x2000) if later else 0x1400
+        self.size = min(min(later) - self.manager, MANAGER_READ_LIMIT) if later else MANAGER_READ_DEFAULT
 
     def objects(self, copy):
         """{class name: the addresses of its screen objects} the copy's
@@ -169,7 +173,7 @@ class Screens:
                 data = mem.read(self.size)
                 found = {}
                 for (pointer,) in struct.iter_unpack("<I", data[:len(data) // 4 * 4]):
-                    if pointer < 0x10000:
+                    if pointer < MIN_POINTER:
                         continue
                     try:
                         mem.seek(pointer)
@@ -301,6 +305,11 @@ class ScreenReader:
         return dict(more, items=items, focus=focus[0] if len(focus) == 1 else None)
 
     @staticmethod
+    def pool_note(view):
+        """Show the pool count if it differs from the number of visible items."""
+        return "" if view["data"] == len(view["items"]) else "; %d in the list's pool" % view["data"]
+
+    @staticmethod
     def describe_items(view, words):
         """WORDS of each item, with its number and the focus."""
         return "; ".join("%d %s%s" % (i + 1, words(item), " [focus]" if view["focus"] == i else "")
@@ -311,6 +320,8 @@ class ScreenReader:
 # The title's list of profiles
 PROFILE_LIST = "c_profile_mode_screen"
 PROFILE_SCREEN_LIST = 0x614       # c_profile_mode_screen::menu (c_profile_mode_list), after c_screen_with_menu
+PROFILE_DATUM_MIN_SIZE = 4
+PROFILE_DATUM_MAX_SIZE = 0x100
 DATUM_INDEX = 4                   # s_profile_list_datum::index: the profile's file index, NONE for "create new profile"
 LIST_ENTRIES = 0x2a8              # c_profile_mode_list::profiles: the shown items' profiles (refresh_cached_records)
 LIST_ENTRY_SIZE = 0x248           # s_profile_list_entry
@@ -337,6 +348,11 @@ ACCOUNT_NONE = 0x1023             # "Don't sign in"
 ACCOUNT_NEW = 0x1971              # the new account item
 
 
+def read_gamertag(record, offset):
+    """Read the account name up to the first zero or the end of its 16-byte field."""
+    return record[offset:offset + 16].split(b"\0")[0].decode("ascii", "replace")
+
+
 class ProfileList(ScreenReader):
     """The title's list of profiles. A datum's index is a profile's file index, or
     NONE for "create new profile" (profile_list_rebuild). The name and the account
@@ -351,7 +367,7 @@ class ProfileList(ScreenReader):
         the list's pool holds}."""
         lst = screen + PROFILE_SCREEN_LIST
         size, count, data = self.pool(mem, lst)
-        if not 4 <= size <= 0x100:
+        if not PROFILE_DATUM_MIN_SIZE <= size <= PROFILE_DATUM_MAX_SIZE:
             return None
         profiles, items = self.profiles(mem, lst), []
         for widget, datum in self.widgets(mem, lst):
@@ -371,7 +387,7 @@ class ProfileList(ScreenReader):
             index = struct.unpack_from("<I", entry, ENTRY_INDEX)[0]
             if index != NONE_WORD:
                 out[index] = (entry[ENTRY_NAME:ENTRY_NAME + 64].decode("utf-16-le", "replace").split("\0")[0],
-                              entry[ENTRY_ACCOUNT:ENTRY_ACCOUNT + 16].split(b"\0")[0].decode("ascii", "replace"))
+                              read_gamertag(entry, ENTRY_ACCOUNT))
         return out
 
     @classmethod
@@ -382,8 +398,7 @@ class ProfileList(ScreenReader):
                 return name
             return "%s (%s %d%s)" % (name, "the game's own, cached" if (item["index"] >> 21) & 1 else "file", item["index"],
                                      ", remembers the account %s" % item["account"] if item["account"] else "")
-        return cls.describe_items(view, words) + (
-            "" if view["data"] == len(view["items"]) else "; %d in the list's pool" % view["data"])
+        return cls.describe_items(view, words) + cls.pool_note(view)
 
 
 class AccountList(ScreenReader):
@@ -403,7 +418,7 @@ class AccountList(ScreenReader):
         for widget, datum in self.widgets(mem, lst):
             raw = self.peek(mem, data + datum * size, size)
             kind = {ACCOUNT_NONE: "none", ACCOUNT_NEW: "new"}.get(struct.unpack_from("<H", raw, ACCOUNT_DATUM_KIND)[0], "account")
-            tag = raw[ACCOUNT_DATUM_TAG:ACCOUNT_DATUM_TAG + 16].split(b"\0")[0].decode("ascii", "replace")
+            tag = read_gamertag(raw, ACCOUNT_DATUM_TAG)
             items.append({"widget": widget, "kind": kind,
                           "name": {"none": "Don't sign in", "new": "the new account item"}.get(kind, tag)})
         return self.view(mem, moved, items, data=count)
@@ -475,8 +490,7 @@ class PauseList(ScreenReader):
 
     @classmethod
     def describe(cls, view):
-        return cls.describe_items(view, lambda item: item["name"]) + (
-            "" if view["data"] == len(view["items"]) else "; %d in the list's pool" % view["data"])
+        return cls.describe_items(view, lambda item: item["name"]) + cls.pool_note(view)
 
 
 class ChoiceDialog(ScreenReader):
@@ -561,6 +575,12 @@ def session_state(seen):
     return int(marks[0].split()[1]) if marks else None
 
 
+def append_session_line(copy, t, text):
+    """Append one timestamped change to the copy's session log."""
+    with open(os.path.join(copy.folder, "session.txt"), "a") as f:
+        f.write("%8.1f %s\n" % (t, text))
+
+
 class Session:
     def __init__(self, image):
         self.address = self.slots = self.options = None
@@ -573,7 +593,7 @@ class Session:
             elif kind in "bBdD" and plain == MAP_OPTIONS:
                 self.options = address
 
-    def house(self, copy):
+    def read_session_details(self, copy):
         """{"members", "players", "type", "teams": the session's, or None
         each while there is no live session; "local": whether each of the machine's
         four controllers is signed in and has a local session user index}, or None
@@ -591,7 +611,7 @@ class Session:
                     return struct.unpack("<i", data)[0] if len(data) == 4 else 0
                 base = self.address + moved
                 session = word(base + SESSION_OBJECT) & 0xffffffff if word(base) & 0xff else 0
-                if session >= 0x10000 and word(session + SESSION_LIVE) in SESSION_LIVE_STATES:
+                if session >= MIN_POINTER and word(session + SESSION_LIVE) in SESSION_LIVE_STATES:
                     out.update(members=word(session + SESSION_MEMBERS), players=word(session + SESSION_PLAYERS),
                                type=word(session + SESSION_TYPE), teams=word(session + SESSION_TEAMS) & 1)
                 for i in range(4):
@@ -601,24 +621,24 @@ class Session:
             return None
         return out
 
-    def look_house(self, copy, t):
+    def log_session_details(self, copy, t):
         """Notes the session's machines, players and game type, and the map
         loaded, each time one of them changed."""
-        house = self.house(copy)
-        if house is None:
+        details = self.read_session_details(copy)
+        if details is None:
             return
-        text = "no session" if house["members"] is None else \
+        text = "no session" if details["members"] is None else \
             "%d machine%s, %d player%s, game type %d%s" % (
-                house["members"], "" if house["members"] == 1 else "s", house["players"],
-                "" if house["players"] == 1 else "s", house["type"], " with teams" if house["teams"] else "")
-        text += "; this machine's own players: %d" % sum(house["local"])
+                details["members"], "" if details["members"] == 1 else "s", details["players"],
+                "" if details["players"] == 1 else "s", details["type"], " with teams" if details["teams"] else "")
+        text += "; this machine's own players: %d" % sum(details["local"])
         if self.options is not None:
             pid, moved = copy.memory()
             try:
                 with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
                     mem.seek(self.options + moved)
                     at, = struct.unpack("<I", mem.read(4))
-                    if at >= 0x10000:
+                    if at >= MIN_POINTER:
                         mem.seek(at + MAP_NAME)
                         name = mem.read(0x100).split(b"\0")[0].decode("latin-1")
                         if name:
@@ -628,8 +648,7 @@ class Session:
         if copy.house_log and copy.house_log[-1][1] == text:
             return
         copy.house_log.append((t, text))
-        with open(os.path.join(copy.folder, "session.txt"), "a") as f:
-            f.write("%8.1f %s\n" % (t, text))
+        append_session_line(copy, t, text)
 
     def look(self, copy, t, history):
         where = copy.memory()
@@ -648,8 +667,7 @@ class Session:
         seen = history.setdefault(copy.name, {})
         if leads != bool(copy.lead_log and copy.lead_log[-1][1]):
             copy.lead_log.append((t, leads))
-            with open(os.path.join(copy.folder, "session.txt"), "a") as f:
-                f.write("%8.1f %s\n" % (t, "leads the session" if leads else "does not lead the session"))
+            append_session_line(copy, t, "leads the session" if leads else "does not lead the session")
         if not leads:
             seen.pop(SESSION_LEADS, None)
         elif SESSION_LEADS not in seen:
@@ -664,8 +682,7 @@ class Session:
             del seen[name]
         if state is not None:
             seen[SESSION_MARK % state] = t
-        with open(os.path.join(copy.folder, "session.txt"), "a") as f:
-            f.write("%8.1f %s\n" % (t, Session.describe(state)))
+        append_session_line(copy, t, Session.describe(state))
 
     @staticmethod
     def leads(mem, data):
@@ -673,7 +690,7 @@ class Session:
         if len(data) != SESSION_OBJECT + 4 or not data[0]:
             return False
         session, = struct.unpack_from("<I", data, SESSION_OBJECT)
-        if session < 0x10000:
+        if session < MIN_POINTER:
             return False
         values = []
         for offset in (SESSION_LIVE, SESSION_MEMBER, SESSION_LEADER):
@@ -682,7 +699,7 @@ class Session:
             if len(word) != 4:
                 return False
             values.append(struct.unpack("<i", word)[0])
-        return 2 < values[0] <= 8 and values[1] == values[2]
+        return values[0] in SESSION_LIVE_STATES and values[1] == values[2]
 
     @staticmethod
     def describe(state):

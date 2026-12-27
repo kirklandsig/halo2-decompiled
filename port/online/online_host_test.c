@@ -9,32 +9,40 @@
 #include <poll.h>
 #include <unistd.h>
 
+#include "online_bytes.h"
 #include "online_host.h"
 
-/* the ports in the order the game and the probes ask for them; the first
-   one that is refused ends the try, but for the probes' own */
+/* Bind the ports in game order. A refusal stops the attempt unless it
+   was the probe port. On any failure close every socket tried and return -1. */
 static int take_ports(unsigned int base)
 {
-	static const unsigned int ports[] = { 1002, 1000, 1001, 1005, 1006 };
-	int sockets[5], refused = 0;
-	unsigned int i, k;
-	for (i = 0; i < sizeof(ports) / sizeof(ports[0]) && refused < 2; i++)
+	enum { probe_port = 1002 };
+	static const unsigned int ports[] = { probe_port, 1000, 1001, 1005, 1006 };
+	enum { port_count = sizeof(ports) / sizeof(ports[0]) };
+	int sockets[port_count], failed = 0;
+	unsigned int i, count = 0;
+	while (count < port_count)
 	{
 		struct port_net_address any;
-		sockets[i] = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM);
+		unsigned int port = ports[count];
+		int s = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM);
+		sockets[count++] = s;
 		memset(&any, 0, sizeof(any));
 		any.family = PORT_NET_FAMILY_IPV4;
-		any.port[0] = (unsigned char)((base + ports[i]) >> 8);
-		any.port[1] = (unsigned char)(base + ports[i]);
-		if (sockets[i] < 0 || port_net_bind(sockets[i], &any))
+		port_write_be16(any.port, base + port);
+		if (s < 0 || port_net_bind(s, &any))
 		{
-			port_net_report_bind(ports[i], &any);
-			refused += i ? 2 : 1;
+			port_net_report_bind(port, &any);
+			failed = 1;
+			if (port != probe_port)
+				break;
 		}
 	}
-	for (k = 0; refused && k < i; k++)
-		port_net_close(sockets[k]);
-	return refused ? -1 : 0;
+	if (!failed)
+		return 0;
+	for (i = 0; i < count; i++)
+		port_net_close(sockets[i]);
+	return -1;
 }
 
 static int again(void)

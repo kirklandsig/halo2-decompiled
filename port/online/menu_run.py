@@ -332,7 +332,7 @@ class Kind:
         p.read_pause = lambda: self.pause.read(copy)
         p.read_choice = lambda: self.choice.read(copy)
         p.read_review = lambda: self.review.read(copy)
-        p.read_house = lambda: self.session.house(copy)
+        p.read_house = lambda: self.session.read_session_details(copy)
         p.peers = [o.name for o in copies if o is not copy and o.planner and any(step[0] == "join" for step in o.planner.steps)]
         p.profile_name = profile_name
 
@@ -343,7 +343,7 @@ class Kind:
             self.watch.look(copy, t)
         self.frame_times.look(copy, t)
         self.session.look(copy, t, history)
-        self.session.look_house(copy, t)
+        self.session.log_session_details(copy, t)
         shown = self.screens.read(copy)
         if shown is None:
             return

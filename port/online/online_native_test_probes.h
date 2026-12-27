@@ -68,19 +68,26 @@ static void qos_start(void)
 	qos_test.keys[0] = qos_test.keys[1] = &qos_test.key;
 }
 
+/* The game enables the listener with each update. Bits 2 and 3 select
+   reply data and rate respectively (online_probes.cpp). */
+static const DWORD qos_with_data = XNET_QOS_LISTEN_ENABLE | 4;
+static const DWORD qos_with_rate = XNET_QOS_LISTEN_ENABLE | 8;
+
 /* Starts a listener, sets its reply data and rate, and checks the size limit.
    The game sets up the listener in network_session_set_key 0x5fb00 and then
    updates its reply in session_listing_update_probe_reply 0x731d0. */
 static void qos_listen(void)
 {
 	check(XNetQosListen(&qos_test.kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0, "listen under the key (1)");
-	check(XNetQosListen(&qos_test.kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0, "the data to answer with (5)");
-	check(XNetQosListen(&qos_test.kid, NULL, 0, 20000, 9) == 0, "the rate (9)");
+	check(XNetQosListen(&qos_test.kid, (const BYTE *)test_description, sizeof(test_description), 0, qos_with_data) == 0,
+		"the data to answer with (5)");
+	check(XNetQosListen(&qos_test.kid, NULL, 0, 20000, qos_with_rate) == 0, "the rate (9)");
 	static BYTE big[0x3fd];
-	check(XNetQosListen(&qos_test.kid, big, 0x3fc, 0, 5) == 0 && XNetQosListen(&qos_test.kid, big, sizeof(big), 0, 5) != 0,
+	check(XNetQosListen(&qos_test.kid, big, 0x3fc, 0, qos_with_data) == 0 &&
+		XNetQosListen(&qos_test.kid, big, sizeof(big), 0, qos_with_data) != 0,
 		"0x3fc bytes of data (cfgQosDataLimitDiv4 0xff), not 0x3fd");
-	check(XNetQosListen(&qos_test.kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0, "the data again");
-	check(XNetQosListen(&qos_test.stranger, big, sizeof(big), 0, 5) != 0, "a new listener refuses too much data");
+	check(XNetQosListen(&qos_test.kid, (const BYTE *)test_description, sizeof(test_description), 0, qos_with_data) == 0, "the data again");
+	check(XNetQosListen(&qos_test.stranger, big, sizeof(big), 0, qos_with_data) != 0, "a new listener refuses too much data");
 	check(XNetQosListen(&qos_test.stranger, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE) != 0, "no listener to stop for a key not listened under");
 }
 
@@ -245,7 +252,7 @@ static void qos_port_taken(void)
 	XNetStartup(&parameters);
 	check(XNetRegisterKey(&qos_test.kid, &qos_test.key) == 0 &&
 		XNetQosListen(&qos_test.kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0 &&
-		XNetQosListen(&qos_test.kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0,
+		XNetQosListen(&qos_test.kid, (const BYTE *)test_description, sizeof(test_description), 0, qos_with_data) == 0,
 		"a session's key is listened under all the same");
 	closesocket(other);
 	XNetGetEthernetLinkStatus();           /* a frame, in which the port is asked for again */

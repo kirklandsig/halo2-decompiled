@@ -894,7 +894,7 @@ int port_net_host_cards(struct port_net_card *cards, int room)
 	{
 		unsigned int flags;
 		const unsigned char *own = ws_interface(&list, i, &flags);
-		if (!own || !(flags & WS_INTERFACE_UP) || (flags & WS_INTERFACE_LOOPBACK) || !(own[0] | own[1] | own[2] | own[3]))
+		if (!own || !(flags & WS_INTERFACE_UP) || (flags & WS_INTERFACE_LOOPBACK) || port_net_is_zero(own))
 			continue;
 		memcpy(cards[found].address, own, 4);
 		memcpy(cards[found].mask, own + 48, 4);

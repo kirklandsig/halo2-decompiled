@@ -82,7 +82,7 @@ static struct
 {
 	int said;
 	unsigned int port;                    /* the host's port that was named */
-	unsigned int set;                     /* and the base it belongs to */
+	unsigned int base;
 	int detail;
 } port_net_refused;
 
@@ -96,11 +96,11 @@ void PORT_NET_CALL port_net_report_bind(unsigned game_port, const struct port_ne
 	int reason = port_net_host_last_reason(), detail = port_net_host_last_detail();
 	unsigned host_port = address ? port_read_be16(address->port) : 0;
 	char text[96];
-	if (port_net_refused.said && port_net_refused.set == port_net_base && port_net_refused.detail == detail)
+	if (port_net_refused.said && port_net_refused.base == port_net_base && port_net_refused.detail == detail)
 		return;
 	port_net_refused.said = 1;
 	port_net_refused.port = host_port;
-	port_net_refused.set = port_net_base;
+	port_net_refused.base = port_net_base;
 	port_net_refused.detail = detail;
 	__atomic_fetch_add(&port_net_bind_report_count, 1, __ATOMIC_RELAXED);
 	port_net_host_error_text(detail, text, (int)sizeof(text));
@@ -281,7 +281,8 @@ static void port_net_take_address(void)
 		return;
 	}
 	{
-		unsigned long long hash = (port_net_hardware_sum() ^ port_net_base) * 0x100000001b3ull;
+		const unsigned long long fnv_prime = 0x100000001b3ull;
+		unsigned long long hash = (port_net_hardware_sum() ^ port_net_base) * fnv_prime;
 		hash ^= hash >> 32;
 		for (i = 0; i < PORT_NET_NAME; i++)
 			port_net_name[i] = (unsigned char)(hash >> (8 * i));
@@ -571,14 +572,13 @@ int PORT_NET_CALL port_net_title(unsigned char *address, unsigned int *base)
 	if (base)
 		*base = port_net_base;
 	if (address)
-		memcpy(address, port_net_address_bytes, 4);
-	if (!port_net_address_found)
 	{
-		if (address)
+		if (port_net_address_found)
+			memcpy(address, port_net_address_bytes, 4);
+		else
 			memset(address, 0, 4);
-		return -1;
 	}
-	return 0;
+	return port_net_address_found ? 0 : -1;
 }
 
 void PORT_NET_CALL port_net_reload(void)
@@ -633,8 +633,9 @@ int PORT_NET_CALL port_net_place(const unsigned char *address)
 	return port_net_has_own_way(list, address) ? PORT_NET_PLACE_NEAR : PORT_NET_PLACE_FAR;
 }
 
-/* the lines of one kind that are still to be written */
+/* Limit the log to the first copies heard and the first distinct addresses with another version. */
 #define PORT_NET_REPORTS 16
+#define PORT_NET_OTHER_VERSION_REPORTS 4
 
 void PORT_NET_CALL port_net_report_heard(const unsigned char *address, unsigned int base)
 {
@@ -649,7 +650,7 @@ void PORT_NET_CALL port_net_report_heard(const unsigned char *address, unsigned 
 
 void PORT_NET_CALL port_net_report_other_version(const unsigned char *address)
 {
-	static unsigned char told[4][4];
+	static unsigned char told[PORT_NET_OTHER_VERSION_REPORTS][4];
 	static int count;
 	int i;
 	for (i = 0; i < count; i++)
@@ -657,7 +658,7 @@ void PORT_NET_CALL port_net_report_other_version(const unsigned char *address)
 		if (!memcmp(told[i], address, 4))
 			return;
 	}
-	if (count == 4)
+	if (count == PORT_NET_OTHER_VERSION_REPORTS)
 		return;
 	memcpy(told[count++], address, 4);
 	fprintf(stderr, "port online: ERROR: the copy of the game at %u.%u.%u.%u was built from another state of the port: the two "

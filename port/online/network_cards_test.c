@@ -19,6 +19,7 @@
 #include "online_host.h"
 #include "online_host_system.h"
 
+#define MAX_WAIT_FRAMES 60000
 #define FRAME 16                          /* milliseconds */
 #define FRAMES_IN(milliseconds) (((milliseconds) + FRAME - 1) / FRAME)
 
@@ -134,11 +135,11 @@ static int frames_have(int networks, int frames)
 /* Runs frames until the background thread asks for the list and has to wait.
    Returns true if the thread reaches that point and every frame passes.
    Each frame advances the test clock and pauses briefly in real time.
-   Stop after 60000 frames or if the game asks for the list again itself. */
+   Stop after MAX_WAIT_FRAMES or if the game asks for the list again itself. */
 static int plays_until_asked(int networks)
 {
 	int i, good = 1;
-	for (i = 0; i < 60000 && !seen(&waiting) && asked_by_game == 1; i++)
+	for (i = 0; i < MAX_WAIT_FRAMES && !seen(&waiting) && asked_by_game == 1; i++)
 	{
 		good = frame_has(networks) && good;
 		port_net_host_pause();
@@ -169,9 +170,9 @@ static void slow_answer(void)
 	check(asked_by_game == 1 && seen(&asked_by_thread) == 1, "none of them asks for itself, and nobody asks twice meanwhile");
 	put(&cards_there, 2);
 	put(&held, 0);
-	for (i = 0; i < 60000 && !frame_has(2); i++)
+	for (i = 0; i < MAX_WAIT_FRAMES && !frame_has(2); i++)
 		port_net_host_pause();
-	check(i < 60000 && asked_by_game == 1, "a card that came is in the list that the game takes after the answer");
+	check(i < MAX_WAIT_FRAMES && asked_by_game == 1, "a card that came is in the list that the game takes after the answer");
 }
 
 /* in the menus, with no session on, a card that came has the port give its
@@ -183,12 +184,12 @@ static void card_in_the_menus(void)
 	unsigned int base;
 	int i, down = 0;
 	port_net_keep(0);
-	for (i = 0; i < 60000 && frame_has(2); i++)
+	for (i = 0; i < MAX_WAIT_FRAMES && frame_has(2); i++)
 		port_net_host_pause();
 	put(&held, 1);
 	for (; down <= FRAMES_IN(2000) && port_net_title(address, &base); down++)
 		clock_now += FRAME;
-	check(i < 60000 && down > 0 && down <= FRAMES_IN(1000), "in the menus the address is back a second later, whatever the system does");
+	check(i < MAX_WAIT_FRAMES && down > 0 && down <= FRAMES_IN(1000), "in the menus the address is back a second later, whatever the system does");
 	port_net_keep(1);
 	put(&held, 0);
 }
@@ -212,13 +213,13 @@ static void no_answer(void)
    to identify itself. The stand-in supplies no hardware address. */
 static void card_comes_late(void)
 {
-	int i, without = 0;
+	int i;
 	put(&cards_there, 0);
 	check(!frame_has(0) && asked_by_game == 1 && !hardware_by_game, "a PC without a card has no address, and is asked for no hardware address");
 	put(&cards_there, 1);
-	for (i = 0; i < 60000 && !frame_has(1); i++, without++)
+	for (i = 0; i < MAX_WAIT_FRAMES && !frame_has(1); i++)
 		port_net_host_pause();
-	check(i < 60000 && without > 0, "the first card comes later: the game has its address");
+	check(i > 0 && i < MAX_WAIT_FRAMES, "the first card comes later: the game has its address");
 	check(asked_by_game == 1 && !hardware_by_game && seen(&hardware_by_thread) == 1,
 		"the thread has asked for its hardware address, once, and the game for nothing");
 }

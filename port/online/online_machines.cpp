@@ -144,9 +144,11 @@ unsigned port_address_base(const XNADDR *address) { return port_read_be16((const
 DWORD port_mark_of(const XNADDR *address)
 {
 	const BYTE *bytes = (const BYTE *)address + port_address_copy;
-	DWORD mark = 2166136261UL;
+	const DWORD fnv_offset_basis = 2166136261UL;
+	const DWORD fnv_prime = 16777619UL;
+	DWORD mark = fnv_offset_basis;
 	for (int i = 0; i < port_address_copy_size; i++)
-		mark = (mark ^ bytes[i]) * 16777619UL;
+		mark = (mark ^ bytes[i]) * fnv_prime;
 	return mark ? mark : 1;
 }
 
@@ -256,14 +258,17 @@ static port_association *port_find_peer(const XNADDR *address)
 	return NULL;
 }
 
-/* whether a console address names one machine: not 0.x.y.z, and not the
-   group and broadcast addresses from 224.0.0.0 up, which a session's
-   description from the network could name to have this copy's datagrams
-   sent to everyone */
+/* A machine's IPv4 address must start below the group addresses at 224.
+   Otherwise a session could direct datagrams to everyone. The port
+   reserves 0.x.y.z for secure addresses. */
+static bool port_can_name_machine(BYTE first)
+{
+	return first != 0 && first < 224;
+}
+
 bool port_is_machine(const XNADDR *address)
 {
-	BYTE first = ((const BYTE *)address)[0];
-	return first != 0 && first < 224;
+	return port_can_name_machine(((const BYTE *)address)[0]);
 }
 
 /* the association a new peer may take when there is no free one (above) */
@@ -468,7 +473,7 @@ const unsigned port_way_fresh = 3000;             /* milliseconds */
    own is another's only when that is a second copy here, with other ports */
 static bool port_may_be_at(const XNADDR *address, const BYTE *named)
 {
-	if (named[0] == 0 || named[0] >= 224)
+	if (!port_can_name_machine(named[0]))
 		return false;
 	unsigned own_base = 0;
 	int place = port_net_place(named);
@@ -684,9 +689,10 @@ int __stdcall XNetUnregisterKey(const XNKID *kid)
    (network_observer_answer_connect_request 0x785d0 lets a request through only
    on 2). */
 
-static bool port_connectable(IN_ADDR address)
+/* A peer needs a live association. Loopback always reaches this machine. */
+static bool port_connectable(IN_ADDR address, const port_association *entry)
 {
-	return address.s_addr == port_loopback() || port_find_secure(address.s_addr) != NULL;
+	return entry != NULL || address.s_addr == port_loopback();
 }
 
 int __stdcall XNetConnect(IN_ADDR address)
@@ -697,12 +703,13 @@ int __stdcall XNetConnect(IN_ADDR address)
 		entry->asked = true;
 		entry->used_time = port_net_milliseconds();
 	}
-	return port_connectable(address) ? 0 : 1;
+	return port_connectable(address, entry) ? 0 : 1;
 }
 
 DWORD __stdcall XNetGetConnectStatus(IN_ADDR address)
 {
-	return port_connectable(address) ? port_connected : port_not_connected;
+	const port_association *entry = port_find_secure(address.s_addr);
+	return port_connectable(address, entry) ? port_connected : port_not_connected;
 }
 
 /* ---- addresses ----------------------------------------------------------

@@ -61,20 +61,21 @@ def summarise_windows(copy, names, seconds):
     out.append("copy %s (a Windows program, under Wine): %s; exit %s; %d frames kept" % (
         copy.name, ended, copy.status, copy.frames))
     if crashes:
-        t, m = crashes[0]
-        moved = int(m.group(3), 16) - copy.windows[1]
-        out.append("  exception 0x%s at %s%s" % (m.group(1), names.where(int(m.group(2), 16) - moved),
-                                                 m.group(4).partition("; stack:")[0]))
-        chain = windows_chain(names, m.group(4), moved)
-        if chain:
-            out.append("  callers found on its stack (a stale one may be among them): " + " <- ".join(chain[:16]))
+        exception, address, base, stack = crashes[0][1].groups()
     elif places:
-        t, m = places[0]
-        moved = int(m.group(2), 16) - copy.windows[1]
-        out.append("  the main thread at the time limit: %s" % names.where(int(m.group(1), 16) - moved))
-        chain = windows_chain(names, m.group(3), moved)
-        if chain:
-            out.append("  callers found on its stack (a stale one may be among them): " + " <- ".join(chain[:16]))
+        exception = None
+        address, base, stack = places[0][1].groups()
+    else:
+        return out
+    moved = int(base, 16) - copy.windows[1]
+    where = names.where(int(address, 16) - moved)
+    if exception is not None:
+        out.append("  exception 0x%s at %s%s" % (exception, where, stack.partition("; stack:")[0]))
+    else:
+        out.append("  the main thread at the time limit: %s" % where)
+    chain = windows_chain(names, stack, moved)
+    if chain:
+        out.append("  callers found on its stack (a stale one may be among them): " + " <- ".join(chain[:16]))
     return out
 
 
@@ -94,8 +95,12 @@ def summarise_fight(copy):
 
 
 def rows(title, seen):
-    """A title and a line for each (time, text) of what was seen; nothing without any."""
-    return [title] + ["    %7.1f s  %s" % one for one in seen] if seen else []
+    """Format the observations with their times. Include a title only if given and there are rows."""
+    if not seen:
+        return []
+    lines = [] if title is None else [title]
+    lines.extend("    %7.1f s  %s" % one for one in seen)
+    return lines
 
 
 def summarise_end(copy, names, seconds):
@@ -196,7 +201,7 @@ def summarise_plan(copy):
         title = "stopped at step %d of %d (%d done)" % (planner.stopped, steps, planner.stopped - 1)
     else:
         title = "%d of %d steps done" % (min(planner.index, steps), steps)
-    out = ["  plan: %s; presses and waits: %d" % (title, len(plan_notes))] + rows(None, plan_notes)[1:]
+    out = ["  plan: %s; presses and waits: %d" % (title, len(plan_notes))] + rows(None, plan_notes)
     out += rows("  the title's list of profiles, read from the copy's memory each time the step acted:", planner.list_views)
     if planner.guest_outcomes:
         out.append("  the guests: %s" % "; ".join("guest %d %s at %.1f s" % (g, how, t) for t, g, how in planner.guest_outcomes))

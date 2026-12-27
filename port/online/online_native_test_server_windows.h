@@ -114,6 +114,12 @@ static int wave_waits(void *stream)
 	return waits;
 }
 
+/* Mark a returned block done without losing its prepared flag. */
+static void wave_mark_done(struct wave_block *block)
+{
+	block->flags = (block->flags & ~(unsigned long)WAVE_OUT) | WAVE_DONE;
+}
+
 /* gives the oldest block back, as done; called with the lock held */
 static void wave_give_back(struct wave_device *device)
 {
@@ -129,7 +135,7 @@ static void wave_give_back(struct wave_device *device)
 	for (i = 1; i < device->count; i++)
 		device->waiting[i - 1] = device->waiting[i];
 	device->count--;
-	block->flags = (block->flags & ~(unsigned long)WAVE_OUT) | WAVE_DONE;
+	wave_mark_done(block);
 }
 
 /* the device's own thread: a block is done when the clock has passed its end */
@@ -147,7 +153,7 @@ static void *wave_thread(void *argument)
 			{
 				struct wave_block *block = device->waiting[--device->count];
 				memset(block->data, 0x5a, block->length);
-				block->flags = (block->flags & ~(unsigned long)WAVE_OUT) | WAVE_DONE;
+				wave_mark_done(block);
 			}
 		}
 		while (!device->stuck && wave_next_is_due(device))
@@ -244,10 +250,7 @@ static unsigned int wave_reset(struct wave_device *device)
 		return WAVE_NO_DRIVER;
 	pthread_mutex_lock(&device->lock);
 	while (device->count)
-	{
-		device->waiting[--device->count]->flags &= ~(unsigned long)WAVE_OUT;
-		device->waiting[device->count]->flags |= WAVE_DONE;
-	}
+		wave_mark_done(device->waiting[--device->count]);
 	pthread_mutex_unlock(&device->lock);
 	return 0;
 }

@@ -178,7 +178,7 @@ static void streams(void)
 	/* the far end goes away: transport_endpoint_receive 0xb4fa0 reads 0, and
 	   writing fails without stopping the program */
 	s = nonblocking_socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-	result = connect(s, (const sockaddr *)&to, 0x10);
+	connect(s, (const sockaddr *)&to, 0x10);
 	check(test_connection(s, 2000) == 1, "second connection made");
 	far = port_test_accept(listener);
 	port_test_close(far);

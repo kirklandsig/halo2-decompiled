@@ -109,7 +109,7 @@ from menu_screens import (LOBBY_SCREEN, RESULTS_SCREEN, SESSION_IN_GAME, SESSION
 #       new profile", START on the name screen, and B on the new profile's edit
 #       menu (Planner.guests_step)
 #   ("guests",): in the lobby, each guest presses START and takes the
-#       profile in focus. Wait for Session.house to show that player
+#       profile in focus. Wait for Session.read_session_details to show that player
 #       before starting the next guest. If no profile is available,
 #       close the list with B and skip that guest. Mark the copy
 #       "=guests" when every guest has had a turn. The host waits for this mark.

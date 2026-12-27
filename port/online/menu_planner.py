@@ -121,7 +121,7 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
         self.leave_move = None     # its move in the dialog under way: [time, taps, focus before, button]
         self.review = None         # a "review" step under way: [phase, time, taps]
         self.starting = None       # a "start-if-leader" step: [time, taps] of the leader's A, False for any other copy
-        self.read_house = None     # () -> the session's players and the machine's own, as Session.house reads them
+        self.read_house = None     # () -> the session's players and the machine's own, as Session.read_session_details reads them
         self.guest = None          # a "guests" or "make-guests" step under way: [the guest, phase, time, presses]
         self.guest_outcomes = []   # (time, guest, how its sign-in ended)
 
