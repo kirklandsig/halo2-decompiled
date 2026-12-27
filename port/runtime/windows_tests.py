@@ -164,6 +164,10 @@ RUNS = {
         ("under a folder named in Cyrillic, with a space", {"HALO2_PORT_ROOT": "LETTERS", "HALO2_PORT_GAMEPADS": "0"}),
         ("for a user Windows names no folder for", {"HALO2_PORT_TEST_MODE": "no-user-folder", "HALO2_PORT_GAMEPADS": "0"}),
     ],
+    "map_copies_test.cpp": [
+        (None, {}),
+        ("under a folder named in Cyrillic, with a space", {"HALO2_PORT_ROOT": "LETTERS", "HALO2_PORT_GAMEPADS": "0"}),
+    ],
     # (a fault the fix-up leaves, with no handler of the test's, ends in the start's crash report)
     "sse_fixup_test.cpp": [
         (None, {}),
