@@ -25,7 +25,7 @@ static void vertex(float x, float y, float w)
 {
 	D3DDevice_SetVertexDataColor(9, FRONT);
 	D3DDevice_SetVertexDataColor(10, BACK);
-	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (x - 320.5f) * w / 320.0f, (y - 240.5f) * w / -240.0f, 0.5f * w, w);
+	set_window_vertex(x, y, 0.5f * w, w);
 }
 
 enum shape { LIST, STRIP, FAN, QUAD, BEHIND, INDEXED, SHAPES };
@@ -111,21 +111,12 @@ static void shape_drawn(int kind, float left, bool turned)
 	D3DDevice_End();
 }
 
-static DWORD pixel(D3DSurface *surface, int x, int y)
-{
-	D3DLOCKED_RECT locked;
-	DWORD value;
-	D3DSurface_LockRect(surface, &locked, NULL, 0);
-	value = *(DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch + 4 * x);
-	D3DSurface_UnlockRect(surface);
-	return value;
-}
-
 /* Compare RGB at the left (clockwise) and right (counter-clockwise) sample points.
    A culled side must still have the clear colour. */
 static void check(char const *what, D3DSurface *back, DWORD clockwise, DWORD other)
 {
-	DWORD const left = pixel(back, 200, 130) | 0xff000000, right = pixel(back, 400, 130) | 0xff000000;
+	DWORD const left = surface_word_at(back, 200, 130) | 0xff000000;
+	DWORD const right = surface_word_at(back, 400, 130) | 0xff000000;
 	bool const good = left == clockwise && right == other;
 	test_failures += !good;
 	printf("%s twosided %s: clockwise %08lx (wanted %08lx), counter-clockwise %08lx (wanted %08lx)\n",
@@ -141,7 +132,7 @@ static D3DSurface *case_begun(D3DSurface *depth, int cull, int front, int on)
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_SetRenderTarget(back, depth);
 	set_viewport(0, 0, WIDTH, HEIGHT);
-	D3DDevice_Clear(0, NULL, 0xf3, CLEARED, 1.0f, 0);      /* the colour, the depth and the stencil */
+	D3DDevice_Clear(0, NULL, CLEAR_ALL_BUFFERS, CLEARED, 1.0f, 0);
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, cull);
 	D3DDevice_SetRenderState(D3DRS_FRONTFACE, front);
 	load_own_program(sides_program, 1);

@@ -788,7 +788,6 @@ static void port_value_emit(int k)
 		int const maximum = PORT_V_NAN + (int)(p->checks++ & 1);
 		port_a64_3(0x4e20f400u, maximum, maximum, d);   /* fmax */
 	}
-	port_value_used(k, k - 1);              /* frees it where nothing reads it */
 }
 
 /* Writes ARM64 code for count steps of port_row_steps at `at`, using at most `room` bytes.

@@ -28,14 +28,13 @@ enum
 	SCENES = 30,
 	PLAIN = 1000,                                      /* a scene of this number or more has no pixel stage: no depth
 	                                                      test, blend, alpha test or stencil test */
-	CLEAR_STENCIL = 7
+	INITIAL_STENCIL = 7, INCREMENT_AND_CLAMP = 0x1e02
 };
 
 /* a corner at a window place, with its w */
 static void vertex(float x, float y, float z, float w, DWORD color)
 {
-	D3DDevice_SetVertexDataColor(9, color);
-	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (x - 320.5f) * w / 320.0f, (y - 240.5f) * w / -240.0f, z * w, w);
+	set_colored_window_vertex(x, y, z * w, w, color);
 }
 
 /* the scene: one draw, the same for the same number. What the visibility
@@ -48,7 +47,7 @@ static UINT scene(DWORD number)
 	ULONGLONG timestamp = 0;
 	seed = 0x9e3779b9u + number * 7919u;
 	set_viewport(0, 0, WIDTH, HEIGHT);
-	D3DDevice_Clear(0, NULL, 0xf3, 0x20304050, 1.0f, CLEAR_STENCIL);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL_BUFFERS, 0x20304050, 1.0f, INITIAL_STENCIL);
 	set_viewport(LEFT, TOP, ACROSS, DOWN);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, plain ? 0 : number % 3);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, !plain && number % 4 < 2);
@@ -156,7 +155,7 @@ static result scene_checked(DWORD number, DWORD const rows[32], D3DSurface *dept
 			r.depths += depths[1][y][x] != word;
 			r.kept += touched && kept;
 			r.holes += touched && !kept;
-			UINT const increments = (depths[0][y][x] & 255) - CLEAR_STENCIL;
+			UINT const increments = (depths[0][y][x] & 255) - INITIAL_STENCIL;
 			all += increments;
 			if (kept)
 				expected += increments;
@@ -205,7 +204,7 @@ int main()
 	D3DDevice_SetRenderState(D3DRS_STENCILWRITEMASK, 0xffffffff);
 	D3DDevice_SetRenderState(D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP);
 	D3DDevice_SetRenderState(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
-	D3DDevice_SetRenderState(D3DRS_STENCILPASS, 0x1e02);   /* one more, stopping at 255 */
+	D3DDevice_SetRenderState(D3DRS_STENCILPASS, INCREMENT_AND_CLAMP);   /* one more, stopping at 255 */
 	for (DWORD number = 0; number < SCENES; number++)
 	{
 		char const *name = pattern_of(number, rows);

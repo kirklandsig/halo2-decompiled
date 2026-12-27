@@ -66,17 +66,34 @@ OWN_ROOM = OWN_PASSES + 36
 ShapeCounts = namedtuple("ShapeCounts", "listed made_ahead taken waited made_at_draw")
 AgainCounts = namedtuple("AgainCounts", "level_passes unused_released used_released second_draw third_draw")
 
+# The last three columns count shapes using an open pipeline in place of their own.
+# They count all such shapes, those still waiting at the end and those waiting after the first frames.
+LevelCounts = namedtuple("LevelCounts", "loaded passes available listed made_ahead ready taken made_at_draw "
+                         "wait_ms temporary remaining before_wait", defaults=(None, None))
+PipelineCounts = namedtuple("PipelineCounts", "used_released unused_released rebuilt used unused")
+
+
+def record_fields(lines, prefix, skip=1):
+    """Return the fields after skip leading words, preserving their spelling for exact checks and reports."""
+    return [line.split()[skip:] for line in lines if line.startswith(prefix + " ")]
+
 
 def numeric_rows(lines, prefix, skip=1):
     """Return one list of integers for each line that starts with prefix and a space.
     Ignore the first skip words, including the label and any level number."""
-    return [[int(n) for n in line.split()[skip:]] for line in lines if line.startswith(prefix + " ")]
+    return [[int(n) for n in row] for row in record_fields(lines, prefix, skip)]
 
 
 def remove_lists(paths):
     """Remove the saved shape lists, including any left by an interrupted run."""
     for path in paths:
         path.unlink(missing_ok=True)
+
+
+def shape_vulkan_settings():
+    """Select Vulkan and the caller's device or the default software driver."""
+    return dict(HALO2_PORT_GRAPHICS="vulkan",
+                HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE))
 
 
 def run_shapes_test(objs, log, report):
@@ -93,14 +110,14 @@ def run_shapes_test(objs, log, report):
     lists = dict((tag, OUT / ("shapes-%s.bin" % tag)) for tag in ("first", "waits", "draws"))
     remove_lists(lists.values())
     clean = test_settings.fresh()
-    clean.update(HALO2_PORT_GRAPHICS="vulkan", HALO2_PORT_RASTER_THREADS="4",
-                 HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE),
+    clean.update(shape_vulkan_settings(), HALO2_PORT_RASTER_THREADS="4",
                  # (the whole list made, none of it given back: more shapes than the software device keeps)
                  HALO2_PORT_VULKAN_PIPELINES="0",
                  # (nor the game's own passes, one of which has a shape of this test's)
                  HALO2_PORT_OWN_SHAPES="0")
 
-    def kept(tag):
+    def run_shape_case(tag):
+        """Run one drawing case and collect its checks, pipeline counts, shader count and frame hashes."""
         env = dict(clean, **{"first": {"PIXEL_TEST_SHAPE_FIRST": "1"}, "waits": {"HALO2_PORT_SHAPES_WAIT": "1"},
                              "draws": {}}[tag])
         result = run_built(exe, log, env, "vulkan-shapes-" + tag, lists[tag])
@@ -113,7 +130,7 @@ def run_shapes_test(objs, log, report):
                 "drawn": [line for line in lines if line.startswith("drawn ")],
                 "vulkan": any(line.startswith("backend vulkan") for line in lines), "checks": len(checks)}
 
-    runs = {"first": kept("first")}
+    runs = {"first": run_shape_case("first")}
     if not runs["first"]["vulkan"]:
         report.append("the shapes kept from run to run (%s): NOT RUN: no Vulkan here" % SHAPES_TEST)
         return 0
@@ -123,7 +140,7 @@ def run_shapes_test(objs, log, report):
     for tag in ("waits", "draws"):
         shutil.copy(lists["first"], lists[tag])
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
-        runs.update(zip(("waits", "draws"), pool.map(kept, ("waits", "draws"))))
+        runs.update(zip(("waits", "draws"), pool.map(run_shape_case, ("waits", "draws"))))
     first, waits, draws = (runs[tag]["counts"] for tag in ("first", "waits", "draws"))
     written = {tag: r["written"] for tag, r in runs.items()}
     shared = first.made_at_draw - 1  # Only the first run draws the extra shape.
@@ -145,16 +162,20 @@ def run_shapes_test(objs, log, report):
     return 0 if good else 1
 
 
-def run_levels(exe, tag, words, settings):
-    """one run of levels_test.cpp with these words, on the backend with these settings, or on the headless device (None):
-    its status, its lines, and the numbers of some of them"""
+def shape_environment():
+    """Start a level or pass test with two raster threads and no shape file unless the case selects one."""
     env = test_settings.fresh()
     env.update(HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_SHAPES="0")
     env.setdefault("LP_NUM_THREADS", "2")
+    return env
+
+
+def run_levels(exe, tag, words, settings):
+    """Run levels_test.cpp and collect its status, output lines, counts and hashes. None selects the headless device."""
+    env = shape_environment()
     if settings is not None:
-        env.update(HALO2_PORT_VULKAN_OPEN_SHAPES="0")        # (as on a card)
-        env.update(settings, HALO2_PORT_GRAPHICS="vulkan",
-                   HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE))
+        env["HALO2_PORT_VULKAN_OPEN_SHAPES"] = "0"  # as on a card
+        env.update(settings, **shape_vulkan_settings())
     output, _, status = run_test_program([exe, *words], env)
     (OUT / ("levels-%s.out" % tag)).write_text(output)
     lines = output.splitlines()
@@ -226,68 +247,88 @@ def run_levels_with_lists(exe):
         return {name: result for got in pool.map(with_its_list, chains) for name, result in got.items()}
 
 
+def level_counts(row):
+    """Name the counts after the level number in a levels_part record."""
+    return LevelCounts(*row[:len(LevelCounts._fields)])
+
+
+def levels_in(run):
+    """Give each level's counts names while keeping the original rows for failure reports."""
+    return [level_counts(row) for row in run["level"]]
+
+
 def level_return_ready(row):
     """Check the first level's return, when its open pipelines and the draws' own pipelines must all be ready."""
     if len(row) < 11:
         return False
-    _, passes, available, listed, made, ready, taken, made_at_draw, _, temporary, remaining = row[:11]
-    found = passes == LEVELS_SHAPES and available == 0
-    prepared = listed == made == ready == LEVELS_SHAPES + LEVELS_OWN
-    used = taken == LEVELS_OWN and made_at_draw == 0
-    return found and prepared and used and temporary == remaining == 0
+    level = level_counts(row)
+    found = level.passes == LEVELS_SHAPES and level.available == 0
+    prepared = level.listed == level.made_ahead == level.ready == LEVELS_SHAPES + LEVELS_OWN
+    used = level.taken == LEVELS_OWN and level.made_at_draw == 0
+    return found and prepared and used and level.temporary == level.remaining == 0
 
 
-# For the "levels" scenario, run_levels drops the level number from both rows printed by levels_part.
-# "level"  0 levels loaded, 1 passes found, 2 already available, 3 shapes listed, 4 made ahead,
-#          5 ready before the wait ends, 6 taken by draws, 7 made at a draw, 8 milliseconds waited,
-#          9 shapes using an open pipeline at first, 10 still using one at the end, 11 after the first frames.
-# "kept"   0 released after use, 1 released unused, 2 made again, 3 still held after use, 4 ready but unused.
+def no_releases(run):
+    """Require a final record with zero releases of both used and unused pipelines."""
+    kept = run["kept"]
+    return bool(kept) and kept[-1][:2] == [0, 0]
+
+
 def check_levels_made(got, check):
     """Check which pipelines are ready when a level loads, which its draws use and which the device releases."""
     ahead, short, off, young = (got[name] for name in ("ahead", "short", "off", "young"))
+    first_visits = [level_counts(row) for row in ahead["level"][:-1]]
     check(len(ahead["level"]) == LEVELS + 1 and all(
-        l[1] == l[3] == l[4] == l[5] == LEVELS_SHAPES and l[6] == LEVELS_DRAWN and l[7] == 0 and l[9] >= LEVELS_OWN and
-        l[10] == 0 for l in ahead["level"][:-1]),
+        level.passes == level.listed == level.made_ahead == level.ready == LEVELS_SHAPES and
+        level.taken == LEVELS_DRAWN and level.made_at_draw == 0 and level.temporary >= LEVELS_OWN and
+        level.remaining == 0 for level in first_visits),
           "ahead: a level's shapes not all made before its first frame, or not all its draws found one: %s" % ahead["level"])
-    # On the return to the first level, prepare both its open shapes and every shape its draws used before.
     check(ahead["level"] and level_return_ready(ahead["level"][-1]),
           "ahead: a level come again without what it drew before: %s" % ahead["level"][-1:])
-    check(ahead["kept"] and all(k[3] + k[4] <= LEVELS_ROOM + LEVELS_OWN for k in ahead["kept"]) and
-          sum(ahead["kept"][-1][:2]) >= (LEVELS - 2) * (LEVELS_SHAPES + LEVELS_OWN) and ahead["kept"][-1][2] > 0,
+    kept = [PipelineCounts(*row[:len(PipelineCounts._fields)]) for row in ahead["kept"]]
+    check(kept and all(p.used + p.unused <= LEVELS_ROOM + LEVELS_OWN for p in kept) and
+          kept[-1].used_released + kept[-1].unused_released >= (LEVELS - 2) * (LEVELS_SHAPES + LEVELS_OWN) and
+          kept[-1].rebuilt > 0,
           "ahead: the pipelines past the room of %d not given back, or none made again: %s" % (LEVELS_ROOM, ahead["kept"][-1:]))
     # One open pipeline serves each pass with either bitmap. No draw needs a temporary replacement.
-    check(len(got["open"]["level"]) == LEVELS + 1 and all(
-        l[1] == l[3] == l[4] == LEVELS_SHAPES and l[6] == LEVELS_DRAWN and l[7] == l[9] == l[10] == 0
-        for l in got["open"]["level"]),
+    opened = levels_in(got["open"])
+    check(len(opened) == LEVELS + 1 and all(
+        level.passes == level.listed == level.made_ahead == LEVELS_SHAPES and level.taken == LEVELS_DRAWN and
+        level.made_at_draw == level.temporary == level.remaining == 0 for level in opened),
           "open: more than one pipeline for a material, or one made at a draw: %s" % got["open"]["level"])
-    settled = [line.split()[1:] for line in got["settled"]["lines"] if line.startswith("list ")]
+    settled = record_fields(got["settled"]["lines"], "list")
     check(settled == [[str(LEVELS_OWN), "0"]], "settled: of a list of settled shapes (on it, made at the start) some were made "
           "though the open ones are alone: %s" % settled)
-    check(short["level"] and any(l[5] < l[1] for l in short["level"]), "short: the time given was enough for every level")
-    check(short["level"] and all(l[10] == 0 for l in short["level"]), "short: a draw's own pipeline never came")
-    check(off["level"] and all(l[0] == l[4] == l[9] == 0 for l in off["level"]) and
-          off["kept"] and off["kept"][-1][:2] == [0, 0],
+    limited = levels_in(short)
+    check(limited and any(level.ready < level.passes for level in limited), "short: the time given was enough for every level")
+    check(limited and all(level.remaining == 0 for level in limited), "short: a draw's own pipeline never came")
+    disabled = levels_in(off)
+    check(disabled and all(level.loaded == level.made_ahead == level.temporary == 0 for level in disabled) and
+          no_releases(off),
           "off: something made ahead or given back")
-    check(young["kept"] and young["kept"][-1][:2] == [0, 0], "young: a pipeline given back before its time: %s" % young["kept"][-1:])
+    check(no_releases(young), "young: a pipeline given back before its time: %s" % young["kept"][-1:])
 
 
 def check_levels_listed(got, want, check):
-    """what a list left by another run does for a level. WANT: the headless device's pictures"""
-    check(len(got["listed"]["level"]) == LEVELS + 1 and all(l[7] == l[10] == 0 for l in got["listed"]["level"]),
+    """Check what a list left by another run does for a level. WANT holds the headless device's pictures."""
+    listed = levels_in(got["listed"])
+    check(len(listed) == LEVELS + 1 and all(level.made_at_draw == level.remaining == 0 for level in listed),
           "listed: a shape of the list made at a draw: %s" % got["listed"]["level"])
-    # (what the list knows of a level is made for it once more, so no draw needs an open one)
-    check(len(got["listed"]["level"]) == LEVELS + 1 and got["listed"]["level"][-1][9] == 0,
+    # The returning level has all its own pipelines, so no draw needs an open one.
+    check(len(listed) == LEVELS + 1 and listed[-1].temporary == 0,
           "listed: the level the list knows drawn with other shapes: %s" % got["listed"]["level"][-1:])
-    # (and a form the list does not have finds the pass's open shape made)
-    check(len(got["halved"]["level"]) == 4 and all(l[7] == l[10] == 0 for l in got["halved"]["level"]) and
-          got["halved"]["level"][0][9] > 0,
+    # A form missing from the list can use the pass's open pipeline.
+    halved = levels_in(got["halved"])
+    check(len(halved) == 4 and all(level.made_at_draw == level.remaining == 0 for level in halved) and
+          halved[0].temporary > 0,
           "halved: a form of a known pass that the list does not have made at a draw: %s" % got["halved"]["level"])
     # columns of "list": the shapes on the file's list, and those made at the start: the room's. The level drawn then has
     # all its shapes behind those: made when it comes, none at a draw and none stood in for
     behind = got["behind"]
     long_list = numeric_rows(behind["lines"], "list")
     check(long_list == [[3 * LEVELS_OWN, LEVELS_ROOM]], "behind: the list, or what the start made of it: %s" % long_list)
-    check(len(behind["level"]) == 2 and all(l[7] == l[9] == l[10] == 0 for l in behind["level"]),
+    visits = levels_in(behind)
+    check(len(visits) == 2 and all(level.made_at_draw == level.temporary == level.remaining == 0 for level in visits),
           "behind: shapes past the room on the list not made when their level came: %s" % behind["level"])
     check(len(want) > 2 and [line.split()[2:] for line in behind["hash"]] == [want[2].split()[2:]] * 2,
           "behind: not the headless device's pictures")
@@ -318,9 +359,8 @@ def check_levels_other(got, check):
           "trails: a trail's shape not made before its draw: %s" % trails)
     check(len(got["trails"]["hash"]) == 2 and got["trails"]["hash"] == got["trails-headless"]["hash"],
           "trails: not the headless device's pictures: %s, %s" % (got["trails"]["hash"], got["trails-headless"]["hash"]))
-    # columns of "few": made ahead for the level, of them there after presents alone with room for 20, and those though a
-    # likelier one went
-    few = [line.split()[1:] for line in got["few"]["lines"] if line.startswith("few ")]
+    # Count pipelines prepared, those kept after presents alone and those kept at a likelier candidate's expense.
+    few = record_fields(got["few"]["lines"], "few")
     check(few == [[str(LEVELS_SHAPES), "20", "0"]], "few: not the least likely shapes given back: %s" % few)
 
 
@@ -372,6 +412,7 @@ def run_levels_test(objs, log, report):
         got.update(listed.result())
     wrong, check = check_runs(got)
     want = got["headless"]["hash"]
+    # Expect LEVELS distinct first-picture hashes in LEVELS + 1 samples, including the return visit.
     check(len(want) == LEVELS + 1 and len(set(line.split()[2] for line in want)) == LEVELS, "the levels' pictures differ")
     if not any(line.startswith("backend vulkan") for line in got["ahead"]["lines"]):
         report.append("levels one after another (%s): the walk through a level's materials %s; the rest NOT RUN: no Vulkan "
@@ -397,18 +438,16 @@ def run_own(exe, job):
     """one run of own_test.cpp: its status, its lines, the counts of its "own" line and its pictures' sums. A fourth word in
     the job names the list of shapes the run begins with"""
     tag, arguments, settings = job[:3]
-    env = test_settings.fresh()
-    env.update(HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_SHAPES="0")
-    env.setdefault("LP_NUM_THREADS", "2")
+    env = shape_environment()
     if settings is not None:
         shapes = OUT / ("own-%s.shapes" % tag)
         shapes.unlink(missing_ok=True)
         if len(job) > 3:
             shutil.copy(OUT / ("own-%s.shapes" % job[3]), shapes)
         # Allow up to 60 seconds for a level's shapes on a busy PC.
-        env.update({"HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_SHAPES": str(shapes), "HALO2_PORT_SHAPES_WAIT": "1",
-                    "HALO2_PORT_LEVEL_SHAPES": "60",
-                    "HALO2_PORT_VULKAN_DEVICE": os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)}, **settings)
+        env.update(shape_vulkan_settings(), HALO2_PORT_SHAPES=str(shapes), HALO2_PORT_SHAPES_WAIT="1",
+                   HALO2_PORT_LEVEL_SHAPES="60")
+        env.update(settings)
     output, _, status = run_test_program([exe, *arguments], env)
     (OUT / ("own-%s.out" % tag)).write_text(output)
     lines = output.splitlines()
@@ -420,10 +459,9 @@ def run_own(exe, job):
 def fill_own_list(filler, full):
     """Run three levels of levels_test.cpp to write their shapes to full.
     The list contains more shapes than some runs can prepare at startup."""
-    env = test_settings.fresh()
-    env.update(HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_GRAPHICS="vulkan", HALO2_PORT_SHAPES=str(full),
-               HALO2_PORT_OWN_SHAPES="0", HALO2_PORT_VULKAN_OPEN_SHAPES="0", LP_NUM_THREADS="2",
-               HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE))
+    env = shape_environment()
+    env.update(shape_vulkan_settings(), HALO2_PORT_SHAPES=str(full), HALO2_PORT_OWN_SHAPES="0",
+               HALO2_PORT_VULKAN_OPEN_SHAPES="0", LP_NUM_THREADS="2")
     run_test_program([filler, "levels", "3"], env)
 
 
@@ -495,9 +533,10 @@ def check_own_again(got, check):
               "%s: pipelines that were there when a level came went before its draws: %s" % (name, still))
     # (nothing given back: a level's arrival costs a draw nothing, also one whose own pipeline was just being made)
     for name in ("seed", "check", "later"):
-        check(any(line.startswith("again ") and line.split()[4:] == ["0", "0"] for line in got[name]["lines"]),
-              "%s: a pipeline made at a draw after a level came: %s" % (
-                  name, [line for line in got[name]["lines"] if line.startswith("again ")]))
+        again_lines = [line for line in got[name]["lines"] if line.startswith("again ")]
+        # Only the two draw counts matter here. Keep the full lines in the failure message.
+        check(any(line.split()[4:] == ["0", "0"] for line in again_lines),
+              "%s: a pipeline made at a draw after a level came: %s" % (name, again_lines))
 
 
 def run_own_test(objs, log, report):

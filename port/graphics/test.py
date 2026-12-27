@@ -293,6 +293,19 @@ def counted(checks):
     return good, len(checks) - good
 
 
+def output_with_errors(output, errors):
+    """Append each diagnostic with a prefix so it cannot be mistaken for a check."""
+    return output + "".join("stderr: " + line + "\n" for line in errors.splitlines())
+
+
+def checks_in_output(output, status):
+    """Return the pass count, failures in order and whether the run exited cleanly with checks and a done 0 line."""
+    checks = re.findall(r"^(PASS|FAIL) (.*)$", output, re.M)
+    failed = [what for state, what in checks if state == "FAIL"]
+    complete = status == 0 and "\ndone 0" in output and bool(checks)
+    return len(checks) - len(failed), failed, complete
+
+
 def run_faults_test(objs, log, report):
     """faults_test.cpp, a run for each of FAULTS_PARTS; returns 0 when every check of every part passes"""
     exe = build_test(FAULTS_TEST, objs, log)
@@ -307,7 +320,7 @@ def run_faults_test(objs, log, report):
         if mode == "vulkan":
             set_vulkan_environment(env)
         output, errors, status = run_test_program([exe, part], env)
-        output += "".join("stderr: " + line + "\n" for line in errors.splitlines())
+        output = output_with_errors(output, errors)
         (OUT / ("%s-%s-%s.out" % (exe.name, mode, part))).write_text(output)
         return output, status
 
@@ -325,12 +338,11 @@ def run_faults_test(objs, log, report):
             continue
         for part in FAULTS_PARTS[mode]:
             output, status = got[mode, part]
-            checks = re.findall(r"^(PASS|FAIL) (.*)$", output, re.M)
-            good, wrong = counted(checks)
+            good, failures, complete = checks_in_output(output, status)
             passed += good
-            failed_checks += wrong
-            lines += ["  FAIL %s" % what for state, what in checks if state != "PASS"]
-            if status != 0 or "\ndone 0" not in output or not checks or wrong:
+            failed_checks += len(failures)
+            lines += ["  FAIL %s" % what for what in failures]
+            if not complete or failures:
                 bad.append(part)
                 if status == "timeout" or "\ndone " not in output:
                     lines.append("  %s: stopped early or failed (exit %s)" % (part, status))
@@ -423,9 +435,9 @@ def run_passed_cases(exe, mode):
              ("nowhere", "on", str(OUT / "no-such-folder" / "passed.txt"), None))
     for name, word, setting, every in cases:
         env = prepare_passed_run(mode, word, setting, every)
-        runs[name] = run_test_program([exe, word], env)
-        (OUT / ("%s-%s-%s.out" % (exe.name, mode, name))).write_text(
-            runs[name][0] + "".join("stderr: " + line + "\n" for line in runs[name][1].splitlines()))
+        output, errors, status = run_test_program([exe, word], env)
+        runs[name] = output, errors, status
+        (OUT / ("%s-%s-%s.out" % (exe.name, mode, name))).write_text(output_with_errors(output, errors))
     return runs
 
 
@@ -433,12 +445,11 @@ def run_passed_cases(exe, mode):
 def count_passed_checks(runs, lines):
     good, bad = 0, 0
     for name, (out, _, status) in runs.items():
-        checks = re.findall(r"^(PASS|FAIL) (.*)$", out, re.M)
-        passed, failed = counted(checks)
+        passed, failures, complete = checks_in_output(out, status)
         good += passed
-        bad += failed
-        lines += ["  FAIL (%s) %s" % (name, what) for state, what in checks if state != "PASS"]
-        if status != 0 or "\ndone 0" not in out or not checks:
+        bad += len(failures)
+        lines += ["  FAIL (%s) %s" % (name, what) for what in failures]
+        if not complete:
             lines.append("  %s: stopped early or failed (exit %s)" % (name, status))
     return good, bad
 

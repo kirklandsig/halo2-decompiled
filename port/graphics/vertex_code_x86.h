@@ -306,7 +306,7 @@ static void port_row_code_indexed(__m128 *group, int constant)
 		group[(PORT_ROW_CONSTANT + i) * PORT_PROGRAM_GROUPS] = part[i];
 }
 
-/* call to(the group, number) */
+/* Emit a call to the given function with the group and number as arguments. */
 static void port_rc_call(struct port_row_writer *c, void (*to)(__m128 *group, int number), int number)
 {
 	port_rc_byte(c, 0x68);                  /* push number */
@@ -354,8 +354,8 @@ static void port_rc_whole(struct port_row_writer *c)
 
 /* Writes code to read one constant per lane through the address register and put
    the four x values in one row, the four y values in the next, and so on.
-   The code calls port_row_code_indexed when inline reads are off or the step's
-   constant number is outside 0 to 255.
+   The step supplies an eight-bit constant number. When inline reads are off,
+   the code calls port_row_code_indexed.
 
    For inline reads, port_rc_whole rounds each address down once when the step
    writes the address register. It converts toward zero and subtracts 1 if the
@@ -375,7 +375,7 @@ static void port_rc_indexed(struct port_row_writer *c, int constant)
 {
 	DWORD const whole = (DWORD)PORT_ROW_PLACE(PORT_ROW_WHOLE);
 	unsigned l;
-	if (!port_rc_indexed_inline() || constant < 0 || constant > 255)
+	if (!port_rc_indexed_inline())
 	{
 		port_rc_call(c, port_row_code_indexed, constant);
 		return;
@@ -440,7 +440,7 @@ static struct port_rc_rows port_rc_rows_of(struct port_row_step const *s, int is
 	{
 		unsigned const bit = 8u >> i;
 		to.temporary[i] = mask & bit ? first + i : -1;
-		to.output[i] = !s->output_from_scalar == !is_scalar && (s->output_mask & bit) ? s->output_row + i : -1;
+		to.output[i] = s->output_from_scalar == is_scalar && (s->output_mask & bit) ? s->output_row + i : -1;
 	}
 	return to;
 }

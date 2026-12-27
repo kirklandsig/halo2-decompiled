@@ -20,6 +20,7 @@
 #include "test_drawing.h"
 
 enum { WIDTH = 640, HEIGHT = 480, CELLS = 8, WIDE = WIDTH / CELLS, HIGH = 36, EDGE = 4, SIDE = 16, PICTURES = 3 };
+enum { PALETTE_ONE_REFERENCE = PORT_COMMON_TYPE_PALETTE | 1, PALETTE_INDEX_FORMAT = 0x0b, PALETTE_INDEX = 7 };
 static DWORD const CLEARED = 0xff101010, WHITE = 0xffffffff;
 
 static unsigned failures;
@@ -126,13 +127,13 @@ static D3DSurface *drawn_on[2];
 static void corner_colors(void)
 {
 	D3DPIXELSHADERDEF program;
-	show_register(&program, 0, 4);
+	show_register(&program, 0, VERTEX_COLOR_REGISTER);
 }
 
 static void texture_colors(void)
 {
 	D3DPIXELSHADERDEF program;
-	show_register(&program, 1, 8);
+	show_register(&program, 1, FIRST_TEXTURE_REGISTER);
 }
 
 static void fill(BYTE *to, DWORD color)
@@ -160,7 +161,7 @@ static void constants_row(int row)
 		float const now[8] = { WIDTH * 0.5f, HEIGHT * -0.5f, DEPTH_STEPS, 0.0f, WIDTH * 0.5f + 0.5f + (float)(cell * WIDE),
 			HEIGHT * 0.5f + 0.5f, 0.0f, 0.0f };
 		memcpy(constants, now, sizeof(constants));
-		D3DDevice_SetVertexShaderConstant(-86, constants, 2);
+		D3DDevice_SetVertexShaderConstant(WINDOW_SCALE_REGISTER, constants, 2);
 		spoil(constants, sizeof(constants));
 		given_rectangle(0, row, color_of(cell));
 	}
@@ -174,10 +175,10 @@ static void pixel_program_row(int row)
 	for (int cell = 0; cell < CELLS; cell++)
 	{
 		memset(&program, 0, sizeof(program));
-		program.PSCombinerCount = 0x11100;
+		program.PSCombinerCount = FINAL_COMBINER_ONLY;
 		program.PSFinalCombinerConstant0 = color_of(cell);
 		program.PSFinalCombinerInputsABCD = 0x1;
-		program.PSFinalCombinerInputsEFG = 0x11 << 8;
+		program.PSFinalCombinerInputsEFG = (ALPHA_INPUT | 1) << 8;
 		D3DDevice_SetPixelShaderProgram(&program);
 		spoil(&program, sizeof(program));
 		given_rectangle(cell, row, WHITE);
@@ -259,9 +260,9 @@ static void palette_header_row(int row)
 	static D3DPalette own;
 	texture_colors();
 	for (int i = 0; i < 2; i++)
-		for (int k = 0; k < 256; k++)
-			palettes[i][k] = k == 7 ? turns_color(i) : WHITE;
-	own.Common = 0x30001;
+		for (int k = 0; k < PORT_PALETTE_ENTRIES; k++)
+			palettes[i][k] = k == PALETTE_INDEX ? turns_color(i) : WHITE;
+	own.Common = PALETTE_ONE_REFERENCE;
 	D3DDevice_SetTexture(0, numbered);
 	for (int cell = 0; cell < CELLS; cell++)
 	{
@@ -379,7 +380,7 @@ static void target_header_row(int row)
 		own = *drawn_on[cell & 1];
 		D3DDevice_SetRenderTarget(&own, NULL);
 		set_viewport(0, 0, SIDE, SIDE);
-		D3DDevice_Clear(0, NULL, 0xf0, color_of(cell), 1.0f, 0);
+		D3DDevice_Clear(0, NULL, CLEAR_ALL_CHANNELS, color_of(cell), 1.0f, 0);
 		own = *drawn_on[~cell & 1];
 	}
 	D3DDevice_SetRenderTarget(back, depth);
@@ -439,7 +440,7 @@ static void begin_picture(void)
 {
 	D3DDevice_SetRenderTarget(back, depth);
 	set_viewport(0, 0, WIDTH, HEIGHT);
-	D3DDevice_Clear(0, NULL, 0xf3, CLEARED, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL_BUFFERS, CLEARED, 1.0f, 0);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
@@ -650,9 +651,7 @@ static void release_picture(void)
 	given_rectangle(0, 0, WHITE);
 	D3DDevice_SetTexture(0, NULL);
 	port_video_usage(&after, &free_bytes);
-	D3DSurface_LockRect(back, &locked, NULL, 0);
-	pixel = *(DWORD const *)((BYTE const *)locked.pBits + HIGH / 2 * locked.Pitch + 4 * (WIDE / 2));
-	D3DSurface_UnlockRect(back);
+	pixel = surface_word_at(back, WIDE / 2, HIGH / 2);
 	check("a texture released while it is set", (pixel | 0xff000000u) == color_of(4) && before == after);
 	D3DDevice_Swap(0);
 }
@@ -711,15 +710,15 @@ int main(int argc, char **argv)
 	D3DDevice_GetDepthStencilSurface(&depth);
 	buffer = (corner_words *)port_video_alloc(8 * CELLS * 4 * sizeof(corner_words), 4096);
 	texture = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
-	numbered = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, (D3DFORMAT)0x0b, D3DRTYPE_TEXTURE);
+	numbered = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, PALETTE_INDEX_FORMAT, D3DRTYPE_TEXTURE);
 	D3DLOCKED_RECT locked;
 	D3DTexture_LockRect(numbered, 0, &locked, NULL, 0);
-	memset(locked.pBits, 7, SIDE * SIDE);
+	memset(locked.pBits, PALETTE_INDEX, SIDE * SIDE);
 	D3DTexture_UnlockRect(numbered, 0);
 	for (int i = 0; i < 2; i++)
 	{
 		texels[i] = (BYTE *)port_video_alloc(SIDE * SIDE * 4, 4096);
-		palettes[i] = (D3DCOLOR *)port_video_alloc(256 * sizeof(D3DCOLOR), 4096);
+		palettes[i] = (D3DCOLOR *)port_video_alloc(PORT_PALETTE_ENTRIES * sizeof(D3DCOLOR), 4096);
 		drawn[i] = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 		drawn_on[i] = D3DTexture_GetSurfaceLevel2(drawn[i], 0);
 	}

@@ -33,6 +33,50 @@ def test_counts_and_early_exit():
     assert lines == ["  FAIL (one) second", "  two: stopped early or failed (exit 3)"]
 
 
+def test_faults_and_passed_logs_keep_diagnostics_separate(tmp_path, monkeypatch):
+    monkeypatch.setattr(graphics, "OUT", tmp_path)
+    monkeypatch.setattr(graphics.test_settings, "fresh", dict)
+    monkeypatch.setattr(graphics, "build_test", lambda *args: tmp_path / "faults")
+    runs = {"on": ("PASS first\ndone 0\n", "FAIL diagnostic\n\nlast", 0),
+            "bad": ("FAIL second\nFAIL third\ndone 1\n", "", 1),
+            "late": ("PASS fourth\n", "", "timeout")}
+    monkeypatch.setattr(graphics, "FAULTS_PARTS", {"headless": tuple(runs)})
+    monkeypatch.setattr(graphics, "run_test_program", lambda args, env: runs.get(args[1], runs["on"]))
+    report = []
+    assert graphics.run_faults_test([], [], report) == 1
+    assert report[0].endswith("3 parts, 2 checks pass, 2 fail; parts failing: bad, late")
+    assert report[1:] == ["  FAIL second", "  FAIL third", "  late: stopped early or failed (exit timeout)"]
+    passed = graphics.run_passed_cases(tmp_path / "passed", "headless")
+    assert passed["error"] == runs["on"]
+    for name in ("faults-headless-on.out", "passed-headless-error.out"):
+        assert (tmp_path / name).read_text() == runs["on"][0] + "stderr: FAIL diagnostic\nstderr: \nstderr: last\n"
+
+
+def test_shape_cases_keep_their_own_settings(tmp_path, monkeypatch):
+    monkeypatch.setattr(shapes, "OUT", tmp_path)
+    monkeypatch.setattr(shapes.test_settings, "fresh", lambda: {"LP_NUM_THREADS": "6"})
+    monkeypatch.setenv("HALO2_PORT_VULKAN_DEVICE", "selected")
+    runs = []
+
+    def run(args, env):
+        runs.append(env)
+        return "", "", 0
+
+    monkeypatch.setattr(shapes, "run_test_program", run)
+    shapes.run_levels("levels", "headless", ["levels", 1], None)
+    shapes.run_levels("levels", "listed", ["levels", 1], {"HALO2_PORT_SHAPES": "saved"})
+    shapes.run_own("own", ("turn", [1], {"HALO2_PORT_SHAPES_WAIT": "0"}))
+    shapes.fill_own_list("levels", tmp_path / "full")
+    headless, listed, own, full = runs
+    assert "HALO2_PORT_GRAPHICS" not in headless and headless["HALO2_PORT_SHAPES"] == "0"
+    assert all(env["HALO2_PORT_RASTER_THREADS"] == "2" for env in runs)
+    assert all(env["HALO2_PORT_VULKAN_DEVICE"] == "selected" for env in runs[1:])
+    assert [env["LP_NUM_THREADS"] for env in runs] == ["6", "6", "6", "2"]
+    assert listed["HALO2_PORT_SHAPES"] == "saved" and listed["HALO2_PORT_VULKAN_OPEN_SHAPES"] == "0"
+    assert own["HALO2_PORT_SHAPES"] == str(tmp_path / "own-turn.shapes") and own["HALO2_PORT_SHAPES_WAIT"] == "0"
+    assert full["HALO2_PORT_SHAPES"] == str(tmp_path / "full") and full["HALO2_PORT_OWN_SHAPES"] == "0"
+
+
 def test_saved_lists_can_be_removed_twice(tmp_path):
     paths = [tmp_path / name for name in ("first", "waits", "draws")]
     paths[0].touch()
@@ -71,6 +115,29 @@ def test_return_to_first_level():
         assert shapes.level_return_ready(changed) == (column in (0, 8, 11))
 
 
+def test_level_counts_and_exact_lists():
+    first = [1, 62, 0, 62, 62, 62, 28, 0, 10, 49, 0, 1]
+    revisit = [8, 62, 0, 111, 111, 111, 49, 0, 12, 0, 0, 0]
+    got = {"ahead": {"level": [first] * shapes.LEVELS + [revisit], "kept": [[500, 55, 1, 96, 49]]},
+           "open": {"level": [first[:9] + [0, 0, 0]] * (shapes.LEVELS + 1)},
+           "short": {"level": [first[:5] + [61] + first[6:]]},
+           "off": {"level": [[0] * 12], "kept": [[0, 0, 0, 1, 1]]},
+           "young": {"kept": [[0, 0, 0, 1, 1]]}, "settled": {"lines": ["list 49 0"]},
+           "quiet": {"lines": ["quiet 25 1 24 0"] * 2}, "few": {"lines": ["few 62 20 0"]},
+           "trails": {"lines": ["trails 0 made at a draw, 1 drawn"], "hash": ["a", "b"]},
+           "trails-headless": {"hash": ["a", "b"]}}
+    wrong, check = shapes.check_runs({})
+    shapes.check_levels_made(got, check)
+    shapes.check_levels_other(got, check)
+    assert not wrong
+    got["settled"]["lines"] = ["list 49 00"]
+    got["few"]["lines"] = ["few 62 missing 0"]
+    shapes.check_levels_made(got, check)
+    shapes.check_levels_other(got, check)
+    assert len(wrong) == 2
+    assert wrong[0].endswith("[['49', '00']]") and wrong[1].endswith("[['62', 'missing', '0']]")
+
+
 def test_memory_ignores_revisit_and_requires_samples():
     wrong, check = shapes.check_runs({})
     got = {"ahead": {"memory": [0, 0, 100, 110, 140, 103, 98, 999]},
@@ -92,6 +159,11 @@ def test_again_and_still_use_the_same_level_pass_count():
     wrong, check = shapes.check_runs({})
     shapes.check_own_again(got, check)
     assert not wrong
+    got["seed"]["lines"] = ["again 1 2 3 0", "again 1 2 3 0 0 0"]
+    shapes.check_own_again(got, check)
+    assert wrong == ["seed: a pipeline made at a draw after a level came: ['again 1 2 3 0', 'again 1 2 3 0 0 0']"]
+    wrong.clear()
+    got["seed"]["lines"].append("again 1 2 3 0 0")
     got["first"]["lines"].pop(0)
     got["every"]["lines"][1] = "still 15"
     shapes.check_own_again(got, check)
