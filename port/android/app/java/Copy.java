@@ -111,6 +111,11 @@ final class Copy {
         Files.write(index.toPath(), contents);
     }
 
+    // A file in ready is complete only if its size matches the selection.
+    private static boolean complete(File file, long bytes) {
+        return file.isFile() && file.length() == bytes;
+    }
+
     // Copies the whole selection into "ready", or goes on where the last try ended.
     private void fetch(GameFiles source, String location, LongSupplier space, Progress bar) throws IOException {
         checkStop();
@@ -120,8 +125,7 @@ final class Copy {
         for (String path : source.files.keySet()) {
             checkStop();
             long length = source.files.get(path).bytes;
-            File done = new File(ready, path);
-            if (done.isFile() && done.length() == length)
+            if (complete(new File(ready, path), length))
                 continue;
             File part = new File(parts, path);
             if (part.length() > length)
@@ -139,7 +143,7 @@ final class Copy {
             checkStop();
             GameFiles.Entry file = source.files.get(path);
             File done = new File(ready, path);
-            if (done.isFile() && done.length() == file.bytes)
+            if (complete(done, file.bytes))
                 continue;
             File part = new File(parts, path);
             Files.createDirectories(part.getParentFile().toPath());

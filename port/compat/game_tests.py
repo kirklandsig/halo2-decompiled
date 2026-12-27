@@ -43,7 +43,7 @@ class Compiler:
 
 
 def run(command, text=True):
-    return subprocess.run(command, capture_output=True, **({"text": True, "errors": "replace"} if text else {}))
+    return subprocess.run(command, capture_output=True, text=text, errors="replace" if text else None)
 
 
 # Byte offsets in the ELF32 file header and in each section header.
@@ -112,3 +112,13 @@ def words_of(source, mark):
     """What the lines "// @MARK ..." at the head of a test say."""
     head = re.match(r"(?://[^\n]*\n)*", Path(source).read_text()).group(0)
     return re.findall(r"^// @%s (.*)$" % mark, head, re.M)
+
+
+def directive_words(source, mark):
+    """Split all occurrences of a directive into words in source order."""
+    return [word for line in words_of(source, mark) for word in line.split()]
+
+
+def sources_for(test):
+    """Return the test followed by the files named in its @with lines."""
+    return [str(test)] + directive_words(test, "with")

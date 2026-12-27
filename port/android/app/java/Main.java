@@ -21,6 +21,7 @@ import java.util.function.LongSupplier;
 
 public final class Main extends Activity {
     private static final int PICK = 1, PLAY = 2, PICK_PACKS = 3;
+    private static final String COPY_TREE = "tree", COPY_PACKS = "packs";
     private static final int READ = Intent.FLAG_GRANT_READ_URI_PERMISSION;
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
     private SharedPreferences preferences;
@@ -46,8 +47,8 @@ public final class Main extends Activity {
         findViewById(R.id.packs).setOnClickListener(v -> pick(PICK_PACKS));
         findViewById(R.id.play).setOnClickListener(v -> play());
         findViewById(R.id.settings).setOnClickListener(v -> settings.show());
-        findViewById(R.id.resume).setOnClickListener(v -> copy(Uri.parse(preferences.getString("tree", "")), false,
-                preferences.getBoolean("packs", false)));
+        findViewById(R.id.resume).setOnClickListener(v -> copy(Uri.parse(preferences.getString(COPY_TREE, "")), false,
+                preferences.getBoolean(COPY_PACKS, false)));
         findViewById(R.id.stop).setOnClickListener(v -> copy.stopRequested = true);
         findViewById(R.id.delete).setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setMessage(R.string.confirm).setNegativeButton(R.string.cancel, null)
@@ -97,7 +98,7 @@ public final class Main extends Activity {
     }
 
     private void buttons() {
-        boolean partial = preferences.contains("tree");
+        boolean partial = preferences.contains(COPY_TREE);
         show(R.id.play, !busy && installed);
         show(R.id.choose, !busy && parent != null);
         choose.setText(installed ? R.string.replace : R.string.choose);
@@ -161,16 +162,16 @@ public final class Main extends Activity {
     // Save the request to resume a copy, or clear it if tree is null.
     // Save the folder and the kind of copy together so they match after a restart.
     private void remember(String tree, boolean packs) throws IOException {
-        String previous = preferences.getString("tree", null);
-        boolean previousPacks = preferences.getBoolean("packs", false);
+        String previous = preferences.getString(COPY_TREE, null);
+        boolean previousPacks = preferences.getBoolean(COPY_PACKS, false);
         SharedPreferences.Editor edit = preferences.edit();
         if (tree == null)
-            edit.remove("tree").remove("packs");
+            edit.remove(COPY_TREE).remove(COPY_PACKS);
         else
-            edit.putString("tree", tree).putBoolean("packs", packs);
+            edit.putString(COPY_TREE, tree).putBoolean(COPY_PACKS, packs);
         if (!edit.commit()) {
             // commit updates the in-memory values even if the write fails.
-            preferences.edit().putString("tree", previous).putBoolean("packs", previousPacks).apply();
+            preferences.edit().putString(COPY_TREE, previous).putBoolean(COPY_PACKS, previousPacks).apply();
             if (tree != null && !tree.equals(previous))
                 release(tree);
             throw new IOException();
@@ -300,10 +301,10 @@ public final class Main extends Activity {
             last = data.getStringExtra("log");
             int code = data.getIntExtra("result", -1);
             switch (code) {
-                case 0: message = getString(R.string.ended); break;
-                case 2: message = getString(R.string.address); break;
-                case 125: message = getString(R.string.loader); break;
-                case 126: message = getString(R.string.display); break;
+                case Play.SUCCESS: message = getString(R.string.ended); break;
+                case Play.ADDRESS_IN_USE: message = getString(R.string.address); break;
+                case Play.APP_FAILURE: message = getString(R.string.loader); break;
+                case Play.DISPLAY_FAILURE: message = getString(R.string.display); break;
                 case Play.LOAD_FAILED: message = getString(R.string.native_error); break;
                 default: message = getString(R.string.error, code);
             }

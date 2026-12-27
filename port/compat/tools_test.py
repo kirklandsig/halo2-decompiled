@@ -7,21 +7,25 @@ The host math test needs clang and the native C library.
 """
 
 import contextlib
+import hashlib
 import io
+import locale
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import assembly_carry_test as assembly
 import console_code_test as console_code
 import evaluation_order_test as evaluation
 import float_order
 import float_unit_test as floats
+import game_tests
 import host_differences_test
+import kept_objects
 import limits
 import msvc_runtime_test as runtime
 import narrow_parameters
@@ -34,6 +38,37 @@ class SourceTests(unittest.TestCase):
                 ("sub ax, ax", set(), {"eax"}), ("mov ax, bx", {"ebx"}, {"eax"}),
                 ("add ax, bx", {"eax", "ebx"}, {"eax"}), ("mov [eax], bx", {"eax", "ebx"}, set())):
             self.assertEqual(assembly.effect(line), (reads, writes), line)
+
+    def test_registers_before_a_block(self):
+        listing = """example:
+mov esi, esp
+#APP
+mov eax, 1
+#NO_APP
+mov ecx, 2
+#APP
+add eax, ecx
+mov ebx, esi
+#NO_APP"""
+        self.assertEqual(assembly.judge(listing), [
+            ("example", "eax", None), ("example", "ecx", "the compiler writes it in between: mov ecx, 2")])
+
+    def test_call_effects(self):
+        # The two functions call one another. A write through their argument
+        # reaches a caller's local but must not escape to its own callers.
+        argument, local = ("given", 0), ("local", "v")
+        forward = ((0, argument),)
+        call = ("first", ((0, local),))
+        program = evaluation.Program({
+            "first": (set(), set(), {("second", forward)}),
+            "second": (set(), {(argument, "field x")}, {("first", forward)}),
+            "caller": (set(), set(), {call}),
+        }, {}, set())
+        write = (set(), set(), {call})
+        read = ({(local, "")}, set(), set())
+        self.assertEqual(program.shared(write, read), {(local, "")})
+        self.assertEqual(program.shared((set(), set(), {("caller", ())}), read), set())
+        self.assertEqual(program.shared(({(None, "y")}, set(), set()), (set(), {(None, "x")}, set())), set())
 
     def test_conflict_description(self):
         self.assertEqual(evaluation.shown([]), "")
@@ -71,6 +106,29 @@ class SourceTests(unittest.TestCase):
 
 
 class DriverTests(unittest.TestCase):
+    def test_cache_names(self):
+        # Empty parts still contribute a separator. A non-UTF-8 file name must round trip.
+        data = b"a\0\0\xff"
+        expected = hashlib.sha256(data).hexdigest()[:40]
+        self.assertEqual(kept_objects.digest("a", "", "\udcff"), expected)
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder, "sample")
+            file.write_bytes(data)
+            self.assertEqual(kept_objects.file_digest(file), expected)
+
+    def test_directives(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder, "test.cpp")
+            source.write_text("// @with a.c  b.cpp\n// @flags -DTEST\t-O2\n// @with c.c\nint x;\n// @with ignored.c\n")
+            self.assertEqual(game_tests.sources_for(source), [str(source), "a.c", "b.cpp", "c.c"])
+            self.assertEqual(game_tests.directive_words(source, "flags"), ["-DTEST", "-O2"])
+            self.assertEqual(game_tests.directive_words(source, "only"), [])
+
+    def test_command_output(self):
+        command = [sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'\\xff')"]
+        self.assertEqual(game_tests.run(command, text=False).stdout, b"\xff")
+        self.assertEqual(game_tests.run(command).stdout, b"\xff".decode(locale.getpreferredencoding(False), "replace"))
+
     def test_host_math_order(self):
         # The order within each precision determines the random seed for each function.
         with tempfile.TemporaryDirectory() as folder:
@@ -95,9 +153,15 @@ class DriverTests(unittest.TestCase):
         # The row uses "i" for int and "A" for the calling convention in the name.
         name = "?twice@@YAHH@Z"
         console = SimpleNamespace(starts=[1], name={1: name}, facts={1: (set(), {}, 2, 1)},
-                                  works_on=lambda start: {}, parts=[], base=0, size=0)
+                                  works_on=lambda start: {}, registers=SimpleNamespace(taken_by=lambda start: 0),
+                                  parts=[], base=0, size=0)
         chosen = console_code.choose(console, {name: (2, 4)}, False, [])
-        self.assertIn('{"twice", (void *)0x2, 0x1, "i", \'i\', \'A\', 1, NULL, 0}', console_code.table(console, chosen))
+        self.assertIn('{"twice", (void *)0x2, 0x1, "i", \'i\', \'A\', 1, 0x0, NULL, 0}', console_code.table(console, chosen))
+
+    def test_implicit_pointers(self):
+        self.assertEqual(console_code.Signature("?get@Thing@@QAEHXZ").arguments, "P")
+        self.assertEqual(console_code.Signature("?make@Thing@@QAE?AU*@@H@Z").arguments, "PPi")
+        self.assertEqual(console_code.Signature("?set@Thing@@SAXH@Z").arguments, "i")
 
     def test_pattern_arguments(self):
         types = ["float *", "double", "v3 *", "float", "s_fields *", "float const *", "float"]
@@ -134,6 +198,28 @@ class DriverTests(unittest.TestCase):
             self.assertTrue(check(0, output, report)[0])
             self.assertTrue(check(1, output, "")[0])
         self.assertTrue(runtime.refuses_delete(1, "00000012", refused)[0])
+
+    def test_print_columns(self):
+        # The Linux program supplies both columns in one run. Windows supplies only the first.
+        host, windows = Mock(), Mock()
+        host.print_programs.return_value = [("", "linux")]
+        host.start.return_value = (0, "1.0\n7\t7\n", "")
+        windows.print_programs.return_value = [("first", "one"), ("second", "two")]
+        windows.start.side_effect = [(0, "1.0\n8\n", ""), (0, "1.0\n7\n", "")]
+        results = []
+
+        def record(library, shows, wrong, seen):
+            results.append((library, bool(wrong)))
+
+        with patch.object(runtime.print_model, "random_doubles", return_value=[("%.1f", 0x3ff0000000000000)]), \
+                patch.object(runtime.print_model, "random_integers", return_value=[("%d", 7)]):
+            runtime.try_prints(host, host, 1, record)
+            host.print_programs.assert_called_once()
+            host.start.assert_called_once()
+            runtime.try_prints(windows, host, 1, record)
+        self.assertEqual(host.start.call_count, 2)
+        self.assertEqual(results, [("", False), ("", False), ("first", False), ("first", True),
+                                   ("second", False), ("second", False)])
 
     def test_runtime_failure_between_successes(self):
         def run_checks(build, say):

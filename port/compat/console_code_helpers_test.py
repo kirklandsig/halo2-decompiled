@@ -16,15 +16,22 @@ def check_program(folder):
     """Read two sections and two functions, with a jump table at the end of the first function."""
     program = folder / "sample.exe"
     data = bytearray(512)
-    # The PE header begins after the 64-byte DOS header and has a 112-byte optional header.
-    struct.pack_into("<I", data, 60, 64)
-    struct.pack_into("<H", data, 70, 2)
-    struct.pack_into("<H", data, 84, 112)
-    struct.pack_into("<I", data, 116, 0x100000)
-    struct.pack_into("<I", data, 144, 0x4000)
+    # Lay out a 32-bit Portable Executable independently of the reader.
+    pe_pointer = 0x3c
+    pe = 64
+    section_count, optional_size = pe + 6, pe + 20
+    optional, optional_bytes = pe + 24, 112
+    image_base, image_size = optional + 28, optional + 56
+    struct.pack_into("<I", data, pe_pointer, pe)
+    struct.pack_into("<H", data, section_count, 2)
+    struct.pack_into("<H", data, optional_size, optional_bytes)
+    struct.pack_into("<I", data, image_base, 0x100000)
+    struct.pack_into("<I", data, image_size, 0x4000)
     # The first section has file padding. The writable second section has a zero-filled tail.
-    struct.pack_into("<8x4I12xI", data, 200, 80, 0x1000, 96, 300, 0x60000000)
-    struct.pack_into("<8x4I12xI", data, 240, 32, 0x2000, 16, 400, 0xc0000000)
+    sections = optional + optional_bytes
+    section = struct.Struct("<8x4I12xI")
+    section.pack_into(data, sections, 80, 0x1000, 96, 300, 0x60000000)
+    section.pack_into(data, sections + section.size, 32, 0x2000, 16, 400, 0xc0000000)
     program.write_bytes(data)
     program.with_suffix(".map").write_text(
         "0001:00000000 first 00101000 f\n0001:00000040 second 00101040 f\n0002:00000000 value 00102000 \n")

@@ -92,7 +92,7 @@ def identify_build(parser, cc, game, decoder_dir):
 def build_bridge(run, cc, temp, game):
     """Build the JNI bridge and check its imports against the game and Android."""
     bridge = temp / "libbridge.so"
-    run(cc, "--target=aarch64-linux-android30", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC",
+    run(cc, "--target=aarch64-linux-android" + link.MIN_API, "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC",
         "-shared", "-Wl,-z,defs,-z,max-page-size=%d" % link.PAGE_BYTES, "-I", HERE.parent / "compat/not_x86",
         APP / "bridge.c", APP / "driver.c", game, "-landroid", "-lvulkan", "-o", bridge)
     link.check(cc, bridge, {"libgame.so": game})
@@ -116,7 +116,7 @@ def compile_java(run, tools, temp):
     boot = os.pathsep.join(map(str, [tools.platform, tools.bin / "core-lambda-stubs.jar"]))
     run(tools.jdk / "bin/javac", "-source", "8", "-target", "8", "-bootclasspath", boot, "-encoding", "UTF-8",
         "-d", classes, *sorted((APP / "java").glob("*.java")), *temp.rglob("R.java"))
-    run(tools.bin / "d8", "--min-api", "30", "--lib", tools.platform, "--output", temp,
+    run(tools.bin / "d8", "--min-api", link.MIN_API, "--lib", tools.platform, "--output", temp,
         *sorted(classes.rglob("*.class")))
 
 

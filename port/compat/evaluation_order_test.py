@@ -32,6 +32,7 @@ import subprocess
 import sys
 import tempfile
 from concurrent.futures import ProcessPoolExecutor
+from itertools import combinations
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -164,6 +165,11 @@ class Effects:
         self.calls |= other.calls
 
 
+def place_for(owner, name):
+    """Treat every field of a local as the same place, identified by the variable alone."""
+    return owner, "" if owner and owner[0] == "local" else name
+
+
 class Reader:
     """Walks one function's body."""
 
@@ -226,7 +232,7 @@ class Reader:
             whose = self.base(n)
             if whose is None:
                 return (None, "global " + m[3])
-            return (whose, "" if whose[0] == "local" else type_of(n))
+            return place_for(whose, type_of(n))
         if n.kind == "MemberExpr" and n.kids:
             m = MEMBER.search(n.rest)
             if m and m[1] == "->":
@@ -234,7 +240,7 @@ class Reader:
             else:
                 self.place(n.kids[0], found)
             whose = self.base(n)
-            return (whose, "" if whose and whose[0] == "local" else "field " + (m[2] if m else "?"))
+            return place_for(whose, "field " + (m[2] if m else "?"))
         if n.kind == "ArraySubscriptExpr":
             whose = self.base(n)
             inner = None
@@ -243,11 +249,11 @@ class Reader:
                     inner = self.place(kid.kids[0], found)
                 else:
                     self.walk(kid, found)
-            return inner or (whose, "" if whose and whose[0] == "local" else "a " + type_of(n))
+            return inner or place_for(whose, "a " + type_of(n))
         if n.kind == "UnaryOperator" and "'*'" in n.rest:
             self.walk(n.kids[0], found)
             whose = self.owner(n.kids[0])
-            return (whose, "" if whose and whose[0] == "local" else "a " + type_of(n))
+            return place_for(whose, "a " + type_of(n))
         self.walk(n, found)
         if n.kind in ("BinaryOperator", "CompoundAssignOperator", "UnaryOperator") and n.kids and "lvalue" in n.rest:
             return self.place(n.kids[0], Effects())
@@ -255,23 +261,23 @@ class Reader:
 
     def parts(self, node, what, expressions):
         """Walks the parts of an expression, notes pairs that may conflict, and gives all their effects."""
-        each = []
-        for e in expressions:
-            found = Effects()
-            self.walk(e, found)
-            each.append(found)
-        self.note(node, what, each)
+        part_effects = []
         whole = Effects()
-        for found in each:
+        for expression in expressions:
+            found = Effects()
+            self.walk(expression, found)
+            part_effects.append(found)
             whole.add(found)
+        self.note(node, what, part_effects)
         return whole
 
-    def note(self, node, what, each):
-        for i, a in enumerate(each):
-            for b in each[i + 1:]:
-                if (a.calls or a.writes) and (b.calls or b.reads or b.writes) or \
-                        (b.calls or b.writes) and (a.reads or a.writes):
-                    self.pairs.append((node.file, node.line, self.name, what, a, b))
+    def note(self, node, what, part_effects):
+        """Keep pairs that may conflict once we know what their calls read and write."""
+        for left_effects, right_effects in combinations(part_effects, 2):
+            if ((left_effects.calls or left_effects.writes) and
+                    (right_effects.calls or right_effects.reads or right_effects.writes) or
+                    (right_effects.calls or right_effects.writes) and (left_effects.reads or left_effects.writes)):
+                self.pairs.append((node.file, node.line, self.name, what, left_effects, right_effects))
 
     def callee(self, node):
         """The called function's name, and the object it is called on."""
@@ -584,28 +590,34 @@ class Program:
             seen[whose] = seen.get(whose, 0) | names
         return seen
 
+    def call_effects(self, sides, target, given):
+        """Yield each read or write mask that grows when the caller includes this call."""
+        for mine, called in zip(sides, self.total[target]):
+            for owner, names in self.through(called, given).items():
+                previous = mine.get(owner, 0)
+                if names & ~previous:
+                    yield mine, owner, previous | names
+
     def add_what_is_called(self):
-        total = self.total
+        """Pass effects up the call graph. A function's own locals cannot affect its callers."""
         for group in bottom_up(self.edges):
             grew = True
             while grew:
                 grew = False
                 for name in group:
-                    for t, given in self.edges[name]:
-                        for mine, called in zip(total[name], total[t]):
-                            for whose, names in self.through(called, given).items():
-                                if (whose is None or whose[0] != "local") and names & ~mine.get(whose, 0):
-                                    mine[whose] = mine.get(whose, 0) | names
-                                    grew = len(group) > 1
+                    for target, given in self.edges[name]:
+                        for side, owner, names in self.call_effects(self.total[name], target, given):
+                            if owner is None or owner[0] != "local":
+                                side[owner] = names
+                                grew = len(group) > 1
 
     def whole(self, effects):
-        """what a part of an expression reads and writes, with all it calls"""
+        """Include calls in an expression's reads and writes, keeping locals shared by its parts."""
         sides = [self.masks(effects[0]), self.masks(effects[1])]
         for call, given in effects[2]:
-            for t in self.targets(call):
-                for mine, called in zip(sides, self.total[t]):
-                    for whose, names in self.through(called, dict(given)).items():
-                        mine[whose] = mine.get(whose, 0) | names
+            for target in self.targets(call):
+                for side, owner, names in self.call_effects(sides, target, dict(given)):
+                    side[owner] = names
         return sides
 
     def shared(self, a, b):
@@ -615,7 +627,9 @@ class Program:
         for one, other in ((writes_a, reads_b), (writes_a, writes_b), (writes_b, reads_a)):
             for whose in one.keys() & other.keys():
                 names = one[whose] & other[whose]
-                both |= {(whose, n) for i, n in enumerate(self.names) if names >> i & 1} if names else set()
+                if not names:
+                    continue
+                both.update((whose, name) for i, name in enumerate(self.names) if names >> i & 1)
         return both
 
 

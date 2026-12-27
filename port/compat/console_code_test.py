@@ -40,6 +40,7 @@ import same_code
 sys.path.insert(1, str(Path(__file__).resolve().parent / "console_code"))
 import console_program                                    # noqa: E402
 
+MIN_OUTPUT_CHANGES = 20
 WHY_NOT = {-1: "no way to call it found", -2: "more than one way to call it fits", -3: "made-up input leads it nowhere",
            -4: "it wrote over the test, ended the program or took too long"}
 KINDS = {"M": "f", "X": "v", "C": "b", "D": "b", "E": "b", "F": "s", "G": "s", "H": "i", "I": "i", "J": "i", "K": "i"}
@@ -63,14 +64,18 @@ class Signature:
             raise ValueError(name)
         self.text = name[method.end() if method else name.index("@@Y") + 3:]
         self.at, self.seen = 1, []
-        self.convention, record = self.text[0], bool(method) and not method.group(1)
-        # a method gives a record back by a pointer that it is handed
-        handed = record and re.match(r".\?[AB][UTV]\*@@", self.text)
-        if handed:
-            self.at = handed.end()
-        self.result = "P" if handed else self.one("@")
+        self.convention = self.text[0]
+        has_this = bool(method) and not method.group(1)
+        arguments = "P" if has_this else ""
+        # A method returning a record takes its destination pointer after this.
+        returns_record_by_pointer = has_this and re.match(r".\?[AB][UTV]\*@@", self.text)
+        if returns_record_by_pointer:
+            self.at = returns_record_by_pointer.end()
+            self.result = "P"
+            arguments += "P"
+        else:
+            self.result = self.one("@")
         self.seen.clear()                                # (the digits count from the first argument)
-        arguments = "P" * record + "P" * bool(handed)
         while self.at < len(self.text) and self.text[self.at] not in "@Z":
             arguments += self.one()
         self.arguments = arguments.replace("v", "")
@@ -219,7 +224,7 @@ def report(chosen, found, args):
     compared, bad, without, reasons = 0, 0, collections.Counter(), known_differences()
     for name in sorted({f.name for f in chosen}):
         variety, differ, tried = found.get(name, (0, -4, 0))       # (one that crashed or went on forever said nothing)
-        if differ < 0 or variety < 20:
+        if differ < 0 or variety < MIN_OUTPUT_CHANGES:
             why = WHY_NOT.get(differ, "it gives nearly the same answer to every input")
             without[why] += 1
             if args.list:

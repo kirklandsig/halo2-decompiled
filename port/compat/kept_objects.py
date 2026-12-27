@@ -29,13 +29,18 @@ MAX_ENTRIES_PER_KEY = 24  # Each entry records one object and its input files.
 ENVIRONMENT = ("CCC_OVERRIDE_OPTIONS", "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH")
 
 
+def digest_bytes(data):
+    """Return the first 40 hexadecimal digits of the SHA-256 digest used in cache names."""
+    return hashlib.sha256(data).hexdigest()[:40]
+
+
 def digest(*parts):
-    return hashlib.sha256("\0".join(parts).encode("utf-8", "surrogateescape")).hexdigest()[:40]
+    return digest_bytes("\0".join(parts).encode("utf-8", "surrogateescape"))
 
 
 def file_digest(path):
     with open(path, "rb") as file:
-        return hashlib.sha256(file.read()).hexdigest()[:40]
+        return digest_bytes(file.read())
 
 
 def names_in(folder):

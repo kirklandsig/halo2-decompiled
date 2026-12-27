@@ -651,9 +651,9 @@ static void test_division_unaligned(void)
 }
 #endif
 
+/* Check the overloads in math.h and the precision of the console's instructions. */
 static void test_mathematics(void)
 {
-	CHECK(strlen("four") == 4 && !memcmp("abc", "abd", 2));
 	CHECK(abs(-5) == 5 && abs(-7L) == 7L && abs(-2.5f) == 2.5f);
 	CHECK(sqrt(16.0) == 4.0 && sqrt(2.25f) == 1.5f && floor(-1.5) == -2.0);
 	CHECK(fabs(atan2(1.0, 1.0) - 0.7853981633974483) < 1e-12);
@@ -752,6 +752,12 @@ static void test_memcpy_overlap(void)
 	size = length;
 	memcpy(line + 2, line, size);
 	CHECK(!strcmp(line, "0101234569"));
+}
+
+/* Check string length and a comparison that stops before the first differing byte. */
+static void test_strlen_and_memcmp(void)
+{
+	CHECK(strlen("four") == 4 && !memcmp("abc", "abd", 2));
 }
 
 /* strncpy is the host's: Microsoft documents the same rules (zeros
@@ -933,6 +939,7 @@ int main()
 	test_division_unaligned();
 #endif
 	test_sort();
+	test_strlen_and_memcmp();
 	test_mathematics();
 	test_time();
 	test_rand();

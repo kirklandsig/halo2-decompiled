@@ -323,6 +323,7 @@ int main(void)
 
 	/* The app supplies four pads and an out-of-range slot.
 	   The game sees no pads until the setting allows them. */
+	enum { all_slots = (1u << 4) - 1, slot_three = 1u << 3 };
 	DWORD added, gone;
 	setenv("HALO2_PORT_GAMEPADS", "0", 1);
 	struct port_pad_state state = {.buttons = start_mask, .left_x = -1234,
@@ -334,7 +335,7 @@ int main(void)
 	setenv("HALO2_PORT_GAMEPADS", "1", 1);
 	setenv("HALO2_PORT_GAMEPAD_SWAP_XY", "1", 1);
 	XInitDevices(0, NULL);
-	assert(XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &added, &gone) && added == 15 && !gone);
+	assert(XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &added, &gone) && added == all_slots && !gone);
 	HANDLE device = XInputOpen(XDEVICE_TYPE_GAMEPAD, 3, XDEVICE_NO_SLOT, NULL);
 	assert(device);
 	XINPUT_STATE got;
@@ -354,7 +355,7 @@ int main(void)
 	XInputSetState(device, &send);
 	assert(port_rumble(3).left == 321 && port_rumble(3).right == 65535 && !port_rumble(4).left);
 	port_pad(3, NULL);
-	assert(XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &added, &gone) && !added && gone == 8);
+	assert(XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &added, &gone) && !added && gone == slot_three);
 	assert(!port_rumble(3).left && XInputGetState(device, &got));
 	XInputClose(device);
 	/* A film tap lasts until the next state read on slot zero or the film ends. */

@@ -4,6 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+MIN_API = "30"
 PAGE_BYTES = 16 * 1024
 
 
@@ -21,7 +22,7 @@ def check(compiler, path, bundled=None):
     """
     tools = Path(compiler).parent
     nm = tools / "llvm-nm"
-    stubs = tools.parent / "sysroot/usr/lib/aarch64-linux-android/30"
+    stubs = tools.parent / "sysroot/usr/lib/aarch64-linux-android" / MIN_API
     dynamic = subprocess.check_output([tools / "llvm-readelf", "-hlWd", path], text=True)
     if "AArch64" not in dynamic or "TEXTREL" in dynamic:
         sys.exit("%s: expected AArch64 without text relocations" % path.name)
@@ -33,10 +34,11 @@ def check(compiler, path, bundled=None):
     for line in dynamic.splitlines():
         fields = line.split()
         if fields and fields[0] == "LOAD":
-            flags = "".join(fields[6:-1])
-            if int(fields[-1], 0) != PAGE_BYTES or ("W" in flags and "E" in flags):
+            _, _, virtual_address, _, _, memory_size, *permissions, alignment = fields
+            flags = "".join(permissions)
+            if int(alignment, 0) != PAGE_BYTES or ("W" in flags and "E" in flags):
                 sys.exit("%s: bad load segment: %s" % (path.name, line))
-            start, size = int(fields[2], 0), int(fields[5], 0)
+            start, size = int(virtual_address, 0), int(memory_size, 0)
             # Separate load segments can still share part of a 16 KiB page.
             pages = range(start // PAGE_BYTES, (start + size + PAGE_BYTES - 1) // PAGE_BYTES)
             if "W" in flags:
@@ -72,8 +74,8 @@ def check(compiler, path, bundled=None):
     required = sorted(set(imports) - optional)
     missing = sorted(set(required) - available)
     if missing:
-        sys.exit("%s: missing from API 30: %s" % (path.name, ", ".join(missing)))
-    print("%s: %d imports checked against API 30" % (path.name, len(required)))
+        sys.exit("%s: missing from API %s: %s" % (path.name, MIN_API, ", ".join(missing)))
+    print("%s: %d imports checked against API %s" % (path.name, len(required), MIN_API))
     return required
 
 

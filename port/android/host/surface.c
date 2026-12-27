@@ -34,6 +34,8 @@ struct upload
 	struct image frame, enlarged;
 };
 
+enum { FRAME_SLOT_COUNT = 2 };
+
 struct frame_slot
 {
 	VkFence done;
@@ -55,7 +57,7 @@ static struct surface
 	uint32_t count;
 	VkImage *images;
 	VkSemaphore *ready;
-	struct frame_slot slots[2];  /* Alternate uploads while the previous frame is in flight. */
+	struct frame_slot slots[FRAME_SLOT_COUNT];  /* Alternate uploads while the previous frame is in flight. */
 	unsigned next;
 } view;
 
@@ -231,7 +233,7 @@ static int open_frames(void)
 	VkFenceCreateInfo fence = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .flags = VK_FENCE_CREATE_SIGNALED_BIT};
 	VkCommandBufferAllocateInfo commands = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
 		.commandPool = view.pool, .commandBufferCount = 1};
-	for (unsigned i = 0; i < 2; i++)
+	for (unsigned i = 0; i < FRAME_SLOT_COUNT; i++)
 	{
 		struct frame_slot *slot = &view.slots[i];
 		VkFence done;
@@ -498,7 +500,7 @@ static int present(ANativeWindow *window, const struct port_frame *frame)
 		.signalSemaphoreCount = 1, .pSignalSemaphores = &view.ready[index]};
 	TRY(vkResetFences(view.device, 1, &slot->done));
 	TRY(vkQueueSubmit(view.queue, 1, &submit, slot->done));
-	view.next ^= 1;
+	view.next = (view.next + 1) % FRAME_SLOT_COUNT;
 	VkPresentInfoKHR show = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
 		.waitSemaphoreCount = 1, .pWaitSemaphores = &view.ready[index],
 		.swapchainCount = 1, .pSwapchains = &view.chain, .pImageIndices = &index};
@@ -518,9 +520,9 @@ int port_surface_present(ANativeWindow *window, const struct port_frame *frame)
 
 int port_surface_idle(unsigned milliseconds)
 {
-	VkFence held[2];
+	VkFence held[FRAME_SLOT_COUNT];
 	unsigned count = 0;
-	for (unsigned i = 0; i < 2; i++)
+	for (unsigned i = 0; i < FRAME_SLOT_COUNT; i++)
 		if (view.slots[i].done)
 			held[count++] = view.slots[i].done;
 	return !count || vkWaitForFences(view.device, count, held, VK_TRUE, milliseconds * 1000000ull) != VK_TIMEOUT;
@@ -535,7 +537,7 @@ void port_surface_close(void)
 	if (device)
 	{
 		vkDeviceWaitIdle(device);
-		for (unsigned i = 0; i < 2; i++)
+		for (unsigned i = 0; i < FRAME_SLOT_COUNT; i++)
 		{
 			struct frame_slot *slot = &view.slots[i];
 			free_upload(&slot->upload);

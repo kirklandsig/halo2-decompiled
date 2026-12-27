@@ -164,8 +164,9 @@ def judge(listing):
         for i, (what, block) in enumerate(rows):
             if what != "block" or not i:
                 continue
-            frame = ("own", "mov esi, esp") in rows[:i]
-            got += [(function, register, last_writer(register, rows[:i]))
+            before = rows[:i]
+            frame = ("own", "mov esi, esp") in before
+            got += [(function, register, last_writer(register, before))
                     for register in unset(block) if not (frame and register == "esi")]
     return got
 

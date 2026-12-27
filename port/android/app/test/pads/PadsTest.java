@@ -23,6 +23,8 @@ class Bridge {
 }
 
 public class PadsTest {
+    private static final int MAX_MOTOR_FORCE = 65535;
+
     public static void main(String[] args) {
         InputManager manager = new InputManager();
         Pads pads = new Pads(manager, new Overlay());
@@ -49,7 +51,7 @@ public class PadsTest {
         pads.poll();
         pads.poll();
         assert Vibrator.stops == stops;
-        Bridge.force = 65535;
+        Bridge.force = MAX_MOTOR_FORCE;
         pads.poll();
         pads.poll();
         assert Vibrator.pulses == 2 && Vibrator.stops == stops;

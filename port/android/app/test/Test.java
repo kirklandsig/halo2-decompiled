@@ -15,8 +15,9 @@ public class Test {
     private static final int ENOUGH_SPACE = 1_000_000;
 
     // Offsets in Pad.snapshot() shared by the controller and touch tests.
-    static final int BUTTONS = 0, A_PRESSURE = 1, X_PRESSURE = 3, LEFT_TRIGGER = 7, RIGHT_TRIGGER = 8;
-    static final int LEFT_X = 9, LEFT_Y = 10, RIGHT_X = 11, RIGHT_Y = 12;
+    static final int BUTTONS = 0, A_PRESSURE = 1, X_PRESSURE = 3, NEXT_PRESSURE = 5;
+    static final int LEFT_TRIGGER = 7, RIGHT_TRIGGER = 8;
+    static final int LEFT_X = 9, LEFT_Y = 10, RIGHT_X = 11, RIGHT_Y = 12, TOUCH_FLAG = 13;
 
     private static final class Folder implements GameFiles.Tree {
         final Map<String, byte[]> files = new HashMap<>();
@@ -387,16 +388,23 @@ public class Test {
         pad.stick(2, -1);
         pad.stick(3, 1);
         pad.direction(-1, 0);
-        pad.key(0, true);
-        pad.key(8, true);
-        pad.key(12, true);
+        pad.key(Touch.UP, true);
+        pad.key(Touch.A, true);
+        pad.key(Touch.NEXT, true);
         pad.trigger(0, .5f);
         pad.trigger(1, 1);
-        pad.key(14, true);
+        pad.key(Touch.GRENADE, true);
         assert pad.snapshot()[LEFT_TRIGGER] == 255;
-        pad.key(14, false);
+        pad.key(Touch.GRENADE, false);
         int[] snapshot = pad.snapshot();
-        assert Arrays.equals(snapshot, new int[]{5,255,0,0,0,255,0,128,255,0,32767,-32768,-32768,0});
+        int[] expected = new int[TOUCH_FLAG + 1];
+        expected[BUTTONS] = (1 << Touch.UP) | (1 << Touch.LEFT);
+        expected[A_PRESSURE] = expected[NEXT_PRESSURE] = 255;
+        expected[LEFT_TRIGGER] = 128;
+        expected[RIGHT_TRIGGER] = 255;
+        expected[LEFT_Y] = 32767;
+        expected[RIGHT_X] = expected[RIGHT_Y] = -32768;
+        assert Arrays.equals(snapshot, expected);
         System.out.println("PASS four slots, reconnection, hats, keys, triggers, the sticks' places and signs");
         return snapshot;
     }
@@ -440,6 +448,9 @@ public class Test {
     private static void checkReportPrivacy() {
         String log = Report.tail(new String(Bridge.last(), java.nio.charset.StandardCharsets.UTF_8), 2);
         assert log.contains("fixed place 0x1+2");
+        String fixed = "port app: no room for fixed place ";
+        assert Report.tail(fixed, 2).isEmpty() && Report.tail(fixed + " 0x1+2", 2).isEmpty();
+        assert Report.tail(fixed + "0x1+2", 2).equals(fixed + "0x1+2\n");
         assert log.contains("low map (hex start+bytes) 123+abc 1000000+2000000(free list - test)") && log.contains("ended with status 2");
         assert log.contains("tilting aims always, speed 1");
         assert !Report.tail(log, 0).contains("low map");

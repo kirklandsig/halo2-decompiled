@@ -15,8 +15,10 @@ class FloatRules(unittest.TestCase):
                  "attributes #7 = { noinline nounwind }"]
         result = free_to_inline("\n".join(lines)).splitlines()
         self.assertEqual(result[0], lines[0])
-        self.assertEqual(result[2], "define void @free() #100007 {")
-        self.assertEqual(result[4:], [lines[4], "attributes #100007 = { nounwind }"])
+        # Copies of shared groups occupy the range starting at 100000.
+        copy_number = 100000 + 7
+        self.assertEqual(result[2], "define void @free() #%d {" % copy_number)
+        self.assertEqual(result[4:], [lines[4], "attributes #%d = { nounwind }" % copy_number])
 
     def test_repeated_operand(self):
         lines = ['define float @square(float %x) {', '  %"x squared" = fmul contract float %x, %x',
@@ -57,7 +59,7 @@ class FloatRules(unittest.TestCase):
                      "  %s = fmul contract float " + last, "  call void @keep(float %a, float %b, float %s)", "  ret void", "}"]
             got = arms(lines)
             defined = {line.split(" = ")[0].strip() for line in got if " = " in line}
-            self.assertLessEqual({name for line in got[1:] for name in index_names(["", line])} - {"@keep"},
+            self.assertLessEqual(set(index_names(got)),
                                  defined | {"%y", "%z", "%k", "%l", "%c", "%d"}, last)
             self.assertIn(lines[5], got)
             self.assertEqual(lines[2] in got, last == "%mul, %mul1", last)

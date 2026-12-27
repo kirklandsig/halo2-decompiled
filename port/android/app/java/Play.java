@@ -18,6 +18,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
 
 public final class Play extends Activity implements SurfaceHolder.Callback {
+    // Native game results from app.h and app_internal.h. LOAD_FAILED means Java could not load the library.
+    static final int SUCCESS = 0, ADDRESS_IN_USE = 2, APP_FAILURE = 125, DISPLAY_FAILURE = 126;
     static final int LOAD_FAILED = -2;
 
     // The library belongs to the process. A new activity must queue behind
@@ -240,7 +242,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
 
     private void end() { end(false); }
 
-    private void end(boolean player) {
+    private void end(boolean playerRequestedExit) {
         if (leaving)
             return;
         leaving = true;
@@ -249,14 +251,14 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         control.execute(() -> {
             detach();
             if (!attempted) {
-                ui.post(() -> finishGame(0, "", ""));
+                ui.post(() -> finishGame(SUCCESS, "", ""));
                 return;
             }
 
             // Decide who ended the game before stop() changes its state.
             LastRun.Ending ending = LastRun.Ending.GAME;
             if (started && !Bridge.stoppingOrEnded())
-                ending = player ? LastRun.Ending.PLAYER : LastRun.Ending.INTERRUPTED;
+                ending = playerRequestedExit ? LastRun.Ending.PLAYER : LastRun.Ending.INTERRUPTED;
             int stopped = Bridge.stop();
             int result = stopped == 0 ? Bridge.result() : -1;
             started = false;

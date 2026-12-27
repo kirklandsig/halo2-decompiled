@@ -13,13 +13,13 @@ import fcntl
 import pathlib
 import time
 
-# seconds after which something else than a start holds the file open
-STANDS_STILL = 60
+# After a minute, a writer is probably holding the file open for another reason.
+WRITER_TIMEOUT_SECONDS = 60
 
 
 def ready_to_start(path):
     """Returns the program's path when nobody has it open to write to it any more"""
-    end = time.monotonic() + STANDS_STILL
+    end = time.monotonic() + WRITER_TIMEOUT_SECONDS
     with open(path, "rb") as program:
         while True:
             try:

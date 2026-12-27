@@ -77,19 +77,20 @@ def own(root, keep=(), rootless=()):
     Earlier calls' names remain allowed.
     These tests arrange another location for saves, such as a private HOME
     or the drives beside check-pc.exe."""
+    global _hook_installed
     root = pathlib.Path(root).resolve()
     for name in set(os.environ) - set(without(keep=keep)):
         del os.environ[name]
     root.mkdir(parents=True, exist_ok=True)
     os.environ[ROOT_SETTING] = str(root)
     _rootless.update(name.lower() for name in rootless)
-    if not _checked:
-        _checked.append(True)
+    if not _hook_installed:
+        _hook_installed = True
         sys.addaudithook(_check)
     return root
 
 
-_checked = []
+_hook_installed = False
 _rootless = set()
 
 
