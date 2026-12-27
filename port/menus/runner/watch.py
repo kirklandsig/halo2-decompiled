@@ -24,7 +24,7 @@ from runner.press_times import JOBS, FrameWatcher
 from runner.processes import STOPPING, TAKES_INTERRUPT, alive, end_run
 from runner.saves_folders import count_saves
 from runner.screens import (
-    GUARD_SCREENS, LOST_FOCUS, MANAGER, WINDOWS, focus_on_screen, read_focus, read_page, read_screens, top_screen)
+    GUARD_SCREENS, NO_SCREEN_IN_FRONT, MANAGER, WINDOWS, focus_on_screen, read_focus, read_page, read_screens, top_screen)
 from runner.session import (
     MANAGER_SESSION, PLAYER_SLOTS, SESSION_MANAGER, read_members, read_session, read_slots, session_start)
 
@@ -191,7 +191,7 @@ class Watch:
         if row is not None:
             self.row_at = self.second()
         elif self.second() - self.row_at > ROW_LOST_AFTER:
-            row = LOST_FOCUS
+            row = NO_SCREEN_IN_FRONT
         if row is not None:
             self.focus.see(self.second(), row)
         return got

@@ -211,8 +211,8 @@ short object_find_markers(long, long, s_object_marker *markers, short, bool)
 bool weapon_prevents_driver_seat(long) { return false; }
 bool weapon_prevents_gunner_seat(long) { return false; }
 point3f *object_get_center_of_mass(long index, point3f *place) { return object_get_world_position(index, place); }
-static vector3f player_facing;
-void player_control_point_view(long, const vector3f *forward) { player_facing = *forward; }
+static vector3f player_direction;
+void player_control_point_view(long, const vector3f *forward) { player_direction = *forward; }
 
 HRESULT __stdcall c_voice_xhv::LocalChatDataReady(DWORD, DWORD, VOID *) { return 0; }
 HRESULT __stdcall c_voice_xhv::CommunicatorStatusUpdate(DWORD, XHV_VOICE_COMMUNICATOR_STATUS) { return 0; }
@@ -470,7 +470,7 @@ static void seat_entry(void)
 	note_vehicle_places();
 	expect(first_count == 1 && first_place_of(vehicle) == 0 && first_place_of(unit) == NONE,
 		"each vehicle keeps its first place");
-	expect(face_seat_vehicle(0, 0) == vehicle && player_facing.i == 1, "the player faces the free vehicle");
+	expect(face_seat_vehicle(0, 0) == vehicle && player_direction.i == 1, "the player faces the free vehicle");
 	char why[512];
 	real ground[3] = {};
 	expect(!seat_test_at_place(vehicle, unit, ground, why, sizeof(why)) && strstr(why, "0.25 of the way") &&

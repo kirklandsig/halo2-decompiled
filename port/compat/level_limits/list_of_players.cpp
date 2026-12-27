@@ -2,7 +2,7 @@
 // @with src/object_list_creation.cpp src/object_list_storage.cpp src/record_pool.cpp
 
 #include "../../../src/hs_game_evaluators.cpp"
-#include "object_lists.h"
+#include "lists_of_objects.h"
 
 enum { PLAYERS = 2, UNIT = 7 };
 

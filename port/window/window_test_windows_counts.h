@@ -309,7 +309,7 @@ static unsigned long events_kind(const struct port_window_status *a, const struc
 }
 
 /* Count all messages handled at this source between the two snapshots. */
-static unsigned long events_total(const struct port_window_status *a, const struct port_window_status *b, int source)
+static unsigned long count_events_from(const struct port_window_status *a, const struct port_window_status *b, int source)
 {
 	unsigned long total = 0;
 	int kind;
@@ -474,7 +474,7 @@ static void events_in_rhythm(void)
 		read_parts[PORT_WINDOW_EVENT_ASK] / FRAMES * 1e6, read_parts[PORT_WINDOW_EVENT_EMPTY] / FRAMES * 1e6,
 		read_parts[PORT_WINDOW_EVENT_HANDLE] / FRAMES * 1e6, read_parts[PORT_WINDOW_EVENT_KEEP] / FRAMES * 1e6,
 		read_parts[PORT_WINDOW_EVENT_STATE] / FRAMES * 1e6,
-		events_total(&a, &b, PORT_WINDOW_AT_FRAME), events_total(&a, &b, PORT_WINDOW_AT_READ));
+		count_events_from(&a, &b, PORT_WINDOW_AT_FRAME), count_events_from(&a, &b, PORT_WINDOW_AT_READ));
 	test_line("NOTE", "events", text);
 }
 

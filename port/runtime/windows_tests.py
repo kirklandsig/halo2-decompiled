@@ -745,7 +745,7 @@ def run_parts(build, whole, families, with_host, with_start):
     The report has them in their order."""
     family_pool = concurrent.futures.ThreadPoolExecutor(4)
     host_pool = concurrent.futures.ThreadPoolExecutor(3)
-    startup_pool = concurrent.futures.ThreadPoolExecutor(4)
+    pool_at_start = concurrent.futures.ThreadPoolExecutor(4)
     going = []
     for family, test in families:
         try:
@@ -757,7 +757,7 @@ def run_parts(build, whole, families, with_host, with_start):
     except tools.BuildFailed as failed:
         whole.say("the host layer: %s" % failed, True)
     programs = windows_start_tests.programs(build, whole) if with_start else []
-    starts = [startup_pool.submit(program.run) for program in programs]
+    starts = [pool_at_start.submit(program.run) for program in programs]
     for one in going + starts:
         whole.add(one.result())
     if with_start:

@@ -63,7 +63,7 @@ struct port_level_entry
 	unsigned char layer, surfaces;       /* the layer drawn in, and the stages marked as surfaces, a bit each */
 	unsigned char small;                 /* its textures of few levels taken with one (port_level_bitmap) */
 	unsigned char rank;                  /* how far from the likeliest way (0) */
-	unsigned char implementation_index;  /* the first of the pass's implementations that comes to it */
+	unsigned char first_implementation;  /* the first of the pass's implementations that comes to it */
 	unsigned char flat;                  /* its own states turn the depth test off */
 	unsigned uses, order;                /* the passes that come to it, and the first one's place */
 };
@@ -95,8 +95,8 @@ static void port_level_keep(struct port_level_entry const *e)
 			had->uses++;
 			if (e->rank < had->rank)
 				had->rank = e->rank;
-			if (e->implementation_index < had->implementation_index)
-				had->implementation_index = e->implementation_index;
+			if (e->first_implementation < had->first_implementation)
+				had->first_implementation = e->first_implementation;
 			return;
 		}
 		slot = (slot + 1) % PORT_LEVEL_SLOTS;
@@ -119,7 +119,7 @@ struct port_level_use
 	struct port_level_table bitmaps, layout;   /* the material's own bitmaps; which of them goes to which of the pass's */
 	struct port_level_range places;            /* places, in this range of the layout */
 	DWORD tables, record;                      /* the pass's tables, and the implementation's record */
-	int implementation_index, layer;           /* which of the pass's implementations it is; the layer drawn in */
+	int first_implementation, layer;           /* which of the pass's implementations it is; the layer drawn in */
 	unsigned const *material_switches;         /* the material's secondary color mode and material switch */
 };
 
@@ -279,7 +279,7 @@ static void port_level_implementation(struct port_level_use const *use, int rank
 	e.tables = use->tables;
 	e.layer = (unsigned char)use->layer;
 	e.rank = (unsigned char)rank;
-	e.implementation_index = (unsigned char)(use->implementation_index < 255 ? use->implementation_index : 255);
+	e.first_implementation = (unsigned char)(use->first_implementation < 255 ? use->first_implementation : 255);
 	flat = port_level_depth_off(t, record);
 	more = flat < 0 ? -1 : port_level_stages(use, t, record, way, &e);
 	if (more < 0)
@@ -354,7 +354,7 @@ static void port_level_material(DWORD parameters, unsigned const material_switch
 						break;
 					port_level_told.passes++;
 					use.places = port_level_range_of(at);
-					use.implementation_index = (int)i;
+					use.first_implementation = (int)i;
 					port_level_implementation(&use, lod != 0, PORT_LEVEL_LIKELIEST);
 				}
 			}
@@ -545,8 +545,8 @@ static unsigned port_level_chance(struct port_level_entry const *e, struct port_
 		if (way->stipple)
 			return second ? 3 : 4;
 		if (second)
-			return e->implementation_index == 2 ? 16 : 6;
-		return e->implementation_index == 0 ? 41 : e->implementation_index == 2 ? 28 : 10;
+			return e->first_implementation == 2 ? 16 : 6;
+		return e->first_implementation == 0 ? 41 : e->first_implementation == 2 ? 28 : 10;
 	case 15:
 		return way->flat ? 1 : way->stencil ? 9 : second ? 5 : 20;
 	case 2: case 7: case 8:

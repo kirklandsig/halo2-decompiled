@@ -9,7 +9,7 @@ EI_CLASS, EI_DATA, E_TYPE = 4, 5, 16
 ELFCLASS64, ELFDATA2LSB = 2, 1  # 64-bit words and little-endian byte order
 # The two table positions are adjacent, as are their entry sizes and counts.
 # An extended program header count is stored in the first section's sh_info.
-Layout = collections.namedtuple("Layout", "header_bytes table_positions table_sizes section_info")
+Layout = collections.namedtuple("Layout", "header_bytes table_positions table_sizes section_count_position")
 ELF32 = Layout(52, 28, 42, 28)
 ELF64 = Layout(64, 32, 54, 44)
 EXTENDED_COUNT = 0xffff
@@ -50,7 +50,7 @@ class ElfFile:
         count = self.part_count
         if count == EXTENDED_COUNT and self.sections_at:
             first = self.read(self.sections_at, SECTION_BYTES_MAX)
-            count = struct.unpack_from("<I", first, self.layout.section_info)[0]
+            count = struct.unpack_from("<I", first, self.layout.section_count_position)[0]
         table, got = self.read(self.parts_at, self.part_size * count), []
         for i in range(count):
             if self.wide:

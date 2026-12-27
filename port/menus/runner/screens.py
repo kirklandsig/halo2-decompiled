@@ -29,7 +29,7 @@ GUARD_SCREENS = {0xda: "campaign options", 0xd1: "campaign loading", 0xb: "level
 # Scrolling changes which record each visible item shows. Find the item's datum_index among the pool's
 # used records to get its row in the full list. For buttons, count siblings of the same type.
 WINDOW_FOCUS = 0x2c                                     # past the window's screen
-LOST_FOCUS = (None, None, None, None)                   # window, screen ID, row, row count (read_focus)
+NO_SCREEN_IN_FRONT = (None, None, None, None)                   # window, screen ID, row, row count (read_focus)
 WIDGET_TYPE, WIDGET_PARENT, WIDGET_CHILD, WIDGET_NEXT = 0x4, 0x10, 0x14, 0x18
 WIDGET_ITEM, WIDGET_BUTTON = 2, 3                       # the types of a list's item and of a button
 WIDGET_DEPTH, WIDGETS_MAX = 16, 256                     # how deep and how long a chain of widgets is followed

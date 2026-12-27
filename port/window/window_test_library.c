@@ -204,7 +204,7 @@ static void push_cross(void)
 static void push_focus(int gained)
 {
 	library.flags = gained ? library.flags | FLAG_FOCUS : library.flags & ~FLAG_FOCUS;
-	push_window(gained ? FOCUS_GAINED : FOCUS_LOST);
+	push_window(gained ? FOCUS_GAINED : FOCUS_TAKEN_AWAY);
 }
 static void push_key(unsigned position, int down)
 {

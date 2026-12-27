@@ -48,7 +48,7 @@ static const struct
 } key[KEYS] = {{26, "W"}, {KEY_SPACE, "space"}, {225, "left shift"}, {KEY_LCTRL, "left control"}, {41, "escape"}};
 static int down[KEYS]; /* keys held even while another window has focus */
 static int want[KEYS]; /* keys the game should see */
-static int left_button_down;
+static int left_is_pressed;
 static int focus = 1, minimised, full, settle_mouse;
 static int wide, high, sized; /* the window as the player made it, once they did */
 static unsigned frame_width = 640, frame_height = 480;
@@ -139,8 +139,8 @@ static int input_rules(void)
 		return broken("control and the left stick's press differ");
 	if (((pad.buttons & 0x10) != 0) != want[START])
 		return broken("escape and the game's start differ");
-	if ((pad.analog[7] == 255) != left_button_down)
-		return broken(left_button_down ? "the left button is held and nothing shoots" :
+	if ((pad.analog[7] == 255) != left_is_pressed)
+		return broken(left_is_pressed ? "the left button is held and nothing shoots" :
 			"the left button is up and the game shoots on");
 	if (pad.right_x || pad.right_y)
 		return broken("the mouse rests and the view turns on");
@@ -178,7 +178,7 @@ static void set_focus(int on, int tells)
 		want[i] = 0;
 	}
 	if (!on)
-		left_button_down = 0;
+		left_is_pressed = 0;
 	focus = on;
 	push_focus(on);
 	for (i = 0; i < KEYS && on && tells; i++)
@@ -266,9 +266,9 @@ static void toggle_left_button(void)
 		return;
 	}
 	pass(0.2); /* the clock advances, but these events carry no timestamp */
-	left_button_down = !left_button_down;
-	did("the left button %s", left_button_down ? "down" : "up");
-	push_button(1, left_button_down);
+	left_is_pressed = !left_is_pressed;
+	did("the left button %s", left_is_pressed ? "down" : "up");
+	push_button(1, left_is_pressed);
 }
 
 /* Turn the wheel and allow time for the mouse to settle. */

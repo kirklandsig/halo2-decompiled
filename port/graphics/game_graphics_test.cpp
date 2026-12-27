@@ -183,10 +183,10 @@ static void lightmap_palettes(void)
 	g_scenario = &globals;
 	g_tag_instances = instances;
 	lightmap_palettes_load();
-	DWORD const palette_type = 3u << 16, initial_references = 1;
+	DWORD const palette_format_bits = 3u << 16, initial_references = 1;
 	TEST_CHECK("lightmap_palettes_load", "three palette headers (XGSetPaletteHeader)",
 		g_lightmap_palette_count == 3 &&
-		g_lightmap_device_palettes.palettes[2].Common == (palette_type | initial_references));
+		g_lightmap_device_palettes.palettes[2].Common == (palette_format_bits | initial_references));
 	TEST_CHECK("lightmap_palette_get_color", "palette 1, entry 5, read at data | 0x80000000", lightmap_palette_get_color(1, 5) == 0x10005);
 	TEST_CHECK("lightmap_palette_get_color", "palette 2, entry 255", lightmap_palette_get_color(2, 0x1ff) == 0x200ff);
 	lightmap_palette_select(2, 1);

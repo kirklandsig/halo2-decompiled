@@ -38,7 +38,7 @@ PORT_W_INLINE struct PORT_W(block_bounds) PORT_W(find_blocks)(__m256i const span
 
 /* Centre the window on a new level or move just the axes that no longer fit.
    Only blocks in the overlap on the same level remain valid. */
-PORT_W_INLINE void PORT_W(move_window)(struct port_wide_tile *p, struct port_plan_level const *l,
+PORT_W_INLINE void PORT_W(shift_read_area)(struct port_wide_tile *p, struct port_plan_level const *l,
 	struct PORT_W(block_bounds) box)
 {
 	int left = box.left, right = box.right, top = box.top, bottom = box.bottom, k;
@@ -132,7 +132,7 @@ __attribute__((noinline)) static int PORT_W(tile_have)(struct port_wide_tile *p,
 	/* Block coordinates are texel coordinates divided by four, so these differences fit. */
 	if (box.right - box.left >= PORT_WIDE_TILE_COLUMNS || box.bottom - box.top >= PORT_WIDE_TILE_ROWS)
 		return 0;
-	PORT_W(move_window)(p, l, box);
+	PORT_W(shift_read_area)(p, l, box);
 	PORT_W(fill_blocks)(p, l, kind, span, box);
 	return 1;
 }

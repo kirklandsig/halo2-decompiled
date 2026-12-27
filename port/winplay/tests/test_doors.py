@@ -112,9 +112,9 @@ def level_door_stand():
     _, lv, _, _ = door_run(DoorWorld, RUN_WAY, 30.0)
     # Script 44 waits for a device group's value to exceed zero. Only script 40's door changes.
     greater_than, group_value = 15, 259
-    device_group = ("value", 18, 0)
+    device_argument = ("value", 18, 0)
     real_zero = ("value", 6, 0)
-    condition = ("call", greater_than, None, [("call", group_value, None, [device_group]), real_zero])
+    condition = ("call", greater_than, None, [("call", group_value, None, [device_argument]), real_zero])
     active_wait = LevelThread(0x002c0000, 44, greater_than, condition, 0,
                               [greater_than, common.LEVEL_SLEEP_UNTIL, scripts_read.LEVEL_BLOCK])
     for state, over in (("shut", False), ("open", True)):

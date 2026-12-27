@@ -20,7 +20,7 @@ PARTS, PART_BODY, MOTION, FLIES, TUMBLES = 0x70, 0x40, 0x3c, 0x40, 0x50
 THROW, SPINS = 4.0, (2.0, 2.5, 1.6, 3.0)        # Upward speed and the spin rates to try in order.
 
 
-def is_driver_seat(at, near):
+def seat_drives(at, near):
     """Return whether the offer is for seat zero of one of the candidate vehicles."""
     return at.seat == 0 and target_handle(at) in (handle for _, handle, _ in near)
 
@@ -77,7 +77,7 @@ class Vehicles:
     def ride(self):
         """Test each seat, then an overturned vehicle. Find vehicles afresh after each test as one may have moved."""
         for name, wanted, presses in (
-                ("driver's seat", lambda at: is_driver_seat(at, near), DRIVES),
+                ("driver's seat", lambda at: seat_drives(at, near), DRIVES),
                 ("seat beside the driver", lambda at: at.seat > 0 and target_handle(at) in guns.values(), SITS_BESIDE),
                 ("gun", lambda at: target_handle(at) in guns, AT_THE_GUN)):
             near, guns = self.vehicles()
@@ -93,7 +93,7 @@ class Vehicles:
         The push is tuned for vehicles with mounted guns. The driver may need to get out after landing."""
         near, guns = self.vehicles()
         near = find_armed_vehicles(near, guns)
-        if not (yield from self.sit(near, lambda at: is_driver_seat(at, near), (GETS_IN,))):
+        if not (yield from self.sit(near, lambda at: seat_drives(at, near), (GETS_IN,))):
             self.fault("no vehicle near by offered its driver's seat again (%d tried): none was turned over" %
                        len(near))
             return

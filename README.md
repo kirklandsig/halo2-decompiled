@@ -653,6 +653,8 @@ People who took part without a merged pull request of their own:
   shield led to a fault in our shaders (#2387, #2401).
 - [kgrao18](https://github.com/kgrao18): ran the Mac app on an M1, and their
   log led to two faults in it (#2458), both mended in the build after.
+- [dongdongdingding64-creator](https://github.com/dongdongdingding64-creator):
+  asked for aiming by tilting the phone (#2497), which the next Android build has.
 
 If you took part and are not named here, or your entry leaves something out,
 open an issue and it will be put right.

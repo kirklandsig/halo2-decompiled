@@ -3,7 +3,7 @@
 
 #include "../../../src/hs_cast_table.cpp"
 #include "../../../include/object_list_storage.h"
-#include "object_lists.h"
+#include "lists_of_objects.h"
 
 enum { NAMED = 7, PRESENT_NAME = 3, MISSING_NAME = 4 };
 

@@ -264,12 +264,12 @@ static int port_is_later(const struct stat *made, const struct stat *there)
    program held it while a later save took its place.
    Else it is a numbered file, and counts only when it is signed. One that begins as a copy and still is the same save
    may be another program's, which has just begun to write it. */
-static int port_new_is_last(const char *new_path, const char *host_path, int is_whole)
+static int port_new_is_last(const char *path_of_new_file, const char *host_path, int is_whole)
 {
 	struct stat made, there;
-	int answer = port_is_there(stat(new_path, &made));
+	int answer = port_is_there(stat(path_of_new_file, &made));
 	if (answer > 0 && !is_whole)
-		answer = port_save_file_signed(new_path);
+		answer = port_save_file_signed(path_of_new_file);
 	if (answer <= 0)
 		return answer;
 	answer = port_is_there(lstat(host_path, &there));
@@ -282,7 +282,7 @@ static int port_new_is_last(const char *new_path, const char *host_path, int is_
 		return answer ? -1 : 1;
 	if (!port_is_later(&made, &there))
 		return 0;
-	answer = is_whole ? 0 : port_same_save(new_path, host_path);
+	answer = is_whole ? 0 : port_same_save(path_of_new_file, host_path);
 	return answer < 0 ? -1 : !answer;
 }
 

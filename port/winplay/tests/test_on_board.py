@@ -33,14 +33,14 @@ class DeckWatcher(FightWatcher):
     def read_at(self, address, size):
         if address < 0x800000:
             return FightWatcher.read_at(self, address, size)
-        _, _, tag_size, tag_data = memory.WATCH_RECORDS["!"]
+        _, _, tag_byte_count, tag_data = memory.WATCH_RECORDS["!"]
         known = {0x800000: ("<I", NAMES), 0x800004: ("<I", TAGS), 0x800008: ("<I", SCENARIO),
                  SCENARIO + carriers.VOLUMES: ("<I", VOLUMES),
                  VOLUMES + carriers.VOLUME_SIZE * 9 + carriers.VOLUME_NODE: ("<i", 0x1234),
                  NAMES + 4 * 102: ("<i", 0x120007), SHIP: ("<I", 0xe1230005),
                  SHIP + carriers.CARRIER_MATRICES: ("<h", 0x200), SHIP + 0x200: ("<13f",) + MATRIX,
-                 TAGS + tag_size * 5 + tag_data: ("<I", DEFINITION), DEFINITION + carriers.CARRIER_MODEL: ("<i", 0x770006),
-                 TAGS + tag_size * 6 + tag_data: ("<I", MODEL), MODEL + carriers.NODE_COUNT: ("<i", 1),
+                 TAGS + tag_byte_count * 5 + tag_data: ("<I", DEFINITION), DEFINITION + carriers.CARRIER_MODEL: ("<i", 0x770006),
+                 TAGS + tag_byte_count * 6 + tag_data: ("<I", MODEL), MODEL + carriers.NODE_COUNT: ("<i", 1),
                  MODEL + carriers.NODES: ("<I", NODES), NODES: ("<i", 0x1234)}
         raw = struct.pack(*known[address]) if address in known else None
         return raw if raw is not None and len(raw) == size else None

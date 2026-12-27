@@ -51,7 +51,7 @@ OBJECT_CENTRE, OBJECT_POSITION, OBJECT_BODY = 0x30, 0x64, 0xec
 # rounds not loaded and loaded (src/weapons.cpp)
 UNIT_WEAPONS, WEAPON_ROUNDS = 0x218, 0x22a
 FIRST_LOCAL_PLAYER = 0xc    # s_local_player_assignments.entries[0]
-GAME_TICK = 8               # s_game_time_globals.game_time
+GAME_TIME_FIELD = 8               # s_game_time_globals.game_time
 # the first local player's control entry: its view's angles
 # (include/globals.h's s_player_control_globals_view)
 CONTROL_ENTRY, CONTROL_FACING = 0x14, 0x10
@@ -733,7 +733,7 @@ class Fighter:
         if reads == self.reads:
             return False
         clock = m.pointer("g_game_time_globals")
-        tick, = (m.get(clock + GAME_TICK, "<i") if clock else None) or (0,)
+        tick, = (m.get(clock + GAME_TIME_FIELD, "<i") if clock else None) or (0,)
         if self.reads is not None and reads > self.reads and tick >= self.tick:
             self.ticks_a_read += 0.2 * ((tick - self.tick) / float(reads - self.reads) - self.ticks_a_read)
             self.reads_a_line += 0.2 * (min(3, reads - self.reads) - self.reads_a_line)

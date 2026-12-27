@@ -69,7 +69,7 @@ static int port_frame_picture(struct port_frame_job *job, unsigned char const *p
 	size_t pitch, unsigned long frame)
 {
 	D3DGAMMARAMP const *const ramp = port_gamma_of(frame);
-	size_t const row_bytes = (size_t)width * 4, bytes = row_bytes * height;
+	size_t const row_byte_count = (size_t)width * 4, bytes = row_byte_count * height;
 	size_t row;
 	unsigned char *header;
 	if (job->picture_room < PORT_BMP_HEADER + bytes)
@@ -94,12 +94,12 @@ static int port_frame_picture(struct port_frame_job *job, unsigned char const *p
 	port_put32(header + 34, (DWORD)bytes);
 	for (row = 0; row < height; row++)
 	{
-		unsigned char *to = job->picture + PORT_BMP_HEADER + (height - 1 - row) * row_bytes;
+		unsigned char *to = job->picture + PORT_BMP_HEADER + (height - 1 - row) * row_byte_count;
 		unsigned char const *from = pixels + row * pitch;
 		if (ramp)
 			port_gamma_row(ramp, to, from, width);
 		else
-			memcpy(to, from, row_bytes);
+			memcpy(to, from, row_byte_count);
 	}
 	job->picture_bytes = PORT_BMP_HEADER + bytes;
 	return 1;

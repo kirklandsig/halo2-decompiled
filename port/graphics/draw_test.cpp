@@ -836,12 +836,12 @@ static void push_colour_between_calls(void)
 {
 	D3DDevice_SetVertexData4f(9, 1.0f, 0.0f, 1.0f, 1.0f);
 	D3DDevice_Begin(D3DPT_QUADLIST);
-	DWORD const set_color = D3DPUSH_ENCODE(PUSH_VERTEX_4UB + 9 * 4, 1);
-	push_word(set_color, 0xff30a050);
+	DWORD const vertex_color_command = D3DPUSH_ENCODE(PUSH_VERTEX_4UB + 9 * 4, 1);
+	push_word(vertex_color_command, 0xff30a050);
 	static float const corners[4][2] = { { 440, 300 }, { 520, 300 }, { 520, 360 }, { 440, 360 } };
 	for (int i = 0; i < 4; i++)
 		send_position(D3DVSDE_POSITION, corners[i][0], corners[i][1]);
-	push_word(set_color, 0xffffffff);
+	push_word(vertex_color_command, 0xffffffff);
 	D3DDevice_End();
 	expect_rectangle(440, 300, 520, 360, 0xffffffffu, 0xff50a030);
 	TEST_CHECK("draw", "immediate_draw_line_strip's words (a colour written into the push buffer inside a primitive given by "

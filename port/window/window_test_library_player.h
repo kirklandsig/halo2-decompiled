@@ -397,14 +397,14 @@ static void set_event_time(unsigned milliseconds)
    opening events must still let the first click through. */
 static void part_return_click(void)
 {
-	const unsigned first_focus = 60000, regained_focus = 70000;
+	const unsigned focus_at_start = 60000, regained_focus = 70000;
 	present();
 	push_focus(1);
 	push_focus(0);
 	push_focus(1);
-	set_event_time(first_focus);
+	set_event_time(focus_at_start);
 	push_button(1, 1);
-	set_event_time(first_focus + 2);
+	set_event_time(focus_at_start + 2);
 	present();
 	read_pad();
 	check("return-click",

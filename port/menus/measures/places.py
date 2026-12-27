@@ -19,7 +19,7 @@ PLACE_SECONDS, PLACE_KIND, PLACE_GROUP = 0xe, 0x14, 0x58
 RESPAWN_AT, CHOICES_AT = 0xcc, 0xcd                     # in the variant: setting 0x4b, and 0x4c and on by kind of place
 RULES_OBJECT_COUNT = 12
 # A tag reference holds a four-byte group followed by a handle whose low 16 bits are the tag number.
-TAG_REFERENCE = struct.Struct("<4xH2x")
+REFERENCE_FORMAT = struct.Struct("<4xH2x")
 PLACES_MOST = 100                                       # the engine's places
 COLLECTIONS = b"cmti", b"chev"                          # the tags that name several things: of items, of vehicles
 # one place: its number and kind, the SECONDS the map gives until the next thing, the tags of the things it NAMES, the
@@ -46,8 +46,8 @@ def rules_address(probe):
 
 def read_tag_numbers(mem, at, count):
     """Read the tag numbers in a block of COUNT references, or an empty list if the read fails."""
-    raw = read_block(mem, at, count * TAG_REFERENCE.size)
-    return [tag for (tag,) in TAG_REFERENCE.iter_unpack(raw or b"")]
+    raw = read_block(mem, at, count * REFERENCE_FORMAT.size)
+    return [tag for (tag,) in REFERENCE_FORMAT.iter_unpack(raw or b"")]
 
 
 def respawn_seconds(seconds, respawn):
