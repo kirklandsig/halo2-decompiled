@@ -4,7 +4,7 @@
    a separating direction or show an overlap. Its caller in havok_convex_feature_search.cpp looks for
    a farther vertex on the first shape along that direction and on the second in the opposite direction.
    It repeats the reduction when it adds a vertex. That file also supplies the shuffle masks and
-   triangle corner cycle. */
+   triangle corner cycle. Its restricted_side values name the shape that cannot add a vertex next. */
 
 #ifndef CONVEX_SEARCH_INTERNAL_H
 #define CONVEX_SEARCH_INTERNAL_H
@@ -95,6 +95,7 @@ inline __m128 search_cross(__m128 first, __m128 second)
 		_mm_mul_ps(_mm_shuffle_ps(first, first, k_shuffle_zxy), _mm_shuffle_ps(second, second, k_shuffle_yzx)));
 }
 
+/* Returns a mask with only the sign bit set in each of the four components. */
 inline __m128 search_sign_mask()
 {
 	__m128 mask;
@@ -102,6 +103,7 @@ inline __m128 search_sign_mask()
 	return mask;
 }
 
+/* Returns a mask that clears the sign of each component. */
 inline __m128 search_magnitude_mask()
 {
 	__m128 mask;
@@ -192,7 +194,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 			switch (helper->havok_convex_reduce_segment_triangle(
 				(s_havok_search_segment *)features.a, (s_havok_triangle_with_sources *)features.b,
 				&features.first_vertex_count, &features.second_vertex_count,
-				s_havok_triangle_plane_priority(features.previous_b == (int)k_segment_endpoint_count), 1))
+				s_havok_triangle_plane_priority(features.previous_b == (int)k_segment_endpoint_count), _restricted_side_first))
 			{
 			case _segment_triangle_result_crossing: return 1;
 			case _segment_triangle_result_dropped_corner: break;
@@ -206,7 +208,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 					(s_havok_search_segment *)features.b,
 					(s_havok_triangle_with_sources *)features.a,
 					&features.second_vertex_count, &features.first_vertex_count,
-					s_havok_triangle_plane_priority(features.previous_b == (int)k_segment_endpoint_count), -1))
+					s_havok_triangle_plane_priority(features.previous_b == (int)k_segment_endpoint_count), _restricted_side_second))
 				{
 				case _segment_triangle_result_crossing: return 1;
 				case _segment_triangle_result_dropped_corner: break;

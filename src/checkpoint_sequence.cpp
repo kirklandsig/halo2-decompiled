@@ -161,7 +161,7 @@ bool checkpoint_can_save(void)
 		else if (players_find_shield_depleted_unit(&g_checkpoint_sequence_globals.blocking_object_index))
 			result = false;
 		// g_local_player_assignments points at the start of the state of all players, which has this flag too.
-		else if (((s_game_players_view *)g_local_player_assignments)->any_player_dead)
+		else if (g_local_player_assignments->any_player_dead)
 			result = false;
 		else if (g_current_game->is_reverting)
 			result = false;

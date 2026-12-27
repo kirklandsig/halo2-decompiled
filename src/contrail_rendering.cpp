@@ -197,7 +197,7 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buf
 			object_get_tint_color(object_index, attachments[source->attachment_index].tint_index, &tint);
 			// The three tint coordinates multiply red, green and blue in order.
 			for (long channel = 0; channel < (long)NUMBEROF(tint.n); ++channel)
-				(&color.red)[channel] *= (&tint.x)[channel];
+				(&color.red)[channel] *= tint.n[channel];
 		}
 		real half_width = width;
 		half_width *= 0.5f;
@@ -371,8 +371,9 @@ void contrail_queue_ribbon(s_contrail_datum *source, s_contrail_definition *defi
 	{
 		long tag = definition->bitmap_index;
 		long bitmap = bitmap_tag_get_sequence_bitmap_index(definition->bitmap_index, source->frame_index, source->sequence_index);
-		s_bitmap_tag *group = (s_bitmap_tag *)g_tag_instances[tag & k_tag_index_mask].bytes;
-		s_bitmap_view *image = (s_bitmap_view *)TABLE_ENTRY(s_bitmap_element, group->bitmaps, bitmap);
+		s_bitmap_tag *group = g_tag_instances[tag & k_tag_index_mask].bitmap;
+		// The texture request uses the renderer's view of this bitmap element.
+		s_bitmap_view *image = (s_bitmap_view *)&group->bitmaps[bitmap];
 		if (bitmap_request_texture(image, 0.0f))
 		{
 			s_contrail_draw_input input;

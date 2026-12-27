@@ -1793,6 +1793,7 @@ void c_game_engine_markers::on_authority_transfer()
 // @retail 0x243390
 void c_game_engine_markers::initialize_mode_state(long state_size, s_engine_settings *update_address)
 {
+	// The shared settings are the prefix of the full flag or bomb update.
 	s_ctf_globals_update *update = (s_ctf_globals_update *)update_address;
 
 	memset(update, 0, sizeof(s_ctf_globals_update));
@@ -1802,7 +1803,7 @@ void c_game_engine_markers::initialize_mode_state(long state_size, s_engine_sett
 	// Bytes of 0xff make the return and fuse timers and planters NONE. Charge ticks start at zero.
 	memset(update->seconds_left, 0xff, sizeof(update->seconds_left));
 	memset(update->triples, 0xff, sizeof(update->triples));
-	update->unknown80 = 0;
+	update->unused_byte_80 = 0;
 }
 
 // Gives a flag or bomb the color of its team.

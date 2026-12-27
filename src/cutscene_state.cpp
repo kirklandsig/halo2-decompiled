@@ -6,6 +6,7 @@
    to decide whether to show subtitles. */
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 #include "x87_round.h"
 #include "camera_storage.h"
 #include "game_state_memory.h"
@@ -70,9 +71,8 @@ void cutscene_state_stop(void)
 /* The titles of the loaded scenario. s_loaded_scenario keeps the same count as four bytes. Here it is a long. */
 struct s_scenario_titles_view
 {
-	byte unknown000[0x1f0];
+	byte before_titles[offsetof(s_loaded_scenario, title_count)];
 	long title_count;
-	s_cutscene_title_definition *titles;
 };
 
 // Puts a title of the scenario in a free slot, to appear after the given seconds. With four titles already
@@ -122,7 +122,8 @@ void cutscene_update(void)
 	s_cutscene_globals *state = g_cutscene_globals;
 	if (state)
 	{
-		s_scenario_titles_view *scenario = (s_scenario_titles_view *)g_scenario;
+		// Both the count and the title array use this saved pointer. Reading g_scenario again changes the code.
+		s_loaded_scenario *scenario = g_scenario;
 		// The same fade controls bar height and opacity.
 		if (state->shows_letterbox || state->letterbox_fade > 0.0f)
 		{
@@ -154,10 +155,12 @@ void cutscene_update(void)
 		do
 		{
 			short index = title->index;
-			long pinned = index < 0 ? 0 : (index > scenario->title_count - 1 ? scenario->title_count - 1 : index);
+			long pinned = index < 0 ? 0 :
+				(index > ((s_scenario_titles_view *)scenario)->title_count - 1 ?
+					((s_scenario_titles_view *)scenario)->title_count - 1 : index);
 			if (pinned == index)
 			{
-				s_cutscene_title_definition *definition = &scenario->titles[index];
+				s_cutscene_title_definition *definition = &scenario->cutscene_titles[index];
 				title->ticks++;
 				// Free the slot when the title finishes fading out.
 				real duration = definition->fade_out_time + definition->fade_out_start_time;
@@ -246,6 +249,7 @@ struct s_language_globals_view
 	long language;
 };
 
+// Returns the controller slot with its player profile, or NULL for NONE.
 static inline s_player_slot_view *subtitle_slot_get(long index)
 {
 	return index != NONE ? (s_player_slot_view *)&g_player_slots[index] : NULL;

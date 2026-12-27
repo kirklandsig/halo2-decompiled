@@ -2032,18 +2032,16 @@ void actor_behavior_tick_requests(long actor_index)
 	long requests_left = k_slot_request_count;
 	do
 	{
-		/* The indexed accesses from s_slot_entry::remaining_ticks (+8) match the original's code.
-		   request_timer[-4] is type (+0), [-2] is group_type (+4), [-1] is reference_behavior_type (+6)
-		   and [1] is priority (+10). */
-		if (request_timer[-4] != NONE)
+		/* The indexed accesses from s_slot_entry::remaining_ticks (+8) match the original's code. */
+		if (request_timer[-4] != NONE) // type
 		{
 			(*request_timer)--;
 			if (*request_timer <= 0)
 			{
-				request_timer[-4] = NONE;
-				request_timer[-2] = NONE;
-				request_timer[-1] = NONE;
-				request_timer[1] = 0;
+				request_timer[-4] = NONE;  // type (+0)
+				request_timer[-2] = NONE;  // group_type (+4)
+				request_timer[-1] = NONE;  // reference_behavior_type (+6)
+				request_timer[1] = 0;      // priority (+10)
 			}
 		}
 		request_timer += (long)(sizeof(s_slot_entry) / sizeof(short));

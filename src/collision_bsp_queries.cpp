@@ -21,6 +21,7 @@
 #define k_bsp_trace_entering_solid_flag 1
 #define k_bsp_trace_leaving_solid_flag 2
 #define k_bsp_trace_skip_two_sided_flag 4
+/* Shot and sight traces skip surfaces with bit 1 set. Decals cannot attach to them. */
 #define k_bsp_trace_skip_surface_bit_1_flag 8
 #define k_bsp_trace_skip_breakable_flag 0x10
 
@@ -210,7 +211,7 @@ struct s_bsp_collision_node
 // The load starts one byte before the child so that the shift drops the extra byte and extends the sign.
 PRIVATE __forceinline long bsp3d_node_get_child(s_bsp_collision_node const *node, long side)
 {
-	return *(long const *)&node->children[side * 3 - 1] >> 8;
+	return *(long const *)&node->children[side * (k_bsp3d_child_storage_size / 2) - 1] >> 8;
 }
 
 struct s_bsp_collision_tree
@@ -365,6 +366,7 @@ struct s_bsp_sphere_query
 	point2f projected_center;
 };
 
+// The three hit lists below each store an index only once and drop new entries when full.
 PRIVATE inline void collision_bsp_record_vertex(s_bsp_sphere_hits *hits, long vertex_index)
 {
 	for (short i = 0; i < hits->vertices.count; ++i)

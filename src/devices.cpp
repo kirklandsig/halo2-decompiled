@@ -1,7 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
 // Machines, controls and light fixtures follow two group values, power and position.
 // Devices can share a group. Scripts can also drive either animation directly.
-// Start at device_advance_tick, at the end.
+// device_groups_create_from_scenario sets up the groups. device_advance_tick updates motion.
+// device_can_be_operated and control_is_usable_from_direction test whether a control is available
+// and which side it can be used from.
+// device_export_function supplies values to effects and sounds.
 
 #include "tag_groups.h"
 #include "object_kinds.h"
@@ -1154,20 +1157,20 @@ bool __stdcall device_change_position_animation(long device_index, long animatio
 						real speed = 0.0f;
 						transform4x3f original;
 						transform4x3f adjusted;
-						transform4x3f start;
+						transform4x3f sample_transform;
 
 						// Save the current transform and sample the old animation.
 						matrix4x3_from_position_and_axes(&original, &device->transform_origin, &device->forward, &device->up);
 						adjusted = original;
 						if (device->flags & k_device_scripted_position_flag)
 						{
-							transform4x3f sampled;
+							transform4x3f current_sample;
 							c_animation_in_graph animation = device->channels[_device_channel_position].animation_id;
 							// Written this way to match the original's code. The root samples take time in seconds.
 							real time = (real)(device->channels[_device_channel_position].frame_position *
 								(1.0f / k_animation_frames_per_second));
-							state->animation_matrix_get(animation, 0.0f, render_model, &start);
-							state->animation_matrix_get(animation, time, render_model, &sampled);
+							state->animation_matrix_get(animation, 0.0f, render_model, &sample_transform);
+							state->animation_matrix_get(animation, time, render_model, &current_sample);
 
 							// Use the node transform if present, otherwise apply the motion since frame zero.
 							long node = state->node_find(_device_position_node);
@@ -1179,8 +1182,8 @@ bool __stdcall device_change_position_animation(long device_index, long animatio
 							{
 								transform4x3f inverse;
 								transform4x3f relative;
-								matrix4x3_invert(&start, &inverse);
-								matrix4x3_concatenate(&sampled, &inverse, &relative);
+								matrix4x3_invert(&sample_transform, &inverse);
+								matrix4x3_concatenate(&current_sample, &inverse, &relative);
 								matrix4x3_concatenate(&adjusted, &relative, &adjusted);
 							}
 							had_animation = true;
@@ -1189,8 +1192,9 @@ bool __stdcall device_change_position_animation(long device_index, long animatio
 							real step = device_tick_length();
 							if (step > 0.0f && time - step > 0.0f)
 							{
-								state->animation_matrix_get(animation, time - step, render_model, &start);
-								real distance_squared = device_translation_distance_squared(&sampled.position, &start.position);
+								state->animation_matrix_get(animation, time - step, render_model, &sample_transform);
+								real distance_squared = device_translation_distance_squared(
+									&current_sample.position, &sample_transform.position);
 								if (distance_squared > 0.0f)
 									speed = (real)sqrt(distance_squared) / step;
 							}
@@ -1233,6 +1237,7 @@ bool __stdcall device_change_position_animation(long device_index, long animatio
 									real_quaternion_transform *blend_root_orientation =
 										(real_quaternion_transform *)((byte *)object + object->previous_orientations_offset);
 									real_quaternion_transform orientation;
+									// The pose and animation types store the same rotation, position and scale.
 									orientation_from_matrix4x3(&original, (rigid_transform_scaled *)&orientation);
 									// Take both roots from the old object space into world space.
 									quaternion_transform_multiply(&orientation,
@@ -1270,8 +1275,9 @@ bool __stdcall device_change_position_animation(long device_index, long animatio
 							if (duration > 0.0f)
 							{
 								state->animation_matrix_get(animation, 0.0f, render_model, &original);
-								state->animation_matrix_get(animation, duration, render_model, &start);
-								real distance_squared = device_translation_distance_squared(&start.position, &original.position);
+								state->animation_matrix_get(animation, duration, render_model, &sample_transform);
+								real distance_squared = device_translation_distance_squared(
+									&sample_transform.position, &original.position);
 								if (distance_squared > 0.0f)
 									// Scale the old speed by the distance between the new endpoints.
 									device->position_motion.velocity = (real)sqrt(distance_squared) * speed;
@@ -1522,6 +1528,7 @@ void device_groups_initialize()
 	g_device_groups.initialized = false;
 }
 
+// Releases the device group pool if it is initialized and clears the initialization flag.
 // @retail 0x106490
 void device_groups_dispose()
 {

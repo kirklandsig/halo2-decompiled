@@ -22,7 +22,7 @@ extern long g_havok_world_entity_count;
 /* The order of the next two declarations matches the original's code. */
 void __fastcall impact_delete(long impact_index);
 void havok_recover_pending_islands();
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
+void __stdcall object_set_physics_at_rest(long object_index, bool at_rest);
 
 // Returns the object for this index, or NULL if the index is NONE or no longer valid.
 // The high half must match the slot identifier, which changes when the slot is reused.

@@ -337,11 +337,11 @@ void creature_apply_impulse(long object_index, vector3f const *impulse)
 		vector3f axis;
 		cross3f(g_real_math_up3d, impulse, &axis);
 		vector3f_normalize_get_length(&axis);
-		real first_axis = axis.i;
+		real axis_i = axis.i;
 		real fraction = random_next_real(&g_random_seeds->deterministic_seed, NULL, 0);
 		real magnitude = (real)sqrt(impulse->i * impulse->i + (impulse->j * impulse->j + impulse->k * impulse->k));
 		real scale = fraction * magnitude * k_creature_impulse_spin_radians;
-		object->angular_velocity.i += scale * first_axis;
+		object->angular_velocity.i += scale * axis_i;
 		object->angular_velocity.j += scale * axis.j;
 		object->angular_velocity.k += scale * axis.k;
 	}

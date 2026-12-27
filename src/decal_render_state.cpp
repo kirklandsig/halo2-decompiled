@@ -44,6 +44,7 @@ static c_shader_cache_initializer g_shader_cache_initializer;
 // packed shader words.
 enum
 {
+	k_decal_default_image_index = 1,
 	_decal_second_vertex_color = 5,
 	k_decal_combiner_half_gray = 0xa0, // Half minus the zero register.
 	k_decal_combiner_white = _combiner_one,
@@ -75,7 +76,7 @@ void __stdcall decal_layer_set_render_state(long layer)
 	long tag = render_globals_get()->default_bitmap.tag_index;
 	if (tag != NONE)
 	{
-		s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, 1);
+		s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, k_decal_default_image_index);
 		if (bitmap)
 			texture_stage_bind_bitmap(0, bitmap, 0.0f);
 	}

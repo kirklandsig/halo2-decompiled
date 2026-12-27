@@ -53,6 +53,7 @@
 
 #include "slot_handler.h"
 
+// Rounds a duration in seconds to the nearest game tick at the current tick rate.
 static inline long camera_seconds_to_ticks_round(real seconds)
 {
 	return real_to_long((real)g_game_time_globals->ticks_per_second * seconds);

@@ -528,6 +528,7 @@ done:
 	return found;
 }
 
+// Clears the leaf and cluster and sets the section index to the currently loaded section.
 PRIVATE inline void collision_location_set_none(s_location *location)
 {
 	location->leaf_index = NONE;
@@ -662,10 +663,11 @@ inline bool __stdcall collision_point_is_inside_solid(long flags, s_vehicle_ray 
 					real y = reference->center.y - point->y;
 					real z = reference->center.z - point->z;
 					real radius = reference->radius;
-					real distance = x * x;
-					distance += y * y;
-					distance += z * z;
-					if (distance <= radius * radius && object_index != ignore_object_index && object_index != other_ignored_object_index &&
+					real distance_squared = x * x;
+					distance_squared += y * y;
+					distance_squared += z * z;
+					if (distance_squared <= radius * radius &&
+						object_index != ignore_object_index && object_index != other_ignored_object_index &&
 						collision_point_inside_objects(object_index, true, flags, point, ignore_object_index, other_ignored_object_index))
 					{
 						result = true;
@@ -1473,24 +1475,24 @@ bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *poi
 						clamped = candidate;
 					vector3f difference;
 					vector3d_from_points3d(&projected, &clamped, &difference);
-					real separation = length_sq3f(&difference);
-					if (nearest_squared > separation)
+					real separation_squared = length_sq3f(&difference);
+					if (nearest_squared > separation_squared)
 					{
-						nearest_squared = separation;
+						nearest_squared = separation_squared;
 						closest = clamped;
 					}
 				}
 			}
-			real separation;
+			real separation_squared;
 			if (inside)
 			{
 				closest = projected;
-				separation = 0.0f;
+				separation_squared = 0.0f;
 			}
 			else
-				separation = nearest_squared;
+				separation_squared = nearest_squared;
 			// This test uses separation in the plane and ignores the center's distance from the plane.
-			if (radius * radius > separation)
+			if (radius * radius > separation_squared)
 			{
 				vector3f direction;
 				point3f positive;

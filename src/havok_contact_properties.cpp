@@ -154,7 +154,7 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 			shape->user_data().value)
 	{
 		s_shape_material *properties = shape->user_data().material;
-		*material = properties->material;
+		*material = properties->surface_material_index;
 		*friction = properties->friction;
 		*restitution = properties->restitution;
 		return;
