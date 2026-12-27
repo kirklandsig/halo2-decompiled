@@ -86,7 +86,7 @@ inline s_havok_motion_vector &havok_motion_as_vector(__m128 &vector)
 		previous_centre_and_sweep = world_centre_and_fraction; \
 		havok_motion_as_vector(world_centre_and_fraction).add_mul( \
 			havok_motion_broadcast_scalar(*step), world_linear_velocity); \
-		angular_sweep_distance = MOTION_UNROUNDED sweep_radius * \
+		havok_motion_as_vector(previous_centre_and_sweep)(3) = MOTION_UNROUNDED sweep_radius * \
 			*step * havok_motion_as_vector(world_angular_velocity).xyz_length(); \
 		c_havok_rotation_quaternion spin; \
 		havok_motion_as_vector(spin.vector).set_mul( \
@@ -103,7 +103,7 @@ inline s_havok_motion_vector &havok_motion_as_vector(__m128 &vector)
 		havok_motion_integrate_pose(step); \
 		transform_translation = _mm_sub_ps(world_centre_and_fraction, \
 			havok_motion_rotate_vector(transform_rotation, local_centre_inverse_mass)); \
-		sweep_fraction = 1.0f; \
+		havok_motion_as_vector(world_centre_and_fraction)(3) = 1.0f; \
 	} \
 	__forceinline void havok_motion_step_with_quaternion(float const *step) \
 	{ \
@@ -114,7 +114,7 @@ inline s_havok_motion_vector &havok_motion_as_vector(__m128 &vector)
 				*(s_havok_quaternion_rotated_vector const *)&local_centre_inverse_mass); \
 			transform_translation = _mm_sub_ps(world_centre_and_fraction, centre.v); \
 		} \
-		sweep_fraction = 1.0f; \
+		havok_motion_as_vector(world_centre_and_fraction)(3) = 1.0f; \
 	}
 
 #endif

@@ -17,7 +17,7 @@ __forceinline void c_havok_sphere_motion::havok_sphere_motion_replay_velocities(
 #endif
 	previous_centre_and_sweep = world_centre_and_fraction;
 	havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(signed_time), saved_linear);
-	angular_sweep_distance = MOTION_UNROUNDED
+	previous_centre_and_sweep.m128_f32[3] = MOTION_UNROUNDED
 		havok_motion_as_vector(saved_angular).xyz_length() * sweep_radius * signed_time;
 
 	// The quaternion views use the same four floats as the stored rotation.
@@ -38,7 +38,7 @@ __forceinline void c_havok_sphere_motion::havok_sphere_motion_replay_velocities(
 			*(s_havok_quaternion_rotated_vector const *)&local_centre_inverse_mass);
 		transform_translation = _mm_sub_ps(world_centre_and_fraction, centre.v);
 	}
-	sweep_fraction = 1.0f;
+	havok_motion_as_vector(world_centre_and_fraction)(3) = 1.0f;
 }
 
 // Advances the body with the solver's mean velocities and then adopts its final velocities.
@@ -66,7 +66,7 @@ void c_havok_sphere_motion::interpolate(float fraction, float step_length)
 	// Reading sweep_fraction through the vector here keeps the port compiler from moving an address calculation.
 	havok_sphere_motion_replay_velocities(-step_length, havok_motion_as_vector(world_centre_and_fraction)(3));
 	havok_sphere_motion_replay_velocities(fraction, step_length);
-	sweep_fraction = fraction;
+	havok_motion_as_vector(world_centre_and_fraction)(3) = fraction;
 }
 
 // Advances the body with the solver's mean velocities and keeps them for the next step.

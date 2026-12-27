@@ -7403,15 +7403,9 @@ void __stdcall unit_strike_melee(long unit_index, long animation_name, byte supp
 			{
 				simulation_event_request_melee_damage(unit_index, &hit, damage_index);
 			}
-			else
+			else if (!game_is_distributed_client())
 			{
-				// Called through a pointer so it stays out of line to match the original's code.
-				bool (__fastcall *is_distributed_client)() = game_is_distributed_client;
-
-				if (!is_distributed_client())
-				{
-					unit_apply_melee_damage(unit_index, damage_index, &hit);
-				}
+				unit_apply_melee_damage(unit_index, damage_index, &hit);
 			}
 		}
 	}
@@ -7431,10 +7425,7 @@ void __stdcall unit_strike_melee(long unit_index, long animation_name, byte supp
 			damage.direction.j = 0.0f - unit->aim_direction.j;
 			damage.direction.k = 0.0f - unit->aim_direction.k;
 			damage.position = unit->bounds_center;
-			// Called through a pointer so it stays out of line to match the original's code.
-			bool (__fastcall *is_distributed_client)() = game_is_distributed_client;
-
-			if (!is_distributed_client())
+			if (!game_is_distributed_client())
 			{
 				damage_apply_to_object(&damage, unit_index, NONE, NONE, NONE, 0);
 			}

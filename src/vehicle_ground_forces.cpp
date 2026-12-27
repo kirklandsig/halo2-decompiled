@@ -144,7 +144,7 @@ static inline void contact_split(vector3f const *vector, vector3f const *normal,
 	real distance = contact_dot_ikj(vector, normal);
 
 	contact_scale(normal, distance, along);
-	contact_offset(&along->xyz, &vector->xyz, rest);
+	contact_offset((point3f const *)along, (point3f const *)vector, rest);
 }
 
 // Scales the vector to unit length and returns its original length. A vector shorter than 0.0001 stays
@@ -337,7 +337,8 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 			// Measure slip relative to the reported surface velocity and rule out parking even at zero speed.
 			if (contact->has_surface_velocity)
 			{
-				contact_offset(&contact->ground_velocity.xyz, &contact->base.velocity.xyz, &contact->base.velocity);
+				contact_offset((point3f const *)&contact->ground_velocity,
+					(point3f const *)&contact->base.velocity, &contact->base.velocity);
 				has_surface_velocity = true;
 			}
 			if (contact->compression > k_real_epsilon)
@@ -379,7 +380,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 				vector3f forward_along_normal;
 				contact_scale(&contact->normal,
 					contact_dot_split(&contact->normal, &contact->base.matrix.forward), &forward_along_normal);
-				contact_offset(&forward_along_normal.xyz, &contact->base.matrix.forward.xyz, &forward);
+				contact_offset((point3f const *)&forward_along_normal, (point3f const *)&contact->base.matrix.forward, &forward);
 				if (contact_normalize(&forward) != g_math_real_zero)
 				{
 					vector3f slide;
@@ -390,7 +391,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 					normal_velocity = contact->normal;
 					real into = contact_dot_split(&contact->normal, &contact->base.velocity);
 					contact_scale(&normal_velocity, into, &normal_velocity);
-					contact_offset(&normal_velocity.xyz, &contact->base.velocity.xyz, &slide);
+					contact_offset((point3f const *)&normal_velocity, (point3f const *)&contact->base.velocity, &slide);
 
 					// Powered wheels supply their rolling speed. Free wheels follow the ground.
 					vector3f rolling;
@@ -403,7 +404,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 					{
 						real rolling_speed = dot3f_kj_i(&slide, &forward);
 						contact_scale(&forward, rolling_speed, &rolling);
-						contact_offset(&rolling.xyz, &slide.xyz, &slip);
+						contact_offset((point3f const *)&rolling, (point3f const *)&slide, &slip);
 						contact->speed = (real)sqrt(dot3f_kj_i(&rolling, &rolling)) *
 							(dot3f_kj_i(&rolling, &forward) > 0.0f ? 1.0f : -1.0f);
 					}

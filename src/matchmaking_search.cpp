@@ -56,9 +56,9 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 			{
 				s_session_join_destination destination;
 				destination.uses_local_addresses = selected->uses_local_addresses;
-				memcpy(destination.session_id, &selected->id, sizeof(selected->id));
-				memcpy(destination.session_key, &selected->key, sizeof(selected->key));
-				memcpy(destination.host_address, &selected->address, sizeof(selected->address));
+				memcpy(destination.session_id, &((s_search_session *)state->selected_session)->id, sizeof(selected->id));
+				memcpy(destination.session_key, &((s_search_session *)state->selected_session)->key, sizeof(selected->key));
+				memcpy(destination.host_address, &((s_search_session *)state->selected_session)->address, sizeof(selected->address));
 				destination.network_mode = _network_session_type_online;
 				if (network_session_host_set_join_destination(party, (const s_session_join_destination *)&destination))
 				{
@@ -70,7 +70,7 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 					details.join_type = _join_type_matchmaking;
 					details.host_downstream_bandwidth = setup->host_downstream_bandwidth;
 					details.host_upstream_bandwidth = setup->host_upstream_bandwidth;
-					details.median_round_trip_time = selected->median_round_trip_time;
+					details.median_round_trip_time = ((s_search_session *)state->selected_session)->median_round_trip_time;
 					// The request uses seconds and the timeout uses milliseconds.
 					details.search_time = (long)time(NULL) - state->search_epoch_time;
 					memcpy(details.common_group_id, setup->common_group_id, sizeof(details.common_group_id));

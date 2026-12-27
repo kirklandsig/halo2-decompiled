@@ -10,8 +10,7 @@
 #include "game_havok_memory.h"
 #include "havok_service_replacement.h"
 
-template <class Array>
-static __forceinline void initialize_service_array(Array *array)
+static __forceinline void initialize_service_array(s_havok_growable_array *array)
 {
 	array->data = 0;
 	array->size = 0;
@@ -22,8 +21,8 @@ static __forceinline void initialize_service_array(Array *array)
 // Starts with no silenced locations or report IDs.
 inline c_havok_default_error_handler::c_havok_default_error_handler()
 {
-	initialize_service_array(&counts);
-	initialize_service_array(&silenced);
+	initialize_service_array((s_havok_growable_array *)&counts);
+	initialize_service_array((s_havok_growable_array *)&silenced);
 }
 
 class c_havok_startup_service
