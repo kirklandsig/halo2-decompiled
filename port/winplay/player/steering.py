@@ -51,7 +51,10 @@ class Steering:
         holes = self.ways["holes"] if self.ways and not self.ways_off and self.frame is not None else ()
         u = r.get("unit centre") if r and holes else None
         stick = move_stick_of(steps)
-        if u is None or stick is None or len(steps[0]) > 2:
+        if u is None or stick is None:
+            return steps, note
+        first_step_has_time = len(steps[0]) > 2
+        if first_step_has_time:
             return steps, note
         x, y = stick
         share = math.hypot(x, y)

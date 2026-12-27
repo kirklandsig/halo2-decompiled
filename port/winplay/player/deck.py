@@ -34,6 +34,8 @@ DECK_CLIMB, DECK_BESIDE = 0.75, 0.6
 DECK_DOWN = 6                   # reads at least of a push to a place further down than DECK_HIGH: over the edge, with no jump
 DECK_BACK = 1.1                 # further from the post than this the unit goes back to it
 DECK_LOW = 3.0                  # lower than this in the object's frame is under the post's floor
+CREW_BELOW_POST = 0.3           # count crew this far below the post floor when choosing a side
+CREW_OFF_CENTRE = 0.8           # minimum distance from the centre line to count toward either side
 DECK_HIT = 2.0                  # hurt: the shield low, and hit in the last so many seconds
 DECK_QUIET = 9.0                # seconds with no fight at the post before those below are called up, or gone down to
 DECK_ARMS, DECK_ARMS_POST = 1.5, 1.5    # and before a weapon that lies there is gone to
@@ -51,6 +53,12 @@ DECK_PAST, DECK_HIDE, DECK_HEAD = 2.5, 2.2, 2.2
 DECK_OVER = 40.0                # seconds quiet with nobody left on board and no wait there: the walk's turn again
 DECK_NOTES = 40                 # the times on board that the report keeps
 NEVER = -1e9
+
+
+def advance_waypoint(walk):
+    """Move to the next point on the deck line and start measuring progress anew."""
+    walk["at"] += 1
+    walk["held"], walk["best"] = 0, None
 
 
 class Deck:
@@ -262,7 +270,7 @@ class Deck:
     def leave_post(self, second, r, at):
         """Up to the roof on the side with fewer of the crew; behind the wall when one of them stands by the way there."""
         d, lines, crew = self.deck, self.carrier["lines"], self.crew()
-        near = [q for q in crew if q[2] >= DECK_LOW - 0.3 and abs(q[1]) >= 0.8]
+        near = [q for q in crew if q[2] >= DECK_LOW - CREW_BELOW_POST and abs(q[1]) >= CREW_OFF_CENTRE]
         left = sum(1 for q in near if q[1] > 0.0)
         d.update(walk=None, side=1 if 2 * left < len(near) or 2 * left == len(near) and at[1] >= 0.0 else -1)
         hide = lines.get("hide") and flat(at, self.deck_places("hide", at)[-1]) <= DECK_HIDE and any(
@@ -389,7 +397,7 @@ class Deck:
         w = d["walk"]
         places = w["places"]
         while w["at"] < len(places) and flat(at, places[w["at"]]) <= DECK_AT and abs(at[2] - places[w["at"]][2]) <= DECK_HIGH:
-            w["at"], w["held"], w["best"] = w["at"] + 1, 0, None
+            advance_waypoint(w)
         if w["at"] < len(places):
             left = flat(at, places[w["at"]])
             if w["best"] is None or left < w["best"] - 0.1:
@@ -400,7 +408,7 @@ class Deck:
                 self._row(second, "on board: place %d of the way to the %s not come to, %.2f from it: on past it" % (
                     w["at"] + 1, name, left), r)
                 d["note"]["passed over"] += 1
-                w["at"], w["held"], w["best"] = w["at"] + 1, 0, None
+                advance_waypoint(w)
         if w["at"] >= len(places):
             d["walk"] = None
             return False

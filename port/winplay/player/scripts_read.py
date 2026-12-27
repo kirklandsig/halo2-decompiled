@@ -37,8 +37,14 @@ def constant(expr):
 def expr_calls(expr):
     """Collect function numbers from nested "call" nodes. Stop at a "script" node."""
     kind, function, args = parts(expr)
-    got = {function} if kind == "call" else set()
-    return got.union(*(expr_calls(a) for a in args)) if kind == "call" else got
+    if kind != "call":
+        return set()
+    return {function}.union(*(expr_calls(a) for a in args))
+
+
+def is_structure_wait(chain, expr):
+    """Return True for a sleep-until thread whose expression reads the current structure index."""
+    return LEVEL_SLEEP_UNTIL in chain and not expr_calls(expr).isdisjoint(LEVEL_GO_ON)
 
 
 def structure_wanted(expr):

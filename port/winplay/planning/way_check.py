@@ -30,7 +30,7 @@ def world_ways(ways):
     return {v: [frame_to_world(frame, q) for q in places] for v, places in ways["ways"].items()}
 
 
-def legs_held(answer, places):
+def failed_legs(answer, places):
     """Return one-based leg numbers where the planner fails to reach the end or the planned length
     exceeds LEG_LONGER times the direct 3D distance plus 0.5."""
     got = []
@@ -76,7 +76,7 @@ def passed_by(ways, lying):
     return sorted(got)
 
 
-def ways_held(level, map_file, points):
+def check_routes_by_structure(level, map_file, points):
     """Choose the structure with the fewest failed legs for each route. Keep the first in a tie.
     Map each volume to (structure index, failed legs, floor probe results)."""
     held = {}
@@ -86,7 +86,7 @@ def ways_held(level, map_file, points):
         if planner.level() is not None:
             continue
         for v, places in points.items():
-            bad = legs_held(planner.answer, places)
+            bad = failed_legs(planner.answer, places)
             if v not in held or len(bad) < len(held[v][1]):
                 about = planner.within([min(p[k] for p in places) - 2.0 for k in range(3)],
                                        [max(p[k] for p in places) + 2.0 for k in range(3)])
@@ -114,7 +114,7 @@ def check_file(path, folder):
     ways = read_ways(path)
     level, _ = map_file.level_file(folder, ways["level"])
     points, lines = world_ways(ways), []
-    for v, (index, bad, off) in sorted(ways_held(level, map_file, points).items()):
+    for v, (index, bad, off) in sorted(check_routes_by_structure(level, map_file, points).items()):
         lines.append("way to volume %d: %d legs, on structure %d; %s" % (
             v, len(points[v]) - 1, index, "no way over the level's own floors for leg" + numbered(bad) if bad else "each can be walked"))
         for under, what in ((False, "no floor under place"), (True, "a floor's edge within %g of place" % FOOT_ROOM)):

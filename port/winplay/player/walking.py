@@ -11,7 +11,7 @@ from winplay.geometry import flat, frame_to_world, off
 from winplay.player.common import DASH_HOLD, PLAN_WAIT, STUCK_DROP, VOLUME_COUNT_SPEC, WAY_HIGH, WAY_HOPS, WAY_JOIN
 from winplay.player.plans import HELD_TOLD
 from winplay.player.way_files import way_name
-from winplay.player.way_walk import WAY_REACH, WayWalk
+from winplay.player.way_walk import WAY_REACH, WayWalk, first_file_index
 
 WAYS_KEPT = 60                  # the ways walked that the report keeps
 HURRY = 20.0                    # seconds to avoid distant fights before joining an immediate onward way
@@ -94,7 +94,7 @@ class Walking(WayWalk):
     def note_ride(self, u, second):
         """Record the unit's position U and check the last three readings for a moving floor.
         If both intervals show enough vertical travel in the same direction, save the time and position for riding()."""
-        if any(second - at < 0.5 for at, _ in self.rode[-1:]):
+        if self.rode and second - self.rode[-1][0] < 0.5:
             return
         self.rode = [(at, place) for at, place in self.rode if second - at <= 2.0 * RIDE_MAX_GAP][-2:] + [(second, list(u))]
         if len(self.rode) < 3:
@@ -345,7 +345,7 @@ class Walking(WayWalk):
 
     def keep_rest(self, k):
         """The places left of the file's own way are kept, for a detour back to them."""
-        start = max(k["at"], k.get("file from", 0 if not k.get("planned") else len(k["places"])))
+        start = max(k["at"], first_file_index(k))
         tried = sum(1 for d in self.detours if d["volume"] == k["volume"])
         if self.planner is None or start >= len(k["places"]) or k["volume"] is None or tried >= DETOURS:
             self.detour = None

@@ -6,7 +6,8 @@ import math
 import struct
 
 from winplay.carriers import CARRIER_MATRICES, CARRIER_MATRIX, CARRIER_MODEL
-from winplay.geometry import to_node
+from winplay.geometry import from_node, to_node
+from winplay.memory import TAG_DEFINITION, TAG_ENTRY_SIZE
 
 INSTANCES_MOST = 4096   # maximum number of instances to read per structure
 SIGHT_FAR = 16.0        # half-width of the cube of level surfaces cached around the eye
@@ -17,9 +18,9 @@ SIGHT_ENDS = (0.05, 0.25)       # distances to trim from the eye and target ends
 # the collision model's handle. Each region lists alternate sets of meshes.
 # Read the first set. Each mesh names the node whose matrix places it in
 # the world (see carriers.py).
-TAG_ENTRY_BYTES, TAG_DEFINITION_AT = 16, 8   # entry size and offset of its definition pointer
 SHAPE_GROUP, SHAPE_IN = 0x636f6c6c, 0x100
-SHAPE_REGIONS, SHAPE_REGION, SHAPE_LOOKS, SHAPE_MESHES, SHAPE_MESH, SHAPE_POLYGONS = 0x1c, 0xc, 4, 4, 0x44, 4
+SHAPE_REGION_BYTES, SHAPE_MESH_BYTES = 0xc, 0x44
+SHAPE_REGIONS_AT, SHAPE_LOOKS_AT, SHAPE_MESHES_AT, SHAPE_POLYGONS_AT = 0x1c, 4, 4, 4
 SHAPE_MOST = 256
 
 
@@ -27,8 +28,7 @@ def moved(points, matrix):
     """POINTS as an instance's or a node's matrix places them in the world; as they are for None."""
     if matrix is None:
         return points
-    scale, f, l, u, p = matrix[0], matrix[1:4], matrix[4:7], matrix[7:10], matrix[10:13]
-    return [[p[k] + scale * (f[k] * c[0] + l[k] * c[1] + u[k] * c[2]) for k in range(3)] for c in points]
+    return [from_node(matrix, point) for point in points]
 
 
 def bounds(polygons, matrix):
@@ -135,7 +135,7 @@ class Surfaces:
     def definition_address(self, tags, handle):
         """Read the definition pointer for a handle whose low half indexes the tag table."""
         index = handle & 0xffff
-        return self.memory.word(tags + TAG_ENTRY_BYTES * index + TAG_DEFINITION_AT)
+        return self.memory.word(tags + TAG_ENTRY_SIZE * index + TAG_DEFINITION)
 
     def shape(self, data, tags):
         """The collision meshes of the object whose definition's data is at DATA: [(node, polygons, their surfaces in the
@@ -154,13 +154,14 @@ class Surfaces:
         at = next((tag(b) for a, b in zip(words, words[1:]) if a == SHAPE_GROUP and b != 0xffffffff), 0)
         if not at:
             return got
-        regions, first = list_at(at + SHAPE_REGIONS)
+        regions, first = list_at(at + SHAPE_REGIONS_AT)
         for r in range(regions):
-            looks, look = list_at(first + r * SHAPE_REGION + SHAPE_LOOKS)
-            meshes, mesh = list_at(look + SHAPE_MESHES) if looks else (0, 0)
+            looks, look = list_at(first + r * SHAPE_REGION_BYTES + SHAPE_LOOKS_AT)
+            meshes, mesh = list_at(look + SHAPE_MESHES_AT) if looks else (0, 0)
             for k in range(meshes):
-                node = memory.get(mesh + k * SHAPE_MESH, "<h")
-                polygons = self.source.Mesh.polygons(memory, mesh + k * SHAPE_MESH + SHAPE_POLYGONS)
+                record = mesh + k * SHAPE_MESH_BYTES
+                node = memory.get(record, "<h")
+                polygons = self.source.Mesh.polygons(memory, record + SHAPE_POLYGONS_AT)
                 if node and node[0] >= 0 and polygons:
                     got.append((node[0], polygons, [q for q in (flat_of(c) for c, _ in polygons) if q]))
         return got
@@ -186,7 +187,11 @@ class Surfaces:
     def all_carried(self, on):
         """Return one list of the meshes from carried() for all objects in ON.
         ON accepts one address pair or a list of pairs. None gives an empty list."""
-        return [m for one in (on if on and isinstance(on[0], list) else [on] if on else []) for m in self.carried(one)]
+        if not on:
+            return []
+        if not isinstance(on[0], list):
+            on = [on]
+        return [mesh for pair in on for mesh in self.carried(pair)]
 
     @staticmethod
     def faces(lots, low, high):

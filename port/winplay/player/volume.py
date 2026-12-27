@@ -12,12 +12,13 @@ When other volumes are watched, next_volume() looks for the nearest one on that 
 
 import math
 
+from winplay.carriers import VOLUMES, VOLUME_SIZE
 from winplay.geometry import angles, bearing, box_centre, box_parts, flat, off, volume_inside, volume_local
-from winplay.memory import short16
+from winplay.memory import UNIT_CENTRE, short16
 from winplay.watched import WATCH_IDLE
 from winplay.player.common import (
     ASIDE_READS, ASIDE_SIDES, BESIDE, VOLUME_COUNT_SPEC, VOLUME_NONE, VOLUME_PLAYER, VOLUME_SETTLED)
-from winplay.player.device import DeviceAnswer
+from winplay.player.device import DeviceAnswer, object_watch
 from winplay.player.scripts_read import script_global_spec
 
 VOLUME_INDEX = 0                # the trigger volume
@@ -42,12 +43,15 @@ def volume_specs(index=VOLUME_INDEX, player=VOLUME_PLAYER, global_index=VOLUME_G
     """The watches the volume answer reads, by role: the scenario's trigger volume count and the volume's object name,
     forward, up, position and extents (s_scenario_trigger_volume), the player's unit's centre, and the script global that begins the
     walk when GLOBAL_INDEX is nonnegative."""
-    v = "g_scenario->0x10c->0x%x"
-    at = 0x44 * index
-    specs = {"volume count": VOLUME_COUNT_SPEC, "volume object": v % (at + 4) + ":u16",
-             "volume forward": v % (at + 0xc) + ":f32x3", "volume up": v % (at + 0x18) + ":f32x3",
-             "volume position": v % (at + 0x24) + ":f32x3", "volume extents": v % (at + 0x30) + ":f32x3",
-             "unit centre": "g_object_headers->0x44->0x%x->0x30:f32x3" % (12 * player + 8)}
+    volumes = f"g_scenario->0x{VOLUMES:x}"
+    at = VOLUME_SIZE * index
+    specs = {"volume count": VOLUME_COUNT_SPEC,
+             "volume object": f"{volumes}->0x{at + 4:x}:u16",
+             "volume forward": f"{volumes}->0x{at + 0xc:x}:f32x3",
+             "volume up": f"{volumes}->0x{at + 0x18:x}:f32x3",
+             "volume position": f"{volumes}->0x{at + 0x24:x}:f32x3",
+             "volume extents": f"{volumes}->0x{at + 0x30:x}:f32x3",
+             "unit centre": f"{object_watch(player)}->0x{UNIT_CENTRE:x}:f32x3"}
     if global_index >= 0:
         specs["hint global"] = script_global_spec(global_index)
     return specs
@@ -129,6 +133,7 @@ class VolumeAnswer(DeviceAnswer):
         """The player's own path: the reads since the walk test, a point every VOLUME_SPACING, begun again after a jump."""
         if self.keeper is not None:
             self.keeper.update(samples)
+        # Retrace all samples in time order. Even without a keeper, skip idle and missing views.
         since = view.walked_at
         points, last = [], None
         for k, (second, v) in enumerate(samples):
@@ -345,7 +350,8 @@ class VolumeAnswer(DeviceAnswer):
         elif second - self.goal_best_at > VOLUME_STALL:
             self.stalls += 1
             self._row(second, "no nearer way point %d in %g s: on to the next" % (self.at + 1, VOLUME_STALL), r)
-            self.next_point(second, min(self.at + 1, max(len(self.way) - 1, self.at)))
+            next_at = self.at + 1 if self.at + 1 < len(self.way) else self.at
+            self.next_point(second, next_at)
             self.blocked = 0
             return
         want = off(angles(r["direction"])[1], bearing(p, goal))

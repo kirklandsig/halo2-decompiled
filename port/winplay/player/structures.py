@@ -6,8 +6,8 @@ the current structure and the structure the game loads when the player enters th
 Other parts of the player use watch_value() to read game memory and globals_read() to test script flags."""
 
 from winplay.memory import watch_specs
-from winplay.player.common import LEVEL_GO_ON, LEVEL_SLEEP_UNTIL, TEAMS_AT_PEACE, TEAMS_AT_PEACE_AT, VOLUME_NONE
-from winplay.player.scripts_read import expr_calls, script_global_spec, structure_wanted
+from winplay.player.common import TEAMS_AT_PEACE, TEAMS_AT_PEACE_AT, VOLUME_NONE
+from winplay.player.scripts_read import expr_calls, is_structure_wait, script_global_spec, structure_wanted
 
 LEVEL_EQUAL = 13                                # the script function that compares two values for being the same
 STRUCTURE_NOW = "g_scenario_loaded_structure:u16"
@@ -103,15 +103,16 @@ class Structures:
         volume waits. List rows that bring the index closer to the requested value first."""
         waiting = [(script not in self.go_on, script, structure_wanted(expr))
                    for _, script, _, expr, _, chain in threads
-                   if LEVEL_SLEEP_UNTIL in chain and expr_calls(expr) & set(LEVEL_GO_ON)]
+                   if is_structure_wait(chain, expr)]
         now_at = self.structure_now() if waiting else None
         if now_at is None:
             return []
         table = self.structure_rows()
-        self.note_table(now_at, table, set(script for _, script, _ in waiting), second)
+        self.note_table(now_at, table, {script for _, script, _ in waiting}, second)
         # (not for a wait the index answers already: the threads may have been read just before the change)
-        answered = [(t.script, now_at) for t in threads if t.expression and LEVEL_EQUAL in expr_calls(t.expression)]
-        waiting = sorted(w for w in waiting if w[1:] not in answered)
+        equality_scripts = {t.script for t in threads if t.expression and LEVEL_EQUAL in expr_calls(t.expression)}
+        waiting = sorted((late, script, wanted) for late, script, wanted in waiting
+                         if wanted != now_at or script not in equality_scripts)
         if not waiting:
             return []
         late, script, wanted = waiting[0]
@@ -120,8 +121,8 @@ class Structures:
             if r["from"] != now_at or r["to"] in (now_at, VOLUME_NONE) or r["volume"] == VOLUME_NONE:
                 continue
             if not self.leads_back(r):
-                away = 0 if wanted is None or abs(r["to"] - wanted) < abs(now_at - wanted) else 1
-                rows.append(dict(r, wanted=wanted, away=away))
+                priority_penalty = 0 if wanted is None or abs(r["to"] - wanted) < abs(now_at - wanted) else 1
+                rows.append(dict(r, wanted=wanted, priority_penalty=priority_penalty))
             elif (script, r["row"]) not in self.backs_noted:
                 self.backs_noted.add((script, r["row"]))
                 self._row(second, "script %d waits for the structure index %s: row %d (volume %d, %d to %d) leads back to a "
@@ -129,7 +130,7 @@ class Structures:
                                       script, "?" if wanted is None else wanted, r["row"], r["volume"], r["from"], r["to"],
                                       "answer's own change" if r["to"] in self.structures_left else "run before the save"),
                           None)
-        return [(script, r["volume"], r, not late) for r in sorted(rows, key=lambda r: (r["away"], r["row"]))]
+        return [(script, r["volume"], r, not late) for r in sorted(rows, key=lambda r: (r["priority_penalty"], r["row"]))]
 
     def begin_change(self, c, second):
         """Start tracking the structure change selected by C (choosing.Choice).

@@ -23,6 +23,7 @@ from winplay.player.common import (
     LEVEL_FIGHT_SHIELD, LEVEL_PULL_EVERY, LEVEL_PULL_TICKS, LEVEL_SEARCH_READS, LEVEL_SHIELD_LOW, LEVEL_TURN_FAST,
     LEVEL_TURN_GAIN, LEVEL_VITALS_EVERY)
 from winplay.player.look import fast_reads
+from winplay.player.look_tests import PUSH_RATE_MIN
 from winplay.player.pushes import reads_for, toward
 from winplay.player.sight import FIGHT_WIDE
 
@@ -169,8 +170,8 @@ class Fight:
         #   dry, told at                the bursts in a row that took nothing from it, and when one last did
         #   fired                       {index, total, weapon, second, ...}: the last burst or blow, until it is judged
         #   tilts, charges, missed      the pushes up or down for it, the walks up to it, and whether a blow missed it
-        #   low, struck                 (weapon, height) that the view was to be at after a push with the trigger held; (index,
-        #                               strength) of the enemy last struck at
+        #   expected pitch error        weapon index and remaining pitch error in degrees if firing causes no recoil
+        #   struck                      index and strength of the enemy last struck at
         #   finish                      since when one that is down is finished off
         # and of the steady aim (aim.py): aim, the push that is out (including push_seconds and remaining_turn); slow, what the
         # game's aim help leaves of the turns; seen at and speed, the enemy's last (index, second, place) and how fast it goes;
@@ -340,11 +341,13 @@ class Fight:
         pulls, may_have_rounds = self.pulls(hand), hand is None or not self.empty(hand)
         away = max(flat(p, o["at"]), 0.2)
         level = tilt = math.degrees(math.atan2(o["at"][2] - p[2], away)) - pitch
-        (low_of, low), weapon = f.pop("low", None) or (None, None), None if hand is None else hand["index"]
+        expected_weapon, expected_pitch_error = f.pop("expected pitch error", None) or (None, None)
+        weapon = None if hand is None else hand["index"]
         if not pulls:
             climb = self.climbs.get(weapon, 0.0)
-            if low is not None and low_of == weapon:
-                climb = self.climbs[weapon] = climb + 0.5 * (max(0.0, min(CLIMB_MOST, low - level)) - climb)
+            if expected_pitch_error is not None and expected_weapon == weapon:
+                observed = max(0.0, min(CLIMB_MOST, expected_pitch_error - level))
+                climb = self.climbs[weapon] = climb + 0.5 * (observed - climb)
             tilt -= climb / 2.0
         f["quick"] = pulls and self.triggers.get(hand.get("kind")) in TRIGGER_QUICK
         keep = shield and o["distance"] <= KEEP_OFF and not unarmed and may_have_rounds and self.deck is None and \
@@ -408,8 +411,9 @@ class Fight:
         if held:
             # (where the view is after this push, if the fire does not lift it)
             reads = extra.get("reads") or FIGHT_NUDGE
-            part = min(abs(s.tilt), max(self.pitch_rate, 0.5) * reads) if kind in ("tilt", "fire") else 0.0
-            self.fight["low"] = (None if s.hand is None else s.hand["index"], s.level - math.copysign(part, s.tilt))
+            part = min(abs(s.tilt), max(self.pitch_rate, PUSH_RATE_MIN) * reads) if kind in ("tilt", "fire") else 0.0
+            weapon = None if s.hand is None else s.hand["index"]
+            self.fight["expected pitch error"] = (weapon, s.level - math.copysign(part, s.tilt))
         if held or self.trigger_may_be_on or any(words[:1] == ["right-trigger"] for _, words, *_ in steps):
             extra["fired"] = True
         if held and any(action == "down" for action, *_ in steps):
@@ -445,9 +449,9 @@ class Fight:
 
     def turn_at(self, view, pad, now, second, r, s):
         """A turn at the enemy; a long one with the stick right over."""
-        fast, rate = abs(s.want) >= LEVEL_TURN_FAST, max(self.turn_rate, 0.5)
+        fast, rate = abs(s.want) >= LEVEL_TURN_FAST, max(self.turn_rate, PUSH_RATE_MIN)
         if fast:
-            rate = max(self.turn_fast or LEVEL_TURN_GAIN * rate, 0.5)
+            rate = max(self.turn_fast or LEVEL_TURN_GAIN * rate, PUSH_RATE_MIN)
         reads = max(1, min(FIGHT_TURN, int(round(fast_reads(s.want, rate) if fast else abs(s.want) / rate))))
         x = (-1 if s.want > 0 else 1) * self.turn_sign * (1.0 if fast else self.turn_deflect)
         self.fight["note"]["looks"] += 1
@@ -460,8 +464,7 @@ class Fight:
 
     def tilt_at(self, view, pad, now, second, r, s):
         """The view brought up or down to the enemy."""
-        reads = reads_for(abs(s.tilt), max(self.pitch_rate, 0.5), FIGHT_TILT)
-        y = (1 if s.tilt > 0 else -1) * (-1 if view.inverted else 1) * self.pitch_sign * self.pitch_deflect
+        reads, y = self.tilt_settings(view, s.tilt, FIGHT_TILT)
         self.fight["note"]["looks"] += 1
         self.fight["tilts"] += 1
         steps, held, words = self.look_steps(s, second, ["0", "%.2f" % y], s.tilt, reads, False)
@@ -518,14 +521,15 @@ class Fight:
         zone."""
         if abs(angle) <= FIGHT_FINE:
             return 0.0
-        return DEVICE_DEAD + max(0.0, abs(deflect) - DEVICE_DEAD) * math.sqrt(min(1.0, abs(angle) / max(rate, 0.5)))
+        return DEVICE_DEAD + max(0.0, abs(deflect) - DEVICE_DEAD) * math.sqrt(min(1.0, abs(angle) / max(rate, PUSH_RATE_MIN)))
 
     def burst(self, view, pad, now, second, r, s):
         """The view is on the enemy: the trigger held, or pulled, and the view brought the last degrees meanwhile."""
         self.fires(s, second, 0.0, sure=True)
         o = s.enemy
-        n = max(1, min(FIGHT_NUDGE, int(math.ceil(max(abs(s.want) / max(self.turn_rate, 0.5),
-                                                      abs(s.tilt) / max(self.pitch_rate, 0.5))))))
+        yaw_reads = abs(s.want) / max(self.turn_rate, PUSH_RATE_MIN)
+        pitch_reads = abs(s.tilt) / max(self.pitch_rate, PUSH_RATE_MIN)
+        n = max(1, min(FIGHT_NUDGE, math.ceil(max(yaw_reads, pitch_reads))))
         x = self.nudge(s.want / n, self.turn_rate, self.turn_deflect) * (-1 if s.want > 0 else 1) * self.turn_sign
         y = self.nudge(s.tilt / n, self.pitch_rate, self.pitch_deflect) * (1 if s.tilt > 0 else -1) * (
             -1 if view.inverted else 1) * self.pitch_sign

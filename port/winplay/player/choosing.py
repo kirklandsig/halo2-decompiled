@@ -78,7 +78,7 @@ class Choosing:
             return []                   # (the scripts have not been read)
         got = [Wanted(1, script, vol, None) for script, vol in waits]
         # (a row that leads away from the index waited for comes after the others)
-        got += [Wanted((0 if first else 2) + 0.5 * row["away"], script, vol, row)
+        got += [Wanted((0 if first else 2) + 0.5 * row["priority_penalty"], script, vol, row)
                 for script, vol, row, first in self.structure_waits(threads, second)]
         if self.hop is not None and self.hop.get("passed at") is not None and second - self.hop["passed at"] < ROW_AFTER:
             got = [w for w in got if w.row is None or w.rank < 2]
@@ -131,8 +131,12 @@ class Choosing:
         near = [c.volume for c in choices if c.no_way == 0]
 
         def through(c):
-            return sum(v in self.linked_way(c.volume, self.ways)[1][1:] for v in near) \
-                if c.no_way == 0 and not self.goals() else 0
+            if c.no_way or self.goals():
+                return 0
+            _, linked = self.linked_way(c.volume, self.ways)
+            preceding = set(linked[1:])
+            return sum(v in preceding for v in near)
+
         choices = sorted(choices, key=lambda c: (c.no_way, through(c), c.rank, c.no_box, c.far))
         if choices and choices[0].no_way == 0:
             first = choices[0]

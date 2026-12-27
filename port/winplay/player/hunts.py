@@ -62,7 +62,11 @@ class Hunts:
                 if rule is None or self.globals_hold(rule["tests"]):
                     continue
                 before = [v for v in goals[rank] if not isinstance(v, str)]
-                if self.last_passed() in before if self.passed else any(self.in_box(v, self.unit_at) for v in before):
+                if self.passed:
+                    at_previous_goal = self.last_passed() in before
+                else:
+                    at_previous_goal = any(self.in_box(v, self.unit_at) for v in before)
+                if at_previous_goal:
                     return True
         return False
 

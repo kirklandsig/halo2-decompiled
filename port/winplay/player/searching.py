@@ -29,6 +29,11 @@ TRAIL_MOST = 20000              # the places kept of where the unit stood during
 SEARCH_TO_WAY, SEARCH_JOINS, SEARCH_JOIN_AFTER = 1.5, 2, 8.0
 
 
+def start_search_record(second, unit, centre):
+    """Start a report entry with the time and horizontal distance to the box centre."""
+    return {"from": round(second, 1), "to": None, "ended": None, "away": round(flat(unit, centre), 2)}
+
+
 class Searching:
     """Find a route to the trigger volume the current script wait requires."""
 
@@ -58,8 +63,7 @@ class Searching:
         self.search = WaySearch(u, box["volume position"], box["volume forward"], box["volume up"], box["volume extents"],
                                 self.cell, avoid=self.avoided())
         script, _ = self.target
-        self.search_note = {"script": script, "index": self.index, "from": round(second, 1), "to": None,
-                            "ended": None, "away": round(flat(u, self.centre), 2)}
+        self.search_note = {"script": script, "index": self.index, **start_search_record(second, u, self.centre)}
         self.searches.append(self.search_note)
         self.hop["search"] = self.search_note
         self.blocked = 0
@@ -134,7 +138,7 @@ class Searching:
         for point in self.trail:
             self.fine.stand(point)
         self.fine_from = second
-        self.fine_note = {"from": round(second, 1), "to": None, "ended": None, "away": round(flat(u, self.centre), 2)}
+        self.fine_note = start_search_record(second, u, self.centre)
         self.search_note["fine"] = self.fine_note
         self._row(second, "the box is on another floor and the unit %.2f from its middle: a finer search begins (cells %g "
                           "wide, floors %g high, within %g of the box; the box on %s of it)" % (
@@ -270,22 +274,23 @@ class Searching:
         for other in (self.search, self.fine):
             if other is not None and other is not grid:
                 other.stand(after)
-        a, b = step
-        goal, there = grid.middle_of(b), grid.stand(after)
+        start_place, target_cell = step
+        goal, there = grid.middle_of(target_cell), grid.stand(after)
         gain, free = self.gained_on(goal, before, after, reads)
         if flat(before, after) >= 0.1 and after[2] - before[2] >= CLIMB_RISE:
-            self.onward = (grid, (b[0] - a[0], b[1] - a[1]))
-        if there[:2] == b:
-            grid.led(a, there)
+            self.onward = (grid, (target_cell[0] - start_place[0], target_cell[1] - start_place[1]))
+        if there[:2] == target_cell:
+            grid.led(start_place, there)
             return
-        tries = grid.tries[(a, b)] = grid.tries.get((a, b), 0) + 1
+        key = start_place, target_cell
+        tries = grid.tries[key] = grid.tries.get(key, 0) + 1
         if gain < max(0.1, SEARCH_GAIN * free):
             why = "%.2f nearer of %.2f" % (gain, free)
-        elif there[:2] != a[:2] and gain < SEARCH_SLID * free:
+        elif there[:2] != start_place[:2] and gain < SEARCH_SLID * free:
             why = "a slide into cell %d,%d, %.2f nearer of %.2f" % (there[0], there[1], gain, free)
         elif tries >= SEARCH_TRIES:
             why = "not there in %d pushes" % tries
         else:
             return
-        grid.fail(a, b)
+        grid.fail(start_place, target_cell)
         self.rows[-1]["what"] += ": failed (%s)" % why

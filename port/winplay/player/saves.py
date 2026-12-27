@@ -7,6 +7,7 @@ import os
 
 from winplay.player.common import LEVEL_BACK_SAME, VOLUME_COUNT_SPEC
 
+GAME_TICKS_PER_SECOND = 30
 SAVE_ASK = "save-now"           # a file of this name in the run's folder asks for a save at once
 SAVE_CHECKPOINT = "g_game_state_globals+0x2518:u32"      # the game time of the newest checkpoint
 SAVE_AGE = 900                  # ticks: a newer one is worth a save
@@ -58,7 +59,7 @@ class Saves:
         if isinstance(checkpoint, int) and isinstance(game_time, int) and game_time - checkpoint > SAVE_AGE:
             if self.save_dues[-1] == vol:
                 self._row(self.last_second, "the save before volume %d waits: the game's newest checkpoint is %d s old" % (
-                    vol, (game_time - checkpoint) // 30), None)
+                    vol, (game_time - checkpoint) // GAME_TICKS_PER_SECOND), None)
             return False
         self.save_dues = []
         return True

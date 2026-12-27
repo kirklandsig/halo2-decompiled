@@ -7,8 +7,10 @@ act_out() handles scripts that require the unit to stay outside a trigger volume
 import math
 
 from winplay.geometry import angles, bearing, flat, frame_to_world, off
+from winplay.player.aim import AIM_MIN_DISTANCE
 from winplay.player.common import (
     LEVEL_FIGHT_AIM, LEVEL_FIGHT_RANGE, LEVEL_LIVING, LEVEL_SLEEP_UNTIL, WAY_AT, WAY_HIGH, WAY_JOIN)
+from winplay.player.look_tests import PUSH_RATE_MIN
 from winplay.player.pushes import held, reads_for
 from winplay.player.scripts_read import expr_calls
 from winplay.player.volume import horizontal_box_distance
@@ -21,6 +23,7 @@ STAND_PUSHES = 6                # pushes at most toward a stand place
 STOOD_KEPT = 40                 # the stand places the report keeps
 EDGE_STAND_FAR, EDGE_STAND_READS = 9.0, 8   # maximum return distance and reads per push near an edge
 OUT_NEAR = 2.0                  # maximum distance from the box to start waiting unless the way out is complete
+OUT_CLEARANCE = 0.6             # walk this far past the nearest side when leaving the box
 OUT_MOST = 900.0                # maximum seconds to wait outside
 # Let a nearby hidden enemy come into view before rounding a corner.
 # Maximum distance, height difference, seconds per attempt and attempts per enemy.
@@ -186,9 +189,19 @@ class Stands:
         """One turn of a standing unit's view toward POINT, unless it is on it."""
         want = off(angles(r["direction"])[1], bearing(r["unit centre"], point))
         if abs(want) > LEVEL_FIGHT_AIM:
-            reads = reads_for(abs(want), max(self.turn_rate, 0.5), STAND_TURN_READS)
+            reads = reads_for(abs(want), max(self.turn_rate, PUSH_RATE_MIN), STAND_TURN_READS)
             self.look_push(view, pad, now, second, r, want, reads, "the level: %s, a turn %s %d reads (%.0f degrees to %s)" % (
                 doing, "left" if want > 0 else "right", reads, abs(want), words))
+
+    def turn_and_pitch(self, push, point, away, doing, words):
+        """Turn toward POINT and return the pitch error in degrees, or None while turning."""
+        before = self.turns
+        self.turn_view(*push, point, doing, words)
+        if self.turns != before:
+            return None
+        reading = push[-1]
+        rise = point[2] - reading["point"][2]
+        return math.degrees(math.atan2(rise, max(away, AIM_MIN_DISTANCE))) - angles(reading["direction"])[0]
 
     def look_push(self, view, pad, now, second, r, want, reads, words):
         self.turns += 1
@@ -214,7 +227,7 @@ class Stands:
         self.looked_at = second
         if self.stands and self.stands[-1]["to"] is None:
             self.stands[-1]["looks"] = self.stands[-1].get("looks", 0) + 1
-        reads = reads_for(STAND_TURN, max(self.turn_rate, 0.5), STAND_TURN_READS)
+        reads = reads_for(STAND_TURN, max(self.turn_rate, PUSH_RATE_MIN), STAND_TURN_READS)
         self.look_push(view, pad, now, second, r, -STAND_TURN, reads,
                        "the level: standing, a look round (a turn right %d reads)" % reads)
 
@@ -285,7 +298,7 @@ class Stands:
     def out_by_side(self, u, local):
         """A step past the nearest of the box's four sides."""
         x, y = (-at if at < size - at else size - at for at, size in zip(local[:2], self.extents))
-        x, y = (x + math.copysign(0.6, x), 0.0) if abs(x) < abs(y) else (0.0, y + math.copysign(0.6, y))
+        x, y = (x + math.copysign(OUT_CLEARANCE, x), 0.0) if abs(x) < abs(y) else (0.0, y + math.copysign(OUT_CLEARANCE, y))
         forward = self.box["volume forward"]
         n = math.hypot(forward[0], forward[1]) or 1.0
         return [u[0] + (x * forward[0] - y * forward[1]) / n, u[1] + (x * forward[1] + y * forward[0]) / n]

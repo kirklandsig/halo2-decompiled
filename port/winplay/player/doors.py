@@ -16,10 +16,11 @@ import struct
 from winplay.geometry import box_parts, flat, frame_to_world, off_leg, volume_inside
 from winplay.memory import UNIT_CENTRE
 from winplay.player.common import (
-    DOOR_KEPT_MOST, LEVEL_FIGHT_LEAST, LEVEL_HUNT_AFTER, MACHINE_AT, OBJECT_MACHINE, OBJECT_TEAM, OBJECT_VITALITY,
-    PLAYER_UNIT_HANDLE, TEAMS, TEAMS_AT_PEACE, TEAMS_AT_PEACE_AT, THING_LEAST, THING_MOST, THING_ROUND, WAY_AT, WAY_HIGH)
+    DOOR_KEPT_MOST, LEVEL_FIGHT_LEAST, LEVEL_HUNT_AFTER, MACHINE_AT, OBJECT_MACHINE, OBJECT_VITALITY,
+    PLAYER_UNIT_HANDLE, THING_LEAST, THING_MOST, THING_ROUND, WAY_AT, WAY_HIGH)
+from winplay.player.riding import OBJECT_BIPED, OBJECT_VEHICLE
+from winplay.player.vitals import at_peace, peace_mask, read_team
 
-OBJECT_BIPED, OBJECT_VEHICLE = 0, 1     # unit types in the object headers
 OBJECT_THINGS = (OBJECT_VEHICLE, 6, 8, 11)   # loose obstacles on a way include vehicles, scenery, controls and crates
 THING_SIZE = 0x40               # the bytes of one that are read
 STANDS_NEAR, STANDS_HIGH, STANDS_ACROSS = 1.8, 1.6, 0.8     # a unit this near the walk to a place stands in its way
@@ -304,8 +305,7 @@ class Doors:
         w, got, mine = self.watcher, [], self.watch_value(PLAYER_UNIT_HANDLE)
         own = (self.vital or {}).get("team")
         # Door holders include units with no body strength, which read_others can skip.
-        peace = self.watch_value(TEAMS_AT_PEACE % (TEAMS_AT_PEACE_AT + 2 * own)) \
-            if own is not None and 0 <= own < TEAMS else None
+        peace = peace_mask(self.watch_value, own)
         for index, kind, obj in w.objects():
             raw = w.read_at(obj, UNIT_DEAD + 2)
             if raw is None or mine is not None and index == mine & 0xffff:
@@ -314,11 +314,9 @@ class Doors:
             away = math.dist((x, y, z), door["centre"])
             if away > door["radius"] + max(0.0, radius) or struct.unpack_from("<H", raw, UNIT_DEAD)[0] >> UNIT_DEAD_BIT & 1:
                 continue
-            team = w.read_at(obj + OBJECT_TEAM, 2)
-            team = struct.unpack("<h", team)[0] if team else -1
+            other_team = read_team(w, obj)
             got.append({"index": index, "kind": kind, "body": struct.unpack_from("<f", raw, OBJECT_VITALITY + 8)[0],
-                        "from door": away, "peace": team == own or team < 0 or
-                        peace is not None and team < TEAMS and bool(peace >> team & 1)})
+                        "from door": away, "peace": at_peace(own, other_team, peace)})
         return sorted(got, key=lambda o: o["from door"])
 
     def leave_door(self, view, pad, now, second, r):

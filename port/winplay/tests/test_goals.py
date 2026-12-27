@@ -282,7 +282,7 @@ def level_after_structure():
     to_12, to_15 = [[3.0, 2.0, 0.0], [1.5, 0.0, 0.0], [0.5, -1.5, 0.0]], [[1.5, -1.8, 0.0], [3.0, -2.0, 0.0]]
     with put_back():
         level.LevelAnswer.structure_waits = lambda self, threads, second: [
-            (387, 15, {"row": 1, "volume": 15, "from": 2, "to": 0, "away": 0, "wanted": 0}, False)]
+            (387, 15, {"row": 1, "volume": 15, "from": 2, "to": 0, "priority_penalty": 0, "wanted": 0}, False)]
         by_it = after_run(140.0, ways={12: to_12, 15: to_15})[2]["hops"]
         behind = after_run(140.0, ways={12: to_12[:1] + [[3.1, 2.1, 0.0]], 15: to_12[:1] + to_15})[2]["hops"]
     assert [h["index"] for h in by_it][:2] == [9, 12] and by_it[1]["read at"] >= 109.0, by_it

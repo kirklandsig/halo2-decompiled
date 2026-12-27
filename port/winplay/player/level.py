@@ -221,6 +221,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         settle = max(QUICK_SETTLE, view.frame_time) if p.get("quick") else max(SETTLE, 2.0 * view.frame_time)
         if self.by_look and p["kind"] in ("walk", "turn"):
             settle = min(settle, LOOK_WALK_SETTLE)
+        # Level pushes can settle sooner than the minimum wait in Pushes.judge_push().
         if not self.push_ended(pad, now, second, settle):
             return None
         after = self.push_seen(samples, second, settle, r)
@@ -339,15 +340,13 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         self.begin_stand_place(vol, count, second)
         self._row(second, "script %d no longer tests volume %d: the wait passed" % (script, vol), r)
         self.end_search("the wait passed")
-        on, seconds = (self.rules("onwards")).get(vol, (None, 0.0))
+        on, seconds = self.way_on_from(vol)
         late = on is not None and seconds <= 0.0 and self.kept is None and self.hop.get("through") is None and not out
         self.drop_wait()
         if late:
             self._row(second, "volume %d's wait passed before the unit was seen in its box: the way file's way on to volume "
                               "%d is walked at once" % (vol, on), r)
-            self.begin_way(on, count, second, r, on=True)
-            if self.kept is not None:
-                self.kept["through"] = vol
+            if self.go_through(on, count, vol, second, r):
                 self.hop["through"], self.hop["through at"] = on, round(second, 1)
         return True
 

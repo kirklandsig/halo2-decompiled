@@ -38,6 +38,7 @@ CROUCH, CROUCH_REACH = 8, 8     # the crouch button's hold in a crouched jump, t
 RUN_UP_UNDER, RUN_UP_OVER, RUN_UP_PUSHES, RUN_UP_SHARE = 0.15, 0.1, 8, 0.4
 EDGE_READS = 6                  # the most reads of a single walking leg on a planned way by edges
 RUN_READS, RUN_LEVEL = 20, 0.35     # a push over several places: so long at most, between places no further apart in height
+DASH_PARTIAL_MIN = 3            # reads left in a dash to start a leg that will not fit in full
 RUN_REST = 30.0                 # maximum seconds to wait for a full shield before a run
 REST_FALL = 0.05                # a larger drop from the best combined health and shield reading signals a hit and ends the wait
 CALM_FAR, CALM_OLD, CALM_WHOLE = 14.0, 3.0, 1.0     # nobody this near, by a read no older; and no less of the unit left
@@ -65,6 +66,16 @@ def stride_words(s):
     """What a row says of the Stride S besides its reads."""
     return ", with a crouched jump" if s.crouched else ", a run of %d and a jump" % s.leap if s.leap else \
         ", with a jump" if s.jump else ""
+
+
+def first_file_index(way):
+    """Return the first index from the way file, or the route length for an entirely planned way."""
+    return way.get("file from", len(way["places"]) if way.get("planned") else 0)
+
+
+def is_planned_leg(way, index):
+    """Return True for a leg the planner supplied before the file route resumes."""
+    return bool(way.get("planned")) and index < first_file_index(way)
 
 
 def nearby_places(u, places):
@@ -289,7 +300,7 @@ class WayWalk:
             return None
         k["backs"] += 1
         note["backs"] += 1
-        planned = k.get("planned") and at < k.get("file from", len(places))
+        planned = is_planned_leg(k, at)
         if k["backs"] > (0 if planned else WAY_BACKS) or at == 0 or k.get("landed") == at:
             return self.leave_way(k, u, second, r)
         k["at"] -= 1
@@ -449,7 +460,7 @@ class WayWalk:
         A run can combine legs even on a planned stretch. Ordinary walks can do so only off that stretch when calm.
         MOST limits the total reads of a dash. With None, use RUN_READS."""
         places, last, yaw = k["places"], k["at"], angles(r["direction"])[1]
-        calm = self.calm(second) and (not k.get("planned") or last >= k.get("file from", len(places)))
+        calm = self.calm(second) and not is_planned_leg(k, last)
         legs, total = [], reads
         while (self.running() or calm) and last + 1 < len(places) and last not in (k.get("rests") or ()):
             a, b = places[last], places[last + 1]
@@ -457,7 +468,7 @@ class WayWalk:
                     self.door_ahead(a, b) is not None or abs(b[2] - a[2]) > RUN_LEVEL:
                 break
             n = max(1, int(round(flat(a, b) / self.pace())))
-            if most is not None and total < most - 2:
+            if most is not None and most - total >= DASH_PARTIAL_MIN:
                 n = min(n, most - total)        # (a part of the leg: the next push goes on from there)
             if total + n > (most or RUN_READS):
                 break

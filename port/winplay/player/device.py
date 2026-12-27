@@ -13,11 +13,13 @@ import math
 import re
 
 from winplay.geometry import angles, bearing, flat, off, off_leg, turn
-from winplay.memory import watch_specs
+from winplay.memory import HEADER_SIZE, HEADER_TYPE, OBJECT_HEADERS, POOL_DATA, UNIT_CENTRE, WATCH_RECORDS, watch_specs
 from winplay.player.common import DEVICE_FLAG, DEVICE_PRESS_READS, DEVICE_TURN_READS, LEVEL_TURN_GAIN
 from winplay.player.look import fast_turned, fast_weight
+from winplay.player.look_tests import PUSH_RATE_MIN, TURN_MIN_DEGREES
 from winplay.player.pushes import Pushes, held, reads_for
 
+HEADER_OBJECT_AT = WATCH_RECORDS["@"][3]   # offset of the object pointer in each header
 DEVICE_OBJECT = 79              # the control's object index in the first level
 DEVICE_GROUP = 6                # the device group it sets
 DEVICE_TYPE = 8                 # an object header's type for a control
@@ -39,7 +41,10 @@ DEVICE_FACE = 6.0               # degrees of turn from the control's centre for 
 DEVICE_PITCH = 8.0              # and degrees up or down
 DEVICE_WALK_READS = 8           # the most reads of a walk push
 DEVICE_DEFLECT = 0.75           # how far the look stick goes to begin with (a quarter turns nothing)
+AXIS_DEFLECT_STEP = 0.1         # push the stick this much farther after a turn below TURN_MIN_DEGREES
 DEVICE_STUCK = 0.03             # a walk push that moved the player less than this was blocked
+DEVICE_BLOCKED_PUSHES = 2       # try a sidestep or face a control already in reach
+DEVICE_SIDESTEP_READS = (4, 6, 8)   # try each length to the right and then to the left
 DEVICE_USES = 3                 # unanswered presses between changes of stand point by the button
 DEVICE_WAIT_STEP = 60.0         # seconds waited at one stand point for the control to be usable before the next
 DEVICE_GIVE_UP = 90.0           # seconds without coming 0.2 nearer the stand point: back to the spiral,
@@ -55,6 +60,11 @@ def group_watch(index, field=4, kind="f32"):
     return "g_device_groups->0x44->0x%x:%s" % (field + 12 * index, kind)
 
 
+def object_watch(index):
+    """Return the watch path to the object at header INDEX."""
+    return "%s->0x%x->0x%x" % (OBJECT_HEADERS, POOL_DATA, HEADER_SIZE * index + HEADER_OBJECT_AT)
+
+
 def device_specs(obj=DEVICE_OBJECT, group=DEVICE_GROUP, flag=DEVICE_FLAG):
     """The watches the device answer reads, by role: the flag's place (the scenario's cutscene flags at +0x1e4 of g_scenario,
     0x38 bytes each, the place at +0x24), the control's header type and its object's bounding center, radius, place and
@@ -62,11 +72,11 @@ def device_specs(obj=DEVICE_OBJECT, group=DEVICE_GROUP, flag=DEVICE_FLAG):
     a handle's low 16 bits are the group's index) and its control flags (+0x1cc, src/devices.cpp's s_control), and the
     group's flags and value (12-byte records, the flags at +2 and the value at +4, include/devices.h's s_device_group).
     The object headers are 12 bytes, the type at +3 and the object at +8 (include/object_datum.h)."""
-    header = 12 * obj
-    thing = "g_object_headers->0x44->0x%x" % (header + 8)
+    thing = object_watch(obj)
     return {"flag": "g_scenario->0x1e4->0x%x:f32x3" % (0x24 + 0x38 * flag),
-            "type": "g_object_headers->0x44->0x%x:u8" % (header + 3),
-            "centre": thing + "->0x30:f32x3", "radius": thing + "->0x3c:f32", "place": thing + "->0x64:f32x3",
+            "type": "%s->0x%x->0x%x:u8" % (OBJECT_HEADERS, POOL_DATA, HEADER_SIZE * obj + HEADER_TYPE),
+            "centre": thing + "->0x%x:f32x3" % UNIT_CENTRE,
+            "radius": thing + "->0x3c:f32", "place": thing + "->0x64:f32x3",
             "forward": thing + "->0x70:f32x3", "device flags": thing + "->0x12c:u32",
             "power group": thing + "->0x130:i32", "position group": thing + "->0x13c:i32",
             "control flags": thing + "->0x1cc:u32",
@@ -86,6 +96,17 @@ def stand_point(centre, flag, reach, side=0.0):
     centre's height."""
     a = math.radians(bearing(centre, flag) + side)
     return [centre[0] + reach * math.cos(a), centre[1] + reach * math.sin(a), centre[2]]
+
+
+def correct_axis(push, got, sign, rate, deflection):
+    """Update one look axis from the observed turn, increasing deflection if the view barely moved."""
+    if abs(got) >= TURN_MIN_DEGREES:
+        if (got > 0) != (push["want"] > 0):
+            sign = -sign
+        rate = 0.5 * rate + 0.5 * abs(got) / push["reads"]
+    else:
+        deflection = min(1.0, deflection + AXIS_DEFLECT_STEP)
+    return sign, rate, deflection
 
 
 class DeviceAnswer(Pushes):
@@ -262,12 +283,13 @@ class DeviceAnswer(Pushes):
             self._row(second, "no nearer the stand point in %g s: back to the spiral" % DEVICE_GIVE_UP, r)
             return True
         side_off = off(bearing(centre, p), bearing(centre, stand))     # the player's side of the control against the point's
-        if left <= DEVICE_AT or self.blocked >= 2 and flat(p, centre) <= DEVICE_REACH and abs(side_off) <= DEVICE_SIDE_THERE:
+        blocked = self.blocked >= DEVICE_BLOCKED_PUSHES
+        if left <= DEVICE_AT or blocked and flat(p, centre) <= DEVICE_REACH and abs(side_off) <= DEVICE_SIDE_THERE:
             self.state = "face"
             return False
-        if self.blocked >= 2:
+        if blocked:
             self.step_aside(view, pad, now, second, r, 1 if self.sidesteps % 2 == 0 else -1,
-                            4 + 2 * (self.sidesteps // 2 % 3))
+                            DEVICE_SIDESTEP_READS[self.sidesteps // 2 % len(DEVICE_SIDESTEP_READS)])
             self.sidesteps += 1
             return True
         goal, why = stand, "the stand point"
@@ -324,17 +346,22 @@ class DeviceAnswer(Pushes):
         self._push(view, pad, now, second, r, "sidestep", held("left", ["%d" % side, "0"], reads),
                    "the %s: a step %s (%d reads), blocked" % (self.name, "right" if side > 0 else "left", reads))
 
+    def tilt_settings(self, view, want, most):
+        """Return the number of reads and vertical stick setting for a tilt of WANT degrees."""
+        reads = reads_for(abs(want), max(self.pitch_rate, PUSH_RATE_MIN), most)
+        y = (1 if want > 0 else -1) * (-1 if view.inverted else 1) * self.pitch_sign * self.pitch_deflect
+        return reads, y
+
     def tilt(self, view, pad, now, second, r, want):
         """The view WANT degrees up, or down."""
-        reads = reads_for(abs(want), max(self.pitch_rate, 0.5), DEVICE_TURN_READS)
-        y = (1 if want > 0 else -1) * (-1 if view.inverted else 1) * self.pitch_sign * self.pitch_deflect
+        reads, y = self.tilt_settings(view, want, DEVICE_TURN_READS)
         self._push(view, pad, now, second, r, "tilt", held("right", ["0", "%.2f" % y], reads),
                    "the %s: the view %s %d reads (%.0f degrees)" % (self.name, "up" if want > 0 else "down", reads, want),
                    reads=reads, want=want)
 
     def _turn(self, view, pad, now, second, r, want, why):
         """The view WANT degrees to the left, or the right."""
-        reads = reads_for(abs(want), max(self.turn_rate, 0.5), DEVICE_TURN_READS)
+        reads = reads_for(abs(want), max(self.turn_rate, PUSH_RATE_MIN), DEVICE_TURN_READS)
         x = (-1 if want > 0 else 1) * self.turn_sign * self.turn_deflect
         self._push(view, pad, now, second, r, "turn", held("right", ["%.2f" % x, "0"], reads),
                    "the %s: a turn %s %d reads (%.0f degrees %s)" % (
@@ -350,26 +377,18 @@ class DeviceAnswer(Pushes):
             if p.get("fast"):
                 # (the stick right over, in a fight, has a rate of its own)
                 if abs(got) >= 5.0:
-                    rate = self.turn_fast or LEVEL_TURN_GAIN * max(self.turn_rate, 0.5)
+                    rate = self.turn_fast or LEVEL_TURN_GAIN * max(self.turn_rate, PUSH_RATE_MIN)
                     went = fast_turned(got, p["want"], p["reads"], rate) / fast_weight(p["reads"])
                     self.turn_fast = 0.5 * (self.turn_fast or went) + 0.5 * went
-            elif abs(got) >= 0.5:
-                if (got > 0) != (p["want"] > 0):
-                    self.turn_sign = -self.turn_sign
-                self.turn_rate = 0.5 * self.turn_rate + 0.5 * abs(got) / p["reads"]
             else:
-                self.turn_deflect = min(1.0, self.turn_deflect + 0.1)
+                self.turn_sign, self.turn_rate, self.turn_deflect = correct_axis(
+                    p, got, self.turn_sign, self.turn_rate, self.turn_deflect)
         elif kind == "tilt":
             got = angles(r["direction"])[0] - angles(before["direction"])[0]
             row["up-down change"] = round(got, 1)
-            if p.get("fired"):
-                pass        # (a weapon that fires moves the view too)
-            elif abs(got) >= 0.5:
-                if (got > 0) != (p["want"] > 0):
-                    self.pitch_sign = -self.pitch_sign
-                self.pitch_rate = 0.5 * self.pitch_rate + 0.5 * abs(got) / p["reads"]
-            else:
-                self.pitch_deflect = min(1.0, self.pitch_deflect + 0.1)
+            if not p.get("fired"):       # firing also moves the view
+                self.pitch_sign, self.pitch_rate, self.pitch_deflect = correct_axis(
+                    p, got, self.pitch_sign, self.pitch_rate, self.pitch_deflect)
         elif kind == "walk":
             moved = flat(before["point"], r["point"])
             row["moved"] = round(moved, 2)

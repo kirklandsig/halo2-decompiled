@@ -24,6 +24,9 @@ ROWS_KEPT, HITS_KEPT, RECENT_KEPT = 800, 400, 6     # the reads and the hits the
 # the game keeps up to four attackers in the unit itself: the game time, how much in all, the object, the player.
 # The largest contributor keeps its place. The reads go on after the loss for so many seconds, by the handle it had
 UNIT_STRIKES, UNIT_STRIKE_SIZE, STRIKE_AFTER = 0x2f0, 16, 6.0
+DEATH_CUTOFF_ALLOWANCE = 0.05   # seconds allowed past the cutoff for rounded reading times
+DEATH_BODY_TOLERANCE = 0.01     # how far above the lowest body reading still counts
+DEATH_STRIKE_AGE = 15.0         # maximum age of the attacker record in seconds
 TRACK_STEP, TRACK_KEPT = 0.5, 240   # the places of the unit's track: this far apart, so many
 TRACK_DROP = 0.6                # a fall this high between two of them: nothing before it can be walked back to
 VEHICLE_NEAR, VEHICLES_KEPT = 40.0, 200    # maximum distance and number of vehicles in the report
@@ -41,6 +44,37 @@ def strike_words(strike):
         "" if q["away"] is None else " %.1f away" % q["away"], " of its own side" if q["peace"] else "", q["amount"],
         "" if not q["ago"] else " %.1f s before" % (q["ago"] / 30.0)) for q in strike["by"][:4]) + (
             " (body %.2f, shield %.2f then)" % (strike["body"], strike["shield"]))
+
+
+def read_vitality(watcher, obj):
+    """Return maximum body and shield followed by current body and shield, or None if unreadable."""
+    raw = watcher.read_at(obj + OBJECT_VITALITY, 16)
+    return struct.unpack("<4f", raw) if raw is not None else None
+
+
+def read_team(watcher, obj):
+    """Return the object's team number or None if unreadable."""
+    raw = watcher.read_at(obj + OBJECT_TEAM, 2)
+    return struct.unpack("<h", raw)[0] if raw else None
+
+
+def peace_mask(watch_value, team):
+    """Read the bit mask of teams at peace with TEAM, or return None if unknown."""
+    if team is None or not 0 <= team < TEAMS:
+        return None
+    return watch_value(TEAMS_AT_PEACE % (TEAMS_AT_PEACE_AT + 2 * team))
+
+
+def at_peace(team, other_team, mask):
+    """Return True if the other team is unknown, matches ours or has its bit set in MASK."""
+    if other_team is None or other_team < 0 or other_team == team:
+        return True
+    return mask is not None and other_team < TEAMS and bool(mask >> other_team & 1)
+
+
+def counts_within(units):
+    """Count units within each of the report's three distance limits."""
+    return [sum(1 for unit in units if unit["distance"] <= limit) for limit in (5.0, 10.0, 20.0)]
 
 
 class Vitals:
@@ -74,11 +108,12 @@ class Vitals:
             if last_handle is not None and second - last_second <= STRIKE_AFTER:
                 self.read_strikes(w, w.object_address(last_handle), second, True)
             return
-        raw, at, team = w.read_at(me + OBJECT_VITALITY, 16), w.read_at(me + UNIT_CENTRE, 12), w.read_at(me + OBJECT_TEAM, 2)
-        if raw is None or at is None:
+        vitality = read_vitality(w, me)
+        at, team = w.read_at(me + UNIT_CENTRE, 12), read_team(w, me)
+        if vitality is None or at is None:
             return
-        most_body, most_shield, body, shield = struct.unpack("<4f", raw)
-        centre, team = list(struct.unpack("<3f", at)), struct.unpack("<h", team)[0] if team else None
+        most_body, most_shield, body, shield = vitality
+        centre = list(struct.unpack("<3f", at))
         self.read_arms(me, second)
         self.others = self.read_others(w, handle & 0xffff, centre, team)
         self.note_movers(second)
@@ -90,8 +125,8 @@ class Vitals:
             "second": round(second, 1), "game time": self.scripts.game_time(), "body": round(body, 3),
             "shield": round(shield, 3), "max body": round(most_body, 2), "max shield": round(most_shield, 2), "team": team,
             "place": self.frame_place(centre), "centre": centre,
-            "others within": [sum(1 for o in foes if o["distance"] <= d) for d in (5.0, 10.0, 20.0)],
-            "team within": [sum(1 for o in friends if o["distance"] <= d) for d in (5.0, 10.0, 20.0)],
+            "others within": counts_within(foes),
+            "team within": counts_within(friends),
             "units": len(self.others) + 1,
             "nearest": [[round(o["distance"], 2), o["kind"], round(o["height"], 2), self.frame_place(o["at"]),
                          round(o["body"], 2), round(o["shield"], 2)]
@@ -109,26 +144,24 @@ class Vitals:
     def read_others(self, w, mine, centre, team):
         """Other units with something left of their bodies, and those still to be finished off, the nearest first.
         With no table of the teams at peace read, a unit of another team is taken for an enemy."""
-        peace = self.watch_value(TEAMS_AT_PEACE % (TEAMS_AT_PEACE_AT + 2 * team)) \
-            if team is not None and 0 <= team < TEAMS else None
+        peace = peace_mask(self.watch_value, team)
         others = []
         for index, kind, obj in w.objects():
             if index == mine:
                 continue
-            at, vitality = w.read_at(obj + UNIT_CENTRE, 12), w.read_at(obj + OBJECT_VITALITY, 16)
+            at, vitality = w.read_at(obj + UNIT_CENTRE, 12), read_vitality(w, obj)
             if at is None or vitality is None:
                 continue
-            at, (_, _, body, shield) = list(struct.unpack("<3f", at)), struct.unpack("<4f", vitality)
+            at = list(struct.unpack("<3f", at))
+            _, _, body, shield = vitality
             if not body > 0.0 and index not in self.finish:
                 continue
-            of = w.read_at(obj + OBJECT_TEAM, 2)
-            of = struct.unpack("<h", of)[0] if of else None
+            other_team = read_team(w, obj)
             held = w.read_at(obj + OBJECT_PARENT, 4) if kind == OBJECT_BIPED else None
-            same = of is not None and of == team
-            others.append({"distance": flat(centre, at), "kind": kind, "same team": same, "index": index, "team": of,
+            same = other_team is not None and other_team == team
+            others.append({"distance": flat(centre, at), "kind": kind, "same team": same, "index": index, "team": other_team,
                            "rides": held is not None and struct.unpack("<i", held)[0] != -1,
-                           "peace": same or of is None or of < 0 or
-                           peace is not None and of < TEAMS and bool(peace >> of & 1),
+                           "peace": at_peace(team, other_team, peace),
                            "height": at[2] - centre[2], "at": at, "body": body, "shield": shield})
         return sorted(others, key=lambda o: o["distance"])
 
@@ -200,7 +233,7 @@ class Vitals:
 
     def read_strikes(self, w, me, second, after):
         """The last that hurt the unit at ME, by the game's own record; AFTER: the player has no unit any more."""
-        raw, vitality = (w.read_at(me + UNIT_STRIKES, 4 * UNIT_STRIKE_SIZE), w.read_at(me + OBJECT_VITALITY, 16)) \
+        raw, vitality = (w.read_at(me + UNIT_STRIKES, 4 * UNIT_STRIKE_SIZE), read_vitality(w, me)) \
             if me else (None, None)
         if raw is None or vitality is None:
             return
@@ -217,7 +250,7 @@ class Vitals:
                        "definition": None if tag is None else struct.unpack("<I", tag)[0] & 0xffff,
                        "kind": o and o["kind"], "away": o and round(o["distance"], 2), "peace": o and o["peace"]})
         if by or after:
-            body, shield = struct.unpack("<4f", vitality)[2:]
+            body, shield = vitality[2:]
             self.strike = {"second": round(second, 1), "body": round(body, 3), "shield": round(shield, 3), "after": after,
                            "by": by}
 
@@ -226,13 +259,13 @@ class Vitals:
         A read made after the level was loaded again is of the checkpoint, though the game time is still the old one
         until the scripts are read."""
         cut = self.fresh_before
-        before = [r for r in self.vital_recent if cut is None or r["second"] <= cut + 0.05]
+        before = [r for r in self.vital_recent if cut is None or r["second"] <= cut + DEATH_CUTOFF_ALLOWANCE]
         if not before:
             self.vital_recent = []
             return
         lowest = min(r["body"] for r in before)
-        last = [r for r in before if r["body"] <= lowest + 0.01][-1]
-        struck = self.strike if self.strike is not None and second - self.strike["second"] <= 15.0 else None
+        last = [r for r in before if r["body"] <= lowest + DEATH_BODY_TOLERANCE][-1]
+        struck = self.strike if self.strike is not None and second - self.strike["second"] <= DEATH_STRIKE_AGE else None
         self.deaths.append(dict(self.doing(), **{
             "run second": round(second, 1), "game time": [self.time_high, gt],
             "read near the lowest body": {k: last[k] for k in ("second", "body", "shield", "place", "others within", "team within", "nearest")},

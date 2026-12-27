@@ -8,8 +8,8 @@ import math
 from winplay.geometry import angles, bearing, flat, frame_to_world, off, off_leg
 from winplay.player.common import (
     FOOTING, LEVEL_VITALS_EVERY, MOVER_EVERY, MOVER_FAR, MOVER_FAST, MOVER_HIGH, MOVER_WARY, WAY_HIGH)
-from winplay.player.doors import OBJECT_VEHICLE
 from winplay.player.pushes import reads_for
+from winplay.player.riding import OBJECT_VEHICLE
 
 BLIND_JUMP_UP = 0.15            # beside an edge a held push jumps only at a place this much higher than the unit
 # Clearance, seconds to closest approach and maximum age of a vehicle reading in seconds.
@@ -18,6 +18,7 @@ MOVER_WIDE, MOVER_SOON, MOVER_OLD = 1.8, 2.0, 1.0
 # unless it differs from the way ahead by more than DASH_AGAINST degrees.
 DASH_WIDE, DASH_SOON, DASH_AGAINST = 1.1, 1.3, 150.0
 DODGE_MARGIN = 0.2              # extra distance beyond the required clearance
+DODGE_HEAD_ON = 0.3             # below this clearance, dodge to the side the route takes
 DODGE_STEP, DODGE_READS, DODGES_KEPT = 1.2, 10, 60
 
 
@@ -117,7 +118,7 @@ class Movers:
             return False
         when, aside, m = coming
         left = aside > 0.0
-        if abs(aside) < 0.3 and place is not None:
+        if abs(aside) < DODGE_HEAD_ON and place is not None:
             # (right before it: to the side the way goes on)
             left = m["v"][0] * (place[1] - u[1]) - m["v"][1] * (place[0] - u[0]) > 0.0
         side = math.degrees(math.atan2(m["v"][1] - own[1], m["v"][0] - own[0])) + (90.0 if left else -90.0)

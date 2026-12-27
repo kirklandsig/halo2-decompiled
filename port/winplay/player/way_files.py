@@ -115,9 +115,12 @@ def start_line(got, words):
 def goals_line(got, words):
     if not words:
         raise ValueError
-    for w in words:
-        got["goals"].append(["s" + "/".join(str(int(v)) for v in w[1:].split("/", 1))] if w[0] == "s" else
-                            [int(v) for v in w.split("/")])
+    for word in words:
+        if word[0] == "s":
+            numbers = [int(v) for v in word[1:].split("/", 1)]
+            got["goals"].append(["s" + "/".join(map(str, numbers))])
+        else:
+            got["goals"].append([int(v) for v in word.split("/")])
 
 
 def volumes_line(name):
