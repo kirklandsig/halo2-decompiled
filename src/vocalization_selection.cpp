@@ -1759,7 +1759,7 @@ void vocalization_collect_event_candidates(short group_index, s_vocalization_tab
 	s_vocalization_table const *rule_table = table;
 	if (group_index >= 0 && group_index < rule_table->group_count)
 	{
-		s_vocalization_rule_group *group = (s_vocalization_rule_group *)(table->groups +
+		s_vocalization_rule_group *group = (s_vocalization_rule_group *)((short *)table->rule_groups +
 			group_index * (int)(sizeof(s_vocalization_rule_group) / sizeof(short)));
 		// The rules share each participant's team and behavior class.
 		if (target_index != NONE)

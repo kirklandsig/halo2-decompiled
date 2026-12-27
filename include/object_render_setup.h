@@ -89,7 +89,7 @@ struct s_object_render_request
 	point3f bounds_center;
 	real bounds_radius;
 	// Child and overlay requests copy this zero. Submission ignores it.
-	long unknown1a4; /* Cleared when the visibility pass builds the request. */
+	long cleared_on_setup; /* Cleared when the visibility pass builds the request. */
 	bool is_in_sky;
 	byte unknown1a9[3];
 	/* Function and camouflage overlays move the part flags into geometry_flags.

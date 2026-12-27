@@ -4,9 +4,11 @@
 
 #include <string.h>
 #include "globals.h"
+#include "tag_links.h"
 #include "vector_basis_and_quaternion.h"
 #include "object_datum.h"
 #include "weapon_definition.h"
+#include "weapon_objective_type.h"
 #include "effects.h"
 #include "effect_instances.h"
 #include "event_definitions.h"
@@ -16,7 +18,6 @@
 
 enum
 {
-	_objective_flag_or_bomb = 1,
 	_bomb_detonation = 0,
 	_bomb_return = 1
 };
@@ -58,7 +59,7 @@ struct s_bomb_globals_tag
 CHECK_SIZE(s_bomb_globals_tag, 0x10);
 
 // Plays the Assault bomb's detonation or return effect at the event position and always returns false.
-// The markers face up or down. The result stays false even when the effect starts.
+// Each marker gives the effect a named direction at that position, either up or down.
 // @retail 0xa36a0
 bool c_weapon_effect_event::apply(
 	long entity_count, long const *entities, long data_size, void const *payload)
@@ -67,12 +68,13 @@ bool c_weapon_effect_event::apply(
 	if (weapon_index != NONE)
 	{
 		s_object_common_datum *weapon = OBJECT_DATUM_AT(weapon_index);
-		s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon->definition_index & 0xffff].bytes;
-		if (definition->objective_type == _objective_flag_or_bomb)
+		s_weapon_definition *definition =
+			(s_weapon_definition *)g_tag_instances[weapon->definition_index & k_tag_index_mask].bytes;
+		if (definition->objective_type == _weapon_objective_flag_or_bomb)
 		{
 			long globals_index = g_globals_tag->multiplayer_globals_tag_index;
 			byte *settings =
-				(byte *)((s_bomb_globals_tag *)g_tag_instances[globals_index & 0xffff].bytes)->runtime->constants;
+				(byte *)((s_bomb_globals_tag *)g_tag_instances[globals_index & k_tag_index_mask].bytes)->runtime->constants;
 			s_bomb_effect_event const *event = (s_bomb_effect_event const *)payload;
 			long kind = event->kind;
 			long effect_index;

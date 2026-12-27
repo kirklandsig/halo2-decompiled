@@ -1,5 +1,6 @@
 /* A visibility query stores the clusters, geometry instances, objects and lights that a camera sees,
-   a light reaches or an object may cast a shadow on. */
+   a light reaches or an object may cast a shadow on. A cluster is a region of the level.
+   Its view volumes are the portions of a camera's view that reach it through openings between regions. */
 
 #ifndef VISIBILITY_QUERY_RECORD_H
 #define VISIBILITY_QUERY_RECORD_H
@@ -114,8 +115,8 @@ struct s_visibility_query
 		c_entry_list *lists[k_visibility_list_count];
 		struct
 		{
-			s_masked_list *visible;   /* the clusters in the camera view, for the weather and the decals */
-			s_masked_list *filtered;  /* The renderer uses these lights for lighting and lens flares. */
+			s_masked_list *clusters;  /* the clusters in the camera view, for the weather and the decals */
+			s_masked_list *lights;    /* The renderer uses these lights for lighting and lens flares. */
 		} legacy_lists;
 	};
 	/* One byte per level cluster gives its position in context, or -1 if absent.
@@ -150,8 +151,8 @@ struct s_visibility_query
 		bool ignores_first_person);
 };
 CHECK_SIZE(s_visibility_query, 0x2ae0);
-CHECK_OFFSET(s_visibility_query, legacy_lists.visible, 0xc);
-CHECK_OFFSET(s_visibility_query, legacy_lists.filtered, 0x10);
+CHECK_OFFSET(s_visibility_query, legacy_lists.clusters, 0xc);
+CHECK_OFFSET(s_visibility_query, legacy_lists.lights, 0x10);
 CHECK_OFFSET(s_visibility_query, flags, 0x21c);
 CHECK_OFFSET(s_visibility_query, overlaps, 0x2a98);
 CHECK_OFFSET(s_visibility_query, sizes, 0x2ad4);

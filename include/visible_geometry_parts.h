@@ -11,14 +11,14 @@
 void __fastcall visible_entries_mark_parts(void);
 
 /* Queues the parts of marked entries for drawing, without a test whether each subpart is visible.
-   It takes entries with nonzero opacity, a flag in selection_mask and a depth group index equal to the level
-   argument. Pass k_no_depth_group for ungrouped entries. Each selected entry must have the shader inputs of
-   an object. Group zero takes the camera list, other
-   groups the additions for a light or shadow. Draw stages use (flags & and_mask) | or_mask.
+   It takes entries with nonzero opacity, a flag in selection_mask and a depth group matching depth_group_index.
+   Ungrouped entries use k_no_depth_group. Each selected entry must have the shader inputs of an object.
+   The separate group argument selects the camera list for zero and the additions for a light or shadow
+   otherwise. Draw stages use (flags & and_mask) | or_mask.
    Full camouflage switches to the fallback masks for this and all later entries. An available replacement material is
    used when force_material_override or the entry's override flag is set. */
 void __stdcall visible_entries_queue_parts(
-	long group, dword selection_mask, long level, dword and_mask, dword or_mask, dword fallback_and_mask,
+	long group, dword selection_mask, long depth_group_index, dword and_mask, dword or_mask, dword fallback_and_mask,
 	dword fallback_or_mask, bool force_material_override);
 
 #endif

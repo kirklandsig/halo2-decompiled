@@ -7,7 +7,7 @@
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "unit_record.h"
-#include "simulation_objects.h"
+#include "damage.h"
 #include "globals.h"
 #include "vocalization_conditions.h"
 #include "vocalization_records.h"
@@ -51,15 +51,14 @@ enum e_vocalization_object_condition
 	_dialogue_only_driver_or_gunner = 21,
 	_dialogue_voice_bit_clear = 22,
 	_dialogue_voice_bit_set = 23,
-	_dialogue_projectile_reports_21_or_22 = 24
+	_dialogue_projectile_reports_grenade_damage = 24
 };
 
 enum
 {
 	k_dialogue_voice_flag = 1,
 	k_dialogue_actor_team_6 = 6,
-	k_projectile_report_21 = 0x15,
-	k_projectile_report_22 = 0x16
+	_damage_grenade_0 = 0x15  /* The other grenade reports _damage_sticky. */
 };
 
 #define k_unspecified_object_weight 0.8f
@@ -162,10 +161,10 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
 			result = actor != NULL;
 			break;
 		case _dialogue_living_biped:
-			result = object->object_type == _object_kind_biped && !TEST_FIELD_BIT(((s_object_view *)object)->body_depleted);
+			result = object->object_type == _object_kind_biped && !TEST_FIELD_BIT(object->body_depleted);
 			break;
 		case _dialogue_dead_biped:
-			result = object->object_type == _object_kind_biped && TEST_FIELD_BIT(((s_object_view *)object)->body_depleted);
+			result = object->object_type == _object_kind_biped && TEST_FIELD_BIT(object->body_depleted);
 			break;
 		case _dialogue_vehicle_except_turret:
 			result = object->object_type == _object_kind_vehicle && !vocalization_is_turret(object_index);
@@ -222,8 +221,9 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
 			}
 			break;
 
-		// Pool casualties and members across the actor's side. Light losses are below 20 percent,
-		// heavy losses at least 80 percent. The general postcombat rule accepts any loss rate.
+		// A clump groups nearby actors on one team. Losses include all clumps on the actor's side.
+		// Casualties below 20 percent of current membership count as light, at least 80 percent
+		// as heavy. The general postcombat rule accepts any loss rate.
 		case _dialogue_postcombat:
 			if (actor)
 			{
@@ -327,15 +327,15 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
 			}
 			break;
 
-		// Test for the two grenade damage reports, 21 and 22. Compare the entire reporting byte.
+		// The dialogue test compares the entire reporting byte for both grenade kinds.
 		// Projectile damage uses only its low six bits for the attack category.
-		case _dialogue_projectile_reports_21_or_22:
+		case _dialogue_projectile_reports_grenade_damage:
 			if (object->object_type == _object_kind_projectile)
 			{
 				s_projectile_definition *definition =
 					(s_projectile_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
-				if (definition->damage_reporting_type == k_projectile_report_21 ||
-					definition->damage_reporting_type == k_projectile_report_22)
+				if (definition->damage_reporting_type == _damage_grenade_0 ||
+					definition->damage_reporting_type == _damage_sticky)
 					result = true;
 			}
 			break;

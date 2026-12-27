@@ -103,7 +103,8 @@ bool __stdcall vocalization_request(short event_type, long event_target_index, l
 	volatile bool submitted = false;
 	if (g_ai_shared_state->vocalizations_enabled && g_ai_shared_state->vocalization_silence_ticks <= 0)
 	{
-		long candidate_count = 0;
+		// Selection writes the low short. Submission overwrites the whole long.
+		long candidate_count_or_record_index = 0;
 		s_vocalization_selection selections[k_vocalization_candidate_limit];
 		s_vocalization_table *table = vocalization_get_definitions();
 		if (table)
@@ -112,14 +113,15 @@ bool __stdcall vocalization_request(short event_type, long event_target_index, l
 			short const volatile *event_type_address = &event_type;
 			short group_index = *event_type_address;
 			vocalization_collect_event_candidates(group_index, table, event_target_index, event_source_index, NONE, ai_index,
-				event_detail, selections, k_vocalization_candidate_limit, (short *)&candidate_count);
-			short selected_index = vocalization_choose_weighted_candidate(selections, (short)candidate_count);
+				event_detail, selections, k_vocalization_candidate_limit, (short *)&candidate_count_or_record_index);
+			short selected_index = vocalization_choose_weighted_candidate(selections,
+				(short)candidate_count_or_record_index);
 			if (selected_index != NONE)
 			{
 				long game_time = g_game_time_globals->game_time;
 				// Reuse the count slot for the queued record index.
 				if (vocalization_submit_selection(table, game_time, group_index, &selections[selected_index],
-					listener_event, NONE, &candidate_count))
+					listener_event, NONE, &candidate_count_or_record_index))
 					submitted = true;
 			}
 		}

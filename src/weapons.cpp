@@ -6,6 +6,8 @@
 // The functions before weapon_tick are its parts and the questions of other files: ammunition and batteries,
 // zoom, what a weapon allows its holder, reloading and chambering, charging and lock-on, first-person
 // animations, the HUD's snapshot and the setup of a new weapon.
+// A trigger interprets a pull. A barrel decides when to shoot, which muzzle to use and what to fire.
+// A muzzle marker is a named position and direction on the visible model.
 // A dry fire is a pull that the weapon cannot answer with a shot, such as one on an empty magazine.
 // More weapon queries are in weapon_holder.cpp and weapon_target_lock.cpp.
 
@@ -1319,6 +1321,7 @@ long weapon_play_effect(long object_index, long tag_index, long effect_index, re
 	return result;
 }
 
+// The separate declaration keeps the call to weapon_attach_effect out of line.
 __declspec(noinline) long weapon_attach_effect(long object_index, long tag_index);
 
 // Starts an effect attached to the weapon or the object that shows it, and returns its index.
@@ -1497,6 +1500,7 @@ void weapon_magazine_enter_reload_phase(short state, long weapon_index, short ma
 }
 
 // The item code reads these flags as a word. The weapon also tests the low byte alone.
+// This view names two more bits than s_weapon does, for player ownership and immunity to impulses.
 struct s_weapon_item_flags_view
 {
 	byte unknown000[0x12c];
@@ -2599,9 +2603,9 @@ struct s_scenario_weapon_view
 
 CHECK_SIZE(s_scenario_weapon_view, 0x54);
 
-// Sets the first magazine's rounds and the weapon's initial physics from its scenario placement.
-// The half ammunition modifier halves both round counts in campaign. Weapons that do not start
-// at rest are raised slightly.
+// Sets the first magazine's rounds and the initial physics from the scenario and returns the weapon index.
+// The half ammunition modifier halves both round counts in campaign.
+// Weapons that do not start at rest are raised slightly.
 // @retail 0xfda00
 long __stdcall weapon_place_from_scenario(long weapon_index, s_scenario_weapon_view *placement)
 {
@@ -2620,7 +2624,8 @@ long __stdcall weapon_place_from_scenario(long weapon_index, s_scenario_weapon_v
 		weapon_magazine_set_rounds(weapon_index, loaded, _first_magazine, total);
 	}
 	object_set_physics_at_rest(weapon_index, TEST_FIELD_BIT(placement->flags.at_rest));
-	dword *flags = &((s_object_common_datum *)weapon)->object_flags;
+	// The mask treats the signed object_flags field as an unsigned 32-bit value.
+	dword *flags = (dword *)&weapon->object_flags;
 	*flags |= k_weapon_cannot_be_garbage;
 	if (!TEST_FIELD_BIT(placement->flags.accelerates))
 		((s_weapon_item_flags_view *)weapon)->ignores_impulses = true;
@@ -2713,7 +2718,8 @@ bool __stdcall weapon_request_unit_reload(long weapon_index, short magazine_inde
 	return result;
 }
 
-// The magazine update tests the two buttons separately when deciding whether to keep loading.
+// This view of input_commands separates the two buttons for reloads and model inputs.
+// Automatic reloads also check whether trigger input is blocked.
 struct s_weapon_control_bits
 {
 	word toggle_switch : 1;
@@ -3141,9 +3147,10 @@ struct s_ammo_conversion_entry
 // Distributed clients take nothing and return false. For matching weapons, only magazines with room
 // are checked. Only magazines that supply rounds count when checking whether the source still has
 // ammunition. An apparently empty source can be marked for deletion.
+// A local user_index enables the pickup sound. The transferred round count goes to *rounds.
 // @retail 0xffc60
 bool __stdcall weapon_take_ammunition_from_object(long weapon_index, long other_index, long unit_index,
-	long local_player_index, short *rounds)
+	long user_index, short *rounds)
 {
 	s_weapon *weapon = WEAPON_GET(weapon_index);
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
@@ -3218,7 +3225,7 @@ bool __stdcall weapon_take_ammunition_from_object(long weapon_index, long other_
 			/* Dual-wieldable weapons survive pickup even when the source appears empty. */
 			if (!other_has_rounds && !retained)
 				object_request_deletion(other_index);
-			if (local_player_index != NONE)
+			if (user_index != NONE)
 			{
 				if ((1 << other_definition->object_type) & k_object_weapon_flag)
 				{
@@ -3264,14 +3271,14 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 	real heat_fraction = 0.0f, effect_scale = 0.0f;
 	bool fired = false, battery_failure = false;
 	long rounds = barrel_tag->rounds_per_shot;
-	long burst = 0;
+	long extra_shot_count = 0;
 	object_wake_with_parents(weapon_index);
 
 	// Include extra shots due this tick if the magazine can cover them.
 	if (barrel->shots_due >= 1.0f)
 	{
-		burst = (long)floor(barrel->shots_due);
-		rounds *= burst + 1;
+		extra_shot_count = (long)floor(barrel->shots_due);
+		rounds *= extra_shot_count + 1;
 	}
 
 	// Pay for the shot before choosing its effect.
@@ -3281,7 +3288,7 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 		s_weapon_magazine *magazine = &weapon->magazines[barrel_tag->magazine_index];
 		if (magazine->rounds_loaded < rounds && magazine->rounds_loaded >= barrel_tag->rounds_per_shot)
 		{
-			burst = 0;
+			extra_shot_count = 0;
 			rounds = barrel_tag->rounds_per_shot;
 		}
 		if ((magazine->rounds_loaded >= rounds || TEST_FIELD_BIT(barrel_tag->allows_partial_shots)) &&
@@ -3390,11 +3397,11 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 
 	if (fired)
 	{
-		// Count the whole burst but advance the muzzle only once.
-		if (burst)
-			barrel->shots_due -= (real)burst;
-		barrel->burst_shot_count += (short)(burst + 1);
-		barrel->extra_shots = (short)burst;
+		// The burst count grows by the shots fired this tick. The muzzle advances only once.
+		if (extra_shot_count)
+			barrel->shots_due -= (real)extra_shot_count;
+		barrel->burst_shot_count += (short)(extra_shot_count + 1);
+		barrel->extra_shots = (short)extra_shot_count;
 		++barrel->marker_counter;
 		weapon->last_shot_time = g_game_time_globals->game_time;
 		weapon_notify_player_view(weapon_index, battery_failure ? (barrel_index ? _first_person_failed_shot_1 :
@@ -4316,7 +4323,7 @@ union u_weapon_mark_code
 	};
 };
 
-// This form of s_projectile_target takes only the low short of the model target index in s_weapon_target_reference.
+// This form of s_projectile_target takes only the low short of the model target index in s_unit_aim_target.
 // A named filler or a union in its place would change the original's code.
 struct s_shot_target
 {
@@ -4384,6 +4391,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 	point3f average_origin;
 	if (TEST_FIELD_BIT(barrel_tag->aims_from_average))
 	{
+		// Averaging treats each muzzle position as a vector from the world origin.
 		average_origin = *g_real_math_origin3d;
 		for (short i = 0; i < marker_count; ++i)
 		{
@@ -4445,9 +4453,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 			{
 				long player_index = unit->controlling_player;
 				long actor_index = unit->actor_index;
-				// The unit's aim_target, read as an s_shot_target here and for each gunner below.
-				s_shot_target *aim = (s_shot_target *)((byte *)unit + offsetof(s_unit_record,
-					aim_target));
+				s_unit_aim_target *aim = &unit->aim_target;
 				s_unit_definition const *unit_tag =
 					(s_unit_definition const *)g_tag_instances[unit->definition_index & k_tag_index_mask].bytes;
 				bool project_origin = (bool)((unit_tag->unit.flags >> _unit_project_aim_origin_bit) & 1);
@@ -4455,7 +4461,8 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 				bool use_aim = true;
 				if (player_index != NONE)
 					player_controlled = true;
-				// The last gunner in the chain supplies the aim.
+				// The last gunner in the chain supplies the aim. The original unit still decides
+				// whether the shot may start outside a level cluster.
 				s_unit_record *holder = unit;
 				long const *gunner_index = &unit->gunner_index;
 				while (holder->gunner_index != NONE)
@@ -4464,7 +4471,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 					holder = (s_unit_record *)WEAPON_GET(active_index);
 					actor_index = holder->actor_index;
 					player_index = holder->controlling_player;
-					aim = (s_shot_target *)((byte *)holder + offsetof(s_unit_record, aim_target));
+					aim = &holder->aim_target;
 					gunner_index = &holder->gunner_index;
 				}
 				if (actor_index != NONE)
@@ -4500,15 +4507,17 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 				{
 					bool primary = unit_weapon_in_slot(unit_weapon_view_get(unit_index),
 						unit_weapon_view_get(unit_index)->current_weapon_index) == weapon_index;
-					if ((barrel_tag->flags_low & k_barrel_track_aim) && aim->object_index != NONE &&
-						((s_unit_aim_target *)aim)->primary_aim_strength > 0.0f)
+					if ((barrel_tag->flags_low & k_barrel_track_aim) && aim->target_object_index != NONE &&
+						aim->primary_aim_strength > 0.0f)
 					{
+						// The tracking test takes just the first two fields of the unit's aim.
 						if (!(weapon_charges_on_hold(weapon_index, true) && barrel_index == _weapon_barrel_1 &&
 							!weapon_charged_shot_can_track((s_weapon_target_reference *)aim)))
-							{
-								target.object_index = aim->object_index;
-								target.marker_index = aim->marker_index;
-							}
+						{
+							target.object_index = aim->target_object_index;
+							// A shot carries only the low short of the marker index.
+							target.marker_index = *(short const *)&aim->target_marker_index;
+						}
 					}
 					else if (TEST_FIELD_BIT(barrel_tag->tracks_stored_target) && weapon->target_object_index != NONE)
 					{
@@ -4516,7 +4525,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 						target.marker_index = weapon->target_marker_index;
 					}
 					else
-						player_adjust_shot_direction(player_index, (s_unit_aim_target const *)aim, primary, &origin, &direction);
+						player_adjust_shot_direction(player_index, aim, primary, &origin, &direction);
 				}
 
 				// Actors can supply a launch speed and spread as well as a direction.
@@ -4659,6 +4668,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 				{
 					vector3f parallel, perpendicular;
 					vector3f_scale(&creation.forward, dot3f(&creation.forward, &platform_velocity), &parallel);
+					// Subtracting the two velocity endpoints leaves the sideways component.
 					vector3d_from_points3d((point3f *)&parallel, (point3f *)&platform_velocity, &perpendicular);
 					vector3f_add(&creation.linear_velocity, &perpendicular, &creation.linear_velocity);
 				}

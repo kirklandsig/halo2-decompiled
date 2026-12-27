@@ -607,13 +607,13 @@ void visible_geometry_reset(void)
 		s_transparent_depth_group empty = {};
 		g_visible_geometry.list.previous = 0;
 		g_visible_geometry.list.current = 0;
-		g_visible_geometry.list.count = 0;
-		g_visible_geometry.list.entries[0] = empty;
+		g_visible_geometry.list.replacement_material_count = 0;
+		g_visible_geometry.list.depth_groups[0] = empty;
 		// The forward copy propagates the cleared first entry through the array.
-		memcpy(g_visible_geometry.list.entries + 1, g_visible_geometry.list.entries,
-			sizeof(g_visible_geometry.list.entries) -
-			sizeof(g_visible_geometry.list.entries[0]));
-		g_visible_geometry.list.entry_count = 0;
+		memcpy(g_visible_geometry.list.depth_groups + 1, g_visible_geometry.list.depth_groups,
+			sizeof(g_visible_geometry.list.depth_groups) -
+			sizeof(g_visible_geometry.list.depth_groups[0]));
+		g_visible_geometry.list.depth_group_count = 0;
 	}
 	else
 		g_visible_geometry.list.current = g_visible_geometry.list.previous;
@@ -1224,7 +1224,7 @@ void masked_list_iterate(s_masked_list const *list, long mask, masked_list_proc 
 void decals_draw_layer(long layer)
 {
 	decal_layer_set_render_state(layer);
-	masked_list_iterate(g_visibility_camera_query.legacy_lists.visible, 0xffff, decals_draw_cluster);  // with any mask
+	masked_list_iterate(g_visibility_camera_query.legacy_lists.clusters, 0xffff, decals_draw_cluster);  // with any mask
 	g_render_state_cache[_render_state_solid_offset_enabled] = 0;
 	D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 0);
 }

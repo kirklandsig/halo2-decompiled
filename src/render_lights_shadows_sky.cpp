@@ -2532,7 +2532,7 @@ bool __stdcall weather_fog_layers_update(byte *state, real step, byte const *def
 	long view_index = g_frame_storage.index;
 	layers->views[view_index].motion.weather_fade = g_weather_fade_current;
 	bool cycle = layers->flags.cycle;
-	bool reset_times = layers->flags.reset_times;
+	bool reset_depth_fractions = layers->flags.reset_depth_fractions;
 	bool scale_size = layers->flags.scale_size;
 	point3f previous = layers->views[view_index].motion.camera;
 	layers->views[view_index].motion.camera = g_frame_storage.camera.position;
@@ -2542,11 +2542,11 @@ bool __stdcall weather_fog_layers_update(byte *state, real step, byte const *def
 	moved.k = layers->views[view_index].motion.camera.z - previous.z;
 	real travel = g_frame_storage.camera.forward.i * moved.i + g_frame_storage.camera.forward.j * moved.j + g_frame_storage.camera.forward.k * moved.k;
 	real range = layers->farthest - layers->nearest;
-	if (reset_times)
+	if (reset_depth_fractions)
 	{
-		layers->times[0] = 0.25f;
-		layers->times[1] = 0.5f;
-		layers->times[2] = 0.75f;
+		layers->initial_depth_fractions[0] = 0.25f;
+		layers->initial_depth_fractions[1] = 0.5f;
+		layers->initial_depth_fractions[2] = 0.75f;
 	}
 	if (cycle)
 	{
@@ -2562,10 +2562,12 @@ bool __stdcall weather_fog_layers_update(byte *state, real step, byte const *def
 		real distance;
 		if (cycle)
 		{
-			if (layers->views[view_index].motion.phase > layers->times[i])
-				layers->views[view_index].motion.depths[i] = layers->times[i] + 1.0f - layers->views[view_index].motion.phase;
+			if (layers->views[view_index].motion.phase > layers->initial_depth_fractions[i])
+				layers->views[view_index].motion.depths[i] =
+					layers->initial_depth_fractions[i] + 1.0f - layers->views[view_index].motion.phase;
 			else
-				layers->views[view_index].motion.depths[i] = layers->times[i] - layers->views[view_index].motion.phase;
+				layers->views[view_index].motion.depths[i] =
+					layers->initial_depth_fractions[i] - layers->views[view_index].motion.phase;
 			distance = layers->views[view_index].motion.depths[i] * range + layers->nearest;
 			real centered = layers->views[view_index].motion.depths[i] * 2.0f - 1.0f;
 			real fade = 1.0f - centered * centered;
@@ -2573,7 +2575,7 @@ bool __stdcall weather_fog_layers_update(byte *state, real step, byte const *def
 		}
 		else
 		{
-			layers->views[view_index].motion.depths[i] = layers->times[i];
+			layers->views[view_index].motion.depths[i] = layers->initial_depth_fractions[i];
 			distance = layers->views[view_index].motion.depths[i] * range + layers->nearest;
 			layers->views[view_index].motion.fades[i] = layers->strengths[i];
 		}
@@ -3564,7 +3566,7 @@ void light_render_marked_object_shadows()
 	bool rendered = false;
 	s_visibility_query *query = g_visible_geometry.list.query;
 	c_entry_list *list = query->lists[_visibility_list_objects];
-	long first_group = g_visible_geometry.list.entry_count;
+	long first_group = g_visible_geometry.list.depth_group_count;
 	long counter = 0;
 	for (long i = 0; i < g_object_shadow_marker_count; ++i)
 	{
@@ -3605,7 +3607,7 @@ void light_render_marked_object_shadows()
 		group.first = 0;
 		rendered = true;
 	}
-	g_visible_geometry.list.entry_count = first_group;
+	g_visible_geometry.list.depth_group_count = first_group;
 	if (rendered)
 		render_queues_build(_depth_layer_none);
 }
@@ -3906,7 +3908,7 @@ void __stdcall render_view_passes(long passes, bool draw_transparent, bool show_
 				{
 					if (g_render_view_storage.view_context.draws_sheets_early)
 						fog_sheets_draw(true, true);
-					else if (g_visible_geometry.list.entry_count > 0)
+					else if (g_visible_geometry.list.depth_group_count > 0)
 						fog_sheets_draw(true, false);
 					lens_flares_submit_for_view(show_lens_flares);
 				}
@@ -3925,7 +3927,7 @@ void __stdcall render_view_passes(long passes, bool draw_transparent, bool show_
 			{
 				if (layer_mode != _depth_layer_near && !g_render_view_storage.view_context.draws_sheets_early)
 				{
-					if (g_visible_geometry.list.entry_count > 0)
+					if (g_visible_geometry.list.depth_group_count > 0)
 						fog_sheets_draw(false, true);
 					else
 						fog_sheets_draw(true, true);

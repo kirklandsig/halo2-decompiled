@@ -1,12 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
 /* The targets a unit can lock on to, the last target a weapon was given, and whether a charged shot
-   can home on a target. */
+   can home on a target. A marker is a point on the target model that the weapon can aim at. */
 
 #include "weapons.h"
 #include "base_definitions.h"
 #include "x87_round.h"
 #include "real_math_types.h"
 #include "globals.h"
+#include "tag_links.h"
 #include "weapon_target_lock.h"
 #include "object_queries.h"
 #include "object_kinds.h"
@@ -23,13 +24,14 @@ enum
 };
 
 #define k_full_lock_strength 1.0f
-#define TAG_DATA(index) (g_tag_instances[(index) & 0xffff].bytes)
+#define TAG_DATA(index) (g_tag_instances[(index) & k_tag_index_mask].bytes)
 
 CHECK_OFFSET(s_biped_definition, biped.lock_on_data.flags, 0x240);
 CHECK_OFFSET(s_weapon_definition, trigger_count, 0x2c8);
 CHECK_OFFSET(s_weapon_definition, triggers, 0x2cc);
 
-// Gets the object and target marker the unit aims at if it can lock on.
+// Returns true and writes the object and marker under the sights on a lock.
+// Failure clears both indices.
 // A lock requires full primary aim strength and a model target marker that allows locking on.
 // @retail 0x1061c0
 bool unit_get_lock_on_target(long unit_index, long *out_object_index, byte *out_marker_index)
@@ -66,7 +68,8 @@ bool unit_get_lock_on_target(long unit_index, long *out_object_index, byte *out_
 	return result;
 }
 
-// Gets the target the weapon was given within the last second, if it still exists.
+// Returns true and writes the stored object and marker if the object still exists and the target
+// is less than a second old. Failure leaves the outputs untouched.
 // @retail 0x106280
 bool weapon_get_recent_target(long weapon_index, long *out_object_index, byte *out_marker_index)
 {

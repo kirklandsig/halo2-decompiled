@@ -116,7 +116,7 @@ bool visibility_submit_object(s_visibility_query *query, short list_index, bool 
 	request.is_camouflage_pass = false;
 	request.camouflage_strength = 0.0f;
 	request.overlay_opacity = 0.0f;
-	request.unknown1a4 = 0;
+	request.cleared_on_setup = 0;
 	request.cluster_mask_index = NONE;
 	short cluster_mask_index = item_flags & k_visible_item_is_contained_flag ? NONE : object_list->cluster_mask_indices[list_offset];
 	if (cluster_mask_index != NONE)
@@ -187,7 +187,7 @@ void s_visibility_query::submit_object_with_children(s_object_render_request *en
 				function_overlay.overlay_opacity = function_overlay.batch.overlays.function_strength;
 				submit_object_with_children(&function_overlay, true, true, ignores_first_person);
 			}
-			// The camouflage
+			// Camouflage reuses the function overlay group if the object already has one.
 			if (entry->batch.flags & k_render_batch_camouflage_flag)
 			{
 				vector3f delta;

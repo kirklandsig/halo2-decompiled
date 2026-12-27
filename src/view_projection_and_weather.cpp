@@ -124,7 +124,7 @@ void lens_flares_submit_for_view(bool enabled)
 {
 	if (enabled)
 	{
-		masked_list_iterate(g_visibility_camera_query.legacy_lists.filtered, k_masked_list_all_flags,
+		masked_list_iterate(g_visibility_camera_query.legacy_lists.lights, k_masked_list_all_flags,
 			(masked_list_proc)light_submit_lens_flare);
 		sky_queue_light_flares();
 	}
