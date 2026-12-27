@@ -79,8 +79,7 @@ c_animation_channel *c_animation_channel::copy_from(c_animation_channel const *o
 }
 
 // Empties the channel and restores frame 0 and rate 1, as reset does.
-// The fields are set in a different order. The two short stores clear
-// animation_id.graph_index and animation_id.index, in that order.
+// The two short stores clear animation_id.graph_index and animation_id.index, in that order.
 // @retail 0x1c63f0
 void c_animation_channel::clear()
 {
@@ -838,7 +837,8 @@ void c_animation_channel::sample_aiming(real yaw, real pitch, real weight, dword
 	dword const *const *node_mask_address = &node_mask;
 	if (animation_id.index != NONE)
 	{
-		// The lookup returns the address of the first yaw setting, just past the blend screen's name.
+		// The lookup returns the address of grid.right_yaw_per_frame, the first member of
+		// s_blend_screen::grid. The cast recovers the whole aiming grid just past the name.
 		s_aiming_screen const *screen = (s_aiming_screen const *)animation_graph_get_aiming_screen(
 			graph_tag_get(graph_tag_index), animation_id);
 

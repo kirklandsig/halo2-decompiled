@@ -399,7 +399,7 @@ bool unit_animation_state_can_repeat(long unit_index)
 	return result;
 }
 
-/* The number of ticks nearest to a time in seconds. */
+/* Converts seconds to game ticks, rounding to the nearest tick. */
 PRIVATE __forceinline short dialogue_seconds_to_ticks(real seconds)
 {
 	long ticks;
@@ -487,7 +487,7 @@ PRIVATE inline point3f *transform_point_to_local_space(transform4x3f const *matr
 	return out;
 }
 
-/* degrees as radians, for the limits of the eyes */
+/* Converts an eye movement limit from degrees to radians. */
 PRIVATE __forceinline real eye_limit_degrees_to_radians(real degrees)
 {
 	return degrees * k_eye_radians_per_degree;
@@ -808,7 +808,7 @@ long unit_animation_is_weapon_lowered(long unit_index)
 	return 0;
 }
 
-/* the set that mirrors the given one, or NONE */
+/* Returns the movement set that mirrors the given set, or NONE if it has no mirror. */
 static __forceinline long mirrored_name_get(long name)
 {
 	for (long i = 0; i < (long)NUMBEROF(g_unit_animation_mirror_table); i++)
@@ -819,7 +819,7 @@ static __forceinline long mirrored_name_get(long name)
 	return NONE;
 }
 
-/* whether the set is one of the four directions of movement in the mirror table */
+/* Returns true if the set is one of the four movement directions in the mirror table. */
 static inline bool name_is_mirrored(long name)
 {
 	return name == _animation_move_forward || name == _animation_move_back || name == _animation_move_left ||
@@ -1138,9 +1138,9 @@ bool __stdcall unit_animation_base_change(long unit_index, long mode, long weapo
 	return result;
 }
 
-// Returns true if the name matches an action overlay or the base animation.
-// Stops the first matching overlay. If only the base matches, requests the default set.
-// A failed request still counts as a match.
+// Returns true if the name matches an action overlay or the requested set of a base clip.
+// The graph can supply a different set. Stops the first matching overlay.
+// If only the base matches, requests the default set. A failed request still counts as a match.
 // @retail 0x1140b0
 bool unit_animation_stop_name(long unit_index, long name)
 {
@@ -1904,7 +1904,7 @@ bool unit_is_playing_hit_reaction(long object_index);
 // Declared here so that the compiler inlines the test, which matches the original's code.
 PRIVATE __forceinline bool unit_channel_has_animation(c_animation_channel const *channel);
 
-/* whether an angle or another small number counts as 0 */
+/* Returns true if the absolute value is below k_real_epsilon and counts as zero. */
 PRIVATE __forceinline bool aim_angle_is_near_zero(real value)
 {
 	return fabs(value) < k_real_epsilon;
@@ -2385,9 +2385,9 @@ void __stdcall unit_dialogue_adopt_sound(long unit_index, long sound_tag_index, 
 
 __declspec(noinline) s_camera_observer_view *camera_observer_player_get_view_state(long local_player_index);
 
-// Turns the unit's two eye nodes toward the point it was told to look at, or toward the camera of the first
-// local player if the unit's eyes follow the player. node_mask, which may be null, holds a bit for each node
-// to compute.
+// Turns each available eye toward the requested point or, if the unit follows the player,
+// toward the first active local player's camera. An explicit point takes precedence.
+// node_mask, which may be null, holds a bit for each node to compute.
 // @retail 0x1132f0
 void unit_eyes_look_at_target(long unit_index, dword const *node_mask, long node_count, transform4x3f *nodes)
 {
@@ -2412,7 +2412,7 @@ void unit_eyes_look_at_target(long unit_index, dword const *node_mask, long node
 		{
 			if (!(unit->eye_tracking_flags & k_unit_watch_player))
 				return;
-			long local_player_index = players_first_active_local_player();
+			long local_player_index = first_user_with_a_player();
 			if (local_player_index == NONE)
 				return;
 			// The view is NULL without a loaded structure. Its first field is position, so the original
@@ -2481,6 +2481,7 @@ void unit_dialogue_spoken_line_advance(long unit_index)
 				sound.tag_index = dialogue_state->request.sound_tag_index;
 				sound.scale = 1.0f;
 				sound.label = playback_label;
+				// The sound request takes two bytes, the pitch range and the recording within it.
 				sound.variant = (char const *)&dialogue_state->request.permutation;
 				dialogue_state->playing_sound_index = sound_play_on_marker(unit_index, _marker_head, &sound);
 			}
@@ -2510,6 +2511,7 @@ void unit_dialogue_spoken_line_advance(long unit_index)
 		}
 	}
 	// Notify once, even if the line ends before the notification delay expires.
+	// The listener reads the target and any message from the bytes of the line's context.
 	if (dialogue_state->request.priority > 0 && !dialogue_state->notification_ticks && !dialogue_state->listeners_notified)
 	{
 		vocalization_notify_listeners(dialogue_state->request.entry_index, dialogue_state->request.record_index, unit_index,
@@ -2539,7 +2541,7 @@ void unit_dialogue_spoken_line_advance(long unit_index)
 long unit_animation_mode_from_stance(long unit_index, bool crouched, bool no_request);
 long g_unit_animation_request_counter;
 
-/* whether the channel has a clip, playing or not */
+/* Returns true if the channel has a clip, whether or not it is playing. */
 PRIVATE __forceinline bool unit_channel_has_animation(c_animation_channel const *channel)
 {
 	return channel->graph_tag_index != NONE && channel->animation_id.index != NONE;
@@ -2581,7 +2583,8 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_
 	bool allow_idle = false;
 	long change_flags = 0;
 	bool is_running = unit_animation_layer_weights_advance(unit_index);
-	// Only an explicit set supplies permission to return to idle during a turn, opening, closing or squad spawn.
+	// Read permission to return to idle during a turn, opening, closing or squad spawn
+// when the set is neither zero nor NONE. This includes _string_id_current.
 	if (animation_request[0] != NONE && animation_request[0])
 		next_mode = animation_request[0];
 	if (animation_request[1] != NONE && animation_request[1])

@@ -75,19 +75,11 @@ enum
 	k_territory_maximum_markers = 8,
 	k_territory_none = 0xff,
 	k_territory_minimum_seconds = 1,
-	_spawn_hill_type_7 = 7,
-	_spawn_hill_type_8 = 8,
+	_spawn_hill_added_second = 7,
+	_spawn_hill_added_first = 8,
 	_spawn_friendly_territory = 11,
 	k_spawn_influence_type_count = 12,
 	k_preserved_influence_words = 2
-};
-
-enum e_results_statistic
-{
-	_statistic_king_kills_from_hill = 0x1b,
-	_statistic_king_occupant_kills = 0x1c,
-	_statistic_territories_taken = 0x2b,
-	_statistic_territories_lost = 0x2c
 };
 
 enum e_hill_marker_role
@@ -323,13 +315,13 @@ void c_hill_game_engine::on_player_kill(long killer_index, long victim_index, bo
 		(victim_index & k_record_pool_index_mask) * (long)sizeof(s_player_datum)))->ticks_in_hill > 0 &&
 		!kill_uncredited && killer_index != NONE && killer_index != victim_index)
 	{
-		game_results_add_player_counter(killer_index, game_engine_is_team_game(), _statistic_king_occupant_kills, 1);
+		game_results_add_player_counter(killer_index, game_engine_is_team_game(), _game_statistic_kills_of_hill_occupants, 1);
 	}
 	if (killer_index != NONE && !kill_uncredited && killer_index != victim_index &&
 		((s_player_datum *)(g_player_records->data +
 			(killer_index & k_record_pool_index_mask) * (long)sizeof(s_player_datum)))->ticks_in_hill > 0)
 	{
-		game_results_add_player_counter(killer_index, game_engine_is_team_game(), _statistic_king_kills_from_hill, 1);
+		game_results_add_player_counter(killer_index, game_engine_is_team_game(), _game_statistic_kills_from_the_hill, 1);
 	}
 }
 
@@ -1448,6 +1440,7 @@ void c_territories_game_engine::build_mode_update(dword *flags, long state_size,
 // Places a flag with the holder's colors and emblem at the territory marker.
 // Returns the flag's object index or NONE if the marker is missing or creation fails.
 // The territory number identifies this flag in the list of objectives.
+// In a team game, a valid team supplies the first color. The holder's first color comes second.
 // Both flag operations pass the appearance bytes in s_player_datum as an s_player_appearance
 // so the color lookup can read the four palette indices.
 // @retail 0x2c0980
@@ -1522,11 +1515,11 @@ void territory_set_holder(long holder, long territory, bool silent)
 		{
 			if (previous != NONE && record_pool_lookup(g_player_records, previous))
 			{
-				game_results_add_player_counter(previous, game_engine_is_team_game(), _statistic_territories_lost, 1);
+				game_results_add_player_counter(previous, game_engine_is_team_game(), _game_statistic_territories_lost, 1);
 			}
 			if (holder != NONE && record_pool_lookup(g_player_records, holder))
 			{
-				game_results_add_player_counter(holder, game_engine_is_team_game(), _statistic_territories_taken, 1);
+				game_results_add_player_counter(holder, game_engine_is_team_game(), _game_statistic_territories_taken, 1);
 			}
 		}
 
@@ -1761,7 +1754,7 @@ void c_territories_game_engine::update()
 
 // Add two spawn influences at the center of a valid hill.
 // The numbers identify entries in the spawn settings table. The game adds type 8 before type 7.
-// Each has its own radii and weight for scoring spawn points.
+// Each has its own radii and weight for scoring spawn points. With one slot left, only type 8 fits.
 // @retail 0x2bdb00
 void c_hill_game_engine::add_spawn_influences(long player_index, long list_pointer)
 {
@@ -1771,8 +1764,8 @@ void c_hill_game_engine::add_spawn_influences(long player_index, long list_point
 	{
 		point3f const *point = &g_hill_game_state->polygon.center;
 
-		spawn_influence_add_by_type(_spawn_hill_type_8, point, (s_spawn_influence_list *)list_pointer);
-		spawn_influence_add_by_type(_spawn_hill_type_7, point, (s_spawn_influence_list *)list_pointer);
+		spawn_influence_add_by_type(_spawn_hill_added_first, point, (s_spawn_influence_list *)list_pointer);
+		spawn_influence_add_by_type(_spawn_hill_added_second, point, (s_spawn_influence_list *)list_pointer);
 	}
 }
 

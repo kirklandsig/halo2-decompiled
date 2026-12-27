@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Sets the text style, checks whether glyphs are loaded and lays out text for drawing or measurement.
+   A glyph is the image the font supplies for a character.
    The style selects the font, colors, shadow, justification and tab stops.
    Start at text_layout_lines, near the end, to see how the game splits text into lines and places
    each character. A callback draws one character at a time.
@@ -525,9 +526,12 @@ struct s_text_line_measurement
 	long resume_index;
 };
 
-// Measures a span of text and finds where to resume. A tab, a carriage return, a change of
-// justification, the end of the text or a wrap ends the span. A change of justification
-// starts the next span at the top of the same column in the same row.
+// Measures a span of text and returns its width and the index where the next span starts.
+// A tab, a carriage return, a change of justification, the end of the text or a wrap ends
+// the span. A change of justification starts the next span at the top of the same column
+// in the same row.
+// The iterator stays at the token that ends measurement. If a wrap selects an earlier
+// break, text_layout_lines resets only the index. It keeps the token and character history.
 // Each glyph contributes three distances. The advance is how far the font moves the pen
 // for that character. The bearing is the offset from the pen to the left edge of the image.
 // Kerning adjusts the spacing between the two characters.
@@ -551,7 +555,7 @@ s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f con
 
 	do
 	{
-		bool rewound_to_break = false;
+		bool saved_break_selected = false;
 		text_iterator_next(iterator);
 		if (iterator->token == _text_token_character)
 		{
@@ -583,7 +587,7 @@ s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f con
 						{
 							resume_index = break_index;
 							width = break_width;
-							rewound_to_break = true;
+							saved_break_selected = true;
 						}
 						done = true;
 					}
@@ -599,7 +603,7 @@ s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f con
 			done = true;
 
 		// A saved break may be earlier than the token that ended measurement.
-		if (!rewound_to_break)
+		if (!saved_break_selected)
 			resume_index = iterator->index;
 	} while (!done);
 	s_text_line_measurement result = { width, resume_index };
@@ -615,12 +619,13 @@ enum
 	k_pixel_color_mask = 0xffffff
 };
 
-// Places the characters of a line from the index first up to last, clips their unscaled images to the bounds
-// and the clip rectangle, and calls back for each that remains. An empty intersection leaves position unchanged.
+// Places characters from first through end_index - 1 and calls back for each visible glyph.
+// Each unscaled image is clipped to the intersection of the bounds and the clip rectangle.
+// An empty intersection leaves position unchanged.
 // @retail 0x13f700
 void text_layout_line_characters(box2f const *bounds, box2f const *clip, short first,
 	text_glyph_callback callback, point2f *position, dword color, dword shadow,
-	dword const *text, short last, real scale)
+	dword const *text, short end_index, real scale)
 {
 	// Intersect the line bounds with the optional clip rectangle.
 	real left = k_least_text_coordinate;
@@ -659,7 +664,7 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 			&g_text_draw_state.drop_shadow_tint))
 		{
 			iterator.index = first;
-			while (iterator.index < last)
+			while (iterator.index < end_index)
 			{
 				text_iterator_next(&iterator);
 				if (!iterator.character)

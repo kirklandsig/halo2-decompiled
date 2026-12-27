@@ -84,9 +84,11 @@ void fog_state_validate_sheets(s_fog_state *fog)
 	}
 }
 
-// Chooses an e_fog_mode. At full depth with both distance layers faded out, the plane fog can use
-// an empty layer. An opaque plane fog can also replace a layer that starts at or beyond the greater
-// of the plane's full distance and full depth. Moving the fog clears its plane amount and viewer depth.
+// Returns the e_fog_mode that tells the renderer how to draw the view's fog.
+// At full depth with both distance layers faded out, an empty layer can draw the plane fog.
+// Opaque plane fog can also replace a layer that starts at or beyond the greater of the
+// plane's full distance and full depth. When a layer takes over, the function clears
+// the plane amount and viewer depth and sets layers_fraction to 1 so the layer shows in full.
 // @retail 0x130de0
 long fog_state_choose_mode(s_fog_state *fog)
 {

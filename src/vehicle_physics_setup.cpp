@@ -111,7 +111,7 @@ bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *state, lon
 		}
 
 		// Move the contact query box with the body.
-		havok_component_transform_set(component, world_matrix);
+		havok_component_query_shape_transform_set(component, world_matrix);
 		if (definition->geometry_count)
 		{
 			s_vehicle_contact_geometry *geometry = definition->geometry;

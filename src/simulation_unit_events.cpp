@@ -1746,8 +1746,9 @@ void c_unit_pickup_event_definition::encode(long data_size, void const *payload,
 		bitstream_write_buffer(stream, event->rounds_bytes, k_pickup_rounds_bits);
 }
 
-// Writes a melee hit. A hit on a breakable surface always includes the collision surface index. Only a hit on an
-// instance also needs the instance index.
+// Writes a melee hit. A hit on a breakable surface always includes the collision surface index.
+// A placed copy of geometry, called an instance, has its own surface numbers.
+// Only a hit on such a copy also needs the instance index.
 // @retail 0x9f5c0
 void c_unit_melee_damage_event_definition::encode(long data_size, void const *payload, s_bitstream *stream)
 {
@@ -1917,7 +1918,7 @@ bool c_damage_aftermath_event_definition::decode(long data_size, void *payload, 
 	s_damage_aftermath_event_data *event = (s_damage_aftermath_event_data *)payload;
 	event->damage_definition_index = event_read_scenario_definition(stream);
 	event->attacker_slot_index = (short)(bitstream_read_number(stream, k_player_slot_bits) - 1);
-	event->unknown04 = 0;
+	event->unused_zero = 0;
 	event->has_direction = bitstream_read_flag(stream);
 	if (event->has_direction)
 	{

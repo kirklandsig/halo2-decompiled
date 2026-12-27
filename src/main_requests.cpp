@@ -4,8 +4,9 @@
    the request flags before each update. Some requests also notify players or reset the network session
    immediately. Start at main_has_pending_request to see which requests end a frame's game ticks early.
    Campaign players are told when a save or a switch starts and finishes.
-   The file also checks for a launch from the demo menu, plays the opening movie and ends background
-   work before another program starts. */
+   The file also checks for a launch from the demo menu and plays the opening movie.
+   Before another program starts, it marks any active map copy for cleanup and waits for saved game
+   storage to go idle. */
 
 #include "base_definitions.h"
 #include "main_globals.h"

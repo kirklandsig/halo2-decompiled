@@ -987,12 +987,12 @@ void water_set_vertex_constants(s_water_plane_view const *state)
 		state->fade_end - state->fade_start > k_real_math_minimum_length)
 	{
 		real inverse = 1.0f / state->far_distance;
-		struct { real b, a; } fade_depth;
-		fade_depth.a = (real)(inverse * state->fade_start * k_water_maximum_depth);
-		fade_depth.b = (real)(inverse * state->fade_end * k_water_maximum_depth);
-		real inverse_range = 1.0f / (fade_depth.b - fade_depth.a);
+		struct { real end, start; } fade_depth;
+		fade_depth.start = (real)(inverse * state->fade_start * k_water_maximum_depth);
+		fade_depth.end = (real)(inverse * state->fade_end * k_water_maximum_depth);
+		real inverse_range = 1.0f / (fade_depth.end - fade_depth.start);
 		constant_values[0] = inverse_range;
-		constant_values[1] = 0.0f - inverse_range * fade_depth.a;
+		constant_values[1] = 0.0f - inverse_range * fade_depth.start;
 		constant_values[2] = 0.0f;
 		constant_values[3] = 0.0f;
 		D3DDevice_SetVertexShaderConstant(k_water_constant_fade, constant_values, 1);
@@ -1209,8 +1209,8 @@ void water_update_transform(s_water_plane_view const *state)
 		aspect *= k_water_widescreen_aspect_scale;
 	real half_angle = MIN(g_frame_storage.camera.angle * 0.5f, k_water_maximum_half_angle);
 	real view_tangent = tanf(half_angle) * aspect;
-	// The width above leaves out the screen's margins, which a television hid and a PC's display shows. So the mesh
-	// reaches the left and right edges of the view as well, whatever the view's shape.
+	// The width above leaves out the screen margins that a television hid and a PC display shows.
+	// The PC port widens the mesh as needed to reach both edges of the view.
 	PORT_SET(view_tangent, MAX(view_tangent, MAX(0.0f - g_frame_storage.view_left_edge, g_frame_storage.view_right_edge)));
 	real width_scale = MAX(view_tangent / tangent, 1.0f);
 	if (1.0f < width_scale)
@@ -1726,11 +1726,11 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long deta
 		if (model->light_transfer_count > 0)
 		{
 			s_light_transfer_definition *resource = model->light_transfer;
-			long key = VISIBLE_ENTRY_OBJECT(entry)->object_index;
+			long object_index = VISIBLE_ENTRY_OBJECT(entry)->object_index;
 			// resource holds model->light_transfer. The cast reads it as model->coefficients,
 			// the other member of the union, without reading the union twice.
-			light_transfer_set_shader_constants(key, (s_coefficient_layout const *)resource, VISIBLE_ENTRY_REGION(entry->flags));
-			light_transfer = light_transfer_get_vertex_stream(key, resource, VISIBLE_ENTRY_SECTION(entry->flags));
+			light_transfer_set_shader_constants(object_index, (s_coefficient_layout const *)resource, VISIBLE_ENTRY_REGION(entry->flags));
+			light_transfer = light_transfer_get_vertex_stream(object_index, resource, VISIBLE_ENTRY_SECTION(entry->flags));
 		}
 	}
 	s_geometry_stream *directions = 0, *colors = 0;

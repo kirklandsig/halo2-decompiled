@@ -2823,8 +2823,10 @@ void hs_scheduler_map_begin(void)
 }
 
 // Starts a thread to evaluate an expression and returns the value of a constant or global.
-// A constant or global leaves the thread allocated with an empty stack. This path skips
-// hs_thread_run, which requires a pending call on a runtime expression thread.
+// A constant or global leaves the thread allocated with an empty stack. This function
+// skips hs_thread_run in that case. If the scheduler later runs the thread, hs_thread_run
+// tries to read a script's root expression through a null pointer. A runtime expression
+// thread must have a pending call when hs_thread_run starts.
 // Returns NONE on failure or for a call, even if the call finishes on its first run.
 // If a call sleeps, an active scheduler can resume it on a later tick.
 // Only verbose expressions format values. If this function starts the scheduler, it also stops

@@ -48,8 +48,10 @@ struct s_record_sources;
 struct s_visibility_slot;
 struct s_water_plane_view;
 
-/* What one source (a queued material with its geometry) draws in one stage. index is the place of the source in its
-   queue, key the low word of its material's tag index. material_variant selects a variant of the shader pass.
+/* Describes what one source (a queued material with its geometry) draws in one stage.
+   When the queue collects records for sorting, index is the source's place in the queue and key is the low
+   word of its material's tag index. material_draw_transparent_layers leaves both fields unset.
+   material_variant selects a variant of the shader pass.
    shader_block is the address stored in pass. Visible parts store the selected variant's address.
    render_queue_fill_surface_record stores the start of the variant array even when it selects another variant.
    geometry_key groups records by geometry for sorting. object points to the shader inputs of a visible part or the

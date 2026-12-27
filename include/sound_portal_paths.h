@@ -24,7 +24,8 @@ enum e_background_sound_flag
 };
 
 /* A background sound of the level. tag names its loop. When the nearest path is local, the first
-   chosen sound supplies an extra loop through detail_tag. The search skips sounds whose tag is NONE.
+   chosen sound supplies an extra loop through detail_tag. The path search includes sounds whose
+   tag is NONE. The caller skips them when choosing loops in sound_looping_paths.cpp.
    range limits incoming paths and sets the distance over which gain changes from portal to inside or outside.
    These three gains are linear. A full fade takes fade_time seconds, or two if |fade_time| < 0.0001. */
 struct s_loop_path_sound

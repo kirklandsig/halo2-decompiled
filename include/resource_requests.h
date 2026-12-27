@@ -87,7 +87,7 @@ void __fastcall structure_bsp_request_resources(short bsp_index, long resource_i
 
 /* Requests the geometry of one section of a render model. A tag of NONE does nothing and a section of NONE requests
    all sections. On a change of model, also predicts every shader bitmap and requests the first light transfer block,
-   even for an invalid section. */
+   even for an invalid section. That block holds lighting weights for the model's vertices. */
 void __fastcall render_model_request_resources(long tag_index, long section_index);
 
 /* Requests the texture of every bitmap in each referenced tag, skipping references to NONE. */

@@ -1,5 +1,7 @@
 /* Slayer, Oddball and King of the Hill share multiplayer rules and supply their own scoring, markers
-   and player bonuses. The game calls them through c_game_engine_interface in game_engine_interface.h. */
+   and player bonuses. The game calls them through c_game_engine_interface in game_engine_interface.h.
+   The classes also build and apply updates that send shared match settings, game mode state
+   and individual player state from the host to clients. */
 
 #ifndef MULTIPLAYER_MODE_CLASSES_H
 #define MULTIPLAYER_MODE_CLASSES_H

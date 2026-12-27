@@ -72,7 +72,7 @@ void s_havok_penetration_hull_face::havok_hull_compute_face_plane()
 // @retail 0x30aac0
 s_havok_penetration_hull_face *c_havok_penetration_hull::havok_hull_walk_to_projection(s_havok_penetration_hull_face *start)
 {
-	clear_marks();
+	clear_face_marks_and_horizon_edges();
 	s_havok_penetration_hull_face *face = start;
 	s_havok_hull_half_edge const *entered = 0;
 	s_havok_face_walk_stop done = false;

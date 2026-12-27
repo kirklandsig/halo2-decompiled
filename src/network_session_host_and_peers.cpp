@@ -1080,8 +1080,9 @@ bool network_session_host_set_player_properties(c_network_game_session *session,
 	return result;
 }
 
-// Returns true while the session is disbanding or in either stage of a host handoff, even when
-// the host plans to stay.
+// Returns true while the host disbands the session, searches for a successor or waits for peers
+// to confirm it as the new host. The last state can follow a handoff or an election.
+// The host can plan to stay in the session.
 // @retail 0x5af50
 bool network_session_is_ending_or_moving(c_network_game_session *session)
 {
@@ -2869,7 +2870,9 @@ void session_parameters_apply_update(s_session_parameters *parameters, const s_s
 		parameters->online_round_status = update->online_round_status;
 }
 
-// Reacts to the opening or closing of a channel. A peer announces itself when its channel to the host opens.
+// Reacts to the opening or closing of a channel. In a live session a peer announces itself when
+// its channel to the host opens. A joining peer waits until it has the roster and settings,
+// then announces itself to the leader if it has a channel to it.
 // When a peer's channel closes, the host forgets the versions sent to that peer so it will receive full
 // updates on return. A peer losing the host's channel clears its player refusals and clock requests.
 // @retail 0x5f480
@@ -3983,7 +3986,8 @@ void __stdcall network_session_update_host_handoff(c_network_game_session *sessi
 // Advances the election after the host is lost. Each peer circulates its choice of host.
 // This machine can take over only if it proposes itself and every remaining peer agrees.
 // The former host starts out marked as failed. While any member counts as failed, the peer reply
-// deadline must also pass and the choice and votes must stay stable for the required time.
+// deadline and the stability timer must both expire. Changing the choice of host or a recorded
+// vote restarts the stability timer. A peer timing out does not restart it.
 // @retail 0x61ef0
 void __stdcall network_session_update_election(c_network_game_session *session)
 {

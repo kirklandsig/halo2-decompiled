@@ -460,7 +460,8 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
 		}
 		else if (type == _object_kind_crate)
 		{
-			// A crate whose bodies all have level 0 or 1 is not in the way.
+			// Ignore a crate if its highest physics body level is 0 or 1.
+// Body levels also determine the collision layer of a moving crate.
 			long component_index = obstacle_object_get(object_index)->component_index;
 			if (component_index != NONE && havok_component_get(component_index)->maximum_body_level <= 1)
 				continue;
@@ -519,7 +520,11 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
 					blocking = true;
 				}
 			}
-			/* A marker is a named position and orientation on the object.
+			/* A marker gives a named position and orientation on the object.
+			   An upright marker has its forward axis pointing nearly straight up.
+			   For a vault or leap, the span starts at the marker and runs along its up axis
+			   for the length given by its scale. The actor approaches along the left axis
+			   from either side.
 			   Bits 3, 4 and 5 enable the checks for vault, leap and climb markers, respectively. */
 			if (TEST_FIELD_BIT(flags & k_obstacle_collect_vault) && straight)
 			{
@@ -590,12 +595,12 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
 					short team = object->team;
 					if (team == actor->team || !game_is_team_hostile(team, actor->team))
 					{
-						long vehicle_actor_index = obstacle_object_get(object->driver_index)->actor_index;
-						s_actor_view *vehicle_actor = NULL;
-						if (vehicle_actor_index != NONE)
-							vehicle_actor = actor_get(vehicle_actor_index);
-						if ((vehicle_actor_index != NONE && vehicle_actor->is_moving &&
-								vector3d_dot_product_zyx(&vehicle_actor->path_direction, direction) > 0.0f) ||
+						long driver_actor_index = obstacle_object_get(object->driver_index)->actor_index;
+						s_actor_view *driver_actor = NULL;
+						if (driver_actor_index != NONE)
+							driver_actor = actor_get(driver_actor_index);
+						if ((driver_actor_index != NONE && driver_actor->is_moving &&
+								vector3d_dot_product_zyx(&driver_actor->path_direction, direction) > 0.0f) ||
 							vector3d_dot_product_zyx(&object->velocity, direction) > 0.0f)
 						{
 							obstacle_flags |= k_obstacle_flag_friendly_vehicle;
@@ -605,7 +610,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
 					}
 				}
 			}
-			/* Bit 6 marks destructible objects only in the ordinary obstacle list. */
+			/* Request bit 6 adds the destructible flag (bit 3) only to ordinary obstacles. */
 			if (ai_properties && TEST_FIELD_BIT(flags & k_obstacle_collect_destructible) &&
 				(ai_properties->flags & k_object_ai_destructible_flag))
 				destructible_flag = k_obstacle_flag_destructible;
@@ -1050,7 +1055,7 @@ bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const
 		// The boundary walk projects the vertices onto the ground plane.
 		point2f const *start = (point2f const *)&pathfinding->vertices[from_vertex];
 		point2f const *end = (point2f const *)&pathfinding->vertices[to_vertex];
-		bool crossing = false;
+		bool continue_along_boundary = false;
 		point2f direction;
 		vector2d_from_points2d(start, end, &direction);
 		point2f normal = { direction.y, 0.0f - direction.x };
@@ -1068,22 +1073,22 @@ bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const
 		if ((dot_product2d(&positive_to_start, &direction) < 0.0f ? 1 : 0) == right_side &&
 			cross_product2d((vector2f const *)&positive_to_start, (vector2f const *)&direction) < 0.0f)
 		{
-			crossing = true;
+			continue_along_boundary = true;
 		}
 		if (cross_product2d((vector2f const *)&negative_to_start, (vector2f const *)&direction) < 0.0f)
 		{
-			crossing = true;
+			continue_along_boundary = true;
 		}
 		if (first_vertex == NONE)
 		{
-			crossing = true;
+			continue_along_boundary = true;
 		}
 
 		/* Choose the next vertex. If the walk reverses, that vertex is the corner. If it comes back to its first
 		   vertex, there is none. A walk that starts on an edge with k_pathfinding_edge_ends_corner_walk_flag has its
 		   corner at once. */
 		long vertex;
-		if ((crossing != first_open) == right_side)
+		if ((continue_along_boundary != first_open) == right_side)
 		{
 			vertex = edge->vertices[1];
 		}

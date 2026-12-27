@@ -381,8 +381,9 @@ CHECK_OFFSET(s_vehicle_board_slot_state, boarding.target_seat_index, 0x14);
 CHECK_OFFSET(s_vehicle_board_slot_state, boarding.entry_complete, 0x18);
 CHECK_OFFSET(s_vehicle_board_slot_state, boarding.aim_direction, 0x1c);
 
-/* After a search, the actor settles when the target comes within 1.25 units. A new target or
-   a distance over 3.75 units clears both flags. */
+/* After a position search, the actor settles when the target comes within 1.25 units.
+   Once settled, this behavior stops requesting half throttle and a crouch while moving.
+   It still requests a crouch at rest. A new target or a distance over 3.75 units clears both flags. */
 struct s_keep_distance_slot_state
 {
 	s_slot_header header;

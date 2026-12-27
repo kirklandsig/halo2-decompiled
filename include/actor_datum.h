@@ -459,7 +459,7 @@ struct s_actor_view
 		point3f hazard_midpoint;
 		long hazard_midpoint_bits[sizeof(point3f) / sizeof(long)];
 	};
-	short hazard_ticks; /* Time remaining, or NONE if unknown. */
+	short hazard_ticks; /* Time remaining, or NONE if unknown. Moving vehicles leave this at zero. */
 	byte unknown3ae[2];
 
 	/* Events that can interrupt a behavior or bring the actor to an ally's aid. */
@@ -826,10 +826,12 @@ struct s_actor_view
 	byte unknown715[3];
 	long burst_start_time; /* Game tick of the last burst start. NONE initially and during primary-only fire. */
 	real burst_distance; /* Head to initial target in world units, including scatter. */
-	/* Counts short impacts from the current burst at a prop. Shots affected by gravity do not count.
+	/* Counts short impacts across bursts. Only shots fired since the current burst at a prop began
+	   can change the count. Shots affected by gravity do not count.
 	   A shot at least half a unit short of the burst distance raises the count unless it hits an object
 	   with the same root as the target. The root is the topmost object in a chain of attachments.
-	   Such hits and shots that travel far enough lower the count. Movement resets it. */
+	   Such hits and shots that travel far enough lower the count. Movement resets the count and
+	   prevents further changes from shots in that burst. */
 	short short_impact_count;
 
 	/* The current shot can follow a prop or a point. s_actor_combat_view spells out the aim and burst fields. */
@@ -853,7 +855,7 @@ struct s_actor_view
 	short grenade_attempt_ticks;
 	bool uses_alternate_throw_arc;
 	byte unknown7c7;
-	long last_throw_time; /* NONE before the first throw. */
+	long last_throw_time; /* Tick when the unit last accepted a grenade throw request, or NONE before the first acceptance. */
 	union
 	{
 		bool tracks_target;

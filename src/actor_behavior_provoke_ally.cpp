@@ -47,7 +47,7 @@ void __stdcall actor_behavior_provoke_ally_forget_actor(long actor_index, s_slot
 long __stdcall actor_behavior_provoke_ally_create_joint(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_provoke_ally_leave_joint(long actor_index, s_slot *slot, long joint_address);
 bool __stdcall actor_behavior_provoke_ally_update_joint(long actor_index, s_slot *slot, s_actor_joint_state *joint);
-void __stdcall actor_behavior_provoke_ally_face_partner(long actor_index, s_slot *slot, s_slot_target_list *shared_joint);
+void __stdcall actor_behavior_provoke_ally_face_partner(long actor_index, s_slot *slot, s_joint_control_view *shared_joint);
 short __stdcall actor_behavior_provoke_ally_gather_partner(long actor_index, long joint_index, s_slot *slot,
 	long invitation_request_address);
 
@@ -334,7 +334,7 @@ bool __stdcall actor_behavior_provoke_ally_update_joint(long actor_index, s_slot
 // Aims along the direction from the actor's head to its partner's head.
 // The controls callback takes a participant list. The joint view names the two partners.
 // @retail 0x257b60
-void __stdcall actor_behavior_provoke_ally_face_partner(long actor_index, s_slot *slot, s_slot_target_list *shared_joint)
+void __stdcall actor_behavior_provoke_ally_face_partner(long actor_index, s_slot *slot, s_joint_control_view *shared_joint)
 {
 	s_joint_behavior_state *state = (s_joint_behavior_state *)slot;
 	s_actor_view *actor = actor_get(actor_index);

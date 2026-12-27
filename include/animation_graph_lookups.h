@@ -28,7 +28,8 @@ enum e_animation_event_type
 	_animation_event_second_transition = 6,
 	_animation_event_third_transition = 7,
 	_animation_event_fourth_transition = 8,
-	/* other footsteps */
+	/* Both events play a fixed effect at the movement contact point.
+	   The pivot plays effect 3 and event 10 plays effect 7. */
 	_animation_event_pivot = 9,
 	_animation_event_other_step_10 = 10,
 };

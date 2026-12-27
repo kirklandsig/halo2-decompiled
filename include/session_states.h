@@ -85,7 +85,7 @@ enum e_joining_state_result
 	_session_join_result_closed,
 	_session_join_result_other_version,
 	_session_join_result_other_network,     /* a System Link game while online, or the reverse */
-	_session_join_result_in_match = 12,     /* the target looks for a match or plays one */
+	_session_join_result_in_match = 12,     /* the target looks for a match, starts one or plays one */
 	_session_join_result_target_joining = 13,
 	_session_join_result_not_leader = 14,
 	_session_join_result_wrong_state = 15,  /* can join only from none, pre-game, post-game or post-match */
@@ -313,7 +313,8 @@ public:
 	byte unknown97d[3];
 	dword query_start_time;        /* Reset for each query that starts successfully. */
 	long search_state;              /* an e_session_search_state */
-	/* The number of results so far, then what the party and its hopper ask for (total_result_count to language) */
+	/* The result count from earlier queries, then the party's and hopper's search criteria.
+	   These fields run from total_result_count through language in s_session_search. */
 	byte search_criteria[0x9ec - 0x988];
 	long online_query_index; /* The query and both probe handles are NONE when idle. */
 	long quality_probe_index;
@@ -436,7 +437,10 @@ public:
 	void session_state_joining_begin_by_id(bool can_join_private, const void *target,
 		long user_count, const void *users);
 
-	/* Check the build, network, available places and whether the target is itself changing sessions. */
+	/* Check whether this machine can join the target and record any failure in join_result.
+	   Check the build, network and available places for the local users.
+	   If the target is joining another session, looking for a match, starting one or playing one,
+	   that reason replaces any earlier failure. */
 	void session_state_joining_check_description(const struct s_session_description *description, long user_count);
 
 	/* Start joining the session described by a browser result. The result supplies the

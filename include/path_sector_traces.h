@@ -83,8 +83,8 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 	long target_sector_index, vector3f const *direction, real distance, s_path_location const *location,
 	s_path_trace_result *trace);
 
-/* Traces from position across sectors and returns true if the way is blocked.
-   sector_index and target_sector_index identify the start and target sectors.
+/* Traces from position across sectors and returns true for a blockage, a missing exit or a target
+   missed at the distance limit. sector_index and target_sector_index identify the start and target sectors.
    location holds an optional s_path_location address. */
 inline bool path_trace_sectors(long sector_index, point3f const *unused, s_path_trace_result *result,
 	s_pathfinding_data *pathfinding, point3f const *position, long target_sector_index,
@@ -94,8 +94,8 @@ inline bool path_trace_sectors(long sector_index, point3f const *unused, s_path_
 		(s_path_location const *)location, result);
 }
 
-/* Traces from start in sector_index toward end in target_sector_index. Returns true if the way
-   is blocked, a sector has no usable exit or the trace misses the target sector at the distance limit.
+/* Traces from start in sector_index toward end in target_sector_index and returns true for a blockage,
+   a missing exit or a target missed at the distance limit.
    Tests crossings using the stored x and y coordinates directly, ignoring object bindings.
    The result point keeps the start point's height.
    location is an s_path_location pointer passed as an integer, or 0. */

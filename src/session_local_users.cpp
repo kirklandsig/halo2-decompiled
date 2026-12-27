@@ -5,6 +5,7 @@
    calls a hopper. Start at network_session_interface_update near the end.
    A member is a machine on the roster. Its players can each have their own controller and voice settings.
    voice_update_local_properties and network_session_interface_update_ratings refresh those players' local records.
+   The host also uses sort_key_less_than to rank players by score for the session browser.
    The manager declares party_session as a pointer to an incomplete type. The casts to c_network_game_session
    let this file read the session state, roster and settings.
    The party stays the active session through matchmaking. The match takes over from its start to its results. */
@@ -109,7 +110,7 @@ inline bool xuid_equal(XUID const *left, XUID const *right, bool compare_guest_n
 	return result;
 }
 
-// Clears the local users and settings and keeps the list of the three sessions. Always returns true.
+// Clears the local users and settings, keeps the list of the three sessions and always returns true.
 // @retail 0x63d50
 bool network_session_interface_initialize(s_network_session_list *session_list)
 {

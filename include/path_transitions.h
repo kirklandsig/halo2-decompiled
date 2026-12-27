@@ -1,6 +1,7 @@
 /* The parts of a path that are not walked: whether a jump, climb or vault is within an actor's limits,
    which marker (a named place on an object) to vault, leap or climb by, and where such a move starts and ends.
-   path_align_animation_starts places two animations so the unit starts both in the same pose. */
+   path_align_animation_starts places two animations so the unit starts both at the same position
+   and faces the same way. */
 
 #ifndef PATH_TRANSITIONS_H
 #define PATH_TRANSITIONS_H
@@ -130,7 +131,8 @@ bool __fastcall path_build_animation_start_transform(
 	long unit_index, long mode, long set, point3f const *position, vector3f const *forward,
 	transform4x3f *out);
 
-/* Returns true if it places the second animation so both start in the same world pose.
+/* Returns true if it places the second animation so the unit starts both at the same world position
+   and faces the same way.
    Idle stands in for either animation if its mode lacks it. Returns false if one lookup finds neither.
    All four outputs are optional. out_position and out_forward give the second animation's placement.
    location receives the ground hit as an s_path_node_position and ground_sector_out its sector.

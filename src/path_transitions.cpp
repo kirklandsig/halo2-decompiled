@@ -564,6 +564,7 @@ bool path_align_animation_starts(long actor_index, long mode, long set, long tar
 			k_animation_start_lookup_flags, &matrices.local, false))
 	{
 		// Undo the second animation's local start offset to find its placement in the world.
+		// The concatenation replaces the local transform in matrices.local with that world placement.
 		matrix4x3_invert(&matrices.local, &matrices.inverse);
 		matrix4x3_concatenate(&matrices.source, &matrices.inverse, &matrices.local);
 		if (out_position)

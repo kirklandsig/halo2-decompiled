@@ -1396,10 +1396,12 @@ long __stdcall simulation_object_create_from_scenario(s_entity_info *info)
 	return result;
 }
 
-// Updates the object's pose, velocities and rest flag from physics. A movable main body supplies the pose.
-// While the bodies are active, the first body supplies the velocities. A rotation lock leaves the object's
-// orientation and angular velocity alone during that update. The first inactive tick keeps the last pose
-// and velocities. Later inactive ticks set both velocities to zero if the component has rigid bodies.
+// Updates the object's pose, velocities and rest flag from physics. A movable main body supplies the pose
+// unless animation controls it. While the bodies are active, the first body supplies the velocities in
+// that case. A rotation lock leaves the object's orientation and angular velocity alone during that update.
+// An immovable main body or one controlled by animation leaves the pose alone and sets both velocities
+// to zero. The first inactive tick keeps the last pose and velocities. Later inactive ticks set both
+// velocities to zero if the component has rigid bodies.
 // An object without active physics inherits its parent's rest flag or rests if it has no parent.
 // @retail 0xbc5e0
 void __stdcall object_copy_physics_motion(long object_index)
@@ -1496,9 +1498,9 @@ PRIVATE __forceinline void object_attachment_point(transform4x3f const *matrix, 
 	result->z = matrix->forward.k * x + matrix->left.k * y + matrix->up.k * z + matrix->position.z;
 }
 
-// Attaches an object to a node of a parent, keeping its world pose while moving its updates and cluster links
-// to the root. It does nothing if the object has a parent or sibling link, is held by another unit, or would
-// become its own ancestor.
+// Attaches an object to a node of its parent and keeps its world pose. The child loses its own cluster
+// links and relies on the root for cluster membership and updates. The function does nothing if the object
+// has a parent or sibling link, is held by another unit, or would become its own ancestor.
 // @retail 0xb93b0
 void __stdcall object_link_to_parent_node(long parent_index, long child_index, short node)
 {

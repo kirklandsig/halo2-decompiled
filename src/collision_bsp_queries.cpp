@@ -58,7 +58,9 @@ CHECK_OFFSET(s_bsp_surface_geometry, bsp2d.nodes, 0x24);
 CHECK_OFFSET(s_bsp_surface_geometry, surfaces, 0x2c);
 CHECK_SIZE(s_bsp_surface_geometry, 0x40);
 
-// Copies the positions of a surface's vertices, in order around it, and returns their number.
+// Copies vertex positions in order around the surface and returns the number copied.
+// The caller must provide room for every vertex. The PC build stops after eight vertices.
+// The console build can write a ninth vertex past the caller's eight slots.
 // @retail 0x1ddda0
 short collision_bsp_get_surface_vertices(s_bsp3d const *bsp, long surface_index, point3f *points)
 {
@@ -82,7 +84,8 @@ short collision_bsp_get_surface_vertices(s_bsp3d const *bsp, long surface_index,
 
 // Returns true if the projected point lies inside the surface or on its boundary.
 // projection_axis and is_positive_side select the coordinate order in g_projection_axis_order_table.
-// A broken surface contains no point if its index falls within the supplied mask.
+// A breakable surface contains no point if its breakable_index is below breakable_surface_count
+// and the corresponding bit in the supplied mask is clear.
 // @retail 0x1debd0
 bool collision_bsp_is_inside_surface(dword const *intact_surface_mask, s_bsp3d const *bsp, short breakable_surface_count, long surface_index,
 	short projection_axis, bool is_positive_side, point2f const *projected_point)

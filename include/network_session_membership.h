@@ -1,6 +1,7 @@
 /* The host assigns players to machines, reserves open places and sends changes to the roster.
    During a host election the peers compare which machines each candidate can reach.
-   For matchmaking, a summary of the roster lists the parties and the levels and ratings of their players. */
+   For matchmaking, the host lists parties and their players' levels and ratings in a separate summary.
+   The summary can include players still joining the session. */
 
 #ifndef NETWORK_SESSION_MEMBERSHIP_H
 #define NETWORK_SESSION_MEMBERSHIP_H

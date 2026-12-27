@@ -44,7 +44,8 @@ struct s_squad_area_search
 	bool unknown0b; /* Area searches clear this flag and never read it. */
 	bool ignores_vehicle_filter;
 	byte unknown0d[3];
-	s_scenario_order *order; /* NULL for the areas of the starting zone. */
+	s_scenario_order *order; /* NULL if the squad has no order. Without a target or an order,
+	                           the search uses the starting zone. */
 };
 CHECK_OFFSET(s_squad_area_search, current, 2);
 CHECK_OFFSET(s_squad_area_search, zone_index, 6);
@@ -139,8 +140,9 @@ bool __fastcall squad_roll_character_substitution(short squad_index, real probab
    reduces the count of active actors by one. */
 void __fastcall squad_suspend_members(long squad_index);
 
-/* Tells how to decide whether a substitute takes the character's place. If enabled is set, roll with
-   probability (squad_roll_character_substitution). Otherwise use forced and ignore probability.
+/* Sets enabled to tell the caller whether to roll for a substitute character.
+   If enabled is true, pass probability to squad_roll_character_substitution and ignore forced.
+   Otherwise use forced and ignore probability. The unused output may be left unchanged.
    mode is the squad's substitution_mode. Modes 1 and 2 take the chance for the difficulty from tables of their
    own, 3 disables substitution, 4 forces it if the chance of mode 2 is positive and otherwise gives a
    probability of zero. Any other mode takes the default table. The first tables found on the character

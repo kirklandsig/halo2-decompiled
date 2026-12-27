@@ -14,7 +14,7 @@ static s_unit_definition *character;
 static long chosen, notes;
 
 void port_game_note(char const *) { notes++; }
-long __fastcall players_first_active_local_player(void) { return NONE; }
+long __fastcall first_user_with_a_player(void) { return NONE; }
 void __fastcall object_placement_set_defaults(void *, long definition, long, s_effect_owner const *)
 {
 	chosen = definition;

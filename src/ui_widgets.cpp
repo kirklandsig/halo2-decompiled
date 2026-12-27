@@ -1441,8 +1441,8 @@ void c_ui_list_entry::on_focus()
 
 // Starts the skin's focus-loss animation on the item and its children when the item loses focus.
 // An item that is opening or closing keeps its animation.
-// The first item gets an empty animation if its initial delay ended or its last keyframe step
-// occurred at most one millisecond ago.
+// The first item gets an empty animation if at most one millisecond has passed since
+// the end of its initial delay or, once playback advances, since its last keyframe step.
 // @retail 0x24ad0b
 void c_ui_list_entry::on_focus_lost()
 {

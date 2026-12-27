@@ -173,8 +173,10 @@ void __fastcall render_view_set_constants(bool scaled, byte const *camera, real 
    otherwise uploads it when scaled changes. */
 void __fastcall render_projection_set_constants(bool scaled, real const *projection, real *output);
 
-/* Makes a render target the current one, with or without its depth buffer, and sets the viewport. index is an
-   e_render_target. element selects a level of _render_target_shader_texture. */
+/* Selects a drawing surface and sets its viewport, with a depth buffer if requested and available.
+   Supply an e_render_target with a drawing surface. _render_target_previous_frame and
+   _render_target_exposure_sample supply none here. The viewport setup can read a null surface.
+   element selects a level of _render_target_shader_texture. */
 void __fastcall surface_select_with_viewport(short index, short element, bool use_depth);
 
 /* Clears a 640 by 480 area of the current target to black, whatever the viewport is.
@@ -210,7 +212,8 @@ D3DTexture *__fastcall bitmap_get_texture_wait(s_bitmap_view *bitmap, real level
    Returns null if no texture is available. */
 D3DTexture *__fastcall bitmap_request_texture(s_bitmap_view *bitmap, real level_bias);
 
-/* Gets the bitmap's texture in its full size, waiting for it to load. */
+/* Requests the full-size texture, waits for it to load and returns it or null.
+   A failed request does not fall back to a smaller image or a placeholder. */
 D3DTexture *__fastcall bitmap_get_full_texture(s_bitmap_view *bitmap);
 
 /* Waits for the full texture and returns its pixels and row pitch in bytes. If the texture is
@@ -218,9 +221,9 @@ D3DTexture *__fastcall bitmap_get_full_texture(s_bitmap_view *bitmap);
    pixels still in use by the device. */
 void *__fastcall bitmap_lock_pixels(s_bitmap_view *bitmap, long wait, long *pitch);
 
-/* Builds a bitmap over the surface's pixels and returns true if the format is recognized.
-   On success the surface stays locked. An unknown format returns false before the lock,
-   after the function clears the bitmap and fills in its signature, dimensions and type. */
+/* Builds a bitmap over the surface's pixels and returns true if the device format maps to an e_bitmap_format.
+   On success the surface stays locked. Linear and unknown formats return false before the lock.
+   In both cases the function first clears the bitmap and fills in its signature, dimensions and type. */
 bool __stdcall bitmap_from_surface(D3DSurface *surface, byte *bitmap);
 
 /* Sets the addressing and filters of a texture stage. mode is an e_texture_sampling_mode. */
@@ -355,7 +358,9 @@ void __fastcall shader_state_apply_vertex_constants(s_render_reset_state *state)
    The upper seven bits give the number of bindings to read. */
 void __fastcall shader_load_textures(s_render_reset_state *state, word const *range);
 
-/* Resets stale shader state and applies one material pass with the tag's lighting settings or zeros.
+/* Resets stale shader state and applies one material pass.
+   Supply a valid material tag. A shader tag supplies four lighting settings.
+   Other tag types and NONE clear those settings to zero. The pass still looks up the original tag.
    group selects a level of detail in the material's shader. stage selects its list of passes
    for an e_render_mode. pass_index selects a pass in that list. variant selects the pass's
    settings and program.
@@ -365,9 +370,9 @@ void __fastcall shader_pass_set(long tag, long group, long stage, long pass_inde
 
 /* Sets up shader passes for a target and returns true if it sets up at least one pass.
    It selects the requested pass or every pass for NONE. It skips variants without a vertex program.
-   With copy set, it draws a quad into each target level. Otherwise it only selects the target for drawing. */
+   With fill_levels set, it draws a quad into each target level. Otherwise it only selects the target for drawing. */
 bool __stdcall shader_draw_to_target(
-	long tag, long stage, long wanted_pass, long variant, long target, bool copy);
+	long tag, long stage, long wanted_pass, long variant, long target, bool fill_levels);
 
 /* Runs up to two other shaders that supply textures to this material for the given stage. The target of the
    second has no levels to fill, so it stays as it is. The transparent stage can also take a copy of the screen. */
@@ -609,9 +614,12 @@ void __fastcall text_draw_string(
 /* Draws a string in its bounds with the current text color and the default scale. */
 void __fastcall text_draw_string_in_bounds(short_rectangle2d *bounds, word const *text);
 
-/* Text drawing with preserved render states */
+/* Text drawing with the caller's pixel shader */
 
-/* The text itself is the object to match the original's calling convention. */
+/* Draws scaled text without the usual render state and pixel shader setup for the font.
+   Drawing still interrupts immediate drawing, sets the font texture and its sampling states,
+   and selects the built-in vertex program.
+   The text itself is the object to match the original's calling convention. */
 class c_text_string
 {
 public:

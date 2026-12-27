@@ -2266,8 +2266,9 @@ long session_lobby_countdown_seconds(void)
 	return result;
 }
 
-// Returns true during any lobby countdown or while the party's own game starts or runs.
-// The matchmaking countdown in the lobby counts. The start and play states of a match do not.
+// Returns true while the lobby shows the countdown or the party's own game starts or runs.
+// A running timer hidden by another lobby status does not count. The matchmaking countdown
+// in the lobby counts. The start and play states of a match do not.
 // @retail 0x19a902
 bool session_lobby_is_counting_down_starting_or_playing(void)
 {

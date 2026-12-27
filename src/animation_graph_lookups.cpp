@@ -1440,8 +1440,10 @@ enum
 };
 
 // Returns the next matching weapon type in the animation graph, or NULL at the end.
-// Tries exact names before wildcards. The caller keeps the output names between calls because
-// the iterator reuses cached matches for the mode and weapon class.
+// Tries the requested names first. Each fallback looks for an entry named "any" in place
+// of the weapon type, weapon class, mode or a combination of them.
+// The caller keeps the output names between calls because the iterator reuses cached
+// matches for the mode and weapon class.
 // @retail 0x2963f0
 s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *iterator, long *found_mode,
 	long *found_weapon_class, long *found_weapon_type)

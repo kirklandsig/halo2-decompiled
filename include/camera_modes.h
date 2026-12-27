@@ -1,7 +1,8 @@
 /* Chooses and runs the cameras of the local players. One control mode for all of them says who moves the cameras,
    and the game only ever sets _camera_control_player. Each local player has an update routine, its state and its last
    command to the camera observer, which moves the view. The routine changes as the player enters a vehicle or dies,
-   and when a script takes over all the cameras. */
+   and when a script takes over all the cameras. camera_compute_pose also gives a unit's camera position
+   and direction without changing any local camera. */
 
 #ifndef CAMERA_MODES_H
 #define CAMERA_MODES_H

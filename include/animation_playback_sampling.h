@@ -181,7 +181,7 @@ public:
 			word other_flags : 14; /* the rest of the playback flags above */
 		};
 	};
-	short triggered_events; /* the frame events of the last update, as bits (1 << type) */
+	short triggered_events; /* frame events from the last update or explicit advance, as bits (1 << type) */
 	short remaining_events; /* the frame events still ahead, as bits */
 	real rate; /* 1 plays 30 frames per second. A negative rate plays backwards. */
 	real frame_position; /* fractional frame, counted from zero */

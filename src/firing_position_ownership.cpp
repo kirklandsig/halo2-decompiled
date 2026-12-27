@@ -3,8 +3,8 @@
    finds a position by its reference and tests whether one lies in the areas that a squad may use.
    An actor is the AI's side of one character. A firing position is a place to fight from. The scenario lists such
    places by zone, and dynamic sets hold those that the game makes around an object.
-   Start with actor_adopt_firing_position, which sends an actor to a position that it has chosen.
-   actor_claim_firing_position only changes the owner.
+   Start with actor_adopt_firing_position, which claims the chosen position for an actor and sets it as the
+   movement goal if requested. actor_claim_firing_position only changes the owner.
    An actor claims one position at a time and a position has one owner. g_firing_position_owners finds the owner
    of a position, and claimed_firing_position in the actor is its position. */
 

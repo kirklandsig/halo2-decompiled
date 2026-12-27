@@ -1427,10 +1427,13 @@ struct s_rating_summary
 #define RATED_PLAYER_USER_FLAGS(player) (*(const dword *)RATED_PLAYER_FIELD(player, xuid_flags))
 #define RESULTS_FIELD(results, field) ((byte *)(results) + (long)offsetof(s_match_player_rating_collection, field))
 
-// Works out the new ratings of a finished round and fills report with the leaderboard updates, for eligible teams in
-// clan matches and for individual players elsewhere. Only player reports change this console's copy of the values at
-// once. Both paths then mark all known entries for this hopper stale, and matchmaking_statistics_get_value gives none
-// of them until they have been read again.
+// Calculates the new ratings for a finished round and fills report with the leaderboard updates.
+// Clan matches report eligible teams. Other matches report individual players.
+// Pass collection at the valid field of the full s_game_results record. The player summary reads
+// the machine addresses beyond the end of s_match_player_rating_collection.
+// Only player reports update this console's copy of the values immediately. Both paths then mark
+// all known entries for this hopper stale. matchmaking_statistics_get_value returns false for them
+// until the game reads them again.
 // @retail 0x741f0
 void __stdcall online_round_build_statistics(s_match_player_rating_collection *collection, s_statistics_report *report)
 {
@@ -1540,7 +1543,7 @@ void __stdcall online_round_build_statistics(s_match_player_rating_collection *c
 	}
 	else
 	{
-		// Each team with an identity and a known rating.
+		// Report each active team with a clan ID, a known level and a known rating.
 		for (long i = 0; ; ++i)
 		{
 			long count = NONE;

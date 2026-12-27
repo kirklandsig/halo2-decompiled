@@ -465,8 +465,7 @@ bool swarm_target_get_location(long target_index, short target_type, long *objec
 		case _swarm_target_type_prop:
 		{
 			s_prop_node_view *node = prop_node_get(target_index);
-			// prop_node_state exposes only the sight height. The full observation supplies all three coordinates.
-			s_actor_object_observation *state = (s_actor_object_observation *)prop_node_state(node);
+			s_prop_state_view *state = prop_node_state(node);
 			*object_index = node->object_index;
 			*position = state->position;
 			aim_point->xyz = state->sight_point;

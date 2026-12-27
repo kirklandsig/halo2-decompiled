@@ -151,8 +151,8 @@ long __fastcall actor_find_known_prop(long actor_index, long object_index);
 long __fastcall actor_resolve_object_prop(long object_index, long actor_index, bool create);
 
 /* Try to start tracking a prop and return its tracking index or NONE.
-   Supply a reference without a tracking record. Notice an unknown prop first.
-   For a known prop, try to allocate tracking at the requested priority. */
+   Supply a reference without a tracking record. This function makes the actor notice
+   an unknown prop first. For a known prop, it tries to allocate tracking at the requested priority. */
 long __fastcall prop_tracking_ensure(long actor_index, long prop_ref_index, short priority);
 
 /* Request an exit. If accepted, wait 15 seconds before reentry and reserve the seat
@@ -161,8 +161,10 @@ void __fastcall actor_yield_vehicle_seat(long player_index, long actor_index);
 
 /* Returns 0 for silence, including a deaf squad, or 2 or 3 for an audible sound.
    Gunfire and _prop_event_also_audible (2) score 3 unless the squad is deaf. Other sounds
-   use the listener's sight point, facing and location. If the source rides in a vehicle,
-   use the vehicle's volume. Pass the result of ai_rate_line_of_sight as perception_mode.
+   use the listener's sight point, facing and location. Mounted weapons make none of
+   these other sounds. Other riders use the vehicle's volume. The same-noise campaign
+   modifier sets the volume to 2 for all such sources.
+   Pass the result of ai_rate_line_of_sight as perception_mode.
    A blocked view reduces hearing range for these other sounds. */
 short __fastcall prop_rate_audibility(
 	long listener_index, long object_index, short event_type,

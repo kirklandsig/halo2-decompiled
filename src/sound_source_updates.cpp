@@ -476,8 +476,10 @@ PRIVATE __forceinline void loop_location_clear(s_sound_source_location *location
 }
 
 // Gets a loop's position, scale, gain and spatialization mode from its source.
+// For object and ambient loops, explicit control selects the scale stored in the loop.
+// Otherwise the code looks up a named function on the object to get the scale.
 // The caller must set explicit control and the scale for an ambient loop before its first update.
-// Without explicit control, the code looks up an object to get the scale.
+// Impacts and effects supply their own scale.
 // The references to copies of locals are written this way to match the original's code.
 // @retail 0x18cbc0
 void object_looping_sound_get_location(long looping_sound_index, s_sound_source_location *location)

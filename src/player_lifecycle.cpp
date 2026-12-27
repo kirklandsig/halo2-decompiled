@@ -260,9 +260,9 @@ struct s_globals_representations_view
 // when the compiler calculates the address of the player.
 struct s_player_appearance_slot
 {
-	long unknown00[offsetof(s_player_datum, appearance) / sizeof(long)];
+	long longs_before_appearance[offsetof(s_player_datum, appearance) / sizeof(long)];
 	s_player_appearance appearance;
-	byte unknown94[sizeof(s_player_datum) - offsetof(s_player_datum, appearance) - sizeof(s_player_appearance)];
+	byte bytes_after_appearance[sizeof(s_player_datum) - offsetof(s_player_datum, appearance) - sizeof(s_player_appearance)];
 };
 CHECK_SIZE(s_player_appearance_slot, sizeof(s_player_datum));
 CHECK_OFFSET(s_player_appearance_slot, appearance, offsetof(s_player_datum, appearance));
@@ -372,17 +372,17 @@ void player_configuration_verify(s_player_settings_block *configuration)
 bool player_get_function_value(long player_index, long name, real *value)
 {
 	real result = 0.0f;
-	bool found = false;
+	bool has_player = false;
 
 	if (player_index != NONE)
 	{
 		s_player_appearance_slot *player = player_appearance_slot_get(player_index);
 
-		found = player_appearance_get_function_value(name, &player->appearance, &result);
+		has_player = player_appearance_get_function_value(name, &player->appearance, &result);
 	}
 
 	*value = result;
-	return found;
+	return has_player;
 }
 
 // Writes the requested appearance value and always returns true.
@@ -676,7 +676,7 @@ void players_update_connections(void)
 
 // Returns the first local user slot with a player, or NONE.
 // @retail 0x14dde0
-long players_first_active_local_player(void)
+long first_user_with_a_player(void)
 {
 	s_local_player_assignments *globals = g_local_player_assignments;
 	long result = NONE;
@@ -694,11 +694,11 @@ long players_first_active_local_player(void)
 
 /* Returns the next local user slot with a player, or NONE after the last.
    Kept out of line to match the original's code. The inline copy is local_player_next_inline in globals.h. */
-__declspec(noinline) long players_next_active_local_player(long user_index);
+__declspec(noinline) long next_user_with_a_player(long user_index);
 
 // Returns the next local user slot with a player, starting at the first for NONE, or NONE after the last.
 // @retail 0x14de10
-long players_next_active_local_player(long user_index)
+long next_user_with_a_player(long user_index)
 {
 	long result = NONE;
 
@@ -1493,7 +1493,7 @@ void player_set_unit(long player_index, long unit_index)
 			}
 			unit->controlling_player = NONE;
 			unit->previous_player_index = player_index;
-			s_unit_record *object = (s_unit_record *)object_get_unchecked(player->unit_index);
+			s_object_common_datum *object = object_get_unchecked(player->unit_index);
 			if (object->replication_entity_index != NONE)
 			{
 				simulation_entity_mark_changed(object->replication_entity_index, k_unit_control_flag);
@@ -1516,7 +1516,7 @@ void player_set_unit(long player_index, long unit_index)
 			unit = (s_unit_record *)object_get_unchecked(unit_index);
 			unit->controlling_player = player_index;
 			unit->previous_player_index = NONE;
-			s_unit_record *object = (s_unit_record *)object_get_unchecked(unit_index);
+			s_object_common_datum *object = object_get_unchecked(unit_index);
 			if (object->replication_entity_index != NONE)
 			{
 				simulation_entity_mark_changed(object->replication_entity_index, k_unit_control_flag);
@@ -2277,7 +2277,7 @@ void __stdcall player_perform_action_requests(long player_index, long unit_index
 	if (unit->parent_index == NONE && g_current_game->game_type != _game_state_multiplayer)
 	{
 		s_player_control_settings *settings = g_globals_tag->player_control_settings;
-		bool moving = false;
+		bool has_forward_sprint_input = false;
 		long sprint_delay_ticks = game_seconds_to_ticks_round(settings->sprint_delay);
 		long sprint_duration_ticks = game_seconds_to_ticks_round(settings->sprint_duration);
 		real rest_scale = settings->sprint_rest_scale;
@@ -2295,7 +2295,7 @@ void __stdcall player_perform_action_requests(long player_index, long unit_index
 			angle > -settings->maximum_throttle_angle * k_radians_per_degree &&
 			angle < settings->maximum_throttle_angle * k_radians_per_degree)
 		{
-			moving = true;
+			has_forward_sprint_input = true;
 		}
 
 		// Subtract the scaled rest time when checking the sprint limits. Clamp the result to zero
@@ -2340,7 +2340,7 @@ void __stdcall player_perform_action_requests(long player_index, long unit_index
 		// An airborne biped builds up neither sprint nor rest time.
 		if (unit->object_type != _object_kind_biped || !biped_is_airborne(unit_index))
 		{
-			if (moving)
+			if (has_forward_sprint_input)
 				player->sprint_ticks++;
 			else
 				player->sprint_rest_ticks++;
@@ -2558,7 +2558,7 @@ struct s_teleporter_damage_event_view
 	real distance;
 	real distance_scale;
 	bool in_shield_bypass_radius;
-	byte unknown69[3];
+	byte unused_after_shield_bypass[3];
 	vector3f cone_direction;
 	real remaining_vitality;
 	short material_index;
@@ -2566,7 +2566,7 @@ struct s_teleporter_damage_event_view
 	void const *material_response;
 	// The port uses a byte so copies preserve all bits of the category.
 	t_whole_byte attack_category; /* a kind of damage and two flags: see damage.cpp */
-	byte unknown85[3];
+	byte unused_after_attack_category[3];
 };
 #undef s_teleporter_damage_event_view
 CHECK_SIZE(s_damage_event, 0x88);
@@ -2665,6 +2665,7 @@ void players_late_update(void)
 						{
 							s_damage_event damage;
 							damage.material_index = NONE;
+							// A blocked teleporter uses the fatal fall effect from the globals tag.
 							damage_event_initialize(&damage, ((s_falling_damage_settings *)g_globals_tag->falling_damage)->fatal_fall_damage_index);
 							// The console declares the category as bool. A byte store preserves the damage kind.
 							*(byte *)&damage.attack_category = k_teleporter_attack_category;
@@ -2891,7 +2892,8 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
 			}
 
 			// With control disabled, leave actors in control and give other units idle input.
-			// With look only enabled, keep just the local player's yaw and pitch.
+			// With look only enabled, keep just yaw and pitch from the local player's input.
+		// The button check below can still report releases for buttons down last tick.
 			s_local_player_assignments *restrictions = g_local_player_assignments;
 			if (!restrictions->control_disabled)
 			{

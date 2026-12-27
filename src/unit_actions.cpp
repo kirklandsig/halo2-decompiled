@@ -227,7 +227,11 @@ struct s_unit_action_header
 	byte flags;
 	byte type;
 	byte cluster_and_size_bytes[4];
-	s_unit_record *unit;
+	union
+	{
+		s_unit_record *unit;
+		s_object_common_datum *object;  // A child can be any kind of object.
+	};
 };
 
 CHECK_SIZE(s_unit_action_header, sizeof(s_object_header_datum));
@@ -278,10 +282,10 @@ void unit_action_interrupt(long unit_index, long request_type)
 	actions->active[request_type >> (long)k_unit_request_word_shift] &= ~(1 << (request_type & k_unit_request_bit_mask));
 }
 
-// Handles the blows in a unit's attack animations, one at each primary event. Landing attacks, flurries and
-// melee animations can damage what is around the unit. A melee animation needs an active melee request for
-// this, which ends on its last blow. Distributed clients, the machines of a network game that leave such
-// outcomes to the host, cause no damage.
+// Handles one blow when the event mask reports a primary event in an attack animation.
+// Several primary events in the same mask count as one. Landing attacks, flurries and melee
+// animations can damage nearby objects. A melee animation needs an active melee request.
+// The last blow ends that request. Distributed clients leave the damage to the host.
 // @retail 0xe6a20
 void unit_action_on_animation_event(long unit_index, long animation_name, long passed_events, long remaining_events)
 {
@@ -487,8 +491,8 @@ void unit_action_on_animation_end(long unit_index, long animation_name, long *mo
 
 		if (weapon_index != NONE &&
 			((s_weapon_definition const *)g_tag_instances[((s_object_header_datum *)objects->data)
-				[weapon_index & k_object_pool_index_mask].object->definition_index & k_tag_index_mask].bytes)->reload_style ==
-				_reload_style_second_barrel_overheat)
+				[weapon_index & k_object_pool_index_mask].object->definition_index & k_tag_index_mask].bytes)->weapon_behavior_style ==
+				_weapon_style_second_barrel_overheat)
 		{
 			unit_request_by_type(unit_index, _unit_request_overheated);
 		}
@@ -500,8 +504,8 @@ void unit_action_on_animation_end(long unit_index, long animation_name, long *mo
 
 		if (weapon_index != NONE &&
 			((s_weapon_definition const *)g_tag_instances[((s_object_header_datum *)objects->data)
-				[weapon_index & k_object_pool_index_mask].object->definition_index & k_tag_index_mask].bytes)->reload_style ==
-				_reload_style_second_barrel_overheat)
+				[weapon_index & k_object_pool_index_mask].object->definition_index & k_tag_index_mask].bytes)->weapon_behavior_style ==
+				_weapon_style_second_barrel_overheat)
 		{
 			unit_request_by_type(unit_index, _unit_request_offhand_overheated);
 		}
@@ -700,7 +704,7 @@ void __stdcall unit_action_weapon_reload_interrupted(long unit_index, long reque
 }
 
 // Requests a weapon animation on the unit that holds the weapon and returns true if it starts
-// or is already playing as the base animation.
+// or its name matches the current base request. The base can play a different clip under that name.
 // @retail 0xe7440
 bool __stdcall unit_action_play_weapon_animation(long unit_index, s_unit_request *request)
 {
@@ -1725,7 +1729,7 @@ bool __stdcall unit_action_play_animation_tree(long object_index, long animation
 	for (long child_index = unit->first_child_index; child_index != NONE; )
 	{
 		s_unit_action_header *header = UNIT_ACTION_HEADER_GET(child_index);
-		s_unit_record *child = header->unit;
+		s_object_common_datum *child = header->object;
 
 		if ((TEST_FIELD_BIT((child->object_flags >> _object_variant_child_bit) & 1)) && ((1 << header->type) & k_object_unit_mask) &&
 			unit_action_play_animation_tree(child_index, animation_name))
@@ -1833,9 +1837,10 @@ bool __stdcall unit_action_begin_closing(long unit_index, s_unit_request *reques
 __declspec(noinline) void unit_action_set_horizontal_facing(long unit_index, point2f const *facing);
 __declspec(noinline) void object_cancel_pose_blend(long unit_index);
 
-// Requests a single animation, called an impulse, and returns true if it starts or is already
-// playing as the base animation. If the search finds it only in the default mode, the unit
-// tries to switch to that mode. It requests the animation even if the switch fails.
+// Requests a single animation, called an impulse, and returns true if it starts or its name
+// matches the current base request. The base can play a different clip under that name.
+// If the search finds the animation only in the default mode, the unit tries to switch to
+// that mode. It requests the animation even if the switch fails.
 // An unattached unit can turn to the requested heading.
 // @retail 0xe9690
 bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request)
@@ -1874,13 +1879,15 @@ bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request
 	return result;
 }
 
-// Requests an animation and returns true if it starts or is already playing as the base animation.
+// Requests an animation and returns true if it starts or its name matches the current base request.
+// The base can play a different clip under that name.
 // A base animation can turn an unattached unit toward the supplied heading or its aim.
 // The melee fallbacks call unit_action_play_facing_animation out of line to match the original's code.
 __declspec(noinline) bool unit_action_play_facing_animation(long unit_index, long animation_name, bool keep_blend,
 	vector3f const *facing, c_animation_channel **channel_out);
 
-// Requests an animation and returns true if it starts or is already playing as the base animation.
+// Requests an animation and returns true if it starts or its name matches the current base request.
+// The base can play a different clip under that name.
 // Only a base animation turns an unattached unit. It turns toward facing if supplied,
 // or toward the unit's aim otherwise. Cancels the pose blend unless keep_blend is set.
 // If supplied, channel_out gets the channel or NULL on failure.
@@ -2247,7 +2254,7 @@ bool __stdcall unit_action_melee_attack(long unit_index, s_unit_request *request
 	if (weapon_index != NONE)
 	{
 		s_weapon_firing_view *weapon = (s_weapon_firing_view *)
-			((s_unit_action_header *)objects->data)[weapon_index & k_object_pool_index_mask].unit;
+			((s_object_header_datum *)objects->data)[weapon_index & k_object_pool_index_mask].object;
 		s_weapon_definition const *weapon_definition =
 			(s_weapon_definition const *)g_tag_instances[weapon->definition_index & k_tag_index_mask].bytes;
 
@@ -3632,14 +3639,14 @@ struct s_smash_damage_event_view
 	real distance;
 	real distance_scale;
 	bool in_shield_bypass_radius;
-	byte unknown69[3];
+	byte unused_after_shield_bypass[3];
 	vector3f cone_direction;
 	real remaining_vitality;
 	short material_index;
 	short shot_identifier;
 	void const *material_response;
 	byte attack_category;
-	byte unknown85[3];
+	byte unused_after_attack_category[3];
 };
 #undef s_smash_damage_event_view
 CHECK_SIZE(s_damage_event, 0x88);
@@ -3673,7 +3680,7 @@ bool __stdcall unit_action_smash_obstacle_update(long unit_index, long request_t
 		{
 			s_object_definition *target_definition =
 				(s_object_definition *)g_tag_instances[target->definition_index & k_tag_index_mask].bytes;
-			s_unit_record *root = UNIT_RECORD_AT(object_get_root(target_index));
+			s_object_common_datum *target_root = OBJECT_DATUM_AT(object_get_root(target_index));
 			vector3f direction = unit->forward;
 			point3f target_position;
 			point3f unit_position;
@@ -3747,16 +3754,17 @@ bool __stdcall unit_action_smash_obstacle_update(long unit_index, long request_t
 
 						// The impact effect depends on a material. The target root's main body supplies the body index
 						// for it, but the striking biped supplies the physics model.
-						if (((1 << unit_tag->object.object_type_low) & k_object_biped_flag) && root->havok_component_index != NONE)
+						if (((1 << unit_tag->object.object_type_low) & k_object_biped_flag) && target_root->havok_component_index != NONE)
 						{
+							// The impact uses a fresh tag lookup after the possible call to damage_apply_to_object.
 							s_object_definition *biped_definition =
-								(s_object_definition *)g_tag_instances[unit->definition_index & k_tag_index_mask].bytes;
+								&((s_unit_definition *)g_tag_instances[unit->definition_index & k_tag_index_mask].bytes)->object;
 							s_model_tag_view *biped_model =
 								(s_model_tag_view *)g_tag_instances[biped_definition->model_tag_index & k_tag_index_mask].bytes;
 
 							if (biped_model->physics_model_index != NONE)
 							{
-								s_havok_component *component = havok_component_get(root->havok_component_index);
+								s_havok_component *component = havok_component_get(target_root->havok_component_index);
 								c_surface_material_index material_index(g_havok_default_material_index);
 								long rigid_body_index = havok_component_main_body_index(component);
 

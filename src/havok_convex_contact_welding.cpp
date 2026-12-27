@@ -119,7 +119,7 @@ public:
 	virtual void penetration_query_slot() {}
 	virtual void closest_points_query_slot() {}
 	virtual void linear_cast_slot() {}
-	virtual void process_contacts(void const *first_body, void const *second_body, void const *input, void *collector) {}
+	virtual void process_contacts(void const *first_body, void const *second_body, void const *input, void *collision_output) {}
 	virtual void release_contacts_slot() {}
 	virtual void is_swapped_slot() {}
 	virtual void update_filter_slot() {}

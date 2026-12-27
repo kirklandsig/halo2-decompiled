@@ -59,9 +59,11 @@ inline void havok_island_free_array(void *data, long size)
 		} \
 	};
 
-/* Two bodies whose bounds overlap, with the collision agent that finds their contacts. search_step is where
-   the search for the time of their first contact starts: zero is the base tolerance and a negative step skips
-   the search. The code that merges, removes and searches the entries has views of its own with typed pointers. */
+/* An entry records two bodies whose bounds overlap. The agent finds their contacts.
+   The entry stays in the list even if there is no agent. In that case the merge leaves search_step unset.
+   When there is an agent, search_step gives the starting step for the search for the time of first contact.
+   Zero starts at the base tolerance. A negative step skips the search.
+   The code that merges, removes and searches the entries has views of its own with typed pointers. */
 struct s_havok_island_agent_entry
 {
 	void *first; /* The two ends of the overlap. The island keeps its entries sorted by their object IDs. */

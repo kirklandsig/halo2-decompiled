@@ -1,4 +1,6 @@
 /* The AI keeps track of players, actors, squads and flocks on the map.
+   Character tags supply behavior settings for new actors. Effects can ask the AI to spawn
+   swarms. A swarm is a group of creatures controlled by one actor.
    Nearby teammates form a clump and share records of known objects called props.
    The AI handles damage reports and checks for friendly fire and threats that prevent
    a checkpoint or a cooperative respawn.
@@ -9,6 +11,13 @@
 
 #include "base_definitions.h"
 #include "layout_checks.h"
+
+/* Indices in s_actor_view::animation_mode_flags. Skipping the idle turn takes priority. */
+enum e_actor_animation_mode_request
+{
+	_actor_mode_request_retreat = 0,
+	_actor_mode_request_skip_idle_turn = 1
+};
 
 enum e_ai_importance_kind
 {
@@ -39,6 +48,7 @@ struct s_ai_importance_list
 CHECK_SIZE(s_ai_importance_list, 0xc04);
 CHECK_OFFSET(s_ai_importance_list, entries, 4);
 
+struct s_ai_assault_state;
 struct s_ai_player;
 union vector3f;
 union point3f;
@@ -48,7 +58,7 @@ struct s_record_pool;
 
 extern s_record_pool *g_joint_command_scripts;
 extern s_record_pool *g_ai_flock_pool;
-extern void *g_ai_assault_state; /* The map's s_ai_assault_state. */
+extern s_ai_assault_state *g_ai_assault_state; /* Actors on the map share one assault. */
 extern short g_ai_event_audible_source_cluster; /* Source of the cached hearing mask, or NONE. */
 
 /* AI searches can borrow this buffer in two halves. */

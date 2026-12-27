@@ -166,7 +166,7 @@ void __fastcall looping_sound_controller_release(long index);
 /* Advances each pooled controller's random sequence by one step. */
 void __fastcall looping_sound_controllers_update(void);
 
-/* Returns true if the shared pool of up to 128 playing loops was allocated. */
+/* Allocates and initializes the shared pool of up to 128 playing loops and returns true if allocation succeeds. */
 bool __fastcall looping_sounds_initialize(void);
 
 /* Allocates the controller pool and a separate fallback in game state and returns true when both are available. */

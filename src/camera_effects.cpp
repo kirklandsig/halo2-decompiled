@@ -628,6 +628,8 @@ enum
 #define k_long_hit_flash_threshold 0.5f
 #define k_long_hit_flash_seconds 0.8f
 #define k_long_hit_flash_amount 0.6f
+#define k_shield_hit_flash_green 0.6f
+#define k_shield_hit_flash_blue 0.8f
 #define k_shield_hit_flash_seconds 0.2f
 #define k_body_hit_flash_seconds 0.3f
 #define k_short_hit_flash_amount 0.3f
@@ -674,8 +676,8 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 						{
 							request.color.alpha = 1.0f;
 							request.color.rgb.i = 0.0f;
-							request.color.rgb.j = 0.6f;
-							request.color.rgb.k = 0.8f;
+							request.color.rgb.j = k_shield_hit_flash_green;
+							request.color.rgb.k = k_shield_hit_flash_blue;
 						}
 						else
 						{

@@ -126,8 +126,9 @@ void __fastcall object_set_position_and_axes(
 /* Returns the node matrices for drawing an object. Each byte of region_sections selects the section (the mesh
    for one look and detail level) that a model region draws, or 0xff for none. Deferred nodes are those the
    last pose left out. When sampling is enabled and a section needs one, the object samples the whole deferred
-   set into its stored orientations. Matrix updates can change input_matrices in place. With unit overlays
-   they go into a shared copy, which the next unit with overlays overwrites. */
+   set into its stored orientations. Matrix updates can change input_matrices in place. A unit can add
+   movement such as lip motion during speech to its pose for drawing. These overlays put the updates
+   in a shared copy, which the next unit with overlays overwrites. */
 transform4x3f const *__stdcall object_nodes_complete_for_rendering(
 	long object_index, byte const *region_sections, transform4x3f const *input_matrices);
 

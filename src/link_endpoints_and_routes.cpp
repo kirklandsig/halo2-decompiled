@@ -366,7 +366,7 @@ bool network_link_add_route(c_packet_link *link, long connection_index, long loc
 }
 
 // Discards all routes and closes the connections the loop visits.
-// Closing a connection moves the last route into its slot.
+// Closing a connection moves the last route into its slot unless the removed route is already last.
 // The loop skips that replacement, so some connections can stay open.
 // @retail 0x92f10
 void network_link_close_connections(c_packet_link *link)

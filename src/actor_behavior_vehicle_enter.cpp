@@ -4,7 +4,8 @@
 // patrol, go to the squad's areas or crouch. Start at actor_behavior_vehicle_enter_join near the end.
 // ai_actor_vehicle_entered handles the squad changes once the unit sits down.
 // Actors entering together share a group record called the joint. Each actor keeps its own
-// seat choice and membership in the behavior slot.
+// seat choice and membership in the behavior slot. A seat marker is the point on the vehicle
+// the actor faces from the entry point.
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -128,7 +129,7 @@ static inline void slot_vehicle_select(s_slot *slot, long vehicle_index, real ne
 
 short __stdcall actor_behavior_vehicle_enter_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte);
 long __stdcall actor_behavior_vehicle_enter_join(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_vehicle_enter_leave(long actor_index, s_slot *slot, s_slot_target_list *joint_data);
+void __stdcall actor_behavior_vehicle_enter_leave(long actor_index, s_slot *slot, s_joint_control_view *joint_data);
 bool __stdcall actor_behavior_vehicle_enter_move(long actor_index, s_slot *slot, long joint_address);
 short __stdcall actor_behavior_vehicle_enter_gather_candidates(long actor_index, long joint_index, long unused_behavior, long unused_request);
 
@@ -627,7 +628,7 @@ short __stdcall actor_behavior_vehicle_enter_priority(long actor_index)
 
 // Gives back the seat the actor reserved. The last member to leave clears reservations on the listed vehicle seats.
 // @retail 0x1ba3f0
-void __stdcall actor_behavior_vehicle_enter_leave(long actor_index, s_slot *slot, s_slot_target_list *joint_data)
+void __stdcall actor_behavior_vehicle_enter_leave(long actor_index, s_slot *slot, s_joint_control_view *joint_data)
 {
 	s_vehicle_entry_slot *state = (s_vehicle_entry_slot *)slot;
 
@@ -659,12 +660,12 @@ void __stdcall actor_behavior_vehicle_enter_leave(long actor_index, s_slot *slot
 	}
 }
 
-// Sets the actor's aim and fire requests on foot and selects the default animation mode for all participants.
+// Sets the actor's aim and fire requests on foot and selects its default animation mode even when seated.
 // Near the seat the actor faces the entry direction. Farther away it requests fire at alert state
 // 7 or higher. Otherwise it aims along a valid path. The slot_state_get call and the order of the locals
 // match the original's code.
 // @retail 0x1ba8c0
-void __stdcall actor_behavior_vehicle_enter_control(long actor_index, s_slot *slot, s_slot_target_list *joint_data)
+void __stdcall actor_behavior_vehicle_enter_control(long actor_index, s_slot *slot, s_joint_control_view *joint_data)
 {
 	long absolute_index = actor_index & k_record_pool_index_mask;
 	s_actor_view *actors = (s_actor_view *)g_actors->data;
@@ -880,7 +881,8 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 	return result;
 }
 
-// Takes the last eligible nonhostile player's vehicle with a free seat unless already assigned to it.
+// Selects the last eligible nonhostile player's vehicle with a free seat and returns the entry behavior.
+// Returns no behavior if no vehicle qualifies or the actor already has an entry order for that vehicle.
 // Matching squad indices double the initial search radius from 12 to 24 units. The entry behavior still
 // gets the unscaled radii of 10 and 12 units.
 // @retail 0x1b9640
@@ -1476,11 +1478,11 @@ void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
 			actor->reassignment_squad_index = actor->squad_index;
 
 		// Use the controlling vehicle to decide which squad the riders join.
-		long root_vehicle = vehicle_index;
-		long root_index = object_get_controlling_parent(root_vehicle);
-		if (object_header_get(root_index)->type == _object_kind_vehicle)
-			root_vehicle = root_index;
-		s_vehicle_record *vehicle = (s_vehicle_record *)object_get(root_vehicle);
+		long controlling_vehicle_index = vehicle_index;
+		long controlling_parent_index = object_get_controlling_parent(controlling_vehicle_index);
+		if (object_header_get(controlling_parent_index)->type == _object_kind_vehicle)
+			controlling_vehicle_index = controlling_parent_index;
+		s_vehicle_record *vehicle = (s_vehicle_record *)object_get(controlling_vehicle_index);
 		if (actor->squad_index != vehicle->squad_index)
 		{
 			if (!driver && vehicle->driver_index == NONE)
@@ -1497,7 +1499,7 @@ void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
 				if (actor->squad_index == NONE && actor->reassignment_squad_index != NONE)
 					actor_reassign_squad_membership(actor_index, actor->reassignment_squad_index_low);
 				if (actor->squad_index != NONE)
-					squad_assign_vehicle(actor->squad_index, root_vehicle);
+					squad_assign_vehicle(actor->squad_index, controlling_vehicle_index);
 			}
 			else
 			{
@@ -1529,7 +1531,7 @@ void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
 		{
 			s_object_seat seats[k_vehicle_seat_capacity];
 			long previous = NONE;
-			short seat_count = unit_get_seat_list(root_vehicle, seats, k_vehicle_seat_capacity);
+			short seat_count = unit_get_seat_list(controlling_vehicle_index, seats, k_vehicle_seat_capacity);
 			for (short i = 0; i < seat_count; ++i)
 			{
 				if (seats[i].object_index != previous)
@@ -1566,7 +1568,7 @@ event:
 				s_vehicle_tag_view *definition = (s_vehicle_tag_view *)
 					g_tag_instances[vehicle->definition_index & k_tag_index_mask].bytes;
 				if (!TEST_FIELD_BIT(definition->seats[unit->seat_index].flags.is_boarding_seat))
-					ai_dialogue_request_actor_line(_line_entered_vehicle, actor_index, 0, root_vehicle, NONE);
+					ai_dialogue_request_actor_line(_line_entered_vehicle, actor_index, 0, controlling_vehicle_index, NONE);
 			}
 		}
 done:

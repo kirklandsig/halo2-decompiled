@@ -1435,7 +1435,8 @@ __forceinline void component_apply(long blend_method, long component, s_animatio
 
 /* Decodes one component for the selected nodes and applies it according to the blend method.
    A zero byte of bit flags skips eight nodes. The channel indices count only the nodes with
-   their bit set, as the codecs store no others. blend_frames mixes in a second sample.
+   their bit set, as the codecs store no others. blend_frames requests a second sample.
+   Only blends and overlays use the mixed result. See "Two frames" above for direct writes.
    Interpolation between frames within one sample is up to the decoders in g_sampling_settings. */
 __forceinline void compute_component_orientations(long blend_method, long node_kind, bool destination_mask,
 	bool blend_frames, long component, byte const *&bit_flags, long &node_index, long node_count,
@@ -2564,8 +2565,9 @@ __forceinline bool node_destination_mapping_get(s_graph_inheritance const *inher
 }
 
 /* Samples one component across the selected nodes, as compute_component_orientations does.
-   This version finds destinations with node_destination_mapping_get and applies the decoded
-   value in each arm of the blend_frames test. */
+   This version finds destinations with node_destination_mapping_get. Both arms of the
+   blend_frames test contain a call to component_apply. The two-sample writers mark that
+   call as unreachable. See "Two frames" above. */
 __forceinline void compute_component_orientations_mapping(long blend_method, long node_kind, bool destination_mask,
 	bool blend_frames, long component, byte const *&bit_flags, long &node_index, long node_count,
 	s_graph_inheritance const *const &inheritance)

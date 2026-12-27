@@ -620,7 +620,7 @@ s_screen_transition g_screen_transition = {{0, 0, 0, {0.0f}, {-1.0f}, {0.0f}}};
 /* The running average that smooths the progress. delta is its difference from previous, which stays 0. */
 struct s_transition_filter
 {
-	long unknown00;
+	long unused;
 	s_transition_scalar previous;
 	s_transition_scalar delta;
 };
@@ -2246,6 +2246,7 @@ PRIVATE __forceinline double random_unit_fraction(s_random_globals *random)
 // Initializes the first particle block if present and always returns true.
 // Randomizes each particle's position, size, direction, jitter and response to wind.
 // Without a block, initialized stays false.
+// The renderer sets unknown88 to 1 even without a block. The game never reads it.
 // state is cast at each use: with a typed local the original compiler makes other code.
 // @retail 0x39a80
 bool weather_particles_initialize(byte *state)
@@ -2370,7 +2371,8 @@ enum
 };
 
 // A minimum depth limits the apparent size of lights and shadows close to the eye.
-// The fade steps change the rate of fading once per frame.
+// Each call to fade_list_rank_and_fade can change the rate of fading.
+// A view split for depth of field ranks lights and shadow casters in both layers.
 #define k_rank_minimum_depth 0.1f
 #define k_light_fade_step 0.01f
 #define k_shadow_fade_step 0.005f
@@ -2479,7 +2481,7 @@ static void fade_list_swap_entries(s_fade_list_entry *a, s_fade_list_entry *b)
 // place at the front. The reserved places need not all hold priority entries. If none qualify, one
 // first-person entry gets the first place if available. The remaining candidates rank by size on screen.
 // The first limit entries aim for full strength. The others aim for zero unless they are exempt.
-// Each frame adds step to strength_delta for a fade in or subtracts it for a fade out.
+// Each ranking call adds step to strength_delta for a fade in or subtracts it for a fade out.
 // A change in rank can leave the strength moving the old way until the delta changes sign.
 // Cutscenes skip ranking and fading.
 // The repeated tests stand to match the original's code.
@@ -3232,7 +3234,8 @@ PRIVATE inline void screen_light_bounds(real *bounds, short_rectangle2d const *s
 }
 
 // Sets the light's colors, constants and screen bounds and draws its shader, if any, to a texture.
-// Uses the whole viewport if the projected sphere gives no usable overlap or there is no light record.
+// Uses the full display rectangle if the projected sphere gives no usable overlap or there is no light record.
+// On a split screen this rectangle includes the other players' views.
 // @retail 0x4a1e0
 void light_begin_rendering(long light_index, s_light_frame_view *light_frame, s_light_shape_view *light_shape,
 	s_light_projection_definition *light_definition, real unused_scale, bool casts_shadow, real light_strength)
@@ -3691,7 +3694,7 @@ void light_render_marked_object_shadows()
 	s_visibility_query *query = g_visible_geometry.list.query;
 	c_entry_list *list = query->lists[_visibility_list_objects];
 	long first_group = g_visible_geometry.list.depth_group_count;
-	long counter = 0;
+	long overlay_group_count = 0;
 	for (long i = 0; i < g_object_shadow_marker_count; ++i)
 	{
 		s_object_shadow_marker const *entry = &g_object_shadow_markers.entries[i];
@@ -3722,7 +3725,7 @@ void light_render_marked_object_shadows()
 			projected->y0 = camera->volume.rectangle.y0;
 		if (projected->y1 > camera->volume.rectangle.y1)
 			projected->y1 = camera->volume.rectangle.y1;
-		visibility_submit_object(query, index, false, &counter, first_group + i, true);
+		visibility_submit_object(query, index, false, &overlay_group_count, first_group + i, true);
 		visible_entries_queue_marked_parts(_render_queue_lit_only, VISIBLE_ENTRY_FLAG(_visible_entry_is_lit_bit), first_group + i);
 		// Both records start with the two x bounds and the two y bounds.
 		shadow_map_fit_window((real const *)&bounds3d, (real const *)clip);
@@ -3747,7 +3750,7 @@ void light_render(long light_tag_index, s_light_shape_view *light_shape, long li
 // Draws the ranked lights that are strong enough. Finds the geometry that each one reaches and draws its shadow
 // map if needed and its lighting passes.
 // @retail 0x31c80
-void light_lights_draw_all()
+void light_draw_ranked_lights()
 {
 	s_fade_list_input records[k_visible_light_limit];
 	long count = light_gather_visible(records);
@@ -4005,7 +4008,7 @@ void __stdcall render_view_passes(long passes, bool draw_transparent, bool show_
 				decals_draw_layer(_decal_layer_before_lights);
 				object_shadows_render(layer_mode);
 				render_mode_draw_configured(_render_mode_last_before_lights);
-				light_lights_draw_all();
+				light_draw_ranked_lights();
 				decals_draw_layer(_decal_layer_after_lights);
 				render_mode_draw_configured(_render_mode_after_lights);
 				decals_draw_layer(_decal_layer_double_multiply);
@@ -4259,14 +4262,14 @@ bool screen_transition_render()
 			if (started != 0.0f)
 			{
 				phase = screen_transition_get_game_time() - started < 0.0f ? 0.0f : screen_transition_get_game_time() - started;
-				real period = (started - g_screen_transition.state.start.value) * k_transition_acceleration_scale +
+				real acceleration_duration = (started - g_screen_transition.state.start.value) * k_transition_acceleration_scale +
 					(real)i * k_transition_extra_seconds_per_pair;
-				if (period > 0.0f)
+				if (acceleration_duration > 0.0f)
 				{
-					if (period >= phase)
-						phase = (real)pow((double)phase / (double)period, 2.0);
+					if (acceleration_duration >= phase)
+						phase = (real)pow((double)phase / (double)acceleration_duration, 2.0);
 					else
-						phase = (phase - period) / period * 2.0f + 1.0f;
+						phase = (phase - acceleration_duration) / acceleration_duration * 2.0f + 1.0f;
 				}
 				else
 					phase *= 2.0f;
@@ -4380,11 +4383,12 @@ bool __stdcall object_shadow_render(long object_index, real input_alpha)
 						g_shadow_light.position = g_shadow_light.endpoint = object->bounds_center;
 						g_shadow_light.forward = *direction;
 						vector3f_normalize_get_length(&g_shadow_light.forward);
-						real largest = object_shadow_absolute_value(g_shadow_light.forward.i) > object_shadow_absolute_value(g_shadow_light.forward.j)
+						real largest_horizontal_component =
+							object_shadow_absolute_value(g_shadow_light.forward.i) > object_shadow_absolute_value(g_shadow_light.forward.j)
 							? object_shadow_absolute_value(g_shadow_light.forward.i) : object_shadow_absolute_value(g_shadow_light.forward.j);
 						real cylinder_length = axial * 2.0f;
-						real far_distance = (cylinder_length + largest) + axial;
-						real near_distance = (cylinder_length + largest);
+						real far_distance = (cylinder_length + largest_horizontal_component) + axial;
+						real near_distance = (cylinder_length + largest_horizontal_component);
 						g_shadow_light_definition.cone.far_distance = far_distance - axial;
 						g_shadow_light_definition.cone.near_distance = near_distance - axial;
 						real cone_width = radial * 2.0f;

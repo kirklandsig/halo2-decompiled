@@ -105,7 +105,7 @@ void ai_on_unit_killed(long unit_index, long attacker_index, short damage_catego
 					if (prop_index != NONE)
 					{
 						s_ai_prop *prop = &((s_ai_prop *)g_props->data)[prop_index & k_record_pool_index_mask];
-						prop->damage_dealt += amount > 1.0f ? 1.0f : amount;
+						prop->damage_to_clump += amount > 1.0f ? 1.0f : amount;
 					}
 				}
 			}

@@ -680,7 +680,8 @@ void c_simulation_view::send_player_update(dword user_mask, const s_simulation_p
 			is_out_of_sync = world->is_out_of_sync;
 		message.is_out_of_sync = is_out_of_sync;
 		message.user_mask = user_mask;
-		// Each action travels as the words of one s_simulation_player_state.
+		// Copy each action into the message as the words of one s_simulation_player_state.
+		// The message encoder then writes the individual fields of the s_player_action.
 		for (long i = 0; i < MAXIMUM_PLAYERS_PER_MACHINE; i++)
 		{
 			if (user_mask & (1 << i))
@@ -843,7 +844,8 @@ void simulation_view_open_channel(c_simulation_view *view, s_network_observer *o
 	view->local_sequence = connection->local_sequence;
 	view->failure_reason = _view_failure_none;
 
-	// Share packet space and one set of observers among the three replication channels.
+	// Share packet space among the three replication channels. All three use the same set of
+	// observers (the remote players' viewpoints) to rank updates for the packet.
 	if (view->type == _view_distributed_authority || view->type == _view_distributed_client)
 	{
 		s_view_distribution *distribution = (s_view_distribution *)view->world->distribution;

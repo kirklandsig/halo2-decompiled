@@ -181,7 +181,8 @@ void actor_behavior_stamp_running(long owner_index)
 	}
 }
 
-// Returns continue, abort, NONE or the type of a replacement for the group's running child.
+// Evaluates the group's running child and returns continue to keep it or a behavior type to replace it.
+// A return of abort ends the group. NONE lets the group choose again.
 // out_selected_type gets the type that continues or takes over, or NONE if neither does.
 // A child that asks to stop or switch gets state 1 (stopped).
 // @retail 0x1a7030

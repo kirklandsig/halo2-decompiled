@@ -328,8 +328,9 @@ PRIVATE inline bool camera_axis_error_is_small(real value)
 void camera_observer_step_state(long user_index)
 {
 	s_camera_observer_motion *state = (s_camera_observer_motion *)g_camera_observer_cameras + user_index;
-	/* The curve loop walks the channels as consecutive reals. The axis pointers also use
-	   scalar offsets here because direct member addresses change the generated code. */
+	/* The curve loop walks the channels as consecutive reals. The up and forward pointers
+	   refer to state->current.up and state->current.forward. They use scalar offsets
+	   because direct member addresses change the generated code. */
 	real *current = (real *)&state->current;
 	real values[k_camera_curve_value_count];
 	real *value = values;
@@ -662,7 +663,7 @@ struct s_visibility_window
 	short corner_count;
 	short unknown1e;
 	point2f *corners;
-	real distance;
+	real nearest_depth; /* Zero for the full view. Other windows take the depth of the last portal. */
 	long merged_into_index;
 	byte visited_portal_bits[k_visibility_cluster_limit / 8];
 };
@@ -704,7 +705,7 @@ short visibility_window_add_full_view(s_visibility_window_pool *pool, s_planar_c
 	entry->corners = corners;
 	memcpy(corners, camera->outline.points, camera->outline.count * (long)sizeof(point2f));
 	entry->corner_count = (short)camera->outline.count;
-	entry->distance = 0.0f;
+	entry->nearest_depth = 0.0f;
 	memset(entry->visited_portal_bits, 0, sizeof(entry->visited_portal_bits));
 	return index;
 }
@@ -852,7 +853,7 @@ bool visibility_windows_add_cluster(long *cluster_map, s_visibility_window_lists
 					(s_view_frustum *)volume))
 				{
 					volume->cluster_index = cluster_slot;
-					volume->distance = entry->distance;
+					volume->distance = entry->nearest_depth;
 					entry->volume_index = volume_index;
 					// Keep the plane of the portal that revealed this cluster.
 					short portal_index = entry->portal_index;
@@ -926,7 +927,7 @@ static inline real box2f_area(box2f const *rect)
 #define k_window_merge_area_ratio 1.5f
 
 // Joins windows of a cluster that lie close together. The second window takes over the rectangle around both and
-// the shorter distance.
+// the nearer of the two portal depths.
 // @retail 0x172c70
 void visibility_windows_merge(s_visibility_window_lists *lists, s_visibility_window_pool *pool)
 {
@@ -948,7 +949,7 @@ void visibility_windows_merge(s_visibility_window_lists *lists, s_visibility_win
 				if (box2f_area(&merged) < (box2f_area(&other->rect) + box2f_area(&entry->rect)) * k_window_merge_area_ratio)
 				{
 					entry->merged_into_index = next;
-					other->distance = MIN(entry->distance, other->distance);
+					other->nearest_depth = MIN(entry->nearest_depth, other->nearest_depth);
 					other->rect = merged;
 					break;
 				}
@@ -1130,7 +1131,7 @@ struct s_portal_projection
 	short back_cluster_index;
 	short front_cluster_index;
 	short unknown0a;
-	real distance;
+	real nearest_depth; /* Smallest depth (-z) after clipping, capped when the eye is inside the portal. */
 	box2f bounds;
 	short count;
 	short unknown22;
@@ -1189,12 +1190,13 @@ s_portal_projection *portal_get_projection(long portal_index, s_portal_projectio
 				portal->vertex_count, transformed, k_portal_maximum_point_count, clipped);
 			bool inside;
 			result->state = (byte)portal_get_view_side(&cache->context, portal, count, &inside);
-			/* The clusters and the flags are read by their offsets to keep the code of the port. */
+			/* The three offset reads give portal->back_cluster_index, portal->front_cluster_index
+			   and portal->flags. Reading them by offset keeps the code of the port. */
 			result->back_cluster_index =
 				*(short const *)((byte const *)portal + (long)offsetof(s_structure_portal, back_cluster_index));
 			result->front_cluster_index =
 				*(short const *)((byte const *)portal + (long)offsetof(s_structure_portal, front_cluster_index));
-			result->distance = FLT_MAX;
+			result->nearest_depth = FLT_MAX;
 			box2f &bounds = result->bounds;
 			bounds = *g_real_math_empty_bounds2d;
 
@@ -1228,8 +1230,8 @@ s_portal_projection *portal_get_projection(long portal_index, s_portal_projectio
 						bounds.y0 = point->y;
 					if (point->y > bounds.y1)
 						bounds.y1 = point->y;
-					real distance = 0.0f - vertex->z;
-					result->distance = result->distance > distance ? distance : result->distance;
+					real vertex_depth = 0.0f - vertex->z;
+					result->nearest_depth = result->nearest_depth > vertex_depth ? vertex_depth : result->nearest_depth;
 					++vertex_index;
 					index += step;
 				}
@@ -1239,9 +1241,9 @@ s_portal_projection *portal_get_projection(long portal_index, s_portal_projectio
 					// From inside the portal, the whole view passes through.
 					if (inside)
 					{
-						real const &distance = result->distance;
-						result->distance = (real)(distance > k_portal_touch_distance ? k_portal_touch_distance :
-							result->distance);
+						real const &portal_depth = result->nearest_depth;
+						result->nearest_depth = (real)(portal_depth > k_portal_touch_distance ?
+							k_portal_touch_distance : result->nearest_depth);
 						result->bounds = cache->context.camera->volume.rectangle;
 						result->count = (short)cache->context.camera->outline.count;
 						memcpy(result->points, cache->context.camera->outline.points,
@@ -1269,7 +1271,7 @@ s_portal_projection *portal_get_projection(long portal_index, s_portal_projectio
 				}
 				// Discard portals that lie entirely beyond the far plane.
 				if (cache->context.camera->has_far_plane &&
-					result->distance > cache->context.camera->far_distance)
+					result->nearest_depth > cache->context.camera->far_distance)
 					result->state = _portal_not_seen;
 				long const &used = result->count;
 				pool->count = (result->points - pool->points) + used;
@@ -1364,7 +1366,7 @@ bool __stdcall visibility_flood_through_portals(long camera_index, s_visibility_
 					next->merged_into_index = NONE;
 					next->volume_index = NONE;
 					next->rect = *g_real_math_empty_bounds2d;
-					next->distance = projection->distance;
+					next->nearest_depth = projection->nearest_depth;
 					// Remember this crossing so the path cannot double back.
 					dword *portal_bits = (dword *)next->visited_portal_bits;
 					memcpy(portal_bits, entry->visited_portal_bits, sizeof(next->visited_portal_bits));
@@ -1696,10 +1698,11 @@ PRIVATE __forceinline void follow_matrix_vector(transform4x3f const *matrix, vec
 	vector->k = matrix->up.k * k + matrix->left.k * j + matrix->forward.k * i;
 }
 
-// Builds a local player's view from the camera channels: limits them, follows the matrix that the command may
-// attach the camera to, and keeps the view clear of walls unless the command ignores them. When the view
-// enters another cluster, it requests resources for that cluster and potentially visible unseen neighbors
-// of seen clusters.
+// Builds a local player's view from the blended camera channels. It limits the channels, applies the
+// object's matrix if the camera follows one, and keeps the view clear of walls unless the command
+// ignores them. When the view enters another cluster, it requests resources other than bitmaps for
+// that cluster and for unseen clusters that may be visible from it. The search starts at the portals
+// of clusters seen this frame.
 // @retail 0x170fd0
 void __stdcall camera_observer_build_view(long user_index)
 {

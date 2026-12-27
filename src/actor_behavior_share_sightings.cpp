@@ -337,7 +337,7 @@ short __stdcall actor_behavior_share_sightings_gather_candidates(long actor_inde
 // Requests that the actor lower its weapon while it waits.
 // A request to fire takes precedence.
 // @retail 0x1b6880
-void __stdcall actor_behavior_share_sightings_control(long actor_index, s_slot *slot, s_slot_target_list *joint)
+void __stdcall actor_behavior_share_sightings_control(long actor_index, s_slot *slot, s_joint_control_view *joint)
 {
 	actor_get(actor_index)->wants_weapon_lowered = true;
 }

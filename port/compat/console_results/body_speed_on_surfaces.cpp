@@ -10,7 +10,7 @@
 static vector3f port_zero, port_up = { 0.0f, 0.0f, 1.0f };
 vector3f *g_real_math_zero_vector3d = &port_zero;
 vector3f *g_real_math_up3d = &port_up;
-static s_component_surface_mesh port_mesh;
+static s_bsp3d port_mesh;
 s_collision_surface_list *g_structure_collision_bsp = (s_collision_surface_list *)&port_mesh;
 /* Material zero has no velocity. The other slots hold materials 1 through 3. */
 static vector3f port_speed[4];
@@ -72,17 +72,17 @@ static unsigned long const port_bodies[][32] =
    The last surface repeats material 1 so the game must count its velocity only once. */
 static void port_set_contacts(s_havok_component *component, float const *in, unsigned moving_count)
 {
-	static s_component_surface surfaces[4];
+	static s_collision_bsp_surface_view surfaces[4];
 	static s_havok_component_contact contacts[2 * NUMBEROF(surfaces)];
 	static const unsigned char normal_indices[][3] =
 		{ { 0, 1, 2 }, { 9, 10, 11 }, { 3, 4, 5 }, { 12, 13, 14 },
 		  { 6, 7, 8 }, { 15, 0, 3 }, { 1, 4, 7 }, { 2, 5, 8 } };
 
 	port_mesh.surfaces = surfaces;
-	surfaces[0].material = 1;
-	surfaces[1].material = 2;
-	surfaces[2].material = 3;
-	surfaces[3].material = 1;
+	surfaces[0].material_index = 1;
+	surfaces[1].material_index = 2;
+	surfaces[2].material_index = 3;
+	surfaces[3].material_index = 1;
 	memset(contacts, 0, sizeof(contacts));
 	for (unsigned i = 0; i < NUMBEROF(contacts); i++)
 	{

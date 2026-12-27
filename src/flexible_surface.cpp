@@ -719,7 +719,11 @@ void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long sta
 	long binormal = vertex_input_index(attributes, _vertex_input_type_binormal);
 	long uv = vertex_input_index(attributes, _vertex_input_type_texture_coordinates);
 
-	// Reverse the winding test, tangent and normal for the back of the strip.
+	// Draw both sides of the strip. The order of a triangle's vertices on screen
+	// determines which side faces the viewer. Skip counterclockwise triangles
+	// on the first pass and clockwise triangles on the second.
+	// The tangent and binormal give the shader two directions along the surface.
+	// For the back, reverse the tangent and the normal but keep the binormal.
 	DWORD old_cull;
 	D3DDevice_GetRenderState(D3DRS_CULLMODE, &old_cull);
 	select_immediate_descriptor(_cloth_vertex_format);

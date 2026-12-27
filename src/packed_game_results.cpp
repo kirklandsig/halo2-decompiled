@@ -22,7 +22,8 @@ enum
 	k_packed_medal_capacity = 48,
 	k_packed_damage_category_capacity = 64,
 	k_packed_damage_category_statistic_capacity = 16,
-	// The upload copies more counters than the record reserves for one category.
+	// The upload copies 45 shorts starting at the first of seven counters.
+	// The destination reserves space for only 16 shorts per category.
 	k_packed_damage_category_copy_count = 45
 };
 
@@ -596,7 +597,8 @@ struct s_packed_sta
 
 #pragma pack(pop)
 
-// Copies a run of 16-bit counters and records its length in the upload.
+// Copies a run of 16-bit words and records its length in the upload.
+// For damage categories the run includes bytes from later records.
 static inline void packed_shorts_write(long *packed_count, short *packed, short const *source, long count)
 {
 	long i;

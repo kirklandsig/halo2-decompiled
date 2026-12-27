@@ -46,13 +46,14 @@ void __stdcall player_slots_list_local_players(void *player_entries, void *machi
    entries from player_slots_list_local_players. Local players get first choice by identity,
    then by controller, then in any order. Any player can take a remaining entry.
    The function finds free user and controller slots for unmatched local players. */
-void __stdcall players_rebind_to_controllers(void *local_machine_address, void *player_options);
+void __stdcall players_rebind_to_controllers(void *local_machine_address, void *signed_in_players);
 
 void __stdcall bink_close_decoder(void *movie);
 void bink_release_memory(void);
 
-/* Frees the voice, releases the chunk lock, reports the reason (e_sound_stop_reason) to the
-   source if it has a stop callback, and deletes the sound. */
+/* Stops a playing sound and deletes its playback record. Frees its voice and releases any
+   lock that keeps the current piece of sound data in the cache. Before deleting the record,
+   reports the reason (e_sound_stop_reason) to the source if it has a stop callback. */
 __declspec(noinline) void __stdcall sound_playback_stop(long sound_index, long reason);
 void sound_driver_stop_all_channels(void);
 void looping_sounds_delete_all(void);

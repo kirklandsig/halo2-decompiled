@@ -85,7 +85,7 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
 					info.minimum.set(bounds.x.lo, bounds.y.lo, bounds.z.lo);
 					info.maximum.set(bounds.x.hi, bounds.y.hi, bounds.z.hi);
 					info.collision_filter = ((component->object_index + 1) << k_collision_filter_group_shift) | (long)_collision_layer_vehicle;
-					component->query_bounds_volume = (long)new c_contact_query_bounds_volume(&info);
+					component->query_bounds_volume_address = (long)new c_contact_query_bounds_volume(&info);
 				}
 			}
 		}

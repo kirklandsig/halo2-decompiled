@@ -107,7 +107,7 @@ enum e_projectile_response
 	_response_pass_through,
 	_response_attach,
 	_response_bounce,
-	_response_bounce_without_damage,
+	_response_bounce_with_minimum_damage_afterward,
 	_response_vanish_with_bounce_effects
 };
 
@@ -119,7 +119,7 @@ enum e_projectile_effect_slot
 	_effect_slot_pass_through,
 	_effect_slot_attach,
 	_effect_slot_bounce,
-	_effect_slot_bounce_without_damage
+	_effect_slot_alternate_bounce
 };
 
 enum e_projectile_model_function
@@ -478,10 +478,10 @@ bool __stdcall projectile_get_function_value(long projectile_index, long name, r
 	return result;
 }
 
-// Gets the point to aim at on the target. A marker is a named position and orientation on the model.
-// Uses the body marker if the target index is NONE or the named marker cannot be found.
-// On the console, any other index must be valid for the model's target list.
-// The port also uses the body marker for an invalid index.
+// Gets the point to aim at on the target object. A marker is a named position and orientation on the model.
+// The object index must be valid. Uses the body marker if marker_index is NONE or the named marker
+// cannot be found. On the console, any other marker_index must be valid for the model's target list.
+// The port also uses the body marker for an invalid marker_index.
 // @retail 0xf86f0
 void projectile_get_target_point(s_projectile_target const *target, point3f *point)
 {
@@ -1631,7 +1631,7 @@ struct s_projectile_damage_event_view
 	short shot_identifier;
 	void const *material_response;
 	byte attack_category;
-	byte unknown85[3];
+	byte unused_after_attack_category[3];
 };
 #undef s_projectile_damage_event_view
 
@@ -1810,8 +1810,9 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 
 	/* Only a missed downward probe gives an airburst. A shot with no probe length, a parent or
 	   resting physics keeps its previous material. If the original impact response is detonation,
-	   the impact handles the material effects and the explosion skips them. A failed attempt
-	   to pass through a surface can also cause detonation, but it does not set that skip flag. */
+	   the explosion skips the material effects even when the shot hits too slowly for the impact
+	   to play them. A failed attempt to pass through a surface can also cause detonation, but it
+	   does not set that skip flag. */
 	if (probe_length == 0.0f || projectile->parent_object_index != NONE ||
 		(projectile->motion_state_flags & k_motion_at_rest))
 	{
@@ -2498,9 +2499,9 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	case _response_bounce:
 		effect_slot = _effect_slot_bounce;
 		break;
-	case _response_bounce_without_damage:
+	case _response_bounce_with_minimum_damage_afterward:
 	case _response_vanish_with_bounce_effects:
-		effect_slot = _effect_slot_bounce_without_damage;
+		effect_slot = _effect_slot_alternate_bounce;
 		break;
 	default:
 		effect_slot = NONE;
@@ -2572,11 +2573,11 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 				response_type = _response_detonate;
 		}
 	}
-	// This hit has already dealt its damage. This bounce sets the damage scale to zero for later hits.
+	// Any damage from this hit used the old scale. This bounce sets the damage scale to zero for later hits.
 	// A zero scale selects the damage definition's minimum, which can be greater than zero.
-	if (response_type == _response_bounce_without_damage)
+	if (response_type == _response_bounce_with_minimum_damage_afterward)
 		projectile->projectile.damage_scale = 0.0f;
-	if (response_type == _response_bounce || response_type == _response_bounce_without_damage)
+	if (response_type == _response_bounce || response_type == _response_bounce_with_minimum_damage_afterward)
 	{
 		vector3f perpendicular;
 		vector3f parallel;
@@ -2743,7 +2744,8 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 						playback_requested = true;
 					}
 				}
-				// Clients replay the impact when the shot sticks or detonates.
+				// Ask the host to report a replicated shot that sticks or detonates.
+				// Clients need the event only if playback or an attached effect is requested.
 				if ((use_attached_effect || playback_requested) && g_current_game->simulation_mode != _simulation_distributed_client &&
 					projectile->simulation_index != NONE && (detonates || attaches))
 					simulation_event_send_projectile_impact(projectile_index, &forward, collision, use_attached_effect,

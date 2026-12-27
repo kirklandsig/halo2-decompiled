@@ -2,7 +2,8 @@
 /* Chooses the camera of each local player and runs it: first person, following a unit in its seat, watching
    a fatal fall or another player, the director's free or orbit camera, or the scripted camera.
    The camera observer moves the view in response to the command. Start at camera_modes_update, near the end.
-   The seat phase tells whether the unit is getting in, seated, getting out or outside a seat.
+   The camera counts a unit with a parent as seated unless it detects a seat entry or exit.
+   A unit without a parent has no seat phase.
    camera_compute_pose also finds a unit's view without switching cameras. */
 #include "object_kinds.h"
 #include "string_handles.h"

@@ -55,6 +55,7 @@ struct s_cache_chain_ends
 };
 
 // Tells whether an account exists only on this console.
+// The high bits of the Xbox Live account ID (XUID) mark offline accounts.
 static inline bool xuid_is_offline(unsigned __int64 xuid)
 {
 	return (xuid >> k_offline_account_mark_shift) == k_offline_account_mark;
@@ -620,8 +621,7 @@ void player_configuration_cache_store_read_results(s_cache_property_record *reco
 	long remaining_count = count;
 	do
 	{
-		const s_cached_player_identity *identity =
-			(const s_cached_player_identity *)CACHE_PROPERTY_RECORD_OF(record_properties)->identity;
+		byte const *identity = CACHE_PROPERTY_RECORD_OF(record_properties)->identity;
 		if (CACHE_PROPERTY_RECORD_OF(record_properties)->board == k_recent_player_statistics_board &&
 			CACHE_PROPERTY_RECORD_OF(record_properties)->count == k_recent_player_statistic_count)
 		{

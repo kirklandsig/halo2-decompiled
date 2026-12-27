@@ -213,9 +213,10 @@ void new_hud_update_warning_sounds(long user_index, s_hud_player_status const *s
 		user->warning_sound_indices, (word *)&user->active_sound_mask);
 }
 
-// Sets the HUD flags for the object the unit aims at. One flag identifies a non-hostile unit.
-// At full aim the HUD copies two flags from the selected target on the object's model.
-// It also marks a trackable target at full aim if either hand holds a charged weapon with a HUD layout.
+// Sets the HUD flags for the object the unit aims at. object_index identifies the aiming unit.
+// One flag identifies a non-hostile unit. At full aim the HUD copies two flags from the selected
+// target on the object's model. It also marks a trackable target at full aim if either hand holds
+// a charged weapon with a HUD layout.
 // @retail 0x13b164
 void new_hud_status_set_target_flags(long object_index, s_hud_player_status *status)
 {
@@ -1340,8 +1341,8 @@ void new_hud_update(void)
 {
 	word active_mask = 0;
 	new_hud_fade_update();
-	for (long active_index = players_first_active_local_player(); active_index != NONE;
-		active_index = players_next_active_local_player(active_index))
+	for (long active_index = first_user_with_a_player(); active_index != NONE;
+		active_index = next_user_with_a_player(active_index))
 	{
 		active_mask |= 1 << active_index;
 		new_hud_update_local_player(active_index);

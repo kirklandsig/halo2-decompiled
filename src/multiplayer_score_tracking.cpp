@@ -118,8 +118,6 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long cha
 		game_results_add_category_statistic(index, _category_headshots, damage_category, 1);
 
 	// Save a new personal best within the limits of the results table.
-	// The lookup below reaches statistics->players[index] from the table header.
-	// Its player member skips the four header bytes after stepping by the size of each row.
 	long previous_best = NONE;
 	if (g_game_results.enabled)
 	{
@@ -129,6 +127,9 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long cha
 		previous_best = result;
 	}
 	++statistics->players[index].kill_streak;
+	// The lookup reaches statistics->players[index] from the table header.
+	// Its player member skips the four header bytes after stepping by the size of each row.
+	// The streak, chain and last kill time all use this same base.
 	s_statborg_player_lookup *row = (s_statborg_player_lookup *)((byte *)statistics + index * (long)sizeof(s_statborg_player));
 	short streak = row->player.kill_streak;
 	if ((short)previous_best < streak)

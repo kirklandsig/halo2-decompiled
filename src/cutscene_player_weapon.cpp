@@ -64,7 +64,7 @@ void __stdcall object_attach_player_weapon(long object_index, long object_marker
 	{
 		// Stop at the first living local unit, even if its inventory is empty.
 		candidates.count = 0;
-		long local_player_index = players_first_active_local_player();
+		long local_player_index = first_user_with_a_player();
 		for (; local_player_index != NONE; local_player_index = local_player_next_inline(local_player_index))
 		{
 			if (local_player_is_active(local_player_index))

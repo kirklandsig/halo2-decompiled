@@ -25,7 +25,7 @@ struct s_havok_jacobian_body_input
 	unsigned char kind;
 	unsigned char metadata[11];
 	unsigned char axes_already_local; /* Set when an axis can be used without turning it by the axes. */
-	unsigned char unknown0d[3];
+	unsigned char padding_before_velocities[3];
 	__m128 linear_velocity;
 	__m128 angular_velocity;
 	__m128 inverse_inertia; /* The fourth component is the inverse mass. */
@@ -153,10 +153,11 @@ struct s_havok_friction_limit_operation
 	float value;
 };
 
-/* minimum and maximum are the errors that the row has at the two ends of the range. An error falls as the angle grows,
-   so minimum is the greater number. softness replaces the fraction of the error that the solver corrects in one
-   iteration (s_havok_solver_step::error_scale in havok_solver_dispatch.h). The builder still uses the reciprocal
-   time in s_havok_constraint_row_input::error_scale to turn angles into velocities. */
+/* minimum and maximum are the errors at the two ends of the range. The builder multiplies both limits
+   and the current value by the negative reciprocal of the iteration time. This reverses their order,
+   so minimum is the greater number. The reciprocal comes from s_havok_constraint_row_input::error_scale.
+   softness replaces the fraction of the error that the solver corrects in one iteration
+   (s_havok_solver_step::error_scale in havok_solver_dispatch.h). */
 struct s_havok_angular_limit_operation
 {
 	unsigned long opcode;
@@ -225,7 +226,9 @@ struct s_havok_angular_alignment_input
 	__m128 axis;
 };
 
-/* The bodies may turn around axis from minimum to maximum. error is where they are now. */
+/* The row limits rotation around axis. error holds the current value in the same measure as minimum
+   and maximum. A hinge uses the angle in radians. A ragdoll uses a cosine for its cone limit,
+   a sine for its plane limits and an angle in radians for its twist limits. */
 struct s_havok_angular_limit_input
 {
 	__m128 axis;

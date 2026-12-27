@@ -2,6 +2,7 @@
 /* Groups physics contacts into impacts so that nearby contacts can share sounds and effects.
    Each physics component holds the bodies of one object. The other side of a contact can be the level.
    A hit can produce a single burst. Sliding and rolling can keep a sound or effect going.
+   A tag identifies a sound or effect definition. The impact keeps handles to the instances it starts.
    Start at impacts_update, near the end. */
 
 #include "object_kinds.h"
@@ -434,7 +435,8 @@ PRIVATE inline bool impact_component_is_biped(long component_index)
 		((1 << impact_object_header_get(havok_component_get(component_index)->object_index)->type) & k_object_biped_flag);
 }
 
-// True if both components can take part in an impact. A biped can only while it uses its physics model.
+// Returns true if every biped in the contact uses its physics model.
+// Other object types pass this test. The level has no component and also passes.
 // @retail 0x2276d0
 bool impact_components_valid(
 	long component_a,
@@ -1788,14 +1790,14 @@ void impact_update_sounds_and_effects(
 					bool start_effects = (impact->friction_point_index == NONE || !impact->is_shared_sound) &&
 						impact->shape.type == NONE;
 					scale = impact_level_get(impact, impact->type);
-					long looping_sound_a = NONE;
-					long looping_sound_b = NONE;
+					long primary_sound_tag_index = NONE;
+					long material_sound_tag_index = NONE;
 					long primary_effect = NONE;
 					long material_effect = NONE;
 
 					impact_material_effects_get(impact, &impact->position,
 						c_surface_material_index(impact->material_a), c_surface_material_index(impact->material_b), impact->type,
-						&looping_sound_a, &primary_effect, &looping_sound_b, &material_effect, NULL, NULL);
+						&primary_sound_tag_index, &primary_effect, &material_sound_tag_index, &material_effect, NULL, NULL);
 					if (start_looping_sounds)
 					{
 						if (keep_loops)
@@ -1811,14 +1813,14 @@ void impact_update_sounds_and_effects(
 						}
 						else
 						{
-							if (looping_sound_a != NONE)
+							if (primary_sound_tag_index != NONE)
 							{
-								impact->looping_sound_a = looping_sound_attach_to_impact(looping_sound_a, impact_index);
+								impact->looping_sound_a = looping_sound_attach_to_impact(primary_sound_tag_index, impact_index);
 								object_looping_sound_set_alternate(impact->looping_sound_a, impact->type != _impact_rolling);
 							}
-							if (looping_sound_b != NONE)
+							if (material_sound_tag_index != NONE)
 							{
-								impact->looping_sound_b = looping_sound_attach_to_impact(looping_sound_b, impact_index);
+								impact->looping_sound_b = looping_sound_attach_to_impact(material_sound_tag_index, impact_index);
 								object_looping_sound_set_alternate(impact->looping_sound_b, impact->type != _impact_rolling);
 							}
 						}

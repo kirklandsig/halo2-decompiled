@@ -196,7 +196,7 @@ struct s_walker_support_state
 	byte unknown10[0x2c - 0x10];
 	long support_component_index;
 	byte unknown30[4];
-	transform4x3f matrix; /* The support's transform at the last contact. */
+	transform4x3f matrix; /* The last transform saved for a platform or supporting body. */
 	byte unknown68[0x74 - 0x68];
 	vector3f support_normal;
 };

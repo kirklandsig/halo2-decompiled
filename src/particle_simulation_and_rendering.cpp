@@ -81,7 +81,8 @@ enum
 #define k_particle_tint_scale 0.5f
 #define k_opaque_white 0xffffffff
 
-// Record a full system pool at most once a minute. No other code reads the timestamp.
+// Tracks failures to allocate a whole particle system, at most once a minute.
+// The pool of individual particles has no such timer. No other code reads the timestamp.
 long g_particle_pool_exhausted_time = k_particle_initial_exhaustion_time;
 
 void particle_system_clear_locations(s_particle_system_datum *particle_system);
@@ -1045,6 +1046,8 @@ void __stdcall particle_system_queue_tree(long system_index, bool first_person_l
 						position.y += g_frame_storage.camera.forward.j * bias;
 						position.z += g_frame_storage.camera.forward.k * bias;
 						// Transparent draws carry one location. Material draws walk the whole system.
+					// The material call ignores the part type. Its stage masks keep every requested
+					// stage and add none.
 						if (stage_mask & RENDER_MODE_FLAG(_render_mode_transparent))
 							transparent_queue_add_callback(sizeof(request), &position,
 								(t_transparent_draw_callback)particle_on_transparent_draw, &request);
@@ -1137,7 +1140,7 @@ void __stdcall particle_systems_queue_for_view(bool view_pass)
    The definition declares the same field in a word. The byte read matches the original's code. */
 struct s_particle_system_tag_flags
 {
-	byte unknown00[offsetof(s_effect_particle_system_definition, flags_low)];
+	byte bytes_before_flags[offsetof(s_effect_particle_system_definition, flags_low)];
 	byte : 2;
 	byte recycles_particles : 1;
 	byte : 5;

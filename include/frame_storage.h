@@ -46,7 +46,7 @@ struct s_frame_camera
 	vector3f forward;
 	vector3f up;
 	bool unused24;
-	byte unknown25[3];
+	byte padding_after_unused24[3];
 	real angle; /* Vertical field of view in radians. */
 	byte scale[4]; /* The camera's field of view ratio, stored as a real. */
 	short top;
@@ -73,9 +73,10 @@ struct s_frame_storage
 		byte data[k_frame_storage_bytes];
 		struct
 		{
-			short index; /* Player view 0 to 3, or NONE for the shared overlay and menu scenes. */
+			short index; /* Player view 0 to 3, or NONE for the shared overlay and menu scenes.
+			   Whole frames drawn by a callback or for the interface alone leave this at zero. */
 			short mode; /* e_view_mode */
-			word unknown04; /* Copied from the saved view and never read. */
+			word unused_view_word; /* Copied from the saved view and never read. */
 			byte unused_view_flag;  /* Every view leaves this flag clear. */
 			byte scaled; /* Enables viewport scaling. */
 			byte target_clear_settings[0x10]; /* clears_target through clear_color in s_saved_frame_view. */
@@ -157,12 +158,12 @@ struct s_frame_storage
 			real plane_viewer_depth;
 			byte plane_start_distance[4];
 			byte draws_layers_with_plane;
-			byte unknown261[3];
+			byte padding_after_draws_layers_with_plane[3];
 			real layers_fraction;
 			real first_layer_priority;
 
 			bool sets_fog;
-			byte unknown26d[3];
+			byte padding_after_sets_fog[3];
 			/* The flash has a blend mode (e_screen_flash_blend), strength and color. */
 			long flash_blend_mode;
 			real flash_amount;

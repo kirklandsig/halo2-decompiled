@@ -273,8 +273,8 @@ void __stdcall bitmap_widget_draw_progress_bar(c_ui_image *widget, long screen_r
 enum { k_widget_number_length = 16, k_clamp_to_image_edges = 1 };
 #define k_widget_color_channel_scale 255.0f /* full intensity in one color byte */
 
-/* While the window manager displays the numbers of the widgets, each image outside the background channel gets its
-   definition index and an orange outline. */
+/* The debug display draws each image's definition index and an orange outline outside the background channel.
+   For a progress bar, it draws both only if the bar's bounds have positive width and height. */
 color3f const *g_color_rgb_orange = &g_color_opaque_orange.rgb;
 color4f const *g_color_argb_orange = &g_color_opaque_orange;
 
@@ -4457,7 +4457,7 @@ void c_variant_editing_options_list::handle_item(s_controller_reference **contro
 			break;
 		}
 
-		// Unsupported game types leave the current menu open.
+		// Score, teams and game rules leave the menu open if the game type has no page for that choice.
 		if (page != NONE)
 			variant_category_screen_open(page, _window_channel_menu, k_window_channel_shared_window,
 				1 << (*controller)->controller_index);
@@ -5882,9 +5882,9 @@ struct s_main_menu_music;
 // Moves the loading bar on. It shows how much of the map is loaded and how much of the silence after the menu's music
 // has passed. The length of that silence, in milliseconds, also limits how fast the bar advances.
 // @retail 0x2c52e7
-void __stdcall campaign_loading_update_progress(char const *map_name)
+void __stdcall campaign_loading_update_progress(char const *map_path)
 {
-	real progress = map_load_get_progress((byte *)map_name, _map_load_progress_fraction, _map_type_campaign);
+	real progress = map_load_get_progress((byte *)map_path, _map_load_progress_fraction, _map_type_campaign);
 	real step = 1.0f;
 	real duration = (real)(long)main_menu_music_silence_time();
 	dword now = GetTickCount();
@@ -6189,15 +6189,15 @@ void c_campaign_loading_screen::update_tree()
 		}
 		else if (loading_mode == _campaign_loading_chosen_map)
 		{
-			// a byte pointer, since the test of the name below disappears with a typed one
+			// With a typed entry pointer the compiler drops the null check on map_path.
 			byte *entry = (byte *)window_manager_get_campaign_map();
-			char *map_name = 0;
+			char *map_path = 0;
 			long copy_state = _map_copy_failed;
 			if (entry)
 			{
-				map_name = (char *)(entry + offsetof(s_campaign_path_entry, map_path));
-				if (map_name)
-					copy_state = map_location_progress_get(map_name);
+				map_path = (char *)(entry + offsetof(s_campaign_path_entry, map_path));
+				if (map_path)
+					copy_state = map_location_progress_get(map_path);
 			}
 			switch (copy_state)
 			{
@@ -6219,11 +6219,11 @@ void c_campaign_loading_screen::update_tree()
 				}
 				break;
 			default:
-				map_request_and_wait(map_name, _map_request_soon);
+				map_request_and_wait(map_path, _map_request_soon);
 				break;
 			}
-			if (map_name)
-				campaign_loading_update_progress(map_name);
+			if (map_path)
+				campaign_loading_update_progress(map_path);
 			// The indicator slides across the screen at a fixed width.
 			short width = bounds.right - bounds.left;
 			c_ui_widget *bitmap = find_child(_ui_widget_image, 1, false);

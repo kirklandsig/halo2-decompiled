@@ -110,7 +110,7 @@ void s_player_slot_profile::set_profile(long profile_index)
 
 /* Signs the slot in with the pending profile. Without an online user this happens at once and passes
    true to the callback. With one, the slot saves the callback and tries to start a logon, whose result
-   passes false even on success. A missing profile also passes false. */
+   passes false even on success. A file index of NONE passes false immediately, even for Guest. */
 // @retail 0x24b664
 void s_player_slot_profile::sign_in(player_sign_in_callback callback)
 {

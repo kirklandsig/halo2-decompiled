@@ -12,8 +12,9 @@
    require a larger budget, and a larger budget can require a larger burst. A trial passes if delivery
    improves at an acceptable delay. If the channel still has an unconstrained cycle on record
    at the next probe round, the observer ends the trial without judging it or restoring the old limits.
-   The quality of service (QoS) probe is something else, a single measurement of a new connection
-   (network_qos.h). A callback is what the simulation attaches to a connection, active on the machine
+   The quality of service (QoS) lookup measures the connection to the remote machine with eight
+   probes (network_qos.h). Once the lookup finishes, the channel keeps its result across reconnects.
+   A callback is what the simulation attaches to a connection. It is active on the machine
    that runs the simulation. */
 
 #include "base_definitions.h"
@@ -2453,7 +2454,8 @@ void network_observer_control_bandwidth(s_network_observer *observer)
 		}
 	}
 
-	// Roll back even a successful trial if the delay grows too much.
+	// Restore the saved limits and cut the budget if the delay grows too much, even after a successful trial.
+	// The busiest channel may also take a cut.
 	i = 0;
 	flag_cursor = (byte *)observer->channels + offsetof(s_network_observer_channel, probe_pending);
 	for (; i < MAXIMUM_OBSERVER_CHANNELS; i++, flag_cursor += sizeof(s_network_observer_channel))
@@ -3016,6 +3018,7 @@ invalid_request:
 						transport_security_connect(address);
 						channel->address = *address;
 						channel->key_index = key_index;
+						// The transport supplies the same eight bytes as an XNKID.
 						channel->id = *(s_session_id *)&outcome.session_id;
 						channel->key = key;
 						channel->owner_index = NONE;
@@ -3106,10 +3109,10 @@ void network_observer_recreate_connections(s_network_observer *observer)
 			XNADDR const *channel_xnaddr = (XNADDR const *)channel->remote_id;
 			char name[k_connection_name_length];
 			format_title_address(channel_xnaddr, name, sizeof(name), false);
-			long connection = link_connection_allocate((long)name, k_observer_connection_flags);
-			channel->connection_index = connection;
-			if (connection != NONE)
-				link_connection_get(connection)->owner = (c_connection_owner *)observer;
+			long connection_index = link_connection_allocate((long)name, k_observer_connection_flags);
+			channel->connection_index = connection_index;
+			if (connection_index != NONE)
+				link_connection_get(connection_index)->owner = (c_connection_owner *)observer;
 			network_observer_channel_check_connect(observer, i);
 			network_observer_update_connection(observer, i);
 			observer->channel_advance_connection(i);

@@ -257,7 +257,8 @@ public:
 	/* Append matching owner pairs with a null first owner for the query box. */
 	virtual void havok_sweep_query_bounds(s_havok_bounds const *bounds, s_havok_sweep_pair_array *pairs);
 
-	/* Shift the endpoints on all three axes by the requested world offset.
+	/* Shift the interior endpoints on all three axes by the requested world offset.
+	   Endpoints at 0 or 1 or at or above k_havok_sweep_max_coordinate stay fixed.
 	   Write the rounded shift in world units to applied before clamping individual endpoints.
 	   Each clamp appends an owner to clamped, possibly the same owner again or a tagged grid offset. */
 	virtual void shift_endpoints(__m128 const *offset, __m128 *applied, s_havok_clamped_owner_array *clamped);

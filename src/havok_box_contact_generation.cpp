@@ -180,44 +180,44 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 			_mm_shuffle_ps(first_z_axis, first_z_axis, k_pair_shuffle_zw_pair),
 			k_pair_shuffle_even_lanes), normal_z)), *(__m128 const *)g_havok_vector_sign_mask);
 	// Pick the face axis of each box most aligned with the normal and stop if either is too tilted.
-	__m128 first_size = _mm_and_ps(first_local_normal, *(__m128 const *)g_havok_vector_absolute_value_mask);
-	__m128 second_size = _mm_and_ps(second_local_normal, *(__m128 const *)g_havok_vector_absolute_value_mask);
+	__m128 first_abs_normal = _mm_and_ps(first_local_normal, *(__m128 const *)g_havok_vector_absolute_value_mask);
+	__m128 second_abs_normal = _mm_and_ps(second_local_normal, *(__m128 const *)g_havok_vector_absolute_value_mask);
 	int first_axis;
-	int first_mask;
-	if (first_size.m128_f32[0] > first_size.m128_f32[1])
+	int first_fixed_coordinate_mask;
+	if (first_abs_normal.m128_f32[0] > first_abs_normal.m128_f32[1])
 	{
 		first_axis = 0;
-		first_mask = k_havok_box_corner_x_mask;
+		first_fixed_coordinate_mask = k_havok_box_corner_x_mask;
 	}
 	else
 	{
 		first_axis = 1;
-		first_mask = k_havok_box_corner_y_mask;
+		first_fixed_coordinate_mask = k_havok_box_corner_y_mask;
 	}
-	if (first_size.m128_f32[2] > first_size.m128_f32[first_axis])
+	if (first_abs_normal.m128_f32[2] > first_abs_normal.m128_f32[first_axis])
 	{
 		first_axis = 2;
-		first_mask = k_havok_box_corner_z_mask;
+		first_fixed_coordinate_mask = k_havok_box_corner_z_mask;
 	}
 	int second_axis;
-	int second_mask;
-	if (second_size.m128_f32[0] > second_size.m128_f32[1])
+	int second_fixed_coordinate_mask;
+	if (second_abs_normal.m128_f32[0] > second_abs_normal.m128_f32[1])
 	{
 		second_axis = 0;
-		second_mask = k_havok_box_corner_x_mask;
+		second_fixed_coordinate_mask = k_havok_box_corner_x_mask;
 	}
 	else
 	{
 		second_axis = 1;
-		second_mask = k_havok_box_corner_y_mask;
+		second_fixed_coordinate_mask = k_havok_box_corner_y_mask;
 	}
-	if (second_size.m128_f32[2] > second_size.m128_f32[second_axis])
+	if (second_abs_normal.m128_f32[2] > second_abs_normal.m128_f32[second_axis])
 	{
 		second_axis = 2;
-		second_mask = k_havok_box_corner_z_mask;
+		second_fixed_coordinate_mask = k_havok_box_corner_z_mask;
 	}
-	if (first_size.m128_f32[first_axis] < k_havok_box_face_alignment_cosine ||
-		second_size.m128_f32[second_axis] < k_havok_box_face_alignment_cosine)
+	if (first_abs_normal.m128_f32[first_axis] < k_havok_box_face_alignment_cosine ||
+		second_abs_normal.m128_f32[second_axis] < k_havok_box_face_alignment_cosine)
 	{
 		return;
 	}
@@ -244,8 +244,8 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 		}
 	}
 	// Test nearby corners on both facing faces; four face contacts complete the manifold.
-	havok_box_test_second_corners(table, key, (unsigned short)second_mask, distance);
-	havok_box_test_first_corners(table, second_key, (unsigned short)first_mask, distance);
+	havok_box_test_second_corners(table, key, (unsigned short)second_fixed_coordinate_mask, distance);
+	havok_box_test_first_corners(table, second_key, (unsigned short)first_fixed_coordinate_mask, distance);
 	if (table->face_contact_count >= k_havok_box_complete_face_contacts)
 	{
 		table->full = true;
@@ -265,7 +265,7 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 		havok_box_test_neighboring_edges(table, first_edge_1, second_edge_0, first_edge_0, second_edge_1, &first_local_normal, &second_local_normal, distance);
 		havok_box_test_neighboring_edges(table, first_edge_1, second_edge_1, first_edge_0, second_edge_0, &first_local_normal, &second_local_normal, distance);
 	}
-	((c_havok_box_manifold_completion *)this)->havok_box_check_manifold_completion((c_havok_box_coverage_manifold *)table, first_mask, second_mask);
+	((c_havok_box_manifold_completion *)this)->havok_box_check_manifold_completion((c_havok_box_coverage_manifold *)table, first_fixed_coordinate_mask, second_fixed_coordinate_mask);
 }
 
 // Selects a corner and face or a pair of edges for contact, trying axes in order of decreasing separation.

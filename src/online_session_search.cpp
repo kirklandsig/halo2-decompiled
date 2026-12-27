@@ -1062,7 +1062,8 @@ bool session_search_start(s_session_search *search, long hopper_index, long part
 		SEARCH_LONG(search, highest_level) = highest;
 		search->maximum_rating_expansion = span;
 
-		// The search starts at the party's own levels and saves its identity for the team check.
+		// The search starts with no expansion. The first minimum level already accounts for the hopper's
+// lower limit. Save the party's identity for the team check.
 		SEARCH_LONG(search, party_size) = party_size;
 		search->rating_expansion = 0;
 		bool has_team_identity = team_identity != 0;

@@ -302,7 +302,7 @@ void __stdcall shader_pass_apply(s_render_reset_state *shader, long tag, long gr
 		shader->program_changed = true;
 		// Build the program from parts if the count is nonzero.
 		// The upper seven bits of the high byte hold the count. Its low bit belongs to the first index.
-		if (!(((byte const *)&record->combiner_range)[k_shader_range_high_byte] & k_shader_range_count_high_byte_mask))
+		if (!(((byte const *)&record->combiner_part_range)[k_shader_range_high_byte] & k_shader_range_count_high_byte_mask))
 			memcpy(&shader->program, record->pixel_program, sizeof(shader->program));
 		else
 			shader_state_build_combiners(shader);
@@ -869,7 +869,9 @@ PRIVATE __forceinline real shader_curve_remap(s_function_data const *curve, real
 }
 
 // Writes the current value of an animation curve to out and always returns true.
-// A color target fills RGB. A scalar target fills one component after the selected wave is applied.
+// The caller supplies four components. For a scalar, component must be 0 through 3.
+// The selected wave applies to the scalar before it goes into out[component].
+// A component of _shader_value_color fills RGB.
 // The color lookup defaults to white for missing data. Scalar targets and time inputs need a curve header.
 // @retail 0x1b580
 bool shader_animated_parameter_evaluate(long unused_shader_address, s_shader_animated_parameter const *parameter,
@@ -924,9 +926,12 @@ struct s_shader_value_entry
 	word component : 5;
 	word material_texture_index : 3;
 	word unused : 3;
-	byte unknown2;
+	byte unused_channels;
 	byte curve_range;
 };
+CHECK_SIZE(s_shader_value_entry, sizeof(s_shader_value_target));
+CHECK_OFFSET(s_shader_value_entry, unused_channels, offsetof(s_shader_value_target, channels));
+CHECK_OFFSET(s_shader_value_entry, curve_range, offsetof(s_shader_value_target, source));
 
 // Fills vertex attributes and constants from animation curves or animated texture transforms.
 // Components from x through _shader_value_color sample a curve. The others use the texture transform.
@@ -1027,8 +1032,11 @@ s_shader_device_state_parameter g_shader_texture_stage_parameter_table[11] = {
 #define k_packed_blue_mask 0x000000ff
 #define k_packed_alpha_mask 0xff000000
 
-// The channels that a pixel constant takes from a packed color, by bits 0 to 2 of s_shader_value_target::channels.
-// The first five select red, green, blue, alpha and RGB. The last three repeat red, green and blue.
+// Bits 0 to 2 of s_shader_value_target::channels select which channels to copy from a packed color.
+// Entries 0 through 4 select red, green, blue, alpha and RGB. Entries 5 through 7 repeat the first three masks.
+// Only the masks repeat. The input and animation evaluators receive the original component number.
+// In shader_input_get_components, numbers 5 through 7 select texture scale components.
+// In shader_animated_parameter_evaluate, a scalar component must be 0 through 3.
 dword g_shader_color_channel_mask_table[8] = {
 	k_packed_red_mask, k_packed_green_mask, k_packed_blue_mask, k_packed_alpha_mask,
 	k_pixel32_rgb_mask, k_packed_red_mask, k_packed_green_mask, k_packed_blue_mask };
@@ -1042,7 +1050,7 @@ dword g_shader_color_channel_mask_table[8] = {
    shader_state_build_combiners records the starting stage of each selected block. */
 static inline s_packed_shader_range const *shader_combiner_part_range(s_render_reset_state const *shader)
 {
-	return (s_packed_shader_range const *)&shader->variant->combiner_range;
+	return (s_packed_shader_range const *)&shader->variant->combiner_part_range;
 }
 
 /* A dword of the shader state and one of an array there. The offsets are added up in bytes to match the

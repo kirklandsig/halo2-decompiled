@@ -174,8 +174,8 @@ CHECK_OFFSET(s_object_creation_data, variant_name, 0x10);
 CHECK_OFFSET(s_entity_info, variant_name, 0x10);
 
 /* Creation relevance measures how much the object matters to the players on the receiving machine.
-   A positive fixed creation weight replaces the distance test. In that case describe_creation reports
-   this value instead of a score based on distance. */
+   A positive fixed creation weight skips the distance test. In that case describe_creation reports
+   -1 instead of a score based on distance. */
 #define k_fixed_creation_relevance -1.0f
 
 /* The entity whose relevance is reported or rated: the first fields of s_simulation_entity. entity_type selects the
@@ -307,12 +307,13 @@ public:
 	virtual void write_creation_data(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
 	virtual bool read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream);
 
-	/* Write an update and return true if all presence bits fit with reserved_bits left free.
-	   Even on success the writer can omit requested fields that do not fit.
-	   Read an update and return true if the values pass their checks and the read fits in the stream.
-	   The reader adds present fields to read_flags. */
+	/* Writes an update and returns true if all presence bits fit with reserved_bits left free.
+	   Even on success the writer can omit requested fields that do not fit. */
 	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags, long state_size,
 		long state, long observers, long output_stream, long reserved_bits);
+
+	/* Reads an update and returns true if the values pass their checks and the read fits in the stream.
+	   The reader adds present fields to read_flags. */
 	virtual bool read_update(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream);
 
 	/* Returns true if pose, scale, velocities and vitality match at network precision.
@@ -323,9 +324,10 @@ public:
 	/* Always returns true. Nothing in the game's source calls this. */
 	virtual bool always_succeeds(long unused_first, long unused_second, long unused_third);
 
-	/* Capture the creation data from the live object.
-	   Build the initial state from that data and return true if the definition is an object tag. */
+	/* Captures the creation data from the live object. */
 	virtual void capture_creation_data(s_simulation_entity *entity, long data_size, s_object_creation_data *creation_data);
+
+	/* Builds the initial state from the creation data and returns true if the definition is an object tag. */
 	virtual bool initialize_state(long data_size, long info, long state_size, s_entity_data *state);
 
 	/* Updates the saved state and returns true if the entity has an object, even if no fields change.
@@ -382,9 +384,11 @@ public:
 	   after creation. The default is false. */
 	virtual bool should_keep_position_inside_world();
 
-	/* Read and write the entity's local smoothing state. get_smoothing returns true if it copies the state
-	   into block. Types without smoothing can return false. */
+	/* Returns true if it copies the entity's local smoothing state into block.
+	   Types without smoothing can return false. */
 	virtual bool get_smoothing(long state_size, s_entity_data *source, long *block);
+
+	/* Copies the local smoothing state from block into the entity's state. */
 	virtual void set_smoothing(long state_size, s_entity_data *state, long *block);
 };
 

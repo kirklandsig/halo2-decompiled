@@ -107,8 +107,9 @@ struct s_collision_target_event_data : s_collision_event_data
 CHECK_SIZE(s_collision_target_event_data, 0x3c);
 
 // Reports a shot from the host or from the client of the player who fired it.
-// A carried weapon must occupy an inventory slot. If a projectile struck an object as it was fired, target_index
-// names the object and point is relative to its node. Other shots have a target_index of NONE.
+// A carried weapon must occupy an inventory slot. If the caller records an immediate hit on a replicated
+// object, target_index names that object and point is relative to the struck node.
+// Otherwise target_index is NONE, even if the projectile hit something.
 // @retail 0xa7d50
 void simulation_event_send_weapon_fire(
 	long weapon_index, long barrel_index, long target_index, long node_index, point3f const *point)

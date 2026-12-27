@@ -1,5 +1,7 @@
 /* Pressing Y on Xbox Live opens the friends, clan and recent players tabs. They share the
    signed-in player's pending messages. c_online_y_menu_screen owns the tabs and their lists.
+   Start at c_online_y_menu_screen::load for how the menu sets up the three tabs.
+   See c_y_menu_tab_bar::handle_event for how the player moves between them.
    The friends and clan lists also supply the recipient buffers for outgoing messages. */
 
 #ifndef ONLINE_Y_MENU_H
@@ -208,7 +210,9 @@ public:
 	c_ui_widget *focused;
 };
 
-/* The menu owns all three tabs, the pending messages and, in voice mail mode, a voice pool. */
+/* The menu owns all three tabs and the pending messages. In voice mail mode, it allocates
+   a pool of memory for the voice engine when the menu opens and releases it when the menu
+   is destroyed. */
 class c_online_y_menu_screen : public c_ui_screen
 {
 public:

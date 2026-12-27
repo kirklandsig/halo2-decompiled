@@ -434,7 +434,9 @@ long geometry_cache_count_loading_blocks(void)
 }
 
 /* Takes predicted blocks off the request list and tries to load them as optional reads.
-   Skips predictions when the shared async task counter exceeds 25.
+   Skips predictions when the shared async task counter exceeds 25. The counter
+   includes the tasks pending at the last recount and every task submitted since,
+   even if the task has finished.
    A separate count starts with the number of unfinished geometry reads. The cache
    tries requests while this count is below 5. Each attempt adds one and removes
    the request even if the block is already loaded or the optional load fails. */

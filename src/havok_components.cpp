@@ -3,6 +3,7 @@
 // library): how they are made and freed, how the game reads, moves and pushes their bodies, and how it keeps
 // their joints, contacts and overlaps with phantoms (volumes that can push other bodies).
 // The contact listener calls havok_component_refresh_pair_contacts after the solver points change.
+// Vehicles also use query volumes to find nearby shapes for their wheels and hover points.
 // Keyframed bodies follow prescribed motion. Restitution determines how much a contact bounces.
 // Start at havok_component_new, then havok_component_build_for_object.
 // havok_component_update_node_matrices copies body poses to the model's nodes, its moving parts.
@@ -62,6 +63,7 @@
 #include "havok_body_drive_to_pose.h"
 #include "matrix4x3.h"
 #include "breakable_surface_groups.h"
+#include "structure_geometry.h"
 #include "structure_surface_velocity.h"
 #include "game_state_module_callbacks.h"
 #include "impacts.h"
@@ -109,7 +111,7 @@ enum
 	_character_physics_fallen = 3
 };
 
-#define k_havok_small_bytes_initial_capacity_and_flags 0x80000004
+#define k_havok_small_bytes_initial_capacity_and_flags (k_havok_array_unowned_flag | k_havok_model_body_inline_count)
 #define k_havok_cache_tag_memory_base 0x80061000
 
 #define k_havok_component_machine_flag 0x80
@@ -464,7 +466,7 @@ void s_havok_component::initialize(long object_index)
 	contacts->capacity_and_flags = k_havok_array_unowned_flag;
 	component->phantom_overlaps = NULL;
 	component->query_shape_volume = NULL;
-	component->query_bounds_volume = 0;
+	component->query_bounds_volume_address = 0;
 }
 
 // Moves the time of the last impact back so that it counts as recent (within 0.35 seconds) only in this tick.
@@ -532,7 +534,7 @@ struct s_havok_component_object_header
 struct s_havok_friction
 {
 	real impulse;
-	byte unknown04[4];
+	real bias; // Bounce distance over one solver substep, as in s_havok_contact_property.
 	real friction;
 	long restitution;
 };
@@ -617,7 +619,7 @@ void havok_component_delete(long component_index)
 // Moves the vehicle's friction point query volume, if there is one, to a matrix.
 // The volume must already be in the world.
 // @retail 0x1cfac0
-void havok_component_transform_set(s_havok_component *component, transform4x3f const *matrix)
+void havok_component_query_shape_transform_set(s_havok_component *component, transform4x3f const *matrix)
 {
 	c_havok_placed_query_shape *query_shape_volume = component->query_shape_volume;
 
@@ -1301,6 +1303,7 @@ bool havok_phantom_can_accept_object(long other_component_index, long material_i
 		long body_level = other->maximum_body_level;
 		long object_type = header->type;
 		long type_mask = 1 << object_type;
+		// This reads other_object->controlling_player through a second lookup.
 		// This form stands to match the original's code.
 		bool is_player_controlled = (type_mask & k_object_unit_mask) && ((s_component_collision_object *)havok_object_get(other->object_index))->controlling_player != NONE;
 		bool is_depleted_biped = (type_mask & k_object_biped_flag) && TEST_FIELD_BIT(other_object->is_body_depleted);
@@ -1455,8 +1458,10 @@ PRIVATE __forceinline real component_acceleration_scale(real current_distance_or
    The step is the velocity change from one tick of acceleration before the stopping and speed tests.
    A power of the distance or angle scales acceleration, with optional division by mass.
    The returned change cannot exceed the magnitude of the step.
-   When allow_change_against_step is false, the current velocity is the lower bound for a step
-   above 0.001 and the upper bound otherwise. A step can still carry the velocity through zero.
+   When allow_change_against_step is false, the clamp uses the current velocity as its lower
+   bound for a step above 0.001 and its upper bound otherwise. If the current velocity already
+   exceeds the speed limit in the direction of the step, the clamp can still slow the body.
+   A step can still carry the velocity through zero.
    Also writes the absolute speed ratio, or zero for a near-zero limit. */
 // @retail 0x1d2280
 real havok_phantom_compute_velocity_change(bool allow_change_against_step, bool scale_by_mass, real mass, real current_distance_or_angle,
@@ -1706,10 +1711,10 @@ void __stdcall havok_component_release_bodies(s_havok_component *component)
 		havok_reference_remove((c_havok_reference_counted *)component->query_shape_volume);
 		component->query_shape_volume = NULL;
 	}
-	if (component->query_bounds_volume)
+	if (component->query_bounds_volume_address)
 	{
-		havok_reference_remove((c_havok_reference_counted *)component->query_bounds_volume);
-		component->query_bounds_volume = 0;
+		havok_reference_remove((c_havok_reference_counted *)component->query_bounds_volume_address);
+		component->query_bounds_volume_address = 0;
 	}
 }
 
@@ -1730,7 +1735,7 @@ CHECK_OFFSET(s_component_node_body_model, nodes, 0xcc);
 // Returns the array of model node poses stored inside the object.
 PRIVATE inline transform4x3f *component_node_matrices(long object_index)
 {
-	s_object_common_datum *object = (s_object_common_datum *)havok_object_get(object_index);
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	return (transform4x3f *)((byte *)object + object->node_matrices_offset);
 }
 
@@ -1742,6 +1747,7 @@ void s_havok_component::havok_component_rebuild_node_subtree(long node_index, dw
 	rigid_transform_scaled *orientations, long orientation_count)
 {
 	s_havok_component *component = this;
+	// The physics lookup keeps the original instructions. The common view supplies the definition index.
 	s_object_common_datum *object = (s_object_common_datum *)havok_object_get(component->object_index);
 	s_object_definition *definition =
 		(s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
@@ -1836,6 +1842,7 @@ struct s_component_joint_model
 void havok_component_scale_joint_limits(s_havok_component *component, long constraint_index, real scale)
 {
 	s_havok_component_constraint *component_joint = &component->constraints.data[constraint_index];
+	// The physics lookup keeps the original instructions. The common view supplies the definition index.
 	s_object_common_datum *object = (s_object_common_datum *)havok_object_get(component->object_index);
 	s_object_definition *definition =
 		(s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
@@ -2028,6 +2035,7 @@ bool __stdcall havok_component_bounding_sphere_get(s_havok_component *component,
 	bool result = false;
 	if (component->rigid_bodies.size > 0 && TEST_FIELD_BIT(component->is_in_world) && TEST_FIELD_BIT(component->uses_physics_model))
 	{
+		// The physics lookup keeps the original instructions. The common view supplies the definition index.
 		s_object_common_datum *object = (s_object_common_datum *)havok_object_get(component->object_index);
 		byte *definition_bytes = g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 		// The game tests only the low byte of the runtime flags.
@@ -2096,18 +2104,6 @@ bool __stdcall havok_component_bounding_sphere_get(s_havok_component *component,
 	return result;
 }
 
-struct s_component_surface
-{
-	byte unknown00[6];
-	short material;
-};
-
-struct s_component_surface_mesh
-{
-	byte unknown00[0x2c];
-	s_component_surface *surfaces;
-};
-
 // Returns the length before rounding to a single-precision float.
 PRIVATE __forceinline unrounded_real component_surface_length(vector3f const *vector)
 {
@@ -2148,12 +2144,13 @@ void __stdcall havok_body_update_surface_velocity(s_havok_component_rigid_body *
 		if (contact->rigid_body_index_a == body_index &&
 			(contact->surface_flags & k_havok_contact_moving_surface_flag) && material_count < k_conveyor_material_limit)
 		{
-			s_component_surface *surface =
-				&((s_component_surface_mesh *)g_structure_collision_bsp)->surfaces[contact->surface_index];
+			// The level collision tree supplies the material of each surface.
+			s_collision_bsp_surface_view *surface =
+				&((s_bsp3d *)g_structure_collision_bsp)->surfaces[contact->surface_index];
 			bool found = false;
 			for (long j = 0; j < material_count; ++j)
 			{
-				if (surface->material == materials[j])
+				if (surface->material_index == materials[j])
 				{
 					found = true;
 					break;
@@ -2162,7 +2159,7 @@ void __stdcall havok_body_update_surface_velocity(s_havok_component_rigid_body *
 			if (!found)
 			{
 				vector3f_add(&contact->normal, &normal, &normal);
-				materials[material_count++] = surface->material;
+				materials[material_count++] = surface->material_index;
 			}
 		}
 	}
@@ -2453,7 +2450,7 @@ void __stdcall havok_component_update_node_matrices(byte *component_bytes, dword
 	if (TEST_FIELD_BIT(component->is_single_root_body) || component->rigid_bodies.size <= 0)
 		return;
 	long object_index = component->object_index;
-	s_object_common_datum *object = (s_object_common_datum *)havok_object_get(object_index);
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	s_object_definition *definition =
 		(s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	s_model_tag_view *model =
@@ -2466,7 +2463,9 @@ void __stdcall havok_component_update_node_matrices(byte *component_bytes, dword
 	rigid_transform_scaled *orientations = NULL;
 	bool changed = false;
 	dword restore_mask[k_node_mask_dword_count] = {};
+	// This reads object->orientations_offset through a second lookup.
 	// This form stands to match the original's code.
+	// The second lookup uses the physics view, but the orientation offset belongs to the object.
 	if (((s_object_common_datum *)havok_object_get(object_index))->orientations_offset != NONE)
 	{
 		// Each rigid_transform_scaled is 32 bytes.

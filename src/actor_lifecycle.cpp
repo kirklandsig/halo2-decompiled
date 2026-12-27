@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // Creates actors from squad placements, equips their units, updates them each tick and removes them.
+// Nearby teammates form a clump and share records of known objects and swarms called props.
 // A dying unit can keep firing, drop supplies or spawn another actor.
 // Also handles damage, impulses, weapon trades and attached projectiles, and finds actors near a point.
 // Start at actor_update_all near the end for the tick that samples units, runs behaviors and applies controls.
@@ -351,7 +352,8 @@ bool actor_get_firing_direction(long actor_index, vector3f *direction)
 {
 	// The actor index stays on the stack across the lookups to match the original's code.
 	const long *index_reference = &actor_index;
-	s_actor_moving *actor = (s_actor_moving *)(g_actors->data + (*index_reference & k_record_pool_index_mask) * sizeof(s_actor_moving));
+	s_actor_view *actor = (s_actor_view *)(g_actors->data +
+		(*index_reference & k_record_pool_index_mask) * sizeof(s_actor_view));
 	bool result = false;
 	if (actor->prop_ref_index != NONE)
 	{
@@ -359,8 +361,7 @@ bool actor_get_firing_direction(long actor_index, vector3f *direction)
 		if (view && view->threat_level > _threat_perceived &&
 			actor_behavior_find_level(*index_reference, _behavior_combat) != NONE && actor->target_type > _actor_target_none)
 		{
-			// The movement view omits the direction saved by the firing update.
-			*direction = ((s_actor_view *)actor)->combat_direction;
+			*direction = actor->combat_direction;
 			result = direction->i * direction->i + direction->j * direction->j + direction->k * direction->k > 0.0f;
 		}
 	}
@@ -519,15 +520,17 @@ void actor_refresh_movement_state(long actor_index)
 		actor->vehicle_index = NONE;
 		motion->steering_mode = _actor_steer_unit;
 		actor->weapon_holder_index = NONE;
-		// Prefer the controlling vehicle when one vehicle carries another.
+		// The carrier is the vehicle the unit rides or the unit itself if it is a vehicle.
+		// The search for its controlling vehicle follows only parts added by a model variant.
 		long carrier = parent && parent->object_type == _object_kind_vehicle ? parent_index :
 			object->object_type == _object_kind_vehicle ? actor->unit_index : NONE;
 		if (carrier != NONE)
 		{
 			long resolved = carrier;
-			long root = object_get_controlling_parent(carrier);
-			if (((s_object_header_view *)g_object_headers->data)[root & k_object_pool_index_mask].type == _object_kind_vehicle)
-				resolved = root;
+			long controlling_parent_index = object_get_controlling_parent(carrier);
+			if (((s_object_header_view *)g_object_headers->data)[
+				controlling_parent_index & k_object_pool_index_mask].type == _object_kind_vehicle)
+				resolved = controlling_parent_index;
 			s_unit_record *carrier_object = (s_unit_record *)moving_object_get(resolved);
 			actor->vehicle_index = resolved;
 			if (carrier_object->driver_index == actor->unit_index)
@@ -694,13 +697,13 @@ void __stdcall actor_on_damage(long actor_index, word damage_type, long attacker
 			if (view)
 			{
 				if (prop->is_player_controlled)
-					view->weighted_damage_taken = amount * k_player_damage_weight + view->weighted_damage_taken;
+					view->weighted_damage_from_prop = amount * k_player_damage_weight + view->weighted_damage_from_prop;
 				else
-					view->weighted_damage_taken = amount + view->weighted_damage_taken;
+					view->weighted_damage_from_prop = amount + view->weighted_damage_from_prop;
 				view->attacker_age_ticks = 0;
 				view->is_recent_attacker = true;
 			}
-			prop->damage_dealt += amount > 1.0f ? 1.0f : amount;
+			prop->damage_to_clump += amount > 1.0f ? 1.0f : amount;
 			if (reference->state < _prop_perceived)
 				prop_ref_index = NONE;
 			/* In a vehicle, a hit from a friendly player adds 0.6 seconds of attention if the

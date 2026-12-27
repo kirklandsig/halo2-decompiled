@@ -54,7 +54,7 @@ void hud_message_show_once(long message_index)
 
 		g_campaign_modifiers_active[message_index] = true;
 		hud_messages_clear_all();
-		hud_message_queue_string_id(players_first_active_local_player(), g_hud_message_string_ids[message_index]);
+		hud_message_queue_string_id(first_user_with_a_player(), g_hud_message_string_ids[message_index]);
 		screen_fade_from_color(1.0f, k_hud_message_flash_thirtieths, 1.0f, 1.0f);
 		sound_index = ((s_hud_message_sounds *)g_globals_tag->player_information)->message_sound_index;
 		if (sound_index != NONE)

@@ -69,7 +69,8 @@ public:
 };
 
 /* The sound driver saves the four corner speakers' settings when it loads the effects image.
-   It restores an effect when a frame passes without any sound using it. */
+   At the end of each frame it restores the settings of each speaker effect that sounds
+   used last frame and leave unused this frame. */
 struct s_voice_effects
 {
 	LPDSEFFECTIMAGEDESC description;

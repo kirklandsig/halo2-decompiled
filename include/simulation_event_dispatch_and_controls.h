@@ -254,7 +254,8 @@ struct s_simulation_event_definitions
 };
 
 /* The world's event dispatcher links the shared queue to the game definitions and entity database.
-   The queue calls these slots through c_replication_event_dispatch. */
+   The queue calls these slots through c_replication_event_dispatch. In decode_event and apply_event,
+   entity_references holds the address of an array of two entity handles. An absent handle is NONE. */
 class c_simulation_event_dispatcher
 {
 public:

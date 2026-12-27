@@ -319,8 +319,8 @@ void actor_assign_allegiance(long actor_index, short team)
 		((s_unit_record *)ai_object_get(actor->unit_index))->team = team;
 }
 
-// Stops all active actors when AI is switched off: units get neutral controls, and the creatures of
-// swarms have their orientation reset. The actors are marked for reactivation.
+// Give awake actors' units neutral controls and reset swarm creatures' orientation when AI is switched off.
+// Mark the actors for reactivation. They stay awake.
 // @retail 0x1e3240
 void actor_on_ai_disabled(void)
 {
@@ -559,8 +559,10 @@ void actor_on_object_deleted(long actor_index, long object_index)
 /* Free the actor after detaching its unit or swarm and notifying the other actors.
    Stop its behaviors, withdraw from shared behaviors, leave the squad and clump,
    and release its prop references and firing positions.
-   For a casualty, squad_remove_actor keeps the squad count and the assault records
-   a casualty for eligible characters.
+   For a casualty, squad_remove_actor keeps the squad count.
+   The game tracks casualties among characters with the assault flag to decide when
+   actors call out an assault. Removing one of these actors reduces the number still
+   present and cancels its pending call. A casualty also adds to the casualty count.
    The __stdcall declaration matches the original's code. */
 // @retail 0x1e1a00 standard
 void __stdcall actor_release_and_unlink(long actor_index, bool count_casualty)

@@ -38,10 +38,12 @@ extern byte g_camera_free_snap_frames_remaining;
    the scenario. */
 void __fastcall camera_director_initialize(s_camera_director_state *state, long local_user_index);
 
-/* Builds the director's next camera command from the free camera, the orbit camera or a script. state is an
-   s_camera_director_state and input an s_camera_update_input. With scripting enabled and look input inactive,
-   it runs the script and remembers the observer's previous view for local user zero. This requires a loaded
-   structure. Active look input takes over from the remembered view with a cut. */
+/* Builds the director's next camera command from the free camera, the orbit camera or a script.
+   state is an s_camera_director_state and input is an s_camera_update_input.
+   With scripting enabled and look input inactive, it runs the script and remembers the observer's
+   previous view for local user zero. This requires a loaded structure. Active look input during
+   scripting copies the remembered position and facing to user zero's director and requests a cut.
+   camera_modes_update leaves look input inactive. */
 void __stdcall camera_director_on_update(void *state, void *input, s_observer_command *command);
 
 /* Starts the spectator at the local camera and chooses its first target and its viewing angles. Requires a

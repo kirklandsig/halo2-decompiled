@@ -426,7 +426,8 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
 	return result;
 }
 
-// Recompute the throw from the release point and return true if it replaces the prepared direction and speed.
+// Recompute the throw from the release point and return true if the actor adopts the new throw.
+// For a ballistic arc, the solver uses the prepared speed.
 // The new horizontal direction must be within 30 degrees of the actor's facing.
 // The first 90% of flight must be clear. On failure the prepared throw stays unchanged.
 // @retail 0x1ff010

@@ -840,8 +840,9 @@ PRIVATE __forceinline double vector3d_dot_product_double(vector3f const *first, 
 // Weights the score by how closely the bearing from the target follows the preferred direction.
 // Only combat uses this rule. It requests no route from the target, so the search measures
 // the straight bearing. Either parallel direction keeps the full score. A perpendicular
-// bearing reduces it to zero. A reused claim skips the measurement. Its direction stays
-// zero, so this rule reduces its score to zero if the direction tests below apply.
+// bearing reduces it to zero. When the actor falls back to the position it already owns,
+// the search skips the direction measurement. The direction stays zero, so this rule
+// reduces the score to zero if the direction tests below apply.
 // @retail 0x25eb00
 void __stdcall firing_position_weight_alignment(
 	long actor_index,

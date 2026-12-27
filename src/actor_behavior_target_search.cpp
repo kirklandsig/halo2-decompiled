@@ -55,9 +55,11 @@ short __stdcall actor_behavior_search_priority(long actor_index)
 	return result;
 }
 
-// Ends the search when time runs out. A search finished by a timeout or a child can send the actor
-// back to a firing position. The actor requests the search announcement only on the scheduled tick
-// and with the approval of its clump, the group of nearby actors on its team.
+// Returns whether to continue searching, return to a firing position or stop.
+// A timeout or a child can finish the search. The actor can then return to a firing
+// position if that behavior is enabled. The actor requests the search announcement
+// only on the scheduled tick and with the approval of its clump, the group of nearby
+// actors on its team.
 // @retail 0x1b5aa0
 short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
@@ -302,8 +304,10 @@ bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Chooses the next search behavior by cycling through the children. Starts over when the target changes
-// or its search progress resets. If no child can run, the search ends silently.
+// Returns the next search behavior, continue to keep the current child or NONE to stop.
+// The search cycles through its children. It starts over when the target changes
+// or its search progress resets. If a child aborts the group or no child can run,
+// the search ends silently.
 // @retail 0x1b5e00
 short __stdcall actor_behavior_search_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {

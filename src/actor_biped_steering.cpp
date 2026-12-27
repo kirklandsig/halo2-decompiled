@@ -383,7 +383,7 @@ static inline bool movement_actor_unit_busy(s_movement_actor const *actor)
 	return unit_animation_blocks_new_action(unit_index);
 }
 
-/* Prepares a jump in a direction, with the same speed forward and up. */
+/* Prepares a jump in the given horizontal direction with equal horizontal and vertical speeds. */
 static inline void actor_path_jump_pending(s_actor_path_jump *jump, point2f const *direction, real speed)
 {
 	jump->pending = true;

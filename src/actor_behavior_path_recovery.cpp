@@ -94,8 +94,8 @@ static inline void actor_recovery_get_probe_point(point3f const *point, vector3f
 }
 
 // Returns true if the actor starts a move toward walkable ground in this direction.
-// The ground is divided into sectors. Only a sector outside the path search qualifies.
-// With a null path, any walkable sector qualifies.
+// The ground is divided into sectors. The sector must be walkable and free of broken surfaces.
+// A nonnull path also rules out sectors the search has reached.
 // A later firing position search tests whether the actor is still isolated.
 // @retail 0x1c19b0
 bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *direction, s_path_search_state *path)
@@ -354,7 +354,8 @@ bool __stdcall actor_behavior_path_recovery_move(long actor_index, s_slot *slot)
 			bool has_search;
 			bool tried_direction = false;
 
-			// Exclude sectors reached by this search. If the search fails, the probes may use any walkable sector.
+			// Exclude sectors reached by this search. If it fails, skip that exclusion.
+			// The probes still check for walkable ground and broken surfaces.
 			actor_update_path_location(actor_index);
 			actor_build_path_settings(actor_index, &settings);
 			actor_initialize_path_source(actor_index, &source);

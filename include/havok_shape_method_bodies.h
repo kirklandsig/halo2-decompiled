@@ -1,7 +1,8 @@
 /* Define the virtual methods of shapes made at run time for the PC version alone.
-   A shape made at run time has the layout of a shape in the tags, so its queries call the methods
-   of the corresponding tag class. havok_virtual_methods.h declares the methods for spheres,
-   capsules and transform shapes. havok_triangle_creation.cpp uses the triangle macro directly. */
+   Tags are the game's stored asset definitions. A shape made at run time has the layout
+   of a shape in the tags, so its queries call the methods of the corresponding tag class.
+   havok_virtual_methods.h declares the methods for spheres, capsules and transform shapes.
+   havok_triangle_creation.cpp uses the triangle macro directly. */
 
 #ifndef HAVOK_SHAPE_METHOD_BODIES_H
 #define HAVOK_SHAPE_METHOD_BODIES_H
@@ -140,40 +141,40 @@ enum
 		if (size_and_flags & k_havok_named_object_flag) \
 		{ \
 			size_and_flags &= k_havok_named_object_size_mask; \
-			part()->c_triangle_shape::set_name(0); \
+			as_tag_shape()->c_triangle_shape::set_name(0); \
 		} \
 	} \
-	virtual unsigned int copy_name(char *buffer, unsigned int size) { return part()->c_triangle_shape::copy_name(buffer, size); } \
-	virtual void set_name(char const *name) { part()->c_triangle_shape::set_name(name); } \
-	virtual void *get_type_descriptor() { return part()->c_triangle_shape::get_type_descriptor(); } \
-	virtual void add_referenced_object(dword object) { part()->c_triangle_shape::add_referenced_object(object); } \
-	virtual long shape_kind() const { return part()->c_triangle_shape::shape_kind(); } \
+	virtual unsigned int copy_name(char *buffer, unsigned int size) { return as_tag_shape()->c_triangle_shape::copy_name(buffer, size); } \
+	virtual void set_name(char const *name) { as_tag_shape()->c_triangle_shape::set_name(name); } \
+	virtual void *get_type_descriptor() { return as_tag_shape()->c_triangle_shape::get_type_descriptor(); } \
+	virtual void add_referenced_object(dword object) { as_tag_shape()->c_triangle_shape::add_referenced_object(object); } \
+	virtual long shape_kind() const { return as_tag_shape()->c_triangle_shape::shape_kind(); } \
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_convex_shape_bounds *out) const \
 	{ \
-		part()->c_triangle_shape::get_bounds(transform, tolerance, out); \
+		as_tag_shape()->c_triangle_shape::get_bounds(transform, tolerance, out); \
 	} \
-	virtual float reach(__m128 const *direction) const { return part()->c_triangle_shape::reach(direction); } \
+	virtual float reach(__m128 const *direction) const { return as_tag_shape()->c_triangle_shape::reach(direction); } \
 	virtual s_havok_convex_ray_result cast_ray(s_havok_convex_ray_input const *input, s_havok_convex_ray_output *output) const \
 	{ \
-		return part()->c_triangle_shape::cast_ray(input, output); \
+		return as_tag_shape()->c_triangle_shape::cast_ray(input, output); \
 	} \
 	virtual void collect_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const \
 	{ \
-		part()->c_triangle_shape::collect_hit(query, body, collector); \
+		as_tag_shape()->c_triangle_shape::collect_hit(query, body, collector); \
 	} \
-	virtual s_havok_shape_vertex_layout get_descriptor() const { return part()->c_triangle_shape::get_descriptor(); } \
-	virtual __m128 *get_vertices(__m128 *out) const { return part()->c_triangle_shape::get_vertices(out); } \
+	virtual s_havok_shape_vertex_layout get_descriptor() const { return as_tag_shape()->c_triangle_shape::get_descriptor(); } \
+	virtual __m128 *get_vertices(__m128 *out) const { return as_tag_shape()->c_triangle_shape::get_vertices(out); } \
 	virtual void get_support(__m128 const *direction, __m128 *out) const \
 	{ \
-		part()->c_triangle_shape::get_support(direction, out); \
+		as_tag_shape()->c_triangle_shape::get_support(direction, out); \
 	} \
 	virtual void gather(unsigned short const *offsets, int count, __m128 *out) const \
 	{ \
-		part()->c_triangle_shape::gather(offsets, count, out); \
+		as_tag_shape()->c_triangle_shape::gather(offsets, count, out); \
 	} \
-	virtual void get_first_vertex(__m128 *out) const { part()->c_triangle_shape::get_first_vertex(out); } \
-	virtual long vertex_limit() const { return part()->c_triangle_shape::vertex_limit(); } \
-	c_triangle_shape *part() const \
+	virtual void get_first_vertex(__m128 *out) const { as_tag_shape()->c_triangle_shape::get_first_vertex(out); } \
+	virtual long vertex_limit() const { return as_tag_shape()->c_triangle_shape::vertex_limit(); } \
+	c_triangle_shape *as_tag_shape() const \
 	{ \
 		CHECK_LAYOUT(offsetof(own_class, radius) == offsetof(c_triangle_shape, radius) && \
 			offsetof(own_class, corners) == offsetof(c_triangle_shape, corners) && \

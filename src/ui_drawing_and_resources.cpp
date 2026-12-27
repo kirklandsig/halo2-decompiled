@@ -179,7 +179,9 @@ void ui_play_sound(long sound)
 	}
 }
 
-/* Gets an image of the cursor bitmap tag, or null if the user interface globals name no such tag. */
+/* Gets a cursor image, or null if the tag or image is missing.
+   Nonnegative sequence indices wrap. For a sequence of whole images, supply a nonnegative
+   frame index. It wraps at the end of the sequence. For sprites the frame must be in range. */
 // @retail 0x236235
 s_bitmap_element *ui_get_cursor_bitmap(short frame_index, short sequence_index)
 {

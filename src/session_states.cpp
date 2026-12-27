@@ -1185,8 +1185,10 @@ void matchmaking_update_round_registration(c_session_state_matchmaking *state)
 				byte *rules = NULL;
 				if (session_state_is_live(match))
 					rules = match->multiplayer_rules;
-				// Registration reads just the first byte of rule_flags for s_game_variant::teams_enabled.
+				// teams_enabled is a bit field in a dword. Indexing the rule bytes limits the read
+				// to the first byte of s_game_variant::rule_flags.
 				bool teams_enabled = (rules[k_game_variant_rule_flags_offset] & k_variant_teams_flag) != 0;
+				// The session stores the two halves of its ID in consecutive words.
 				const s_session_id *session_id = NULL;
 				if (match->state && match->has_session_key)
 					session_id = (const s_session_id *)&match->session_id_low;
@@ -1714,8 +1716,9 @@ void matchmaking_start(c_session_state_matchmaking *state)
 	}
 }
 
-/* The searches in a row that a machine behind a strict NAT has made in place of hosting. A NAT is a router that hides
-   the machines behind it, and a strict one lets few others reach them. */
+/* Count the hosting turns that a machine skips because of a strict NAT. Each skipped turn starts another search.
+   The counter resets when the configured limit allows a hosting turn.
+   A NAT is a router that hides the machines behind it. A strict one lets few others reach them. */
 long g_matchmaking_strict_nat_search_count;
 
 /* Chooses whether to search for a match or host one and returns true when it starts either attempt.

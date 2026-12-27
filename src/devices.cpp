@@ -957,7 +957,9 @@ PRIVATE inline s_animation_state *device_get_animation_state(s_device *device)
 }
 
 // Returns true if the named animation or an overlay of that name starts on the selected channel.
-// Tries the overlay only if the animation fails to start.
+// An overlay is an animation applied to an existing pose. If the named animation fails to start,
+// the device uses the same name to look up an overlay set for the current stance, weapon class
+// and weapon type.
 PRIVATE __forceinline bool device_channel_play(long name, long device_index, short channel_index)
 {
 	bool result = false;

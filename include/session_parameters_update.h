@@ -16,8 +16,6 @@
 
 enum
 {
-	k_session_scenario_path_capacity = 0x80,
-	k_session_name_capacity = 32,
 	k_session_roster_player_properties_size = sizeof(s_session_player) - offsetof(s_session_player, name)
 };
 
@@ -62,29 +60,29 @@ struct s_session_parameters_snapshot
 
 	long campaign_id;
 	long map_id;
-	char scenario_path[k_session_scenario_path_capacity];
-	byte unknown418[0x10];
+	char scenario_path[k_session_scenario_path_length];
+	byte untransmitted_after_scenario_path[0x10];
 	long game_id_low;
 	long game_id_high;
 	long initial_random_state;
 	long simulation_kind; /* e_session_simulation_kind */
 	byte multiplayer_rules[k_game_variant_size];
-	wchar_t replicated_name[k_session_name_capacity];
+	wchar_t replicated_name[k_session_replicated_name_length];
 
 	byte has_game_roster;
 	byte game_roster_padding[0x3];
 	byte game_machines[sizeof(s_game_roster_machines)];
 	byte game_players[sizeof(s_game_roster_players)];
 	word selected_difficulty; /* NONE as a signed short for multiplayer. */
-	byte unknown145a[0x6];
+	byte untransmitted_after_difficulty[0x6];
 
 	byte has_join_destination;
 	byte join_destination_padding[0x3];
 	byte join_destination[sizeof(s_session_join_destination)];
 	long voice_relay_index; /* Member index, or NONE for no relay. */
-	byte unknown14ac[0x4];
+	byte untransmitted_after_voice_relay[0x4];
 };
-CHECK_SIZE(s_session_parameters_snapshot, 0x14b0);
+CHECK_SIZE(s_session_parameters_snapshot, k_session_parameters_snapshot_size);
 CHECK_OFFSET(s_session_parameters_snapshot, update_count, 0x0);
 CHECK_OFFSET(s_session_parameters_snapshot, mode_change_count, 0x4);
 CHECK_OFFSET(s_session_parameters_snapshot, mode, 0x8);
@@ -129,7 +127,8 @@ CHECK_OFFSET(s_session_parameters_snapshot, join_destination, 0x1464);
 CHECK_OFFSET(s_session_parameters_snapshot, voice_relay_index, 0x14a8);
 
 /* One player in the host's game roster, laid out like s_session_player. Departed players keep
-   their identity and properties. The receiver sets both control indices to NONE and skips the address. */
+   their identity and properties. For a departed player, the receiver skips the address
+   and sets both control indices to NONE. */
 struct s_message_parameters_update_player
 {
 	bool is_present;
@@ -138,7 +137,7 @@ struct s_message_parameters_update_player
 	dword controller_index;
 	byte address[sizeof(s_machine_address)];
 	byte user_identity[sizeof(XUID)];
-	byte unknown1a[2];
+	byte player_properties_padding[2];
 	/* Name through loadouts. The codec skips the loadouts. */
 	byte player_properties[k_session_roster_player_properties_size];
 };
@@ -164,7 +163,7 @@ struct s_message_parameters_update
 		bool requires_mode_acknowledgement;
 		byte requires_mode_acknowledgement_byte;
 	};
-	byte unknown12[2];
+	byte session_mode_padding[2];
 	long session_mode; /* e_network_session_mode */
 	long mode_change_count; /* A new version can request confirmation of the same mode. */
 
@@ -173,21 +172,21 @@ struct s_message_parameters_update
 		bool has_language;
 		byte has_language_byte;
 	};
-	byte unknown1d[3];
+	byte language_padding[3];
 	long language;
 	union
 	{
 		bool has_privacy;
 		byte has_privacy_byte;
 	};
-	byte unknown25[3];
+	byte privacy_padding[3];
 	long privacy; /* e_network_session_privacy */
 	union
 	{
 		bool has_capacity_limits;
 		byte has_capacity_limits_byte;
 	};
-	byte unknown2d[3];
+	byte maximum_member_count_padding[3];
 	long maximum_member_count; /* Machine and player limits each range from 1 to 16. */
 	long player_capacity;
 	union
@@ -206,7 +205,7 @@ struct s_message_parameters_update
 		bool has_lobby_mode;
 		byte has_lobby_mode_byte;
 	};
-	byte unknown43;
+	byte lobby_mode_padding;
 	long lobby_mode; /* e_party_purpose */
 	union
 	{
@@ -224,7 +223,7 @@ struct s_message_parameters_update
 		bool has_hopper_update;
 		byte has_hopper_update_byte;
 	};
-	byte unknown4b;
+	byte hopper_index_padding;
 	long hopper_index; /* NONE clears the selection. */
 	union
 	{
@@ -241,7 +240,7 @@ struct s_message_parameters_update
 		bool has_matchmaking_progress;
 		byte has_matchmaking_progress_byte;
 	};
-	byte unknown53;
+	byte progress_padding;
 	union
 	{
 		s_session_property_value progress;
@@ -261,7 +260,7 @@ struct s_message_parameters_update
 		bool has_matchmaking_result;
 		byte has_matchmaking_result_byte;
 	};
-	byte unknown71[3];
+	byte lobby_status_padding[3];
 	long lobby_status; /* e_matchmaking_status */
 	union
 	{
@@ -273,7 +272,7 @@ struct s_message_parameters_update
 		bool has_round_id;
 		byte has_round_id_byte;
 	};
-	byte unknown7a[6];
+	byte round_id_padding[6];
 	byte round_id[sizeof(__int64)];
 	union
 	{
@@ -285,7 +284,7 @@ struct s_message_parameters_update
 		bool has_summary;
 		byte has_summary_byte;
 	};
-	byte unknown8a[2];
+	byte session_summary_padding[2];
 	byte session_summary[sizeof(s_session_summary)];
 
 	union
@@ -293,52 +292,52 @@ struct s_message_parameters_update
 		bool has_map_update;
 		byte has_map_update_byte;
 	};
-	byte unknown395[3];
+	byte campaign_id_padding[3];
 	long campaign_id; /* NONE for multiplayer. */
 	long map_id; /* NONE if no map is selected. */
 	union
 	{
-		byte scenario_path[k_session_scenario_path_capacity];
-		char scenario_text[k_session_scenario_path_capacity];
+		byte scenario_path[k_session_scenario_path_length];
+		char scenario_text[k_session_scenario_path_length];
 	};
 	union
 	{
 		bool has_game_id;
 		byte has_game_id_byte;
 	};
-	byte unknown421[7];
+	byte game_id_padding[7];
 	byte game_id[sizeof(__int64)];
 	union
 	{
 		bool has_random_seed;
 		byte has_random_seed_byte;
 	};
-	byte unknown431[3];
+	byte initial_random_seed_padding[3];
 	long initial_random_seed;
 	union
 	{
 		bool has_simulation_kind;
 		byte has_simulation_kind_byte;
 	};
-	byte unknown439[3];
+	byte simulation_kind_padding[3];
 	long simulation_kind; /* e_session_simulation_kind */
 	union
 	{
 		bool has_game_variant;
 		byte has_game_variant_byte;
 	};
-	byte unknown441[3];
+	byte game_variant_padding[3];
 	byte game_variant[k_game_variant_size];
 	union
 	{
 		bool has_name;
 		byte has_name_byte;
 	};
-	byte unknown575;
+	byte replicated_name_padding;
 	union
 	{
-		word replicated_name[k_session_name_capacity];
-		wchar_t name_text[k_session_name_capacity];
+		word replicated_name[k_session_replicated_name_length];
+		wchar_t name_text[k_session_replicated_name_length];
 	};
 
 	union
@@ -381,7 +380,7 @@ struct s_message_parameters_update
 		bool has_difficulty_update;
 		byte has_difficulty_update_byte;
 	};
-	byte unknown1467;
+	byte difficulty_index_padding;
 	union
 	{
 		short difficulty_index;
@@ -412,7 +411,7 @@ struct s_message_parameters_update
 		bool has_destination;
 		byte has_destination_byte;
 	};
-	byte unknown1486[2];
+	byte destination_padding[2];
 	union
 	{
 		s_session_join_destination destination;
@@ -423,9 +422,9 @@ struct s_message_parameters_update
 		bool has_voice_relay_update;
 		byte has_voice_relay_update_byte;
 	};
-	byte unknown14cd[3];
+	byte voice_relay_member_index_padding[3];
 	long voice_relay_member_index; /* NONE clears the relay. */
-	byte unknown14d4[4];
+	byte trailing_padding[4];
 };
 CHECK_SIZE(s_message_parameters_update, 0x14d8);
 CHECK_OFFSET(s_message_parameters_update, update_count, 0x8);

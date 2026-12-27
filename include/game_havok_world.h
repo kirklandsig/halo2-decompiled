@@ -59,10 +59,11 @@ long __fastcall havok_cd_body_shape_key_get(s_havok_cd_body const *body);
    objects counted while components were disabled, which have no component. */
 void __fastcall havok_object_detach(long object_index);
 
-/* Builds the object's physics component and adds it to the world if the object's physics is active. The caller
-   detaches any old component first, since this function does not release it. The object's root must be in a
-   cluster and the object clear of the deletion flag (0x10). Such objects count toward the limit even while
-   component creation is disabled. */
+/* Builds the object's physics component and adds it to the world if the object's physics is active.
+   Only bipeds, vehicles, machines, crates and creatures qualify. The object's root must be in a cluster
+   and the object must be clear of the deletion flag (0x10). Eligible objects count toward the limit
+   even when component creation is disabled. The caller detaches any old component first because
+   this function does not release it. */
 void __stdcall havok_object_attach(long object_index);
 
 /* Attaches missing physics components to object_index and its descendants.

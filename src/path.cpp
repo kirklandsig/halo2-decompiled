@@ -293,8 +293,9 @@ PRIVATE bool path_location_has_blocked_edge(long edge_index, s_path_location con
 	return result;
 }
 
-// Returns true if the search reached the target sector and supplies the earliest straight approach on its route.
-// Walks back through parents while the line to each is clear and in the same coordinate frame.
+// Returns true if the search reached the target sector and supplies a point to approach the target from.
+// Starts at the sector's entry point and walks back through parents. It stops before the first parent
+// whose binding differs from the target's or whose horizontal line to the target is blocked.
 // is_path_start tells whether the approach begins at the start of the path.
 // An unreached sector gives false and leaves both outputs unchanged.
 // @retail 0x270640
@@ -439,8 +440,8 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 	s_path_lookup_view *lookup = (s_path_lookup_view *)state;
 	s_path_source const *input = &state->source;
 	long edge_indices[k_path_reconstructed_maximum_steps];
-	short previous_index = NONE;
-	s_path_node_key_view *previous = NULL;
+	short child_index = NONE;
+	s_path_node_key_view *child = NULL;
 	bool complete = true;
 	short link_count = 0;
 	s_path_node_key_view *node = &lookup->nodes[node_index];
@@ -485,13 +486,14 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 			if (count == 0)
 				count = node->depth + 1;
 			steps[node->depth].sector_index = node->sector_index;
-			if (previous_index == NONE)
+			if (child_index == NONE)
 				steps[node->depth].point = result->path_destination;
 			else
 			{
-				steps[node->depth].point = previous->entry_point;
-				if (previous->target.type == NONE)
-					edge_indices[node->depth] = previous->target.index;
+				// The exit from this sector is the entry to its child on the route.
+				steps[node->depth].point = child->entry_point;
+				if (child->target.type == NONE)
+					edge_indices[node->depth] = child->target.index;
 			}
 
 			// Build explicit entry and exit endpoints for jumps, climbs and vertical entries.
@@ -518,8 +520,8 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 				steps[node->depth - 1].surface_index = (short)node->target.index;
 			}
 		}
-		previous_index = node_index;
-		previous = node;
+		child_index = node_index;
+		child = node;
 		node_index = node->parent;
 	}
 

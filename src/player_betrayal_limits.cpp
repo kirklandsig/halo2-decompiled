@@ -65,7 +65,7 @@ void player_betrayal_limits_update(void)
 {
 	dword now_ms = GetTickCount();
 
-	for (long local_player = players_first_active_local_player(); local_player != NONE;
+	for (long local_player = first_user_with_a_player(); local_player != NONE;
 		local_player = local_player_next_inline(local_player))
 	{
 		long player_index = player_get_index(local_player);

@@ -344,7 +344,7 @@ public:
 		long flags, long state_size, long state);
 	virtual bool apply_update(s_entity_slot *entity, long flags, long state_size, void *state);
 	virtual bool remove_from_game(s_entity_slot *entity);
-	// The new host accepts the score table without registering an identifier here.
+	// Always returns true so the new host keeps the score table. It registers no identifier here.
 	virtual bool accept_on_host_change(s_entity_slot *entity)
 	{
 		return true;
@@ -373,7 +373,7 @@ struct s_king_globals_update
 };
 
 /* A territory's holder is a player slot even in a team game. Each player also has a current territory
-   and a HUD progress value from 0 to 63 for neutralizing or capturing it. The codec adds
+   and a heads-up display (HUD) progress value from 0 to 63 for neutralizing or capturing it. The codec adds
    one to the signed index so NONE becomes zero. s_territories_state_update stores bytes. */
 struct s_territories_globals_update
 {
@@ -470,8 +470,9 @@ long c_ctf_globals_entity_definition::get_state_size()
 	return sizeof(s_ctf_globals_update);
 }
 
-// Estimates the smallest requested part including 11 flag bits. The estimates for slot timers and item flags
-// count all nine values and omit their presence bits. With no shared part requested, the initial estimate
+// Estimates the smallest requested part including 11 flag bits. Flags and bombs have one slot
+// per team and one neutral slot. The estimates for timers and item flags count all nine slots
+// and omit their individual presence bits. With no shared part requested, the initial estimate
 // of six extra flag bits is already smaller than every candidate.
 // @retail 0x998e0
 void c_ctf_globals_entity_definition::estimate_update_bits(long entity, s_update_state const *pending_update, long *bits)

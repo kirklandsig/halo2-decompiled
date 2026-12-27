@@ -78,7 +78,7 @@ struct s_walker_state
 	long support_component_index;
 	long support_rigid_body_index;
 	transform4x3f matrix;
-	long unknown58; // Walkers clear this to NONE with the material and never read it.
+	long cleared_with_material; // Walkers clear this to NONE with the material and never read it.
 	long support_object_index;
 	short material;
 	byte walk_ticks;
@@ -103,7 +103,7 @@ void character_physics_reset_walker(s_walker_state *state)
 	state->walk_ticks = 0;
 	state->normal = *g_real_math_up3d;
 	*(volatile short *)&state->material = g_surface_material_none;
-	*(volatile long *)&state->unknown58 = NONE;
+	*(volatile long *)&state->cleared_with_material = NONE;
 	state->support_object_index = NONE;
 	state->support_component_index = NONE;
 	state->support_rigid_body_index = NONE;
@@ -112,7 +112,7 @@ void character_physics_reset_walker(s_walker_state *state)
 }
 
 // Chooses the direction for the movement animation from the larger horizontal component of the controls.
-// Without any input the direction stays as it was.
+// Vertical input alone selects forward. Without any input the direction stays as it was.
 // @retail 0x1f1930
 void character_physics_select_step_direction(s_biped_physics_move *move, s_biped_movement_input const *input)
 {
@@ -135,7 +135,7 @@ void character_physics_select_step_direction(s_biped_physics_move *move, s_biped
 	}
 }
 
-// Saves the ground normal and material, using the default material for NONE.
+// Saves the ground normal and material. A contact index of NONE selects the default material.
 // The union and the repeated test match the original compiler's code.
 // @retail 0x1f1df0
 void character_physics_set_ground_surface(s_walker_state *state, long component_index, long contact_index, vector3f const *normal)
@@ -643,7 +643,8 @@ void character_physics_compute_walking_velocity(s_walker_state *history, vector3
 			limited = delta;
 		if (!limited_step || can_follow_surfaces)
 			is_slipping = false;
-		/* Ground adhesion presses the character down unless an external force or script disables it. */
+		/* Ground adhesion presses the character toward the supporting surface unless an external force or script
+		   disables it. */
 		if (!input->has_external_force && g_physics_globals->ground_adhesion_resume_time - g_game_time_globals->game_time <= 0)
 		{
 			limited.i -= input->support_normal.i * k_ground_adhesion_speed;
@@ -1046,7 +1047,7 @@ void character_physics_update_ground_contact(byte const *request, s_walker_state
 		history->normal = *g_real_math_up3d;
 		short *material = &history->material;
 		*material = g_surface_material_none;
-		history->unknown58 = NONE;
+		history->cleared_with_material = NONE;
 		long selected = NONE;
 		long most_upright_contact_index = NONE;
 		history->landing_speed = 0.0f;
@@ -1147,7 +1148,7 @@ void character_physics_update_ground_contact(byte const *request, s_walker_state
 		{
 			history->normal = *g_real_math_up3d;
 			history->material = g_surface_material_none;
-			history->unknown58 = NONE;
+			history->cleared_with_material = NONE;
 			history->landing_speed = 0.0f;
 			if (jumped_or_recently_jumped)
 				result->flags |= k_contact_airborne;

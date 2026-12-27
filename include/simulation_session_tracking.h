@@ -5,8 +5,9 @@
 #ifndef SIMULATION_SESSION_TRACKING_H
 #define SIMULATION_SESSION_TRACKING_H
 
-/* How far this machine is with getting into the running game. Without an answer from the simulation world, the
-   state of the network session tells it. */
+/* Shows how far this machine has come in joining the game. Without a simulation world the stage is
+   _connection_stage_none. If the world gives no stage and the session manager is in a game or match,
+   the watcher uses the network session's state. */
 enum e_connection_stage
 {
 	_connection_stage_none,
@@ -29,8 +30,9 @@ struct s_simulation_world_owner;
 struct s_machine_address;
 struct s_simulation_player_update;
 
-/* Copies machine addresses and identifies the local machine from session membership. Falls back to
-   the game options without a session. A live session also registers the watcher with the channel monitor. */
+/* Copies machine addresses and identifies the local machine from session membership. The watcher
+   uses a session with a nonzero state and a roster and registers itself with the channel monitor.
+   Without a session it uses the game options. */
 void __fastcall simulation_watcher_initialize_machines(s_simulation_world_owner *watcher);
 
 /* Returns an e_connection_stage, from which session_join_get_progress chooses a message. */
@@ -68,10 +70,11 @@ void __stdcall simulation_watcher_collect_player_updates(
 	s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates);
 
 /* Follows host changes, updates membership and views and returns true if the simulation can continue.
-   Local games succeed immediately. The host updates views only while hosting. A peer updates them
-   while established or leaving. Other nonzero session states disconnect the world and return true.
-   Returns false without a world or if a transition or update fails. A network game also requires
-   a session in a nonzero state and a session manager in a game or match. */
+   Each view tracks a connection to a remote machine. The host updates its views of clients only
+   while hosting. A peer updates its view of the host while established or leaving.
+   Other nonzero session states disconnect the world and return true.
+   Local games succeed immediately. Returns false without a world or if a transition or update fails.
+   A network game also requires a session in a nonzero state and a session manager in a game or match. */
 bool __fastcall simulation_watcher_update(s_simulation_world_owner *watcher);
 
 #endif

@@ -1,5 +1,6 @@
-/* An effect starts on an object, at given markers or at an impact and plays the events of its tag one
-   after the other. */
+/* These functions start, update, draw and end effects on objects, at given markers or at impacts.
+   The effect's tag holds its settings and the events it plays in order. A marker gives a position
+   and direction. See effects.h for s_effect_marker and s_effect_parameters. */
 
 #ifndef EFFECT_INSTANCES_H
 #define EFFECT_INSTANCES_H
@@ -116,7 +117,8 @@ void __fastcall effect_new_at_markers(
    those on a first person weapon. */
 bool __fastcall effects_any_near_player(void);
 
-/* Queues lens flares and both kinds of beams and updates liquid opacity for running, visible events. */
+/* Queues lens flares, sprite beams and beams from the event's beam list for running, visible events.
+   Also updates liquid opacity. */
 void __fastcall effects_submit_visible_parts(void);
 
 /* Updates attachments and visibility, releases finished effects and advances events by one game tick. */
@@ -140,8 +142,9 @@ bool __fastcall effect_sustain_with_motion(
    ends the search even if later slots have effects. */
 void __fastcall object_update_effect_locations(long object_index);
 
-/* Returns true if it finds the first sound location and writes its world position, direction and
-   the effect's scale_a. Returns false if the location is missing. */
+/* Returns true if it finds the first sound marker and writes its world position, direction and
+   the effect's scale_a. Returns false if the marker list is empty. The caller must supply a live
+   effect whose tag has a valid looping_sound_location index. */
 bool __fastcall effect_get_looping_sound_position(
 	long effect_index, point3f *point, vector3f *forward, real *scale);
 

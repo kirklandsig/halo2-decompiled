@@ -4,6 +4,7 @@
    schedules detail sounds. looping_sound_feed_voice streams each track to the driver.
    Loops with the same owner can share a controller to coordinate their start times, sound choices
    and Doppler shifts, the changes in pitch as a source approaches or recedes.
+   A source identifier and a sound definition select a loop. The controller owner can be a separate key.
    A voice is a playback channel. sound_voice_build_channel_properties also serves one-shot sounds. */
 
 #include "static_memory_pool_state.h"
@@ -383,8 +384,9 @@ bool looping_sound_controllers_initialize(void)
 }
 
 // Updates the controller's Doppler shifts once per change in the low bit of the source update count.
-// The first world source in a new phase sets the shift for each active local listener.
-// If the first source is outside the world, it clears all shifts. The fallback skips this update.
+// The first source in each phase sets the shifts for the whole group. A source in the world sets
+// a shift for each active local listener. Any other source clears all shifts.
+// The fallback skips this update.
 // @retail 0x219ed0
 void c_synchronized_sound_group::update_listener_doppler(s_sound_source_location const *source, bool source_update_phase)
 {
@@ -392,7 +394,7 @@ void c_synchronized_sound_group::update_listener_doppler(s_sound_source_location
 	{
 		if (source->spatialization == _sound_spatialization_in_world)
 		{
-			for (long index = players_first_active_local_player(); index != NONE; index = players_next_active_local_player(index))
+			for (long index = first_user_with_a_player(); index != NONE; index = next_user_with_a_player(index))
 				doppler_pitches[index] = sound_listener_get_doppler_pitch(index, &source->spatial);
 		}
 		else
@@ -671,7 +673,7 @@ void looping_sound_link_sound(long looping_sound_index, short track_index, long 
 // Returns the loop with this definition and source identifier, or NONE.
 // The same source can have separate loops for different definitions.
 // @retail 0x21cf80
-long looping_sound_index_of_owner(long definition_index, long identifier)
+long looping_sound_index_by_definition_and_identifier(long definition_index, long identifier)
 {
 	s_record_pool *pool = LOOPING_SOUNDS;
 	long index = next_sound_datum(pool, NONE);
@@ -1287,7 +1289,7 @@ bool looping_sound_prepare_detail(s_looping_detail_definition const *detail, lon
 		if (player_count > 0)
 		{
 			long skip = random_index(&g_random_seeds->seed, (short)player_count);
-			long player = players_first_active_local_player();
+			long player = first_user_with_a_player();
 			while (skip > 0)
 			{
 				player = local_player_next_inline(player);
@@ -2018,7 +2020,7 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 			// Use one instance for all spatial sources of a shared loop.
 			bool shared = source->spatialization && (definition->flags & _looping_sound_shared_flag);
 			long group_identifier = shared ? definition_index | _sound_owner_shared_tag_mark : identifier;
-			long looping_sound_index = looping_sound_index_of_owner(definition_index, group_identifier);
+			long looping_sound_index = looping_sound_index_by_definition_and_identifier(definition_index, group_identifier);
 			bool created = false;
 			result = true;
 			if (looping_sound_index != NONE)

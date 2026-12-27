@@ -292,7 +292,8 @@ struct s_weapon_barrel
 	real shot_output; // Model input, 1 at a shot, then falling.
 	real spread_fraction; // Place between the minimum and maximum spread.
 	real kick_fraction; // Place between the minimum and maximum kick of the player's view.
-	real shots_due; // Shots owed above one per tick.
+	real shots_due; // At more than one shot per tick, this gains the full rate in shots per tick.
+	// Each accepted extra shot spends one whole unit.
 	real accumulator; // Fractions of a tick left over from the recovery times.
 	short extra_shots; // Shots beyond the first in this tick.
 	byte marker_counter; // Advances the muzzle once per accepted shot, even when it includes extra shots.
@@ -325,7 +326,8 @@ struct s_weapon_trigger
 		dword flags;
 		struct
 		{
-			dword is_rearmed : 1; // Released since the shot of the last pull.
+			dword is_rearmed : 1; // The trigger can request another shot on a fresh pull.
+			// A request clears this flag. Blocked input can set it again.
 			dword : 2;
 			dword has_detected_press : 1; // This pull has already counted as a press.
 			dword has_detected_hold : 1;
@@ -419,7 +421,7 @@ struct s_weapon
 	byte unknown198[0x19e - 0x198];
 	short draw_delay_ticks;
 	byte unknown1a0[2];
-	short second_barrel_shot_count;
+	short second_barrel_projectile_multiplier;
 	s_weapon_barrel barrels[k_weapon_barrel_slots];
 	s_weapon_trigger triggers[k_weapon_trigger_slots];
 	s_weapon_magazine magazines[k_weapon_magazine_slots];
@@ -437,7 +439,7 @@ CHECK_OFFSET(s_weapon, status_low, 0x16c);
 CHECK_OFFSET(s_weapon, input_commands, 0x16e);
 CHECK_OFFSET(s_weapon, controls, 0x16e);
 CHECK_OFFSET(s_weapon, barrel_accumulator, 0x175);
-CHECK_OFFSET(s_weapon, second_barrel_shot_count, 0x1a2);
+CHECK_OFFSET(s_weapon, second_barrel_projectile_multiplier, 0x1a2);
 CHECK_OFFSET(s_weapon, objective_index, 0x17e);
 CHECK_OFFSET(s_weapon, heat, 0x180);
 CHECK_OFFSET(s_weapon, charged_output_fraction, 0x188);
@@ -1929,7 +1931,7 @@ bool weapon_magazine_begin_reload(long weapon_index, short magazine_index)
 	bool result = false;
 	short state;
 
-	if (WEAPON_DEFINITION(weapon)->reload_style == _reload_style_interruptible)
+	if (WEAPON_DEFINITION(weapon)->weapon_behavior_style == _weapon_style_interruptible_reload)
 	{
 		if (magazine->state == _magazine_reload_later_stage || magazine->state == _magazine_between_stages)
 			state = _magazine_reload_later_stage;
@@ -1992,7 +1994,7 @@ bool weapon_reload_and_reset_triggers(long weapon_index, long magazine_index)
 				if (barrel->state != _barrel_firing)
 					barrel->has_dry_fired = false;
 			}
-			if (definition->reload_style != _reload_style_interruptible)
+			if (definition->weapon_behavior_style != _weapon_style_interruptible_reload)
 				weapon_barrel_reset(weapon_index, (short)i);
 		}
 	}
@@ -2399,8 +2401,8 @@ void weapon_projectile_spread_direction(vector3f *direction, vector3f const *axi
 	}
 }
 
-/* Reports a press or a hold once the pull has lasted for ticks. A rise from pull_baseline below the threshold
-   is a press. A larger or equal rise is a hold, as is any pull of at least 250. */
+/* Reports a press or a hold once the pull has lasted for ticks. A pull of at least 250 is always a hold.
+   A weaker pull is a press if the rise from pull_baseline is below the threshold. Otherwise it is a hold. */
 PRIVATE __forceinline void weapon_trigger_hold(s_weapon *weapon, long ticks, long threshold, bool *pressed, bool *held)
 {
 	long delta = weapon->trigger_pull - weapon->pull_baseline;
@@ -2483,8 +2485,9 @@ void weapon_trigger_read_pull(long weapon_index, long trigger_index, bool *press
 	weapon->trigger_pull = 0;
 }
 
-// Two flags that weapon_barrel_create_projectiles reads through this view to match the original's code: whether
-// a unit is dead, and whether the holder of a weapon has zoomed in.
+// weapon_barrel_create_projectiles reads two flags through this view to match the original's code.
+// On a unit, body_depleted is the flag of the same name in s_object_common_datum.
+// On a weapon, is_zoomed is the k_weapon_control_zoom bit of s_weapon::input_commands.
 struct s_weapon_status_bits
 {
 	byte unknown000[0x10a];
@@ -2549,13 +2552,13 @@ bool weapon_barrel_can_fire(long weapon_index, short barrel_index, bool ignore_m
 			s_weapon_magazine *magazine = &weapon->magazines[magazine_index];
 			if (magazine->rounds_loaded < barrel_definition->rounds_per_shot &&
 				!TEST_FIELD_BIT(barrel_definition->allows_partial_shots) &&
-				(definition->reload_style == _reload_style_interruptible || (flags & k_barrel_dry_fired)))
+				(definition->weapon_behavior_style == _weapon_style_interruptible_reload || (flags & k_barrel_dry_fired)))
 				goto done;
 			if (magazine->rounds_loaded < barrel_definition->rounds_minimum && (flags & k_barrel_dry_fired))
 				goto done;
 			if (magazine->state && !ignore_magazine_state)
 			{
-				if (definition->reload_style != _reload_style_interruptible)
+				if (definition->weapon_behavior_style != _weapon_style_interruptible_reload)
 					goto done;
 				weapon_notify_player_view(weapon_index, _first_person_idle);
 				weapon_magazine_enter_reload_phase(_magazine_waiting_to_chamber, weapon_index, magazine_index);
@@ -3343,8 +3346,9 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 	object_wake_with_parents(weapon_index);
 
 	// Count all extra shots due this tick. If the magazine can cover one full shot but not all of them,
-	// the check below drops the extras. With less than one full shot, it keeps the extras and tests
-	// whether the barrel allows partial shots and has its minimum number of rounds.
+	// the check below requests just one. The extras stay in shots_due for a later attempt.
+	// With less than one full shot, it keeps the extras in this attempt and tests whether the barrel
+	// allows partial shots and has its minimum number of rounds.
 	if (barrel->shots_due >= 1.0f)
 	{
 		extra_shot_count = (long)floor(barrel->shots_due);
@@ -3525,7 +3529,7 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 				recoil_target = gunner_index;
 			unit_apply_weapon_recoil_damage(recoil_target, recoil_damage_index);
 		}
-		if (definition->reload_style == _reload_style_second_barrel_overheat && barrel_index == _weapon_barrel_1)
+		if (definition->weapon_behavior_style == _weapon_style_second_barrel_overheat && barrel_index == _weapon_barrel_1)
 			weapon->fired_second_barrel = true;
 		if (unit_index != NONE)
 		{
@@ -3717,7 +3721,7 @@ bool __stdcall weapon_tick(long weapon_index)
 			long owner = weapon_get_inventory_owner(weapon_index);
 			if (owner != NONE)
 				unit_zoom_cancel(owner, false);
-			if (definition->reload_style == _reload_style_second_barrel_overheat &&
+			if (definition->weapon_behavior_style == _weapon_style_second_barrel_overheat &&
 				(bool)((weapon->status_flags >> _weapon_fired_second_barrel_bit) & 1))
 				weapon->status_low &= k_weapon_clear_second_barrel;
 			else
@@ -4377,7 +4381,7 @@ struct s_barrel_damage_event
 	short shot_identifier;
 	byte unknown80[4];
 	byte attack_category;
-	byte unknown85[3];
+	byte unused_after_attack_category[3];
 };
 CHECK_OFFSET(s_barrel_damage_event, location, 0x1c);
 CHECK_OFFSET(s_barrel_damage_event, scale, 0x54);
@@ -4530,6 +4534,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 		if (!(TEST_FIELD_BIT(barrel_tag->uses_marker_aim)) && unit_index != NONE)
 		{
 			s_unit_record *unit = UNIT_RECORD_AT(unit_index);
+			// When s_object_common_datum::body_depleted is set, the unit supplies no aim correction.
 			if (!TEST_FIELD_BIT(((s_weapon_status_bits *)unit)->body_depleted))
 			{
 				long player_index = unit->controlling_player;
@@ -4655,15 +4660,16 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 		}
 		long projectile_definition_index;
 		short projectile_count;
-		// A positive second_barrel_shot_count makes the first barrel use the second barrel's projectile.
-		// It multiplies the first barrel's projectile count and is then cleared.
+		// The first muzzle to use the multiplier takes the second barrel's projectile
+		// and multiplies the first barrel's count. Later muzzles use their usual settings.
 		// The barrel's extra shots for this tick apply separately below.
-		if (barrel_index == _weapon_barrel_0 && weapon->second_barrel_shot_count > 0)
+		if (barrel_index == _weapon_barrel_0 && weapon->second_barrel_projectile_multiplier > 0)
 		{
 			s_weapon_barrel_definition const *second_barrel = &definition->barrels[_weapon_barrel_1];
 			projectile_definition_index = second_barrel->projectile_definition_index;
-			projectile_count = BARREL_SETTING(short, barrel_tag, projectile_count) * weapon->second_barrel_shot_count;
-			weapon->second_barrel_shot_count = 0;
+			projectile_count = BARREL_SETTING(short, barrel_tag, projectile_count) *
+				weapon->second_barrel_projectile_multiplier;
+			weapon->second_barrel_projectile_multiplier = 0;
 		}
 		else
 		{
@@ -4728,6 +4734,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 					high = high * barrel_blend + BARREL_SETTING(real, barrel_tag, spread_maximum) * (1.0f - barrel_blend);
 					spread = low + (high - low) * fraction;
 				}
+				// k_weapon_control_zoom in input_commands can suppress the random cone. Fan spacing still applies.
 				if (!(TEST_FIELD_BIT(barrel_tag->no_spread_when_zoomed) &&
 					TEST_FIELD_BIT(((s_weapon_status_bits *)weapon)->is_zoomed)))
 				{

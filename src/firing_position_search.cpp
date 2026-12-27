@@ -524,8 +524,9 @@ bool squad_has_nearby_firing_position(long actor_index, s_path_node_position con
 	return result;
 }
 
-// Adds squad positions and returns true for a target with a nonnegative area count or an order
-// with its own area list. Neither case requires a position to qualify.
+// Adds squad positions and returns true if the squad has a target with a nonnegative area count
+// or, in the absence of a target, an order with its own area list. Neither case requires a position to qualify.
+// A target takes precedence over orders even when its area count is negative.
 // An order can send the search to another squad, in which case the function returns that squad's result.
 // Without a target or orders, it tries the starting zone and returns false even if it adds positions.
 // The parameters are read through pointers to match the original's code.

@@ -1872,8 +1872,9 @@ void squad_select_target_areas(long order_index, long squad_index)
 	SQUAD_FIELD(squad, long, target_area_update_time) = g_game_time_globals->game_time;
 }
 
-/* Wakes a squad that is bound to the loaded structure bsp and returns whether it is active. Actors that
-   cannot be active go to the unassigned list and remember the squad. */
+/* Wakes a squad bound to the loaded structure BSP and returns true if the squad is active afterward.
+   Only a sleeping squad tries to wake its members. Actors that fail to wake go to the unassigned
+   list and remember the squad. */
 // @retail 0x203bf0
 bool squad_wake_members(long squad_index)
 {
@@ -2742,8 +2743,10 @@ void squad_update_all(void)
 // Spawns squad members and the vehicles specified by their starting locations.
 // Does nothing while the AI is inactive. actor_count gives the number of tries, or NONE for the
 // count for this difficulty. A location_index other than NONE allows one try at that location.
-// A placed vehicle can accept the request and call back with from_vehicle set at its spawn event.
-// It opens first if it is closing. Once a vehicle accepts a request, this call skips all remaining
+// A placed vehicle can accept the request and call back with from_vehicle set. It opens first
+// if it is closing. The spawn countdown uses the animation event time or three seconds without
+// an event. The vehicle calls back only if a positive countdown reaches zero and it is still intact.
+// Once a vehicle accepts a request, this call skips all remaining
 // direct spawns and skips squad initialization. Otherwise it sets up the squad's first order if
 // needed and updates activity. collect_garbage requests cleanup before each actor is created.
 // Even a failed spawn can advance activation timers for other squads.

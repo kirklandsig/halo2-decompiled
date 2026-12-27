@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* Finds the baked lighting, computed when the map was made, that the structure stores for objects placed by the
-   scenario. Start at objects_match_baked_lighting for it. Also tells whether a new object is still kept awake,
-   sets an object's shield with its recharge delay and holds small helpers for flags, bit vectors and angles. */
+/* Finds the lighting computed when the map was made for objects placed by the scenario.
+   Start at objects_match_baked_lighting. object_get_lightmap_models checks whether an object's models
+   have the data used to look up lighting at a collision hit.
+   Also tells whether a new object is still kept awake, sets an object's shield and recharge delay,
+   and provides helpers for flags, animation node masks and angles. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -223,9 +225,10 @@ void objects_match_baked_lighting(void)
 		object_match_baked_lighting(state.iterator.object_index);
 }
 
-// Gets the object's render and collision model indices and returns true if both models exist and the
-// render model has lighting weights for each vertex and triangle lookup tables for its sections.
-// The game uses these to look up the lighting at a triangle hit by a collision trace.
+// Gets the object's render and collision model indices and returns true if both models exist and
+// the render model has at least one light transfer entry and one section triangle table.
+// The game uses the vertex lighting weights and triangle tables to look up the lighting at a
+// triangle hit by a collision trace.
 // If either model is missing, both outputs stay unchanged. If both exist, the function writes both
 // indices even when it returns false.
 // @retail 0xbf9a0

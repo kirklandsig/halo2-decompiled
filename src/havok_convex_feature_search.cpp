@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // havok_convex_find_closest_features, near the end, finds the nearest vertices, edges or faces of two convex shapes.
 // A support vertex lies farthest along a chosen direction.
+// Each vector has four components (lanes). A vertex uses three for position and the fourth for its ID.
 // The search starts from cached vertices and alternates which shape it queries first.
 // It refines the separating plane or uses a penetration query when the shapes overlap.
 // When a feature reaches four vertices, search_reduce_features in convex_search_internal.h
@@ -453,9 +454,12 @@ __forceinline bool search_new_point(__m128 const &first_corner, __m128 const &se
 #define SEARCH_VERTEX_ID(point) (*(unsigned short const *)&(point).m128_f32[k_search_vertex_id_lane])
 
 // Searches for the closest features of two convex shapes, starting from their cached vertices.
-// On success the result packs the unit normal and signed distance into one vector. The search saves both sets
-// of vertex IDs for the next query and returns the search status. Zero means success, 1 a full penetration
-// hull, 2 a failed penetration query and 3 a skipped penetration query.
+// On success the result packs the unit normal and signed distance into one vector.
+// The search saves both sets of vertex IDs for the next query and returns the search status.
+// The penetration query builds a convex hull from differences between opposing support points.
+// It expands the hull to measure how far the shapes overlap.
+// Zero means success. Status 1 means the hull runs out of room for vertices or faces.
+// Status 2 means the penetration query fails. Status 3 means the search skips that query.
 // @retail 0x3048a0
 int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pair_support_shape const *first_shape, c_havok_pair_support_shape const *second_shape, c_query_transform const *transform, s_havok_convex_search_state *state, s_havok_convex_search_result *closest)
 {

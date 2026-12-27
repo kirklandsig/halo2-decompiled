@@ -1,7 +1,8 @@
 // @flags /O2 /Gr
 // The callbacks that prepare each subsystem for a save or load and restore its connections to the game state.
 // Start at g_game_state_module_callback_table for the order in which they run.
-// decal_vertex_cache_initialize, at the end, makes the vertex buffer and cache for decals.
+// decal_vertex_cache_initialize, at the end, makes the vertex buffer and cache for decals,
+// marks that the renderer draws on surfaces.
 
 #include "tag_groups.h"
 #include "object_kinds.h"
@@ -71,14 +72,14 @@ enum
 // This view stores the last update tick as a signed long.
 struct s_sound_system_clock_view
 {
-	byte unknown00[0x78];
+	byte channel_and_voice_state[0x78];
 	byte initialized;
-	byte unknown79[0x80 - 0x79];
+	byte settings_and_update_state[0x80 - 0x79];
 	long last_update_ticks;
 	long clock_milliseconds;
-	byte unknown88[0x1f8 - 0x88];
+	byte listeners_environments_and_fades[0x1f8 - 0x88];
 	long ambience_index;
-	byte unknown1fc[4];
+	byte ambience_time[4];  // A real in s_sound_system_view.
 	long previous_ambience_index;
 };
 
@@ -650,7 +651,8 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 	}
 
 	/* Restores the sound settings and effect tracks and clears the slots for sounds that play once.
-	   The four gains and the filter frequency and gain that follow them form one s_sound_driver_volumes. */
+	   The four gains and the filter frequency and gain that follow them form one s_sound_driver_volumes.
+	   Filling the slots with 0xff sets each tag_index to NONE, which marks a free slot. */
 	globals = g_object_looping_sound_globals;
 	sound_driver_set_volumes((s_sound_driver_volumes const *)globals->gains);
 	memset(globals->slots, 0xff, (long)sizeof(globals->slots));
@@ -759,6 +761,7 @@ void decal_vertex_cache_initialize()
 	*(byte **)(resource + (long)offsetof(D3DResource, Data)) = buffer;
 
 	// The allocator lives in the save. The separate handles table maps each block to its group's first decal.
+	// Filling the table with 0xff sets every handle to NONE because no block has an owner yet.
 	void *table = g_game_state_allocator->allocate(k_decal_vertex_cache_table_bytes);
 	physical_memory_allocator_setup((s_page_cache_allocator *)table, "decal vertex cache", k_decal_vertex_page_count,
 		k_decal_vertex_page_shift, k_decal_vertex_block_count, decal_vertex_cache_on_block_delete,

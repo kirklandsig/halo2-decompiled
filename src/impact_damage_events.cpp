@@ -167,7 +167,7 @@ struct s_collision_damage_event
 	short material_index;
 	byte unknown7e[6];
 	byte attack_category;
-	byte unknown85[3];
+	byte unused_after_attack_category[3];
 
 	s_collision_damage_event() : material_index(NONE) {}
 };
@@ -283,7 +283,8 @@ bool havok_collision_apply_transferred_damage(point3f const *position, long obje
 			s_object_definition *striker_definition = (s_object_definition *)
 				g_tag_instances[other->definition_index & k_tag_index_mask].bytes;
 
-			// A recent impact adds speed to the striker and amplifies the impulse.
+			// A recent impact adds its recorded speed to the striker's speed.
+			// It also increases the larger impulse if that impulse reaches 0.001.
 			s_havok_component_rigid_body const *rigid_body = &component->rigid_bodies[0];
 			vector3f velocity = rigid_body->linear_velocity;
 			real striker_speed = magnitude3d(&velocity);

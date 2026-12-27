@@ -201,10 +201,10 @@ CHECK_OFFSET(s_object_marker, matrix.left, 0x48);
 CHECK_OFFSET(s_object_marker, matrix.up, 0x54);
 CHECK_OFFSET(s_object_marker, matrix.position, 0x60);
 
-// Returns true if the horizontal path from the owner's ground point to the proposed firing point tests clear.
-// The caller still checks the returned sector. The point stays at the cover marker's height.
-// The right pose steps along the marker's horizontal left axis, the left pose steps against it
-// and the center pose has no side offset. All three step back along the marker's projected up axis.
+// Returns true if the horizontal path from the root object's stored ground point to the proposed firing point tests
+// clear. The caller still checks the returned sector. The point stays at the cover marker's height. The right pose
+// steps along the marker's horizontal left axis, the left pose steps against it and the center pose has no side offset.
+// All three step back along the marker's projected up axis.
 // @retail 0x26e180
 bool dynamic_firing_points_project_marker(long record_index, s_object_marker const *marker, short pose,
 	point3f *output_world_point, s_path_node_position *output, long *output_sector)
@@ -356,7 +356,7 @@ struct s_dynamic_firing_position
 		s_path_node_position point;
 		struct
 		{
-			byte unknown00[0xe];
+			byte position_and_binding[0xe];
 			word flags;
 		};
 	};

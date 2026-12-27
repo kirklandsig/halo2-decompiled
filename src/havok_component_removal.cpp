@@ -121,7 +121,7 @@ void havok_component_remove_from_world(s_havok_component *component)
 	}
 	if (component->query_shape_volume)
 		((c_contact_query_world *)g_physics_simulation_world)->remove(component->query_shape_volume);
-	if (component->query_bounds_volume)
-		((c_contact_query_world *)g_physics_simulation_world)->remove((void *)component->query_bounds_volume);
+	if (component->query_bounds_volume_address)
+		((c_contact_query_world *)g_physics_simulation_world)->remove((void *)component->query_bounds_volume_address);
 	component->is_in_world = false;
 }

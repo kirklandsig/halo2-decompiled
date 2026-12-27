@@ -116,11 +116,11 @@ class c_channel_effects_view
 public:
 	virtual void initialize(void *settings, void *buffers, bool rear) = 0;
 	virtual void dispose() = 0;
-	virtual void set_i3dl2(void *parameters, long unused) = 0;
+	virtual void set_i3dl2(void *parameters, long unused_surround) = 0;
 	virtual void add_effect_sends(s_sound_send_parameters *parameters, bool rear, long channel_type, s_mixbin_settings *mixbins) = 0;
 	virtual void add_send(long mixbin, long channel_type, s_decibels gain, s_mixbin_settings *mixbins) = 0;
 	virtual void add_source_mixbins(s_looping_channel_properties const *source, bool rear, long channel_type, s_mixbin_settings *mixbins) = 0;
-	virtual void add_sends(s_sound_send_parameters *parameters, bool unused, long channel_type, s_mixbin_settings *mixbins) = 0;
+	virtual void add_sends(s_sound_send_parameters *parameters, bool unused_surround, long channel_type, s_mixbin_settings *mixbins) = 0;
 };
 
 /* Silence for a gain below the floor; a second constant beside g_sound_silence_db, to match the original's code. */
@@ -185,9 +185,9 @@ PRIVATE inline s_decibels gain_to_decibels(real gain)
    the voice's input mix bin. Two buffers can play the sound from that bin. The 3D buffer
    places it around the listener. The other buffer, called the submix, feeds the effect sends.
    Other sounds use the volume of their streams.
-   Unless initialization forces an update, the overall gain must change by at least 0.1 dB
-   and pitch by at least 1.5 device steps. An octave is 4096 steps. The keep_pitch flag skips
-   pitch updates even during initialization.
+   The driver tests gain and pitch independently. Unless initialization forces an update,
+   it sends a gain change of at least 0.1 dB or a pitch change of at least 1.5 device steps.
+   An octave is 4096 steps. The keep_pitch flag skips pitch updates even during initialization.
    The driver tests the sends separately. It compares the left and right send gains to zero
    when the source does not mix the sound itself. A change in speaker gains alone does not
    rebuild the sends. */

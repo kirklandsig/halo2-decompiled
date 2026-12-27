@@ -3,6 +3,7 @@
    its object in position, color and radius. The partition lists the lights that reach each cluster
    (region) of the level. The renderer uses the light's shape for drawing and its projections to
    find the clusters visible from the light.
+   The scenario lists the lights placed in the map. A node is a moving part of a model.
    A marker gives a position and orientation on a model where a light can attach.
    Start at lights_advance_tick, near the end. For drawing, lights_update_distance_fades adjusts
    brightness and shadows for the camera and light_submit_lens_flare queues flares and beams. */
@@ -106,7 +107,8 @@ enum { k_light_limit = 350 };
 __declspec(noinline) void lights_reset();
 
 // Empties the light pool and the light partition and sets the light globals back to their start values.
-// @retail 0xc0040
+// Filling every byte of a cluster's list head with 0xff sets its index to NONE.
+ // @retail 0xc0040
 void lights_reset()
 {
 	data_make_valid_inlined(g_lights);
@@ -1246,9 +1248,10 @@ void __stdcall light_connect_to_map(long light_index)
 	if (!(flags & k_light_datum_connected_flag) && light->location.cluster_index == NONE &&
 		(definition->signed_flags & k_light_moves_into_free_space_flag) && light->radius > 0.0f)
 	{
-		real distance;
+		// The light takes the fitted center and keeps its original radius.
+		real fitted_radius;
 		collision_fit_sphere_in_free_space(k_collision_light_sphere_mask, &light->centre, light->radius,
-			light_index, NONE, &light->centre, &distance);
+			light_index, NONE, &light->centre, &fitted_radius);
 		light->location_point = light->centre;
 	}
 	s_location *location = &light->location;

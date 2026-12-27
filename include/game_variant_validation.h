@@ -114,9 +114,9 @@ enum
 	_variant_team_objectives = 0,
 	_variant_one_team_objective = 1,
 	_variant_neutral_objective = 2,
-	k_variant_default_ball_marker = 0,
-	k_variant_default_assault_marker = 1,
-	k_variant_default_ctf_marker = 0,
+	k_variant_default_ball_marker = 0,     /* Loose balls and enemy carriers. */
+	k_variant_default_assault_marker = 1,  /* Enemy bomb dropped away from home. */
+	k_variant_default_ctf_marker = 0,      /* Own flag dropped away from home. */
 	k_variant_default_round_seconds = 0x1e0,
 	k_variant_default_team_respawn_seconds = 10,
 	k_variant_default_respawn_seconds = 5,

@@ -734,16 +734,16 @@ void game_engine_scoreboard_draw(long player_index, real alpha)
 	DRAW_CELL_BACKGROUND(board->rounds_won_label);
 	DRAW_CELL_BACKGROUND(board->score_value_label);
 	DRAW_CELL_BACKGROUND(board->unused_header_cell);
-	for (long team = 0; team < panel.team_count; ++team)
+	for (long team_row = 0; team_row < panel.team_count; ++team_row)
 	{
-		DRAW_CELL_BACKGROUND(panel.teams[team].place);
-		DRAW_CELL_BACKGROUND(panel.teams[team].name);
-		DRAW_CELL_BACKGROUND(panel.teams[team].rounds_won);
-		DRAW_CELL_BACKGROUND(panel.teams[team].score_value);
+		DRAW_CELL_BACKGROUND(panel.teams[team_row].place);
+		DRAW_CELL_BACKGROUND(panel.teams[team_row].name);
+		DRAW_CELL_BACKGROUND(panel.teams[team_row].rounds_won);
+		DRAW_CELL_BACKGROUND(panel.teams[team_row].score_value);
 	}
-	for (long player = 0; player < panel.player_count; ++player)
+	for (long player_row = 0; player_row < panel.player_count; ++player_row)
 	{
-		s_scoreboard_player_entry const *entry = &panel.players[player];
+		s_scoreboard_player_entry const *entry = &panel.players[player_row];
 
 		// A missing icon leaves a cell for the background to fill.
 		if (entry->row.icon.text[0] == _score_icon_none)
@@ -783,19 +783,19 @@ void game_engine_scoreboard_draw(long player_index, real alpha)
 	DRAW_CELL_TEXT(board->name);
 	DRAW_CELL_TEXT(board->rounds_won_label);
 	DRAW_CELL_TEXT(board->score_value_label);
-	for (long team = 0; team < panel.team_count; ++team)
+	for (long team_row = 0; team_row < panel.team_count; ++team_row)
 	{
-		DRAW_CELL_TEXT(panel.teams[team].place);
-		DRAW_CELL_TEXT(panel.teams[team].name);
-		DRAW_CELL_TEXT(panel.teams[team].rounds_won);
-		DRAW_CELL_TEXT(panel.teams[team].score_value);
+		DRAW_CELL_TEXT(panel.teams[team_row].place);
+		DRAW_CELL_TEXT(panel.teams[team_row].name);
+		DRAW_CELL_TEXT(panel.teams[team_row].rounds_won);
+		DRAW_CELL_TEXT(panel.teams[team_row].score_value);
 	}
-	for (long player = 0; player < panel.player_count; ++player)
+	for (long player_row = 0; player_row < panel.player_count; ++player_row)
 	{
-		DRAW_CELL_TEXT(panel.players[player].row.place);
-		DRAW_CELL_TEXT(panel.players[player].row.name);
-		DRAW_CELL_TEXT(panel.players[player].row.rounds_won);
-		DRAW_CELL_TEXT(panel.players[player].row.score_value);
-		DRAW_CELL_TEXT(panel.players[player].row.connection);
+		DRAW_CELL_TEXT(panel.players[player_row].row.place);
+		DRAW_CELL_TEXT(panel.players[player_row].row.name);
+		DRAW_CELL_TEXT(panel.players[player_row].row.rounds_won);
+		DRAW_CELL_TEXT(panel.players[player_row].row.score_value);
+		DRAW_CELL_TEXT(panel.players[player_row].row.connection);
 	}
 }

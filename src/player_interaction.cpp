@@ -384,6 +384,7 @@ s_player_loadout *player_get_saved_loadout(long player_index)
 		g_scenario->starting_locations[0].representation_index == k_alternate_representation)
 		alternate = true;
 	long i = 0;
+	// The roster stores the player's key as a sequence of bytes.
 	byte const *identifier = (byte const *)player->key;
 	// The game options begin at game_type. Each roster entry holds two loadouts.
 	s_game_options_player *entry = g_current_game->players;
@@ -1129,10 +1130,10 @@ done:
 	return result;
 }
 
-// Returns true if the player tries to use a control or enter a seat, finds a seat
-// blocker or takes the other unit's weapon in a trade.
+// Returns true if the player tries to use a control or enter a seat, finds the
+// occupant of the requested seat or takes the other unit's weapon in a trade.
 // A distributed client can return true even if the unit is not under local control and no request goes out.
-// An identified blocker counts even though the player does not enter the seat.
+// Finding the occupant counts even when the player cannot enter the seat.
 // A trade succeeds here even if the other unit cannot take the player's weapon.
 // Distributed clients skip trades and return false for them.
 // @retail 0x151c90
@@ -1229,10 +1230,10 @@ enum
 // Any player can take a remaining entry. Unmatched local players prefer their old
 // user and controller slots, with connected controllers taking precedence.
 // @retail 0x152f80
-void __stdcall players_rebind_to_controllers(void *local_machine_address, void *player_options)
+void __stdcall players_rebind_to_controllers(void *local_machine_address, void *signed_in_players)
 {
 	byte const *machine_address = (byte const *)local_machine_address;
-	s_session_player const *options = (s_session_player const *)player_options;
+	s_session_player const *options = (s_session_player const *)signed_in_players;
 	long controller_by_player[k_variant_player_limit];
 	long user_by_player[k_variant_player_limit];
 	long option_by_player[k_variant_player_limit];
@@ -1642,8 +1643,9 @@ void player_apply_unit_controls(long player_index, long unit_index, s_player_act
 	unit_apply_control_state(unit_index, &control);
 }
 
-// Finds the best thing near the player to use, take, enter or flip, and the enemy in melee reach. The output
-// is an s_target_candidate followed by the index of that enemy. A player who rides finds nothing.
+// Finds the best thing near the player to use, take, enter or flip, and the enemy in melee reach. The search
+// treats the reference in s_player_action_target as an s_target_candidate. Its melee index follows
+// that reference. A player riding in another object or without a unit gets NONE for both indices.
 // @retail 0x151110
 void __stdcall player_find_interaction_target(long player_index, void *output)
 {
@@ -1651,7 +1653,7 @@ void __stdcall player_find_interaction_target(long player_index, void *output)
 	/* Both clears match the original's code. */
 	memset(output, 0, sizeof(s_player_action_target));
 	memset(output, 0, sizeof(s_target_candidate));
-	((s_target_candidate *)output)->object_index = NONE;
+	((s_player_action_target *)output)->reference.index = NONE;
 	((s_player_action_target *)output)->melee_target_index = NONE;
 	long unit_index = player->unit_index;
 	if (unit_index == NONE)

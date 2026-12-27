@@ -151,9 +151,11 @@ bool visibility_submit_object(s_visibility_query *query, short list_index, bool 
 	return used_first_person;
 }
 
-// Submits an object's overlays, then its ordinary models and what is attached to it. Camouflage replaces the ordinary
-// draw and shares a depth group with the object function overlay if both are present. Shield overlays exclude
-// attached objects.
+// Submits an object's overlays, then its ordinary models and what is attached to it.
+// Each overlay calls this function again with is_overlay set. That call draws the overlay
+// without creating more overlays. It passes is_overlay on to any children it visits.
+// Camouflage replaces the ordinary draw and shares a depth group with the object function
+// overlay if both are present. Shield overlays exclude attached objects.
 // Function and camouflage overlays request children even if the original request did not.
 // First-person batches never walk the attachments.
 // @retail 0x133ab0

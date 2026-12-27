@@ -127,7 +127,7 @@ struct s_effect_data_header
 {
 	dword effect_mask;
 	byte flags;	/* e_sound_effect_data_flag */
-	byte unknown05[3];
+	byte unused_header_bytes[3];  // Copied from the component and skipped by the driver.
 	word offset;
 	word size;
 };
@@ -496,8 +496,7 @@ struct s_sound_playback_effects
 {
 	dword seed;
 	real interpolation;
-	long unknown08;  // Both words are cleared with the defaults. The driver skips them.
-	long unknown0c;
+	long unused_playback_words[2];  // Both words are cleared with the defaults. The driver skips them.
 	void *filter;
 	void *pitch_lfo;
 	void *combined_lfo;
@@ -558,8 +557,8 @@ void sound_playback_build_effects(long tag_index, long handle, s_effect_inputs c
 		s_playback_sound_effect *effect =
 			(s_playback_sound_effect *)tag_block_get_first(default_playback->effect_count, default_playback->effects);
 
-		effects->unknown08 = 0;
-		effects->unknown0c = 0;
+		effects->unused_playback_words[0] = 0;
+		effects->unused_playback_words[1] = 0;
 		effects->filter = filter;
 		effects->pitch_lfo = pitch_lfo;
 		effects->combined_lfo = combined_lfo;

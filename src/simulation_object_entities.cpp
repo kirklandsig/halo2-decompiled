@@ -806,8 +806,10 @@ PRIVATE __forceinline long read_impact_definition(s_bitstream *stream)
 	return result;
 }
 
-// Writes a projectile hit on the world. The projectile's tag comes first, followed by the effect scale
-// and the target's remaining vitality, then the direction, impact point, surface normal and material.
+// Writes a projectile hit on the world. The first nine bits give the projectile definition's index
+// in the scenario list plus one. Zero means the definition is absent or missing from the list.
+// The effect scale and the target's remaining vitality follow, then the direction, impact point,
+// surface normal and material.
 // @retail 0xa18c0
 void c_projectile_impact_effect_event::encode(long data_size, void const *payload, s_bitstream *stream)
 {

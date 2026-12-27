@@ -233,8 +233,10 @@ enum
 	_text_key_right = 0xb00051f
 };
 
-/* The labels of all keys in each layout, by key. The text of a label is what the key types: first the ten keys of the
-   top row, then the 26 of the three rows below. */
+/* Each layout lists the string IDs of its key labels in key order. The keyboard looks up each ID
+   in the screen's localized string list. The first 36 IDs label the character keys, ten in each of
+   the first three rows and six in the fourth. A press inserts the label one character at a time.
+   The remaining IDs label controls such as Extra at the end of the top row. */
 const long g_virtual_keyboard_accent_label_table[k_keyboard_key_count + 1] =
 {
 	0xb000463, 0xb000464, 0xd000465, 0xc000466, 0xc000467, 0xb000468, 0xd000469, 0xd00046a, 0xc00046b, 0xc00046c,
@@ -1571,7 +1573,8 @@ bool finish_profile_create_without_editing(c_virtual_keyboard_screen *keyboard)
 }
 
 /* Renames the profile, ends the edit and returns true to close the keyboard.
-   Ending the edit saves the profile and clears the edit buffer. A built-in profile keeps its name.
+   Ending the edit tries to save the profile and clears the edit buffer even if no profile is saved.
+   A built-in profile keeps its name.
    The controller's preferences get the new name only if they refer to the profile being edited. */
 // @retail 0x238742
 bool finish_profile_rename(c_virtual_keyboard_screen *keyboard)

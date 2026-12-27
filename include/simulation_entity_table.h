@@ -201,8 +201,9 @@ struct c_simulation_entity_database
 	virtual long read_update(dword identifier, long *updated_flags_out, long block_capacity, long *block_count,
 		s_update_block *blocks, s_bitstream *stream);
 
-	/* Copy the full state from the first block but apply only the received fields to the game. The PC version
-	   first checks that the block still fits the entity. */
+	/* Copy the full state from the first block and ask the definition to update the game.
+	   Give it the full state and a mask of the received fields. The PC version first checks
+	   that the block still fits the entity. */
 	virtual void apply_update(dword identifier, long update_flags, long block_count, s_update_block const *blocks);
 
 	/* Estimate priority and minimum bits using the last send time in milliseconds. Both outputs are zero

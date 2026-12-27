@@ -10,6 +10,7 @@
 #include "layout_checks.h"
 
 struct s_physics_rigid_body;
+struct s_physics_model_node;
 struct s_physics_entry;
 
 /* A shape's user value points back to its tag element. The material lookup reads this prefix. */
@@ -129,7 +130,7 @@ struct s_shape_block_table
 	byte unknownc0[4];
 	s_physics_model_region *regions;
 	long node_count;
-	byte *nodes;
+	s_physics_model_node *physics_nodes;
 	byte unknownd0[0xe8 - 0xd0];
 	s_impact_tag_block limited_hinges;
 	s_impact_tag_block ball_and_socket_joints;
@@ -162,7 +163,7 @@ CHECK_OFFSET(s_shape_block_table, hinges, 0xb0);
 CHECK_OFFSET(s_shape_block_table, ragdolls, 0xb8);
 CHECK_OFFSET(s_shape_block_table, regions, 0xc4);
 CHECK_OFFSET(s_shape_block_table, node_count, 0xc8);
-CHECK_OFFSET(s_shape_block_table, nodes, 0xcc);
+CHECK_OFFSET(s_shape_block_table, physics_nodes, 0xcc);
 CHECK_OFFSET(s_shape_block_table, limited_hinges, 0xe8);
 CHECK_OFFSET(s_shape_block_table, ball_and_socket_joints, 0xf0);
 CHECK_OFFSET(s_shape_block_table, springs, 0xf8);

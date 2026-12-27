@@ -284,7 +284,8 @@ struct s_text_widget : s_hud_widget
 {
 	byte unknown20[0x4];
 	long shader_tag_index;
-	long text; /* Zero skips the widget. Otherwise this is a message ID or a numeric function ID.
+	long text; /* Zero skips the widget. A label uses a message ID. A number uses a string ID
+	              that names the value to read with new_hud_function_evaluate.
 	              A widget that shows the talker's name needs only a nonzero value. */
 	word alignment; /* e_hud_text_alignment */
 	byte unknown2e[0x2];

@@ -1,5 +1,7 @@
-/* Matching placed objects to baked lighting in the structure. Also the angle constants, the test whether a new
-   object is still kept awake, and setting an object's shield and recharge delay. */
+/* Matches placed objects to lighting stored in the level and checks whether an object's models
+   have the data used to look up lighting at a collision hit.
+   Also declares the angle constants, the test for whether a new object is still kept awake,
+   and the function that sets an object's shield and recharge delay. */
 
 #ifndef OBJECT_BAKED_LIGHTING_H
 #define OBJECT_BAKED_LIGHTING_H
@@ -21,10 +23,10 @@ void __fastcall object_set_shield_vitality(long object_index, real shield, short
    Objects without a match or whose definition does not use baked lighting get NONE. */
 void __fastcall objects_match_baked_lighting(void);
 
-/* Returns true if the object has both a render model and a collision model and the render model has
-   lighting weights for each vertex and triangle lookup tables for its sections.
-   The lightmap lookup uses both. When both models exist, the function writes both tag indices
-   even if it returns false. Otherwise it leaves both outputs unchanged. */
+/* Returns true if both models exist and the render model has at least one light transfer entry
+   and one section triangle table. The lightmap lookup uses the vertex lighting weights and
+   triangle tables. When both models exist, the function writes both tag indices even if it
+   returns false. Otherwise it leaves both outputs unchanged. */
 bool __fastcall object_get_lightmap_models(long object_index, long *render_index, long *collision_model_index);
 
 #endif

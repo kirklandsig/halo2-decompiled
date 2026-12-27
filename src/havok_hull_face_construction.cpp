@@ -81,7 +81,7 @@ int c_havok_penetration_hull::havok_hull_link_horizon_fan(s_havok_hull_fan_faces
 		edge = next_vertex->horizon_edge;
 		next_vertex->horizon_edge = 0;
 	}
-	clear_marks();
+	clear_face_marks_and_horizon_edges();
 	return horizon != edge ? _havok_hull_result_failed : result;
 }
 

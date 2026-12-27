@@ -741,8 +741,9 @@ bool object_memory_append(long object_index, long block_offset, short size, long
 	return result;
 }
 
-// Requests a post-physics update and wakes the root if it is active. The walk to wake attached
-// units runs even if the root is inactive.
+// Wakes the root object and requests its post-physics update if the root is active.
+// The root is the topmost parent or the object itself if unattached.
+// The walk to wake attached units runs even if the root is inactive.
 // @retail 0xbba20
 void object_request_late_update(long object_index)
 {
@@ -810,7 +811,8 @@ static __forceinline bool object_relative_has_player(s_object_common_datum *obje
 // @retail 0xbeb30
 bool __stdcall object_is_tied_to_player(long object_index)
 {
-	// A unit kept back for its player, and what it carries, name no player. They must outlast a change of structure.
+	// A unit kept for a player's respawn and the objects it carries name no player.
+	// They must survive when the game switches level sections.
 	PORT_RETURN_IF(campaign_unit_is_kept(object_get_root(object_index)), true);
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	s_unit_record *unit = (s_unit_record *)object_try_get(object_index, k_object_unit_mask);

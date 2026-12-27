@@ -254,9 +254,10 @@ long polygon2d_build_xy_hull(long count, point3f const *points, point2f *hull)
 	return polygon2d_build_convex_hull(count, points2d, hull);
 }
 
-// Drops points that nearly coincide and writes the corners of the convex hull. Returns their number, or 0
-// when the points have no area. The count must be at most 48. The last point takes the place of a dropped
-// one and is not compared with the same point again, so a near duplicate can stay.
+// Writes the corners of the convex hull and returns their number. Returns 0 if the points span no area
+// or the hull walk finds fewer than three corners. The count must be at most 48.
+// First drops points that nearly coincide. The last point takes the place of a dropped one and is
+// not compared with the same point again, so a near duplicate can stay.
 // @retail 0x239d50
 long polygon2d_build_convex_hull(long count, point2f const *points, point2f *hull)
 {

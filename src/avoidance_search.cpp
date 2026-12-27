@@ -1019,7 +1019,8 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 					}
 				}
 
-				// The traces cover only new segments and stop just short of the final goal.
+				// Check only the new segments for blockers. On a complete route, shorten the
+				// last trace to stop just before the last output point.
 				for (short j = first_new_step; j < *step_count_out; j++)
 				{
 					if (steps_out[j].type == NONE)

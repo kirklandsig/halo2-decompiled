@@ -17,7 +17,8 @@ struct s_havok_shape_list_contact_array;
 class c_havok_shape_list_swapped_view
 {
 public:
-	/* Run the child queries and update the filter with the list first for either order of the pair.
+	/* Run the child queries and update the child agents when the filter changes.
+	   These methods take the list first for either order of the original pair.
 	   The list body supplies the shape and placement. The long arguments hold addresses of
 	   the other body, the query input, the collectors or the contact array pointer. */
 	void havok_shape_list_agent_penetrations(s_havok_shape_list_side const *list_body, long other_body,

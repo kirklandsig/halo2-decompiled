@@ -1074,7 +1074,8 @@ void __stdcall link_connection_update(s_link_connection *connection)
 		}
 	}
 
-	// Collect requests for ordinary, priority and reliable delivery.
+	// Collect ordinary and priority requests to send a packet.
+	// Either kind can also request a sequence number to track delivery.
 	if (connection->state >= _link_connection_state_establishing)
 	{
 		bool ordinary = false;

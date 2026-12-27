@@ -176,10 +176,12 @@ static inline real contact_normalize_direction(vector3f *vector)
 	return length;
 }
 
-// Adds up lift, support and friction, pushes loose bodies and returns whether the parking brake can hold.
-// For that more than half of the intact contacts have to grip, none may report a surface velocity, and the
-// vehicle's up axis needs a vertical component above slope_none. A contact grips if it is compressed, its forward
-// axis has a direction along the ground and its speed stays within the sliding threshold.
+// Writes net force to linear and net torque to angular and returns whether the parking brake can hold.
+// Lift, support and friction contribute to the totals. Loaded contacts can also push loose bodies.
+// For the brake to hold, more than half the intact contacts must grip and none may report a surface
+// velocity. The vehicle's up axis must have a vertical component above slope_none. A contact grips if
+// it is compressed, its forward axis has a direction along the ground and its speed stays within the
+// sliding threshold.
 // Normally the test uses slip, the speed left along the surface after subtracting rolling motion.
 // For a contact that brakes or is locked, the test uses all motion along the surface.
 // @retail 0x206090
@@ -233,8 +235,8 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 					// The component stores the address of its ray query volume as a long.
 					s_havok_component *world_component = havok_component_get(object->havok_component_index);
 
-					if (TEST_FIELD_BIT(world_component->is_in_world) && world_component->query_bounds_volume &&
-						((c_havok_bounds_volume_ray_query *)world_component->query_bounds_volume)->
+					if (TEST_FIELD_BIT(world_component->is_in_world) && world_component->query_bounds_volume_address &&
+						((c_havok_bounds_volume_ray_query *)world_component->query_bounds_volume_address)->
 							havok_bounded_ray_find_nearest(&ray, NONE))
 					{
 						real distance = (radius + height) * ray.t - radius;
@@ -378,28 +380,30 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 				contact_offset((point3f const *)&forward_along_normal, (point3f const *)&contact->base.matrix.forward, &forward);
 				if (contact_normalize(&forward) != g_math_real_zero)
 				{
-					vector3f slide;
+					// Motion parallel to the ground includes rolling even when the wheel grips.
+					vector3f tangential_velocity;
 					vector3f normal_velocity;
 					vector3f slip;
 
-					slide = contact->base.velocity;
+					tangential_velocity = contact->base.velocity;
 					normal_velocity = contact->normal;
 					real normal_component = contact_dot_split(&contact->normal, &contact->base.velocity);
 					contact_scale(&normal_velocity, normal_component, &normal_velocity);
-					contact_offset((point3f const *)&normal_velocity, (point3f const *)&contact->base.velocity, &slide);
+					contact_offset((point3f const *)&normal_velocity, (point3f const *)&contact->base.velocity,
+						&tangential_velocity);
 
 					// Powered wheels supply their rolling speed. Free wheels follow the ground.
 					vector3f rolling;
 					if (powered)
 					{
 						contact_scale(&forward, -contact->speed, &rolling);
-						contact_add(&slide, &rolling, &slip);
+						contact_add(&tangential_velocity, &rolling, &slip);
 					}
 					else
 					{
-						real rolling_speed = dot3f_kj_i(&slide, &forward);
+						real rolling_speed = dot3f_kj_i(&tangential_velocity, &forward);
 						contact_scale(&forward, rolling_speed, &rolling);
-						contact_offset((point3f const *)&rolling, (point3f const *)&slide, &slip);
+						contact_offset((point3f const *)&rolling, (point3f const *)&tangential_velocity, &slip);
 						contact->speed = (real)sqrt(dot3f_kj_i(&rolling, &rolling)) *
 							(dot3f_kj_i(&rolling, &forward) > 0.0f ? 1.0f : -1.0f);
 					}
@@ -416,8 +420,8 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 						contact_definition->brake_sliding_speed : contact_definition->sliding_speed;
 					real nonsliding_friction = contact->braking ?
 						contact_definition->brake_friction : definition->ground_friction;
-					real motion_speed = stopping ? magnitude3d(&slide) : speed;
-					vector3f const *motion = stopping ? &slide : &slip;
+					real motion_speed = stopping ? magnitude3d(&tangential_velocity) : speed;
+					vector3f const *motion = stopping ? &tangential_velocity : &slip;
 					real grip = 1.0f - PIN((definition->slope_full - contact->normal.k) /
 						(definition->slope_full - definition->slope_none), 0.0f, 1.0f);
 					bool sliding = motion_speed > sliding_speed;
@@ -453,13 +457,13 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 						0.0f - (contact_definition->radius - contact->compression - k_real_epsilon), &position);
 					s_impact_data impact_data;
 					// Read the material index through a cast to match the original's code.
-// Calling the constructor generates different code.
+					// Calling the constructor generates different code.
 					impact_data_set(&impact_data, false, object->havok_component_index, k_vehicle_main_body,
 						contact_definition->material, NONE, NONE, *(c_surface_material_index const *)&contact->material_index,
 						&position, &contact->normal, i, NULL);
 
 					/* Each point can have its own impact. Points with the same materials
-				   in the same order can share a sound. */
+					   in the same order can share a sound. */
 					vehicle_update_contact_impact(&state->object_index,
 						&impact_data, &slip_direction, excess_slip_speed, contact->braking || contact->locked);
 					impact_data.is_shared_sound = true;

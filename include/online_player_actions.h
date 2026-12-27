@@ -48,20 +48,22 @@ void __fastcall online_friend_request_block(long controller_index);
 /* Takes back the user's friend request to the selected player by removing the player from the friends list. */
 void __fastcall online_friend_request_cancel(long controller_index);
 
-/* Starts joining the selected friend's game. The e_friend_join_mode determines what happens to the squad.
-   Does nothing unless a friend is selected. The friend must be online and the session must allow joining.
-   After any squad prompts, a friend playing another title causes the game to show a notice and skip
+/* Starts joining the selected player's game. The e_friend_join_mode determines what happens to the squad.
+   The selection must hold a friend record, which can also represent a clan member.
+   The record must mark the player online and the session must allow joining.
+   After any squad prompts, a player in another title causes the game to show a notice and skip
    the lobby join. */
 void __stdcall online_friend_join_with_mode(long controller_index, long mode);
 
 /* Starts joining the selected friend with the default squad options. */
 void __stdcall online_friend_join_selected(long controller_index);
 
-/* Starts joining the game that the selected player's message invites to. The message screen passes
+/* Starts joining the game in the selected player's invitation. The message screen passes
    an s_online_message_view. The game reads its title ID and time through the matching fields of
-   s_online_message_entry. For a player outside the friends list, the game needs both the message
+   s_online_message_entry. If the selection holds a user record, the game needs both the message
    and a nonzero session ID to accept the invitation and build a friend record for the join.
-   For a friend, a null message or zero ID leaves the existing record as the join target. */
+   If the selection already holds a friend record, a null message or zero ID leaves that record
+   as the join target. */
 void __stdcall online_message_join_invited_game(
 	long controller_index, void *message, unsigned __int64 session_id);
 

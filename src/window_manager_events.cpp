@@ -388,7 +388,8 @@ void window_manager_keyboard_close(void)
 	window_channel_close_current_screen(&g_window_manager.keyboard_window);
 }
 
-/* Tells whether the game is at the main menu: the focused screen is the main menu or the press start screen. */
+/* Returns true if the game is running in main menu mode and Main Menu or Press Start
+   has focus in the shared menu window. */
 // @retail 0x14a224
 bool window_manager_main_menu_focused(void)
 {
@@ -408,7 +409,9 @@ bool window_manager_main_menu_focused(void)
 
 enum { k_menu_focus_lost_milliseconds = 200 };
 
-/* Tells whether the main menu has been out of focus for a while. */
+/* Returns 1 if neither Main Menu nor Press Start has focus and at least 200 milliseconds
+   of UI time have passed since the last focused update. The timestamp starts at zero
+   on a new map. */
 // @retail 0x14a250
 long window_manager_away_from_main_menu(void)
 {
@@ -508,8 +511,8 @@ void window_manager_update_team_members_task(void)
 struct s_main_menu_music;
 
 /* Tells whether the menu music meets the campaign's silence requirement. The screen must disable music,
-   the loop index must be NONE and the silence interval must pass after the stop request.
-   The music functions also use the stop tick behind the record (s_main_menu_music). */
+   the loop index must be NONE and more than the silence interval must pass after the stop request.
+   The cast to s_main_menu_music includes the stop tick that follows s_window_manager_music. */
 // @retail 0x14a217
 bool window_manager_main_menu_music_silence_done(void)
 {

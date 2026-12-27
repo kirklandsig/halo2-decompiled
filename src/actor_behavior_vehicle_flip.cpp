@@ -297,7 +297,9 @@ done:
 	return result;
 }
 
-// Ends when the vehicle is gone or upright again, or too few actors take part.
+// Returns the continue result while the vehicle is overturned and enough actors take part.
+// If either vehicle index is missing, the vehicle is upright or too few actors take part,
+// marks the joint for termination and returns the none result.
 // @retail 0x1bda60
 short __stdcall actor_behavior_vehicle_flip_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
@@ -450,7 +452,7 @@ done:
 // While invitations are open the actor aims at its target and requests fire at alert state 7 or
 // higher. On its way it looks at the vehicle, and in its place it faces the push direction.
 // @retail 0x1bdd70
-void __stdcall actor_behavior_vehicle_flip_control(long actor_index, s_slot *slot, s_slot_target_list *shared_joint)
+void __stdcall actor_behavior_vehicle_flip_control(long actor_index, s_slot *slot, s_joint_control_view *shared_joint)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_vehicle_flip_slot *state = (s_vehicle_flip_slot *)slot;

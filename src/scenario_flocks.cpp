@@ -547,8 +547,9 @@ void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real comp
 // The cluster lookup can return NONE. The loop uses its result without checking for NONE.
 #define FLOCK_FIELD(type, base, record, field) (*(type *)((byte *)(base) + (long)offsetof(record, field)))
 
-// Returns true if a member is active or spawning is enabled and a spawn point lies in an active cluster.
-// Sets each member's can_steer flag and updates the spawn point mask when spawning is enabled.
+// Returns true if any member is active or if spawning is enabled and the cluster above any spawn
+// point is active. Sets each member's can_steer flag whether spawning is enabled or disabled.
+// Updates the spawn point mask only when spawning is enabled.
 // flock_update checks the signed mask, member limit and delay before spawning.
 // Active clusters include those visible to players, those with awake actors and those visible
 // from the scripted focus.

@@ -597,8 +597,9 @@ bool render_model_request_geometry(long tag_index, short mode)
 // This bit sets none of the cache's load, wait or lock flags.
 enum { k_sound_chunk_touch_only = 0x8 };
 
-// Returns true if the first chunk of every variation of the sound is loaded.
-// Each variation is called a permutation. The check marks cached chunks as used and starts no reads.
+// Returns true if the cache reports that the read of the first chunk of every sound variation has finished.
+// Even a short read counts. Each variation is called a permutation.
+// The check marks cached chunks as used and starts no reads.
 // @retail 0x16ea60
 bool sound_first_chunks_are_loaded(long sound_index)
 {
@@ -823,7 +824,8 @@ void structure_bsp_request_resources(short bsp_index, long resource_index, bool 
 
 long g_render_model_last_requested_tag = NONE;
 
-// Requests geometry and light transfer data for a render model and predicts its shader bitmaps.
+// Requests a render model's geometry and lighting weights and predicts its shader bitmaps.
+// The light transfer data holds the weights for each vertex.
 // A section index of NONE requests all sections. Consecutive requests for the same model skip
 // the shader bitmaps and light transfer data.
 // @retail 0x16e330

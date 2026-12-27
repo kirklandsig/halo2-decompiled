@@ -1,7 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* A connection numbers packets so the two machines can report which ones arrived.
-   The acknowledgement stream records gaps and times out missing replies. The message stream
-   uses those reports to resend missing fragments and rebuild messages in order.
+
    A window tracks a range of sequence numbers, including gaps. Both streams share the fields of
    s_network_stream_header through m_owner. The remaining fields describe the message stream only.
    Functions that receive just the header cast it back to the stream that owns it.
@@ -1548,7 +1547,7 @@ bool c_network_acknowledgement_stream::write_packet(
 	}
 	else
 	{
-		// Before the first received packet, three set bits mean there is no report.
+		// While the receive window is invalid, three set bits mean there is no report.
 		stream_write_checked(stream, 0, k_packet_sequence_bits);
 		stream_write_bit(stream, true);
 		stream_write_bit(stream, true);

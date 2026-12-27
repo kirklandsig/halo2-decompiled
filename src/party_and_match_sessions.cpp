@@ -392,7 +392,8 @@ long network_session_manager_get_countdown_seconds(void)
 	return result;
 }
 
-// Asks the party's session to stop matchmaking, which also ends the online round early.
+// Asks the party to stop matchmaking. During matchmaking the manager first requests an early end
+// to any online round without statistics, even if the party cannot accept the stop request.
 // @retail 0x595e0
 void network_session_manager_request_matchmaking_stop(void)
 {

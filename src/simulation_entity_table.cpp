@@ -625,8 +625,9 @@ long c_simulation_entity_database::read_update(dword identifier, long *updated_f
 	return result;
 }
 
-// Carries out a received update. The table keeps the whole received state, but the definition applies only
-// the fields that came in the update to the game.
+// Copies the full received state into the table and asks the definition to update the game.
+// The definition gets the full state and a mask of the fields that came in the update.
+// The surface group definition uses the whole mask of broken surfaces regardless of the field flags.
 // @retail 0x8ac40
 void c_simulation_entity_database::apply_update(dword identifier, long update_flags, long block_count, s_update_block const *blocks)
 {
@@ -861,7 +862,7 @@ inline void entry_table_initialize(c_simulation_entity_database *table, c_simula
 	table->world = (long)world;
 	table->distribution = (long)distribution;
 	table->handlers = (c_simulation_entity_database::s_entity_handlers *)definitions;
-	((s_replication_entity_table *)distribution->entities)->owner = (c_replication_entity_owner *)table;
+	table->slot_table->owner = (c_replication_entity_owner *)table;
 	table->reset_entries();
 	table->initialized = true;
 }
@@ -922,6 +923,7 @@ void simulation_world_initialize(s_simulation_world_owner *owner, void *definiti
 	// Distributed games link the sender queue and entity database to their dispatchers.
 	if (simulation_world_distributes(world))
 	{
+		// The distribution starts with the slot table and event queue, stored as byte arrays.
 		world->distribution = distribution;
 		replication_table_initialize((s_replication_entity_table *)distribution->entities);
 		event_queue_initialize((s_replication_event_queue *)world->distribution->event_queue,

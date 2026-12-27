@@ -252,8 +252,9 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real scale)
 }
 
 // Fades the nearest two distinct ambient loops toward distance-based gains and fades the rest out.
-// A cluster is a region of the level. The path length includes travel between clusters and the distance
-// to the portal. The playback scale uses the distance to the portal alone.
+// A cluster is a region of the level. For a sound from another cluster, the path length includes travel
+// between clusters and the distance to the portal. For a sound in the listener's cluster, the path length
+// is zero. In both cases the playback scale uses the distance to the portal alone.
 // Also switches the listener's separate detail loop. An override with its own loop leaves target fields unset.
 // elapsed is in seconds.
 // @retail 0x18ae80

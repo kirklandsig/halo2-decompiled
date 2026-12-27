@@ -1022,10 +1022,12 @@ PRIVATE bool actor_choose_idle_direction(long actor_index, bool use_aiming_direc
 	return result;
 }
 
-// Returns true if it writes the highest scoring direction, which must be more than about 45 degrees
-// from the facing. If the way ahead is blocked within 1.25 units, it compares eight directions
-// out to 5 units. It favors longer clear stretches and directions near the facing.
-// Even a blocked direction can win. If the winner is too close to the facing, it returns false.
+// Returns true if it finds and writes a winning direction that passes the angle test.
+// If the way ahead is blocked within 1.25 units, it compares eight directions out to 5 units.
+// It favors longer clear stretches and closer alignment. Even a blocked direction can win.
+// It rotates the original facing to get the candidates but compares them with the facing in
+// path coordinates. The winner must differ from that vector by more than about 45 degrees.
+// Otherwise it returns false. It converts the winner to world coordinates after the test.
 // Written this way to match the original's code.
 // @retail 0x297d30
 PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_specification *specification)

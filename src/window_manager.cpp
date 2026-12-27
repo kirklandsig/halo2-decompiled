@@ -335,9 +335,10 @@ void window_manager_online_menu_close()
 	window_manager_keyboard_close();
 }
 
-/* Shows the dialog for a failed logon (online_task_get_logon_status), unless it shows already, and leaves the
-   sessions. With keep_sessions set, an account that needs attention or an invalid user does not end them. In a
-   campaign with one player, the dialog about the lost connection is another one, whose answer quits the game. */
+/* Shows the dialog for a failed logon (online_task_get_logon_status) and leaves both sessions.
+   It skips the dialog if the shared dialog window already shows it or has it queued.
+   With keep_sessions set, an account that needs attention or an invalid user does not end the sessions.
+   In a solo campaign, acknowledging a lost connection quits the game. */
 // @retail 0x1486b8
 void dialog_show_online_logon_error(long error, bool keep_sessions)
 {
@@ -1163,16 +1164,19 @@ static __forceinline c_window_channel *window_manager_get_window(long channel, l
 	return &g_window_manager.background_window;
 }
 
-/* Gives a widget the focus of a window. */
+/* Sets the focus of a window or clears it for null. A screen can take focus directly.
+   Any other widget must belong to the current or queued screen. Otherwise the focus stays unchanged.
+   The priority dialog, keyboard and online menu require the shared window's index. */
 // @retail 0x148dfc
 void window_manager_set_focused_widget(long channel, long index, c_ui_widget *widget)
 {
 	window_channel_set_focus(window_manager_get_window(channel, index), widget);
 }
 
-/* Tells whether the focused widget of a window ready for input accepts this controller's input.
-   Checks the first ready window in the controller's own windows, then the first ready shared window
-   if the controller's own windows do not accept its input. */
+/* Returns true if the focused widget in a ready window accepts this controller's input.
+   A window is ready when the focus is in its current screen and that screen is neither opening
+   nor closing. Checks the first ready window in the controller's own slot, then the first ready
+   shared window if the controller's own windows do not accept its input. */
 // @retail 0x148e6d
 bool __stdcall window_manager_can_accept_input(long controller_index)
 {

@@ -240,7 +240,7 @@ extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[k_havo
 	k_havok_float_sign_mask, k_havok_float_sign_mask
 };
 
-// Copies the distance scale into all four lanes.
+// Copies the factor that turns a vector into a unit normal into all four lanes.
 inline __m128 havok_triangle_distance_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);

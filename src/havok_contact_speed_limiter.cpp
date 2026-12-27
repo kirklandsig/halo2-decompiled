@@ -7,6 +7,7 @@
 #include "havok_referenced_objects.h"
 #include "havok_shuffle_orders.h"
 #include "havok_shape_type_names.h"
+#include "havok_swept_shape.h"
 #include "havok_body_motion_control.h"
 #include "boundary_overlap_listener.h"
 #include "havok_components.h"
@@ -124,7 +125,7 @@ public:
 	virtual hkBool allows_contact_time_search(void const *first, void const *second) { return hkBool(); }
 };
 
-// Slot 5 identifies the shape kind.
+// Slot 5 identifies the shape kind before the limiter can treat it as a swept shape.
 class c_havok_sweep_distance_shape
 {
 public:
@@ -134,10 +135,6 @@ public:
 	virtual void get_type_descriptor_slot() {}
 	virtual void add_referenced_object_slot() {}
 	virtual int shape_kind() { return 0; }
-
-	char unknown4[0x24 - 4];
-	float speed_limit;
-	float speed_margin;
 };
 
 // Returns squared speed using only the three spatial components.
@@ -180,18 +177,19 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 		return;
 	}
 
-	// The root entity supplies the rigid body velocity. The swept child supplies the limit.
+	// The root entity supplies the rigid body velocity. The swept shape at the contact supplies the limit.
+	// It can be the root shape or a child.
 	if (((c_havok_sweep_distance_shape *)contact->first->shape)->shape_kind() == _havok_shape_type_convex_sweep)
 	{
 		hkEntity *entity = first_root->entity;
-		c_havok_sweep_distance_shape *shape = (c_havok_sweep_distance_shape *)contact->first->shape;
+		c_havok_swept_shape *shape = (c_havok_swept_shape *)contact->first->shape;
 		float speed_squared = havok_velocity_length_squared(((hkRigidBody *)entity)->m_motion->m_linear_velocity);
 		hkEntity *other = second_root->entity;
 		if (havok_contact_try_record_impact((s_component_contact_pair const *)contact, entity, other,
-			shape->speed_limit, shape->speed_limit - shape->speed_margin, contact->relative_normal_speed))
+			shape->speed_threshold, shape->speed_threshold - shape->speed_reduction, contact->relative_normal_speed))
 		{
 			float const inverse_speed = 1.0f / (float)sqrt(speed_squared);
-			float const scale = inverse_speed * (shape->speed_limit - shape->speed_margin);
+			float const scale = inverse_speed * (shape->speed_threshold - shape->speed_reduction);
 			__m128 const scale_scalar = _mm_set_ss(scale);
 			hkVector4 velocity;
 			velocity.m_quad = _mm_mul_ps(_mm_shuffle_ps(scale_scalar, scale_scalar, k_shuffle_splat_x),
@@ -206,14 +204,14 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 	if (((c_havok_sweep_distance_shape *)contact->second->shape)->shape_kind() == _havok_shape_type_convex_sweep)
 	{
 		hkEntity *entity = second_root->entity;
-		c_havok_sweep_distance_shape *shape = (c_havok_sweep_distance_shape *)contact->second->shape;
+		c_havok_swept_shape *shape = (c_havok_swept_shape *)contact->second->shape;
 		float speed_squared = havok_velocity_length_squared(((hkRigidBody *)entity)->m_motion->m_linear_velocity);
 		hkEntity *other = first_root->entity;
 		if (havok_contact_try_record_impact((s_component_contact_pair const *)contact, entity, other,
-			shape->speed_limit, shape->speed_limit - shape->speed_margin, contact->relative_normal_speed))
+			shape->speed_threshold, shape->speed_threshold - shape->speed_reduction, contact->relative_normal_speed))
 		{
 			float const inverse_speed = 1.0f / (float)sqrt(speed_squared);
-			float const scale = inverse_speed * (shape->speed_limit - shape->speed_margin);
+			float const scale = inverse_speed * (shape->speed_threshold - shape->speed_reduction);
 			__m128 const scale_scalar = _mm_set_ss(scale);
 			hkVector4 velocity;
 			velocity.m_quad = _mm_mul_ps(_mm_shuffle_ps(scale_scalar, scale_scalar, k_shuffle_splat_x),

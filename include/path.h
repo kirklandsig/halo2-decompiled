@@ -1,6 +1,8 @@
-/* How an actor searches for a route through sectors (patches of navigable surface), saves links
-   to avoid on a retry and turns the route into steps it can follow. A search node records one way
-   into a sector. Several nodes can lead into the same sector. */
+/* Defines how an actor searches for a route through sectors (patches of navigable surface),
+   saves links to avoid on a retry and turns the route into steps it can follow.
+   A search without a goal lets the caller estimate distances to several targets.
+   See path_estimate_distance in actor_shared_records.h.
+   A search node records one way into a sector. Several nodes can lead into the same sector. */
 
 #ifndef PATH_H
 #define PATH_H
@@ -47,8 +49,8 @@ struct s_path_source
 	real radius;
 	byte can_cross_broken_surfaces;
 	byte unknown05[3];
-	long object_index;
-	long ignored_object_index; /* Skip this object when collecting obstacles, or NONE. */
+	long object_index; /* Object the search starts from, or NONE. Obstacle collection skips it. */
+	long ignored_object_index; /* A second object to skip when collecting obstacles, or NONE. */
 	bool has_point; /* Set when the caller supplies an origin. */
 	byte unknown11[3];
 	s_path_node_position point;
@@ -192,8 +194,9 @@ void __fastcall path_source_configure_influence(
 /* Returns true if this attempt excludes the saved link for the ordinary edge. */
 bool __fastcall path_location_has_blocked_edge(long edge_index, s_path_location const *location);
 
-/* Returns true if the search reached the target sector and supplies the earliest straight approach on its route.
-   Walks back through parents while the line to each is clear and in the same coordinate frame.
+/* Returns true if the search reached the target sector and supplies a point to approach the target from.
+   Starts at the sector's entry point and walks back through parents. It stops before the first parent
+   whose binding differs from the target's or whose horizontal line to the target is blocked.
    out receives the approach point. is_path_start tells whether that point is the start of the path.
    A sector the search has not reached gives false and leaves both outputs untouched. */
 bool __fastcall path_find_approach_point(

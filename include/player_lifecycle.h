@@ -55,7 +55,7 @@ struct s_players_globals
 	long respawn_delay_ticks;  /* remaining, paused during cutscenes */
 
 	short bsp_switch_trigger_index;  /* NONE when no move is pending */
-	short bsp_switch_ticks;  /* elapsed since the request */
+	short bsp_switch_ticks;  /* counts ticks toward forgetting the triggering player, including the request tick */
 	long bsp_switch_player_index;  /* who triggered the move, cleared to NONE on timeout */
 	long reserved_unit_index;  /* unit held for respawn after relocation failed, or NONE */
 	byte unknownb0[0x130 - 0xb0];
@@ -110,10 +110,10 @@ void __fastcall player_action_initialize(s_player_action *action);
 bool __fastcall player_action_input_has_valid_values(s_player_action const *action);
 
 /* Returns the first local user slot with a player, or NONE. */
-long __fastcall players_first_active_local_player(void);
+long __fastcall first_user_with_a_player(void);
 
 /* Returns the next local user slot with a player, starting at the first for NONE, or NONE after the last. */
-long __fastcall players_next_active_local_player(long user_index);
+long __fastcall next_user_with_a_player(long user_index);
 
 /* Returns the full player index for an occupied pool slot. NONE stays NONE.
    The high half is the salt that identifies the current occupant of the slot. */

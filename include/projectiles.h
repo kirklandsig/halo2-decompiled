@@ -96,8 +96,9 @@ void __fastcall projectile_play_material_effects(
 	long definition_index, point3f const *point, vector3f const *direction, s_effect_owner const *owner,
 	short material_index, vector3f const *normal);
 
-/* Plays impact effects and sounds for the hit material. The attached flag binds the effects to an object
-   node. scale_a comes from damage or the angle of impact. scale_b gives the remaining shield or body
+/* Replays the effects and sounds of a projectile impact event. The material effects come from the
+   detonation slot even when the shot sticks. The attached flag binds the effects to an object node.
+   scale_a comes from damage or the angle of impact. scale_b gives the remaining shield or body
    vitality, or zero without a reading. Both range from 0 to 1. Sounds stay at point.
    With use_attached_effect the definition's attached effect plays alone, without sounds, if it has one.
    A replicated object has a simulation entity that lets other machines identify the object and its

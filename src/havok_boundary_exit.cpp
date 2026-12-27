@@ -28,7 +28,7 @@ void c_havok_overlap_listener::havok_boundary_on_overlap(s_havok_boundary_overla
 			if (component_index != NONE)
 			{
 				s_havok_component *component = havok_component_get(component_index);
-				component->outside_world_flags |= k_havok_component_outside_world_flag;
+				component->remaining_flags |= k_havok_component_outside_world_flag;
 				long owner_object_index = component->object_index;
 				if (!simulation_object_is_client_copy(owner_object_index))
 				{

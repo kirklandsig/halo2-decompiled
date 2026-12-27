@@ -15,7 +15,7 @@ enum
 
 // Reset both the face marks and the outgoing horizon edges before another walk.
 // @retail 0x30a810
-void c_havok_penetration_hull::clear_marks()
+void c_havok_penetration_hull::clear_face_marks_and_horizon_edges()
 {
 	int i;
 	for (i = 0; i < face_count; i++)

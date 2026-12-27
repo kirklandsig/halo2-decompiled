@@ -517,14 +517,14 @@ struct s_unit_damage_event_view
 	real distance;
 	real distance_scale;
 	bool in_shield_bypass_radius;
-	byte unknown69[3];
+	byte unused_after_shield_bypass[3];
 	vector3f cone_direction;
 	real remaining_vitality;
 	short material_index;
 	short shot_identifier;
 	void const *material_response;
 	t_whole_byte attack_category; /* a kind of damage and two flags: see damage.cpp */
-	byte unknown85[3];
+	byte unused_after_attack_category[3];
 };
 CHECK_OFFSET(s_unit_damage_event_view, location, 0x1c);
 CHECK_OFFSET(s_unit_damage_event_view, cluster_and_bsp, 0x20);
@@ -933,7 +933,7 @@ bool unit_is_airborne(long unit_index)
 // @retail 0xd0590
 void attached_unit_iterator_begin(long object_index, s_unit_child_iterator *iterator)
 {
-	s_unit_record *object = UNIT_GET(object_index);
+	s_object_common_datum *object = UNIT_GET(object_index);
 
 	iterator->object_index = object_index;
 	iterator->unit_index = NONE;
@@ -1344,7 +1344,7 @@ long unit_create_profile_weapon(s_unit_starting_weapon const *weapon, long unit_
 		object_index = object_new_from_placement(placement);
 		if (object_index != NONE)
 		{
-			s_unit_record *object = UNIT_GET(object_index);
+			s_object_common_datum *object = UNIT_GET(object_index);
 
 			if (((s_weapon_definition const *)UNIT_DEFINITION_GET(object))->magazine_count > 0)
 			{
@@ -1379,7 +1379,8 @@ bool unit_has_charging_or_charged_weapon(long unit_index)
 			s_weapon_firing_view *weapon;
 
 			result = result ||
-				(weapon = (s_weapon_firing_view *)((s_unit_header *)objects->data)[weapon_index & k_object_pool_index_mask].unit)->primary_trigger_code == _trigger_charging ||
+				(weapon = (s_weapon_firing_view *)((s_object_header_datum *)objects->data)
+					[weapon_index & k_object_pool_index_mask].object)->primary_trigger_code == _trigger_charging ||
 				weapon->primary_trigger_code == _trigger_charged;
 		}
 	}
@@ -1970,7 +1971,7 @@ long __stdcall unit_find_usable_weapon(long object_index, long *holder_index)
 	{
 		for (long child_index = ((s_unit_header *)objects->data)[object_index & k_object_pool_index_mask].unit->first_child_index; child_index != NONE;)
 		{
-			s_unit_record *child = UNIT_GET(child_index);
+			s_object_common_datum *child = UNIT_GET(child_index);
 
 			if ((1 << child->object_type) & k_object_unit_mask && TEST_FIELD_BIT((((s_unit_definition *)UNIT_DEFINITION_GET(child))->unit.flags >> _unit_share_weapons_bit) & 1))
 			{
@@ -1986,9 +1987,10 @@ long __stdcall unit_find_usable_weapon(long object_index, long *holder_index)
 	return weapon_index;
 }
 
-/* Removes a weapon by mode. A distributed client or a depleted battery always forces deletion. Multiplayer
-   also deletes empty weapons that cannot be dual wielded. With select_next, a hand that selected the
-   removed slot selects the next weapon. */
+/* Removes a weapon from its slot using the requested drop mode. A distributed client or a depleted
+   battery always forces deletion. Multiplayer also deletes empty weapons that cannot be dual wielded.
+   For each hand that wants the removed slot, clear its desired slot or, with select_next, search for
+   a replacement. The current hand selections stay unchanged. */
 // @retail 0xce920
 void unit_remove_weapon_from_slot(long unit_index, long slot_index, long mode, bool select_next)
 {
@@ -2347,7 +2349,7 @@ void __stdcall unit_apply_placement(long unit_index, void const *placement)
 // @retail 0xccba0
 bool __stdcall unit_pick_up_grenade(long unit_index, long grenade_index)
 {
-	s_unit_record *grenade = UNIT_GET(grenade_index);
+	s_object_common_datum *grenade = UNIT_GET(grenade_index);
 	byte *definition = UNIT_DEFINITION_GET(grenade);
 	s_unit_record *unit = UNIT_GET(unit_index);
 	bool result = false;
@@ -2533,11 +2535,13 @@ void __stdcall unit_play_melee_impact_sounds(long unit_index, long definition_in
 		{
 			s_record_pool *objects = g_object_headers;
 			s_object_definition const *weapon_tag =
-				(s_object_definition const *)UNIT_DEFINITION_GET(((s_unit_header *)objects->data)[weapon_index & k_object_pool_index_mask].unit);
+				(s_object_definition const *)UNIT_DEFINITION_GET(
+					((s_object_header_datum *)objects->data)[weapon_index & k_object_pool_index_mask].object);
 
 			if (weapon_tag->footstep_effects.tag_index != NONE)
 			{
-				s_unit_record *root = ((s_unit_header *)objects->data)[object_get_root(weapon_index) & k_object_pool_index_mask].unit;
+				s_object_common_datum *root =
+					((s_object_header_datum *)objects->data)[object_get_root(weapon_index) & k_object_pool_index_mask].object;
 
 				material_effects_play(weapon_tag->footstep_effects.tag_index, unit_index, _melee_weapon_material_effect, 0, material_index,
 					point, surface_normal, (long)&root->forward, &root->location, 1.0f);
@@ -2562,8 +2566,9 @@ void __stdcall unit_play_melee_impact_sounds(long unit_index, long definition_in
 	}
 }
 
-/* Clears references to the removed object in the crew, inventory, replicated seat and action data. If the
-   first hand is empty, selects another weapon for it. */
+/* Clears references to the removed object in the crew, inventory, replicated seat and action data.
+   If the primary hand is empty, set its desired slot to the next eligible weapon or NONE.
+   The weapon switch takes place separately. */
 // @retail 0xced30
 void __stdcall unit_on_object_removed(long unit_index, long object_index)
 {
@@ -2741,10 +2746,10 @@ void unit_turn_motion_synchronize(s_unit_motion *yaw, s_unit_motion *pitch, real
 		if (motion)
 		{
 			// Acceleration and braking shorten together to lower the peak speed.
-			real x = (difference + motion->coast_time) * acceleration;
+			real coast_and_delay_speed = (difference + motion->coast_time) * acceleration;
 			real speed = (real)fabs(motion->ramp_up_duration * motion->acceleration + motion->velocity);
-			real step = ((real)sqrt(x * x - (0.0f - speed * difference) * acceleration * 4.0f) - x) /
-				(acceleration + acceleration);
+			real step = ((real)sqrt(coast_and_delay_speed * coast_and_delay_speed -
+				(0.0f - speed * difference) * acceleration * 4.0f) - coast_and_delay_speed) / (acceleration + acceleration);
 			real limit = motion->ramp_up_duration > motion->braking_duration ? motion->braking_duration :
 				motion->ramp_up_duration;
 
@@ -2834,9 +2839,10 @@ void unit_camouflage_update(long unit_index)
 	}
 }
 
-// Drops a weapon. A held one goes through the action system, a stowed one directly from its slot. The offhand
-// ignores select_next. A drop can delete the weapon. The first hand's dispatch is written out and the pragma
-// disables inlining to match the original's code.
+// Drops a weapon from the unit's inventory. The caller must supply a weapon in one of the unit's slots.
+// A held weapon goes through the action system. A stowed weapon leaves its slot directly.
+// The offhand ignores select_next. A drop can delete the weapon. The first hand's dispatch is written out
+// and the pragma disables inlining to match the original's code.
 #pragma inline_depth(0)
 // @retail 0xce520
 void unit_drop_weapon(long unit_index, long weapon_index, bool select_next)
@@ -3005,7 +3011,7 @@ bool __stdcall object_root_is_outside_world(long object_index)
 		root_index = index;
 	}
 	s_object_header_datum const *header = (s_object_header_datum *)g_object_headers->data + (root_index & k_object_pool_index_mask);
-	s_unit_record *root = (s_unit_record *)header->object;
+	s_object_common_datum *root = header->object;
 	bool result = false;
 
 	if (header->cluster_index != NONE &&
@@ -3249,10 +3255,10 @@ void __stdcall unit_replace_slot_weapon(long unit_index, long slot_index, long d
 
 	if (weapon_index != NONE)
 	{
-		s_unit_record *weapon = UNIT_GET(weapon_index);
+		s_weapon_firing_view *weapon = (s_weapon_firing_view *)UNIT_GET(weapon_index);
 
 		current_definition_index = weapon->definition_index;
-		current_objective_index = ((s_weapon_firing_view *)weapon)->objective_index;
+		current_objective_index = weapon->objective_index;
 	}
 	// The draw depends on whether the inventory starts empty.
 	if (unit->weapon_object_indices[0] != NONE)
@@ -3939,7 +3945,7 @@ bool __stdcall unit_get_function_value(long unit_index, long name, real *functio
 void unit_toss_object(long unit_index, long marker_name, long object_index, real scale)
 {
 	s_unit_record *unit = UNIT_GET(unit_index);
-	s_unit_record *object = UNIT_GET(object_index);
+	s_object_common_datum *object = UNIT_GET(object_index);
 
 	if (marker_name == NONE || marker_name == _string_id_none)
 	{
@@ -4330,6 +4336,7 @@ bool __stdcall object_move_to_clear_spot(long object_index, long ignore_index, p
 	real minimum_radius, real radius, bool allow_downward)
 {
 	s_object_header_datum const *header = (s_object_header_datum *)g_object_headers->data + (object_index & k_object_pool_index_mask);
+	// The clearance test reads controlling_player through the unit layout even for other object kinds.
 	s_unit_record *object = (s_unit_record *)header->object;
 	bool moved = false;
 
@@ -4374,8 +4381,8 @@ bool __stdcall object_move_to_clear_spot(long object_index, long ignore_index, p
 				for (short attempt = 0; attempt < k_unit_clearance_attempts; attempt++)
 				{
 					if (component->havok_component_find_clear_position(&center, rigid_body_index,
-						header->type ? _collision_layer_vehicle : _collision_layer_biped, &target, &offset, &location, minimum_radius,
-						radius, allow_downward, root_point, root_index))
+						header->type != _object_kind_biped ? _collision_layer_vehicle : _collision_layer_biped,
+						&target, &offset, &location, minimum_radius, radius, allow_downward, root_point, root_index))
 					{
 						if (result)
 						{
@@ -5418,14 +5425,15 @@ bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out
 // @retail 0xcd0c0
 bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode)
 {
-	s_unit_record *weapon = UNIT_GET(weapon_index);
+	s_object_common_datum *weapon = UNIT_GET(weapon_index);
 	s_unit_record *unit = UNIT_GET(unit_index);
 	bool given = false;
 	bool hand_available;
 	short hand;
 
-	bool hidden = TEST_FIELD_BIT((weapon->object_flags >> _object_placement_hidden_bit) & 1);
-	if (hidden)
+	// Stowing removes the item from the world. Visibility has its own flag, k_object_hidden_flag.
+	bool removed_from_world = TEST_FIELD_BIT((weapon->object_flags >> _object_placement_hidden_bit) & 1);
+	if (removed_from_world)
 	{
 		goto done;
 	}
@@ -5958,13 +5966,13 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 			held[hand] = unit_action_pool_hand_weapon_get(g_object_headers, unit_index, hand);
 			if (held[hand] != NONE)
 			{
-				s_unit_record *held_weapon = UNIT_GET(held[hand]);
+				s_weapon_firing_view *held_weapon = (s_weapon_firing_view *)UNIT_GET(held[hand]);
 
 				s_weapon_definition const *held_definition = (s_weapon_definition const *)UNIT_DEFINITION_GET(UNIT_GET(held[hand]));
 				bool unstowable = bit_vector_test(&held_definition->flags, _weapon_cannot_be_stowed_bit);
 
-				if (unstowable || ((s_weapon_firing_view *)held_weapon)->primary_trigger_code == _trigger_charging ||
-					((s_weapon_firing_view *)held_weapon)->primary_trigger_code == _trigger_charged)
+				if (unstowable || held_weapon->primary_trigger_code == _trigger_charging ||
+					held_weapon->primary_trigger_code == _trigger_charged)
 				{
 					options[hand] = false;
 				}
@@ -5983,7 +5991,7 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 
 			if (held[_unit_hand_primary] != NONE)
 			{
-				s_unit_record *first_weapon = UNIT_GET(held[_unit_hand_primary]);
+				s_object_common_datum *first_weapon = UNIT_GET(held[_unit_hand_primary]);
 				s_weapon_definition const *held_definition = (s_weapon_definition const *)UNIT_DEFINITION_GET(first_weapon);
 
 				primary_dual_wieldable = bit_vector_test(&held_definition->flags, _weapon_can_dual_wield_bit) ||
@@ -6049,7 +6057,7 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 				else if (can_pair[hand] && held[hand] != NONE)
 				{
 					long held_index = held[hand];
-					s_unit_record *held_weapon = UNIT_GET(held_index);
+					s_object_common_datum *held_weapon = UNIT_GET(held_index);
 					s_weapon_definition const *held_definition = (s_weapon_definition const *)UNIT_DEFINITION_GET(held_weapon);
 
 					if (held_weapon->definition_index == weapon->definition_index)
@@ -6240,9 +6248,11 @@ bool __stdcall unit_update_weapon_control(long unit_index)
 			real scale = 1.0f;
 			long sound;
 
-			if (weapon_index != NONE && ((s_weapon_definition const *)UNIT_DEFINITION_GET(((s_unit_header *)pool->data)[(weapon_index) & k_object_pool_index_mask].unit))->zoom_level_count > 0)
+			if (weapon_index != NONE && ((s_weapon_definition const *)UNIT_DEFINITION_GET(
+					((s_object_header_datum *)pool->data)[weapon_index & k_object_pool_index_mask].object))->zoom_level_count > 0)
 			{
-				s_weapon_definition const *weapon_definition = (s_weapon_definition const *)UNIT_DEFINITION_GET(((s_unit_header *)pool->data)[(weapon_index) & k_object_pool_index_mask].unit);
+				s_weapon_definition const *weapon_definition = (s_weapon_definition const *)UNIT_DEFINITION_GET(
+					((s_object_header_datum *)pool->data)[weapon_index & k_object_pool_index_mask].object);
 
 				if (unit->current_zoom_level == NONE)
 				{
@@ -7284,7 +7294,7 @@ void __stdcall unit_strike_melee(long unit_index, long animation_name, byte supp
 					case _collision_hit_object:
 					{
 						long object_index = collision.object_index;
-						s_unit_record *object = UNIT_GET(object_index);
+						s_object_common_datum *object = UNIT_GET(object_index);
 
 						if (object->object_type == _object_kind_weapon && object->parent_index != NONE)
 						{

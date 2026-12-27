@@ -126,7 +126,8 @@ void __fastcall visibility_slots_begin_frame(void);
    Passing NONE leaves the slots and the selection alone. */
 void __fastcall visibility_slots_begin_view(long view_index);
 
-/* Reads tests from two frames ago at most once per view per frame. Water takes the measured
+/* Reads the test set assigned to the view two frames ago, at most once per view per frame.
+   A result can be older if a pending test prevented a new one. Water takes the measured
    fraction directly. Flares fade toward it. Releases slots the view no longer requests. */
 void __fastcall visibility_slots_read_results(void);
 
@@ -140,8 +141,10 @@ long __fastcall visibility_slot_find_or_add(s_slot_key *key, const void *data, l
    by the fraction of linked_index. Ignores invalid indices and requests outside an active player view. */
 void __fastcall visibility_slot_set_link(long linked_index, long slot_index);
 
-/* Returns a fraction in [0, 1], or 1 for an invalid or unused slot. Unless skip_link is set,
-   includes a valid, used slot of the same view if that slot has no further link. */
+/* Returns the visible fraction in [0, 1], or 1 if the slot has no owner or nobody requests
+   it this frame. Unless skip_link is set, multiplies the result by the linked slot's fraction.
+   The linked slot must also have an owner and a request this frame. It must belong to the
+   same view and have no link of its own. */
 real __fastcall visibility_slot_get_fraction(s_visibility_slot *slot, bool skip_link);
 
 /* Requests a visibility test and returns true if the renderer should draw this view's water.
@@ -188,8 +191,10 @@ void __stdcall render_filter_fade_saved_frame(real strength, real exponent);
    low and high measure distance from the center. The distance reaches one at the
    middle of an edge and stays at one farther out, including at the corners.
    When low and high differ, the spread scales from zero at low to its full value at high.
-   Draws to target and alternate in turn (NONE reuses source).
-   Copies the result (source for zero passes) to output unless NONE. Returns the target holding the result. */
+   Draws to target and alternate in turn. An alternate of NONE reuses source.
+   With zero passes the result is source. Unless output is NONE, copies the camera rectangle
+   of the result to output, even when full_surface is set.
+   Returns the target holding the result. */
 long __fastcall render_filter_radial_blur(
 	long count, long source, real radius, real low, real high, long target, long alternate, long output,
 	bool configure, bool full_surface, real brightness_weight);
@@ -197,8 +202,9 @@ long __fastcall render_filter_radial_blur(
 /* Blurs the image by combining four samples around each pixel. Distortion sets their spread, which grows
    by a factor of 1 + falloff each pass. A fractional last pass narrows it.
    Targets and return value follow render_filter_radial_blur.
-   For both blurs full_surface selects the entire target. When configure is set, the shader favors
-   brighter samples according to brightness_weight and multiplies mean alpha by 1 + alpha_boost.
+   For both blurs full_surface makes each blur pass cover the entire target.
+   When configure is set, the shader favors brighter samples according to brightness_weight
+   and multiplies mean alpha by 1 + alpha_boost.
    Both values are clamped to [0, 1]. Radial blur uses an alpha boost of zero. */
 long __fastcall render_filter_blur(
 	long source, real passes, real distortion, real falloff, long target, long alternate, long output,
@@ -212,9 +218,10 @@ void __fastcall shadow_map_blur(void);
    and blurred images. Does nothing if neither count is positive. */
 void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, real depth);
 
-/* Blurs brightness above the threshold and adds the glow back at the given strength (0 to 1).
+/* Adds a glow from blurred color above the threshold and any glow mask in the view's alpha.
+   Strength (0 to 1) scales the color. The mask can still produce a glow at zero strength.
    Blend reduces glow over bright colors. Discarding the destination leaves just the glow.
-   Cutscene settings can override the arguments. */
+   Cutscene settings can override the arguments and set the mask's contribution. */
 void __stdcall render_filter_bloom(
 	real passes, real brightness_threshold, real strength, real falloff, real brightness_weight,
 	bool blend, bool discard_destination);

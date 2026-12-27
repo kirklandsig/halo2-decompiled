@@ -520,7 +520,8 @@ bool object_placement_can_stay(long object_index, s_scenario_object_placement co
 	return result;
 }
 
-// Shows an object again and puts it back into the clusters of the loaded structure.
+// Clears the flag that hides the object from placement.
+// If a structure is loaded and the object is outside the clusters, adds it to the clusters.
 __forceinline void object_placement_unhide(long object_index)
 {
 	s_placement_object *object = PLACEMENT_OBJECT(object_index);

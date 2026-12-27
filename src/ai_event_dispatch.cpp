@@ -371,12 +371,12 @@ void __stdcall ai_event_dispatch(long actor_index, long source_object_index, sho
 	// Invited actors and the sender's clump bypass the center distance test.
 	if (dispatch_mode == _ai_dispatch_invited)
 	{
-		// The entries of s_slot_target_list are the joint state's participants. They are read through it to match the
+		// The entries of s_joint_control_view are the joint state's participants. They are read through it to match the
 		// original's code.
-		s_slot_target_list *joint = (s_slot_target_list *)joint_state_get(event->data.joint_index);
+		s_joint_control_view *joint = (s_joint_control_view *)joint_state_get(event->data.joint_index);
 		for (long i = 0; i < k_maximum_joint_participants; i++)
 		{
-			s_slot_target_entry *entry = &joint->entries[i];
+			s_joint_participant_view *entry = &joint->entries[i];
 			long member_index = entry->actor_index;
 			if (member_index != NONE && entry->status == _participant_invited &&
 				(!test_hearing || ai_event_actor_can_hear(member_index, actor_index, location, event, clusters, &position)))

@@ -2,8 +2,8 @@
 /* Implements the default multiplayer rules and updates to match and player state.
    Start with c_game_engine::build_shared_settings and apply_shared_settings for match updates.
    For Slayer scoring, start with c_kill_scoring_engine::on_player_kill.
-   For Oddball, start with c_ball_possession_engine::update. This file handles carriers and HUD
-   markers. team_ball_scoring.cpp scores possession. */
+   For Oddball, start with c_ball_possession_engine::update. This file handles carriers and markers
+   on the heads-up display (HUD). team_ball_scoring.cpp scores possession. */
 
 #include "simulation_types.h"
 #include "saved_game_variant_types.h"
@@ -88,7 +88,7 @@ enum
 struct s_player_update
 {
 	byte waypoint_action;
-	byte unknown01[3];
+	byte padding_after_waypoint_action[3];
 	long death_marker_duration_ticks;
 	point3f death_position;
 	union
@@ -97,14 +97,14 @@ struct s_player_update
 		real speed_scale;
 	};
 	byte has_teleporter_warning;
-	byte unknown19;
+	byte padding_after_teleporter_warning;
 	short remaining_life_count;
 	long betrayer_slot_index;
 	word respawn_seconds;
 	byte has_vehicle_entry_ban;
 	byte connected;
 	byte respawn_held;
-	byte unknown25;
+	byte padding_after_respawn_held;
 	word connection_statistics[k_connection_statistics_words];
 };
 
@@ -154,7 +154,7 @@ static inline bool game_engine_teams_are_hostile(short team, short other_team)
 // Adds a ball icon if there is room and always returns true.
 // Adding the icon keeps the whole marker from fading. A full list stays unchanged.
 // @retail 0x2bcf10
-bool marker_list_add_point(s_marker_list *list, s_color_bits const *color)
+bool marker_list_add_ball_icon(s_marker_list *list, s_color_bits const *color)
 {
 	if (list->count < k_hud_marker_icon_capacity)
 	{
@@ -186,7 +186,7 @@ bool marker_list_build_for_item(s_marker_list *list, s_color_bits const *color, 
 	list->alpha = 1.0f;
 	list->fill_fraction = 1.0f;
 	list->count = 0;
-	marker_list_add_point(list, color);
+	marker_list_add_ball_icon(list, color);
 	return true;
 }
 
@@ -399,6 +399,7 @@ void c_game_engine::initialize_player_state(long player_slot, long state_size, s
 void c_game_engine::initialize_shared_settings(s_engine_settings *settings)
 {
 	memset(settings, 0, sizeof(s_engine_settings));
+	// All bits set gives every base the team index NONE.
 	memset(&settings->team_designators, 0xff, sizeof(settings->team_designators));
 }
 
@@ -898,7 +899,7 @@ void c_ball_possession_engine::draw_player_hud(long local_user_index)
 							long ball_index = ((s_weapon_firing_view *)OBJECT_DATUM_AT(ball_object_index))->objective_index;
 
 							ball_marker_color(ball_index, &color);
-							marker_list_add_point(&list, &color);
+							marker_list_add_ball_icon(&list, &color);
 						}
 						hud_marker_draw_list(&list);
 					}

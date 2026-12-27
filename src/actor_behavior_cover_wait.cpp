@@ -76,8 +76,10 @@ CHECK_OFFSET(s_support_ally_slot, ally_index, 0x10);
 
 // Returns continue while waiting or changing perches and NONE to stop. Arriving outside the perch
 // pose ends the wait. In that pose the actor waits up to half a second before checking for threats.
-// Aimed fire or worse makes it give up the perch and draw both timers again. Otherwise the hold counts
-// down for three to five seconds. Expiry bars take_cover and cover_wait for the rest of this decision.
+// At aimed fire or worse, the actor records the perch in its history, clears its movement goal
+// and forgets which perch to use. It draws both timers again. The firing position claim stays in place.
+// Otherwise the hold counts down for three to five seconds. Expiry bars take_cover and cover_wait
+// for the rest of this decision.
 // @retail 0x1bf0f0
 short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
@@ -267,9 +269,9 @@ bool actor_ally_shares_target_behavior(long actor_index, long other_index, short
 }
 
 // Gives support high priority if the ally still runs the requested behavior against the same target
-// and the actor can start suppressive fire. The line of sight must be blocked near the target.
-// The target's recorded position must be less than 3 units from where the actor last saw it.
-// Support can continue after the target comes back into view.
+// and the target passes the priority test for suppressive fire.
+// The line of sight must be blocked near the target. The target's recorded position must be less
+// than 3 units from where the actor last saw it. Support can continue after the target comes back into view.
 // @retail 0x1bf480
 short __stdcall actor_behavior_support_ally_priority(long actor_index)
 {

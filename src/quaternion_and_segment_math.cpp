@@ -582,11 +582,12 @@ PRIVATE __forceinline void segment_distance_point_at(point3f const *origin, vect
 	out->z = direction->k * parameter + origin->z;
 }
 
-// Returns the squared distance between two segments. first_start and second_start are their starts, first_vector
-// and second_vector run to their ends. If a closest point on either line lies beyond an end, tests that end
-// against the other segment and takes the lesser distance when both need testing. Nearly parallel segments
-// and some short segments use averaged projections that can overestimate the distance.
-// See parallel_segments_get_parameters.
+// Returns the squared distance between two segments. first_vector and second_vector run from first_start
+// and second_start to the respective ends. If a closest point on either line lies beyond an end, the function
+// tests that end against the other segment. It takes the lesser distance when both ends need testing.
+// Each endpoint test treats the other segment as its start if its length is 0.01 or less.
+// Nearly parallel segments and some short segments use averaged projections instead.
+// See parallel_segments_get_parameters. Both shortcuts can overestimate the distance.
 // @retail 0x11e130
 real segment_to_segment_distance_squared(
 	point3f const *first_start, vector3f const *first_vector,

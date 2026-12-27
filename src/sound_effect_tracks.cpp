@@ -76,6 +76,7 @@ void sound_effect_tracks_reset(void)
 	memset(g_sound_effect_tracks, 0, sizeof(*g_sound_effect_tracks));
 }
 
+// A tag block holds a count and a pointer to an array, here an array of screen responses.
 struct s_tag_block_view
 {
 	long count;

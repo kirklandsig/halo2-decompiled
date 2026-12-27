@@ -73,8 +73,9 @@ enum
 	k_hud_message_font = 6
 };
 
-/* The lines of the display, in pixels. The queue starts below the top left anchor, higher in split screen,
-   and the event line and the game's status stand above the bottom of the view. */
+/* The offsets and measurement size are in pixels. The message box holds five lines.
+   The queue starts below the top left anchor, higher in split screen.
+   The event line and the game's status stand above the bottom of the view. */
 enum
 {
 	k_message_top_offset = 60,

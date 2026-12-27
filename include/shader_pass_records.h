@@ -211,14 +211,15 @@ struct s_shader_pass_program_view
 	word render_state_range;
 	word sampler_state_range;
 	/* The device program runs from pixel_program through pixel_constant_mappings.
-	   Without combiner parts the renderer copies it whole. When building a program from parts
-	   it reuses only texture_modes, dot_mapping and input_texture. */
+	   combiner_part_range selects entries in s_shader_pass_definition::combiner_parts.
+	   If the range is empty, the renderer copies the whole program. When building a program
+	   from parts it reuses only texture_modes, dot_mapping and input_texture. */
 	byte pixel_program[k_shader_pixel_program_prefix_size];
 	dword texture_modes;
 	dword dot_mapping;
 	dword input_texture;
 	byte pixel_constant_mappings[3 * sizeof(dword)]; /* PSC0Mapping, PSC1Mapping and PSFinalCombinerConstants. */
-	word combiner_range;
+	word combiner_part_range;
 	byte unknownf8[8];
 	long program; /* Vertex shader tag index, or NONE. */
 	/* The shader inputs that the variant reads, a bit for each */
@@ -239,7 +240,7 @@ CHECK_OFFSET(s_shader_pass_program_view, texture_modes, 0xde);
 CHECK_OFFSET(s_shader_pass_program_view, dot_mapping, 0xe2);
 CHECK_OFFSET(s_shader_pass_program_view, input_texture, 0xe6);
 CHECK_OFFSET(s_shader_pass_program_view, pixel_constant_mappings, 0xea);
-CHECK_OFFSET(s_shader_pass_program_view, combiner_range, 0xf6);
+CHECK_OFFSET(s_shader_pass_program_view, combiner_part_range, 0xf6);
 CHECK_OFFSET(s_shader_pass_program_view, program, 0x100);
 CHECK_OFFSET(s_shader_pass_program_view, vector_mask, 0x104);
 CHECK_OFFSET(s_shader_pass_program_view, scalar_mask, 0x10c);

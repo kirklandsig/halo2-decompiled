@@ -112,8 +112,9 @@ bool __fastcall player_interaction_flip_vehicle(long player_index, s_target_cand
    the main hand when true and the offhand when false. */
 bool __fastcall player_drop_hand_weapon(long player_index, bool primary);
 
-/* Adds the clusters visible from each player's last known cluster to bits. Skips players with no
-   known cluster. With local_only, includes only players assigned to a local user. */
+/* Adds the regions of the level visible from each player's last known region to bits.
+   Each region is called a cluster. Skips players with no known cluster.
+   With local_only, includes only players assigned to a local user. */
 void __fastcall players_add_visible_clusters(dword *bits, bool local_only);
 
 /* Returns true if the unit accepts the request to put the weapon away or a distributed client
@@ -129,8 +130,9 @@ bool __fastcall player_put_away_hand_weapon(long player_index, bool primary);
 bool __fastcall player_interaction_pick_up_weapon(
 	long player_index, bool primary, s_target_candidate *candidate);
 
-/* Returns true if the player tries to use a control or enter a seat, finds a seat
-   blocker or takes the other unit's weapon in a trade.
+/* Returns true if the player tries to use a control or enter a seat, finds the
+   occupant of the requested seat or takes the other unit's weapon in a trade.
+   Finding the occupant counts even when the player cannot enter the seat.
    A distributed client can return true even if the unit is not under local control and no request goes out.
    For a trade, returns the unit's answer. The player taking the offered weapon counts
    as success even if the other unit cannot take the player's weapon.

@@ -113,7 +113,8 @@ bool __stdcall actor_behavior_combat_start(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Choose a child and decide whether to crouch so fighters behind the actor can shoot over it.
+// Return the next combat behavior, continue to keep the current child or NONE to end combat.
+// Decide whether to crouch so fighters behind the actor can shoot over it.
 // @retail 0x1aec30
 short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {

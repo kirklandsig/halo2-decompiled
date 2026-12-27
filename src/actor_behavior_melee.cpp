@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Actors run up to their targets and strike them or leap at them. Three triggers enable aggressive pursuit.
-   All three triggers return no replacement behavior. A prop reference holds the actor's observations
-   of a target. The observation and tracking lookups take the full reference behind the node view.
+   All three triggers return no replacement behavior. A prop reference links the actor to a target.
+   The observation comes from the shared prop or the actor's private tracking record.
+   The observation and tracking lookups take the full reference behind the node view.
    Start at actor_behavior_melee_move and actor_behavior_leap_melee_move. */
 
 #include "unit_request_dispatch.h"

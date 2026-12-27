@@ -129,6 +129,8 @@ struct s_firing_position_search_context
 		{
 			bool checks_visited_areas;
 			byte unknown05[3];
+			/* A prop is an object the actor tracks. This reference identifies the prop
+			   whose previously searched areas the scorer checks. NONE skips the check. */
 			long search_prop_ref_index;
 			byte last_detection_time[4]; /* Game ticks when looking for a lost target. */
 			bool allows_visible_points;
@@ -208,6 +210,8 @@ struct s_firing_position_search_context
 	byte unknown65e[2];
 	short target_cluster_index;
 	byte unknown662[2];
+	/* The actor's reference to the target or threat chosen during search preparation.
+	   An explicit target point gives NONE. */
 	long prop_ref_index;
 	bool has_preferred_direction;
 	byte unknown669[3];

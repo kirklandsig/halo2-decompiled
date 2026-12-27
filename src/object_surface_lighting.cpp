@@ -1478,7 +1478,7 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_light_sam
 				sample->surface_color = pack_color3f(&sampled);
 			}
 			else
-				sample->surface_color = k_light_sample_missing_texture_color; // a light bluish gray until the bitmap is loaded
+				sample->surface_color = k_light_sample_missing_texture_color; // Use light bluish gray when the material bitmap cannot supply a color.
 		}
 	}
 	return result;

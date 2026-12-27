@@ -31,14 +31,14 @@ struct s_collision_damage_entry
 	real distance;
 	real distance_scale;
 	bool in_shield_bypass_radius;
-	byte unknown69[3];
+	byte unused_after_shield_bypass[3];
 	vector3f cone_direction;
 	real remaining_vitality; /* fraction of shield or body left */
 	short material_index; /* contact material, initially NONE */
 	short shot_identifier; /* damage_event_initialize sets this to NONE */
 	void const *material_response;
 	byte attack_category; /* _damage_collision */
-	byte unknown85[3];
+	byte unused_after_attack_category[3];
 	long instance_index;
 	long breakable_index; /* bit in the structure's or instance's mask of intact surfaces */
 	long surface_index;

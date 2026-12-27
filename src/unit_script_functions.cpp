@@ -639,7 +639,7 @@ short vehicle_unload_riders(long vehicle_index, long filter_range)
 // @retail 0x11b350
 void local_player_force_melee(void)
 {
-	long local_player_index = players_first_active_local_player();
+	long local_player_index = first_user_with_a_player();
 	if (local_player_is_active(local_player_index))
 	{
 		long player_index = player_get_index(local_player_index);
@@ -835,7 +835,8 @@ inline s_unit_record *scripted_unit_get(long object_index)
 
 // End the script's control of the unit's animation. Restore the model's animation graph and request
 // the idle pose for the primary weapon. Then restore the other hand's weapon animation if it has one.
-// If the release bit is set, a unit that played relative to an attached object and has no parent
+// A base animation sets the release bit unless the script asks to hold the final pose.
+// With that bit set, a unit that played relative to an attached object and has no parent
 // goes back into the physics world. Clear the always-active flag even if it predates playback.
 // @retail 0x11b710
 void unit_end_scripted_animation(long unit_index, long mode_name)

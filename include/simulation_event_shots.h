@@ -29,7 +29,7 @@ struct s_projectile_impact_payload
 	vector3f position; /* world point of impact */
 	vector3f normal;
 	word material_index;
-	byte unknown32[2];
+	byte padding_after_material[2];
 	bool use_attached_effect;
 	dword node_index;
 };
@@ -39,16 +39,16 @@ CHECK_SIZE(s_projectile_impact_payload, 0x3c);
 
 /* One shot. The event names up to two entities beside this record. The first is the source of the shot: the unit
    that carries the weapon, with slot as one of its four inventory slots, or a loose weapon itself, with a slot of
-   NONE. The second is the object that the projectile struck as it was fired, or NONE. The aim point is then
-   relative to a node of that object. barrel is 0 or 1. The unit's aim target and the weapon's lock on
-   a target entity and marker are sent independently. */
+   NONE. The second is NONE unless the shot records an immediate hit on a replicated object. In that case
+   it identifies the object and the aim point is relative to the struck node. barrel is 0 or 1. The unit's
+   aim target and the weapon's lock on a target entity and marker are sent independently. */
 struct s_weapon_fire_event_data
 {
 	long slot;
 	long definition_index;
 	long barrel;
 	bool has_relative_aim_point;
-	byte unknown0d;
+	byte padding_before_node;
 	short node; /* on the target, only with a relative point */
 	union
 	{
@@ -58,7 +58,7 @@ struct s_weapon_fire_event_data
 	vector3f direction;
 	s_aim_target_result aim_target; /* With the strengths, from the gunner or weapon carrier. */
 	bool has_lock_target;
-	byte unknown39[3];
+	byte padding_before_target_entity[3];
 	long target_entity_index;
 	long target_marker_index; /* With a lock, the receiver reads 0 to 31. A sender's NONE decodes as 31. */
 };
@@ -74,9 +74,9 @@ struct s_collision_test_result;
 
 /* Reports a shot from the host or from the client of the player who fired it. A carried weapon must occupy an
    inventory slot. Barrels that the receivers fire from the controls alone send nothing. A client sends only
-   shots of its own players, and the host leaves out the machine of the player who fired. If the projectile
-   struck an object as it was fired, target_index names the object and point is relative to its node.
-   With a target_index of NONE, node_index and point are ignored. */
+   shots of its own players. The host leaves out the firing player's machine if it can find it.
+   If the caller records an immediate hit on a replicated object, target_index names that object and point
+   is relative to the struck node. Otherwise target_index is NONE and node_index and point are ignored. */
 void __fastcall simulation_event_send_weapon_fire(
 	long weapon_index, long barrel_index, long target_index, long node_index, point3f const *point);
 

@@ -1370,7 +1370,8 @@ extern s_hs_builtin_signature const g_hs_living_count_signature =
 	{ _hs_type_object_list }
 };
 
-/* [40, 41] A script can place an effect at a cutscene flag or on a named object marker. */
+/* [40, 41] Place an effect at a cutscene flag or at a named marker on an object.
+   A marker gives a position and orientation on one of the model's nodes. */
 // @retail 0x2a1120
 void __stdcall hs_evaluate_flag_effect(short function_index, long thread_index, bool initialize)
 {
@@ -2951,8 +2952,9 @@ struct s_shader_resource_view
 };
 CHECK_OFFSET(s_shader_resource_view, predicted_resources, 0x2c);
 
-/* [117, 118] A point selects a cluster's predicted resources without bitmaps.
-   A shader request includes bitmaps. */
+/* [117, 118] Request resources that the game expects to need for a cluster or a shader.
+   The point selects the cluster that contains it. The cluster request skips bitmaps.
+   The shader request includes them. */
 // @retail 0x2a28c0
 void __stdcall hs_evaluate_cluster_resources(short function_index, long thread_index, bool initialize)
 {
@@ -5502,7 +5504,7 @@ void __stdcall hs_ai_spawn_counted(short function_index, long thread_index, bool
 		{
 			if (!(ai_index & k_ai_type_high_bits) && actor_count > 0)
 				squad_spawn(actor_count, (short)ai_index, NONE, false, true);
-			g_ai_shared_state->last_spawned_index = ai_index;
+			g_ai_shared_state->last_spawn_selection = ai_index;
 		}
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -9797,7 +9799,8 @@ extern s_hs_builtin_signature const g_hs_current_bsp_signature =
 	_hs_type_short_integer, 0, hs_evaluate_current_bsp, NULL, 0
 };
 
-/* Stores the color in g_screen_fade_color and starts the timer in g_camera_effects_globals.
+/* Starts a screen fade to the supplied color.
+   It stores the color in g_screen_fade_color and starts the timer in g_camera_effects_globals.
    Scripts count 30 ticks per second and the timer counts game ticks. */
 inline void screen_fade_to_color_start(real red, real green, real blue, short script_ticks)
 {
@@ -10728,8 +10731,8 @@ extern s_hs_builtin_signature const g_hs_sound_class_ducking_signature =
 	{ _hs_type_string, _hs_type_boolean }
 };
 
-/* [619, 620] Starting an effect uses only the label and ignores the supplied scale.
-   A later scale change applies only if the active script track has the same label. */
+/* [619] Starts the script sound effect at scale 1 if the label selects a known effect.
+   The supplied scale is ignored. An unknown label leaves the current track alone. */
 // @retail 0x2aa3f0
 void __stdcall hs_sound_effect_start(short function_index, long thread_index, bool initialize)
 {
@@ -10749,6 +10752,8 @@ extern s_hs_builtin_signature const g_hs_sound_effect_start_signature =
 	{ _hs_type_string_id, _hs_type_real }
 };
 
+/* [620] Changes the scale only if the active script track has the supplied label.
+   The track layout is private to sound_effect_tracks.cpp. The view skips the damage track. */
 // @retail 0x2aa430
 void __stdcall hs_sound_effect_set_scale(short function_index, long thread_index, bool initialize)
 {
@@ -11610,7 +11615,8 @@ extern s_hs_builtin_signature const g_hs_hud_timer_remaining_signature =
 	_hs_type_short_integer, 0, hs_hud_timer_remaining, NULL, 0
 };
 
-/* [68] Gives the script zero without evaluating arguments, even when the signature lists them.
+/* [68] Finishes a void script call without evaluating arguments, even when the signature lists them.
+   It passes zero to hs_thread_return_value to finish the call.
    This evaluator serves 297 entries. */
 // @retail 0x2ab130
 void __stdcall hs_evaluate_no_operation(short function_index, long thread_index, bool initialize)
@@ -12889,7 +12895,7 @@ extern s_hs_builtin_signature const g_hs_sound_cutscene_loop_details_signature =
 	{ _hs_type_boolean }
 };
 
-/* [883] Limits the screen gamma setting to the range 0 to 5. */
+/* [883] Sets the screen gamma. It clamps the supplied value to the range 0 to 5. */
 // @retail 0x2ac450
 void __stdcall hs_screen_set_gamma(short function_index, long thread_index, bool initialize)
 {

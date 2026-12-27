@@ -1,4 +1,4 @@
-/* These records describe what AI actors know about objects and swarms.
+/* These records describe what AI actors know about objects and swarms, called props.
    Start with s_prop_datum, one actor's reference to a prop. The actor's list starts at
    first_prop_ref_index. Each reference links to an s_ai_prop shared by the group of actors
    (the clump). For an object the actor follows closely, it also links to an s_prop_tracking
@@ -249,7 +249,7 @@ struct s_prop_tracking_view
 	byte unknown4d[3];
 	long unreachable_time; /* Tick of the failed approach, NONE when clear. */
 	real enemy_attention;
-	real weighted_damage_taken; /* Damage the actor takes from this prop. Hits from players carry extra weight. */
+	real weighted_damage_from_prop; /* Damage the actor takes from this prop. Hits from players count one fifth as much. */
 	real unused_tracking_value; /* Set to zero when tracking starts, never read. */
 	real strength_advantage;
 	bool is_approaching;
@@ -349,8 +349,8 @@ struct s_ai_prop
 		byte ignored_flag;
 	};
 	byte unknown27;
-	real damage_taken; /* Damage the prop takes from members of the clump. */
-	real damage_dealt; /* Damage the prop deals to members of the clump. */
+	real damage_from_clump; /* Damage the prop takes from members of the clump. */
+	real damage_to_clump; /* Damage the prop deals to members of the clump. Each report adds at most 1. */
 	byte was_enemy_seen;
 	byte was_gaze_acknowledged;
 	bool was_search_start_announced;
@@ -386,8 +386,8 @@ CHECK_OFFSET(s_ai_prop, hostile_flag, 0x23);
 CHECK_OFFSET(s_ai_prop, player_controlled_flag, 0x25);
 CHECK_OFFSET(s_ai_prop, is_ignored, 0x26);
 CHECK_OFFSET(s_ai_prop, ignored_flag, 0x26);
-CHECK_OFFSET(s_ai_prop, damage_taken, 0x28);
-CHECK_OFFSET(s_ai_prop, damage_dealt, 0x2c);
+CHECK_OFFSET(s_ai_prop, damage_from_clump, 0x28);
+CHECK_OFFSET(s_ai_prop, damage_to_clump, 0x2c);
 CHECK_OFFSET(s_ai_prop, was_gaze_acknowledged, 0x31);
 CHECK_OFFSET(s_ai_prop, was_enemy_seen, 0x30);
 CHECK_OFFSET(s_ai_prop, state.sample_ticks, 0x58);

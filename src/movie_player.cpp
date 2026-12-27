@@ -90,7 +90,7 @@ struct s_bink_bitmap
 	byte level_bias;
 	byte cache_format;
 	byte unknown18[4];
-	long data_offsets[s_bitmap_element::k_bitmap_level_count];
+	long data_locations[s_bitmap_element::k_bitmap_level_count];
 	long block_indices[s_bitmap_element::k_bitmap_level_count];
 	long level_sizes[s_bitmap_element::k_bitmap_level_count];
 	long level_addresses[s_bitmap_element::k_bitmap_level_count + 1];

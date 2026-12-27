@@ -31,9 +31,10 @@ bool __fastcall havok_collision_apply_speed_damage(
 /* Transfers collision damage from striker_index to object_index, credited to the striker's damage owner,
    and returns true if it sends a damage event. contact_impulse must exceed a quarter of world_impulse, the
    strongest world impulse supplied by the caller. Either target_speed or the striker's speed must reach
-   1.5 world units per second. If the striker's last impact is recent, its recent impact speed is added to
-   its speed and amplifies the impulse. A lunging biped on either side prevents transfer. The target sets
-   the force limits. A vehicle that transfers damage to a biped stuns it. position goes unused. */
+   1.5 world units per second. A recent impact adds its recorded speed to the striker's speed.
+   It also increases the larger of contact_impulse and world_impulse if that impulse reaches 0.001.
+   A lunging biped on either side prevents transfer. The target sets the force limits.
+   A vehicle that transfers damage to a biped stuns it. position goes unused. */
 bool __fastcall havok_collision_apply_transferred_damage(
 	point3f const *position, long object_index, real target_speed, long striker_index, real contact_impulse,
 	real world_impulse);
