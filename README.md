@@ -16,9 +16,8 @@ game on Windows PCs, Macs, Linux and Android.
 | **Is the game included?** | No. You bring your own copy of the disc |
 | **License** | [GPL-3.0-or-later](#license) |
 
-This is a software preservation project, made through independent analysis of
-the retail executable. Every recreated function is checked against that
-executable: built with the period-correct compiler, it must produce exactly the
+This is a software preservation project, made by analysing the retail
+executable. Every recreated function is checked against that executable: built with the period-correct compiler, it must produce exactly the
 same bytes. That check is what makes the source a faithful record of the
 original.
 
@@ -703,8 +702,8 @@ open an issue and it will be put right.
 [@kirklandsig](https://github.com/kirklandsig) maintains the project: runs the
 build, and reviews and merges every pull request. Much of the maintainer's own
 decompilation ran in automated lanes driven by **Claude** (Anthropic), **Codex** (OpenAI) and **Gemini** (Google): AI coding
-agents that write and tune the source under the same checks and provenance
-rules as everyone else, with each batch reviewed before it lands. The same
+agents that write and tune the source under the same checks as everyone
+else, with each batch reviewed before it lands. The same
 lanes build the native port now. Many contributors use the same tools. The
 techniques in [docs/DECOMPILING.md](docs/DECOMPILING.md) were worked out by all
 of them, people and agents alike, and the commit history credits each change to

@@ -60,10 +60,11 @@ Contributors are responsible for complying with the laws that apply to them.
 
 ## Source of the code in this repository
 
-The code in this repository is intended to be independently recreated source:
-written by contributors from their own analysis of the retail executable and
-the program's observable behaviour. It is not, and is not intended to
-contain, Bungie's original source code or code copied from leaked material.
+The code in this repository is the project's own recreated source: written by
+contributors from analysis of the retail executable and the program's
+observable behaviour, with the references described in
+[PROVENANCE.md](PROVENANCE.md). It is not, and is not intended to contain,
+Bungie's original source code or code copied from leaked material.
 
 Contributions derived from leaked, confidential, stolen or NDA-restricted
 material, or from any other unauthorised source, are not accepted. The
