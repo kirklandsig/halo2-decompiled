@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // Sends queued events to one machine and dispatches received events.
-// The players on that machine supply the viewpoints used to rate outgoing changes (collect_observers).
+// In a running game, collect_observers supplies the views of players on that machine for rating outgoing changes.
 // For outgoing events, start at list_candidates. For incoming events, start at read_blocks.
 // The last functions answer for all channels of a packet. They tell whether the channels have work
 // and how many bits their ends take.
@@ -68,13 +68,14 @@ static __forceinline void replication_node_get_priority(c_replication_event_chan
 	long observers, real *priority, long *size)
 {
 	s_replication_event_queue *queue = channel->owner;
-	queue->manager->rate_event(node, observers, priority, size);
+	queue->dispatcher->rate_event(node, observers, priority, size);
 }
 
 // Lists the events that this machine still needs and that have positive priority, as s_replication_event_candidate
 // in entries. Returns their number, at most max_count. Skips events already in flight. A bit in in_flight_mask
 // means that a packet carries the event and delivery is still open.
-// Drops expired events for this machine. An event can delay deletion of the entities it names.
+// Drops expired events for this machine until the output array fills.
+// An event can delay deletion of the entities it names.
 // The last recipient to finish with the event releases those holds and removes it from the queue.
 // @retail 0x970b0
 long c_replication_event_channel::list_candidates(long observers, long max_count, void *entries)
@@ -101,7 +102,7 @@ long c_replication_event_channel::list_candidates(long observers, long max_count
 					node->active_mask &= ~(1 << view_index);
 					if (node->active_mask == 0)
 					{
-						current_owner->manager->release_entity_holds(node);
+						current_owner->dispatcher->release_entity_holds(node);
 						replication_node_remove(current_owner, node);
 					}
 				}
@@ -138,9 +139,8 @@ long c_replication_event_channel::list_candidates(long observers, long max_count
 					}
 					else
 					{
-						// An event that no longer matters to this machine and is old enough gets a timeout of zero
-						// unless it already has a timeout. All recipients share the timeout. Each drops the event
-						// at its next check unless a packet carrying it is still in flight for that recipient.
+						// An old enough event with no positive priority here gets a shared timeout of zero unless it
+						// already has one.
 						long started_at = node->time;
 						if (time_now() - started_at >= g_network_configuration.irrelevant_event_expiry_time &&
 							node->timeout == NONE)
@@ -160,19 +160,19 @@ static __forceinline void sender_write_type(s_bitstream *stream, dword type)
 	if (type >= k_replication_event_type_limit)
 	{
 		// The diagnostic is formatted even though the writer discards it.
-		char message[k_stream_message_capacity];
+		char message[k_stream_warning_buffer_bytes];
 		message[0] = 0;
 		csprintf_256(message, "%u exceeds max value of %u", type, k_replication_event_type_limit);
 	}
 	bitstream_write_number(stream, type, k_replication_event_type_bits);
 }
 
-// Writes the payload of an event in the form of its type.
+// Asks the definition for this event type to encode the payload in the stream.
 static __forceinline void replication_node_write_data(c_replication_event_channel *channel, s_replication_event_node *node,
 	s_bitstream *stream)
 {
 	s_replication_event_queue *queue = channel->owner;
-	queue->manager->encode_event(node->definition_index, node->size, node->data, stream);
+	queue->dispatcher->encode_event(node->definition_index, node->size, node->data, stream);
 }
 
 // Frees the link between a packet and an event. All release paths here query the heap first even though they
@@ -187,19 +187,20 @@ static __forceinline void replication_node_link_free(s_replication_packet_event_
 	globals->count--;
 }
 
-// Writes the type of an event, up to two entity references and the event data.
-// The event stays pending if the write would leave too few reserved bits.
+// Writes the event type, up to two entity references and the payload, then records the packet.
+// The event stays pending if the write would leave fewer than reserved_bits.
+// Failure to allocate a packet record or link stops further writes and makes reads fail.
 // @retail 0x97240
 void c_replication_event_channel::write_item(s_replication_event_node *node, long entity_operation, long observers,
 	long key, s_bitstream *stream, long reserved_bits)
 {
-	s_replication_packet_events *request = 0;
+	s_replication_packet_events *packet = 0;
 	long const *references;
 
 	// All events written to the same packet share a delivery record.
-	if (requests != 0 && requests->key == key)
-		request = requests;
-	if (!has_allocation_error && !request)
+	if (sent_packets != 0 && sent_packets->key == key)
+		packet = sent_packets;
+	if (!has_allocation_error && !packet)
 	{
 		s_replication_packet_events *block =
 			(s_replication_packet_events *)network_heap_allocate(sizeof(s_replication_packet_events));
@@ -209,22 +210,22 @@ void c_replication_event_channel::write_item(s_replication_event_node *node, lon
 			block->key = NONE;
 			block->links = 0;
 			block->next = 0;
-			block->next = requests;
-			requests = block;
-			request_count++;
-			request = block;
+			block->next = sent_packets;
+			sent_packets = block;
+			sent_packet_count++;
+			packet = block;
 			block->links = 0;
 			block->key = key;
 		}
 		else
 		{
-			request = 0;
+			packet = 0;
 			has_allocation_error = true;
 		}
 	}
 
 	// Reserve a link before writing so every sent event can be recovered on loss.
-	if (!has_allocation_error && request)
+	if (!has_allocation_error && packet)
 	{
 		s_replication_packet_event_link *link =
 			(s_replication_packet_event_link *)network_heap_allocate(sizeof(s_replication_packet_event_link));
@@ -256,8 +257,8 @@ void c_replication_event_channel::write_item(s_replication_event_node *node, lon
 			if ((stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position >= reserved_bits)
 			{
 				stream->checkpoint_count--;
-				link->next = request->links;
-				request->links = link;
+				link->next = packet->links;
+				packet->links = link;
 				link->node = node;
 				pending--;
 				in_flight_event_count++;
@@ -274,17 +275,19 @@ void c_replication_event_channel::write_item(s_replication_event_node *node, lon
 	}
 }
 
-// Reads the payload of an event in the form of its type. Returns an e_replication_read_error.
+// Decodes the event data and returns an e_replication_read_error.
+// The caller zeros *produced and supplies room for one s_replication_payload_item.
+// An event without data produces no item.
 PRIVATE __forceinline long replication_event_read_data(c_replication_event_channel *channel, long type, dword *references,
 	long *produced, dword *payload, s_bitstream *stream)
 {
 	s_replication_event_queue *queue = channel->owner;
-	return queue->manager->decode_event(type, references, k_replication_event_payload_limit, produced, payload, stream);
+	return queue->dispatcher->decode_event(type, references, k_replication_event_payload_limit, produced, payload, stream);
 }
 
-// Reads events into separate blocks until a clear bit ends the channel. Returns an e_replication_read_error.
-// count_out gives the number of completed blocks even on error.
-// The caller must free any payloads those blocks still hold.
+// Reads one block per event until a clear bit or an error. Returns an e_replication_read_error.
+// A write_item allocation failure prevents reading. Exceeding max_blocks is an error.
+// Even on error, count_out counts completed blocks. The caller frees any payloads they still hold.
 // @retail 0x974c0
 long c_replication_event_channel::read_blocks(dword key, s_bitstream *stream, long max_blocks,
 	s_replication_receive_block *blocks, long *count_out)
@@ -358,7 +361,7 @@ long c_replication_event_channel::read_blocks(dword key, s_bitstream *stream, lo
 	return error;
 }
 
-// Dispatches a received event with its entity references and frees its payload.
+// Dispatches a received event and frees any payload, clearing its pointer before dispatch.
 // @retail 0x97690
 void c_replication_event_channel::apply_block(s_replication_receive_block *block)
 {
@@ -366,7 +369,7 @@ void c_replication_event_channel::apply_block(s_replication_receive_block *block
 	s_replication_receive_block *volatile *block_address = &block;
 	s_replication_receive_block *received = *block_address;
 	// The dispatch interface takes both the entity handles and the payload items as 32-bit words.
-	owner->manager->apply_event(received->definition_index, (dword *)&received->event_references[0],
+	owner->dispatcher->apply_event(received->definition_index, (dword *)&received->event_references[0],
 		received->count, (dword *)received->items);
 }
 
@@ -386,17 +389,17 @@ PRIVATE __forceinline void replication_packet_events_free(s_replication_packet_e
 // @retail 0x976f0
 void c_replication_event_channel::settle_packet_events(long key, bool is_delivered)
 {
-	s_replication_packet_events **link = &requests;
-	s_replication_packet_events *request = *link;
-	while (request != 0 && request->key != key)
+	s_replication_packet_events **link = &sent_packets;
+	s_replication_packet_events *packet = *link;
+	while (packet != 0 && packet->key != key)
 	{
-		link = &request->next;
-		request = *link;
+		link = &packet->next;
+		packet = *link;
 	}
-	if (request == 0)
+	if (packet == 0)
 		return;
 
-	s_replication_packet_event_link *current = request->links;
+	s_replication_packet_event_link *current = packet->links;
 	while (current != 0)
 	{
 		s_replication_event_node *node = current->node;
@@ -412,7 +415,7 @@ void c_replication_event_channel::settle_packet_events(long key, bool is_deliver
 			node->active_mask &= ~(1 << view_index);
 			if (node->active_mask == 0)
 			{
-				current_owner->manager->release_entity_holds(node);
+				current_owner->dispatcher->release_entity_holds(node);
 				replication_node_remove(current_owner, node);
 			}
 		}
@@ -426,9 +429,9 @@ void c_replication_event_channel::settle_packet_events(long key, bool is_deliver
 		current = next;
 	}
 
-	*link = request->next;
-	request_count--;
-	replication_packet_events_free(request);
+	*link = packet->next;
+	sent_packet_count--;
+	replication_packet_events_free(packet);
 }
 
 // Handles the early acknowledgement of a packet, which always means delivery.
@@ -445,8 +448,9 @@ void c_replication_event_channel::packet_retired(long key, bool is_delivered)
 	settle_packet_events(key, is_delivered);
 }
 
-// Returns the positions and aim directions used to rate changes for up to four players on the client machine.
-// A player without a unit can use the previous unit. The view of a host has no observers.
+// Returns the positions, aim directions and requested zoom levels used to rate changes for up to four
+// players on the client machine during play. A missing unit can give way to the previous one. A host view has no
+// observers.
 // @retail 0x97830
 s_replication_observer_set *c_replication_relevance_source::collect_observers()
 {
@@ -470,7 +474,7 @@ s_replication_observer_set *c_replication_relevance_source::collect_observers()
 				if (world_player != 0)
 				{
 					long player_index = world_player->player_record_index & k_record_pool_index_mask;
-					s_relevance_player_view *player = &((s_relevance_player_view *)g_player_records->data)[player_index];
+					s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index];
 					long object_index = player->unit_index;
 					if (object_index == NONE)
 					{
@@ -499,7 +503,7 @@ s_replication_observer_set *c_replication_relevance_source::collect_observers()
 	return &observers;
 }
 
-// Writes the controlled unit's relevance and its update interval in milliseconds.
+// Writes the controlled unit's highest relevance to any observer and the milliseconds between control updates.
 // Without a controlled unit it sets both outputs to zero.
 // @retail 0x979b0
 void c_replication_relevance_source::get_update_interval(long control_index, long observer_set, real *relevance, long *update_interval)
@@ -531,7 +535,7 @@ bool replication_entity_is_being_deleted(c_replication_relevance_source *source,
 	return result;
 }
 
-// Tells whether any channel has something to send, and sets is_reliable if so. Otherwise the flag stays unchanged.
+// Returns true and sets *is_reliable if any channel has pending work. Otherwise leaves the flag alone.
 // @retail 0x97a30
 bool c_replication_packet_client::has_data(bool *is_reliable)
 {

@@ -1,11 +1,14 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* This file plays looping tracks and occasional detail sounds. Start at looping_sound_start_or_continue
-   near the end to see how a source requests playback. looping_sounds_update adjusts the tracks and
-   schedules detail sounds. looping_sound_feed_voice streams each track to the driver.
-   Loops with the same owner can share a controller to coordinate their start times, sound choices
-   and Doppler shifts, the changes in pitch as a source approaches or recedes.
-   A source identifier and a sound definition select a loop. The controller owner can be a separate key.
-   A voice is a playback channel. sound_voice_build_channel_properties also serves one-shot sounds. */
+/* Plays looping sounds, such as music: tracks that repeat, with occasional detail sounds over them.
+   Start at looping_sound_start_or_continue, which a source calls to start, continue or end a loop.
+   looping_sounds_update adjusts the tracks and schedules the details. looping_sound_feed_voice feeds one voice
+   of a track its sound data, a chunk at a time. sound_voice_build_channel_properties sets up the driver's channel
+   for tracks and also for one-shots, which sound_playback.cpp feeds, including those that belong to a track.
+   A voice tracks the playback of one sound and names its driver channel, if it has one. A track can have
+   several sounds at once, each with a voice of its own. A permutation is one variation of a sound.
+   A source identifier and definition select a loop. Shared spatial sources use the marked definition
+   index as their identifier. A separate owner key lets loops and sound effects share a controller for start times,
+   sound choices and Doppler shifts, the pitch changes as a source approaches or recedes. */
 
 #include "static_memory_pool_state.h"
 #include "base_definitions.h"
@@ -65,15 +68,17 @@ enum
 #define k_loop_resume_fade_seconds 0.5f
 #define k_real_epsilon 0.0001f
 
-// The primary sound drives phase changes between the intro, loop, transitions and ending. Other sounds can still be fading out.
+// What a track of a playing loop does now. Its sounds are linked in a ring (s_looping_track_links). The primary sound
+// starts the ring and drives the phase changes between the intro, loop, transitions and ending. Others can still be
+// fading out.
 struct s_looping_track_state
 {
-	long sound_index;
-	dword permutations;	/* one bit for each permutation (variation of a sound) already used */
-	dword permutation_generator_state;
+	long primary_sound_index;
+	dword used_permutations;	/* a bit for each permutation drawn since the last reset, also if its skip chance won */
+	dword permutation_generator_state;	/* seed of the choices if the definition asks for a controller */
 	char playback_phase;	/* e_looping_track_phase */
 	char next_phase;
-	byte voice_notification_count;	/* includes sounds that kept their voice */
+	byte voice_notification_count;	/* sounds that got or kept a voice in this update. Nothing reads it. */
 	byte unknown0f;
 	real pitch_scale;	/* follows the source scale and sets the pitch */
 };
@@ -88,24 +93,25 @@ enum e_looping_sound_instance_flag
 	_looping_sound_alternate_flag = 1 << _looping_sound_alternate_bit,
 	_looping_sound_finishes_alone_flag = 1 << _looping_sound_finishes_alone_bit,
 	_looping_sound_no_details_flag = 1 << _looping_sound_no_details_bit,
-	_looping_sound_ended_flag = 0x8	/* a track has queued its last chunk for a loop that plays once */
+	_looping_sound_ended_flag = 0x8	/* a play-once loop's primary sound reached its last chunk without changing phase */
 };
 
+// A playing loop, one record in g_looping_sounds.
 struct s_looping_sound_instance
 {
 	short salt;
 	short sound_flags;	/* e_sound_flag */
 	long definition_index;
-	long identifier;
+	long identifier;	/* the source's, or the marked definition index for a shared loop */
 	s_sound_source_location source;
 	byte flags;	/* e_looping_sound_instance_flag */
 	byte playing_sound_count;
 	byte state;	/* the last request, e_looping_sound_request */
-	byte update_phase;	/* source update count at the last request */
-	long controller_index;
+	byte last_source_update_count;	/* the whole source_update_count at the last request */
+	long controller_index;	/* NONE for the shared fallback */
 	long detail_sound_times[k_maximum_looping_details];	/* when each may play next, in milliseconds on the sound clock */
 	s_looping_track_state tracks[k_maximum_looping_tracks];
-	real speaker_gains[k_sound_corner_speaker_count];
+	real speaker_gains[k_sound_corner_speaker_count];	/* of a shared loop, summed over its sources */
 };
 CHECK_OFFSET(s_looping_sound_instance, tracks, 0x88);
 CHECK_OFFSET(s_looping_sound_instance, speaker_gains, 0xc4);
@@ -114,7 +120,7 @@ CHECK_SIZE(s_looping_sound_instance, 0xd4);
 #define CONTROLLERS ((s_record_pool *)g_looping_sound_controllers)
 #define LOOPING_SOUNDS ((s_record_pool *)g_looping_sounds)
 
-// Each local player hears the world in the frame stored by sound_playback.cpp.
+// This file's view of s_sound_listener in sound_playback.cpp, the frame in which a local player hears the world.
 struct s_looping_listener
 {
 	long leaf_index;
@@ -127,29 +133,31 @@ struct s_looping_listener
 CHECK_SIZE(s_looping_listener, sizeof(s_local_camera));
 CHECK_OFFSET(s_looping_listener, matrix, 8);
 
-// This file's view of g_sound_system_globals.
+// This file's view of s_sound_system_view in sound_playback.cpp, the state of the sound system.
 struct s_looping_sound_system
 {
-	byte unknown00[0x78];
+	byte channel_and_voice_state[0x78];
 	bool initialized;
 	bool hardware_available;
 	bool enabled;
-	byte unknown7b[3];
-	byte sources_updated;
+	bool is_paused;
+	byte updating_while_waiting;
+	bool blocks_waiting_update;
+	bool sources_updated;
 	union
 	{
 		byte source_update_count;
 		struct
 		{
 			byte source_update_phase : 1;
-			byte unknown7f : 7;
+			byte source_update_count_high_bits : 7;
 		};
 	};
 	dword last_update_ticks;
 	long time;	/* milliseconds on the sound clock */
 	s_looping_listener listeners[k_sound_listener_count];
-	byte unknown1a8[0x1e0 - 0x1a8];
-	real elapsed_time;
+	byte environments[0x1e0 - 0x1a8];	/* two s_sound_environment records */
+	real elapsed_time;	/* seconds between the last two readings of the sound clock */
 };
 CHECK_OFFSET(s_looping_sound_system, source_update_count, 0x7f);
 CHECK_OFFSET(s_looping_sound_system, listeners, 0x88);
@@ -158,16 +166,18 @@ CHECK_OFFSET(s_looping_sound_system, elapsed_time, 0x1e0);
 #define LISTENER_MATRIX(listener_index) \
 	(&((s_looping_sound_system *)g_sound_system_globals)->listeners[listener_index].matrix)
 
-// Loops remember the full update count. Controllers need only its low bit.
+// Counts the frames in which the sources of sounds were updated, starting over after 255.
+// Loops remember the whole count. Controllers remember only its low bit, the source update phase.
 #define SOURCE_UPDATE_COUNT (((s_looping_sound_system *)g_sound_system_globals)->source_update_count)
 
+// Returns true if the sound system is initialized and enabled and has its hardware.
 static inline bool looping_sound_system_available(void)
 {
 	s_looping_sound_system *system = (s_looping_sound_system *)g_sound_system_globals;
 	return system->initialized && system->hardware_available && system->enabled;
 }
 
-// Returns the loop's controller, or the shared fallback when its index is NONE.
+// Returns the loop's controller, or for NONE the shared fallback, a controller without an owner.
 static inline c_synchronized_sound_group *controller_get(long index)
 {
 	c_synchronized_sound_group *result = (c_synchronized_sound_group *)g_sound_playback_fallback_controller;
@@ -176,7 +186,8 @@ static inline c_synchronized_sound_group *controller_get(long index)
 	return result;
 }
 
-// Returns the next occupied slot with its generation number, or NONE at the end.
+// Returns the index of the next record in use, or NONE at the end. For NONE it starts with the first.
+// The walks below write out their later steps with data_next_absolute_index_inlined, as the original's code has them.
 static inline long next_sound_datum(s_record_pool *pool, long index)
 {
 	long start = index == NONE ? 0 : (index & k_record_pool_index_mask) + 1;
@@ -245,7 +256,8 @@ inline void looping_sound_controller_release(long index)
 	}
 }
 
-// Advance the shared random sequence once per sound update for each controller in the pool.
+// Advances each pooled controller's shared random sequence by one step. sound_system_update calls this once.
+// sound_system_update_while_waiting leaves the sequences alone.
 // @retail 0x219cc0
 void looping_sound_controllers_update(void)
 {
@@ -260,12 +272,14 @@ void looping_sound_controllers_update(void)
 	}
 }
 
+// Does the work of c_synchronized_sound_group::initialize.
 static inline void controller_initialize(c_synchronized_sound_group *controller, long owner_handle, dword seed,
 	bool source_update_phase)
 {
 	controller->owner_handle = owner_handle;
 	controller->generator_state = seed;
-	controller->last_source_update_phase = !source_update_phase; /* The first update computes Doppler shifts. */
+	// The other phase stands here, so that a source can still set the Doppler shifts in this one.
+	controller->last_source_update_phase = !source_update_phase;
 	controller->synch_count = 0;
 	controller->synch_playback = true;
 	memset(controller->doppler_pitches, 0, sizeof(controller->doppler_pitches));
@@ -278,8 +292,9 @@ void c_synchronized_sound_group::initialize(long owner_handle, dword seed, bool 
 	controller_initialize(this, owner_handle, seed, source_update_phase);
 }
 
-// Adds count sounds to those the controller waits for. A looping voice leaves the count when it
-// queues its first chunk or stops. A one-shot on a track leaves the count only when it stops.
+// Adds count sounds to those the group waits for. The fallback keeps no count.
+// A looping voice leaves the count when it queues its first chunk or stops, as does a one-shot with a controller
+// of its own (one_shot_controller_index). A track's one-shot leaves the count only when it stops.
 // @retail 0x219f60
 void c_synchronized_sound_group::add_unstarted_sounds(long count)
 {
@@ -310,8 +325,7 @@ void looping_sound_remove_datum(long index)
 	record_pool_release(LOOPING_SOUNDS, index);
 }
 
-/* Removes every loop. Removing the old map's loops individually releases each controller
-   when its last user goes away. */
+/* Removes every loop, releasing each pooled controller with its last user. */
 // @retail 0x21a1e0
 void looping_sounds_delete_all(void)
 {
@@ -327,7 +341,7 @@ void looping_sounds_delete_all(void)
 }
 
 // Returns the index of the owner's existing or new controller and takes a reference to it.
-// Returns NONE if sound is unavailable, the owner is NONE or the pool has no room for a new controller.
+// Returns NONE if sound is unavailable, the owner is NONE or a new controller cannot be allocated.
 // Only the first user seeds its random sequence.
 // @retail 0x219a90
 long looping_sound_controller_find_or_new(long owner_handle)
@@ -383,10 +397,10 @@ bool looping_sound_controllers_initialize(void)
 	return g_looping_sound_controllers && g_sound_playback_fallback_controller;
 }
 
-// Updates the controller's Doppler shifts once per change in the low bit of the source update count.
-// The first source in each phase sets the shifts for the whole group. A source in the world sets
-// a shift for each active local listener. Any other source clears all shifts.
-// The fallback skips this update.
+// Sets the group's Doppler shifts from the first source that calls in each source update phase.
+// A source in world space sets a shift for each local user with a player. Any other clears all shifts.
+// Only the low bit of the update count is compared with that of the last phase handled, so a group that
+// misses one update skips the next as well. The fallback skips this update.
 // @retail 0x219ed0
 void c_synchronized_sound_group::update_listener_doppler(s_sound_source_location const *source, bool source_update_phase)
 {
@@ -405,7 +419,7 @@ void c_synchronized_sound_group::update_listener_doppler(s_sound_source_location
 	}
 }
 
-// Updates the Doppler shift for all loops that share this owner's controller.
+// Updates the Doppler shifts of the owner's controller from this source unless this source update phase is handled.
 // Does nothing if sound is unavailable or the owner has no controller.
 // @retail 0x219c30
 void looping_sound_controller_update_source(long owner_handle, s_sound_source_location const *source)
@@ -423,9 +437,9 @@ void looping_sound_controller_update_source(long owner_handle, s_sound_source_lo
 	}
 }
 
-// Starts the sounds of each ready controller together.
-// Resuming playback synchronizes groups that were playing before the pause. At the end
-// of a frame, a new group can start as soon as all its sounds are ready.
+// Starts each owned group's streams together once its waiting count reaches zero.
+// Resume selects groups with synch_playback set. Frame end selects the rest and sets the flag.
+// The flag starts set and clears whenever the waiting count drops.
 // @retail 0x219d90
 void looping_sound_controllers_synchronize(bool resuming_playback)
 {
@@ -471,18 +485,19 @@ enum
 	_looping_track_overlaps_pitch_ranges_flag = 0x1	/* several pitch ranges can play at once */
 };
 
-// A track uses the space for a sound marker to link the sounds in a ring.
+// Links the sounds of a track in a ring. It lies in the playing sound, in the space for a sound marker.
 struct s_looping_track_links
 {
-	long controller_index;
+	long controller_index;	/* NONE without a pooled controller or a synchronized start */
 	char track_index;
 	byte flags;
-	char synch_state;	/* After queuing its first chunk, a synchronized track records the group's waiting count
-				   before subtracting itself. The value is NONE until then. It stays NONE for a one-shot
-				   or the fallback controller. */
-	char unknown07;	/* Overlapping pitch ranges set this to NONE. Nothing tests it. */
-	dword permutation_generator_state;
-	dword permutations;
+
+	/* Used only if the definition asks for a synchronized start. NONE until the first chunk is queued,
+	   then the group's count of waiting sounds just before this one left it. One-shots and the fallback keep NONE. */
+	char synch_state;
+	char unused_overlap_byte;	/* Overlapping pitch ranges set this to NONE. Nothing tests it. */
+	dword permutation_generator_state;	/* copies of the track's seed and mask, used while this sound is not primary */
+	dword used_permutations;
 	long next_sound_index;
 	long previous_sound_index;
 };
@@ -492,7 +507,7 @@ struct s_looping_track_sound
 {
 	short salt; /* Generation of this playback slot, distinct from the loop source identifier. */
 	char state;	/* e_sound_playback_state */
-	byte synch_count;
+	byte one_shot_synch_count;	/* as in s_sound_playback. Tracks use loop.synch_state. */
 	union
 	{
 		word flags;
@@ -518,7 +533,7 @@ struct s_looping_track_sound
 	s_sound_source_callbacks const *source;
 	s_sound_source_location location;
 	s_looping_track_links loop;
-	byte unknown74[0x8c - 0x74];
+	byte unused_source_data[0x8c - 0x74];	/* the rest of s_sound_playback::source_data */
 	long start_time;
 	real pitch;
 	dword gain;
@@ -531,7 +546,7 @@ struct s_looping_track_sound
 	short requested_buffer_index;
 	char mixbin;
 	byte unknowna5[3];
-	long one_shot_controller_index;	/* NONE for a track, which keeps its controller in loop */
+	long one_shot_controller_index;	/* NONE for sounds on a track. Synchronized ones use loop.controller_index. */
 	short voice_index;
 	short fade_curve;
 	long fade_gain;
@@ -542,18 +557,21 @@ CHECK_SIZE(s_looping_track_sound, sizeof(s_sound_playback));
 CHECK_OFFSET(s_looping_track_sound, platform_playback, offsetof(s_sound_playback, platform_playback));
 CHECK_OFFSET(s_looping_track_sound, loop, offsetof(s_sound_playback, marker));
 
+// Returns the state of one of a loop's tracks.
 static inline s_looping_track_state *looping_track_get(long index, short track_index)
 {
 	s_looping_sound_instance *sound = (s_looping_sound_instance *)LOOPING_SOUNDS->data + (index & k_record_pool_index_mask);
 	return sound->tracks + track_index;
 }
 
+// Returns the playing sound at an index of g_sound_sources, as a sound on a track.
 static inline s_looping_track_sound *track_sound_get(s_record_pool *pool, long index)
 {
 	return (s_looping_track_sound *)pool->data + (index & k_record_pool_index_mask);
 }
 
-// Reserves a loop and schedules its first detail sounds. Returns the loop index or NONE.
+// Creates a loop, finds or creates its controller and schedules its first detail sounds.
+// Returns the loop's index, or NONE if sound is unavailable or the pool is full.
 // Seeds the tracks if the definition requests a controller.
 // @retail 0x21aeb0
 long looping_sound_create_instance(long definition_index, short sound_flags, long identifier, long controller_owner_key)
@@ -582,13 +600,13 @@ long looping_sound_create_instance(long definition_index, short sound_flags, lon
 				if (detail->flags & _looping_detail_starts_at_once_flag)
 					delay = 0;
 				else
-					delay = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, detail->period_lower,
+					delay = random_real_between(&g_random_seeds->local_seed, __FILE__, __LINE__, detail->period_lower,
 						detail->period_upper);
 				sound->detail_sound_times[i] = (long)(delay * k_sound_milliseconds_per_second_real +
 					(real)((s_looping_sound_system *)g_sound_system_globals)->time);
 			}
 
-			// Owned tracks start from the same seed. The fallback steps its seed for each track.
+			// Tracks with a pooled controller all start from its seed. The fallback steps its seed for each track.
 			if (definition->flags & k_looping_sound_needs_controller_flags)
 			{
 				c_synchronized_sound_group *controller = controller_get(sound->controller_index);
@@ -614,6 +632,7 @@ struct s_track_sound_iterator
 	long count;
 };
 
+// Sets the iterator to begin with the sound first, whose ring it will visit. NONE gives no sounds.
 static inline void track_sound_iterator_new(s_track_sound_iterator *iterator, long first)
 {
 	iterator->first = first;
@@ -642,7 +661,7 @@ long looping_sound_find_sound(long looping_sound_index, long definition_index, l
 {
 	s_track_sound_iterator iterator;
 	long index;
-	track_sound_iterator_new(&iterator, looping_track_get(looping_sound_index, track_index)->sound_index);
+	track_sound_iterator_new(&iterator, looping_track_get(looping_sound_index, track_index)->primary_sound_index);
 	while ((index = track_sound_iterator_next(&iterator)) != NONE)
 	{
 		s_looping_track_sound *sound = track_sound_get(g_sound_sources, index);
@@ -653,18 +672,18 @@ long looping_sound_find_sound(long looping_sound_index, long definition_index, l
 	return NONE;
 }
 
-// Joins a new sound to the track's ring, after the primary sound if there is one.
-// Until then the sound forms a ring of its own.
+// Inserts a new sound into the track's ring, after the primary sound. Without a primary sound it does nothing.
+// The caller has made the new sound a ring of its own and decides whether to make it primary.
 // @retail 0x21bc80
 void looping_sound_link_sound(long looping_sound_index, short track_index, long sound_index)
 {
 	s_looping_track_state *track = looping_track_get(looping_sound_index, track_index);
 	s_looping_track_links *sound = &track_sound_get(g_sound_sources, sound_index)->loop;
-	if (track->sound_index != NONE)
+	if (track->primary_sound_index != NONE)
 	{
-		s_looping_track_links *first = &track_sound_get(g_sound_sources, track->sound_index)->loop;
+		s_looping_track_links *first = &track_sound_get(g_sound_sources, track->primary_sound_index)->loop;
 		sound->next_sound_index = first->next_sound_index;
-		sound->previous_sound_index = track->sound_index;
+		sound->previous_sound_index = track->primary_sound_index;
 		first->next_sound_index = sound_index;
 		track_sound_get(g_sound_sources, sound->next_sound_index)->loop.previous_sound_index = sound_index;
 	}
@@ -688,11 +707,9 @@ long looping_sound_index_by_definition_and_identifier(long definition_index, lon
 	return index;
 }
 
-// Copies the loop's source to the track and returns true if the loop exists and its controller allows playback.
-// Returns false if the loop is gone or its controller has cleared synch_playback.
-// Adding sounds to the waiting count leaves the flag alone. Each decrease clears it.
-// A looping voice leaves the count when it queues its first chunk or stops. A one-shot on a
-// track leaves it only when it stops. Shared loops use speaker gains in place of a position.
+// Copies the loop's source to the track and returns true. If the loop is gone or its pooled controller
+// has cleared synch_playback, returns false without writing. Some one-shots survive this loss of source.
+// Each decrease in the waiting count clears synch_playback. Shared loops use speaker gains in place of a position.
 // @retail 0x21bf00
 bool __stdcall looping_sound_track_get_source(long looping_sound_index, long definition_index,
 	s_sound_marker const *marker, s_sound_source_location *source)
@@ -713,6 +730,7 @@ bool __stdcall looping_sound_track_get_source(long looping_sound_index, long def
 	return result;
 }
 
+// What a track plays: the normal version, the alternate version that a source can ask for, or a way between them.
 enum e_looping_track_phase
 {
 	_looping_track_start,
@@ -727,7 +745,8 @@ enum e_looping_track_phase
 		(1 << _looping_track_alternate_end)
 };
 
-// Index each table by the current phase. A phase that points to itself ends the search.
+// The phase after each phase while the source wants the normal version of a track, and while it wants the alternate.
+// A phase that points to itself ends the search.
 long const g_looping_sound_normal_transition_table[k_looping_track_phase_count] =
 {
 	_looping_track_loop, _looping_track_loop, _looping_track_end,
@@ -757,7 +776,8 @@ long const g_looping_sound_reference_offset_table[k_looping_track_phase_count] =
 // The phase table gives a byte offset because speaker_mode separates the two sets of references.
 #define LOOPING_TRACK_REFERENCE(track, offset) ((s_tag_reference const *)((byte const *)(track) + (offset)))
 
-// Returns true if the track is about to change phase and its tag has a sound for the next phase.
+// Returns true if another phase is selected as the track's next and its tag has a sound for that phase.
+// Whether the track can change to it yet is for the caller to test.
 // @retail 0x21a050
 inline long looping_sound_track_has_next_sound(s_looping_track_state const *track, s_looping_track_definition const *definition)
 {
@@ -770,8 +790,9 @@ inline long looping_sound_track_has_next_sound(s_looping_track_state const *trac
 	return false;
 }
 
-// Returns true while an intro or a transition leads to the phase that regularly follows it.
-// It then plays to the end of its permutation.
+// Returns true if a marked chunk boundary must not end the current phase early.
+// This holds for an intro or the transition back to the normal loop if the next phase is the one that follows it in
+// either transition table above, even if the table is for the other version of the track.
 static inline bool looping_sound_track_must_finish_permutation(s_looping_track_state const *track)
 {
 	if ((1 << track->playback_phase) & ((1 << _looping_track_start) | (1 << _looping_track_alternate_start) |
@@ -784,7 +805,8 @@ static inline bool looping_sound_track_must_finish_permutation(s_looping_track_s
 	return false;
 }
 
-// Returns whether the track can switch phases before the current variation finishes.
+// Returns true if the current and next phase allow a switch before the current permutation finishes.
+// The switch also needs a next sound and a marked chunk boundary, which the caller tests.
 // @retail 0x21a080
 bool looping_sound_track_can_transition_early(s_looping_track_state const *track)
 {
@@ -803,7 +825,8 @@ bool __stdcall looping_sound_positions_equal(point3f const *first_offset, point3
 
 // These are the first eight flag bits of s_sound_source_location. The overrides_* fields here
 // correspond to its override_* fields. ignores_obstruction has the same name in both.
-// Spatial details inherit the loop's distance and cone settings. Preparing a detail sets ignores_obstruction.
+// Details inherit the loop's distance and cone overrides and set ignores_obstruction.
+// Details that follow the loop refresh these overrides while it has a position.
 // Using the full location changes the generated code.
 struct s_looping_source_flags
 {
@@ -818,9 +841,11 @@ struct s_looping_source_flags
 	word other_flags : 8;
 };
 
+// Defined in sound_playback.cpp, which declares it inline too.
 inline long sound_definition_get_gain(void const *definition, long gain_bits, real scale);
 
-// Count voice assignments, including retained voices. A sound fading out no longer counts.
+// Adds one to the track's voice_notification_count when one of its sounds gets a voice or keeps it.
+// A sound that is fading out no longer counts.
 // @retail 0x21ac30
 void __stdcall looping_sound_track_notify(long looping_sound_index, long definition_index, long sound_index, long source_marker)
 {
@@ -830,7 +855,7 @@ void __stdcall looping_sound_track_notify(long looping_sound_index, long definit
 		s_looping_sound_instance *sound = (s_looping_sound_instance *)datum_get_inlined(LOOPING_SOUNDS, looping_sound_index);
 		if (sound)
 		{
-			// For a looping sound the source marker points to its links in the track.
+			// For a track sound the source marker points to its links in the track.
 			// Reading playing->loop.track_index through the callback argument keeps the original load.
 			s_looping_track_links const *tracking = (s_looping_track_links const *)source_marker;
 			byte *voice_notifications = &(sound->tracks + tracking->track_index)->voice_notification_count;
@@ -864,8 +889,9 @@ bool __stdcall looping_sound_track_spatialize(long looping_sound_index, long def
 	return result;
 }
 
-// Unlink the stopped sound even if its loop is gone. If it was the track's primary sound,
+// Takes a stopped sound out of its track's ring, even if its loop is gone. If it was the track's primary sound,
 // the next sound in the ring takes over, or the track becomes empty.
+// A controller that still counts the sound among those it waits for stops doing so.
 // @retail 0x21adb0
 void __stdcall looping_sound_track_stopped(long looping_sound_index, long sound_index, long reason)
 {
@@ -885,8 +911,8 @@ void __stdcall looping_sound_track_stopped(long looping_sound_index, long sound_
 	{
 		--sound->playing_sound_count;
 		s_looping_track_state *track = sound->tracks + track_index;
-		if (track->sound_index == sound_index)
-			track->sound_index = next;
+		if (track->primary_sound_index == sound_index)
+			track->primary_sound_index = next;
 	}
 	if (tracking->controller_index != NONE)
 	{
@@ -899,9 +925,9 @@ void __stdcall looping_sound_track_stopped(long looping_sound_index, long sound_
 	}
 }
 
-// Updates the detail sound's source and returns true if its loop still exists.
-// A sound positioned in the world follows the loop at the offset stored in source_marker.
-// Other sounds use the offset itself as their position.
+// Updates the source of a detail that follows its loop and returns true if the loop still exists.
+// A detail in world space adds the offset in its marker to the loop's position. Any other takes the offset itself as
+// its position.
 // @retail 0x21bfb0
 bool __stdcall looping_sound_detail_get_source(long looping_sound_index, long definition_index,
 	s_sound_marker const *source_marker, s_sound_source_location *source)
@@ -915,7 +941,8 @@ bool __stdcall looping_sound_detail_get_source(long looping_sound_index, long de
 			source->spatial.velocity = sound->source.spatial.velocity;
 			source->spatial.compressed_forward = sound->source.spatial.compressed_forward;
 			source->spatial.location = sound->source.spatial.location;
-			// The detail inherits the loop's distance limits and sound cone.
+			// The detail copies each distance and cone override of the loop, both flag and value.
+			// Where the flag is clear, the detail's own definition sets the limit.
 			if (TEST_FIELD_BIT(((s_looping_source_flags *)&sound->source)->overrides_minimum_distance))
 				((s_looping_source_flags *)source)->overrides_minimum_distance = true;
 			else
@@ -949,8 +976,7 @@ bool __stdcall looping_sound_detail_get_source(long looping_sound_index, long de
 			source->spatial.compressed_forward = vector3d_compress(g_real_math_forward3d);
 			source->spatial.velocity = *g_real_math_zero_vector3d;
 		}
-		// A detail sound stores its offset in the first three reals of the marker.
-		// Only world sounds measure the offset from the loop.
+		// The first three reals of the marker hold the detail's offset.
 		source->spatial.position = *(point3f const *)source_marker;
 		if (source->spatialization == _sound_spatialization_in_world)
 		{
@@ -963,13 +989,14 @@ bool __stdcall looping_sound_detail_get_source(long looping_sound_index, long de
 	return result;
 }
 
-/* Always returns true because track sounds ignore differences in tracking data when sharing voices.
-   Detail sounds use looping_sound_positions_equal to compare their offsets. */
+/* Always returns true. Track sounds ignore tracking data when sharing voices.
+   Details that follow a loop compare offsets instead. */
 static bool __stdcall looping_sound_tracking_data_equal(void const *, void const *)
 {
 	return true;
 }
 
+// What playback calls for a sound on a track.
 extern s_sound_source_callbacks const g_looping_sound_track_callback_table =
 {
 	looping_sound_track_get_source, looping_sound_track_notify, NULL,
@@ -977,6 +1004,7 @@ extern s_sound_source_callbacks const g_looping_sound_track_callback_table =
 	looping_sound_track_stopped, NULL, looping_sound_tracking_data_equal, NULL
 };
 
+// What playback calls for a detail that follows its loop.
 extern s_sound_source_callbacks const g_looping_sound_detail_callback_table =
 {
 	looping_sound_detail_get_source, NULL, NULL, NULL, NULL, NULL,
@@ -984,8 +1012,9 @@ extern s_sound_source_callbacks const g_looping_sound_detail_callback_table =
 };
 
 // Returns the mask of used permutations for the track or its pitch range.
-// A track has its own mask only if its definition requests a controller and gets one.
-// The caller can clear the track's mask as it reads it.
+// A track has its own mask only if it requests and gets a controller. clear resets that mask after the read
+// and has no effect on a pitch range's.
+// The pitch range gives zero if it has at most one permutation or the sound's class keeps a separate history.
 // @retail 0x21cb90
 dword looping_sound_get_permutations(s_sound_definition *playback, s_looping_sound_instance *sound,
 	s_looping_sound_tag *definition, long track_index, short pitch_range_index, bool clear)
@@ -994,10 +1023,10 @@ dword looping_sound_get_permutations(s_sound_definition *playback, s_looping_sou
 	if (((definition->flags & _looping_sound_object_controller_flag) ||
 		(definition->flags & _looping_sound_synchronized_flag)) && sound->controller_index != NONE)
 	{
-		dword *permutations = &(sound->tracks + track_index)->permutations;
-		result = *permutations;
+		dword *used_permutations = &(sound->tracks + track_index)->used_permutations;
+		result = *used_permutations;
 		if (clear)
-			*permutations = 0;
+			*used_permutations = 0;
 	}
 	else
 		result = sound_permutation_get_used_mask(playback,
@@ -1005,26 +1034,26 @@ dword looping_sound_get_permutations(s_sound_definition *playback, s_looping_sou
 	return result;
 }
 
-// Records the permutations used so far, so that the next choice can avoid them.
-// A track with a mask of its own stores them there. Otherwise the pitch range keeps the mask and
-// the last choice, unless the sound class has a separate history.
+// Records permutation history to avoid repeats. A track with its own mask saves only that.
+// Otherwise the pitch range saves the last choice and, for multiple permutations, the mask.
+// Classes with separate history skip the pitch range update.
 // @retail 0x21cbe0
 void looping_sound_set_permutations(s_looping_sound_instance *sound, s_looping_sound_tag *definition,
-	s_sound_definition *playback, long track_index, short pitch_range_index, dword permutations, short permutation)
+	s_sound_definition *playback, long track_index, short pitch_range_index, dword used_permutations, short permutation)
 {
 	if (((definition->flags & _looping_sound_object_controller_flag) ||
 		(definition->flags & _looping_sound_synchronized_flag)) && sound->controller_index != NONE)
-		(sound->tracks + track_index)->permutations = permutations;
+		(sound->tracks + track_index)->used_permutations = used_permutations;
 	else
 	{
 		s_sound_pitch_range *pitch_range = &g_sound_globals_definition->pitch_ranges[playback->pitch_range_base + pitch_range_index];
-		sound_permutation_set_used_mask(pitch_range, playback, permutations);
+		sound_permutation_set_used_mask(pitch_range, playback, used_permutations);
 		pitch_range->sound_set_previous_permutation(playback, (byte)permutation);
 	}
 }
 
-// Returns the previous permutation for the pitch range.
-// A definition that asks for a controller gets NONE even when the loop has no pooled controller.
+// Returns the pitch range's previous permutation or NONE if unknown.
+// Separate history or a controller request gives NONE even if no controller was available.
 // @retail 0x21cc30
 long looping_sound_get_previous_permutation(s_looping_sound_tag *definition, s_sound_definition *playback,
 	long pitch_range_index)
@@ -1035,8 +1064,10 @@ long looping_sound_get_previous_permutation(s_looping_sound_tag *definition, s_s
 	return NONE;
 }
 
-// Starts a sound on the track and returns its index or NONE.
-// A listener and a permutation are chosen and the first chunk requested before the sound joins the track.
+// Starts a sound on the track and returns its index. Returns NONE if the sound cannot play, no listener hears it or
+// the pool is full.
+// Chooses a listener and a permutation and requests the first chunk before linking the sound to the track's ring.
+// If the track has no primary sound, the new one stays in a ring of its own. The caller can make it primary.
 // @retail 0x21b940
 long looping_sound_track_start_sound(long looping_sound_index, long definition_index, long pitch_range_index,
 	short track_index, short state, dword *seed)
@@ -1089,14 +1120,14 @@ long looping_sound_track_start_sound(long looping_sound_index, long definition_i
 				links->track_index = (char)track_index;
 				playing->loop.flags = 0;
 				links->permutation_generator_state = track->permutation_generator_state;
-				links->permutations = track->permutations;
+				links->used_permutations = track->used_permutations;
 				links->next_sound_index = result;
 				links->previous_sound_index = result;
 				if (playing->state == _sound_plays_loop && (playback->flags & _sound_definition_overlaps_pitch_ranges_flag))
 					links->flags |= _looping_track_overlaps_pitch_ranges_flag;
 
-				// The group waits for a looping voice to queue its first chunk or stop.
-				// A one-shot on this track stays in the count until it stops.
+				// The group waits for looping voices to queue their first chunk or stop and for one-shots to stop.
+				// The fallback ignores the addition.
 				if (definition->flags & _looping_sound_synchronized_flag)
 				{
 					looping_sound_controller_from_index(sound->controller_index)->add_unstarted_sounds(1);
@@ -1118,13 +1149,15 @@ long looping_sound_track_start_sound(long looping_sound_index, long definition_i
 					chosen_range = sound_definition_choose_pitch_range(playback, NONE, pitch);
 				}
 
-				// Remember the choice before requesting the data and joining the track.
-				dword permutations = looping_sound_get_permutations(playback, sound, definition, track_index,
+				// The track or the pitch range records the choice. Neither does if the class keeps a separate history
+				// and the track has no mask of its own.
+				dword used_permutations = looping_sound_get_permutations(playback, sound, definition, track_index,
 					chosen_range, state == _sound_plays_loop);
 				short previous = (short)looping_sound_get_previous_permutation(definition, playback, chosen_range);
-				short permutation = sound_choose_unused_permutation(playback, chosen_range, &permutations,
+				short permutation = sound_choose_unused_permutation(playback, chosen_range, &used_permutations,
 					previous, seed, NULL, false);
-				looping_sound_set_permutations(sound, definition, playback, track_index, chosen_range, permutations, permutation);
+				looping_sound_set_permutations(sound, definition, playback, track_index, chosen_range, used_permutations,
+					permutation);
 				sound_playback_set_chunk(result, definition_index, chosen_range, permutation, k_sound_first_chunk);
 				sound_playback_request_chunk(playing);
 				looping_sound_link_sound(looping_sound_index, track_index, result);
@@ -1135,7 +1168,8 @@ long looping_sound_track_start_sound(long looping_sound_index, long definition_i
 	return result;
 }
 
-// Returns a matching sound on the track, starting one if needed, or NONE if it cannot start.
+// Returns the track's sound with this definition and pitch range, starting one if there is none, or NONE on failure.
+// A pitch range of NONE matches any range. Only a new sound uses the requested state.
 // @retail 0x21b910
 inline long looping_sound_track_find_or_start_sound(long looping_sound_index, long definition_index,
 	long pitch_range_index, short track_index, short state, dword *seed)
@@ -1147,10 +1181,11 @@ inline long looping_sound_track_find_or_start_sound(long looping_sound_index, lo
 	return result;
 }
 
-real g_looping_sound_pitch_fade_gain = 0.0f;
+real g_looping_sound_pitch_fade_gain = 0.0f;	/* the full gain, in decibels, of the fades below */
 
-// Returns how much a pitch range changes a sound's gain at this pitch, in decibels as the bits of a real.
-// Zero unless the sound overlaps its ranges. Beyond the inner bounds the gain tapers to silence at the outer ones.
+// Returns the pitch range's gain change in decibels as the bits of a real.
+// Only overlapping ranges attenuate. Beyond the inner bounds and their epsilon tolerance,
+// gain falls to silence at the outer bounds, abruptly if the bounds coincide.
 // @retail 0x219f80
 long looping_sound_pitch_attenuation(s_sound_definition const *definition,
 	s_sound_pitch_range const *pitch_range, real pitch)
@@ -1175,8 +1210,9 @@ long looping_sound_pitch_attenuation(s_sound_definition const *definition,
 	return result;
 }
 
-/* Fades out every sound on the track over the given duration in seconds.
-   Each sound's class determines its fade curve. */
+/* Fades out every sound in the ring that starts with first_sound_index over the given duration in seconds.
+   A sound started while the track had no primary sound can have a ring of its own and is not reached.
+   Each sound's class determines its fade curve. NONE does nothing. */
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {
@@ -1200,7 +1236,8 @@ void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 	}
 }
 
-// Fades in the sounds on the track that play the loop itself. Intros and endings keep their gain.
+// Fades in each sound in the ring whose state is _sound_plays_loop over the given duration in seconds.
+// Sounds in any other state, such as an intro or an ending, keep their gain and any fade they have.
 // @retail 0x21be20
 void looping_sound_fade_in(long first_sound_index, short curve, real duration)
 {
@@ -1222,12 +1259,12 @@ void looping_sound_fade_in(long first_sound_index, short curve, real duration)
 // @retail 0x21ce60
 void looping_sound_choose_offset(s_looping_detail_definition const *detail, vector3f *offset)
 {
-	real distance = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, detail->distance_lower,
+	real distance = random_real_between(&g_random_seeds->local_seed, __FILE__, __LINE__, detail->distance_lower,
 		detail->distance_upper);
 	if (distance != 0.f)
 	{
-		real pitch = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, detail->pitch_lower, detail->pitch_upper);
-		real yaw = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, detail->yaw_lower, detail->yaw_upper);
+		real pitch = random_real_between(&g_random_seeds->local_seed, __FILE__, __LINE__, detail->pitch_lower, detail->pitch_upper);
+		real yaw = random_real_between(&g_random_seeds->local_seed, __FILE__, __LINE__, detail->yaw_lower, detail->yaw_upper);
 		direction_from_angles(offset, yaw, pitch);
 		vector3f_scale(offset, distance, offset);
 	}
@@ -1235,7 +1272,9 @@ void looping_sound_choose_offset(s_looping_detail_definition const *detail, vect
 		*offset = *g_real_math_zero_vector3d;
 }
 
-// A detail uses the source data in s_sound_play_state to hold its offset.
+// The request that starts a detail sound, laid out as s_sound_play_state in sound_playback.h.
+// Details that follow a loop store their offset in the play state's source data.
+// Camera details use the location alone.
 struct s_looping_detail_request
 {
 	long flags;
@@ -1246,9 +1285,9 @@ struct s_looping_detail_request
 	long controller_owner_key;
 	s_sound_source_callbacks const *callbacks;
 	vector3f offset;
-	byte unknown68[0x8c - 0x68];
+	byte unused_source_data[0x8c - 0x68];	/* the rest of source_data */
 	short tracking_data_size;
-	byte unknown8e[0xa0 - 0x8e];
+	byte unused_play_options[0xa0 - 0x8e];	/* requested_buffer_index through permutation_index */
 };
 
 // Builds a detail sound request and returns true if it finds a place to play the sound.
@@ -1284,18 +1323,18 @@ bool looping_sound_prepare_detail(s_looping_detail_definition const *detail, lon
 	}
 	else if (sound->source.spatialization != _sound_spatialization_in_world)
 	{
-		// Otherwise a random local player supplies the camera position.
-		long player_count = g_local_player_assignments->user_count;
-		if (player_count > 0)
+		// The second test always holds here. A random local player supplies the camera position.
+		long user_count = g_local_player_assignments->user_count;
+		if (user_count > 0)
 		{
-			long skip = random_index(&g_random_seeds->seed, (short)player_count);
-			long player = first_user_with_a_player();
+			long skip = random_index(&g_random_seeds->local_seed, (short)user_count);
+			long user_index = first_user_with_a_player();
 			while (skip > 0)
 			{
-				player = local_player_next_inline(player);
+				user_index = local_player_next_inline(user_index);
 				--skip;
 			}
-			s_local_camera *camera = local_camera_get(player);
+			s_local_camera *camera = local_camera_get(user_index);
 			source->spatialization = _sound_spatialization_in_world;
 			vector3f offset;
 			looping_sound_choose_offset(detail, &offset);
@@ -1314,9 +1353,11 @@ bool looping_sound_prepare_detail(s_looping_detail_definition const *detail, lon
 
 bool g_looping_sound_range_debug_enabled;
 
-/* Examines the distance limits of a loop positioned in the world when range debugging is enabled.
-   The track search always examines the first track and discards the maximum distance.
-   Nothing uses the result. The repeated test and separate distance calls match the original's code. */
+/* Reads the distance limits of a loop in the world when range debugging is enabled. Nothing sets
+   g_looping_sound_range_debug_enabled. The track search only ever looks at the first track. A nonzero minimum distance
+   there ends the function. Otherwise, and without a track or a loop sound, it goes on to look for a detail with a
+   sound. Nothing uses what it finds.
+   The repeated test and separate distance calls match the original's code. */
 // @retail 0x21d060
 void looping_sound_inspect_ranges(long definition_index, s_sound_source_location const *source)
 {
@@ -1345,7 +1386,7 @@ void looping_sound_inspect_ranges(long definition_index, s_sound_source_location
 	}
 }
 
-/* This file's view of an entry in g_sound_voices. */
+/* This file's view of an entry in g_sound_voices, which is an s_sound_voice in sound_playback.cpp. */
 struct s_looping_voice_view
 {
 	long sound_index;
@@ -1356,9 +1397,10 @@ struct s_looping_voice_view
 	byte previous_output_flags;
 	short channel_index;
 	short buffer_index;
-	byte unknown10[0x24 - 0x10];
+	byte unused_voice_state[0x24 - 0x10];	/* playback time, crossfade, chunks and permutations */
 };
 
+/* Stops a playing sound for a reason in e_sound_stop_reason. */
 __declspec(noinline) void __stdcall sound_playback_stop(long sound_index, long reason);
 
 /* The original inlines these helpers when a track advances and calls them when a sound starts.
@@ -1367,7 +1409,7 @@ __declspec(noinline) void __stdcall sound_playback_stop(long sound_index, long r
 inline dword looping_sound_get_permutations(s_sound_definition *playback, s_looping_sound_instance *sound,
 	s_looping_sound_tag *definition, long track_index, short pitch_range_index, bool clear);
 inline void looping_sound_set_permutations(s_looping_sound_instance *sound, s_looping_sound_tag *definition,
-	s_sound_definition *playback, long track_index, short pitch_range_index, dword permutations, short permutation);
+	s_sound_definition *playback, long track_index, short pitch_range_index, dword used_permutations, short permutation);
 inline long looping_sound_get_previous_permutation(s_looping_sound_tag *definition,
 	s_sound_definition *playback, long pitch_range_index);
 #endif
@@ -1387,14 +1429,15 @@ bool looping_sound_track_advance_state(s_looping_sound_instance *sound, s_loopin
 	word_flags_set(&playing->flags, _sound_playback_transition_pending_bit, true);
 	bool result = false;
 
-	// Choose a range for the new definition, but look up its previous permutation with the old range index.
+	// The previous permutation below is looked up with the old range's index, not the new one's.
+	// The lookup gives NONE for a definition that requests a controller.
 	short pitch_range_index = sound_definition_choose_pitch_range(playback, playing->pitch_range_index, playing->pitch);
 
-	dword permutations = looping_sound_get_permutations(playback, sound, definition, playing->loop.track_index,
+	dword used_permutations = looping_sound_get_permutations(playback, sound, definition, playing->loop.track_index,
 		pitch_range_index, true);
-	short permutation = sound_choose_unused_permutation(playback, pitch_range_index, &permutations,
+	short permutation = sound_choose_unused_permutation(playback, pitch_range_index, &used_permutations,
 		(short)looping_sound_get_previous_permutation(definition, playback, playing->pitch_range_index), seed, NULL, false);
-	looping_sound_set_permutations(sound, definition, playback, playing->loop.track_index, pitch_range_index, permutations,
+	looping_sound_set_permutations(sound, definition, playback, playing->loop.track_index, pitch_range_index, used_permutations,
 		permutation);
 
 	sound_playback_set_chunk(sound_index, definition_index, pitch_range_index, permutation, k_sound_first_chunk);
@@ -1438,7 +1481,7 @@ bool looping_sound_track_advance_state(s_looping_sound_instance *sound, s_loopin
 	return result;
 }
 
-// Updates the pitch scale and schedules detail sounds on the sound clock.
+// Updates every playing loop: its tracks' pitch scale follows the source, and its details play when they are due.
 // Only a source update drops stale loops, selects pitch ranges and adjusts the gains of overlapping ranges.
 // @retail 0x21b0e0
 void looping_sounds_update(bool sources_updated)
@@ -1449,7 +1492,7 @@ void looping_sounds_update(bool sources_updated)
 		s_looping_sound_instance *sound = (s_looping_sound_instance *)LOOPING_SOUNDS->data + (index & k_record_pool_index_mask);
 
 		// A source that missed this update may still have sounds allowed to finish.
-		if (sources_updated && sound->update_phase != SOURCE_UPDATE_COUNT &&
+		if (sources_updated && sound->last_source_update_count != SOURCE_UPDATE_COUNT &&
 			(!(sound->flags & _looping_sound_finishes_alone_flag) || sound->playing_sound_count == 0))
 		{
 			looping_sound_remove_datum(index);
@@ -1465,10 +1508,11 @@ void looping_sounds_update(bool sources_updated)
 				if (sound->state == _looping_sound_request_end)
 					continue;
 
-				// Limit how quickly the scale used to calculate pitch follows the source scale.
-				if (track->sound_index != NONE)
+				// The gain change rate limits how fast the pitch scale follows the source scale unless the rate is
+				// nearly zero.
+				if (track->primary_sound_index != NONE)
 				{
-					s_looping_track_sound *playing = track_sound_get(g_sound_sources, track->sound_index);
+					s_looping_track_sound *playing = track_sound_get(g_sound_sources, track->primary_sound_index);
 					s_sound_definition *playback =
 						(s_sound_definition *)g_tag_instances[playing->definition_index & k_tag_index_mask].bytes;
 					s_sound_playback_bounds *playback_bounds =
@@ -1484,9 +1528,9 @@ void looping_sounds_update(bool sources_updated)
 				}
 
 				// A change in the track's scale can move the pitch into another range.
-				if (sources_updated && track->sound_index != NONE)
+				if (sources_updated && track->primary_sound_index != NONE)
 				{
-					s_looping_track_sound *playing = track_sound_get(g_sound_sources, track->sound_index);
+					s_looping_track_sound *playing = track_sound_get(g_sound_sources, track->primary_sound_index);
 					long definition_index = playing->definition_index;
 					s_sound_definition *playback =
 						(s_sound_definition *)g_tag_instances[definition_index & k_tag_index_mask].bytes;
@@ -1515,7 +1559,7 @@ void looping_sounds_update(bool sources_updated)
 						// Index the sounds already playing so matching ranges can keep their voices.
 						s_track_sound_iterator iterator;
 						long current;
-						track_sound_iterator_new(&iterator, track->sound_index);
+						track_sound_iterator_new(&iterator, track->primary_sound_index);
 						while ((current = track_sound_iterator_next(&iterator)) != NONE)
 						{
 							s_looping_track_sound *entry = track_sound_get(g_sound_sources, current);
@@ -1552,7 +1596,7 @@ void looping_sounds_update(bool sources_updated)
 								if (created != NONE)
 								{
 									if (selected == i)
-										track->sound_index = created;
+										track->primary_sound_index = created;
 									track_sound_get(g_sound_sources, created)->gain = k_sound_silence_bits;
 									sounds[i] = created;
 								}
@@ -1564,7 +1608,7 @@ void looping_sounds_update(bool sources_updated)
 								long gain_bits = gains[i];
 								real gain = *(real *)&track_definition->base_gain + *(real *)&gain_bits;
 								track_sound_get(g_sound_sources, sounds[i])->gain = *(dword *)&gain;
-								entry->loop.unknown07 = NONE;
+								entry->loop.unused_overlap_byte = NONE;
 							}
 						}
 					}
@@ -1579,9 +1623,9 @@ void looping_sounds_update(bool sources_updated)
 						if (replacement != NONE)
 						{
 							track_sound_get(g_sound_sources, replacement)->pitch = playing->pitch;
-							sound_playbacks_crossfade(_sound_fade_square_root, replacement, track->sound_index,
+							sound_playbacks_crossfade(_sound_fade_square_root, replacement, track->primary_sound_index,
 								k_pitch_range_crossfade_seconds);
-							track->sound_index = replacement;
+							track->primary_sound_index = replacement;
 						}
 					}
 				}
@@ -1609,7 +1653,7 @@ void looping_sounds_update(bool sources_updated)
 							if (sound_playback_start(detail->sound_definition_index, &request, &reason) != NONE ||
 								reason == _sound_start_failure_skipped)
 							{
-								real delay = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__,
+								real delay = random_real_between(&g_random_seeds->local_seed, __FILE__, __LINE__,
 									detail->period_lower, detail->period_upper);
 								sound->detail_sound_times[i] = (long)((double)(delay *
 									k_sound_milliseconds_per_second_real) +
@@ -1625,7 +1669,8 @@ void looping_sounds_update(bool sources_updated)
 	}
 }
 
-// A channel keeps its effect playback state between the speaker gains and the impulse.
+// The second part of a channel's settings: the routing, the speaker gains, the effects and the impulse, a curve that
+// the driver plays when the sound starts.
 struct s_looping_channel_effects
 {
 	dword routing_flags;	/* e_channel_property_flag */
@@ -1636,16 +1681,17 @@ struct s_looping_channel_effects
 	s_looping_impulse_parameters impulse_parameters;
 };
 
-// This view of s_looping_channel_properties in sound_driver_channel_properties.cpp has the settings apart from the
-// effects, as the loop clears the two one after the other. For one-shot sounds s_sound_channel_settings in
-// sound_playback.cpp clears the same ranges by offset.
+// The whole of a channel's settings. The unnamed part and the effects are separate, as looping_sound_feed_voice clears
+// one after the other. sound_driver_channel_properties.cpp reads the start of this record under the name
+// s_looping_channel_properties, which the macro gives it here as well. For one-shots sound_playback.cpp has the same
+// record as s_sound_channel_settings and clears the two ranges by offset.
 #define s_looping_channel_settings_view s_looping_channel_properties
 struct s_looping_channel_settings_view
 {
 	struct
 	{
-		dword unknown00;
-		long sample_rate_index;
+		dword unknown00;	/* cleared, and read by nothing */
+		long sample_rate_index;	/* e_sound_sample_rate */
 		real pitch;
 		long gain;	/* bits of a real in decibels */
 		short sound_class;
@@ -1672,11 +1718,12 @@ CHECK_OFFSET(s_looping_channel_properties, voice_gain, 0x28);
 CHECK_OFFSET(s_looping_channel_properties, effects, 0x30);
 CHECK_OFFSET(s_looping_channel_effects, speaker_gains, 8);
 CHECK_OFFSET(s_looping_channel_effects, playback_effects, 0x18);
+
 // These routing bits and send_mode have the same names in s_sound_class_settings.
 // Keep the routing bits separate. Using the full sound class changes the generated code.
 struct s_sound_class_routing_view
 {
-	byte unknown00[0xa];
+	byte fields_before_routing_flags[0xa];
 	word plays_through_pause : 1;
 	word uses_direct_speaker_bins : 1;
 	word ignores_obstruction : 1;
@@ -1690,10 +1737,11 @@ struct s_sound_class_routing_view
 	word fades_linearly : 1;
 	word stops_on_source_death : 1;
 	word unknown0a_12 : 4;
-	byte unknown0c[0x4c - 0xc];
+	byte fields_before_send_mode[0x4c - 0xc];
 	char send_mode;	/* e_sound_class_send_mode */
 };
 
+// Sets or clears the bits of mask in flags.
 static inline void mask_bits_assign(dword *flags, dword mask, bool enabled)
 {
 	if (enabled)
@@ -1702,10 +1750,10 @@ static inline void mask_bits_assign(dword *flags, dword mask, bool enabled)
 		*flags &= ~mask;
 }
 
-// Fills in the channel settings and effects that one-shot sounds and looping tracks have in common.
-// The caller sets the pitch, gain, speaker mode and controller.
-// The sound class sets the speaker routing. A shared loop supplies its own four speaker gains.
-// The effect takes the sound's age in whole seconds along with its scale and direction.
+// Fills in the channel settings and effects common to one-shots and looping tracks.
+// The caller clears both first and sets the pitch, gain, speaker mode and controller.
+// The class sets speaker routing. The effects depend on the sound's age in whole seconds, its scale, its position gain
+// and its position relative to the listener.
 // @retail 0x12a1b0
 void sound_voice_build_channel_properties(short voice_index, s_looping_track_sound *sound,
 	s_looping_channel_spatialization const *spatialization, s_looping_channel_properties *properties)
@@ -1715,11 +1763,11 @@ void sound_voice_build_channel_properties(short voice_index, s_looping_track_sou
 	s_sound_definition *definition = sound_definition_get(definition_index);
 	s_sound_class_routing_view *sound_class =
 		(s_sound_class_routing_view *)sound_class_definition_get(definition->sound_class_index);
-	// The byte pointer preserves the stack layout to match the original's code.
-	byte *output = (byte *)properties;
-	byte const *spatial = (byte const *)spatialization;	/* the first byte of output_flags */
+	// The byte pointers preserve the stack layout to match the original's code.
+	byte *property_bytes = (byte *)properties;
+	byte const *output_flags_byte = (byte const *)spatialization;	/* the first byte of output_flags */
 	properties->sample_rate_index = (char)definition->sample_rate_index;
-	*(short *)(output + offsetof(s_looping_channel_properties, sound_class)) = definition->sound_class_index;
+	*(short *)(property_bytes + offsetof(s_looping_channel_properties, sound_class)) = definition->sound_class_index;
 	properties->mixbin = sound->mixbin;
 	properties->output_voice_index = voice->buffer_index;
 	properties->level_offset = sound_class_definition_get(definition->sound_class_index)->base_reverb_gain_bits;
@@ -1728,7 +1776,8 @@ void sound_voice_build_channel_properties(short voice_index, s_looping_track_sou
 	properties->left_gain = spatialization->left_gain;
 	properties->right_gain = spatialization->right_gain;
 
-	// The class controls routing. An explicit request for direct bins only sets a flag the driver ignores.
+	// The class controls routing. A mix bin collects the sound for a speaker or an effect. Direct bins feed the
+	// speakers without the effects. The class or the sound can ask for them, but the driver heeds only the class.
 	bool asks_direct_bins = (bool)(((byte)sound->sound_flags >> (long)_sound_direct_bins_bit) & 1);
 	if (TEST_FIELD_BIT(sound_class->uses_equal_front_levels))
 		properties->effects.routing_flags |= _channel_equal_front_levels_flag;
@@ -1750,7 +1799,7 @@ void sound_voice_build_channel_properties(short voice_index, s_looping_track_sou
 		properties->effects.routing_flags &= ~_channel_unity_send_gain_flag;
 
 	// Shared loops supply separate gains for the four corner speakers.
-	if (*spatial & _sound_output_speaker_gains_flag)
+	if (*output_flags_byte & _sound_output_speaker_gains_flag)
 	{
 		properties->effects.routing_flags |= _channel_speaker_gains_flag;
 		memcpy(properties->effects.speaker_gains, spatialization->speaker_gains, sizeof(properties->effects.speaker_gains));
@@ -1770,6 +1819,8 @@ void sound_voice_build_channel_properties(short voice_index, s_looping_track_sou
 		(s_sound_playback_effects *)&properties->effects.playback_effects);
 	sound_effect_get_impulse_parameters(definition_index, sound->platform_playback, &properties->effects.impulse_parameters);
 	properties->effects.playback_effects.seed = sound->seed;
+	// This scale blends the effect settings. For a sound that is forced audible it falls to zero as the position gain
+	// nears one.
 	real scale;
 	// Only the high byte of the location flags is tested to match the original's code.
 	if (*((byte *)sound + offsetof(s_looping_track_sound, location.flags) + 1) &
@@ -1780,6 +1831,7 @@ void sound_voice_build_channel_properties(short voice_index, s_looping_track_sou
 	properties->effects.playback_effects.interpolation = scale;
 }
 
+// Returns the pitch range that the sound has selected.
 static __forceinline s_sound_pitch_range *track_sound_pitch_range(s_looping_track_sound const *playing)
 {
 	s_sound_definition *playback = (s_sound_definition *)g_tag_instances[playing->definition_index & k_tag_index_mask].bytes;
@@ -1787,15 +1839,16 @@ static __forceinline s_sound_pitch_range *track_sound_pitch_range(s_looping_trac
 	return &g_sound_globals_definition->pitch_ranges[playback->pitch_range_base + playing->pitch_range_index];
 }
 
+// Returns the permutation that the sound has selected. Its voice can still be playing an earlier one.
 static __forceinline s_sound_permutation *track_sound_permutation(s_looping_track_sound const *playing)
 {
 	return &g_sound_globals_definition->permutations[track_sound_pitch_range(playing)->first_permutation +
 		playing->permutation_index];
 }
 
-/* Feed a track's voice one chunk at a time and update its pitch, gain and effects.
-   The primary sound drives phase changes, which can free this voice. Other sounds on the track can finish their
-   own permutations while a crossfade or an overlapping pitch range keeps them playing. */
+/* Feeds a track's voice one chunk at a time and updates its pitch, gain and effects.
+   Only the primary sound with nonoverlapping ranges can advance the phase here, which can free this voice.
+   Other sounds can finish their own permutations during a crossfade or pitch range overlap. */
 // @retail 0x21c400
 void looping_sound_feed_voice(short voice_index, real gain, s_looping_channel_spatialization const *spatialization)
 {
@@ -1818,7 +1871,7 @@ void looping_sound_feed_voice(short voice_index, real gain, s_looping_channel_sp
 	real pitch = ((real)pitch_bounds->upper - lower) * track->pitch_scale + playing->pitch + lower;
 	// The track and source store decibels as raw bits. The casts let their gains add as decibels.
 	s_decibels track_gain = *(s_decibels *)&playing->gain;
-	bool primary = track->sound_index == sound_index;
+	bool primary = track->primary_sound_index == sound_index;
 	// Clear the channel settings and effects separately to match the original's code.
 	s_looping_channel_properties properties = {{0}, {0}};
 	s_decibels gain_sum = *(s_decibels *)&playing->location.gain + (track_gain + *(s_decibels *)&gain);
@@ -1860,7 +1913,8 @@ void looping_sound_feed_voice(short voice_index, real gain, s_looping_channel_sp
 		sound_voice_queue_chunk(voice_index, permutation, playing->chunk_index);
 		if (definition->flags & _looping_sound_synchronized_flag)
 		{
-			// The first queued chunk makes this voice ready for the group's synchronized start.
+			// The first queued chunk makes this voice ready. A pooled controller counts it off, and its streams start
+			// together once none is waiting. The fallback has no count and no common start.
 			char synch_count = NONE;
 			if (controller->owner_handle != NONE)
 			{
@@ -1884,7 +1938,7 @@ void looping_sound_feed_voice(short voice_index, real gain, s_looping_channel_sp
 			if (!TEST_FIELD_BIT(playing->transition_pending) &&
 				(channel_state != _sound_stream_two_chunks || (byte)looping_sound_track_has_next_sound(track, track_definition)))
 			{
-				dword *seed = &g_random_seeds->seed;
+				dword *seed = &g_random_seeds->local_seed;
 				if (definition->flags & k_looping_sound_needs_controller_flags)
 					seed = primary ? &track->permutation_generator_state : &playing->loop.permutation_generator_state;
 
@@ -1917,15 +1971,15 @@ void looping_sound_feed_voice(short voice_index, real gain, s_looping_channel_sp
 					// At the end of a permutation the next one follows, or this sound ends.
 					if (!(definition->flags & _looping_sound_plays_once_flag))
 					{
-						dword permutations = primary ? looping_sound_get_permutations(playback, sound, definition,
-							playing->loop.track_index, playing->pitch_range_index, false) : playing->loop.permutations;
+						dword used_permutations = primary ? looping_sound_get_permutations(playback, sound, definition,
+							playing->loop.track_index, playing->pitch_range_index, false) : playing->loop.used_permutations;
 						permutation_index = sound_choose_unused_permutation(playback,
-							playing->pitch_range_index, &permutations, playing->permutation_index, seed, NULL, false);
+							playing->pitch_range_index, &used_permutations, playing->permutation_index, seed, NULL, false);
 						if (primary)
 							looping_sound_set_permutations(sound, definition, playback, playing->loop.track_index,
-								playing->pitch_range_index, permutations, permutation_index);
+								playing->pitch_range_index, used_permutations, permutation_index);
 						else
-							playing->loop.permutations = permutations;
+							playing->loop.used_permutations = used_permutations;
 						next_chunk = k_sound_first_chunk;
 					}
 					else
@@ -1952,7 +2006,7 @@ void looping_sound_feed_voice(short voice_index, real gain, s_looping_channel_sp
 				}
 			}
 prepare_chunk:
-			// A pending transition survives until the data and the channel are both ready.
+			// The chosen chunk stays pending until the stream has room and the read finishes, even if short.
 			if (TEST_FIELD_BIT(playing->transition_pending))
 			{
 				s_sound_permutation *permutation = &g_sound_globals_definition->permutations[
@@ -1966,7 +2020,8 @@ prepare_chunk:
 					if (primary && !(byte)looping_sound_track_has_next_sound(track, track_definition) &&
 						(short)sound_permutation_next_chunk(permutation, playing->chunk_index) == NONE)
 					{
-						// The last queued chunk finishes this start or ending.
+						// The last chunk of the permutation is queued, though it may not play yet. An intro goes on
+						// as the loop, and an ending has nothing more to queue.
 						if (playing->state == _sound_plays_loop_start)
 							playing->state = _sound_plays_loop;
 						else if (playing->state == _sound_plays_loop_end)
@@ -1993,10 +2048,11 @@ prepare_chunk:
 	{
 		// The sound saves the track's seed and permutation mask in case another sound takes over as primary.
 		playing->loop.permutation_generator_state = track->permutation_generator_state;
-		playing->loop.permutations = track->permutations;
+		playing->loop.used_permutations = track->used_permutations;
 	}
 }
 
+// Returns true for the start, loop and end of the alternate version. The transition back to the normal loop is not one.
 static inline bool looping_track_phase_is_alternate(long phase)
 {
 	return ((1 << phase) & k_looping_track_alternate_mask) != 0;
@@ -2019,8 +2075,8 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 
 			// Use one instance for all spatial sources of a shared loop.
 			bool shared = source->spatialization && (definition->flags & _looping_sound_shared_flag);
-			long group_identifier = shared ? definition_index | _sound_owner_shared_tag_mark : identifier;
-			long looping_sound_index = looping_sound_index_by_definition_and_identifier(definition_index, group_identifier);
+			long loop_identifier = shared ? definition_index | _sound_owner_shared_tag_mark : identifier;
+			long looping_sound_index = looping_sound_index_by_definition_and_identifier(definition_index, loop_identifier);
 			bool created = false;
 			result = true;
 			if (looping_sound_index != NONE)
@@ -2032,7 +2088,7 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 			else if ((1 << state) & ((1 << _looping_sound_request_begin) | (1 << _looping_sound_request_go_on)))
 			{
 				looping_sound_index = looping_sound_create_instance(definition_index, (short)sound_flags,
-					group_identifier, controller_owner_key);
+					loop_identifier, controller_owner_key);
 				created = true;
 				/* The repeated check of the new index matches the original's code. */
 				if (looping_sound_index == NONE)
@@ -2044,7 +2100,7 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 			{
 				s_looping_sound_instance *sound = (s_looping_sound_instance *)LOOPING_SOUNDS->data +
 					(looping_sound_index & k_record_pool_index_mask);
-				// Range checks use the previous source when a request supplies no position.
+				// A source without a position leaves the loop's previous source, or the zeros of a new loop.
 				sound->sound_flags = (short)sound_flags;
 				if (!TEST_FIELD_BIT(source->has_no_position))
 					sound->source = *source;
@@ -2052,7 +2108,7 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 				if (shared)
 				{
 					// Speaker gains accumulate over one source update.
-					if (sound->update_phase != SOURCE_UPDATE_COUNT)
+					if (sound->last_source_update_count != SOURCE_UPDATE_COUNT)
 					{
 						for (short i = 0; i < k_sound_corner_speaker_count; i++)
 							sound->speaker_gains[i] = 0.0f;
@@ -2099,7 +2155,7 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 				}
 
 				// A stopping loop stays alive until its last sound has finished.
-				sound->update_phase = SOURCE_UPDATE_COUNT;
+				sound->last_source_update_count = SOURCE_UPDATE_COUNT;
 				if ((state == _looping_sound_request_end || (sound->flags & _looping_sound_ended_flag)) &&
 					sound->playing_sound_count == 0)
 					looping_sound_remove_datum(looping_sound_index);
@@ -2114,11 +2170,12 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 						s_looping_track_state *track = sound->tracks + track_index;
 						/* Indirect writes here match the original's code. */
 						char *playback_phase = &track->playback_phase;
-						dword *seed = &g_random_seeds->seed;
+						dword *seed = &g_random_seeds->local_seed;
 						if (definition->flags & k_looping_sound_needs_controller_flags)
 							seed = &track->permutation_generator_state;
 
-						// A track ignores requests for an alternate unless it has alternate sounds or transitions.
+						// The track has an alternate version if it has any alternate sound, or if it crossfades to the
+						// alternate or overlaps its ending. Either flag is enough without an alternate sound.
 						bool use_alternate = alternate;
 						if (track_definition->alternate_start_sound.tag_index == NONE &&
 							track_definition->alternate_loop_sound.tag_index == NONE &&
@@ -2132,30 +2189,31 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 							track->pitch_scale = sound->source.scale;
 							track->voice_notification_count = 0;
 						}
-						if (created || track->sound_index == NONE)
+						if (created || track->primary_sound_index == NONE)
 						{
-							track->sound_index = NONE;
+							track->primary_sound_index = NONE;
 							track->next_phase = track->playback_phase = use_alternate ? _looping_track_alternate_start :
 								_looping_track_start;
 						}
 
-						// A separate intro can play over the loop while the previous ending fades.
+						// The intro plays as the primary sound. If it overlaps, it plays as a one-shot instead, while a
+						// previous ending fades out and the loop fades in.
 						if (state == _looping_sound_request_begin && track_definition->start_sound.tag_index != NONE)
 						{
-							long start_sound_index = track_definition->start_sound.tag_index;
+							long start_tag_index = track_definition->start_sound.tag_index;
 							long previous_ending = looping_sound_find_sound(looping_sound_index,
 								track_definition->end_sound.tag_index, NONE, (short)track_index);
 							if (!(track_definition->flags & _looping_track_overlaps_start_flag))
-								track->sound_index = looping_sound_track_start_sound(looping_sound_index,
-									start_sound_index, NONE, (short)track_index, _sound_plays_loop_start, seed);
+								track->primary_sound_index = looping_sound_track_start_sound(looping_sound_index,
+									start_tag_index, NONE, (short)track_index, _sound_plays_loop_start, seed);
 							else
 							{
-								looping_sound_track_start_sound(looping_sound_index, start_sound_index, NONE,
+								looping_sound_track_start_sound(looping_sound_index, start_tag_index, NONE,
 									(short)track_index, _sound_plays_once, seed);
 								if (previous_ending != NONE)
 									sound_playbacks_crossfade(_sound_fade_square_root, NONE, previous_ending,
 										track_definition->fade_in_duration);
-								looping_sound_fade_in(track->sound_index, _sound_fade_square_root,
+								looping_sound_fade_in(track->primary_sound_index, _sound_fade_square_root,
 									track_definition->fade_in_duration);
 							}
 							*playback_phase = _looping_track_start;
@@ -2210,15 +2268,17 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 										(short)track_index, _sound_plays_once, seed);
 							}
 
-							// Switch versions by crossfading, or start the loop when the track is idle or has an overlapping intro.
+							// A playing track that crossfades changes version here, to silence if the new version has no
+							// sound. One that does not leaves the change to next_phase and looping_sound_feed_voice.
+							// An idle track, or one under an overlapping intro, starts its loop.
 							if (next_tag_index != NONE || use_alternate != looping_track_phase_is_alternate(track->playback_phase))
 							{
 								bool overlap = state == _looping_sound_request_begin &&
 									(track_definition->flags & _looping_track_overlaps_start_flag);
-								if (track->sound_index != NONE && !overlap)
+								if (track->primary_sound_index != NONE && !overlap)
 								{
 									if (track_sound_get(g_sound_sources,
-										track->sound_index)->definition_index != next_tag_index &&
+										track->primary_sound_index)->definition_index != next_tag_index &&
 										use_alternate != looping_track_phase_is_alternate(track->playback_phase) &&
 											(track_definition->flags & _looping_track_crossfades_alternate_flag))
 									{
@@ -2228,8 +2288,8 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 										if (next_tag_index == NONE || new_sound_index != NONE)
 										{
 											sound_playbacks_crossfade(_sound_fade_square_root, new_sound_index,
-												track->sound_index, track_definition->crossfade_duration);
-											track->sound_index = new_sound_index;
+												track->primary_sound_index, track_definition->crossfade_duration);
+											track->primary_sound_index = new_sound_index;
 											*playback_phase = use_alternate ? _looping_track_alternate_loop : _looping_track_loop;
 											track->next_phase = track->playback_phase;
 										}
@@ -2261,7 +2321,7 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 										else
 											sound_playbacks_crossfade(_sound_fade_square_root, new_sound_index, NONE,
 												k_loop_resume_fade_seconds);
-										track->sound_index = new_sound_index;
+										track->primary_sound_index = new_sound_index;
 										track->playback_phase = track->next_phase;
 									}
 								}
@@ -2269,11 +2329,12 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 						}
 						else if (sound->state != _looping_sound_request_end)
 						{
-							// Let the track end. A fade in seconds overrides the usual ending.
+							// A loop asked to end, or one that played once, ends its tracks. A repeated request to end does
+							// nothing. A nonzero fade duration in seconds replaces the usual ending.
 							if (fade_duration != 0.0f)
 							{
-								if (track->sound_index != NONE)
-									looping_sound_fade_out(fade_duration, track->sound_index);
+								if (track->primary_sound_index != NONE)
+									looping_sound_fade_out(fade_duration, track->primary_sound_index);
 							}
 							else
 							{
@@ -2284,23 +2345,24 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 								bool overlap_end = alternate_end ?
 									TEST_FIELD_BIT((track_definition->flags >> _looping_track_overlaps_alternate_end_bit) & 1) :
 									TEST_FIELD_BIT((track_definition->flags >> _looping_track_overlaps_end_bit) & 1);
-								long end_sound_index = alternate_end ? track_definition->alternate_end_sound.tag_index :
+								long end_tag_index = alternate_end ? track_definition->alternate_end_sound.tag_index :
 									track_definition->end_sound.tag_index;
-								if (track->sound_index != NONE && (overlap_end || (end_sound_index == NONE &&
+								if (track->primary_sound_index != NONE && (overlap_end || (end_tag_index == NONE &&
 									!(definition->flags & _looping_sound_plays_once_flag))))
 									looping_sound_fade_out(looping_track_phase_is_alternate(track->playback_phase) &&
 										(track_definition->flags & _looping_track_overlaps_alternate_end_flag) ?
 										track_definition->alternate_fade_out_duration : track_definition->fade_out_duration,
-											track->sound_index);
-								if (end_sound_index != NONE)
+											track->primary_sound_index);
+								if (end_tag_index != NONE)
 								{
-									// An overlapping ending plays on a separate voice.
+									// An overlapping ending is requested as a separate one-shot. Otherwise the primary
+									// sound changes phase and its voice plays the ending.
 									if (overlap_end)
-										looping_sound_track_start_sound(looping_sound_index, end_sound_index, NONE,
+										looping_sound_track_start_sound(looping_sound_index, end_tag_index, NONE,
 											(short)track_index, _sound_plays_once, seed);
-									else if (track->sound_index != NONE)
+									else if (track->primary_sound_index != NONE)
 									{
-										s_looping_track_sound *playing = track_sound_get(g_sound_sources, track->sound_index);
+										s_looping_track_sound *playing = track_sound_get(g_sound_sources, track->primary_sound_index);
 										if (playing->voice_index != NONE)
 										{
 											track->next_phase = alternate_end ? _looping_track_alternate_end : _looping_track_end;
@@ -2312,7 +2374,8 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 						}
 					}
 
-					// Drop a silent loop if no listener is in range to hear it restart.
+					// A loop with no sounds playing goes if no listener can hear its source within the maximum distance.
+					// The result stays false, so the source can start it again later.
 					s_sound_source_location *loop_source = &sound->source;
 					if (sound->playing_sound_count == 0 && sound_source_find_listener(loop_source,
 						TEST_FIELD_BIT(loop_source->override_maximum_distance) ?

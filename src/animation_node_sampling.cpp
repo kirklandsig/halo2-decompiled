@@ -2,8 +2,11 @@
 /* Samples an animation at a frame: decodes the rotation, translation and scale of its nodes, and writes,
    blends or overlays them onto a set of node transforms. Start at animation_graph_sample_frame.
    animation_sample_clip_nodes fills g_sampling_settings, and animation_dispatch_node_sampler runs the
-   sampler those settings call for. Each node is a joint in the skeleton. For aiming,
-   animation_sample_aiming_screen mixes poses from a grid of yaw and pitch angles.
+   sampler those settings call for. Each node is a joint in the skeleton.
+   An overlay adds movement to the current pose. A node mask selects joints with one bit per joint.
+   A clip inherited from another animation graph uses a map from its joints to this skeleton.
+   For aiming, animation_sample_aiming_screen mixes poses from a grid of yaw and pitch angles.
+   animation_sample_by_ratio takes a fraction of the clip's length, from 0 at the first frame to 1 at the last.
    The table of the animation codecs, the formats in which animations
    are stored, and the combining of node masks are here too. */
 
@@ -36,9 +39,10 @@ extern char const g_animation_codec_animated_uncompressed_name[] = "_uncompresse
 extern char const g_animation_codec_static_uncompressed_name[] = "_uncompressed_static_data_codec";
 extern char const g_animation_codec_no_compression_name[] = "_no_compression_codec";
 
-/* The first byte of each static or animated data block selects its codec. The first set of decoders
-   samples one frame. The second requests interpolation, but the uncompressed codecs use the same
-   single-frame decoders for both sets. */
+/* The first byte of each static or animated data block selects its codec. Entry zero has no decoders.
+   The first set samples a single frame. The second requests interpolation, but uncompressed
+   codecs use the same single-frame decoders for both sets. A keyframe codec stores values
+   only at selected frames, so even a whole frame can fall between two stored values. */
 s_animation_codec const g_animation_codec_table[k_animation_codec_count] =
 {
 	{ g_animation_codec_no_compression_name, _animation_codec_per_frame, 0, { { NULL, NULL, NULL }, { NULL, NULL, NULL } }, animation_codec_noop },
@@ -79,7 +83,8 @@ s_animation_codec const g_animation_codec_table[k_animation_codec_count] =
 /* the settings of the current sampling, which the codecs' decoders read too */
 s_animation_sampling_settings g_sampling_settings;
 
-/* the nodes whose rotation, translation or scale takes a correction from g_animation_parent_corrections */
+/* Masks for decoded components that receive parent corrections. These adjust a child joint
+   for the difference between its parent's pose in the clip and its current pose. */
 dword g_animation_corrected_rotation_nodes[k_animation_node_mask_words];
 dword g_animation_corrected_translation_nodes[k_animation_node_mask_words];
 dword g_animation_corrected_scale_nodes[k_animation_node_mask_words];
@@ -159,7 +164,7 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 		g_sampling_settings.destination_transforms = transforms;
 		g_sampling_settings.blend_frames = blend_frames;
 
-		// For a blend, keep both pairs of frames. Otherwise snap fractions near an endpoint.
+		// Keep both frame pairs for a blend. Snap near endpoints only for one interpolated sample.
 		if (blend_frames)
 		{
 			long blend_frame_index = real_truncate(blend_frame);
@@ -227,7 +232,8 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 			g_sampling_settings.blend_method = _animation_blend_method_blend;
 			g_sampling_settings.blend_weight = weight;
 		}
-		// A direct write has no place for a second sample (see "Two frames"). A blend by 1 gives the pose.
+		// The port blends at weight 1 to mix two samples (see "Two frames"). This skips parent
+		// corrections, normalizes rotations and scales inherited root Z.
 		PORT_SET_IF(blend_frames && g_sampling_settings.blend_method == _animation_blend_method_write,
 			g_sampling_settings.blend_method, _animation_blend_method_blend);
 
@@ -240,6 +246,7 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 			byte *static_data = data->data;
 
 			// Per-frame and keyframe tables both start with the codec byte.
+			// Static channels always use set 0, the whole-frame samplers.
 			g_sampling_settings.codec_data = (s_animation_frame_table *)static_data;
 			g_sampling_settings.decompressors =
 				g_animation_codec_table[g_sampling_settings.codec_data->codec].samplers[0];
@@ -263,6 +270,7 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 			{
 				g_sampling_settings.blend_method = _animation_blend_method_write_corrected;
 			}
+			// Set 1 requests interpolation. Set 0 reads a whole frame.
 			animated_data = data->data + data->sizes->static_data_size;
 			g_sampling_settings.codec_data = (s_animation_frame_table *)animated_data;
 			g_sampling_settings.decompressors =
@@ -283,8 +291,9 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 
 // The pragma keeps node_mask_and a real call, to match the original's code.
 #pragma inline_depth(0)
-// Returns the nodes that are in both masks. A NULL mask means every node, so with one mask NULL the other is
-// returned, and with both NULL the result is NULL. Two distinct non-NULL masks reuse a shared buffer.
+// Returns the intersection of two node masks. NULL means all nodes.
+// Distinct non-NULL masks overwrite a shared buffer. Copy its result before
+// passing it as other with a different non-NULL mask.
 // @retail 0x279d40
 dword const *node_masks_combine(dword const *mask, dword const *other)
 {
@@ -497,13 +506,11 @@ __declspec(align(16)) real_quaternion_transform g_animation_parent_corrections[k
 		(mask)[(index) >> k_bit_vector_dword_shift] &= ~(1 << ((index) & k_bit_vector_dword_mask)); \
 	}
 
-// Prepares parent corrections and returns true if any parent in range has a child in range.
-// The animation lists the parents to check. An inherited parent must have a mapping to a
-// destination node. The destination mask does not affect this test.
-// Each correction expresses the parent's placement from the animation relative to its current
-// transform in object space. The parent's flags select which parts of each child receive it.
-// The samplers add all three translation offsets to i and leave j and k unchanged.
-// A child in range counts even if all three flags are clear.
+// Prepares parent corrections and returns true for any listed parent and child in range,
+// regardless of the destination mask or correction flags. Inherited parents need a mapping.
+// Each correction gives the authored parent transform relative to its current object-space
+// transform. Zero scale uses 10000 as its inverse. Parent flags select child components.
+// The samplers add all three offsets to the first position coordinate (i), leaving j and k unchanged.
 // @retail 0x27a100
 bool __stdcall animation_prepare_parent_corrections(s_graph_tag *graph, s_animation *animation, s_graph_inheritance *inheritance,
 	long node_count, real_quaternion_transform *transforms)
@@ -520,6 +527,7 @@ bool __stdcall animation_prepare_parent_corrections(s_graph_tag *graph, s_animat
 
 		if (inheritance)
 		{
+			// The graph stores both arrays as void pointers. A set bit selects a short destination index.
 			if (!(((dword *)inheritance->node_map_flags)[node_index >> k_bit_vector_dword_shift] & (1 << (node_index & k_bit_vector_dword_mask))))
 			{
 				continue;
@@ -543,7 +551,7 @@ bool __stdcall animation_prepare_parent_corrections(s_graph_tag *graph, s_animat
 				parent_index = graph->nodes[parent_index].parent_index;
 			}
 
-			// Express the authored transform relative to that parent for each child.
+			// Compute one correction for this parent and copy it to each child in range.
 			quaternion_transform_invert(&parent, &inverse);
 			quantized_transform_decompress(&entry->transform, &authored_parent);
 			quaternion_transform_multiply(&inverse, &parent_correction, &authored_parent);
@@ -639,7 +647,7 @@ void animation_rebase_masked_restricted_pose(void);
 void animation_rebase_restricted_frames(void);
 void animation_rebase_restricted_pose(void);
 
-// Selects a pose writer for inherited rotations with translation and scale limited to the root.
+// Selects a pose writer for inherited rotations with translation and scale limited to the source root.
 // @retail 0x27a5f0
 void animation_dispatch_restricted_write(void)
 {
@@ -1109,33 +1117,36 @@ void animation_dispatch_node_sampler(void)
 	}
 }
 
-/* The samplers: one for each blend method, node kind, use of a destination mask, and use of a second frame.
-   Each runs the codec's decoders over the nodes the animation's bit flags select, one component at a time
-   (rotation, translation, scale), and applies the decoded values to the destination transforms.
+/* The samplers decode rotation, translation and scale in separate passes and apply the values
+   to the destination transforms. Each set bit in the animation's node flags counts as a channel,
+   even when a missing or masked destination skips decoding.
+   The s_animation_output casts let the decoders treat a transform's position (x, y, z)
+   as a translation vector (i, j, k) in the same storage.
 
-   The words in their names for the blend methods (e_animation_blend_method):
+   The sampler names identify the blend method (e_animation_blend_method).
    write decodes into the destination.
    blend moves the destination toward the decoded value by blend_weight.
    overlay multiplies rotations and scales and adds translations.
    weight and crossfade overlay by blend_weight.
-   rebase decodes into the destination, then applies the node's parent correction.
+   rebase applies parent corrections to flagged components of the current decoder output.
 
-   The words for the node kinds (e_animation_node_kind):
-   inherited maps nodes through the graph inheritance.
-   restricted does too, and takes translation and scale from the root node only.
-   Without either word each node goes to the destination node of the same index.
+   Node kinds (e_animation_node_kind).
+   inherited maps joints of another graph to this skeleton. The two untyped arrays in
+   the graph hold mapping bits in dwords and destination indices in shorts.
+   restricted does too, taking translation and scale only from the root.
+   Otherwise source and destination indices match.
 
-   masked leaves out the destination nodes that are not in destination_node_mask.
+   masked skips nodes outside destination_node_mask.
 
-   Two frames. blend_frames selects the samplers with frames or crossfade in their names. Those that blend or
-   overlay decode two samples into the buffers below and move the first toward the second by blend_fraction.
-   write and rebase decode directly into the destination, so the first buffer lacks the first sample when
-   component_blend_frames reads it. write treats the path after that as unreachable (__assume(0)). rebase
-   corrects the second buffer and leaves the destination uncorrected. For _animation_nodes_own the output
-   pointer then advances past the first buffer, so later nodes in that pass write beyond it. */
+   Two frames. blend_frames selects samplers named frames or crossfade. Blends and overlays
+   mix the two buffers by blend_fraction. write and rebase decode the first sample directly
+   into the destination, so the blend reads a stale first buffer. Neither stores the mix
+   in the destination. write assumes component_apply is unreachable (__assume(0)).
+   rebase corrects only the second buffer, then resets the output pointer to the first.
+   For _animation_nodes_own the loop advances past that buffer and the next decoded node
+   writes beyond it. Inherited nodes reset the pointer for each first sample. */
 
-/* the decoded values of the second frame, and of the first one unless the method decodes into the
-   destination */
+/* Sample buffers for one node component. The first also holds the mixed result. */
 PRIVATE __declspec(align(16)) s_animation_output g_animation_second_frame_output;
 PRIVATE __declspec(align(16)) s_animation_output g_animation_first_frame_output;
 
@@ -1145,9 +1156,8 @@ PRIVATE __declspec(align(16)) s_animation_output g_animation_first_frame_output;
 static __declspec(align(16)) dword const g_animation_quaternion_sign_mask[k_animation_quaternion_component_count] = { k_real_sign_mask, 0, 0, 0 };
 
 /* Moves destination toward source by fraction along the shorter arc and normalizes it with an
-   approximate inverse square root. The 0x55 shuffles copy lane 1 into every lane to finish the
-   dot product and the squared length. The zero shuffles repeat lane 0 across all four lanes
-   for the fraction, the sign of the dot product and the inverse length. */
+   approximate inverse square root. Both addresses need 16-byte alignment. The 0x55 shuffles
+   broadcast lane 1 to finish the dot product and squared length. The zero shuffles broadcast lane 0. */
 __forceinline void quaternion_blend(quaternionf *destination, quaternionf const *source, real fraction)
 {
 	__asm
@@ -1296,7 +1306,7 @@ __forceinline void component_decompress(long component)
 	}
 }
 
-/* Blends the two sample buffers by blend_fraction and stores the result in the first buffer. */
+/* Blends one component of the two sample buffers by blend_fraction and stores the result in the first. */
 __forceinline void component_blend_frames(long component)
 {
 	if (component == _animation_component_rotation)
@@ -1321,8 +1331,8 @@ __forceinline void component_blend_frames(long component)
 	}
 }
 
-/* scales the root's decoded vertical translation by the inherited graph's root_z_scale; a value decoded
-   directly into the destination is not scaled */
+/* Scales the inherited source root's Z translation by root_z_scale in the first buffer.
+   Direct writes bypass scaling. */
 __forceinline void root_offset_scale(long node_kind, long component, long node_index)
 {
 	if (component == _animation_component_translation && node_kind != _animation_nodes_own && node_index == 0)
@@ -1331,8 +1341,8 @@ __forceinline void root_offset_scale(long node_kind, long component, long node_i
 	}
 }
 
-/* Blends or overlays the first sample buffer onto the destination. _animation_blend_method_write_corrected corrects
-   the current decoder output using the destination node's flags and parent correction. */
+/* Blends or overlays one component from the first sample buffer onto the destination.
+   _animation_blend_method_write_corrected applies flagged parent corrections to the decoder output. */
 __forceinline void component_apply(long blend_method, long component, s_animation_output *destination, long node_index)
 {
 	/* Move the existing pose toward the sample. */
@@ -1415,7 +1425,7 @@ __forceinline void component_apply(long blend_method, long component, s_animatio
 			{
 				s_animation_output *current = g_animation_decode_output;
 
-				/* The original adds all three offsets to i and leaves j and k unchanged. */
+				/* The original adds all three translation offsets to i (X), leaving j (Y) and k (Z) unchanged. */
 				current->position.i = g_animation_parent_corrections[node_index].position.x + current->position.i;
 				current->position.i = g_animation_parent_corrections[node_index].position.y + current->position.i;
 				current->position.i = g_animation_parent_corrections[node_index].position.z + current->position.i;
@@ -1438,7 +1448,7 @@ __forceinline void component_apply(long blend_method, long component, s_animatio
    their bit set, as the codecs store no others. blend_frames requests a second sample.
    Only blends and overlays use the mixed result. See "Two frames" above for direct writes.
    Interpolation between frames within one sample is up to the decoders in g_sampling_settings. */
-__forceinline void compute_component_orientations(long blend_method, long node_kind, bool destination_mask,
+__forceinline void compute_component_orientations(long blend_method, long node_kind, bool use_destination_mask,
 	bool blend_frames, long component, byte const *&bit_flags, long &node_index, long node_count,
 	s_graph_inheritance const *const &inheritance)
 {
@@ -1479,11 +1489,11 @@ __forceinline void compute_component_orientations(long blend_method, long node_k
 			{
 				if (flags & 1)
 				{
-					// The node of the destination, if it has one and the mask lets it through
+					// Map the source node before testing the destination mask.
 					long destination_index;
 
 					if (node_destination_get(inheritance, node_kind, node_index, &destination_index) &&
-						(!destination_mask || node_flags_test(g_sampling_settings.destination_node_mask, destination_index)))
+						(!use_destination_mask || node_flags_test(g_sampling_settings.destination_node_mask, destination_index)))
 					{
 						if (node_kind != _animation_nodes_own)
 						{
@@ -1502,7 +1512,7 @@ __forceinline void compute_component_orientations(long blend_method, long node_k
 						long saved_next_frame_index;
 						real saved_frame_fraction;
 
-						// The second of the two moments that are mixed is decoded with its frames in the settings.
+						// Sample the second frame pair and mix the buffers. See "Two frames" above.
 						if (blend_frames)
 						{
 							saved_frame_index = g_sampling_settings.frame_index;
@@ -1563,10 +1573,10 @@ __forceinline void compute_component_orientations(long blend_method, long node_k
 	}
 }
 
-/* Samples rotation, translation and scale in separate passes. For restricted inheritance, the rotation
-   pass visits all source nodes and the other two stop after the root. The variants below use different
-   arrangements of the loop variables and calls that apply the decoded values to match the original's code. */
-__forceinline void compute_orientations(long blend_method, long node_kind, bool destination_mask, bool blend_frames)
+/* Samples rotation, translation and scale in separate passes. Restricted inheritance limits
+   translation and scale to the source root. The variants below arrange the loop variables
+   and calls differently to match the original's code. */
+__forceinline void compute_orientations(long blend_method, long node_kind, bool use_destination_mask, bool blend_frames)
 {
 	long node_index;
 	byte const *bit_flags;
@@ -1575,15 +1585,15 @@ __forceinline void compute_orientations(long blend_method, long node_kind, bool 
 	g_animation_rotation_channel_index = 0;
 	g_animation_translation_channel_index = 0;
 	g_animation_scale_channel_index = 0;
-	compute_component_orientations(blend_method, node_kind, destination_mask, blend_frames, _animation_component_rotation,
+	compute_component_orientations(blend_method, node_kind, use_destination_mask, blend_frames, _animation_component_rotation,
 		bit_flags, node_index, node_count, g_sampling_settings.inheritance);
 	if (node_kind == _animation_nodes_inherited_rotations && node_count > k_animation_root_only_count)
 	{
 		node_count = k_animation_root_only_count;
 	}
-	compute_component_orientations(blend_method, node_kind, destination_mask, blend_frames, _animation_component_translation,
+	compute_component_orientations(blend_method, node_kind, use_destination_mask, blend_frames, _animation_component_translation,
 		bit_flags, node_index, node_count, g_sampling_settings.inheritance);
-	compute_component_orientations(blend_method, node_kind, destination_mask, blend_frames, _animation_component_scale,
+	compute_component_orientations(blend_method, node_kind, use_destination_mask, blend_frames, _animation_component_scale,
 		bit_flags, node_index, node_count, g_sampling_settings.inheritance);
 }
 
@@ -1672,7 +1682,7 @@ __forceinline void animation_apply_decoded_component(long blend_method, long com
 			{
 				s_animation_output *current = g_animation_decode_output;
 
-				/* The original adds all three offsets to i and leaves j and k unchanged. */
+				/* The original adds all three translation offsets to i (X), leaving j (Y) and k (Z) unchanged. */
 				current->position.i = g_animation_parent_corrections[node_index].position.x + current->position.i;
 				current->position.i = g_animation_parent_corrections[node_index].position.y + current->position.i;
 				current->position.i = g_animation_parent_corrections[node_index].position.z + current->position.i;
@@ -1691,9 +1701,9 @@ __forceinline void animation_apply_decoded_component(long blend_method, long com
 	}
 }
 
-/* compute_component_orientations as a macro: it runs on the caller's own variables and applies the decoded
-   value in each arm of the blend_frames test. Written this way to match the original's code. */
-#define ANIMATION_SAMPLE_NODE_COMPONENT(blend_method, node_kind, destination_mask, blend_frames, component, node_index, bit_flags, node_count, inheritance) \
+/* Samples one component using the caller's node index and flag pointer. Both arms of the
+   blend_frames test apply the decoded value to match the original's code. */
+#define ANIMATION_SAMPLE_NODE_COMPONENT(blend_method, node_kind, use_destination_mask, blend_frames, component, node_index, bit_flags, node_count, inheritance) \
 { \
 	bool in_place = blend_method == _animation_blend_method_write || blend_method == _animation_blend_method_write_corrected; \
 	s_animation_output *destination = (s_animation_output *)g_sampling_settings.destination_transforms; \
@@ -1731,7 +1741,7 @@ __forceinline void animation_apply_decoded_component(long blend_method, long com
 					long destination_index; \
 					/* Map the source node before testing the destination mask. */ \
 					if (node_destination_get(inheritance, node_kind, node_index, &destination_index) && \
-						(!destination_mask || node_flags_test(g_sampling_settings.destination_node_mask, destination_index))) \
+						(!use_destination_mask || node_flags_test(g_sampling_settings.destination_node_mask, destination_index))) \
 					{ \
 						if (node_kind != _animation_nodes_own) \
 						{ \
@@ -1773,7 +1783,7 @@ __forceinline void animation_apply_decoded_component(long blend_method, long com
 							animation_apply_decoded_component(blend_method, component, destination, node_kind == _animation_nodes_own ? node_index : destination_index); \
 						} \
 					} \
-					/* Even a masked node occupies a channel in the stream. */ \
+					/* Even an unmapped or masked node with a set bit consumes a channel. */ \
 					if (component == _animation_component_rotation) \
 					{ \
 						g_animation_rotation_channel_index++; \
@@ -1806,7 +1816,7 @@ __forceinline void animation_apply_decoded_component(long blend_method, long com
 
 /* Samples rotation, translation and scale in separate passes, as compute_orientations does.
    Each pass uses ANIMATION_SAMPLE_NODE_COMPONENT. */
-__forceinline void animation_sample_transform_channels(long blend_method, long node_kind, bool destination_mask, bool blend_frames)
+__forceinline void animation_sample_transform_channels(long blend_method, long node_kind, bool use_destination_mask, bool blend_frames)
 {
 	long node_index;
 	byte const *bit_flags;
@@ -1815,21 +1825,21 @@ __forceinline void animation_sample_transform_channels(long blend_method, long n
 	g_animation_rotation_channel_index = 0;
 	g_animation_translation_channel_index = 0;
 	g_animation_scale_channel_index = 0;
-	ANIMATION_SAMPLE_NODE_COMPONENT(blend_method, node_kind, destination_mask, blend_frames, _animation_component_rotation,
+	ANIMATION_SAMPLE_NODE_COMPONENT(blend_method, node_kind, use_destination_mask, blend_frames, _animation_component_rotation,
 		node_index, bit_flags, sampled_node_count, g_sampling_settings.inheritance);
 	if (node_kind == _animation_nodes_inherited_rotations && sampled_node_count > k_animation_root_only_count)
 	{
 		sampled_node_count = k_animation_root_only_count;
 	}
-	ANIMATION_SAMPLE_NODE_COMPONENT(blend_method, node_kind, destination_mask, blend_frames, _animation_component_translation,
+	ANIMATION_SAMPLE_NODE_COMPONENT(blend_method, node_kind, use_destination_mask, blend_frames, _animation_component_translation,
 		node_index, bit_flags, sampled_node_count, g_sampling_settings.inheritance);
-	ANIMATION_SAMPLE_NODE_COMPONENT(blend_method, node_kind, destination_mask, blend_frames, _animation_component_scale,
+	ANIMATION_SAMPLE_NODE_COMPONENT(blend_method, node_kind, use_destination_mask, blend_frames, _animation_component_scale,
 		node_index, bit_flags, sampled_node_count, g_sampling_settings.inheritance);
 }
 
 /* Samples rotation, translation and scale in separate passes, as compute_orientations does.
    Each pass has its own node index. */
-__forceinline void compute_orientations_split(long blend_method, long node_kind, bool destination_mask, bool blend_frames)
+__forceinline void compute_orientations_split(long blend_method, long node_kind, bool use_destination_mask, bool blend_frames)
 {
 	long rotation_index;
 	long translation_index;
@@ -1840,22 +1850,21 @@ __forceinline void compute_orientations_split(long blend_method, long node_kind,
 	g_animation_rotation_channel_index = 0;
 	g_animation_translation_channel_index = 0;
 	g_animation_scale_channel_index = 0;
-	compute_component_orientations(blend_method, node_kind, destination_mask, blend_frames, _animation_component_rotation,
+	compute_component_orientations(blend_method, node_kind, use_destination_mask, blend_frames, _animation_component_rotation,
 		bit_flags, rotation_index, node_count, g_sampling_settings.inheritance);
 	if (node_kind == _animation_nodes_inherited_rotations && node_count > k_animation_root_only_count)
 	{
 		node_count = k_animation_root_only_count;
 	}
-	compute_component_orientations(blend_method, node_kind, destination_mask, blend_frames, _animation_component_translation,
+	compute_component_orientations(blend_method, node_kind, use_destination_mask, blend_frames, _animation_component_translation,
 		bit_flags, translation_index, node_count, g_sampling_settings.inheritance);
-	compute_component_orientations(blend_method, node_kind, destination_mask, blend_frames, _animation_component_scale,
+	compute_component_orientations(blend_method, node_kind, use_destination_mask, blend_frames, _animation_component_scale,
 		bit_flags, scale_index, node_count, g_sampling_settings.inheritance);
 }
 
-/* Samples one component across the selected nodes, as compute_component_orientations does.
-   The sampler passes every loop variable by reference so it can share each one across the
-   three passes or give each pass its own. Written this way to match the original's code. */
-__forceinline void compute_component_orientations_shared(long blend_method, long node_kind, bool destination_mask,
+/* Samples one component across the selected nodes. The caller passes loop variables by
+   reference so it can share them across passes or give each pass its own to match the original's code. */
+__forceinline void compute_component_orientations_shared(long blend_method, long node_kind, bool use_destination_mask,
 	bool blend_frames, long component, long node_count, long &node_index, byte const *&bit_flags, long &destination_index, long &flags, long &last)
 {
 	bool in_place = blend_method == _animation_blend_method_write || blend_method == _animation_blend_method_write_corrected;
@@ -1896,7 +1905,7 @@ __forceinline void compute_component_orientations_shared(long blend_method, long
 				{
 					/* Map the source node before testing the destination mask. */
 					if (node_destination_get(g_sampling_settings.inheritance, node_kind, node_index, &destination_index) &&
-						(!destination_mask || node_flags_test(g_sampling_settings.destination_node_mask, destination_index)))
+						(!use_destination_mask || node_flags_test(g_sampling_settings.destination_node_mask, destination_index)))
 					{
 						if (node_kind != _animation_nodes_own)
 						{
@@ -1976,7 +1985,7 @@ __forceinline void compute_component_orientations_shared(long blend_method, long
 
 /* Samples rotation, translation and scale in separate passes, as compute_orientations does.
    Each pass has its own node index and exclusive upper bound. */
-__forceinline void compute_orientations_split_index_last(long blend_method, long node_kind, bool destination_mask, bool blend_frames)
+__forceinline void compute_orientations_split_index_last(long blend_method, long node_kind, bool use_destination_mask, bool blend_frames)
 {
 	long rotation_node_index;
 	long translation_node_index;
@@ -1992,22 +2001,22 @@ __forceinline void compute_orientations_split_index_last(long blend_method, long
 	g_animation_rotation_channel_index = 0;
 	g_animation_translation_channel_index = 0;
 	g_animation_scale_channel_index = 0;
-	compute_component_orientations_shared(blend_method, node_kind, destination_mask, blend_frames, _animation_component_rotation,
+	compute_component_orientations_shared(blend_method, node_kind, use_destination_mask, blend_frames, _animation_component_rotation,
 		node_count, rotation_node_index, bit_flags, destination_index, flags, rotation_last);
 	if (node_kind == _animation_nodes_inherited_rotations && node_count > k_animation_root_only_count)
 	{
 		node_count = k_animation_root_only_count;
 	}
-	compute_component_orientations_shared(blend_method, node_kind, destination_mask, blend_frames, _animation_component_translation,
+	compute_component_orientations_shared(blend_method, node_kind, use_destination_mask, blend_frames, _animation_component_translation,
 		node_count, translation_node_index, bit_flags, destination_index, flags, translation_last);
-	compute_component_orientations_shared(blend_method, node_kind, destination_mask, blend_frames, _animation_component_scale,
+	compute_component_orientations_shared(blend_method, node_kind, use_destination_mask, blend_frames, _animation_component_scale,
 		node_count, scale_node_index, bit_flags, destination_index, flags, scale_last);
 }
 
 /* Samples rotation, translation and scale in separate passes, as compute_orientations does.
    Translation and scale share a separate node count so both can stop after the root when
    inheritance restricts them. */
-__forceinline void compute_orientations_separate_node_count(long blend_method, long node_kind, bool destination_mask, bool blend_frames)
+__forceinline void compute_orientations_separate_node_count(long blend_method, long node_kind, bool use_destination_mask, bool blend_frames)
 {
 	long node_index;
 	byte const *bit_flags;
@@ -2016,22 +2025,22 @@ __forceinline void compute_orientations_separate_node_count(long blend_method, l
 	g_animation_rotation_channel_index = 0;
 	g_animation_translation_channel_index = 0;
 	g_animation_scale_channel_index = 0;
-	compute_component_orientations(blend_method, node_kind, destination_mask, blend_frames, _animation_component_rotation,
+	compute_component_orientations(blend_method, node_kind, use_destination_mask, blend_frames, _animation_component_rotation,
 		bit_flags, node_index, node_count, g_sampling_settings.inheritance);
 	long translation_scale_node_count = node_kind == _animation_nodes_inherited_rotations && node_count > k_animation_root_only_count ?
 		k_animation_root_only_count : node_count;
-	compute_component_orientations(blend_method, node_kind, destination_mask, blend_frames, _animation_component_translation,
+	compute_component_orientations(blend_method, node_kind, use_destination_mask, blend_frames, _animation_component_translation,
 		bit_flags, node_index, translation_scale_node_count, g_sampling_settings.inheritance);
-	compute_component_orientations(blend_method, node_kind, destination_mask, blend_frames, _animation_component_scale,
+	compute_component_orientations(blend_method, node_kind, use_destination_mask, blend_frames, _animation_component_scale,
 		bit_flags, node_index, translation_scale_node_count, g_sampling_settings.inheritance);
 }
 
 // Samples rotation, translation and scale in separate passes using the inheritance map.
 // The declaration uses __forceinline for the two-frame pose writers to match the original's code.
-__forceinline void compute_orientations_inheritance_mapping(long blend_method, long node_kind, bool destination_mask, bool blend_frames);
+__forceinline void compute_orientations_inheritance_mapping(long blend_method, long node_kind, bool use_destination_mask, bool blend_frames);
 
-// Writes the first sample directly to masked nodes. The second sample cannot blend correctly
-// because the first sample is missing from the first buffer. See "Two frames" above.
+// Writes the first sample directly to masked nodes, leaving it out of the first buffer.
+// The writer marks the path after the mix as unreachable. See "Two frames" above.
 // @retail 0x27a6e0
 void animation_write_masked_frames(void)
 {
@@ -2179,7 +2188,7 @@ void animation_blend_inherited_pose(void)
 	compute_orientations(_animation_blend_method_blend, _animation_nodes_inherited, false, false);
 }
 
-// Blends masked mapped rotations toward two interpolated frames, with translation and scale only at the root.
+// Blends masked mapped rotations toward a mix of two samples, with translation and scale only from the source root.
 // @retail 0x27f530
 void animation_blend_masked_restricted_frames(void)
 {
@@ -2193,7 +2202,7 @@ void animation_blend_masked_restricted_pose(void)
 	compute_orientations(_animation_blend_method_blend, _animation_nodes_inherited_rotations, true, false);
 }
 
-// Blends mapped rotations toward two interpolated frames, with translation and scale only at the root.
+// Blends mapped rotations toward a mix of two samples, with translation and scale only from the source root.
 // @retail 0x280050
 void animation_blend_restricted_frames(void)
 {
@@ -2263,7 +2272,8 @@ void animation_overlay_inherited_pose(void)
 	compute_orientations(_animation_blend_method_overlay, _animation_nodes_inherited, false, false);
 }
 
-// Overlays masked mapped rotations from two blended frames, with translation and scale only at the root.
+// Overlays two mixed samples at full weight on masked mapped rotations.
+// Translation and scale come only from the source root.
 // @retail 0x282f60
 void animation_overlay_masked_restricted_frames(void)
 {
@@ -2277,10 +2287,9 @@ void animation_overlay_masked_restricted_pose(void)
 	compute_orientations_split_index_last(_animation_blend_method_overlay, _animation_nodes_inherited_rotations, true, false);
 }
 
-// Overlays mapped rotations from two blended frames, with translation and scale only at the root.
-// It does the work of compute_orientations with separate variables for each component pass
-// to match the original's code. Each pass has its own destination index, flags, node count
-// and exclusive upper bound for the current group of nodes.
+// Overlays the mix of two samples at full weight on mapped rotations. Translation and scale
+// come only from the source root. Each pass has its own destination index, flags, node count
+// and exclusive upper bound to match the original's code.
 // @retail 0x2839d0
 void animation_overlay_restricted_frames(void)
 {
@@ -2421,7 +2430,7 @@ void animation_rebase_masked_frames(void)
 }
 
 // Decodes masked nodes and applies the flagged object-space parent offsets.
-// All three translation offsets go to i.
+// All three translation offsets go to the first coordinate, position.i (X). Y (j) and Z (k) stay unchanged.
 // @retail 0x288bd0
 void animation_rebase_masked_pose(void)
 {
@@ -2438,17 +2447,16 @@ void animation_rebase_frames(void)
 }
 
 // Decodes nodes and applies the flagged object-space parent offsets.
-// All three translation offsets go to i.
+// All three translation offsets go to the first coordinate, position.i (X). Y (j) and Z (k) stay unchanged.
 // @retail 0x289580
 void animation_rebase_pose(void)
 {
 	animation_sample_transform_channels(_animation_blend_method_write_corrected, _animation_nodes_own, false, false);
 }
 
-// Decodes two frames for masked inherited nodes. Parent offsets affect the second buffer only (see "Two frames").
-// It does the work of compute_orientations with separate variables for each component pass
-// to match the original's code. Each pass has its own destination index, flags and exclusive
-// upper bound for the current group of nodes.
+// Writes the first sample directly to masked inherited nodes. Parent offsets affect only
+// the second buffer. See "Two frames" above. Each pass has its own destination index,
+// flags and exclusive upper bound to match the original's code.
 // @retail 0x2898b0
 void animation_rebase_masked_inherited_frames(void)
 {
@@ -2480,7 +2488,7 @@ void animation_rebase_masked_inherited_frames(void)
 }
 
 // Decodes masked inherited nodes and applies the flagged object-space parent offsets.
-// All three translation offsets go to i.
+// All three translation offsets go to the first coordinate, position.i (X). Y (j) and Z (k) stay unchanged.
 // @retail 0x289fa0
 void animation_rebase_masked_inherited_pose(void)
 {
@@ -2496,7 +2504,7 @@ void animation_rebase_inherited_frames(void)
 }
 
 // Decodes inherited nodes and applies the flagged object-space parent offsets.
-// All three translation offsets go to i.
+// All three translation offsets go to the first coordinate, position.i (X). Y (j) and Z (k) stay unchanged.
 // @retail 0x28aaa0
 void animation_rebase_inherited_pose(void)
 {
@@ -2512,8 +2520,9 @@ void animation_rebase_masked_restricted_frames(void)
 	compute_orientations(_animation_blend_method_write_corrected, _animation_nodes_inherited_rotations, true, true);
 }
 
-// Applies parent offsets to masked mapped rotations and to translation and scale at the root only.
-// All three translation offsets go to i.
+// Writes masked mapped rotations and the source root's translation and scale.
+// Destination flags select parent corrections.
+// All three translation offsets go to the first coordinate, position.i (X). Y (j) and Z (k) stay unchanged.
 // @retail 0x28b570
 void animation_rebase_masked_restricted_pose(void)
 {
@@ -2529,8 +2538,9 @@ void animation_rebase_restricted_frames(void)
 	compute_orientations(_animation_blend_method_write_corrected, _animation_nodes_inherited_rotations, false, true);
 }
 
-// Applies parent offsets to mapped rotations and to translation and scale at the root only.
-// All three translation offsets go to i.
+// Writes mapped rotations and the source root's translation and scale.
+// Destination flags select parent corrections.
+// All three translation offsets go to the first coordinate, position.i (X). Y (j) and Z (k) stay unchanged.
 // @retail 0x28c090
 void animation_rebase_restricted_pose(void)
 {
@@ -2564,11 +2574,10 @@ __forceinline bool node_destination_mapping_get(s_graph_inheritance const *inher
 	return false;
 }
 
-/* Samples one component across the selected nodes, as compute_component_orientations does.
-   This version finds destinations with node_destination_mapping_get. Both arms of the
-   blend_frames test contain a call to component_apply. The two-sample writers mark that
-   call as unreachable. See "Two frames" above. */
-__forceinline void compute_component_orientations_mapping(long blend_method, long node_kind, bool destination_mask,
+/* Samples one component using node_destination_mapping_get. Both arms of the blend_frames
+   test call component_apply. Only a two-sample plain write marks the call as unreachable.
+   See "Two frames" above. */
+__forceinline void compute_component_orientations_mapping(long blend_method, long node_kind, bool use_destination_mask,
 	bool blend_frames, long component, byte const *&bit_flags, long &node_index, long node_count,
 	s_graph_inheritance const *const &inheritance)
 {
@@ -2612,7 +2621,7 @@ __forceinline void compute_component_orientations_mapping(long blend_method, lon
 
 					/* BIT_VECTOR_TEST here, not node_flags_test, to match the original's code */
 					if (node_destination_mapping_get(inheritance, node_kind, node_index, &destination_index) &&
-						(!destination_mask || BIT_VECTOR_TEST(g_sampling_settings.destination_node_mask, destination_index)))
+						(!use_destination_mask || BIT_VECTOR_TEST(g_sampling_settings.destination_node_mask, destination_index)))
 					{
 						if (node_kind != _animation_nodes_own)
 						{
@@ -2627,7 +2636,7 @@ __forceinline void compute_component_orientations_mapping(long blend_method, lon
 						{
 							root_offset_scale(node_kind, component, node_index);
 						}
-						/* Sample the second frame pair, then restore the first pair for the next node. */
+						/* Sample the second frame pair, then restore the first pair and fraction for the next node. */
 						if (blend_frames)
 						{
 							dword saved_frame_index = g_sampling_settings.frame_index;
@@ -2659,7 +2668,7 @@ __forceinline void compute_component_orientations_mapping(long blend_method, lon
 							component_apply(blend_method, component, destination, node_kind == _animation_nodes_own ? node_index : destination_index);
 						}
 					}
-					/* Even a masked node occupies a channel in the stream. */
+					/* Even an unmapped or masked node with a set bit consumes a channel. */
 					if (component == _animation_component_rotation)
 					{
 						g_animation_rotation_channel_index++;
@@ -2692,7 +2701,7 @@ __forceinline void compute_component_orientations_mapping(long blend_method, lon
 
 /* Samples rotation, translation and scale in separate passes, as compute_orientations does.
    Each pass calls compute_component_orientations_mapping with the inheritance kept in a local. */
-__forceinline void compute_orientations_inheritance_mapping(long blend_method, long node_kind, bool destination_mask, bool blend_frames)
+__forceinline void compute_orientations_inheritance_mapping(long blend_method, long node_kind, bool use_destination_mask, bool blend_frames)
 {
 	s_graph_inheritance const *inheritance = g_sampling_settings.inheritance;
 	long node_index;
@@ -2702,14 +2711,14 @@ __forceinline void compute_orientations_inheritance_mapping(long blend_method, l
 	g_animation_rotation_channel_index = 0;
 	g_animation_translation_channel_index = 0;
 	g_animation_scale_channel_index = 0;
-	compute_component_orientations_mapping(blend_method, node_kind, destination_mask, blend_frames, _animation_component_rotation,
+	compute_component_orientations_mapping(blend_method, node_kind, use_destination_mask, blend_frames, _animation_component_rotation,
 		bit_flags, node_index, node_count, inheritance);
 	if (node_kind == _animation_nodes_inherited_rotations && node_count > k_animation_root_only_count)
 	{
 		node_count = k_animation_root_only_count;
 	}
-	compute_component_orientations_mapping(blend_method, node_kind, destination_mask, blend_frames, _animation_component_translation,
+	compute_component_orientations_mapping(blend_method, node_kind, use_destination_mask, blend_frames, _animation_component_translation,
 		bit_flags, node_index, node_count, inheritance);
-	compute_component_orientations_mapping(blend_method, node_kind, destination_mask, blend_frames, _animation_component_scale,
+	compute_component_orientations_mapping(blend_method, node_kind, use_destination_mask, blend_frames, _animation_component_scale,
 		bit_flags, node_index, node_count, inheritance);
 }

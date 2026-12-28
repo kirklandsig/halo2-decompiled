@@ -57,8 +57,8 @@ void __stdcall camera_orbit_on_enter(s_camera_director_state *state);
 
 s_camera_saved_views g_camera_orbit_saved_views;
 
-/* The director's last position, forward and up vectors and field of view, or the observer's view
-   during scripting. */
+/* The director's last view, or user zero's observer view during scripting without look input.
+   The orbit camera stores its radius in place of y. */
 s_view_setup g_camera_director_last_view;
 /* Free camera updates left before blending resumes. g_camera_director_snap_frames supplies the initial count. */
 byte g_camera_free_snap_frames_remaining;
@@ -94,16 +94,16 @@ camera_update_proc const g_camera_director_update_table[k_camera_director_mode_c
 	camera_orbit_on_update
 };
 
-/* Only the orbit camera has callbacks, which save the view on exit and restore it on entry. */
+/* Only the orbit camera saves its view on exit and restores it on entry if available. */
 s_camera_state_procs const g_camera_director_state_table[k_camera_director_mode_count] =
 {
 	{ 0, 0 },
 	{ camera_orbit_on_exit, camera_orbit_on_enter }
 };
 
-// Starts the director at the place where it was last or, the first time, at the first start location of the
-// scenario. Without a start location it uses the origin. For user zero it shares the position field
-// with camera_free_set_reference_object.
+// Starts the director at the last pose shared by all local users. First use takes the scenario's
+// first start location or the origin if none exists.
+// User zero shares the position field with camera_free_set_reference_object.
 // @retail 0x23cea0
 void camera_director_initialize(s_camera_director_state *state, long local_user_index)
 {
@@ -143,10 +143,9 @@ void camera_director_initialize(s_camera_director_state *state, long local_user_
 /* the object the camera keeps its point relative to (camera_free_and_orbit.cpp) */
 extern long g_camera_free_reference_object;
 
-// Builds the director's next command from the free, orbit or scripted camera. The observer
-// (camera_observer_motion.cpp) turns such commands into the view on the screen. With scripting enabled and no active
-// input, the director remembers the observer's last view for user zero. This requires a loaded level part.
-// Active input during scripting copies that view's position and facing to user zero's director and requests a cut.
+// Builds the director's next command from the free, orbit or scripted camera for the observer to display.
+// During scripting, inactive look input saves user zero's previous view and requires a loaded structure.
+// Active look input restores that position and facing to user zero's director and requests a cut.
 // @retail 0x23d090
 void __stdcall camera_director_on_update(void *state, void *input, s_observer_command *command)
 {
@@ -214,8 +213,8 @@ void __stdcall camera_orbit_on_exit(s_camera_director_state *state)
 	camera_free_set_reference_object(g_camera_free_reference_object);
 }
 
-// Keeps the free view and returns to the last orbit view. Without one, the camera starts one unit from the
-// player with the director's last saved facing.
+// Saves the free view and restores the last orbit view. Without one, it uses a radius
+// of one world unit and the director's last saved facing.
 // @retail 0x23d970
 void __stdcall camera_orbit_on_enter(s_camera_director_state *state)
 {
@@ -251,8 +250,8 @@ PRIVATE __forceinline bool camera_spectator_has_next_slot(s_record_pool *players
 	return false;
 }
 
-/* Returns the next player of the pool, or NULL at the end. index receives the pool slot.
-   full_player_index combines that slot with the player's identifier in the high half. */
+/* Returns the next player or NULL at the end. Pass g_player_records for players.
+   On success index gets the slot and full_player_index adds the identifier in the high half. */
 PRIVATE __forceinline s_player_datum *camera_spectator_next_player_record(
 	s_record_pool *players, long *index, long *full_player_index)
 {
@@ -327,8 +326,8 @@ long camera_spectator_find_next_player(long player_index, long last_index, bool 
 	return result;
 }
 
-// Returns the last scenery object that is attached to nothing and lies in a cluster (a region of the level),
-// or NONE. Outside multiplayer the spectator uses it when the search for a unit to watch fails.
+// Returns the index of the last unattached scenery object in a cluster (a region of the level), or NONE.
+// Outside multiplayer the spectator uses it when it finds no unit to watch.
 // @retail 0x23dd30
 long camera_spectator_find_scenery(void)
 {
@@ -353,7 +352,7 @@ long camera_spectator_find_scenery(void)
 	return result;
 }
 
-/* A new target is shown for so long before the spectator goes to the next one. */
+/* Usual seconds between automatic target searches. */
 #define k_spectator_seconds_per_target 3.f
 #define k_spectator_multiplayer_seconds_per_target 15.f
 
@@ -367,10 +366,10 @@ long camera_spectator_find_scenery(void)
 #define k_spectator_blend_seconds 3.f
 #define k_spectator_start_distance 0.5f
 
-/* Converted to game ticks, but counted in camera updates from the first sign of a fatal fall. */
+/* The fall delay converts to game ticks but counts camera updates with a biped from the first fall flag. */
 #define k_spectator_fall_seconds 0.33f
 
-/* The spectator aims 27 to 63 degrees down. Its chosen distance after the blend is 2 to 6 units. */
+/* The spectator aims 27 to 63 degrees down and blends to a distance of 2 to 6 world units before wall checks. */
 #define k_spectator_least_pitch 0.47123894f
 #define k_spectator_greatest_pitch 1.0995574f
 #define k_spectator_least_distance 2.f
@@ -381,14 +380,13 @@ void camera_spectator_advance_target(s_camera_spectator_state *spectator);
 // Picks a distance or angle between the two limits.
 PRIVATE inline real camera_spectator_random_range(real minimum, real maximum)
 {
-	real random = random_next_real(&g_random_seeds->seed, 0, 0);
+	real random = random_next_real(&g_random_seeds->local_seed, 0, 0);
 	return minimum + (maximum - minimum) * random;
 }
 
-// Starts the spectator at the local camera and picks its distance, yaw and pitch at random.
-// It tries the watcher's current unit, then the previous unit. If the watcher has neither, it starts
-// a target search. If suppress_auto_advance differs from NONE, neither the timeout nor a press of A
-// changes the target until the next search. That search can happen during initialization.
+// Starts at the local camera and picks a random distance, yaw and pitch. The spectator tries the
+// watcher's current unit, then the previous unit, then searches for another target.
+// If suppress_auto_advance differs from NONE, the first search restores both timeouts and skips with A.
 // @retail 0x23da00
 void camera_spectator_initialize(s_camera_spectator_state *spectator, long local_index, long suppress_auto_advance)
 {
@@ -438,9 +436,9 @@ PRIVATE inline bool camera_spectator_is_team_game(s_current_game *options)
 	return result;
 }
 
-// Searches for the next player to watch and restarts the timer even if the search fails.
-// The search admits only teammates in a team game and, outside multiplayer, when the watcher has any.
-// The camera blends to a different unit if it finds one. Otherwise it keeps the current target.
+// Searches for the next player and restarts the timer. In team games and outside multiplayer
+// with teammates, only teammates qualify. Even a failed search can find a new unit for the
+// previous player. A different unit restarts the distance blend.
 // @retail 0x23dda0
 void camera_spectator_advance_target(s_camera_spectator_state *spectator)
 {
@@ -593,12 +591,9 @@ PRIVATE __forceinline s_object *camera_spectator_get_target_object(long object_i
 	return object_try_get(object_index, NONE);
 }
 
-// Builds the spectator's view from a distance and decides when to change targets.
-// The fall counter starts when the biped's fatal fall or kill volume flag is set.
-// Once it reaches its limit, the camera looks at the target from the saved fall position.
-// Each update that still finds a biped saves the previous camera position there.
-// The target timer keeps running while the game is paused. During a pause only the A button
-// can skip a target that is still there.
+// Builds the spectator's view and decides when to search for another target. At the fall limit,
+// each update that finds a biped saves the previous camera position as the point to look from.
+// During a pause the timer runs, but only a press of A can skip a target that is still there.
 // @retail 0x23de50
 void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_command *output)
 {
@@ -622,7 +617,7 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 		}
 	}
 
-	/* Where the target is, and how many updates have passed since the fall flag was seen. */
+	/* Once a fall starts, keep counting biped updates even if the flag clears. */
 	if (spectator->target_object_index != NONE)
 	{
 		// The common record gives the object type needed for the fall check.
@@ -654,7 +649,7 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 	else
 		command->position = spectator->position;
 
-	/* The view: from the last place after a fall, or else from the spectator's angles. */
+	/* At the fall limit, aim from the saved position even if the biped is gone. */
 	if (spectator->fall_updates == real_to_long((real)(g_game_time_globals->ticks_per_second * k_spectator_fall_seconds)))
 	{
 		vector3f previous_up = camera_spectator_get_previous_up(spectator->local_index);
@@ -688,7 +683,7 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 		command->timer = 0.f > spectator->blend_seconds ? 0.f : spectator->blend_seconds;
 	}
 
-	/* Cut to the target's position. Start close to a new target and blend back to the chosen distance. */
+	/* Cut to the aim point and blend back from half a world unit away to the chosen distance. */
 	camera_spectator_set_channel(command, _camera_channel_position,
 		k_camera_channel_has_own_timer_flag | k_camera_channel_resets_blend_flag, 0.f);
 	if (spectator->blend_seconds == k_spectator_blend_seconds)
@@ -698,7 +693,7 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 			k_camera_channel_has_own_timer_flag | k_camera_channel_resets_blend_flag, 0.f);
 	}
 
-	/* Move on when the time is up or the player asks for it. */
+	/* A timeout or a new press of A can trigger a search for the next update. */
 	spectator->blend_seconds -= controls->elapsed_seconds;
 	spectator->target_seconds = 0.f > spectator->target_seconds - controls->elapsed_seconds ? 0.f :
 		spectator->target_seconds - controls->elapsed_seconds;

@@ -26,6 +26,7 @@
 #include "angles.h"
 #include "dynamic_lights.h"
 #include "game_engine_shared_rules.h"
+#include "damage.h"
 #include "object_attachment.h"
 #include "game_engine_defaults.h"
 #include "color_interpolation.h"
@@ -72,7 +73,6 @@ enum
 	k_emblem_appearance_bit_2 = 4,
 	k_emblem_export_in_campaign = 8,
 
-	k_player_shield_limit = 2,
 	_definition_scale_attachments_bit = 9, /* in s_object_definition::flags */
 	k_definition_update_tints = 1, /* in s_object_definition::runtime_flags */
 	k_color_interpolation_hsv = 1, /* color_interpolate blends hue, saturation and brightness */
@@ -496,7 +496,7 @@ bool __stdcall object_query_function_value(long object_index, long name, real *o
 	case _object_function_shield_empty:
 		if ((g_current_game->game_type != _game_state_multiplayer || !((1 << object->object_type) & k_object_unit_mask) ||
 			((s_unit_record *)object)->controlling_player == NONE ||
-			game_engine_get_maximum_shield(((s_unit_record *)object)->controlling_player, k_player_shield_limit) > 0.0f) &&
+			game_engine_get_maximum_shield(((s_unit_record *)object)->controlling_player, k_player_shield_limit_selector) > 0.0f) &&
 			object->shield_vitality == 0.0f)
 			value = 1.0f;
 		else

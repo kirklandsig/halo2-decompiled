@@ -37,11 +37,11 @@ union s_decal_vertex_attributes
 #define k_decal_maximum_normal_component_span 0.5f
 #define k_decal_random_fraction_scale 1.5259021893143654e-05f
 
-// Advances the shared seed and divides its upper 16 bits by 65535. Both 0 and 1 are possible.
+// Advances local_seed and divides its upper 16 bits by 65535. Both 0 and 1 are possible.
 __forceinline real decal_random_fraction(void)
 {
-	g_random_seeds->seed = g_random_seeds->seed * k_random_multiplier + k_random_increment;
-	return (real)(g_random_seeds->seed >> (long)k_random_result_shift) * k_decal_random_fraction_scale;
+	g_random_seeds->local_seed = g_random_seeds->local_seed * k_random_multiplier + k_random_increment;
+	return (real)(g_random_seeds->local_seed >> (long)k_random_result_shift) * k_decal_random_fraction_scale;
 }
 
 // Transforms a point in place from the instance's local coordinates to world space.

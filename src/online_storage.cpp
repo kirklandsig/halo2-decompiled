@@ -49,8 +49,9 @@ struct s_upload_buffer_header
 	long version;                              /* k_upload_buffer_version */
 };
 
-// Allocates the upload buffer for a memory stage. Campaigns in which the host decides and other machines
-// predict share the multiplayer buffer. Other campaigns get a small buffer when online and none when offline.
+// Allocates the upload buffer for a memory stage. Campaigns with client prediction share
+// the multiplayer buffer. Other campaigns request a small buffer online and none offline.
+// A failed allocation still records the requested capacity.
 // @retail 0xb3d30
 void __stdcall online_result_upload_memory_initialize(long stage)
 {
@@ -73,7 +74,7 @@ void __stdcall online_result_upload_memory_initialize(long stage)
 	g_upload_storage.capacity = size;
 }
 
-// Closes the upload connection and forgets the upload buffer and what waits in it.
+// If a buffer exists, closes the connection and discards the buffer and pending data.
 // @retail 0xb3db0
 void online_result_upload_memory_dispose(void)
 {
@@ -232,9 +233,9 @@ void online_result_upload_advance()
 
 bool g_online_result_service_connected;
 
-// Looks up servers and advances the pending upload. A timeout counts as a failed attempt.
-// A change in service connectivity clears the server list, connection and attempt count, but
-// leaves the pending data and its deadline in place.
+// Looks up servers and advances the pending upload. A timeout while polling a query or
+// connection counts as a failed attempt. A connectivity change clears the server list,
+// connection and attempt count but preserves the pending data and deadline.
 // @retail 0xb3de0
 void online_result_upload_update()
 {
@@ -431,10 +432,9 @@ long online_storage_upload_from_file(long controller, long owner_kind, struct _X
 	return result;
 }
 
-// Starts the task that uploads a buffer to online storage; returns an e_online_storage_status.
-// The other transfers report 0x8015c004 and 0x8015c007 as _online_storage_service_error_5.
-// This one returns _online_storage_failed for both. The caller cannot tell these errors from failures
-// outside the numbered groups. It still gets separate results for service error groups 2, 3 and 4.
+// Starts a buffer upload and returns an e_online_storage_status. Only this transfer reports
+// 0x8015c004 and 0x8015c007 as _online_storage_failed at startup. After startup all four
+// transfers report group 5 for both codes.
 // @retail 0xb42b0
 long online_storage_upload_from_memory(long owner_kind, long controller, struct _XUID owner, wchar_t const *filename,
 	byte *buffer, dword size_in_bytes, long *task_out)
@@ -465,8 +465,7 @@ long online_storage_upload_from_memory(long owner_kind, long controller, struct 
 			}
 			else
 			{
-				// A rejected upload ends the queued request immediately. The groups are those of storage_error
-				// without _online_storage_service_error_5.
+				// A rejected upload ends the task immediately. Use the error groups from storage_error except group 5.
 				switch (status)
 				{
 				case k_online_error_out_of_memory:
@@ -500,7 +499,8 @@ long online_storage_upload_from_memory(long owner_kind, long controller, struct 
 struct s_grs_source;
 struct s_packed_grs;
 
-// Queues the packed game results for upload if possible and ignores a failed start.
+// Packs and queues multiplayer results, ignoring a failed start.
+// Pass the unpacked record starting at g_game_results.valid.
 // @retail 0xb3e90
 void __stdcall online_result_upload_game_results(byte *results)
 {

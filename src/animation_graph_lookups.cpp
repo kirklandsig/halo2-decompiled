@@ -1,9 +1,12 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// Animation playback looks up clips (single animations) by name or by mode, weapon and action, including clips from
-// inherited graphs. A graph associates these clips with a skeleton. It also holds aiming poses
-// and suspension animations. animation_measure_travel_distances measures movement during a clip.
-// These routines also select variants, find frame events and marker pairs, request streamed resources and build
-// skeleton node matrices. Start at s_graph_tag::animation_get near the end for a base animation.
+// Animation playback looks up clips (single animations) by name or by mode, weapon and action.
+// Modes include stances such as crouching. A graph tag is the record that ties clips to a skeleton.
+// It can inherit clips from other graphs and map their nodes (bones) to its own. A clip ID gives
+// the inheritance index (NONE for this graph) and the clip's index in that graph.
+// Start at s_graph_tag::animation_get near the end for a base animation.
+// Other lookups find transitions, aiming poses, vehicle suspension settings, frame events
+// and pairs of markers (named points on models). These routines also choose variants, request data
+// for playback, sum consecutive movement values and build node matrices for normal and mirrored poses.
 
 #include "string_handles.h"
 #include "render_model_tag.h"
@@ -51,8 +54,8 @@ s_graph_tag *animation_graph_lookup_parent(s_graph_tag *graph, long graph_index)
 	return graph_inherited_get(graph, graph_index);
 }
 
-/* Requests the resource that holds an animation as urgent, if it is streamed.
-   The animation index must not be NONE. */
+/* Requests an urgent read of a clip's streamed resource, a block of data loaded on demand.
+   The index must name a local clip. A queued request keeps its priority. */
 inline void graph_animation_request(s_graph_tag *graph, long animation_index)
 {
 	s_animation *animation = graph_animation_get(graph, animation_index);
@@ -68,15 +71,17 @@ inline void graph_animation_request(s_graph_tag *graph, long animation_index)
 	}
 }
 
-// Requests the streamed resource of one animation of this graph as urgent.
+// Requests an urgent read for a local clip if its data is streamed. The clip index must be valid.
 // @retail 0x1dd840
 void animation_graph_request_clip_resource(s_graph_tag *graph, long animation_index)
 {
 	graph_animation_request(graph, animation_index);
 }
 
-// Request the selected clip, then every variant after the root. Selecting a later
-// variant requests it twice and leaves out the root.
+// Requests urgent reads for streamed resources along a clip's variant list.
+// The walk needs an initialized, active cache and a nonempty ID (index other than NONE).
+// It visits the selected clip, then every clip after the root (the first variant).
+// Selecting a later variant visits it twice and skips the root. A duplicate queues no extra read.
 // @retail 0x1dd9d0
 void animation_graph_request_variants(s_graph_tag *graph, c_animation_in_graph animation_id)
 {
@@ -103,7 +108,8 @@ void animation_graph_request_variants(s_graph_tag *graph, c_animation_in_graph a
 	}
 }
 
-// Looks up a local or inherited animation by ID and requests its resources if found.
+// Returns the clip or null for an empty ID. A nonempty ID must name a clip in an available graph.
+// With the cache active, it requests streamed data for the selected clip and every variant after the root.
 // @retail 0x1daea0
 s_animation *animation_graph_resolve_and_request(s_graph_tag *graph, c_animation_in_graph animation_id)
 {
@@ -127,8 +133,9 @@ s_animation *animation_graph_resolve_and_request(s_graph_tag *graph, c_animation
 	return animation;
 }
 
-// Returns the inheritance entry that maps an inherited clip's nodes, or null for a local clip
-// or an entry without both a node map and its flags.
+// Returns the inheritance entry that maps the clip's nodes, or null for an empty ID,
+// a local clip or an out-of-range inheritance index. The node map and its flags must
+// both be present with positive counts. A missing tag gives null only with the cache inactive.
 // @retail 0x1daff0
 s_graph_inheritance *animation_graph_resolve_node_mapping(s_graph_tag *graph, c_animation_in_graph animation_id)
 {
@@ -138,7 +145,8 @@ s_graph_inheritance *animation_graph_resolve_node_mapping(s_graph_tag *graph, c_
 	{
 		s_graph_inheritance *inheritance;
 
-		// With the cache active, this uses the inherited graph before checking its tag, as in the original.
+		// With the cache active, the variant walk needs the inherited graph.
+		// It dereferences the lookup result, even if null, before the tag test below.
 		animation_graph_request_variants(graph, animation_id);
 		inheritance = &graph->inheritance[animation_id.graph_index];
 		if (inheritance->graph_tag_index != NONE && inheritance->node_map_flag_count > 0 && inheritance->node_map_count > 0 &&
@@ -148,7 +156,7 @@ s_graph_inheritance *animation_graph_resolve_node_mapping(s_graph_tag *graph, c_
 		}
 		else if (inheritance->graph_tag_index != NONE)
 		{
-			// The discarded lookup repeats the resource request when no mapping can be returned.
+			// With a tag but no usable map, the discarded lookup repeats the walk if the cache is active.
 			animation_graph_resolve_and_request(graph, animation_id);
 		}
 	}
@@ -170,7 +178,7 @@ short animation_find_event_frame(s_animation const *animation, long type)
 }
 
 // Returns the frame of the first event in the list that has the given type and lies after the given frame, or
-// NONE. A frame of NONE finds the first event of the type.
+// NONE. Pass NONE to start before frame zero.
 // @retail 0x1dade0
 short animation_find_next_event_frame(s_animation const *animation, long type, long frame)
 {
@@ -188,7 +196,7 @@ short animation_find_next_event_frame(s_animation const *animation, long type, l
 	return NONE;
 }
 
-// Returns the frame of the first primary event, at which a melee attack does its damage, or NONE.
+// Returns the frame of the first primary event, or NONE. In melee this times the attempt to strike.
 // @retail 0x1dae20
 short animation_primary_event_frame(s_animation const *animation)
 {
@@ -202,7 +210,7 @@ short animation_secondary_event_frame(s_animation const *animation)
 	return animation_event_frame_get(animation, _animation_event_secondary);
 }
 
-// Returns the first sound event's index into the graph's sounds, or NONE without sound events.
+// Returns the first sound event's index in the graph's sound list, or NONE if the event or sound is absent.
 // @retail 0x1dae80
 long animation_first_sound_index(s_animation const *animation)
 {
@@ -215,8 +223,8 @@ long animation_first_sound_index(s_animation const *animation)
 	return result;
 }
 
-// Returns the yaw and pitch settings of the animation's blend screen, or null if it has none. The result
-// points past the name of the s_blend_screen and is read as an s_aiming_screen.
+// Returns the clip's aiming grid (blend screen), or null for an empty ID or a clip without one.
+// The result points past the name in s_blend_screen to the first yaw setting of an s_aiming_screen.
 // @retail 0x1daf30
 real *animation_graph_get_aiming_screen(s_graph_tag *graph, c_animation_in_graph animation_id)
 {
@@ -240,7 +248,7 @@ real *animation_graph_get_aiming_screen(s_graph_tag *graph, c_animation_in_graph
 	return result;
 }
 
-// Looks up a weapon type under exactly this mode and weapon class, without the "any" names as fallbacks.
+// Returns a pointer to the s_graph_weapon_type entry matching all three names exactly, or null.
 // @retail 0x1db120
 void *animation_graph_find_weapon_type(s_graph_tag *graph, long mode, long weapon_class, long weapon_type)
 {
@@ -265,7 +273,7 @@ long animation_graph_find_flagged_node(s_graph_tag *graph, long flags)
 }
 
 // Maps each render model node to a graph node of the same name and returns true if every node has a match.
-// Writes NONE for each missing node and returns false if any are missing.
+// Writes the model's node count and one graph index per node. Missing nodes get NONE and make the result false.
 // @retail 0x1dd4c0
 bool animation_graph_map_model_nodes(long render_model_tag_index, s_graph_tag *graph, long *node_count, long *node_map)
 {
@@ -299,7 +307,7 @@ bool animation_graph_map_model_nodes(long render_model_tag_index, s_graph_tag *g
 }
 
 // Writes the ID of the first variant in the list to output and returns output.
-// An animation that starts the list or has no variants gives its own ID.
+// An animation that starts the list or has no variants gives its own ID. An empty ID stays empty.
 // @retail 0x1dd5d0
 c_animation_in_graph *animation_graph_get_variant_root(s_graph_tag *graph, c_animation_in_graph animation_id,
 	c_animation_in_graph *output)
@@ -312,7 +320,7 @@ c_animation_in_graph *animation_graph_get_variant_root(s_graph_tag *graph, c_ani
 
 		if (animation->parent_animation != NONE || animation->next_animation != NONE)
 		{
-			// Resolving the parent index repeats the resource request.
+			// The original resolves the same ID again for its parent index, even at the root.
 			short parent_index = animation_graph_resolve_and_request(graph, animation_id)->parent_animation;
 
 			if (parent_index != NONE)
@@ -325,10 +333,10 @@ c_animation_in_graph *animation_graph_get_variant_root(s_graph_tag *graph, c_ani
 	return output;
 }
 
-// Writes the chosen animation to result and returns that pointer. A valid choice also
-// triggers animation_graph_request_variants.
-// Selects the first variant if its weight is at least 1. Otherwise the first weight at or above
-// a random value from 0 to 1 wins, with the last variant as fallback.
+// Writes the chosen variant ID to result and returns result. Empty IDs and clips without
+// variants pass through without a draw. With the cache active, a nonempty result repeats the variant walk.
+// The first variant wins if its weight is at least 1. Otherwise the first weight at or above
+// a single random value from 0 to 1 wins, with the last variant as fallback.
 // @retail 0x1dd630
 c_animation_in_graph *animation_graph_choose_variant(s_graph_tag *graph, c_animation_in_graph *result,
 	c_animation_in_graph animation_id, bool use_deterministic_seed)
@@ -355,7 +363,7 @@ c_animation_in_graph *animation_graph_choose_variant(s_graph_tag *graph, c_anima
 				// Compare all but the last variant against the same draw.
 				real threshold = use_deterministic_seed ?
 					random_next_real(&g_random_seeds->deterministic_seed, NULL, 0) :
-					random_next_real(&g_random_seeds->seed, NULL, 0);
+					random_next_real(&g_random_seeds->local_seed, NULL, 0);
 
 				while (animation->next_animation != NONE)
 				{
@@ -386,7 +394,8 @@ CHECK_SIZE(s_graph_pair_iterator, 0x14);
 CHECK_OFFSET(s_graph_pair_iterator, index, 0x8);
 CHECK_OFFSET(s_graph_pair_iterator, step, 0xa);
 
-// Resets the marker pair iterator to just before its first pair. The animation state then supplies the mode
+// Resets the marker pair iterator to just before its first pair. A marker is a named point and
+// orientation on a model, such as a weapon grip. The animation state then supplies the mode
 // and weapon class. The target marker belongs to the target object or weapon.
 // The caller passes the whole iterator through a pointer to its first long.
 // @retail 0x1dd7a0
@@ -400,8 +409,8 @@ void animation_marker_pair_iterator_reset(long *iterator)
 	((s_graph_pair_iterator *)iterator)->weapon_class = NONE;
 }
 
-// Returns the data of an animation, from its resource in the animation cache or from the tag itself. A
-// resource that is not in memory yet is loaded at once, and the call waits for it.
+// Returns a valid clip's bytes from the graph tag or the cache. The cache starts an immediate
+// read if the block is missing and waits for any unfinished read. Even a short read returns the block.
 // @retail 0x1dd7c0
 byte *animation_graph_get_clip_bytes(s_graph_tag *graph, c_animation_in_graph animation_id)
 {
@@ -416,13 +425,14 @@ byte *animation_graph_get_clip_bytes(s_graph_tag *graph, c_animation_in_graph an
 	{
 		s_cache_resource *resource = &graph->resources[animation->resource_index];
 
+		// The offset counts bytes from the start of the cache block.
 		return (byte *)animation_cache_get_resource(resource, animation->name) + animation->resource_offset;
 	}
 	return animation->data;
 }
 
 // Writes the graph that owns the clip to clip_graph and its entry to animation.
-// An animation index of NONE gives a null entry.
+// An animation index of NONE gives a null entry. Any other index requires the owning graph to be present.
 // @retail 0x1dd880
 void animation_graph_resolve_clip(s_graph_tag *graph, c_animation_in_graph animation_id,
 	s_graph_tag **clip_graph, s_animation **animation)
@@ -440,8 +450,9 @@ void animation_graph_resolve_clip(s_graph_tag *graph, c_animation_in_graph anima
 	*animation = graph_animation_get(*clip_graph, animation_id.index);
 }
 
-// Request advance reads for this graph's streamed resources only.
-// The cache handles urgent requests before these predicted reads.
+// Requests advance reads at predicted priority for this graph's streamed resources only.
+// The cache tries queued urgent reads first. A second pass includes both predicted reads
+// and urgent reads still waiting for space. Duplicate requests keep their original priority.
 // @retail 0x1ddab0
 void animation_graph_request_local_resources(s_graph_tag *graph)
 {
@@ -458,7 +469,7 @@ void animation_graph_request_local_resources(s_graph_tag *graph)
 	}
 }
 
-// Requests the streamed resources of the graph and every graph in its inheritance list.
+// Requests streamed resources here and in every listed graph. All must be present.
 // @retail 0x1ddaf0
 void animation_graph_request_all_resources(s_graph_tag *graph)
 {
@@ -507,18 +518,19 @@ PRIVATE __forceinline void graph_type_resources_request(s_graph_tag *graph, long
 {
 	if (urgent || predicted)
 	{
-		s_graph_weapon_type *animations =
+		// The exact lookup returns the matching entry through void *.
+		s_graph_weapon_type *weapon_type_entry =
 			(s_graph_weapon_type *)graph_weapon_type_get(graph, mode, weapon_class, weapon_type);
 
-		if (animations)
+		if (weapon_type_entry)
 		{
 			long i;
 
 			if (urgent)
 			{
-				for (i = 0; i < animations->urgent_resource_count; i++)
+				for (i = 0; i < weapon_type_entry->urgent_resource_count; i++)
 				{
-					s_cache_resource *resource = &graph->resources[animations->urgent_resources[i]];
+					s_cache_resource *resource = &graph->resources[weapon_type_entry->urgent_resources[i]];
 
 					if (resource->streamed)
 					{
@@ -528,9 +540,9 @@ PRIVATE __forceinline void graph_type_resources_request(s_graph_tag *graph, long
 			}
 			if (predicted)
 			{
-				for (i = 0; i < animations->resource_count; i++)
+				for (i = 0; i < weapon_type_entry->resource_count; i++)
 				{
-					s_cache_resource *resource = &graph->resources[animations->resources[i]];
+					s_cache_resource *resource = &graph->resources[weapon_type_entry->resources[i]];
 
 					if (resource->streamed)
 					{
@@ -566,7 +578,8 @@ void animation_graph_request_weapon_fallbacks(s_graph_tag *graph, long mode, lon
 	}
 }
 
-// Requests the resources of a weapon type and its fallbacks in this graph and all graphs it inherits from.
+// Requests weapon resources and fallbacks here and in each listed graph.
+// Either priority requires all listed graphs to be present.
 // @retail 0x1ddd00
 void animation_graph_request_weapon_resources(s_graph_tag *graph, long mode, long weapon_class, long weapon_type,
 	bool urgent, bool predicted)
@@ -584,12 +597,10 @@ void animation_graph_request_weapon_resources(s_graph_tag *graph, long mode, lon
 	}
 }
 
-/* Request resources for the named weapon type and its four fallbacks. The first helper searches
-   this graph. The second includes inherited graphs. The animation lookups use these helpers.
-   They repeat animation_graph_request_weapon_fallbacks and animation_graph_request_weapon_resources
-   to match the original's code. */
-PRIVATE __forceinline void graph_kinds_resources_request(s_graph_tag *graph, long mode, long weapon_class, long weapon_type,
-	bool urgent, bool predicted)
+/* Requests resources for the named weapon type and its four fallbacks in this graph.
+   The lookups repeat animation_graph_request_weapon_fallbacks here to match the original's code. */
+PRIVATE __forceinline void graph_weapon_fallbacks_resources_request(s_graph_tag *graph, long mode,
+	long weapon_class, long weapon_type, bool urgent, bool predicted)
 {
 	if (urgent || predicted)
 	{
@@ -601,6 +612,9 @@ PRIVATE __forceinline void graph_kinds_resources_request(s_graph_tag *graph, lon
 	}
 }
 
+/* Requests weapon resources and fallbacks here and in each graph on the inheritance list.
+   All listed graphs must be present when either priority is requested. The lookups repeat
+   animation_graph_request_weapon_resources here to match the original's code. */
 PRIVATE __forceinline void graph_resources_request(s_graph_tag *graph, long mode, long weapon_class, long weapon_type,
 	bool urgent, bool predicted)
 {
@@ -608,17 +622,19 @@ PRIVATE __forceinline void graph_resources_request(s_graph_tag *graph, long mode
 	{
 		long i;
 
-		graph_kinds_resources_request(graph, mode, weapon_class, weapon_type, urgent, predicted);
+		graph_weapon_fallbacks_resources_request(graph, mode, weapon_class, weapon_type, urgent, predicted);
 		for (i = 0; i < graph->inheritance_count; i++)
 		{
-			graph_kinds_resources_request(graph_inherited_get(graph, i), mode, weapon_class, weapon_type, urgent, predicted);
+			graph_weapon_fallbacks_resources_request(graph_inherited_get(graph, i), mode, weapon_class,
+				weapon_type, urgent, predicted);
 		}
 	}
 }
 
-// Sums consecutive movement values through the primary event and through the end. Either output may
-// be null. The original advances only one value per frame even for records of 2, 3 or 4 values,
-// so the sums can mix translation axes and turns. The event sum stays zero without a primary event.
+// Sums consecutive movement values through the first primary event and through the end.
+// The clip must be valid. Both sums are zero without movement data. Either output may be null.
+// The original advances one real per frame even for records of 2, 3 or 4 reals, so the sums
+// can mix axes and turns. The event sum stays zero without a primary event.
 // @retail 0x1dacb0
 void animation_measure_travel_distances(s_graph_tag *graph, c_animation_in_graph animation_id,
 	real *event_distance, real *distance)
@@ -669,8 +685,9 @@ void animation_measure_travel_distances(s_graph_tag *graph, c_animation_in_graph
 	}
 }
 
-// Finds the transition animation from the source set to the destination mode and set for the given event.
-// Both pairs of extra keys must match exactly, even when the caller passes NONE.
+// Returns the first exact transition match, or an ID with index NONE.
+// All four keys must match even when NONE. Event kind 0 needs no frame event.
+// Kinds 1 through 4 select frame event types 5 through 8.
 // @retail 0x1db070
 c_animation_in_graph s_graph_weapon_type::find_transition(long source_set, char source_key_0, char source_key_1,
 	long destination_mode, long destination_set, char destination_key_0, char destination_key_1, char event_kind)
@@ -702,9 +719,9 @@ c_animation_in_graph s_graph_weapon_type::find_transition(long source_set, char 
 	return animation_id;
 }
 
-// Returns true if the iterator advances to another suspension entry. Copies its animation ID,
-// marker and travel settings. Requests the clip and its variants if the ID names a clip.
-// Returns false after the last entry.
+// Copies the next suspension entry's clip ID, marker, damage region and travel settings
+// into the iterator and returns true. Returns false after the last entry.
+// With the cache active, a nonempty ID starts the variant walk, which skips an unselected root.
 // @retail 0x1dceb0
 bool animation_graph_next_suspension(s_graph_suspension_iterator *iterator, s_graph_tag *graph)
 {
@@ -735,8 +752,9 @@ bool animation_graph_next_suspension(s_graph_suspension_iterator *iterator, s_gr
 	return false;
 }
 
-/* Finds an animation by name in this graph, then in inherited graphs in order. The search stops at the
-   first match or null graph and requests the variants of a matching clip.
+/* Returns the first clip ID with this name, or an ID with index NONE on failure.
+   Searches this graph, then inherited graphs in order, stopping at the first match or null graph.
+   With the cache active, a match starts the variant walk, which skips an unselected root.
    The null check on this matches the original's code. */
 // @retail 0x1dd0b0
 c_animation_in_graph s_graph_tag::animation_by_name(long name)
@@ -755,6 +773,8 @@ c_animation_in_graph s_graph_tag::animation_by_name(long name)
 			{
 				break;
 			}
+
+			// The lookup is written out to match the original's code. The index never reaches NONE.
 			for (index = 0; index < current->animation_count; index++)
 			{
 				s_animation *animation = NULL;
@@ -770,6 +790,8 @@ c_animation_in_graph s_graph_tag::animation_by_name(long name)
 					break;
 				}
 			}
+
+			// Only the original graph's inheritance list supplies further candidates.
 			if (animation_id.index == NONE)
 			{
 				graph_index++;
@@ -839,13 +861,13 @@ real_quaternion_transform const g_real_math_identity_orientation =
 	{ { 0.0f, 0.0f, 0.0f } },
 	1.0f
 };
+// The shared pointer has a non-const type, but callers only copy the identity.
 real_quaternion_transform *g_real_math_identity_transform = (real_quaternion_transform *)&g_real_math_identity_orientation;
 
-/* Converts four signed words to reals and normalizes the rotation using an approximate
-   reciprocal square root. Each word starts in the upper half of a 32-bit lane. Shifting
-   right by 16 preserves its sign. After squaring, 0x4e swaps the two halves so the first
-   addition gives alternating sums of i*i + k*k and j*j + w*w. The shuffle with 0x11
-   reverses that pattern so the next addition gives the squared length in every lane. */
+/* Converts four signed words to reals and normalizes the rotation with an approximate reciprocal
+   square root. The load packs four words together. The two unpack instructions put each word
+   in the upper half of a 32-bit lane so the arithmetic shift by 16 extends its sign.
+   After squaring, 0x4e pairs i with k and j with w. The 0x11 shuffle swaps the sums for the final addition. */
 PRIVATE __forceinline void first_frame_rotation_unpack(s_animation_first_frame const *first_frame,
 	real_quaternion_transform *transform)
 {
@@ -876,9 +898,9 @@ PRIVATE __forceinline void first_frame_rotation_unpack(s_animation_first_frame c
 	}
 }
 
-// Writes the root node's first-frame transform and returns true if the graph has saved it.
-// The graph stores it separately from the animation data. Without it, the function writes the identity
-// and returns false. The output needs 16-byte alignment.
+// Writes the root node's first-frame transform and returns true if the graph stores it
+// separately from the clip data. Otherwise it writes the identity and returns false.
+// The clip must be valid and the output needs 16-byte alignment.
 // @retail 0x1dd8f0
 bool animation_graph_get_initial_transform(s_graph_tag *graph, c_animation_in_graph animation_id,
 	real_quaternion_transform *transform)
@@ -905,11 +927,10 @@ bool animation_graph_get_initial_transform(s_graph_tag *graph, c_animation_in_gr
 	return result;
 }
 
-// Returns true if the iterator advances to another marker pair for its mode or for "any".
-// A missing mode resets the pair index. An exhausted list carries the index into the fallback list,
-// skipping its earlier pairs.
-// Each sorted list starts with a count followed by a pointer to its entries.
-// The address of the count serves as the s_sorted_array for the search.
+// Returns true if the iterator finds another marker pair for its mode or "any".
+// A missing mode starts the fallback at zero. An exhausted list carries the next index
+// into the fallback, skipping earlier pairs. Only success updates the saved pair index and names.
+// Each count and the following pointer form an s_sorted_array for the binary searches below.
 // @retail 0x1dcf20
 bool animation_graph_next_mode_pair(s_graph_tag *graph, s_graph_pair_iterator *iterator)
 {
@@ -962,11 +983,9 @@ bool animation_graph_next_mode_pair(s_graph_tag *graph, s_graph_pair_iterator *i
 	return is_found;
 }
 
-// Returns true if the iterator advances to another marker pair for its mode and weapon class.
-// The search tries both names first, then "any" for the class, the mode, and finally both.
-// Only a missing entry resets the index.
-// Each sorted list starts with a count followed by a pointer to its entries.
-// The address of the count serves as the s_sorted_array for the search.
+// Returns true if the iterator finds another marker pair for its mode and weapon class.
+// The search tries "any" for the class, then the mode, then both. As in the mode search,
+// only success updates the saved pair index and names. The step can advance even on failure.
 // @retail 0x1dcfa0
 bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator *iterator)
 {
@@ -1149,8 +1168,8 @@ void animation_graph_build_mirrored_pose(s_graph_tag *graph, transform4x3f *matr
 	}
 }
 
-/* Returns the animation at two indices of a weapon type's set, or none if there is no such set. The indices
-   are not checked. */
+/* Returns the clip ID at two indices in a named set, or an ID with index NONE if the set is absent.
+   Both indices must be in range. For a hit reaction they select the side hit and the reaction on that side. */
 static inline c_animation_in_graph animation_weapon_set_find_clip(s_graph_weapon_type *weapon_type_entry, long set,
 	long item_index, long animation_index)
 {
@@ -1165,9 +1184,10 @@ static inline c_animation_in_graph animation_weapon_set_find_clip(s_graph_weapon
 	return animation_id;
 }
 
-// Finds an animation by its place in a set, trying the "any" names until an entry gives one.
-// A weapon class of NONE leaves the optional outputs untouched. Otherwise they receive the last
-// names tried for each lookup, even on failure.
+// Returns a clip ID by item and animation index in a named set, or an ID with index NONE.
+// Both indices must be in range. The search tries "any" fallbacks for mode, weapon class and type.
+// A weapon class of NONE leaves the optional outputs untouched. Otherwise each receives the last
+// name tried at its level, or NONE if never reached. On failure the names can come from different attempts.
 // @retail 0x1dc790
 c_animation_in_graph s_graph_tag::animation_find(long mode, long weapon_class, long weapon_type, long set, long item_index,
 	long animation_index, long *found_mode, long *found_weapon_class, long *found_weapon_type)
@@ -1194,6 +1214,7 @@ c_animation_in_graph s_graph_tag::animation_find(long mode, long weapon_class, l
 			&iterator_weapon_type);
 		bool found = false;
 
+		// A missing set or an empty clip ID sends the search to the next weapon entry.
 		while (!found && weapon_type_entry)
 		{
 			result = animation_weapon_set_find_clip(weapon_type_entry, set, item_index, animation_index);
@@ -1229,9 +1250,10 @@ c_animation_in_graph s_graph_tag::animation_find(long mode, long weapon_class, l
 	return result;
 }
 
-// Finds the base animation called set, trying the "any" names until an entry has it. It also requests the
-// urgent resources of the weapon type asked for and of the one found. The outputs behave as in
-// animation_find.
+// Returns the base clip ID for the named set, or an ID with index NONE. The search tries
+// "any" fallbacks and fills the optional outputs as in animation_find. A match starts the variant
+// walk if the cache is active. It also requests urgent weapon resources for the requested and
+// matched names, each with four fallbacks here and in every graph in the inheritance list.
 // @retail 0x1db170
 c_animation_in_graph s_graph_tag::animation_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 	long *found_weapon_class, long *found_weapon_type)
@@ -1257,6 +1279,7 @@ c_animation_in_graph s_graph_tag::animation_get(long mode, long weapon_class, lo
 			&iterator_weapon_type);
 		bool found = false;
 
+		// Each weapon type has its own sorted list of base clips.
 		while (!found && weapon_type_entry)
 		{
 			c_animation_in_graph animation_id;
@@ -1293,7 +1316,7 @@ c_animation_in_graph s_graph_tag::animation_get(long mode, long weapon_class, lo
 			*found_weapon_type = iterator_weapon_type;
 		}
 
-		// Request the clip and urgent resources for both the requested names and the matching names.
+		// The variant walk uses one clip ID. The weapon requests use both sets of names.
 		if (result.index != NONE)
 		{
 			animation_graph_request_variants(this, result);
@@ -1304,9 +1327,9 @@ c_animation_in_graph s_graph_tag::animation_get(long mode, long weapon_class, lo
 	return result;
 }
 
-// Finds the overlay named by set, trying the "any" names until an entry has it.
-// An overlay plays on top of a base animation. Resource requests and optional outputs
-// work as in animation_get.
+// Returns the overlay ID for the named set, or an ID with index NONE on failure.
+// An overlay plays on top of a base animation. The "any" fallbacks, resource requests
+// and optional outputs work as in animation_get.
 // @retail 0x1dbc80
 c_animation_in_graph s_graph_tag::overlay_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 	long *found_weapon_class, long *found_weapon_type)
@@ -1332,6 +1355,7 @@ c_animation_in_graph s_graph_tag::overlay_get(long mode, long weapon_class, long
 			&iterator_weapon_type);
 		bool found = false;
 
+		// Each weapon type lists overlays separately from its base clips.
 		while (!found && weapon_type_entry)
 		{
 			c_animation_in_graph animation_id;
@@ -1368,7 +1392,7 @@ c_animation_in_graph s_graph_tag::overlay_get(long mode, long weapon_class, long
 			*found_weapon_type = iterator_weapon_type;
 		}
 
-		// Request the clip and urgent resources for both the requested names and the matching names.
+		// The variant walk uses one overlay ID. The weapon requests use both sets of names.
 		if (result.index != NONE)
 		{
 			animation_graph_request_variants(this, result);
@@ -1379,9 +1403,10 @@ c_animation_in_graph s_graph_tag::overlay_get(long mode, long weapon_class, long
 	return result;
 }
 
-// Finds the transition animation from the source set to the destination mode and set, trying the weapon
-// fallbacks in order. On success it requests the transition's variants and the urgent resources of the
-// destination mode for the matching weapon.
+// Returns the first matching transition clip ID, or an ID with index NONE. The source mode
+// and weapon allow fallbacks. Both sets, the destination mode, four keys and event kind must match exactly.
+// A match starts the variant walk if the cache is active. It also requests urgent resources for the
+// destination mode and matching weapon, with four fallbacks here and in every graph in the inheritance list.
 // @retail 0x1dc8c0
 c_animation_in_graph s_graph_tag::transition_find(long mode, long weapon_class, long weapon_type, long source_set,
 	char source_key_0, char source_key_1, long destination_mode, long destination_set, char destination_key_0,
@@ -1517,7 +1542,8 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 					*found_weapon_type, (long)sizeof(s_graph_weapon_type));
 
 			advance_past_type:
-				// Advance past this type, dropping cached entries when their names change.
+				// When the type bit rolls over, the cached class expires. When both low bits
+				// roll over, the mode expires too, even on a skipped "any" or the last step.
 				iterator->step++;
 				if (!(iterator->step & k_any_weapon_type_flag))
 				{

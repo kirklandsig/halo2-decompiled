@@ -5,7 +5,9 @@
    Start at sound_source_update_object and sound_source_update_directional for the source callbacks.
    Their tables are in sound_source_callbacks.cpp. For loops, start at object_looping_sound_get_location.
    For the animation of a unit making a sound, start at sound_source_on_voice_update or
-   sound_impulse_update_unit_animations. Both call sound_animation_follow_time. */
+   sound_impulse_update_unit_animations. Both call sound_animation_follow_time.
+   sound_audible_clusters_update marks the clusters within earshot. The obstruction tests in
+   sound_transmission_and_effects.cpp use sound_cluster_find_nearest_portal. */
 
 #include "looping_sound_tag_lookup.h"
 #include "base_definitions.h"
@@ -52,12 +54,12 @@
 
 enum
 {
-	k_sound_marker_no_node = 0xff,
+	k_sound_marker_no_node = 0xff,	/* the marker is relative to the object's first node */
 	k_portal_stride_in_shorts = (long)sizeof(s_structure_portal) / (long)sizeof(short)
 };
 
-#define k_sound_weight_step 0.3f
-#define k_sound_animation_tail_ticks 10.0f
+#define k_sound_weight_step 0.3f	/* the most that a unit's overlay weight changes in one call */
+#define k_sound_animation_tail_ticks 10.0f	/* how long an impulse animation outlives its sound */
 
 CHECK_SIZE(s_effect_datum, 0x190);
 CHECK_OFFSET(s_effect_datum, velocity, 0x30);
@@ -113,8 +115,8 @@ static inline vector3f *cross3f(vector3f const *axis, vector3f const *direction,
 	return result;
 }
 
-/* Turns a vector about an axis at right angles to it. The two locals are written this way to match the
-   original's code. */
+/* Rotates the vector in place about a perpendicular unit axis and returns it.
+   The two pointer locals are written this way to match the original's code. */
 static inline vector3f *vector3d_rotate_about_axis(vector3f *vector_in, vector3f const *axis_in, real sine, real cosine)
 {
 	vector3f cross;
@@ -128,10 +130,10 @@ static inline vector3f *vector3d_rotate_about_axis(vector3f *vector_in, vector3f
 	return vector;
 }
 
-// Updates the sound's position and returns true if it has no object or the object update succeeds.
-// A failed object update also skips placement by angle. Otherwise the playback bounds can place the sound
-// one unit from the listener, at an angle in radians from forward toward the left. Such a sound counts as ambient.
-// With neither an object nor an angle, the location stays unchanged.
+// Updates a sound's location as sound_source_update_object does, then applies the placement angle of its definition,
+// if there is one. The angle, in radians from forward toward the left, sets a unit position vector, clears velocity and
+// marks the sound ambient. Listener-relative playback takes that vector as an offset from the listener.
+// Returns true for a sound without an object. Otherwise returns the result of the object update.
 // @retail 0x18c250
 bool __stdcall sound_source_update_directional(long object_index, long tag_index,
 	s_sound_marker const *marker, s_sound_source_location *location)
@@ -159,14 +161,14 @@ bool __stdcall sound_source_update_directional(long object_index, long tag_index
 	return result;
 }
 
-// Returns true when it places the sound at its object marker and updates the direction, velocity, location
-// and spatialization mode. Returns false when the object is gone, it or an ancestor is hidden or pending
-// deletion, its root has no cluster, or its body is depleted and the class of the sound stops with its source.
+// Moves a sound to its marker on an object. Updates the position, direction, velocity, location and spatialization
+// mode and returns true. Returns false and changes nothing when the object is gone, it or an ancestor is hidden or
+// pending deletion, its root has no cluster, or its body is depleted and the class of the sound stops with its source.
 // @retail 0x18c3b0
 bool __stdcall sound_source_update_object(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location)
 {
 	bool result = false;
-	s_sound_object_view *object = (s_sound_object_view *)object_try_get(object_index, NONE);
+	s_sound_object_view *object = (s_sound_object_view *)object_try_get(object_index, k_object_all_bits_mask);
 
 	if (object && !object_or_parent_hidden(object_index))
 	{
@@ -187,7 +189,7 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 				location->spatial.compressed_forward = vector3d_compress(transform4x3f_apply_normal(matrix, &marker->forward, &forward));
 				object_root_read_velocities(object_index, &location->spatial.velocity, NULL);
 
-				/* For a unit in a scripted animation, the location is that of the sound itself. */
+				/* For a scripted base animation, find the location at the sound's position. */
 				if ((1 << object_type) & k_object_unit_mask)
 				{
 					if (unit_has_scripted_base_animation(object_index))
@@ -195,7 +197,7 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 						location_find_for_position(&object_location, &location->spatial.position);
 					}
 				}
-				// Place a door in the cluster on the first player's side of its portal.
+				// Use the door cluster on the first local player's side if the camera identifies it.
 				else if (object_type == _object_kind_machine)
 				{
 					s_sound_object_view *machine = sound_object_header(object_index)->object;
@@ -238,8 +240,8 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 }
 
 // Moves the unit's default overlay weight toward the sound's target by at most 0.3 per call.
-// The periodic animation supplies lip poses selected by the sound. When that animation is absent,
-// unit_animation_control.cpp uses this overlay instead.
+// Does nothing without a valid looping sound pool and a live unit. An overlay is an animation added to the unit's pose.
+// The default one can supply lip poses when the periodic animation is absent.
 // @retail 0x18c9b0
 void unit_animation_smooth_sound_weight(long object_index, real target)
 {
@@ -260,8 +262,8 @@ void unit_animation_smooth_sound_weight(long object_index, real target)
 	}
 }
 
-// Finds the portal of a cluster whose center is nearest to a point. Returns its index and its distance, or
-// NONE and the largest float for a cluster without portals.
+// Finds the portal of a cluster whose center is nearest to a point. Returns its index and writes the distance to that
+// center. A cluster without portals gives NONE and the largest float.
 // @retail 0x18cfd0
 long sound_cluster_find_nearest_portal(long cluster_index, point3f const *point, real *distance)
 {
@@ -307,9 +309,9 @@ void __stdcall sound_source_on_voice_start(long object_index, long tag_index, lo
 	}
 }
 
-// Applies the animation curves for one variation of the sound, called a permutation, to the unit
-// at the given playback time in seconds. The caller must supply a permutation with a valid
-// animation entry and have the sound's animation data available.
+// Passes the animation curves for one variation of the sound, called a permutation, to the unit.
+// Only a periodic animation uses the curves and playback time in seconds. Requires a valid animation
+// entry and loaded data. Does nothing if the curves are empty, the looping sound pool is invalid or the unit is gone.
 // @retail 0x18ca20
 void __stdcall sound_permutation_apply_unit_curves(long object_index, long tag_index,
 	s_sound_permutation const *permutation, real playback_time)
@@ -333,8 +335,8 @@ void __stdcall sound_permutation_apply_unit_curves(long object_index, long tag_i
 	}
 }
 
-// Moves the unit's animation to the given time in the sound. Samples the overlay weight at 30 samples
-// per second and applies the animation curves using the time in seconds.
+// Updates the unit's animation from playback time in seconds. Samples the target overlay
+// weight at 30 samples per second and passes the time to the periodic animation curves.
 // @retail 0x18c720
 void sound_animation_follow_time(long tag_index, long object_index, long pitch_range_index, long permutation_index, real playback_time)
 {
@@ -362,8 +364,8 @@ void sound_animation_follow_time(long tag_index, long object_index, long pitch_r
 	}
 }
 
-// Keeps the unit's animation in time with the playing voice. The voice supplies the address of the
-// permutation and the bits of a floating-point playback time in seconds.
+// Keeps a live unit's animation in time with the voice. Pass the floating-point bits of
+// playback time in seconds and a permutation address in the given pitch range, or zero to skip.
 // @retail 0x18c6a0
 void __stdcall sound_source_on_voice_update(long object_index, long marker_address, long tag_index,
 	long pitch_range_index, long permutation_address, long playback_time_bits)
@@ -382,9 +384,10 @@ void __stdcall sound_source_on_voice_update(long object_index, long marker_addre
 
 /* The pragma keeps the calls below out of line, to match the original's code. */
 #pragma inline_depth(0)
-// Updates the unit animations for impulse slots marked active, by the time since the starting game tick. An active
-// slot's source_index is the unit. In other slots the same field holds the playing sound (sound_impulse_playback.cpp).
-// Frees the slot when the unit is gone or elapsed time exceeds the calculated sound duration by more than ten ticks.
+// Moves the units that impulse sounds animate, by the time since each sound's starting game tick. Impulse sounds are
+// the ones that scripts and dialogue play once. source_index of an animated slot holds the unit. Other slots hold the
+// sound, or NONE on failure or when free.
+// Frees the slot when the unit is gone or the sound is more than ten ticks past its calculated end.
 // @retail 0x18bf90
 void sound_impulse_update_unit_animations(void)
 {
@@ -392,7 +395,7 @@ void sound_impulse_update_unit_animations(void)
 	{
 		s_impulse_sound_slot *slot = &g_object_looping_sound_globals->slots[i];
 
-		if (slot->active)
+		if (slot->tracks_unit_animation)
 		{
 			if (object_try_get(slot->source_index, k_object_unit_mask))
 			{
@@ -407,7 +410,7 @@ void sound_impulse_update_unit_animations(void)
 				}
 			}
 			slot->tag_index = NONE;
-			slot->active = false;
+			slot->tracks_unit_animation = false;
 			slot->source_index = NONE;
 		}
 	}
@@ -445,18 +448,20 @@ void sound_audible_clusters_update(void)
 	}
 }
 
-/* a sound scenery object, with what it overrides of its sound's distances and cone */
+/* A sound scenery object (s_sound_emitter_datum), with what it overrides of its sound's distances and cone.
+   Distances are in world units and angles in radians, and they count only if positive. The distance mode and height
+   always count. */
 struct s_loop_location_object
 {
 	byte unknown00[0x12c];
-	byte distance_mode;
+	byte distance_mode;	/* e_sound_distance_mode */
 	byte unknown12d[3];
-	long height;
+	long height;	/* of the column above the object, as real bits */
 	real minimum_distance;
 	real maximum_distance;
 	real inner_cone_angle;
 	real outer_cone_angle;
-	real outer_cone_gain;
+	real outer_cone_gain;	/* decibels, used only if negative */
 };
 
 /* Returns the index of the object that the loop plays on, or NONE for any other kind of source. */
@@ -475,11 +480,10 @@ PRIVATE __forceinline void loop_location_clear(s_sound_source_location *location
 	location->spatial.compressed_forward = vector3d_compress(g_real_math_up3d);
 }
 
-// Gets a loop's position, scale, gain and spatialization mode from its source.
-// For object and ambient loops, explicit control selects the scale stored in the loop.
-// Otherwise the code looks up a named function on the object to get the scale.
-// The caller must set explicit control and the scale for an ambient loop before its first update.
-// Impacts and effects supply their own scale.
+// Writes a loop's position, scale, gain and spatialization mode to location. Only ambient loops supply gain.
+// Object loops use a named function for scale unless explicitly controlled.
+// Ambient and detached loops need explicit control and a scale before their first update, because they have no object
+// whose function could supply it.
 // The references to copies of locals are written this way to match the original's code.
 // @retail 0x18cbc0
 void object_looping_sound_get_location(long looping_sound_index, s_sound_source_location *location)
@@ -493,7 +497,7 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 	byte *distance_mode = &location->distance_mode;
 	*distance_mode = _sound_distance_from_point;
 
-	// Ambient loops need only the BSP and cluster for placement. Impacts and effects supply the whole position and scale.
+	// Ambient loops supply a BSP and cluster if known. Impacts and effects supply position and scale.
 	switch (sound->type)
 	{
 	case _object_looping_sound_ambient:
@@ -543,7 +547,8 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 	if (!(sound->flags & (1 << _object_looping_sound_explicit_control_bit)))
 	{
 		long object_index = loop_location_object_index(sound);
-		// Sound scenery can override each distance and cone setting independently.
+		// Sound scenery sets the distance mode and height and can override each distance and cone setting
+		// independently.
 		if ((1 << sound_object_header(object_index)->type) & k_object_sound_scenery_flag)
 		{
 			s_loop_location_object *object = (s_loop_location_object *)sound_object_header(sound->source_index)->object;
@@ -580,9 +585,8 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 	else
 		location->scale = sound->scale;
 
-	// Attach to the selected marker and decide whether the local player needs a world position.
-	// A marker name of zero requests the default marker. If no marker matches, object_find_markers
-	// still writes the object's first node transform into the first result.
+	// Attach the loop to the selected marker and decide whether the local player needs a world position.
+	// Marker name zero requests the default. A missing marker falls back to the object's first node.
 	if (sound->type == _object_looping_sound_on_object)
 	{
 		long marker_name = _string_id_none;

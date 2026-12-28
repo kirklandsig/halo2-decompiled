@@ -51,21 +51,21 @@ void particle_emitter_spawn_at_point(s_particle_emitter_datum *emitter, s_partic
 		added_particle->flags &= k_particle_collision_countdown_mask | k_particle_created_flag;
 		added_particle->flags |= k_particle_created_flag;
 		added_particle->collision_countdown =
-			(_random(&g_random_seeds->seed, 0, 0) * k_particle_collision_test_interval) >> (long)k_random_result_shift;
+			(_random(&g_random_seeds->local_seed, 0, 0) * k_particle_collision_test_interval) >> (long)k_random_result_shift;
 		added_particle->normalized_age = 0.f;
 
 		// Each particle keeps the same four random seeds throughout its lifetime.
 		real random_fraction;
-		particle_spawn_random_fraction(&g_random_seeds->seed, random_fraction);
+		particle_spawn_random_fraction(&g_random_seeds->local_seed, random_fraction);
 		added_particle->horizontal_flip_seed = (word)real_truncate(random_fraction * k_random_word_maximum_real);
-		particle_spawn_random_fraction(&g_random_seeds->seed, random_fraction);
+		particle_spawn_random_fraction(&g_random_seeds->local_seed, random_fraction);
 		added_particle->sequence_seed = (word)real_truncate(random_fraction * k_random_word_maximum_real);
-		particle_spawn_random_fraction(&g_random_seeds->seed, random_fraction);
+		particle_spawn_random_fraction(&g_random_seeds->local_seed, random_fraction);
 		added_particle->property_seed = (word)real_truncate(random_fraction * k_random_word_maximum_real);
-		particle_spawn_random_fraction(&g_random_seeds->seed, random_fraction);
+		particle_spawn_random_fraction(&g_random_seeds->local_seed, random_fraction);
 		added_particle->mesh_seed = (word)real_truncate(random_fraction * k_random_word_maximum_real);
 		added_particle->system_age_at_birth = emitting_system->normalized_age;
-		added_particle->rotation_phase = random_real_between(&g_random_seeds->seed, 0, 0, 0.f, 1.f);
+		added_particle->rotation_phase = random_real_between(&g_random_seeds->local_seed, 0, 0, 0.f, 1.f);
 
 		// Refresh the inputs that depend on the new particle.
 		if (added_particle != inputs->particle)
@@ -173,18 +173,18 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 		emitter->first_particle_index = particle_index;
 		added_particle->flags &= k_particle_collision_countdown_mask | k_particle_created_flag;
 		added_particle->flags |= k_particle_created_flag;
-		added_particle->collision_countdown = random_index(&g_random_seeds->seed, k_particle_collision_test_interval);
+		added_particle->collision_countdown = random_index(&g_random_seeds->local_seed, k_particle_collision_test_interval);
 		added_particle->normalized_age = 0.f;
 
 		// Each particle keeps the same four random seeds throughout its lifetime.
 		real random_fraction;
-		particle_spawn_random_fraction(&g_random_seeds->seed, random_fraction);
+		particle_spawn_random_fraction(&g_random_seeds->local_seed, random_fraction);
 		added_particle->horizontal_flip_seed = (word)real_truncate(random_fraction * k_random_word_maximum_real);
-		particle_spawn_random_fraction(&g_random_seeds->seed, random_fraction);
+		particle_spawn_random_fraction(&g_random_seeds->local_seed, random_fraction);
 		added_particle->sequence_seed = (word)real_truncate(random_fraction * k_random_word_maximum_real);
-		particle_spawn_random_fraction(&g_random_seeds->seed, random_fraction);
+		particle_spawn_random_fraction(&g_random_seeds->local_seed, random_fraction);
 		added_particle->property_seed = (word)real_truncate(random_fraction * k_random_word_maximum_real);
-		particle_spawn_random_fraction(&g_random_seeds->seed, random_fraction);
+		particle_spawn_random_fraction(&g_random_seeds->local_seed, random_fraction);
 		added_particle->mesh_seed = (word)real_truncate(random_fraction * k_random_word_maximum_real);
 
 		// Shape births keep the zero rotation phase supplied by record_pool_allocate.

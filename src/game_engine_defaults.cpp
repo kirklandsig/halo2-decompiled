@@ -152,7 +152,8 @@ static inline bool game_engine_teams_are_hostile(short team, short other_team)
 }
 
 // Adds a ball icon if there is room and always returns true.
-// Adding the icon keeps the whole marker from fading. A full list stays unchanged.
+// The icon keeps the edge pointer visible and prevents pointer and border fading.
+// HUD opacity and marker alpha still apply.
 // @retail 0x2bcf10
 bool marker_list_add_ball_icon(s_marker_list *list, s_color_bits const *color)
 {
@@ -190,8 +191,9 @@ bool marker_list_build_for_item(s_marker_list *list, s_color_bits const *color, 
 	return true;
 }
 
-// Gives the color of a ball's HUD marker. It is gray without a player carrier. Otherwise it uses the
-// carrier's team color in team games and the viewer's HUD style in individual games.
+// Gives the ball's HUD marker color. Without a player carrier it is gray.
+// Otherwise it uses the carrier's team color in team games and the viewer's HUD style
+// in individual games, with the default style for an unassigned view.
 // @retail 0x2bc5c0
 void ball_marker_color(long ball_index, s_color_bits *color)
 {
@@ -311,10 +313,11 @@ void c_game_engine::on_authority_transfer()
 }
 
 // Returns zero because the default rules recognize no event message tokens.
-// The caller then copies the token itself. A game mode that supplies replacement text
-// writes it to the destination and returns its length.
+// On zero the caller copies as much of the token as fits. Overrides write replacement text
+// and return its length. Territories returns the space left if formatting fails.
 // @retail 0x241510
-long c_game_engine::get_event_token_text(long token, long token_length, long event, long destination, long remaining)
+long c_game_engine::get_event_token_text(
+	long token_address, long token_length, long event_address, long destination_address, long remaining)
 {
 	return 0;
 }
@@ -375,11 +378,11 @@ bool c_game_engine::player_has_bonus(long player_index, long bonus_type)
 	return result;
 }
 
-// Gives the engine's status message for a player; the default has none.
+// The default rules supply no player status message and allow a shared message.
 // @retail 0x24de40
-long c_game_engine::get_player_status_message(long player_index, byte *allow_override)
+long c_game_engine::get_player_status_message(long player_index, byte *allow_shared_message)
 {
-	*allow_override = true;
+	*allow_shared_message = true;
 	return NONE;
 }
 
@@ -426,7 +429,7 @@ void c_game_engine::build_shared_settings(byte mask, dword *changed, s_engine_se
 			*changed |= k_match_update_teams;
 		}
 	}
-	// Send round changes separately from the game-over signal.
+	// Round state and game over have separate update bits.
 	if (mask & k_match_update_round_state)
 	{
 		if (settings->round_state != match->round_state)
@@ -509,7 +512,7 @@ bool c_game_engine::apply_player_update(short player_slot, dword mask, long stat
 
 	if (player)
 	{
-		// Restart the death marker even when the host repeats the same position.
+		// Restart the respawn and death marker timers even if the host repeats the position.
 		if (mask & k_player_update_death_marker_flag)
 		{
 			player->respawn_ticks = update->death_marker_duration_ticks;
@@ -603,11 +606,11 @@ bool c_kill_scoring_engine::accepts_selector(long selector)
 	return result;
 }
 
-// Scores a kill, betrayal or suicide in Slayer. If the victim left, it skips the base score but still
-// applies any death penalty. Bonus points for an award and for killing a leader can stack.
-// Distributed clients do nothing here.
+// Scores a Slayer kill, betrayal or suicide except on distributed clients.
+// If the victim left, skip the killer's base score or penalty but still apply any death penalty.
+// Award and leader bonuses can stack. A win can end the round before later score changes.
 // @retail 0x2bc000
-void c_kill_scoring_engine::on_player_kill(long killer, long victim, bool kill_uncredited, long award)
+void c_kill_scoring_engine::on_player_kill(long killer, long victim, bool kill_uncredited, long kill_award)
 {
 	if (options()->simulation_mode != _simulation_distributed_client)
 	{
@@ -623,7 +626,7 @@ void c_kill_scoring_engine::on_player_kill(long killer, long victim, bool kill_u
 		if (options()->engine_flags & k_slayer_bonus_points_flag)
 		{
 			long bonus_points = 0;
-			if (award != NONE && award >= 0 && award <= k_last_bonus_award)
+			if (kill_award != NONE && kill_award >= 0 && kill_award <= k_last_bonus_award)
 				bonus_points = 1;
 			if (killer != NONE && killer != victim && !kill_uncredited)
 			{
@@ -633,8 +636,8 @@ void c_kill_scoring_engine::on_player_kill(long killer, long victim, bool kill_u
 				else
 					excluded_team = NONE;
 				long victim_rank = game_engine_get_player_rank(victim, excluded_team, _rank_current_round);
-				// Count players ahead of the victim, excluding the killer's team in team games.
-				// Dividing by two drops the tie bit, so a joint leader also earns the killer a bonus.
+				// Count players ahead of the victim after scoring, excluding the killer's team or, in individual games,
+				// teamless players. Dividing by two drops the tie bit, so a joint leader also earns the killer a bonus.
 				if (victim_rank / 2 == 0)
 					bonus_points++;
 			}
@@ -663,6 +666,7 @@ bool c_ball_possession_engine::initialize_for_map()
 }
 
 // Sends the opening Oddball message to the player who just became ready.
+// Distributed clients leave this to the host.
 // @retail 0x2bc370
 void c_ball_possession_engine::on_player_ready(long player_index)
 {
@@ -708,7 +712,8 @@ real c_ball_possession_engine::get_player_speed_multiplier(long player_index)
 	return result;
 }
 
-// Start the scoring timer on pickup. Only a player-controlled carrier triggers an announcement.
+// Starts the ball slot's one-second scoring timer on pickup.
+// Announces player pickups except on distributed clients.
 // @retail 0x2bc420
 void c_ball_possession_engine::on_objective_picked_up(long item_index, long unit_index)
 {
@@ -738,7 +743,9 @@ void c_ball_possession_engine::on_objective_picked_up(long item_index, long unit
 	}
 }
 
-// Stop scoring when the ball drops, even if no player controlled the carrier.
+// Stops the ball slot's scoring timer on drop, even without a player carrier.
+// Announces player drops except on distributed clients.
+// The streak resets when an update finds no player carrier.
 // @retail 0x2bc4f0
 void c_ball_possession_engine::on_objective_dropped(long item_index, long unit_index)
 {
@@ -766,7 +773,7 @@ void c_ball_possession_engine::on_objective_dropped(long item_index, long unit_i
 	}
 }
 
-// Weakens the camouflage of a player who carries a ball, unless the rules give the player camouflage.
+// Caps a ball carrier's active camouflage at half strength unless the carrier rules grant camouflage.
 // Distributed clients leave this to the host.
 // @retail 0x2bc920
 void c_ball_possession_engine::update_player(long player_index)
@@ -785,7 +792,7 @@ void c_ball_possession_engine::update_player(long player_index)
 	}
 }
 
-// Updates each ball that has a home marker or spawns it if it is missing.
+// Updates each configured ball with a home marker or tries to spawn it if its entry is missing.
 // Runs once per tick. Distributed clients leave this to the host.
 // @retail 0x2bcbb0
 void c_ball_possession_engine::update()
@@ -805,9 +812,11 @@ void c_ball_possession_engine::update()
 	}
 }
 
-// Copies the localized score column heading shared by Oddball and King of the Hill into the buffer.
+// Copies the localized Oddball and King of the Hill score heading.
+// Supply k_localized_text_capacity UTF-16 code units including the terminator.
+// Unavailable text data leaves the buffer unchanged. A missing entry gives an empty string.
 // @retail 0x2bd910
-void c_oddball_hill_engine_base::format_score_column_label(long buffer)
+void c_oddball_hill_engine_base::format_score_column_label(long buffer_address)
 {
 	s_tag_header_globals *view = g_globals_tag;
 
@@ -816,14 +825,13 @@ void c_oddball_hill_engine_base::format_score_column_label(long buffer)
 		s_multiplayer_globals *tag = (s_multiplayer_globals *)g_tag_instances[view->multiplayer_globals_tag_index & k_tag_index_mask].bytes;
 		long string_list = tag->universal->string_list_tag_index;
 		if (string_list != NONE)
-			localized_text_copy(string_list, _oddball_hill_score_column_label, (word *)buffer);
+			localized_text_copy(string_list, _oddball_hill_score_column_label, (word *)buffer_address);
 	}
 }
 
-// Draws the markers of the balls and, in team games, of the teammates on the HUD of a local player. In marker
-// mode 0 a ball has a marker unless the viewer or a teammate carries it, in mode 1 only while no player
-// carries it, and in the other modes never. Modes 0 through 2 add a ball icon to a teammate's marker if that
-// teammate carries a ball. Mode 3 hides the icon.
+// Draws ball and teammate markers on a local player's HUD. Modes 0 and 1 mark balls without
+// player carriers. Only mode 0 also marks enemy-held balls. Modes 2 and 3 hide ball markers.
+// In team games modes 0 through 2 add a ball icon to the marker of a teammate who carries a ball.
 // @retail 0x2bc6e0
 void c_ball_possession_engine::draw_player_hud(long local_user_index)
 {
@@ -839,7 +847,7 @@ void c_ball_possession_engine::draw_player_hud(long local_user_index)
 	s_color_bits color;
 	s_marker_list list;
 
-	// Modes 0 and 1 both mark loose balls.
+	// A unit without a player counts as no carrier.
 	for (long ball_index = 0; ball_index < ball_count; ball_index++)
 	{
 		s_game_engine_object_entry *entry = game_engine_find_objective_entry((short)ball_index);
@@ -875,7 +883,7 @@ void c_ball_possession_engine::draw_player_hud(long local_user_index)
 	// Teammates keep their markers even when balls are hidden.
 	if (player_index != NONE && game_engine_is_team_variant() && player->unit_index != NONE)
 	{
-		// player_iterator_next takes the iterator as an array of longs.
+		// player_iterator_next takes the iterator as a long pointer.
 		s_player_iterator iterator;
 
 		iterator.data = g_player_records;

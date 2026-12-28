@@ -19,7 +19,7 @@
 #define k_movie_flag_stretch_to_screen 0x10
 #define k_opaque_white 0xffffffff
 
-enum { k_right_corner_mask = 2, k_draw_opaque = 1 };
+enum { k_right_corner_mask = 2 };
 
 // Returns how much of the open movie is left, in ticks of 1/30 second, or 0 without a movie.
 // @retail 0x1564e0

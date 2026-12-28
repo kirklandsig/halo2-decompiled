@@ -747,7 +747,7 @@ s_character_vehicle_entry *actor_get_character_vehicle_entry(long actor_index, l
 		while (i < character->vehicle_entries.count)
 		{
 			s_character_vehicle_entry *vehicle = &((s_character_vehicle_entry *)character->vehicle_entries.address)[i];
-			if (vehicle->key == definition_index)
+			if (vehicle->vehicle_definition_index == definition_index)
 			{
 				result = vehicle;
 				goto done;

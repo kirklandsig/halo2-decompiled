@@ -1,11 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* One track plays the sound effect for damage to a local player, the other an effect that a script starts.
-   A hit selects a screen response by the player's shield state. That response pairs the flash and
-   controller rumble with a sound label, duration and scale curve.
-   Each track can start an impulse, a short repeating curve, and change the sound processor settings
-   for the whole mix. A playback label selects settings from the scenario or the game globals.
-   sound_effect_start_damage_track and sound_effect_start_script_track start them. sound_effect_tracks_update,
-   at the end of the file, runs both each frame and decides which one sets the processor. */
+/* Keeps two sound effects running that can change the whole mix, one for damage to a local player and one for
+   scripts. Each has a track, which remembers what started it, how long it has run and its strength (its scale).
+   An active track can set effects of the sound processor, play extra sounds (its companion effect) and have the
+   driver repeat a short curve (its impulse). A playback label, a string ID, selects the settings for all three
+   from the scenario or else from the game globals. One special label selects no settings.
+   For damage, the label, a duration and a scale curve come from a screen response. That is the part of a damage tag
+   that also holds the flash and the rumble. camera_effects_on_damage picks the first one that suits the player's shields.
+   sound_effect_start_damage_track and sound_effect_start_script_track start the tracks. sound_effect_tracks_update,
+   at the end, runs both when game time advances, and once with no time passed after a load. */
 
 #include "base_definitions.h"
 #include "game_state_memory.h"
@@ -24,7 +26,7 @@
 #include "sound_driver_channels.h"
 #include "layout_checks.h"
 
-#define k_minimum_curve_duration_seconds 0.001f
+#define k_minimum_curve_duration_seconds 0.001f	/* for the division by a response's duration */
 
 enum e_sound_effect_track
 {
@@ -33,24 +35,23 @@ enum e_sound_effect_track
 	k_sound_effect_track_count
 };
 
-// A track controls the sound processor and can also play companion sounds.
-// The track stays active even if it has no companion effect. In that case effect_index is NONE.
-// Damage selects a screen response from a tag. A script selects a playback label and a fixed scale.
+// What one track runs. The damage track finds its label and scale in a screen response of a damage tag.
+// The script track keeps both itself. A track can be active without a companion effect.
 struct s_sound_track
 {
 	bool active;
 	byte unknown01[3];
-	long effect_index;
+	long effect_index;	/* the companion effect in g_sound_effects, or NONE */
 	real elapsed_time;	/* seconds */
 	union
 	{
-		long damage_tag_index;
-		long script_label;
+		long damage_tag_index;	/* _sound_effect_track_damage */
+		long script_label;	/* _sound_effect_track_script */
 	};
 	union
 	{
-		long entry_index;	/* _sound_effect_track_damage */
-		real script_scale;	/* _sound_effect_track_script */
+		long response_index;	/* _sound_effect_track_damage */
+		real script_scale;	/* _sound_effect_track_script: 1 at the start, then what a script sets */
 	};
 };
 CHECK_SIZE(s_sound_track, 0x14);
@@ -62,7 +63,8 @@ struct s_sound_effect_tracks
 
 s_sound_effect_tracks *g_sound_effect_tracks;
 
-// Allocates space in the game state for the two sound effect tracks.
+// Allocates space for the two sound effect tracks in the game state, the memory that saved games keep.
+// The allocator ignores both names.
 // @retail 0x225a40
 void sound_effect_tracks_allocate(void)
 {
@@ -83,11 +85,8 @@ struct s_tag_block_view
 	void *address;
 };
 
-/* Reads the screen responses of a damage effect tag. In damage.h the count is
-   s_damage_definition::response_count. Both calls to tag_block_entry_address below read
-   the address of definition->responses[entry_index] from an s_damage_definition.
-   camera_effects.cpp reads the rest of the tag. */
-struct s_sound_track_definition
+/* A view of s_damage_definition that reads response_count and responses as one tag block. */
+struct s_damage_responses_view
 {
 	byte damage_fields_before_responses[offsetof(s_damage_definition, response_count)];
 	s_tag_block_view screen_responses;
@@ -100,36 +99,40 @@ static inline void *tag_block_entry_address(s_tag_block_view const *block, long 
 }
 
 /* Returns the damage track's screen response, or NULL while the track is inactive. */
-static inline s_damage_screen_response *sound_track_definition_entry(s_sound_track const *track)
+static inline s_damage_screen_response *damage_track_get_response(s_sound_track const *track)
 {
-	s_damage_screen_response *entry = NULL;
+	s_damage_screen_response *response = NULL;
 
 	if (track->active)
 	{
-		// This gives &definition->responses[track->entry_index] for the damage tag.
-		entry = (s_damage_screen_response *)tag_block_entry_address(
-			&((s_sound_track_definition *)g_tag_instances[track->damage_tag_index & k_tag_index_mask].bytes)->screen_responses,
-			track->entry_index, sizeof(s_damage_screen_response));
+		// This gives &definition->responses[track->response_index] for the damage tag.
+		response = (s_damage_screen_response *)tag_block_entry_address(
+			&((s_damage_responses_view *)g_tag_instances[track->damage_tag_index & k_tag_index_mask].bytes)->screen_responses,
+			track->response_index, sizeof(s_damage_screen_response));
 	}
-	return entry;
+	return response;
 }
 
-/* Plays the impulse of a track, a short curve that the sound driver repeats. The track index selects the impulse
-   buffer. The playback handle supplies the curve. */
-static inline void sound_track_start_impulse(long index, long handle)
+/* Asks the driver to play the track's impulse, a short curve that it repeats, from the start at full volume.
+   Each track has an impulse buffer of its own. The playback handle selects the settings that supply the curve.
+   Without a curve they give no valid mix bin and the driver ignores the request. Only a curve with a new
+   identifier makes the driver refill the buffer and resume a paused one. */
+static inline void sound_track_start_impulse(long track_index, long handle)
 {
-	if (CLAMP_TO_RANGE(index, 0, k_sound_effect_track_count - 1) == index)
+	// The clamp leaves only a valid index unchanged.
+	if (CLAMP_TO_RANGE(track_index, 0, k_sound_effect_track_count - 1) == track_index)
 	{
 		s_looping_impulse_parameters parameters;
 
 		sound_effect_get_impulse_parameters(NONE, handle, &parameters);
-		parameters.index = (short)index;
+		parameters.index = (short)track_index;
 		sound_driver_trigger_impulse(&parameters);
 	}
 }
 
-/* Starts the impulse of each active track again after a saved state was loaded, then runs the update with no
-   time passed. The track for damage is tested twice, to match the original's code. */
+/* Restores active tracks after a load, requesting their impulses and updating with no time passed.
+   sounds_after_load has already deleted all companion effects, and they do not start again.
+   damage_track_get_response tests the damage track a second time to match the original's code. */
 // @retail 0x225ab0
 void sound_effect_tracks_restore(void)
 {
@@ -144,7 +147,7 @@ void sound_effect_tracks_restore(void)
 			switch (i)
 			{
 			case _sound_effect_track_damage:
-				label = sound_track_definition_entry(track)->label;
+				label = damage_track_get_response(track)->label;
 				break;
 			case _sound_effect_track_script:
 				label = track->script_label;
@@ -163,8 +166,8 @@ void sound_effect_tracks_restore(void)
 	sound_effect_tracks_update(0);
 }
 
-// Samples the initial scale of a damage response before its companion sounds start.
-static inline real sound_track_function_evaluate(s_function_data const *function)
+// Returns the scale at the start of a damage response, or 0 without a curve. The companion sounds start with it.
+static inline real damage_response_get_initial_scale(s_function_data const *function)
 {
 	real scale;
 
@@ -173,7 +176,7 @@ static inline real sound_track_function_evaluate(s_function_data const *function
 		scale = tag_function_evaluate_fraction(function, 0.0f, 0.0f);
 		s_function_header const *header = function->header;
 
-		// Output kind zero spreads the result over the function's own bounds.
+		// Output kind zero (_function_output_scalar) spreads the result over the function's own bounds.
 		if (!(header->flags & k_function_output_kind_mask))
 		{
 			real lower = header->bounds.lo;
@@ -189,16 +192,17 @@ static inline real sound_track_function_evaluate(s_function_data const *function
 	return scale;
 }
 
-/* Replaces the damage track with the screen response at entry_index in the damage effect tag.
-   If the response's playback label is unknown, the current track continues unchanged. */
+/* Starts the damage track with a screen response of a damage tag, replacing what it ran before.
+   An empty or unknown label in the response leaves the track alone. The special label for no settings
+   still replaces it. */
 // @retail 0x225df0
-void sound_effect_start_damage_track(long tag_index, long entry_index)
+void sound_effect_start_damage_track(long tag_index, long response_index)
 {
-	// This gives &definition->responses[entry_index] for the damage tag.
-	s_damage_screen_response *entry = (s_damage_screen_response *)tag_block_entry_address(
-		&((s_sound_track_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes)->screen_responses,
-		entry_index, sizeof(s_damage_screen_response));
-	long handle = sound_platform_playback_from_label(entry->label);
+	// This gives &definition->responses[response_index] for the damage tag.
+	s_damage_screen_response *response = (s_damage_screen_response *)tag_block_entry_address(
+		&((s_damage_responses_view *)g_tag_instances[tag_index & k_tag_index_mask].bytes)->screen_responses,
+		response_index, sizeof(s_damage_screen_response));
+	long handle = sound_platform_playback_from_label(response->label);
 
 	if (handle != NONE)
 	{
@@ -208,19 +212,20 @@ void sound_effect_start_damage_track(long tag_index, long entry_index)
 		{
 			sound_effect_stop(track->effect_index);
 		}
-		real scale = sound_track_function_evaluate(&entry->scale);
+		real scale = damage_response_get_initial_scale(&response->scale);
 
 		track->active = true;
 		track->effect_index = sound_effect_start_standalone(handle, scale, _sound_flag_direct_bins);
 		track->elapsed_time = 0.0f;
 		track->damage_tag_index = tag_index;
-		track->entry_index = entry_index;
+		track->response_index = response_index;
 		sound_track_start_impulse(_sound_effect_track_damage, handle);
 	}
 }
 
-// Replaces the script track at full scale. hs_sound_effect_set_scale can change it later by label.
-// The track has no duration of its own. An unknown label leaves the current track alone.
+// Starts the script track at scale 1 with the settings of a playback label, replacing what it ran before.
+// The track has no time limit. A script that gives the same label can change its scale (hs_sound_effect_set_scale).
+// Empty and unknown labels do nothing. The special label for no settings still replaces the track.
 // @retail 0x225ef0
 void sound_effect_start_script_track(long label)
 {
@@ -243,16 +248,16 @@ void sound_effect_start_script_track(long label)
 	}
 }
 
-// Samples the scale of a damage response at a fraction of its duration. The initial and later samples use
-// separate helpers to match the original's code.
-static inline real sound_track_function_at_time(s_function_data const *function, real input)
+// Returns the scale of a damage response at a fraction of its duration, possibly past 1, or 0 without a curve.
+// The initial and later samples use separate helpers to match the original's code.
+static inline real damage_response_get_scale_at(s_function_data const *function, real duration_fraction)
 {
 	real scale;
 	if (function->header && function->size > 0)
 	{
-		scale = tag_function_evaluate_fraction(function, input, 0.0f);
+		scale = tag_function_evaluate_fraction(function, duration_fraction, 0.0f);
 		s_function_header const *header = function->header;
-		// Output kind zero spreads the result over the function's own bounds.
+		// Output kind zero (_function_output_scalar) spreads the result over the function's own bounds.
 		if (!(header->flags & k_function_output_kind_mask))
 		{
 			real lower = header->bounds.lo;
@@ -265,12 +270,15 @@ static inline real sound_track_function_at_time(s_function_data const *function,
 	return scale;
 }
 
-// Samples both tracks before adding elapsed seconds. The damage track stops after a sample past its duration.
-// Only the last nonempty parameter buffer goes to the sound processor, so the script track takes precedence.
+// Runs the active tracks: gives each companion effect its new scale and sends the sound processor the settings of
+// one track, the last with a nonempty buffer, which gives the script track precedence.
+// Each is sampled before elapsed seconds are added to its time. Damage stops after the first sample past its duration.
+// Only the curve divisor has a minimum of 0.001 seconds.
 // @retail 0x225b60
 void __stdcall sound_effect_tracks_update(real elapsed)
 {
 	s_sound_effect_buffer output = {0};
+	// These three locals share a record to match the original's code.
 	struct
 	{
 		real scale;
@@ -286,17 +294,17 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 			bool finished = false;
 			update.handle = NONE;
 
-			// Damage follows a curve over its duration. The script holds a fixed scale.
+			// The damage track follows its curve. The script track keeps the scale that it was given last.
 			switch (update.index)
 			{
 			case _sound_effect_track_damage:
 				{
-					s_damage_screen_response *entry = sound_track_definition_entry(track);
-					real duration = entry->duration > k_minimum_curve_duration_seconds ?
-						entry->duration : k_minimum_curve_duration_seconds;
-					update.scale = sound_track_function_at_time(&entry->scale, track->elapsed_time / duration);
-					update.handle = sound_platform_playback_from_label(entry->label);
-					finished = track->elapsed_time > entry->duration;
+					s_damage_screen_response *response = damage_track_get_response(track);
+					real duration = response->duration > k_minimum_curve_duration_seconds ?
+						response->duration : k_minimum_curve_duration_seconds;
+					update.scale = damage_response_get_scale_at(&response->scale, track->elapsed_time / duration);
+					update.handle = sound_platform_playback_from_label(response->label);
+					finished = track->elapsed_time > response->duration;
 				}
 				break;
 			case _sound_effect_track_script:
@@ -305,7 +313,8 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 				break;
 			}
 
-			// The companion sounds and the processor use the same scale.
+			// The companion effect takes the scale as it is. For the processor it is one of the inputs that the
+			// curves of the settings can follow. Settings without a processor effect leave the buffer empty.
 			if (track->effect_index != NONE)
 				((s_sound_effect *)((s_record_pool *)g_sound_effects)->data)[track->effect_index & k_record_pool_index_mask].scale = update.scale;
 			if (sound_get_platform_playback(NONE, update.handle))
@@ -322,7 +331,7 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 					output = buffer;
 			}
 
-			// The final sample still contributes to this frame before the track stops.
+			// A finished damage track stops only here, after its last sample.
 			track->elapsed_time += elapsed;
 			if (finished)
 			{

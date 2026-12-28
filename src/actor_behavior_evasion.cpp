@@ -364,7 +364,7 @@ long g_actor_behavior_avoid_threat_mask = k_alert_on_foot_mask;
 s_slot_action_handler g_actor_behavior_avoid_threat =
 {
 	{
-		_behavior_avoid_threat, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		_behavior_avoid_threat, _slot_action, 0, k_initial_decision_stamp, 0,
 		actor_behavior_avoid_threat_priority, actor_behavior_avoid_threat_evaluate, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
@@ -378,7 +378,7 @@ long g_actor_behavior_driver_evasion_mask = k_alert_driver_mask;
 s_slot_action_handler g_actor_behavior_driver_evasion =
 {
 	{
-		_behavior_driver_evasion, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		_behavior_driver_evasion, _slot_action, 0, k_initial_decision_stamp, 0,
 		actor_behavior_driver_evasion_priority, actor_behavior_driver_evasion_evaluate, actor_behavior_driver_evasion_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},

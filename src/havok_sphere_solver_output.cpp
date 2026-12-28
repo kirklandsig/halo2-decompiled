@@ -47,6 +47,6 @@ void *c_motion_solver_view::write_state(s_havok_motion_step const *step, __m128 
 	out->axes.rows[1] = zero;
 	out->axes.rows[2] = zero;
 	out->axes.set_diagonal_one();
-	out->axes_already_local = 1;
+	out->uses_world_angular_axes = 1;
 	return out + 1;
 }

@@ -1,10 +1,10 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* The window manager places screens in windows, draws them, routes input and keeps the menus' selections,
-   edited profiles and game variants. Dialogs, submenus and menus have shared and per-controller windows.
-   A channel groups windows of one kind. The priority dialog draws last and gets input first.
-   The manager also opens the initial menu, looks up a selected player's clan, handles saved files
-   and shows dialogs for failed logons and saves. Start at window_manager_update near the end, then see
-   window_manager_dispatch_controller_event for input and window_manager_render for drawing. */
+/* The window manager places screens in windows, draws them, routes input and keeps selections and edits.
+   A channel groups windows of one kind. Dialogs, submenus and menus have shared and per-controller windows.
+   The priority dialog draws last among shared windows and gets input first. An open movie hides the windows
+   and sends input to the game mode. The manager also opens the initial menu and handles clans and saved files.
+   Start at window_manager_update near the end, then see window_manager_dispatch_controller_event
+   for input and window_manager_render for drawing. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -64,8 +64,8 @@
 #include "screen_ids.h"
 #include "window_manager_variables.h"
 
-/* In this file a call through a cast to a base class of the window goes by its virtual table, and a call on the window
-   itself is direct. Both forms stand to match the original's code. */
+/* Window pointer casts select virtual calls, even casts to the submenu's own class.
+   Calls on the objects are direct. Both forms stand to match the original's code. */
 c_window_manager g_window_manager;
 
 /* Controller masks for a screen. Every bit is set in the first, which as a short is NONE: any controller can answer
@@ -74,7 +74,7 @@ c_window_manager g_window_manager;
 #define k_any_controller_mask 0xffff
 #define k_all_controllers_mask 0xff
 
-// Constructs the menu windows. window_manager_initialize sets the plain fields.
+// Constructs the windows and menu music settings. window_manager_initialize sets the other fields.
 // @retail 0x147645
 c_window_manager::c_window_manager()
 {
@@ -85,9 +85,9 @@ long g_window_manager_last_missing_screen = NONE;
 
 void __stdcall player_slot_store_profile(long player, s_player_profile_settings *settings, long profile_index);
 
-// Queues the screen for its window to load on update, or frees it if no window fits the request.
-// Frees a different screen already queued. Skips the opening sound for Press Start and for a return
-// to an earlier screen.
+// Queues the screen for the next update or frees it on rejection. The request supplies the channel.
+// The screen must supply a valid slot, shared except for menus, submenus and regular dialogs.
+// Frees a different queued screen. Press Start and returns skip the opening sound.
 // @retail 0x147f6d
 void c_ui_screen::screen_queue_in_window(s_screen_parameters *parameters)
 {
@@ -190,7 +190,7 @@ long ui_definition_get_screen_tag(long screen_id)
 	return result;
 }
 
-/* Resumes the game time and the sound once no window is in use. */
+/* Resumes the paused game clock and asks the sound system to resume once no screen is current or queued. */
 // @retail 0x1482c4
 void window_manager_resume_game(void)
 {
@@ -201,8 +201,8 @@ void window_manager_resume_game(void)
 	}
 }
 
-// Returns the window for a channel and index, or null for a controller's index on the priority dialog,
-// keyboard or online menu channel. The background and unknown channels give the background window for any index.
+// Returns the window for a channel and slot. The priority dialog, keyboard and online menu return null
+// for personal slots. The background and unknown channels return the background window for any slot.
 // @retail 0x148262
 c_window_channel *window_manager_get_channel_window(long channel, long index)
 {
@@ -224,15 +224,15 @@ c_window_channel *window_manager_get_channel_window(long channel, long index)
 	return &g_window_manager.background_window;
 }
 
-/* Tells whether a window has a screen or one coming. */
+/* Returns true if the window has a current or queued screen. */
 // @retail 0x1473b6
 inline bool window_channel_has_screen(c_window_channel *window)
 {
 	return window->current != 0 || window->next != 0;
 }
 
-/* Tells whether any window has a screen or one coming. window_manager_any_window_in_use tests the same windows;
-   the original has the function twice. */
+/* Returns true if any window has a current or queued screen.
+   The original duplicates this test in window_manager_any_window_in_use. */
 // @retail 0x147d13
 bool window_manager_has_any_screen()
 {
@@ -262,9 +262,9 @@ enum
 	_dialog_unopened_a2 = 0xa2
 };
 
-/* Starts closing the online menu, all submenus and the dialogs that belong to it, and the keyboard. A dialog window
-   closes its current screen if one of the listed dialogs is current or queued there. Without an online menu, current
-   or queued, only the keyboard closes. */
+/* Starts closing the keyboard. If the online menu is current or queued, also starts closing
+   the online menu, every submenu and the current dialog in each window with a listed dialog
+   current or queued. A queued dialog can close a different current dialog and stay queued. */
 // @retail 0x148523
 void window_manager_online_menu_close()
 {
@@ -335,10 +335,9 @@ void window_manager_online_menu_close()
 	window_manager_keyboard_close();
 }
 
-/* Shows the dialog for a failed logon (online_task_get_logon_status) and leaves both sessions.
-   It skips the dialog if the shared dialog window already shows it or has it queued.
-   With keep_sessions set, an account that needs attention or an invalid user does not end the sessions.
-   In a solo campaign, acknowledging a lost connection quits the game. */
+/* Shows the logon error unless already current or queued and normally leaves both sessions immediately.
+   For an invalid user or an account needing attention, keep_sessions preserves both sessions
+   and lets the second choice dismiss the dialog without signing anyone out. */
 // @retail 0x1486b8
 void dialog_show_online_logon_error(long error, bool keep_sessions)
 {
@@ -419,7 +418,7 @@ void dialog_show_online_logon_error(long error, bool keep_sessions)
 		break;
 	}
 
-	// In solo campaign, acknowledging a lost connection quits the game.
+	// In solo campaign, OK on the lost connection dialog requests a quit.
 	bool in_solo_campaign = game_loop_running() && g_current_game->game_type == _game_state_campaign && !game_is_cooperative();
 	if (dialog_id == _dialog_online_connection_lost && in_solo_campaign)
 	{
@@ -524,8 +523,8 @@ c_ui_widget *window_manager_get_focused_widget(long channel, long index)
 	return window->focus;
 }
 
-/* Goes back in a menu, a submenu or the keyboard: a menu returns to the previous screen of its history, the
-   others require a current screen and close it. */
+/* Requests the previous screen in the menu's history. A submenu or keyboard requires a current
+   screen and starts closing it. */
 // @retail 0x14800c
 void window_manager_go_back(long channel, long index)
 {
@@ -544,8 +543,8 @@ void window_manager_go_back(long channel, long index)
 	ui_play_sound(_ui_sound_go_back);
 }
 
-// Goes back in a menu to the screen with the requested ID, if the window's history holds it; only then the
-// result is true. In a submenu and in the keyboard it requires a current screen and closes it regardless of ID.
+// Tries to reopen the nearest menu history entry with the requested ID. A match returns true even if loading fails.
+// A submenu or keyboard requires a current screen, starts closing it regardless of ID and returns false.
 // @retail 0x148044
 bool window_manager_return_to_screen(long channel, long index, long screen_id)
 {
@@ -579,7 +578,7 @@ bool ui_definition_has_screen(long screen_id)
 	return result;
 }
 
-/* Lists a screen for window_manager_update to remove. A screen that finds no free entry is not listed. */
+/* Queues a screen for removal on the next update if space permits. */
 // @retail 0x148119
 void window_manager_queue_screen_removal(c_ui_screen *screen)
 {
@@ -648,7 +647,7 @@ const char *window_manager_get_target_gamertag(s_target_player_selection *select
 	return result;
 }
 
-// Copies the cached clan and membership details for the selected player.
+// Copies cached clan and membership details, possibly from the previous selection.
 // @retail 0x14896e
 void window_manager_get_target_clan(s_target_clan_words *clan, s_target_clan_member_words *membership)
 {
@@ -695,8 +694,8 @@ void game_variant_edit_cancel()
 	memset(g_window_manager.variant_edit_buffer, 0, sizeof(g_window_manager.variant_edit_buffer));
 }
 
-/* Shows the controllers in the mask why a game variant could not be saved. The first choice opens the dashboard's
-   memory page. */
+/* Requests a variant save error dialog for the controllers in the mask. The first choice opens
+   the dashboard's memory page. */
 // @retail 0x148aa3
 void dialog_show_variant_storage_error(long error, word controller_flags)
 {
@@ -726,8 +725,8 @@ void profile_edit_begin(long player, s_player_profile_settings *settings, long p
 	memcpy(&g_window_manager.profile_edit.settings, settings, sizeof(g_window_manager.profile_edit.settings));
 }
 
-/* Saves the edited settings: through the player's slot if the slot uses the edited profile, otherwise
-   straight to the file, unless that is a built-in one. */
+/* Tries to save through the signed-in slot if it still uses the edited profile, otherwise
+   directly to a custom file. A file index of NONE skips the save. */
 // @retail 0x148b8c
 void profile_edit_save()
 {
@@ -876,8 +875,7 @@ char *window_manager_campaign_map_path()
 	return result;
 }
 
-/* Tries to save the edited profile and stops editing it. Clears the settings, player slot and file
-   index even if no profile is saved. */
+/* Tries to save the profile and clears the editor even if the save fails. */
 // @retail 0x148bff
 void profile_edit_end()
 {
@@ -921,10 +919,9 @@ void window_manager_sign_out()
 	online_logon_end();
 }
 
-/* Opens the wait screen for one controller, or for all four if the index is k_player_slot_count or greater.
-   Each update of the screen calls poll_task, or starts closing the screen if poll_task is null. B or Back cancels
-   the wait only if cancelled is supplied. Both callbacks receive the screen (online_task_screen_callback), which
-   holds callback_argument. */
+/* Opens the shared wait screen for one controller or all four if the index is at least k_player_slot_count.
+   Each update calls poll_task or starts closing the screen if null. B or Back cancels only if cancelled is set.
+   Both online_task_screen_callback functions receive the screen holding callback_argument. */
 // @retail 0x1487c3
 void online_task_screen_open(long controller_index, long task_index, long poll_task, long cancelled,
 	long callback_argument)
@@ -1019,7 +1016,8 @@ void window_manager_dispose(void)
 	user_interface_memory_pool_release();
 }
 
-/* Clears the windows and stops all editing when a map ends. */
+/* Releases the screens and deactivates the interface at map end.
+   Clears the edit indices but keeps the working copies. */
 // @retail 0x147920
 void window_manager_dispose_old_map(void)
 {
@@ -1049,8 +1047,8 @@ void window_manager_dispose_old_map(void)
 	g_window_manager.main_menu_music.enabled = 0;
 }
 
-/* Shows the controllers in the mask why a player profile could not be saved. The first choice opens the dashboard's
-   memory page. Other errors than these three show nothing. */
+/* Requests a profile save error dialog for the controllers in the mask. The first choice opens
+   the dashboard's memory page. Errors other than these three show nothing. */
 // @retail 0x148ca8
 void dialog_show_profile_storage_error(long error, short controller_flags)
 {
@@ -1071,9 +1069,9 @@ void dialog_show_profile_storage_error(long error, short controller_flags)
 	}
 }
 
-/* Returns true if it finds a free save name, gives it to the edited profile and opens the keyboard.
-   Otherwise it returns false and asks for a storage error dialog. If all names are taken, the dialog
-   reports the file limit. The original passes the controller's index as the controller mask. */
+/* Returns true if it suggests the first numbered save name it cannot open and opens the keyboard.
+   Exhausting the names requests a file limit dialog. An unmounted disk fails silently.
+   The original passes the controller index as the error dialog's controller mask. */
 // @retail 0x148c3e
 bool profile_edit_prompt_new_name(long controller, long keyboard_type)
 {
@@ -1098,7 +1096,7 @@ bool profile_edit_prompt_new_name(long controller, long keyboard_type)
 	return result;
 }
 
-/* Clears the shared menu history and opens the postgame statistics for the signed in controllers. */
+/* Tries to queue the match report for signed-in controllers, clearing the shared menu history on success. */
 // @retail 0x1484f4
 void window_manager_open_postgame_statistics(void)
 {
@@ -1127,8 +1125,7 @@ void window_manager_release_previous_screens(void)
 	window_channel_release_previous_screen(&g_window_manager.keyboard_window);
 }
 
-/* Copies the near, reference and far depths of the screens, which are stored as a color, from the globals
-   tag. */
+/* Reads the near, reference and far screen depths from a color in the UI globals tag if present. */
 // @retail 0x147f1e
 void window_manager_update_depth_range(void)
 {
@@ -1142,8 +1139,8 @@ void window_manager_update_depth_range(void)
 	}
 }
 
-/* Returns the window for a channel and index, as window_manager_get_channel_window does. The original has this second
-   copy in line. */
+/* Returns the same window or null as window_manager_get_channel_window.
+   The original has this second copy in line. */
 static __forceinline c_window_channel *window_manager_get_window(long channel, long index)
 {
 	switch (channel)
@@ -1174,9 +1171,8 @@ void window_manager_set_focused_widget(long channel, long index, c_ui_widget *wi
 }
 
 /* Returns true if the focused widget in a ready window accepts this controller's input.
-   A window is ready when the focus is in its current screen and that screen is neither opening
-   nor closing. Checks the first ready window in the controller's own slot, then the first ready
-   shared window if the controller's own windows do not accept its input. */
+   A window is ready when focus is in its current screen and that screen is neither opening nor closing.
+   Checks the first ready personal window, then the first ready shared window if needed. */
 // @retail 0x148e6d
 bool __stdcall window_manager_can_accept_input(long controller_index)
 {
@@ -1233,7 +1229,7 @@ bool __stdcall window_manager_can_accept_input(long controller_index)
 	return result;
 }
 
-/* Tells whether a focused widget requires this controller. Searches the same windows as
+/* Returns true if a focused widget requires this controller. Searches the same windows as
    window_manager_can_accept_input. A mask of NONE accepts every controller and requires none. */
 // @retail 0x148f36
 bool __stdcall window_manager_is_controller_required(long controller)
@@ -1379,11 +1375,9 @@ bool session_user_has_ui_focus(long session_user_index)
 void player_slots_refresh_profile_indices(void);
 short player_slot_count_active(void);
 
-/* Sends input to the first shared window with a current or queued screen. If the event is still unhandled,
-   the first such window in the controller's own slot gets it. A window that is not ready for input counts
-   it as handled. Unhandled input, or all input while a movie plays, goes to the game mode.
-   The event must name controller 0 through 3. Any other index selects the shared slot again, so an
-   unhandled event can repeat the shared pass forever. */
+/* Sends input to the first shared window with a current or queued screen, then the first such personal
+   window if unhandled. An unready window counts input as handled. Unhandled input and all input while
+   a movie is open go to the game mode. Controller indices outside 0 through 3 can repeat the shared pass forever. */
 // @retail 0x147dbe
 void window_manager_dispatch_controller_event(s_controller_event *event)
 {
@@ -1455,10 +1449,9 @@ void window_manager_dispatch_controller_event(s_controller_event *event)
 /* Selecting the legal notice sets this flag so later visits skip it. */
 bool g_window_manager_legal_screen_shown;
 
-/* Opens the first screen of the menus for an e_menu_open_reason. Those from _menu_open_reason_statistics to
-   _menu_open_reason_match_over show statistics, but for the campaign lobby, which the game tries to host. A later reason
-   signs everyone out. With no players, the legal notice replaces Press Start once if online play is required. Otherwise
-   one player gets Main Menu and more get Press Start unless Xbox Live takes precedence. */
+/* Opens the initial menu. Reasons 2 through 6 request statistics except 3, which tries to host the campaign lobby.
+   Later reasons sign everyone out. With no players, required online play replaces Press Start with the legal notice once.
+   One player gets Main Menu and more get Press Start unless Xbox Live takes precedence. */
 // @retail 0x1483c3 standard
 void __stdcall window_manager_open_initial_screen(long reason)
 {
@@ -1536,8 +1529,8 @@ done:
 
 void player_slots_initialize();
 
-// Clears the windows, assigns their controller indices and initializes the player slots and menu selections
-// when the game starts.
+// Clears the windows, assigns their controller slot indices and initializes player slots and menu selections at
+// startup.
 // @retail 0x1476c7
 void window_manager_initialize()
 {
@@ -1596,7 +1589,7 @@ void window_manager_initialize()
 	memset(&g_window_manager.message_local_time, 0, sizeof(g_window_manager.message_local_time));
 }
 
-// Fills a rectangle of the screen with a packed ARGB color.
+// Fills a screen rectangle with a packed ARGB color.
 // @retail 0x147cbc
 void window_fill_rectangle(short_rectangle2d const *rectangle, dword color)
 {
@@ -1606,7 +1599,7 @@ void window_fill_rectangle(short_rectangle2d const *rectangle, dword color)
 	interface_rectangle_fill((short_rectangle2d const *)&bounds, *color_reference);
 }
 
-// Fills the entire window with the given color using bounds relative to its upper left corner.
+// Fills the window using bounds relative to its upper left corner.
 // @retail 0x147cdb
 void c_render_window::window_fill_background(dword color)
 {
@@ -1667,9 +1660,9 @@ struct s_main_menu_music;
 
 #define k_ui_milliseconds_per_second 1000.f
 
-// Updates the menus once a frame. Advances the UI clock in milliseconds from elapsed seconds, frees the screens queued
-// for removal, then updates the windows. Restores the initial menu if needed and resumes a paused game when all windows
-// are empty. Starts the attract movie when the main menu or Press Start sits idle long enough.
+// Updates the menus once a frame. Advances the UI clock in milliseconds from elapsed seconds, frees screens queued
+// for removal and updates the windows. Restores the initial menu if needed and resumes a paused game when all windows
+// are empty. Checks whether an idle Main Menu or Press Start can start the attract movie.
 // @retail 0x1479c3
 void __stdcall window_manager_update(real elapsed)
 {
@@ -1704,7 +1697,7 @@ void __stdcall window_manager_update(real elapsed)
 	}
 	session_lobby_update_screen();
 
-	/* the first screen opens again if the shared menu has no screen showing or coming and no film plays */
+	/* Reopen the initial screen if the shared menu has no current or queued screen and no movie is open. */
 	if (g_window_manager_shell_mode == _map_type_main_menu && g_scenario && !bink_playback_has_open_movie() &&
 		!g_window_manager.menu_windows[k_window_channel_shared_window].current &&
 			!g_window_manager.menu_windows[k_window_channel_shared_window].next)
@@ -1713,12 +1706,12 @@ void __stdcall window_manager_update(real elapsed)
 	}
 	window_manager_resume_game();
 
-	/* the film and the music of an idle menu */
+	/* The attract movie and menu music. */
 	if (attract_movie_due())
 	{
 		attract_mode_play_movie();
 	}
-	// The music functions also use the stop tick behind the record (s_main_menu_music).
+	// s_main_menu_music includes the stop tick after s_window_manager_music.
 	main_menu_music_update((s_main_menu_music *)&g_window_manager.main_menu_music);
 	if (game_loop_running() && g_current_game->game_type == _game_loop_state_main_menu &&
 		window_manager_main_menu_focused())
@@ -1745,10 +1738,9 @@ enum
 	k_safe_frame_half_height = 204
 };
 
-// Draws the windows of a controller, or the shared ones, from the menus up to the priority dialog. An index
-// of NONE takes the fallback. If the game is paused and any window has a current or queued screen, the
-// view darkens before the windows draw. The shared view outside a game stays black for the first three
-// seconds after a map load and then fades in within one second.
+// Draws one controller's windows or the shared windows back to front. NONE uses the fallback index.
+// A paused game darkens behind any current or queued screen. Outside campaign and multiplayer,
+// the shared view stays black for three seconds after map load, then fades in over one second.
 // @retail 0x147af1
 void window_manager_render(long index, long fallback_index, c_render_window *window)
 {
@@ -1792,7 +1784,7 @@ void window_manager_render(long index, long fallback_index, c_render_window *win
 		}
 		if (index == k_window_channel_shared_window)
 		{
-			/* the fade at the start, which a game does not have */
+			/* Running campaign and multiplayer games skip the opening fade. */
 			dword elapsed = g_window_manager_time_ms - g_window_manager.opening_fade_start_time;
 			dword color;
 			if (elapsed <= k_opening_black_end)
@@ -1840,8 +1832,9 @@ void window_manager_render(long index, long fallback_index, c_render_window *win
 	}
 }
 
-// Sets the shell mode from the scenario's type and prepares the windows for a new map. In the main menu it
-// also resets the built-in saved files and adds the game variant presets. It then tries any pending join.
+// Sets the shell mode from the scenario type, or NONE without a scenario, and prepares the windows.
+// The main menu also loads available built-in files and variant presets.
+// Tries any pending join and clears the request even if it cannot be sent.
 // @retail 0x14784e
 void window_manager_initialize_for_map()
 {

@@ -1,7 +1,7 @@
 /* A weapon tag describes how the weapon handles, fires, reloads, heats up and runs out of charge.
    Start at s_weapon_definition near the end of this file for the shared part of the tag.
-   Its arrays lead to the records above it. A trigger selects a barrel, and the barrel selects
-   the magazine that supplies its rounds. The first-person view extends the tag in first_person_users.cpp. */
+   Its arrays lead to the records above it. A trigger selects a barrel, which selects the magazine
+   that supplies its rounds or NONE. first_person_users.cpp extends the tag for the first-person view. */
 
 #ifndef WEAPON_DEFINITION_H
 #define WEAPON_DEFINITION_H
@@ -38,8 +38,8 @@ enum
 	_trigger_action_fire_reversed = 3
 };
 
-/* These actions apply when the full charge timer reaches zero. Releasing a full charge
-   without a release delay also clears the timer and runs this check.
+/* A full local charge runs the selected action when its timer reaches zero.
+   Release without a delay clears the timer and runs the check that tick.
    The last constant is the trigger flag that lets a press block a hold. */
 enum
 {
@@ -86,12 +86,13 @@ CHECK_OFFSET(s_weapon_player_animation, animation_graph_index, 0xc);
 enum { k_weapon_aim_offset_count = 3 };
 
 // A barrel controls the rate of fire, the rounds a shot costs and the projectiles it creates.
-// A shot blends the normal spread and damage settings with the alternate ones. The blend comes from the
-// unit's other hand, or from dual wielding if the weapon has uses_dual_wield_spread.
+// A shot blends normal and alternate spread and damage using the other hand's firing timer.
+// The alternate weight is 1 without a unit. With uses_dual_wield_spread it is 1 for two weapons and 0 otherwise.
+// Zero alternate spread limits use normal limits. An actor's nonzero spread overrides the blend.
 // A positive accumulator_scale multiplies this barrel's contribution to the heads-up display (HUD)
 // cycle shared by both barrels.
-// A nonzero firing_permutation_threshold sets the firing level above which the model takes on its firing
-// appearance. The model changes back when the level falls below the threshold.
+// Above a nonzero firing_permutation_threshold, an active barrel requests the firing appearance.
+// Below it, an inactive barrel requests the normal appearance.
 // A positive shot_output_setting raises the model's shot_output to 1 at each accepted shot.
 // A positive shot_pulse_setting does the same for shot_pulse, but pulses_on_chambering moves
 // that pulse to the chambering animation. Each input then falls at its own rate.
@@ -130,7 +131,7 @@ struct s_weapon_barrel_definition
 	real recovery_time;
 	real late_recovery_fraction;
 	short magazine_index;
-	short rounds_per_shot; // Rounds charged for each shot, including extra shots in the same tick.
+	short rounds_per_shot; // Each shot requests this many rounds, including extra shots in the same tick.
 	short rounds_minimum; // Minimum loaded count even when partial shots are allowed.
 	short tracer_interval;
 	long muzzle_marker_name;  // Zero or NONE selects the default muzzle for this barrel.
@@ -152,7 +153,7 @@ struct s_weapon_barrel_definition
 	real minimum_angle;
 	real spread_minimum;
 	real spread_maximum;
-	real aim_offsets[k_weapon_aim_offset_count];  // Move the shot's origin forward, left and up along the aim.
+	real aim_offsets[k_weapon_aim_offset_count];  // These move the player's shot origin forward, left and up relative to the aim.
 	byte damage_reporting_type;
 	byte unknown89[0x90 - 0x89];
 	long projectile_definition_index;
@@ -160,9 +161,10 @@ struct s_weapon_barrel_definition
 	long area_damage_index;
 	real shot_pulse_setting;
 	real shot_output_setting;
-	// Extra shots in one tick multiply the rounds required. Each accepted attempt adds heat
-	// and incurs any battery cost once, even on battery failure. Weapons with drains_on_hit
-	// skip the battery cost here and use charge on qualifying melee kills in campaign instead.
+	// Extra shots wait if the magazine covers one full shot but not all of them.
+	// Each accepted attempt adds heat and requests battery drain once, even on battery failure.
+	// drains_on_hit moves the drain to qualifying melee kills in campaign.
+	// Only player-held weapons spend rounds or charge. Unlimited ammunition prevents battery drain.
 	real heat_per_shot;
 	real battery_cost_per_shot;
 	byte unknownac[4];
@@ -264,19 +266,19 @@ struct s_weapon_trigger_definition
 	short input_index;  /* primary, secondary or third input */
 	short behavior;  /* _trigger_behavior_* */
 	short first_barrel_index;  /* Automatic and once-per-pull triggers use this barrel. */
-	short second_barrel_index; /* A charged shot uses this barrel. */
+	short second_barrel_index; /* A charged shot requests this barrel only without a release delay. */
 	short replication_mode;  /* 1 sends a fire request only if the first barrel uses _weapon_projectile_local.
 	                           2 reports whether the trigger is charging or fully charged. */
 	byte unknown0e[2];
 	real hold_detection_time;
-	real hold_pull_threshold;  /* fraction of a full pull */
+	real hold_pull_threshold;  /* A hold requires this rise as a fraction of full pull, or a pull of at least 250/255. */
 	short hold_action;
 	short press_action;
 	real charge_build_time;  /* time to full charge */
-	real charged_hold_time;  /* time at full charge before charge_expired_action */
+	real charged_hold_time;  /* This sets the initial time at full charge before the expiration check. */
 	short charge_expired_action;
 	byte unknown26[0x28 - 0x26];
-	real charge_output_scale;  /* contribution of a full charge to the model function */
+	real charge_output_scale;  /* model scale during buildup, blending toward 1 at full charge */
 	real release_time;  /* positive values start timed release. The trigger stays there even at zero ticks */
 	byte unknown30[0x34 - 0x30];
 	long effect_tag_index;  /* effect started when charging begins */
@@ -312,6 +314,7 @@ struct s_unit_melee_box
 CHECK_OFFSET(s_unit_melee_box, damage_reporting_type, 0x4c);
 
 /* All copies of a weapon share this tag. The weapon object keeps the current heat, charge and rounds.
+   The first 0x12c bytes are s_item_definition. This view reads only the low byte of the object type.
    s_first_person_weapon_definition in first_person_users.cpp continues through the view offset. */
 struct s_weapon_definition
 {
@@ -354,7 +357,7 @@ struct s_weapon_definition
 		};
 	};
 	byte unknown130[0x138 - 0x130];
-	real draw_delay;  /* seconds before the model can show battery ready. The draw animation times firing separately */
+	real draw_delay;  /* This delays the battery-ready display in seconds. The draw animation times firing separately. */
 	byte unknown13c[0x144 - 0x13c];
 	long draw_effect;
 	byte unknown148[0x150 - 0x148];
@@ -362,7 +365,7 @@ struct s_weapon_definition
 	real overheat_threshold;
 	real detonation_heat_threshold;
 	real detonation_probability;  /* chance per attempt above detonation_heat_threshold */
-	real cooling_rate;  /* heat lost per second */
+	real cooling_rate;  /* base heat loss per second. Charged output pauses cooling */
 	real heat_output_scale;  /* heat contribution to the model function */
 	real overheated_cooling_rate;  /* positive values replace cooling_rate while overheated */
 	byte unknown16c[0x170 - 0x16c];
@@ -391,9 +394,9 @@ struct s_weapon_definition
 	long switch_on_effect;
 	byte unknown24c[4];
 	long switch_off_effect;
-	real battery_cooling_penalty;  /* fractional reduction in cooling at full depletion */
-	real battery_delay_scale;  /* lengthens the interval between shots as the battery drains */
-	real battery_failure_threshold;  /* fraction used above which shots can fail, enabled between 0 and 1 */
+	real battery_cooling_penalty;  /* positive fraction of cooling lost at full depletion */
+	real battery_delay_scale;  /* positive values slow repeat fire as the battery drains */
+	real battery_failure_threshold;  /* depletion above which shots can fail (0 < threshold < 1) */
 	real battery_failure_probability;  /* failure chance at full depletion */
 	byte unknown264[4];
 	long ammunition_pickup_sound;
@@ -402,7 +405,7 @@ struct s_weapon_definition
 	byte unknown274[0x278 - 0x274];
 	long zoom_out_sound;
 	real camouflage_weakening;
-	real camouflage_limit;  /* maximum camouflage recovery per second after firing, or 0 for the default of 0.25 */
+	real camouflage_limit;  /* This caps the player's camouflage fade rate per second while ready. Zero means 0.25. */
 	long hand_marker_name;
 	long animation_weapon_class;
 	long animation_weapon_type;
@@ -414,7 +417,7 @@ struct s_weapon_definition
 	short tracking_mode;  /* nonzero counts a fully charged trigger as tracking */
 	byte unknown296[0x2a8 - 0x296];
 	long player_animation_count;
-	s_weapon_player_animation *player_animations;  /* indexed by the player's character representation */
+	s_weapon_player_animation *player_animations;  /* indexed by character representation */
 	byte unknown2b0[4];
 	long hud_layout_index;
 	s_tag_array preload_list;

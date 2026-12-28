@@ -30,7 +30,7 @@ AGAIN = 2.0                         # seconds until a film that still plays is t
 def read_film(mem, address):
     """Return None if no playing film is detected, "may end" if a button can skip it, or "goes on".
     For a film allowed during a map copy, the loader can enable skipping while the film plays
-    by setting can_skip (src/loading.cpp)."""
+    by setting loader_allows_skip (src/loading.cpp)."""
     if address is None or not read_word(mem, address, 1) or not read_word(mem, address + FILM_PLAYS, 4):
         return None
     flags = read_word(mem, address + FILM_FLAGS, 4) or 0

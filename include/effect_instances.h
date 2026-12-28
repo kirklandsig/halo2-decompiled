@@ -37,13 +37,14 @@ void effects_dispose_from_old_map(void);
 /* Deletes every effect and empties the pools of the particle systems. */
 void __fastcall effects_delete_all(void);
 
-/* Updates the clusters of effects and their particle systems. An attached effect takes its object's
-   location and is deleted if the object is gone. For a free effect, the first nonempty marker list must yield
-   a cluster without using first-person weapon markers. */
+/* Updates clusters for effects and their particle systems. Attached effects follow their object
+   and die with it. For a free effect, the first nonempty marker list must yield a marker outside
+   the first-person weapon view. The first such marker must lie in a cluster. */
 void effects_update_locations(void);
 
-/* Writes k_impact_marker_count markers at point, facing the normal, incoming direction, reverse,
-   reflection, down and up. Only the incoming marker is normalized, after computing the reflection. */
+/* Writes k_impact_marker_count markers at point facing the normal, incoming direction, reverse,
+   reflection, down and up. After reflection, normalizes only the incoming direction, and only
+   if its length is at least 0.0001. */
 void __fastcall effect_markers_from_impact(
 	point3f const *point, vector3f const *direction, s_effect_marker *markers, vector3f const *normal);
 
@@ -54,15 +55,14 @@ void __fastcall effect_parameters_set_markers(
 	s_effect_parameters *parameters, long tag_index, long marker_count, s_effect_marker *markers,
 	long creation_mode);
 
-/* Pauses an effect driven by object functions and begins to finish any other. Object functions are
-   named values read from the object to set the effect's scales. Both kinds of effect lose their
-   looping sound and hide their liquids. When a paused effect is active again it restarts at the first
-   event, or begins to finish if finishes_on_resume is set. Ignores missing effects. */
+/* Pauses effects driven by object functions (named values that set the scales) and starts finishing others.
+   Stops the looping sound and hides liquids. A paused effect can end if ends_when_inactive is set.
+   On resume it restarts at the first event or starts finishing if finishes_on_resume is set. */
 void __fastcall effect_pause_or_finish(long effect_index, bool finishes_on_resume);
 
-/* Ends an effect and returns true if it is missing or this call deletes it because it has no particle
-   systems. Otherwise stops emission and returns false. The effect stays until its particle systems
-   have run out. */
+/* Starts finishing an effect. Returns true if it is missing or deleted for lack of particle systems.
+   Otherwise stops emission on its listed systems and returns false. Children can still emit.
+   The effect dies with its last system unless restarted. */
 bool __fastcall effect_finish(long effect_index);
 
 /* Tells whether the effect's table of particle systems has a free entry. */
@@ -82,12 +82,13 @@ void __fastcall effect_remove_particle_system(long effect_index, long particle_s
 bool __fastcall effect_is_on_user_unit(long effect_index, long user_index);
 
 /* Creates an effect and returns its index, or NONE if creation fails or the first update deletes it.
-   For a tag that takes its colors from the light, the colors found go back into parameters with colors_set,
-   so that later effects made from the same parameters use them too. */
+   Tags that request lighting reuse the colors in parameters if colors_set is true. Otherwise they
+   save any colors found there for later effects and set colors_set. */
 long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
 
-/* Starts an effect that follows an object's functions and returns its index or NONE on failure. The two
-   named object functions drive the scales and tint_color_index selects an object color. */
+/* Starts an object-driven effect and returns its index or NONE on failure. While the object is shown,
+   the first function controls scale_a and activity. An empty name means on with scale_a unchanged.
+   The second supplies scale_b even if unnamed. A nonzero tint_color_index selects an object color. */
 long __fastcall effect_new_as_object_attachment(
 	long object_index, long tag_index, long scale_a_function, long scale_b_function, short tint_color_index);
 
@@ -99,9 +100,9 @@ void __fastcall effect_start_at_named_marker(
 	s_effect_owner const *owner, long object_index, long marker_name, real scale_a, long tag_index,
 	short node_index, real scale_b, point3f const *tint_color, vector3f const *direction);
 
-/* Starts an effect at caller-supplied world markers and makes them follow node_index.
-   NONE selects node zero. With follows_functions, the effect ignores the supplied scales, tint
-   and direction and uses the object function settings. Both function names are empty. */
+/* Starts an effect at the caller's world markers, which follow node_index (NONE selects node zero).
+   With follows_functions, the effect ignores the supplied scales, tint and direction and uses two
+   unnamed object functions. While shown, it stays active with scale_a zero and scale_b one unless scripted. */
 void __fastcall effect_new_on_object_node(
 	s_effect_owner const *owner, real scale_a, long tag_index, long object_index, short node_index,
 	short marker_count, s_effect_marker *markers, real scale_b, point3f const *tint_color,
@@ -112,9 +113,9 @@ void __fastcall effect_new_on_object_node(
 void __fastcall effect_new_at_markers(
 	s_effect_owner const *owner, long marker_count, s_effect_marker *markers, long creation_mode, long tag_index);
 
-/* Tells whether a player's bounding sphere touches the danger sphere of a running effect, for which a
-   checkpoint waits. The danger spheres lie at the locations under the effect's first marker name, except
-   those on a first person weapon. */
+/* Returns true if a player's bounding sphere touches an effect's danger sphere, delaying a checkpoint.
+   Tests all but first-person weapon markers under the first name. Skips stopped effects and zero
+   radii. Hidden effects and those waiting for an event can count. */
 bool __fastcall effects_any_near_player(void);
 
 /* Queues lens flares, sprite beams and beams from the event's beam list for running, visible events.
@@ -154,8 +155,9 @@ void __stdcall effects_on_object_deleted(long object_index);
 /* Restarts the effect and returns true if it still exists and has the given tag. */
 bool __fastcall effect_restart_if_same_tag(long effect_index, long tag_index);
 
-/* Queues visible parts of running effects and the particle systems of every effect, including hidden
-   effects. Does this only while the title screen or top menu has the focus. */
+/* Queues visible running parts and updates liquid opacity while the game runs with the title screen
+   or top menu in focus. Visits even hidden effects' particle systems at world locations only,
+   skipping cluster and camera volume tests. */
 void __fastcall effects_submit_for_menu(void);
 
 #endif

@@ -4,7 +4,8 @@
    and checks the best candidates for clearance. The sign of the arc angle gives the direction
    of travel. A negative angle means reverse on either circle.
    The actor saves the chosen turn between path updates and uses the previous throttle
-   to limit the rise in forward throttle. */
+   to limit the rise in forward throttle. Strafing drivers also use actor_vehicle_is_turn_clear
+   to decide when to switch from driving forward to moving sideways. */
 
 #include "angles.h"
 #include "bitstream_vectors.h"
@@ -61,11 +62,9 @@ enum
 #define k_turn_exit_cosine 0.93f
 #define k_turn_search_radii 3.0f
 
-// Scores one candidate turn and writes the result to turn->score.
-// The score starts at 10 and falls as the absolute turn angle grows. Reverse turns and turns away
-// from the waypoint lose more as forward speed and the distance from the circle center to the waypoint grow.
-// The desired exit direction follows the next path segment or the requested final facing.
-// Facing that way preserves the score. Facing the opposite way halves it.
+// Scores a candidate turn out of 10. Larger angles score less. Reverse turns and turns ending away
+// from the waypoint lose more as forward speed, turn radius and distance from the circle center to
+// the waypoint grow. Ending away costs another 20%. Facing opposite the desired exit halves the score.
 // @retail 0x298c30
 void actor_vehicle_score_turn(long object_index, s_character_vehicle_entry const *settings, real center_distance,
 	real forward_speed, s_actor_vehicle_turn *turn, point2f const *next_direction)
@@ -161,9 +160,9 @@ __forceinline void actor_vehicle_add_turn(bool on_left_circle, real const *angle
 	g_actor_vehicle_turn_candidate_count++;
 }
 
-// Lists turns toward and away from the waypoint. On each circle there are two tangents through the waypoint, and
-// each is reached both forward and in reverse. A waypoint too near to the circle's center gets a quarter turn
-// forward and one in reverse instead, both with a score of 1.
+// Lists two arcs to each tangent point on each circle. The points coincide for waypoints
+// on or inside the circle. Below the minimum center distance, use forward and reverse
+// quarter turns instead. Both score 1 and neither counts as moving away.
 // @retail 0x298d90
 void actor_vehicle_generate_turns(long actor_index, long object_index, s_character_vehicle_entry const *settings, point2f const *facing,
 	point2f const *left, point2f const *next_direction, real turn_radius, point2f const *position, point2f const *waypoint_offset)
@@ -240,8 +239,7 @@ void actor_vehicle_generate_turns(long actor_index, long object_index, s_charact
 		}
 		else
 		{
-			// Find the angle between the radius to the waypoint and each radius to a tangent point.
-			// Adding and subtracting it from destination_angle gives the arcs from the vehicle.
+			// Find the angle from the radius toward the waypoint to either tangent point, or zero inside the circle.
 			real tangent_cosine = turn_radius / center_distance;
 			if (tangent_cosine > 1.0)
 				tangent_cosine = 1.0f;
@@ -266,7 +264,8 @@ void actor_vehicle_generate_turns(long actor_index, long object_index, s_charact
 				tangent_arcs[0] -= k_radians_per_turn;
 			tangent_arcs[1] = destination_angle - tangent_angle;
 
-			// The opposite arc arrives at the same tangent in the other gear.
+			// The opposite arc reaches the same tangent in the other gear, except that zero and a full positive turn
+			// both count as forward.
 			for (byte tangent_index = 0; tangent_index < k_tangents_per_circle; tangent_index++)
 			{
 				real opposite_arc = tangent_arcs[tangent_index] >= 0.0f ?
@@ -286,7 +285,7 @@ void actor_vehicle_generate_turns(long actor_index, long object_index, s_charact
 }
 
 // Returns the pathfinding table for the loaded section of the level (structure BSP).
-// If the section has no table, returns NULL and sector traces count as clear.
+// Without a table it returns NULL and traces across sectors (patches of drivable ground) count as clear.
 __forceinline s_pathfinding_data *pathfinding_get_active_table()
 {
 	s_pathfinding_data *pathfinding = NULL;
@@ -341,11 +340,9 @@ __forceinline void point2f_offset_along_vector(point2f const *point, real distan
 	result->y = distance * direction->y + point->y;
 }
 
-// Return true if the center and at least one side get through the turn and no tested obstacle overlaps it.
-// Without a known sector (a patch of drivable ground), return true without testing the turn.
-// Each blocked side reduces the score. A blocked center or two blocked sides return false
-// and limit the arc to the blocked step without changing its exit direction.
-// An obstacle overlap also reduces the score and returns false.
+// Return true if the center and at least one side clear the turn without obstacle overlap.
+// Skip testing and return true if the starting sector (a patch of drivable ground) is unknown.
+// Blockages reduce the score. A blocked center or two blocked sides shorten the arc but keep its exit direction.
 // @retail 0x299460
 bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s_character_vehicle_entry const *settings,
 	point3f const *position, vector3f const *facing, vector3f const *left,
@@ -366,7 +363,7 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 	real clearance = settings->clearance_radius;
 
 	// A binding ties a sector to a moving object, so its path can turn with the object.
-	// Sector traces use path coordinates. Obstacle tests use world coordinates.
+	// Traces use path x and y, then world height after the start. Obstacles use world x and y.
 	// Read actor->path_location.sector_index by byte displacement to keep the point
 	// address calculation after the binding lookup.
 	short binding_index = path_get_sector_binding_index(
@@ -374,9 +371,7 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 	point3f *path_position = &actor->path_location.point.point;
 	vector3f trace_direction;
 
-	// The game transforms both axes even though only the left axis sets up the traces.
-	// trace_direction holds the left axis in path coordinates here. At each step it
-	// becomes the direction from the current center point to the next one.
+	// Only the left axis starts the traces. At each step trace_direction then points from one center point to the next.
 	vector3f path_forward;
 	path_node_vector_from_world(binding_index, facing, &path_forward);
 	path_node_vector_from_world(binding_index, left, &trace_direction);
@@ -399,8 +394,7 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 	long middle_sector = actor->path_location.sector_index;
 	if (middle_sector != NONE)
 	{
-		// Trace sideways first to find the starting sector and available clearance on each side.
-		// Each step starts in the sector where the preceding trace ended.
+		// Trace sideways to find each side's starting sector and available clearance without penalizing the turn.
 		s_path_trace_result left_trace, right_trace, middle_trace;
 		path_trace_sectors(pathfinding_get_active_table(), path_position, middle_sector, NONE,
 			&trace_direction, clearance, NULL, &left_trace);
@@ -438,8 +432,7 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 			&trace_direction.xy, (point2f *)&right_point);
 		right_point.z = path_position->z;
 
-		// The center and each unblocked side advance by up to 45 degrees per step.
-		// The last planned step ends at the exit.
+		// Step up to 45 degrees at a time along the stored arc, which may already be shorter.
 		short step_count = (short)ceil(fabs(turn->arc_angle) * k_turn_steps_per_radian);
 		real angle_cosine;
 		point2f rotated;
@@ -462,7 +455,7 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 				actor_vehicle_sample_turn(&right_offset, angle_sine, angle_cosine, &path_circle_center,
 					position->z, &rotated, &next_right_point);
 
-			// All three traces use the direction of the center chord. Stop tracing a side after a hit.
+			// All traces follow the center chord. Stop tracing a side after its first hit along the arc.
 			real middle_distance = point3f_direction_and_distance(&middle_point, &next_middle_point, &trace_direction);
 			if (!left_blocked)
 			{
@@ -604,10 +597,10 @@ __forceinline void vector3f_normalize_horizontal(vector3f *vector)
 	}
 }
 
-// Chooses a forward or reverse turn for the waypoint and calculates the requested facing and throttle.
-// Between path updates it keeps the turn until the vehicle nearly faces or passes its exit. A blocked turn
-// can win despite a penalty. If no score is positive, it reports a blocked path and leaves facing and throttle
-// unchanged.
+// Chooses a forward or reverse turn and computes facing and throttle. A blocked turn can win.
+// No positive score means a blocked path with facing and throttle unchanged. Arrival sets only
+// reached_waypoint. Stopped movement, prior arrival or missing settings clear the saved turn
+// and forward throttle without writing outputs.
 // @retail 0x29a190
 void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f const *waypoint_offset, vector3f *facing_out,
 	short *movement_axis_out, real *throttle_out, bool *is_blocked_out, bool *reached_waypoint, short pass)
@@ -618,7 +611,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 	bool has_next_direction = false;
 	bool is_last_waypoint = false;
 
-	// All steering passes this tick measure acceleration from the same throttle.
+	// All steering passes this tick limit increases from the same saved forward demand.
 	if (pass == k_first_steering_pass)
 	{
 		real const *saved_throttle = &actor->arc_throttle;
@@ -694,9 +687,8 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 					needs_new_turn = false;
 				else if (!(exit_alignment > k_turn_exit_cosine))
 				{
-					// On the left circle a forward turn rotates the heading left, so an exit
-					// now to the right means the vehicle has turned past it. Reversing travel
-					// or switching circles reverses the test.
+					// On a forward left turn, an exit to the right suggests we passed it. Reversing or changing circles
+					// reverses the test.
 					bool exit_is_left = dot_product2d((vector2f const *)&turn->exit_direction, (vector2f const *)&left) > 0.0f;
 					if (turn->uses_left_circle)
 						needs_new_turn = (turn->arc_angle > 0.0f && !exit_is_left) || (turn->arc_angle < 0.0f && exit_is_left);
@@ -706,7 +698,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 			}
 			if (needs_new_turn)
 			{
-				// Favor the previous candidate index to avoid switching between similar turns.
+				// Favor the previous index to discourage switching turns, even if the index now names a different arc.
 				actor_vehicle_generate_turns(actor_index, object_index, settings, &heading.xy, &left.xy,
 					has_next_direction ? &next_direction.xy : NULL, circle_radius,
 					(point2f *)&position, &waypoint_offset->xy);
@@ -714,8 +706,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 				if (previous_candidate >= 0 && previous_candidate < g_actor_vehicle_turn_candidate_count)
 					g_actor_vehicle_turn_candidates[previous_candidate].score *= k_turn_previous_bonus;
 
-				// Test the highest scoring turn. Accept a clear turn even if one side loses points.
-			// If the turn is blocked, compare scores again. Accept a blocked turn if it wins twice.
+				// Test the highest positive score. If a blocked turn wins again, retest and accept it either way.
 				short penalized_mask = 0;
 				has_turn = false;
 				for (;;)
@@ -759,7 +750,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 			}
 			else
 			{
-				// Subtract the turn already made since the preceding update.
+				// Subtract the turn already made, using the raw heading change even across the jump between pi and -pi.
 				if (turn->uses_left_circle)
 					turn->arc_angle -= heading_angle - actor->previous_heading;
 				else
@@ -769,11 +760,11 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 			}
 			if (has_turn)
 			{
-				// Adjust for the next segment or the requested final facing before limiting yaw.
+				// Adjust positive arcs toward the waypoint for exit facing. Reverse arcs ending away get full steering.
 				real turn_adjustment = 0.0f;
 				if (has_next_direction && turn->arc_angle > 0.0f && !turn->ends_moving_away)
 				{
-					// Both point3f positions supply just x and y for the turn.
+					// Use x and y only, with type 0 at the destination and 1 at intermediate waypoints.
 					long path_index = actor->path_index;
 					turn_adjustment = actor_get_turn_adjustment(actor_index, object_index, (short)!is_last_waypoint,
 						(point2f const *)&actor->path_entries[path_index].point.point,
@@ -808,7 +799,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 				if (vector3f_normalize_get_length(facing_out) == 0.0f)
 					*facing_out = *facing_axis;
 
-				// Drive backward at full demand or choose a forward speed from the path.
+				// Request full reverse or the path's forward speed before correction and throttle limits.
 				real speed_scale;
 				if (turn->arc_angle >= 0.0f)
 				{
@@ -834,7 +825,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 					full_throttle_speed = k_turn_default_full_throttle_speed;
 				}
 
-				// Correct for measured speed and limit the rise in forward throttle.
+				// Correct for measured speed. A positive rise limit applies only to positive demand.
 				real throttle = (speed_scale - heading_speed / full_throttle_speed) * correction_gain + speed_scale;
 				if (throttle > 0.0f && settings->maximum_throttle_increase > 0.0f)
 				{
@@ -861,6 +852,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 				*can_look_freely = false;
 				*is_blocked_out = true;
 			}
+			// Both gears use the forward axis. Negative throttle requests reverse.
 			*movement_axis_out = _movement_axis_forward;
 		}
 	}

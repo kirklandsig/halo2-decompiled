@@ -1,5 +1,7 @@
 /* Network messages pack numbers, flags and strings into a buffer, low bit first. A saved position lets
-   a sender back out a message that did not fit. */
+   a sender back out a message that did not fit. stream_set_buffer attaches the buffer, and
+   stream_overflowed reports a failed read or write. event_dequantize_real turns an integer code
+   back into a number in the range the sender used. */
 
 #ifndef BITSTREAM_H
 #define BITSTREAM_H
@@ -7,13 +9,14 @@
 #include "base_definitions.h"
 #include "bitstream_reading_and_writing.h"
 #include "http_connection.h"
+#include "layout_checks.h"
 
 #define k_stream_bits_per_byte 8
 #define k_bits_per_byte_shift 3
 #define k_stream_word_bits 16
 #define k_stream_dword_bits 32
 #define k_stream_checkpoint_count 4
-#define k_stream_message_capacity 256
+#define k_stream_warning_buffer_bytes 256
 
 /* What a stream is used for at the moment. */
 enum e_bitstream_mode
@@ -22,12 +25,14 @@ enum e_bitstream_mode
 	_bitstream_mode_writing,
 	_bitstream_mode_written,
 	_bitstream_mode_reading,
-	_bitstream_mode_skipping,       /* reads past the fields without acting on them; nothing sets it */
+	/* Nothing selects this mode. Acknowledgements would be read without updating delivery
+	   times, and entity updates would start from creation data instead of the latest state. */
+	_bitstream_mode_skipping,
 	_bitstream_mode_read
 };
 
-/* A stream over a buffer. The position moves on even where there is no more room or data, so that a stream
-   that went past its end can be told from its position alone. */
+/* Reads and writes bits in a buffer. The position advances by the full request even past
+   the end, so it shows overflow. The error flag records other failures. */
 struct s_bitstream
 {
 	union
@@ -40,23 +45,26 @@ struct s_bitstream
 	long mode;                 /* an e_bitstream_mode */
 	long bit_position;
 	bool error;
-	byte unknown15[3];
+	byte padding_after_error[3];
 	long checkpoint_count;
 	long checkpoints[k_stream_checkpoint_count];       /* the bit positions that stream_save_position saved */
-	long discarded_bit_count;  /* bits undone by the last write rollback */
-	long rollback_count;       /* the number of discards that took back written bits */
+	long discarded_bit_count;  /* Counts bits undone by the last write rollback plus those reported by channels appended since. */
+	long rollback_count;       /* Counts rollbacks that undo writes, including those in appended channels. */
 
 	/* Pops the last saved position. If discard is true, rewinds to it and clears the rest of the
 	   buffer when undoing writes. Rewinding leaves the error flag alone. */
 	void bitstream_pop_saved_position(bool discard);
 };
+CHECK_OFFSET(s_bitstream, error, 0x14);
+CHECK_OFFSET(s_bitstream, checkpoint_count, 0x18);
+CHECK_SIZE(s_bitstream, 0x34);
 
 /* Reads one bit and returns true if it is set. See stream_read_bit below for what happens at the
    end of the data. Check for overflow afterward. */
 bool bitstream_read_flag(s_bitstream *stream);
 
 /* Writes bits from source, as many as fit. This and bitstream_read_buffer advance by the full request, even on
-   overflow. Unaligned copies access whole dwords and can read an extra source dword. */
+   overflow. Unaligned copies access whole dwords (32 bits each) and can read an extra source dword. */
 void bitstream_write_buffer(s_bitstream *stream, void const *source, long bits);
 
 /* Reads bits into destination, as far as there is data. Clears unused high bits of the last byte copied and
@@ -86,7 +94,8 @@ inline bool stream_read_bit(s_bitstream *stream)
 	return bit;
 }
 
-/* Writes one bit (bitstream_write_flag). It only sets bits, so the buffer must start out as zeros. */
+/* Writes one bit if it fits and always advances (bitstream_write_flag).
+   It only sets bits, so the buffer must start out as zeros. */
 inline void stream_write_bit(s_bitstream *stream, bool value)
 {
 	if ((stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position >= 1 && value)
@@ -99,6 +108,7 @@ inline void stream_write_bit(s_bitstream *stream, bool value)
    The caller sets byte_alignment and, for writing, clears the buffer and the rollback counters. */
 inline void stream_set_buffer(s_bitstream *stream, void const *data, long size)
 {
+	/* Readers and writers share this pointer. Only writers require writable storage. */
 	stream->data = (byte *)data;
 	stream->size_in_bytes = size;
 	stream->mode = _bitstream_mode_none;
@@ -114,22 +124,21 @@ inline void stream_save_position(s_bitstream *stream)
 	stream->checkpoints[stream->checkpoint_count++] = stream->bit_position;
 }
 
-/* Writes the low bits of a value in the given number of bits (bitstream_write_number_checked).
-   If the value does not fit, the function formats and discards a warning. It still writes the
-   low bits. */
+/* Writes the low bits that fit and advances by the requested width (bitstream_write_number_checked).
+   If the value exceeds that width, formats and discards a warning. */
 inline void stream_write_checked(s_bitstream *stream, dword value, long bits)
 {
 	if (bits < k_stream_dword_bits && value >= (dword)(1 << bits))
 	{
-		char message[k_stream_message_capacity];
+		char message[k_stream_warning_buffer_bytes];
 		message[0] = 0;
 		csprintf_256(message, "%u exceeds max value of %u", value, 1 << bits);
 	}
 	bitstream_write_number(stream, value, bits);
 }
 
-/* Tells whether the stream ran past the end of its data or failed (bitstream_has_failed). Forced inline to
-   match the original's code. */
+/* Returns true if the current position is past the end or the error flag is set
+   (bitstream_has_failed). Forced inline to match the original's code. */
 __forceinline bool stream_overflowed(s_bitstream *stream)
 {
 	bool result = stream->bit_position > (stream->size_in_bytes << k_bits_per_byte_shift);
@@ -177,8 +186,8 @@ inline void read_byte_string(s_bitstream *stream, byte *buffer, long count)
 	}
 }
 
-/* Returns the real that a quantized value stands for. The values 0 to maximum are spread evenly from
-   minimum_value to maximum_value. */
+/* Maps codes 0 through maximum evenly onto minimum_value through maximum_value.
+   Higher codes give maximum_value. */
 static inline real event_dequantize_real(long value, long maximum, real minimum_value, real maximum_value)
 {
 	if (value == 0)

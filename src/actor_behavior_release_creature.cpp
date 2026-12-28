@@ -29,7 +29,7 @@ void __stdcall actor_behavior_release_creature_update_movement(long actor_index,
 s_slot_action_handler g_actor_behavior_release_creature =
 {
 	{
-		_behavior_release_creature, _slot_with_callbacks, NONE, k_initial_decision_stamp, 0,
+		_behavior_release_creature, _slot_action, NONE, k_initial_decision_stamp, 0,
 		actor_behavior_release_creature_priority, actor_behavior_release_creature_evaluate,
 			actor_behavior_release_creature_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0

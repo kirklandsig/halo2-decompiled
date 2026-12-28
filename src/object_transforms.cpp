@@ -1,10 +1,15 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Where an object and its nodes, the joints of its model, are in the world. Start at object_nodes_build_from_pose,
    near the end, which builds the matrices of the nodes from the animation, the object's place and its parent.
-   Before it stand the object's own matrix and velocities, taking it into physics and out again, the lists of
-   objects in each cluster (a region of the level) and the search for nearby objects through them, the defaults for a
-   new object, the lookup of an object that the scenario places, and animations that follow a value of the object.
-   object_apply_impulse changes motion. object_nodes_complete_for_rendering adds deferred nodes and overlays. */
+   The rest, by subject:
+   - The object itself: its matrix in the world, its velocities, taking it into the physics world and out again, and the
+     markers that its attachments sit at. object_set_position_and_axes moves it and object_apply_impulse pushes it.
+   - Clusters, the regions of the level: the list of objects that each one keeps, and objects_search_by_radius, which
+     finds nearby objects through these lists.
+   - New and placed objects: the defaults for a new one, and the lookup of the scenario placement an object came from.
+   - The pose: object_sample_animation_pose puts it together, with the animations that follow a value of the object.
+     object_orientations_from_matrices goes the other way and gets a pose from the matrices.
+   - Drawing: object_nodes_complete_for_rendering adds the nodes that the last pose left out, speech and eye movement. */
 
 #include "object_kinds.h"
 #include "model_tag.h"
@@ -64,8 +69,7 @@
 #include "simulation_object_state.h"
 #include "scenario_object_placement.h"
 
-// The renderer applies the animation overlays of one unit at a time to this copy of its node transforms. The
-// unit's stored pose stays unchanged.
+// Unit overlays use this shared copy of the node matrices and leave the stored pose alone.
 struct s_overlay_node_matrices
 {
 	transform4x3f matrices[k_animation_node_limit];
@@ -76,9 +80,7 @@ CHECK_SIZE(s_overlay_node_matrices, 0x33cc);
 
 extern s_overlay_node_matrices g_overlay_node_matrices;
 
-// For an object that stores its node orientations, this mask selects the nodes to animate now. It is the model's
-// deferred node mask, inverted, without the bits past the last node. The renderer can have the remaining nodes
-// sampled when it needs them.
+// This mask selects nodes to animate now. The renderer can sample the deferred nodes later if needed.
 struct s_sampled_node_mask
 {
 	dword mask[k_animation_node_mask_words];
@@ -137,8 +139,9 @@ static __forceinline dword object_velocity_write(s_object_common_datum *object, 
 	return mask;
 }
 
-// Stores an object's linear and angular velocity, either of which may be NULL to stay as it is. Unless
-// skip_update is set, the host marks them for a network update on a locally owned entity.
+// Stores linear and angular velocity in the object's record. Its physics bodies keep their motion. NULL leaves that
+// velocity unchanged. Unless skip_update is set, the host marks the supplied velocities to be compared and sent to
+// the other machines, if it owns the object's replication entity (the record that keeps them up to date).
 // @retail 0xb7740
 void object_store_velocities(long object_index, vector3f const *linear_velocity,
 	vector3f const *angular_velocity, bool skip_update)
@@ -148,13 +151,14 @@ void object_store_velocities(long object_index, vector3f const *linear_velocity,
 	dword update_mask = object_velocity_write(object, linear_velocity, angular_velocity);
 	if (!skip_update && update_mask)
 	{
-		long index = ((s_object_header_datum *)g_object_headers->data)[object_index].object->replication_entity_index;
-		if (index != NONE)
-			simulation_entity_mark_changed(index, update_mask);
+		long entity_index = ((s_object_header_datum *)g_object_headers->data)[object_index].object->replication_entity_index;
+		if (entity_index != NONE)
+			simulation_entity_mark_changed(entity_index, update_mask);
 	}
 }
 
-// Checks whether the object globals exist and objects are at present connected to the map.
+// Returns 1 while a section of the level is loaded for objects to enter, otherwise 0. The flag is set just before
+// the objects are connected to the section and cleared once they have left it.
 // @retail 0xb8820
 long objects_are_connected_to_map()
 {
@@ -166,7 +170,8 @@ long objects_are_connected_to_map()
 /* In rigid_body_flags_low: the object's Havok component belongs in the physics world when present. */
 enum { k_rigid_body_physics_active_flag = 1 << _object_physics_active_bit };
 
-// Takes an object's Havok component out of the physics world and clears its physics flag.
+// Takes an object out of the physics world: removes its Havok component, which holds its rigid bodies and joints, if it
+// has one, and always clears the physics flag. A locked world queues removal of bodies and joints.
 // @retail 0xb8840
 void object_physics_remove_from_world(long object_index)
 {
@@ -180,7 +185,7 @@ void object_physics_remove_from_world(long object_index)
 	object->rigid_body_flags_low &= ~k_rigid_body_physics_active_flag;
 }
 
-// Puts an object's Havok component into the physics world and sets its physics flag.
+// Puts an object into the physics world: adds its Havok component if it has one, and always sets the physics flag.
 // @retail 0xb8890
 void __stdcall object_physics_add_to_world(long object_index)
 {
@@ -201,28 +206,28 @@ void __stdcall object_physics_add_to_world(long object_index)
 // order of the pool and tag reads here.
 struct s_object_attachment_definitions
 {
-	byte unknown00[offsetof(s_object_definition, attachments)];
+	byte fields_before_attachments[offsetof(s_object_definition, attachments)];
 	long attachment_count;
 	s_attachment_definition *attachments;
 };
 CHECK_OFFSET(s_object_attachment_definitions, attachments, 0x98);
 
-// Returns the marker name of one attachment in an object's definition, or NONE.
+// Returns the name of the marker (a named place on the model) for one attachment of an object, such as a light or an
+// effect. An index outside the definition's list gives NONE.
 // @retail 0xb8c40
-long object_definition_attachment_marker(long object_index, short entry_index)
+long object_definition_attachment_marker(long object_index, short attachment_index)
 {
 	long result = NONE;
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	s_object_attachment_definitions *definition =
 		(s_object_attachment_definitions *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
-	if (entry_index >= 0 && entry_index < definition->attachment_count)
-		result = definition->attachments[entry_index].marker_name;
+	if (attachment_index >= 0 && attachment_index < definition->attachment_count)
+		result = definition->attachments[attachment_index].marker_name;
 	return result;
 }
 
 // Returns the next cluster occupied by the object's topmost parent, or NONE at the end.
-// object_cluster_walk_begin starts the walk. Like the other walks here, this one loads
-// the following entry into the cache ahead of time.
+// object_cluster_walk_begin starts the walk. Each step asks the processor to load the following entry early.
 // @retail 0xb8b20
 short object_cluster_walk_advance(s_object_link_iterator *iterator)
 {
@@ -260,11 +265,11 @@ void object_build_cluster_record(long object_index, s_object_cluster_record *rec
 	record->radius = object->world_bounding_sphere_radius;
 }
 
-// Refreshes a collidable object's records in the clusters it occupies.
-// The inline declaration lets the original compiler expand the refresh at its callers.
+// The inline declaration lets the original compiler expand object_refresh_cluster_record at its callers.
 inline void object_refresh_cluster_record(long object_index);
 
-// Rebuilds the record of a collidable object in the clusters it is in.
+// Brings the record that each cluster keeps for an object (type, collision flags and bounds) up to date.
+// Does nothing unless the object can collide and is in clusters already.
 // @retail 0xb8b70
 void object_refresh_cluster_record(long object_index)
 {
@@ -288,7 +293,8 @@ struct s_cluster_object_link
 	s_object_cluster_record record;
 };
 
-// Returns the object a walk over the objects of a cluster is at, with its record, and moves the walk on.
+// Returns the next object index, points *record at its cluster record and advances the walk.
+// At the end it returns NONE and leaves *record unchanged.
 static __forceinline long object_cluster_walk_next(s_record_pool *array, s_object_cluster_iterator *iterator, s_object_cluster_reference **record)
 {
 	long result;
@@ -312,7 +318,8 @@ static __forceinline long object_cluster_walk_next(s_record_pool *array, s_objec
 	return result;
 }
 
-// Starts a walk over the collidable objects in a cluster and returns the first, or NONE.
+// Starts a walk over the collidable objects in a cluster and returns the first one's index and its record.
+// An empty list returns NONE and leaves *record unchanged.
 // @retail 0xb8940
 long cluster_first_collidable_object(long cluster_index, s_object_cluster_reference **record, s_object_cluster_iterator *iterator)
 {
@@ -320,14 +327,15 @@ long cluster_first_collidable_object(long cluster_index, s_object_cluster_refere
 	return object_cluster_walk_next(g_partition_colliding_storage.data_references, iterator, record);
 }
 
-// Returns the next collidable object of a cluster walk and its record, or NONE.
+// Returns the next collidable object index and sets *record, or returns NONE at the end.
 // @retail 0xb89b0
 long cluster_next_collidable_object(s_object_cluster_reference **record, s_object_cluster_iterator *iterator)
 {
 	return object_cluster_walk_next(g_partition_colliding_storage.data_references, iterator, record);
 }
 
-// Starts a walk over the objects without collision in a cluster and returns the first, or NONE.
+// Starts a walk over the objects in a cluster that cannot collide and returns the first one's index and its record.
+// An empty list returns NONE and leaves *record unchanged.
 // @retail 0xb8a10
 long cluster_first_noncollidable_object(long cluster_index, s_object_cluster_reference **record, s_object_cluster_iterator *iterator)
 {
@@ -338,10 +346,10 @@ long cluster_first_noncollidable_object(long cluster_index, s_object_cluster_ref
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
-// Fills the data for creating an object with defaults. object_index is the object that creates it, or NONE: a
-// biped or vehicle passes on its team and player. Without an owner the owner fields are NONE.
+// Sets placement defaults for a new object. creator_index is the object that creates it, or NONE.
+// A biped or vehicle passes on its team and player. owner gets the credit for damage that the new object does.
 // @retail 0xb7930
-void object_placement_set_defaults(void *placement_data, long tag_index, long object_index, s_effect_owner const *owner)
+void object_placement_set_defaults(void *placement_data, long tag_index, long creator_index, s_effect_owner const *owner)
 {
 	s_object_placement_data *placement = (s_object_placement_data *)placement_data;
 	memset(placement, 0, sizeof(*placement));
@@ -357,19 +365,19 @@ void object_placement_set_defaults(void *placement_data, long tag_index, long ob
 	// The live object's policy 0 allows transitions between map sections.
 	// scenario_object_placement.cpp calls it _object_bsp_policy_allow_transitions.
 	placement->bsp_policy = 0;
-	s_unit_record *object = (s_unit_record *)object_try_get(object_index, NONE);
+	s_unit_record *creator = (s_unit_record *)object_try_get(creator_index, NONE);
 	placement->team = NONE;
 	placement->player_index = NONE;
-	if (object)
+	if (creator)
 	{
-		placement->object_index = object_index;
+		placement->object_index = creator_index;
 		// A creator riding a platform gives the new object its initial was_carried_by_platform flag.
 		SET_FLAG(placement->flags, _placement_was_carried_bit,
-			(bool)((object->rigid_body_flags >> (long)_carried_by_platform_bit) & 1));
-		if ((1 << object->object_type) & k_object_unit_mask)
+			(bool)((creator->rigid_body_flags >> (long)_carried_by_platform_bit) & 1));
+		if ((1 << creator->object_type) & k_object_unit_mask)
 		{
-			placement->player_index = object->controlling_player;
-			placement->team = object->team;
+			placement->player_index = creator->controlling_player;
+			placement->team = creator->team;
 		}
 	}
 	else
@@ -382,6 +390,7 @@ void object_placement_set_defaults(void *placement_data, long tag_index, long ob
 		placement->owner.player_index = NONE;
 		placement->owner.team = NONE;
 	}
+	// With no source here the object gets a new identifier when it is created.
 	s_placement_identifier *identifier = &placement->identifier;
 	identifier->type = NONE;
 	identifier->source = NONE;
@@ -391,9 +400,9 @@ void object_placement_set_defaults(void *placement_data, long tag_index, long ob
 	placement->has_location = 0;
 }
 
-// Finds a scenario placement by its identifier and optionally writes its index.
-// Source 0 also checks the origin BSP, the section of the map where the object originates.
-// Source 1 ignores it. Other sources and unmatched identifiers return NULL.
+// Returns the first scenario placement matching the identifier and optionally writes its index within the type.
+// For _placement_source_with_origin_bsp the origin BSP, the map section where the object began, has to match as well.
+// _placement_source_without_bsp_in_key ignores it. Other sources and unmatched identifiers return NULL.
 // @retail 0xb7a40
 void *__stdcall scenario_find_placed_object(s_placement_identifier const *identifier, long *index_out)
 {
@@ -520,39 +529,40 @@ void object_build_root_matrix(point3f const *position, vector3f const *forward, 
 
 #include "cluster_marks_storage.h"
 
-// Lists the objects whose bounding spheres touch the search sphere, each once, and returns their number. The mask tells
-// which objects to look at (k_search_), and type_mask has a bit for each type; zero selects all for either. A match beyond
-// maximum_count ends the search.
+// Lists distinct objects whose bounding spheres touch the search sphere and returns the count written.
+// partition_mask selects collidable or noncollidable objects and type_mask has one bit per type. Zero selects all
+// for either mask. The search spreads from the cluster in location, an s_location, and finds nothing if that is NONE.
+// The first match beyond maximum_count ends the search.
 // @retail 0xbb050
-short __stdcall objects_search_by_radius(long mask, dword type_mask, void const *location, point3f const *position, real radius, long *objects, short maximum_count)
+short __stdcall objects_search_by_radius(long partition_mask, dword type_mask, void const *location, point3f const *position, real radius, long *objects, short maximum_count)
 {
 	short count = 0;
 	if (!type_mask)
 		type_mask = k_object_all_bits_mask;
-	if (!mask)
-		mask = NONE;
-	short cluster = ((s_location const *)location)->cluster_index;
+	if (!partition_mask)
+		partition_mask = NONE;
+	short start_cluster = ((s_location const *)location)->cluster_index;
 	short cluster_count = 0;
 	short clusters[k_maximum_clusters];
 	// The clusters that the sphere reaches from the starting one
-	if (cluster != NONE)
+	if (start_cluster != NONE)
 	{
 		if (radius > 0.0f)
 		{
 			++g_cluster_marks_storage.current_cluster_stamp;
 			g_cluster_marks_storage.is_cluster_walk_active = true;
-			cluster_count = structure_flood_from_sphere(cluster, position, radius, k_maximum_clusters, clusters);
+			cluster_count = structure_flood_from_sphere(start_cluster, position, radius, k_maximum_clusters, clusters);
 			g_cluster_marks_storage.is_cluster_walk_active = false;
 		}
 		else
 		{
 			cluster_count = 1;
-			clusters[0] = cluster;
+			clusters[0] = start_cluster;
 		}
 	}
 	if (cluster_count > k_maximum_clusters)
 		cluster_count = k_maximum_clusters;
-	// The objects of each cluster. A mark with the stamp of this search keeps one from being looked at twice.
+	// The search stamp keeps an object's bounding sphere from being tested twice.
 	++g_object_search_marks.stamp;
 	g_object_search_marks.active = true;
 	for (short i = 0; i < cluster_count; ++i)
@@ -560,19 +570,20 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 		short cluster = clusters[i];
 		s_object_cluster_iterator colliding_iterator;
 		s_object_cluster_iterator noncolliding_iterator;
-		if (mask & k_search_collidable_objects_flag)
+		if (partition_mask & k_search_collidable_objects_flag)
 		{
 			s_object_cluster_reference *record = 0;
-			for (long object = cluster_first_collidable_object(cluster, &record, &colliding_iterator); object != NONE;
-				 object = object_cluster_walk_next(g_partition_colliding_storage.data_references,
+			for (long object_index = cluster_first_collidable_object(cluster, &record, &colliding_iterator);
+				 object_index != NONE;
+				 object_index = object_cluster_walk_next(g_partition_colliding_storage.data_references,
 					 &colliding_iterator, &record))
 			{
 				if (!(type_mask & (1 << record->type)))
 					continue;
-				long index = object & k_object_pool_index_mask;
-				if (g_object_search_marks.marks[index] == g_object_search_marks.stamp)
+				long slot = object_index & k_object_pool_index_mask;
+				if (g_object_search_marks.marks[slot] == g_object_search_marks.stamp)
 					continue;
-				g_object_search_marks.marks[index] = g_object_search_marks.stamp;
+				g_object_search_marks.marks[slot] = g_object_search_marks.stamp;
 				// An object's center can lie outside the search sphere.
 				real combined = record->radius + radius;
 				real dx = record->center.x - position->x;
@@ -585,25 +596,26 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 						g_object_search_marks.active = false;
 						return count;
 					}
-					objects[count] = object;
+					objects[count] = object_index;
 					++count;
 				}
 			}
 		}
 		// Objects that cannot collide still count when their spheres touch.
-		if (mask & k_search_noncollidable_objects_flag)
+		if (partition_mask & k_search_noncollidable_objects_flag)
 		{
 			s_object_cluster_reference *record = 0;
-			for (long object = cluster_first_noncollidable_object(cluster, &record, &noncolliding_iterator); object != NONE;
-				 object = object_cluster_walk_next(g_partition_noncolliding_storage.data_references,
+			for (long object_index = cluster_first_noncollidable_object(cluster, &record, &noncolliding_iterator);
+				 object_index != NONE;
+				 object_index = object_cluster_walk_next(g_partition_noncolliding_storage.data_references,
 					 &noncolliding_iterator, &record))
 			{
 				if (!(type_mask & (1 << record->type)))
 					continue;
-				long index = object & k_object_pool_index_mask;
-				if (g_object_search_marks.marks[index] == g_object_search_marks.stamp)
+				long slot = object_index & k_object_pool_index_mask;
+				if (g_object_search_marks.marks[slot] == g_object_search_marks.stamp)
 					continue;
-				g_object_search_marks.marks[index] = g_object_search_marks.stamp;
+				g_object_search_marks.marks[slot] = g_object_search_marks.stamp;
 				real combined = record->radius + radius;
 				vector3f delta;
 				vector3d_from_points3d(position, &record->center, &delta);
@@ -614,7 +626,7 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 						g_object_search_marks.active = false;
 						return count;
 					}
-					objects[count] = object;
+					objects[count] = object_index;
 					++count;
 				}
 			}
@@ -629,8 +641,7 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 #include <math.h>
 struct s_render_model_default_nodes;
 
-/* The speed of an animation that repeats, in frames per second of game time. One of its frames lasts 30 seconds,
-   where other animations play k_animation_frames_per_second. */
+/* Repeating function animations advance one frame per 30 seconds of game time. */
 #define k_function_animation_frames_per_second 0.033333335f
 
 /* How a value of an object drives an animation */
@@ -651,11 +662,9 @@ struct s_function_animation_walk
 	short entry_index;
 };
 
-/* Blends animations driven by named object values into the selected node orientations.
-   Each orientation holds a node's rotation, position and scale relative to its parent.
-   The value either picks a frame (0 for the first, 1 for the last) or sets the weight of
-   an animation that repeats with game time. Adding the object index to the tick count
-   keeps objects of one kind from moving in step. */
+/* Blends animations driven by named object values into selected node orientations.
+   A value selects a frame (0 for first, 1 for last) or weights an animation that repeats with game time.
+   Adding the object index to the tick count keeps identical objects from moving in step. */
 // @retail 0xbd970 standard
 void __stdcall object_apply_function_animations(long object_index, s_render_model_default_nodes *render_model, s_animation_state *state, long node_mask, long node_count, byte *orientations)
 {
@@ -702,8 +711,10 @@ void __stdcall object_apply_function_animations(long object_index, s_render_mode
 	}
 }
 
-// Turns an object's node matrices back into orientations relative to each node's parent, so that an animation
-// can go on from where physics left the nodes. node_mask holds the address of a bit vector or zero for all nodes.
+// Recovers node orientations from matrices so animation can continue where physics left the nodes.
+// A node's orientation is its rotation, position and scale relative to its parent node, or for a node without one to
+// the object's root matrix. node_mask points to selection bits or is zero for all nodes. Does nothing for an object
+// without stored orientations, a model or a render model.
 // @retail 0xbfa40
 void object_orientations_from_matrices(long object_index, long node_mask)
 {
@@ -738,7 +749,7 @@ void object_orientations_from_matrices(long object_index, long node_mask)
 		if (!node_mask || (((dword *)node_mask)[i >> k_bit_vector_dword_shift] & (1 << (i & k_bit_vector_dword_mask))))
 		{
 			short node_parent = model->nodes[i].parent_node_index;
-			if ((dword)(long)node_parent != (dword)NONE)
+			if ((dword)(long)node_parent != (dword)NONE) // unsigned, to match the original's code
 			{
 				matrix4x3_invert(&matrices[node_parent], &inverse_parent);
 				matrix4x3_concatenate(&inverse_parent, &matrices[i], &relative);
@@ -755,14 +766,14 @@ void object_orientations_from_matrices(long object_index, long node_mask)
 	}
 }
 
-// Samples an object's animation and the animations driven by its named values into node orientations.
-// Each type in the object's hierarchy can adjust the orientations, starting with the base type.
-// If a blend is running, the game then blends from the last pose. node_mask holds the address
-// of a bit vector that selects the nodes to sample. Zero selects all nodes.
+// Samples the object's animation and animations driven by its named values into node orientations.
+// Each type in the hierarchy can adjust them, base first. An active blend starts from the saved pose.
+// node_mask points to the selection bits or is zero for all nodes.
 // @retail 0xbdb60
 void object_sample_animation_pose(long object_index, s_render_model_default_nodes *render_model, s_animation_state *state,
 	long node_mask, long node_count, byte *orientations)
 {
+	// Nodes past the last selected one are not sampled.
 	if (node_mask)
 	{
 		long highest = bit_vector_highest_set_bit((dword const *)node_mask, node_count);
@@ -790,32 +801,33 @@ void object_sample_animation_pose(long object_index, s_render_model_default_node
 	}
 }
 
-// Applies a velocity change and spin to the physics bodies of the object's root. The root is the outermost
-// object it is attached to, or the object itself if unattached. Both the object and its root need physics
-// components. Only a hit on the main body makes this function wake the object that owns the root's
-// physics component and store both velocities on that object.
+// Pushes and spins an object: applies the velocity change and the spin to the movable bodies of its outermost parent, or
+// to its own if it has none. Nothing happens unless the object and that parent both have a physics component.
+// Only a hit on the component's main body, the one that gives the object its place, wakes the object that owns the
+// component, requests its update after physics and stores both velocities on it.
 // @retail 0xb7880
 void __stdcall object_apply_impulse(long object_index, long node_index, point3f const *point,
 	vector3f const *velocity_change, vector3f const *spin)
 {
-	long result_object_index;
+	long owner_index;
 	vector3f linear, angular;
 	if (havok_object_apply_impulse(object_index, node_index, point, velocity_change, spin,
-		&result_object_index, &linear, &angular))
+		&owner_index, &linear, &angular))
 	{
-		s_object_common_datum *object =
-			((s_object_header_datum *)g_object_headers->data)[result_object_index & k_object_pool_index_mask].object;
+		s_object_common_datum *owner =
+			((s_object_header_datum *)g_object_headers->data)[owner_index & k_object_pool_index_mask].object;
 		/* by its offset, to match the original's code */
-		*((byte *)object + offsetof(s_object_common_datum, motion_state_flags)) &= ~(long)k_motion_at_rest;
-		object_wake_with_parents(result_object_index);
-		object_request_late_update(result_object_index);
-		object->linear_velocity = linear;
-		object->angular_velocity = angular;
+		*((byte *)owner + offsetof(s_object_common_datum, motion_state_flags)) &= ~(long)k_motion_at_rest;
+		object_wake_with_parents(owner_index);
+		object_request_late_update(owner_index);
+		owner->linear_velocity = linear;
+		owner->angular_velocity = angular;
 	}
 }
 
-// Moves an object. A NULL point keeps the position. A NULL forward keeps both axes, otherwise up must also be supplied.
-// A rejected position marks the object for deletion, except on a distributed client with a replication entity.
+// Moves and turns an object. A NULL point keeps the position. A NULL forward keeps both axes.
+// Supply up with forward. A position beyond the limits of the world is rejected unless the object is attached to
+// another. That requests deletion except for replicated objects on a distributed client. The turn still takes effect.
 // @retail 0xb75a0
 inline void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
 	s_location const *location, bool forces_physics_update)
@@ -840,10 +852,13 @@ inline void object_set_position_and_axes(long object_index, point3f const *point
 		saved_up = *up;
 		up_copy = &saved_up;
 	}
+	// The callbacks of the object's types can adjust the copies before the move is made.
 	object_dispatch_adjust_move(object_index, (long)position_copy, (long)forward_copy, (long)up_copy);
+	// Nodes, bounds, bodies and clusters all follow the move. The bodies of a machine follow only with force.
 	if (!object_set_placement(object_index, position_copy, forward_copy, up_copy, location,
-		true, true, forces_physics_update, false))
+		/* update */ true, /* physics */ true, /* force */ forces_physics_update, /* keep_partition */ false))
 	{
+		// A client leaves the deletion of a replicated object to the host.
 		bool replicated_on_client = false;
 		if (g_current_game->simulation_mode == _simulation_distributed_client)
 		{
@@ -856,13 +871,10 @@ inline void object_set_position_and_axes(long object_index, point3f const *point
 	object_wake_with_parents(object_index);
 }
 
-// Returns the node matrices for drawing. Each byte of region_sections selects a section for one model region
-// (0xff for none). An object that stores orientations can finish nodes left out of the last pose once it
-// has settled after creation. This skips objects that keep their existing orientations and bipeds in
-// ragdoll mode. If a selected section needs a deferred node, the whole deferred set is sampled into the
-// object's orientations. Unit overlays add movement such as lip motion during speech to the
-// pose for drawing. They use a copy of the matrices in g_overlay_node_matrices. The next
-// unit with overlays overwrites that copy. Without overlays, matrix updates go into input_matrices.
+// Returns node matrices for drawing. If a selected mesh section needs a node left out of the last pose,
+// the object can sample all these deferred nodes and update input_matrices in place. Unit overlays such as
+// lip motion use a shared copy that the next unit with overlays overwrites. Eye movement changes the matrices
+// that are returned, input_matrices or that copy.
 // @retail 0xbd610
 transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_index, byte const *region_sections,
 	transform4x3f const *input_matrices)
@@ -882,25 +894,25 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 			s_render_model_tag_view *render_model =
 				(s_render_model_tag_view *)g_tag_instances[model->render_model_index & k_tag_index_mask].bytes;
 			rigid_transform_scaled *object_orientations = (rigid_transform_scaled *)((byte *)object + object->orientations_offset);
-			bool sample = false;
-			dword mask[k_animation_node_mask_words];
-			memcpy(mask, model->deferred_node_mask, sizeof(mask));
+			bool needs_sampling = false;
+			dword rebuild_mask[k_animation_node_mask_words];
+			memcpy(rebuild_mask, model->deferred_node_mask, sizeof(rebuild_mask));
 			transform4x3f const *final_matrices = input_matrices;
 			transform4x3f *matrices = 0;
 			rigid_transform_scaled *orientations = 0;
-			// The object is read again through its header in places to match the original's code. Test the section
-			// selected for each region against the deferred section mask before sampling any deferred nodes.
+			// Check whether any selected section needs deferred nodes. Reread the object through its header to match
+			// the original's code.
 			if ((bool)((object->object_flags >> _object_has_deferred_nodes_bit) & 1) &&
 				!((bool)((header->object->object_flags >> _object_keeps_node_orientations_bit) & 1)) &&
 				(!((1 << definition->object_type) & k_object_biped_flag) || !((s_biped_record *)header->object)->ragdoll_mode))
 			{
-				for (long region_index = 0; !sample && region_index < render_model->region_count; ++region_index)
+				for (long region_index = 0; !needs_sampling && region_index < render_model->region_count; ++region_index)
 				{
 					byte section_index = region_sections[region_index];
 					if (section_index != k_no_render_model_section && bit_vector_has_bit(model->deferred_section_mask, section_index))
-						sample = true;
+						needs_sampling = true;
 				}
-				if (sample)
+				if (needs_sampling)
 				{
 					dword_flag_set(&object->object_flags, _object_has_deferred_nodes_bit, false);
 					object_sample_animation_pose(object_index, (s_render_model_default_nodes *)render_model, state,
@@ -910,26 +922,26 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 					final_matrices = input_matrices;
 				}
 			}
-			// Speech and other overlays add their nodes to the mask.
+			// Speech and other overlays work on copies and add their nodes to those to rebuild.
 			if (((1 << header->type) & k_object_unit_mask) &&
 				(unit_animation_periodic_layer_active(object_index) || unit_animation_channel_blend_active(object_index)))
 			{
 				memcpy(g_scratch_pose.orientations, object_orientations, node_count * sizeof(rigid_transform_scaled));
 				memcpy(g_overlay_node_matrices.matrices, input_matrices, node_count * sizeof(transform4x3f));
 				unit_animation_channel_blend_sample(object_index, state, (long)render_model, 0,
-					node_count, (real_quaternion_transform *)g_scratch_pose.orientations, (byte *)mask);
+					node_count, (real_quaternion_transform *)g_scratch_pose.orientations, (byte *)rebuild_mask);
 				unit_animation_periodic_layer_sample(object_index, state, (long)render_model, 0,
-					node_count, (real_quaternion_transform *)g_scratch_pose.orientations, (byte *)mask);
+					node_count, (real_quaternion_transform *)g_scratch_pose.orientations, (byte *)rebuild_mask);
 				matrices = g_overlay_node_matrices.matrices;
 				final_matrices = g_overlay_node_matrices.matrices;
 				orientations = g_scratch_pose.orientations;
 			}
-			// Each marked child takes its place relative to its parent.
+			// The matrices of the nodes to rebuild, each below its parent
 			if (matrices && orientations)
 			{
 				for (long node = 1; node < node_count; ++node)
 				{
-					if (bit_vector_test(mask, node))
+					if (bit_vector_test(rebuild_mask, node))
 					{
 						s_render_model_node *render_node = TABLE_ENTRY(s_render_model_node, render_model->nodes, node);
 						matrix4x3_from_orientation(&matrices[node], &orientations[node]);
@@ -948,10 +960,11 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 
 #include "quaternion_and_segment_math.h"
 
-// The pose builder sets bit 0 before sampling, even if no sample mask is needed.
 enum
 {
+	/* in g_object_animation_sample_mask_initialized: set before the first pose is sampled. Nothing else reads it. */
 	k_object_animation_mask_initialized_flag = 1,
+	/* in s_animation::internal_flags: the clip places the root node in the world, not relative to the object */
 	_animation_clip_absolute_root_bit = 1
 };
 dword g_object_animation_sample_mask_initialized;
@@ -961,8 +974,8 @@ real biped_ragdoll_get_node_offset(long object_index);
 void render_model_get_default_orientations(s_render_model_tag_view const *definition, rigid_transform_scaled *orientations);
 bool object_has_animation_state(long object_index);
 
-// The mask of nodes that object_baked_lighting.cpp defines, declared once more. The methods lack the noinline of the
-// definitions, to match the original's code. The macro makes this s_bit_vector too, so both are one type.
+// Redeclare s_bit_vector from object_baked_lighting.cpp without noinline on invert_all_bits
+// and clear_bits_from to match the original's code.
 #define s_pose_bit_vector_view s_bit_vector
 struct s_pose_bit_vector_view
 {
@@ -981,10 +994,9 @@ void __stdcall matrix4x3_from_orientation(transform4x3f *out, rigid_transform_sc
 bool simulation_object_get_smoothed_position(long index, vector3f *position);
 bool simulation_object_get_smoothed_orientation(long index, vector3f *forward, vector3f *up);
 
-// Builds node matrices from the pose, placement and parent. With a render model, nodes
-// controlled by physics keep the matrices that physics supplies. Without a render model,
-// the object rebuilds its only matrix from its placement and parent.
-// A biped whose ragdoll is frozen keeps all its matrices.
+// Builds an object's node matrices, its joints in the world, from its pose, its placement and the parent it is
+// attached to. Nodes that physics has placed keep their matrices. Without a render model there is no pose, and only
+// the root is built. A biped with a frozen ragdoll keeps all its matrices.
 // @retail 0xbd090
 void __stdcall object_nodes_build_from_pose(long object_index)
 {
@@ -998,18 +1010,19 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 	if (((1 << definition->object_type_low) & k_object_biped_flag) &&
 		((s_biped_record *)OBJECT_DATUM_AT(object_index))->ragdoll_mode == _ragdoll_frozen)
 		return;
-	// The mask has one bit per node, rounded up to whole words. Physics sets the bits for nodes it controls.
-	dword mask[k_animation_node_mask_words];
-	memset(mask, 0, ((node_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift) * sizeof(dword));
+	// Physics marks body nodes and ancestors restored from the default pose.
+	dword physics_mask[k_animation_node_mask_words];
+	memset(physics_mask, 0, ((node_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift) * sizeof(dword));
 	long component_index = object->havok_component_index;
 	if (component_index != NONE && (bool)((object->rigid_body_flags >> (long)_object_physics_active_bit) & 1))
 	{
 		byte *component = g_havok_components->data + (component_index & k_record_pool_index_mask) * sizeof(s_havok_component);
 		real height_offset = ((1 << definition->object_type_low) & k_object_biped_flag) ?
 			biped_ragdoll_get_node_offset(object_index) : 0.0f;
-		havok_component_update_node_matrices(component, mask, height_offset);
+		havok_component_update_node_matrices(component, physics_mask, height_offset);
 	}
-	// Where the orientations go: into the object, or into a shared buffer if it does not keep them
+	// Where the orientations go: into the object, or into a shared buffer if it does not keep them.
+	// current is the same object, looked up again.
 	s_object_common_datum *current = OBJECT_DATUM_AT(object_index);
 	rigid_transform_scaled *orientations;
 	if (current->orientations_offset != NONE)
@@ -1021,16 +1034,16 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 	}
 	long model_index = definition->model_tag_index;
 	s_model_tag_view *model = 0;
-	long render_index = NONE;
+	long render_model_index = NONE;
 	if (model_index != NONE)
 	{
 		model = (s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
-		render_index = model->render_model_index;
+		render_model_index = model->render_model_index;
 	}
-	if (render_index != NONE)
+	if (render_model_index != NONE)
 	{
 		s_render_model_tag_view *render_model =
-			(s_render_model_tag_view *)g_tag_instances[render_index & k_tag_index_mask].bytes;
+			(s_render_model_tag_view *)g_tag_instances[render_model_index & k_tag_index_mask].bytes;
 		transform4x3f const *parent = 0;
 		bool parent_mirrored = false;
 		bool root_absolute = false;
@@ -1053,8 +1066,8 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 					if (!(g_object_animation_sample_mask_initialized & k_object_animation_mask_initialized_flag))
 						g_object_animation_sample_mask_initialized |= k_object_animation_mask_initialized_flag;
 					dword *sample_mask = 0;
-					// Only objects that store orientations can defer the nodes marked in the model.
-					// Bit 30 tells object_nodes_complete_for_rendering to sample them if needed.
+					// Nodes that the model defers are left out here. The flag below lets
+					// object_nodes_complete_for_rendering sample them if they are needed for drawing.
 					if (stores_orientations && !((s_bit_vector const *)model->deferred_node_mask)->is_empty())
 					{
 						memcpy(g_sampled_node_mask.mask, model->deferred_node_mask, sizeof(g_sampled_node_mask.mask));
@@ -1065,7 +1078,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 					object_sample_animation_pose(object_index, (s_render_model_default_nodes *)render_model, state,
 						(long)sample_mask, node_count, (byte *)orientations);
 					dword_flag_set(&object->object_flags, _object_has_deferred_nodes_bit, sample_mask != 0);
-					// Bit 1 marks a clip that gives the root's place in the world, not one relative to the object.
+					// The base clip alone decides whether the root is absolute, even for poses from other channels.
 					if (state->graph_tag_index != NONE && animation_state_has_animation(state))
 						root_absolute = (bool)((state->channels[_animation_channel_base].animation_channel_get_clip()->
 							internal_flags >> (long)_animation_clip_absolute_root_bit) & 1);
@@ -1076,9 +1089,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 			orientations[0] = *(rigid_transform_scaled *)g_real_math_identity_transform;
 		// An absolute root gives its own world transform. Otherwise the root pose is relative
 		// to the object's placement, including its attachment to a parent.
-		// Network objects can smooth the object's position and orientation. Bit 0 of smoothing_flags
-		// is k_object_smoothing_active in simulation_objects.cpp.
-		if (!bit_vector_test(mask, 0))
+		if (!bit_vector_test(physics_mask, 0))
 		{
 			if (root_absolute)
 				matrix4x3_from_orientation(matrices, &orientations[0]);
@@ -1087,6 +1098,8 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 				point3f position = object->position;
 				vector3f forward = object->forward;
 				vector3f up = object->up;
+				// Bit 0 of smoothing_flags is set while an object that the network has moved is shown on its way from the
+				// old place to the new one. An attached object is always shown at its own place.
 				if (object->replication_entity_index != NONE && (object->smoothing_flags & 1))
 				{
 					point3f position_result;
@@ -1113,7 +1126,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 			for (long node = 1; node < render_model->node_count; node++)
 			{
 				s_render_model_node *render_node = TABLE_ENTRY(s_render_model_node, render_model->nodes, node);
-				if (!bit_vector_test(mask, node))
+				if (!bit_vector_test(physics_mask, node))
 				{
 					matrix4x3_from_orientation(&matrices[node], &orientations[node]);
 					matrix4x3_concatenate(&matrices[render_node->parent_node_index], &matrices[node], &matrices[node]);
@@ -1121,7 +1134,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 			}
 		}
 	}
-	else // without a render model there is only the root
+	else // Without a render model, only the root is rebuilt.
 	{
 		transform4x3f const *parent = 0;
 		bool parent_mirrored = false;

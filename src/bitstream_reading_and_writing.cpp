@@ -84,7 +84,7 @@ void bitstream_write_number_checked(s_bitstream *stream, dword value, long bits)
 {
 	if (bits < k_stream_dword_bits && value >= (dword)(1 << bits))
 	{
-		char message[k_stream_message_capacity];
+		char message[k_stream_warning_buffer_bytes];
 		message[0] = 0;
 		csprintf_256(message, "%u exceeds max value of %u", value, 1 << bits);
 	}
@@ -171,7 +171,7 @@ void bitstream_write_direction(s_bitstream *stream, vector3f const *direction)
 	long index = direction_pack_unit_vector(direction);
 	if ((dword)index >= k_direction_limit)
 	{
-		char message[k_stream_message_capacity];
+		char message[k_stream_warning_buffer_bytes];
 		message[0] = 0;
 		csprintf_256(message, "%u exceeds max value of %u", index, k_direction_limit);
 	}

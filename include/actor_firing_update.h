@@ -1,5 +1,6 @@
-/* An actor aims each burst, chooses a firing pattern for the difficulty and operates both weapons.
-   A pending grenade throw takes priority over gunfire. */
+/* Aim each burst, blend firing patterns by difficulty and operate both weapons.
+   Games outside campaign use Normal. Grenade attempts override ordinary fire
+   but can leave the primary trigger down for a special attack. */
 
 #ifndef ACTOR_FIRING_UPDATE_H
 #define ACTOR_FIRING_UPDATE_H
@@ -42,7 +43,7 @@ struct s_actor_combat_view
 	byte unknown268[0x26c - 0x268];
 	long vehicle_index;
 	byte unknown270[0x338 - 0x270];
-	long prop_ref_index; /* Actor's reference to its current target, an object or swarm. */
+	long prop_ref_index; /* Actor's reference to the target's prop, the shared record of an object or swarm. */
 	byte unknown33c[0x488 - 0x33c];
 	bool wants_to_fire;
 	bool allows_scatter_fire; /* Only takes effect with a positive scatter distance in the weapon settings. */
@@ -69,7 +70,7 @@ struct s_actor_combat_view
 	short firing_state;
 	short firing_state_ticks;
 	short firing_delay_ticks;
-	short shot_delay; /* Ticks until the next primary shot. */
+	short shot_delay; /* This counts down to the next primary shot. A held trigger can bypass the delay. */
 	short blocked_ticks; /* Capped at 60 seconds. A clear firing line resets the count. */
 	short special_cooldown_ticks;
 	/* Vehicle charge attempts with a gunner special weapon still needed before another special attack.
@@ -84,13 +85,10 @@ struct s_actor_combat_view
 	byte unknown715[3];
 	long burst_start_time; /* Start tick of the latest burst. NONE initially and during timed primary fire. */
 	real burst_distance; /* Head to initial aim point in world units, including scatter. */
-	/* Counts short misses across bursts. Only shots fired since the latest burst began
-	   can change the count, and the firing target must be a prop.
-	   Movement resets the count and prevents further counting for that burst.
-	   Shots affected by gravity do not count. A shot at least half a unit short of
-	   burst_distance adds one unless it hits an object with the same root as the target.
-	   Such a hit or a shot that travels far enough subtracts two, down to zero.
-	   The root is the outermost object in a chain of attachments. */
+	/* Movement resets this count across bursts and stops counting for the current burst. Only shots without gravity
+	   fired since the latest burst began count, and the biped must target a prop at impact. Add one if travel before
+	   the impact step falls at least 0.5 units short of burst_distance, unless the hit object and target share the same
+	   outermost parent. Otherwise subtract two, down to zero. */
 	word short_impact_count;
 	short target_type; /* No target, a prop reference or a point. */
 	union
@@ -98,16 +96,17 @@ struct s_actor_combat_view
 		long target_prop_ref_index;
 		s_path_node_position point;
 	} target;
-	long target_ticks; /* Time on this target. A change between bursts restarts the count. */
-	bool is_target_visible;
+	long target_ticks; /* Between bursts, a change of target type or prop, or a point shift over 0.5 units, resets the time on target. */
+	bool was_visible_at_fire_check; /* Clear or partial sight at the last check between bursts. */
 	bool is_target_submerged;
 	bool uses_high_arc;
-	bool uses_scatter_fire; /* Allows firing without sight and disables movement tracking.
-	                           Burst preparation decides separately whether to scatter the aim point. */
+	bool uses_scatter_fire; /* Allows blind fire and skips burst tracking. The actor can still lead the target.
+	                           Burst preparation decides whether to scatter the aim point. */
 	bool is_target_cluster_inactive;
 	byte unknown73d;
-	short visibility;
-	bool has_valid_fire_target; /* Set when starting fire passes the sight and range tests, before aim tolerance. */
+	short visibility; /* The sight rating can change during a burst. */
+	bool has_valid_fire_target; /* Passed this tick's sight and range checks. A continuing burst skips both
+	                               and leaves this false. Aim and blast safety may still block fire. */
 	byte unknown741[3];
 	s_path_node_position aim_position;
 	real target_distance;
@@ -124,7 +123,7 @@ struct s_actor_combat_view
 	vector3f launch_direction;
 	real projectile_error; /* Maximum spread angle in radians. Zero leaves spread to the weapon. */
 	real outgoing_damage_scale;
-	short grenade_attempt_ticks; /* Time left to request a throw. Success clears the timer. */
+	short grenade_attempt_ticks; /* Ticks left to request a throw. Acceptance clears the timer. */
 	byte unknown7c6[0x810 - 0x7c6];
 	dword unit_commands;
 	byte unknown814[0x820 - 0x814];
@@ -163,9 +162,9 @@ struct s_combat_ramp
 CHECK_SIZE(s_combat_ramp, 0xc);
 CHECK_OFFSET(s_combat_ramp, final_blend, 4);
 
-/* Updates aim and fire each tick and mirrors the trigger commands on the offhand weapon.
-   A burst skips target selection. A seat jolt or a failed aim calculation can still clear the target.
-   A blocked firing line extends the burst. Even a failed grenade attempt takes priority this tick. */
+/* Update aim and fire each tick and mirror triggers on the offhand weapon when settings permit.
+   Bursts skip target selection, but a seat jolt or failed first-barrel aim check can clear the target.
+   A blocked firing line extends the burst one tick. Even a failed grenade attempt cancels ordinary fire. */
 void __stdcall actor_update_weapon_fire(long actor_index);
 
 #endif

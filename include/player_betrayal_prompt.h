@@ -1,28 +1,35 @@
-/* Records the first betrayer, checks whether the victim's prompt is active and handles
-   removal on the host. A teammate who assists in the kill can be recorded before the killer.
-   player_lifecycle.cpp sends a client's request to the host. A successful boot removes
-   the whole machine. player_betrayal_limits.cpp keeps the scores behind the prompt. */
+/* A player killed by a teammate (betrayed) can get a prompt to remove, or boot, the betrayer from the game.
+   game_engine_record_betrayer keeps the first betrayer for the victim's prompt. An assisting teammate can
+   be recorded before the killer. game_engine_has_betrayal_prompt checks whether the prompt is active and
+   runs its timer. game_engine_boot_player removes the betrayer's whole machine if it runs on the host.
+   A distributed client leaves the rules of a network game to the host, so player_lifecycle.cpp sends its
+   boot request there and calls game_engine_boot_player directly in every other mode.
+   player_betrayal_limits.cpp tracks the scores behind the prompt. */
 
 #ifndef PLAYER_BETRAYAL_PROMPT_H
 #define PLAYER_BETRAYAL_PROMPT_H
 
 #include "base_definitions.h"
 
-/* Records the first teammate who betrayed the victim for the prompt. Later calls leave that choice
-   in place until the victim respawns. The distributed host marks the change for the next update
-   to clients if it owns the victim's simulation entity. */
-void __fastcall game_engine_record_betrayer(long player_index, long betrayer_player_index);
+/* Records the betrayer for the victim's prompt unless one is already recorded.
+   The first tick of the victim's next life clears the record, except on distributed clients.
+   In multiplayer those clients take the betrayer's slot from the host, which sends it only when it changes.
+   That needs a simulation entity for the victim that the host owns. */
+void __fastcall game_engine_record_betrayer(long victim_player_index, long betrayer_player_index);
 
-/* Returns true while the betrayal prompt is active and only then writes the betrayer's index.
-   The first qualifying call starts the ten-second prompt. The victim must be dead. The
-   betrayer must be a remote player still in the game with the betrayal limit flag set.
-   The timer starts anew after any of these conditions fails. The caller checks
-   player_can_boot_betrayer separately to see whether the player may request removal. */
-bool __fastcall game_engine_has_betrayal_prompt(long player_index, long *betrayer_player_index);
+/* Returns true while the prompt is active and only then writes the betrayer's index.
+   The victim must have no unit. The betrayer's record must be valid, with no local user, still in
+   the game and flagged for reaching the betrayal limit. The first call that finds all this starts a
+   ten-second timer. An expired timer keeps the prompt off until a call finds a condition unmet and
+   clears it. player_can_boot_betrayer decides separately whether the victim may boot the betrayer.
+   Without that right the HUD still shows a message about the betrayal. */
+bool __fastcall game_engine_has_betrayal_prompt(long victim_player_index, long *betrayer_player_index);
 
-/* Requests removal of the player named by player_index. It does not check whether that
-   player committed a betrayal. It announces the request before it looks up the player's
-   machine. Only the session host can remove that machine. */
+/* Announces the boot and removes the player's machine from the session if this machine is the host.
+   Does not check for betrayal and does nothing for an invalid player index. The announcement can occur
+   without a removal. Distributed clients make none, since they get theirs from the host.
+   A host that boots itself disconnects. Another machine stays if the session is disbanding or
+   changing hosts. */
 void __fastcall game_engine_boot_player(long player_index);
 
 #endif

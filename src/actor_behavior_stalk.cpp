@@ -262,7 +262,7 @@ s_slot_joint_action_handler g_actor_behavior_stalk =
 {
 	{
 		{
-			_behavior_stalk, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+			_behavior_stalk, _slot_action, 0, k_initial_decision_stamp, 0,
 			actor_behavior_stalk_priority, actor_behavior_stalk_evaluate, joint_initiate, joint_leave, NONE, {0},
 			0, 0, actor_behavior_stalk_release, 0, 0, 0, k_behavior_is_joint
 		},

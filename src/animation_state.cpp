@@ -1,12 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* The animation state of an object or a first person weapon: three channels that play animations of one
-   graph. The graph groups clips by mode, weapon class and weapon type. A set names an action
-   within that group. Channel 0 plays the base animation, channel 1 a slower stride blended with
-   it by movement speed, and channel 2 the transition that leads into the base animation.
-   The entry point is animation_set, which chooses and starts a clip. update advances the channels
-   by a tick, and sample gives the pose. movement_rate_get and velocity_get read the movement.
-   The state also finds overlays (clips played over a pose), chooses hit reactions and builds
-   the matrices that position the parts of the skeleton. */
+/* Controls animation playback for an object or a first-person weapon. The graph groups clips
+   by mode, weapon class and weapon type. A set names an action within that group.
+   Channel 0 plays the base clip, channel 1 a slower stride blended with it by speed,
+   and channel 2 the transition into the base clip. animation_set starts a clip or accepts
+   names alone. update advances one tick. sample applies the pose. The state also reads motion,
+   finds overlays (clips played over a pose), selects hit reactions and builds skeleton matrices. */
 
 #include "string_handles.h"
 #include "animation_sampling.h"
@@ -176,12 +174,13 @@ s_graph_tag *s_animation_state::graph_get()
 #define k_base_leads_below 0.45f
 #define k_slow_movement_leads_above 0.55f
 
-// At or above this weight (or up to k_animation_epsilon), only one movement channel is used.
+// At or above this blend weight, sample only the slow stride.
 #define k_movement_blend_full 0.9999f
 // Scale applied in blend_fraction after biasing the weight by k_animation_epsilon.
 #define k_movement_blend_bias_scale 1.0002f
 
-// Lets one movement channel send frame events, sounds and effects. Without a blend the base channel sends them.
+// Chooses which stride sends frame events, sounds and effects. Without a blend the base stride sends them.
+// Between weights 0.45 and 0.55 inclusive, a blend keeps its previous choice.
 // @retail 0x1cb680
 void s_animation_state::update_blend_flags()
 {
@@ -239,8 +238,8 @@ void s_animation_state::secondary_channels_clear()
 	}
 }
 
-// Returns the state's current animation. A transition takes precedence over movement. During a movement
-// blend the base clip remains current until the slow clip has nearly all the weight.
+// Returns the current animation ID, or index NONE. An enabled transition takes precedence.
+// During a movement blend the base clip remains current until the slow stride has nearly all the weight.
 // @retail 0x1cd510
 c_animation_in_graph s_animation_state::current_animation_get()
 {
@@ -278,9 +277,9 @@ real s_animation_state::blend_fraction_get()
 }
 
 /* Resolves the mode, weapon class, weapon type and set for an animation lookup.
-   _string_id_current uses the state's present name and _string_id_default uses the usual name
-   of its kind. After resolving the weapon type, the graph can override the weapon class
-   except for dual weapons. The set is resolved last. */
+   _string_id_current uses the stored name or falls back to _string_id_default.
+   NONE selects the default class or "any" type but stays NONE for mode or set.
+   The graph can override the class for the resolved type unless the class is dual. */
 // @retail 0x1cc2f0
 void s_animation_state::names_resolve(s_animation_names *names, long mode, long weapon_class, long weapon_type, long set)
 {
@@ -333,7 +332,7 @@ void s_animation_state::names_resolve(s_animation_names *names, long mode, long 
 	}
 	names->weapon_class = resolved_weapon_class;
 
-	// Idle also covers a request for the current set before the first animation starts.
+	// A request for the current set falls back to idle if the state has no saved set.
 	if (set == _string_id_current)
 	{
 		names->set = current_set;
@@ -348,7 +347,8 @@ void s_animation_state::names_resolve(s_animation_names *names, long mode, long 
 	}
 }
 
-// Requests the resources of an animation of the state's graph.
+// Requests resources for the selected clip and all variants after the root.
+// Selecting a later variant requests it twice and skips the root.
 // @retail 0x1ce1e0
 void s_animation_state::animation_touch(c_animation_in_graph animation_id)
 {
@@ -358,7 +358,7 @@ void s_animation_state::animation_touch(c_animation_in_graph animation_id)
 	}
 }
 
-// Moves a channel to a time in seconds; an animation has 30 frames a second.
+// Seeks to a time in seconds at 30 frames per second without reporting events.
 // @retail 0x1ccb80
 void animation_channel_set_time(c_animation_channel *channel, real seconds)
 {
@@ -377,7 +377,7 @@ bool s_animation_state::node_map_build(long render_model_tag_index, long *node_c
 }
 
 // Returns true if the state has a graph and the channel has a graph and a clip.
-// Advances the channel unless the state is frozen.
+// Runs one channel tick unless the state is frozen.
 // @retail 0x1cb5b0
 bool s_animation_state::channel_update(c_animation_channel *channel, animation_event_callback callback, long user)
 {
@@ -421,7 +421,9 @@ real animation_channel_get_duration(c_animation_channel const *channel)
 	return result;
 }
 
-/* Picks one of the linked variants of an animation at random. */
+/* Picks a linked variant or returns the original ID if none are linked.
+   A root weight of 1 or more wins without a draw. Otherwise take the first weight
+   at least as high as a random number from 0 to 1, or the last variant. */
 // @retail 0x1cb3b0
 c_animation_in_graph s_animation_state::variant_get(c_animation_in_graph animation_id)
 {
@@ -440,9 +442,9 @@ c_animation_in_graph s_animation_state::variant_get(c_animation_in_graph animati
 	return result;
 }
 
-// Returns true if the channel starts the animation or a requested random variant.
-// A missing graph or clip leaves the channel alone. The set, indices and source stay
-// with the clip so later lookups can identify it.
+// Returns true if the channel starts the clip or a requested random variant at frame zero and rate 1.
+// The channel keeps the set, indices and source kind for later lookups.
+// A missing graph or clip leaves the channel alone.
 // @retail 0x1cb410
 inline bool s_animation_state::channel_start(c_animation_channel *channel, c_animation_in_graph animation_id, long set_id,
 	char item_index, char animation_index, char source_kind, dword channel_flags)
@@ -472,8 +474,8 @@ inline bool s_animation_state::channel_start(c_animation_channel *channel, c_ani
 	return result;
 }
 
-/* Moves the root node toward the base animation's starting position by the transition's offset in
-   proportion to how far the transition has played and the pose weight. */
+/* Offsets the root to close the gap between the transition's end and the base clip's start
+   in proportion to transition progress and pose weight. */
 // @retail 0x1ce110
 void s_animation_state::translation_apply(real_quaternion_transform *root_transform, real scale)
 {
@@ -550,7 +552,7 @@ void s_animation_state::channels_finish()
 	}
 }
 
-// Tells whether the state's graph lists the mode explicitly and requests its urgent resources if so.
+// Returns true if the graph lists the mode explicitly and requests urgent resources if so.
 // @retail 0x1cb920
 bool animation_can_request_mode(void *animation_state, long mode)
 {
@@ -577,11 +579,11 @@ bool animation_can_request_mode(void *animation_state, long mode)
 void graph_resources_request(s_graph_tag *graph, long mode, long weapon_class, long weapon_type, bool urgent,
 	bool nonurgent);
 
-/* Returns true for a clip or, when names alone are allowed, a matching weapon type entry.
-   A match without a clip leaves result->index at NONE. Success requests urgent resources.
-   names receives the resolved request. found receives the last mode, weapon class and weapon
-   type tried, even on a miss. Its set stays as requested unless a second lookup finds idle.
-   A match on names alone replaces only the fields matched as "any". */
+/* Returns true for a clip or, if names alone count, a matching weapon type with result->index NONE.
+   Success requests urgent resources. names receives the resolved request.
+   found gets the last mode, weapon class and type tried, or NONE for each untried field.
+   Its set changes only if the idle fallback finds a clip. A match on names alone replaces
+   only fields matched as "any", so found need not describe the matching entry. */
 // @retail 0x1cc3f0
 bool s_animation_state::animation_lookup(s_animation_names *names, s_animation_names *found, long mode, long weapon_class,
 	long weapon_type, long set, long lookup_flags, c_animation_in_graph *result)
@@ -655,7 +657,7 @@ bool s_animation_state::animation_lookup(s_animation_names *names, s_animation_n
 		}
 	}
 
-	// A names-only match replaces just the wildcard fields in found. The other fields keep the last lookup's values.
+	// An exact match on names alone keeps the failed clip search's resource names.
 	if (success)
 	{
 		graph_resources_request(graph, found->mode, found->weapon_class, found->weapon_type, true, false);
@@ -698,8 +700,8 @@ PRIVATE __forceinline long movement_blend_set_get(long set)
 	return NONE;
 }
 
-/* Finds the animation that a moving set is blended with by speed. partner_set gets its set, or NONE if
-   there is none. */
+/* Returns the slow stride for this direction and writes its set to partner_set.
+   Both the clip index and partner_set are NONE if no blend is available. */
 // @retail 0x1cccd0
 c_animation_in_graph s_animation_state::movement_blend_lookup(long set, long mode, long weapon_class, long weapon_type,
 	long *partner_set)
@@ -779,9 +781,9 @@ PRIVATE inline short animation_event_next(s_animation const *animation, long typ
 	return NONE;
 }
 
-// Finds a transition to the requested mode and set. A transition tied to an event on the current base frame
-// or either of the next two takes precedence over an ordinary transition. If only events outside that window
-// match and there is no ordinary transition, wait_for_transition_event tells the caller it can wait.
+// Returns a transition to the requested mode and set, or index NONE. An event on the current
+// base frame or either of the next two takes precedence over an ordinary transition.
+// If neither can start, even a past matching event sets wait_for_transition_event.
 // @retail 0x1ccda0
 c_animation_in_graph s_animation_state::transition_find(long mode, long set, bool *wait_for_transition_event)
 {
@@ -857,7 +859,7 @@ c_animation_in_graph s_animation_state::transition_find(long mode, long set, boo
 	return result;
 }
 
-// Clears the pause bit on a playing channel. An ended animation stays ended.
+// Unpauses a valid channel with playback enabled. An ended animation stays ended.
 PRIVATE inline void channel_unpause(c_animation_channel *channel)
 {
 	if (channel_valid(channel) && (channel->flags & k_channel_plays_flag))
@@ -907,7 +909,7 @@ bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_
 		real fraction;
 		long partner_set;
 
-		// Waiting for an event requires a running base animation.
+		// Waiting requires an unfrozen state and a playing base clip, even if delayed or at rate zero.
 		if (!(state_flags & k_animation_set_without_transition_flag))
 		{
 			transition_id = transition_find(names.mode, names.set, &wait_for_transition_event);
@@ -1002,7 +1004,7 @@ bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_
 					flags &= ~k_animation_state_blend_forbidden_flag;
 				}
 
-				// The slow clip starts silent and gains weight as the object slows down.
+				// The slow clip starts with zero weight and sends no events.
 				if (blend_id.index != NONE)
 				{
 					if (channel_start(&channels[_animation_channel_slow_movement], blend_id, partner_set, NONE, NONE, _channel_source_animation,
@@ -1028,7 +1030,7 @@ bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_
 		flags &= ~k_animation_state_is_frozen_flag;
 	}
 
-	// Store the requested names, even if the graph supplied a wildcard match.
+	// Store the resolved request even on a wildcard or idle match.
 	if (result)
 	{
 		bool mode_changed = stored_names.mode != names.mode;
@@ -1058,8 +1060,8 @@ bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_
 	return result;
 }
 
-// Sets up the animation state and returns true if the graph fits the model or model_tag_index is NONE.
-// NONE skips the model check. The state tries to start the default animation but can succeed without it.
+// Initializes the state and returns true if node counts match or model_tag_index is NONE.
+// Supply a valid graph. The default animation need not start for initialization to succeed.
 // @retail 0x1cb0d0
 bool s_animation_state::initialize(long graph_tag_index, long model_tag_index, bool use_fixed_seed)
 {
@@ -1102,8 +1104,8 @@ bool s_animation_state::initialize(long graph_tag_index, long model_tag_index, b
 	return result;
 }
 
-/* Gets the transform of the root node in an animation at a time in seconds. At time zero the graph's stored
-   first frame serves if there is one. Initialize the transform to identity before sampling an overlay. */
+/* Samples the root at the given time in seconds, using the stored first frame near zero if available.
+   Align transform to 16 bytes and set it to identity before sampling an overlay. */
 // @retail 0x1cbec0
 void s_animation_state::animation_transform_get(c_animation_in_graph animation_id, real seconds,
 	real_quaternion_transform *transform)
@@ -1167,8 +1169,8 @@ void s_animation_state::animation_velocity_get(c_animation_in_graph animation_id
 	velocity->k = (current.position.z - previous.position.z) * scale;
 }
 
-/* Measures how far the root node at the end of the transition is from where the base animation starts, for
-   translation_apply. */
+/* Stores the root offset from the end of the transition to the start of the base clip.
+   Clears the offset and its flag if either clip is missing or the transition forbids it. */
 // @retail 0x1ce010
 void s_animation_state::transition_offset_compute()
 {
@@ -1204,7 +1206,7 @@ void s_animation_state::nodes_compute(transform4x3f *matrices, rigid_transform_s
 	animation_graph_build_node_matrices(graph_get(), matrices, orientations, root);
 }
 
-// Blends from the previous pose toward the supplied orientations and writes the result back to orientations.
+// Blends orientations in place from the previous pose. A null mask selects all nodes.
 // @retail 0x1cc2b0
 void s_animation_state::orientations_blend(s_blend_orientation const *previous_orientations, short count, dword const *mask,
 	s_blend_orientation *orientations)
@@ -1213,10 +1215,10 @@ void s_animation_state::orientations_blend(s_blend_orientation const *previous_o
 	animation_blend_node_orientations((s_blend_counter const *)&pose_blend, count, mask, previous_orientations, orientations);
 }
 
-/* Returns true when it copies the current pose into orientations and sets the blend counter
-   for the requested duration in seconds. The copy is the pose to blend from. A duration that rounds
-   to one tick or less leaves blending disabled even on success. Returns false and leaves the blend alone
-   without nodes, for zero seconds or less, or when the running blend has more time left than requested. */
+/* Returns true when it saves the pose to blend from in orientations and sets the counter.
+   Without nodes, for zero seconds or less, or if a longer blend remains, it returns false
+   and leaves the blend alone. A duration that rounds to one tick or less disables blending
+   even on success. */
 // @retail 0x1cb5f0
 bool animation_state_begin_pose_blend(s_animation_state *state, real seconds, long node_count, s_blend_orientation *orientations,
 	s_blend_orientation const *current_orientations)
@@ -1255,10 +1257,8 @@ inline bool channel_allows_blend_out(c_animation_channel const *channel)
 
 #define k_transition_end_blend_seconds 0.267f
 
-// Advances the active channels and returns true if every active channel passes the graph check.
-// A missing state graph stops the channel loop. Freezing skips playback in the loop
-// without skipping the graph check. After the loop the update still checks for the end
-// of a transition and aligns the slow stride with the base stride.
+// Updates active channels and returns true if the state has a graph or no channels are active.
+// Even when frozen or missing the state graph, check for a transition ending and align the strides.
 // @retail 0x1cb710
 bool s_animation_state::update(animation_event_callback callback, long user, long node_count,
 	s_blend_orientation *orientations, s_blend_orientation const *current_orientations)
@@ -1277,7 +1277,7 @@ bool s_animation_state::update(animation_event_callback callback, long user, lon
 		}
 	}
 
-	// Release the base clip at the end of the transition or one tick before it.
+	// Release the base clip when the transition ends or one more tick would reach its end.
 	if (channel_valid(&channels[_animation_channel_transition]) &&
 		(channels[_animation_channel_transition].status_flags & k_channel_is_at_end_mask))
 	{
@@ -1292,10 +1292,9 @@ bool s_animation_state::update(animation_event_callback callback, long user, lon
 		}
 	}
 
-	// Align the two strides by progress through the clip, even when their frame counts differ.
-	// The base channel gets its turn to advance before we choose which stride sends events.
-	// The slow stride gets its turn here even when the state is frozen. If the event source
-	// changes between the two advances, both strides or neither can send this tick's events.
+	// Match the slow stride to the base clip's playback fraction, even while frozen.
+	// The base stride advances before we choose which stride sends events. The slow stride advances
+	// afterward, so a switch can let both strides or neither send events this tick.
 	update_blend_flags();
 	if (g_animation_movement_blend_enabled && channel_valid(&channels[_animation_channel_slow_movement]))
 	{
@@ -1314,8 +1313,8 @@ bool s_animation_state::update(animation_event_callback callback, long user, lon
 	return result;
 }
 
-// Returns true if the channel starts the given animation or a random variant requested by channel_flags.
-// No names are kept with it, so channel_refresh clears the channel.
+// Returns true if the channel starts the clip or a requested random variant.
+// No source kind is saved, so channel_refresh clears the channel.
 // @retail 0x1cb490
 inline bool s_animation_state::channel_play(c_animation_channel *channel, c_animation_in_graph animation_id, dword channel_flags)
 {
@@ -1457,9 +1456,9 @@ void s_animation_state::movement_rate_get(long object_index, vector3f *velocity,
 	}
 }
 
-/* Reads the current position key and the velocity toward the next key and returns true if the
-   required clips are available. A clip without position keys contributes zero to both outputs.
-   Returns false without an animation. */
+/* Reads the current position key and velocity per second. Returns true if all required clips exist.
+   A clip without keys contributes zero. The last key gives zero velocity.
+   Use the outputs only on success. A blend can write both even when it fails. */
 // @retail 0x1cdcd0
 bool s_animation_state::velocity_get(vector3f *position_out, vector3f *velocity)
 {
@@ -1510,10 +1509,9 @@ c_animation_in_graph s_animation_state::animation_get(long set, long weapon_clas
 	return result;
 }
 
-// Advances the iterator and returns true if it finds another marker pair for the current mode and weapon class.
-// A marker gives a position and orientation on a model. The pair names a marker on a limb
-// and the target marker on another model that the limb should reach.
-// Returns false after the last pair.
+// Advances the iterator and returns true for another marker pair for the current mode and weapon class,
+// including wildcard matches. A marker gives a position and orientation on a model. The pair names
+// a limb marker and the marker it should reach. Call animation_marker_pair_iterator_reset first.
 // @retail 0x1cbce0
 bool s_animation_state::pairs_iterate(s_graph_pair_iterator *iterator)
 {
@@ -1523,7 +1521,8 @@ bool s_animation_state::pairs_iterate(s_graph_pair_iterator *iterator)
 	return animation_graph_next_weapon_pair(graph, iterator);
 }
 
-/* Builds the node matrices with one node mirrored across the XZ plane and attached to another parent. */
+/* Builds the node matrices and attaches one node to a new parent, mirroring it across the
+   parent's XZ plane. The new parent must come first so its matrix is ready. */
 // @retail 0x1cbd80
 void s_animation_state::nodes_compute_mirrored(transform4x3f *matrices, rigid_transform_scaled const *orientations,
 	transform4x3f const *root, short mirrored_node_index, short mirror_parent_index)
@@ -1573,8 +1572,8 @@ bool s_animation_state::acceleration_overlay_exists()
 	return exists;
 }
 
-// Returns the overlay for the given axis of local acceleration in the current mode and weapon, or none. A rider
-// or a vehicle picks its frame by the strength of the acceleration.
+// Returns the overlay for this axis of local acceleration in the current mode and weapon, or none.
+// The rider or vehicle selects the frame by signed, smoothed acceleration, with zero in the middle.
 // @retail 0x1cc1a0
 c_animation_in_graph s_animation_state::acceleration_overlay_get(long axis)
 {
@@ -1593,7 +1592,7 @@ c_animation_in_graph s_animation_state::acceleration_overlay_get(long axis)
 	return animation_id;
 }
 
-// Returns true if the channel starts the overlay for this set.
+// Returns true if the channel starts the set's overlay or a random variant requested by channel_flags.
 // NONE and _string_id_current stand for the current weapon class or type.
 // @retail 0x1cb520
 bool s_animation_state::overlay_play_for_class(c_animation_channel *channel, dword channel_flags, long weapon_class,
@@ -1621,11 +1620,9 @@ bool s_animation_state::overlay_play_for_class(c_animation_channel *channel, dwo
 	return result;
 }
 
-/* Looks up the channel's clip after a mode or weapon change and returns true if it keeps
-   the same clip or starts a replacement. The source kind selects the lookup. A clip started
-   by name now uses that name as a set. The same clip keeps its playback position.
-   A failed lookup or start clears the channel. Indexed clips, transitions and clips without
-   a source kind also clear because they have no lookup here. */
+/* Looks up the channel's clip after a mode or weapon change. Returns true if the channel keeps
+   the clip or starts a replacement. A named clip's name serves as its set. A failed lookup
+   or start clears the channel. An empty channel stays unchanged and returns false. */
 // @retail 0x1cb230
 bool s_animation_state::channel_refresh(c_animation_channel *channel, long weapon_class, long weapon_type)
 {
@@ -1682,7 +1679,7 @@ bool s_animation_state::channel_refresh(c_animation_channel *channel, long weapo
 		}
 		}
 
-		// Keep the playback position if the graph and clip still match.
+		// Keep the playback position if the clip and inherited graph indices still match.
 		if (animation_id.index != NONE)
 		{
 			if (animation_id.graph_index == old_animation_id.graph_index && animation_id.index == old_animation_id.index)
@@ -1702,8 +1699,8 @@ bool s_animation_state::channel_refresh(c_animation_channel *channel, long weapo
 	return result;
 }
 
-// Returns the overlay that overlay_play_for_class would start, or none. Starts it on a temporary channel so that
-// playback stays as it is.
+// Returns the set's overlay or none. A temporary channel tests playback without changing
+// the current channels or choosing a random variant.
 // @retail 0x1cb9d0
 c_animation_in_graph s_animation_state::overlay_find_for_class(long weapon_class, long weapon_type, long set)
 {
@@ -1721,7 +1718,9 @@ c_animation_in_graph s_animation_state::overlay_find_for_class(long weapon_class
 	return result;
 }
 
-// Returns the overlay of a set, or else its base animation.
+// Returns the set's overlay, then its base clip as a fallback, or index NONE.
+// NONE and _string_id_current select the current weapon class or type.
+// Only the base lookup allows a class override, and never for dual weapons.
 // @retail 0x1cbad0
 c_animation_in_graph s_animation_state::overlay_or_animation_get(long weapon_class, long set, long weapon_type)
 {
@@ -1767,10 +1766,9 @@ enum
 	_unit_hit_back = 3,
 };
 
-// Each entry gives the next hit variant or hit side to try. The node that takes damage supplies
-// the variant index. The caller must supply a valid index and uses zero for an unspecified
-// variant. For example, variant 4 falls back to 3, then 1, then 0. The chain 0, 2, 1 repeats,
-// so the search limits the number of tries. Side order follows unit_object_type.cpp.
+// Each entry gives the next hit variant or side to try. The struck node supplies the variant.
+// Use 0 for an unspecified variant. The caller must supply a variant from 0 to 10 and a side
+// from 0 to 3. The cycle 0, 2, 1 requires a limit on tries. Side order follows unit_object_type.cpp.
 short g_animation_index_fallback_table[k_hit_variant_count] =
 {
 	2, 0, 1, 1, 3, 0, 5, 1, 7, 0, 9
@@ -1780,9 +1778,9 @@ short const g_animation_side_fallback_table[k_hit_side_count] =
 	_unit_hit_positive_angle, _unit_hit_back, _unit_hit_front, _unit_hit_negative_angle
 };
 
-// Finds a hit reaction and returns true if it starts on the channel. The set holds variants
-// for each side a hit can come from. The optional outputs receive the side and variant found
-// after any substitutions, even if the clip fails to start.
+// Finds a hit reaction and returns true if it starts on the channel.
+// Optional outputs get the matched side and variant even if playback fails.
+// A random clip choice leaves those indices unchanged.
 // @retail 0x1cbb50
 bool s_animation_state::channel_play_indexed(c_animation_channel *channel, long set, short hit_side,
 	short hit_variant, short *found_hit_side, short *found_hit_variant)
@@ -1877,9 +1875,9 @@ bool s_animation_state::play_indexed(long set, short hit_side, short hit_variant
 	return result;
 }
 
-// Returns true if the base channel starts the given clip or a random variant requested by channel_flags.
-// First selects the scripted set even if playback later fails. That lookup can itself start
-// an animation and clear the channels. A successful start clears both other channels.
+// Returns true if the base channel starts the clip or a requested random variant.
+// Selecting the scripted set first can clear the channels and start a clip even on failure.
+// Success clears both other channels.
 // @retail 0x1ccae0
 bool s_animation_state::play(c_animation_in_graph animation_id, dword channel_flags)
 {
@@ -1895,16 +1893,16 @@ bool s_animation_state::play(c_animation_in_graph animation_id, dword channel_fl
 	return result;
 }
 
-// Each update moves the slow clip a tenth of the way to its target weight.
+// Each successful speed update closes a tenth of the gap to the target weight.
 #define k_movement_blend_kept 0.9f
 #define k_movement_blend_taken 0.1f
 
 /* A rate of the base animation above this counts as 1. */
 #define k_nearly_full_rate 0.9f
 
-// Matches the stride rate and blend weight to the object's speed and returns true when it sets both.
-// Returns false and leaves both alone while waiting for a transition event or while the object's
-// awake_ticks is positive. Other failures clear the blend weight and leave the rate alone.
+// Matches the base playback rate and slow stride weight to the supplied speed. Returns true if it sets both.
+// Waiting for a transition event or a positive awake_ticks leaves both unchanged and returns false.
+// Other failures clear the weight and leave the rate alone.
 // @retail 0x1cd8a0
 bool __stdcall animation_blend_by_speed(s_animation_state *state, long object_index, vector3f const *velocity)
 {
@@ -1937,7 +1935,7 @@ bool __stdcall animation_blend_by_speed(s_animation_state *state, long object_in
 			real slow_speed = magnitude3d(&movement) * k_animation_frames_per_second;
 			real slow_weight = 0.0f;
 
-			// Only a slower partner can take weight from the base clip.
+			// Only a slower partner gets a positive target weight.
 			real speed_range = base_speed - slow_speed;
 			if (speed_range > 0.0f)
 			{

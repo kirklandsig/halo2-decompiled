@@ -14,7 +14,7 @@ extern real g_angle_wrap_limit;   /* half a turn in radians */
 /* Tells whether the countdown that keeps a new object awake still runs. NONE gives false. */
 bool __fastcall object_is_settling_after_creation(long object_index);
 
-/* Sets an object's shield, as supplied, and delays its recharge by stun_ticks clamped to 0 through 32766. */
+/* Sets the shield as supplied and delays ordinary recharge by stun_ticks clamped to 0 through 32766. */
 void __fastcall object_set_shield_vitality(long object_index, real shield, short stun_ticks);
 
 /* Sets each object's baked_lighting_index to the first matching entry in the loaded structure.

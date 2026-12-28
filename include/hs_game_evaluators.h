@@ -23,7 +23,7 @@ struct s_new_hud_globals;
 struct s_light_globals
 {
 	bool is_switched_on;
-	byte unknown01[3];
+	byte pad_01[3];
 	long switch_start_time;
 	bool is_rendering_enabled;
 };
@@ -31,13 +31,29 @@ struct s_light_globals
 /* The last field of a fade record marks it as written. */
 #define k_fade_record_marker 0xdeadbeef
 
-/* Each change to the weather fade updates the copy in g_weather_fade_record when one is present. */
+/* Whether the level's weather runs (g_weather_stopped). The renderer leaves stopped weather out. */
+enum
+{
+	_weather_running = 0,
+	_weather_stopped = 1,
+};
+
+/* The fade that a script asked for (g_weather_fade_mode). weather_fade_update carries it out. */
+enum e_weather_fade_mode
+{
+	_weather_fade_none = 0,
+	_weather_fade_start = 1,
+	_weather_fade_stop = 2,
+	_weather_fade_to_target = 3,
+};
+
+/* Stores the weather fade across resets of the weather globals. */
 struct s_fade_record
 {
-	long stopped;
+	long stopped;  /* _weather_running or _weather_stopped */
 	real current;
 	real target;
-	long fade_mode;
+	long fade_mode;  /* e_weather_fade_mode */
 	real rate;
 	dword marker;
 };
@@ -55,20 +71,26 @@ extern byte g_object_camera_replaces_view;
 extern byte g_cutscene_object_shadows_enabled;
 extern long g_command_script_current_actor_index;
 extern s_new_hud_globals *g_new_hud_state;
-/* Changes to the weather fade also update the fade record when present. */
+/* Weather updates restore marked fades and save the result when a record exists. */
 extern long g_weather_stopped;
 extern s_fade_record *g_weather_fade_record;
 
 /* The console checker looks up these signatures by their linker names in config/globals.csv. */
+#define g_hs_ground_adhesion_delay_signature g_hs_physics_timeout_signature
 #define g_hs_ai_set_blindness_signature g_hs_ai_suppress_perception_signature
 #define g_hs_ai_set_unassigned_actor_flag_signature g_hs_command_318_signature
 #define g_hs_ai_query_return_false_signature g_hs_command_324_signature
+#define g_hs_ai_units_per_actor_signature g_hs_ai_population_ratio_signature
 #define g_hs_constant_false_signature g_hs_command_337_signature
+#define g_hs_command_is_following_path_signature g_hs_command_is_moving_signature
+#define g_hs_camera_set_control_signature g_hs_camera_toggle_control_signature
 #define g_hs_game_get_script_flag_signature g_hs_command_570_signature
 #define g_hs_checkpoint_no_projectiles_or_dead_players_signature g_hs_checkpoint_projectile_check_signature
 #define g_hs_vehicle_get_script_value_signature g_hs_command_622_signature
 #define g_hs_constant_false_alias_signature g_hs_command_722_signature
 #define g_hs_constant_55_signature g_hs_command_888_signature
+#define g_hs_bloom_set_brightness_weight_signature g_hs_bloom_set_scale_signature
+#define g_hs_bloom_set_alpha_boost_signature g_hs_bloom_set_offset_signature
 
 /* [25 to 27] Boolean and numeric operations and a discarded string */
 extern s_hs_builtin_signature const g_hs_boolean_negation_signature;
@@ -187,7 +209,7 @@ extern s_hs_builtin_signature const g_hs_random_real_signature;
 extern s_hs_builtin_signature const g_hs_physics_reset_signature;
 extern s_hs_builtin_signature const g_hs_gravity_scale_signature;
 extern s_hs_builtin_signature const g_hs_medium_velocity_signature;
-extern s_hs_builtin_signature const g_hs_physics_timeout_signature;
+extern s_hs_builtin_signature const g_hs_ground_adhesion_delay_signature;
 extern s_hs_builtin_signature const g_hs_surface_breaking_signature;
 extern s_hs_builtin_signature const g_hs_restore_surfaces_signature;
 
@@ -333,7 +355,7 @@ extern s_hs_builtin_signature const g_hs_ai_target_priority_signature;
 extern s_hs_builtin_signature const g_hs_ai_relocate_disabled_signature;
 extern s_hs_builtin_signature const g_hs_ai_replenish_signature;
 extern s_hs_builtin_signature const g_hs_ai_keep_active_signature;
-/* Set a flag that clears when the actor leaves the unassigned list. */
+/* Set or clear an unassigned actor's flag. Leaving the list clears it. */
 extern s_hs_builtin_signature const g_hs_ai_set_unassigned_actor_flag_signature;
 extern s_hs_builtin_signature const g_hs_ai_enable_pursuit_signature;
 extern s_hs_builtin_signature const g_hs_ai_set_team_signature;
@@ -341,7 +363,7 @@ extern s_hs_builtin_signature const g_hs_ai_set_team_signature;
 extern s_hs_builtin_signature const g_hs_ai_query_return_false_signature;
 extern s_hs_builtin_signature const g_hs_ai_combatants_signature;
 extern s_hs_builtin_signature const g_hs_ai_population_signature;
-extern s_hs_builtin_signature const g_hs_ai_population_ratio_signature;
+extern s_hs_builtin_signature const g_hs_ai_units_per_actor_signature;
 extern s_hs_builtin_signature const g_hs_ai_vitality_signature;
 extern s_hs_builtin_signature const g_hs_ai_swarm_count_signature;
 extern s_hs_builtin_signature const g_hs_ai_nonswarm_count_signature;
@@ -410,7 +432,7 @@ extern s_hs_builtin_signature const g_hs_command_move_to_and_pass_at_speed_signa
 extern s_hs_builtin_signature const g_hs_command_move_and_face_signature;
 extern s_hs_builtin_signature const g_hs_command_start_move_signature;
 extern s_hs_builtin_signature const g_hs_command_move_nearest_signature;
-extern s_hs_builtin_signature const g_hs_command_is_moving_signature;
+extern s_hs_builtin_signature const g_hs_command_is_following_path_signature;
 
 /* [392 to 409] Looking, aiming and combat */
 extern s_hs_builtin_signature const g_hs_command_look_point_signature;
@@ -476,7 +498,7 @@ extern s_hs_builtin_signature const g_hs_command_override_alertness_signature;
 extern s_hs_builtin_signature const g_hs_command_retry_path_signature;
 
 /* [449 to 462] Camera control */
-extern s_hs_builtin_signature const g_hs_camera_toggle_control_signature;
+extern s_hs_builtin_signature const g_hs_camera_set_control_signature;
 extern s_hs_builtin_signature const g_hs_camera_set_point_signature;
 extern s_hs_builtin_signature const g_hs_camera_relative_point_signature;
 extern s_hs_builtin_signature const g_hs_camera_animation_signature;
@@ -513,9 +535,9 @@ extern s_hs_builtin_signature const g_hs_player_melee_query_signature;
 extern s_hs_builtin_signature const g_hs_player_primary_interaction_signature;
 extern s_hs_builtin_signature const g_hs_player_confirm_query_signature;
 extern s_hs_builtin_signature const g_hs_player_cancel_query_signature;
-/* [491 to 505] The action history records changes in pitch and yaw, movement and presses
-   of Start and Back. The current pitch determines whether the player is looking up or down.
-   Forcing a vertical look locks both turns until released. The last two queries test the
+/* [491 to 505] Action history records pitch and yaw changes, movement and presses of Start and Back.
+   The first local player's pitch determines whether they look up or down. Scripted vertical look
+   locks both turns and persists after unlocking until history resets. The last two queries test
    vertical stick direction before look inversion. */
 extern s_hs_builtin_signature const g_hs_player_has_looked_up_signature;
 extern s_hs_builtin_signature const g_hs_player_has_looked_down_signature;
@@ -729,12 +751,12 @@ extern s_hs_builtin_signature const g_hs_bloom_set_passes_signature;
 extern s_hs_builtin_signature const g_hs_bloom_set_brightness_threshold_signature;
 extern s_hs_builtin_signature const g_hs_bloom_set_strength_signature;
 extern s_hs_builtin_signature const g_hs_bloom_set_falloff_signature;
-extern s_hs_builtin_signature const g_hs_bloom_set_scale_signature;
+extern s_hs_builtin_signature const g_hs_bloom_set_brightness_weight_signature;
 extern s_hs_builtin_signature const g_hs_bloom_set_blending_signature;
 extern s_hs_builtin_signature const g_hs_bloom_set_discard_destination_signature;
 extern s_hs_builtin_signature const g_hs_bloom_unused_flag_signature;
 extern s_hs_builtin_signature const g_hs_bloom_set_alpha_signature;
-extern s_hs_builtin_signature const g_hs_bloom_set_offset_signature;
+extern s_hs_builtin_signature const g_hs_bloom_set_alpha_boost_signature;
 extern s_hs_builtin_signature const g_hs_resources_request_wait_signature;
 extern s_hs_builtin_signature const g_hs_sound_skip_refresh_signature;
 extern s_hs_builtin_signature const g_hs_cutscene_disable_shadows_signature;
@@ -758,7 +780,8 @@ script_value *__stdcall hs_evaluate_frame_collect_parameters(
    first ask each attached player unit to exit. Skip all children. */
 void __stdcall hs_objects_delete_by_type(long type_mask);
 
-/* Return a new list of objective items, empty without a game engine, or NONE if allocation fails. */
+/* Return a new list of objective items, empty without a game engine, or NONE
+   if allocation fails. Failed item references still increase the count. */
 long game_engine_get_objective_list(void);
 
 /* Stop the current actor's scripted base animation if one is playing. */
@@ -773,47 +796,48 @@ void cutscene_end(void);
 /* Advance a running campaign or start the multiplayer finish countdown. */
 void game_finish(void);
 
-/* Pause scenario interpolators and resume them later from their saved positions. */
+/* Stop all scenario interpolators or resume every inactive one from its saved position. */
 void interpolators_stop_all(void);
 void interpolators_resume_all(void);
 
-/* Tries to move players' units that start outside the volume to a spot near the flag.
-   Units inside stay put. The moved units take the flag's facing.
-   A failed placement reserves the unit for respawn. */
+/* Try to move each player's unit near the flag if the center of its bounds lies outside the volume.
+   The unit takes the flag's facing even if placement fails. A failed biped placement
+   reserves the unit for respawn. */
 void players_teleport_outside_volume(short trigger_volume_index, short cutscene_flag_index);
 
-/* Return a new script list of objects of the requested types whose centers lie inside the volume.
-   The search checks up to 128 nearby objects. An unplaced volume or a volume whose center
-   lies outside all clusters gives an empty list. */
+/* Return a new script list of objects of the requested types whose bounds centers lie inside the volume.
+   Check up to 128 nearby objects. An unplaced volume or a center outside all level regions
+   gives an empty list. Failed object references still increase the count. */
 long trigger_volume_list_objects(long trigger_volume_index, long type_mask);
 
-/* Request deletion before recreating the named object. Player objects keep their names and survive. */
+/* Request deletion before recreating the named object. Objects tied to players survive and keep their names. */
 void __stdcall object_recreate_by_name(short name_index);
 
-/* Apply a positive scale to the whole attachment tree immediately. Ignore NONE.
-   Objects that store node orientations can blend their poses from the old size.
-   The blend duration uses ticks of 1/30 second. */
+/* Scale the object and its descendants immediately. Use a positive scale. Ignore NONE.
+   Stored node orientations allow a pose blend from the old size in 1/30-second ticks. */
 void __stdcall object_scale_with_children(long object_index, real scale, short ticks);
 
-/* Count named damage markers missing from the object and the children supplied by its variant. */
+/* Count each model target missing the named marker on the object
+   or an immediate child supplied by its variant. */
 short __stdcall damage_count_missing_markers(long object_index, long marker_name);
 
 /* Move the object to a cutscene flag, turn it to face the flag's direction or do both.
    An object index of NONE does nothing. Otherwise the caller must supply a valid flag index.
    Moving detaches the object and requests the flag's position.
-   Turning also turns a local player's view with the unit. Either change resets motion. */
+   Turning also turns a local player's view. Even with both options off, motion resets. */
 void __stdcall hs_object_apply_cutscene_flag(long object_index, short cutscene_flag_index, bool move, bool turn);
 
-/* Create the named scenario object and return its index, or NONE if creation fails.
-   A missing placement gives NONE. An occupied name also gives NONE unless force is true.
-   Forced creation releases the name and leaves the old object in the game. */
+/* Create the named scenario object and return its index or NONE on failure.
+   Supply a valid name index. An occupied name requires force, which frees
+   the name before checking for a placement and leaves the old object alive. */
 long __stdcall object_create_by_scenario_name(short name_index, bool force);
 
-/* Change the damage state of a region on the object's model.
-   A region index of NONE selects every region. With force set, a region can go back to a lower damage state. */
+/* Try to change a model region's damage state. A region_index of NONE selects all regions.
+   A state of NONE keeps each region's current state. Lowering damage requires force.
+   Without a matching variant choice, the current selection remains. */
 void __stdcall object_region_change_damage_state(long object_index, long region_index, long state, bool force);
 
-/* Request resources for the entire attachment tree and return true for NONE
+/* Request resources for the object and all its descendants. Return true for NONE
    or if every definition reports ready. The caller can skip bitmaps.
    Check children even after a failure. */
 bool __stdcall object_request_resources(long object_index, bool skip_bitmaps);
@@ -824,22 +848,23 @@ bool __stdcall object_request_resources(long object_index, bool skip_bitmaps);
 void __stdcall object_set_permutation_by_name(long object_index, long region_name, long permutation_name);
 
 /* Return true if the device starts the named position animation or an overlay of that name.
-   The device tries the overlay if the animation fails to start.
-   If neither starts, it tries the default animation and still returns false. */
+   Try the overlay if the animation fails to start. If neither starts, try the default and return false. */
 bool __stdcall device_change_position_animation(long device_index, long animation_name, real blend_seconds);
 
-/* Remove selected actors and their units or swarms. Spare vehicles tied to players. */
+/* Remove selected actors and their units or swarms. Defer removal of the actor
+   being updated. Request deletion of squad vehicles unless tied to players. */
 void __stdcall ai_erase_selection(long ai_index);
 
 /* Reveal targets for five seconds to selected observers that already have a reference to them. */
 void __stdcall ai_reveal_target_actors(long ai_index, long target_ai_index);
 
-/* Return a list of the selected units and swarm creatures.
+/* Return a list of selected units and swarm creatures, empty for no actors.
    An AI index of NONE or a lack of free lists gives NONE.
-   A selection with no actors gives an empty list if allocation succeeds. */
+   Failed object references still increase the count. */
 long __stdcall ai_build_object_list(long ai_index);
 
-/* Assign seats to nearby actors on foot. Return the number that started boarding. */
+/* Assign squad vehicle seats and return the number who start boarding.
+   Try the nearest selected actor on foot who is not boarding, at any distance. */
 short __stdcall ai_board_squad_vehicles(long ai_index);
 
 /* Return the live flock index or NONE if AI is inactive or the name is absent. */
@@ -871,23 +896,22 @@ void __stdcall command_script_play_animation(
    speed override. The actor must be the driver. Negative speeds reverse the vehicle. */
 void __stdcall command_script_set_vehicle_speed(real forward_speed);
 
-/* Change the scripted camera's field of view over the given number of ticks.
-   The angle ranges from 1 to 110 degrees. Each tick lasts 1/30 of a second.
-   An out-of-range angle restores the default field of view. */
+/* Change the cutscene camera's field of view over the given number of 1/30-second ticks.
+   Use 1 to 110 degrees. Other angles restore the default, also used outside cutscenes. */
 void __stdcall camera_scripting_set_field_of_view(real degrees, short ticks);
 
 /* Show the title after the delay. Drop it if all four slots are full. */
 void __stdcall cutscene_title_show(short title_index, real delay_seconds);
 
-/* Replace the loop for this tag unless it is NONE. A detached track makes the loop independent
-   of the object. */
+/* Stop this tag's loop and try to replace it. Ignore NONE.
+   A track that loops music or cinematic music detaches the whole loop from the object. */
 void __stdcall looping_sound_start_by_tag(long tag_index, long object_index, real scale);
 
-/* Fade the whole HUD to the target opacity over the given number of seconds.
-   Zero seconds changes the opacity immediately. */
+/* Fade the HUD to the target opacity over the given seconds.
+   Zero is immediate. Other durations take at least one game tick. */
 void __stdcall new_hud_fade_start(real target_opacity, real seconds);
 
-/* Report whether any player's flashlight has reached full brightness
+/* Return true if any player's flashlight is at full brightness
    or any player is fully camouflaged, respectively. */
 bool players_any_flashlight_is_at_full_brightness(void);
 bool players_any_is_fully_camouflaged(void);
@@ -904,8 +928,9 @@ void player_hint_prioritize_toggle_button(void);
    Otherwise it returns false and leaves the output index unchanged. */
 bool __stdcall projectile_find_first(long *first_projectile_index);
 
-/* Mark or unmark a target for each local teammate. A target type of 0 selects a cutscene flag
-   and 1 an object. The vertical offset is in world units. Each local player has four slots. */
+/* Mark or unmark a target for each local teammate. Type 0 selects a cutscene flag
+   and 1 an object. The vertical offset is in world units. Each player has four slots.
+   Ignore a target of NONE or, when setting a mark, a navpoint of NONE. */
 void __stdcall hud_set_team_waypoint(
 	short navpoint_index, short player_team, short target_type, long target_index, real vertical_offset);
 void __stdcall hud_remove_team_waypoint(short player_team, short target_type, long target_index);
@@ -919,9 +944,9 @@ void __stdcall player_profile_set_invert_look(bool is_inverted);
    The target is 1 if its current value is below 0.5 and 0 otherwise. */
 void interpolators_toggle_last_used(void);
 
-/* Create a new weapon for the cutscene and attach it to the supplied object.
-   The two marker names identify the attachment points on the object and the new weapon,
-   in that order. */
+/* Try to attach a new cutscene weapon. Choose from the first living active local
+   player's weapons, then the first starting profile, then the supplied biped's weapons.
+   The markers name the attachment points on the object and weapon, respectively. */
 void __stdcall object_attach_player_weapon(long object_index, long object_marker_name, long weapon_marker_name);
 
 /* Return the remaining movie time in ticks of 1/30 second, or zero without a movie. */
@@ -929,14 +954,14 @@ long bink_playback_ticks_remaining(void);
 
 /* Replaces the value of every string-typed expression node with a pointer into the scenario's
    string data at the node's source offset. This includes global references and calls. */
-void __fastcall hs_bind_string_literals(void);
+void __fastcall hs_bind_string_nodes(void);
 
 /* Finish a void script call without evaluating arguments, even when the signature lists them.
    Pass zero to hs_thread_return_value to finish the call. */
 void __stdcall hs_evaluate_no_operation(short function_index, long thread_index, bool initialize);
 
-/* Evaluate the arguments for their side effects and discard their values.
-   Pass zero to hs_thread_return_value to finish the void script call. */
+/* Evaluate arguments for side effects up to the first type mismatch.
+   Discard their values and pass zero to hs_thread_return_value. */
 void __stdcall hs_evaluate_discard_evaluated_inputs(short function_index, long thread_index, bool initialize);
 
 #endif

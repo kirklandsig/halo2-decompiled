@@ -1,8 +1,12 @@
 // @flags /O2 /Ob1 /Gr
-/* Allocates, grows and frees objects, collects garbage, requests resources and updates objects before and
-   after physics. Also handles map locations, flags, names, owners and attachments. Object headers stay in
-   their slots even when the data moves. objects_collect_garbage clears discarded objects to recover space.
-   The two updates are object_tick_before_physics and object_update_after_physics near the end. */
+/* An object's life in memory and its two updates in each tick. Every object has a header, which stays in its
+   slot, and data, which can move in memory.
+   Storage: object_allocate, object_memory_append and object_free. objects_collect_garbage deletes discarded
+   objects to win back space.
+   Updates: object_tick_before_physics and object_update_after_physics, near the end.
+   The short functions between them set an object's flags, find its place in the map, request the resources that
+   it needs, give and take its scenario name, find it by its identifier, wake it, reconnect its lights, create its
+   widgets, create and release its attachments and tell who owns it and whether it is tied to a player. */
 #include "object_kinds.h"
 #include "scenario_named_objects.h"
 #include "object_search_marks.h"
@@ -57,15 +61,17 @@
 
 #define OBJECT_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & k_object_pool_index_mask])
 
+// The number of 32-bit words in a mask with one bit for each model node.
 #define NODE_MASK_WORDS(count) (((count) + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift)
 
 enum
 {
-	_component_has_movable_body_bit = 15,  // in s_havok_component::flags
-	k_object_smoothing_active = 1  // in smoothing_flags
+	_component_has_movable_body_bit = 15,  // the bit of k_havok_component_has_movable_body_flag
+	k_object_smoothing_active = 1  // in smoothing_flags: the object is still shown on its way to its true place
 };
 
-// Sets whether an object stays opaque at any distance and uses a fixed detail level.
+// Sets whether the object and its shadow stay opaque at any distance. The flag also fixes the detail of the
+// object's model at level 5, the highest. First-person models always use level 4.
 // @retail 0xbbf40
 void object_set_never_fades(long object_index, bool never_fades)
 {
@@ -76,7 +82,9 @@ void object_set_never_fades(long object_index, bool never_fades)
 	}
 }
 
-// Sets whether an object is lit by the scripted lights instead of the light of its place.
+// Sets whether the object is drawn in the lighting that scripts set up for all such objects.
+// Without the flag it has light stored in the level or sampled where it is. An attached object without stored
+// light is drawn in the lighting worked out for its root, the topmost parent.
 // @retail 0xbbf80
 void object_set_uses_scripted_lighting(long object_index, bool use_scripted_lighting)
 {
@@ -98,9 +106,9 @@ void object_set_in_all_clusters(long object_index, bool in_all_clusters)
 	}
 }
 
-// Finds the object's map location and returns true if it has a cluster.
-// Tries the bounding sphere's center, then the first leaf the sphere touches.
-// Only if the sphere touches no leaf does it try the object's position.
+// Finds the object's map location and returns true if it has a cluster (region of the level).
+// Tries the bounding sphere's center, then the first leaf (end of a branch) that a walk through the level's
+// geometry tree lists for the sphere. Only if the walk lists none does it try the object's position.
 // @retail 0xbf510
 bool object_find_location(long object_index, s_location *location)
 {
@@ -111,7 +119,7 @@ bool object_find_location(long object_index, s_location *location)
 	if (location->cluster_index == NONE)
 	{
 		// The sphere query needs the tree behind the level's collision surfaces.
-		collision_bsp_sphere_gather_hits((s_bsp3d const *)g_structure_collision_bsp, 0, 0, center,
+		collision_bsp_sphere_gather_hits(g_structure_collision_bsp, 0, 0, center,
 			object->world_bounding_sphere_radius, &hits);
 		if (hits.touched_leaves.count)
 			location_from_leaf(location, hits.touched_leaves.indices[0]);
@@ -133,14 +141,18 @@ void object_set_collision_exclusion(long object_index, bool excluded)
 	}
 }
 
-// The tag stores a generic array. Its entries here are predicted resources.
+// Points to the predicted resources in an object's tag: the bitmaps, sounds and geometry that it will need.
+// The tag declares this list as a generic array.
 #define OBJECT_PRELOAD_LIST(index) \
 	((s_predicted_resource_block const *)&((s_object_definition *)g_tag_instances[(index) & k_tag_index_mask].bytes)->preload_list)
 
-/* Requests the resources listed in an object definition and returns true if the required ones are ready.
-   A definition of NONE counts as ready. With skip_bitmaps, the request skips ordinary textures and lightmap
-   bitmaps and checks only the first detail level of each version of each model part.
-   Otherwise all model sections and lightmap bitmaps must be ready. Ordinary textures can finish loading later. */
+/* Requests the resources that the object's tag lists and returns true if the geometry, lighting and sounds
+   among them are ready. A definition of NONE gives true.
+   With skip_bitmaps it leaves out all bitmaps and takes only the first detail level of each version of a model
+   region. Otherwise every section of a model must be ready, and so must the lightmap bitmaps, which hold the
+   level's baked light. A level without a matching lightmap and an entry without a bitmap count as ready.
+   Ordinary textures are requested but can finish loading later.
+   Sounds are only checked, never requested. The first chunk of each variation must have been read. */
 // @retail 0xbbe00
 bool object_definition_request_resources(long definition_index, bool skip_bitmaps)
 {
@@ -163,35 +175,39 @@ bool object_definition_request_resources(long definition_index, bool skip_bitmap
 
 enum
 {
-	_garbage_forced = 0,
-	_garbage_requested = 1,
-	_garbage_active_limit = 2,
-	_garbage_low_memory = 3,
+	// The level of a collection says why it runs.
+	_garbage_forced = 0,  // a script asks for it, and objects in a player's sight can go too
+	_garbage_requested = 1,  // a script asks for it
+	_garbage_active_limit = 2,  // too many objects on the garbage list are active
+	_garbage_low_memory = 3,  // object memory or headers run short
 	k_low_memory_only = 1 << _garbage_low_memory,
 	k_all_garbage_levels = (1 << (_garbage_low_memory + 1)) - 1,
 
+	// Object memory takes a megabyte. A collection starts with about 5% of the memory or the headers left,
+	// goes on until 10% is free and counts the shortage as critical below 2.5%.
 	k_start_collection_bytes = 0xcccc,
 	k_continue_collection_bytes = 0x19999,
 	k_critical_bytes = 0x6666,
 	k_start_collection_headers = 0x66,
 	k_continue_collection_headers = 0xcc,
 	k_critical_headers = 0x33,
+	// Collection for the active limit runs from 50 active objects on the list down to 30.
 	k_start_active_garbage = 0x32,
 	k_stop_active_garbage = 30,
 	k_garbage_scratch_size = 0x2800,
 	k_garbage_unused_buffer_size = 0x200
 };
 
+// What garbage_gather_objects writes to the scratch buffer.
 struct s_garbage_object_list
 {
 	dword count;
 	long indices[k_object_capacity];
 };
 
-// Returns true if garbage collection should continue. Writes whether the shortage is critical to critical_out.
-// Script requests run to completion. Automatic collection checks what started it, either the active
-// garbage count or the remaining space. The space check counts bytes beyond the last block and header
-// slots beyond the last occupied slot. It ignores gaps in both.
+// Returns true to continue collection. Script requests run to completion. Automatic collection
+// rechecks the active garbage count or the space after the last block and last occupied header.
+// Writes true to *critical_out only for a critical shortage during low-memory collection.
 // @retail 0xbf1c0
 bool garbage_collection_must_go_on(long level, bool *critical_out)
 {
@@ -207,7 +223,6 @@ bool garbage_collection_must_go_on(long level, bool *critical_out)
 				used = 0;
 			else
 				used = (byte *)loop->last + loop->last->size - loop->base;
-			// The thresholds are about 10% for continuing and 2.5% for a critical shortage.
 			long remaining = loop->size - used;
 			long headers_after_last_occupied = g_object_headers->maximum_count - g_object_headers->high_water_index;
 			result = remaining < k_continue_collection_bytes ||
@@ -224,8 +239,10 @@ bool garbage_collection_must_go_on(long level, bool *critical_out)
 	return result;
 }
 
-// Gather roots from newest to oldest on the garbage list. Deletion takes them from the other end.
-// A distributed client leaves replicated objects to the authority.
+// Lists the objects on the garbage list that have no parent, from the newest to the oldest.
+// Deletion takes them from the other end, so the oldest go first.
+// A distributed client (a console in a game that another one hosts) leaves out the objects that the host
+// replicates.
 // @retail 0xbf240
 void __stdcall garbage_gather_objects(long level, s_garbage_object_list *buffer, long size)
 {
@@ -252,10 +269,12 @@ long __stdcall garbage_compact_memory(long level, void *buffer, long size, bool 
 	return 0;
 }
 
-// Deletes the next garbage root and its children if its time is up and no player sees it.
-// Returns one if it deletes the root and zero otherwise. Children do not add to the count.
+// Takes the next object off the gathered list and deletes it with its children if its cleanup time has come and
+// no player could notice. Returns one if it deletes the object and zero otherwise.
+// object_is_seen_by_player judges by visible clusters, distance and aim and does not test the line of sight.
+// Forced collection skips this test. For the active limit an inactive object stays, but inactive children go
+// with their parent. A distributed client detaches children that the host replicates and leaves them to the host.
 // Sets again if more entries remain.
-// Forced collection skips the player visibility test. Collection to limit active garbage skips inactive objects.
 // @retail 0xbf2c0
 long __stdcall garbage_delete_next_object(long level, void *buffer, long size, bool *again,
 	void *unused, long unused_size)
@@ -283,11 +302,14 @@ long __stdcall garbage_delete_next_object(long level, void *buffer, long size, b
 	return result;
 }
 
-// Each level has one bit in levels. Gather fills the scratch buffer once per step.
-// The action can ask for another turn with the same buffer. No action uses the second buffer.
+// The two functions of a step. The action returns how many objects or characters it removed.
 typedef void (__stdcall *object_gc_gather)(long level, void *buffer, long size);
 typedef long (__stdcall *object_gc_action)(long level, void *buffer, long size, bool *again,
 	void *unused, long unused_size);
+
+// One step of a collection. It runs for the levels whose bits are set in levels.
+// gather, if the step has one, fills the scratch buffer once. The action can then ask for another turn with the
+// same buffer. No action uses the second buffer.
 struct s_object_gc_step
 {
 	dword levels;
@@ -296,6 +318,8 @@ struct s_object_gc_step
 	object_gc_action action;
 };
 
+// The steps in order. Memory is compacted before and after the garbage goes. Only a critical shortage then
+// removes swarms (groups of small creatures) and other characters.
 s_object_gc_step g_object_garbage_collection_table[] =
 {
 	{k_low_memory_only, false, 0, garbage_compact_memory},
@@ -334,7 +358,7 @@ void objects_collect_garbage()
 			level = _garbage_active_limit;
 	}
 
-	// Check the shortage before each action, including each attempt to delete a garbage object.
+	// Recheck the reason for automatic collection before each action, even a single deletion.
 	if (level != NONE)
 	{
 		bool critical = false;
@@ -426,9 +450,9 @@ bool __stdcall object_request_resources(long object_index, bool skip_bitmaps)
 	return result;
 }
 
-// Requests the definition's resources and returns true if the required resources, including
-// lightmap bitmaps, are ready. Requests ordinary textures without waiting for them.
-// A definition of NONE counts as ready.
+// Requests the resources that the object's tag lists, with the bitmaps, and returns true if the geometry,
+// lighting and sounds among them are ready. Ordinary textures can finish loading later. NONE gives true.
+// object_definition_request_resources does the same without skip_bitmaps and says what counts as ready.
 // @retail 0xbbe60
 bool object_definition_request_with_bitmaps(long definition_index)
 {
@@ -441,9 +465,11 @@ bool object_definition_request_with_bitmaps(long definition_index)
 	return result;
 }
 
-// Returns true if the predicted resources other than bitmaps are ready.
-// Requests missing geometry and vertex colors but only checks the sound cache.
-// For each version of each model part, it requests only the first detail level.
+// Requests the resources that the object's tag lists, without the bitmaps, and returns true if the geometry,
+// vertex colors and sounds among them are ready. NONE gives true.
+// Higher detail levels and later sound chunks need not be ready: it takes the first detail level of each version
+// of a model region and checks the first chunk of each sound variation. Sounds are never requested here, and
+// missing geometry gives false even if the geometry cache has no room to note the request.
 // @retail 0xbbe90
 bool object_definition_request_without_bitmaps(long definition_index)
 {
@@ -484,7 +510,8 @@ bool object_stores_pose(long object_index)
 	return result != 0;
 }
 
-// Records the search stamp and returns true only for the first visit to this slot.
+// Marks a slot with the stamp of a search and returns true only for the first visit to this slot.
+// Every search has a new stamp, so old marks need no clearing.
 static __forceinline bool object_mark_for_search(long index, long stamp)
 {
 	bool result = false;
@@ -552,7 +579,9 @@ void object_release_scenario_name(long object_index)
 
 void __stdcall object_nodes_build_from_pose(long object_index);
 
-// Creates the widgets (antennas, cloth and liquids) and attachments of an object. A projectile gets no widgets.
+// Creates the object's widgets (antennas, cloth and liquids) and the lights, looping sounds, effects and
+// contrails that its tag attaches to it. Whatever fails to start is left out. Projectiles get no widgets.
+// An attached beam, lens flare or liquid gets no instance here.
 // @retail 0xbe690
 void object_widgets_and_attachments_new(long object_index)
 {
@@ -564,8 +593,9 @@ void object_widgets_and_attachments_new(long object_index)
 	object_start_attachments(object_index);
 }
 
-// Rebuilds nodes and bounds for the starting object and its descendants. A machine encountered as
-// a child is skipped along with its entire subtree.
+// Updates the node matrices and bounds of the object and its descendants, except child machines and whatever is
+// attached to those. The object itself can be a machine.
+// A biped with a frozen ragdoll keeps its matrices, but its bounds are updated.
 // @retail 0xbd020
 void __stdcall object_refresh_nodes_and_bounds(long object_index)
 {
@@ -583,7 +613,7 @@ void __stdcall object_refresh_nodes_and_bounds(long object_index)
 	}
 }
 
-// Wakes every biped, vehicle and creature among an object and those attached to it.
+// Wakes sleeping bipeds, vehicles and creatures in this subtree along with their ancestors.
 // @retail 0xbc7b0
 void __stdcall object_wake_attached_units(long object_index)
 {
@@ -600,9 +630,9 @@ void __stdcall object_wake_attached_units(long object_index)
 	}
 }
 
-// Finds an object by its placement identifier. Returns the last matching object in table order, or NONE.
-// Only _placement_source_with_origin_bsp also compares the level section where the object began.
-// Each identifier starts at the unique ID and spans the next four bytes as well.
+// Finds an object by its placement identifier. Returns the last match in table order or NONE.
+// identifier_words points to the first word of an s_placement_identifier. One whose source is unset matches
+// nothing. Only _placement_source_with_origin_bsp also compares the level section where the object began.
 // @retail 0xbf760
 long object_find_by_identifier(long const *identifier_words)
 {
@@ -625,7 +655,8 @@ long object_find_by_identifier(long const *identifier_words)
 	return result;
 }
 
-// The allocator needs the object pointer in s_object_header_datum as a void * so it can move the object.
+// The same record as s_object_header_datum, with the object pointer as a void *. The allocator keeps the address
+// of this pointer and updates it when it moves the object.
 struct s_object_allocation_header
 {
 	short identifier;
@@ -646,15 +677,16 @@ inline s_object_common_datum *object_get_common_datum(long object_index)
 	return OBJECT_DATUM_AT(object_index);
 }
 
+// How an object finds one of the blocks that object_memory_append adds to it.
 struct s_object_data_block
 {
-	short size;
-	short offset;
+	short size;  // in bytes
+	short offset;  // from the start of the object, NONE for an empty block
 };
 CHECK_SIZE(s_object_data_block, 4);
 
-// Allocates an object and returns its index. Clears the requested bytes.
-// Failure releases any new header and returns -1.
+// Allocates an object of size bytes, all zero, and returns its index or NONE.
+// If the memory runs out, the new header is released again.
 // @retail 0xbc280
 long __stdcall object_allocate(short size)
 {
@@ -708,8 +740,9 @@ void __stdcall object_free(long object_index)
 }
 
 // Adds a cleared block to the end of an object's memory and returns true on success.
+// The block starts at a multiple of 1 << alignment_bits bytes from the start of the object.
 // Stores the block's size and offset at block_offset bytes into the object.
-// The object may move in memory. A size of 0 succeeds without taking memory and gives offset -1.
+// The object may move in memory. A size of 0 succeeds without taking memory and gives offset NONE.
 // @retail 0xbc380
 bool object_memory_append(long object_index, long block_offset, short size, long alignment_bits)
 {
@@ -741,7 +774,7 @@ bool object_memory_append(long object_index, long block_offset, short size, long
 	return result;
 }
 
-// Wakes the root object and requests its post-physics update if the root is active.
+// Wakes the root object and requests its update after physics (the late update) if the root is active.
 // The root is the topmost parent or the object itself if unattached.
 // The walk to wake attached units runs even if the root is inactive.
 // @retail 0xbba20
@@ -764,7 +797,7 @@ void object_request_late_update(long object_index)
 }
 
 // The first word of an item's own data, right after the common object data (s_item_data::flags in items.cpp).
-// item_update_held_by_player sets the bit.
+// item_update_held_by_player records whether a player controls the carrier.
 struct s_item_player_flags
 {
 	word : 3;
@@ -781,7 +814,6 @@ struct s_item_player_view
 CHECK_OFFSET(s_item_player_view, item, 0x12c);
 
 // Returns true if a child is tied to a player or an ancestor is a player-controlled unit.
-// Each child gets the full recursive check in object_is_tied_to_player.
 static __forceinline bool object_relative_has_player(s_object_common_datum *object)
 {
 	long index = object->first_child_index;
@@ -807,12 +839,12 @@ static __forceinline bool object_relative_has_player(s_object_common_datum *obje
 // Returns true if the object or a descendant is a player-controlled biped or vehicle or an item
 // carried by one, or if an ancestor is a player-controlled biped or vehicle.
 // Carried items include stowed items.
-// The PC version also counts a root unit kept for a campaign player and everything attached to it.
+// The PC version also counts a root unit kept for a campaign player's respawn and everything attached to it.
 // @retail 0xbeb30
 bool __stdcall object_is_tied_to_player(long object_index)
 {
-	// A unit kept for a player's respawn and the objects it carries name no player.
-	// They must survive when the game switches level sections.
+	// A kept unit has no controlling player and its weapons lose is_held_by_player, so the tests below miss them.
+	// Scripts could then delete them, and a change of the level's section could hide or delete them.
 	PORT_RETURN_IF(campaign_unit_is_kept(object_get_root(object_index)), true);
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	s_unit_record *unit = (s_unit_record *)object_try_get(object_index, k_object_unit_mask);
@@ -833,9 +865,10 @@ bool __stdcall object_is_tied_to_player(long object_index)
 	return result;
 }
 
-// Removes the lights of an object and its children from the map, connects them to it, or does both.
-// siblings includes the following siblings. A hidden object or one pending deletion ends that sibling walk.
-// With the ancestors known to be visible, each child needs to check only its own flags.
+// Removes the lit lights of an object and its descendants from the map, connects them to it, or does both in
+// that order. With siblings set, the objects after this one in its parent's list follow.
+// A hidden object or one pending deletion ends the walk at that level. Unless parents_visible is true, a hidden
+// or pending ancestor of an object ends it too. Only the low bytes of remove, add and siblings count.
 // @retail 0xbef30
 void __stdcall object_relink_attached_lights(long object_index, long remove, long add, long siblings, bool parents_visible)
 {
@@ -871,6 +904,7 @@ void __stdcall object_relink_attached_lights(long object_index, long remove, lon
 				}
 			}
 		}
+		// Lights that effects put on the object's nodes have no attachment slot.
 		if (TEST_FIELD_BIT(object->has_node_lights))
 			lights_reconnect_on_object(object_index, remove, add);
 		if (object->first_child_index != NONE)
@@ -882,8 +916,9 @@ void __stdcall object_relink_attached_lights(long object_index, long remove, lon
 }
 
 // Copies motion from physics when available and updates the object's nodes, bounds, lights and children.
-// Most objects rebuild nodes from the pose. A machine takes its node matrices from physics when the
-// component is active and has a movable body.
+// A machine (a door or a lift, for example) skips the pose builder. It takes node matrices from its physics bodies
+// if its physics is active and one of them can move. Keyframed bodies (their motion is prescribed) supply none,
+// and neither does a single root body.
 // @retail 0xbc820
 void __stdcall object_update_after_physics(long object_index)
 {
@@ -930,9 +965,10 @@ void __stdcall object_update_after_physics(long object_index)
 	object_adjust_node_matrices(object_index);
 }
 
-// Ticks awake objects and their children before physics and returns true to keep the object and
-// its ancestors awake. An awake object attached this tick returns true without ticking again.
-// A pending late update can keep the object awake even when the function returns false.
+// Ticks an awake object and its children before physics and returns true to keep the object and its ancestors
+// awake. A sleeping object returns false and an awake one attached during this tick returns true, and neither of
+// them nor their children are ticked.
+// A pending update after physics can keep the object awake even when the function returns false.
 // @retail 0xbc470
 bool __stdcall object_tick_before_physics(long object_index)
 {
@@ -945,12 +981,14 @@ bool __stdcall object_tick_before_physics(long object_index)
 		else
 		{
 			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-			// Renew the request for a late update if a platform is carrying this object.
+			// Each tick drops the object's request for an update after physics. If a platform carries the
+			// object, the request goes to its root, which takes it only if active.
 			header->flags &= ~(long)k_object_header_late_update;
 			if (TEST_FIELD_BIT(object->carried_by_platform))
 				object_request_late_update(object_index);
 
-			// Apply network smoothing and advance animation blends before the type-specific update.
+			// In a distributed game, smoothing moves the shown place on toward the true one, or ends if the
+			// object is attached to another. Blends advance only with an animation graph.
 			long mode = g_current_game->simulation_mode;
 			if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority &&
 				(object->smoothing_flags & k_object_smoothing_active))
@@ -961,6 +999,8 @@ bool __stdcall object_tick_before_physics(long object_index)
 				if (animation->graph_tag_index != NONE)
 					keep_awake = animation->blend_counters_update();
 			}
+
+			// The tick of the object's type comes before damage and tint colors.
 			keep_awake |= object_dispatch_update(object_index);
 			keep_awake |= object_advance_timers(object_index);
 			keep_awake |= object_update_tint_colors(object_index);
@@ -972,10 +1012,13 @@ bool __stdcall object_tick_before_physics(long object_index)
 				keep_awake |= object_tick_before_physics(child);
 				child = OBJECT_DATUM_AT(child)->next_sibling_index;
 			}
+
+			// Active physics limits the speeds and applies gravity.
 			if (object->havok_component_index != NONE && TEST_FIELD_BIT(object->physics_active))
 				havok_component_step_velocities((s_havok_component *)(g_havok_components->data +
 					(object->havok_component_index & k_record_pool_index_mask) * (long)sizeof(s_havok_component)));
 
+			// The object falls asleep once awake_ticks has run out and nothing else keeps it awake.
 			if (object->awake_ticks > 0)
 			{
 				object->awake_ticks--;
@@ -988,8 +1031,9 @@ bool __stdcall object_tick_before_physics(long object_index)
 	return keep_awake;
 }
 
-// Releases an object's attached lights and looping sounds, finishes its effects and cuts loose its contrails.
-// Returns the flags after clearing the light and looping sound bits.
+// Releases attached lights and looping sounds, stops effects and detaches contrails, and empties the slots.
+// A stopped effect emits nothing more but lasts until its particle systems are gone.
+// Returns the object's flags with the light and looping sound bits cleared.
 // @retail 0xbee60
 dword object_attachments_release(long object_index)
 {

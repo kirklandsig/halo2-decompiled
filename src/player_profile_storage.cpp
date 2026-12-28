@@ -241,8 +241,8 @@ bool player_profile_find_by_name(wchar_t const *name, s_player_profile_settings 
 // Each color and emblem choice advances the game random seed once.
 PRIVATE inline long player_profile_random(long range)
 {
-	g_random_seeds->seed = g_random_seeds->seed * k_random_multiplier + k_random_increment;
-	return (long)(g_random_seeds->seed >> (long)k_random_result_shift) % range;
+	g_random_seeds->local_seed = g_random_seeds->local_seed * k_random_multiplier + k_random_increment;
+	return (long)(g_random_seeds->local_seed >> (long)k_random_result_shift) % range;
 }
 
 /* Makes a profile file under a name, with the defaults and a random appearance. Returns its file index, or

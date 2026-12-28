@@ -16,7 +16,7 @@ struct s_update_state;
    own unit or an update carrying the unit's death flag, period_out stays at -1. The observer's
    own unit takes precedence. For other updates period_out gets the interval in milliseconds and
    the priority accounts for elapsed time and whether a vehicle has a driver. */
-real simulation_entity_get_update_relevance(real *relevance_out, s_creation_request const *request,
+real simulation_entity_get_update_relevance(real *relevance_out, s_entity_relevance_request const *request,
 	s_update_state const *state, long *period_out);
 
 #endif

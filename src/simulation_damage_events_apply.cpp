@@ -88,7 +88,7 @@ bool c_damage_section_response_event_definition::apply(long entity_count, long c
 						if (long_clamp_to_range(event->kind, _damage_section_destroy, _damage_section_delay_effect) == event->kind)
 						{
 							long permutation_bit = event->response_index;
-							if (!(states[region_index].destroyed_permutations & (1 << permutation_bit)))
+							if (!(states[region_index].spent_stages & (1 << permutation_bit)))
 							{
 								if (event->kind != _damage_section_delay_effect ||
 									region->permutations[permutation_bit].effect_index != NONE)

@@ -12,8 +12,9 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* Vertex shader entries for models and effects. vertex_shader_get_variant selects the intervening
-   entries for parts of the level and models. */
+/* Entries of a vertex shader tag (s_shader_tag), which has one vertex program for each kind of vertices.
+   Parts of the level and of models choose theirs by vertex kind (vertex_shader_get_variant). Kinds 0 to 2 use the entry
+   of that number. Kind 3 uses the section's program index plus 2 or, if the shader has no such entry, entry 0. */
 enum
 {
 	_vertex_shader_variant_mesh = 1,  /* placed models and particle models */
@@ -27,22 +28,24 @@ enum
 #define SHADER_RANGE_FIRST(range) ((range) & k_shader_range_first_mask)
 #define SHADER_RANGE_COUNT(range) ((range) >> k_shader_range_count_shift)
 enum { k_shader_range_count_mask = 0xfe00 };
-/* The byte test in shader_pass_apply skips the ninth bit of the first index. */
+/* shader_pass_apply tests the count in the range's high byte, whose low bit still belongs to the first index. */
 #define k_shader_range_high_byte 1
 #define k_shader_range_count_high_byte_mask 0xfe
 
-/* A variant can require a sky reflection or refraction image before drawing. */
+/* Bits of s_shader_pass_program_view::flags. The variant reads the image of the sky's reflection or the one for
+   refraction, which has to be ready before it draws. */
 enum
 {
 	_shader_variant_reads_sky_reflection_bit = 19,
 	_shader_variant_reads_refraction_bit = 20,
 };
 
-/* If this bit is set, the last stage of the block is the final stage of the program. */
+/* A bit of s_shader_combiner_block::flags. The last stage of such a block is the final stage of the program. */
 enum { k_combiner_block_has_final_stage = 1 };
 
-/* The low four bits select a vertex slot. Bit 4 selects a constant instead of an attribute.
-   Bits 5 to 9 select components. Animated values use bits 10 to 12 for a material texture, counting from 0.
+/* How s_shader_value_target::destination names the place of a vertex value. The low four bits select a slot, and bit 4
+   makes it a constant instead of an attribute. Bits 5 to 9 select components (e_shader_value_component).
+   Animated values use bits 10 to 12 for a material texture, counting from 0.
    Shader inputs use bits 13 to 15 for a texture stage, counting from 1. Zero gives a size of 1 by 1. */
 #define k_shader_vertex_value_index_mask 15
 #define k_shader_vertex_value_constant_bit 4
@@ -77,8 +80,8 @@ enum
 	k_shader_pixel_constant_signed_flag = 0x800,  /* the input runs from -1 to 1 */
 };
 
-/* A target can fill one component, a color, or part of a texture transform.
-   A shader input can supply the texture size with zero offset. */
+/* Which of the four components of a vertex value a target fills, and with what: one number, a color or a part of a
+   texture transform. For a transform, a shader input supplies the size of a texture and a zero offset. */
 enum e_shader_value_component
 {
 	_shader_value_x = 0,
@@ -107,7 +110,7 @@ enum e_shader_value_component
 	_shader_value_volume_row_w,
 };
 
-/* The wave transforms a value before storage. An input from 0 to 1 covers one whole turn. */
+/* Transforms a scalar before storage. Inversion gives 1 - x. Sine and cosine use turns. */
 enum e_shader_value_wave
 {
 	_shader_wave_none = 0,
@@ -126,8 +129,9 @@ enum e_shader_input_type
 	_shader_input_switch = 3,
 };
 
-/* The textures that the engine supplies to a shader. shader_load_textures selects the lightmap for
-   shader_state_bind_textures to bind. texture_stage_set_engine_source handles the other sources.
+/* Textures that a pass takes from the engine instead of the material (s_shader_texture_binding::engine_texture).
+   texture_stage_set_engine_source sets all but the lightmap. shader_load_textures marks a usable lightmap for binding.
+   Without one it sets the default bitmap tag and leaves the stage unmarked.
    _engine_texture_globals_0c is bitmap0c of s_render_globals_definition. */
 enum e_engine_texture
 {
@@ -140,7 +144,7 @@ enum e_engine_texture
 	_engine_texture_depth = 6,
 	_engine_texture_object_shadow_map = 8,
 	_engine_texture_spherical_light = 9,
-	_engine_texture_light = 10,                /* the light's own shader, its bitmap or the screen copy */
+	_engine_texture_light = 10,                /* Screen copy, light shader result, light bitmap or default bitmap. */
 	_engine_texture_lightmap = 11,
 	_engine_texture_light_bitmap = 12,
 	_engine_texture_shadow_map = 13,
@@ -156,19 +160,21 @@ enum e_engine_texture
 	_engine_texture_current_frame = 23,        /* what is drawn so far of the frame being drawn */
 	_engine_texture_first_filter = 24,         /* the results of a screen effect's two filters */
 	_engine_texture_second_filter = 25,
-	_engine_texture_material_bitmap = 26,      /* the bitmap of the fifth pair in bitmap_index_table */
+	_engine_texture_material_bitmap = 26,      /* Fifth bitmap_index_table pair. NONE selects the default material's pair. */
 	_engine_texture_crosshair = 27,
 };
 
+/* Values of s_shader_texture_binding::texture and flags. */
 enum
 {
 	k_shader_binding_no_texture = 0xff,
-	/* The shader reads the size of the bitmap, which is stored for linear bitmaps */
+	/* Stores linear bitmap dimensions in the material slot after copying it to the stage. */
 	k_shader_binding_uses_size_flag = 2,
 };
 
 enum
 {
+	/* Words in a mask of the shader inputs of one type, with a bit for each input. */
 	k_shader_input_mask_words = 2,
 	/* In s_shader_pass_program_view the pixel program starts at byte 6.
 	   Its first separately named field, texture_modes, starts at byte 0xde. */
@@ -191,7 +197,7 @@ struct s_shader_entry
 CHECK_SIZE(s_shader_entry, 0x1c);
 CHECK_OFFSET(s_shader_entry, byte_count, 0xc);
 
-/* A vertex shader tag holds one entry for each vertex layout it supports. */
+/* Vertex programs indexed by variant. A valid entry needs one complete instruction. */
 struct s_shader_tag
 {
 	long unknown00;
@@ -227,8 +233,9 @@ struct s_shader_pass_program_view
 	dword scalar_mask[k_shader_input_mask_words];
 	dword switch_mask;
 	dword flags;
-	/* The render states to put back when another pass follows */
+	/* States to restore on a pass definition change, variant change or shader reset. */
 	word closing_render_state_range;
+	/* What the shader inputs set, as ranges of input_targets. */
 	word input_render_state_range;
 	word input_sampler_state_range;
 	word input_pixel_color_range;
@@ -249,11 +256,12 @@ CHECK_OFFSET(s_shader_pass_program_view, flags, 0x118);
 CHECK_OFFSET(s_shader_pass_program_view, closing_render_state_range, 0x11c);
 CHECK_OFFSET(s_shader_pass_program_view, input_vertex_value_range, 0x124);
 
-/* A detail level of a material. The queue picks the first group whose threshold the scaled
-   screen size reaches, falling back to the last group. */
+/* One level of detail of a material, with a range of passes for each stage of drawing (e_render_mode). The renderer
+   takes the first group whose threshold the scaled screen size reaches, or the last group if none qualifies.
+   Always-best mode takes the first group. Without any group the choice is -1. */
 struct s_shader_stage_group
 {
-	word stage_range;
+	word stage_range; /* In s_shader_pass_tables::stage_ranges, one entry per stage. */
 	dword stage_mask; /* One bit per render mode this group supports. */
 	real detail_threshold;
 };
@@ -262,12 +270,12 @@ CHECK_OFFSET(s_shader_stage_group, stage_range, 0x0);
 CHECK_OFFSET(s_shader_stage_group, stage_mask, 0x2);
 CHECK_OFFSET(s_shader_stage_group, detail_threshold, 0x6);
 
-/* One pass in a material's stage. The tag supplies the program and the range selects fixed values. */
+/* One pass of a material in a stage of drawing. The tag supplies the program and the range selects fixed values. */
 struct s_shader_pass_entry
 {
 	byte unknown00[4];
 	long pass_tag;
-	word variant_range;
+	word variant_range; /* In s_shader_pass_tables::variants. */
 };
 CHECK_SIZE(s_shader_pass_entry, 0xa);
 CHECK_OFFSET(s_shader_pass_entry, pass_tag, 0x4);
@@ -281,7 +289,7 @@ struct s_shader_combiner_block
 	byte unknown00[2];
 	byte flags;
 	byte unknown03;
-	word stage_range;
+	word stage_range; /* In s_shader_pass_definition::combiner_stages. */
 };
 CHECK_SIZE(s_shader_combiner_block, 0x6);
 CHECK_OFFSET(s_shader_combiner_block, flags, 0x2);
@@ -299,21 +307,21 @@ struct s_shader_value_target
 		struct
 		{
 			byte render_state; /* Row in g_shader_render_state_parameter_table. */
-			byte render_state_type;
+			byte render_state_type; /* e_shader_input_type, a number or a color. */
 		};
 		struct
 		{
-			byte stage;
+			byte stage; /* Texture stage. */
 			byte sampler_state; /* Row in g_shader_texture_stage_parameter_table. */
 		};
 	};
 	union
 	{
-		/* Bits 0 to 2 select an entry in g_shader_color_channel_mask_table. In order, the choices
-		   are red, green, blue, alpha, all three colors, red, green and blue.
-		   Bits 3 to 5 select an e_shader_value_wave. */
+		/* The channels of a color that the value fills. Bits 0 to 2 select red, green, blue, alpha, RGB, red, green or
+		   blue. For a shader input, numbers 5 to 7 give the texture width instead of a color's channel.
+		   Bits 3 to 5 select the wave of a scalar (e_shader_value_wave). */
 		byte channels;
-		byte sampler_state_type;
+		byte sampler_state_type; /* e_shader_input_type, as above. */
 	};
 	byte source; /* Index in the source table for this kind of value. */
 };
@@ -357,7 +365,7 @@ CHECK_OFFSET(s_shader_pass_tables, fixed_value_targets, 0x24);
 struct s_shader_combiner_part
 {
 	short switch_index; /* NONE always selects the first block. */
-	word block_range;
+	word block_range; /* In s_shader_pass_definition::combiner_blocks. */
 };
 CHECK_SIZE(s_shader_combiner_part, 4);
 
@@ -376,11 +384,11 @@ struct s_shader_combiner_stage
 CHECK_SIZE(s_shader_combiner_stage, 0x20);
 CHECK_OFFSET(s_shader_combiner_stage, constant0, 0x10);
 
-/* A pass binds a material texture to a stage. With k_shader_binding_no_texture it looks at
+/* The texture that a pass binds to a texture stage. With k_shader_binding_no_texture it looks at
    engine_texture. If that too is empty (_engine_texture_none), it sets the stage's bitmap tag to NONE. */
 struct s_shader_texture_binding
 {
-	byte texture;
+	byte texture; /* Material texture slot, or k_shader_binding_no_texture. */
 	byte engine_texture; /* e_engine_texture */
 	byte stage;
 	byte flags;
@@ -397,7 +405,7 @@ struct s_shader_render_state
 #pragma pack(pop)
 CHECK_SIZE(s_shader_render_state, 5);
 
-/* The settings of a texture stage. The filters and the small numbers have four bits each. */
+/* Texture stage settings. The first four bytes hold four-bit fields. */
 struct s_shader_sampler_states
 {
 	byte filters;     /* Minification filter in the high four bits. */
@@ -452,22 +460,30 @@ struct s_shader_pass_tag
 };
 CHECK_OFFSET(s_shader_pass_tag, definition, 0x20);
 
-/* The part of the queue's s_sort_record that a draw uses to select its shader programs. */
+/* The record of one draw in the render queue. This is s_sort_record (render_queue.h) up to pass, for files that draw
+   from such a record without that header. Cloth and the ring around a hill read material_variant from it.
+   The queue sorts by the other fields. Most stages compare pass, key, group and vertex_shader_variant. Light transfer
+   compares group and subkey first, then pass, key, geometry_key and index. */
 struct s_sorted_draw_record_view
 {
-	word index; /* Source in the draw queue. */
-	word key; /* Low word of the material tag index. */
-	byte variant; /* Material variant within the pass. */
-	byte group; /* Sort group for rigid geometry, skinned geometry, effects or placed quads. */
-	word subkey;
-	word format; /* Vertex shader variant. */
+	/* The source in the draw queue and the low word of the material's tag index. Transparent layers leave both unset. */
+	word index;
+	word key;
+	byte material_variant; /* Variant of the shader pass. */
+	byte group; /* Kind of geometry, one of the _sort_group_ values in render_queue.h. */
+	word subkey; /* The system index for particles, k_no_sort_subkey for most others. Visible parts leave it unset. */
+	word vertex_shader_variant;
 	word unknown0a;
-	dword geometry_key; /* Groups draws of the same geometry for sorting. */
+	/* The model and section of a visible part or the handle of a batch of placements. Particles, beams and queued
+	   surfaces have NONE. A visible part of vertex kind 0 leaves it unset. */
+	dword geometry_key;
+	/* A visible part gives the address of the variant it selected. A queued surface always gives the first variant of the
+	   pass, even if it selected another. Particles, beams and placements select the first. */
 	s_shader_pass_program_view const *pass;
 };
 CHECK_SIZE(s_sorted_draw_record_view, 0x14);
-CHECK_OFFSET(s_sorted_draw_record_view, variant, 4);
-CHECK_OFFSET(s_sorted_draw_record_view, format, 8);
+CHECK_OFFSET(s_sorted_draw_record_view, material_variant, 4);
+CHECK_OFFSET(s_sorted_draw_record_view, vertex_shader_variant, 8);
 CHECK_OFFSET(s_sorted_draw_record_view, geometry_key, 0xc);
 CHECK_OFFSET(s_sorted_draw_record_view, pass, 0x10);
 

@@ -27,6 +27,7 @@ enum
 #define k_event_sound_repeat_seconds 0.9f
 
 // A sound in the queue. Only the first one counts down or plays.
+// delay_ticks counts steps of the game clock.
 struct s_queued_event_sound
 {
 	long sound_index;
@@ -36,8 +37,8 @@ struct s_queued_event_sound
 	short delay_ticks;
 };
 
-// One event in the history, known by its hash, with the sounds requested for it so far.
-// A request counts even if playback fails or the queue is full.
+// An event hash and its first four distinct sound requests, even failed ones.
+// Respawn cues can still play when all four slots are full.
 struct s_event_history_entry
 {
 	dword hash;
@@ -180,8 +181,8 @@ s_event_history_entry *game_event_sound_get_history(s_event *key)
 	return &g_game_event_sounds.history[history_index];
 }
 
-/* Advances the first entry in the sound queue by one tick. Only that entry counts down.
-   The game tries to play its sound when the delay drops from zero to NONE.
+/* Advances only the first queued sound by one tick. When the delay drops from zero to NONE,
+   the game tries to play the sound unless its index is NONE, as in the silent startup delay.
    A later tick removes the entry once playback stops or if the sound could not start. */
 // @retail 0x23f000
 void game_event_sound_queue_update(void)

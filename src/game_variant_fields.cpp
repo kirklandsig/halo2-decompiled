@@ -1,6 +1,6 @@
 // @flags /O1 /arch:SSE /Gr
-// The variant menus use this table to read and write settings by index. Presets and game type defaults
-// use it to override individual settings in s_game_variant.
+// The menus for a game variant (a set of multiplayer rules) use this table to read and write settings by index.
+// Presets and game type defaults use it to override individual settings in s_game_variant.
 // Each function in the table gives the byte offset and storage type of one field. For flags it also
 // gives the bit number. The menu reads and writes through a pointer of the selected type.
 // Start at game_variant_read_menu_option and game_variant_set_setting, at the end.
@@ -166,7 +166,7 @@ t_variant_field_info g_game_variant_fields_table[k_variant_setting_count] =
 	game_variant_carrier_camouflage_field, game_variant_respawn_balance_field,
 };
 
-// Locates the setting that ends a match after a fixed number of rounds or wins.
+// Locates the round or win limit. A match lasts at most 32 rounds.
 // @retail 0x236ae6
 void __stdcall game_variant_round_limit_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -175,7 +175,7 @@ void __stdcall game_variant_round_limit_field(long *type, long *offset, u_varian
 	parameter->scale = 1.0f;
 }
 
-// Locates the score needed to win a round, shared by all nine score settings.
+// Locates the score needed to win a round. All nine settings share it. Zero disables it.
 // @retail 0x236b0d
 void __stdcall game_variant_score_limit_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -184,7 +184,7 @@ void __stdcall game_variant_score_limit_field(long *type, long *offset, u_varian
 	parameter->scale = 1.0f;
 }
 
-// Locates the time limit in seconds for each round.
+// Locates the round time limit in seconds before overtime. Zero disables it.
 // @retail 0x236b34
 void __stdcall game_variant_time_limit_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -240,7 +240,8 @@ void __stdcall game_variant_setting_0f_field(long *type, long *offset, u_variant
 	parameter->scale = 1.0f;
 }
 
-// Locates the limit on living players per side that determines who must wait to respawn.
+// Locates the limit on living players that holds up respawns per team or, without teams, per game.
+// Zero disables the limit.
 // @retail 0x236c0c
 void __stdcall game_variant_living_players_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -258,7 +259,7 @@ void __stdcall game_variant_lives_field(long *type, long *offset, u_variant_fiel
 	parameter->scale = 1.0f;
 }
 
-// Locates the base delay in seconds before a dead player can respawn.
+// Locates the base respawn delay or wave interval in seconds.
 // @retail 0x236c5a
 void __stdcall game_variant_respawn_time_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -267,7 +268,8 @@ void __stdcall game_variant_respawn_time_field(long *type, long *offset, u_varia
 	parameter->scale = 1.0f;
 }
 
-// Locates the extra seconds added to the respawn timer when a player kills themselves.
+// Locates the extra seconds before respawn after a suicide. The penalty can delay entry into a respawn wave or
+// countdown.
 // @retail 0x236c81
 void __stdcall game_variant_suicide_penalty_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -276,7 +278,8 @@ void __stdcall game_variant_suicide_penalty_field(long *type, long *offset, u_va
 	parameter->scale = 1.0f;
 }
 
-// Locates the setting for normal, disabled or triple player shields.
+// Locates the setting for normal, disabled or triple shields.
+// Triple shields require a separate flag for the Juggernaut.
 // @retail 0x236ca8
 void __stdcall game_variant_shields_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -303,7 +306,8 @@ void __stdcall game_variant_camouflage_field(long *type, long *offset, u_variant
 	parameter->bit = _variant_camouflage_bit;
 }
 
-// Identifies the flag that permits players to change teams from the pause menu.
+// Identifies the flag that lets players change teams from the pause menu in custom games
+// with teams or a no-team option.
 // @retail 0x236d0c
 void __stdcall game_variant_team_switching_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -312,7 +316,7 @@ void __stdcall game_variant_team_switching_field(long *type, long *offset, u_var
 	parameter->bit = _variant_team_switching_bit;
 }
 
-// Locates the rule for adding points to a team or using its lowest or highest player score.
+// Locates the rule for adding team points or raising the team score to the lowest or highest player score.
 // @retail 0x236d2d
 void __stdcall game_variant_team_scoring_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -322,6 +326,7 @@ void __stdcall game_variant_team_scoring_field(long *type, long *offset, u_varia
 }
 
 // Locates the rule for respawning with teammates, at fixed intervals or after an individual delay.
+// A teammate's countdown can shorten the delay only if it meets the minimum wait.
 // @retail 0x236d54
 void __stdcall game_variant_team_respawn_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -339,7 +344,8 @@ void __stdcall game_variant_friendly_fire_field(long *type, long *offset, u_vari
 	parameter->bit = _variant_friendly_fire_bit;
 }
 
-// Locates the extra respawn delay charged to a player for killing a teammate.
+// Locates the extra seconds before the killer's next respawn if the victim is nonhostile
+// and has a zero respawn timer.
 // @retail 0x236d9c
 void __stdcall game_variant_betrayal_penalty_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -366,7 +372,8 @@ void __stdcall game_variant_damage_resistance_field(long *type, long *offset, u_
 	parameter->bit = _variant_damage_resistance_bit;
 }
 
-// Identifies the flag that delays respawns on the larger team to keep team sizes even.
+// Identifies the flag that delays respawns on larger teams to balance play.
+// The limit allows at least two places per team.
 // @retail 0x236e05
 void __stdcall game_variant_respawn_balance_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -375,8 +382,9 @@ void __stdcall game_variant_respawn_balance_field(long *type, long *offset, u_va
 	parameter->bit = _variant_respawn_balance_bit;
 }
 
-// Identifies a flag for flag and bomb returns on touch, Slayer death penalties, extra damage dealt on the
-// hill, damage resistance of the ball carrier or Juggernaut camouflage, depending on mode.
+// Identifies a flag for touch returns, Slayer death penalties, extra damage dealt on the hill,
+// ball carrier damage resistance or Juggernaut camouflage. Touch returns apply to friendly
+// flags and enemy bombs away from home until the finish countdown starts.
 // @retail 0x236e26
 void __stdcall game_variant_touch_return_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -394,8 +402,8 @@ void __stdcall game_variant_objective_mode_field(long *type, long *offset, u_var
 	parameter->scale = 1.0f;
 }
 
-// Identifies a flag for requiring the home flag to score, resisting damage on the hill or losing a point for
-// kills between players who are not the Juggernaut, depending on mode.
+// Identifies a flag for requiring the home flag to score when each team has a flag,
+// resisting damage on the hill or losing a point for kills between two non-Juggernauts.
 // @retail 0x236e6e
 void __stdcall game_variant_home_flag_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -404,7 +412,8 @@ void __stdcall game_variant_home_flag_field(long *type, long *offset, u_variant_
 	parameter->bit = _variant_home_flag_bit;
 }
 
-// Locates the time in seconds before a dropped flag or bomb returns home.
+// Locates the return timer in seconds for a dropped flag or bomb.
+// A nearby eligible player pauses it unless the bomb is armed.
 // @retail 0x236e8f
 void __stdcall game_variant_objective_reset_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -431,7 +440,8 @@ void __stdcall game_variant_carrier_damage_field(long *type, long *offset, u_var
 	parameter->scale = 1.0f;
 }
 
-// Identifies a flag for carrier vehicle use, camouflage on the hill or increased Juggernaut damage.
+// Identifies a flag for carrying flags or bombs into vehicles, camouflage on the hill
+// or increased Juggernaut damage.
 // @retail 0x236f04
 void __stdcall game_variant_carrier_vehicle_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -440,7 +450,8 @@ void __stdcall game_variant_carrier_vehicle_field(long *type, long *offset, u_va
 	parameter->bit = _variant_carrier_vehicle_bit;
 }
 
-// Locates the rule that decides when a flag or bomb marker appears on the HUD.
+// Locates the rule for when the HUD marks friendly flags, enemy bombs and neutral objectives.
+// Friendly carriers show the item on their teammate marker instead.
 // @retail 0x236f25
 void __stdcall game_variant_objective_marker_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -476,7 +487,8 @@ void __stdcall game_variant_bomb_arming_field(long *type, long *offset, u_varian
 	parameter->scale = 1.0f;
 }
 
-// Locates the delay between planting the bomb and the explosion.
+// Locates the bomb fuse in seconds. Each second the fuse is capped at the longer of five
+// seconds and the return time. Returning the bomb can detonate it early.
 // @retail 0x236fb5
 void __stdcall game_variant_bomb_fuse_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -486,7 +498,8 @@ void __stdcall game_variant_bomb_fuse_field(long *type, long *offset, u_variant_
 	parameter->scale = 1.0f;
 }
 
-// Identifies a flag for keeping bomb charge on a drop or giving the Juggernaut unlimited ammunition.
+// Identifies a flag for keeping bomb charge on drops away from home or giving the Juggernaut
+// unlimited ammunition. Losing charge does not disarm a bomb.
 // @retail 0x236fdc
 void __stdcall game_variant_retained_charge_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -522,8 +535,8 @@ void __stdcall game_variant_oddball_marker_field(long *type, long *offset, u_var
 	parameter->scale = 1.0f;
 }
 
-// Identifies a flag for objective overtime, Slayer suicide penalties, scoring by every team member on the
-// hill, camouflage of the ball carrier or Juggernaut shields, depending on mode.
+// Identifies a flag for objective overtime, Slayer suicide penalties, scoring by every team member
+// on the hill, camouflage of the ball carrier or triple Juggernaut shields, depending on mode.
 // @retail 0x237072
 void __stdcall game_variant_objective_overtime_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -532,9 +545,9 @@ void __stdcall game_variant_objective_overtime_field(long *type, long *offset, u
 	parameter->bit = _variant_objective_overtime_bit;
 }
 
-// Identifies a flag for Slayer bonuses, uncontested hill scoring, Oddball vehicle use or the
-// Juggernaut's motion sensor, depending on the mode. Uncontested scoring requires exactly one
-// team in the hill, or exactly one player in a game without teams.
+// Identifies a flag for Slayer bonuses, uncontested hill scoring, carrying the ball into
+// vehicles or the Juggernaut's motion sensor. An uncontested hill holds exactly one team
+// or, without teams, one player.
 // @retail 0x23708e
 void __stdcall game_variant_slayer_bonus_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -645,7 +658,7 @@ void __stdcall game_variant_seventh_vehicle_field(long *type, long *offset, u_va
 	parameter->scale = 1.0f;
 }
 
-// Locates the weapon set that determines which weapons replace the default map pickups.
+// Locates the weapon set that replaces or removes map weapons listed in the multiplayer globals.
 // @retail 0x237259
 void __stdcall game_variant_weapon_set_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -664,7 +677,7 @@ void __stdcall game_variant_shield_pickup_field(long *type, long *offset, u_vari
 }
 
 // Identifies the flag that allows camouflage pickups regardless of the shield setting.
-// Camouflage is the first powerup in the list.
+// Camouflage comes first in individual_pickup_references.
 // @retail 0x2372a1
 void __stdcall game_variant_camouflage_pickup_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -673,7 +686,7 @@ void __stdcall game_variant_camouflage_pickup_field(long *type, long *offset, u_
 	parameter->bit = _variant_camouflage_pickup_bit;
 }
 
-// Identifies the flag that enables or removes both grenade pickups in the first map item group.
+// Identifies the flag that allows both grenade pickups listed in paired_pickups.
 // @retail 0x2372c2
 void __stdcall game_variant_grenade_pickups_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -727,7 +740,8 @@ void __stdcall game_variant_teams_field(long *type, long *offset, u_variant_fiel
 	parameter->bit = _variant_teams_bit;
 }
 
-// Locates the limit for filling empty team slots. Zero allows eight. Teams players chose stay in play.
+// Locates the limit for filling empty team slots. Zero allows eight teams.
+// Teams chosen by players stay in play even above the limit.
 // @retail 0x237397
 void __stdcall game_variant_team_limit_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -737,6 +751,7 @@ void __stdcall game_variant_team_limit_field(long *type, long *offset, u_variant
 }
 
 // Writes a menu value to the variant's setting with this index. Ignores an index without a setting.
+// A nonzero value sets a flag. Numeric values are stored without a range check.
 // Every numeric setting in this table has scale 1. The integer cases round the reciprocal before multiplying.
 // @retail 0x2373be
 void game_variant_set_setting(long setting_index, void *variant, long field_store_amount)
@@ -789,6 +804,7 @@ void game_variant_set_setting(long setting_index, void *variant, long field_stor
 }
 
 // Returns the menu value for this setting, or zero if the variant or setting is missing.
+// Byte choices read as unsigned even though the variant stores them in char fields.
 // @retail 0x2374f0
 long game_variant_read_menu_option(void *variant, long setting_index)
 {

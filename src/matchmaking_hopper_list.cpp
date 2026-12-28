@@ -632,7 +632,7 @@ bool matchmaking_hopper_choose_map(long index, long *map_id, byte *settings)
 		if (total > 0)
 		{
 			/* the first map at which their sum reaches a random number */
-			long choice = random_range(&g_random_seeds->seed, 1, (short)(total + 1));
+			long choice = random_range(&g_random_seeds->local_seed, 1, (short)(total + 1));
 			long sum = 0;
 
 			for (i = 0; i < block.map_count && selected == NONE; i++)

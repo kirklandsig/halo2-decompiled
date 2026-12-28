@@ -9,29 +9,6 @@
 #include "game_variant_validation.h"
 #include "value_limits.h"
 
-enum
-{
-	// Round limits are choices. Values 0 through 3 count rounds played and 4 through 6 count wins.
-	k_variant_max_round_limit = 6,
-	k_variant_max_score = 0x7fff,
-	k_variant_max_lives = 0x7fff,
-	k_variant_max_shield_mode = 2,
-	k_variant_max_team_scoring = 2,
-	k_variant_max_team_respawn_mode = 2,
-	k_variant_max_respawn_rate = 3,
-	k_variant_max_vehicle_choice_1_2 = 7,
-	k_variant_max_vehicle_choice_3_5 = 4,
-	k_variant_max_vehicle_choice_6_7 = 6,
-	k_variant_max_pickup_palette = 0x13,
-	k_variant_max_starting_weapon = 0x14,
-	k_variant_max_speed = 2,
-	k_variant_max_carrier_damage = 1,
-	k_variant_max_marker_mode = 3,
-	k_variant_max_objective_mode = 2,
-	k_variant_max_balls = 3,
-	k_variant_max_territories = 8
-};
-
 // Fills and returns the variant with the defaults for the selected game type.
 // The original calls this wrapper out of line but inlines variant_defaults_initialize inside it.
 __declspec(noinline) s_game_variant *__stdcall game_variant_initialize_defaults(s_game_variant *variant, long defaults_index);

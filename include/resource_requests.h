@@ -1,8 +1,10 @@
 /* Local cameras blend between commands and predict what the game will need to draw and play.
-   Visibility, fog and open doors affect the view. Tags list geometry, lighting, textures and sounds.
-   Also declares geometry part lookup (geometry_part_list_find_index) and structure instance collision
-   shape construction (structure_bsp_build_instance_shapes).
-   camera_observer_update_all does the work of a frame. */
+   Start at camera_observer_update_all for a frame and at predicted_resources_request for the list of geometry,
+   lighting, textures and sounds that a tag (a map asset) predicts.
+   The level (the structure) is divided into clusters, such as rooms. Portals are the openings between them, and
+   doors in portals affect which clusters can be seen (cluster_get_visible_clusters).
+   Also declares a fog test, the lookup of a geometry part and collision shapes for structure instances, which are
+   repeated pieces of level geometry. */
 
 #ifndef RESOURCE_REQUESTS_H
 #define RESOURCE_REQUESTS_H
@@ -13,7 +15,7 @@
 enum e_predicted_resource_mode
 {
 	_predicted_resources_all = 0,
-	/* Skip ordinary and lightmap bitmaps. Use only the first detail level of each version
+	/* Skip ordinary and lightmap bitmaps. Use only the farthest detail level of each version
 	   of each model region. Each version is called a permutation. */
 	_predicted_resources_without_bitmaps = 1,
 	/* Request ordinary textures at full size and raised priority without waiting. Other requests still run. */
@@ -32,16 +34,18 @@ struct s_bitmap_tag_reference_list;
 /* Elapsed seconds multiplied by the camera time scale for this update. */
 extern real g_camera_observer_time_step;
 
-/* Returns the address of the section's s_draw_geometry, or zero if the geometry cache does not hold it. Marks its
-   block as used. Without a cache the geometry is always there. */
+/* Returns the address of the section's s_draw_geometry. With a cache, marks an existing block as used and
+   returns zero until its data is ready. Starts no read. Without a cache, returns the stored address unchecked. */
 long __fastcall structure_geometry_get_address(s_structure_geometry_resource *resource);
 
 /* Clears a camera command and gives it the default axes and field of view. */
-void __fastcall camera_command_set_defaults(s_camera_command_defaults_view *state);
+void __fastcall camera_command_set_defaults(s_camera_command_defaults_view *command);
 
-/* Starts the waits for loading that were requested, and clears both requests. Outside multiplayer, a request starts
-   a three-frame countdown for geometry and textures. Matching loads are urgent and wait on the last frame. A full
-   wait takes precedence over one for the structure alone. */
+/* Starts requested waits for geometry and textures outside multiplayer. Clears both requests.
+   For three frames, loads covered by the wait can also evict blocks that were in use a few frames ago, and on the
+   last frame the game waits for them. A full wait takes precedence. A structure wait covers structure and
+   lightmap geometry and k_cache_format_awaited_with_structure textures. Neither covers optional geometry
+   reads or textures that are requested at full size only. */
 void __fastcall resource_loading_start_requested_waits(void);
 
 /* Locates each active camera in the new structure. After play starts, a change outside a cutscene also
@@ -53,41 +57,41 @@ void camera_observer_cameras_enter_level_part(void);
    visibility row. Otherwise starts with doors shut and adds what open doors reveal within that row
    until stable. If the table has no closed-door rows, uses the ordinary rows for both. */
 void __fastcall cluster_get_visible_clusters(
-	short start_cluster, s_cluster_visibility_bits_view const *table, dword *output);
+	short start_cluster, s_cluster_visibility_bits_view const *structure, dword *output);
 
-/* Returns true if the cluster has the requested fog or the global fog override accepts the cluster.
-   The cluster can name the fog directly in the palette or through a fog plane.
-   A fog_tag_index of NONE accepts any fog. The override (g_fog_cluster_flags.all_clusters)
-   accepts any valid cluster. A missing scenario, structure or cluster always fails. */
+/* Returns true if the cluster has the requested fog or g_fog_cluster_flags.all_clusters is set.
+   Fog references select palette entries directly or through a plane. A fog_tag_index of NONE accepts any reference.
+   A cluster index of NONE or a missing scenario or structure always returns false. */
 bool __fastcall cluster_contains_fog(long cluster_index, long fog_tag_index);
 
 /* Resets one local camera to the default view and marks it as awaiting its first command.
-   Leaves the command pointer and blend derivatives intact. */
+   Leaves the command pointer and blend derivatives intact. Does not request full prediction. */
 void __stdcall camera_observer_reset(void *observer_memory);
 
-/* Resets every local camera, forgets the saved structure and clusters and marks the next update
-   for a full prediction. */
+/* Resets all local cameras and forgets the saved structure and clusters. Only the next update
+   requests full prediction, and a cutscene or missing cluster can prevent it. */
 void camera_observer_cameras_reset_all(void);
 
-/* Finds the first part containing strip_index and its offset within the part. A miss sets part_index
-   to NONE and leaves part_offset alone. The separate zero_out always receives zero. */
+/* Finds the first part of a mesh containing strip_index, a position among the mesh's vertex indices, and the
+   offset within the part. A miss sets part_index to NONE and leaves part_offset alone. The separate zero_out
+   always receives zero. */
 void __fastcall geometry_part_list_find_index(
 	long strip_index, s_geometry_part_list const *list, long *zero_out, long *part_index, long *part_offset);
 
-/* Requests the resources selected by the mode from a tag's list and returns true if all the geometry,
-   lighting and sound checks pass. Ordinary textures do not count. Lightmap bitmaps do.
-   Geometry counts as ready only if already linked to a cache block. For sound, checks the first
-   chunk of each variation, called a permutation, without starting a read.
-   Processes the whole list in any case. */
+/* Requests the whole list as the mode allows. Returns true if all selected geometry, lighting
+   and sound checks pass. Ordinary textures do not count. Missing or mismatched lightmaps pass.
+   Geometry and vertex colors need valid blocks already linked to cache slots. Assigned lightmap
+   bitmaps need an open request pool and a finished full-size read. Sound checks the first chunk
+   of each variation without starting reads. A short read counts. */
 bool __fastcall predicted_resources_request(s_predicted_resource_block const *block, short mode);
 
 /* Requests the cluster's list without instance geometry, or just one instance definition's geometry.
    Ignores other structures and indices outside the selected list, including NONE. */
 void __fastcall structure_bsp_request_resources(short bsp_index, long resource_index, bool request_instance_definition);
 
-/* Requests the geometry of one section of a render model. A tag of NONE does nothing and a section of NONE requests
-   all sections. On a change of model, also predicts every shader bitmap and requests the first light transfer block,
-   even for an invalid section. That block holds lighting weights for the model's vertices. */
+/* Requests one model section's geometry. A tag of NONE does nothing. A section of NONE requests all.
+   On a model change, even for an invalid section, predicts every shader bitmap and requests
+   the first light transfer block, if present. It holds vertex lighting weights. */
 void __fastcall render_model_request_resources(long tag_index, long section_index);
 
 /* Requests the texture of every bitmap in each referenced tag, skipping references to NONE. */
@@ -96,12 +100,12 @@ void __fastcall bitmap_references_request_textures(s_bitmap_tag_reference_list c
 /* Builds collision shapes for instance definitions that have collision surfaces. */
 void __fastcall structure_bsp_build_instance_shapes(long tag_index);
 
-/* Moves the camera of every local player by one frame and requests the resources that it will need soon. Even a zero
-   time step accepts new commands. After camera effects, the frame that follows a reset requests all resources of the
-   camera's cluster and of those that it can potentially see. Later frames skip bitmaps. They cover the camera's
-   cluster and unseen clusters that it can potentially see, found through the portals of the clusters seen in the last
-   draw and of the clusters just requested. Cutscenes leave these requests out but still use up the reset.
-   camera_observer_build_view makes requests of its own when a camera enters another cluster, in cutscenes too. */
+/* Moves each local camera for one frame and requests what it may show next. A zero time step still accepts
+   commands but leaves the blend where it is. Outside cutscenes, the first update after a new map or a loaded
+   game requests full lists for the final camera cluster and all potentially visible clusters. Later updates skip
+   bitmaps and look through portals for unseen clusters.
+   Building a view can request resources in cutscenes too: when the camera enters another cluster, or near the
+   saved cluster of a player who has no unit. */
 void __stdcall camera_observer_update_all(real elapsed_seconds);
 
 #endif

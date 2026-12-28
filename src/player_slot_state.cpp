@@ -58,7 +58,7 @@
 
 enum
 {
-	/* A stick counts as pushed for the menus from about 90 percent of the way on. */
+	/* Menu threshold for either left stick axis, about 90 percent of full travel. */
 	k_menu_stick_threshold = 0x7332,
 	k_full_stick_deflection = 0x7fff,
 	/* How long a stick or a directional pad button has to be held to act once more. */
@@ -189,9 +189,9 @@ s_controller_input_globals g_controller_menu_directions;
 
 void online_get_logon_users(XONLINE_USER *users);
 
-/* Gets the slot's XUID and builds its player properties for the network session. Either output may be NULL.
-   The xuid buffer receives a full XUID. The slot fills in a copy of the session's current properties or defaults.
-   The requested team stays NONE or is clamped to the session range. The party host applies its own team limit. */
+/* Gets the slot's user ID and builds its player properties from the session's current values or defaults.
+   Either output may be NULL. The xuid buffer must hold a full XUID.
+   Keeps NONE for an unassigned team and clamps other team numbers to 0 through 16 despite the four-bit wire format. */
 // @retail 0x18fd94
 void player_slot_get_session_record(long index, dword *xuid, s_player_properties *record)
 {
@@ -249,7 +249,7 @@ void player_slot_get_session_record(long index, dword *xuid, s_player_properties
 	}
 }
 
-/* Sends the slot's record and voice flags only if it has a session user. */
+/* Stores the slot's record and voice state for the next roster update if it has a session user. */
 // @retail 0x18fe9e
 void player_slot_send_session_record(long index)
 {
@@ -268,7 +268,7 @@ void player_slot_send_session_record(long index)
 
 void __stdcall player_slot_change_profile(long controller, s_player_profile *profile, long profile_index);
 
-/* Takes the profile out of the slot: clears it, releases its file index and clears the signed-in flag.
+/* Clears a signed-in slot's profile and signed-in flag and releases any file index.
    The session user stays. */
 // @retail 0x18fc08
 void player_slot_clear_profile(long index)
@@ -285,9 +285,9 @@ void player_slot_clear_profile(long index)
 	}
 }
 
-/* Updates the slot's display name and stores the record in the local session interface if the slot has a session user.
-   Online slots use the gamertag, numbered for guests. Other slots use the signed-in profile's name
-   or an empty string. */
+/* Updates the display name and any session user record. Online slots use the gamertag,
+   numbered for guests or blank if the guest format is missing. Other slots use the
+   signed-in profile's name or an empty string. */
 // @retail 0x190eb3
 void player_slot_update_name(long index)
 {
@@ -325,7 +325,7 @@ void player_slot_update_name(long index)
 	player_slot_send_session_record(index);
 }
 
-// Marks whether the slot has an online user, and renames the slot when it no longer has one.
+// Sets the slot's online flag. Clearing it refreshes the display name but keeps the stored online user.
 // @retail 0x190074
 void player_slot_set_online(long index, bool active)
 {
@@ -543,7 +543,7 @@ long player_slot_get_last_playlist(long index)
 	return result;
 }
 
-// Remembers the chosen matchmaking playlist in the slot's profile.
+// Remembers the chosen matchmaking playlist only if the slot is signed in.
 // @retail 0x1902fc
 void player_slot_set_last_playlist(long index, long playlist_index)
 {
@@ -558,7 +558,7 @@ void player_slot_set_last_playlist(long index, long playlist_index)
 	}
 }
 
-// Builds the presence update for friends and marks it for sending if it changed.
+// Packs an online slot's presence for friends and marks it for sending if it changes.
 // @retail 0x19034d
 void player_slot_set_presence(long index, long state, long multiplayer_mode, long lobby_privacy, short state_minutes,
 	short session_minutes)
@@ -587,7 +587,7 @@ void player_slot_set_presence(long index, long state, long multiplayer_mode, lon
 	}
 }
 
-// Remembers the campaign level chosen last in the slot's profile.
+// Remembers the last chosen campaign level in a profile with a file index, ignoring NONE.
 // @retail 0x1903c2
 void player_slot_set_campaign_level(long index, long map_id)
 {
@@ -605,7 +605,7 @@ void player_slot_set_campaign_level(long index, long map_id)
 	}
 }
 
-// Remembers the campaign level chosen last, in each profile that has a file index and in the global preferences.
+// Records the campaign level in global preferences and signed-in profiles with file indices.
 // Only the preferences store NONE.
 // @retail 0x19040d
 void player_slots_set_campaign_level(long map_id)
@@ -620,8 +620,8 @@ void player_slots_set_campaign_level(long map_id)
 	global_preferences_globals.dirty = true;
 }
 
-/* Notes the campaign level that the player reached on a difficulty, if it is the furthest one yet and the profile has a
-   file index. */
+/* Records a higher map ID for this difficulty if the profile has a file index.
+   Skips NONE but accepts IDs outside the campaign catalog. */
 // @retail 0x19043f
 void player_slot_raise_level_reached(long index, long difficulty, long map_id)
 {
@@ -672,7 +672,7 @@ bool player_slot_has_saved_campaign(long index)
 	return result;
 }
 
-// Returns the last campaign level, or the default one if the slot has no profile file index.
+// Returns the profile's last campaign level (possibly NONE), or the default if it has no file index.
 // @retail 0x1904ff
 long player_slot_get_campaign_level(long index)
 {
@@ -710,7 +710,7 @@ void player_slot_get_furthest_level(long index, long *best_map_id, long *best_di
 	}
 }
 
-/* Returns the furthest campaign level among signed-in profiles with file indices, or NONE. */
+/* Returns the highest recognized campaign map ID among signed-in profiles with file indices, or NONE. */
 // @retail 0x190565
 long player_slots_get_furthest_level(void)
 {
@@ -734,9 +734,8 @@ long player_slots_get_furthest_level(void)
 	return furthest_map_id;
 }
 
-// Opens the screen where the player chooses a profile. If the window manager requires online play
-// and the network is down, it shows a warning instead. The online argument selects the sign-in mode.
-// In online mode, choosing a profile starts online sign-in if the network is running.
+// Opens the profile picker or warns if the window manager requires online play and the network is down.
+// The online argument selects whether choosing a profile requests online sign-in.
 // @retail 0x1905bf
 void player_slot_open_profile_screen(long controller, bool online)
 {
@@ -752,10 +751,9 @@ void player_slot_open_profile_screen(long controller, bool online)
 	}
 }
 
-/* Starts sign-in with the chosen profile. The first load supplies the name for global preferences.
-   set_profile_index loads the profile again for sign-in. The account picker opens if the console
-   is already logged on or if the network is running and no slot is signed in. Otherwise the slot
-   tries to sign in locally. Local sign-in requires the second load to succeed and a file index. */
+/* Starts sign-in with the chosen profile. Loads it once for the name in preferences and again for sign-in.
+   Opens the account picker if logged on or if the network is running and no slot is signed in.
+   Otherwise local sign-in requires a successful second load and a file index, then saves the name again. */
 // @retail 0x19060a
 void player_slot_sign_in_profile(long controller, long profile_index)
 {
@@ -768,7 +766,7 @@ void player_slot_sign_in_profile(long controller, long profile_index)
 	else
 		select_account = false;
 	slot = player_slot_profile_get(controller);
-	// As in the original, a failed read leaves the name passed to preferences uninitialized.
+	// As in the original, a failed read passes an uninitialized name with a final zero to preferences.
 	player_profile_load(profile_index, &settings);
 	slot->initialize(controller);
 	slot->set_profile_index(profile_index);
@@ -806,7 +804,7 @@ __forceinline bool logon_user_voice_allowed(long index)
 	return false;
 }
 
-/* Ends the logon, signs every slot out and leaves both network sessions. */
+/* Ends the logon, signs every slot out and starts leaving both network sessions. */
 // @retail 0x1906b4
 void player_slots_sign_out_all(void)
 {
@@ -841,8 +839,8 @@ bool player_slot_can_use_voice(long index)
 	}
 }
 
-// Looks up the slot's clan again. Cancels both lookups that are under way and clears the clan record. Only online
-// account holders start a new lookup, whose results player_slots_update collects.
+// Refreshes the slot's clan by canceling both lookups and clearing the clan and member records.
+// Only online non-guests start a new lookup. player_slots_update collects the results.
 // @retail 0x190728
 void player_slot_refresh_clan(long index)
 {
@@ -898,9 +896,9 @@ PRIVATE __forceinline long controller_direction_sign(short axis)
 	return axis >= 0 ? 1 : -1;
 }
 
-// Tells the menus that the player pushes in a direction. An axis that has just reached k_menu_stick_threshold
-// sends an event at once, and one that is held sends another after each k_menu_repeat_milliseconds. Horizontal
-// input wins diagonals. The event identifies the pad button or the stick.
+// Sends a menu direction when either axis first reaches the threshold or the shared repeat timer expires.
+// Horizontal input wins diagonals. Reversing direction alone does not restart the timer.
+// Each event identifies the pad button or stick.
 // @retail 0x190a3d
 void controller_send_direction_event(long controller, s_menu_direction const *direction, dword time, long direction_source)
 {
@@ -1020,7 +1018,7 @@ void controllers_update_menu_input(dword time)
 	{
 		s_input_controller_sample const *state;
 
-		// Only connected controllers with a current sample can move the menu.
+		// Use the last successful sample, or a blank one if input is suppressed.
 		if (!g_input_globals.gamepads[(short)controller])
 		{
 			continue;
@@ -1151,7 +1149,7 @@ void controllers_update_menu_input(dword time)
 			}
 		}
 
-		// Returning to neutral resets the repeat timer once.
+		// The first zero resets the timer, even during the gap before a held pad button repeats.
 		if (direction.x != 0 || direction.y != 0)
 		{
 			controller_send_direction_event(controller, &direction, time, direction_source);
@@ -1230,7 +1228,7 @@ void player_slot_sign_out(long index)
 	controller->name[0] = 0;
 }
 
-// Saves changed profiles of signed-in slots with file indices. The unsaved flags stay set.
+// Saves changed signed-in profiles with file indices one at a time and leaves the unsaved flags set.
 // @retail 0x190e37
 void player_slots_save_changed_profiles(void)
 {
@@ -1248,8 +1246,9 @@ void player_slots_save_changed_profiles(void)
 	}
 }
 
-// Starts saves for changed profiles in signed-in slots. The requests go into the c_saved_game_request_group at
-// the address, or stand alone if it is zero. The unsaved flags stay set.
+// Requests saves for changed profiles without clearing the unsaved flags.
+// Pass a c_saved_game_request_group address or zero for separate saves.
+// A full group drops new requests from tracking. A failed start leaves a tracked request in the group.
 // @retail 0x190e71
 void player_slots_start_saving_profiles(long request_group)
 {
@@ -1279,8 +1278,7 @@ const real g_player_slot_horizontal_sensitivity_table[k_look_sensitivity_setting
 	80.0f, 100.0f, 120.0f, 140.0f, 160.0f, 180.0f, 200.0f, 220.0f, 240.0f, 260.0f
 };
 
-/* Sets up the gamepad as the profile wants it. A button layout other than the default changes two entries of the
-   default map. */
+/* Applies the profile's gamepad settings. Each recognized alternative layout changes two buttons. */
 // @retail 0x190c34
 void player_slot_apply_gamepad_settings(long index)
 {
@@ -1340,9 +1338,8 @@ long controller_get_window_index(long controller)
 	return k_window_channel_shared_window;
 }
 
-// Gets the campaign level chosen last, or the default level if none is remembered.
-// The first signed-in slot supplies the default if it has no profile file index.
-// The global preference applies if no slot is signed in or the first slot's saved level is NONE.
+// Gets the first signed-in profile's campaign level, or the default if it has no file index.
+// With no signed-in slot or a stored level of NONE, tries global preferences, then the default.
 // @retail 0x1910d9
 long player_slots_get_campaign_level(void)
 {
@@ -1409,10 +1406,9 @@ done:
 	return result;
 }
 
-/* Updates the reconnect dialog and always returns false so the update never requests a close.
-   The dialog shows the last missing controller that a signed-in slot or a window needs.
-   The update also runs while the dialog closes. It pauses campaign play again even if no
-   controller is missing. */
+/* Updates the reconnect dialog and returns false so the update never requests a close.
+   Of the missing controllers needed by signed-in slots or windows, only the one with the highest index can answer.
+   Even while closing, the dialog pauses campaign play again whether or not a controller is missing. */
 // @retail 0x19119c
 bool __stdcall controller_reconnect_dialog_on_update(c_ui_screen *screen, long dialog_id)
 {
@@ -1454,10 +1450,9 @@ bool controller_reconnect_dialog_is_shown(void)
 	return false;
 }
 
-/* Opens the dialog that asks a player to plug a required controller back in.
-   Of the controllers flagged by controller_flag_for_reconnect, only the one with the lowest index
-   can open it. Requesting the dialog pauses the campaign and its sound unless game time is already
-   paused. */
+/* Requests a reconnect dialog for the flagged controller with the lowest index.
+   Even a failed request pauses the campaign clock and requests a sound pause
+   unless the clock is active and already paused. */
 // @retail 0x18f9be
 void controller_reconnect_dialog_update(void)
 {
@@ -1503,9 +1498,9 @@ char const *player_slots_campaign_level_path(void)
 	return "";
 }
 
-// Sends the player's changed status to friends if the console is logged on and the player is not a guest.
-// player_slots_update calls this for slots with an online user.
-// Sets the playing and joinable flags only with a session. The playing flag requires a multiplayer mode.
+// Sends status changes to friends for non-guests while logged on. player_slots_update calls this for online slots.
+// Playing and joinable require a party listing ID. Playing also requires a multiplayer mode,
+// and joinable requires room for another player.
 // @retail 0x190f9b
 void player_slot_update_friends_status(long index)
 {

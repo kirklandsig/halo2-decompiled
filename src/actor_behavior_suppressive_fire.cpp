@@ -163,7 +163,7 @@ long g_actor_behavior_suppress_mask = k_behavior_alert_states;
 s_slot_action_handler g_actor_behavior_suppressive_fire =
 {
 	{
-		_behavior_suppressive_fire, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		_behavior_suppressive_fire, _slot_action, 0, k_initial_decision_stamp, 0,
 		actor_behavior_suppress_priority, actor_behavior_suppress_evaluate, actor_behavior_suppress_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},

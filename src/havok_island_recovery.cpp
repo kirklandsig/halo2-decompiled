@@ -34,7 +34,7 @@ enum
 	k_recovery_pass_count
 };
 
-// The low byte view keeps the test and clear of havok_flag byte-sized.
+// The low byte view keeps the test and clear of is_counted_in_havok_object_count byte-sized.
 // Testing the word bit field directly widens both operations.
 #define k_havok_object_counted_flag 1
 
@@ -175,16 +175,16 @@ void havok_recover_pending_islands()
 								s_havok_object *owner = havok_object_get(owner_object_index);
 								if (((s_object_common_datum *)owner)->rigid_body_flags_low & k_havok_object_counted_flag)
 								{
-									owner->havok_flag = false;
+									owner->is_counted_in_havok_object_count = false;
 									(*g_havok_object_count)--;
 								}
 								object->havok_component_index = NONE;
 							}
 							object = havok_object_get(object_index);
-							// Clearing havok_flag above also clears this bit if the component owner is this object.
+							// Clearing the owner's flag above also clears this bit if the component owner is this object.
 							if (((s_object_common_datum *)object)->rigid_body_flags_low & k_havok_object_counted_flag)
 							{
-								object->havok_flag = false;
+								object->is_counted_in_havok_object_count = false;
 								(*g_havok_object_count)--;
 							}
 							if (was_physics_active)

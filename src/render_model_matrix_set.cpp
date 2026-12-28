@@ -20,7 +20,6 @@
 enum
 {
 	k_node_matrix_limit = 255,
-	k_geometry_block_resident_only = 0,
 	_region_first_matrix = 0,
 	_region_matrix_count = 1,
 	k_default_section_node_limit = 40,  /* cap on the model's node count when the section gives no count */

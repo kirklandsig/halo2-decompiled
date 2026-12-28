@@ -1,10 +1,10 @@
 // @flags /O2 /GL-
-// Sphere and capsule collision tests measure distances to a triangle's face and edges.
+// Sphere and capsule tests measure distances to a triangle's face and edges.
 // havok_segment_find_closest_point also handles a single edge on its own.
-// Sphere tests call havok_triangle_get_point_distance. Capsule tests use the matrix from
-// havok_triangle_build_plane_matrix. Box contacts use the corner flip table below.
-// Triangle and box tests also share the masks for taking magnitudes and reversing normals.
-// Both triangle tests can reuse the same edge lengths and area as the triangle moves and rotates.
+// Sphere tests call havok_triangle_get_point_distance and can reuse four barycentric terms.
+// Capsule tests use havok_triangle_build_plane_matrix and can reuse reciprocal edge lengths,
+// twice the area and its reciprocal as the triangle moves and rotates.
+// Triangle and box tests share the sign mask. Box contacts also use the corner flip table.
 #include "havok_triangle_distance.h"
 #include "havok_triangle_measures.h"
 #include <math.h>
@@ -91,9 +91,9 @@ void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, flo
 		_mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_y), squares))));
 }
 
-// Computes the reciprocal edge lengths, twice the triangle's area and its reciprocal for capsule tests.
-// Each length belongs to the edge opposite the corresponding corner. One Newton step refines each
-// reciprocal length estimate. The length of the cross product is twice the triangle's area.
+// Computes reciprocal edge lengths, twice the area and its reciprocal for capsule tests.
+// Supply a triangle of nonzero area. Each length belongs to the edge opposite its corner.
+// One Newton step refines each reciprocal length estimate.
 // @retail 0x308a50
 void __cdecl havok_triangle_get_normalization_factors(__m128 const *vertices, s_havok_triangle_measures *measures)
 {
@@ -175,10 +175,9 @@ inline void s_havok_triangle_plane_column::set_cross(__m128 const &a, __m128 con
 
 enum { k_havok_triangle_face_normal_lane = 3, k_havok_triangle_offset_column = 3 };
 
-// Builds the plane matrix and writes the unit face normal to normal.
-// The matrix converts an offset from corner 0 into three signed edge distances and a height
-// above the face. A positive edge distance puts the point outside that edge.
-// Capsule tests also use the face normal separately.
+// Builds the plane matrix and writes the unit face normal. Supply matching measures in corner order.
+// The matrix maps an offset from corner 0 to signed distances from the three opposite edges
+// in corner order, then height along the normal. Positive edge distances mean outside.
 // @retail 0x308c20
 void __cdecl havok_triangle_build_plane_matrix(__m128 const *corners, s_havok_triangle_measures const *measures, s_havok_triangle_planes *out, __m128 *normal)
 {
@@ -272,9 +271,8 @@ __forceinline __m128 havok_triangle_distance_inverse_sqrt(__m128 const &value)
 #define k_havok_triangle_weight_margin 0.001f
 #define k_havok_triangle_weight_sum_with_margin 1.001f
 
-// Writes the distance and normal from the triangle to the point and returns 0 for a face projection
-// or 1 for an edge or corner. A projection within the face tolerance gives the perpendicular distance.
-// Otherwise the nearest point on the candidate edges gives the distance.
+// Writes the distance and normal from the triangle to the point. Returns 0 for a projection
+// within the face tolerance or 1 for the nearest point on the candidate edges or corners.
 // The normal faces the query point. At zero face distance the cross product keeps its sign.
 // @retail 0x308d90
 int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const *corners, float const *terms, s_havok_point_triangle_distance *out)

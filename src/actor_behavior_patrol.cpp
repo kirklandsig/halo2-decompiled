@@ -100,7 +100,7 @@ void __stdcall actor_behavior_patrol_set_pace(long actor_index, s_slot *slot)
 s_slot_action_handler g_actor_behavior_patrol =
 {
 	{
-		_behavior_patrol_route, _slot_with_callbacks, k_any_alert_on_foot_or_driver_mask, k_initial_decision_stamp, 0,
+		_behavior_patrol_route, _slot_action, k_any_alert_on_foot_or_driver_mask, k_initial_decision_stamp, 0,
 		actor_behavior_patrol_priority, actor_behavior_evaluate_continue, actor_behavior_patrol_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},

@@ -1,4 +1,4 @@
-/* Blends rotations, combines and inverts transforms, and finds distances between points and segments.
+/* Blends rotations, combines and inverts transforms, and finds yaw, pitch and distances between points and segments.
    Also tests a ray against a sphere and a point against a triangle, and lists the corners of a box. */
 
 #ifndef QUATERNION_AND_SEGMENT_MATH_H
@@ -32,15 +32,15 @@ enum { k_box3f_corner_count = 8 };
 
 union vector2f;
 
-/* Blends from first at fraction 0 to second at 1, then normalizes. A negative dot product
-   flips the sign of second to take the shorter arc. */
+/* Blends rotations from first at 0 to second at 1, then normalizes. A negative dot product
+   flips second for the shorter arc. A nonpositive squared length gives the identity rotation. */
 void __fastcall quaternion_blend_linear(
 	quaternionf const *first, quaternionf const *second, quaternionf *out, real fraction);
 
-/* Blends without normalizing. A negative dot product keeps the longer angle
-   and reverses the weight of second.
-   If the sine of the angle has magnitude below 0.0001, rounds the fraction and clamps it
-   to 0 or 1 to choose an endpoint without a sign change. */
+/* Blends with sine weights without normalizing. A negative dot product keeps the longer
+   angle but negates second's weight, so even unit inputs can give a nonunit result.
+   If the sine's magnitude is below 0.0001, rounds and clamps the fraction to 0 or 1
+   and takes that endpoint without a sign change. */
 void __fastcall quaternion_blend_spherical(
 	quaternionf const *first, quaternionf const *second, quaternionf *out, real fraction);
 
@@ -64,33 +64,29 @@ vector2f *__fastcall vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const
 real __fastcall point_to_segment_distance_squared(
 	point3f const *point, point3f const *segment_start, vector3f const *displacement);
 
-/* Returns 1 if the segments come within radius of each other, otherwise 0.
-   The vectors run from start to end. If a closest point on either infinite line lies
-   beyond an end of its segment, the test centers a sphere of the given radius on that end.
-   The other segment must start inside the sphere or enter it before its far end.
-   Exactly one radius counts except in these sphere tests.
-   If the squared length of the vectors' cross product is below 0.0001, the test projects
-   both ends of each segment onto the other. It moves projections beyond an end back to
-   that end and takes the midpoint of the two projections on each segment. A segment
-   of length 0.01 or less uses its start instead. The two chosen points can be farther
-   apart than the closest points, even for short segments at right angles. */
+/* Returns 1 if the test finds two segment points within radius of each other, otherwise 0.
+   Each vector runs from start to end. If the cross product's squared length is below 0.0001,
+   the test projects both ends of each segment onto the other, clamps the projections to that
+   segment and takes their midpoint. A segment of length 0.01 or less uses its start instead.
+   This approximation can miss a close pair even at right angles.
+   Otherwise, if a closest point on either infinite line lies beyond a segment end, the test
+   centers a sphere of the given radius on that end. The other segment must start inside
+   the sphere or enter it before its far end. Exactly one radius counts except in these tests. */
 long __fastcall segments_are_within_radius(
 	point3f const *first_start, vector3f const *first_vector,
 	point3f const *second_start, vector3f const *second_vector, real radius);
 
-/* Returns t where origin + t * direction enters the sphere. Returns 0 from inside and
-   k_real_max for a miss, a tangent or a ray pointing away from the sphere. */
+/* Returns t where origin + t * direction enters the sphere, or k_real_max for a miss or tangent.
+   Returns 0 from inside or from the surface pointing inward. */
 real __fastcall ray_get_sphere_entry(
 	point3f const *origin, vector3f const *direction, point3f const *center, real radius);
 
 /* Returns true if the point is less than 0.01 from the triangle plane and its projection
-   passes the triangle's area and edge tests. The projection drops the coordinate with
-   the largest absolute component of the normal.
-   Twice the projected triangle's area must exceed 0.0001. The edge tests measure the
-   error in twice the signed area formed by an edge and the projected point.
-   The error must be less than 0.0001 at edges AB and AC. Edge BC allows exactly
-   0.0001 as well. The corresponding distance depends on the edge length.
-   Only a hit writes the projected point's weights for vertices B and C. */
+   passes the area and edge tests. Projection drops the coordinate where the normal has
+   its largest absolute component. Twice the projected triangle's area must exceed 0.0001.
+   Outside an edge, twice the area formed by that edge and the projected point must be
+   below 0.0001 at AB and AC or at most 0.0001 at BC. The distance allowed depends on edge length.
+   Only a hit writes the projected point's weights for B and C. */
 bool __fastcall point_is_on_triangle(
 	point3f const *point, point3f const *vertex_a, point3f const *vertex_b, point3f const *vertex_c,
 	real *weight_b, real *weight_c);

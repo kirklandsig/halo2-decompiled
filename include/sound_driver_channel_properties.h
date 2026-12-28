@@ -18,16 +18,16 @@ enum e_channel_property_flag
 	_channel_direct_bins_requested_flag = 0x4,
 	_channel_direct_speaker_bins_flag = 0x8,
 	_channel_split_sends_flag = 0x10,
-	/* The four speaker gains replace the separate voice and effect sends.
-	   The driver combines these gains and adds level_offset to get the reverb level.
-	   The sound's overall gain remains separate. */
+	/* Four speaker gains replace voice and effect sends. Reverb uses their combined
+	   level plus level_offset. Stereo adds stereo_pair_gain_adjustment per channel.
+	   Overall gain stays separate. */
 	_channel_speaker_gains_flag = 0x20,
 	_channel_unity_send_gain_flag = 0x40	/* use 0 dB in place of the mix's stereo send level */
 };
 
-/* A send routes sound to a speaker or an effect input. The first two bits tell which levels
-   the driver supplies in s_sound_send_parameters. The remaining bits carry routing choices
-   from e_channel_property_flag. The equal front levels flag moves from bit 1 to bit 2. */
+/* A send routes sound to a speaker or effect input. Bits 0 and 1 mark effect and voice
+   levels. Bit 5 selects four speaker gains instead. Bits 2 through 6 copy channel flags,
+   moving equal front levels from bit 1 to bit 2. */
 enum e_sound_send_bit
 {
 	_sound_send_effects_bit,	/* level, level_offset and the left and right send gains are set */
@@ -39,7 +39,7 @@ enum e_sound_send_bit
 	_sound_send_unity_gain_bit
 };
 
-/* The same flags of the properties by their number (e_channel_property_flag). */
+/* Bit positions of channel flags copied to sends. */
 enum e_channel_property_bit
 {
 	_channel_equal_front_levels_bit = 1,
@@ -51,11 +51,11 @@ enum e_channel_property_bit
 
 struct s_looping_channel_properties;
 
-/* Holds a sound's filter, two oscillators and effect blocks for the sound processor.
-   The driver uses interpolation, normally the source scale, to calculate each filter and
-   oscillator setting from two bounds. Values outside 0 to 1 extend past those bounds.
-   The driver then adds a fixed offset and a random variation. seed starts the random sequence.
-   sound_driver_channels.cpp reads this record as s_sound_channel_parameters. */
+/* Holds a filter, two oscillators and effect blocks for the sound processor.
+   The driver uses interpolation, normally the source scale, to blend filter and oscillator
+   settings between bounds. Values outside 0 to 1 extend past those bounds. The driver adds
+   a fixed offset and random variation starting at seed. It sets oscillators when a sound starts.
+   sound_driver_channels.cpp reads this as s_sound_channel_parameters. */
 struct s_looping_effect_playback
 {
 	dword seed;
@@ -71,18 +71,17 @@ CHECK_SIZE(s_looping_effect_playback, 0x420);
 CHECK_OFFSET(s_looping_effect_playback, effect_data_size, 0x41c);
 CHECK_OFFSET(s_looping_effect_playback, interpolation, 4);
 
-/* Updates a channel's gain, routing, pitch and effects. Once both the channel and the driver are initialized,
-   the driver skips stream gain changes below 0.1 dB and pitch changes below 1.5 device steps.
-   When the source does not mix the sound itself, the test for rebuilding the sends uses zero
-   as the reference for the left and right send gains. keep_pitch leaves the pitch alone even
-   on the first update. Passing NULL for effects leaves the effects alone. */
+/* Updates a channel's gain, routing, pitch and effects. Once the channel and driver are initialized,
+   the driver skips gain changes below 0.1 dB and pitch changes below 1.5 device steps after clamping
+   and truncating pitch. Without source mixing, it compares left and right send gains to 0 dB.
+   keep_pitch preserves pitch even on the first update. Passing NULL for effects preserves them. */
 void __fastcall sound_driver_channel_update(
 	long channel_index, s_looping_channel_properties const *properties,
 	s_looping_effect_playback const *effects, bool keep_pitch);
 
-/* Gets a channel ready for a new sound: sets the output voice, the effects and a 0.1 second release. Streams
-   with a controller are paused so that the controller can start them together. NONE for the voice selects no
-   output buffer. */
+/* Sets the channel's output voice, effects and 0.1-second release for a new sound.
+   NONE selects no output buffer. NULL preserves the effects. Streams with a controller
+   start paused so the controller can start them together. */
 void __fastcall sound_driver_channel_prepare(
 	long channel_index, s_looping_channel_properties const *properties,
 	s_looping_effect_playback const *effects);

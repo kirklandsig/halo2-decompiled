@@ -361,7 +361,7 @@ void __stdcall actor_behavior_share_sightings_reset(long actor_index, s_slot *sl
 	s_share_sightings_slot *state = (s_share_sightings_slot *)slot;
 	s_actor_joint_state *joint = joint_state_get(state->participation.joint_index);
 
-	if (joint->target.sighting_type == _search_investigation_point)
+	if (joint->target.search_mode == _search_investigation_point)
 		joint->target.partner_or_object_index = NONE;
 }
 
@@ -372,7 +372,7 @@ s_slot_joint_action_handler g_actor_behavior_share_sightings =
 {
 	{
 		{
-			_behavior_share_sightings, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+			_behavior_share_sightings, _slot_action, 0, k_initial_decision_stamp, 0,
 			actor_behavior_priority_high, actor_behavior_share_sightings_evaluate, joint_initiate, joint_leave, NONE, {0},
 			0, 0, actor_behavior_share_sightings_release, actor_behavior_share_sightings_reset, 0, 0, k_behavior_is_joint
 		},

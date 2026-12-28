@@ -57,7 +57,7 @@ The game's own code supplies the expected values.
 | auto level | `player_control_build_action` | whether the view goes back to level during a walk |
 | vibration | `input_set_gamepad_rumble` | the two motors' speeds while the weapon fires |
 | model, colours, emblem | the player's record | the player's own in the level |
-| voice output | `voice_set_port_state` | what the voice keeps for the gamepad |
+| voice output | `voice_set_port_output` | what the voice keeps for the gamepad |
 | subtitles | `cutscene_subtitles_are_wanted` | the answer the game's own rule gives; the game asks it in the campaign's scenes only |
 | voice mask, appearing offline | `voice_apply_player_voice_mask`, `player_slot_update_friends_status` | that they are kept; what they change needs a microphone, or friends online |
 

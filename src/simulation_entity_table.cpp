@@ -1,14 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-// The simulation entity table (c_simulation_entity_database) keeps creation data and current state for each entity
-// in a distributed game. An entity represents something the machines share, such as a weapon or the score.
-// The host makes an entity in entity_table_new_entity, fills it in capture_from_game and
-// marks its changes for sending in entry_table_flush_updates. The replication channels, one for each other
-// machine, ask the table to rate, write, read and apply creations and updates.
-// The simulation world starts at simulation_world_initialize, at the end, and
-// simulation_world_reset_replication empties its replicated state.
-// The two packet methods of c_link_connection_own_client check whether both ends expect all clients
-// of the connection to take part in the packet. c_lifecycle_watcher::channel_may_retry_connection
-// gives the simulation's answer when the network observer asks to retry a connection.
+// The simulation entity table keeps creation data and current state for each entity in a distributed game.
+// An entity represents something the machines share, such as a weapon or the score.
+// The host creates an entry in entity_table_new_entity, fills it in capture_from_game
+// and marks changes for sending in entry_table_flush_updates.
+// Each remote machine has a channel that asks the table to rate, write, read and apply creations and updates.
+// simulation_world_initialize starts the world. simulation_world_reset_replication clears its replicated state.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -62,9 +58,8 @@ void simulation_world_reset_replication(c_simulation_world_state *world)
 		simulation_world_update_queue_clear(world);
 }
 
-// Queues the fields that each entity definition requests and clears the marks for fields awaiting comparison.
-// Once a frame the host checks dirty fields, those that may have changed since the last call.
-// A definition can request a repeat, as an empty weapon does for its ammunition.
+// Once a frame the host checks fields marked as possibly changed and clears their marks.
+// It queues the fields each definition requests, including repeats such as an empty weapon's ammunition.
 // @retail 0x8a090
 void entry_table_flush_updates(c_simulation_entity_database *table)
 {
@@ -128,9 +123,9 @@ void c_simulation_entity_database::advance_identifiers()
 	}
 }
 
-// Returns the mask of fields that a new channel must send with or after the entity's creation.
-// The definition compares the game with the state implied by the creation data and can also request
-// unchanged fields. Returns zero if the comparison fails.
+// Returns the mask of fields a new channel must send with or after creation.
+// The definition compares the game with the state built from creation data, even if initialization
+// fails, and can request unchanged fields. Returns zero if the comparison fails.
 // @retail 0x8add0
 dword c_simulation_entity_database::get_initial_update_mask(dword identifier)
 {
@@ -227,8 +222,8 @@ void c_simulation_entity_database::fill_entry(dword identifier, long handler_ind
 	entry->state = (void *)state_address;
 }
 
-// Allocates a block from the network heap. If there is no room it compacts the heap and tries once more.
-// Returns null if that fails too. Nothing calls it: the two functions below have their own copies.
+// Allocates a network heap block. On failure it compacts the heap and retries once.
+// Returns null if the retry fails. This unused function has two copies below.
 PRIVATE void *allocate_block(long block_size)
 {
 	s_allocator_globals *globals = g_network_heap.allocator;
@@ -344,8 +339,8 @@ bool c_link_connection_own_client::write_packet(long sequence, s_bitstream *stre
 	return false;
 }
 
-// Checks that the other end wrote the packet with the same set of clients that this end reads it with, by the bit
-// from write_packet. Returns 0 if they agree. Returns 1 if they differ, and the rest of the packet is not read.
+// Returns 0 if both ends agree whether all clients take part.
+// Otherwise returns 1 and the connection skips the rest of the packet.
 // @retail 0x89390
 long c_link_connection_own_client::read_packet(dword *sequence, s_bitstream *stream)
 {
@@ -355,9 +350,8 @@ long c_link_connection_own_client::read_packet(dword *sequence, s_bitstream *str
 	return result;
 }
 
-// Writes an entity's creation and returns true if the write succeeds for every requested field allowed at creation.
-// The packet carries the type in 5 bits, followed by the creation data and any such state fields.
-// A partial initial update fails.
+// Writes the entity's 5-bit type, creation data and any initial update.
+// Returns true if no update is needed or all requested fields allowed at creation are written successfully.
 // @retail 0x8a5c0
 bool c_simulation_entity_database::write_creation(dword identifier, dword flags, long observers, s_bitstream *stream,
 	long reserved_bits, dword *written_mask)
@@ -398,10 +392,9 @@ PRIVATE __forceinline void entity_received_block_free(s_allocator_globals *sourc
 	globals->count--;
 }
 
-// Reads an entity's creation from the packet and builds its full state, including any initial update.
-// Returns _replication_read_ok with both blocks, _replication_read_failed if allocation fails
-// or _replication_read_bad_data for an unknown type or invalid data.
-// The caller must leave room for both blocks, even when the creation data is empty.
+// Reads an entity's creation and builds its full state, including any initial update.
+// The caller must leave room for two blocks even when creation data is empty.
+// Allocation failure returns _replication_read_failed. Other failures return _replication_read_bad_data.
 // Reusing result for the mask matches the original's code.
 // @retail 0x8a6f0
 long c_simulation_entity_database::read_creation(long identifier, long *handler_index_out, dword *mask_out,
@@ -483,7 +476,7 @@ void c_simulation_entity_database::create(dword identifier, long handler_index, 
 
 // Rates the priority and estimates the bit cost of sending an entity's creation to this view.
 // Both are zero if creation is ruled out. If the type allows an initial update, the estimate includes
-// its presence bit and an update estimate even when none of the requested fields can accompany creation.
+// its presence bit and an update estimate even when no requested fields can accompany creation.
 // @retail 0x8a460
 void c_simulation_entity_database::creation_relevance(dword identifier, dword flags,
 	s_replication_observer_set const *observers, real *relevance, long *bits)
@@ -502,8 +495,7 @@ void c_simulation_entity_database::creation_relevance(dword identifier, dword fl
 		s_creation_weight const *weight = (s_creation_weight const *)&g_network_configuration.simulation_entity_settings[entry->handler_index];
 		real priority;
 		real priority_range;
-		// A positive weight overrides distance for this entity type.
-		// Otherwise the distance and aim score from 0 to 1 selects a priority between the two bounds.
+		// A positive weight fixes the priority. Otherwise distance and aim determine it within the bounds.
 		if (weight->weight > 0.0f)
 		{
 			priority = weight->weight;
@@ -556,8 +548,8 @@ bool c_simulation_entity_database::write_update(dword identifier, dword flags, l
 	return false;
 }
 
-// Reads an entity update into a separate state so a bad packet cannot change the live entry.
-// The caller must leave room for one state block. Allocation failure returns the same error as an invalid update.
+// Reads an update into a separate state so a failed read leaves the live entry unchanged.
+// The caller must leave room for one state block. Allocation failure counts as bad data.
 // @retail 0x8aac0
 long c_simulation_entity_database::read_update(dword identifier, long *updated_flags_out,
 	long block_capacity, long *block_count, s_update_block *blocks, s_bitstream *stream)
@@ -627,7 +619,7 @@ long c_simulation_entity_database::read_update(dword identifier, long *updated_f
 
 // Copies the full received state into the table and asks the definition to update the game.
 // The definition gets the full state and a mask of the fields that came in the update.
-// The surface group definition uses the whole mask of broken surfaces regardless of the field flags.
+// Surface groups use the whole mask of broken surfaces regardless of the field flags.
 // @retail 0x8ac40
 void c_simulation_entity_database::apply_update(dword identifier, long update_flags, long block_count, s_update_block const *blocks)
 {
@@ -639,8 +631,8 @@ void c_simulation_entity_database::apply_update(dword identifier, long update_fl
 	handler->apply_update(entry, update_flags, entry->state_size, entry->state);
 }
 
-// Gets the priority of sending an entity's update and an estimate of the fewest bits it takes. Both are 0 while the other
-// machine is not synchronized.
+// Estimates the priority and minimum bit cost of an update.
+// Both are zero while the receiving machine is unsynchronized.
 // @retail 0x8a9c0
 void c_simulation_entity_database::update_relevance(dword identifier, dword flags, long last_send_time,
 	s_replication_observer_set const *observers, real *relevance, long *bits)
@@ -659,7 +651,7 @@ void c_simulation_entity_database::update_relevance(dword identifier, dword flag
 		state.time = last_send_time;
 		state.observers = (s_relevance_observers const *)observers;
 		handler->estimate_update_bits(entry, &state, bits);
-		*relevance = simulation_entity_get_update_relevance(0, (struct s_creation_request const *)entry, &state, 0);
+		*relevance = simulation_entity_get_update_relevance(0, (struct s_entity_relevance_request const *)entry, &state, 0);
 	}
 }
 
@@ -674,7 +666,7 @@ void c_simulation_entity_database::deletion_relevance(dword identifier, long obs
 		*relevance = k_entity_deletion_priority;
 }
 
-// Takes an entity out of the game. Its entry stays until free_entry frees it.
+// Requests removal from the game. The object can stay in play, and the entry remains until free_entry.
 // @retail 0x8ace0
 void c_simulation_entity_database::remove_from_game(dword identifier)
 {
@@ -718,8 +710,8 @@ void c_simulation_entity_database::reset_entries()
 	busy = false;
 }
 
-// Builds the initial state from the creation data and marks every field for comparison with the game.
-// entry_table_flush_updates queues only the changes reported by the entity definition.
+// Captures creation data, builds the initial state and marks every field for comparison with the game.
+// entry_table_flush_updates queues the fields the definition requests.
 // @retail 0x8a400
 void c_simulation_entity_database::capture_from_game(dword identifier)
 {
@@ -847,7 +839,7 @@ inline bool simulation_world_distributes(c_simulation_world_state const *world)
 inline void event_queue_initialize(s_replication_event_queue *queue, s_replication_entity_table *entities)
 {
 	queue->entities = entities;
-	queue->manager = 0;
+	queue->dispatcher = 0;
 	queue->sender_mask = 0;
 	memset(queue->senders, 0, sizeof(queue->senders));
 	queue->count = 0;
@@ -875,7 +867,7 @@ inline void distribution_events_initialize(s_event_distribution *events, c_simul
 	events->world = world;
 	events->owner = senders;
 	events->entities = entities;
-	senders->manager = (c_replication_event_dispatch *)events;
+	senders->dispatcher = (c_replication_event_dispatch *)events;
 	events->initialized = true;
 }
 
@@ -950,7 +942,7 @@ void simulation_world_initialize(s_simulation_world_owner *owner, void *definiti
 		simulation_world_update_queue_clear(world);
 	}
 
-	// The watcher supplies the local address and remote views when the session is ready.
+	// The watcher supplies the address and views. A caller changing roles can restore the old address.
 	world->view_count = 0;
 	memset(world->views, 0, sizeof(world->views));
 	world->local_member_index = NONE;

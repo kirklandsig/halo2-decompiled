@@ -7,12 +7,6 @@
 #include "timed_effect_values.h"
 #include "render_filters_and_visibility.h"
 
-enum
-{
-	_timed_effect_value_start = 0,
-	_timed_effect_value_end = 1
-};
-
 // Sets up a change from the current interpolated value to the target over duration seconds.
 // An instant change sets both ends to the target because timed_effect_get_value uses the start
 // when the times coincide.

@@ -97,7 +97,7 @@ void __fastcall spawn_influence_add_by_type(long type, point3f const *point, s_s
 
 /* Returns the score of a spawn point: the weights of the influences at the point plus a random share of the
    random weight in the globals tag. Outside multiplayer the score is zero.
-   Deterministic scoring advances the caller's seed. Other draws advance g_random_seeds->seed.
+   Deterministic scoring advances the caller's seed. Other draws advance g_random_seeds->local_seed.
    The player index is unused. */
 real __fastcall spawn_point_score(
 	point3f const *point, long player_index, bool deterministic, s_spawn_influence_list *list,

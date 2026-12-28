@@ -1,11 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* Network games use these methods of c_unit_type to create bipeds and keep their state in sync.
-   The creation methods receive an s_entity_info whose type-specific bytes hold the appearance and team
-   of an s_unit_entity_state. Updates add control, seating, aim, equipment and camouflage to the common
-   object fields. Each group starts with a presence bit that tells the receiver whether its values follow.
-   c_unit_type::collect_object_changes in simulation_unit_events.cpp collects the changes.
-   Start with write_update on the machine that owns the unit, then read_update and apply_fields_to_object on the
-   others. place_object creates the unit from the data that write_creation_data sent. */
+/* c_unit_type creates bipeds and keeps them in sync over the network. Creation data includes appearance
+   and an optional team. Without a scenario placement, place_object also takes available position,
+   orientation, scale and velocities from the initial update.
+   collect_object_changes in simulation_unit_events.cpp finds changes to send. The owner calls write_update.
+   Other machines call read_update and apply_fields_to_object. A bit tells whether each group of fields
+   follows, including controls, seating, aim, equipment and camouflage. */
 
 #include "tag_groups.h"
 #include "object_kinds.h"
@@ -50,8 +49,7 @@ enum
 	k_grenade_counts_bits = k_unit_grenade_type_count * CHAR_BIT,
 	k_camouflage_bits = 6,
 	k_camouflage_maximum = 62,
-	k_unit_color_mask = (1 << k_appearance_colors) - 1,
-	k_unit_write_message_size = k_stream_message_capacity
+	k_unit_color_mask = (1 << k_appearance_colors) - 1
 };
 
 #define k_camouflage_scale 62.0f
@@ -140,7 +138,7 @@ bool c_unit_type::initialize_state(long data_size, long info, long state_size, s
 		update->actor_slot_index = NONE;
 		update->vehicle_entity_index = NONE;
 		update->seat_index = NONE;
-		update->weapon_set_identifier = NONE;
+		update->weapon_selection_version = NONE;
 		update->desired_primary_slot = NONE;
 		update->desired_secondary_slot = NONE;
 		long slot_index = 0;
@@ -155,7 +153,7 @@ bool c_unit_type::initialize_state(long data_size, long info, long state_size, s
 		{
 			s_unit_definition const *definition = (s_unit_definition const *)g_tag_instances[unit_definition_index & k_tag_index_mask].bytes;
 			short grenade_type = definition->unit.grenade_type;
-			// The tag holds a short, but the update carries only its low byte.
+			// The update carries only the low byte of the tag's grenade count.
 			if (grenade_type >= 0 && grenade_type < k_unit_grenade_type_count && definition->unit.grenade_count >= 0)
 				update->grenade_counts[grenade_type] = (byte)definition->unit.grenade_count;
 		}
@@ -227,7 +225,7 @@ bool c_unit_type::read_update(long is_creation, dword *read_flags, long state_si
 	dword *flags = read_flags;
 	s_unit_entity_update *update = (s_unit_entity_update *)state;
 
-	// A unit may have a player or an actor, never both.
+	// A control update may name a player or an actor, never both.
 	if (bitstream_read_flag(stream))
 	{
 		if (bitstream_read_flag(stream))
@@ -283,15 +281,15 @@ bool c_unit_type::read_update(long is_creation, dword *read_flags, long state_si
 	if (bitstream_read_flag(stream))
 	{
 		// Zero means no selection.
-		update->weapon_set_identifier = (short)(bitstream_read_number(stream, k_unit_weapon_set_bits) - 1);
+		update->weapon_selection_version = (short)(bitstream_read_number(stream, k_unit_weapon_set_bits) - 1);
 		update->desired_primary_slot = (byte)(bitstream_read_number(stream, k_unit_weapon_slot_bits) - 1);
 		update->desired_secondary_slot = (byte)(bitstream_read_number(stream, k_unit_weapon_slot_bits) - 1);
 		*flags |= k_unit_update_weapon_set;
 		if (update->desired_primary_slot != NONE && update->desired_primary_slot == update->desired_secondary_slot)
 			is_valid = false;
 		// Three bits encode NONE and slots 0 through 6. A unit has only slots 0 through 3.
-		// The console accepts slots 4 through 6 too, provided the hands do not select the same slot.
-		// The unit then looks up those slots. The port rejects them here.
+		// The console accepts slots 4 through 6 if the hands select different slots. The port rejects them to prevent
+		// reads past the array.
 		PORT_SET_IF(update->desired_primary_slot >= k_unit_weapon_slot_count ||
 			update->desired_secondary_slot >= k_unit_weapon_slot_count, is_valid, false);
 	}
@@ -380,14 +378,14 @@ static __forceinline void stream_write_scaled_real(s_bitstream *stream, real val
 // This declaration keeps the call in write_update out of line to match the original's code.
 __declspec(noinline) bool replication_entity_is_known_to_peer(c_replication_entity_channel *channel, long handle);
 
-// Writes a value in this many bits. A value that is too large produces a message but still reaches
-// bitstream_write_number. This copy of stream_write_checked and stream_append_bit, the copy of stream_write_bit, match
-// the original's code.
+// Writes a value in the given number of bits. Oversized values still reach bitstream_write_number
+// after a warning is formatted but never displayed. This helper and stream_append_bit copy
+// stream_write_checked and stream_write_bit to match the original's code.
 static __forceinline void unit_update_write_checked(s_bitstream *stream, dword value, long bits)
 {
 	if (bits < (long)sizeof(dword) * CHAR_BIT && value >= (dword)(1 << bits))
 	{
-		char message[k_unit_write_message_size];
+		char message[k_stream_warning_buffer_bytes];
 		message[0] = 0;
 		csprintf_256(message, "%u exceeds max value of %u", value, 1 << bits);
 	}
@@ -427,7 +425,7 @@ bool c_unit_type::write_update(long is_creation, long requested_flags, dword *wr
 		long slot_index;
 		if (writer.space)
 		{
-			// Send the player and actor slots independently.
+			// The player and actor share a group but have separate presence bits.
 			if (flags_writer_begin(&writer, k_unit_control_field, "control-exists"))
 			{
 				bitstream_write_flag(stream, update->controlling_player_index != NONE);
@@ -439,7 +437,7 @@ bool c_unit_type::write_update(long is_creation, long requested_flags, dword *wr
 			}
 			flags_writer_end(&writer);
 
-			// Defer boarding until the receiving machine knows the vehicle.
+			// With observers, omit the seat assignment if the receiver does not know the vehicle.
 			if (flags_writer_begin(&writer, k_unit_vehicle_field, "parent-vehicle-exists"))
 			{
 				long vehicle_identifier = update->vehicle_entity_index;
@@ -469,7 +467,7 @@ bool c_unit_type::write_update(long is_creation, long requested_flags, dword *wr
 			flags_writer_end(&writer);
 			if (flags_writer_begin(&writer, k_unit_weapon_set_field, "desired-weapon-set-exists"))
 			{
-				unit_update_write_checked(stream, update->weapon_set_identifier + 1, k_unit_weapon_set_bits);
+				unit_update_write_checked(stream, update->weapon_selection_version + 1, k_unit_weapon_set_bits);
 				unit_update_write_checked(stream, update->desired_primary_slot + 1, k_unit_weapon_slot_bits);
 				unit_update_write_checked(stream, update->desired_secondary_slot + 1, k_unit_weapon_slot_bits);
 			}
@@ -522,7 +520,8 @@ bool c_unit_type::write_update(long is_creation, long requested_flags, dword *wr
 }
 #pragma inline_depth(255)
 
-// Applies the received groups of fields to the unit. The client follows the new controller and seat after recording them.
+// Applies the received fields to the unit. Only a distributed client tries to follow
+// the recorded controller and seat assignments.
 // @retail 0x9d950
 void c_unit_type::apply_fields_to_object(long object_index, long flags, long state_size, long state)
 {
@@ -531,7 +530,7 @@ void c_unit_type::apply_fields_to_object(long object_index, long flags, long sta
 	if (update_flags & k_object_update_mask)
 		simulation_object_state_take_over(this, update_flags & k_object_update_mask, object_index, state);
 
-	// Resolve the player slot to a live player before switching controllers.
+	// Resolve the player slot to a live player or NONE before switching controllers.
 	if (update_flags & k_unit_control_flag)
 	{
 		long player_handle = NONE;
@@ -575,7 +574,7 @@ void c_unit_type::apply_fields_to_object(long object_index, long flags, long sta
 	if (update_flags & k_unit_update_weapon_set)
 	{
 		s_unit_record *armed_unit = (s_unit_record *)OBJECT_DATUM_AT(object_index);
-		long weapon_selection = update->requested_loadout;
+		long weapon_selection = update->desired_weapon_set;
 		armed_unit->desired_weapon_set = weapon_selection;
 		armed_unit->weapon_set_version = armed_unit->weapon_selection_version;
 	}
@@ -593,9 +592,9 @@ void c_unit_type::apply_fields_to_object(long object_index, long flags, long sta
 			long weapon_definition_index = weapon->definition_index;
 			if (weapon_definition_index == NONE || cache_tag_get_in_group(_tag_code_weapon, weapon_definition_index))
 				unit_replace_slot_weapon(object_index, slot_index, weapon->definition_index,
-					weapon->objective_index, (dword const *)&update->requested_loadout);
+					weapon->objective_index, (dword const *)&update->desired_weapon_set);
 		}
-		// A weapon type update also reapplies ammunition and battery use even without a weapon state update.
+		// A weapon type update reapplies ammunition and battery use even if the replacement fails.
 		if ((update_flags & (1 << (slot_index + k_unit_first_weapon_type_field))) ||
 			(update_flags & (1 << (slot_index + k_unit_first_weapon_state_field))))
 			unit_update_weapon_ammunition(object_index, weapon->loaded_round_count, weapon->reserve_round_count,

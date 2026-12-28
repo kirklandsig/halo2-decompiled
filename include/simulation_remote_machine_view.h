@@ -6,6 +6,7 @@
 #define SIMULATION_REMOTE_MACHINE_VIEW_H
 
 class c_simulation_view;
+struct s_simulation_block_data;
 
 /* Each machine announces its own progress in a view establishment message. */
 struct s_simulation_view_establishment
@@ -25,6 +26,6 @@ bool __fastcall simulation_view_start_sending_state(c_simulation_view *view);
 /* Sends one s_simulation_block_data directly once the local view reaches _view_synchronized.
    Earlier ticks go behind the save, then the host tries to send queued data. A missing queue
    drops the tick and a failed enqueue fails the view. */
-void __fastcall simulation_view_send_update(c_simulation_view *view, void *block);
+void __fastcall simulation_view_send_update(c_simulation_view *view, s_simulation_block_data *block);
 
 #endif

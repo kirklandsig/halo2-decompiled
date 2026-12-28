@@ -28,8 +28,7 @@ enum e_animation_event_type
 	_animation_event_second_transition = 6,
 	_animation_event_third_transition = 7,
 	_animation_event_fourth_transition = 8,
-	/* Both events play a fixed effect at the movement contact point.
-	   The pivot plays effect 3 and event 10 plays effect 7. */
+	/* At the movement contact point, pivot requests footstep effect 3 and event 10 requests 7. */
 	_animation_event_pivot = 9,
 	_animation_event_other_step_10 = 10,
 };
@@ -56,7 +55,7 @@ enum { k_animation_is_in_resource_flag = 0x10 };
 /* A sound or effect restricted to one weapon hand needs that hand enabled in the channel flags. */
 enum
 {
-	k_graph_entry_plays_for_player_flag = 1,  /* also on a unit that a player controls */
+	k_graph_entry_plays_for_player_flag = 1,  /* permits object sounds on player-controlled units */
 	k_graph_entry_plays_for_offhand_weapon_flag = 2,
 	k_graph_entry_plays_for_primary_weapon_flag = 4,
 	k_graph_entry_plays_only_in_first_person_flag = 8,
@@ -64,8 +63,8 @@ enum
 	k_graph_entry_plays_only_backwards_flag = 0x20,
 };
 
-/* With this inheritance flag each node takes its rotation from the inherited clip.
-   Only the root also takes translation and scale. */
+/* Only the source root can pass on translation and scale.
+   Other mapped nodes contribute rotation only, subject to the destination mask. */
 enum { k_graph_inherits_only_rotations_except_root_flag = 1 };
 
 /* Maximum number of graph nodes in the pose builders' queues. */
@@ -116,7 +115,8 @@ struct s_animation_data_sizes
 	long animated_data_size;
 };
 
-/* A clip schedules a sound from the graph at a frame and an object marker. */
+/* Schedules a graph sound at a frame and an optional object marker.
+   Missing markers and first-person weapon sounds use the origin of node zero. */
 struct s_animation_sound_event
 {
 	short sound; /* index in entries, NONE skips the sound */
@@ -124,8 +124,8 @@ struct s_animation_sound_event
 	long marker_name;
 };
 
-/* A base clip or action overlay can suppress these layers. First person weapons
-   also fade their overlays when the clip disables aim. */
+/* A base clip or action overlay can suppress these unit layers.
+   Disabling aim in a first-person weapon's base clip fades all four overlays. */
 enum
 {
 	_disable_parent_hold_bit = 2,
@@ -135,8 +135,9 @@ enum
 	k_animation_fade_overlays = 1 << _disable_aim_bit
 };
 
-/* One clip in the graph. Variants form a linked list starting at parent_animation.
-   The first variant whose weight reaches the random draw wins. */
+/* One clip in a variant list linked by next_animation.
+   A first weight of at least 1 wins without a draw. Otherwise the first weight
+   to reach the draw wins, or the last clip if none does. */
 struct s_animation
 {
 	long name;
@@ -169,7 +170,7 @@ struct s_animation
 	long resource_index;
 	long resource_offset; /* bytes from the beginning of the cache block */
 	short first_frame_index; /* NONE when the graph has no saved root transform */
-	short loop_frame_index; /* resume here after playing through the end */
+	short loop_frame_index; /* Playback resumes here plus any time past the end. */
 	short parent_animation; /* first variant, NONE on the first itself */
 	short next_animation; /* NONE ends the variant list */
 	long data_size; /* bytes of clip data in the tag */
@@ -185,8 +186,8 @@ struct s_animation
 	struct s_object_space_parent_node *object_space_parent_nodes;
 };
 
-/* One inherited graph. The node map stores a short destination index per source node.
-   A set bit in node_map_flags means that source node has a destination. */
+/* The node map stores a short destination index per source node in the inherited graph.
+   The sampler checks that index when the source node's bit is set in node_map_flags. */
 struct s_graph_inheritance
 {
 	long group_tag;
@@ -233,7 +234,7 @@ struct s_graph_node
 	byte unknown0c[0x14];
 };
 
-/* The sampler reads frame_info_type as signed. The movement readers use the unsigned
+/* The decoder reads frame_info_type as signed. Movement readers use the unsigned
    view s_animation_motion_data in animation_frame_motion.h. */
 struct s_animation_data
 {
@@ -269,9 +270,9 @@ struct s_sorted_array
 };
 CHECK_SIZE(s_sorted_array, 8);
 
-/* A transition to another mode and set (0x14 bytes). An event_kind of 0 needs no frame event.
-   Kinds 1 through 4 correspond to event types 5 through 8. The animation state can select the
-   transition on the event frame or either of the two preceding frames. */
+/* A mode and set transition (0x14 bytes). An event_kind of 0 needs no frame event.
+   Kinds 1 through 4 match events 5 through 8 and allow selection on the event
+   frame or either of the two preceding frames. */
 struct s_graph_transition
 {
 	byte unknown00[4];
@@ -296,8 +297,9 @@ struct s_graph_transition_group
 	s_graph_transition *transitions;
 };
 
-/* A vehicle casts a ray from this marker to measure suspension travel in world units.
-   A damaged wheel uses the second set of offsets and depths. */
+/* A vehicle measures suspension travel in world units with a downward ray
+   from an offset above a node-zero marker. Other nodes give zero compression.
+   A matching wheel uses the damaged settings at its region's damage threshold. */
 struct s_graph_suspension_animation
 {
 	long set_id; /* channel_refresh searches the suspension list by this key */
@@ -356,7 +358,7 @@ struct s_animation_first_frame
 	real scale;
 };
 
-/* Walk marker pairs for a mode or its weapon class. step selects which lookup names fall back
+/* Walk marker pairs for a mode or its weapon class. step selects which names fall back
    to "any". index is NONE before the first pair. */
 struct s_graph_pair_iterator
 {
@@ -368,25 +370,28 @@ struct s_graph_pair_iterator
 	long weapon_class;
 };
 
-/* The graph tag groups animations by mode, weapon class and weapon type. Each name can fall back
-   to "any" (_string_id_any). Within a weapon type, set names a base animation, an overlay or a list of
-   animations. The optional outputs receive the last names tried, even on failure. A weapon class
-   of NONE leaves them untouched. Missing clips have index NONE. */
+/* The graph groups animations by mode, weapon class and weapon type. Each can fall back to
+   "any" (_string_id_any). set names a base animation, an overlay or a list of animations.
+   Optional outputs receive the last names tried, even on failure, or NONE for levels never
+   reached. A weapon class of NONE leaves them untouched. Missing clips have index NONE. */
 struct s_graph_tag
 {
-	/* Try weapon fallbacks for an exact transition. The animation state passes NONE for all four
-	   keys. A match requests the transition and urgent resources for the destination mode. */
+	/* Find the first exact transition using mode and weapon fallbacks. The animation state
+	   passes NONE for all four keys. A match requests variants and urgent resources for
+	   the destination mode and matching weapon. */
 	c_animation_in_graph transition_find(long mode, long weapon_class, long weapon_type, long source_set,
 		char source_key_0, char source_key_1, long destination_mode, long destination_set,
 		char destination_key_0, char destination_key_1, char event_kind);
 
-	/* Find the base clip or overlay and request urgent resources for the requested and matched weapons. */
+	/* Find the base clip or overlay for the named set. A match requests variants
+	   and urgent resources for both the requested and matched weapons. */
 	c_animation_in_graph animation_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 		long *found_weapon_class, long *found_weapon_type);
 	c_animation_in_graph overlay_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 		long *found_weapon_class, long *found_weapon_type);
 
-	/* Search locally, then in inheritance order until the first match or missing graph. */
+	/* Return the first clip ID with this name and request its variants.
+	   Search locally, then in inheritance order. Stop at the first missing graph. */
 	c_animation_in_graph animation_by_name(long name);
 
 	/* Find a clip by its item index and animation index in the named set. Try "any" for
@@ -426,7 +431,8 @@ struct s_graph_tag
 /* Each weapon type lists its clips and their resource indices, grouped by urgency. */
 struct s_graph_weapon_type
 {
-	/* Match the sets, destination mode, four keys and event kind exactly. A miss has index NONE. */
+	/* Return the first transition clip ID that matches the sets, destination mode,
+	   four keys and event kind exactly. A miss has index NONE. */
 	c_animation_in_graph find_transition(long source_set, char source_key_0, char source_key_1,
 		long destination_mode, long destination_set, char destination_key_0, char destination_key_1,
 		char event_kind);
@@ -594,20 +600,22 @@ inline void *graph_weapon_type_get(s_graph_tag *graph, long mode, long weapon_cl
 /* Return the local or inherited clip and request its variants. An empty ID returns NULL. */
 s_animation *animation_graph_resolve_and_request(s_graph_tag *graph, c_animation_in_graph animation_id);
 
-/* Returns the inheritance entry that maps the clip's nodes to this graph.
-   Requests the inherited clip's variants. Returns NULL for a local clip or a missing
-   node map or flag array. */
+/* Return the entry that maps the inherited clip's nodes to this graph, or NULL for a local clip
+   or missing mapping. An active cache requires the inherited graph and requests the clip's variants
+   twice if the entry has a tag but lacks a usable map. */
 s_graph_inheritance *animation_graph_resolve_node_mapping(s_graph_tag *graph, c_animation_in_graph animation_id);
 
 /* Returns the graph at the given inheritance index, or NULL past the list or for a missing tag.
    The caller must supply a nonnegative index. */
 s_graph_tag *animation_graph_lookup_parent(s_graph_tag *graph, long graph_index);
 
-/* Queue a streamed local clip urgently. animation_index must name a clip. */
+/* Request a streamed local clip urgently. animation_index must name a clip.
+   A full queue can drop the request. A duplicate keeps its original priority. */
 void animation_graph_request_clip_resource(s_graph_tag *graph, long animation_index);
 
-/* Requests the selected clip and every variant after the root when the cache is active.
-   Selecting a later variant requests it twice and skips the root. */
+/* With the cache active, request the selected clip and every variant after the root.
+   Selecting a later variant requests it twice and skips the root. The cache queues
+   only one read. An index of NONE does nothing. */
 void animation_graph_request_variants(s_graph_tag *graph, c_animation_in_graph animation_id);
 
 /* Return the first frame of this event type or NONE. */
@@ -617,8 +625,8 @@ short animation_find_event_frame(s_animation const *animation, long type);
    Pass NONE to start before frame zero. */
 short animation_find_next_event_frame(s_animation const *animation, long type, long frame);
 
-/* Return the first primary and secondary event frames respectively, or NONE for a missing event.
-   In melee these set the damage time and the earliest time for another attack. */
+/* Return the first primary and secondary event frames respectively, or NONE if absent.
+   For melee strikes these set the damage time and the earliest time for another attack. */
 short animation_primary_event_frame(s_animation const *animation);
 short animation_secondary_event_frame(s_animation const *animation);
 
@@ -643,9 +651,9 @@ bool animation_graph_map_model_nodes(long render_model_tag_index, s_graph_tag *g
 c_animation_in_graph *animation_graph_get_variant_root(
 	s_graph_tag *graph, c_animation_in_graph animation_id, c_animation_in_graph *output);
 
-/* Choose a clip variant, write its ID to result and return result.
-   Pick the first variant whose weight reaches a single random draw, or the last clip if none does.
-   A root weight of one or more skips the draw. */
+/* Write the chosen variant ID to result and return result. Empty and unlinked IDs pass through.
+   A root weight of at least 1 wins without a draw. Otherwise take the first weight
+   that reaches a single random draw, or the last clip if none does. */
 c_animation_in_graph *animation_graph_choose_variant(
 	s_graph_tag *graph, c_animation_in_graph *result,
 	c_animation_in_graph animation_id, bool use_deterministic_seed);
@@ -657,8 +665,8 @@ byte *animation_graph_get_clip_bytes(s_graph_tag *graph, c_animation_in_graph an
 void animation_graph_resolve_clip(
 	s_graph_tag *graph, c_animation_in_graph animation_id, s_graph_tag **clip_graph, s_animation **animation);
 
-/* Request advance reads for every streamed resource in this graph only.
-   The cache handles urgent requests before these predicted reads. */
+/* Request predicted reads for this graph's streamed resources only.
+   The cache tries urgent requests first. */
 void animation_graph_request_local_resources(s_graph_tag *graph);
 
 /* Request advance reads at predicted priority for every streamed resource in this graph
@@ -669,8 +677,9 @@ void animation_graph_request_all_resources(s_graph_tag *graph);
 void animation_graph_get_codec_input(
 	s_animation_data *codec_input, s_graph_tag *graph, c_animation_in_graph animation_id);
 
-/* Request either or both resource lists here and in inherited graphs. Try the exact names,
-   then substitute any type, any class, both, and finally any mode with both. */
+/* Request either or both resource lists here and in inherited graphs.
+   Try all five combinations, even after a match: the exact names, then "any"
+   for the type, the class, both and finally all three names. */
 void animation_graph_request_weapon_resources(
 	s_graph_tag *graph, long mode, long weapon_class, long weapon_type,
 	bool urgent, bool predicted);
@@ -681,29 +690,29 @@ void animation_graph_request_weapon_resources(
 bool animation_graph_get_initial_transform(
 	s_graph_tag *graph, c_animation_in_graph animation_id, real_quaternion_transform *transform);
 
-/* Returns true if the iterator finds another marker pair for the mode or for "any".
-   A missing entry resets the pair index. An exhausted list carries the index into the
-   fallback. Returns false when no pairs remain. */
+/* Return true and save the next marker pair for the mode or "any".
+   A missing mode starts the fallback at zero. An exhausted list carries over
+   the next index. Failure leaves the saved index unchanged. */
 bool animation_graph_next_mode_pair(s_graph_tag *graph, s_graph_pair_iterator *iterator);
 
-/* Returns true if the iterator finds another marker pair for the mode and weapon class.
-   Tries the exact names, then "any" for the class, the mode and finally both.
-   As in the mode search, only a missing entry resets the pair index. */
+/* Return true and save the next marker pair for the mode and weapon class.
+   Try the exact names, then "any" for the class, the mode and finally both.
+   The pair index follows the same rules as in animation_graph_next_mode_pair. */
 bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator *iterator);
 
-/* Sets an s_graph_pair_iterator, passed as longs, before its first pair. The caller fills in the mode and
-   the weapon class afterwards. */
+/* Reset an s_graph_pair_iterator, passed as longs, to before its first pair.
+   Then supply the mode and, for weapon pairs, the weapon class. */
 void __fastcall animation_marker_pair_iterator_reset(long *iterator);
 
-/* Sum one consecutive real per frame through the primary event and through the end.
-   The caller must supply a valid clip. The sums can mix axes and turns.
-   Without a primary event the event sum is zero. Either output may be NULL. */
+/* Sum one consecutive real per frame through the first primary event and through the end.
+   The sums can mix axes and turns. Missing movement gives zero, as does a missing event
+   for the event sum. Supply a valid clip. Either output may be NULL. */
 void __fastcall animation_measure_travel_distances(
 	s_graph_tag *graph, c_animation_in_graph animation_id, real *event_distance, real *distance);
 
-/* Returns true if the iterator advances to another suspension entry. Copies its animation ID,
-   marker and travel settings. Requests the clip and its variants if the ID names a clip.
-   Returns false after the last entry. */
+/* Copy the next suspension entry's clip ID, marker, damage region and travel settings
+   into the iterator and return true. Request the clip and its variants if the clip index
+   is not NONE. Return false after the last entry. */
 bool __fastcall animation_graph_next_suspension(s_graph_suspension_iterator *iterator, s_graph_tag *graph);
 
 /* Combine each bone's local orientation with its parent's completed matrix, starting with root

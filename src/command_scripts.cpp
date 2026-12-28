@@ -2,7 +2,8 @@
 /* Command scripts give actors their orders. An actor controls one unit or a swarm of creatures.
    Each actor runs the first script in its queue (g_command_scripts). A joint script
    (g_joint_command_scripts) shares one thread among several actors. Each creature in a swarm
-   tracks its own progress.
+   tracks its own progress. The thread issues one order at a time. Settings such as aim and
+   crouch persist across orders.
    Start at command_script_update_queue, then command_script_step_behavior and command_script_apply_controls.
    Separately, actor_behavior_tick_requests expires the actor's requests for behaviors. */
 
@@ -43,6 +44,7 @@
 #include "actor_path_maneuvers.h"
 #include "actor_path_planning.h"
 #include "unit_grenade_state.h"
+#include "unit_request_ticks.h"
 #include "scenario_unit_playback.h"
 #include "actor_grenade_preparation.h"
 #include "actor_behavior_deploy_weapon.h"
@@ -96,17 +98,16 @@ enum
 	_script_order_failed = 2
 };
 
-/* The firing override for a scripted shot and the grenade state that ends a throw. */
+/* Index in the actor's firing_override_flags for a shot at the script's target. */
 enum
 {
-	_actor_firing_override_forced = 2,
-	_unit_grenade_state_none = 0
+	_actor_firing_override_forced = 2
 };
 
-/* Where a requested behavior goes in the actor's stack. */
+/* The behavior group tries the requested behavior after the child named in the request. */
 enum
 {
-	_behavior_insert_after = 3
+	_insertion_after = 3
 };
 
 /* Selectors for wait-condition and kill orders. */
@@ -148,7 +149,7 @@ enum
 #define k_ai_index_actor_flag 0x80000000
 #define k_ai_index_none 0xc3e703e7 /* starting location 999 of squad 999, which stands for no squad */
 
-/* The script requests a signal and consumes it on the first update that sees it. */
+/* The script marks the wait pending if no signal is present. The first update that sees a signal clears both bits. */
 enum
 {
 	k_script_wait_signaled = 8,
@@ -158,7 +159,7 @@ enum
 
 /* Bits of s_cs_state::action_flags. */
 #define k_cs_action_move_direction 1
-#define k_cs_action_update_facing 2 /* set direction from the object's facing; no order here sets it */
+#define k_cs_action_update_facing 2 /* Refresh facing from the actor or object. No order here sets this bit. */
 #define k_cs_action_jumping 4
 #define k_cs_action_jump_requested 8
 #define k_cs_action_jump_no_post_run 0x10
@@ -178,8 +179,8 @@ enum
 #define k_jump_preparation_slope_ratio 0.7f
 #define k_jump_post_launch_run_seconds 0.5f
 
-/* The order that a command script has given last. reference and second_reference are mostly script points,
-   with the point set in the high word and the point in the low word. */
+/* The current order. Each thread run resets the type and both references to NONE.
+   Most references pack the point set in the high word and the point in the low word. */
 struct s_cs_order
 {
 	short type;
@@ -191,8 +192,8 @@ struct s_cs_order
 	long second_reference;
 };
 
-/* The queue reads s_command_script with a byte for retries_failed_paths and a view of the whole order.
-   An alert_limit below k_cs_alert_limit_disabled ends the script when the alert state reaches it. */
+/* The queue reads retries_failed_paths as a byte and the order as a whole.
+   Reaching or exceeding the first script's enabled alert_limit ends it. */
 struct s_command_script_runtime_view
 {
 	short salt;
@@ -267,9 +268,9 @@ struct s_command_script_runtime_view
 	bool is_throw_prepared;
 	short grenade_throw_selector;
 	s_path_node_position grenade_target;
-	/* A follow order stops the actor inside the stop radius and records its position on first arrival.
-	   New path goals require the target to be within the acquisition radius of the start, then within
-	   the follow radius of that first arrival position. All three distances are stored squared. */
+	/* Acquire from the actor's current position. Inside the stop radius, clear the path.
+	   New goals use the acquisition radius around the start until first arrival, then the
+	   follow radius around that arrival's path location. All three radii are squared. */
 	bool is_follow_pending;
 	byte unknownad[3];
 	long follow_target_index;
@@ -293,8 +294,8 @@ struct s_joint_cs_participant
 	byte unknowna[2];
 };
 
-/* An element of g_joint_command_scripts. leader is the participant whose command script runs the shared
-   thread; the scripts of the others wait. scene_index is an element of the scenario's scenes, or NONE. */
+/* The leader field indexes the participant whose script runs the shared thread. The others wait.
+   If every push fails, leader stays zero. scene_index names a scenario scene or is NONE. */
 struct s_joint_cs_datum
 {
 	short salt;
@@ -351,6 +352,7 @@ inline s_actor_view *actor_cs_get(long actor_index)
 }
 
 // Creates the pools for command scripts and joint command scripts.
+// Both pass zero alignment bits, so the allocator reserves no extra space for alignment.
 // @retail 0x257d00
 void command_script_pools_initialize(void)
 {
@@ -394,12 +396,13 @@ long command_script_allocate(long script_index, long thread_index)
 		cs->is_pending_removal = false;
 		cs->ends_on_alert = false;
 		cs->ends_on_damage = false;
-		// The actor needs permission to choose targets or move.
+		// These defaults clear combat focus but still allow scripted moves.
 		cs->allows_targeting = false;
 		cs->allows_looking = false;
 		cs->allows_movement = false;
 		cs->allows_vocalizations = false;
 		cs->suppresses_vocalizations = false;
+		// Zero leaves alertness to the actor. Overrides store the state plus one.
 		cs->alertness_override = 0;
 		cs->has_style_override = false;
 		cs->has_pending_animation = false;
@@ -479,8 +482,8 @@ long command_script_replace_queue(long actor_index, short script_index, long thr
 	return cs_index;
 }
 
-// Puts a new script first in the queue. An order that was being carried out starts again after it.
-// Returns the new entry's index in g_command_scripts or NONE if the queue could not grow.
+// Puts a new script first in the queue. A suspended order starts again when its script resumes.
+// Returns the new entry's index in g_command_scripts or NONE if allocation fails.
 // @retail 0x257fa0
 long command_script_push(long actor_index, short script_index, long thread_index)
 {
@@ -555,7 +558,7 @@ bool joint_command_script_start(short scene_index, short script_index, long *act
 		needs_leader = true;
 		scene = NULL;
 
-		// The scene decides whether participants may speak.
+		// Scene silence extends a shared timer independently of each actor's speech setting.
 		if (scene_index != NONE)
 		{
 			scene = &g_scenario->ai_scenes[scene_index];
@@ -612,11 +615,10 @@ bool joint_command_script_start(short scene_index, short script_index, long *act
 	return result;
 }
 
-// Transfers the thread to another actor and returns true if that actor gets a new script with the thread.
+// Transfers the script to another actor and tells the old script to end. Returns true if the new
+// script gets a slot. With no thread to transfer, it requests one and can succeed without it.
 // The mode replaces the destination queue, pushes to the front or appends to the end.
-// An unknown mode or a failed allocation returns false. The new script starts with default settings.
-// A joint script replaces the old actor in its participant list. The new script copies the follower
-// flag but does not get the joint_index. The old script gets the order to end.
+// The new script replaces the first matching joint participant and inherits the follower flag but not the joint index.
 // @retail 0x258230
 bool command_script_transfer(long cs_index, short mode, long actor_index, long new_actor_index)
 {
@@ -713,7 +715,8 @@ finish:
 	return joint_exists;
 }
 
-// Removes each participant script and releases the shared thread and joint record.
+// Unlinks participant scripts and releases the shared thread and joint record.
+// Failed pushes leave zero indices, so this also unlinks script zero from actor zero.
 // @retail 0x2583e0
 void joint_command_script_destroy(long joint_index)
 {
@@ -739,8 +742,9 @@ void joint_command_script_destroy(long joint_index)
 	record_pool_release(g_joint_command_scripts, joint_index);
 }
 
-// Takes one actor out of a joint script and marks the scripts of the others to end. The last actor frees the
-// thread and the joint script.
+// Removes the actor and marks the other participants' scripts to end.
+// A failed push leaves zero indices, so script zero can count and get marked too.
+// The last participant frees the shared thread and joint record.
 // @retail 0x258480
 void joint_command_script_remove_actor(long joint_index, long actor_index)
 {
@@ -781,8 +785,8 @@ void joint_command_script_remove_actor(long joint_index, long actor_index)
 	}
 }
 
-// Takes a script out of its joint script, or frees its thread, and removes it from the actor's queue and the
-// pool.
+// Removes a script from the actor's queue and releases its pool slot.
+// This frees a private thread immediately or a shared thread when the last participant leaves.
 // @retail 0x258540
 void command_script_unlink(long actor_index, long cs_index)
 {
@@ -842,10 +846,9 @@ long g_ai_script_context_squad;
 /* The barriers in command_script_run_thread match the original's code. */
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
-// Runs the script's thread in the actor's context and reports whether it sleeps, gives an order,
-// finishes or has no thread. Giving an order yields control to the caller, which tries to start it.
-// After a role switch, the thread runs again if this actor still leads.
-// A joint follower waits as if its thread were asleep.
+// Runs the thread in the actor's context and reports whether it sleeps, yields, finishes or is absent.
+// On a yield the caller tries to start the order, which can be NONE.
+// After role selection the thread runs again if this actor still leads. Followers with a thread report sleeping.
 // @retail 0x258880
 short command_script_run_thread(long actor_index, long cs_index)
 {
@@ -931,11 +934,8 @@ inline s_actor_view *actor_cs_update_get(long actor_index)
 }
 
 /* Removes finished scripts and runs the first queued script until it starts an order or waits.
-   The first script supplies the actor's settings. The active script is the one the command
-   script behavior runs. A sleeping script stays first but loses its active status unless
-   the actor is continuing a previous move.
-   Disabling targeting clears combat focus. A waiting script that disallows movement requests
-   a stop unless the actor is continuing a previous move. */
+   The first script controls targeting and movement. Disabling targeting clears combat focus.
+   Unless a previous move continues, a sleeping script stays first but loses active status and requests a stop if movement is disabled. */
 // @retail 0x258660
 void command_script_update_queue(long actor_index)
 {
@@ -997,7 +997,7 @@ void command_script_update_queue(long actor_index)
 
 				if (thread_status == _hs_command_yielded)
 				{
-					// If the order cannot start, try the next one immediately.
+					// If the order cannot start, try the next one immediately. An empty swarm ends the script.
 					short order_status = command_script_visit_participants(actor_index, command_script_start_order, cs_index);
 
 					if (order_status == _script_order_ongoing)
@@ -1053,10 +1053,11 @@ void command_script_update_queue(long actor_index)
 short *g_command_script_behavior_result;
 long g_command_script_behavior_parameters;
 
-/* Updates orders until one needs more time, the script ends or it has no thread. A waiting thread selects
-   the at-rest behavior. An order that starts a behavior writes the behavior's type to behavior_type_out and any
-   parameters to the slot whose address is behavior_parameters. An order that continues without choosing
-   a behavior leaves both outputs alone. The result is the _script_step outcome. */
+/* Advances orders until one needs more time, the thread waits or the script ends.
+   Returns _script_step_continue, _script_step_finished or _script_step_no_thread.
+   The caller supplies a default in behavior_type_out. A waiting thread selects at-rest.
+   A selected behavior replaces the default and writes any parameters to the slot at
+   behavior_parameters. An order that selects no behavior leaves both outputs alone. */
 // @retail 0x258a00
 short command_script_step_behavior(long actor_index, long behavior_parameters, long cs_index, short *behavior_type_out)
 {
@@ -1161,8 +1162,8 @@ PRIVATE __forceinline void command_script_cross_product(vector3f const *left, ve
 	product->k -= first.j * right->i;
 }
 
-// Sets the direction from the actor's heading for its unit, or the object's facing otherwise:
-// forward, backward, left or right.
+// Sets forward, backward, left or right relative to the actor's heading for its own unit
+// or the object's facing otherwise. Other modes leave the direction alone.
 // @retail 0x25a130
 void command_script_update_facing(long actor_index, long object_index, s_cs_state *facing)
 {
@@ -1199,7 +1200,7 @@ void command_script_update_facing(long actor_index, long object_index, s_cs_stat
 			command_script_cross_product(g_real_math_up3d, &forward, &side);
 			if (vector3f_normalize_get_length(&side) == 0.f)
 			{
-				// When facing vertically, use the object's own up axis.
+				// When facing vertically, try the object's up axis before using world forward as left.
 				s_object_common_datum *object =
 					((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 
@@ -1222,7 +1223,8 @@ void command_script_update_facing(long actor_index, long object_index, s_cs_stat
 	}
 }
 
-// Stops the current order, which starts again when the script goes on.
+// Suspends the script and stops the order. On resuming, it tries the order again
+// and runs the thread if the restart fails.
 // @retail 0x258b20
 void command_script_suspend(long cs_index, long actor_index)
 {
@@ -1241,8 +1243,8 @@ short __stdcall command_script_reset_participant(long actor_index, long object_i
 	return _script_order_ongoing;
 }
 
-// Cancels a pending or active follow order, disabling looking and aiming even at other targets.
-// With no follow order, both targets stay in effect.
+// Cancels a pending or active follow. It disables even unrelated look and aim targets but keeps their indices.
+// With no follow, it does nothing.
 // @retail 0x259e70
 void command_script_clear_follow_target(long cs_index)
 {
@@ -1266,10 +1268,10 @@ void command_script_clear_follow_target(long cs_index)
 #define cs_point_set_get(set_index) \
 	(&g_scenario->scripting_data->point_sets[(set_index)])
 
-// Sets the movement goal for a point order and returns true if it succeeds or the actor has no unit.
-// Without a unit it sets no goal. Ground orders require a path sector. The second point supplies
-// the arrival facing or pass-through direction for orders that need it.
-// The volatile result and the pools read first match the original's code.
+// Sets the movement goal for a point order and returns true on success. Without a unit it sets no goal and returns
+// true. Ground orders need a path sector. A distinct second point can give the arrival facing or pass-through
+// direction. A nearby goal in the same sector can retain the old movement options. The volatile result and the pools
+// read first match the original's code.
 // @retail 0x259ec0
 bool command_script_set_move_goal(long actor_index, long cs_index)
 {
@@ -1357,8 +1359,8 @@ bool command_script_set_move_goal(long actor_index, long cs_index)
 	return result;
 }
 
-// Clears active look, aim and follow targets that name the deleted object in every queued script. Losing a follow target also
-// disables looking and aiming even if those targets refer to something else.
+// Clears the deleted object's index from active look and aim targets and from follow orders in the queue.
+// Losing the follow target also disables unrelated look and aim targets without erasing their indices.
 // @retail 0x25aa10
 void command_script_forget_object(long actor_index, long object_index)
 {
@@ -1614,7 +1616,7 @@ void command_script_apply_controls(long actor_index)
 		actor_set_boost(actor_index, true);
 	}
 
-	// Update an active follow order: stop within range or repath toward the target.
+	// An active follow drops the current path inside the stop radius or tries to update it outside.
 	if (!cs->is_follow_pending && cs->follow_target_index != NONE)
 	{
 		// The separate pointer keeps the original form of the follow lookups.
@@ -1647,7 +1649,8 @@ void command_script_apply_controls(long actor_index)
 			if (!(length_sq3f(&origin_to_target) > range_squared) && actor->can_update_path)
 			{
 				long target_sector_index;
-				// The lookup writes only the first member of s_location_view here. The sector goes to target_sector_index.
+				// The lookup writes only the first member of s_location_view here and can leave it untouched if the
+				// sector is NONE.
 				s_path_node_position ground_point;
 				path_find_root_ground_point(cs->follow_target_index, &target_sector_index, (s_location_view *)&ground_point);
 				if (actor_set_point_goal(actor_index, &ground_point, target_sector_index, cs->follow_target_index, false) &&
@@ -1657,8 +1660,9 @@ void command_script_apply_controls(long actor_index)
 				}
 			}
 		}
+		// Even inside the stop radius, the follow cancels any earlier request to stop moving.
 		actor_behavior_queue_request(actor_index, _behavior_immediate_finish, k_follow_request_ticks,
-			k_follow_request_priority, _behavior_top, _behavior_dive_trigger, _behavior_insert_after);
+			k_follow_request_priority, _behavior_top, _behavior_dive_trigger, _insertion_after);
 		actor->should_stop_moving = false;
 	}
 	// Extend the shared silence timer without shortening a longer request.
@@ -1723,7 +1727,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 	}
 	if (allowed)
 	{
-		// These orders cancel any active follow order even if they fail to start.
+		// These orders cancel a pending or active follow even if they then fail to start.
 		switch (command->type)
 		{
 		case _script_order_move_to:
@@ -1882,7 +1886,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 				success = true;
 				break;
 			}
-		// Queue the animation until the actor can interrupt its current one.
+		// Queue one attempt to play the animation when the unit allows a new action.
 		case _script_order_play_animation:
 			cs->has_pending_animation = false;
 			switch (command->selector)
@@ -1923,7 +1927,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 				cs->has_pending_animation = true;
 				cs->animation_name = _animation_dive_right;
 				break;
-			// These two request no animation. The order only waits until the current one can be interrupted.
+			// These two request no animation and finish one update after the unit allows a new action.
 			case _script_animation_wait_9:
 			case _script_animation_wait_10:
 				cs->animation_name = NONE;
@@ -1933,9 +1937,10 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 			success = cs->has_pending_animation;
 			break;
 		// The script supplies a grenade before the actor prepares the throw.
-		// Throw selectors 0 through 2 are valid. Other values select 0.
+		// Selectors outside 0 through 2 become 0. The throw ignores the stored selector.
 		case _script_order_throw_grenade:
 			{
+				// The character lookup returns an untyped block of grenade settings.
 				s_character_grenade_settings *grenade_settings = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
 				if (!grenade_settings || !command_script_point_is_valid(cs->command.reference))
 				{
@@ -1956,8 +1961,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 				break;
 			}
 		// The script names a recording through the scenario's list.
-		// Zero requests no new action when playback ends. A reused recording
-		// keeps its previous end flags.
+		// Zero requests no end action. Reusing a finished slot before cleanup keeps its old end flags.
 		case _script_order_play_recording:
 			{
 				long recording_reference = command->reference;
@@ -1991,7 +1995,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 				success = true;
 				break;
 			}
-		// The starting position limits pursuit until the actor catches up.
+		// The starting point centers the pursuit limit until the actor first reaches the target.
 		case _script_order_follow:
 			actor_update_path_location(actor_index);
 			cs->has_reached_target = false;
@@ -2001,7 +2005,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 			success = true;
 			break;
 
-		// Orders that start their behavior or test their condition on update.
+		// These orders test their condition or select a behavior on update.
 		case _script_order_enter_vehicle:
 			success = true;
 			break;
@@ -2030,7 +2034,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 #define REQUEST_TIMER_INDEX(field) \
 	(((long)offsetof(s_slot_entry, field) - (long)offsetof(s_slot_entry, remaining_ticks)) / (long)sizeof(short))
 
-// Clears the flag for a pending reaction to a physical impulse and counts down the three behavior requests.
+// Clears the pending impulse flag and counts down each active request in the three behavior slots.
 // The caller advances these timers after a behavior decision succeeds. Each expired request is cleared.
 // @retail 0x25aba0
 void actor_behavior_tick_requests(long actor_index)
@@ -2065,6 +2069,7 @@ void actor_behavior_tick_requests(long actor_index)
 #undef REQUEST_TIMER_INDEX
 
 /* Advances the iterator and returns the next creature, or NULL at the end of the swarm.
+   Controller type zero means swarm. A different controller ends the chain after this object.
    It follows the same links as swarm_creature_iterator_next. Written this way to match
    the original's code. */
 __forceinline s_handler_object_view *cs_creature_iterator_next(s_ai_object_iterator *iterator)
@@ -2099,10 +2104,11 @@ __forceinline s_handler_object_view *cs_creature_iterator_next(s_ai_object_itera
 	return object;
 }
 
-/* Runs one step for the unit and returns its outcome, or combines the outcomes of the swarm creatures.
-   A swarm without a swarm record fails. Otherwise its order stays ongoing until at least 80% of
-   the creatures have finished or failed.
-   The more common outcome wins, with done on a tie or with no participants. */
+/* Returns proc's result for the unit or combines results for a swarm. A missing swarm index fails.
+   The first object with a different controller ends the walk without a callback.
+   At least 80% of participants must report done or failed on this visit to end the order.
+   The more common result wins.
+   A tie or no participants gives done. */
 // @retail 0x258b60
 short command_script_visit_participants(long actor_index, cs_iterate_proc proc, long cs_index)
 {
@@ -2120,7 +2126,8 @@ short command_script_visit_participants(long actor_index, cs_iterate_proc proc, 
 			s_ai_object_iterator iterator;
 			s_handler_object_view *object;
 
-			// Each creature advances its own copy of the order.
+			// Visit each creature's own order regardless of its last result.
+			// The caller repeats the iterator's lookup to get the order at ai_offset.
 			iterator.next_index = swarm_get(swarm_index)->first_creature_index;
 			while ((object = cs_creature_iterator_next(&iterator)) != NULL)
 			{
@@ -2170,7 +2177,7 @@ short command_script_visit_participants(long actor_index, cs_iterate_proc proc, 
 
 // Stops one participant's order and returns _script_order_done even if the order was interrupted.
 // Depending on the order, it requests a hold or clears movement or behavior flags.
-// A start-move order leaves the actor moving.
+// Stopping a start-move order leaves the actor's movement goal alone.
 // @retail 0x259d90
 short __stdcall command_script_stop_order(long actor_index, long object_index, s_cs_state *state, long cs_index)
 {
@@ -2222,11 +2229,10 @@ static inline real distance_squared(point3f const *a, point3f const *b)
 
 // Advances one participant's order for a tick and returns _script_order_done or _script_order_ongoing.
 // Only ongoing orders reach the shared countdown and control code at the end.
-// An order that starts a child behavior reports ongoing when it selects the behavior
-// and finishes when the behavior returns control.
-// A path failure without retries counts as done unless the actor still needs to turn.
-// For a jump by angle, the actor runs forward during the run-up and briefly after requesting
-// the jump. The run ends early once the actor is airborne.
+// An order that selects a child behavior stays ongoing until its next update, regardless of the child's result.
+// Without retries, failure to set a goal ends the order at once. Failure to reach it still allows a turn.
+// The actor requests a jump only while grounded and free to act. A jump by angle also requests
+// forward motion during the run-up and briefly after the request, until the actor leaves the ground.
 // @retail 0x259430
 short __stdcall command_script_update_order(long actor_index, long object_index, s_cs_state *state, long cs_index)
 {
@@ -2330,11 +2336,11 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 		done = state->ticks == 0;
 		break;
 	case _script_order_throw_grenade:
-		// A prepared throw keeps its timer alive until the action ends.
+		// A prepared throw keeps its timer alive until the action ends, even after release.
 		if (object_index == actor->unit_index)
 		{
 			if (cs->is_throw_prepared)
-				state->ticks = unit_action_get_grenade_state(object_index) == _unit_grenade_state_none ? 0 : g_game_time_globals->ticks_per_second;
+				state->ticks = unit_action_get_grenade_state(object_index) == _grenade_idle ? 0 : g_game_time_globals->ticks_per_second;
 			else if (!unit_animation_blocks_new_action(object_index))
 			{
 				if (actor_prepare_grenade_throw(&cs->grenade_target, actor_index, NONE, NONE, false))
@@ -2383,7 +2389,8 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 		}
 		break;
 
-	// Orders that start a child behavior once and finish when it returns control.
+	// These orders select a child behavior once and finish on the first update that selects none.
+	// Each behavior interprets the caller's slot address as its own parameter record.
 	case _script_order_enter_vehicle:
 		if (!(state->action_flags & k_cs_action_behavior_started) && object_index == actor->unit_index)
 		{
@@ -2455,10 +2462,9 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 		}
 		break;
 
-	// The actor acquires a target within range. An approach waits until the actor
-	// reaches the target or loses it. A follow lets the thread continue as soon
-	// as the actor acquires the target. command_script_apply_controls updates
-	// the movement goal only while the target stays within the permitted radius.
+	// The actor acquires a target within range. A follow lets the thread continue immediately.
+	// An approach waits for arrival or loss of the target.
+	// command_script_apply_controls updates the path only while the target stays within the permitted radius.
 	case _script_order_follow:
 		if (cs->is_follow_pending)
 		{
@@ -2489,7 +2495,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 						}
 					}
 				}
-				// The actor looks and aims at the chosen player.
+				// Set the chosen player's unit as the script's look and aim target.
 				if (cs->follow_target_index != NONE)
 				{
 					cs->has_aim_target = true;
@@ -2517,7 +2523,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 		break;
 	}
 
-	// Only ongoing orders advance their timers and issue controls for this tick.
+	// Skip the shared countdown and control requests once the order is done.
 	if (done)
 		result = _script_order_done;
 	else
@@ -2539,7 +2545,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 					point2f facing = actor->reference_facing.xy;
 
 					normalize2d(&facing);
-					// The animation request copies both components as raw words.
+					// On foot, the animation request copies both components as raw words.
 					actor_request_animation(actor_index, animation, (long const *)&facing);
 				}
 				cs->has_pending_animation = false;

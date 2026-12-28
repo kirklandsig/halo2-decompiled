@@ -65,7 +65,7 @@ bool __stdcall actor_behavior_taunt_start(long actor_index, s_slot *slot);
 s_slot_action_handler g_actor_behavior_taunt =
 {
 	{
-		_behavior_taunt, _slot_with_callbacks, NONE, k_initial_decision_stamp, 0,
+		_behavior_taunt, _slot_action, NONE, k_initial_decision_stamp, 0,
 		actor_behavior_taunt_priority, actor_behavior_taunt_evaluate, actor_behavior_taunt_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},

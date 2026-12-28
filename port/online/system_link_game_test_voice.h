@@ -218,7 +218,7 @@ static void voice_wait_in_the_lobby(const char *directory)
 
    A client with PORT_TEST_SPEAKERS has no headset, and its game plays the
    talker on the speakers, which are port 4 of the engine
-   (voice_player_settings_update_passive 0x57960, voice_route_apply_port_state
+   (voice_player_settings_update_passive 0x57960, voice_route_apply_port_output
    0x57d60, voice_talker_apply_routes 0x57eb0). So the copy must see the talker
    on there, the talk must be fed to the sound device's voice source
    (port_voice_speakers_fed), and by the end of the listen the device's mixer must

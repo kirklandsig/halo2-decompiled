@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* Sets up a channel for a sound and updates its gain, routing, pitch and effects while it plays.
+   A channel is one of the driver's streams to the sound device. Its routing is the list of mix bins it plays into.
+   A mix bin collects sound for a speaker or an effect, and a send is the share of a sound that goes to one bin.
    Start with sound_driver_channel_prepare at the end of the file. It calls sound_driver_channel_update
-   to send the initial settings. Playback calls the same function for later changes. */
+   to send the initial settings. Playback calls sound_driver_channel_update itself for later changes. */
 
 #include "bit_vector.h"
 #include "base_definitions.h"
@@ -19,14 +21,15 @@
 
 #define k_level_change_db 0.1f
 #define k_pitch_change_steps 1.5f
+/* The pitch is held between almost eight octaves below 48000 Hz and two above, at 4096 steps to an octave. */
 #define k_minimum_pitch_steps -32767.0f
 #define k_maximum_pitch_steps 8191.0f
 #define k_decibels_per_decade 20.0f
 #define k_decades_per_decibel 0.05f
 #define k_natural_log_of_ten 2.3025851f
 
-/* A sound specifies its gain in decibels and its pitch in cents (1,200 per octave).
-   The mix bin (a speaker or effect input), speaker mode and routing flags tell the driver where to send it.
+/* How a channel plays its sound: the gain in decibels, the pitch in cents (1,200 per octave) relative to the
+   recording, and the mix bin, speaker mode and routing flags that tell the driver where to send it.
    This is the start of s_looping_channel_properties in looping_sounds.cpp, with the gains as s_decibels.
    The effect playback that follows it there comes to the driver as a parameter of its own. */
 struct s_looping_channel_properties
@@ -37,14 +40,14 @@ struct s_looping_channel_properties
 	s_decibels gain;
 	short sound_class;
 	short mixbin;
-	s_decibels level_offset;
-	s_decibels nonspatial_gain;
-	s_decibels left_gain;
+	s_decibels level_offset;	/* for the reverb, from the sound class */
+	s_decibels nonspatial_gain;	/* output without a position */
+	s_decibels left_gain;	/* of the output without a position, on top of nonspatial_gain */
 	s_decibels right_gain;
 	short output_voice_index;	/* index in the driver's voices array, or NONE for no output voice */
 	byte unknown26[2];
-	s_decibels voice_gain;
-	long controller_index;
+	s_decibels voice_gain;	/* output that the voice places around the listener */
+	long controller_index;	/* groups sounds that start together, or NONE */
 	union
 	{
 		dword routing_flags;	/* e_channel_property_flag */
@@ -63,19 +66,19 @@ CHECK_OFFSET(s_looping_channel_properties, speaker_gains, 0x38);
 
 enum
 {
-	/* The flags in s_sound_channel are set through their byte to match the original's code. */
+	/* Masks for the flags of s_sound_channel, which are set through their byte to match the original's code. */
 	_channel_initialized_flag = 0x1,
 	_channel_prepared_flag = 0x10,	/* nothing reads it */
 	_channel_is_source_mixed_flag = 0x20
 };
 
-/* The channel reads s_sound_stream through this layout to see the last pitch and levels as
-   device steps and decibels. */
+/* A channel of the driver, the same record as s_sound_stream (sound_stream_codecs.h). This layout has the last levels
+   sent to the device as decibels, and a name for each flag. */
 struct s_sound_channel
 {
-	byte voice_index;
-	char state : 3;
-	char channel_type : 3;
+	byte voice_index;	/* k_sound_driver_no_voice without an output voice */
+	char state : 3;	/* e_sound_stream_state */
+	char channel_type : 3;	/* e_sound_channel_type, mono or stereo */
 	char unknown01_6 : 2;
 	char chunk_count : 3;
 	char started_count : 3;
@@ -85,16 +88,19 @@ struct s_sound_channel
 		byte flags;
 		struct
 		{
-			byte initialized : 1;
-			byte other_flags : 4;
+			byte is_initialized : 1;	/* has had the first settings of its sound */
+			byte unknown03_1 : 1;
+			byte flushing : 1;
+			byte is_last_chunk : 1;
+			byte prepared : 1;
 			byte source_mixed : 1;
-			byte reserved : 2;
+			byte unknown03_6 : 2;
 		};
 	};
 	byte last_interpolation[4];
-	long pitch;
+	long pitch;	/* device steps */
 	s_decibels gain;
-	s_decibels level;
+	s_decibels nonspatial_gain;
 	s_decibels voice_gain;
 	s_decibels level_offset;
 	s_sound_chunk *chunks[k_maximum_stream_chunks];
@@ -108,9 +114,9 @@ CHECK_OFFSET(s_sound_channel, flags, 3);
 CHECK_OFFSET(s_sound_channel, pitch, 8);
 CHECK_LAYOUT(sizeof(s_sound_channel) == sizeof(s_sound_stream));
 
-/* A send routes sound to a mix bin, a speaker or effect input. These are the methods of
-   c_sound_effects in sound_stream_codecs.cpp that a channel uses. add_sends always uses all four
-   corner speaker gains, regardless of the surround setting passed in its second argument. */
+/* The channels' view of c_sound_effects (sound_effect_sends.h), which turns the levels of a sound into a list of mix
+   bins. This file calls only the last four methods. The first three hold their places in the table of virtual methods.
+   add_sends uses all four corner speaker gains regardless of its surround argument. */
 class c_channel_effects_view
 {
 public:
@@ -164,7 +170,7 @@ PRIVATE inline real decibels_to_gain(s_decibels decibels)
 	return (real)exp(scaled * k_natural_log_of_ten);
 }
 
-// Converts a linear gain from 0 to 1 to decibels. Zero and less give silence.
+// Converts linear gain to decibels, clamped to silence (-64 dB) through 0 dB.
 PRIVATE inline s_decibels gain_to_decibels(real gain)
 {
 	real clamped = gain < 0.0f ? 0.0f : (gain > 1.0f ? 1.0f : gain);
@@ -179,24 +185,21 @@ PRIVATE inline s_decibels gain_to_decibels(real gain)
 	return decibels_pin(decibels);
 }
 
-/* Passes a sound's gain, routing, pitch and effects on to its channel. The effects image is the
-   program that runs on the sound processor. The driver adds extra voices after the standard ones
-   for this program (sound_driver_voice_new). A sound on an extra voice takes its gain through
-   the voice's input mix bin. Two buffers can play the sound from that bin. The 3D buffer
-   places it around the listener. The other buffer, called the submix, feeds the effect sends.
-   Other sounds use the volume of their streams.
-   The driver tests gain and pitch independently. Unless initialization forces an update,
-   it sends a gain change of at least 0.1 dB or a pitch change of at least 1.5 device steps.
-   An octave is 4096 steps. The keep_pitch flag skips pitch updates even during initialization.
-   The driver tests the sends separately. It compares the left and right send gains to zero
-   when the source does not mix the sound itself. A change in speaker gains alone does not
-   rebuild the sends. */
+/* Updates a channel's gain, routing, pitch and effects. Once the channel and the driver are initialized, it sends a
+   gain only if it changed by at least 0.1 dB and a pitch only if it changed by at least 1.5 device steps. The pitch is
+   clamped and truncated to whole steps first, so a pitch must move by two steps. keep_pitch leaves the pitch alone even on
+   the first update.
+   The output voice of a sound is a buffer that places it around the listener. The driver can add extra voices after
+   the standard ones, for the program on the sound processor. They take the gain through an input mix bin, the others
+   through the volume of the stream. An extra voice needs both of its buffers here: the 3D buffer that positions the
+   sound and the submix that feeds the effect sends. sound_effects_image.cpp adds one without a 3D buffer, but leaves
+   the index by which a sound would ask for it at NONE. */
 // @retail 0x21fa80
 void sound_driver_channel_update(long channel_index, s_looping_channel_properties const *properties,
 	s_looping_effect_playback const *effects, bool keep_pitch)
 {
 	s_sound_channel *channel = (s_sound_channel *)&SOUND_DRIVER_GLOBALS->channels[channel_index];
-	bool force_update = !channel->initialized || !SOUND_DRIVER_GLOBALS->is_initialized;
+	bool force_update = !channel->is_initialized || !SOUND_DRIVER_GLOBALS->is_initialized;
 	s_decibels gain = properties->gain.value > g_sound_silence_db.value ?
 		properties->gain :
 		(s_decibels const &)g_sound_driver_channel_silence;
@@ -241,16 +244,18 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 		channel->gain = gain;
 	}
 
-	// Rebuild the sends when source mixing or the tested levels change. Speaker gains alone
-	// do not trigger an update. Compare left and right gain to zero.
+	// The sends are rebuilt if a tested level is 0.1 dB away from its last value. The left and right gains are
+	// compared with 0 dB instead, so a gain other than 0 dB rebuilds the sends on every update. A source-mixed sound,
+	// one with a mix bin or speakers of its own, has only its voice gain tested. The speaker gains are never tested,
+	// and sending them leaves the saved levels as they were.
 	if (force_update || source_mixed != TEST_FIELD_BIT(channel->source_mixed) ||
-		(!source_mixed && !((decibels_distance(channel->level.value, properties->nonspatial_gain.value) < k_level_change_db) &&
+		(!source_mixed && !((decibels_distance(channel->nonspatial_gain.value, properties->nonspatial_gain.value) < k_level_change_db) &&
 			(decibels_distance(channel->level_offset.value, properties->level_offset.value) < k_level_change_db) &&
 			(decibels_change(properties->left_gain.value, reference_level_db) < k_level_change_db) &&
 			(decibels_change(properties->right_gain.value, reference_level_db) < k_level_change_db))) ||
 		(properties->output_voice_index != NONE && !(decibels_distance(channel->voice_gain.value, properties->voice_gain.value) < k_level_change_db)))
 	{
-		/* The effect sends use a different bit position for equal front levels. */
+		/* The sends keep the flag for equal front levels in another bit than routing_flags does. */
 		s_sound_send_parameters parameters;
 
 		parameters.flags = 0;
@@ -271,8 +276,7 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 			channel_flags &= ~_channel_is_source_mixed_flag;
 		channel->flags = channel_flags;
 
-		/* Sum the four speaker powers and convert the result to decibels. add_sends adds
-		   level_offset to this level for reverb. The sound's overall gain stays separate. */
+		// Sum the four speaker powers and convert the result to dB for reverb. Overall gain stays separate.
 		if (field_bit_test(properties->routing_flags, _channel_speaker_gains_bit))
 		{
 			memcpy(parameters.speaker_gains, properties->speaker_gains, sizeof(parameters.speaker_gains));
@@ -290,7 +294,7 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 		}
 		else
 		{
-			bool mixed = properties->source_mixed;
+			bool mixed = properties->source_mixed;	/* the same flag as source_mixed, read again as in the original */
 
 			if (!mixed)
 			{
@@ -299,7 +303,7 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 				parameters.left_send_gain = properties->left_gain;
 				parameters.right_send_gain = properties->right_gain;
 				parameters.flags |= 1 << _sound_send_effects_bit;
-				channel->level = properties->nonspatial_gain;
+				channel->nonspatial_gain = properties->nonspatial_gain;
 				channel->level_offset = properties->level_offset;
 			}
 			if (properties->output_voice_index != NONE)
@@ -365,7 +369,8 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 		}
 	}
 
-	// Convert cents to device steps relative to the original sample rate.
+	// Convert cents to device steps and add the base pitch for the sample rate. The cents are relative to the
+	// recording, the steps to 48000 Hz.
 	if (!keep_pitch)
 	{
 		long base_pitch;
@@ -401,9 +406,9 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 	sound_driver_apply_channel_effects(channel_index, (s_sound_channel_parameters const *)effects, false);
 }
 
-// Gets a channel ready for a new sound: its envelope (a release of 0.1 seconds), its voice and all its
-// settings. A sound with a controller starts out paused, so that sound_driver_synchronize_controller_streams
-// can start it together with the others of that controller.
+// Prepares a channel for a new sound: gives it the output voice, a release of 0.1 seconds, the effects, and then the
+// first gain, routing and pitch. NULL effects keep the old settings.
+// A sound with a controller starts paused so the controller's sounds can start together.
 // @retail 0x21f8a0
 void sound_driver_channel_prepare(long channel_index, s_looping_channel_properties const *properties,
 	s_looping_effect_playback const *effects)
@@ -430,7 +435,8 @@ void sound_driver_channel_prepare(long channel_index, s_looping_channel_properti
 	}
 	sound_driver_apply_channel_effects(channel_index, (s_sound_channel_parameters const *)effects, true);
 
-	// Force the first update to send all levels and the pitch.
+	// Send the initial gain, routing and pitch regardless of the previous settings. The effects are NULL because they
+	// were sent above.
 	channel->flags &= ~_channel_initialized_flag;
 	sound_driver_channel_update(channel_index, properties, NULL, false);
 	channel->flags |= _channel_initialized_flag;

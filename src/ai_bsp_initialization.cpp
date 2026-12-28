@@ -41,15 +41,15 @@ PRIVATE __forceinline s_squad_datum *ai_bsp_next_squad(s_squad_pool_iterator *it
 	return result;
 }
 
-// Binds eligible squads to the new BSP, reassigns actors, rebuilds pathfinding bindings and creates flocks.
+// Binds squads to the new BSP, reassigns actors, rebuilds pathfinding bindings and creates flocks.
 // A squad qualifies if a current member or an unassigned actor meant for that squad can activate here.
-// Suspends active squads before eligible actors join their intended squads.
+// A returning awake actor can wake its suspended squad and the other members.
 // @retail 0x1c7bb0
 void ai_reassign_squads_and_flocks()
 {
 	if (g_ai_shared_state->active)
 	{
-		// Only bound squads lose members whose locations cannot be updated. Unbound squads keep their members.
+		// Only bound squads lose members that cannot activate here.
 		short current_bsp = g_scenario_loaded_structure;
 		s_squad_pool_iterator squad_walk;
 		s_squad_datum *squad;
@@ -105,7 +105,7 @@ void ai_reassign_squads_and_flocks()
 				}
 			}
 
-			// Everyone on this list goes to sleep, including actors just reassigned.
+			// Sleep even newly reassigned actors, preserving existing sleep times.
 			actor = actor_get(unassigned_actor);
 			if (actor->is_awake)
 			{

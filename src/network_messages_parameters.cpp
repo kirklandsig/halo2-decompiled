@@ -80,9 +80,9 @@ void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, 
 
 	// What the party wants to do and how far matchmaking is.
 	// A hopper is a matchmaking playlist. Its index travels as index plus one, so zero means NONE.
-	stream_write_bit(stream, message->has_lobby_mode);
-	if (message->has_lobby_mode)
-		stream_write_checked(stream, message->lobby_mode, k_lobby_mode_bits);
+	stream_write_bit(stream, message->has_party_purpose);
+	if (message->has_party_purpose)
+		stream_write_checked(stream, message->party_purpose, k_party_purpose_bits);
 
 	stream_write_bit(stream, message->has_end_request_update);
 	if (message->has_end_request_update)
@@ -104,18 +104,18 @@ void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, 
 		if (kind == _matchmaking_progress_searching)
 		{
 			stream_write_checked(stream, message->search_step, k_search_step_bits);
-			stream_write_checked(stream, message->search_step_limit, k_search_step_bits);
+			stream_write_checked(stream, message->maximum_search_step, k_search_step_bits);
 			stream_write_checked(stream, message->valid_result_count, k_search_result_count_bits);
-			stream_write_checked(stream, message->filled_public_slot_count, k_search_player_count_bits);
+			stream_write_checked(stream, message->public_player_count, k_search_player_count_bits);
 		}
 		if (kind == _matchmaking_progress_gathering)
-			stream_write_checked(stream, message->gathering_time, k_progress_time_bits);
+			stream_write_checked(stream, message->remaining_gather_time, k_progress_time_bits);
 		if (kind == _matchmaking_progress_waiting_to_start)
-			stream_write_checked(stream, message->start_delay_time, k_progress_time_bits);
+			stream_write_checked(stream, message->remaining_start_time, k_progress_time_bits);
 	}
 
-	stream_write_bit(stream, message->has_matchmaking_result);
-	if (message->has_matchmaking_result)
+	stream_write_bit(stream, message->has_lobby_status_update);
+	if (message->has_lobby_status_update)
 		stream_write_checked(stream, message->lobby_status, k_lobby_status_bits);
 
 	// The summary precedes the round identifier in the stream.
@@ -295,9 +295,9 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long size, 
 	}
 
 	// What the party wants to do and how far matchmaking is.
-	message->has_lobby_mode = bitstream_read_flag(stream);
-	if (message->has_lobby_mode)
-		message->lobby_mode = bitstream_read_number(stream, k_lobby_mode_bits);
+	message->has_party_purpose = bitstream_read_flag(stream);
+	if (message->has_party_purpose)
+		message->party_purpose = bitstream_read_number(stream, k_party_purpose_bits);
 	message->has_end_request_update = bitstream_read_flag(stream);
 	if (message->has_end_request_update)
 		message->game_end_requested = bitstream_read_flag(stream);
@@ -314,17 +314,17 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long size, 
 		if (message->progress_kind == _matchmaking_progress_searching)
 		{
 			message->search_step = bitstream_read_number(stream, k_search_step_bits);
-			message->search_step_limit = bitstream_read_number(stream, k_search_step_bits);
+			message->maximum_search_step = bitstream_read_number(stream, k_search_step_bits);
 			message->valid_result_count = bitstream_read_number(stream, k_search_result_count_bits);
-			message->filled_public_slot_count = bitstream_read_number(stream, k_search_player_count_bits);
+			message->public_player_count = bitstream_read_number(stream, k_search_player_count_bits);
 		}
 		else if (message->progress_kind == _matchmaking_progress_gathering)
-			message->gathering_time = bitstream_read_number(stream, k_progress_time_bits);
+			message->remaining_gather_time = bitstream_read_number(stream, k_progress_time_bits);
 		else if (message->progress_kind == _matchmaking_progress_waiting_to_start)
-			message->start_delay_time = bitstream_read_number(stream, k_progress_time_bits);
+			message->remaining_start_time = bitstream_read_number(stream, k_progress_time_bits);
 	}
-	message->has_matchmaking_result = bitstream_read_flag(stream);
-	if (message->has_matchmaking_result)
+	message->has_lobby_status_update = bitstream_read_flag(stream);
+	if (message->has_lobby_status_update)
 		message->lobby_status = bitstream_read_number(stream, k_lobby_status_bits);
 	// The summary includes players with reserved places.
 	message->has_summary_update = bitstream_read_flag(stream);
@@ -495,8 +495,8 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long size, 
 	if (message->has_capacity_limits)
 		valid = valid && message->maximum_member_count > 0 && message->maximum_member_count <= MAXIMUM_PLAYERS_PER_SESSION &&
 			message->player_capacity > 0 && message->player_capacity <= MAXIMUM_PLAYERS_PER_SESSION;
-	if (message->has_lobby_mode)
-		valid = valid && message->lobby_mode >= 0 && message->lobby_mode < k_party_purpose_count;
+	if (message->has_party_purpose)
+		valid = valid && message->party_purpose >= 0 && message->party_purpose < k_party_purpose_count;
 	if (message->has_hopper_update)
 		valid = valid && (message->hopper_index == NONE || (message->hopper_index >= 0 && message->hopper_index < k_matchmaking_hopper_count));
 	if (message->has_matchmaking_progress)
@@ -505,11 +505,11 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long size, 
 		if (message->progress_kind == _matchmaking_progress_searching)
 			valid = valid &&
 				message->search_step >= 0 && message->search_step <= (1 << k_search_step_bits) - 1 &&
-				message->search_step_limit >= 0 && message->search_step_limit <= (1 << k_search_step_bits) - 1 &&
+				message->maximum_search_step >= 0 && message->maximum_search_step <= (1 << k_search_step_bits) - 1 &&
 				message->valid_result_count >= 0 && message->valid_result_count <= (1 << k_search_result_count_bits) - 1 &&
-				message->filled_public_slot_count >= 0 && message->filled_public_slot_count <= (1 << k_search_player_count_bits) - 1;
+				message->public_player_count >= 0 && message->public_player_count <= (1 << k_search_player_count_bits) - 1;
 	}
-	if (message->has_matchmaking_result)
+	if (message->has_lobby_status_update)
 		valid = valid && message->lobby_status >= 0 && message->lobby_status < k_matchmaking_status_count;
 	if (message->has_simulation_kind)
 		valid = valid && message->simulation_kind >= 0 && message->simulation_kind < k_session_simulation_kind_count;
@@ -545,9 +545,9 @@ void __stdcall message_parameters_request_encode(s_bitstream *stream, long size,
 	stream_write_bit(stream, message->change_privacy);
 	if (message->change_privacy)
 		stream_write_checked(stream, message->privacy, k_privacy_bits);
-	stream_write_bit(stream, message->change_lobby_mode);
-	if (message->change_lobby_mode)
-		stream_write_checked(stream, message->lobby_mode, k_lobby_mode_bits);
+	stream_write_bit(stream, message->change_party_purpose);
+	if (message->change_party_purpose)
+		stream_write_checked(stream, message->party_purpose, k_party_purpose_bits);
 	stream_write_bit(stream, message->change_end_request);
 	if (message->change_end_request)
 		stream_write_bit(stream, message->game_end_requested);
@@ -637,9 +637,9 @@ bool __stdcall message_parameters_request_decode(s_bitstream *stream, long size,
 	message->change_privacy = bitstream_read_flag(stream);
 	if (message->change_privacy)
 		message->privacy = bitstream_read_number(stream, k_privacy_bits);
-	message->change_lobby_mode = bitstream_read_flag(stream);
-	if (message->change_lobby_mode)
-		message->lobby_mode = bitstream_read_number(stream, k_lobby_mode_bits);
+	message->change_party_purpose = bitstream_read_flag(stream);
+	if (message->change_party_purpose)
+		message->party_purpose = bitstream_read_number(stream, k_party_purpose_bits);
 	message->change_end_request = bitstream_read_flag(stream);
 	if (message->change_end_request)
 		message->game_end_requested = bitstream_read_flag(stream);
@@ -709,8 +709,8 @@ bool __stdcall message_parameters_request_decode(s_bitstream *stream, long size,
 		result = result && message->language >= 0 && message->language < k_language_count;
 	if (message->change_privacy)
 		result = result && message->privacy >= 0 && message->privacy < k_network_session_privacy_count;
-	if (message->change_lobby_mode)
-		result = result && message->lobby_mode >= 0 && message->lobby_mode < k_party_purpose_count;
+	if (message->change_party_purpose)
+		result = result && message->party_purpose >= 0 && message->party_purpose < k_party_purpose_count;
 	if (message->change_hopper)
 		result = result && (message->matchmaking_list_index == NONE ||
 			(message->matchmaking_list_index >= 0 && message->matchmaking_list_index < k_matchmaking_hopper_count));

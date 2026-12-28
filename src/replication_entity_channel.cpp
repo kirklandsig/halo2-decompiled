@@ -383,14 +383,14 @@ static __forceinline void replication_node_data_free(void *payload)
 void replication_event_channel_clear(c_replication_event_channel *self)
 {
 	// Detach the packets and clear their in-flight bits before visiting the queue.
-	s_replication_packet_events *request = self->requests;
-	self->requests = 0;
-	if (request != 0)
+	s_replication_packet_events *packet = self->sent_packets;
+	self->sent_packets = 0;
+	if (packet != 0)
 	{
 		do
 		{
-			s_replication_packet_event_link *link = request->links;
-			s_replication_packet_events *next_request = request->next;
+			s_replication_packet_event_link *link = packet->links;
+			s_replication_packet_events *next_packet = packet->next;
 			if (link != 0)
 			{
 				do
@@ -403,10 +403,10 @@ void replication_event_channel_clear(c_replication_event_channel *self)
 				}
 				while (link != 0);
 			}
-			free_block(request);
-			request = next_request;
+			free_block(packet);
+			packet = next_packet;
 		}
-		while (request != 0);
+		while (packet != 0);
 	}
 
 	// Drop this machine from every event, including those still waiting to be sent.
@@ -424,7 +424,7 @@ void replication_event_channel_clear(c_replication_event_channel *self)
 				if (node->active_mask == 0)
 				{
 					// The last recipient releases the holds on the referenced entities.
-					owner->manager->release_entity_holds(node);
+					owner->dispatcher->release_entity_holds(node);
 
 					s_replication_event_node **link = &owner->head;
 					if (*link != 0)
@@ -452,7 +452,7 @@ void replication_event_channel_clear(c_replication_event_channel *self)
 		while (node != 0);
 	}
 
-	// The event counts reset here. Clearing the packet list leaves request_count unchanged, as in the original.
+	// The event counts reset here. Clearing the packet list leaves sent_packet_count unchanged, as in the original.
 	self->pending = 0;
 	self->delivered_event_count = 0;
 	self->in_flight_event_count = 0;

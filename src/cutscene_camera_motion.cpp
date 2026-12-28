@@ -79,11 +79,10 @@ static inline void camera_cross3f(vector3f const *a, vector3f const *b, vector3f
 	out->k = k;
 }
 
-// Builds a speed profile for a camera pan and returns true if the profile is valid.
-// The inputs give the duration, acceleration and deceleration times and the rates at both ends.
-// Start and end rates are multiples of the peak rate. The profile's own rates are shares of the whole way per tick.
-// With a peak rate of 1 the pan would cover some distance d, so a peak rate of 1 / d covers the way exactly once.
-// Returns false and leaves the profile invalid if the rounded duration or d is too small.
+// Builds a camera pan speed profile from times in seconds and start and end rates relative to peak speed.
+// Acceleration and deceleration must be nonnegative and fit the rounded duration. Rates in the profile
+// are fractions of the pan per game tick. Too few ticks or too little travel at unit peak speed returns false and
+// leaves the profile invalid.
 // @retail 0x16bd10
 bool camera_velocity_profile_new(s_camera_velocity_profile *profile, real total_seconds, real acceleration_seconds,
 	real deceleration_seconds, real start_rate, real end_rate)
@@ -136,8 +135,8 @@ bool camera_velocity_profile_new(s_camera_velocity_profile *profile, real total_
 	return result;
 }
 
-// Returns the part of the way, from 0 to 1, that a pan has covered at a tick: the sum over its three
-// stretches of ticks * rate + ticks^2 * acceleration. An invalid profile counts as finished.
+// Returns the fraction of the pan completed at a game tick, clamped to 0 through 1.
+// Each stretch adds ticks * rate + ticks^2 * acceleration. An invalid profile counts as finished.
 // @retail 0x16be50
 real camera_velocity_profile_evaluate(s_camera_velocity_profile const *profile, long ticks)
 {
@@ -185,9 +184,9 @@ real camera_velocity_profile_evaluate(s_camera_velocity_profile const *profile, 
 	return result;
 }
 
-// Starts a named camera animation, 30 frames to the second. If a unit is given and plays a scripted
-// animation, the camera keeps to the time of that animation. A cutscene flag supplies the position and facing of the
-// path in the level.
+// Starts the named camera animation at 30 frames per second if found.
+// Follows a unit's scripted base animation only if one is playing at the start.
+// An optional cutscene flag places and orients the path.
 // @retail 0x16bf70
 void camera_scripting_start_animation(long animation_graph_index, long animation_name, long unit_index, short cutscene_flag_index)
 {
@@ -247,9 +246,8 @@ void camera_scripting_point_request_resources(short camera_point_index)
 	}
 }
 
-// Moves the camera to a cutscene camera point over a time in thirtieths of a second. With an object, the
-// point is relative to it, in the way the point's type tells (s_camera_point_state). The camera is updated
-// at once with a tiny time step.
+// Moves the camera to a cutscene point over a time in thirtieths of a second.
+// The point's type determines how it follows an object. Updates at once with a tiny time step.
 // @retail 0x16c2f0
 void camera_scripting_set_point(short camera_point_index, short ticks, long object_index)
 {
@@ -326,9 +324,9 @@ void camera_scripting_set_point(short camera_point_index, short ticks, long obje
 	}
 }
 
-// Starts a pan at constant speed from the camera point that was set last to another, over a time in
-// thirtieths of a second. A pan leaves the camera duration counter unchanged.
-// With zero or negative ticks it passes the duration straight to point mode.
+// Pans at constant speed from the last stored point without changing the duration counter.
+// Times are in thirtieths of a second. Positive ticks require a valid destination.
+// Zero or negative ticks pass straight to point mode.
 // @retail 0x16c4f0
 void camera_scripting_pan_to_point(short camera_point_index, short ticks)
 {
@@ -359,12 +357,9 @@ void camera_scripting_pan_to_point(short camera_point_index, short ticks)
 	}
 }
 
-// Cuts to the first point and pans to the second. The cut sets the camera duration counter to zero.
-// With positive ticks and an invalid first point index, the pan starts from the stored position
-// and orientation and leaves the counter unchanged. Times are in thirtieths of a second.
-// Rates are relative to peak speed. An invalid profile falls back to constant speed for positive ticks.
-// With zero or negative ticks the fallback passes the duration to point mode at the second point.
-// If that point is valid, point mode sets the counter from the supplied duration.
+// Cuts to the first point and clears the duration counter, or keeps the stored view and counter if that point is
+// invalid. Pans to a valid target in thirtieths of a second, with rates relative to peak speed and constant speed as a
+// fallback. Zero or negative ticks pass to point mode at the target. An invalid target then leaves an invalid pan.
 // @retail 0x16c5f0
 void camera_scripting_pan_between_points(short camera_point_index, short target_point_index, short ticks, short acceleration_ticks,
 	real start_rate, short deceleration_ticks, real end_rate)
@@ -470,9 +465,9 @@ static inline real camera_unit_animation_seconds(c_animation_channel const *unit
 	return result;
 }
 
-// Returns true if it finds the named animation and writes the camera matrix and elapsed seconds.
-// Returns false if the graph has no animation of that name. An out-of-bounds position becomes the
-// origin before the optional cutscene flag transform applies.
+// Returns true and writes the camera matrix and sample time in seconds if the animation exists.
+// Otherwise leaves both outputs unchanged. An out-of-bounds position becomes the origin
+// before the optional cutscene flag transform applies.
 // @retail 0x16cfa0
 bool camera_scripting_animation_matrix_get(transform4x3f *matrix, real *seconds_out)
 {
@@ -490,7 +485,7 @@ bool camera_scripting_animation_matrix_get(transform4x3f *matrix, real *seconds_
 
 		animation_graph_resolve_and_request(graph_tag_get(state.graph_tag_index), animation_id);
 		unit_index = g_camera_scripting_globals->object_index;
-		// Follow the unit's animation clock only while it still plays a scripted animation.
+		// Any scripted animation on the unit's base channel supplies the clock, even if it changes.
 		if (unit_index != NONE && object_try_get(unit_index, k_object_unit_mask) &&
 			unit_has_scripted_base_animation(unit_index))
 		{
@@ -549,11 +544,9 @@ static __forceinline long camera_cluster_from_point(point3f *point)
 	return result;
 }
 
-// Returns the cluster the game uses to determine visibility for the scripted camera, or NONE.
-// A cluster is a part of the level. The game looks up in the level's tables which other clusters
-// can be seen from it (game_visible_clusters_get).
-// Point mode uses the stored position without applying a live object transform. A pan uses its destination.
-// Animation and first-person modes use the current view.
+// Returns the scripted camera's cluster for visibility checks, or NONE if none is found.
+// Point mode uses the stored position without the live object transform. A pan uses its destination.
+// Animation and first-person modes use the view before blending and camera effects.
 // @retail 0x16cee0
 long camera_scripting_cluster_get(void)
 {
@@ -618,9 +611,8 @@ void __stdcall camera_scripting_on_director_update(
 	s_camera_scripting_storage *camera;
 	real field_of_view;
 
-	/* Discard blend time left from the previous command. Point mode can still supply a new
-	   blend time below. A pause holds the blend and its timers. First-person mode clears both
-	   flags if it finds the unit. */
+	/* Reset the common blend timer. Point mode can supply a new time even during a pause.
+	   A pause suspends blending and countdown. First-person mode clears both flags if it finds the unit. */
 	command->flags = k_camera_command_resets_blend_flag;
 	if (g_game_time_globals->active && g_game_time_globals->is_paused)
 	{
@@ -682,7 +674,7 @@ void __stdcall camera_scripting_on_director_update(
 				}
 				command->flags |= k_camera_command_uses_object_matrix_flag;
 			}
-			// Slower game speeds stretch the trip to the camera point.
+			// Slower game speeds stretch the blend time in seconds. Zero speed gives zero time.
 			command->timer = time_scale != 0.0f ? game_ticks_to_seconds(camera->ticks) / time_scale : 0.0f;
 			command->forward = camera->forward;
 			command->up = camera->up;
@@ -700,8 +692,8 @@ void __stdcall camera_scripting_on_director_update(
 				}
 				command->position = *g_real_math_origin3d;
 				command->distance = 0.0f - distance;
-				/* The observer adds the offset in the camera's yaw frame, then steps back by distance. The two cancel
-				   unless a wall shortens that step. The order of these lines matches the original's code. */
+				/* At the requested pose the yaw-relative offset cancels a full step back along the view.
+				   A wall or distance limit can shorten the step. Keep this order to match the original's code. */
 				offset.i = 0.0f - command->forward.i * distance;
 				offset.j = 0.0f - command->forward.j * distance;
 				sine = (real)sin(yaw);
@@ -781,7 +773,7 @@ void __stdcall camera_scripting_on_director_update(
 		break;
 	}
 
-	/* The field of view: that of the script while a cutscene plays, on its way from one value to the next. */
+	/* Blend to a nonzero scripted field of view during a cutscene. Otherwise use the default. */
 	camera = g_camera_scripting_globals;
 	field_of_view = g_camera_default_fov;
 	camera->has_new_command = false;

@@ -79,7 +79,7 @@ static void port_test(void)
 	level.instances = pieces;
 	level.instance_count = PIECES;
 	g_loaded_level_section = &level;
-	g_structure_collision_bsp = (s_collision_surface_list *)&structure;
+	g_structure_collision_bsp = &structure;
 	g_current_game = &game;
 
 	limit_check(slots_of(38, 5, PER_PIECE) == 38 + 5 * PER_PIECE && highest_group_plus_one == 3,

@@ -25,12 +25,14 @@ enum e_game_category_statistic
 	_game_category_statistic_headshots
 };
 
-/* The statistics of a player or team that the match report shows. The results keep more than these. */
+/* The statistics of a player or team that the match report shows, and the betrayals, which it leaves out.
+   The results keep more than these. */
 enum e_game_statistic
 {
 	_game_statistic_kills = 7,
 	_game_statistic_assists = 8,
 	_game_statistic_deaths = 9,
+	_game_statistic_betrayals = 10,
 	_game_statistic_suicides = 11,
 	_game_statistic_longest_kill_streak = 12,
 	_game_statistic_seconds_alive = 13,

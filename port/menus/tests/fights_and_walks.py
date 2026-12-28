@@ -216,7 +216,7 @@ def a_strikes_points_go_by_the_settings():
     code = source_in_numbers("src/game_engine_defaults.cpp")
     code = code[code.index("void c_kill_scoring_engine::on_player_kill("):][:1200]
     assert re.search(r"if \(options\(\)->engine_flags & 1\)\s*\{\s*long bonus_points = 0;\s*"
-                     r"if \(award != -1 && award >= 0 && award <= 14\)\s*bonus_points = 1;", code)
+                     r"if \(kill_award != -1 && kill_award >= 0 && kill_award <= 14\)\s*bonus_points = 1;", code)
     assert re.search(r"if \(victim_rank / 2 == 0\)\s*bonus_points\+\+;", code)
     costs = re.search(r"->(\w+)\.(\w+) && killer != -1 && [^{]*\{\s*game_engine_add_player_score\(-1, killer\);",
                       source_in_numbers("src/juggernaut.cpp"))

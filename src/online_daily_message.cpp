@@ -163,9 +163,9 @@ bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 						{
 							// Even an empty list advances the random seed.
 							short choice_count = (short)list.count;
-							g_random_seeds->seed = g_random_seeds->seed * (int)k_random_multiplier +
+							g_random_seeds->local_seed = g_random_seeds->local_seed * (int)k_random_multiplier +
 								(int)k_random_increment;
-							short index = (short)(((g_random_seeds->seed >> (int)k_random_result_shift) * choice_count) >>
+							short index = (short)(((g_random_seeds->local_seed >> (int)k_random_result_shift) * choice_count) >>
 								(int)k_random_result_shift);
 							name_buffer_set(output, list.names[index].name);
 							result = true;

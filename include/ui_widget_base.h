@@ -1,7 +1,8 @@
-/* Defines an alternate view of menu widgets and the helpers that draw them in a window.
-   Start with c_widget and its description of how it shares fields and methods with c_ui_widget
-   and c_ui_item_list. Lists link rows to records and notify handlers when focus changes.
-   The skin supplies scroll arrows and animations for each row. */
+/* c_widget describes the menu widgets and lists of screen_widgets.h (c_ui_widget and c_ui_item_list) a second
+   time, with the virtual functions of a postgame list in another order. Start there. After it come the records of
+   a list's skin, the tag that supplies the scroll arrows, the row animations and the contents of each row, and
+   the functions that find rows, project rectangles into a window and draw sprites (images in a rectangle).
+   Lists link rows to records. A move on a populated row can notify handlers even when focus stays put. */
 
 #ifndef UI_WIDGET_BASE_H
 #define UI_WIDGET_BASE_H
@@ -77,12 +78,11 @@ struct c_list_view
 	virtual long get_count() { return 0; }
 };
 
-/* A second view of a menu list, a c_ui_item_list with the row widgets of the postgame lists behind it. Code
-   casts a list's pointer to it, and some functions here take any widget or a screen that way.
-   The methods have the names that c_ui_widget, c_ui_item_list and c_postgame_statistics_list give them, but this
-   view places list slots 16 through 23 before the destructor and slots 1 through 15 after it. So they can only be
-   called by their qualified names (list->c_widget::initialize()). Most of those with a body forward to the method
-   of the list or widget, and nothing calls the empty ones. */
+/* Views a c_ui_item_list followed by the postgame row widgets. Some functions also
+   accept other widgets or screens through this view.
+   List slots 16 through 23 precede the destructor and slots 1 through 15 follow it.
+   Call virtual methods only by qualified name (list->c_widget::initialize()).
+   Six forward to widget or list methods, two describe the rows and the rest are unused. */
 class c_widget
 {
 public:
@@ -101,10 +101,9 @@ public:
 	   These correspond to list slots 18 and 19. */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return k_default_list_row_count; }
-	/* Stand in for slots 20 through 23 of c_postgame_statistics_list. The bodies here are unused.
-	   The postgame methods fill a row from its current record, test its focus, write its statistics
-	   into the row's text fields and handle activation. The focus test returns true when selection
-	   is enabled and the row or one of its descendants has focus. */
+	/* These unused methods stand in for postgame slots 20 through 23. The list fills rows on the
+	   current tab from their records, tests focus, writes statistics and handles activation.
+	   With selection enabled, the focus test matches the row containing the focus, or NULL if no row has focus. */
 	virtual void bind_item_row(s_widget_event *item, long unused) {}
 	virtual bool focus_is_on_item(s_widget_event *item) { return false; }
 	virtual void fill_row(c_widget *item, long row) {}
@@ -220,7 +219,7 @@ public:
 	long animation_delay_time; /* milliseconds before the opening animation starts */
 	byte can_wrap_focus; /* focus can jump between the first and last rows */
 	byte wraps; /* records can cycle through the rows while focus stays put */
-	byte notify_screen; /* assigning records also selects the pane for the focused record */
+	byte notify_screen; /* assign_items selects the focused record's pane when available */
 	byte owns_record_pool; /* dispose frees the records only for an owned pool */
 	byte focus_handlers[sizeof(s_list_head)];
 	byte item_handlers[sizeof(s_list_head)];
@@ -229,8 +228,8 @@ public:
 	byte items[k_default_list_row_count * sizeof(c_ui_list_entry)];
 	byte handler[k_list_item_handler_bytes]; /* c_list_item_handler */
 	byte selection_disabled;
-	byte unknown8a1[3];
-	long count; /* rows in use among the 16 row widgets that get_item_count reports */
+	byte padding_after_selection_disabled[3];
+	long count; /* player or team results, including any without allocated records */
 	long row_kind; /* player or team statistics */
 };
 
@@ -256,41 +255,27 @@ struct s_sprite_element
 	short height;
 };
 
-/* The list reads the up arrow from the first bitmap and the down arrow from the second.
-   Text entry uses this layout to draw a selection with the second bitmap. */
-struct s_sprite
-{
-	s_sprite_element main;
-	byte remaining_bitmap_fields[sizeof(s_bitmap_element) - sizeof(s_sprite_element)];
-	s_sprite_element second;
-};
-
-/* The bitmap tag points to the array of images. */
-struct s_sprite_tag
-{
-	byte fields_before_bitmaps[offsetof(s_bitmap_tag, bitmaps)];
-	s_sprite *sprite;
-};
-
 /* The list skin supplies an animation for each focus state. */
 struct s_list_item_animation
 {
 	long unknown00;
 	long playback_time; /* milliseconds for the whole cycle */
 	short keyframe_count;
-	short unknown0a;
+	short padding_after_keyframe_count;
 	long keyframes; /* address of the keyframe array */
 };
 
-/* The skin places each arrow in pixels from the left and bottom of the list and supplies the row animations. */
+/* The start of a list's skin: its scroll arrows and row animations. The rest is in s_widget_group_definition
+   (screen_widgets.h). The arrow positions are in pixels, to the right of the list's left edge and up from its
+   bottom, and give the top left of each arrow. */
 struct s_sprite_placement
 {
 	byte unknown00[8];
-	long tag_index;
-	short main_x;
-	short main_y;
-	short second_x;
-	short second_y;
+	long tag_index; /* The bitmap tag of the arrows, or NONE. The first image points up, the second down. */
+	short up_arrow_x;
+	short up_arrow_y;
+	short down_arrow_x;
+	short down_arrow_y;
 	byte unknown14[4];
 	/* Array of s_list_item_animation indexed by e_list_item_animation. */
 	byte *item_animations;
@@ -324,7 +309,7 @@ inline c_widget *list_find_selected_row(c_widget *widget)
 /* Gives how far the widgets of a split screen window move toward the center of the screen, in pixels. Top and
    bottom halves move 16 vertically. Quarter screens also move 20 horizontally, and so do side-by-side halves, which
    get the offsets of the top quarters. Positive y points up. Full-screen windows get zero on both axes. */
-void ui_get_split_screen_offset(short_rectangle2d const *bounds, short *x, short *y);
+void ui_get_split_screen_offset(short_rectangle2d const *window_bounds, short *x, short *y);
 
 /* Return the list's skin index. A list without a definition uses skin zero. */
 inline long list_get_skin_index(c_widget *widget) { return ((c_ui_item_list *)(void *)widget)->get_skin_index(); }
@@ -336,13 +321,14 @@ s_sprite_placement *ui_definition_get_skin(short index);
 /* Return the widget's depth, which is its animation offset along z. */
 inline real widget_get_depth(c_widget *widget) { return ((c_ui_widget *)(void *)widget)->get_depth(); }
 
-/* Project both corners at the same depth in place and return rect. */
-s_float_rect *ui_project_rectangle(s_float_rect *rect, real depth, short_rectangle2d const *bounds);
+/* Projects a rectangle that lies at one depth into the window, in place, and returns rect. The result is in
+   pixels from the window's top left. */
+s_float_rect *ui_project_rectangle(s_float_rect *rect, real depth, short_rectangle2d const *window_bounds);
 
-/* Draws a sprite in the rectangle to with the given tint and blend mode if the cache supplies a texture.
-   The caller must supply a full s_bitmap_element because the texture flags follow the s_sprite_element prefix.
-   Sampling starts at the image's top left and covers the width and height of from in pixels.
-   A nonzero low byte of clamp limits sampling to the image edges. */
+/* Draws a tinted sprite in the destination rectangle with the given blend mode if a texture is available.
+   Supply a full s_bitmap_element for the texture flags. Sampling starts at the image's top left and uses
+   the source rectangle's size in pixels. A nonzero low byte of clamp caps the right and bottom coordinates at
+   the image edges. */
 void ui_draw_sprite(
 	s_sprite_element *element, s_float_rect *from, s_float_rect *to, dword color, long clamp, long mode);
 

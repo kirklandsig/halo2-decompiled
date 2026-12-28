@@ -1,6 +1,6 @@
-/* Looping sounds combine repeating tracks with occasional detail sounds. A controller lets tracks start
-   together and follow the same moving source. One-shot sounds and looping tracks share the channel
-   settings built by sound_voice_build_channel_properties. */
+/* Looping sounds combine repeating tracks with occasional detail sounds. Tracks follow the source.
+   A controller can start them together and give them the same Doppler shift.
+   sound_voice_build_channel_properties builds settings for both one-shot sounds and looping tracks. */
 
 #ifndef LOOPING_SOUNDS_H
 #define LOOPING_SOUNDS_H
@@ -35,9 +35,9 @@ enum e_looping_sound_definition_flag
 	_looping_sound_plays_once_flag = 0x2,	/* end after the current permutation (variation of a sound) unless the track advances to another phase */
 	_looping_sound_fades_others_flag = 0x4,	/* starting by tag calls looping_sound_fade_detached_sources */
 	_looping_sound_stays_positioned_flag = 0x8,	/* also on the local player's own unit */
-	_looping_sound_object_controller_flag = 0x10,	/* the loops of an object share a controller */
-	_looping_sound_synchronized_flag = 0x20,	/* its tracks start together */
-	_looping_sound_not_positional_flag = 0x40,
+	_looping_sound_object_controller_flag = 0x10,	/* request the object's shared controller */
+	_looping_sound_synchronized_flag = 0x20,	/* start looping voices together through a pooled controller */
+	_looping_sound_no_positional_buffer_flag = 0x40,	/* the source can still have a position and distance */
 	_looping_sound_shared_flag = 0x80,	/* sources positioned in the world or relative to a listener share one loop */
 	k_looping_sound_needs_controller_flags =
 		_looping_sound_object_controller_flag | _looping_sound_synchronized_flag
@@ -54,11 +54,11 @@ struct s_looping_detail_definition
 {
 	byte unknown00[8];
 	long sound_definition_index;
-	real period_lower;
+	real period_lower;	/* seconds between two plays, drawn between these limits */
 	real period_upper;
 	byte unknown14[4];
 	dword flags;	/* e_looping_detail_flag */
-	real yaw_lower;
+	real yaw_lower;	/* limits of the random offset. The angles are in radians, the distances in world units. */
 	real yaw_upper;
 	real pitch_lower;
 	real pitch_upper;
@@ -83,7 +83,7 @@ struct s_looping_track_definition
 	long unknown00;
 	dword flags;	/* e_looping_track_flag */
 	dword base_gain;	/* decibels, stored as the bits of a real */
-	real fade_in_duration;
+	real fade_in_duration;	/* seconds, as are the durations below */
 	real fade_out_duration;
 	s_tag_reference start_sound;
 	s_tag_reference loop_sound;
@@ -106,7 +106,7 @@ struct s_looping_sound_tag
 	dword flags;	/* e_looping_sound_definition_flag */
 	real duration;	/* seconds for a detached loop */
 	byte unknown08[4];
-	real minimum_distance;
+	real minimum_distance;	/* world units, unless the source overrides them */
 	real maximum_distance;
 	byte unknown14[8];
 	long track_count;
@@ -118,7 +118,8 @@ CHECK_OFFSET(s_looping_sound_tag, track_count, 0x1c);
 CHECK_OFFSET(s_looping_sound_tag, tracks, 0x20);
 CHECK_OFFSET(s_looping_sound_tag, detail_sounds, 0x28);
 
-/* Object owners use their index directly. These marks distinguish the other kinds of owner. */
+/* Object owners use plain indices. Loops and effects can use marked indices.
+   Shared and ambient marks identify loops for playback by tag. */
 enum e_sound_owner_mark
 {
 	_sound_owner_looping_sound_mark = 0x2000,
@@ -131,9 +132,9 @@ class c_synchronized_sound_group;
 struct s_sound_source_location;
 struct s_looping_track_sound;
 
-/* How one voice reaches the speakers. The spatialize callback of the sound's source can change the first
-   five fields. For a shared loop the callback also supplies the four speaker gains. Gains are decibels
-   stored as real bits, except that position_gain is linear. relative_position is in the listener's frame. */
+/* If the source's spatialize callback returns true, its changes to the first five fields apply,
+   along with the four speaker gains for shared loops. Gains are decibels stored as real bits
+   except for linear position_gain. relative_position is in the listener's frame. */
 struct s_looping_channel_spatialization
 {
 	dword output_flags;	/* e_sound_output_flag */
@@ -172,12 +173,15 @@ bool __fastcall looping_sounds_initialize(void);
 /* Allocates the controller pool and a separate fallback in game state and returns true when both are available. */
 bool __fastcall looping_sound_controllers_initialize(void);
 
-/* Updates the Doppler shift for loops with this owner. Does nothing without sound or a matching controller. */
+/* Updates the owner's Doppler shifts from the first source that calls in each source update phase, if sound and a
+   controller are available. A world source sets a shift for each local user with a player. Other sources clear
+   all shifts. */
 void __fastcall looping_sound_controller_update_source(
 	long owner_handle, s_sound_source_location const *source);
 
-/* Starts ready groups together. resuming_playback selects groups that were playing before a pause. Otherwise
-   only newly ready groups start. */
+/* Starts each owned group's active streams together once no sounds are waiting.
+   On resume, only groups with synch_playback set restart. At frame end, only groups with it clear
+   start and set the flag. */
 void __fastcall looping_sound_controllers_synchronize(bool resuming_playback);
 
 /* Finds the new leaf and cluster for each loop positioned in the world after a structure change. */
@@ -187,38 +191,36 @@ void __fastcall looping_sound_update_locations(void);
    Only a source update drops stale loops, selects pitch ranges and adjusts the gains of overlapping ranges. */
 void __fastcall looping_sounds_update(bool sources_updated);
 
-/* Fills in the channel settings and effects that one-shot sounds and looping tracks have in common.
-   The caller clears the settings and effects before filling them in. The caller also sets the pitch,
-   gain, speaker mode and controller. The sound class sets the speaker routing. A shared loop supplies
-   its own four speaker gains. The effect takes the sound's age in whole seconds along with its scale
-   and direction. */
+/* Builds channel settings and effects for one-shots and looping tracks. The caller clears both and sets pitch,
+   gain, speaker mode and controller. The sound class sets routing. Shared loops supply four speaker gains.
+   Effects use age in whole seconds, scale, position gain and position relative to the listener. */
 void __fastcall sound_voice_build_channel_properties(
 	short voice_index, s_looping_track_sound *sound, s_looping_channel_spatialization const *spatialization,
 	s_looping_channel_properties *properties);
 
-/* Feeds a track's voice one chunk at a time and updates its pitch, gain and effects.
-   gain is in decibels and includes the listener mix and master volume. */
+/* Feeds a voice one chunk at a time and updates pitch, gain and effects.
+   gain in decibels includes fade and master volume, plus distance and direction for positioned
+   sounds with plain output. spatialization supplies the separate output gains. */
 void __fastcall looping_sound_feed_voice(
 	short voice_index, real gain, s_looping_channel_spatialization const *spatialization);
 
-/* Starts, continues or ends a loop and returns true when the source can stop updating it.
-   A definition index of NONE always returns true. The definition and source identifier select the loop.
-   For a shared definition, sources positioned in the world or relative to a listener use the marked
-   definition index in place of the source identifier.
-   controller_owner_key groups tracks for synchronization. state is an e_looping_sound_request,
-   flags are e_looping_sound_request_flag bits and sound_flags are e_sound_flag bits.
-   When the loop begins to end, a nonzero fade_duration in seconds replaces the normal ending.
-   Repeated end requests leave that choice alone. */
+/* Starts, continues or ends a loop. Returns true when the source can stop updating it or definition_index is NONE.
+   The definition and source identifier select the loop. Shared spatial sources use the marked definition index
+   as their identifier. controller_owner_key selects the controller when the loop is created. Later requests leave it.
+   state is an e_looping_sound_request, flags are e_looping_sound_request_flag bits and sound_flags
+   are e_sound_flag bits. Only the first end request can replace the normal ending with a nonzero
+   fade_duration in seconds. */
 bool __fastcall looping_sound_start_or_continue(
 	long definition_index, dword sound_flags, long identifier, long controller_owner_key,
 	s_sound_source_location *source, long state, dword flags, real fade_duration);
 
-/* Loops with the same owner share a controller, which lets their sounds start together.
-   last_source_update_phase holds the low bit of the source update count from the last Doppler update.
-   synch_count counts sounds the group still waits for. A sound normally leaves the count when it queues
-   its first chunk or stops. A one-shot on a looping track leaves the count only when it stops.
-   Each decrease clears synch_playback. At zero the group starts together at frame end and sets the flag again.
-   On resuming after a pause only groups with the flag set and no sounds waiting restart. */
+/* A controller gives the loops and sound effects of one owner a common start, random seed and Doppler shift.
+   Without an owner or a free controller, the shared fallback skips Doppler updates and synchronization.
+   last_source_update_phase records the low bit of the last source update count used for Doppler.
+   synch_count counts sounds waiting for their first chunk or stop. Track one-shots count until stopped.
+   Decreasing the count clears synch_playback. Increasing it leaves the flag alone.
+   At zero, frame end starts all streams of a group whose synch_playback is clear at once and sets it.
+   Resume restarts groups with it set. */
 class c_synchronized_sound_group
 {
 public:
@@ -234,6 +236,7 @@ public:
 	void initialize(long owner_handle, dword seed, bool source_update_phase);
 	void add_unstarted_sounds(long count);
 	void update_listener_doppler(s_sound_source_location const *source, bool source_update_phase);
+	/* Counts one more user and returns the new count. */
 	inline char controller_add_reference(void)
 	{
 		return ++reference_count;

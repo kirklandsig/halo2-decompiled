@@ -12,6 +12,13 @@
 
 enum { k_timed_effect_value_count = 32 };
 
+/* The two ends of a change to one of these values, in values and times of s_timed_effect_globals. */
+enum
+{
+	_timed_effect_value_start = 0,
+	_timed_effect_value_end = 1
+};
+
 /* What a frame shows. The game sets only modes 1 through 3. Modes 4 through 7 disable stippling,
    which uses patterns of pixels to represent opacity. They also disable visibility test reads.
    Modes 5 through 7 also skip depth blur and scenario screen effects. */

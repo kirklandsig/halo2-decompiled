@@ -28,7 +28,7 @@ bool __stdcall actor_behavior_group_pause_start(long actor_index, s_slot *slot);
 s_slot_action_handler g_actor_behavior_group_pause =
 {
 	{
-		_behavior_group_pause, _slot_with_callbacks, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0,
+		_behavior_group_pause, _slot_action, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0,
 		actor_behavior_group_pause_priority, actor_behavior_group_pause_evaluate, actor_behavior_group_pause_start, 0,
 			NONE, {0},
 		0, 0, 0, 0, 0, 0, 0

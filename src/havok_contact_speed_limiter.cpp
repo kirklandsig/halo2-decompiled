@@ -1,8 +1,10 @@
 // @flags /O2 /GL- /GX
-// A swept shape extends a body's shape along its motion over one time step. When a contact with a swept shape
-// records an impact, the speed limiter slows the body to the shape's speed limit minus its margin and clears the
-// contact's restitution, the amount of bounce. havok_contact_slow_swept_bodies checks each new contact.
-// The limiter also listens for world destruction so it can remove both subscriptions before the world disappears.
+// The contact speed limiter slows a body whose swept shape hits something hard enough to count as an impact.
+// A swept shape can extend along its body's motion over one time step. The limiter tests every new contact of such
+// a shape, also while the shape is not extended.
+// havok_contact_slow_swept_bodies at the end of the file does this. On an impact it sets the body's speed to the
+// shape's threshold minus its speed reduction and the contact's restitution, the amount of bounce, to zero.
+// The limiter also listens for the destruction of the world, to leave both of the world's listener lists in time.
 
 #include "havok_referenced_objects.h"
 #include "havok_shuffle_orders.h"
@@ -25,12 +27,16 @@
 
 class hkWorld;
 
+// The deleting destructor is the first virtual function of every referenced object.
+// Calling it directly skips the null check in delete to match the original's code.
 class c_havok_listener_deletion_view
 {
 public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
+// The world calls its contact listeners through these functions, as in c_havok_contact_listener in
+// havok_component_listener.h. The first one reports a new contact. It has the name of the limiter's own version.
 class c_havok_contact_event_listener
 {
 public:
@@ -42,14 +48,13 @@ public:
 	virtual void on_contacts_updated(void *) {}
 };
 
-typedef c_havok_world_removal_listener c_havok_world_release_listener;
-
-class c_havok_contact_speed_limiter : public c_havok_referenced_object, public c_havok_contact_event_listener, public c_havok_world_release_listener
+// The world holds the limiter through two listener lists, one for contacts and one for its own destruction.
+class c_havok_contact_speed_limiter : public c_havok_referenced_object, public c_havok_contact_event_listener, public c_havok_world_removal_listener
 {
 public:
 	HAVOK_REFERENCED_NEW(k_havok_contact_listener_allocation_tag)
 
-	void *world;
+	void *world; // Each use casts it to the view of the world that declares the function called.
 
 	c_havok_contact_speed_limiter(void *world_);
 	~c_havok_contact_speed_limiter();
@@ -59,12 +64,13 @@ public:
 	void on_contact_removed(void *) {}
 };
 
-// Detaches both listeners and releases the world's reference to the speed limiter when the world is destroyed.
-// A cached limiter keeps one reference.
+// Takes the limiter out of both listener lists of the dying world and gives back one reference to the limiter.
+// Without references it is freed, unless it lies in the map's tag memory. Then it keeps one reference.
+// The world comes from the limiter's own pointer. The argument is unused.
 // @retail 0x2da9f0
 void c_havok_contact_speed_limiter::havok_on_world_destroyed(void *world_)
 {
-	((c_havok_world_listener_list *)world)->detach(static_cast<c_havok_world_release_listener *>(this));
+	((c_havok_world_listener_list *)world)->detach(static_cast<c_havok_world_removal_listener *>(this));
 	((c_havok_world_contact_unsubscription *)world)->havok_world_remove_contact_listener(
 		(c_havok_world_contact_listener *)static_cast<c_havok_contact_event_listener *>(this));
 	world = 0;
@@ -83,20 +89,21 @@ void c_havok_contact_speed_limiter::havok_on_world_destroyed(void *world_)
 	}
 }
 
-// Subscribes to world destruction and contact events.
+// Remembers the world and subscribes to its destruction and to its contacts.
 // @retail 0x2dacf0
 c_havok_contact_speed_limiter::c_havok_contact_speed_limiter(void *world_)
 {
 	world = world_;
 	((c_havok_boundary_world_view *)world_)->havok_world_add_destruction_listener(
-		static_cast<c_havok_world_release_listener *>(this));
+		static_cast<c_havok_world_removal_listener *>(this));
 	((c_havok_world_contact_subscription *)world_)->havok_world_add_contact_listener(
 		static_cast<c_havok_contact_event_listener *>(this));
 }
 
 // @retail 0x2dad80 deleting c_havok_contact_speed_limiter
 
-// Registers a speed limiter for this world.
+// Creates the speed limiter of a world. Nothing keeps the pointer here: the constructor puts the limiter into
+// the world's listener lists, and it frees itself when the world is destroyed.
 // @retail 0x2dadb0
 void __cdecl havok_contact_speed_limiter_create(hkWorld *world)
 {
@@ -105,28 +112,30 @@ void __cdecl havok_contact_speed_limiter_create(hkWorld *world)
 
 // @retail 0x2dace0 adjustor c_havok_contact_speed_limiter 0xc
 
-// Detaches the limiter's contact and world destruction listeners if it still has a world.
+// Takes the limiter out of both listener lists, unless the destruction of the world has already done so.
 // @retail 0x2daa60
 c_havok_contact_speed_limiter::~c_havok_contact_speed_limiter()
 {
 	if (world)
 	{
-		((c_havok_world_listener_list *)world)->detach(static_cast<c_havok_world_release_listener *>(this));
+		((c_havok_world_listener_list *)world)->detach(static_cast<c_havok_world_removal_listener *>(this));
 		((c_havok_world_contact_unsubscription *)world)->havok_world_remove_contact_listener(
 			(c_havok_world_contact_listener *)static_cast<c_havok_contact_event_listener *>(this));
 	}
 }
 
-// The world's c_havok_pair_filter_callback tests the pair after the destructor slot.
-class c_havok_collision_pair_filter
+// The world's filter for first contacts, c_havok_pair_filter_callback in havok_component_listener.h as the limiter
+// calls it. It selects the pairs that need a search for the time of first contact within a step.
+class c_havok_first_contact_filter
 {
 public:
 	virtual void destructor_slot() {}
 	virtual hkBool allows_contact_time_search(void const *first, void const *second) { return hkBool(); }
 };
 
-// Slot 5 identifies the shape kind before the limiter can treat it as a swept shape.
-class c_havok_sweep_distance_shape
+// The start of any shape's virtual table. The limiter asks only for the kind (e_havok_shape_type), which tells
+// whether the shape is a swept one. The other functions hold their places in the table.
+class c_havok_shape_kind_view
 {
 public:
 	virtual void destructor_slot() {}
@@ -147,17 +156,18 @@ static __forceinline float havok_velocity_length_squared(hkVector4 const &vector
 	return result;
 }
 
-// Slows each swept body that records an impact and clears the contact's restitution.
-// The world's pair filter must allow the search for the time of first contact.
-// For each swept shape, a true result from havok_contact_try_record_impact sets the body's
-// speed to the shape's limit minus its margin. Either speed change requires contact properties
-// to clear restitution. The simple manager supplies none.
+// Slows each body whose swept shape takes part in the new contact and hits hard enough to record an impact.
+// The body keeps its direction. Its speed becomes the shape's threshold minus its speed reduction, and the
+// contact's restitution becomes zero. Nothing happens unless the world's filter selects the pair for the search
+// for the time of first contact.
+// The contact must have properties. The simple contact manager reports its contacts without them, and nothing
+// here tests for that.
 // @retail 0x2daae0
 void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contact_)
 {
 	s_havok_constraint_contact_event *contact = (s_havok_constraint_contact_event *)contact_;
-	// The listener sees the same parent links as the manager, with the owner typed as hkEntity.
-	// The root of a nested shape's parent chain supplies the entity.
+	// A side of the contact can be a shape nested inside others. Its parent links lead to the root, and only the root
+	// names the entity. The casts read the event's links as the record whose entity is an hkEntity.
 	s_havok_contact_body_link const *first_root = (s_havok_contact_body_link const *)contact->first;
 	while (first_root->parent)
 	{
@@ -172,14 +182,14 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 	{
 		return;
 	}
-	if (!((c_havok_collision_pair_filter *)((c_havok_collision_world_view *)world)->first_contact_filter())->allows_contact_time_search(first_root, second_root).m_bool)
+	if (!((c_havok_first_contact_filter *)((c_havok_collision_world_view *)world)->first_contact_filter())->allows_contact_time_search(first_root, second_root).m_bool)
 	{
 		return;
 	}
 
 	// The root entity supplies the rigid body velocity. The swept shape at the contact supplies the limit.
 	// It can be the root shape or a child.
-	if (((c_havok_sweep_distance_shape *)contact->first->shape)->shape_kind() == _havok_shape_type_convex_sweep)
+	if (((c_havok_shape_kind_view *)contact->first->shape)->shape_kind() == _havok_shape_type_convex_sweep)
 	{
 		hkEntity *entity = first_root->entity;
 		c_havok_swept_shape *shape = (c_havok_swept_shape *)contact->first->shape;
@@ -200,8 +210,8 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 		}
 	}
 
-	// The second test sees any change to the first body's velocity. Both use the event's closing speed.
-	if (((c_havok_sweep_distance_shape *)contact->second->shape)->shape_kind() == _havok_shape_type_convex_sweep)
+	// The second test sees any change to the first body's velocity but gets the original closing speed.
+	if (((c_havok_shape_kind_view *)contact->second->shape)->shape_kind() == _havok_shape_type_convex_sweep)
 	{
 		hkEntity *entity = second_root->entity;
 		c_havok_swept_shape *shape = (c_havok_swept_shape *)contact->second->shape;

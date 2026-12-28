@@ -117,10 +117,10 @@ class c_acknowledgement_stream_storage : public c_network_acknowledgement_stream
 public:
 	__forceinline c_acknowledgement_stream_storage()
 	{
-		m_acknowledgement_window.size = k_sent_packet_window_size;
-		stream_window_construct(&m_acknowledgement_window, k_sent_packet_window_size);
-		m_message_window.size = k_sent_packet_window_size;
-		stream_window_construct(&m_message_window, k_sent_packet_window_size);
+		m_receive_window.size = k_sent_packet_window_size;
+		stream_window_construct(&m_receive_window, k_sent_packet_window_size);
+		m_send_window.size = k_sent_packet_window_size;
+		stream_window_construct(&m_send_window, k_sent_packet_window_size);
 		m_active = false;
 		m_owner = 0;
 	}
@@ -132,10 +132,10 @@ class c_message_stream_storage : public c_network_message_stream
 public:
 	__forceinline c_message_stream_storage()
 	{
-		m_message_window.size = k_stream_window_size;
-		stream_window_construct(&m_message_window, k_stream_window_size);
-		m_fragment_window.size = k_stream_window_size;
-		stream_window_construct(&m_fragment_window, k_stream_window_size);
+		m_outgoing_window.size = k_stream_window_size;
+		stream_window_construct(&m_outgoing_window, k_stream_window_size);
+		m_incoming_window.size = k_stream_window_size;
+		stream_window_construct(&m_incoming_window, k_stream_window_size);
 		m_active = false;
 		m_owner = 0;
 		codec_table = 0;
@@ -169,7 +169,7 @@ public:
 		*(long *)&world_binding[WORLD_BINDING_OFFSET(world)] = 0;
 		*(long *)&world_binding[WORLD_BINDING_OFFSET(owner)] = 0;
 		handlers = 0;
-		datums = 0;
+		entities = 0;
 	}
 };
 

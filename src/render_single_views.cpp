@@ -214,7 +214,7 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
 	g_render_view_storage.view_context.view_index = frame.index;
 	g_render_view_storage.view_context.cluster = 0;
 	g_render_view_storage.view_context.leaf = 0;
-	g_render_view_storage.view_context.invalid = false;
+	g_render_view_storage.view_context.camera_lookup_failed = false;
 	g_render_view_storage.view_context.local_user = NONE;
 	g_render_view_storage.view_context.controller_index = NONE;
 	g_render_view_storage.view_context.sky_index = NONE;

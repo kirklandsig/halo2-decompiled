@@ -149,6 +149,9 @@ struct s_cache_file_location
 	dword offset;
 };
 
+/* The loaded map's tag memory starts here. s_cache_header::tag_memory_size gives its length. */
+#define k_cache_tag_memory_base_address 0x80061000
+
 /* The header is a copy. The tag and BSP pointers refer to data in the map's memory stage.
    A stage is a range of physical memory whose allocations are released together.
    Releasing the stage invalidates pointers into it. */

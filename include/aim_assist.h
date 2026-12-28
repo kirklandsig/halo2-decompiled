@@ -1,4 +1,5 @@
-/* Aim assistance ranks targets for a player's view and shot. */
+/* Aim assistance ranks targets for a player's view and shot. player_find_aim_target supplies
+   turn rates and a score for each hand. player_adjust_shot_direction uses the firing hand's score. */
 
 #ifndef AIM_ASSIST_H
 #define AIM_ASSIST_H
@@ -7,15 +8,17 @@
 #include "slot_handler.h"
 
 /* These limits govern shot assistance, turning the view and weapon tracking.
-   The primary and secondary pairs each weight how far that weapon's shot bends
-   toward a target. Zoom narrows the primary angle and extends its range. The secondary
-   pair stays unzoomed. Turning uses the larger zoom-adjusted angle and range from
-   the two weapons in scaled_angle and scaled_range. The outer angle limits a seated player's shot.
-   Each weapon contributes the larger of its outer angle and shot angle, adjusted for zoom.
-   Both weapons use the larger of these limits.
-   A target with zero tracking range uses default_tracking_range for lock-on and homing.
-   Flag 8 marks active lock-on (mode 1). Flag 0x10 marks active homing (mode 2).
-   Flag 0x20 marks a weapon ready to lock on. */
+   Each weapon's shot angle and range determine which targets get shot assistance.
+   Each weapon definition supplies its zoom magnification, with 1 for an unsupported level.
+   The primary shot angle is divided by that scale and its range multiplied by it. Secondary shot
+   limits stay unzoomed. For turning, scaled_angle and scaled_range take the larger zoom-adjusted
+   angle and range independently. Seated shots share the largest zoom-adjusted outer or shot angle.
+   On the primary weapon, an idle lock-on trigger takes precedence and sets 0x20
+   in mode 1 only. Otherwise tracking sets 8 for lock-on (1) or 0x10 for homing (2).
+   A trigger counts as tracking while waiting for a target, locking on, holding a lock
+   or searching after losing it. A full charge also counts in either tracking mode.
+   Targets with zero tracking range use default_tracking_range, the primary shot
+   range if any flag is set and zero otherwise. */
 struct s_aim_assist_weapon_limits
 {
 	real primary_angle;
@@ -34,26 +37,33 @@ CHECK_OFFSET(s_aim_assist_weapon_limits, flags, 0x14);
 struct s_aim_target;
 struct s_unit_aim_target;
 
-/* Chooses the aim target of a local player in a first person or following view.
-   The function first clears the target indices, scores, flags and turn rates.
-   turn_rates gets the yaw and pitch rates in radians per second that keep the view on
-   the moving target. Its k component gives the strength of the assistance. A target can
-   affect the turn rates even if both weapon scores are zero and no object is returned.
-   Mouse aiming sets k to zero. */
+/* Chooses a local player's aim target in first person or following view.
+   First clears the target indices, scores, flags and turn rates.
+   turn_rates.i and .j give the target's yaw and pitch rates relative to the player in radians
+   per second. Both are zero within 0.01 world units horizontally of the camera.
+   turn_rates.k gives the assistance strength. Mouse aiming sets k to zero.
+   With movement or look input above threshold, the gamepad applies a weighted share
+   of the rates after scaling for game speed and limiting each axis.
+   With both shot scores zero, a hostile target can guide the turn but leaves
+   object_index at NONE. A nonhostile target keeps its index with no assistance. */
 void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target, vector3f *turn_rates);
 
-/* Adjusts the shot direction and returns true if the weapon score is full and the seat
-   allows the resulting direction, or if distributed play uses a stored point directly.
-   Unless distributed play uses a stored point directly, the shared outer angle limits
-   how far a seated player's shot can turn from the direction supplied by the caller.
-   A shot that exceeds this angle stops at the limit and returns false.
+/* Adjusts the shot direction and returns true if it uses a stored point directly or accepts
+   a full-strength shot without seat correction.
    stored_target must point to the unit's full aim_target, including its point, flags and scores.
-   Traces a 128-unit ray along the view. The initial shot direction runs from the shot
-   origin (point) to the hit or, if the ray misses, to its endpoint. The primary or
-   secondary weapon score determines how far that direction bends toward the target.
-   In distributed play a valid stored point sets the direction directly and returns true.
-   A tracking-only shot in the port can return true and record the target without bending toward it.
-   A false result can still change direction. */
+   In distributed play, where the host sends individual object updates, the point flag alone suffices.
+   The shot goes from its origin (point) toward the stored position without testing the target,
+   tracing a ray, applying the seat limit or recording the shot.
+   Otherwise the function returns false before tracing if weapon limits are unavailable.
+   The firing hand's stored score applies only if the game rebuilds a valid, visible hostile target.
+   The game traces a 128-unit ray along the view, starting ahead of the camera by the distance
+   from the camera to the aiming unit.
+   The shot starts out aimed from its origin toward the hit or ray endpoint. If that direction or the
+   direction to the target is too short to normalize, the caller's direction replaces it.
+   The weapon score bends the shot toward the target. Tracking-only shots in the port
+   skip the bend but can still record a full-strength target.
+   A seated shot beyond the shared outer angle from the caller's direction stops at
+   the limit and returns false. A false result can still change direction. */
 bool __fastcall player_adjust_shot_direction(
 	long player_index, s_unit_aim_target const *stored_target, bool primary, point3f *point, vector3f *direction);
 

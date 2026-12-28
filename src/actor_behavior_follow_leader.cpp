@@ -214,7 +214,7 @@ long g_actor_behavior_follow_mask = k_any_alert_on_foot_or_driver_mask;
 s_slot_action_handler g_actor_behavior_follow_leader =
 {
 	{
-		_behavior_follow_leader, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		_behavior_follow_leader, _slot_action, 0, k_initial_decision_stamp, 0,
 		actor_behavior_follow_priority, actor_behavior_follow_evaluate,
 		actor_behavior_start_reset_movement, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0

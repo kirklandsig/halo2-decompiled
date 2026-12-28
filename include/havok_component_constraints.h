@@ -19,12 +19,12 @@ struct s_component_frame_pair
 	transform4x3f frame_b;
 };
 
-struct s_component_node_body_model;
+struct s_shape_block_table;
 
 struct s_component_frame_owner
 {
 	byte unknown00[0x48];
-	s_component_node_body_model *physics;
+	s_shape_block_table *physics;
 };
 
 /* A nonzero strength replaces the friction of the limited hinge or ragdoll joint with this type and index.

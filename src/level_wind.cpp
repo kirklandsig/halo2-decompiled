@@ -111,7 +111,7 @@ bool level_wind_sample_location(byte const *location, real const *position, byte
 // Returns a step of fixed size with a random sign.
 static inline real random_step(void)
 {
-	return random_index(&g_random_seeds->seed, 2) ? k_wind_random_step : -k_wind_random_step;
+	return random_index(&g_random_seeds->local_seed, 2) ? k_wind_random_step : -k_wind_random_step;
 }
 
 // Advances the wind by one update: moves the noise on and lets the strength, yaw and pitch of each source

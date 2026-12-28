@@ -1,9 +1,13 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Joint behaviors, which several actors carry out together. The actor that starts one leads the joint and
-   invites others. A higher priority invitation can displace an unanswered one. Start at
-   joint_initiate, near the end. The functions before it manage the places in the joint and the invitations
-   that each actor holds. An actor keeps each of its running behaviors in a slot (slot_owner.h).
-   The slot type selects the callbacks. The state after the header holds the joint index. */
+/* Joint behaviors let actors work together, for example to search for a target or turn a vehicle upright.
+   The actor that starts one leads the joint and invites others. A higher priority invitation can
+   displace an unanswered one. Start at joint_initiate, near the end. The functions before it
+   manage the places in the joint and the invitations that each actor holds.
+   joint_update_participation decides when the joint starts and which actors may continue.
+
+   An actor keeps each of its running behaviors in a slot (slot_owner.h). The slot type selects
+   the callbacks. They read the slot as s_joint_behavior_state. After the header come the
+   joint index and the last joint state this actor saw. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -25,11 +29,12 @@ enum
 	k_minimum_invitation_ticks = 2
 };
 
-/* The largest real, above every score. */
+/* Largest finite real. Rejection requires a lower score. */
 #define k_initial_lowest_score 3.4028235e38f
 
-// The callbacks of a joint behavior. An ordinary one updates the actor directly. A group chooses a child
-// behavior instead, so its definition has another layout. Both have the same create and leave callbacks.
+// A joint action updates the actor. A group chooses a child behavior for each actor.
+// The definitions below give the callbacks in slot_handler.h their joint parameters and return types.
+// Both layouts share the create and leave callback types and offsets.
 // Only the leader gathers candidates.
 // joint_choose_behavior receives the proposed behavior slot's address in candidate_slot.
 // Its argument is a long on the port and a bool on the console. See t_slot_choice_argument
@@ -79,11 +84,12 @@ CHECK_SIZE(s_joint_invitation_request, sizeof(s_ai_event_payload));
 s_record_pool *g_joint_states;
 short g_ai_joint_behavior_done = NONE;
 
+// Both lookups use the slot number alone. Callers supply a live index.
 #define JOINT_STATE(index) ((joint_state *)(g_joint_states->data + ((index) & k_record_pool_index_mask) * sizeof(joint_state)))
 #define ACTOR_ENTRY(index) \
 	((s_slot_owner_entry *)(g_actors->data + ((index) & k_record_pool_index_mask) * sizeof(s_slot_owner_entry)))
 
-// Creates a joint with the actor as its leader and first participant.
+// Returns the index of a new joint with the actor as its leader and first participant.
 // Returns NONE when the pool is full or the actor has no clump, a group of nearby teammates.
 // The behavior chooses where to look for guests.
 // @retail 0x26e940
@@ -194,7 +200,7 @@ short joint_choose_invitation_slot(long actor_index, short priority)
 
 // Returns true if the actor has room for an invitation and the joint adds it as a candidate.
 // Checking the actor's slots can displace an existing invitation even if the joint
-// turns out to be full.
+// turns out to be full. No slot is reserved, so delivery checks again.
 // @retail 0x26eae0
 bool joint_add_candidate(long joint_index, long actor_index, short priority, real score)
 {
@@ -219,8 +225,7 @@ bool joint_add_candidate(long joint_index, long actor_index, short priority, rea
 	return result;
 }
 
-// Takes an invitation that came as a message and puts it in a suitable slot of the actor, if the joint
-// lists the actor in any role.
+// Stores the incoming invitation if the joint lists the actor and a slot is available.
 // @retail 0x26eb70
 void joint_on_invitation_event(long actor_index, s_joint_invitation_message const *invitation)
 {
@@ -292,7 +297,9 @@ bool joint_accept_invitation(long actor_index, short invitation_index, s_joint_b
 	return true;
 }
 
-// Turns a participant away and drops any unanswered invitation. An accepted participant still counts until it leaves.
+// Marks the participant as rejected. Only if its status is still _participant_invited
+// does the actor decline the first invitation it holds for this joint, even an expired one.
+// An accepted participant still counts until it leaves.
 // @retail 0x26edb0
 void joint_reject_participant(long joint_index, short participant_index)
 {
@@ -316,8 +323,8 @@ void joint_reject_participant(long joint_index, short participant_index)
 	participant->status = _participant_declined;
 }
 
-// Takes the actor of this behavior out of its joint. When the last participant leaves, open invitations are
-// cleared and the joint is freed.
+// Removes the actor from its joint. The last counted participant frees the joint
+// even if some invitees or their invitations can no longer be found.
 // @retail 0x26ee40
 void joint_remove_participant(s_joint_behavior_state *behavior)
 {
@@ -333,6 +340,8 @@ void joint_remove_participant(s_joint_behavior_state *behavior)
 
 			if (participant->actor_index != NONE && participant->status == _participant_invited)
 			{
+				// The actor's pool slot may have been reused. Cleanup checks that the invitee
+				// still exists before clearing its first invitation to this joint.
 				s_slot_owner_entry *actor = (s_slot_owner_entry *)datum_get_inlined(g_actors, participant->actor_index);
 
 				if (actor)
@@ -352,8 +361,7 @@ void joint_remove_participant(s_joint_behavior_state *behavior)
 	}
 }
 
-// Returns the number of candidates whose answer is still open, from the joint's own list. This includes
-// actors for whom joint_send_invitations found no invitation slot.
+// Counts actors still marked invited, even with an expired or missing invitation.
 // @retail 0x26ef40
 long joint_count_invited_participants(joint_state const *joint)
 {
@@ -367,9 +375,8 @@ long joint_count_invited_participants(joint_state const *joint)
 	return count;
 }
 
-// Closes the joint to new guests: cancels outstanding invitations and rejects the lowest scoring accepted
-// participants above the limit. The leader is exempt. Rejected participants still count toward
-// participant_count until they leave.
+// Tries to cancel invitations and rejects excess accepted guests, lowest scores first.
+// The leader is exempt. Rejected guests still count toward participant_count until they leave.
 // @retail 0x26ef70
 void joint_limit_participants(long joint_index, short maximum_participants)
 {
@@ -395,6 +402,7 @@ void joint_limit_participants(long joint_index, short maximum_participants)
 		}
 	}
 
+	// Only this local count falls with each rejection. A tie for lowest score rejects the earlier guest.
 	short count = joint->participant_count;
 	if (count > maximum_participants)
 	{
@@ -420,12 +428,9 @@ void joint_limit_participants(long joint_index, short maximum_participants)
 	}
 }
 
-// Advances the joint and returns true if this actor should continue.
-// The leader waits until the timer runs out or no candidate remains marked invited.
-// A candidate can still count even if the actor has no room for the invitation.
-// The joint starts if enough actors have accepted. Otherwise it ends.
-// A rejected guest stops while the joint waits for replies or when the guest first sees
-// that the joint is active. Later updates of an active joint skip the rejection test.
+// Advances the joint and returns true if this actor should continue. The leader waits until
+// the timer runs out or nobody is still marked invited. The joint starts if enough actors
+// have accepted, including the leader. Otherwise it ends. Guests check for rejection while waiting.
 // @retail 0x26e3d0
 bool joint_update_participation(long joint_index, short minimum_participants, short maximum_participants,
 	s_joint_behavior_state *behavior)
@@ -444,6 +449,9 @@ bool joint_update_participation(long joint_index, short minimum_participants, sh
 			{
 				if (joint->participant_count >= minimum_participants)
 				{
+					// If accepted and invited actors together reach the maximum, the leader
+					// tries to cancel invitations and trims excess guests. Below the maximum
+					// the joint can start with replies pending.
 					if (joint->participant_count + invited >= maximum_participants)
 						joint_limit_participants(joint_index, maximum_participants);
 					joint->state = _joint_active;
@@ -461,6 +469,8 @@ bool joint_update_participation(long joint_index, short minimum_participants, sh
 		}
 		// The rejection test repeats on fallthrough to match the original's code.
 	case _joint_active:
+		// A waiting guest checks for rejection on the transition to active.
+		// A guest who joined an active joint already saved _joint_active at entry.
 		if (behavior->state == _joint_inviting && !behavior->is_initiator &&
 			joint->participants[behavior->participant_index].status == _participant_declined)
 			result = false;
@@ -475,7 +485,7 @@ bool joint_update_participation(long joint_index, short minimum_participants, sh
 	return result;
 }
 
-// Takes the actor out of the joint. The behavior's own leave callback runs first, so that it can clean up.
+// Removes the actor from the joint after running any leave callback.
 // @retail 0x26e600
 void __stdcall joint_leave(long actor_index, s_slot *slot)
 {
@@ -492,8 +502,8 @@ void __stdcall joint_leave(long actor_index, s_slot *slot)
 }
 
 // Advances the joint and returns true if the actor should continue.
-// If participation continues, the behavior's update callback decides whether to keep
-// going. Without a callback the actor continues.
+// Returns false if participation ends. Otherwise the update callback decides,
+// with true as the default when there is no callback.
 // @retail 0x26e650
 bool __stdcall joint_update(long actor_index, s_slot *slot)
 {
@@ -663,8 +673,9 @@ short __stdcall joint_choose_behavior(long actor_index, short slot_index, t_slot
 	return g_ai_joint_behavior_done;
 }
 
-// Tells whether the actor holds an unexpired invitation to a behavior of this type. An invitation stops
-// counting on its expiration tick. joint_choose_invitation_slot treats it as expired only on the following tick.
+// Returns true if the actor holds an invitation to this behavior type before its expiration tick.
+// joint_choose_invitation_slot treats it as expired only on the following tick.
+// Pass a type other than NONE. Cleared slots can retain future expiration times.
 // @retail 0x26f060
 bool actor_has_joint_invitation(long actor_index, short type)
 {

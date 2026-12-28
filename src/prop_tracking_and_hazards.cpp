@@ -680,7 +680,7 @@ void actor_refresh_sight_and_memory(long actor_index)
 				}
 				else
 				{
-					actor_on_prop_removed(actor_index, iterator.index);
+					actor_on_prop_reference_removed(actor_index, iterator.index);
 					actor_forget_prop(iterator.index, actor_index);
 				}
 				break;
@@ -735,14 +735,14 @@ void actor_refresh_sight_and_memory(long actor_index)
 							(view->is_search_complete ? k_other_memory_decay_after_search : k_other_memory_decay);
 						if (view->memory_remaining_ticks < 0)
 						{
-							actor_on_prop_removed(actor_index, iterator.index);
+							actor_on_prop_reference_removed(actor_index, iterator.index);
 							actor_forget_prop(iterator.index, actor_index);
 						}
 					}
 				}
 				else
 				{
-					actor_on_prop_removed(actor_index, iterator.index);
+					actor_on_prop_reference_removed(actor_index, iterator.index);
 					actor_forget_prop(iterator.index, actor_index);
 				}
 				break;

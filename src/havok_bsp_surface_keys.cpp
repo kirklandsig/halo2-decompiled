@@ -238,7 +238,7 @@ bool s_collision_model_walk::advance()
 }
 
 /* Unsigned views of s_model_region_mapping and s_model_permutation_mapping.
-   The collision iterator compares each index with 0xff before treating it as signed. */
+   The iterator checks for 0xff (no mapping) before treating collision indices as signed. */
 struct s_collision_permutation_mapping
 {
 	long name;
@@ -288,11 +288,9 @@ struct s_collision_walk_start
 	long bsp_key;
 };
 
-// Prepares s_collision_model_walk to visit the collision BSPs for the chosen permutations.
-// With both inputs present, it maps the choices of up to 16 model regions to collision
-// regions and skips unmapped regions. Without model_tag_data, region_permutations already
-// refer to collision permutations. Without region_permutations, the iterator starts with
-// permutation zero in every region.
+// Prepares the collision BSP walk by mapping valid choices for the first 16 model regions.
+// Unmapped regions and choices are skipped. Without model_tag_data, supply all 16 collision
+// choices directly. Without region_permutations, every region starts at permutation zero.
 // @retail 0x1efbd0
 void collision_model_bsp_iterator_initialize(dword collision_model, s_collision_walk_start *iterator, s_model_collision_mappings *model_tag_data, signed char *region_permutations)
 {
@@ -337,14 +335,13 @@ void collision_model_bsp_iterator_initialize(dword collision_model, s_collision_
 	}
 }
 
-/* A key names a child of the level's shape (c_havok_level_surface_collection). Its top three bits are the kind, the low
-   16 bits an index, and the 13 bits between them name a part of the thing at that index:
-   kind 1  a surface of the structure BSP
-   kind 2  a whole instance of the level's geometry
-   kind 3  scenery with a physics model; the index is its place in g_havok_scenery_map
-   kind 4  scenery with a collision model only, by the same index
-   kind 5  one surface of an instance of the geometry; the 13 bits are the surface
-   For scenery the 13 bits are the region of its model (5 bits) and above them the permutation (8 bits). */
+/* A level shape key holds the kind in the top 3 bits and the index in the low 16.
+   kind 1  structure BSP surface
+   kind 2  whole geometry instance
+   kind 3  scenery with a physics model, indexed in g_havok_scenery_map
+   kind 4  scenery with a collision model only, indexed in the same map
+   kind 5  geometry instance with the surface index in the middle 13 bits
+   Scenery uses those 13 bits for the region (low 5) and permutation (high 8). */
 
 /* Returns true if the child named by the key is active. Whole instances always count.
    Breakable surfaces must be intact. Scenery needs a mapped object with the selected permutation and no
@@ -371,7 +368,7 @@ bool havok_surface_key_is_active(void const *owner, dword key)
 		break;
 	case _level_key_kind_structure_surface:
 		{
-			s_collision_bsp_surface_view *surface = &((s_bsp3d *)g_structure_collision_bsp)->surfaces[key_index];
+			s_collision_bsp_surface_view *surface = &g_structure_collision_bsp->surfaces[key_index];
 			if (surface->flags & (int)k_surface_breakable_flag)
 			{
 				// Each structure has 256 intact bits. A single word index across rows
@@ -456,12 +453,10 @@ PRIVATE inline bool surface_object_has_physics(long object_index)
 	return object_model_bind_transforms(&info, object_index);
 }
 
-// Returns the next scenery permutation that can supply a collision shape, whether or not the object shows it now.
-// position and the result hold the region and permutation as the middle 13 bits of a level key do. NONE starts
-// the search and marks its end.
-// With a physics model, the permutation's first body must have a level above k_maximum_low_body_level. The level
-// ranks how much of an obstacle a body is. Without a physics model, the region and the permutation must both map
-// to the collision model.
+// Returns the next scenery permutation that can supply a collision shape, visible or not.
+// position and the result encode region and permutation as in a level key. NONE starts and ends the search.
+// The first physics body's obstacle level must exceed k_maximum_low_body_level. Without a physics model,
+// both the region and permutation must map to the collision model.
 // @retail 0x1ef500
 long havok_scenery_next_collision_permutation(long object_index, long position)
 {
@@ -539,8 +534,9 @@ long havok_scenery_next_collision_permutation(long object_index, long position)
 	return result;
 }
 
-// Counts eligible scenery permutations, including those the object does not currently display.
-// Scenery without collision surfaces contributes none.
+// Counts eligible scenery permutations, visible or not. The object must be in a cluster.
+// Without a physics model, every choice in every mapped region must map to a collision
+// permutation with exactly one BSP tree, or the count is zero.
 // @retail 0x1ef8d0
 long havok_scenery_count_collision_permutations(long object_index)
 {
@@ -571,8 +567,8 @@ static __forceinline long scenery_placement_count()
 	return ((s_scenario_block *)((byte *)g_scenario + offset))->count;
 }
 
-// Tells whether a place in g_havok_scenery_map has an object that supplies a shape
-// and lies in a cluster (a section of the level).
+// Returns true if the entry in g_havok_scenery_map names an object in a cluster
+// (a section of the level) with an eligible collision permutation, selected or not.
 static __forceinline bool surface_object_has_choices(long index, long *objects, s_record_pool *pool)
 {
 	long object_index = objects[index];
@@ -580,8 +576,8 @@ static __forceinline bool surface_object_has_choices(long index, long *objects, 
 		((s_object_header_datum *)pool->data)[objects[index] & k_record_pool_index_mask].cluster_index != NONE;
 }
 
-// Finds the next place in g_havok_scenery_map after index whose object supplies a shape and lies in a
-// cluster, or NONE.
+// Returns the next scenery index with an eligible collision permutation in a cluster.
+// Pass NONE to start at zero. Returns NONE at the end.
 // @retail 0x1ef810
 long havok_bsp_find_next_scenery(long index)
 {
@@ -616,8 +612,7 @@ long havok_bsp_find_next_scenery(long index)
 // @retail 0x1ef6d0
 dword c_havok_level_surface_collection::next_key(dword key) const
 {
-	// The global uses a forward declaration. s_bsp3d names the surface count and array.
-	s_bsp3d *collision_bsp = (s_bsp3d *)g_structure_collision_bsp;
+	s_bsp3d *collision_bsp = g_structure_collision_bsp;
 	long count = collision_bsp->surface_count;
 	if (collision_bsp->surface_count > 0)
 	{

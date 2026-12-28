@@ -25,17 +25,6 @@ __declspec(align(16)) static const unsigned long direction_sign_mask[4] = {
 	k_havok_float_sign_bit_mask, k_havok_float_sign_bit_mask
 };
 
-// The low 16 bits of the fourth lane hold the vertex ID.
-union s_havok_tagged_support_vertex
-{
-	__m128 point;
-	struct
-	{
-		float xyz[3];
-		unsigned short id;
-	} vertex;
-};
-
 // This view of c_havok_pair_support_shape in havok_convex_pair.h has the slots for support queries to match
 // the original's code. Only support, get_first_vertex and vertex_limit are called through it. The others hold the
 // places of the functions that c_convex_shape in convex_shape_queries.h declares with their arguments.

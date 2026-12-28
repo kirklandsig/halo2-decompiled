@@ -78,7 +78,7 @@ enum e_dialog
 	_dialog_bad_variant_name = 0x59,
 	_dialog_bad_name_keyboard_types_8_and_9 = 0x5a,
 	_dialog_bad_name_keyboard_types_10_and_11 = 0x5b,
-	_dialog_bad_message_text = 0x8e,
+	_dialog_bad_clan_name = 0x8e,
 	_dialog_bad_gamertag = 0xa7,
 
 	/* signing in */

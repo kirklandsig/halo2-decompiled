@@ -13,7 +13,6 @@ enum { k_collision_bsp_index_capacity = 256 };
 
 struct s_bsp3d;
 union point3f;
-struct s_collision_surface_list;
 struct plane3f;
 union vector3f;
 struct s_bsp_collision_tree;
@@ -135,7 +134,7 @@ bool __stdcall collision_bsp_trace_node(
    Only crossings between two leaves marked for two-sided surfaces check the outline and the
    optional intact_surface_mask. A clear bit below breakable_count marks a broken surface. */
 bool __fastcall collision_bsp_trace_segment(
-	dword test_flags, s_collision_surface_list *bsp, s_bsp_trace_result *result,
+	dword test_flags, s_bsp3d *bsp, s_bsp_trace_result *result,
 	real maximum_fraction, long breakable_count, byte const *intact_surface_mask,
 	point3f const *segment_start, vector3f const *segment_offset);
 

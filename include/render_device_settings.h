@@ -7,6 +7,12 @@
 #include "layout_checks.h"
 #include "base_definitions.h"
 
+enum
+{
+	k_default_flicker_filter_level = 3,
+	k_maximum_flicker_filter_level = 5,
+};
+
 /* Display options requested by the game loop. */
 struct s_render_device_settings
 {

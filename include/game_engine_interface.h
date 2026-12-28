@@ -1,6 +1,9 @@
-/* The multiplayer rules that the game calls through g_game_engine_table. The classes in multiplayer_mode_classes.h
-   implement these 51 methods in the same order. To keep the same code in the port, callers pass nonhostile
-   as bool and player slots as longs, and read the shared settings result as a byte. */
+/* This interface declares the multiplayer rules that the game calls through g_game_engine_table.
+   The table points to objects derived from c_game_engine in multiplayer_mode_classes.h.
+   That class supplies the default rules and declares the same 51 virtual methods in the same order.
+   The inline bodies here do not supply those defaults.
+   To keep the same code in the port, callers pass nonhostile as bool and player slots as longs,
+   and read the shared settings result as a byte. */
 
 #ifndef GAME_ENGINE_INTERFACE_H
 #define GAME_ENGINE_INTERFACE_H
@@ -25,11 +28,14 @@ enum e_player_bonus
 class c_game_engine_interface
 {
 public:
+	/* Returns the game type for equipment rules and scoring display.
+	   King of the Hill (slot 4) returns _match_engine_inactive. */
 	virtual long get_type() { return 0; }
 	/* Initializes the game mode for the map and returns true on success.
 	   Returning false leaves the map without a game engine. */
 	virtual bool initialize_for_map() { return false; }
 	virtual void dispose_from_map() {}
+	/* Prepares a new round. All game modes return true. */
 	virtual bool prepare_round() { return false; }
 	/* Returns true if the game mode can use this base on the map.
 	   The game checks each designator (base number) before it assigns teams to bases. */
@@ -47,8 +53,8 @@ public:
 	   Its intended purpose is unknown. */
 	virtual void callback_11() {}
 
-	/* Sets up the game mode's objectives for play, such as flags or territory boundaries.
-	   The round is active and the host has already tried to create the match entities. */
+	/* Sets up objectives once the round is active, on clients as well as the host.
+	   The distributed host first tries to create the match entities. */
 	virtual void on_game_started() {}
 	virtual void draw_objective_markers(long player_index) {}
 	/* Draws the game mode's markers on the heads-up display for one local user.
@@ -57,13 +63,14 @@ public:
 	virtual void update_player(long player_index) {}
 	virtual bool can_pick_up_objective(long player_index, long object_index) { return true; }
 	virtual void on_player_at_objective(long player_index, long object_index) {}
-	/* Updates the game mode for the whole match, including its objectives and scoring.
-	   Runs once per tick after all player updates. */
+	/* Updates match objectives and scoring once per running tick after update_player calls. */
 	virtual void update() {}
 	/* Returns the player's target movement speed as a multiple of normal speed.
 	   A multiplier of 1 gives normal movement speed. */
 	virtual real get_player_speed_multiplier(long player_index) { return 0.0f; }
 
+	/* Returns the objective's saved player index or NONE. Capture the Flag and Assault
+	   use the most kills on the item's team, or among all players for a neutral item. */
 	virtual long get_objective_top_scorer(long object_index) { return NONE; }
 	virtual void on_objective_registered(long object_index) {}
 	virtual void on_objective_removed(long object_index) {}
@@ -76,12 +83,12 @@ public:
 	   The search skips teams that are not in play. */
 	virtual long get_first_team() { return 0; }
 	virtual bool teams_are_hostile(short team, short other_team) { return false; }
-	virtual void format_score_column_label(long buffer) {}
+	virtual void format_score_column_label(long buffer_address) {}
 	virtual void on_player_hit(long attacker_index, long player_index, bool nonhostile) {}
-	/* Applies the game mode's rules for a player's death, including any score changes or medals.
-	   killer can be NONE. kill_uncredited includes suicides and friendly kills.
-	   award is the kill bonus code (0 to 14), or NONE. */
-	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long award) {}
+	/* Applies the game mode's scoring and medal rules when a player dies. killer can be NONE.
+	   kill_uncredited is true when there is a killer and the teams are nonhostile, including suicides on a team.
+	   kill_award is the kill bonus code (0 to 14) or NONE. */
+	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long kill_award) {}
 	/* Returns the announcement for this kill or NONE to use the shared rules. */
 	virtual long get_kill_event(long killer, long victim, bool kill_uncredited) { return 0; }
 	virtual void add_spawn_influences(long player_index, long list_pointer) {}
@@ -94,7 +101,8 @@ public:
 	   Bonuses are camouflage (1), extra damage (2) and damage resistance (3). */
 	virtual bool player_has_bonus(long player_index, long bonus_type) { return false; }
 	virtual void on_round_state_changed(long round_state) {}
-	/* Returns a status message or NONE. The output lets a shared message take precedence. */
+	/* Returns a status message or NONE to try a shared message.
+	   Set *allow_shared_message nonzero to give a shared message precedence. */
 	virtual long get_player_status_message(long player_index, byte *allow_shared_message) { return 0; }
 	virtual bool can_delete_objective(long object_index) { return false; }
 	/* Returns the entity type for the game mode, or NONE if it needs no entity. */
@@ -117,8 +125,8 @@ public:
 	virtual byte apply_shared_settings(byte mask, s_engine_settings *settings) { return 0; }
 
 	virtual void initialize_mode_state(long state_size, s_game_type_state_prefix *state) {}
-	virtual void build_mode_update(dword *flags, long state_size, long update) {}
-	virtual bool apply_mode_update(dword flags, long state_size, long update) { return false; }
+	virtual void build_mode_update(dword *flags, long state_size, long update_address) {}
+	virtual bool apply_mode_update(dword flags, long state_size, long update_address) { return false; }
 
 	virtual void initialize_player_state(long player_slot, long state_size, real *state) {}
 	virtual void build_player_update(
@@ -126,11 +134,11 @@ public:
 	virtual bool apply_player_update(
 		long player_slot, dword mask, long state_size, s_player_update *update) { return false; }
 
-	/* Writes the game type's replacement for a message token and returns the character count.
-	   Zero leaves the original token in the message. An unrecognized token gives zero.
-	   Territories returns remaining if formatting fails. Both lengths count wide characters. */
+	/* Writes replacement text for a message token and returns its length in wide characters.
+	   Unknown tokens give zero, so the caller copies as much of the token as fits.
+	   Territories returns remaining on formatting failure. Both lengths count wide characters. */
 	virtual long get_event_token_text(
-		long token, long token_length, long event, long destination, long remaining) { return 0; }
+		long token_address, long token_length, long event_address, long destination_address, long remaining) { return 0; }
 };
 
 #endif

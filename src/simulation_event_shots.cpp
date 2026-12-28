@@ -32,7 +32,7 @@ enum
 	k_impact_object_count = 1
 };
 
-// Tells whether this machine sends the events that belong to the host. Clients leave them to it.
+// Tells whether this machine sends host events. Only the two client modes leave them to the host.
 PRIVATE inline bool event_mode_sends(long mode)
 {
 	switch (mode)
@@ -48,9 +48,9 @@ PRIVATE inline bool event_mode_sends(long mode)
 #define EVENT_OBJECT(index) OBJECT_DATUM_AT(index)
 #define EVENT_UNIT(index) ((s_unit_record *)EVENT_OBJECT(index))
 
-/* Returns the player whose machine the host tries to leave out when it sends the event.
-   This is the unit's controlling player or, if it has none, the player of its gunner.
-   Returns NONE if neither supplies a player. The sender still has to find that player's machine. */
+/* Returns the unit's controlling player or, failing that, its gunner's player.
+   Returns NONE outside distributed play or if neither supplies a player.
+   The host still has to find the player's machine to leave it out. */
 PRIVATE __forceinline long event_player(s_object_header_datum const *headers, long index, long mode)
 {
 	long player = NONE;
@@ -67,11 +67,10 @@ PRIVATE __forceinline long event_player(s_object_header_datum const *headers, lo
 	return player;
 }
 
-/* The fields that impacts on the world and on objects have in common. A world impact ends here. An object
-   impact goes on with the choice of effect and the hit node in s_collision_target_event_data.
-   The encoder reads both sizes as s_projectile_impact_payload, which holds the material and the node as
-   unsigned numbers and the position as a vector. The effect scale defaults to 1 and can depend on
-   the impact angle or damage. Remaining vitality defaults to 0. The caller clamps both to 0 through 1. */
+/* The common impact fields. A world impact ends here. The encoder reads both formats as
+   s_projectile_impact_payload, with unsigned material and node indices and a position vector.
+   The caller starts effect scale at 1 and remaining vitality at 0, then clamps both to 0 through 1.
+   The effect scale can depend on impact angle or damage. */
 struct s_collision_event_data
 {
 	long definition_index;
@@ -91,8 +90,8 @@ struct s_collision_event_data
 };
 CHECK_SIZE(s_collision_event_data, 0x34);
 
-/* An object impact also names the hit node. A stopped projectile can play the attached effect
-   in place of the material effects and sounds. */
+/* An object impact adds the struck node and an attached effect flag. Before the fuse starts,
+   attachment or near rest requests that effect. If defined, it replaces material effects and sounds. */
 struct s_collision_target_event_data : s_collision_event_data
 {
 	bool use_attached_effect;
@@ -106,10 +105,9 @@ struct s_collision_target_event_data : s_collision_event_data
 };
 CHECK_SIZE(s_collision_target_event_data, 0x3c);
 
-// Reports a shot from the host or from the client of the player who fired it.
-// A carried weapon must occupy an inventory slot. If the caller records an immediate hit on a replicated
-// object, target_index names that object and point is relative to the struck node.
-// Otherwise target_index is NONE, even if the projectile hit something.
+// Reports a shot from the host or the controlling player's client. A carried weapon needs an inventory slot.
+// For a recorded immediate hit, target_index names the replicated object and point gives the projectile's
+// position relative to the struck node. Otherwise target_index is NONE.
 // @retail 0xa7d50
 void simulation_event_send_weapon_fire(
 	long weapon_index, long barrel_index, long target_index, long node_index, point3f const *point)
@@ -120,8 +118,8 @@ void simulation_event_send_weapon_fire(
 		s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
 		s_weapon_firing_view *weapon = (s_weapon_firing_view *)headers[weapon_index & k_object_pool_index_mask].object;
 
-		// A barrel of _weapon_projectile_local needs no event: the receivers fire it from the trigger state in the
-		// control packet. One of _weapon_projectile_local_with_event also fires locally but sends the shot.
+		// Receivers fire _weapon_projectile_local from trigger controls alone. The other local mode also sends a shot
+		// event.
 		s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon->definition_index & k_tag_index_mask].bytes;
 		// barrel points to definition->barrels[barrel_index]. The byte stride preserves
 		// the stack layout to match the original's code.
@@ -147,8 +145,8 @@ void simulation_event_send_weapon_fire(
 			else if (slot == NONE)
 				object_indices[0] = weapon_index;
 
-			// If no player controls the gunner, the outermost vehicle supplies the controlling player.
-			// The shot still names the original carrier and uses the same aim unit.
+			// If no player controls the gunner, look up the player on the outermost vehicle but keep the original
+			// carrier and aim.
 			long control_object_index = object_indices[0];
 			s_object_header_datum *header = &headers[control_object_index & k_object_pool_index_mask];
 			if (header->type == _object_kind_vehicle)
@@ -160,7 +158,8 @@ void simulation_event_send_weapon_fire(
 			}
 			if (control_object_index != NONE)
 			{
-				// A client sends only local shots. The host excludes the firing player's machine if it can find it.
+				// A client sends only local shots. The host excludes the controlling player's machine if it can find
+				// it.
 				long excluded_player;
 				bool send = true;
 				if (mode != _simulation_distributed_client)
@@ -184,7 +183,7 @@ void simulation_event_send_weapon_fire(
 					shot.aim_target.marker_index = NONE;
 					shot.direction = *g_real_math_forward3d;
 
-					// An object struck as the shot was fired gets the hit point in the coordinates of its node.
+					// The struck node gives the frame for the projectile's position after its first move.
 					if (target_index != NONE)
 					{
 						object_indices[1] = target_index;
@@ -231,9 +230,9 @@ void simulation_event_send_weapon_fire(
 	}
 }
 
-// Reports from the host where a projectile hit. Projectiles without an entity are left out. A hit on an object
-// with an entity includes the hit node and a flag for attachment or near rest before the fuse starts.
-// Other hits use the world impact event.
+// Reports a projectile impact from the host if the projectile has an entity.
+// Hits on replicated objects include the struck node and attached effect flag.
+// Other hits use the world impact format.
 // @retail 0xa85c0
 void simulation_event_send_projectile_impact(long projectile_index, vector3f const *direction,
 	s_collision_test_result const *collision, bool use_attached_effect,
@@ -245,7 +244,8 @@ void simulation_event_send_projectile_impact(long projectile_index, vector3f con
 		s_object_common_datum *projectile = EVENT_OBJECT(projectile_index);
 		if (projectile->replication_entity_index != NONE)
 		{
-			// A replicated target lets other machines identify the struck node.
+			// Only a replicated target lets the receiver identify the struck node. Its eight-bit index carries NONE as
+			// 255.
 			long target_index;
 			if (collision->type == _collision_hit_object && (target_index = collision->struck_object_index) != NONE &&
 				EVENT_OBJECT(target_index)->replication_entity_index != NONE)
@@ -272,10 +272,10 @@ void simulation_event_send_projectile_impact(long projectile_index, vector3f con
 			}
 			else
 			{
-				// Hits on unreplicated objects travel as world impacts.
+				// A hit on the level or on an object without an entity travels as a world impact, which names no object.
 				struct
 				{
-					long target_index;
+					long unused_target_index;
 					s_collision_event_data impact;
 				} packet;
 				s_collision_event_data &impact = packet.impact;

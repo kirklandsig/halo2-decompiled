@@ -1,7 +1,6 @@
-/* The broad phase sorts box endpoints on three axes to find overlapping bodies. A grid along x
-   records which boxes span each boundary so searches can start near the query.
-   The class c_havok_axis_sweep has the operations on boxes and the queries, and havok_axis_sweep_create at
-   the end of this file makes one. The records before the class are what it stores and what its queries take. */
+/* The broad phase sorts endpoints on three axes to find overlapping bounding boxes.
+   A grid along x records which boxes span each boundary so searches can start near the query.
+   havok_axis_sweep_create builds a c_havok_axis_sweep to manage and query the boxes. */
 
 #ifndef HAVOK_AXIS_SWEEP_H
 #define HAVOK_AXIS_SWEEP_H
@@ -38,9 +37,9 @@ enum
 /* Release the sweep allocation if construction fails. */
 void __cdecl havok_axis_sweep_free(void *block);
 
-/* A sweep box stores endpoint slots in the order lower y, lower z, upper y, upper z, lower x, upper x.
-   Its owner points to the box index. A set low bit marks a grid boundary and the other bits give the
-   byte offset into cells. s_havok_sweep_box_owner copies either kind of owner as a pointer. */
+/* A box stores endpoint slots in the order lower y, lower z, upper y, upper z, lower x, upper x.
+   owner points to the box index. A set low bit marks a grid boundary and the other bits give its
+   byte offset into cells. The sentinel has no owner. s_havok_sweep_box_owner copies both forms as pointers. */
 struct s_havok_sweep_box
 {
 	unsigned short slots[k_havok_sweep_slot_count];
@@ -70,7 +69,8 @@ struct s_havok_sweep_endpoint
 	unsigned short id;
 };
 
-/* Removal moves the two words of each s_havok_sweep_endpoint together as one long. */
+/* Remove two endpoints in order, with first < second.
+   Move each remaining endpoint as one long, preserving order. */
 class c_havok_endpoint_array_view
 {
 public:
@@ -97,7 +97,7 @@ struct s_havok_sweep_axis
 	}
 
 	/* Insert both endpoints into the sorted axis and write their slots to first_slot and second_slot.
-	   At a tie, insert a lower end last and an upper end first. */
+	   Lower ends go last on ties and upper ends go first. The caller updates displaced endpoints' slots. */
 	void havok_sweep_axis_insert_interval(long unused, long id, unsigned short low, unsigned short high,
 		unsigned short *first_slot, unsigned short *second_slot);
 };
@@ -111,7 +111,8 @@ struct s_havok_sweep_sort_entry
 };
 CHECK_SIZE(s_havok_sweep_sort_entry, sizeof(s_havok_sweep_endpoint));
 
-/* Finds the first key at least as large as the target. The final scan can pass end and reach the sentinel. */
+/* Returns the first entry with key >= target. The scan can pass end.
+   Supply a reachable sentinel with key >= target. */
 class c_havok_sweep_endpoint_search
 {
 public:
@@ -130,8 +131,8 @@ struct s_havok_sweep_grid_cell
 	s_havok_indices boxes;
 };
 
-/* A pair identifies overlapping boxes by their owners. havok_sweep_query_bounds leaves first null
-   because the query supplies only bounds. */
+/* A pair identifies the owners of boxes whose overlap begins, ends or matches a query.
+   havok_sweep_query_bounds leaves first null because the query supplies only bounds. */
 struct s_havok_sweep_overlap_pair
 {
 	long *first;
@@ -197,8 +198,8 @@ public:
 	enum { _havok_memory_tag_sweep = 0x1c };
 	HAVOK_REFERENCED_NEW(_havok_memory_tag_sweep)
 
-	/* Build a three-axis sweep with 2^bits intervals along x. The two addresses point to world corners.
-	   More than eight bits overrun the endpoint storage. */
+	/* Build a sweep between the two world corners with 2^bits intervals along x.
+	   Use 0 through 8 bits. More overrun x endpoint storage and invalidate the sentinel reference. */
 	c_havok_axis_sweep(long bounds_minimum_address, long bounds_maximum_address, int bits);
 	virtual ~c_havok_axis_sweep();
 
@@ -209,7 +210,7 @@ public:
 	s_havok_sweep_box_array elements;
 	s_havok_sweep_axis axes[k_havok_sweep_axis_count];
 	long boundary_count;  /* One fewer than the number of x intervals. */
-	/* Grid boundaries are spaced 2^(16 - cell_shift) quantized steps apart on x. */
+	/* Initial x spacing is 2^(16 - cell_shift) steps. Shifts move boxes but leave grid coordinates fixed. */
 	long cell_shift;
 	union
 	{
@@ -222,16 +223,17 @@ public:
 	/* Convert both endpoints to world coordinates, retaining the extra step at the upper end. */
 	void havok_sweep_get_box_bounds(s_havok_sweep_box const *element, s_havok_bounds *bounds);
 
-	/* Write the box index to owner and append new overlaps. */
+	/* Add a box, write its index to owner and append new overlaps.
+	   Keep owner's address valid until removal for index updates. */
 	virtual void havok_sweep_add_box(
 		long *owner, s_havok_bounds const *bounds, s_havok_sweep_pair_array *pairs);
 
-	/* Add one box per owner and append new overlaps to pairs. Each owner takes the bounds at the
-	   same index. An empty batch adds nothing. */
+	/* Add one box per owner and append new overlaps. Empty bounds add nothing.
+	   Otherwise supply matching bounds by index and keep owner addresses valid until removal. */
 	virtual void insert_boxes(
 		s_havok_sweep_owner_array const *owners, s_havok_aabbs const *bounds, s_havok_sweep_pair_array *pairs);
 
-	/* Remove one box and report lost overlaps before the last box fills the gap.
+	/* Remove one box, report lost overlaps and fill any gap with the last box.
 	   The removed owner's index stays unchanged. */
 	virtual void havok_sweep_remove_box(long *owner, s_havok_sweep_pair_array *pairs);
 
@@ -257,17 +259,19 @@ public:
 	/* Append matching owner pairs with a null first owner for the query box. */
 	virtual void havok_sweep_query_bounds(s_havok_bounds const *bounds, s_havok_sweep_pair_array *pairs);
 
-	/* Shift the interior endpoints on all three axes by the requested world offset.
-	   Endpoints at 0 or 1 or at or above k_havok_sweep_max_coordinate stay fixed.
-	   Write the rounded shift in world units to applied before clamping individual endpoints.
-	   Each clamp appends an owner to clamped, possibly the same owner again or a tagged grid offset. */
+	/* Shift interior endpoints by each rounded, scaled offset with its low bit cleared.
+	   Write the shift in world units to applied before clamping. Endpoints at 0, 1 or
+	   at least k_havok_sweep_max_coordinate stay fixed. Each clamp appends an owner
+	   to clamped, including repeats and tagged grid offsets. */
 	virtual void shift_endpoints(__m128 const *offset, __m128 *applied, s_havok_clamped_owner_array *clamped);
 
-	/* Shift endpoints in the opposite direction and return the actual change of origin in applied. */
+	/* Move the origin and write its actual displacement in world units to applied.
+	   Shift endpoints the opposite way. clamped receives owners as in shift_endpoints. */
 	virtual void shift_origin(__m128 const *offset, __m128 *applied, void *clamped);
 
 	/* Report the boxes each ray meets to its collector, including boxes that contain the shared origin.
-	   Each collector sets its own stopping fraction. The stride is in bytes. */
+	   Use the supplied endpoint lists or the full sweep. Each collector can lower its ray's stopping
+	   fraction from one. The stride is in bytes. */
 	virtual void havok_sweep_cast_rays(
 		s_havok_sweep_ray_bundle const *rays, c_havok_sweep_cast_collector *collectors, long collector_stride);
 
@@ -275,12 +279,14 @@ public:
 	   This includes their headers and sentinel endpoints. Grid boxes contribute no endpoints. */
 	virtual long maximum_endpoint_bytes() const;  /* c_havok_sweep_size_view reads just the two counts. */
 
-	/* Build sorted endpoint lists for casts through matching boxes, omitting grid cells.
-	   The caller supplies one block for the headers and endpoints. maximum_endpoint_bytes() gives its maximum size. */
+	/* Sort matching endpoints between sentinels for casts, omitting grid cells.
+	   The final sentinel is 0xfffc even after 0xfffd. Supply one block for headers
+	   and endpoints. maximum_endpoint_bytes() gives its maximum size. */
 	virtual void havok_sweep_collect_endpoints(
 		s_havok_bounds const *bounds, s_havok_overlap_endpoints *lists);
 
-	/* Report initial overlaps and face crossings up to the stopping fraction. A box can recur. */
+	/* Report initial overlaps with ordinary boxes and overlaps at leading face crossings.
+	   A box can recur. The collector can shorten the cast by returning a smaller fraction. */
 	virtual void havok_sweep_cast_box(
 		s_havok_sweep_box_cast const *box_cast, c_havok_sweep_cast_collector *collector);
 };
@@ -308,8 +314,8 @@ CHECK_LAYOUT(offsetof(c_havok_axis_sweep, boundary_count) == offsetof(c_havok_sw
 typedef c_havok_axis_sweep c_havok_world_broadphase;
 CHECK_SIZE(c_havok_axis_sweep, 0x80);
 
-/* The limits between which a scaled corner is clamped, and the bias that moves the integer part of a value to
-   fixed bits of its float. */
+/* The floor and ceiling clamp scaled coordinates. The bias puts the rounded integer part
+   in float bits 7 through 22. The quantization_bias field adjusts cast crossing times. */
 extern __declspec(align(16)) const float g_havok_sweep_quantization_bias[k_havok_sweep_vector_size];
 extern __declspec(align(16)) const float g_havok_sweep_box_ceiling[k_havok_sweep_vector_size];
 extern __declspec(align(16)) const float g_havok_sweep_coordinate_floor[k_havok_sweep_vector_size];
@@ -325,9 +331,9 @@ inline void havok_sweep_clear_bit(long *bits, long id)
 	bits[id >> k_havok_sweep_word_shift] &= ~(1 << (id & k_havok_sweep_word_mask));
 }
 
-/* Create and return a three-axis sweep between the two world corners at the supplied addresses.
-   The requested number of x intervals rounds down to a power of two. Zero gives one interval
-   and no grid boundaries. More than 256 intervals after rounding overrun the endpoint storage. */
+/* Create a sweep between the two world corners. Supply a nonnegative x interval count.
+   Positive counts round down to a power of two. Zero gives one interval and no boundaries.
+   More than 256 intervals after rounding overrun x storage and invalidate the sentinel reference. */
 c_havok_world_broadphase *__cdecl havok_axis_sweep_create(
 	long bounds_minimum_address, long bounds_maximum_address, int count);
 

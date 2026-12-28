@@ -9,7 +9,7 @@
 #include "real_math_types.h"
 #include "fog_state.h"
 
-/* A failed camera lookup sets invalid. The view keeps its last cluster and leaf if both are still
+/* A failed camera lookup sets camera_lookup_failed. The view keeps its last cluster and leaf if both are still
    in range. Otherwise both become NONE. */
 struct s_view_context_storage
 {
@@ -18,7 +18,7 @@ struct s_view_context_storage
 	long controller_index;  /* NONE without a controller */
 	long leaf;
 	long cluster;
-	bool invalid;
+	bool camera_lookup_failed;
 	byte sky_has_render_model;  /* true even when fog hides the sky */
 	byte unknown16[2];
 	long sky_index;  /* Index in the scenario's skies, or NONE. */
@@ -82,7 +82,7 @@ CHECK_OFFSET(s_view_context_storage, local_user, 0x4);
 CHECK_OFFSET(s_view_context_storage, controller_index, 0x8);
 CHECK_OFFSET(s_view_context_storage, leaf, 0xc);
 CHECK_OFFSET(s_view_context_storage, cluster, 0x10);
-CHECK_OFFSET(s_view_context_storage, invalid, 0x14);
+CHECK_OFFSET(s_view_context_storage, camera_lookup_failed, 0x14);
 CHECK_OFFSET(s_view_context_storage, sky_has_render_model, 0x15);
 CHECK_OFFSET(s_view_context_storage, sky_index, 0x18);
 CHECK_OFFSET(s_view_context_storage, fog_mode, 0x1c);

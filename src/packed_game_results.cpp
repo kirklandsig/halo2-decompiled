@@ -27,30 +27,30 @@ enum
 	k_packed_damage_category_copy_count = 45
 };
 
-/* The records below come in pairs: s_..._source is the game's own record as the packer reads it, and
-   s_packed_... is the section of the upload that it writes. The short names are those of the sections:
+/* Where layouts differ, the packer reads the game's s_..._source record and writes
+   the corresponding s_packed_... section of the upload. The short names identify the sections.
      clc  a campaign level completion, with a ppr section for each controller
      grs  the results of a multiplayer game, with all the sections below except ppr
      vr   the rules of the game variant (tags 'bgvr' and 'egvr')
-     pgd  a player of the game: who it is, the place and the score (tags 'bgpd' and 'egpd')
-     pcn  what a session knows of that player: name, appearance, clan, team and levels
+     pgd  a player slot with its identity, place and score (tags 'bgpd' and 'egpd')
+     pcn  the player's settings, including name, appearance, clan, team, levels and rating
      pap  a player's colors, model and emblem
      con  a controller's settings
      ppr  a player profile
-     sta  all statistics: of the players, of each pair of players and of the teams
+     sta  statistics for players, pairs of players and teams
      pst  the statistics, medals and damage categories of one player
-     mac  a machine: its hardware address, its connection and whether it was the host
-     eve  the history of events, which grs holds without a record of its own
+     mac  a machine's hardware address, connection and current and initial host flags
+     eve  the circular event buffer in grs, with no record of its own
    The other sections stand between tags made of a b or an e and the name, as in 'bpap' and 'epap'. */
 
-// These blocks are copied whole. Their word sizes and alignment preserve the field offsets in the source records.
+// The packer copies each s_result_ block whole. Their sizes and alignment preserve the source field offsets.
 struct s_result_name
 {
 	dword words[sizeof(((s_player_profile *)0)->name) / sizeof(dword)];
 };
 
-// The upload skips menu setting 0x0e and the bytes up to setting 0x0f.
-// What 0x0e controls is unknown.
+// The rules of the game variant (s_game_variant). Of the named fields the upload leaves out the header, the rule
+// flags, the player and life limits and the weapon respawn rate. What menu setting 0x0e controls is unknown.
 struct s_vr_source
 {
 	long variant_header;
@@ -82,6 +82,7 @@ struct s_pap_source
 	byte emblem_flags;
 };
 
+// How a profile sets up its controller. s_player_profile holds these fields from controller_flags on.
 struct s_con_source
 {
 	long controller_flags;
@@ -105,13 +106,15 @@ struct s_result_group_name
 	dword words[sizeof(((s_player_properties *)0)->group_title) / sizeof(dword)];
 };
 
-/* The 12 bytes that identify a player, as shorts because they start at offset 2 of s_pgd_source. */
+/* The 12 bytes that identify a player (s_message_identity), as shorts because they start at offset 2 of
+   s_pgd_source. */
 struct s_result_unaligned_identity
 {
 	short words[sizeof(s_message_identity) / sizeof(short)];
 };
 
-// The player settings are the host's copy of the roster properties.
+// A player's settings in the results, with the layout of s_player_properties. They come from the starting roster.
+// During play the recorder copies the player's current settings over them.
 struct s_pcn_source
 {
 	s_result_name display_name;
@@ -125,27 +128,28 @@ struct s_pcn_source
 	byte highest_level;
 	byte has_reached_betrayal_limit;
 	byte playlist_access_level;
-	byte unknown82[2];
+	byte padding_before_rated_playlist_index[2];
 	long rated_playlist_index;
 	short adjusted_skill_level;
 	short hopper_skill_level;
 	long matchmaking_rating;
 };
 
+// A player slot of the results (s_game_results_player_view), with its settings, place and score.
 struct s_pgd_source
 {
 	byte has_player;
 	byte machine_index;
 	s_result_unaligned_identity identity;
-	byte unknown0e[2];
+	byte padding_before_configuration[2];
 	s_pcn_source configuration;
 	byte standing;
 	byte spare_result_byte;  /* Full player updates carry this byte unchanged. */
 	short score;
 };
 
-// The upload copies the 16-byte gamertag and the furthest levels at each difficulty.
-// It skips the last campaign level and last playlist between them.
+// A saved profile (s_player_profile). The upload copies the name, the 16-byte gamertag, the furthest campaign
+// levels at each difficulty, the controls and the appearance. It skips the last campaign level and last playlist.
 struct s_ppr_source
 {
 	byte skipped_profile_header[8];  // Includes the profile flags.
@@ -154,7 +158,7 @@ struct s_ppr_source
 	byte skipped_campaign_and_playlist_settings[0xec - 0x58];
 	s_result_campaign_levels furthest_levels;
 	s_con_source controller_settings;
-	byte unknown104[0x118 - 0x104];
+	byte skipped_bytes_before_appearance[0x118 - 0x104];  // What they hold is unknown.
 	s_pap_source appearance;
 	byte remaining_profile[sizeof(s_player_profile) - 0x120];
 };
@@ -164,7 +168,8 @@ struct s_result_map_path
 	dword words[sizeof(g_game_results.map_path) / sizeof(dword)];
 };
 
-/* The matchmaking playlist, called a hopper, has nine names of 0x20 bytes each, one per language. */
+/* The name of the matchmaking playlist (hopper) in nine languages. The results keep 0x20 bytes of UTF-16 for each.
+   The recorder converts them from the playlist's own names, which are 0x10 bytes of UTF-8. */
 struct s_result_hopper_names
 {
 	dword names[k_language_count][sizeof(g_game_results.names[0]) / sizeof(dword)];
@@ -222,14 +227,14 @@ struct s_packed_pcn
 	s_result_name display_name;
 	s_packed_pap appearance;
 	s_result_group_name group_title;
-	s_message_identity online_group_id;
+	s_message_identity group_identifier;
 	byte team_index;
 	byte handicap;
 	byte lobby_level;
 	byte highest_level;
 	byte has_reached_betrayal_limit;
 	byte playlist_access_level;
-	long hopper_index;
+	long rated_playlist_index;
 	short adjusted_skill_level;
 	short hopper_skill_level;
 	long matchmaking_rating;
@@ -283,8 +288,7 @@ CHECK_SIZE(s_ppr_source, sizeof(s_player_profile));
 CHECK_OFFSET(s_ppr_source, controller_settings, offsetof(s_player_profile, controller_flags));
 CHECK_SIZE(s_packed_clc, (int)k_packed_level_result_size);
 
-/* Clear the controller settings and appearance records and give each its tags.
-   packed_con_write and packed_pap_write do the same when given no source. */
+/* Clears a record of controller settings and gives it its tags, as packed_con_write does with a null source. */
 static inline void packed_con_clear(s_packed_con *packed)
 {
 	memset(packed, 0, sizeof(s_packed_con));
@@ -292,6 +296,7 @@ static inline void packed_con_clear(s_packed_con *packed)
 	packed->end = 'econ';
 }
 
+/* Clears an appearance record and gives it its tags, as packed_pap_write does with a null source. */
 static inline void packed_pap_clear(s_packed_pap *packed)
 {
 	memset(packed, 0, sizeof(s_packed_pap));
@@ -358,7 +363,8 @@ void packed_con_write(s_con_source const *source, s_packed_con *packed)
 	packed->end = 'econ';
 }
 
-/* Packs what a session knows of a player: name, appearance, clan, team and levels. */
+/* Packs the settings that the results keep for a player: name, appearance, clan, team, handicap, levels, betrayal
+   limit, playlist access and matchmaking rating. */
 // @retail 0x1c5ed0
 void packed_pcn_write(s_pcn_source const *source, s_packed_pcn *packed)
 {
@@ -366,21 +372,21 @@ void packed_pcn_write(s_pcn_source const *source, s_packed_pcn *packed)
 	packed->display_name = source->display_name;
 	packed_pap_write(&source->appearance, &packed->appearance);
 	packed->group_title = source->group_title;
-	packed->online_group_id = source->group_identifier;
+	packed->group_identifier = source->group_identifier;
 	packed->team_index = source->team_index;
 	packed->handicap = source->handicap;
 	packed->lobby_level = source->lobby_level;
 	packed->highest_level = source->highest_level;
 	packed->has_reached_betrayal_limit = source->has_reached_betrayal_limit;
 	packed->playlist_access_level = source->playlist_access_level;
-	packed->hopper_index = source->rated_playlist_index;
+	packed->rated_playlist_index = source->rated_playlist_index;
 	packed->adjusted_skill_level = source->adjusted_skill_level;
 	packed->hopper_skill_level = source->hopper_skill_level;
 	packed->matchmaking_rating = source->matchmaking_rating;
 	packed->end = 'epcn';
 }
 
-/* Packs a player of the game with the place and score the player reached. */
+/* Packs a slot's identity, settings, place and score even if the slot is unused. */
 // @retail 0x1c5fa0
 void packed_pgd_write(s_pgd_source const *source, s_packed_pgd *packed)
 {
@@ -417,7 +423,7 @@ void packed_ppr_write(s_ppr_source const *source, s_packed_ppr *packed)
 	packed->end = 'eppr';
 }
 
-// Read the profile as the blocks the upload copies, at the same offsets as in s_player_slot_view.
+// A controller slot (s_player_slot_view) with its profile divided into the blocks the upload copies.
 struct s_result_profile_slot
 {
 	dword flags;
@@ -429,7 +435,8 @@ struct s_result_profile_slot
 CHECK_OFFSET(s_result_profile_slot, profile, offsetof(s_player_slot_view, profile));
 CHECK_OFFSET(s_result_profile_slot, profile_index, offsetof(s_player_slot_view, profile_index));
 
-// campaign_advance_to_next_map passes a snapshot starting at s_current_game::game_type.
+// The options of the finished campaign level. campaign_advance_to_next_map passes a copy of s_current_game that
+// starts at game_type.
 struct s_clc_source
 {
 	byte skipped_game_type_through_random_state[0x14];
@@ -456,7 +463,7 @@ inline long local_profile_next(long index)
 	return next;
 }
 
-// Writes the empty tagged profile for a controller without a saved profile.
+// Writes an empty tagged profile, including the tags for controls and appearance.
 static inline void packed_ppr_clear(s_packed_ppr *packed)
 {
 	memset(packed, 0, sizeof(s_packed_ppr));
@@ -479,8 +486,8 @@ inline s_result_profile_slot *local_profile_slot_get(long index)
 	return slot;
 }
 
-/* Copies the profile only if this slot is signed in. Returns the stored profile index or NONE if
-   the slot is missing or signed out. */
+/* Copies a signed-in slot's profile and returns its index, even if NONE.
+   A missing or signed-out slot returns NONE without copying. */
 PRIVATE __forceinline long player_slot_copy_active_profile(s_result_profile_slot const *slot, s_ppr_source *destination)
 {
 	long copied_index = NONE;
@@ -525,18 +532,18 @@ void packed_clc_write(s_clc_source const *source, s_packed_clc *packed)
 	packed->end = 'eclc';
 }
 
-/* The player rows come first, followed by player pairs and team statistics.
-   Each damage category starts with a flag byte and a second byte of unknown purpose.
-   Seven counters follow these two bytes. The packer copies the flag and starts its
-   counter copy at the first counter. That copy runs into later categories and picks
-   up both of their leading bytes. */
+/* What the results count for a player in one damage category. The counters follow a flag word, of which the upload
+   keeps the low byte. The packer copies 45 shorts from the first of the seven counters on, including the
+   flag words of later categories. The copy can reach the next player's statistics or, in the last row,
+   the player pairs. */
 struct s_damage_category_stats_source
 {
 	byte category_flag;
-	byte unknown01;
+	byte skipped_category_flag_high_byte;
 	short statistics[k_results_category_statistics];
 };
 
+/* A player's row of counters: statistics, medals and damage categories. */
 struct s_pst_source
 {
 	short statistics[k_results_statistic_count];
@@ -544,6 +551,8 @@ struct s_pst_source
 	s_damage_category_stats_source damage_categories[k_results_damage_categories];
 };
 
+/* All counters of the results (s_game_results_counters): the player rows, then kills and deaths for each pair of
+   players, then team statistics. */
 struct s_sta_source
 {
 	s_pst_source entries[k_results_slot_count];
@@ -661,19 +670,22 @@ void packed_sta_write(s_sta_source const *source, s_packed_sta *packed)
 	packed->end = 'esta';
 }
 
-/* The upload reads identity in s_game_results_team_entry as a single message identity. */
+/* A team's place, score, level, rating and identity (s_game_results_team_entry). The identity is the clan ID of
+   the team's first player if the playlist makes each party a team, otherwise zero. The upload copies it as a
+   single s_message_identity. */
 struct s_grs_entry_source
 {
 	byte active;
 	byte standing;
 	short score;
 	short matchmaking_level;
-	byte unknown06[2];
+	byte padding_before_matchmaking_rating[2];
 	long matchmaking_rating;
 	s_message_identity identity;
 };
 
-/* The upload copies the six bytes of s_game_results_machine::hardware_address together. */
+/* A machine of the game (s_game_results_machine). The upload copies the six bytes of its hardware address
+   together. */
 struct s_grs_mac_source
 {
 	s_machine_address hardware_address;
@@ -681,26 +693,25 @@ struct s_grs_mac_source
 	byte connected;
 	byte is_host;
 	byte was_initial_host;
-	byte extra_machine_flag;  /* The host sends this bit after the two host flags. */
+	byte extra_machine_flag;  /* The host sends one bit after the two host flags. The upload stores a byte. */
 };
 
-// The packer reads a source record that starts at g_game_results.valid, just as
-// s_match_player_rating_collection does. The packer also needs the rules, events
-// and machine addresses. The upload itself starts with 'bgrs' and omits the
-// valid, final and is_incomplete flags.
+// The results of a game as packed_grs_write reads them, from g_game_results.valid on. The upload omits the
+// valid, final and is_incomplete flags. s_match_player_rating_collection in online_session_and_ratings.cpp
+// starts at the same place but does without the events and machine addresses.
 struct s_grs_source
 {
 	byte valid;
 	byte final;
 	byte is_incomplete;
-	byte unknown0003;
+	byte padding_before_hopper_index;
 	long hopper_index;
 	s_result_hopper_names hopper_names;
 	byte is_party_limited;
 	byte hopper_has_teams;
 	byte uses_team_parties;
 	byte team_mode;
-	byte unknown012c[4];
+	byte unused_before_round_id[4];
 	long round_id_low;
 	long round_id_high;
 	s_vr_source multiplayer_rules;
@@ -708,10 +719,10 @@ struct s_grs_source
 	long map_id;
 	s_result_map_path map_path;
 	byte has_start_time;
-	byte unknown0371[3];
+	byte padding_before_start_time[3];
 	long start_time;
 	byte has_end_time;
-	byte unknown0379[3];
+	byte padding_before_end_time[3];
 	long end_time;
 	byte first_record_prefix_0;
 	byte first_record_prefix_1;
@@ -728,21 +739,21 @@ struct s_grs_source
 
 struct s_packed_grs_entry
 {
-	byte has_participants;
+	byte active;
 	byte standing;
 	short score;
 	short matchmaking_level;
 	long matchmaking_rating;
-	s_message_identity team_identity;
+	s_message_identity identity;
 };
 
 struct s_packed_mac
 {
 	dword begin;
-	s_machine_address mac;
-	byte is_used;
-	byte has_connection;
-	byte hosts_game;
+	s_machine_address hardware_address;
+	byte used;
+	byte connected;
+	byte is_host;
 	byte was_initial_host;
 	byte extra_machine_flag;
 	dword end;
@@ -823,7 +834,7 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 	packed->hopper_has_teams = source->hopper_has_teams;
 	packed->uses_team_parties = source->uses_team_parties;
 
-	// Identify the round and the rules and map it used.
+	// Copy the game ID, rules, map and times.
 	packed->round_id_low = source->round_id_low;
 	packed->round_id_high = source->round_id_high;
 	packed_vr_write(&source->multiplayer_rules, &packed->multiplayer_rules);
@@ -850,15 +861,15 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 		s_packed_grs_entry *packed_entry = &packed->teams[index];
 		s_grs_entry_source const *entry = &source->teams[index];
 
-		packed_entry->has_participants = entry->active;
+		packed_entry->active = entry->active;
 		packed_entry->standing = entry->standing;
 		packed_entry->score = entry->score;
 		packed_entry->matchmaking_level = entry->matchmaking_level;
 		packed_entry->matchmaking_rating = entry->matchmaking_rating;
-		packed_entry->team_identity = entry->identity;
+		packed_entry->identity = entry->identity;
 	}
 
-	// The event history follows the counters as one block between its own tags.
+	// Copy all event slots in storage order, omitting the next event index.
 	packed_sta_write(&source->statistics, &packed->statistics);
 	packed->eve_begin = 'beve';
 	packed->events = source->events;
@@ -888,7 +899,7 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 		packed_con->end = 'econ';
 	}
 
-	// Include each machine's connection and host history.
+	// Include each machine's connection status and both host flags.
 	for (index = 0; index < k_results_slot_count; index++)
 	{
 		s_grs_mac_source const *mac_source;
@@ -897,10 +908,10 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 		packed->machines[index].begin = 'bmac';
 		mac = &packed->machines[index];
 		mac_source = &source->machines[index];
-		mac->mac = mac_source->hardware_address;
-		mac->is_used = mac_source->used;
-		mac->has_connection = mac_source->connected;
-		mac->hosts_game = mac_source->is_host;
+		mac->hardware_address = mac_source->hardware_address;
+		mac->used = mac_source->used;
+		mac->connected = mac_source->connected;
+		mac->is_host = mac_source->is_host;
 		mac->was_initial_host = mac_source->was_initial_host;
 		mac->extra_machine_flag = mac_source->extra_machine_flag;
 		mac->end = 'emac';

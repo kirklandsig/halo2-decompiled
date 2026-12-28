@@ -14,11 +14,10 @@ enum e_animation_event_category
 	_animation_event_category_effect = 2,
 };
 
-/* The playback flags in c_animation_channel.flags. s_animation_state::channel_start uses the flags
-   from k_channel_refresh_frame_on_start_flag to k_channel_picks_variant_flag when it starts an animation.
-   set always starts at frame zero and rate 1. With k_channel_refresh_frame_on_start_flag, channel_start
-   also calls set_frame_position at zero to refresh the upcoming events and check whether the next
-   playback step reaches the end. */
+/* A successful c_animation_channel::set starts playback at frame zero and rate 1.
+   s_animation_state::channel_start uses the flags from k_channel_refresh_frame_on_start_flag
+   through k_channel_picks_variant_flag. The refresh flag calls set_frame_position at zero
+   to update upcoming events and check whether one tick of active playback reaches the end. */
 enum
 {
 	k_channel_plays_flag = 1,
@@ -52,7 +51,7 @@ enum
 enum
 {
 	k_channel_is_paused_flag = 1,
-	k_channel_is_ending_flag = 2,  /* the next playback step reaches the end, or set_frame_last ended the clip */
+	k_channel_is_ending_flag = 2,  /* one tick reaches the upper limit ignoring delay, or set_frame_last ends the clip */
 	k_channel_has_looped_flag = 4,  /* on the last advance */
 	_channel_has_ended_bit = 3,
 	k_channel_has_ended_flag = 1 << _channel_has_ended_bit,
@@ -60,8 +59,9 @@ enum
 	k_channel_is_at_end_mask = k_channel_is_ending_flag | k_channel_has_ended_flag,
 };
 
-/* How the channel found its clip. channel_refresh repeats the lookup for animations, overlays,
-   suspensions and functions. It clears indexed clips, transitions and channels with source kind NONE. */
+/* How the channel found its clip. channel_refresh looks up animations as sets, even named clips,
+   and retries overlays, suspensions and functions. It clears the channel on failure or for
+   indexed clips, transitions or source kind NONE. */
 enum e_channel_source_kind
 {
 	_channel_source_animation = 0,  /* of a set, or a named one */
@@ -84,7 +84,7 @@ struct s_animation_frame_event
 	long tag_index; /* the sound or effect to start, NONE for a frame event */
 	long type; /* the kind of a frame event, NONE for a sound or an effect */
 	long flags; /* the flags of the graph's entry for the sound or effect, 0 for a frame event */
-	long marker_name; /* sound marker or _marker_unspecified */
+	long marker_name; /* Sounds use the event's marker or NONE. Other events use _marker_unspecified. */
 };
 
 /* Receive a frame event, sound or effect and its frame number as playback crosses that frame.
@@ -114,11 +114,13 @@ public:
 	void set_frame_last();
 	/* Clamp to the clip and refresh the upcoming events without reporting any. */
 	void set_frame_position(real frame);
-	/* Mark events beyond the current frame. A zero or negative rate looks back toward frame zero. */
+	/* Mark frame event types strictly beyond the current position, even if dispatch is disabled.
+	   Look ahead through frame_count + 1 at positive rates, otherwise back through frame zero. */
 	void update_events();
 
-	/* Blend the current pose into transforms within node_mask (NULL for all nodes) and any arm restriction.
-	   A delayed overlay only requests data. The render model, unused and object_index are ignored. */
+	/* Apply the current pose within node_mask (NULL for all nodes) and any arm restriction.
+	   Supply 16-byte-aligned transforms. A delayed clip of nonzero type only requests data.
+	   The render model, unused and object_index are ignored. */
 	void sample(void const *render_model, real weight, dword const *node_mask, long node_count,
 		real_quaternion_transform *transforms, long unused, long object_index);
 
@@ -127,7 +129,8 @@ public:
 	/* Run one tick of playback. Clear both event masks, then count down any start delay.
 	   Otherwise advance the channel if it is playing and neither paused nor ended. */
 	void update(s_animation_state *state, animation_event_callback callback, long user);
-	/* Seek as in set_frame_ratio, ending the delay and reporting events crossed along the way. */
+	/* Seek as in set_frame_ratio, canceling any delay and reporting enabled events
+	   from the lower position up to but excluding the higher one. */
 	void set_frame_ratio_and_advance(real ratio, s_animation_state *state,
 		animation_event_callback callback, long user);
 
@@ -136,8 +139,7 @@ public:
 	real get_frame_ratio() const;
 	/* Return the duration of the clip in seconds at rate 1, or zero without a clip. */
 	__declspec(noinline) real get_duration() const;
-	/* Return the time of the first primary event in seconds from the start of the clip,
-	   or -1 if there is no such event. */
+	/* Return seconds to the first primary event from the start at rate 1, or -1 if absent. */
 	real get_event_time() const;
 	/* allows_blend_in returns true if the pose can blend into this clip.
 	   allows_transition_offset returns true if the root can move toward the next clip's
@@ -145,15 +147,16 @@ public:
 	bool allows_blend_in() const;
 	bool allows_transition_offset() const;
 
-	/* Return true when the channel has a graph and clip and write the current whole frame's
-	   position key and its change per second at this rate. Both outputs are zero if the clip
-	   has no position keys. Without a graph or clip return false and leave both outputs alone. */
+	/* Return true if the channel has a graph and clip and write the current whole frame's position
+	   and velocity at the playback rate. Velocity is zero on the last frame, even in reverse.
+	   Without keys both outputs are zero. On failure return false and leave both outputs alone. */
 	bool velocity_get(vector3f *position_out, vector3f *velocity) const;
 	/* Read movement and turn in units and radians per second, both zero without a clip. */
 	void movement_rate_get(vector3f *velocity, real *turn_rate) const;
 
-	/* Blend poses for the requested yaw and pitch in radians. An aiming screen arranges the clip's
-	   frames in columns of yaw and rows of pitch. Do nothing without a screen. */
+	/* Sample the pose at yaw and pitch in radians. An aiming screen arranges the clip's frames
+	   in columns of yaw and rows of pitch. Without a screen the lookup can still request data
+	   but leaves the pose unchanged. See "Two frames" in src/animation_node_sampling.cpp. */
 	void sample_aiming(real yaw, real pitch, real weight, dword const *node_mask, long node_count,
 		real_quaternion_transform *transforms);
 	/* Sample from first to last frame (ratio 0 to 1) without moving the channel. */
@@ -169,7 +172,7 @@ public:
 	char item_index;
 	char animation_index;
 	short source_kind; /* e_channel_source_kind or NONE */
-	byte delay_ticks; /* the ticks left before the animation starts */
+	byte delay_ticks; /* ticks before playback advances. Base poses can still be sampled. */
 	byte status_flags;
 	union
 	{
@@ -182,17 +185,16 @@ public:
 		};
 	};
 	short triggered_events; /* frame events from the last update or explicit advance, as bits (1 << type) */
-	short remaining_events; /* the frame events still ahead, as bits */
+	short remaining_events; /* Each bit marks an upcoming frame event type. Every update clears the bits first. */
 	real rate; /* 1 plays 30 frames per second. A negative rate plays backwards. */
 	real frame_position; /* fractional frame, counted from zero */
 };
 
-/* Advance to frame, an absolute frame position. Backward playback holds at frame zero without
-   looping or marking the clip as ended.
-   Report events from the lower frame up to but excluding the higher frame in either direction.
-   At the end it checks again from the old position, so callbacks can repeat. A loop carries the excess
-   into the next pass. If a callback changes the animation ID, the new clip keeps its position.
-   The check compares only the inheritance index and the clip index. It ignores the graph tag index. */
+/* Advance toward an absolute frame and report enabled events in either direction, including
+   the lower frame but excluding the higher. Reverse playback holds at zero without ending.
+   At the end, checking again from the old position can repeat callbacks. Carry excess into at
+   most one loop. If a callback changes the inheritance or clip index, leave the new clip's
+   position alone. The check ignores the graph tag index. */
 void __stdcall c_animation_channel_advance(c_animation_channel *channel, real frame, s_animation_state *state,
 	animation_event_callback callback, long user);
 

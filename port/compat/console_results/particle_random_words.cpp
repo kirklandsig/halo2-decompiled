@@ -35,7 +35,7 @@ static void port_test(void)
 	port_definition.emitters = &port_spawn;
 	for (int i = 0; i < particle_count; i++)
 	{
-		port_random.seed = port_seed = 278 + i;
+		port_random.local_seed = port_seed = 278 + i;
 		particle_emitter_spawn_at_point(&owner, &port_system, 0, 0, 0, &state);
 		port_draw();
 		word const words[words_per_particle] = { port_particle.horizontal_flip_seed, port_particle.sequence_seed,

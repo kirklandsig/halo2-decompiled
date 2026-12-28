@@ -163,7 +163,7 @@ bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, lon
 				forward = unit->forward;
 			else
 			{
-				signed char node = unit->parent_node;
+				signed char node = unit->attached_node_index;
 				s_slot_object_view *parent = object_get(parent_index);
 				// The node lookup stays expanded to match the original compiler's inlining.
 				transform4x3f const *matrix = (transform4x3f const *)((byte *)parent +

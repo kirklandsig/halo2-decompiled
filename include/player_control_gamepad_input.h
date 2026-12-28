@@ -160,7 +160,7 @@ struct s_player_input_sample
 		byte request_flags_low;
 	};
 	word interaction_flags;
-	byte unknown22[2];
+	byte pad_22[2];
 	real uninverted_pitch; /* stick input before the player preference reverses it */
 	s_aim_target aim_target;
 };

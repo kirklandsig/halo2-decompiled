@@ -33,7 +33,7 @@ enum
 	k_session_mode_bits = 5,
 	k_network_type_bits = 2,
 	k_privacy_bits = 2,
-	k_lobby_mode_bits = 2,
+	k_party_purpose_bits = 2,
 	k_simulation_kind_bits = 2,
 	k_language_bits = 4,
 	k_engine_type_bits = 4,                /* e_match_engine */
@@ -117,9 +117,9 @@ struct s_network_message_parameters_request
 	bool change_privacy;
 	byte unknown19[3];
 	long privacy;                   /* e_network_session_privacy */
-	bool change_lobby_mode;
+	bool change_party_purpose;
 	byte unknown21[3];
-	long lobby_mode;                /* e_party_purpose */
+	long party_purpose;             /* e_party_purpose */
 	bool change_end_request;
 	bool game_end_requested;
 
@@ -247,12 +247,12 @@ struct s_network_message_player_properties
 };
 CHECK_SIZE(s_network_message_player_properties, 0xa4);
 
-/* A peer sends its s_session_parameters as one block. The codec in network_messages_membership.cpp
+/* A peer sends its s_session_member_properties as one block. The codec in network_messages_membership.cpp
    uses s_message_peer_properties to pack the individual fields. */
 struct s_network_message_peer_properties
 {
 	s_session_id session_id;
-	byte properties[sizeof(s_session_parameters)];
+	byte properties[sizeof(s_session_member_properties)];
 };
 CHECK_SIZE(s_network_message_peer_properties, 0xd0);
 

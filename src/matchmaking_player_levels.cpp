@@ -59,7 +59,7 @@ void matchmaking_update_player_levels(c_session_state_matchmaking *state)
 						state->status = _matchmaking_status_party_changed;
 				}
 			}
-			setup->has_all_levels = pending_players == 0;
+			setup->has_all_levels_and_ratings = pending_players == 0;
 		}
 		else
 			state->status = _matchmaking_status_party_changed;
@@ -79,7 +79,7 @@ void matchmaking_update_player_levels(c_session_state_matchmaking *state)
 	}
 
 	// Set the search range and average from players with a level in this playlist.
-	if (state->status == _matchmaking_status_running && setup->has_all_levels)
+	if (state->status == _matchmaking_status_running && setup->has_all_levels_and_ratings)
 	{
 		long highest_level = 0;
 		long level_sum = 0;

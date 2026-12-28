@@ -381,8 +381,8 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 				{
 					short visibility = actor->visibility;
 
-					actor->is_target_visible = visibility == _sight_clear || visibility == _sight_partial;
-					if ((actor->ignores_visibility || actor->is_target_visible || actor->uses_scatter_fire) &&
+					actor->was_visible_at_fire_check = visibility == _sight_clear || visibility == _sight_partial;
+					if ((actor->ignores_visibility || actor->was_visible_at_fire_check || actor->uses_scatter_fire) &&
 						(actor->is_fire_forced || !could_fire_before_timer_update ||
 							!(actor->target_distance >= settings->maximum_firing_range)) &&
 						(actor->is_fire_forced || !could_fire_before_timer_update ||

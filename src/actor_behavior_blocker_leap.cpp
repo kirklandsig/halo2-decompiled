@@ -225,7 +225,7 @@ long g_actor_behavior_blocker_leap_mask = k_behavior_alert_states;
 s_slot_action_handler g_actor_behavior_blocker_leap =
 {
 	{
-		_behavior_blocker_leap, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		_behavior_blocker_leap, _slot_action, 0, k_initial_decision_stamp, 0,
 		actor_behavior_blocker_leap_priority, actor_behavior_blocker_leap_evaluate,
 		actor_behavior_blocker_leap_start, actor_behavior_blocker_leap_stop, NONE, {0},
 		0, 0, actor_behavior_clear_matching_slot_index, actor_behavior_blocker_leap_reset, 0, 0, 0

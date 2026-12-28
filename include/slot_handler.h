@@ -1,12 +1,12 @@
-/* Actors choose and run behaviors through g_actor_behavior_handler_table. Start with the first five fields
-   of s_slot_handler. All handlers share these fields. The kind field (_slot_trigger and the rest in
-   actor_behavior.h) tells which record to read. A trigger (0) suggests a behavior. A group (1) chooses
-   a child. An action (2) controls the actor itself. Groups and actions start with the whole s_slot_handler.
-   Groups and actions for several actors at once are called joint. The handler is the same for all actors.
-   Each actor keeps its running behaviors on a stack, one s_slot per level (slot_owner.h).
-   A prop is an object the actor knows about. Nearby actors on the same team share the list of props.
-   Each actor tracks what it has noticed through its own references (s_prop_node_view).
-   The handlers also share the views below of the actor, its vehicle, nearby objects and the other participants. */
+/* The parts that the behaviors of actors, the characters the game controls, are built from.
+   g_actor_behavior_handler_table has one handler for each behavior type, shared by all actors.
+   Start at s_slot_handler. A trigger (kind 0) suggests a behavior or acts directly. A group (1)
+   chooses a child. An action (2) controls the actor. Joint groups and actions can involve several
+   actors. Each actor stacks one s_slot (slot_owner.h) per running behavior.
+   The records after the handlers are what the code of the behaviors reads: joints, a character's
+   vehicle settings, props, objects and a search for nearby actors. A prop is the record of an
+   object or swarm that nearby teammates (a clump) share. Each actor keeps its own prop references
+   (s_prop_node_view). The functions at the end look these records up by index. */
 
 #ifndef SLOT_HANDLER_H
 #define SLOT_HANDLER_H
@@ -32,16 +32,19 @@
 #include "layout_checks.h"
 #include "port_differences.h"
 
-/* Behavior types index the table of handlers and a set with one bit for each allowed type. */
+/* Behavior types index the table of handlers and a set with one bit for each allowed type.
+   actor_behavior.h lists them. */
 enum
 {
 	k_slot_type_count = 0x83,
 	k_maximum_joint_participants = 10
 };
 
+/* Scales a random number of 16 bits to the range from 0 to 1. */
 #define k_slot_random_scale (1.f / 65535.f)
 
-/* Each behavior starts its own view of s_slot with this header, followed by its local variables. */
+/* A running behavior's s_slot starts with this header. slot_owner.h explains the fields.
+   The behavior's own state follows. */
 struct s_slot_header
 {
 	short type;
@@ -51,47 +54,53 @@ struct s_slot_header
 	long time; /* game tick when the behavior started */
 };
 
+/* Returns how much the actor wants the behavior. 0 is no. The first child above 1 is chosen,
+   otherwise the first at 1. */
 typedef short (__stdcall *t_slot_priority)(long actor_index);
-/* The chooser passes the candidate slot address to the evaluator. On the console,
-   the command script evaluator receives the low byte and ignores it.
-   The port passes the whole address through t_slot_evaluate_argument. */
+/* An evaluator decides what happens to the running child. s_slot_handler lists its answers.
+   The candidate slot is an empty s_slot in which it can prepare the state of a replacement.
+   The command script evaluator ignores this argument. For the script's child, the console passes
+   only the low byte of the slot's address. The port passes it whole through t_slot_evaluate_argument. */
 typedef short (__stdcall *t_slot_evaluate)(long actor_index, s_slot *slot, bool candidate_slot_byte);
 typedef bool (__stdcall *t_slot_start)(long actor_index, s_slot *slot);
 typedef void (__stdcall *t_slot_proc)(long actor_index, s_slot *slot);
+/* With dynamic_only set, the actor gave up only firing positions created around an object while
+   the game runs. */
 typedef void (__stdcall *t_slot_notify)(long actor_index, s_slot *slot, bool dynamic_only);
 /* Removal callbacks receive the removed index. Joint callbacks use the same word for the joint address. */
 typedef void (__stdcall *t_slot_release)(long actor_index, s_slot *slot, long index_or_joint);
 
-/* Joint behaviors share the participant list. Only formations use the steering fields after it. */
+/* Sets the controls of one participant in a joint action. All joint behaviors share the participant
+   list. Only formations use the steering fields after it. */
 struct s_joint_control_view;
 typedef void (__stdcall *t_slot_list)(long actor_index, s_slot *slot, s_joint_control_view *list);
 
-/* The caller passes the new slot's address as the last argument of a choose callback.
+/* The caller passes the candidate slot's address as the last argument of a choose callback.
    On PC a bool would preserve only one byte of the address that some evaluators need. */
 typedef PORT_OR_CONSOLE(long, bool) t_slot_choice_argument;
 typedef short (__stdcall *t_slot_choose)(long actor_index, short level, t_slot_choice_argument candidate_slot);
 
-/* Stores two kinds of callbacks in the handler records. See the signatures used to call them
-   in ai_joint_behaviors.cpp. The shared declaration uses 32-bit argument slots and omits return values.
-   choose_child takes the stack level, candidate slot and joint after actor_index and returns a
-   behavior choice. gather takes the joint index, behavior and invitation request in those places
-   and returns the number of candidates gathered. */
+/* Two kinds of callbacks share this declaration, which uses 32-bit argument slots and omits return values.
+   After actor_index, choose_child takes the level, candidate slot (bool) and joint address and returns a
+   behavior choice. The port converts the slot address to bool. gather takes the joint index, behavior and
+   invitation request instead and returns the candidate count. See the signatures in ai_joint_behaviors.cpp. */
 typedef void (__stdcall *t_slot_proc4)(long actor_index, long stack_level_or_joint_index,
 	long candidate_or_behavior, long joint_or_request);
 typedef short (__stdcall *t_slot_trigger)(long actor_index, s_slot *slot);
 
-/* The chooser passes its candidate slot to a trigger through query and to an evaluator through evaluate_argument.
-   Evaluators such as vehicle collect fill the candidate there. */
+/* The usual chooser passes the candidate slot to triggers through query and to evaluators
+   through evaluate_argument. For example, a driver who has reached an ally (vehicle collect) fills
+   it with its own vehicle for the behavior that lets the ally in (vehicle enter). */
 typedef short (__stdcall *t_slot_query)(long actor_index, long candidate_slot);
 typedef short (__stdcall *t_slot_evaluate_argument)(long actor_index, s_slot *slot, long candidate_slot);
 
-/* A trigger (kind 0) returns the behavior to run now, or NONE. Its first five fields
-   are shared with s_slot_handler. */
+/* A trigger (kind 0) proposes a behavior for the chooser to check, or returns NONE.
+   Grenade triggers plan the throw themselves and always return NONE. */
 struct s_slot_trigger_handler
 {
 	short index; /* behavior type */
-	short kind;
-	long mask;
+	short kind; /* _slot_trigger (actor_behavior.h) */
+	long mask; /* states in which it may run, as in s_slot_handler */
 	long disabled_decision_stamp; /* skip this type during that decision */
 	long running_stamp; /* last scan that found this type on the stack */
 	union
@@ -110,14 +119,16 @@ struct c_slot_mask_initializer
 	}
 };
 
-/* Groups and actions share this prefix in g_actor_behavior_handler_table. Triggers share only
-   its first five fields. The mask selects the alertness and movement states in which the actor
-   can run this behavior. */
+/* The callbacks of one behavior type. Every group and action handler starts with this record.
+   Triggers share only the first five fields. Any callback can be missing.
+   A zero or missing priority offers no choice. evaluate returns -2 to continue, NONE to stop, -3 to
+   end the group or a replacement type. The usual chooser continues a child without an evaluator.
+   A true or missing start accepts the behavior before its predecessors stop. */
 struct s_slot_handler
 {
 	short index; /* behavior type */
-	short kind;
-	long mask;
+	short kind; /* _slot_group or _slot_action (actor_behavior.h) */
+	long mask; /* alertness and movement states in which it may run, see actor_behavior_get_state_mask */
 	long disabled_decision_stamp; /* skip this type during that decision */
 	long running_stamp; /* last scan that found this type on the stack */
 	t_slot_priority priority;
@@ -130,29 +141,34 @@ struct s_slot_handler
 	t_slot_proc stop;
 	short wanted_type; /* group type used to find the insertion level, or NONE */
 	byte unknown22[2];
-	t_slot_release on_actor_removed;
-	t_slot_release on_prop_removed;
+	t_slot_release on_actor_removed; /* Another actor is removed from the game. */
+	t_slot_release on_prop_reference_removed; /* The actor loses or forgets one of its prop references. */
 	t_slot_release on_object_deleted;
-	t_slot_proc on_bsp_locations_cleared;
+	t_slot_proc on_bsp_locations_cleared; /* Locations in the loaded section of the level (BSP) no longer hold. */
 	t_slot_notify on_position_claims_released;
 	long unknown38;
 	long is_joint_behavior;
 };
 
-/* A group stores one per child. The chooser reads this as s_action_node and can link requests
-   through next and order. A nonzero low byte of flags lets the child interrupt another. */
+/* One child in a group's list. The chooser reads it as s_action_node (actor_behavior_choice.h) and
+   links the actor's requests to run other behaviors to it through next and order. A nonzero low byte
+   of flags lets the child interrupt another. */
 struct s_slot_child
 {
 	short type;
 	short flags;
 	short timer_index; /* NONE skips the timer, -2 allows only the group start tick, 0 to 13 index actor timers */
 	byte unknown6[2];
-	real delay_seconds; /* More than this must pass since the actor timer was last set. Even a losing child resets it. */
-	long next; /* address of the next node */
+	/* More than this must pass since the actor timer was last set. An unset timer allows the first check
+	   at once. Each check restarts the timer, even if the child loses. */
+	real delay_seconds;
+	/* Points to the first request linked to this child. It counts only while actor_behavior_get_children
+	   reports requests, since a link from an earlier decision can remain. */
+	long next;
 	long order; /* For a linked request, the low short puts it before the child (0), in its place (1) or after it (2). */
 };
 
-/* A group (kind 1) chooses a child from its list and the requests for this actor. */
+/* A group (kind 1) chooses a child from its list and actor requests or from a command script. */
 struct s_slot_group_handler
 {
 	s_slot_handler head;
@@ -161,9 +177,9 @@ struct s_slot_group_handler
 	s_slot_child *children;
 };
 
-/* A joint group chooses a child for each participant. Its create callback returns the joint index
-   or NONE if creation fails. The shared callback types here omit return values. See
-   s_joint_group_definition in ai_joint_behaviors.cpp for the signatures used to call them. */
+/* A joint group chooses a child for each participant. create returns the index of the
+   joint the actor joins or starts, or NONE on failure. For callback return types see
+   s_joint_group_definition in ai_joint_behaviors.cpp. */
 struct s_slot_joint_group_handler
 {
 	s_slot_group_handler base;
@@ -185,10 +201,9 @@ struct s_slot_action_handler
 	t_slot_proc on_control_update;
 };
 
-/* Several actors carry out a joint action together. The create callback returns the joint index
-   or NONE if creation fails. The update callback returns true if the actor should continue.
-   The shared callback types here omit these results. See s_joint_behavior_definition in
-   ai_joint_behaviors.cpp for the signatures used to call them. */
+/* A joint action can involve several actors or just the leader. create returns the index
+   of the joint the actor joins or starts, or NONE on failure. update returns true to continue.
+   For callback return types see s_joint_behavior_definition in ai_joint_behaviors.cpp. */
 struct s_slot_joint_action_handler
 {
 	s_slot_action_handler base;
@@ -201,7 +216,7 @@ struct s_slot_joint_action_handler
 	short minimum_participants;
 	short maximum_participants;
 	real invitation_seconds;
-	long unknown6c; /* padding */
+	long pad_6c;
 };
 
 /* s_slot_joint_action_handler without the last four bytes. They are only padding behind the other handlers of this
@@ -229,14 +244,14 @@ struct s_slot_entry_iterator
 	s_reference reference;
 };
 
-/* Each entry starts four bytes before its joint_participant in joint_state. The first overlaps
-   the salt (which distinguishes successive uses of the joint slot) and state. Later entries start
-   with the preceding participant's score. */
+/* One place in a joint, read from four bytes before its joint_participant (ai_joint_behaviors.h).
+   The first entry starts with the joint's salt (which distinguishes successive uses of its slot) and
+   state. Later entries start with the preceding participant's score. */
 struct s_joint_participant_view
 {
 	long header_or_previous_score;
 	long actor_index;
-	short status;
+	short status; /* _participant_invited to _participant_accepted */
 	short priority;
 };
 
@@ -254,11 +269,12 @@ struct s_joint_control_view
 		s_joint_participant_view entries[k_maximum_joint_participants];
 	};
 	real last_score;
-	short participant_count; /* includes accepted guests until they leave */
+	short participant_count; /* the leader and guests who accepted, also those turned away until they leave */
 	byte unknown7e[2];
-	bool is_ready_to_advance;
+	bool is_ready_to_advance; /* every follower is in its place and faces along the formation */
 	byte unknown81;
-	short mode;
+	short mode; /* line (0) or wedge (5) */
+	/* The heading runs from the first script point to the second. Without both, the leader's own is used. */
 	long start_point_index;
 	long end_point_index;
 };
@@ -268,10 +284,12 @@ struct s_joint_control_view
 struct s_character_vehicle_entry
 {
 	byte unknown00[4];
-	long key; /* vehicle definition tag index */
+	long vehicle_definition_index; /* tag of the vehicle these settings are for */
 	byte unknown08[4];
-	long tag_index; /* vehicle behavior style, or NONE to use the character's style */
-	byte flags_low;
+	/* The style limits the behaviors allowed in this vehicle. With NONE or in a boarding seat, the character's
+	   own style applies, if there is one. */
+	long style_tag_index;
+	byte flags_low; /* Bit 0 returns the actor to its former squad when it gets out. */
 	byte unknown11[0x14 - 0x11];
 	real clearance_radius;
 	real arrival_radius;
@@ -280,8 +298,8 @@ struct s_character_vehicle_entry
 	real minimum_tangent_distance;
 	real waypoint_turn_radius;
 	byte unknown2c[0x30 - 0x2c];
-	real maximum_yaw; /* degrees */
-	real maximum_yaw_change; /* degrees, converted to radians for steering */
+	real maximum_yaw; /* degrees, also limits pitch in flight */
+	real maximum_yaw_change; /* Steering converts degrees to radians. This also limits pitch changes in flight. */
 	real yaw_scale;
 	byte unknown3c[0x44 - 0x3c];
 	real goal_facing_distance;
@@ -305,13 +323,13 @@ struct s_character_vehicle_entry
 	real ram_time; /* seconds */
 	real ram_recovery_time; /* seconds */
 	real cover_damage_threshold;
-	real preferred_range;
-	real distance_grace_time; /* seconds beyond preferred range */
+	real preferred_range; /* The target is too far beyond this distance, 20 world units if not positive. */
+	real distance_grace_time; /* seconds in a row that the target may be beyond preferred_range */
 	real minimum_boost_distance;
 	real crouch_damage_threshold;
 	real minimum_crouch_time; /* seconds */
 	real maximum_crouch_time; /* seconds */
-	short obstacle_ignore_priority;
+	short obstacle_ignore_priority; /* Paths ignore obstacles up to this priority. */
 	byte unknownb2[0xb4 - 0xb2];
 };
 CHECK_OFFSET(s_character_vehicle_entry, flags_low, 0x10);
@@ -347,9 +365,9 @@ CHECK_SIZE(s_character_vehicle_entry, 0xb4);
 struct s_prop_datum;
 struct s_actor_object_observation;
 
-/* One reference in g_prop_references links an actor to an object it knows about.
-   To find all observers of a prop, start at s_ai_prop::first_node_index and follow
-   s_prop_datum::next_for_prop. Both records are in props.h. */
+/* A reference in g_prop_references links an actor to a prop, even an unnoticed one.
+   Either index can be NONE after detachment. s_prop_datum in props.h names every field. To walk
+   a prop's references, start at s_ai_prop::first_node_index and follow s_prop_datum::next_for_prop. */
 struct s_prop_node_view
 {
 	byte salt_and_gap[4];
@@ -357,21 +375,22 @@ struct s_prop_node_view
 	long prop_index;
 	byte sight_check_and_notice[8];
 	long tracking_index; /* index in g_prop_trackings, or NONE */
-	short type;
+	short type; /* index in g_ai_prop_types_table */
 	byte tracking_priority_and_event[6];
 	long object_index;
-	short state;
+	short state; /* _prop_unnoticed to _prop_being_reacquired (props.h) */
 	char detection_level;
 	char visual_detection_level; /* Higher means stronger visual detection. */
 	real distance;
-	long next_index; /* next reference, or NONE */
+	long next_index; /* next reference in this actor's list, or NONE */
 	byte remaining_link_bytes[0x3c - 0x30];
 };
 CHECK_SIZE(s_prop_node_view, 0x3c);
 CHECK_OFFSET(s_prop_node_view, tracking_index, 0x14);
 CHECK_OFFSET(s_prop_node_view, visual_detection_level, 0x27);
 
-/* The actor keeps detection, threat and search information in g_prop_trackings.
+/* What an actor remembers about a prop it tracks: detection, threat and the progress of a search.
+   Each record in g_prop_trackings holds one of these.
    s_prop_tracking_view in props.h shows the separate detection levels for sounds and events
    and the categories for distance, facing, speed and approach. */
 struct s_prop_view_fields
@@ -400,7 +419,7 @@ struct s_prop_view_fields
 	byte search_flags[0x6d - 0x6a];
 	bool needs_joint_search_restart;
 	byte unknown6e[0x70 - 0x6e];
-	short search_mode;
+	short search_mode; /* _search_last_known_position or _search_investigation_point (props.h) */
 	short investigation_cluster_index;
 	long investigation_sector_index;
 	s_path_node_position investigation_destination;
@@ -415,9 +434,10 @@ CHECK_OFFSET(s_prop_view_fields, investigation_sector_index, 0x74);
 CHECK_OFFSET(s_prop_view_fields, investigation_destination.binding_index, 0x84);
 CHECK_OFFSET(s_prop_view_fields, last_position_visibility, 0x8c);
 
-/* This view of s_actor_object_observation in props.h skips the torso, velocity and location
-   in the level partition tree (BSP). Swarms aim at the sight point. For suppressive fire, actors
-   add its height above the target's position to the last position they saw. */
+/* An object as an actor or its clump last observed it. This view of s_actor_object_observation in
+   props.h skips the torso, velocity and location in the level partition tree (BSP). A swarm whose
+   target is a prop aims at the sight point. For suppressive fire, actors add its height above the
+   target's position to the last position they saw. */
 struct s_prop_state_view
 {
 	long sample_ticks;
@@ -445,15 +465,17 @@ CHECK_OFFSET(s_prop_state_view, path_position, 0x48);
 
 struct s_checkpoint_unit_view;
 
-/* The object fields read by behaviors. Fields from actor_index onward describe units. */
+/* Object fields used by behaviors. The fields up to node_matrices_offset belong to every object
+   (s_object_common_datum in object_datum.h). actor_index through seat_index describe units.
+   Fields from contact_ticks onward apply only to vehicles (unit_record.h). */
 struct s_slot_object_view
 {
-	long tag_index;
+	long tag_index; /* object definition */
 	byte unknown004[0xc - 0x4];
-	long next_object_index;
+	long next_sibling_index; /* next child of the same parent, or NONE */
 	long first_child_index;
 	long parent_index; /* NONE for an unattached object */
-	char parent_node;
+	char attached_node_index; /* node on the parent */
 	byte unknown019[0x30 - 0x19];
 	point3f bounds_center;
 	real bounds_radius;
@@ -462,7 +484,7 @@ struct s_slot_object_view
 	byte up[0x88 - 0x7c];
 	vector3f velocity;
 	byte angular_velocity[0xaa - 0x94]; /* also covers scale, identifier and origin BSP */
-	byte type;
+	byte type; /* _object_kind_biped and so on (object_kinds.h) */
 	byte unknownab[0xb2 - 0xab];
 	byte ai_flags;
 	byte unknownb3[0xec - 0xb3];
@@ -487,11 +509,13 @@ struct s_slot_object_view
 	byte unknown350[0x3a0 - 0x350];
 	long squad_index;
 	byte unknown3a4[0x3b0 - 0x3a4];
-	dword blocked_seats; /* one bit per seat */
+	dword blocked_seats; /* Both masks use one bit per seat for seats 0 to 31. */
 	dword reserved_seats;
 };
 
-/* Participants share a target in the joint. A sighting can identify a prop or a point. */
+/* What the participants of a joint act on. Joint search stores a prop reference, vehicle flip stores
+   the vehicle and a push direction and provoke ally stores the leader and partner indices. Shared
+   sightings store the object in partner_or_object_index and the kind of search in search_mode. */
 struct s_actor_joint_target
 {
 	long object_or_leader_index;
@@ -499,14 +523,15 @@ struct s_actor_joint_target
 	union
 	{
 		long prop_ref_index;
-		point3f point;
+		point3f push_direction; /* a direction, copied into the actor's aiming target as a point */
 	};
-	short sighting_type;
+	short search_mode; /* _search_last_known_position or _search_investigation_point (props.h) */
 	byte unknown16[2];
 };
 
-/* The leader is the first actor in joint_state::participants. This view reads a shared
-   target where s_joint_control_view holds formation steering data. */
+/* The leader and shared target of a joint_state (ai_joint_behaviors.h). The leader is the first
+   participant, or NONE after leaving. The target occupies the formation steering fields of
+   s_joint_control_view. */
 struct s_actor_joint_state
 {
 	byte unknown00[4];
@@ -516,15 +541,18 @@ struct s_actor_joint_state
 	byte unknown98[0xbc - 0x98];
 };
 
-/* Start next_index at the clump's first_actor_index. Each call leaves the last actor found in index. */
+/* A walk over a clump's actors with clump_next_member. next_index starts at the clump's
+   first_actor_index. Each call leaves the last actor found in index. */
 struct s_clump_member_iterator
 {
 	long index;
 	long next_index;
 };
 
-/* A clump groups nearby actors on the same team. actor_find_next_nearby filters clumps by team,
-   then tests each member strictly inside the radius. */
+/* A search for the actors near a point. actor_radius_iterator_initialize sets it up and each call of
+   actor_find_next_nearby returns the next actor strictly inside the radius. filter picks the clumps
+   by hostility toward team or takes them all (e_actor_radius_filter in actor_lifecycle.h). Clumps
+   centered six or more world units beyond the radius are skipped. */
 struct s_actor_point_request
 {
 	byte unknown00[0x10];
@@ -532,13 +560,13 @@ struct s_actor_point_request
 	s_record_pool *pool;
 	long datum_index; /* Clump slot with its salt, which distinguishes successive occupants. */
 	long slot_index;  /* Slot number alone, used to find the next occupied slot. */
-	long group_index;
+	long group_index; /* the clump last reached, a copy of datum_index */
 	s_clump_member_iterator actors;
 	short filter;
 	short team;
 	real radius;
 	real radius_squared;
-	long current_clump_index;
+	long current_clump_index; /* the clump whose actors are being tested, or NONE */
 	point3f point;
 	long result_index; /* last actor found, initially NONE */
 	real squared_distance; /* from point to the last actor found */
@@ -549,10 +577,10 @@ CHECK_OFFSET(s_actor_point_request, clump, 0x10);
 
 extern s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count];
 
-/* Returns true if the actor can run this type of behavior now. The decision must not have disabled
-   it, its mask must cover the actor's state and the type must be in the actor's allowed set.
-   actor_behavior_get_allowed_types builds that set from the command script or squad when available
-   and applies the vehicle or character style. */
+/* Returns true if the actor can try this behavior now. The current decision must not have disabled
+   it, its mask must cover the actor's state and its type must be allowed. actor_behavior_get_allowed_types
+   starts with the script override, the squad's choices or all types, in that order, then restricts
+   the set by vehicle or character style. */
 inline bool slot_type_enabled(short type)
 {
 	s_slot_handler *handler = g_actor_behavior_handler_table[type];
@@ -563,8 +591,8 @@ inline bool slot_type_enabled(short type)
 			(type & (long)k_bit_vector_dword_mask)) & 1);
 }
 
-/* Draw from the game's deterministic sequence. Both 0 and 1 are possible.
-   The seed update is written out here to match the original's code. */
+/* Returns a random number from 0 to 1, both included. It comes from the deterministic sequence,
+   which stays in step across machines. The seed update is written out here to match the original's code. */
 static inline real slot_random(void)
 {
 	dword *seed = &g_random_seeds->deterministic_seed;
@@ -579,7 +607,7 @@ static inline real slot_random_range(real lower, real upper)
 	return lower + (upper - lower) * slot_random();
 }
 
-/* Search the character and its parents for the vehicle definition. Return NULL if none has it. */
+/* Returns the first vehicle match in the character or its parents, or NULL if none. */
 s_character_vehicle_entry *actor_get_character_vehicle_entry(long actor_index, long definition_index);
 
 /* Advance to the next matching invitation whose expiration tick is still ahead, or return NULL. */
@@ -606,22 +634,24 @@ static void __stdcall slot_release_nothing(long actor_index, s_slot *slot, long 
 {
 }
 
-/* Shared callbacks return fixed priorities or evaluation results. */
+/* These callbacks always give the same answer: priority 1, -2 to continue or NONE to finish. */
 short __stdcall actor_behavior_priority_minimum(long actor_index);
 short __stdcall actor_behavior_evaluate_continue(long actor_index, s_slot *slot, bool candidate_slot_byte);
 short __stdcall actor_behavior_evaluate_finish(long actor_index, s_slot *slot, bool candidate_slot_byte);
 
-/* Chooses a group's next behavior by priority. An earlier child needs priority above 1 to interrupt
-   a child that continues or hands over to another behavior. If the child finishes, the whole list is
-   tried. Returns a behavior type, -2 to continue or NONE if the group ends. An abort ends the group
-   immediately. */
+/* Returns the group's next behavior type, -2 to continue or NONE to end the group.
+   An abort ends it immediately. Only earlier requests or interrupting children can
+   displace a continuing child or eligible replacement. The first score above 1 wins.
+   With no selection, the first 1 is a fallback. A replacement request skips its child
+   and later requests for it. A matching child stops the search even if both types are NONE. */
 short __stdcall actor_behavior_choose_prioritized(
 	long actor_index, short level, t_slot_choice_argument candidate_slot);
 
+/* Always returns priority 3. */
 short __stdcall actor_behavior_priority_high(long actor_index);
 
-/* Use the prop's current state for types observed each tick and for untracked props.
-   Otherwise use the observation kept by this actor. */
+/* Returns the observation that this actor goes by. Types observed each tick and untracked props use
+   the one the clump shares. Otherwise it is the actor's own. */
 s_actor_object_observation *prop_state_get_from_ref(s_prop_datum *datum);
 
 /* Returns the tracking fields of a reference, found through its tracking_index, or NULL if it is not tracked. */
@@ -675,7 +705,7 @@ inline void object_get_forward(long object_index, vector3f *forward)
 	if (object->parent_index == NONE)
 		*forward = object->forward;
 	else
-		matrix_transform_vector(object_node_matrix(object_get(object->parent_index), object->parent_node),
+		matrix_transform_vector(object_node_matrix(object_get(object->parent_index), object->attached_node_index),
 			&object->forward, forward);
 }
 
@@ -730,7 +760,8 @@ inline s_prop_node_view *prop_node_get(long prop_ref_index)
 		(prop_ref_index & k_record_pool_index_mask) * sizeof(s_prop_node_view));
 }
 
-/* Walk an actor's references through the behavior view. actor_advance_contact_walk returns the full datum. */
+/* Returns the actor's next prop reference, or NULL at the end. Start iterator->next
+   at first_prop_ref_index. iterator->index receives the current reference index. */
 PRIVATE __forceinline s_prop_node_view *actor_next_prop(s_iterator *iterator)
 {
 	s_prop_node_view *node = NULL;
@@ -781,8 +812,8 @@ inline s_actor_view *clump_next_member(s_clump_member_iterator *iterator)
 	return member;
 }
 
-/* Clears the actor's movement goal and its path, for the start of a behavior. The second lookup of the actor
-   is there to match the original's code. */
+/* Cancels the actor's movement goal and invalidates its path, keeping other movement options.
+   The second actor lookup is there to match the original's code. */
 inline void actor_reset_state(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
@@ -797,9 +828,11 @@ inline void actor_reset_state(long actor_index)
 	movement_actor->route_status = k_route_none;
 }
 
-/* Plans a path to the prop and returns true if planning succeeds. The actor ignores the prop
-   or its vehicle as an obstacle. Movement of the prop beyond goal_radius in world units forces
-   a new goal. Rebuilding the goal clears can_pass_through. Failure marks a tracked prop unreachable. */
+/* Plans a path to the prop and returns true on success. The actor ignores the prop or its vehicle
+   as an obstacle. The goal is reset when it is new, when the prop has moved more than goal_radius
+   world units and, for an actor on the ground, when the prop's sector or path node has changed. A flyer
+   measures to the torso. A reset clears can_pass_through.
+   Failure marks a tracked prop unreachable. Success clears that mark. */
 bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real goal_radius, bool can_pass_through);
 
 #endif

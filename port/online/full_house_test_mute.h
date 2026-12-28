@@ -4,7 +4,7 @@
 
    The first player of each PC has the headset; its guests hear the others on
    the speakers, which everybody at that PC hears. The game's rule
-   (voice_route_apply_port_state 0x57d60): of two players of whom one has
+   (voice_route_apply_port_output 0x57d60): of two players of whom one has
    muted the other neither hears the other; and a talker that anybody at the
    PC has muted does not come from its speakers. A talker's frames go to the
    PC as long as one player there may hear them (voice_recipient_masks_update

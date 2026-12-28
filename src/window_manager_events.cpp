@@ -1,9 +1,9 @@
 // @flags /O1 /Oi /Gr
-/* Handles Start and Y outside the screens. Each game mode has its own handler for opening the pause
-   screen or the online menu. Start at window_manager_handle_event, at the end.
-   This file also checks and resets windows, tracks main menu focus, checks whether the menu music
-   has been silent long enough, reports logon failures, looks up the selected player's clan and starts
-   a pending join. The rest of the window manager is in window_manager.cpp. */
+/* Handles Start and Y outside the screens. Each game mode has its own pause and online menu rules.
+   Start at window_manager_handle_event at the end of this file.
+   This file also checks and resets windows, tracks main menu focus and music silence,
+   reports logon failures, looks up the selected player's clan and tries pending joins.
+   See window_manager.cpp for the main update, input dispatch and drawing. */
 
 #include "screen_transition.h"
 #include "base_definitions.h"
@@ -159,7 +159,7 @@ bool screen_is_dialog(c_ui_screen *screen)
 	return result;
 }
 
-/* Tells whether a window of a channel shows a dialog or has one coming. */
+/* Returns true if any window in the channel has a current or queued dialog. */
 // @retail 0x149296
 bool window_manager_channel_has_dialog(long channel)
 {
@@ -178,7 +178,7 @@ bool window_manager_channel_has_dialog(long channel)
 	return result;
 }
 
-/* Tells whether a window shows the dialog with this ID or has it coming. */
+/* Returns true if the current or queued screen in this window is a dialog with this ID. */
 // @retail 0x1492d6
 bool window_manager_window_has_dialog(long channel, long index, long dialog_id)
 {
@@ -202,8 +202,8 @@ bool window_manager_window_has_dialog(long channel, long index, long dialog_id)
 	return result;
 }
 
-/* Tells whether the shared window for dialogs has one of three dialogs that report a lost or failed connection.
-   A pending map change waits until they are closed. */
+/* Returns true if the shared regular dialog window has one of three connection errors
+   current or queued. A pending map change waits while this is true. */
 // @retail 0x149318
 bool window_manager_has_lost_connection_dialog(void)
 {
@@ -221,7 +221,7 @@ bool window_manager_has_lost_connection_dialog(void)
 	return result;
 }
 
-/* Opens the online menu of a controller's user in its shared window. */
+/* Tries to queue the shared online menu for this controller's user. */
 // @retail 0x1496c7
 void window_manager_online_menu_open(long controller_index)
 {
@@ -234,8 +234,9 @@ void window_manager_online_menu_open(long controller_index)
 	parameters.load(&parameters);
 }
 
-/* Handles a button in the main menu: Y opens the online menu for a connected user who is not a guest. Only the menus
-   and background may be open, no match may be about to start, and no screen transition may be running. */
+/* In the main menu, Y requests the online menu for a connected Xbox Live user who is not a guest.
+   Only menus and the background may have current or queued screens. A screen transition
+   or a match ready to start or starting blocks Y. */
 // @retail 0x1494af
 void window_manager_handle_main_menu_event(s_widget_event const *event)
 {
@@ -277,8 +278,8 @@ c_ui_screen *window_manager_open_menu_screen(short user_flags, long load)
 	return parameters.load(&parameters);
 }
 
-/* Resumes the join saved while the game was running, using the first signed-in controller.
-   Clears the request even if there is no online connection or no signed-in controller. */
+/* Resumes the friend join requested during play with the first signed-in controller.
+   Clears the request even if offline or no controller is signed in. */
 // @retail 0x14a08f
 void window_manager_send_pending_join(void)
 {
@@ -313,8 +314,9 @@ void window_manager_send_pending_join(void)
 	}
 }
 
-/* Tells whether Y can open the online menu during play. The user must be connected, must not be a guest
-   and must have a menu that accepts input. The online menu, keyboard, dialogs and submenus must all be clear. */
+/* Returns true if Y may request the online menu during play. A connected Xbox Live user
+   who is not a guest needs a menu that accepts this controller's input.
+   The online menu, keyboard, dialogs and submenus must have no current or queued screens. */
 // @retail 0x14a0d7
 bool window_manager_online_menu_can_open(long controller_index)
 {
@@ -381,7 +383,7 @@ void window_manager_reset_windows_except_dialogs_and_menus(void)
 	}
 }
 
-/* Starts the closing animation of the keyboard. */
+/* Starts closing the current keyboard. A queued keyboard stays queued. */
 // @retail 0x14935c
 void window_manager_keyboard_close(void)
 {
@@ -409,9 +411,8 @@ bool window_manager_main_menu_focused(void)
 
 enum { k_menu_focus_lost_milliseconds = 200 };
 
-/* Returns 1 if neither Main Menu nor Press Start has focus and at least 200 milliseconds
-   of UI time have passed since the last focused update. The timestamp starts at zero
-   on a new map. */
+/* Returns 1 if neither Main Menu nor Press Start has focus and at least 200 milliseconds of UI time
+   have passed since the last focused update. A new map resets the timestamp but keeps the UI clock. */
 // @retail 0x14a250
 long window_manager_away_from_main_menu(void)
 {
@@ -426,9 +427,9 @@ long window_manager_away_from_main_menu(void)
 void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *details);
 void online_team_member_get_details(long task_index, XUID const *member_user_id, XONLINE_TEAM_MEMBER *member);
 
-/* Reads the details of the selected player's first clan and starts listing its members.
-   When the first results arrive, both steps require a signed-in controller that is not a guest.
-   The clan lookup then closes even if no such controller remains or more results could follow. */
+/* Polls the selected player's clan lookup. A signed-in user who is not a guest is needed
+   to read the first clan's details and request its members. The first results close
+   the lookup even if no eligible user remains or more results could follow. */
 // @retail 0x1495aa
 void window_manager_update_team_task(void)
 {
@@ -465,8 +466,9 @@ void window_manager_update_team_task(void)
 	}
 }
 
-/* Waits for the full member list, then asks for the selected player's details by Xbox Live user ID (XUID).
-   The returned array of member IDs is never searched here. */
+/* Waits for the full clan member list, then requests the selected player's details by Xbox Live user ID
+   (XUID) without searching the list. Unless the selection remains a user or friend, the lookup may
+   dereference a null pointer. */
 // @retail 0x14963e
 void window_manager_update_team_members_task(void)
 {
@@ -510,17 +512,17 @@ void window_manager_update_team_members_task(void)
 
 struct s_main_menu_music;
 
-/* Tells whether the menu music meets the campaign's silence requirement. The screen must disable music,
-   the loop index must be NONE and more than the silence interval must pass after the stop request.
-   The cast to s_main_menu_music includes the stop tick that follows s_window_manager_music. */
+/* Returns true when the menu music meets the campaign's silence requirement. The screen must disable
+   music, the loop index must be NONE and more than the silence interval must pass since the stop tick.
+   The tick follows s_window_manager_music and is zero before the first stop request. */
 // @retail 0x14a217
 bool window_manager_main_menu_music_silence_done(void)
 {
 	return main_menu_music_silence_done((s_main_menu_music *)&g_window_manager.main_menu_music);
 }
 
-/* Reports a failed logon and closes both sessions. While the logon is in progress or connected,
-   updates the clan lookups. */
+/* Reports a failed logon and leaves both sessions.
+   Updates the clan lookups while connecting or connected. */
 // @retail 0x149570
 void window_manager_update_online(void)
 {
@@ -538,9 +540,9 @@ void window_manager_update_online(void)
 	}
 }
 
-/* Handles Start and Y in the campaign. Start opens the shared pause screen if the controller has a user
-   in the network session. A current or queued screen in any window or a cutscene prevents that.
-   Y closes the menus and opens the online menu if it can open. */
+/* In the campaign, Start requests the shared pause screen for a session user unless
+   a screen is current or queued or a cutscene is playing. If allowed, Y closes all menus
+   before requesting the online menu. They stay closed if allocation fails. */
 // @retail 0x149366
 void window_manager_handle_campaign_event(s_widget_event const *event)
 {
@@ -580,9 +582,9 @@ void window_manager_handle_campaign_event(s_widget_event const *event)
 	}
 }
 
-/* Handles Start and Y in multiplayer. Start opens the pause screen in the controller's own window if the
-   controller has a user in the network session. A current or queued screen in any window or a simulation
-   waiting to run prevents that. Y works as in the campaign. */
+/* In multiplayer, Start requests the pause screen in the controller's own window if the controller
+   has a user in the network session. A current or queued screen anywhere or a simulation waiting
+   to run blocks Start. Y works as in the campaign. */
 // @retail 0x1493ef
 void window_manager_handle_multiplayer_event(s_widget_event const *event)
 {
@@ -630,8 +632,8 @@ void window_manager_handle_multiplayer_event(s_widget_event const *event)
 	}
 }
 
-/* Routes an event to the campaign, multiplayer or main menu handler. The window manager sends
-   unhandled events here. While a movie plays, it sends events here without asking the screens first. */
+/* Routes unhandled events by shell mode to the campaign, multiplayer or main menu handler.
+   While a movie is open, all events come here without going to the screens first. */
 // @retail 0x14954a
 void window_manager_handle_event(s_widget_event const *event)
 {

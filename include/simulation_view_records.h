@@ -285,10 +285,10 @@ struct s_simulation_world_player
 /* The world reuses an actor's last unit controls until they expire. */
 struct s_simulation_world_actor
 {
-	long actor_index;  /* Control slot, or NONE when vacant. */
+	long actor_slot_index;  /* This slot's number, or NONE when vacant. The AI's actor index is a different one. */
 	long unit_index;  /* Object that receives the controls. */
 	long world;  /* Address of the owning world, zero when the slot is vacant. */
-	byte unknown0c[4];  /* The constructor clears only the first byte. None are read. */
+	byte unused0c[4];  /* The constructor clears only the first byte. None are read. */
 	long time;  /* Game tick of the last controls, or NONE until set. */
 	dword state[k_actor_state_words];
 };

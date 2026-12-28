@@ -28,31 +28,29 @@ struct s_havok_step_body_queue
 	byte listener_interfaces[8]; // One for bodies that wake or fall asleep and one for contacts.
 	c_havok_reference_counted **retained_entities;
 	long retained_entity_count;
-	long retained_entity_capacity;
+	long retained_entity_capacity_and_flags; // The high bit marks storage that the list does not own.
 	long last_released_index;
 	byte is_collecting_deactivations;
 };
 c_havok_timing_recorder *g_havok_timing_recorder;
 
-/* Advances the physics world for one tick and requests late updates for objects with active bodies.
-   A late update request marks the object's root for an update after physics if the root is active.
-   A tree agent searches a tree of shapes for children that may overlap the other body.
-   The step makes it repeat the search. It can still keep the collision handler for each
-   child that remains in the results.
-   The component listener also queues bodies that fall asleep during the step. Each one still asleep
-   gets a late update request if its component remains in the world. */
+/* Advances the physics world one tick, then requests an update after physics for each object with a body that
+   stayed awake or fell asleep during the step. havok_entity_request_late_update passes the request on to the
+   object's outermost parent and skips a component that has left the world. Does nothing without a world. */
 // @retail 0x1c3d30
 void havok_world_step()
 {
 	if (g_physics_simulation_world)
 	{
 		real seconds_per_tick = g_game_time_globals->seconds_per_tick;
+		/* Each collision test searches shape trees again for overlapping children but can keep their
+		   collision handlers. */
 		havok_set_tree_agent_reuse(s_havok_tree_reuse_flag(false));
 		((s_havok_step_body_queue *)g_havok_component_listener)->is_collecting_deactivations = true;
 		/* The indirect read follows the write to the collection flag to match the original's code. */
 		if (*(c_havok_timing_recorder *const *)&g_havok_timing_recorder)
 		{
-			/* The size is in bytes. An unchanged size leaves the previous marks in the buffer. */
+			/* An unchanged byte size preserves old marks in memory. Clearing always rewinds the cursor. */
 			havok_timing_buffer_set_size(k_havok_timing_buffer_bytes);
 			havok_timing_buffer_clear();
 		}
@@ -94,14 +92,16 @@ void havok_world_step()
 		}
 		--g_havok_entity_iteration_depth;
 
-		/* A queued body that woke again was covered by the active walk. A body with no island counts as asleep. */
+		/* A body that fell asleep and is awake again lies on an active island, which the walk above covered.
+		   A body with no island counts as asleep. Cleanup can have removed the component of a queued body.
+		   Only the port tests for that and skips the body. */
 		while (queue->last_released_index + 1 < queue->retained_entity_count)
 		{
 			++queue->last_released_index;
 			c_havok_reference_counted *body = queue->retained_entities[queue->last_released_index];
 			// The queue may hold the last reference to the body. The console releases it before
-		// checking whether the body is still simulating. The port keeps the body alive
-		// through that check and any late update request.
+			// checking whether the body is still simulating. The port keeps the body alive
+			// through that check and any late update request.
 			PORT_ONLY(++body->reference_count;)
 			havok_reference_remove(body);
 			if (!((hkRigidBody *)body)->body_is_simulating().m_bool)

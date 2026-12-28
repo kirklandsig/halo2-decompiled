@@ -62,7 +62,6 @@ enum
 {
 	_material_effect_detonate = 15,
 	_material_effect_first_variant = 0,
-	_impact_effect_mode_default = 0,
 	_impact_effect_non_deterministic = 0
 };
 
@@ -94,7 +93,7 @@ CHECK_SIZE(s_liquid_arc_noise, 0x50);
 void liquid_noise_randomize(s_liquid_arc_noise *arc_noise)
 {
 	memset(arc_noise, 0, sizeof(*arc_noise));
-	dword *seed = &g_random_seeds->seed;
+	dword *seed = &g_random_seeds->local_seed;
 	for (long i = 0; i < k_liquid_noise_level_count; i++)
 		arc_noise->seeds[i] = random_next(seed);
 	arc_noise->time_offsets[_liquid_noise_rotation_offset] = random_next_real(seed, NULL, 0);

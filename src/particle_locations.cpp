@@ -147,7 +147,7 @@ long particle_location_create()
 		particle_location->bounds_radius = k_particle_location_initial_radius;
 		particle_location->distance_fade = 1.0f;
 		particle_location->last_visible_frame = g_render_frame_number;
-		particle_location->random = (byte)random_index(&g_random_seeds->seed, k_particle_location_random_range);
+		particle_location->random = (byte)random_index(&g_random_seeds->local_seed, k_particle_location_random_range);
 	}
 
 	return location_index;

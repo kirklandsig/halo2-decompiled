@@ -1,12 +1,14 @@
 /* Collision agents test two bodies for overlaps, closest points, hits along a path and lasting contacts.
-   Start with havok_create_pair_agent and c_havok_part_agent at the end of this file. The first makes the agent
-   for a pair of bodies and the second lists what an agent does. The classes before them are views of single
-   agents, each with only the queries and fields that its callers need: trees of child shapes first, then
-   transformed children and pairs of particular shapes.
-   A query collector receives callbacks for hits. A collision update appends points to a shared list.
-   Each body supplies a shape, a key identifying it in its parent, a placement and the parent itself.
+   Start with havok_create_pair_agent and c_havok_part_agent at the end of this file.
+   The first selects an agent for the pair. The second lists its operations.
+   Collectors receive hits in the caller's body order. Collision updates append points to a shared list.
+   The contact manager assigns IDs so an agent can track a contact across updates.
+
+   A body supplies a shape and its placement. Parent links trace a hit back to the root
+   body, which has no parent. A collection child has a key that selects its shape.
+   A wrapper's child inherits the wrapper's key.
    The placement holds the previous and current centers of mass and the shape's world transform.
-   Reversed queries return hits in the caller's order. */
+   The query classes below are views of the agents. Each exposes just the fields its query needs. */
 
 #ifndef HAVOK_AGENT_QUERIES_H
 #define HAVOK_AGENT_QUERIES_H
@@ -20,11 +22,13 @@
 class c_havok_transform_child_agent;
 class c_havok_part_agent;
 
-/* The tree writes candidate keys into the caller's buffer before growing the array. */
+/* A collision tree narrows the search to children whose bounds may overlap the other body.
+   The tree writes candidate keys into the caller's buffer before growing the array. */
 enum { k_havok_tree_inline_key_count = 128 };
 
 /* The tree agent keeps a key and an agent for each candidate child. Queries read the address in
-   s_havok_child_agent_entry as a pointer to the agent. Filtered children share an empty agent.
+   s_havok_child_agent_entry as a pointer to the agent. Children rejected by the collision
+   filter share an empty agent that reports no hits.
    s_havok_overlap_agent_entry sees only the penetration query on the agent. */
 struct s_havok_part_agent_entry
 {
@@ -46,11 +50,13 @@ inline s_havok_part_agent_entry *havok_part_agents_end(s_havok_part_agent_array 
 	return array.data + array.size;
 }
 
-/* Queries walk the child list of the bounded pair agent. */
+/* Queries walk the child list of the bounded pair agent. Its header has the same layout
+   as the transform agent's, with a virtual table pointer, block size, reference count
+   and contact manager. */
 class c_havok_part_agent_list
 {
 public:
-	char agent_header[0xc];  /* Virtual table, block size, reference count and contact manager. */
+	char agent_header[sizeof(c_havok_pair_agent_with_contact_manager)];
 	s_havok_part_agent_array children;
 };
 
@@ -58,8 +64,11 @@ public:
 typedef c_havok_part_agent *(__cdecl *s_havok_pair_agent_factory)(void const *first_body, void const *second_body,
 	void const *input, void *contact_manager);
 
-/* Search the tree around the other body. The factory supplies agents for new children.
-   When reuse is enabled, movement of each corner by at most half the tolerance on each axis skips the search. */
+/* Updates the child agents by searching the tree around the other body's bounds
+   with a margin of 1.5 times the tolerance. With reuse enabled, the agent skips the
+   search if both corners of the expanded box stay within half the tolerance of their
+   positions at the last search on each axis. Only new children that pass the
+   collision filter go to the factory. */
 class c_havok_tree_overlap_updater
 {
 public:
@@ -78,10 +87,10 @@ public:
 		void const *other_body, void const *tree_body, void const *input, s_havok_pair_agent_factory factory);
 };
 
-/* Reports overlapping child pairs to a collector, an object that receives the pairs
-   and can stop the search. A welder is an agent for a tree inside a wrapper.
-   When it updates contacts, it drops redundant or hidden contacts between neighboring children.
-   Its overlap queries search the tree like the others. */
+/* Reports each overlapping pair of a child and the other body. The collector can stop
+   the search unless the query is reversed. A welder is an agent for a tree inside a
+   wrapper. It uses the same overlap search and filters hidden or redundant contacts
+   with the other body only during contact updates. */
 class c_havok_tree_penetration_query
 {
 public:
@@ -114,7 +123,8 @@ public:
 		void *start_collector);
 };
 
-/* Each candidate agent reports its closest points to the same collector. */
+/* Asks each candidate's agent for closest points with the other body.
+   All agents send any hits to the same collector. */
 class c_havok_tree_closest_points : public c_havok_part_agent_list
 {
 public:
@@ -128,11 +138,12 @@ public:
 		void const *wrapper_body, void const *sphere_body, void const *input, void *collector);
 };
 
-/* Overlap, distance, filter and contact queries all forward to the same child agent. */
+/* A transform wrapper gives its child's position and orientation in the wrapper's frame.
+   Overlap, distance, cast, filter and contact queries all reach the same agent with the child first. */
 class c_havok_transform_child_view
 {
 public:
-	char agent_header[0xc];  /* Virtual table, block size, reference count and contact manager. */
+	char agent_header[sizeof(c_havok_pair_agent_with_contact_manager)];
 	c_havok_transform_child_agent *child_agent;
 };
 
@@ -141,8 +152,9 @@ struct s_havok_transform_contact_array;
 struct s_havok_swapped_cast_query;
 class c_havok_typed_shape_view;
 
-/* The child agent handles both body orders. Reversing the pair flips only new contact normals.
-   transform_body supplies the wrapper shape and its placement. The long arguments carry addresses. */
+/* Collect contacts or cast with the transformed child first. If the wrapper comes second,
+   flip only new contact normals. transform_body supplies the wrapper shape and placement.
+   The long arguments carry addresses. */
 class c_havok_transform_agent_view : public c_havok_transform_child_view
 {
 public:
@@ -167,7 +179,8 @@ public:
 		void *collector, void *start_collector);
 };
 
-/* Compose the child transform with its parent before testing the child for overlap. */
+/* Compose the child transform with its parent to test for overlap in world space.
+   Reversed queries restore body order but ignore the collector's stop flag. */
 class c_havok_transform_overlap_view : public c_havok_transform_child_view
 {
 public:
@@ -177,8 +190,9 @@ public:
 		void const *other_body, void const *transform_body, void const *input, void *collector);
 };
 
-/* Reports the pair to the collector if either contact has negative separation.
-   The agent reuses the triangle's stored inverse edge lengths and area measurements. */
+/* Reports the capsule and triangle if either of two candidate contacts has negative
+   separation, meaning the shapes overlap. A capsule is a line segment with a radius.
+   The agent caches the triangle's inverse edge lengths, doubled area and its reciprocal. */
 class c_havok_capsule_triangle_overlap
 {
 public:
@@ -207,13 +221,13 @@ public:
 class c_havok_multisphere_contact_owner;
 
 /* Updates each sphere's contact with the triangle and appends accepted points to the collision output.
-   A multisphere combines several spheres in one shape. The agent keeps the terms for computing
-   triangle weights and one contact ID per sphere.
+   A multisphere combines several spheres in one shape. The agent keeps one contact ID
+   per sphere and the terms for locating a point by its weights at the three triangle corners.
    This view of c_havok_multisphere_triangle_agent gives the update a typed contact owner. */
 class c_havok_multisphere_update_view
 {
 public:
-	char reference_header[8];  /* Virtual table, block size and reference count. */
+	char reference_header[sizeof(c_sized_reference_base)];  /* Virtual table, block size and reference count. */
 	c_havok_multisphere_contact_owner *owner;
 	float terms[k_havok_triangle_term_count];
 	/* Reverse sphere order, k_havok_contact_id_none for an unused slot. */
@@ -225,7 +239,7 @@ public:
 
 class c_havok_multiray_contact_owner;
 
-/* Whether the contact manager accepted a point. This one-byte result matches the original's code. */
+/* This flag is true while the ray holds a contact ID. It takes one byte to match the original's code. */
 struct s_havok_ray_contact_validity
 {
 	char value;
@@ -248,8 +262,9 @@ struct s_havok_ray_contact_validity
 
 enum { k_havok_inline_ray_contacts = 4 };
 
-/* A ray keeps its contact ID across hits. A miss releases the ID and clears valid without
-   clearing id. Read id only while valid is set. The cleanup view reads valid as a bool. */
+/* A ray keeps its ID across hits. A miss releases an active ID and clears valid
+   without erasing id. On rejection the update copies k_havok_contact_id_none
+   to the withdrawn output slot while valid stays clear. Cleanup reads valid as a bool. */
 struct s_havok_multiray_contact_entry
 {
 	s_havok_ray_contact_validity valid;
@@ -274,11 +289,12 @@ CHECK_SIZE(s_havok_ray_contact_validity, 1);
 CHECK_SIZE(s_havok_multiray_contact_entry, 4);
 CHECK_SIZE(s_havok_multiray_contact_array, 0xc);
 
-/* A ray hit can add one contact. Reversing the pair flips just the new normals. */
+/* Casts each line segment of a multiray shape against the convex body.
+   A ray hit can add one contact. Reversing the pair flips just the new normals. */
 class c_havok_multiray_update_view
 {
 public:
-	char reference_header[8];  /* Virtual table, block size and reference count. */
+	char reference_header[sizeof(c_sized_reference_base)];  /* Virtual table, block size and reference count. */
 	c_havok_multiray_contact_owner *manager;
 	s_havok_multiray_contact_array entries;
 	s_havok_multiray_contact_entry inline_entries[k_havok_inline_ray_contacts];
@@ -290,7 +306,10 @@ public:
 		s_havok_collision_output *collision_output);
 };
 
-/* The sphere agent discards redundant triangle edge and vertex contacts before updating IDs. */
+/* Updates sphere contacts with nearby children. Before updating triangle IDs, the welder
+   discards edge or vertex hits on or behind an equally close or closer contact's plane,
+   or within tolerance in front of it. Penetrations deeper than 0.1 survive this test.
+   Other agents report directly. */
 class c_havok_sphere_contact_welder
 {
 public:
@@ -301,7 +320,8 @@ public:
 		s_havok_collision_output *collision_output);
 };
 
-/* Find closest points using the child placement in world space. */
+/* Find closest points using the child placement in world space. With the wrapper second,
+   the collector moves each hit to the other surface and reverses its normal. */
 class c_havok_transform_distance_view : public c_havok_transform_child_view
 {
 public:
@@ -311,9 +331,9 @@ public:
 		void const *other_body, void const *transform_body, void const *input, void *collector);
 };
 
-/* Reports the closest contact between a sphere and a box. When the sphere's center is
-   inside or on the box, the nearest face supplies the normal regardless of tolerance.
-   Outside, the query reports a contact if the separation is at most the tolerance. */
+/* Reports the closest contact between a sphere and a rounded box. When the sphere's center is
+   inside or on the unrounded box, the nearest face supplies the normal regardless of tolerance.
+   Outside, the separation between the rounded surfaces must be at most the tolerance. */
 class c_havok_sphere_box_closest_view
 {
 public:
@@ -330,7 +350,7 @@ public:
 		void const *capsule_body, void const *triangle_body, void const *input, void *collector);
 };
 
-/* Refresh the child list and append contacts from each child agent. */
+/* Refreshes the child list and asks each agent to append any contacts with the other body. */
 class c_havok_tree_contact_view : public c_havok_part_agent_list
 {
 public:
@@ -340,11 +360,13 @@ public:
 
 class c_havok_sphere_box_contact_owner;
 
-/* A sphere and a box keep one contact ID. The owner reclaims it when the contact is lost. */
+/* Append the sphere and box contact only with an existing or newly granted ID.
+   The pair keeps one ID until a miss returns it to the owner. A miss or a refused
+   ID removes the reserved point from the output list. */
 class c_havok_sphere_box_update
 {
 public:
-	char reference_header[8];  /* Virtual table, block size and reference count. */
+	char reference_header[sizeof(c_sized_reference_base)];  /* Virtual table, block size and reference count. */
 	c_havok_sphere_box_contact_owner *owner;
 	unsigned short id;  /* k_havok_contact_id_none for no contact. */
 
@@ -352,7 +374,8 @@ public:
 		void const *sphere_body, void const *box_body, void const *input, void *collision_output);
 };
 
-/* Refresh up to three contact IDs and append accepted points to the collision output. */
+/* Refresh up to three contact IDs and append accepted points to the collision output.
+   Each slot keeps its ID while separation stays below tolerance and releases it otherwise. */
 class c_havok_capsule_triangle_update
 {
 public:
@@ -360,13 +383,16 @@ public:
 		void const *capsule_body, void const *triangle_body, void const *input, void *output);
 };
 
-/* Filters hidden contacts across children before refreshing their manifolds.
-   A manifold is the set of up to four contact points a child's agent keeps between steps. */
+/* Updates the convex body's contacts with the wrapped tree. The welder filters hidden
+   edge and vertex hits from convex and swept pair agents. Penetrations deeper than 0.1
+   survive this test. The welder refreshes each such agent's manifold even when the
+   new contact was hidden or the test missed. A manifold keeps up to four contact
+   points between steps. Other agents report directly. */
 class c_havok_convex_contact_welder
 {
 public:
 	void havok_convex_welder_update_contacts(
-		void const *first_body, void const *container_body, void const *input, void *collision_output);
+		void const *convex_body, void const *wrapper_body, void const *input, void *collision_output);
 	void havok_reversed_convex_welder_update(
 		void const *wrapper_body, void const *convex_body, void const *input,
 		s_havok_collision_output *collision_output);

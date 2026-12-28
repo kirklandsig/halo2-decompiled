@@ -1,9 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* Joins the rigid bodies of an object's physics model into the bodies that are simulated: which links between
-   nodes still hold after damage, which bodies they connect, the shape and mass of each connected group, and
-   the collision layer that determines what the group can hit. A node is a moving part of the model.
-   Start at physics_model_build_group_shape, at the end, which does all of this for one group but the last
-   step. The caller then asks havok_component_select_collision_layer for the group's layer. */
+/* Combines linked rigid bodies into the bodies the game simulates. A node is a moving part of the model.
+   Start at physics_model_build_group_shape. It finds which links survive damage and builds one group's
+   shape and mass. The caller uses havok_component_select_collision_layer to choose what the group
+   can collide with. The first body's flags can override that choice. */
 
 #include "physics_model_body_groups.h"
 #include "havok_component_body_creation.h"
@@ -24,6 +23,7 @@
 #include "matrix_products.h"
 #include "character_physics_walking.h"
 
+/* The size of the link mask in dwords. With one bit per link it has room for 4096 links. */
 enum { k_physics_link_mask_words = 128 };
 
 #define k_physics_entry_section_holds_body_flag 1
@@ -32,13 +32,11 @@ enum { k_physics_link_mask_words = 128 };
 #define k_rigid_body_no_level_collision_flag 8
 #define k_rigid_body_has_replacement_flag 0x20
 #define k_rigid_body_has_phantom_flag 1
-#define k_havok_component_replacement_available_flag 0x80000
-#define k_havok_component_replacement_active_flag 0x100000
 
 /* A constraint (joint) of a link, named by its type and its index in the block for that type.
    k_physics_entry_section_holds_body_flag lets it hold the link's nodes together in one body.
-   Joint creation reads the same record as s_component_joint_override. The last four bytes
-   hold the strength that can override the joint's friction. */
+   Joint creation reads this as s_component_joint_override. A nonzero strength in the last
+   four bytes overrides friction for limited hinges and ragdoll joints. */
 struct s_physics_entry_section
 {
 	short constraint_type;
@@ -116,15 +114,17 @@ void __stdcall physics_model_build_link_mask(s_havok_component *component, s_phy
 	}
 }
 
-/* Selects the collision layer for a group of rigid bodies. Fixed bodies use the vehicle layer for
-   vehicles and the fixed layer otherwise. Other motion kinds support bipeds, vehicles, machines
-   and crates. Only crates use level, the highest body level in the group. */
+/* Selects a collision layer for the group's requested motion and object type.
+   Fixed vehicles use the vehicle layer and other fixed bodies use the fixed layer.
+   Only moving crates use level, the group's highest body level. The flags of the first body can let
+   a moving vehicle or machine pass through the level, but not a keyframed machine.
+   The body factory can override the layer. */
 // @retail 0x1d69d0
-long havok_component_select_collision_layer(s_havok_component *component, long motion_kind, s_physics_model_owner *owner, long level, long rigid_body_index)
+long havok_component_select_collision_layer(s_havok_component *component, long motion_kind, s_physics_model_owner *owner, long level, long first_body_index)
 {
 	long object_index = component->object_index;
 	long type = ((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask].type;
-	s_physics_rigid_body *rigid_body = &owner->physics_model_data->rigid_bodies[rigid_body_index];
+	s_physics_rigid_body *rigid_body = &owner->physics_model_data->rigid_bodies[first_body_index];
 	long result;
 
 	if (motion_kind == _havok_motion_kind_fixed)
@@ -166,7 +166,7 @@ long havok_component_select_collision_layer(s_havok_component *component, long m
 		}
 		else
 		{
-			if (owner->physics_model_data->rigid_bodies[rigid_body_index].flags & k_rigid_body_no_level_collision_flag)
+			if (owner->physics_model_data->rigid_bodies[first_body_index].flags & k_rigid_body_no_level_collision_flag)
 				result = _collision_layer_machine_no_level;
 			else
 				result = _collision_layer_machine;
@@ -207,14 +207,13 @@ static __forceinline bool link_has_intact_constraint(s_havok_component *componen
 	return false;
 }
 
-// Collects the bodies that move together, starting at current, and marks the nodes it visits.
-// NONE selects the bodies without a node. The walk follows masked links to unvisited nodes
-// with bodies unless animation drives the first body there (keyframed). A link with constraints needs an intact
-// constraint. A link without constraints requires that neither node's first body is fixed.
-// A masked link to the world with an intact constraint sets anchored_to_world so the caller fixes the group.
-// The first call puts the starting node index in both start_node_index and current.
-// The walk uses current. It forwards start_node_index and body_capacity unchanged and ignores parent.
-// Both integers travel as pointers to match the original code. Nothing checks that output has room.
+// Collects bodies that move together and marks visited nodes. Start at NONE for bodies without a node.
+// The walk follows masked links to unvisited nodes with bodies unless animation drives the first body there.
+// Without constraints, neither node's first body may be fixed. These tests use the bodies before replacement.
+// A constrained link needs an intact constraint. Such a link to the world sets anchored_to_world.
+// Pass the starting node as both start_node_index and current. The walk ignores parent.
+// start_node_index and body_capacity travel as pointers to match the original's code.
+// The caller supplies enough output space. The walk never checks body_capacity.
 // @retail 0x1d6630
 void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_model_owner *owner, char const *motion_kinds,
 	dword const *entry_mask, s_physics_body_groups *groups, void *start_node_index, long parent, long current,
@@ -260,7 +259,7 @@ void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_mod
 		if (current != NONE)
 			visited[current >> k_bit_vector_dword_shift] |= 1 << (current & k_bit_vector_dword_mask);
 
-		// Follow each masked link from this group to unvisited non-keyframed neighbors or the world.
+		// A walk can start at NONE, but a link back to NONE can only anchor the group.
 		for (long entry_index = 0; entry_index < owner->physics_model_data->entry_count; ++entry_index)
 		{
 			s_physics_entry *entry = &owner->physics_model_data->entries[entry_index];
@@ -386,9 +385,9 @@ PRIVATE __forceinline void physics_mass_copy(s_physics_rigid_body const *body, s
 	array->data[i].mass.inertia = body->inertia;
 }
 
-// Collects linked bodies and builds their common shape, mass and inertia in the frame of the first body's node.
-// Returns NULL for an empty group, a reference to the original shape for one body or a shape list for several.
-// highest_level receives the highest body level. The caller clears has_phantom before any body with a phantom sets it.
+// Builds the linked bodies' shape, mass and inertia in the first body's frame after replacements.
+// Returns a reference to one shape, a new list for several or NULL for an empty group.
+// highest_level gets the highest body level. Clear has_phantom before the call. Any phantom sets it.
 // @retail 0x1d5ec0
 c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_component *component,
     s_physics_model_owner *owner, char const *motion_kinds, char *body_indices, long *body_count,
@@ -411,7 +410,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
     if (count > 0)
     {
         long first_index = body_indices[0];
-        // A list keeps its shape trees only if the first body is fixed or keyframed.
+        // A list keeps its top-level shape trees only if the first body is fixed or keyframed.
         bool preserve_shape_trees = motion_kinds[first_index] == _havok_motion_kind_fixed ||
             motion_kinds[first_index] == _havok_motion_kind_keyframed;
         c_havok_reference_counted *result;
@@ -437,17 +436,16 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
         {
             s_physics_rigid_body *first = (s_physics_rigid_body *)(
                 (byte *)owner->physics_model_data->rigid_bodies + first_index * (long)sizeof(s_physics_rigid_body));
-            // The first body's node sets the frame for the group.
+            // Use the first body's node coordinates, or model coordinates if it has no node.
             s_model_tag_view *model = owner->model;
             s_render_model_tag_view *render = (s_render_model_tag_view *)
                 g_tag_instances[model->render_model_index & k_tag_index_mask].bytes;
             transform4x3f const *root = first->node_index != NONE ?
                 &render->nodes[first->node_index].inverse : g_real_math_identity_matrix4x3;
-            c_havok_reference_counted *shapes[k_maximum_bodies_per_node];
+            c_havok_reference_counted *shapes[k_maximum_model_rigid_bodies];
             shapes[0] = (c_havok_reference_counted *)first->shape;
-            // If the first body moves freely, use the child inside the collision tree (MOPP).
-            // Fixed and keyframed bodies keep the tree. The caller applies any anchor to the world
-            // after this choice.
+            // For free motion, use the child inside the collision tree (MOPP) before the caller applies any world
+            // anchor.
             if (!preserve_shape_trees && ((c_physics_shape_view *)shapes[0])->shape_kind() == _havok_shape_type_mopp)
                 shapes[0] = ((c_shape_reference *)shapes[0])->child;
             shapes[0]->reference_count++;
@@ -480,7 +478,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
                 hkTransform transform;
                 if (transformed)
                 {
-                    // The stored inverse takes model coordinates into the node. root does that for the first body.
+                    // Go from this node through model coordinates to the first body's frame.
                     transform4x3f node_to_model, relative;
                     matrix4x3_invert(&render->nodes[body->node_index].inverse, &node_to_model);
                     matrix4x3_concatenate(root, &node_to_model, &relative);

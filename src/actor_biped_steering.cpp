@@ -77,8 +77,8 @@ enum
 };
 
 #define k_initial_facing_cosine 0.8660254f
-#define k_biped_minimum_radius 0.05f
-#define k_biped_default_radius 0.2f
+#define k_biped_minimum_arrival_radius 0.05f
+#define k_biped_default_arrival_radius 0.2f
 #define k_animation_fire_delay_seconds 2.0f
 #define k_animation_facing_cosine 0.98f
 #define k_final_approach_distance 0.8f
@@ -87,7 +87,7 @@ enum
 #define k_weave_fade_rate 1.25f
 #define k_weave_probe_distance 0.5f
 #define k_weave_facing_cosine -0.2f
-#define k_forward_probe_distance 0.4f
+#define k_walking_axis_probe_distance 0.4f
 #define k_blocked_facing_cosine 0.95f
 #define k_jump_alignment_cosine 0.95
 #define k_jump_transition_radii 1.5f
@@ -99,7 +99,10 @@ enum
 
 // The path link view reads the vertical mode and the climb direction vertex from the same unsigned word.
 // Its two binding indices tell whether a jump starts and ends in the same coordinate frame.
-// For jumps the mask and destination follow the two segments in path_collect_outgoing_links.
+// A binding attaches a path point to an object's node.
+// A sector is a patch of walkable ground.
+// For jumps, the flags, type mask and destination sector follow the four vertex
+// indices of the takeoff and landing segments.
 CHECK_OFFSET(s_path_surface_link_view, jump_type_mask, 0xd);
 CHECK_OFFSET(s_path_surface_link_view, source_binding_index, 0x10);
 
@@ -196,7 +199,7 @@ struct s_movement_actor
 			byte unknown22a[0x230 - 0x22a];
 		} pursuit_and_flight;
 		byte unknown230[0x238 - 0x230];
-	} requests; /* pursuit, flinch and flight status */
+	} requests; /* Aggressive pursuit, flinch suppression and flight status. */
 	struct
 	{
 		point3f position;
@@ -230,8 +233,8 @@ struct s_movement_actor
 	struct
 	{
 		byte unknown444[0x449 - 0x444];
-		bool crouches_at_rest;
-		bool crouches_while_moving;
+		bool should_crouch_at_rest;
+		bool should_crouch_while_moving;
 		byte unknown44b[0x44d - 0x44b];
 		bool requests_precise_facing;
 		byte unknown44e[0x450 - 0x44e];
@@ -362,7 +365,7 @@ struct s_movement_actor
 		long last_jump_attempt_time;
 		long animation_mode;
 		byte unknown800[0x818 - 0x800];
-	} output; /* what goes to the unit */
+	} output; /* Last goal jump attempt and the unit's animation mode. */
 };
 
 CHECK_SIZE(s_movement_actor, 0x818);
@@ -383,7 +386,8 @@ static inline bool movement_actor_unit_busy(s_movement_actor const *actor)
 	return unit_animation_blocks_new_action(unit_index);
 }
 
-/* Prepares a jump in the given horizontal direction with equal horizontal and vertical speeds. */
+/* Queues a jump with equal horizontal and vertical speeds in the given direction.
+   Preserves the preparation animation flag. */
 static inline void actor_path_jump_pending(s_actor_path_jump *jump, point2f const *direction, real speed)
 {
 	jump->pending = true;
@@ -393,8 +397,8 @@ static inline void actor_path_jump_pending(s_actor_path_jump *jump, point2f cons
 	jump->vertical_jump_speed = speed;
 }
 
-/* Normalizes the direction and returns the distance, or zero for a very short step.
-   This version of normalize3d keeps the squares in separate locals to match the original's code. */
+/* Normalizes the direction and returns its length. A very short vector stays unchanged and returns zero.
+   Keep the squares in separate locals to match the original's code. */
 static __inline real normalize_travel_direction(vector3f *direction)
 {
 	real i2 = direction->i * direction->i;
@@ -408,17 +412,15 @@ static __inline real normalize_travel_direction(vector3f *direction)
 	return length;
 }
 
-// Steers the biped using the offset to the next waypoint or a direct movement vector in path_offset.
-// The caller supplies its waypoint flag as reached. A vertical step can leave it unchanged.
-// facing_out gives the heading, which can differ from the direction of travel.
-// The walking axis in axis_out is 0 forward, 1 backward, 2 right or 3 left.
-// The throttle in movement_out uses forward and left as positive axes.
-// When steering, turning tells whether the actor must turn in place before walking.
-// Retreat can replace the unit's primary weapon.
+// Steers the biped using the waypoint offset or direct movement vector in path_offset. The heading in facing_out can
+// differ from the direction of travel. The walking axis in axis_out is 0 forward, 1 backward, 2 right or 3 left. The
+// throttle in movement_out uses forward and left as positive axes. Only the walking decision writes turning, true for a
+// turn in place. The caller can advance the path when reached is true. Retreat can replace the unit's primary weapon.
 // @retail 0x1f6090
 void __stdcall actor_update_biped_movement(long actor_index, vector3f const *path_offset, vector3f *facing_out,
 	short *axis_out, vector3f *movement_out, bool *turning, bool *reached)
 {
+	// The settings lookup returns the block address as a long.
 	s_character_movement_view const *movement =
 		(s_character_movement_view const *)character_movement_settings_get(actor_get(actor_index)->character_index);
 	s_movement_actor *actor = (s_movement_actor *)actor_get(actor_index);
@@ -434,31 +436,32 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 	long sector_index;
 	s_pathfinding_data *pathfinding;
 
-	// Measure arrival on the ground plane. Keep the present heading for a vertical offset.
+	// Keep the current heading if the horizontal distance measures zero.
 	vector3f travel_direction = *path_offset;
 	travel_direction.k = 0.0f;
 	real distance = normalize_travel_direction(&travel_direction);
 	if (distance == 0.0f)
 		travel_direction = actor->input.forward;
 
-	real radius;
+	real arrival_radius;
 	if (movement)
 	{
-		radius = movement->arrival_radius > k_biped_minimum_radius ? movement->arrival_radius : k_biped_minimum_radius;
+		arrival_radius = movement->arrival_radius > k_biped_minimum_arrival_radius ?
+			movement->arrival_radius : k_biped_minimum_arrival_radius;
 	}
 	else
 	{
-		radius = k_biped_default_radius;
+		arrival_radius = k_biped_default_arrival_radius;
 	}
 
-	// The caller passes the actor's own has_reached_waypoint as reached. The walking test below
-	// sees this result immediately. Vertical climbs decide arrival at the surface instead.
+	// The caller passes has_reached_waypoint as reached, so the walking test sees the result immediately. Vertical
+	// steps skip this distance test.
 	if (actor->control.path.has_valid_path && actor->control.path.route_status == k_route_following)
 	{
 		step = &actor->control.path.steps.path_entries[actor->control.path.steps.path_index];
 		final_step = actor->control.path.steps.path_index == actor->control.path.steps.path_count - 1;
 		if (step->type != _path_surface_vertical)
-			*reached = radius > distance;
+			*reached = arrival_radius > distance;
 	}
 	else
 	{
@@ -503,8 +506,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		else if (step->type == _path_surface_vertical)
 		{
 			long surface_index = step->surface_index;
-			// A perched unit uses its own position and facing. For vertical entry the first vertex
-			// holds a position and the second holds a facing direction.
+			// A perched unit requests immediate entry at its own position and facing.
+			// Without a pose, the first vertex gives the entry point and the second gives facing.
 			if (surface_index != NONE && !actor->input.unit.is_airborne)
 			{
 				if (action->pose_mode == _unit_pose_perch)
@@ -563,8 +566,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		}
 	}
 
-	/* If the retreat animation needs a different weapon, try the one specified by the character.
-	   Fall back to the default mode if the replacement fails. */
+	/* If the retreat animation needs a different weapon, try the character's retreat weapon.
+	   Fall back to the default mode if the primary weapon stays unchanged. */
 	long mode = actor_choose_animation_mode(actor_index);
 	if (mode == _animation_mode_retreat)
 	{
@@ -572,8 +575,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		{
 			long unit_index = actor->identity.unit.unit_index;
 			long current_mode;
-			long current_action;
-			if (unit_animation_get_current_names(unit_index, &current_mode, &current_action) && current_mode != mode &&
+			long current_set;
+			if (unit_animation_get_current_names(unit_index, &current_mode, &current_set) && current_mode != mode &&
 				!unit_animation_supports_weapon(unit_index, mode, _string_id_current, _string_id_current))
 			{
 				bool replaced_weapon = false;
@@ -607,7 +610,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 	if (mode != NONE)
 		actor->output.animation_mode = mode;
 
-	// Riding and uninterruptible animations take precedence over a pending animation.
+	// Passenger status and uninterruptible animations take precedence over a pending animation.
 	if (actor->input.unit.is_passenger)
 	{
 		actor->control.movement.state.is_moving = false;
@@ -629,8 +632,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 
 		bool can_play = true;
 		bool has_direction = true;
-		/* Wait for the actor to face the requested direction. Discard the request if the aim
-		   override expires, has too little priority or gives no usable horizontal direction. */
+		/* If alignment is required, wait for the actor to face the requested direction.
+		   Discard the request if the aim override expires, lacks priority or gives no usable heading. */
 		if (actor->control.animation.pending.requires_facing_alignment)
 		{
 			vector3f direction;
@@ -666,7 +669,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 	}
 	else
 	{
-		// A pose can stop both walking and looking. In midair the biped can still look around.
+		// Poses and modes that ignore facing stop walking and looking. Airborne status alone allows looking.
 		s_unit_record const *unit = (s_unit_record const *)object_get(actor->identity.unit.unit_index);
 		action = UNIT_ACTIONS_GET(unit);
 		if (action->pose_mode != _unit_pose_none)
@@ -695,11 +698,11 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		}
 	}
 
-	/* Duck below a friendly line of fire even while stationary. */
+	// The player's firing line prompts both crouch requests. actor_update_movement decides whether the unit can crouch.
 	if (actor->timers.firing_line_crouch_ticks > 0)
 	{
-		actor->output_flags.crouches_at_rest = true;
-		actor->output_flags.crouches_while_moving = true;
+		actor->output_flags.should_crouch_at_rest = true;
+		actor->output_flags.should_crouch_while_moving = true;
 	}
 	if (actor->output_flags.requests_precise_facing)
 		actor->control.animation.flags.requires_precise_facing = true;
@@ -727,7 +730,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 					actor->control.weave.weave_ticks = 0;
 				vector3d_rotate_about_axis(&turned, g_real_math_up3d, (real)sin(angle), (real)cos(angle));
 
-				// Probe in the sector frame before accepting the change of heading.
+				// Probe the new heading in sector coordinates, falling back to the world direction.
 				vector3f sector_direction;
 				path_node_vector_from_world(actor->input.path_location.point.binding_index, &turned, &sector_direction);
 				s_path_trace_result trace;
@@ -789,7 +792,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		}
 		else
 		{
-			// Relax the facing threshold away from the goal. Use aim to choose a walking axis when available.
+			// Relax the facing threshold away from the goal. Use aim and the original path offset to choose a walking
+			// axis.
 			if (distance > k_final_approach_distance && facing_threshold > 0.0f)
 				facing_threshold = 0.0f;
 			if (actor->control.movement.state.has_movement_aim)
@@ -849,14 +853,14 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 						// The sector view names the jump data in the trace buffer.
 						s_sector_trace_result trace;
 						if (path_trace_sectors(pathfinding, &actor->input.path_location.point.point,
-							sector_index, NONE, &sector_direction, k_forward_probe_distance, NULL, (s_path_trace_result *)&trace))
+							sector_index, NONE, &sector_direction, k_walking_axis_probe_distance, NULL, (s_path_trace_result *)&trace))
 						{
 							if (!(facing_threshold > k_blocked_facing_cosine))
 								facing_threshold = k_blocked_facing_cosine;
 							aligned_to_walk = facing_cosine > facing_threshold;
 						}
 
-						// Prepare a jump when a jump-transition edge is within reach.
+						// Prepare a jump when a jump-transition edge is within reach and still ahead.
 						if (trace.has_jump_transition && movement->radius * k_jump_transition_radii > trace.jump_transition_distance &&
 							trace.jump_transition_distance > 0.0f)
 							actor_path_jump_pending(&actor->orders.jump, &direction.xy, k_edge_jump_speed);
@@ -884,7 +888,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			}
 		}
 
-		// Apply throttle along just one axis or finish turning in place.
+		// Apply throttle along one axis if aligned. Otherwise start or continue a turn in place.
 		if (aligned_to_walk)
 		{
 			switch (axis)
@@ -934,9 +938,10 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 	*movement_out = throttle;
 	bool maneuver_handled = actor_approach_perch(actor_index, facing_out, axis_out);
 
-	/* Entering the destination sector counts as reaching a jump point. A ledge counts as reached
-	   when the unit accepts the climb request or the jump test succeeds. A low jump can pass
-	   that test without queuing a jump. */
+	/* The destination sector counts as arrival for a jump or perch.
+	   At a ledge, a moving actor uses climb acceptance or jump success instead of distance.
+	   A low jump can pass without queuing a jump. */
+	// Both pointers refer to the same actor. The second lookup matches the original's code.
 	s_movement_actor *current = (s_movement_actor *)actor_get(actor_index);
 	if (current->control.path.has_valid_path && current->control.path.route_status == k_route_following && !movement_actor_unit_busy(actor) &&
 		!maneuver_handled && step->type != NONE)
@@ -952,7 +957,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		switch (step->type)
 		{
 		case _path_surface_jump:
-		case _path_step_perch:
+		case _path_surface_perch_jump:
 		{
 			actor_update_path_location(actor_index);
 			*facing_out = travel_direction;
@@ -977,7 +982,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			{
 				lined_up = true;
 			}
-			// On an ordinary jump, the flag that skips the path test also stops the actor here.
+			// On an ordinary jump, the flag that skips the path feasibility test also stops the actor here.
 			if (!lined_up || (surface && surface->type == _path_surface_jump &&
 				TEST_FIELD_BIT(surface->transition_flags & k_skip_jump_feasibility_flag)))
 			{
@@ -990,7 +995,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			point3f target = point;
 			bool crosses_coordinate_frames = surface && surface->source_binding_index != surface->destination_binding_index;
 			/* Align the perch animation vertically without shifting the landing point sideways. */
-			if (step->type == _path_step_perch)
+			if (step->type == _path_surface_perch_jump)
 			{
 				if (path_align_animation_starts(actor_index, _animation_perch_2, _animation_enter,
 					_animation_mode_default, _animation_airborne, &point, g_real_math_forward3d, &target, NULL, NULL, NULL))
@@ -1024,8 +1029,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			}
 			break;
 		}
-		case _path_step_ledge:
-			/* Jump if the character cannot climb the ledge. */
+		case _path_surface_climb:
+			/* Only a failed height test allows a jump. A rejected climb ends the attempt. */
 			if (actor->control.movement.state.is_moving)
 			{
 				actor_update_path_location(actor_index);
@@ -1066,8 +1071,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			break;
 		}
 
-		/* Save the landing surface for actor_approach_perch before leaving the ground. */
-		if (jump_step_ready && step->type == _path_step_perch && !actor->input.unit.is_airborne)
+		/* Save the perch point and ground normal for actor_approach_perch before takeoff. */
+		if (jump_step_ready && step->type == _path_surface_perch_jump && !actor->input.unit.is_airborne)
 		{
 			s_pathfinding_node const *node = &pathfinding->nodes[step->sector_index];
 			s_collision_test_result collision;
@@ -1078,7 +1083,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			pathfinding_get_sector_up(&up, (short)node->flags);
 			if (path_probe_ground_along_axis(&up, &entry_point, NULL, &collision) != NONE)
 			{
-				// Store the ground normal in the same coordinate frame as the perch position.
+				// Use the perch frame for the ground normal if possible, otherwise world coordinates.
 				// The byte calculation gives &collision.plane.n and matches the original's code.
 				vector3f const *normal =
 					(vector3f const *)((byte const *)&collision + (long)offsetof(s_collision_test_result, plane.n));
@@ -1093,7 +1098,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		}
 	}
 
-	// A vault or climb can replace the previous maneuver. If none took over, try a jump or leap.
+	// A vault or climb replaces the earlier maneuver result. Only a vault can try a fallback jump.
+	// The jump and leap tests below each require their own obstacle action.
 	if (movement && actor->control.obstacle.object_index != NONE)
 	{
 		point3f target;
@@ -1110,7 +1116,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		}
 		if (!maneuver_handled)
 		{
-			// Aim twice as far along the path as the center of the obstacle.
+			// Aim twice as far ahead as the obstacle's center projects along the path.
 			bool approached = false;
 			if (obstacle->obstacle_action == _obstacle_jump && !movement_actor_unit_busy(actor) && actor->control.movement.state.is_moving)
 			{
@@ -1126,8 +1132,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 						approached = true;
 						if (dot3f(&travel_direction, &actor->input.forward) > k_transition_facing_cosine)
 						{
-							// Object size sets the jump mask. The forced jump starts at the character's
-							// launch speed and retries just above the minimum speed needed to reach the target.
+							// Object size selects the jump bit. Try the character's launch speed first, then the
+							// solver's minimum plus 0.03.
 							short jump_bit = k_minimum_obstacle_jump_bit;
 							s_object_definition const *definition =
 								(s_object_definition const *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes;
@@ -1168,8 +1174,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 				}
 			}
 
-			// Aim the leap at the actor's projection onto the marker's span on the object.
-			// Use the marker's origin if the projection fails.
+			// Aim the leap at the actor's projection onto the marker's span, or at its origin if projection fails.
 			if (!approached && (movement->marker_flags & k_path_marker_leap_mask) && obstacle->obstacle_action == _obstacle_leap &&
 				!movement_actor_unit_busy(actor) && actor->control.movement.state.is_moving)
 			{
@@ -1192,7 +1197,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		}
 	}
 
-	/* Space out attempts to jump directly to the final point. */
+	/* Space out jump attempts toward the last waypoint, even on a partial path. */
 	if (actor->control.movement.state.is_moving && final_step &&
 		actor->control.obstacle.object_index == NONE && !actor->orders.jump.pending &&
 		movement && TEST_FIELD_BIT(movement->flags & k_movement_jump_to_goal_flag) &&
@@ -1207,8 +1212,9 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		actor->output.last_jump_attempt_time = g_game_time_globals->game_time;
 	}
 
-	/* An airborne actor or a rider skips the jump. A jump with a direction retains its launch
-	   velocity even when a preparation animation delays takeoff. */
+	/* Airborne actors and riders skip the jump and clear the velocity flag.
+	   Uninterruptible animations skip it but preserve the flag. Directed jumps retain
+	   launch velocity even when a preparation animation delays takeoff. */
 	if (actor->input.unit.is_airborne || actor->input.unit.seat.vehicle_index != NONE)
 	{
 		actor->control.leap.has_jump_velocity = false;

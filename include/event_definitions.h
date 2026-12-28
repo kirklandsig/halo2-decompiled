@@ -14,7 +14,7 @@
 
 enum { k_unit_seat_bits = 5 };
 
-/* Decoded sizes in bytes for events whose payloads are local to their handlers. */
+/* Decoded event payload sizes in bytes. */
 enum
 {
 	k_projectile_attachment_bytes = 0x18,
@@ -49,11 +49,14 @@ public:
 	virtual void estimate_bits(void *queued_event, long context, long *bits);
 
 	/* Returns a score from 0 to 1 for the observers in context, normally based on the entities
-	   the event names. The dispatcher uses the score to interpolate between the event's minimum
-	   and maximum priorities. maximum_distance_bits holds a real distance in world units. */
+	   the event names. The dispatcher uses a positive fixed priority if set. Otherwise it uses
+	   the score to interpolate between the minimum and maximum priorities when the maximum
+	   exceeds the minimum. In all other cases it uses the minimum.
+	   maximum_distance_bits holds a real distance in world units. */
 	virtual real relevance(long queued_event, long context, long maximum_distance_bits);
 
-	/* Describes the event and its relevance in a buffer of buffer_size bytes. */
+	/* Describes the event, usually with relevance, in buffer_size bytes. The base writes nothing.
+	   Surface damage calls itself "damage section response". */
 	virtual void describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer) {}
 	virtual void encode(long data_size, void const *payload, s_bitstream *stream) {}
 
@@ -117,9 +120,9 @@ public:
 	virtual bool apply(long entity_count, long const *entities, long data_size, void const *payload);
 };
 
-/* Sets the vehicle's trick and returns true if the entity is a vehicle and the trick number is 0 through 3.
-   The driver of a flying vehicle requests the trick. 1 rolls left, 2 rolls right, 3 loops and 0 clears it.
-   The default estimate of zero bits stands even though the trick is sent. */
+/* Sets the trick and returns true for a vehicle and a trick number from 0 through 3.
+   1 rolls left, 2 rolls right, 3 loops and 0 clears it. Driver and flight mode go unchecked.
+   The trick is sent despite the default estimate of zero bits. */
 class c_vehicle_trick_event_definition : public c_event_definition
 {
 public:
@@ -145,8 +148,8 @@ public:
 	virtual bool apply(long entity_count, long const *entities, long data_size, void const *payload);
 };
 
-/* Requests the grenade throw animation and returns true once it issues the request to a living biped.
-   One bit selects grenade definition 0 or 1. The release event follows separately. */
+/* Requests the throw animation from a living biped and returns true even if the biped refuses.
+   One bit selects grenade definition 0 or 1. The controlling client reports release separately. */
 class c_unit_grenade_initiate_event_definition : public c_event_definition
 {
 public:
@@ -170,10 +173,9 @@ public:
 	virtual bool decode(long data_size, void *payload, s_bitstream *stream);
 };
 
-/* Requests an attack on a vehicle's rider from an outside seat and returns true once it issues
-   the request, even if the request fails. The unit must occupy the specified seat.
-   If necessary, first requests that the current occupant leave and the unit enter.
-   Estimates 32 bits for the five-bit seat. */
+/* Requests an attack from an outside seat on the rider in its target seat, which can be empty.
+   Returns true once requested, even if the unit refuses. The unit must occupy the outside seat.
+   Only a live vehicle allows entry first. The estimate is 32 bits for the five-bit seat. */
 class c_unit_board_vehicle_event_definition : public c_unit_vehicle_event_definition
 {
 public:
@@ -262,10 +264,9 @@ public:
 	virtual bool apply(long entity_count, long const *entities, long data_size, void const *event_data);
 };
 
-/* Handles the aftermath of a hit and returns true if the target object exists.
-   A valid damage tag lets it rebuild the report using the local attacker record.
-   An invalid tag skips the report but still gives true for an existing target.
-   The base type number, zero, is damage aftermath. */
+/* Handles the aftermath of a hit and returns true if the target exists, even without a valid damage tag.
+   With a valid tag, rebuilds the report using the attacker slot's current player and team or NONE for both.
+   The base event type, zero, is damage aftermath. */
 class c_damage_aftermath_event_definition : public c_event_definition
 {
 public:
@@ -286,9 +287,9 @@ public:
 	virtual real relevance(long queued_event, long context, long maximum_distance_bits);
 };
 
-/* Plays the effects of a projectile that hits the world and returns true even when it skips playback.
-   The material index is the last field sent. The decoded record includes the two bytes after
-   that index in s_projectile_impact_payload and ends just before use_attached_effect. */
+/* Plays projectile impacts without a target entity and returns true even if playback is skipped.
+   The material index is sent last. The decoded record includes the next two bytes
+   and ends just before use_attached_effect. */
 class c_projectile_impact_effect_event : public c_projectile_impact_event
 {
 public:
@@ -302,7 +303,8 @@ public:
 	virtual void describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer);
 };
 
-/* Plays the requested detonation effects and sound and returns true even when it skips playback.
+/* Plays detonation effects and sound and returns true even when it skips playback.
+   An airburst shares the ordinary detonation flag, so the receiver plays the ordinary effect.
    The detonation position determines relevance. Only material effects include the normal and material. */
 class c_projectile_effect_event : public c_event_definition
 {
@@ -362,8 +364,8 @@ public:
 	virtual bool decode(long data_size, void *payload, s_bitstream *stream);
 };
 
-/* Handles a request to put away a weapon and always returns false.
-   A living unit puts it away if the hand, slot and definition still match. */
+/* Requests that a living unit put away a weapon and always returns false.
+   The hand, slot and weapon definition must still match. The unit can refuse. */
 class c_weapon_put_away_event : public c_weapon_object_event
 {
 public:

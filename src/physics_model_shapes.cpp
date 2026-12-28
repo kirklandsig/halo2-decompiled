@@ -321,7 +321,7 @@ long physics_model_get_body_material(long tag_index, long body_index, short *sur
 		result = material_entry->global_key;
 		if (!global_material_get_by_key(result))
 		{
-			result = material_entry->key;
+			result = material_entry->fallback_key;
 		}
 	}
 	*surface_material_index = shape_materials->surface_material_index;

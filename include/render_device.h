@@ -1,5 +1,6 @@
-/* The renderer draws views into the frame buffer or a texture. This interface covers device setup,
-   shader passes, drawing queues, screen effects, interface quads and text.
+/* The renderer draws views into the frame buffer or a texture. This interface covers the device and its frame buffers,
+   views and render targets, textures, vertex programs, shader passes, the queues of visible and transparent items, placed
+   models, sprites, light beams, contrails, weather, screen effects, interface quads and text, under a heading each.
    Start with render_device_initialize for setup. Follow frame_apply_parameters,
    render_view_draw_scene and back_buffer_swap to see how a frame reaches the screen.
    Shader passes bind vertex streams and textures. Transparent draws are sorted by type,
@@ -50,7 +51,8 @@ enum e_push_buffer_primitive
 	k_push_buffer_primitive_count,
 };
 
-/* A layout number followed by pairs of vertex attributes and formats. */
+/* A layout number followed by input type and format pairs.
+   Type 0xfe skips the byte count in the format field. Type 0xff ends the layout. */
 enum
 {
 	k_vertex_layout_count = 63,
@@ -70,7 +72,6 @@ struct s_stream_description;
 union point3f;
 struct s_render_transform_record;
 union vector3f;
-struct s_vertex_buffer_view;
 struct D3DSurface;
 struct s_render_device_settings;
 struct s_filter_vector;
@@ -81,25 +82,28 @@ struct s_saved_frame_view;
 struct s_transparent_queue_state;
 struct s_visible_part_sort_context;
 
-extern byte g_light_shader_rendering;
-extern real g_render_viewport_scale; /* Clamped to 1/16 through 1 for a scaled view. */
+extern byte g_light_shader_rendering; /* Set while a light's own shader draws the texture that the light projects. */
+extern real g_render_viewport_scale; /* Only scaled views read it, clamped to 1/16 through 1. Small views and a
+                                        replacement object camera draw at full scale. */
 extern s_transparent_queue_state g_transparent_queue;
 extern byte const g_vertex_stream_descriptor_table[k_vertex_layout_count][k_vertex_layout_bytes];
-extern byte g_render_shader_state_dirty;
-extern byte g_sprite_render_state_dirty;
-extern real g_fog_gamma_weight; /* Positive weights blend toward fog gamma, up to full weight at 1. */
+extern byte g_render_shader_state_dirty; /* Set after other drawing. The next shader pass sets the default states again. */
+extern byte g_sprite_render_state_dirty; /* The same for the next sprites. */
+extern real g_fog_gamma_weight; /* Positive weights blend toward g_fog_gamma, fully at 1, for one player on the full screen. */
 extern real g_fog_gamma;
-extern byte g_object_shadows_rendering;
+extern byte g_object_shadows_rendering; /* Set while the shadows of objects are drawn. Nothing reads it. */
 extern void *g_render_device;
 
 /* Device and frame buffers */
 
-/* Creates the device, palettes, targets, font bitmap and caches once. Sets the default render
-   and texture states and prepares visibility tests and bloom. */
+/* Initializes the device, palettes, targets, font bitmap and default states unless ready.
+   Even on failure, initializes timed effects, geometry and texture caches, visibility tests
+   and bloom. Only success sets the ready flag. */
 void render_device_initialize();
 
-/* Creates or resets the device and returns whether it exists, even if a reset failed.
-   An invalid interval is stored as 1 but sent to the device as 0. Invalid filter levels select 3. */
+/* Creates or resets the device and returns whether it exists, even if a reset fails.
+   Stores an invalid interval as 1 but sends 0. An existing device uses flicker filter 3
+   for levels outside 0 through 5. */
 bool __fastcall render_device_configure(s_render_device_settings const *settings);
 
 /* Shows one blank frame and returns true if it creates the temporary device.
@@ -130,24 +134,25 @@ void render_map_end();
 /* Creates the pool that keeps each object's lighting from frame to frame. */
 void __fastcall object_render_state_pool_create(void);
 
-/* Starts the frame and updates the caches and gamma ramp.
-   A positive fog weight blends the ramp toward the fog setting when the stored view
-   covers 640 by 480 pixels at the origin and there is at most one player view. */
+/* Starts the frame and updates the caches and gamma ramp. Positive fog weights, capped at 1,
+   blend toward fog gamma when the stored view covers 640 by 480 pixels at the origin and
+   there is at most one player view. Gamma below 0.1 becomes 1. */
 void __fastcall frame_apply_parameters(s_render_frame_parameters const *parameters);
 
-/* Draws the overlay and presents the frame. A nonzero bitmap_address requests a copy into
-   a 32-bit bitmap without mipmaps before the overlay is drawn. A nonzero low byte of
-   read_depth_buffer selects the depth buffer for the copy. */
+/* Draws the overlay and presents the frame. For a copy before the overlay, supply an
+   s_bitmap_element with 32-bit color storage, optional alpha and no mipmaps, or 0 to skip.
+   A nonzero low byte of read_depth_buffer selects depth instead of color.
+   The source must have four bytes per pixel. Both display and bitmap bounds limit the copy. */
 void __fastcall back_buffer_swap(long bitmap_address, long read_depth_buffer);
 
 /* Counts a vertical blank, the interval between screen refreshes. When the swap count in
    vblank_data changes, returns the number of blanks since the last change. Otherwise returns zero. */
 long __fastcall render_device_count_vblanks(void const *vblank_data);
 
-/* Saves the overlay bounds, pixel address and brightness for each buffer swap.
-   Keep the pixels valid until the address is replaced or the overlay is disabled.
-   Each grayscale value is multiplied by brightness_scale and clamped to 0 through 255
-   at draw time. A zero address disables the overlay. */
+/* Saves the overlay for buffer swaps. Keep the packed grayscale bytes valid until
+   replaced or disabled with address 0. Drawing requires bounds inside the 640 by 480
+   screen and a four-byte back buffer pixel. It multiplies each byte by brightness_scale
+   and clamps the result to 0 through 255. */
 void __fastcall screen_overlay_set_image(short_rectangle2d const *bounds, long pixels, long brightness_scale);
 
 /* Views, render targets and depth */
@@ -164,8 +169,10 @@ void __fastcall view_stack_pop();
    use a single pass. Scenario screen effects have separate checks. */
 void __fastcall render_view_draw_scene(bool skip_bloom_flares_and_depth_blur);
 
-/* Uploads the projection, camera axes and position, and the scale and offset to pixels.
-   Only _view_mode_small gets special handling. Some callers pass a render target as mode. */
+/* Uploads the projection, camera axes and position, and pixel scale and offset.
+   Supply an s_frame_camera and an s_projection_storage. Replacement object cameras skip scaling.
+   Only _view_mode_small gets special treatment, a fixed square at the origin without
+   scaling or pixel bias. Some callers pass a render target as mode. */
 void __fastcall render_view_set_constants(bool scaled, byte const *camera, real const *projection, long mode);
 
 /* Sets the clip planes and builds a 16-value matrix from projection or, for null, the frame projection.
@@ -183,16 +190,16 @@ void __fastcall surface_select_with_viewport(short index, short element, bool us
    The area starts at the upper left corner. The previous viewport is restored afterward. */
 void __fastcall render_target_clear_full_screen(void);
 
-/* Clears the channels, depth and stencil selected by flags.
-   If the frame is scaled and its main target is the frame buffer, the renderer first
-   clears a 640 by 480 area of the current target to black. */
+/* Clears the channels, depth and stencil selected by flags. An empty selection does nothing.
+   For a scaled frame with the frame buffer as its main target, first clears a 640 by 480
+   area of the current target to black. */
 void __stdcall render_target_clear(dword flags, dword color, real depth, byte stencil);
 
 /* Sets the device's depth clip planes to the current near and far values, ignoring its arguments. */
 void __stdcall render_depth_planes_apply(real near_depth, real far_depth);
 
-/* Ends depth layering and always returns true.
-   Restores the frame buffer and full depth range if a layer mode is set. */
+/* Clears the queue's active layer flag and always returns true. A layer mode restores
+   the frame buffer and full depth range but stays set until depth_range_apply_parameters. */
 bool __fastcall scene_restore_main_target(void);
 
 /* Bitmap storage and texture stages */
@@ -202,8 +209,8 @@ bool __fastcall scene_restore_main_target(void);
    loading, waiting, full size and read priority. Returns null if no texture is available. */
 D3DTexture *__fastcall fetch_bitmap_texture(s_bitmap_view *bitmap, dword flags, real level_bias);
 
-/* Requests the bitmap's texture and asks the cache to wait for it if it needs loading.
-   The cache can return a substitute. */
+/* Requests the bitmap's texture with a wait and returns it, a substitute or null.
+   A shared texture or the resource loading countdown can cancel the wait. */
 D3DTexture *__fastcall bitmap_get_texture_wait(s_bitmap_view *bitmap, real level_bias);
 
 /* Requests the texture without asking to wait. The cache can force a wait.
@@ -234,14 +241,15 @@ void __fastcall texture_stage_set_sampling_mode(long stage, long mode);
    A null bitmap leaves the stage alone. */
 bool __fastcall texture_stage_bind_bitmap(short stage, s_bitmap_element *bitmap, real level_bias);
 
-/* Requests a bitmap for a stage and returns true if it finds the bitmap, even without a texture.
-   It records the bitmap's dimensions. A tag of NONE or an out-of-range index selects the first
-   bitmap of the default tag. */
+/* Requests a bitmap for a texture stage, records its size and returns true if found, even without a texture.
+   NONE selects the first default bitmap or returns false if the default tag is NONE.
+   An out-of-range index selects the first default bitmap and requires a valid default tag. */
 bool __fastcall texture_stage_bind_tag_bitmap(long tag, short index, short stage, real level_bias);
 
-/* Tries to bind the indexed bitmap and returns true only if the request yields no texture.
-   A nonnegative index wraps at the bitmap count. A negative remainder gives no bitmap.
-   A missing tag or bitmap leaves the stage unchanged and returns false. */
+/* Tries to bind the indexed bitmap. Only a failed first texture request returns true
+   and leaves the stage unchanged. Success binds the second lookup, even if null.
+   The index wraps at the bitmap count. NONE, a missing bitmap or a negative remainder
+   leaves the stage unchanged and returns false. */
 bool __fastcall texture_stage_try_tag_bitmap(long tag, short stage, short index);
 
 /* Binds a bitmap of the requested type. Supply a nonnegative frame index.
@@ -252,13 +260,9 @@ bool __fastcall texture_stage_try_tag_bitmap(long tag, short stage, short index)
 void __fastcall texture_stage_bind_typed_bitmap(
 	short stage, long bitmap_type, long tag, short fallback_index, short index, real level_bias);
 
-/* Tries to bind a bitmap of the requested type and returns true only if the texture request
-   yields no texture. In that case the stage stays unchanged.
-   Supply a nonnegative frame index. The index wraps at the bitmap count.
-   A negative remainder would leave no bitmap for the texture request.
-   The request comes before the type check.
-   Otherwise binds the bitmap or the default for that type if available, records its size
-   when bound and returns false. */
+/* Tries to bind a bitmap of the requested type. Supply a nonnegative index, which wraps at the bitmap count.
+   Only a failed texture request before the type check returns true and leaves the stage unchanged.
+   NONE, an empty group or a wrong type selects the default if available. A bind records the size even if the texture is null. */
 bool __fastcall texture_stage_try_typed_bitmap(
 	short stage, long tag, long bitmap_type, short fallback_index, short index);
 
@@ -279,31 +283,32 @@ void __fastcall render_device_unbind_resources(void);
 /* Vertex programs and their inputs */
 
 /* Returns the vertex program index for the requested mode. For geometry the mode is the vertex_kind of the
-   section and index its lightmapped_program or no_lightmap_program, by the type of the part.
-   Modes 0, 1 and 2 return the mode number. Mode 3 returns index + 2 if the tag has
+   section and variant_index its lightmapped_program or no_lightmap_program, by the type of the part.
+   Modes 0, 1 and 2 return the mode number. Mode 3 returns variant_index + 2 if the tag has
    that program and falls back to program 0 otherwise. */
-long __fastcall vertex_shader_get_variant(long mode, dword index, long tag);
+long __fastcall vertex_shader_get_variant(long mode, dword variant_index, long tag);
 
 /* Loads the program of a vertex shader tag that suits a mode and returns its input mask.
    Here and in the next two functions, each set bit identifies an input type the program needs.
    The bit number is the type's number in the vertex layout. The program's input list determines
    which device register receives it. */
-dword __fastcall vertex_shader_select_variant(long mode, dword index, long tag);
+dword __fastcall vertex_shader_select_variant(long mode, dword variant_index, long tag);
 
 /* Loads one of the global vertex shaders in the variant for a mode, and returns its input mask. */
-dword __fastcall vertex_shader_select_global_variant(long mode, dword index, long slot_index);
+dword __fastcall vertex_shader_select_global_variant(long mode, dword variant_index, long slot_index);
 
 /* Loads one of the global vertex shaders and returns its input mask. */
 dword __fastcall vertex_shader_select_global(long index);
 
-/* Loads a vertex program into slot 0. Only a change of tag or program index clears the old streams. */
+/* Selects vertex program slot 0. NONE selects the built-in table.
+   Only a tag or index change loads the program and clears the streams. */
 void __fastcall vertex_shader_load(s_shader_cache *state, long tag, long index);
 
 /* Clears all vertex streams and their layouts and marks them as changed. */
 void __fastcall vertex_streams_reset(void *shader_cache);
 
-/* Adds a stream to the shader cache. Stride and offset are in bytes. Layout points to a row
-   of g_vertex_stream_descriptor_table. */
+/* Adds a stream with byte stride and offset. Layout points to a row of
+   g_vertex_stream_descriptor_table. Observe the unchecked limit of 16 streams per draw. */
 void __fastcall vertex_stream_add(s_shader_cache *state, long buffer, long stride, long offset, byte const *layout);
 
 /* Adds the buffer at its byte offset with the layout selected by the stream's format. */
@@ -317,27 +322,30 @@ void __stdcall vertex_shader_apply(void *shader_cache);
 /* Applies the renderer's shader cache and starts the next draw at stream zero. */
 void __fastcall vertex_shader_apply_current(void);
 
-/* Sets the layout (e_vertex_layout) for vertices that are sent one by one, and applies it. */
+/* Clears the old streams and applies an e_vertex_layout for vertices sent one by one.
+   Select a vertex program first. */
 void __fastcall vertex_format_select_immediate(long layout);
 
 /* Uploads the three rows of one transform to the vertex constants of the first node. */
 void __fastcall vertex_constants_set_transform(real const *constants);
 
-/* Uploads the scales and offsets that unpack compressed positions and texture coordinates. The bounds are
-   pairs of lowest and highest values for x, y, z, u and v. */
+/* Sets scales and offsets to unpack compressed positions and texture coordinates.
+   Supply minimum and maximum pairs for x, y, z, u and v. With null bounds or no compression
+   flags, only a pending reset uploads unit scales and zero offsets. */
 void __fastcall vertex_compression_set_constants(real const *bounds, long flags);
 
-/* Uploads the negated distance to the fog plane as a fraction of fog depth clamped to [0, 1].
+/* Uploads the negated distance to the fog plane divided by the fog depth.
+   The divisor is at least 0.0001 and the result is clamped to [0, 1].
    Also uploads both fog intensities, suppressing planar fog when disabled. */
 void __fastcall fog_set_vertex_constants(bool enabled);
 
 /* Loads a part's vertex program and sets its streams, returning true if they supply every input it needs.
-   info is the s_geometry_part_summary of its section. kind gives the part type that selects the variant.
+   info is the s_geometry_part_summary of its section. part_type, an e_geometry_part_type, selects the variant.
    definition is the s_draw_geometry that holds the part. The last three arguments are extra streams or null. */
 bool __fastcall geometry_part_set_vertex_shader(
-	long tag, byte const *info, word const *kind, byte const *definition,
-	s_vertex_buffer_view const *light_transfer, s_vertex_buffer_view const *directions,
-	s_vertex_buffer_view const *colors);
+	long tag, byte const *info, word const *part_type, byte const *definition,
+	s_stream_description const *light_transfer, s_stream_description const *directions,
+	s_stream_description const *colors);
 
 /* Shader passes */
 
@@ -438,12 +446,13 @@ void __fastcall visible_part_apply_shader(
 /* Uploads the transform or the node transforms of a visible entry to the vertex constants. */
 void __fastcall visible_entry_set_transform(s_render_transform_record const *record);
 
-/* Sets opacity, depth scale and stencil as needed for a visible entry. If setup is true and the level
+/* Sets opacity, depth scale and stencil as needed for a visible entry. If setup_water is true and the level
    section has water data, also uploads the ripple matrices and water constants. */
-void __stdcall visible_entry_begin_draw(short index, long mode, bool setup);
+void __stdcall visible_entry_begin_draw(short index, long mode, bool setup_water);
 
-/* Restores opacity, depth scale and stencil after drawing a visible entry.
-   Ignores the flag that says whether the caller requested a lightmap palette. */
+/* Restores full opacity for translucent entries and normal depth for first-person foreground.
+   In offscreen and lightmap passes, sky, transparent object and first-person draws select
+   zero stencil writes. Ignores the lightmap palette request. */
 void __fastcall visible_entry_end_draw(short index, long mode, bool unused_palette_requested);
 
 #define k_stipple_opacity_tolerance 0.0001f
@@ -470,10 +479,9 @@ bool __fastcall transparent_queue_add_geometry(
 	long size, long begin, long fill, long end, long primitive, long layout, long stride, long count,
 	void const *data, point3f const *position);
 
-/* Sorts and draws the transparent items from first_draw_index on, then restores full opacity.
-   Lower types draw first. Within a type, an item across a sort plane from the camera draws
-   before the plane. Without a plane, farther items draw first and flags break depth ties.
-   Each item's callback draws it if present. */
+/* Sorts transparent items from first_draw_index on, calls each draw callback if present and restores full opacity.
+   Lower types draw first. Within a type, an item across the first available sort plane from the camera
+   draws before the plane. Without a plane, farther items draw first and flags break depth ties. */
 void __fastcall transparent_queue_draw(void);
 
 /* Draws and removes the items from first_draw_index on and always returns true.
@@ -499,8 +507,8 @@ typedef real t_placement_distance_table[3];
 #define k_placement_z_shift 20
 #define k_placement_four_bit_scale (1.0f / 15.0f)
 
-/* The placement callbacks receive the queue's s_sort_record as bytes.
-   material_variant selects the pass variant and vertex_shader_variant selects its vertex program. */
+/* Placement callbacks take the queue's s_sort_record as bytes. material_variant selects the pass variant.
+   For the vertex program, quads use vertex_shader_variant, models use _vertex_shader_variant_mesh and flat shapes use 0. */
 
 /* Draws the placed models one at a time, fading them with distance. */
 void __stdcall placement_draw_models(
@@ -524,20 +532,21 @@ void __stdcall placement_draw_flat_shapes(
    Skips the draw if either is nonpositive or the point cannot be projected. */
 void __stdcall sprite_draw(point3f const *point, real half_width, real half_height, real cosine, real sine, dword color);
 
-/* Tries to draw one sprite per point or segment and returns true if the bitmap check allows drawing.
-   A request that yields no texture returns false. True does not guarantee that any sprite is visible.
-   Point sprites use the supplied cosine and sine. Segment sprites follow the projected segment
-   when projection succeeds. The caller must keep the sprite count at or below 256.
-   With perspective set, segment midpoints are halfway between the projected endpoints.
-   A tag of NONE selects the round spot.
-   The depth ramp maps the sprite's depth range to a value from 0 to 1 for comparison with the scene.
+/* Tries to draw one sprite per point or segment. True means the bitmap check passes,
+   even if nothing shows. A failed first texture request returns false. NONE selects
+   the round spot, which can be missing without failing the check. Supply at most 256 sprites.
+   Points use the supplied cosine and sine. Segments follow their projection or have zero
+   size if either end is behind the camera, at zero depth or off axis by at least twice
+   its depth horizontally or vertically. Perspective puts the midpoint halfway across the projection.
+   The depth ramp maps sprite depth to [0, 1] for comparison with the scene.
    Filtered sprites draw only when the ramp changes their depth. */
 bool __stdcall sprite_strip_draw(
 	long tag, s_sprite_strip_point const *points, long count, long bitmap_index, real cosine, real sine,
 	bool segments, bool perspective, bool filtered);
 
-/* Queues a light beam if the transparent queue has room.
-   The draw callback builds a row of glowing sprites for each nonempty group in the beam. */
+/* Queues a light beam if the transparent queue has room. The callback draws a row of glowing sprites
+   per nonempty group unless the tag is NONE or the opacity after fading is zero or less.
+   Supply at most 256 points per group. */
 void __fastcall light_beam_queue_draw(
 	long object_index, long tag_index, point3f const *position, vector3f const *direction, vector3f const *up,
 	real scale, real opacity, vector3f const *color);
@@ -548,18 +557,20 @@ void __fastcall liquid_queue_draw(
 	byte is_weapon_view, long object_index, long tag_index, long liquid_index, point3f const *position,
 	point3f const *endpoint, vector3f const *forward, vector3f const *up, real opacity);
 
-/* Sets the bitmap, blend mode, transform and pixel shader for a contrail ribbon in mode 1.
-   Other modes do nothing. */
+/* Sets the bitmap, blend mode, transform and pixel shader for a contrail ribbon. tag and bitmap_index give the bitmap.
+   shader is an s_contrail_shader with the other settings. The function does nothing unless its mode is 1. */
 void __fastcall contrail_set_shader(long bitmap_index, byte *shader, long tag, dword flags);
 
-/* Tries to draw the weather layer in context over the view and always returns true.
-   It uses three moving textures within the layer's depth range.
-   An unusable depth range skips the draw. */
+/* Tries to draw three moving weather textures over the view and always returns true.
+   context is an s_weather_layers. Its entry for the view being drawn (g_frame_storage.index) supplies the offsets, sizes
+   and strengths of the layers. The bitmaps, the depth range, the color and the scale of the offsets are the same for all
+   views. An unusable depth range skips the draw. */
 bool __stdcall weather_layer_draw(void *context);
 
 /* Screen effects */
 
-/* Draws the visibility tests of the view's lens flares, without writing color or depth. */
+/* Tests the visibility of the view's lens flares without writing color or depth.
+   The unused frame modes set up the device but skip the tests. */
 void __fastcall lens_flares_test_visibility();
 
 /* Draws a screen effect on the supplied grid. The first two weights select the shader variant.
@@ -568,11 +579,13 @@ void __fastcall lens_flares_test_visibility();
 void __fastcall screen_effect_draw(
 	long tag, real const *weights, long columns, long rows, s_filter_vector const *grid);
 
-/* Resets exposure when available, draws optional bloom, applies the scenario's screen effects
-   and finally adds lens flares if requested. */
+/* Resets exposure when available, then draws optional bloom, scenario effects and lens flares.
+   Bloom needs positive base strength. Scenario effects need a nonzero weight, a supported
+   frame mode and an unscaled full-screen view outside depth layers. */
 void __stdcall screen_effects_draw(bool show_lens_flares, bool draw_bloom);
 
-/* Takes a copy of the screen when asked and blends the copy over the new frame while it fades. */
+/* At positive fade strength, captures the screen if requested and blends the saved copy
+   over the frame. An unavailable capture target resets timed effects on a capture request. */
 void __fastcall saved_screen_fade_draw(void);
 
 /* Covers the view with a color in one of the blend modes of e_screen_flash_blend, for a screen flash. */
@@ -580,7 +593,9 @@ void __fastcall screen_flash_draw(void);
 
 /* Immediate drawing, interface quads and text */
 
-/* Sets the states to draw untextured shapes in the world with vertex colors, opaque or blended. */
+enum { k_draw_opaque = 1 };
+
+/* Sets the states to draw untextured shapes in the world with vertex colors, opaque or blended (0). */
 void __stdcall immediate_draw_begin_world(long opaque);
 
 /* Sets the states to draw untextured shapes in screen coordinates with vertex colors. */
@@ -592,8 +607,9 @@ void __fastcall solid_rectangle_begin();
 /* Fills a screen rectangle with one color using the states set by solid_rectangle_begin. */
 void __fastcall solid_rectangle_draw(short_rectangle2d const *rectangle, color4f const *color);
 
-/* Sets constants and up to three bitmaps for screen quads. material is an s_interface_quad_request. Its preserve
-   field skips the usual render state and pixel shader setup. */
+/* Sets screen quad constants and up to three bitmaps, stopping at the first missing one.
+   The preserve field of s_interface_quad_request skips shader reset, render state and pixel shader setup.
+   Even outside the screen view, the function interrupts immediate drawing and resets shader state unless preserved. */
 void __stdcall interface_quad_set_material(void *material);
 
 /* Draws a quad from four corners, each an s_interface_quad_vertex with position, texture coordinates and color.
@@ -604,9 +620,10 @@ void __stdcall interface_quad_draw_corners(void *vertices);
    s_interface_quad_vertex. Does nothing outside the screen view. */
 void __stdcall interface_quad_draw(void const *request, void const *vertices);
 
-/* Expands escapes and draws the string in the screen view. A nonzero color is the address of
-   a color3f tint. The text style supplies the shadow. If supplied, position must point to two
-   writable shorts for the final x coordinate and baseline. */
+/* Expands escapes and draws the string in the screen view. A nonzero color points to a color3f.
+   The style supplies the shadow. The shadow argument only reaches a field of the quad request that nothing reads.
+   Null bounds select the safe area. Optional clip points to a short_rectangle2d.
+   Optional position points to two writable shorts for the final x coordinate and baseline. */
 void __fastcall text_draw_string(
 	short_rectangle2d const *bounds, word const *string, void const *clip, void const *position,
 	long line_gap, real scale, long color, void const *shadow);

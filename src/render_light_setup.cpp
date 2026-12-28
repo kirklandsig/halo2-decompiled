@@ -1,10 +1,14 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
-/* Prepares lights and shadows for drawing. Start at light_mark_shadow_casters, near the end, which marks the
-   geometry that a light illuminates and the geometry that casts shadows.
-   object_shadow_bounds_extend fits a cylinder around a family of attached objects. The functions from
-   light_shadow_caster_pass_variant on choose the shader variant of each lighting pass.
-   object_shadow_marker_set picks the places on objects that get a finer shadow. The functions from
-   render_sphere_get_screen_bounds on project spheres, points and displacements to the screen. */
+/* Prepares lights and shadows for drawing. Start at light_mark_shadow_casters near the end.
+   It marks what a light reaches as lit, as a shadow caster, as both or as neither.
+   The functions whose names end in _pass_variant choose the shader variant, one of the versions of
+   a shader, for each pass that draws the light. light_pass_flag_set changes the flags they read.
+   object_shadow_bounds_extend fits a cylinder around a family of attached objects.
+   object_shadow_marker_set handles requests for finer shadows around object markers, which are named
+   places on a model.
+   The functions whose names begin with render_ project spheres, points and displacements to the screen.
+   Two vector functions serve other files too. One gives a vector unit length and the other makes it
+   perpendicular to an axis. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -27,9 +31,9 @@
 #include "vector_magnitudes.h"
 
 #define k_real_epsilon 0.0001f
-#define k_sphere_least_depth 0.01f  /* in front of the eye, where a side of a projected sphere still has a bound */
+#define k_sphere_least_depth 0.01f  /* At or below this depth the side is unbounded. */
 
-/* Gives the length of a vector. */
+/* Gives the length of a vector. The squares are added in this order to match the original's code. */
 PRIVATE inline real bounds_vector_length(vector3f const *vector)
 {
 	return (real)sqrt(vector->k * vector->k + vector->j * vector->j + vector->i * vector->i);
@@ -52,12 +56,12 @@ void __stdcall object_shadow_bounds_extend(
 		vector3d_from_points3d(origin, &object->bounds_center, &delta);
 		vector3f_split_by_normal(&delta, axis, &perpendicular, &parallel);
 
-		real width = bounds_vector_length(&perpendicular);
-		real length = bounds_vector_length(&parallel);
-		if (object->bounds_radius + width > *radius)
-			*radius = object->bounds_radius + width;
-		if (object->bounds_radius + length > *half_length)
-			*half_length = object->bounds_radius + length;
+		real distance_from_axis = bounds_vector_length(&perpendicular);
+		real distance_along_axis = bounds_vector_length(&parallel);
+		if (object->bounds_radius + distance_from_axis > *radius)
+			*radius = object->bounds_radius + distance_from_axis;
+		if (object->bounds_radius + distance_along_axis > *half_length)
+			*half_length = object->bounds_radius + distance_along_axis;
 		if (object->next_sibling_index != NONE)
 			object_shadow_bounds_extend(object->next_sibling_index, origin, axis, radius, half_length);
 		if (object->first_child_index != NONE)
@@ -67,6 +71,8 @@ void __stdcall object_shadow_bounds_extend(
 
 /* A flag of the light that is drawn (_view_light_*_bit, render_view_storage.h) */
 #define VIEW_LIGHT_FLAG(bit) ((bool)((g_render_view_storage.flags >> (bit)) & 1))
+
+/* The number of entries in use in g_object_shadow_markers, which stands at the end of this file. */
 long g_object_shadow_marker_count;
 
 /* Scales the vector and turns it into the camera's axes; the camera's position is left out. */
@@ -84,9 +90,16 @@ __inline void transform_vector(s_camera const *camera, vector3f const *vector, v
 	out->k = camera->world_x_axis.k * x + camera->world_y_axis.k * y + camera->world_z_axis.k * z;
 }
 
-/* Projects a sphere to pixel bounds without flipping y as render_project_point_to_screen does.
-   A computed depth of 0.01 or less leaves that side unbounded. If the entire sphere lies at or
-   below that depth, the bounds are empty (each minimum exceeds its maximum). */
+/* Gives the rectangle of pixels that a sphere covers in the view. The rectangle is upside down, because
+   y is not flipped here as it is in render_project_point_to_screen. The only use of these rectangles is
+   to test whether two of them overlap, where that makes no difference.
+   Each edge comes from a tangent point, where a line from the eye touches the sphere. The original divides
+   the position of each tangent point by the depth of the opposite one. That is right for a sphere straight
+   ahead and gives too small a rectangle for one away from the middle of the view. At 45 degrees from
+   straight ahead the two opposite edges coincide, and farther out they reverse.
+   A depth of 0.01 or less leaves that side unbounded. If the eye is inside the sphere, all four are.
+   If the entire sphere lies at or below that depth, the bounds are empty (each minimum exceeds its
+   maximum). */
 // @retail 0x30290
 void render_sphere_get_screen_bounds(point3f const *center, s_view const *view, s_camera const *camera, real radius, box2f *bounds)
 {
@@ -111,30 +124,29 @@ void render_sphere_get_screen_bounds(point3f const *center, s_view const *view, 
 		half_bounds.x1 = view->bounds.right * 0.5f;
 		half_bounds.y1 = view->bounds.bottom * 0.5f;
 
-		// Compute the left and right limits in the xz plane. Project (xa, za) for the left limit
-		// and (xb, zb) for the right. If the eye is inside the circle or the squared tangent
-		// length is too small, leave both limits unbounded.
+		// The left and right edges, from the tangent points in the xz plane.
 		real distance_xz_squared = delta.i * delta.i + center_z * center_z;
 		real radius_squared = radius_value * radius_value;
 		real tangent_xz_squared = distance_xz_squared - radius_squared;
 		if (tangent_xz_squared > k_real_epsilon)
 		{
-			real root = (real)sqrt(tangent_xz_squared);
-			real k = radius_value / distance_xz_squared;
-			real za = center_z - (center_z * radius_value + root * delta.i) * k;
-			real xb = delta.i - (delta.i * radius_value - root * center_z) * k;
-			real zb = center_z - (center_z * radius_value - root * delta.i) * k;
-			if (za > k_sphere_least_depth)
+			real tangent_length = (real)sqrt(tangent_xz_squared);
+			real ratio = radius_value / distance_xz_squared;
+			real right_depth = center_z - (center_z * radius_value + tangent_length * delta.i) * ratio;
+			real right_x = delta.i - (delta.i * radius_value - tangent_length * center_z) * ratio;
+			real left_depth = center_z - (center_z * radius_value - tangent_length * delta.i) * ratio;
+			if (right_depth > k_sphere_least_depth)
 			{
-				real xa = delta.i - (delta.i * radius_value + root * center_z) * k;
-				real place = xa / za * scale_x + offset_x;
+				real left_x = delta.i - (delta.i * radius_value + tangent_length * center_z) * ratio;
+				// place runs from -1 at the left edge of the view to 1 at the right edge.
+				real place = left_x / right_depth * scale_x + offset_x;
 				bounds->x0 = (1.f - place) * half_bounds.x0 + (place + 1.f) * half_bounds.x1;
 			}
 			else
 				bounds->x0 = -k_real_max;
-			if (zb > k_sphere_least_depth)
+			if (left_depth > k_sphere_least_depth)
 			{
-				real place = xb / zb * scale_x + offset_x;
+				real place = right_x / left_depth * scale_x + offset_x;
 				bounds->x1 = (1.f - place) * half_bounds.x0 + (place + 1.f) * half_bounds.x1;
 			}
 			else
@@ -146,27 +158,27 @@ void render_sphere_get_screen_bounds(point3f const *center, s_view const *view, 
 			bounds->x1 = k_real_max;
 		}
 
-		// Top and bottom, the same way in the plane seen from the side
+		// The low and high edges, the same way in the yz plane.
 		real distance_yz_squared = center_y * center_y + center_z * center_z;
 		real tangent_yz_squared = distance_yz_squared - radius_squared;
 		if (tangent_yz_squared > k_real_epsilon)
 		{
-			real root = (real)sqrt(tangent_yz_squared);
-			real k = radius_value / distance_yz_squared;
-			real za = center_z - (center_z * radius_value + root * center_y) * k;
-			real yb = center_y - (center_y * radius_value - root * center_z) * k;
-			real zb = center_z - (center_z * radius_value - root * center_y) * k;
-			if (za > k_sphere_least_depth)
+			real tangent_length = (real)sqrt(tangent_yz_squared);
+			real ratio = radius_value / distance_yz_squared;
+			real high_depth = center_z - (center_z * radius_value + tangent_length * center_y) * ratio;
+			real high_y = center_y - (center_y * radius_value - tangent_length * center_z) * ratio;
+			real low_depth = center_z - (center_z * radius_value - tangent_length * center_y) * ratio;
+			if (high_depth > k_sphere_least_depth)
 			{
-				real ya = center_y - (center_y * radius_value + root * center_z) * k;
-				real place = ya / za * scale_y + offset_y;
+				real low_y = center_y - (center_y * radius_value + tangent_length * center_z) * ratio;
+				real place = low_y / high_depth * scale_y + offset_y;
 				bounds->y0 = (1.f - place) * half_bounds.y0 + (place + 1.f) * half_bounds.y1;
 			}
 			else
 				bounds->y0 = -k_real_max;
-			if (zb > k_sphere_least_depth)
+			if (low_depth > k_sphere_least_depth)
 			{
-				real place = yb / zb * scale_y + offset_y;
+				real place = high_y / low_depth * scale_y + offset_y;
 				bounds->y1 = (1.f - place) * half_bounds.y0 + (place + 1.f) * half_bounds.y1;
 			}
 			else
@@ -187,8 +199,8 @@ void render_sphere_get_screen_bounds(point3f const *center, s_view const *view, 
 	}
 }
 
-// Projects a point in camera space to pixels of bounds, or of the view when bounds is null, and tells whether it
-// lies inside. A point behind the eye gives 0, 0 and false.
+// Projects a camera-space point to pixels and returns true inside or on the rectangle.
+// Null bounds selects the view. A point on or behind the eye plane gives (0, 0) and false.
 // @retail 0x30710
 bool render_project_point_to_screen(s_camera const *camera, short_rectangle2d const *bounds,
 	vector3f const *point, point2f *out, s_view const *view)
@@ -205,10 +217,10 @@ bool render_project_point_to_screen(s_camera const *camera, short_rectangle2d co
 		out->y = 0.f - (camera->projection_scale_y * point->j + camera->projection_offset_y * point->k) * inverse_depth;
 		if (out->x >= -1.f && 1.f >= out->x && out->y >= -1.f && 1.f >= out->y)
 			result = true;
-		real scaled_x = (out->x + 1.f) * 0.5f;
-		out->x = scaled_x * width + (real)bounds->left;
-		real scaled_y = (out->y + 1.f) * 0.5f;
-		out->y = scaled_y * height + (real)bounds->top;
+		real fraction_x = (out->x + 1.f) * 0.5f;
+		out->x = fraction_x * width + (real)bounds->left;
+		real fraction_y = (out->y + 1.f) * 0.5f;
+		out->y = fraction_y * height + (real)bounds->top;
 	}
 	else
 	{
@@ -257,22 +269,22 @@ bool render_project_displacement(vector3f const *displacement, point3f const *po
 	point3f moved_point;
 	vector3f_add_scaled((vector3f const *)point, displacement, 1.f, (vector3f *)&moved_point);
 
-	point3f view[2];
-	transform_point(camera, point, &view[0]);
-	transform_point(camera, &moved_point, &view[1]);
+	point3f camera_ends[2];
+	transform_point(camera, point, &camera_ends[0]);
+	transform_point(camera, &moved_point, &camera_ends[1]);
 
 	// Perspective gives each endpoint its own depth scale.
 	if (perspective)
 	{
-		if (fabs(view[1].z) < k_real_epsilon)
+		if (fabs(camera_ends[1].z) < k_real_epsilon)
 		{
 			vector3f_add_scaled((vector3f const *)point, displacement, -1.f, (vector3f *)&moved_point);
-			transform_point(camera, &moved_point, &view[1]);
+			transform_point(camera, &moved_point, &camera_ends[1]);
 		}
-		if (!(fabs(view[0].z) < k_real_epsilon))
-			inverse_depth = 1.f / view[0].z;
-		if (!(fabs(view[1].z) < k_real_epsilon))
-			moved_inverse_depth = 1.f / view[1].z;
+		if (!(fabs(camera_ends[0].z) < k_real_epsilon))
+			inverse_depth = 1.f / camera_ends[0].z;
+		if (!(fabs(camera_ends[1].z) < k_real_epsilon))
+			moved_inverse_depth = 1.f / camera_ends[1].z;
 	}
 	else
 	{
@@ -280,13 +292,13 @@ bool render_project_displacement(vector3f const *displacement, point3f const *po
 		moved_inverse_depth = 1.f;
 	}
 
-	// Sprites align with the line between the projected points.
+	// Callers turn sprites to lie along the line between the projected points.
 	bool valid = inverse_depth != 0.f && moved_inverse_depth != 0.f;
 	point2f delta;
 	if (valid)
 	{
-		delta.x = view[1].x * moved_inverse_depth - view[0].x * inverse_depth;
-		delta.y = view[1].y * moved_inverse_depth - view[0].y * inverse_depth;
+		delta.x = camera_ends[1].x * moved_inverse_depth - camera_ends[0].x * inverse_depth;
+		delta.y = camera_ends[1].y * moved_inverse_depth - camera_ends[0].y * inverse_depth;
 		if (scale_and_negate)
 		{
 			delta.x = 0.f - scale->x * delta.x;
@@ -310,14 +322,14 @@ __declspec(noinline) real vector3f_normalize_get_length(vector3f *vector);
 // @retail 0x30bf0
 inline real vector3f_normalize_get_length(vector3f *vector)
 {
-	real m = (real)sqrt(vector->i * vector->i + vector->j * vector->j + vector->k * vector->k);
-	if (!(fabs(m) < k_real_epsilon))
+	real length = (real)sqrt(vector->i * vector->i + vector->j * vector->j + vector->k * vector->k);
+	if (!(fabs(length) < k_real_epsilon))
 	{
-		real inv = 1.f / m;
-		vector->i = vector->i * inv;
-		vector->j = inv * vector->j;
-		vector->k = inv * vector->k;
-		return m;
+		real inverse_length = 1.f / length;
+		vector->i = vector->i * inverse_length;
+		vector->j = inverse_length * vector->j;
+		vector->k = inverse_length * vector->k;
+		return length;
 	}
 	return 0.f;
 }
@@ -332,7 +344,8 @@ void light_pass_flag_set(long bit, bool enabled)
 		g_render_view_storage.flags &= ~(1 << bit);
 }
 
-// Selects the shader variant that draws geometry into the shadow map (_shadow_caster_*), or NONE.
+// Selects the shader variant that draws geometry into the shadow map (_shadow_caster_*).
+// First-person geometry casts no shadow and gets NONE, which skips the pass.
 // @retail 0x30cd0
 long light_shadow_caster_pass_variant(bool for_first_person, bool is_model)
 {
@@ -369,6 +382,7 @@ long light_shadow_receiver_pass_variant(bool uses_secondary_color, bool allows_s
 		return _shadow_receiver_marked_object;
 	if (VIEW_LIGHT_FLAG(_view_light_is_object_shadow_bit))
 		return VIEW_LIGHT_FLAG(_view_light_uses_full_shadow_map_bit) ? _shadow_receiver_object_in_full_map : _shadow_receiver_object;
+	// Written as a switch to match the original's code.
 	dword variant;
 	switch ((byte)(g_render_view_storage.flags >> _view_light_filters_shadow_bit) & 1)
 	{
@@ -408,8 +422,9 @@ long light_second_color_pass_variant(bool uses_secondary_color)
 	return NONE;
 }
 
-// Adds, updates or removes the marker around which the renderer draws a finer shadow during cutscenes.
-// Each object can have one marker.
+// Asks for a finer shadow around a marker of an object during cutscenes, or takes the request back.
+// An object has at most one such marker, and setting another replaces it. radius is in world units.
+// An object index of NONE does nothing. A full list still allows updates and removals.
 // @retail 0x30e30
 void object_shadow_marker_set(long object_index, long marker_name, bool add, real radius)
 {
@@ -447,6 +462,7 @@ void object_shadow_marker_set(long object_index, long marker_name, bool add, rea
 	}
 }
 
+// Declared a second time. The function itself stands above light_pass_flag_set.
 real vector3f_normalize_get_length(vector3f *vector);
 
 /* Makes vector perpendicular to axis in the plane of the two inputs and returns its length
@@ -465,6 +481,7 @@ real vector3f_make_perpendicular_to_axis(vector3f const *axis, vector3f *vector)
 	return vector3f_normalize_get_length(vector);
 }
 
+/* Only the functions below use the record of a light. */
 #include "light_datum.h"
 
 #define SET_FLAG(flags, flag, value) ((value) ? ((flags) |= (flag)) : ((flags) &= ~(flag)))
@@ -473,7 +490,7 @@ real vector3f_make_perpendicular_to_axis(vector3f const *axis, vector3f *vector)
    update_geometry selects all clusters and instances. A cluster is a region of the level.
    An instance is a copy of a piece of level geometry.
    refresh_objects selects the objects at parent_index and root_index. If either index is NONE,
-   it selects all objects. */
+   it selects all objects. casts_shadow and is_lit are the new values of the flags. */
 // The word pointers let the flag operations work on the bits of signed short entries.
 static __forceinline void light_update_visibility_flags(s_visibility_object_lists *lists, long parent_index,
 	long root_index, bool refresh_objects, bool update_geometry, bool casts_shadow, bool is_lit)
@@ -523,14 +540,10 @@ static __forceinline void light_update_visibility_flags(s_visibility_object_list
 	}
 }
 
-// Marks which level geometry and objects the light illuminates and which of them cast shadows.
-// The carrier consists of parent_index, the object the light hangs on, and root_index, its topmost parent.
-// If either index is NONE, the carrier rules apply to all objects.
-// Any of k_light_spares_carrier_flag, k_light_without_carrier_shadow_flag or k_light_treats_carrier_apart_flag
-// marks the carrier again, even when the light excludes object shadows. The carrier gets both light and
-// shadow unless k_light_treats_carrier_apart_flag lets the first two flags remove one or both.
-// A full shadow over several clusters sets shadow opacity to one. The caller must pass a nonnull
-// casts_shadow pointer. The value it points to stays unchanged.
+// Marks which level geometry and objects receive light and cast shadows. The carrier is the object that the
+// light hangs on (parent_index) with that object's topmost parent (root_index), or all listed objects if
+// either index is NONE. Any carrier flag restores both light and shadow unless
+// k_light_treats_carrier_apart_flag lets the other flags suppress either.
 // @retail 0x31660
 void light_mark_shadow_casters(long light_index, long light_tag_index, s_visibility_object_lists *lists,
 	long parent_index, long root_index, bool is_spherical, bool *casts_shadow)
@@ -538,23 +551,27 @@ void light_mark_shadow_casters(long light_index, long light_tag_index, s_visibil
 	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & k_record_pool_index_mask];
 	s_light_projection_definition const *definition =
 		(s_light_projection_definition const *)g_tag_instances[light_tag_index & k_tag_index_mask].bytes;
+	// Lit without a shadow: first the level's geometry, then the objects
 	if (definition->flags & k_light_without_level_shadows_flag)
 		light_update_visibility_flags(lists, NONE, NONE, false, true, false, true);
 	if (definition->flags & k_light_without_object_shadows_flag)
 		light_update_visibility_flags(lists, NONE, NONE, true, false, false, true);
 	if (definition->flags & (k_light_spares_carrier_flag | k_light_without_carrier_shadow_flag | k_light_treats_carrier_apart_flag))
 	{
-		byte lights_carrier = (byte)~(definition->flags >> _light_spares_carrier_bit);
+		// Only the lowest bit of each byte counts. It is the opposite of the light's flag.
+		byte allows_carrier_light = (byte)~(definition->flags >> _light_spares_carrier_bit);
 		byte ignores_carrier_exclusions = (byte)~(definition->flags >> _light_treats_carrier_apart_bit);
-		byte shadows_carrier = (byte)~(definition->flags >> _light_without_carrier_shadow_bit);
-		byte is_lit = (lights_carrier | ignores_carrier_exclusions) & 1;
-		byte has_shadow = (shadows_carrier | ignores_carrier_exclusions) & 1;
-		light_update_visibility_flags(lists, parent_index, root_index, true, false, has_shadow != 0, is_lit != 0);
+		byte allows_carrier_shadow = (byte)~(definition->flags >> _light_without_carrier_shadow_bit);
+		byte carrier_is_lit = (allows_carrier_light | ignores_carrier_exclusions) & 1;
+		byte carrier_casts_shadow = (allows_carrier_shadow | ignores_carrier_exclusions) & 1;
+		light_update_visibility_flags(lists, parent_index, root_index, true, false, carrier_casts_shadow != 0, carrier_is_lit != 0);
 	}
+	// The first test adds nothing to the last, but the original's code has both.
 	if (lists->clusters->count > 0 && (definition->flags & k_light_has_full_shadow_flag) && lists->clusters->count > 1)
 	{
 		light->shadow_opacity = 1.0f;
-		// The only caller passes &casts_shadow, so the opacity changes above but this block never runs.
+		// This tests the pointer and not the flag. The only caller passes &casts_shadow, so the opacity
+		// changes above but this block never runs.
 		if (!casts_shadow && !is_spherical)
 		{
 			for (long i = 0; i < lists->clusters->count; ++i)
@@ -567,4 +584,5 @@ void light_mark_shadow_casters(long light_index, long light_tag_index, s_visibil
 	}
 }
 
+/* The finer cutscene shadows that scripts have asked for (object_shadow_marker_set). */
 s_object_shadow_marker_storage g_object_shadow_markers;

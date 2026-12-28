@@ -1,15 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
-/* Finds firing positions in the actor's squad areas and dynamic sets, with a fallback to its current claim.
-   A dynamic set holds positions at an object's cover markers or in rings around the object.
-   Start at firing_position_search_with_fallback, which calls actor_find_firing_position
-   in actor_firing_position_request.cpp. That function calls back here to prepare the request
-   and collect candidates. The request, search and scoring context are views of the same storage.
-   Each candidate points to the path point at the start of its definition. The search
-   converts that point to world coordinates for straight distance tests. Route searches
-   use the path point. Scoring reads the longer s_firing_position_source_record at the
-   same address.
-   firing_position_is_suitable tests one position. squad_has_nearby_firing_position checks
-   for a position near a given point. */
+/* Finds firing positions in squad areas, at cover markers or in rings around an object.
+   Squad areas supply positions placed in the level. The actor's dynamic set holds cover
+   markers or rings of positions generated during play.
+   Start at firing_position_search_with_fallback. It calls actor_find_firing_position in
+   actor_firing_position_request.cpp. That function returns immediately for swarms. For other
+   actors it calls back here to prepare the search and collect candidates. The request, search
+   and scoring context share storage. Routes use the path point at the start of each definition.
+   Scoring reads a longer record there. Straight distances use world coordinates when conversion
+   succeeds and stored coordinates otherwise. The nearby test compares points on the same
+   object node directly. Neither it nor the single-position test needs the full candidate list. */
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -93,7 +92,7 @@ __declspec(noinline) bool firing_position_evaluate_fallback(long actor_index, s_
 bool firing_position_is_eligible(s_firing_position_request const *filter, long actor_index, s_actor_view *actor, s_reference reference);
 
 // Returns true if the filters and selection rules choose this position when it is the only candidate.
-// A scenario position counts as preferred here regardless of the squad's area orders.
+// On foot, every scenario position gets the preferred area bonus.
 // Random fallback clears the actor's position history.
 // @retail 0x2613d0
 bool firing_position_is_suitable(long actor_index, s_reference reference, s_firing_position_search *search)
@@ -154,12 +153,12 @@ PRIVATE __forceinline real point_distance_squared_ordered(point3f const *from, p
 	return result;
 }
 
-// Returns a firing position for the actor or g_firing_position_none if none works.
-// A reusable claim disables random fallback. If the search fails, the function returns the claimed
-// position unless evaluation rejects it. The search skips evaluation if entry is null or the claimed
-// position cannot be resolved or initialized.
-// Selection reports any other claimant without changing ownership.
-// Reusing a claim sets other_claimant_index_out to NONE and leaves the path buffer invalid.
+// Returns a firing position or g_firing_position_none without changing claims.
+// Selection reports any other owner or NONE on success. Failure leaves the owner output alone
+// and can still leave reusable ground paths. For swarms, actor_find_firing_position writes neither output.
+// A reusable claim disables random fallback. If selection fails, the claim stands unless evaluation rejects it.
+// Trying the claim always clears the path flag and reports NONE for the owner, even on rejection.
+// A null entry or missing definition skips evaluation.
 // @retail 0x261280
 s_reference firing_position_search_with_fallback(s_firing_position_search *search, long actor_index, s_firing_position_candidate_view *entry,
 	long *other_claimant_index_out, byte *buffer, bool *has_valid_search_path_out)
@@ -205,8 +204,8 @@ s_reference firing_position_search_with_fallback(s_firing_position_search *searc
 }
 
 // Initializes a candidate and returns true if the reference names a firing position.
-// Stores its world point and starts with clear visibility and no cover side.
-// Path distances and clearance start at FLT_MAX. Squared target distance and both scores start at zero.
+// Keeps the stored coordinates if conversion to world coordinates fails.
+// Path lengths and clearance start at FLT_MAX.
 // @retail 0x2624d0
 bool firing_position_candidate_initialize(s_reference reference, s_firing_position_candidate_view *entry)
 {
@@ -241,8 +240,9 @@ bool firing_position_candidate_initialize(s_reference reference, s_firing_positi
 	return result;
 }
 
-// Stores the straight distance from the target to a candidate, and the direction if the search asks for it.
-// It stands in for a path length where the actor flies. A candidate 20 units away or more is left as it is.
+// Stores the straight flight distance from the target and, if requested, the direction.
+// Below 0.0001 units the distance is zero and the direction is the raw offset.
+// A candidate 20 units away or more is left as it is.
 // @retail 0x260530
 void firing_position_measure_target_offset(s_firing_position_candidate_view *entry, s_firing_position_request const *request)
 {
@@ -257,7 +257,8 @@ void firing_position_measure_target_offset(s_firing_position_candidate_view *ent
 }
 
 // Tests whether the actor may use the position under the movement and ownership rules.
-// Without flight, a position needs a sector and flag 0x20 (perch) or 0x40 (standing).
+// Without flight, a position needs a pathfinding sector (a walkable region) and either
+// the perch flag (0x20) or the standing flag (0x40).
 // The filter can require, allow or exclude perches even for flyers.
 // Only a teammate's claim can be taken over, and only if that teammate is at least one unit from
 // the position and at least twice as far away as the actor. A null filter bypasses all checks.
@@ -307,8 +308,9 @@ bool firing_position_is_eligible(s_firing_position_request const *filter, long a
 
 // Adds eligible positions from a matching area in the loaded structure and returns the new total.
 // k_area_vehicle_flag marks a vehicle area. With a search context, k_area_perch_bit limits the area
-// to actors outside vehicles whose search requires or allows perches. Searches that use flight paths
-// also collect the area's flight points.
+// to actors outside vehicles whose search allows or requires perches.
+// Flight searches request the area's linked flight points even with a full candidate array.
+// Collection stops at a group already cached on entry or when the flight cache fills.
 // @retail 0x262180
 short __stdcall firing_position_add_area_candidates(long actor_index, long zone_index, long area_index,
 	s_firing_position_candidate_view *entries, short *count, long maximum_count, s_firing_position_search *search, short area_type)
@@ -385,9 +387,8 @@ short __stdcall firing_position_add_area_candidates(long actor_index, long zone_
 	return *count;
 }
 
-// Scores one fallback and returns true if it survives the rules, even with a nonpositive score.
-// There is no comparison with other positions. A position outside the pathfinding sectors
-// fails immediately unless the search uses flight paths.
+// Scores a fallback alone and returns true if it passes, even with a nonpositive score.
+// Ground searches require pathfinding data and a sector index within the node array.
 // @retail 0x260160
 bool firing_position_evaluate_fallback(long actor_index, s_firing_position_search *search, s_firing_position_candidate_view *entry)
 {
@@ -422,9 +423,9 @@ bool firing_position_evaluate_fallback(long actor_index, s_firing_position_searc
 	return position->is_valid;
 }
 
-// Returns true if a firing position in the squad's areas lies strictly inside the radius and passes
-// the route test. Ground actors need a valid starting sector. If path_distance is positive, the
-// ground route must be shorter than that. Flyers need clear flight from 0.1 units above the point.
+// Returns true if a squad firing position lies strictly inside the radius and meets the movement limits.
+// Ground actors need a valid starting sector. Only a positive path_distance requires a shorter route.
+// Flyers test a straight line from 0.1 units above the point, allowing hits near the destination.
 // @retail 0x2601f0
 bool squad_has_nearby_firing_position(long actor_index, s_path_node_position const *point, long sector, real radius, real path_distance)
 {
@@ -483,12 +484,12 @@ bool squad_has_nearby_firing_position(long actor_index, s_path_node_position con
 						vector3d_from_points3d(&start, &end, &delta);
 						distance_squared = (delta.j * delta.j + delta.k * delta.k) + delta.i * delta.i;
 					}
-					// Only positions strictly inside the radius need a route check.
+					// Only positions strictly inside the radius qualify, even without a ground route limit.
 					if (distance_squared < radius * radius)
 					{
 						if (actor->flying)
 						{
-							// Flyers need a clear path from just above the point.
+							// Ignore the actor's unit and hits less than 0.1 squared units from the destination.
 							point3f raised;
 							path_point_get_world_position(point, &raised);
 							raised.z += k_flight_access_probe_height;
@@ -626,7 +627,9 @@ bool __stdcall firing_position_collect_squad_candidates(long actor_index, long s
 #include "actor_firing_position_request.h"
 
 // Lists the squad's positions followed by the actor's dynamic positions and returns the count.
-// A squad-area search can leave the dynamic points out when the squad has a target and its areas gave some.
+// A squad-area search skips dynamic positions only if it found squad candidates, the squad
+// has a target and the actor isn't waiting for the squad. The order must also target a player
+// or direct the search to a specified squad's areas.
 // @retail 0x261d20
 short __stdcall firing_position_collect_candidates(long actor_index, s_firing_position_candidate_view *entries, long maximum_count,
 	s_firing_position_request *request)
@@ -637,8 +640,8 @@ short __stdcall firing_position_collect_candidates(long actor_index, s_firing_po
 	if (actor->squad_index != NONE)
 		firing_position_collect_squad_candidates(actor_index, actor->squad_index, entries, (short *)&count,
 			maximum_count, (s_firing_position_search *)request);
-	long list_index = actor->location_record_index;
-	if (list_index != NONE)
+	long dynamic_set_index = actor->location_record_index;
+	if (dynamic_set_index != NONE)
 	{
 		if (request && request->type == _firing_position_search_squad_area && actor->squad_index != NONE && (short)count > 0)
 		{
@@ -654,16 +657,16 @@ short __stdcall firing_position_collect_candidates(long actor_index, s_firing_po
 					goto done;
 			}
 		}
-		s_dynamic_firing_set *list = (s_dynamic_firing_set *)(g_ai_dynamic_firing_points->data +
-			(list_index & k_record_pool_index_mask) * (long)sizeof(s_dynamic_firing_set));
-		for (short index = 0; index < list->count && (short)count < maximum_count; ++index)
+		s_dynamic_firing_set *dynamic_set = (s_dynamic_firing_set *)(g_ai_dynamic_firing_points->data +
+			(dynamic_set_index & k_record_pool_index_mask) * (long)sizeof(s_dynamic_firing_set));
+		for (short index = 0; index < dynamic_set->count && (short)count < maximum_count; ++index)
 		{
-			s_reference reference = { index, (word)(list_index | k_dynamic_firing_position_flag) };
+			s_reference reference = { index, (word)(dynamic_set_index | k_dynamic_firing_position_flag) };
 			if (firing_position_is_eligible(request, actor_index, actor, reference) &&
 				firing_position_candidate_initialize(reference, &entries[(short)count]))
 			{
-				if (list->type == _dynamic_firing_set_cover)
-					entries[(short)count].cover_side = *(list->marker_types + index);
+				if (dynamic_set->type == _dynamic_firing_set_cover)
+					entries[(short)count].cover_side = *(dynamic_set->marker_types + index);
 				++count;
 			}
 		}
@@ -675,9 +678,9 @@ done:
 #include "props.h"
 #include "ai_clumps.h"
 
-// Sets up the target, movement limits and lines of fire used to score positions. The default travel
-// limit is 80 units for positive steering modes, 30 for flying actors and 15 otherwise.
-// A squad-area search has no target; otherwise an explicit point takes priority over the threat (for retreat) or target.
+// Sets up the target, movement limits and lines of fire used to score positions.
+// A zero travel limit defaults to 80 units for positive steering modes, 30 for other flyers and 15 otherwise.
+// Squad-area searches have no target. An explicit point overrides the threat for retreat or the current target.
 // @retail 0x261510
 void __stdcall firing_position_search_prepare(long actor_index, s_firing_position_request *request)
 {
@@ -695,15 +698,16 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 	if (parameters->maximum_distance == 0.0f)
 		parameters->maximum_distance = context->travel_score_range;
 
-	// The flight access test takes this world point as bytes.
+	// The flight access test takes this world point as bytes. The vehicle supplies it when occupied.
 	point3f *origin = (point3f *)context->flight_origin;
 	long unit_index = actor->vehicle_index;
 	if (unit_index == NONE)
 		unit_index = actor->unit_index;
 	ai_object_get_position(unit_index, origin);
 
-	// Measure routes from the target when looking for a lost target, following a leader,
-	// choosing a position after a search or inspecting a point.
+	// Searches for a lost target, leader or inspection point and moves after a search
+	// request distances from the target. Selection needs the point and, for ground paths,
+	// its sector. Flight distances follow straight lines.
 	parameters->needs_target_path = parameters->type == _firing_position_search_target_or_leader ||
 		parameters->type == _firing_position_search_after_search ||
 		parameters->type == _firing_position_search_inspection;
@@ -729,7 +733,8 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 	}
 	else
 	{
-		// A prop is an object the actor tracks. A retreat uses the threat in place of the current target.
+		// A prop represents an object or swarm the actor tracks. The actor's reference supplies
+		// the observation and may link to a separate tracking record. Retreat uses the threat.
 		long prop_ref_index;
 		if (parameters->type == _firing_position_search_retreat)
 			prop_ref_index = actor->threat_prop_ref_index;
@@ -758,8 +763,8 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 			if (object->type != _object_kind_biped || (root = object->parent_index) == NONE)
 				root = node->object_index;
 			parameters->target_root_index = object_get_root(root);
-			// For an unseen biped or vehicle, cover searches can test visibility at its last known location.
-			// The search point itself stays at the observed position.
+			// For an unseen biped or vehicle, cover is tested from the predicted aim position
+			// at the last sighting. The search point stays at the observed position.
 			if (parameters->type == _firing_position_search_cover && ((1 << object->type) & k_object_unit_mask) &&
 				node->visual_detection_level < _detection_faint && tracking && tracking->last_seen_time >= 0)
 			{
@@ -820,8 +825,7 @@ weapon_done:
 		context->requires_forward_approach = true;
 	}
 
-	// A flying actor uses flight paths. A perched actor can also need them to take off.
-	// The request takes all bits of the flying byte, without a conversion to bool.
+	// The byte cast carries all bits of the actor's flying byte into the request.
 	*(byte *)&parameters->uses_flight_paths |= actor->is_flying;
 	s_path_radius_block *movement = (s_path_radius_block *)character_movement_settings_get(actor->character_index);
 	if (movement)
@@ -836,6 +840,8 @@ weapon_done:
 		}
 		else
 			parameters->allows_perches = 0;
+		// A perch pose also enables flight paths when movement permits flight but the
+		// character's general settings don't mark it as a flyer.
 		if (unit_action_get_pose_mode(actor->unit_index).value == _unit_pose_perch)
 		{
 			s_actor_creation_definition *definition = character_general_settings_get(actor->character_index);
@@ -853,8 +859,9 @@ weapon_done:
 	context->line_count = 0;
 	context->firing_line_count = 0;
 	context->clearance_line_count = 0;
-	// A clump is a group of actors. At alert state 5 or higher, actors in a clump of two or more
-	// can avoid up to 32 lines of fire from friendly players and other clump members.
+	// At alert state 5 or higher, actors in a clump (a group of at least two here) collect up to 32
+	// lines of fire for combat, cover, inspection and hazard avoidance. Staying clear earns a bonus.
+	// Nonhostile players take priority over other clump members.
 	bool avoids_firing_lines = false;
 	if (actor->alert_state >= k_alert_firing_line_minimum && actor->clump_index != NONE &&
 		clump_get_by_index(actor->clump_index)->member_count > 1)

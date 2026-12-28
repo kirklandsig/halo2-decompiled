@@ -11,7 +11,7 @@
 enum { GLASS = 0, SURFACES = k_maximum_shattered_surfaces + 2, CORNERS = 12, ROOM = k_prism_vertex_limit };
 
 s_structure_bsp_tag *g_loaded_level_section;
-s_collision_surface_list *g_structure_collision_bsp;
+s_bsp3d *g_structure_collision_bsp;
 s_tag_instance *g_tag_instances;
 s_tag_header_globals *g_globals_tag;
 
@@ -76,7 +76,7 @@ static void port_test(void)
 	level_bsp.edges = edges;
 	level_bsp.vertices = vertices;
 	g_loaded_level_section = &level;
-	g_structure_collision_bsp = (s_collision_surface_list *)&level_bsp;
+	g_structure_collision_bsp = (s_bsp3d *)&level_bsp;
 	g_tag_instances = tags;
 
 	break_row(3, ROOM);

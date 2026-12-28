@@ -188,6 +188,14 @@ CHECK_OFFSET(s_ai_order_trigger_reference, flags, 0x0);
 CHECK_OFFSET(s_ai_order_trigger_reference, trigger_index, 0x4);
 CHECK_OFFSET(s_ai_order_trigger_reference, unsigned_trigger_index, 0x4);
 
+/* The dialogue of an order transition or an area switch. Zero asks for no squad line. Any other choice plus the base
+   gives the event type of the line (vocalization_request). */
+enum
+{
+	k_no_order_dialogue = 0,
+	k_order_dialogue_base = 0x6e
+};
+
 /* A change to another order, made when its triggers match. The last matching transition in the order
    supplies the new order, delay and dialogue. */
 struct s_ai_order_transition

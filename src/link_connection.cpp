@@ -1,11 +1,22 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* A connection exchanges sequence numbers with another machine and shares packets among its clients.
-   Start at link_connection_update, at the end.
-   The acknowledgement stream tracks packet delivery. The message stream carries messages in fragments.
-   The connection's own client checks whether both ends expect all clients to take part in the packet.
-   An established simulation view can add its own packet clients.
-   The session observer owns the connection and controls when to send and how much data fits.
-   A timeout or a client request can close the connection. */
+/* A connection carries packets between this machine and one peer. The peer is another machine or,
+   over loopback, this one. Several parts of the game, the connection's clients, share each packet:
+   - the acknowledgement stream numbers packets and learns which ones arrive
+   - the message stream carries messages in fragments
+   - the connection's own client checks whether both ends expect all clients to take part
+   - a distributed simulation view attaches its client when it opens the channel, and that client
+     takes part once the view is established
+   If the session observer owns the connection, it decides when to send and how large a packet can be.
+
+   Start at link_connection_update, at the end. It runs the handshake, closes the connection on a
+   timeout or at a client's request, sends at most one packet and reports deliveries and losses.
+   link_connection_read_packet takes in the peer's packets. Other functions take connections and streams
+   from their pools, start and close connections, and count the data still under way for the observer.
+
+   Two kinds of sequence number appear here. local_sequence and remote_sequence each identify one
+   end's handshake. A packet's sequence is its number in the acknowledgement stream. A packet with
+   such a number is called reliable: the connection never sends it again, but tells the clients
+   whether it arrived so they can send lost data in a later packet. */
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -24,20 +35,20 @@
 
 // A connect request carries only the low byte of the flags.
 #define k_invalid_connection_flags 0xffffff00
+// In a walk over the clients, this bit of the index says that the rest is a place in the simulation view's list.
 #define k_callback_client_flag 0x80000000
 #define k_client_index_mask 0x7fffffff
 
 enum
 {
-	k_padding_count_bits = 14,
+	k_padding_count_bits = 14, /* enough to count every bit of a full payload buffer */
 	k_decoded_message_bytes = 0x10000,
-	k_connection_client_limit = NUMBEROF(((s_link_connection *)0)->handlers) +
-		NUMBEROF(((s_connection_callback *)0)->handlers),
-	k_all_connection_clients = 0
+	k_connection_client_limit = k_connection_handler_capacity + k_connection_callback_handler_capacity,
+	k_all_connection_clients = 0 /* a walk that requires no flags visits every client */
 };
 
-/* Clears a free slot of the pool. The slot acquires its streams and clients on initialization and its address
-   when it connects. */
+/* Marks a connection slot as free, with no streams, clients or sequence numbers.
+   link_connection_initialize adds the requested streams and clients. link_connection_connect sets the address. */
 // @retail 0x81390
 s_link_connection::s_link_connection()
 {
@@ -64,6 +75,9 @@ s_link_connection::s_link_connection()
 
 /* Connections and streams can be allocated only while the network subsystems are running. */
 bool g_network_subsystems_running;
+
+/* The frame clock: the vertical blank of the display on which the last frame is due to end.
+   main_frame_timing.cpp advances it. The connection timers record it beside the network time. */
 s_connection_counter g_main_time_last_frame_vblank_count;
 
 /* Returns the network time in milliseconds. It stays fixed during an update so all connections see the same time. */
@@ -80,14 +94,16 @@ static inline long network_ticks_since(long time)
 	return network_time_now() - time;
 }
 
-/* Returns the connection's acknowledgement stream. The connection must have one. */
+/* Returns the connection's acknowledgement stream. The connection must have one.
+   The pool lookup gives the header that both kinds of stream begin with, hence the cast. */
 static inline c_network_acknowledgement_stream *link_connection_acknowledgement_stream(s_link_connection *connection)
 {
 	return (c_network_acknowledgement_stream *)network_acknowledgement_stream_get(connection->acknowledgement_stream_index);
 }
 
-/* Takes the first free acknowledgement stream for owner and returns its index, or NONE if the pool is full or
-   inactive. network_message_stream_allocate does the same for message streams. */
+/* Takes the first free acknowledgement stream and returns its index, or NONE if the pool is full or inactive.
+   The stream only records owner, and connections pass zero. network_message_stream_allocate does the same
+   for message streams. */
 // @retail 0x820f0
 long network_acknowledgement_stream_allocate(long owner)
 {
@@ -111,7 +127,7 @@ long network_acknowledgement_stream_allocate(long owner)
 	return result;
 }
 
-/* Takes the first free message stream for owner and returns its index, or NONE if the pool is full or inactive.
+/* Takes the first free message stream and returns its index, or NONE if the pool is full or inactive.
    The stream uses the shared message table to encode and decode session messages. */
 // @retail 0x82150
 long network_message_stream_allocate(long owner)
@@ -138,8 +154,8 @@ long network_message_stream_allocate(long owner)
 }
 
 /* Returns whether the flags can stand together. The message stream needs the acknowledgement stream's delivery
-   reports. The connection's own client needs both streams. Only one end of a loopback pair, a connection within
-   this machine, can be selected at a time. */
+   reports. The connection's own client needs both streams. The near and far end exclude each other, and so do
+   the two ends of a loopback pair, a connection within this machine. */
 // @retail 0x880b0
 bool link_connection_flags_valid(dword flags)
 {
@@ -155,9 +171,9 @@ bool link_connection_flags_valid(dword flags)
 	return valid;
 }
 
-/* Closes the connection, removes its route and records the reason.
-   Only an established connection queues a notice of the reason for the peer. The reason
-   _link_connection_close_reason_replaced suppresses that notice. */
+/* Closes the connection, removes its route if present and records the reason. An attached simulation view
+   learns of it through its callback. Only an established connection queues a notice of the reason for the peer.
+   The reason _link_connection_close_reason_replaced suppresses that notice. */
 // @retail 0x88650
 void link_connection_close(s_link_connection *connection, long reason)
 {
@@ -168,6 +184,7 @@ void link_connection_close(s_link_connection *connection, long reason)
 		message.sender_sequence = connection->local_sequence;
 		message.receiver_sequence = connection->remote_sequence;
 		message.reason = reason;
+		// The queue takes the pointer to the destination as a long, here and in the handshake below.
 		network_message_out_of_band_queue(connection->out_of_band_gateway, (long)&connection->address,
 			_network_message_type_connect_closed, sizeof(message), &message);
 	}
@@ -226,10 +243,9 @@ void link_connection_reset_timer(s_link_connection *connection, long index)
 	connection->timers[index].counter = g_main_time_last_frame_vblank_count;
 }
 
-/* Returns the number of outstanding bytes, which the observer uses to limit bursts.
-   A packet leaves this total when the acknowledgement stream reports its outcome in send order.
-   This and the next two counts return zero unless the connection is established and has an
-   acknowledgement stream. */
+/* Returns the estimated wire bytes of the numbered packets whose delivery or loss is still to be reported in
+   send order. The observer uses this total to limit bursts. This and the next two counts return zero unless
+   the connection is established and has an acknowledgement stream. */
 // @retail 0x88fd0
 long link_connection_get_reliable_bytes(s_link_connection *connection)
 {
@@ -237,12 +253,12 @@ long link_connection_get_reliable_bytes(s_link_connection *connection)
 
 	if (connection->state == _link_connection_state_established &&
 		(connection->flags & _link_connection_acknowledgement_stream_flag))
-		result = link_connection_acknowledgement_stream(connection)->m_bytes;
+		result = link_connection_acknowledgement_stream(connection)->m_outstanding_bytes;
 	return result;
 }
 
-/* Returns the number of packets still pending. It includes packets acknowledged ahead of a gap until their turn
-   in send order. */
+/* Returns the number of packets that link_connection_get_reliable_bytes adds up. A packet acknowledged ahead
+   of a gap still counts until its turn in send order. */
 // @retail 0x89000
 long link_connection_get_reliable_pending(s_link_connection *connection)
 {
@@ -252,14 +268,16 @@ long link_connection_get_reliable_pending(s_link_connection *connection)
 		(connection->flags & _link_connection_acknowledgement_stream_flag))
 	{
 		c_network_acknowledgement_stream *stream = link_connection_acknowledgement_stream(connection);
-		result = stream->m_message_window.newest - stream->m_last_processed_sequence;
+		result = stream->m_send_window.newest - stream->m_last_processed_sequence;
 	}
 	return result;
 }
 
-/* Returns 128 minus the gap between the newest send and the highest acknowledged sequence.
-   The observer uses this count to limit the send rate. Earlier packets can still be pending,
-   so the stream can run out of slots before this count reaches zero. */
+/* Returns how many more packets can go out before the peer has to acknowledge a newer one: 128 minus the gap
+   between the newest send and the highest acknowledged sequence. The count starts at 127, because a reset
+   leaves the highest acknowledged sequence one below the newest. The observer slows its sends as it falls.
+   The stream has a second limit: a new packet can be at most 127 ahead of the last one reported in send order.
+   It can therefore refuse a packet while this count is above zero. */
 // @retail 0x89030
 long link_connection_get_reliable_window(s_link_connection *connection)
 {
@@ -269,7 +287,7 @@ long link_connection_get_reliable_window(s_link_connection *connection)
 		(connection->flags & _link_connection_acknowledgement_stream_flag))
 	{
 		c_network_acknowledgement_stream *stream = link_connection_acknowledgement_stream(connection);
-		result = stream->m_last_sequence - stream->m_message_window.newest + k_sent_packet_window_size;
+		result = stream->m_highest_acknowledged_sequence - stream->m_send_window.newest + k_sent_packet_window_size;
 	}
 	return result;
 }
@@ -286,15 +304,15 @@ long link_connection_send_capacity(s_link_connection *connection)
 	if (connection->state == _link_connection_state_established &&
 		(connection->flags & _link_connection_message_stream_flag))
 	{
-		s_sequence_window *window = &network_message_stream_get(connection->message_stream_index)->m_message_window;
+		s_sequence_window *window = &network_message_stream_get(connection->message_stream_index)->m_outgoing_window;
 		result = (window->last_retired - window->newest + k_stream_window_size) << k_stream_fragment_size_shift;
 	}
 	return result;
 }
 
 /* Queues the initiator's connection request when it is due or closes the connection if the
-   handshake times out. The configured interval sets the next retry time. The retry test checks
-   handshake_count, but sending a request never increments it. */
+   handshake times out. The configured interval sets the next retry time. The test against
+   retry_count never ends the retries, because sending a request does not increment handshake_count. */
 // @retail 0x890b0
 void link_connection_update_handshake(s_link_connection *connection)
 {
@@ -322,9 +340,9 @@ void link_connection_update_handshake(s_link_connection *connection)
 	}
 }
 
-/* Replies to the peer's handshake with both sequence numbers. A connection with a message stream queues the reply
-   only on the first handshake. Without that stream, it answers every request out of band, in a packet that belongs to
-   no connection. */
+/* Replies to the peer's handshake with both sequence numbers. A message stream queues
+   only the first reply. Without one, every call queues a reply outside the connection,
+   even when the peer's message is itself a reply. */
 // @retail 0x89180
 void link_connection_send_acknowledge(s_link_connection *connection, bool first_handshake)
 {
@@ -345,9 +363,10 @@ void link_connection_send_acknowledge(s_link_connection *connection, bool first_
 	}
 }
 
-// Records the peer's sequence number on the first handshake and queues a reply.
-// A connection with a message stream queues the reply only on the first handshake
-// and waits for a packet acknowledgement before becoming established.
+// Accepts the peer's handshake and replies to it. The first one arrives while the connection is connecting.
+// It supplies the peer's sequence number and resets the timers. With a message stream, only the first gets
+// a reply, and the connection stays in the establishing state until the peer acknowledges a packet.
+// Without one, the connection is established at once and every handshake gets a reply.
 // @retail 0x88360
 void link_connection_establish(s_link_connection *connection, long remote_sequence)
 {
@@ -366,48 +385,65 @@ void link_connection_establish(s_link_connection *connection, long remote_sequen
 	link_connection_send_acknowledge(connection, first_handshake);
 }
 
-/* A client writes its own part of each packet and reads the part that its counterpart at the other end wrote.
-   Each client reserves space before any client writes. The receiver visits the clients in the same order, with the
-   acknowledgement stream supplying the sequence number to later clients. */
+/* A client is a part of the game that puts data into the connection's packets. It writes its part of a packet
+   and reads the part that its counterpart at the other end wrote. Clients write and read in the same order.
+   Until the view is established, only clients with the packet flag take part. All that take part reserve space
+   before any of them writes.
+   The two streams, the connection's own client and the view's client declare these methods in the same order
+   in classes of their own. The connection casts them to this class to call them. */
 class c_connection_client
 {
 public:
+	/* The connection never calls this. */
 	virtual long unused_slot()
 	{
 		return 0;
 	}
+	/* Returns true to have the connection closed and gives an e_link_connection_close_reason. */
 	virtual bool should_close(long *reason)
 	{
 		return false;
 	}
+	/* Returns true to request a packet and sets reliable if that packet needs a sequence number, so its
+	   delivery can be tracked. The caller starts reliable at false. The acknowledgement stream requests
+	   packets but never a number. */
 	virtual bool has_data(bool *reliable)
 	{
 		return false;
 	}
+	/* Returns the number of bits to set aside for this client. capacity is the size of the packet in bits
+	   and available is what the clients before this one have left of it. */
 	virtual long reserve_bits(long capacity, long available)
 	{
 		return 0;
 	}
 	/* Writes this client's part of the packet and returns true if the client has to defer data.
-	   bits is this client's reservation. remaining is reserved for later clients and the padding flag. */
+	   bits is this client's reservation. remaining is reserved for later clients and the padding flag.
+	   sequence is the packet's number, or NONE if it has none. */
 	virtual bool write_packet(long sequence, s_bitstream *stream, long bits, long remaining)
 	{
 		return false;
 	}
+	/* Reads this client's part and returns an e_packet_read_result. Any result but _packet_read_done stops
+	   the clients after it from reading. sequence is NONE until the acknowledgement stream, which reads
+	   first, fills in the packet's number. */
 	virtual long read_packet(long *sequence, s_bitstream *stream)
 	{
 		return _packet_read_done;
 	}
-	virtual void message_delivered(long sequence)
+	/* Reports that a packet arrived while an older one still waits. packet_retired follows in its turn.
+	   No client in the game has the flag that asks for this early report. */
+	virtual void packet_delivered(long sequence)
 	{
 	}
-	virtual void message_retired(long sequence, bool delivered)
+	/* Reports in send order whether a packet arrived or was lost. */
+	virtual void packet_retired(long sequence, bool delivered)
 	{
 	}
 };
 
-/* Starts reading a received packet. As in bitstream_begin_reading, a leading debug marker sets the error flag.
-   Otherwise the first client starts at bit zero. */
+/* Starts reading a received packet at bit zero. As in bitstream_begin_reading, a stream that begins with
+   k_debug_marker, a reserved value, is refused by setting its error flag. */
 static inline void stream_begin_reading(s_bitstream *stream)
 {
 	stream->mode = _bitstream_mode_reading;
@@ -423,14 +459,13 @@ static inline void stream_begin_reading(s_bitstream *stream)
 	stream->error = false;
 }
 
-/* A walk over the clients of a connection. The top bit of index selects the callback's handlers after the
-   connection's own handlers.
-   The absolute index counts across both lists so each client has its own packet reservation. */
+/* A walk over the clients of a connection. A handler is a client with its flags. The connection's own handlers
+   come first, then those of the attached simulation view, which connection->callback holds. */
 struct s_connection_client_iterator
 {
-	dword required_flags;
-	long index;
-	long absolute_index;
+	dword required_flags; /* e_connection_client_flags that a client must have, all of them */
+	long index;           /* place in the current list, with k_callback_client_flag set in the view's list */
+	long absolute_index;  /* place counted across both lists, so each client has its own packet reservation */
 	dword client_flags;
 	c_connection_client *client;
 };
@@ -534,14 +569,17 @@ bool link_connection_next_client(s_link_connection *connection, s_connection_cli
 	return iterator->index != NONE;
 }
 
-// Reports packet delivery and loss to the connection's clients and owner.
-// Delivery confirms the connection. An early delivery gets a second notification in send order.
+// Reports the delivery and loss of numbered packets to the clients and the owner, if there is one.
+// A packet that arrives while an older one still waits is reported twice. Clients with the delivered flag
+// hear of it at once. Clients with the retired flag hear of every packet in send order, delivered or lost.
+// The owner gets packet_acknowledged once, at the first report of a delivery, and packet_retired in send order.
+// Any delivery also turns an establishing connection into an established one.
 // @retail 0x88db0
 void link_connection_update_acknowledgement_stream(s_link_connection *connection)
 {
 	if (connection->flags & _link_connection_acknowledgement_stream_flag)
 	{
-		// The pool lookup returns the common stream header. The acknowledgement stream starts there.
+		// The pool lookup returns the header that both kinds of stream begin with.
 		c_network_acknowledgement_stream *stream = (c_network_acknowledgement_stream *)
 			network_acknowledgement_stream_get(connection->acknowledgement_stream_index);
 
@@ -571,29 +609,30 @@ void link_connection_update_acknowledgement_stream(s_link_connection *connection
 					connection->owner->packet_acknowledged(connection->id, size, elapsed_time);
 			}
 
-			// An early notification leaves the packet in the window until its turn.
+			// An early report leaves the packet in the window until its turn.
 			if (event == _packet_event_delivered_early)
 			{
 				s_connection_client_iterator iterator;
 				connection_client_iterator_new(&iterator, _connection_client_delivered_flag);
 				while (link_connection_next_client(connection, &iterator))
-					iterator.client->message_delivered(packet_sequence);
+					iterator.client->packet_delivered(packet_sequence);
 			}
 			else if (event == _packet_event_delivered || event == _packet_event_early_turn || event == _packet_event_lost)
 			{
 				bool delivered = event != _packet_event_lost;
 				s_connection_client_iterator iterator;
-				// Clients receive delivery and loss reports in send order when packets retire.
+				// This reports the outcome but keeps the packet in the window, where a lost one can still get
+				// a late acknowledgement. The loop at the top frees it on a later call.
 				connection_client_iterator_new(&iterator, _connection_client_retired_flag);
 				while (link_connection_next_client(connection, &iterator))
-					iterator.client->message_retired(packet_sequence, delivered);
+					iterator.client->packet_retired(packet_sequence, delivered);
 				if (connection->owner)
 				{
 					bool late = false;
 					if (delivered)
 					{
-						/* A reply must reach both limits to count as late.
-						   A lost packet always counts as late. */
+						/* A reply is late if it reaches both limits: a multiple of the shortest round trip,
+						   and that round trip plus a fixed time. A lost packet always counts as late. */
 						long scaled_limit = real_to_long((real)stream->m_round_trip_minimum *
 							g_network_configuration.late_message_rtt_multiplier);
 						long late_threshold = stream->m_round_trip_minimum +
@@ -614,9 +653,12 @@ void link_connection_update_acknowledgement_stream(s_link_connection *connection
 	}
 }
 
-/* Reads a packet from the peer and returns whether it was accepted. The clients read it first. Rejection leaves
-   earlier acknowledgements and fragments intact.
-   Only accepted in-band packets reset the receive timer and pass complete messages to the session. */
+/* Passes a received packet to the clients and returns true if they accept it. A client that discards the rest
+   of the packet still accepts it. Rejection does not undo what clients have done by then, such as an advance of
+   the receive window or fragments already stored.
+   Only an accepted packet resets the receive timer and passes complete messages to the session.
+   packet_size counts bytes on the wire and only goes into the report to the owner. out_of_band leaves
+   out these steps and that report, but the only caller passes false. */
 // @retail 0x88750
 bool link_connection_read_packet(s_link_connection *connection, s_bitstream *stream, long packet_size, bool out_of_band)
 {
@@ -632,6 +674,9 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 	// An out-of-band read starts at the caller's current bit position.
 	if (!out_of_band)
 		stream_begin_reading(stream);
+
+	// Once the view is established every client takes part. The connection's own client compares this choice
+	// with the sender's, which it finds in the packet.
 	dword required_flags;
 	if (connection->callback && connection->callback->is_established)
 	{
@@ -644,7 +689,7 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 		connection->read_by_all_clients = false;
 	}
 
-	// The first client to stop reading decides the fate of the rest of the packet.
+	// The first client to stop ends the walk and decides the result, unless the stream has overflowed.
 	connection_client_iterator_new(&iterator, required_flags);
 	while (link_connection_next_client(connection, &iterator))
 	{
@@ -653,7 +698,7 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 			break;
 	}
 
-	// Padding starts with a count of the bits to skip.
+	// A flag says whether padding follows. If so, a count of its bits comes first. The bits are read to skip them.
 	if (status == _packet_read_done && bitstream_read_flag(stream))
 	{
 		long padding_bits = bitstream_read_number(stream, k_padding_count_bits);
@@ -707,7 +752,7 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 		__assume(0);
 	}
 
-	// Even a rejected in-band packet reaches packet_arrived. The observer only looks up its channel.
+	// An owner hears even of rejected in-band packets. The observer only looks up its channel.
 	if (connection->owner && !out_of_band)
 		connection->owner->packet_arrived(connection->id, packet_size);
 	return result;
@@ -724,8 +769,8 @@ static inline long link_next_sequence(c_packet_link *link)
 	return sequence;
 }
 
-/* Starts a handshake with the machine at address. Both ends install a route and reset their streams. Only the
-   initiator starts sending requests.
+/* Starts a handshake with the peer at address. Both ends call this to install a route and reset their streams,
+   but only the initiator sends requests.
    Installing the route can dispose another connection. If installation fails, this connection closes again. */
 // @retail 0x88220
 void link_connection_connect(s_network_address_and_port const *address, s_link_connection *connection, bool initiator)
@@ -768,9 +813,9 @@ static inline void connection_add_handler(s_link_connection *connection, dword c
 	connection->handler_count++;
 }
 
-/* Prepares a free connection slot and returns true if it acquires all the requested streams.
-   If a stream is unavailable, disposal returns any slots already claimed before the function returns false.
-   The requested streams handle packets first, followed by the connection's own client. */
+/* Prepares a free connection slot and returns true if it acquires all requested streams.
+   Failure releases any slots already claimed. The requested streams and then the connection's own client
+   become its handlers. A simulation view can attach later, and its clients follow these. */
 // @retail 0x88110
 bool link_connection_initialize(s_link_connection *connection, long id, dword flags, c_packet_link *packet_link,
 	void *out_of_band_gateway, c_session_message_dispatcher *message_dispatcher, s_connection_config const *config)
@@ -823,8 +868,8 @@ bool link_connection_initialize(s_link_connection *connection, long id, dword fl
 	return result;
 }
 
-/* Prepares a free connection and returns its index. Only the first free slot is tried. Returns NONE if setup fails or
-   no slot is free. */
+/* Initializes the first free connection slot and returns its index. Returns NONE if the network subsystems
+   are not running, no slot is free or setup fails. */
 // @retail 0x82060
 long link_connection_allocate(long unused_connection_name, dword flags)
 {
@@ -858,8 +903,10 @@ __declspec(noinline) void link_connection_callback_initialize(s_connection_callb
 	c_connection_client *const *clients, void *context, connection_callback_function function, long count,
 	const dword *client_flags, bool active);
 
-/* Fills in the callback by which a simulation view takes part in a connection. The view supplies the clients and
-   their flags. Initially only clients with the packet flag take part in packet reads and writes. */
+/* Fills in the callback by which a simulation view takes part in a connection: the function to call when the
+   connection closes, and the view's clients with their flags. A distributed view supplies one client, any other
+   view none. Until the view is established, only clients with the packet flag read and write packets.
+   active marks the machine that runs the authoritative simulation. */
 // @retail 0x892f0
 inline void link_connection_callback_initialize(s_connection_callback *callback, c_connection_client *const *clients,
 	void *context, connection_callback_function function, long count, const dword *client_flags, bool active)
@@ -875,7 +922,7 @@ inline void link_connection_callback_initialize(s_connection_callback *callback,
 		handler->client_flags = client_flags[i];
 		handler->client = clients[i];
 	}
-	// This byte is also c_simulation_view::is_established. Establishing the view enables its packet client.
+	// This byte also serves as c_simulation_view::is_established and enables a distributed view's packet client.
 	callback->is_established = false;
 }
 
@@ -917,22 +964,23 @@ static __forceinline void packet_stream_write_bit(s_bitstream *stream, bool valu
 	stream->bit_position++;
 }
 
-// Writes a value that should fit in the given number of bits. The message about one that does not goes nowhere.
+// Writes a value in the given number of bits. For one that does not fit, a warning is formatted but never shown.
 static __forceinline void packet_stream_write_value(s_bitstream *stream, dword value, long bits)
 {
 	if (bits < k_stream_dword_bits && value >= (dword)(1 << bits))
 	{
-		char message[k_stream_message_capacity];
+		char message[k_stream_warning_buffer_bytes];
 		message[0] = 0;
 		csprintf_256(message, "%u exceeds max value of %u", value, 1 << bits);
 	}
 	bitstream_write_number(stream, value, bits);
 }
 
-/* Builds one packet from the parts of the clients and sends it with the voice data. Each client reserves bits
-   before writing. The outputs give the estimated wire size including overhead, the aligned payload size and the
-   voice data size in bytes. A failed send can still return nonzero sizes because the link reports the size of the
-   packet it built. */
+/* Builds a packet from the clients' data and asks the link to send it with any voice data.
+   Nothing is sent if a reliable packet gets no sequence number, if the clients reserve more than the packet
+   holds or if one of them writes into the space reserved for those after it.
+   The optional outputs give the estimated wire bytes including overhead, the aligned payload bytes and the
+   voice bytes. All three are zero if nothing is sent, but they stand even if the network then fails to send. */
 // @retail 0x88980
 void link_connection_send_packet(bool reliable, s_link_connection *connection, s_bitstream *stream, bool pad,
 	long voice_size, const void *voice, long *packet_size, long *stream_size, long *sent_voice_size)
@@ -944,7 +992,7 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 	long voice_bytes = 0;
 	bool ready = true;
 
-	// Reliable packets need a free sequence number before any client can write.
+	// A reliable packet needs a sequence number before any client can write.
 	if (reliable)
 	{
 		c_network_acknowledgement_stream *acknowledgement_stream =
@@ -957,6 +1005,9 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 		long reserved_bits = 0;
 		packet_stream_begin_writing(stream);
 		long capacity = (stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position;
+
+		// Once the view is established every client takes part. The connection's own client writes this choice
+		// into the packet.
 		dword required_flags;
 		if (connection->callback && connection->callback->is_established)
 		{
@@ -1028,9 +1079,9 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 			voice_bytes = voice_size;
 		}
 
-		// Charge the estimated wire size to the send window and the owner.
+		// The send window counts the wire bytes of numbered packets only. An owner counts every packet.
 		if (sequence != NONE)
-			acknowledgement_stream_set_message_size(
+			acknowledgement_stream_set_packet_size(
 				(c_network_acknowledgement_stream *)network_acknowledgement_stream_get(connection->acknowledgement_stream_index),
 				sequence, estimated_wire_bytes);
 		if (connection->owner)
@@ -1045,13 +1096,16 @@ done:
 		*sent_voice_size = voice_bytes;
 }
 
-/* Runs one update of the connection. It checks handshake deadlines and client requests to close before polling for
-   data. The owner can schedule a packet even when no client requests one. Without an owner, the connection sends
-   only when a client has data. */
+/* Runs one update of the connection. It continues the handshake, closes the connection if a deadline has passed
+   or a client asks for it, sends at most one packet and reports deliveries and losses.
+   Without an owner, a packet goes out whenever a client has data. An owner makes that decision itself and can
+   also send a packet that no client requested. */
 // @retail 0x883c0
 void __stdcall link_connection_update(s_link_connection *connection)
 {
-	// Retry requests until the peer replies, then wait for confirmation.
+	// The initiator repeats its request until the peer replies or connect_timeout runs out. A connection with
+	// a message stream then has establish_timeout to get a packet acknowledged. Without that stream it is
+	// established as soon as the peer replies.
 	if (connection->state == _link_connection_state_connecting && connection->initiator)
 		link_connection_update_handshake(connection);
 	if (connection->state == _link_connection_state_establishing &&
@@ -1074,8 +1128,9 @@ void __stdcall link_connection_update(s_link_connection *connection)
 		}
 	}
 
-	// Collect ordinary and priority requests to send a packet.
-	// Either kind can also request a sequence number to track delivery.
+	// Collect ordinary and priority send requests and check whether any client wants a numbered packet.
+	// The loop lets a priority client ask for a number too, but the acknowledgement stream, the only one with
+	// the priority flag, never does.
 	if (connection->state >= _link_connection_state_establishing)
 	{
 		bool ordinary = false;
@@ -1098,6 +1153,7 @@ void __stdcall link_connection_update(s_link_connection *connection)
 					reliable = true;
 			}
 		}
+		// Only an acknowledgement stream can number a packet.
 		if (!(connection->flags & _link_connection_acknowledgement_stream_flag) && reliable)
 			reliable = false;
 

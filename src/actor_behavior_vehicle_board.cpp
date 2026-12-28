@@ -241,7 +241,7 @@ long g_actor_behavior_vehicle_board_mask = k_vehicle_board_states;
 s_slot_action_handler g_actor_behavior_vehicle_board =
 {
 	{
-		_behavior_take_vehicle, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		_behavior_take_vehicle, _slot_action, 0, k_initial_decision_stamp, 0,
 		actor_behavior_vehicle_board_priority, actor_behavior_vehicle_board_evaluate,
 			actor_behavior_vehicle_board_start, actor_behavior_vehicle_board_stop, NONE, {0},
 		0, actor_behavior_release_prop, actor_behavior_clear_matching_slot_index, 0, 0, 0, 0

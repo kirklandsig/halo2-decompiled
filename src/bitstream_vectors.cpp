@@ -138,7 +138,7 @@ void bitstream_write_forward_and_up(s_bitstream *stream, vector3f const *forward
 		bitstream_write_flag(stream, false);
 		if ((dword)index >= k_direction_limit)
 		{
-			char message[k_stream_message_capacity];
+			char message[k_stream_warning_buffer_bytes];
 			message[0] = 0;
 			csprintf_256(message, "%u exceeds max value of %u", index, k_direction_limit);
 		}

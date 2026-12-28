@@ -41,8 +41,7 @@ enum
 	k_interaction_pickup_bits = 4,
 	k_target_score_bits = 4,
 	k_target_flag_bits = 2,
-	k_target_marker_bits = 5,
-	k_range_message_capacity = k_stream_message_capacity
+	k_target_marker_bits = 5
 };
 
 // The largest code of each quantized value. The two movement axes (throttle) stop one code short of what their bits
@@ -306,7 +305,7 @@ static __forceinline void stream_write_range_checked(s_bitstream *stream, dword 
 {
 	if (bits < k_long_bits && value >= (dword)(1 << bits))
 	{
-		char message[k_range_message_capacity];
+		char message[k_stream_warning_buffer_bytes];
 		message[0] = 0;
 		csprintf_256(message, "%u exceeds max value of %u", value, 1 << bits);
 	}

@@ -1,11 +1,13 @@
 // @flags /O2 /Gr /arch:SSE
-// The AI groups nearby actors on the same team into clumps whose members share known objects (props).
-// It moves actors between clumps, maintains their shared props and alertness, and decides what members
-// may announce. Start at clump_update_all, near the top.
-// Each actor gets its own reference to a shared prop if the reference pool has room.
-// The reference links into the actor's list of objects and the prop's list of observers.
-// A swarm is a group of creatures controlled by one actor. They share one prop.
-// The pool lookups written out here and the inline helpers below match the original's code.
+// Nearby actors on the same team form clumps and share records of objects called props.
+// A swarm is a group of creatures controlled by one actor. One prop can represent the whole swarm.
+// A prop can exist before anyone notices its object. As space allows, each member gets
+// a reference linking its object list to the prop's list of observers.
+// The main loop in clump_update_all schedules regrouping, cleanup and updates to props and alertness.
+// clump_on_object_deleted repairs references when an object disappears. The announcement
+// and casualty checks can span several teams on the same side (the players' side or the other side).
+// Pool lookups and helpers are written out to match the original's code.
+// The casts give each pool's raw storage the record type used by that walk.
 
 #include "object_kinds.h"
 #include "actor_threat_assessment.h"
@@ -76,7 +78,7 @@ enum
 #define k_clump_default_range 50.0f
 #define k_prop_distance_limit_squared 2500.0
 #define k_known_prop_range_fraction 0.6666667f
-#define k_new_prop_range_fraction 0.33333334f
+#define k_unnoticed_prop_range_fraction 0.33333334f
 #define k_priority_pruning_weight 5.0f
 #define k_inactive_pruning_base 8.0f
 #define k_inactive_pruning_weight 10.1f
@@ -144,10 +146,9 @@ PRIVATE __forceinline byte *clump_datum_walk_step(s_clump_datum_walk *iterator, 
 	return clump;
 }
 
-// Updates clump membership, shared props and alertness on a schedule.
-// Active clumps drop invalid props each tick. Once a second all clumps regroup.
-// On other tenth-second ticks, the first active clump whose wait count matches the previous
-// maximum updates its props and state.
+// Updates clump membership, shared props and alertness. Active clumps drop invalid props each tick.
+// Once a second the AI regroups actors. On other tenth-second ticks, the first active clump
+// whose wait count matches the previous maximum updates its props and state.
 // @retail 0x268510
 void clump_update_all()
 {
@@ -219,11 +220,10 @@ void clump_regroup_all()
 	clump_cull_marked_actors();
 }
 
-// Removes marked actors and frees empty clumps. A clump can lose marked actors only if it has
-// never recorded player contact or last did so over 10 seconds ago.
-// An awake actor stays if a player is within 15 units or sees its unit. When an actor goes,
-// cleanup also requests deletion of its vehicle if no biped rides in it.
-// Removed actors count as casualties. Empty clumps are freed on every pass.
+// Frees empty clumps and removes marked actors after more than 10 seconds without player contact.
+// A clump with no recorded contact skips the delay. An awake actor stays if less than 15 units from
+// a player or if its unit may be visible to one. Removal counts as a casualty, frees the unit or swarm
+// and requests deletion of any separate vehicle with no biped riders.
 // @retail 0x268c90
 void clump_cull_marked_actors()
 {
@@ -247,7 +247,7 @@ void clump_cull_marked_actors()
 					continue;
 				bool remove_actor = true;
 
-				// Keep an awake actor if a player is close or can see it.
+				// Spare awake actors near a player or potentially visible to one.
 				if (actor->awake_flag)
 				{
 					bool near_or_visible = false;
@@ -357,7 +357,7 @@ s_clump_state_entry g_ai_clump_states_table[k_clump_state_count] =
 	{ _clump_combat, clump_can_enter_combat, clump_combat_update },
 };
 
-// Returns the clump's prop for the object, or NONE.
+// Returns the clump's prop index for this exact object or NONE.
 // @retail 0x26b230
 long clump_find_object_prop(long clump_index, long object_index)
 {
@@ -452,10 +452,9 @@ short __stdcall clump_idle_update(long clump_index, real *at_level, real *at_or_
 	return NONE;
 }
 
-// Returns to idle after 30 seconds and clears the clump's first enemy flag.
-// Until then, NONE leaves the clump in postcombat.
-// Each prop keeps its own record of whether it has been seen as an enemy.
-// The next hostile prop without a recorded sighting counts as the clump's first enemy.
+// Returns _clump_idle after more than 30 seconds in postcombat, or NONE to stay there.
+// Going idle clears the clump's first enemy flag but preserves each prop's sighting record.
+// A merge can set the flag again.
 // @retail 0x26b660
 short __stdcall clump_postcombat_update(long clump_index, real *at_level, real *at_or_above)
 {
@@ -532,8 +531,8 @@ struct s_clump_pool_iterator
 	s_record_pool_iterator pool;
 };
 
-// Tells whether another actor has contact with the prop's object, in this clump or in any other clump on
-// the same side.
+// Returns 1 if another actor perceives the prop or has just lost it, otherwise 0.
+// While the AI is active, also checks the exact object in other clumps on the same side.
 // @retail 0x26b900
 long clump_side_has_other_observer(long prop_index, long actor_index, long clump_index)
 {
@@ -564,11 +563,9 @@ long clump_side_has_other_observer(long prop_index, long actor_index, long clump
 	return result;
 }
 
-// Returns true if the actor may announce a search for the prop.
-// The actor needs a clump. The object's body must not be depleted, and the search result
-// must not have been announced. For teams hostile to the players, no other actor on their
-// side may have contact with the object. Otherwise the AI must have recorded no player
-// gunfire in the last second and no member may have contact with its target.
+// Returns true if the actor may announce a search or its outcome. The actor needs a clump, a target with body vitality
+// left and an unannounced outcome. For enemies of the players, no other actor on their side may have contact with the
+// object. Other clumps need a second without player gunfire and no member in contact with its target.
 // @retail 0x26ba60
 bool clump_can_announce_search(long prop_index, long actor_index, long clump_index)
 {
@@ -584,7 +581,7 @@ bool clump_can_announce_search(long prop_index, long actor_index, long clump_ind
 			s_clump *clump = (s_clump *)(g_clumps->data + (clump_index & k_record_pool_index_mask) * sizeof(s_clump));
 			if (!team_is_enemy(clump->team, k_ai_player_team))
 			{
-				// Player gunfire delays friendly announcements for one second.
+				// Player shots delay announcements for a second, even the initial shot time of zero.
 				s_game_time_globals *game_time_globals = g_game_time_globals;
 				long game_time = game_time_globals->game_time;
 				s_data_datum_iterator players;
@@ -623,7 +620,7 @@ bool clump_can_announce_search(long prop_index, long actor_index, long clump_ind
 				}
 			}
 			else
-				// Enemies check for other observers across their entire side.
+				// Enemies check for other observers on their side.
 				result = !clump_side_has_other_observer(prop_index, actor_index, clump_index);
 		}
 	}
@@ -653,7 +650,8 @@ PRIVATE __forceinline void clump_add_position(point3f const *position, point3f c
 	result->z = position->z + sum->z;
 }
 
-// Notes the time at which the clump is active, or deactivates it when no member receives updates any more.
+// Updates an active clump's activity time. If no member is awake, deactivates
+// the clump and records the previous tick as its last active time.
 // @retail 0x2687a0
 void clump_refresh_activity(long clump_index)
 {
@@ -690,7 +688,7 @@ void clump_wake(long clump_index)
 	clump->minimum_prop_priority = k_prop_default_priority;
 }
 
-// Counts the members again and puts the center of the clump at the mean of their positions.
+// Recounts members and centers the clump at their mean position, or the origin if empty.
 // @retail 0x268900
 void clump_recalculate_center(long clump_index)
 {
@@ -717,9 +715,9 @@ void clump_recalculate_center(long clump_index)
 	}
 }
 
-// Records player contact for clump_cull_marked_actors, delaying cleanup for 10 seconds.
+// Records player contact so clump_cull_marked_actors waits more than 10 seconds before cleanup.
 // A player less than 25 units away counts if a member has full or partial sight of the player
-// or tracks the player at the remembered threat level (_threat_remembered) or higher.
+// or tracks the player at threat level _threat_remembered or higher.
 // @retail 0x268c60
 void clump_record_player_contact(long clump_index)
 {
@@ -753,13 +751,13 @@ void clump_unlink_actor_reference(s_prop_datum *node)
 			(node->next_index & k_record_pool_index_mask) * sizeof(s_prop_datum));
 		next->previous_index = node->previous_index;
 	}
-	actor_on_prop_removed(node->actor_index, removed);
+	actor_on_prop_reference_removed(node->actor_index, removed);
 	node->actor_index = NONE;
 	node->previous_index = NONE;
 	node->next_index = NONE;
 }
 
-// Removes the reference from the list shared by all actors tracking this prop.
+// Removes the reference from the prop's observer list only.
 // @retail 0x26ac60
 void clump_unlink_prop_reference(s_prop_datum *node)
 {
@@ -800,6 +798,7 @@ struct s_clump_prop_walk
 };
 
 // Frees the actor's references to props it has not noticed before it joins a clump.
+// These references must already be off their old props' observer lists.
 // @retail 0x26b1d0
 void clump_prune_unnoticed_references(long actor_index)
 {
@@ -816,8 +815,8 @@ void clump_prune_unnoticed_references(long actor_index)
 	}
 }
 
-// Unlink and free each actor's reference and tracking record before freeing the shared prop. This and some later
-// functions take addresses of their parameters to match the original's code.
+// Frees the prop after unlinking and freeing its references and any tracking records.
+// This and later functions take parameter addresses to match the original's code.
 // @retail 0x26aaf0
 void clump_prop_release_tracked_object(s_clump *clump, long prop_index)
 {
@@ -893,10 +892,10 @@ void clump_remove_invalid_props(long clump_index)
 	{
 		long object_index = prop->object_index;
 		byte *object = NULL;
-		if (object_index != NONE && (object_index & k_record_pool_index_mask) < g_object_headers->high_water_index)
+		if (object_index != NONE && (object_index & k_object_pool_index_mask) < g_object_headers->high_water_index)
 		{
 			s_object_header_view *header = (s_object_header_view *)(g_object_headers->data +
-				g_object_headers->size * (object_index & k_record_pool_index_mask));
+				g_object_headers->size * (object_index & k_object_pool_index_mask));
 			// The salt identifies the occupant of a reused slot and must still match. NONE as a type mask accepts every object type.
 			if (header->salt && header->salt == (object_index >> k_record_pool_salt_shift) && ((1 << header->type) & NONE))
 				object = header->object;
@@ -926,21 +925,21 @@ void clump_release_group(long clump_index)
 
 bool clump_prop_is_known(long prop_index);
 
-/* an object that may become a prop; prop_index is NONE when the clump has no prop for it yet */
+/* An object scored for the clump. prop_index is NONE for a new candidate.
+   The scorer writes only type, object_index, priority and prop_index. */
 struct s_prop_candidate_view
 {
 	short type;
-	short unknown02;
+	short unused02;
 	long object_index;
 	short priority;
-	short unknown0a;
+	short unused0a;
 	long prop_index;
 };
 
-// Returns the object's priority for this clump and fills the candidate for supported types.
+// Returns the object's priority for this clump and fills the optional candidate unless the switch rejects its type.
 // During collection each object counts once. The first creature scored within range marks its whole swarm.
-// For an existing prop, its override timer determines whether scoring is forced.
-// Forced scoring skips the 50-unit cutoff and the penalty for distance.
+// An existing prop's priority override timer determines whether to skip the 50-unit cutoff and distance penalty.
 // @retail 0x269e60
 short clump_score_prop_candidate(long object_index, s_clump const *clump, long prop_index,
 	s_prop_candidate_view *candidate, bool force)
@@ -960,9 +959,10 @@ short clump_score_prop_candidate(long object_index, s_clump const *clump, long p
 	if (object)
 	{
 		// During collection each object gets one chance per pass.
+		// The search stamp identifies slots already visited or excluded from the search.
 		if (candidate)
 		{
-			long object_slot = object_index & k_record_pool_index_mask;
+			long object_slot = object_index & k_object_pool_index_mask;
 			if (g_object_search_marks.marks[object_slot] == g_object_search_marks.stamp)
 				goto done;
 			g_object_search_marks.marks[object_slot] = g_object_search_marks.stamp;
@@ -1026,8 +1026,7 @@ short clump_score_prop_candidate(long object_index, s_clump const *clump, long p
 				}
 				break;
 			case _object_kind_creature:
-				// The creature's ai_offset locates its s_object_ai_data. The swarm_handle there
-				// lets the first creature stand for the entire swarm in this pass.
+				// Use ai_offset to find the swarm handle and mark the whole swarm so later creatures are skipped.
 				// Scoring reads creature fields by byte offset to match the original's code.
 				if (*(long *)((byte *)object + (long)offsetof(s_creature_datum, controller_type)) == _creature_controller_swarm)
 				{
@@ -1070,21 +1069,22 @@ short clump_score_prop_candidate(long object_index, s_clump const *clump, long p
 				unsupported = true;
 				break;
 			}
-			// Each third of the range costs one point. Known props lose one per two thirds.
+			// Even an existing prop loses a point per third of the range until the clump
+			// or a member notices it. After that the penalty is one point per two thirds.
 			if (!*force_reference && priority > k_prop_no_priority)
 			{
 				real distance = (real)sqrt(distance_squared);
 				if (*prop_index_address != NONE && clump_prop_is_known(prop_index))
 					priority -= (long)(distance / ((*clump_reference)->prop_priority_range * k_known_prop_range_fraction));
 				else
-					priority -= (long)(distance / ((*clump_reference)->prop_priority_range * k_new_prop_range_fraction));
+					priority -= (long)(distance / ((*clump_reference)->prop_priority_range * k_unnoticed_prop_range_fraction));
 				priority = priority > k_prop_no_priority ? priority : k_prop_no_priority;
 			}
 		}
 	}
 done:
 
-	// Return the object and its score together to the collector.
+	// Write even a zero score unless the switch rejected the object type.
 	if (*candidate_reference && !unsupported)
 	{
 		candidate->type = type;
@@ -1095,8 +1095,8 @@ done:
 	return priority;
 }
 
-// Scores an object, the objects after it in its chain and all their children. Keeps those that reach the
-// lowest priority of the clump, up to one hundred.
+// Collects objects that meet the clump's minimum priority, up to 100 candidates total.
+// Visits the object and its following siblings, descending into each before moving on.
 // @retail 0x269de0
 void __stdcall clump_collect_prop_candidates(long object_index, s_clump const *clump, s_prop_candidate_view *candidates, short *count)
 {
@@ -1115,7 +1115,7 @@ void __stdcall clump_collect_prop_candidates(long object_index, s_clump const *c
 			++*count;
 		if (object->first_child_index != NONE)
 			clump_collect_prop_candidates(object->first_child_index, *clump_reference, candidates, count);
-		object_index = object->next_object_index;
+		object_index = object->next_sibling_index;
 	}
 }
 
@@ -1149,9 +1149,9 @@ done:
 	return result;
 }
 
-// Falls back to alert when no member is at the recently-seen threat level or higher.
-// If all members are below the search-complete level, the clump goes straight to postcombat.
-// NONE keeps the clump in combat.
+// Returns the clump's next state in combat, or NONE to stay in combat.
+// Return postcombat if no member reaches the search-complete threat level.
+// Otherwise return alert if no member reaches the recently-seen level.
 // @retail 0x26b700
 short __stdcall clump_combat_update(long clump_index, real *at_level, real *at_or_above)
 {
@@ -1183,7 +1183,7 @@ void clump_record_grenade_throw(long clump_index)
 
 // Returns true if the actor may report finding its target again.
 // An actor without a clump always may. Otherwise no other actor on its side may have
-// contact with the target.
+// contact with the target. Other clumps count only while AI is active.
 // @retail 0x26ba40
 bool clump_can_announce_reacquisition(long clump_index, long actor_index, long prop_index)
 {
@@ -1235,16 +1235,18 @@ void clump_detach_member(long clump_index, long actor_index)
 	}
 }
 
-// Cloning copies damage and current_area as 32-bit values and the history counters as bytes.
+// This view of s_ai_prop copies damage and current_area as 32-bit integers and the history
+// counters as bytes. The whole record is saved before allocation, but the fields marked
+// unused never pass to the new prop.
 struct s_prop_copy_view
 {
 	short salt;
 	short type;
 	short awareness_state;
-	short unknown06;
+	short unused06;
 	long object_index;
 	short shared_priority;
-	short unknown0e;
+	short unused0e;
 	long priority_override_end_time;
 	long next_index;
 	long first_node_index;
@@ -1255,7 +1257,7 @@ struct s_prop_copy_view
 	bool has_been_friendly;
 	bool is_player_controlled;
 	bool is_ignored;
-	byte unknown27;
+	byte unused27;
 	long damage_from_clump;
 	long damage_to_clump;
 	byte was_enemy_seen;
@@ -1265,10 +1267,10 @@ struct s_prop_copy_view
 	byte was_search_outcome_announced;
 	byte was_attacker_callout_requested;
 	byte is_body_claimed;
-	byte unknown37;
+	byte unused37;
 	long last_attack_callout_time;
 	bool is_allegiance_announcement_pending;
-	byte unknown3d;
+	byte unused3d;
 	s_prop_search_history history;
 	byte history_index;
 	byte history_count;
@@ -1298,7 +1300,7 @@ void clump_prop_initialize(s_ai_prop *prop, short type, long object_index, s_clu
 	s_slot_object_view volatile *object = object_get(object_index);
 	object->ai_flags |= (long)k_object_had_prop_flag;
 
-	// Identify the actor, team and player behind this object.
+	// Record the actor, team and player control flag.
 	unsigned long type_mask = 1 << object->type;
 	if (type_mask & k_object_unit_mask)
 	{
@@ -1312,18 +1314,19 @@ void clump_prop_initialize(s_ai_prop *prop, short type, long object_index, s_clu
 	}
 	else if (type_mask & k_object_creature_flag)
 	{
+		// The creature view adds the controller type and offset of its AI data.
 		s_creature_datum const *creature = (s_creature_datum const *)object;
 		switch (creature->controller_type)
 		{
 		case _creature_controller_swarm:
 		{
-			s_object_ai_data *extra = (s_object_ai_data *)((byte *)object + creature->ai_offset);
-			prop->actor_index = extra->actor_index;
+			s_object_ai_data *creature_ai = (s_object_ai_data *)((byte *)object + creature->ai_offset);
+			prop->actor_index = creature_ai->actor_index;
 			prop->team = creature->team;
 			prop->is_hostile = game_is_team_hostile(clump->team, prop->team);
 			prop->has_been_friendly = !prop->is_hostile;
 			prop->is_player_controlled = false;
-			prop->is_swarm = extra->swarm_handle != NONE;
+			prop->is_swarm = creature_ai->swarm_handle != NONE;
 			break;
 		}
 		case _creature_controller_flock:
@@ -1442,10 +1445,10 @@ PRIVATE __forceinline long clump_swarm_creature_actor_index(long object_index)
 	long result = NONE;
 	if (object->object_type == _object_kind_creature)
 	{
-		s_object_ai_data *owner = object->controller_type == _creature_controller_swarm
+		s_object_ai_data *creature_ai = object->controller_type == _creature_controller_swarm
 			? (s_object_ai_data *)((byte *)object + object->ai_offset) : NULL;
-		if (owner)
-			result = owner->actor_index;
+		if (creature_ai)
+			result = creature_ai->actor_index;
 	}
 	return result;
 }
@@ -1464,7 +1467,8 @@ PRIVATE __forceinline s_ai_prop *clump_next_prop(s_iterator *iterator)
 	return prop;
 }
 
-// Finds the clump's prop for an object. Creatures with the same actor share a swarm prop.
+// Returns the first matching prop index or NONE. A swarm creature also matches
+// a swarm prop with the same controlling actor.
 // @retail 0x26b120
 long clump_find_prop_including_swarm(long clump_index, long object_index)
 {
@@ -1486,9 +1490,9 @@ long clump_find_prop_including_swarm(long clump_index, long object_index)
 	return result;
 }
 
-// Records the first sighting of a hostile prop and tells whether it is the clump's first enemy and
-// whether to announce it. Players and immediate sightings bypass the combat and timing tests.
-// Each first sighting restarts the wait between announcements.
+// Reports hostility and whether a newly seen enemy is the clump's first and merits a callout.
+// Players and immediate sightings bypass the combat and timing tests.
+// Each new enemy sighting restarts the wait between announcements.
 // @retail 0x26b7a0
 void clump_record_enemy_sighting(long prop_index, long clump_index, bool immediate,
 	bool *is_enemy, bool *first_enemy, bool *should_announce)
@@ -1518,9 +1522,8 @@ void clump_record_enemy_sighting(long prop_index, long clump_index, bool immedia
 	}
 }
 
-// Scores how well an actor fits into a clump: 1 within 2.5 units of the center, 0 beyond 6 units. In
-// between the result is cut to a whole number before it is limited to 1, so any clump with members scores 1
-// there too.
+// Scores 1 for a nonempty clump within 6 units or an empty one less than 2.5 units away.
+// Otherwise scores 0. The calculation truncates the fit before limiting it to 1.
 // @retail 0x268bb0
 real clump_score_actor_fit(s_clump const *clump, s_actor_view const *actor)
 {
@@ -1612,7 +1615,7 @@ long clump_classify_side_losses(long clump_index)
 }
 
 // Creates an empty, active clump at the center and returns its index or NONE on failure.
-// When the pool is full, the clump with the oldest activity time is freed first.
+// If the pool is full and AI is active, tries to free the least recently active clump.
 // @retail 0x269040
 long clump_create(point3f const *center, short team)
 {
@@ -1663,11 +1666,10 @@ long clump_create(point3f const *center, short team)
 	return result;
 }
 
-// Allocates a shared prop and returns its index, or NONE if the priority is below the clump's
-// minimum or no slot can be freed. When the pool is full, raise the highest scoring clump's
-// minimum and prune props below it. Repeat until a slot opens or no score is positive.
-// A low minimum adds points, as does inactivity up to five minutes or low alertness if active.
-// The caller's clump can lose props only if the requested priority is at least two above its minimum.
+// Allocates a shared prop and returns its index, or NONE for low priority or lack of space.
+// If the pool is full, repeatedly raise the highest scoring clump's minimum and prune props below it until a slot opens
+// or no score is positive. Low minimums, inactivity and low alertness raise scores. The caller's clump qualifies only
+// for a priority at least two above its minimum.
 // @retail 0x26a4f0
 long clump_prop_allocate(s_clump *clump, short priority)
 {
@@ -1794,21 +1796,21 @@ void clump_merge_knowledge(long destination_index, long source_index)
 		s_creature_datum const *creature = (s_creature_datum const *)object;
 		if (object->signed_object_type == _object_kind_creature && creature->controller_type == _creature_controller_swarm)
 		{
-			s_object_ai_data *extra = (s_object_ai_data *)((byte *)object + creature->ai_offset);
-			if (extra && extra->swarm_handle != NONE)
+			s_object_ai_data *creature_ai = (s_object_ai_data *)((byte *)object + creature->ai_offset);
+			if (creature_ai && creature_ai->swarm_handle != NONE)
 			{
 				s_ai_object_iterator members;
-				members.next_index = swarm_get(extra->swarm_handle)->first_creature_index;
+				members.next_index = swarm_get(creature_ai->swarm_handle)->first_creature_index;
 				while (swarm_creature_iterator_next(&members) != NULL)
 				{
-					long member_slot = members.index & k_record_pool_index_mask;
+					long member_slot = members.index & k_object_pool_index_mask;
 					if (g_object_search_marks.marks[member_slot] != g_object_search_marks.stamp)
 						g_object_search_marks.marks[member_slot] = g_object_search_marks.stamp;
 				}
 				continue;
 			}
 		}
-		long object_slot = object_index & k_record_pool_index_mask;
+		long object_slot = object_index & k_object_pool_index_mask;
 		if (g_object_search_marks.marks[object_slot] != g_object_search_marks.stamp)
 			g_object_search_marks.marks[object_slot] = g_object_search_marks.stamp;
 	}
@@ -1838,7 +1840,7 @@ void clump_merge_knowledge(long destination_index, long source_index)
 					long object_index = source_prop->object_index;
 					if (object_try_get(object_index, (dword)NONE))
 					{
-						long object_slot = object_index & k_record_pool_index_mask;
+						long object_slot = object_index & k_object_pool_index_mask;
 						if (g_object_search_marks.marks[object_slot] != g_object_search_marks.stamp)
 						{
 							g_object_search_marks.marks[object_slot] = g_object_search_marks.stamp;
@@ -1911,11 +1913,10 @@ long clump_ensure_actor_prop_reference(long object_index, long actor_index, shor
 	return result;
 }
 
-// Assigns each active actor to the best fitting clump on its team or tries to create one if none qualifies.
-// A nonempty clump up to 6 units away and an empty clump less than 2.5 units away both score 1.
-// The first clump with that score wins. Before the actor leaves its old clump, the new clump
-// tries to copy the props it lacks. It keeps the greater distance scale for scoring props,
-// the later enemy sighting and the higher alert state.
+// Assigns each active actor to the first team clump that fits or tries to create one.
+// A nonempty clump fits within 6 units, an empty one at less than 2.5 units.
+// Creation can free the old clump. Otherwise a move tries to copy missing props and
+// keeps the greater scoring range, later enemy sighting and higher alert state.
 // @retail 0x2689d0
 void clump_assign_active_actors(void)
 {
@@ -1944,7 +1945,7 @@ void clump_assign_active_actors(void)
 				}
 			}
 		}
-		// An actor changing clumps brings the old clump's knowledge along.
+		// Try to merge the old clump's knowledge before moving the actor.
 		if (selected != NONE)
 		{
 			if (selected != actor->clump_index)
@@ -1976,10 +1977,9 @@ void clump_assign_active_actors(void)
 	}
 }
 
-// Adds an actor to the clump. The caller must first detach the actor from any previous clump.
-// The actor keeps references to objects it has noticed if the clump has a prop for the object
-// or its swarm. It drops other references and gets missing ones as space allows.
-// An awake actor wakes the clump. A cleanup mark also sets the clump flag for clump_cull_marked_actors.
+// Adds an actor to the clump. Detach it from any previous clump first.
+// The actor keeps references to noticed objects with matching props, drops the rest and gets missing references as
+// space allows. An awake actor wakes the clump. A cleanup mark also marks the clump for review.
 // @retail 0x269250
 void clump_enroll_member(long clump_index, long actor_index)
 {
@@ -2009,7 +2009,7 @@ void clump_enroll_member(long clump_index, long actor_index)
 	s_prop_node_view *node;
 	while ((node = clump_member_prop_next(&nodes)) != NULL)
 	{
-		long object_slot = node->object_index & k_record_pool_index_mask;
+		long object_slot = node->object_index & k_object_pool_index_mask;
 		if (g_object_search_marks.marks[object_slot] != g_object_search_marks.stamp)
 			g_object_search_marks.marks[object_slot] = g_object_search_marks.stamp;
 		long prop_index = clump_find_prop_including_swarm(clump_index, node->object_index);
@@ -2034,13 +2034,13 @@ void clump_enroll_member(long clump_index, long actor_index)
 		}
 	}
 
-	// Create references to the remaining objects in the clump.
+	// Add references for unmarked objects, even if another creature already represents the swarm.
 	s_clump_prop_walk props;
 	props.iterator.next = ((s_clump *)(g_clumps->data +
 		(clump_index & k_record_pool_index_mask) * sizeof(s_clump)))->first_prop;
 	while ((props.prop = clump_next_prop(&props.iterator)) != NULL)
 	{
-		long slot = props.prop->object_index & k_record_pool_index_mask;
+		long slot = props.prop->object_index & k_object_pool_index_mask;
 		if (g_object_search_marks.marks[slot] != g_object_search_marks.stamp)
 		{
 			g_object_search_marks.marks[slot] = g_object_search_marks.stamp;
@@ -2063,8 +2063,10 @@ void clump_enroll_member(long clump_index, long actor_index)
 	g_object_search_marks.active = false;
 }
 
-// Removes props for the deleted object. If another creature in its swarm remains, that creature replaces
-// it in the prop and its references. Props and tracking records forget a deleted vehicle.
+// Removes or repairs props and references before the object record is freed.
+// The first other creature in the swarm replaces a deleted creature if available.
+// The walk stops after the first affected prop per clump for objects other than units.
+// Props and tracking records forget a deleted vehicle.
 // @retail 0x26ae30
 void clump_on_object_deleted(long object_index)
 {
@@ -2104,7 +2106,7 @@ void clump_on_object_deleted(long object_index)
 	else if ((1 << type) & k_object_unit_mask)
 		is_unit = true;
 
-	// Repair the shared prop and each member's references to the object.
+	// A swarm prop and its references can name different creatures.
 	s_clump_datum_walk groups;
 	byte *group;
 	clump_datum_walk_new(&groups);
@@ -2168,8 +2170,8 @@ void clump_on_object_deleted(long object_index)
 	}
 }
 
-// Updates the clump's props with the units' targeting flags and the latest shared observations.
-// For noticed props with shared observations, such as bodies, the clump updates its shared sighting.
+// Copies unit targeting flags to the clump's props. Only hostile units get the priority bonus.
+// For perceived props that share observations, refreshes the shared sighting at most once per tick.
 // @retail 0x26a210
 void clump_refresh_prop_states(long clump_index)
 {
@@ -2205,7 +2207,7 @@ void clump_update_prop_list(long clump_index)
 	short cursor = 0;
 	short selected = 0;
 
-	// Scale priorities by the longest forward sight range among the members, with a minimum of 50 units.
+	// Scale the distance penalty by the longest forward sight range, at least 50 units.
 	real distance = k_clump_default_range;
 	s_iterator actors;
 	actors.next = clump->first_actor_index;
@@ -2251,14 +2253,14 @@ void clump_update_prop_list(long clump_index)
 			members.next_index = swarm_get(actor->swarm_index)->first_creature_index;
 			while (swarm_creature_iterator_next(&members) != NULL)
 			{
-				long member_slot = members.index & k_record_pool_index_mask;
+				long member_slot = members.index & k_object_pool_index_mask;
 				if (g_object_search_marks.marks[member_slot] != g_object_search_marks.stamp)
 					g_object_search_marks.marks[member_slot] = g_object_search_marks.stamp;
 			}
 		}
 		else
 		{
-			long object_slot = actor->unit_index & k_record_pool_index_mask;
+			long object_slot = actor->unit_index & k_object_pool_index_mask;
 			if (g_object_search_marks.marks[object_slot] != g_object_search_marks.stamp)
 				g_object_search_marks.marks[object_slot] = g_object_search_marks.stamp;
 		}
@@ -2278,7 +2280,7 @@ void clump_update_prop_list(long clump_index)
 			++count;
 	}
 
-	// Look for new candidates among the visible objects and their children.
+	// Collect candidates from visible clusters or no cluster, then visit children regardless of cluster.
 	s_object_table_cursor iterator;
 	iterator.signature = k_object_iterator_signature;
 	iterator.type_mask = (k_object_unit_mask | k_object_projectile_flag | k_object_creature_flag);
@@ -2319,10 +2321,9 @@ void clump_update_prop_list(long clump_index)
 			if (existing)
 			{
 				existing->shared_priority = candidate->priority;
-				// When the prop changes type, check how the new type shares observations.
-				// Immediate sharing samples the object again. Sharing on notice requires
-				// a member that has noticed the prop. Use the first such member's tracking
-				// record if it has one. Otherwise sample the object again.
+				// On a type change, immediate sharing samples the object. Sharing on notice
+				// uses the first reference at _prop_perceived or higher, if any. A tracked
+				// reference supplies its observation. Otherwise the clump samples the object.
 				if (existing->type != candidate->type)
 				{
 					s_actor_object_observation *state = NULL;

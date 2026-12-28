@@ -27,11 +27,9 @@ void objects_detach_simulation_entities(void);
 void breakable_surface_forget_groups(void);
 void game_engine_clear_simulation_entities(void);
 
-/* Restores the local machine and rebuilds the session tracker's player list.
-   Normally the tracker looks for the local address in the saved machine list.
-   If the address is missing, it clears the game's local machine.
-   With k_load_local_machine_only set, it puts the local machine in slot zero
-   and discards the other machines. */
+/* Sets the local machine and rebuilds the session tracker's player list.
+   Clears the local machine if the world's local address is missing from the saved list.
+   k_load_local_machine_only keeps just slot zero with the saved local address or zeros if invalid. */
 void __stdcall simulation_watcher_after_game_state_load(void *watcher_address, dword flags);
 
 /* Replaces the world's player list with everyone who has not left. */
@@ -63,13 +61,13 @@ void looping_sounds_delete_all(void);
    The flags argument is unused. */
 void __stdcall object_looping_sounds_before_load(dword flags);
 
-/* Resets the sound clock and stops playback unless k_load_keep_sounds_flag allows it to continue.
-   That flag keeps music. Cinematic music also needs k_load_keep_cinematic_music_flag.
-   Nonmusic loops can continue only if their sound class selects the split mix, which uses
-   separate front and rear effect levels. */
+/* Resets the sound clock. An initialized sound system drops all effects and stops playback unless
+   k_load_keep_sounds_flag is set. That flag keeps music. Cinematic music also needs k_load_keep_cinematic_music_flag.
+   Other sounds survive only if they loop and their class selects separate front and rear effect levels. */
 void __stdcall sounds_after_load(dword flags);
 
-/* Restarts active sound effect tracks at the loaded time. */
+/* Restarts impulses on active tracks with playback handles and updates tracks at the
+   loaded time without advancing their clocks. */
 void sound_effect_tracks_restore(void);
 
 void havok_bsp_remove_body(void);
@@ -82,10 +80,10 @@ void havok_objects_rebuild(void);
 
 void __fastcall decal_vertex_cache_initialize();
 
-/* Evicts all decals sharing the block's vertices. */
+/* Deletes all decals sharing the vertex block and clears its owner entry. Pass a valid block index. */
 void __stdcall decal_vertex_cache_on_block_delete(long index);
 
-/* Returns nonzero if the decal owning the block is permanent or protected from eviction. */
+/* Returns nonzero if the block's owner is permanent or protected. The owner must be valid. */
 long __stdcall decal_vertex_cache_block_is_busy(long index);
 
 #endif

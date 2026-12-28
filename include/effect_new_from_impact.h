@@ -3,7 +3,12 @@
 #ifndef EFFECT_NEW_FROM_IMPACT_H
 #define EFFECT_NEW_FROM_IMPACT_H
 
-enum { _impact_effect_mode_with_fallback = 1 };
+/* The impact modes of effect_new_from_impact */
+enum
+{
+	_impact_effect_mode_default = 0,
+	_impact_effect_mode_with_fallback = 1
+};
 
 union point3f;
 union vector3f;

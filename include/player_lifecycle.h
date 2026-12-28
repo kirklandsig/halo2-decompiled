@@ -1,6 +1,11 @@
 /* Manages players on local and remote machines, their controls and their units.
    Checks when players can spawn, return to a teammate or save a checkpoint.
-   Also supplies appearance values to tags and requests screen flashes for pickups. */
+   Also supplies appearance values to tags and requests screen flashes for pickups.
+   Start with s_players_globals, then the last two functions, which the game loop calls each tick.
+
+   A BSP is one section of the level, and only one is loaded at a time. An object's root is the top of its chain
+   of parents, such as the vehicle for its driver, or the object itself. A distributed client is a machine that
+   leaves the decisions of the game to the host. */
 
 #ifndef PLAYER_LIFECYCLE_H
 #define PLAYER_LIFECYCLE_H
@@ -17,7 +22,7 @@ enum e_respawn_block_reason
 	_respawn_clear = 0,
 	_respawn_blocked_by_cutscene = 2,
 	_respawn_blocked_by_delay,
-	_respawn_blocked_by_unit,  /* attacking or dying */
+	_respawn_blocked_by_unit,  /* any active unit throws a grenade, strikes in melee or still plays its death animation */
 	_respawn_blocked_by_enemies,
 	_respawn_blocked_by_airborne_teammate,  /* another teammate on the ground still allows a respawn */
 	_respawn_blocked_unused,  /* nothing sets this value */
@@ -28,13 +33,13 @@ enum e_respawn_block_reason
    The game loop reads the death flags through s_local_player_assignments. */
 struct s_players_globals
 {
-	long player_count;  /* Leaving subtracts one. Creation skips a departed player who reserves a slot.
-	                    Rejoining adds one even if the session record says the player has left. */
+	long player_count;  /* Players in the game. A departed player who keeps a slot does not count,
+	                    but rejoining adds one even if the session record says the player has left. */
 	/* players_update_dead_flags sets both for the revert countdown. */
 	bool every_player_is_dead;
 	bool any_player_dead;
 	byte control_disabled;  /* by a script or a cutscene */
-	byte allows_look_only;  /* local input keeps only yaw and pitch */
+	byte allows_look_only;  /* A local player can only turn the view. Buttons held before still report their release. */
 	short user_count;
 	short bound_gamepad_count;
 	/* Player handles, or NONE for unassigned users and controllers. */
@@ -47,16 +52,20 @@ struct s_players_globals
 	bool local_machine_valid;  /* the local address is known */
 	s_machine_address local_machine_address;
 	byte unknown97;
-	long local_machine_index;  /* NONE until the address matches an entry */
+	long local_machine_index;  /* Slot of the local address, or NONE without a match. A new list without the
+	                           address leaves the old index. */
 
 	short respawn_block_reason;  /* e_respawn_block_reason */
 	bool is_respawn_pending;
-	bool bypass_respawn_checks;  /* retry without the delay or danger checks, still wait for cutscenes */
+	bool bypass_respawn_checks;  /* A retry skips the delay, revert and danger checks. It still waits for cutscenes to end
+	                             and for a teammate who passes the airborne check. */
 	long respawn_delay_ticks;  /* remaining, paused during cutscenes */
 
-	short bsp_switch_trigger_index;  /* NONE when no move is pending */
+	short bsp_switch_trigger_index;  /* The trigger that requests a move to another part of the level.
+	                                    NONE initially and after relocation. A revert leaves it set. */
 	short bsp_switch_ticks;  /* counts ticks toward forgetting the triggering player, including the request tick */
-	long bsp_switch_player_index;  /* who triggered the move, cleared to NONE on timeout */
+	long bsp_switch_player_index;  /* The player who asked for the move. Starts at zero, so only the trigger index
+	                               shows a request. A timeout sets the player to NONE and keeps the trigger. */
 	long reserved_unit_index;  /* unit held for respawn after relocation failed, or NONE */
 	byte unknownb0[0x130 - 0xb0];
 };
@@ -75,6 +84,7 @@ struct s_player_action;
 struct s_player_settings_block;
 struct s_session_player;
 
+/* Set while the current map restarts. Active players rejoin in their old slots. */
 extern bool g_main_map_restart_in_progress;
 
 /* Allocates the player pool and globals and clears the local user and controller mappings. */
@@ -104,9 +114,11 @@ bool __fastcall player_appearance_get_function_value(
 /* Clears input and targets and sets the weapon slots, grenade type and zoom level to NONE. */
 void __fastcall player_action_initialize(s_player_action *action);
 
-/* Returns true if the action passes the checks on input ranges, slot numbers and target references.
-   Both weapon pressures must be finite, and the main pressure must be between 0 and 1.
-   A nonzero targeting score or weight flag bit 0 needs a target. */
+/* Returns true if the action passes the input range, slot and target index checks.
+   Both weapon pressures must be finite. Only the main pressure must be between 0 and 1.
+   A nonzero targeting score or weight flag bit 0 requires an aim object index.
+   Any interaction except none requires an object index. The objects themselves are not looked up,
+   and the melee target goes unchecked. */
 bool __fastcall player_action_input_has_valid_values(s_player_action const *action);
 
 /* Returns the first local user slot with a player, or NONE. */
@@ -115,7 +127,7 @@ long __fastcall first_user_with_a_player(void);
 /* Returns the next local user slot with a player, starting at the first for NONE, or NONE after the last. */
 long __fastcall next_user_with_a_player(long user_index);
 
-/* Returns the full player index for an occupied pool slot. NONE stays NONE.
+/* Returns the full player index. Supply an occupied slot or NONE, which stays NONE.
    The high half is the salt that identifies the current occupant of the slot. */
 long __fastcall player_index_from_absolute_index(long slot_index);
 
@@ -127,12 +139,12 @@ long __fastcall unit_get_player_index(long unit_index);
    Both checkpoint tests leave unit_index untouched when they return false. */
 bool __stdcall players_find_shield_depleted_unit(long *unit_index);
 
-/* Returns true if a player unit holds back a checkpoint because it is in the air or its root is outside
-   the loaded part of the level (the structure BSP). Reports the first such unit.
-   If the root is outside, writes the player's unit index even for a rider.
-   Inside the BSP, writes the unit's index if it is airborne and has no parent.
-   A rider inside the BSP counts only in an airborne vehicle whose tag lets falls hurt its riders.
-   In that case it writes the index of the unit's parent object. */
+/* Returns true and reports the first player unit that blocks a checkpoint because
+   its root is outside the loaded level (the BSP) or it is airborne.
+   Outside the BSP, reports the player's unit even for a rider. Inside, an unattached
+   biped counts as soon as its airborne flag is set. A vehicle needs positive airborne ticks.
+   A rider inside counts only in an airborne vehicle that allows rider fall damage.
+   Reports the immediate parent even if the vehicle is farther up the chain. */
 bool __stdcall players_find_ungrounded_unit(long *unit_index);
 
 /* Requests a two-second screen flash for a local player who picks up a shield overcharge. */
@@ -144,30 +156,32 @@ void __fastcall player_request_camouflage_flash(long player_index);
 /* Requests a two-second screen flash at half strength for a local player whose health a pickup restores. */
 void __fastcall player_request_healing_flash(long player_index);
 
-/* Gives a player a local user slot, or takes it away for NONE, and points the controls and the
-   first-person view of the slot at the player's unit. A player that has another slot gives that up
-   first. */
+/* Assigns a local user slot or releases it for NONE. The slot must be free or already belong to this player.
+   The player gives up the old slot first. The new slot's controls and
+   first-person view follow the player's unit. */
 void __stdcall player_set_local_user(long player_index, long user_index);
 
-/* Assigns a controller or releases it for NONE. Updates the controller map and count. */
+/* Assigns a controller or releases it for NONE. Updates the controller map and count.
+   The requested controller must be free or already belong to this player. */
 void __stdcall player_update_controller_binding(long player_index, long controller_index);
 
-/* Returns true if the player spawns or a distributed client accepts the spawn while waiting for the host
-   to supply the unit. Restores a living campaign unit or places a reserved or new unit at a spawn point.
-   Success sets the spawn protection timer to one second. In a match, the timer reduces damage from
-   other players to one tenth while it runs. */
+/* Returns true if the player spawns or a distributed client accepts the spawn while awaiting the host's unit.
+   Restores a living campaign unit or places a reserved or new one. The port keeps the unit if placement beside a teammate fails.
+   Success grants one second of protection, reducing damage from other players in a match to one tenth. */
 bool __stdcall player_spawn_unit(long player_index);
 
-/* Sets which machine is the local one, NULL for none. When that changes, all players lose their local
-   users and controllers, and the players of the local machine take theirs. */
+/* Sets the local machine address, or clears it for NULL. A change of address,
+   validity or machine index releases all local users and controllers.
+   Players on the matching machine then take theirs. */
 void __fastcall players_set_local_machine(s_machine_address const *machine_address);
 
 /* Changes the unit under player control, or detaches it for NONE. Updates the local controls and
-   first-person view. Does nothing if the unit is unchanged. */
+   first-person view. In a match the new unit starts with the player's maximum shield.
+   Does nothing if the unit is unchanged. */
 void __fastcall player_set_unit(long player_index, long unit_index);
 
 /* Detaches the unit, user and controller, frees the slot and tells objects the player is gone.
-   In a match, also updates the simulation and game results. */
+   In a match, updates the results and marks any player simulation entity for update. */
 void __fastcall player_release_slot(long player_index);
 
 /* Swaps two slots, either of which may be empty. Match statistics follow the swap, except on distributed
@@ -180,20 +194,24 @@ void __fastcall players_swap_slots(long first_slot_index, long second_slot_index
    Each set bit in valid_mask selects a machine. Players whose machines disappeared leave the game. */
 void __fastcall players_set_machines(dword valid_mask, s_machine_address const *addresses);
 
-/* Keeps the submitted s_player_settings_block and a verified copy. Reports team and handicap changes
-   to the game engine and updates the unit's appearance. */
+/* Keeps the submitted settings and applies a verified copy. Reports team and handicap
+   changes to the game engine and updates the unit's appearance. A team change can kill the unit. */
 void __stdcall player_set_configuration(long player_index, s_player_settings_block const *configuration);
 
-/* Resets the player's life and copies identity, machine and settings from the session. Binds local
-   controls on this machine. Creation sets initial_spawn to wait for a first spawn. Rejoining clears it. */
+/* Resets the player's life and copies identity, machine and settings from the session.
+   If the record names this machine, binds its local user and controller. A record marked as having left
+   gets no machine index and stores the departure tick.
+   Pass true for initial_spawn to await a first spawn, false when rejoining. */
 void __stdcall player_initialize_from_record(long player_index, bool initial_spawn, s_session_player const *record);
 
-/* Updates player timers, BSP switch requests, pickups and hints late in the tick. */
+/* Updates player timers, BSP switch requests, pickups and hints late in the tick. Unless this machine is a
+   distributed client, it also kills a unit outside the world for more than half a second and damages a player
+   who blocks a teleporter for three seconds. */
 void __fastcall players_late_update(void);
 
-/* Updates connections and spawns, rechecking multiplayer respawns in random order. The player mask
-   in the supplied s_simulation_tick_controls selects actions to validate and apply. A local player
-   without an active unit can respond to a prompt to boot a betrayer. */
+/* Updates connections and spawns, rechecking multiplayer respawns in random order.
+   input is the tick's s_simulation_tick_controls, whose player mask selects the actions to validate and process.
+   A local player without an active unit can respond to a prompt to boot a betrayer. */
 void __stdcall players_update_spawns_and_actions(byte const *input);
 
 #endif

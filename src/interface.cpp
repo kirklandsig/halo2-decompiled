@@ -14,8 +14,6 @@
 #include "first_person_users.h"
 #include "shader_external_vector.h"
 
-enum { k_interface_default_font = 0 };
-
 /* Campaign scripts reveal and complete objectives in this array. */
 extern long *g_mission_objective_states;
 

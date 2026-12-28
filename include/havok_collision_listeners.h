@@ -127,7 +127,7 @@ extern bool g_havok_island_recovery_pending;
 
 /* Releases the remaining references to bodies that fell asleep during the step.
    Empties the queue and resets the last released index to NONE. */
-void __fastcall havok_release_queued_entities(s_havok_entity_release_queue *references);
+void __fastcall havok_release_queued_entities(s_havok_entity_release_queue *queue);
 
 /* Returns true if the shape may test the space the body crosses in one physics step.
    Returns false only if the object is or was carried by a platform still in g_object_carrier_list. */

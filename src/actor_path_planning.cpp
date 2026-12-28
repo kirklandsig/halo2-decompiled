@@ -552,7 +552,7 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 							if (actor->target_object_index != NONE)
 								source.ignored_object_index = actor->target_object_index;
 							if (actor->hazard_type > _hazard_none && !actor->is_hazard_attached)
-								path_source_configure_influence(&source, &actor->hazard_position, actor->hazard_radius,
+								path_source_set_repeller(&source, &actor->hazard_position, actor->hazard_radius,
 									actor->hazard_object_index, k_hazard_avoidance_weight, true);
 
 							// Run a fresh search and retain its link exclusions on failure.

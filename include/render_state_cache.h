@@ -31,6 +31,9 @@ enum e_render_state
 	k_render_state_cache_count = 0xa6,
 };
 
+/* The value of _render_state_cull_mode that draws both sides of a polygon. The device names the others (D3DCULL_). */
+enum { _cull_mode_none = 0 };
+
 /* The channels in _render_state_color_write_mask, a byte for each */
 enum
 {

@@ -24,7 +24,8 @@ struct s_view_grid_point
 /* Horizontal angle in radians for a camera without a placement. */
 extern real g_view_default_horizontal_fov;
 
-/* Queues the visible lights' lens flares and beams and the sky's lens flares, if enabled is set. */
+/* When enabled, submits visible lights' flares and beams and the sky's flares.
+   A beam needs no flare. Only the first 64 sky lights are considered. */
 void __fastcall lens_flares_submit_for_view(bool enabled);
 
 /* Writes the left, right, bottom and top edges of the view in clip space and always returns true.
@@ -32,17 +33,15 @@ void __fastcall lens_flares_submit_for_view(bool enabled);
    override, which favors more detailed materials and textures. */
 bool __fastcall render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *clip_bounds);
 
-/* Builds a camera from a placement and sets its near and far clipping distances.
-   Multiplies the placement's vertical field of view and field of view ratio by 0.785.
-   The ratio is the horizontal field of view divided by the default angle.
-   With both grid arguments, the factor is 0.5 for twice the screen aspect ratio or 0.8 for half.
-   Without a placement, uses the origin, the default horizontal field of view converted to a vertical
-   angle and a scale of 1. Clears the crop and leaves the offset settings alone. */
+/* Builds a camera and sets its clipping distances. It scales the placement's vertical angle and ratio
+   of horizontal field of view to the default by 0.785, or with both grid arguments by 0.5 at twice the
+   screen aspect ratio or 0.8 at half. A null placement uses the origin, the default angle converted
+   to vertical for a 4 to 3 screen and a scale of 1. It clears the crop and preserves the offsets. */
 void __fastcall view_camera_from_placement(
 	s_view_camera_fields *view, s_camera_placement const *source, s_view_grid_point const *cell_extent,
 	s_view_grid_point const *grid_size);
 
-/* Rounds sizes below 2^24 up to a whole number. */
+/* Rounds up to a whole number. The input's magnitude must be below 2^24. */
 long __fastcall real_ceiled_to_long(real value);
 
 /* Returns the absolute value. real_ceiling returns the smallest whole number at least as large as the input.
@@ -55,7 +54,7 @@ double __cdecl real_floor(real value);
    and gives 0. */
 real __fastcall normalize2d(point2f *vector);
 
-/* Returns one if two points are no farther apart than a radius, else zero. */
+/* Returns one if the distance between the points is at most the absolute value of radius, else zero. */
 long __fastcall points_are_within_distance(point3f const *first_point, point3f const *second_point, real radius);
 
 /* Finds a grid of columns and rows that holds the views and writes its width and height in cells. For two views, the
@@ -63,8 +62,8 @@ long __fastcall points_are_within_distance(point3f const *first_point, point3f c
    Other layouts put them side by side. */
 void __fastcall split_screen_choose_grid(long view_count, long layout, s_view_grid_point *grid);
 
-/* Writes the starting cell and extent for a zero-based view index. With three players, view zero
-   spans two columns in the standard layout or two rows in the other layouts. */
+/* Writes the starting cell and extent for a zero-based view index. With spare cells,
+   view zero spans two columns in the standard layout or two rows otherwise. */
 void __fastcall split_screen_place_view(
 	long view_index, s_view_grid_point const *dimensions, s_view_grid_point *extent, long view_count, long layout,
 	s_view_grid_point *cell);
@@ -75,32 +74,29 @@ void __fastcall split_screen_place_view(
 void __fastcall view_compute_projection_matrices(
 	s_view_camera_fields const *view, box2f const *clip, byte *projection_buffer);
 
-/* Requests resources for the regions of the level visible from the given camera transform.
-   The search includes clusters (regions of the level) just outside the normal view.
-   Temporarily releases the physics scratch pool if it shares the visibility buffer. */
+/* Requests resources for clusters (regions of the level) in and just outside the camera view.
+   If the physics scratch pool shares the visibility buffer, the search releases that pool
+   and any physical overflow pool, then rebuilds only the scratch pool. */
 void __fastcall camera_request_visible_resources(transform4x3f const *matrix);
 
-/* Animates four fog sheets for the current camera and updates the wind.
-   The sheets use the state at the previous view index. The wind uses the current view index.
-   Skips a fog tag of zero or NONE. */
+/* Updates wind and animates four fog sheets unless the fog tag is zero or NONE.
+   The sheets use the previous view index. Wind uses the current view index or the shared
+   index for scaled views. Wind still updates when the sheet range is empty. */
 void __fastcall layered_fog_update(void);
 
-/* Updates this player's share of the weather particles in a box ahead of the camera and always returns true.
-   state points to an s_weather_particle_volume. definition points to the s_weather_definition
-   that supplies its wind and portal fade distance. Both records are in weather_particles.h.
-   If the geometry is unavailable, only elapsed time advances.
-   portal_distance is the distance in world units to the nearest portal plane that leads straight from the camera's
-   cluster to a visible cluster with this weather. It is -1 if the camera's cluster has this weather itself.
-   It is k_weather_out_of_reach (render_lights_shadows_sky.cpp) if no such portal connects the clusters.
-   For points that the update does not mark as wrapped, the fade uses the distance from the camera
-   after removing whole box widths and heights from the camera-space coordinates. This can leave
-   the world position unchanged. Points fade as that distance falls below 0.2 units.
-   A positive portal distance reduces their opacity further. */
+/* Updates this view's weather particles and always returns true. In weather_particles.h, s_weather_particle_volume
+   supplies state and s_weather_definition supplies wind and fade settings. Without geometry, only time advances.
+   Set portal_distance to -1 if the camera's cluster is visible with this weather. Otherwise use the distance
+   in world units to the nearest portal plane connecting it directly to a visible cluster with this weather,
+   or k_weather_out_of_reach if none connects them. This constant also caps the distance.
+   Particles start around the camera and can wrap into a box ahead of it. Removing whole box lengths can change
+   camera coordinates without moving the particle or marking it wrapped. Only unwrapped points within 0.2 units
+   in those coordinates get a new opacity, proportional to squared distance and reduced by positive portal_distance. */
 bool __stdcall weather_particles_update(byte *state, byte const *definition, real portal_distance);
 
-/* Draws particles of positive age and always returns true. Unavailable geometry draws nothing.
-   The shader setup always returns true. Its result does not control whether drawing proceeds.
-   Particles appear as textured points or, for type 2, as lines with opacity at each end. */
+/* Draws this view's particles of positive age and always returns true.
+   Pass an s_weather_particle_volume as state_address. Missing geometry draws nothing.
+   Type 2 draws lines with separate endpoint opacities. Other types draw textured points. */
 bool __stdcall weather_particles_render(void *state_address);
 
 #endif

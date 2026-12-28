@@ -31,7 +31,6 @@
 
 // With this value ui_draw_sprite samples no farther than the right and bottom edges of the image.
 enum { k_button_sprite_clamped = 1 };
-enum { k_widget_debug_number_font = 0 };
 
 color4f const *g_color_argb_blue = &g_color_opaque_blue;
 
@@ -190,7 +189,7 @@ void c_menu_push_button::render(long screen_rect_address)
 {
 	short_rectangle2d const *screen = (short_rectangle2d const *)screen_rect_address;
 	s_button_block *definition = widget_button_get_definition(this);
-	real alpha = animation.scale;
+	real alpha = animation.opacity;
 	real depth = get_depth();
 	byte debug = g_window_manager.debug_display_flags[_debug_display_widget_numbers];
 	short x, y;
@@ -238,7 +237,7 @@ void c_menu_push_button::render(long screen_rect_address)
 		word buffer[16];
 		unicode_string_snprintf(buffer, (long)NUMBEROF(buffer), (word const *)L"%d", definition_index);
 		c_ui_text_base *label_text = &label;
-		label_text->setup(buffer, k_widget_debug_number_font, g_color_rgb_blue, 0, NONE, _text_justification_left, NONE);
+		label_text->setup(buffer, k_interface_default_font, g_color_rgb_blue, 0, NONE, _text_justification_left, NONE);
 		widget_text_draw(label_text, &rectangle, &rectangle, depth, alpha, screen);
 		ui_draw_rectangle_outline(&rectangle, depth, screen, g_color_argb_blue);
 	}

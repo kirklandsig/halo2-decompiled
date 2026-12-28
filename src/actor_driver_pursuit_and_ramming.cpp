@@ -501,7 +501,7 @@ long g_actor_behavior_vehicle_ram_mask = k_alert_driver_mask;
 s_slot_action_handler g_actor_behavior_vehicle_ram =
 {
 	{
-		_behavior_vehicle_ram, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		_behavior_vehicle_ram, _slot_action, 0, k_initial_decision_stamp, 0,
 		actor_behavior_vehicle_ram_priority, actor_behavior_vehicle_ram_evaluate, actor_behavior_vehicle_ram_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
@@ -516,7 +516,7 @@ long g_actor_behavior_vehicle_charge_mask = k_charge_driver_mask;
 s_slot_action_handler g_actor_behavior_vehicle_charging =
 {
 	{
-		_behavior_vehicle_charging, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		_behavior_vehicle_charging, _slot_action, 0, k_initial_decision_stamp, 0,
 		actor_behavior_vehicle_charge_priority, actor_behavior_vehicle_charge_evaluate,
 		actor_behavior_vehicle_charge_start, actor_behavior_vehicle_charge_stop, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0

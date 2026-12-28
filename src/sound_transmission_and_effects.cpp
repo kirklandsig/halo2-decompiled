@@ -1,7 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-// How walls, portals and doors affect what a listener hears, and how playback supplies filters,
-// oscillators and effect parameters to the sound driver. Start at sound_listener_test_voice_obstruction
-// at the end for transmission, and sound_playback_build_effects for playback effects.
+// Decides whether a sound can reach a listener, how much walls, portals and doors hold back, and which filter,
+// oscillators, effect parameters and mix bin the sound driver uses for it.
+// Start at sound_playback_build_effects for the effects of a playing sound. sound_platform_build_effect_buffer does the
+// same for a standalone effect track, and sound_effect_set_request_routing chooses the mix bin.
+// For what the level holds back, start at sound_listener_test_voice_obstruction, at the end, which runs in each frame.
+// sound_listener_is_unreachable, at the start, is the simpler test for choosing a sound's listener.
 // Portals are openings between regions of the level called clusters.
 
 #include "base_definitions.h"
@@ -42,6 +45,7 @@
 
 enum
 {
+	/* the types at the start of the block that describes a whole effect */
 	_sound_description_for_extra_voice_component = 4,
 	_sound_description_for_unsupported_component = 10,
 	/* a byte of s_effect_component_overrides::sources: a function or a constant, and its index */
@@ -52,6 +56,7 @@ enum
 	k_structure_intact_mask_bits = k_breakable_surfaces_state_size * CHAR_BIT,
 	k_door_side_count = 2,
 
+	/* the places of the two results of sound_portal_get_attenuation */
 	_portal_distance_attenuation = 0,
 	_portal_door_occlusion,
 	k_portal_result_count
@@ -101,7 +106,8 @@ bool sound_listener_is_unreachable(long listener_index, s_sound_transmission_vie
 	return result;
 }
 
-/* Returns the gain of one of the five speakers for a direction, from 0 to 1, or 1 for any other number. */
+/* Returns how loud one of the five speakers plays a sound from a direction, as a linear gain from 0 to 1.
+   A speaker number outside the five gives 1. */
 // @retail 0x222250
 real sound_effect_speaker_gain(vector3f const *direction, long speaker)
 {
@@ -120,9 +126,10 @@ real sound_effect_speaker_gain(vector3f const *direction, long speaker)
 
 // Sound processor parameter blocks
 
-/* The start of a block of effect parameters, which sound_driver_apply_effect_blocks reads. effect_mask has a
-   bit for each effect of the sound processor that the block goes to, offset is the place in the effect's
-   memory, and size is the number of bytes that follow. */
+/* The header of a parameter block, which sound_driver_apply_effect_blocks reads.
+   Each bit in effect_mask selects a processor effect. The skip flag disables the block.
+   A block either describes a whole effect or writes a part of its memory (a partial write). Only a partial write uses
+   offset, in bytes into that memory. size counts the bytes that follow the header. */
 struct s_effect_data_header
 {
 	dword effect_mask;
@@ -166,14 +173,16 @@ struct s_effect_component
 	s_effect_parameter *parameters;
 };
 
-// Parameter curves use the names in this array. Routing reads a separate name after the block.
+// The components of a sound effect. Each component's name selects its processor effects, speaker handling and
+// description type. Routing reads a separate name after this block (s_sound_effect_routing_entry).
 struct s_effect_components
 {
 	long count;
 	s_effect_component *components;
 };
 
-/* The function maps effect inputs to a parameter. Its period is in seconds. */
+/* A curve that turns an effect input into the value of a parameter. With the input time it repeats after period
+   seconds. */
 struct s_effect_function
 {
 	short input;	/* e_effect_input */
@@ -183,6 +192,7 @@ struct s_effect_function
 	real period;
 };
 
+// What replaces the default parameter values of one component: functions of the effect inputs, or constants.
 // Each set bit in parameter_mask consumes one source byte. The low bit selects functions
 // or constants and the remaining bits give the index in that array.
 struct s_effect_component_overrides
@@ -198,18 +208,24 @@ struct s_effect_component_overrides
 
 /* Supplies overrides for the components of a sound effect. The first effect in the playback settings
    is the template. It names the effect tag and supplies these overrides.
-   Each set bit in component_mask selects a component. The overrides follow the order of the set bits. */
+   Each set bit in component_mask selects a component. The overrides follow the order of the set bits.
+   The functions here replace the curve of the effect's impulse, not a parameter. sound_effect_impulses.cpp reads them
+   in s_sound_impulse_override, its view of this record. */
 struct s_effect_overrides
 {
 	long count;
 	s_effect_component_overrides *components;
-	byte unknown08[8];
+	long function_count;
+	struct s_sound_impulse_function *functions;
 	dword component_mask;
 };
+CHECK_OFFSET(s_effect_overrides, function_count, 8);
 
-/* Builds parameters for one speaker or the whole component (NONE). Curves convert time inputs to a fraction
-   of their own period. A single speaker also scales positional gain by its directional gain.
-   Partial writes encode reals in 24-bit fixed point. Whole effects keep reals and start with a type. */
+/* Writes the block of one component: its header and a value for each parameter, for one speaker or the whole
+   component (NONE). The value is the parameter's default, a constant or the result of a function, within the
+   parameter's limits.
+   Time inputs wrap to a fraction of the curve's nonzero period in seconds. A speaker's directional gain scales
+   positional gain. Partial writes use 24-bit fixed point for reals. Whole effects keep reals and start with a type. */
 // @retail 0x2222c0
 void sound_effect_build_component_block(s_effect_component const *component, s_effect_component_overrides const *overrides,
 	s_effect_inputs const *inputs, long speaker, s_effect_data_block *block)
@@ -293,7 +309,7 @@ void sound_effect_build_component_block(s_effect_component const *component, s_e
 			source_index++;
 		}
 
-		// Clamp before encoding. Whole effects take reals directly, partial writes take fixed point.
+		// Both formats round integers. Only partial writes use fixed point for reals.
 		parameter_value = CLAMP_TO_RANGE(parameter_value, parameter->minimum, parameter->maximum);
 		if (component->header.flags & _sound_effect_data_whole_effect_flag)
 		{
@@ -322,8 +338,8 @@ void sound_effect_build_component_block(s_effect_component const *component, s_e
 	}
 }
 
-// Builds the buffer of effect parameters for the sound processor. The first word counts each component
-// once even when it produces a block per speaker. Each block starts on a word boundary, but buffer_size
+// Builds the buffer of effect parameters for the sound processor and writes its size in bytes. The first word counts
+// each component once even when it produces a block per speaker. Each block starts on a word boundary, but buffer_size
 // excludes the padding.
 // @retail 0x2225a0
 void sound_effect_build_dsp_buffer(s_effect_overrides const *overrides, s_effect_components const *components,
@@ -366,7 +382,8 @@ void sound_effect_build_dsp_buffer(s_effect_overrides const *overrides, s_effect
 	}
 }
 
-// Routing reads the name at offset 8 of the first entry, after its components block.
+// An entry of a sound effect tag: the components that build the parameters and the name from which routing chooses the
+// mix bin.
 struct s_sound_effect_routing_entry
 {
 	s_effect_components components;
@@ -375,7 +392,8 @@ struct s_sound_effect_routing_entry
 
 CHECK_OFFSET(s_sound_effect_routing_entry, name, 8);
 
-/* the entries of a sound effect tag. Only the first one is read */
+/* The entries of a sound effect tag. Only the first one is read. components is the same pointer, for the components
+   at the start of that entry. */
 struct s_sound_effect_tag_view
 {
 	byte unknown00[0x14];
@@ -387,15 +405,21 @@ struct s_sound_effect_tag_view
 	};
 };
 
-// Playback supplies an effect tag and overrides for its components.
+// An effect of the playback settings: its effect tag, overrides for the components, and the companions, which are extra
+// sounds and loops. sound_effect_playback.cpp plays the companions and reads them as s_sound_companion_event_group.
+// sound_effect_impulses.cpp reads the tag and overrides as s_sound_impulse_template.
 struct s_playback_sound_effect
 {
 	byte unknown00[4];
 	long definition_tag_index;
-	byte unknown08[0x20 - 8];
+	long companion_count;
+	struct s_sound_companion_event_entry *companions;
+	byte unknown10[0x20 - 0x10];
 	long override_count;
 	s_effect_overrides *overrides;
 };
+CHECK_OFFSET(s_playback_sound_effect, companion_count, 8);
+CHECK_OFFSET(s_playback_sound_effect, override_count, 0x20);
 
 /* The filters, oscillators and effects of platform playback settings (s_sound_platform_playback_settings).
    An LFO is a low frequency oscillator, which makes a setting rise and fall. */
@@ -413,7 +437,7 @@ struct s_platform_playback_view
 };
 CHECK_OFFSET(s_platform_playback_view, effect_count, 0x2c);
 
-/* a play state (s_sound_play_state) */
+/* The part of a sound's play state (s_sound_play_state) that routing reads and changes. */
 struct s_sound_effect_request
 {
 	dword flags;	/* e_sound_play_state_flag */
@@ -433,10 +457,9 @@ static inline s_playback_sound_effect *sound_effect_source_get_template(s_platfo
 	return source->effect_count > 0 ? source->effects : NULL;
 }
 
-// Chooses the driver's voice buffer and mix bin for a sound that is about to start.
-// A mix bin collects sound for a speaker or for further processing. The name in the first entry of the
-// effect tag determines the routing. The settings that the request selects take precedence over the sound
-// tag's own when they contain an effect.
+// Requests the mix bin, and for the extra voice also the voice buffer, that a sound's effect needs. A mix bin collects
+// sound for a speaker or effect. The first effect's first entry names the bin. The sound tag's defaults supply the
+// effect if the selected settings have none. Missing entries and lookups of NONE leave requests unchanged.
 // @retail 0x2226b0
 void sound_effect_set_request_routing(long tag_index, s_sound_effect_request *request)
 {
@@ -491,6 +514,9 @@ void sound_effect_set_request_routing(long tag_index, s_sound_effect_request *re
 
 // Playback filters, oscillators and sound effects
 
+// The filter, the two oscillators and the effect that the driver applies to one sound. The driver reads it as
+// s_sound_channel_parameters. Each setting of a filter or oscillator lies between two bounds. interpolation blends
+// between them, with random variation from seed. The caller fills in both.
 // The driver uses the combined oscillator for both filter cutoff and amplitude.
 struct s_sound_playback_effects
 {
@@ -535,9 +561,10 @@ static inline s_effect_components *sound_effect_tag_get_components(long tag_inde
 	return ((s_sound_effect_tag_view *)g_tag_instances[tag_index & k_tag_index_mask].bytes)->components;
 }
 
-/* Collects the sound's filter and oscillators and builds its effect buffer for the driver.
-   The selected playback can override each default filter or oscillator independently.
-   If either playback enables an effect, the selected playback must supply it. */
+/* Collects the filter and oscillators of a playing sound and builds its effect buffer. The selected settings
+   override individual defaults. Without defaults, omitted pointers keep the caller's values.
+   If either first effect has a definition tag and overrides, the selected playback must
+   supply a first effect with overrides and a nonempty definition. Otherwise the size is zero. */
 // @retail 0x222770
 void sound_playback_build_effects(long tag_index, long handle, s_effect_inputs const *inputs,
 	s_sound_playback_effects *effects)
@@ -568,7 +595,7 @@ void sound_playback_build_effects(long tag_index, long handle, s_effect_inputs c
 		}
 	}
 
-	// The selected playback replaces only the entries it supplies.
+	// Override individual defaults and check the selected playback's first effect.
 	if (playback && playback != default_playback)
 	{
 		void *filter = tag_block_get_first(playback->filter_count, playback->filters);
@@ -609,8 +636,9 @@ void sound_playback_build_effects(long tag_index, long handle, s_effect_inputs c
 	}
 }
 
-/* Writes the effect data of playback settings that belong to no sound. Without an effect the buffer is left
-   as it is. */
+/* Builds the effect buffer for a standalone track. The handle must not select a sound tag.
+   Leaves the buffer unchanged unless the first effect has a definition tag and overrides.
+   The definition must have a first entry. */
 // @retail 0x2228d0
 void sound_platform_build_effect_buffer(long handle, s_sound_effect_buffer *buffer, s_effect_inputs const *inputs)
 {
@@ -631,9 +659,10 @@ void sound_platform_build_effect_buffer(long handle, s_sound_effect_buffer *buff
 
 // Sound through walls, portals and doors
 
-// Writes the distance attenuation and door occlusion for a sound in another cluster. Measures from the source
-// to the disk of the portal whose center is nearest the listener and takes door occlusion from the source
-// cluster. Without a portal, the distance attenuation is full and the door occlusion is zero.
+// Writes distance attenuation and door occlusion for a sound in another cluster, both from 0 to 1, to result
+// (_portal_distance_attenuation and _portal_door_occlusion). Attenuation grows with the distance from the sound to one
+// portal of the listener's cluster, the one whose center is nearest the listener. Occlusion is that of the sound's
+// cluster. Without a portal, attenuation is full and occlusion is zero.
 // @retail 0x222150
 void sound_portal_get_attenuation(long listener_cluster_index, real const *cluster_occlusions,
 	point3f const *listener_position, point3f const *sound_position, long sound_cluster_index, real *result)
@@ -668,12 +697,11 @@ PRIVATE inline void sound_obstruction_hit_point(point3f const *point, vector3f c
 	result->z = vector->k * fraction + point->z;
 }
 
-// Estimates how much walls, portals and doors reduce the sound that reaches the listener's camera.
-// Adds to obstruction the fraction of the path between the first wall hits from opposite ends.
-// This includes any open space between those hits. If the reverse trace misses, everything beyond the
-// first hit counts as blocked. A spatial sound that skips traces can use cluster distances instead.
-// Sets door occlusion and portal attenuation only between different known clusters.
-// Sounds in the camera's leaf, a small convex piece of the level's space, keep their current values.
+// Runs one test: adds the obstruction by walls and sets the losses through portals and doors.
+// A sound in the camera's own leaf, a small convex region of the level, keeps its values.
+// Obstruction includes open space between the first hits from opposite ends, or all space beyond the first hit if the
+// reverse trace misses. Spatial sounds that skip traces use cluster distances and need valid indices when the clusters
+// differ.
 // @retail 0x221e30
 void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, real const *cluster_occlusions,
 	s_local_camera const *camera)
@@ -683,7 +711,7 @@ void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, 
 		real blocked_fraction = 0.0f;
 		s_structure_bsp_tag *bsp = g_loaded_level_section;
 
-		// Trace from both ends to estimate how much of the path lies inside walls.
+		// After a hit from the camera, trace back from the source to estimate the blocked part of the path.
 		if (!test->skips_collision_traces)
 		{
 			s_bsp_trace_result forward_result;
@@ -703,7 +731,7 @@ void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, 
 					blocked_fraction = 1.0f - reverse_result.fraction - forward_result.fraction;
 					blocked_fraction = CLAMP_TO_RANGE(blocked_fraction, 0.0f, 1.0f);
 
-					// Save the two hit points only when they bound a positive interval.
+					// Save the two hit points only when they bound a positive interval. Nothing reads them.
 					if (blocked_fraction > 0.0f)
 					{
 						test->has_obstruction_hits = true;
@@ -730,14 +758,11 @@ void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, 
 				k_minimum_sound_path_distance ? (direct_distance + cluster_distance) : k_minimum_sound_path_distance);
 		}
 
-		// Only different, known clusters can have a door between them.
+		// Update door and portal losses between known, distinct clusters.
 		if (camera->cluster_index != NONE && test->cluster_index != NONE &&
 			camera->cluster_index != test->cluster_index)
 		{
-			// Non-spatial sounds use the cluster's door occlusion directly. Spatial sounds get zero
-			// occlusion without a portal. Each cluster's environment path identifies the portals that
-			// lead to another sound environment. Portal attenuation applies only when the two clusters
-			// have different environment path indices.
+			// Only spatial sounds with different paths to other sound environments use portal attenuation.
 			if (test->is_non_spatial)
 			{
 				test->portal_attenuation = 0.0f;
@@ -774,8 +799,9 @@ struct s_cluster_occlusion_table
 	}
 };
 
-// Tests the paths from one listener to the sounds that it hears, which are its entries in the batch. Builds the door
-// occlusion of each cluster once, then tests the paths one by one.
+// Measures what walls, portals and doors hold back from each sound that this listener hears.
+// First finds how much the doors block each cluster, then runs the listener's tests in the batch with that one table.
+// Requires a valid local player index. An unknown camera cluster leaves the batch unchanged.
 // @retail 0x221a70
 void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voice_position_batch *batch)
 {
@@ -802,7 +828,7 @@ void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voic
 						real door_occlusion = sound_portal_get_obstruction(portal_reference);
 						dword side_masks[k_door_side_count][k_maximum_clusters / k_bit_vector_dword_bits];
 						// Both masks use an empty constructor to match the original's code.
-						// sound_door_get_cluster_masks fills both sides.
+						// Each side gets only enough words for this level's clusters.
 						vector_constructor_iterator(side_masks, sizeof(side_masks[0]), k_door_side_count,
 							havok_noop_constructor);
 						sound_door_get_cluster_masks(bsp, side_masks[0], door_index, side_masks[1]);

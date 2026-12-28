@@ -3,7 +3,9 @@
    and s_decal_globals for the lists and recent placement attempts.
    A cluster is a region of the level that the renderer can test for visibility. Copies in
    neighboring clusters share the original's vertices and follow its fade one update behind.
-   Each view draws the group at most once, in the layer chosen by the decal tag. */
+   Each view draws the group at most once, in the layer chosen by the decal tag (its settings).
+   decals_update_clusters places the level's marks as regions appear. decals_frame_update
+   fades temporary marks and removes expired groups. */
 
 #ifndef DECAL_RECORDS_H
 #define DECAL_RECORDS_H
@@ -26,7 +28,7 @@ enum e_decal_layer
 	_decal_layer_after_lights = 1,
 	_decal_layer_double_multiply = 2,  /* a middle gray changes nothing */
 	_decal_layer_multiply = 3,
-	_decal_layer_maximum = 4,  /* the brighter of the two */
+	_decal_layer_maximum = 4,  /* maximum per color channel */
 	_decal_layer_inverse_alpha = 5,  /* covers where the alpha of its bitmap is low */
 	_decal_layer_test = 6,  /* plain red, in front of everything */
 	k_decal_layer_count = 7,
@@ -36,11 +38,11 @@ enum e_decal_layer
    Each decal forms its own group with its copies in other clusters. */
 enum
 {
-	k_decal_chain_shares_choices_flag = 1,  /* the next decal of the chain takes the same random choices */
+	k_decal_chain_shares_choices_flag = 1,  /* share angle, sequence and random fractions with the next tag */
 	_decal_color_interpolation_bit = 1,  /* two bits, the flags of color_interpolate */
 	k_decal_color_interpolation_mask = 3,  /* after the shift */
-	k_decal_follows_direction_flag = 8,  /* turned along the direction of the hit */
-	k_decal_snaps_direction_flag = 0x20,  /* that turn is one of eight */
+	k_decal_follows_direction_flag = 8,  /* follow the hit if it points into the surface past the threshold */
+	k_decal_snaps_direction_flag = 0x20,  /* snap the tangent to one of eight directions against the hit */
 	/* Height uses the bitmap height to width ratio once for a whole bitmap, twice for a sprite. */
 	k_decal_scale_height_by_aspect_flag = 0x100,
 };
@@ -55,7 +57,9 @@ enum
 	k_decal_is_permanent_flag = 2,
 };
 
-/* The tag of a decal. A random value between its two limits is taken for the radius, the color and the two times. */
+/* Settings for one decal. Random fractions choose the radius, lifetime and fade time
+   and blend the two colors by red, green and blue or by hue, saturation and value.
+   A chain can share the fractions. */
 struct s_decal_tag_settings
 {
 	union
@@ -66,11 +70,10 @@ struct s_decal_tag_settings
 	short wrap_mode;  /* selects distance and angle limits for extending the decal onto neighboring faces
 	                     in g_decal_wrap_settings_table */
 	short layer;  /* e_decal_layer */
-	word nearby_limit;  /* reject placement at this many recent nearby attempts with the same tag.
-	                       Zero skips both the test and the recording of attempts. */
+	word nearby_limit;  /* limit on recent nearby attempts with this tag. Zero skips testing and recording. */
 	byte unknown08[4];
-	long next_tag_index;  /* the next decal of the chain, placed together with this one, or NONE */
-	real minimum_radius;  /* radii in world units */
+	long next_tag_index;  /* next tag to try on the same hit after creation succeeds, or NONE */
+	real minimum_radius;  /* projection uses the mesh's units, local to an instance or world units for the level */
 	real maximum_radius;
 	real nearby_scale;  /* multiplies maximum_radius for the nearby test. Zero counts as one. */
 	color3f color_from;
@@ -114,7 +117,8 @@ CHECK_OFFSET(s_decal_texture_settings, bitmap_index, 0x20);
 CHECK_LAYOUT(k_decal_texture_settings_offset + offsetof(s_decal_texture_settings, bitmap_index) ==
 	offsetof(s_decal_tag_settings, bitmap_index));
 
-/* A vertex as the vertex cache holds it, with u, v and the luminance in 32 bits (vector3d_pack) */
+/* A vertex as the vertex cache holds it. vector3d_pack packs texture coordinates u and v
+   and the vertex brightness into 32 bits. */
 struct s_decal_quad_vertex
 {
 	point3f position;
@@ -124,9 +128,8 @@ CHECK_SIZE(s_decal_quad_vertex, 0x10);
 
 /* One entry in g_decals. The salt distinguishes successive uses of the same record slot.
    It forms the high 16 bits of the decal index. A copy keeps its own slot's salt.
-   The vertex cache keeps the group's shared block if the group head is permanent or
-   protected. A protected temporary group can lose that protection to make room and
-   still expires on time. */
+   The vertex cache keeps the group's shared block while its head is permanent or protected.
+   Temporary groups can lose protection to make room and still expire on time. */
 struct s_decal_datum
 {
 	short salt;
@@ -146,14 +149,14 @@ struct s_decal_datum
 	short cluster_index;  /* NONE on the unassigned list */
 	point3f position;  /* hit point, in instance coordinates for a hit on an instance */
 	long creation_time;  /* game tick */
-	real lifetime;  /* seconds, 0 for no end */
+	real lifetime;  /* seconds, 0 for no end. Ignored for permanent decals. */
 	real fade_time;  /* seconds at the end of the lifetime */
 	union
 	{
 		dword color;
 		struct
 		{
-			byte rgb_bytes[3];
+			byte bgr_bytes[3];  /* blue, green, red in memory */
 			byte alpha;
 		};
 	};
@@ -186,25 +189,27 @@ CHECK_OFFSET(s_decal_datum, tag_index, 0x2c);
 CHECK_OFFSET(s_decal_datum, next_index, 0x34);
 CHECK_OFFSET(s_decal_datum, first_index, 0x38);
 
-/* Records a placement attempt for the limit on similar decals nearby. Even attempts
-   that fail later can count. expires is in game seconds, with 0 for never.
-   When all slots are in use, the search favors the lowest frame number and takes
-   the last entry in a tie. If the current choice has frame zero, the next entry
-   replaces it regardless of age. */
+/* Records a nearby attempt, even one that later fails. expires is in game seconds, 0 for never.
+   Only attempts with the same tag and a positive stored radius count, including spheres that just touch.
+   An entry stops counting at expiry but becomes reusable by age only afterward.
+   Take the first empty or expired slot, else the last with the lowest frame number.
+   The next entry always replaces a choice with frame zero. */
 struct s_decal_recent_placement
 {
 	long tag_index;  /* or 0 for an empty entry */
-	point3f position;  /* hit point in world space */
-	real radius;  /* maximum tag radius times nearby_scale. The nearby test adds the two radii. */
-	point3f requested_position;  /* original hit point, also kept for attempts on neighboring surfaces */
+	point3f position;  /* this attempt's world-space hit point, used for the distance test */
+	real radius;  /* maximum tag radius times nearby_scale (0 means 1). Add both radii to test. */
+	point3f original_hit_position;  /* first hit in world space, shared by attempts on neighboring surfaces */
 	long placement_pass_kind;  /* e_decal_placement_pass */
 	real expires;
 	dword frame;  /* render frame used to choose a slot for reuse */
 };
 CHECK_SIZE(s_decal_recent_placement, 0x2c);
+CHECK_OFFSET(s_decal_recent_placement, original_hit_position, 0x14);
 
-/* The decals in the game state: a list for each layer and cluster and one for the decals in no cluster.
-   protected_count counts protected records. decal_create can leave an increment behind. */
+/* One list per layer and cluster, plus one for unassigned decals. Counts include copies.
+   decal_create can overcount protection when joining a group and leave either count
+   incremented on rejection. */
 struct s_decal_globals
 {
 	long layer_cluster_heads[k_decal_layer_count][k_decal_cluster_limit];
@@ -221,7 +226,8 @@ extern s_decal_globals *g_decal_globals;
 /* Allocates the decal records and the decal lists of the game state, and sets up the vertex cache. */
 void decals_allocate_pool(void);
 
-/* Forgets the decal records and releases the vertex buffer and the vertex cache. */
+/* Drops the decal pool pointer and releases the vertex buffer.
+   The game state allocator ignores the request to free the vertex cache. */
 void decals_free_vertex_memory(void);
 
 /* Empties all lists and frees every decal for a new map. */
@@ -231,42 +237,44 @@ void decals_initialize_for_new_map(void);
    and closes the record pool. */
 void decals_end_map(void);
 
-/* Copies the group's first decal into another cluster. source_index must name the group head.
-   The caller chains the copies by next_in_group_index. Returns the copy's index or NONE if the pool is full. */
+/* Copies the group's first decal into another cluster and returns the copy's index or NONE if the pool is full.
+   source_index must name the group head. The caller chains the copies by next_in_group_index. */
 long __stdcall decal_copy_to_cluster(long cluster_index, long source_index);
 
-/* Moves the decals of the unassigned list into the clusters that their positions lie in, when a part of
-   the level has been loaded. One that lies in no cluster stays in the list. */
+/* Moves unassigned decals into the clusters at their stored positions when a section of the level
+   loads, even for instance coordinates. Decals outside all clusters stay unassigned. */
 void decals_update_locations(void);
 
 /* Deletes permanent groups whose first decal is in a cluster with level decal placements.
    Moves all remaining decals from the cluster lists to the unassigned list. */
 void decals_leave_structure_bsp(void);
 
-/* Places level decals in newly visible clusters and removes permanent groups headed in clusters
-   that leave the visible set. Only clusters with level decal placements take part.
-   The two addresses point to masks with one bit per cluster. */
+/* Tries to place level decals in newly visible clusters and deletes permanent groups whose
+   first decal is in a cluster that leaves view. Only clusters with level decal placements
+   take part. Each address points to a mask with one bit per cluster. */
 void __stdcall decals_update_clusters(long previous_mask_address, long current_mask_address, long cluster_count);
 
-/* Allocates a decal record, links it into its layer and cluster and records its vertex cache block.
-   The caller fills in the position, creation time, lifetime, fade time and drawing data.
-   NONE for first_index starts a group. Otherwise first_index names the group head
-   and the caller must set the previous member's next_in_group_index to the new index.
-   Returns the decal index, or NONE if allocation fails or too many decals remain protected. */
+/* Allocates and links a decal in its layer and cluster and returns its index or NONE if the pool is full
+   or too many decals remain protected. The caller fills in position, times and drawing data.
+   NONE for first_index starts a group. Otherwise pass the head and link the previous member's
+   next_in_group_index to the new decal. Failure leaves the vertex block with the caller.
+   A failed protection check can leave a stale head index in the block's owner entry. */
 long __fastcall decal_create(
 	long vertex_block_index, long first_index, short cluster_index, short layer, bool permanent);
 
-/* Starts a cache frame and ages each group if the pool is valid. Copies get the head's
-   opacity from before this update. */
+/* Starts a cache frame and ages groups in a valid pool.
+   Surviving copies get the head's previous opacity. */
 void __fastcall decals_frame_update(void);
 
-/* Clears cache protection on every decal and deletes every temporary group. */
+/* Clears cache protection if the pool is valid. Always starts a cache frame
+   and scans for groups with temporary heads to delete. */
 void __fastcall decals_delete_all_temporary(void);
 
-/* Deletes permanent groups whose first decal is in this cluster, or in the unassigned list for NONE. */
+/* Deletes permanent groups headed in this cluster or, for NONE, on the unassigned list. */
 void __fastcall decals_delete_permanent_in_cluster(short cluster_index);
 
-/* Deletes a decal and the copies that follow it in its group. */
+/* Deletes this decal and all following copies.
+   Leaves the shared block, counts and any preceding group link unchanged. */
 void __fastcall decal_delete_group(long decal_index);
 
 #endif

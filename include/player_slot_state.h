@@ -7,7 +7,7 @@
 
 #include "base_definitions.h"
 
-/* Offered to a player who has not chosen a level. */
+/* Default level for a profile without a file or when no level is available. */
 enum { k_default_campaign_level = 1 };
 
 struct s_player_properties;
@@ -18,19 +18,20 @@ struct s_player_properties;
    slot's settings. Keeps an unassigned team as NONE and clamps other team numbers to 0 through 16. */
 void __fastcall player_slot_get_session_record(long index, dword *xuid, s_player_properties *record);
 
-/* Sends the slot's record and voice flags only if it has a session user. */
+/* Stores the session user's record and voice flags for the next roster update.
+   Does nothing without a session user. */
 void __fastcall player_slot_send_session_record(long index);
 
-/* Takes the profile out of the slot: clears it, releases its file index and clears the signed-in flag.
+/* Clears a signed-in slot's profile and signed-in flag and releases any file index.
    The session user stays. */
 void __fastcall player_slot_clear_profile(long index);
 
-/* Updates the slot's display name. Online slots use the gamertag, numbered for guests. Other slots use
-   the signed-in profile's name or an empty string. If the slot has a session user, the session receives
-   the updated record. */
+/* Updates the display name. Online slots use the gamertag, numbered for guests.
+   Offline slots use the signed-in profile's name or an empty string.
+   If the slot has a session user, stores the updated record for the next roster update. */
 void __fastcall player_slot_update_name(long index);
 
-/* Marks whether the slot has an online user, and renames the slot when it no longer has one. */
+/* Sets the online flag without changing the stored user. Passing false also refreshes the name. */
 void __fastcall player_slot_set_online(long index, bool active);
 
 /* Stores the gamertag in the profile for a signed-in, non-default profile with a file index. */
@@ -40,11 +41,11 @@ void __fastcall player_slot_remember_gamertag(long index, char const *name);
    whether the slot is signed in with a profile. */
 bool __fastcall player_slot_is_guest(long index);
 
-/* Counts the slots with an online user that is not a guest. */
+/* Counts slots marked online whose stored users are not guests. */
 short __fastcall player_slots_count_online_accounts(void);
 
-/* Counts the other slots whose online user belongs to this slot's account. It is 0 when this slot is
-   itself a guest. */
+/* Counts other online slots with this slot's stored user ID, even if this slot is offline.
+   Returns zero for a guest. The other slots' guest flags do not matter. */
 short __fastcall player_slot_count_guests(long controller);
 
 /* Signs out every other online slot with the account holder's user ID.
@@ -54,10 +55,10 @@ void __fastcall player_slot_sign_out_guests(long controller);
 /* Gets a mask of the slots that are signed in with a profile. */
 word __fastcall player_slots_signed_in_mask(void);
 
-/* Gets a mask of the slots that have an online user. */
+/* Gets a mask of the slots marked online. */
 word __fastcall player_slots_online_mask(void);
 
-/* Tells whether any of the four slots has an online user. */
+/* Returns true if any of the four slots is marked online. */
 bool __fastcall player_slots_has_online_user(void);
 
 /* Gets the name of the slot's player, or NULL if the slot is not signed in. */
@@ -69,49 +70,47 @@ long __fastcall player_slot_get_last_playlist(long index);
 /* Remembers the chosen matchmaking playlist only for a signed-in profile. */
 void __fastcall player_slot_set_last_playlist(long index, long playlist_index);
 
-/* Packs the activity, multiplayer mode, lobby privacy and elapsed minutes for friends.
-   Does nothing if the slot is offline. Privacy is zero outside a party, otherwise
-   session_lobby_get_privacy() plus one. Positive state_minutes take precedence over session_minutes.
-   Only a change to the packed value marks it for sending. */
+/* Packs activity, multiplayer mode, privacy and elapsed minutes for online players' friends.
+   Pass zero for lobby_privacy outside a party, otherwise session_lobby_get_privacy() plus one.
+   Positive state_minutes override session_minutes. Marks changes to the packed value for sending. */
 void __fastcall player_slot_set_presence(
 	long index, long state, long multiplayer_mode, long lobby_privacy, short state_minutes, short session_minutes);
 
-/* Remembers the campaign level chosen last, in the global preferences and in each profile that has a
-   file index. Only the preferences store NONE. */
+/* Remembers the last chosen campaign level in global preferences and in each signed-in profile
+   with a file index. Only the preferences store NONE. */
 void __fastcall player_slots_set_campaign_level(long map_id);
 
-/* Sets the saved campaign flag if the profile has a file index.
-   The caller can set it before the campaign save finishes. */
+/* Sets the saved campaign flag for a signed-in profile with a file index.
+   The caller can set it before the save finishes. */
 void __fastcall player_slot_mark_campaign_saved(long index);
 
-/* Returns true if the profile has a file index and its saved campaign flag is set.
-   This does not establish that the save has finished. */
+/* Returns true for a signed-in profile with a file index and the saved campaign flag.
+   The save may still be running. */
 bool __fastcall player_slot_has_saved_campaign(long index);
 
-/* Writes the furthest known campaign level to best_map_id and its difficulty to best_difficulty.
-   Ties favor the harder difficulty. Without a profile index or a recognized level, writes NONE
-   and normal difficulty. */
+/* Writes the highest recognized campaign map ID reached to best_map_id and its difficulty
+   to best_difficulty. Ties favor the harder difficulty. Writes NONE and normal difficulty
+   if the slot is signed out, the profile has no file index or no level is recognized. */
 void __fastcall player_slot_get_furthest_level(long index, long *best_map_id, long *best_difficulty);
 
 /* Returns the furthest campaign level among signed-in profiles with file indices, or NONE. */
 long __fastcall player_slots_get_furthest_level(void);
 
-/* Opens the screen where the player chooses a profile. If the window manager requires online play
-   and the network is down, it shows a warning instead. Set online to request online sign-in after
-   profile selection. This can lead to account selection or a passcode prompt. If the network has
-   stopped by then, the screen closes without signing in. */
+/* Opens the profile picker or warns if the window manager requires online play and the network is down.
+   Set online to request online sign-in, which may open the account picker or a passcode prompt.
+   If the network is down after an existing profile loads, the online picker closes without signing in. */
 void __fastcall player_slot_open_profile_screen(long controller, bool online);
 
-/* Loads the saved profile and opens the account picker if already logged on or if the network is running
-   and no slot is signed in. Otherwise it tries to sign in locally. Local sign-in requires a successful
-   profile load and a file index. */
+/* Loads the profile once for its name and again for sign-in. Regardless of either result, opens the
+   account picker if logged on or if the network is running and no slot is signed in.
+   Otherwise local sign-in requires a successful second load and a file index other than NONE. */
 void __fastcall player_slot_sign_in_profile(long controller, long profile_index);
 
 /* Ends the logon, signs every slot out and leaves both network sessions. */
 void __fastcall player_slots_sign_out_all(void);
 
-/* Tells whether the slot's player may use voice. System link always allows it. Online voice requires a
-   non-guest user ID with no voice restriction. */
+/* Returns true if the slot's player has permission to use voice. System Link always allows it.
+   Otherwise the current logon must list a non-guest user with a nonzero ID and no voice restriction. */
 bool __fastcall player_slot_can_use_voice(long index);
 
 /* Looks up the slot's clan again. Cancels both lookups that are under way and clears the clan record.
@@ -137,8 +136,9 @@ void __fastcall player_slot_sign_out(long index);
    The unsaved flags stay set. */
 void __fastcall player_slots_save_changed_profiles(void);
 
-/* Starts saves for changed profiles in signed-in slots. request_group is the address of the
-   c_saved_game_request_group to add the requests to, or zero for separate saves. */
+/* Saves changed signed-in profiles with file indices. Pass the address of a
+   c_saved_game_request_group or zero for separate saves. Saves run synchronously
+   if request allocation fails or a separate background write cannot start. */
 void __fastcall player_slots_start_saving_profiles(long request_group);
 
 /* Sets up the gamepad as the profile wants it. A button layout other than the default changes two entries of the
@@ -166,8 +166,9 @@ void __fastcall controller_reconnect_dialog_update(void);
 /* Gets the scenario path of the level that player_slots_get_campaign_level gives, or an empty string. */
 char const *__fastcall player_slots_campaign_level_path(void);
 
-/* Sends status changes to friends for logged-on non-guests. A session is required for the playing and
-   joinable flags. Playing also requires a multiplayer mode. Voice and online status are independent. */
+/* Sends non-guests' status changes to friends while logged on. Playing and joinable require
+   a party listing ID. Playing also needs a multiplayer mode, and joinable needs room for a player.
+   Voice and online status are independent of the listing. */
 void __fastcall player_slot_update_friends_status(long index);
 
 #endif

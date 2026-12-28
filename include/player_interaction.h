@@ -23,7 +23,7 @@ enum e_interaction_kind
 	_interaction_flip_vehicle
 };
 
-/* For a weapon, the flags tell which hand can take it or swap for it. */
+/* The flags show whether each hand can add the weapon or swap for it. */
 enum e_interaction_weapon_flags
 {
 	k_interaction_pickup_flag = 1 << 0,
@@ -51,24 +51,20 @@ CHECK_OFFSET(s_target_candidate, object_index, 4);
 struct s_player_loadout;
 struct s_game_options;
 
-/* Tries to apply a power-up to the player and consumes it on success.
-   A pickup can overcharge the shield, heal the player or add time to camouflage.
-   A second timer counts down without changing the unit. Equipment marked
-   _equipment_no_effect gives the pickup message without granting a power.
-   Ignores items pending deletion or with no positive duration in ticks.
-   The caller removes carried equipment even on failure. */
+/* Tries to overcharge shields, heal the player or extend a timed effect. Success consumes the item.
+   The second timer has no effect on the unit. _equipment_no_effect reports a pickup without granting a power.
+   Skips items pending deletion or with nonpositive signed short tick counts. The caller always removes carried items. */
 void __fastcall player_activate_powerup(long player_index, long object_index);
 
 /* Tells whether the object of a target still exists and is of one of the types in the mask. */
 bool __fastcall player_interaction_target_has_type(s_target_candidate *candidate, dword type_mask);
 
-/* Makes the controls of a local player take their weapon choice from the unit again. */
+/* Makes local controls take their next weapon selection from the unit and cancels any switch on button release. */
 void __fastcall player_reset_weapon_selection(long player_index);
 
 /* Records whether any or all players are dead for the revert timer.
-   Players awaiting their first spawn count as alive. The port can keep a unit for a later
-   spawn. After the first spawn, a player with only that kept unit counts as neither alive
-   nor dead. */
+   Players awaiting their first spawn count as alive. After that, the port ignores
+   players whose only unit is a campaign unit saved for a later spawn. */
 void __fastcall players_update_dead_flags(void);
 
 /* Returns the player's saved loadout from the game options, or NULL if the player's
@@ -89,21 +85,18 @@ void __fastcall unit_apply_idle_control(long unit_index);
 /* Releases the unit, user and controller but keeps the player slot and records the departure tick. */
 void __fastcall player_leave_game(long player_index);
 
-/* Copies both loadouts to the next level's options. The campaign player model at the
-   first starting location selects which loadout to update, as in player_get_saved_loadout.
-   Saves weapons and grenades by player identity or clears that loadout if there is no unit.
-   A seated player keeps only the two most recently readied weapons and the grenades.
-   The port uses the kept unit when the player has no current unit. */
+/* Copies both loadouts to the next level's options and updates the one selected by the first starting location.
+   Saves weapons and grenades by player identity. Riders keep the two most recently readied weapons as primary and spare.
+   The port uses the kept unit if necessary. Without a unit, the player loses the selected loadout. */
 void __fastcall players_save_loadouts(s_game_options *options);
 
 /* Clears unavailable choices in options (add main, add offhand, replace main, replace offhand).
-   Checks weapons that cannot be put away and the carry limit. Riding blocks both hands. */
+   Checks weapons that cannot be put away and the carry limit. A unit attached to another object cannot take weapons. */
 void __fastcall player_restrict_weapon_pickup_options(long player_index, long weapon_index, bool *options);
 
-/* Returns true if the flip offer still points to a vehicle to turn upright.
-   Asks the vehicle to turn upright, through the host on a distributed client.
-   A valid offer still returns true if the vehicle refuses or the distributed client
-   sends no request because the unit is not under local control. */
+/* Tries to flip a vehicle and returns true if the flip offer still names a vehicle.
+   Does not recheck whether it is overturned. Refusal or a distributed client
+   sending no request for a nonlocal unit still counts as true. */
 bool __fastcall player_interaction_flip_vehicle(long player_index, s_target_candidate *candidate);
 
 /* Returns true if the unit accepts the drop request or a distributed client tries to send it to the host.
@@ -117,16 +110,15 @@ bool __fastcall player_drop_hand_weapon(long player_index, bool primary);
    With local_only, includes only players assigned to a local user. */
 void __fastcall players_add_visible_clusters(dword *bits, bool local_only);
 
-/* Returns true if the unit accepts the request to put the weapon away or a distributed client
-   tries to send the request to the host. The weapon can still be in the hand when the call returns.
-   The client returns true even if the unit is not under local control and no request goes out.
-   Requires an occupied hand and permission to keep the weapon in inventory. */
+/* Tries to put away the chosen weapon. The pickup check rejects the weapon already in that hand,
+   so the call returns false. When the player releases the switch button, the caller then tries
+   to drop the offhand weapon. */
 bool __fastcall player_put_away_hand_weapon(long player_index, bool primary);
 
 /* Returns true if the unit accepts the pickup request or a distributed client tries to send it to the host.
    The distributed client returns true even if the unit is not under local control and no request goes out.
    Rechecks that the weapon is unclaimed and that the chosen hand can take it.
-   Prefers adding the weapon to swapping. */
+   Prefers adding the weapon to swapping. A failed pickup can still drop a weapon. */
 bool __fastcall player_interaction_pick_up_weapon(
 	long player_index, bool primary, s_target_candidate *candidate);
 
@@ -139,7 +131,8 @@ bool __fastcall player_interaction_pick_up_weapon(
    Distributed clients skip trades and return false for them. */
 bool __fastcall player_interaction_use_target(long player_index, s_target_candidate *candidate);
 
-/* Checks and applies each player's submitted settings again after the teams in play change. */
+/* Checks and reapplies each player's submitted settings after the teams in play change.
+   This can move a player to another team. */
 void __fastcall players_reapply_configurations();
 
 /* Returns true if the unit receives the saved loadout and every specified weapon.
@@ -148,7 +141,8 @@ void __fastcall players_reapply_configurations();
    the unit keeps the rest and the call returns false. */
 bool __fastcall unit_apply_loadout(s_player_loadout const *loadout, long unit_index);
 
-/* Applies movement, aim, triggers and weapon choices to the unit and updates its motion sensor flag. */
+/* Applies movement, aim and triggers and updates the unit's motion sensor flag.
+   Weapon choices require matching selection versions. */
 void __fastcall player_apply_unit_controls(long player_index, long unit_index, s_player_action const *input);
 
 /* Writes an s_player_action_target with the best nearby offer and a separate enemy in melee reach.
@@ -156,16 +150,14 @@ void __fastcall player_apply_unit_controls(long player_index, long unit_index, s
    parent, or who has no unit, gets NONE for both object indices. */
 void __stdcall player_find_interaction_target(long player_index, void *output);
 
-/* Checks nearby weapons and equipment for items the player can collect by touch.
-   The player must be on foot. The search checks up to 16 objects. Children of crates
-   and machines share that limit with the initial search results. */
+/* Tries to collect ammunition, weapons and equipment by touch for a unit without a parent.
+   The 16-object limit includes children of crates and machines. */
 void __stdcall player_touch_nearby_items(long player_index);
 
-/* Returns true if the player and an AI unit can trade primary weapons.
-   The caller rules out enemies. The player must be in front of the actor and aim
-   within about 37 degrees of its head. The heads must be less than one world unit
-   apart and must not coincide. Both must be able to replace their primary weapon
-   with the other's. */
+/* Returns true if the player and an AI unit qualify for a primary weapon trade offer.
+   The caller rules out enemies. The player must stand in front and aim within about
+   37 degrees of the actor's head. Head distance must be at least 0.0001 world units
+   and less than one. Both must allow the swap. Even failure can request animations. */
 bool __stdcall player_can_trade_weapons(long player_index, long unit_index);
 
 #endif

@@ -29,7 +29,7 @@ short sound_pitch_range_next_permutation(short pitch_range_index, s_sound_defini
 
 	dword used_mask = sound_permutation_get_used_mask(history_tag, set);
 	short permutation = sound_choose_unused_permutation(history_tag, (short)pitch_range_index, &used_mask,
-		(short)sound_get_previous_permutation(set, history_tag), &g_random_seeds->seed, NULL, false);
+		(short)sound_get_previous_permutation(set, history_tag), &g_random_seeds->local_seed, NULL, false);
 	sound_permutation_set_used_mask(set, history_tag, used_mask);
 	set->sound_set_previous_permutation(history_tag, (byte)permutation);
 	return permutation;

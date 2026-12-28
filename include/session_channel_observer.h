@@ -1,10 +1,8 @@
 /* The party, the party being joined, the match and the simulation share one channel per remote machine.
-   The network observer connects those machines, tracks packet delivery and divides the available
-   bandwidth between game traffic and voice.
-   Start with s_network_observer_channel for one machine's connection and send limits.
-   s_network_observer holds the shared limits. network_observer_update runs both once per frame.
-   The declarations after s_network_observer also give access to the network clock and the session
-   list used to find clock offsets. */
+   The observer connects the machines, tracks packet delivery and divides bandwidth between game and voice.
+   s_network_observer_channel holds one connection's limits. s_network_observer holds shared limits.
+   network_observer_update checks channels before each frame's sends. Budgets and trials run on timers.
+   The declarations below also give access to the network clock and the session list used to find clock offsets. */
 
 #ifndef SESSION_CHANNEL_OBSERVER_H
 #define SESSION_CHANNEL_OBSERVER_H
@@ -19,7 +17,8 @@
 #include "network_qos.h"
 #include <xtl.h>
 
-/* The simulation watcher follows the three session owners. Each channel needs one link connection. */
+/* The simulation watcher follows the three session owners.
+   The observer has one channel slot per link connection slot. A channel can outlive its connection. */
 #define MAXIMUM_OBSERVER_OWNERS (k_network_session_count + 1)
 #define MAXIMUM_OBSERVER_CHANNELS ((int)k_maximum_link_connections)
 
@@ -29,12 +28,13 @@ enum
 	k_observer_period_kind_count = 2     /* Constrained and unconstrained. */
 };
 
-/* The observer looks up a remote address, waits for an owner to request the channel and starts
-   the handshake. A lost connection has its own retry schedule. */
+/* An outgoing handshake waits for an address, a request and the scheduled attempt.
+   Reconnection uses its own delays. An incoming request can open an owned channel
+   without a local request. */
 enum e_network_observer_channel_state
 {
 	_network_observer_channel_state_free,
-	_network_observer_channel_state_closed,           /* gave up until the retry time or a new request */
+	_network_observer_channel_state_closed,           /* waits for a retry or request */
 	_network_observer_channel_state_find_address,
 	_network_observer_channel_state_address_pending,  /* the transport connects the address */
 	_network_observer_channel_state_address_ready,    /* waits until an owner requests the channel */
@@ -48,9 +48,9 @@ enum e_network_observer_channel_state
 /* The connection and the quality probe share the channel but finish independently. */
 enum e_network_observer_channel_flags
 {
-	_network_observer_channel_requested_flag = 0x1,       /* a session wants the connection */
+	_network_observer_channel_requested_flag = 0x1,       /* a session has requested the connection */
 	_network_observer_channel_connected_flag = 0x2,       /* the owners know of the connection */
-	_network_observer_channel_was_connected_bit = 2,      /* use the reconnection delays */
+	_network_observer_channel_was_connected_bit = 2,      /* use reconnect delays and ask an owner before retrying */
 	_network_observer_channel_was_connected_flag = 1 << _network_observer_channel_was_connected_bit,
 	_network_observer_channel_probed_flag = 0x8,          /* the quality probe has ended */
 	_network_observer_channel_probe_valid_flag = 0x10     /* with a result */
@@ -79,9 +79,10 @@ struct s_network_observer_owner
 CHECK_SIZE(s_network_observer_owner, 0x24);
 
 /* The observer keeps one channel per remote machine. Times and delays are in milliseconds.
-   Budgets are in bits per second, burst limits in bytes awaiting acknowledgement and packet rates
-   in packets per second. s_observer_bandwidth_channel and s_channel_send_limits_view
-   address parts of this record separately to match the original's code. */
+   The send clock also counts video refreshes. Budgets are in bits per second and rates in packets per second.
+   Burst limits count bytes in the reliable send window, including packets acknowledged ahead of a gap.
+   s_observer_bandwidth_channel and s_channel_send_limits_view address parts of this record
+   separately to match the original's code. */
 struct s_network_observer_channel
 {
 	long state;                     /* e_network_observer_channel_state */
@@ -92,8 +93,8 @@ struct s_network_observer_channel
 	long connection_index;          /* Slot in g_link_connections, or NONE without a connection. */
 	long local_sequence;            /* Last sequence reported to owners, or NONE after a disconnect. */
 	dword remote_id[sizeof(XNADDR) / sizeof(dword)]; /* Full address used to match owners to this channel. */
-	dword owner_flags;              /* Bits for owners whose addresses failed. */
-	long owner_index;               /* Who supplied the address, or NONE for an incoming connection. */
+	dword owner_flags;              /* Owners to skip after address or connection failures. */
+	long owner_index;               /* Address supplier, or NONE if none is recorded. */
 	long key_index;
 	s_session_id id;
 	XNKEY key;
@@ -103,8 +104,8 @@ struct s_network_observer_channel
 	s_qos_result probe_metrics;     /* Available with _network_observer_channel_probe_valid_flag. */
 
 	long activity_start_time;       /* Start of sustained sending, used to detect a silent peer. */
-	long idle_start_time;           /* Start of the wait to retire the channel, or zero. */
-	long blocked_start_time;        /* Zero while the connection drains queued messages. */
+	long idle_start_time;           /* The wait to retire an unowned channel or one denied a retry starts here. Zero means no wait. */
+	long blocked_start_time;        /* Stays zero while an established connection has queued messages to drain. */
 	s_network_statistics statistics_sent;     /* Reset on connection. packet_sent counts sends on the observer. */
 	s_network_statistics statistics_received; /* Outgoing packets the other machine acknowledged. */
 	s_network_samples loss_samples;
@@ -115,13 +116,15 @@ struct s_network_observer_channel
 	byte unknown474[4];
 	__int64 send_clock_vblank_count;
 
-	/* Shared limits apply before a channel gets its own budget. NONE means no budget or burst limit.
-	   A negative packet rate allows an immediate send. Zero suppresses sending. */
+	/* Measured channels use their own limits. Otherwise the budget and burst are shared,
+	   with a separate rate for voice alone. Host keepalives bypass these limits.
+	   NONE means no budget or burst limit. A negative final rate skips the interval check.
+	   Zero suppresses sending. */
 	long shared_budget;
 	real shared_rate;
 	long shared_burst;
 
-	/* Adding or removing the simulation callback or changing its active flag restarts measurement. */
+	/* Adding or removing the simulation callback or changing its active flag restarts ongoing measurement. */
 	bool active;                    /* Bandwidth control is measuring this established connection. */
 	bool wanted;                    /* An owner trusts the machine or voice routes to it. */
 	bool has_callback;              /* The simulation uses the connection. */
@@ -131,9 +134,9 @@ struct s_network_observer_channel
 	long budget;
 	long burst;
 	real rate;
-	bool rate_limited;              /* The packet rate fell below its target when the limits were last set. */
+	bool rate_limited;              /* The packet rate was below a target when the limits were last set. */
 	bool budget_limited;            /* Some voice or client data did not fit. */
-	bool burst_limited;             /* Pending packets reduced the room for this one. */
+	bool burst_limited;             /* Pending packets cut or blocked a send this cycle. */
 	byte unknown4a3;
 
 	/* Byte counts for the current measurement cycle. */
@@ -147,7 +150,7 @@ struct s_network_observer_channel
 	long loss_count;
 	dword loss_window;              /* Bit zero is the newest packet. A set bit means loss. */
 
-	/* Loss temporarily lowers the limits. The channel saves the limits it will restore on recovery. */
+	/* Packet loss can temporarily lower the limits. Further cuts also lower the recovery limits. */
 	bool backoff;
 	byte unknown4c1[3];
 	long backoff_time;
@@ -155,7 +158,7 @@ struct s_network_observer_channel
 	long backoff_budget;
 	long backoff_burst;
 	real backoff_rate;
-	long loss_penalty;              /* Falls by one per acknowledgement after recovery. */
+	long loss_penalty;              /* Falls by one per acknowledgment after recovery, to zero. */
 
 	/* Trials of higher limits. The three times start at NONE until the corresponding event occurs. */
 	long probe_state;               /* e_network_observer_probe_state */
@@ -172,7 +175,8 @@ struct s_network_observer_channel
 	long probe_delay;               /* Smoothed round trip before the trial. */
 	long probe_received_rate;       /* Delivery before the trial, in bits per second. */
 
-	/* Each flag stays set until the next trial so later cycles still count as constrained. */
+	/* These flags keep later cycles constrained, even without traffic,
+	   until a trial starts or measurement restarts. */
 	bool probe_budget_limited;
 	bool probe_rate_limited;
 	bool probe_burst_limited;
@@ -184,7 +188,7 @@ struct s_network_observer_channel
 	long constrained_cycles;
 	long unconstrained_cycles;
 
-	/* Each set bit marks a message type waiting for space in the stream. */
+	/* Each set bit requires more free space to retry that message type. */
 	unsigned __int64 message_mask;
 
 	s_network_observer_channel()
@@ -215,7 +219,7 @@ struct s_network_observer : public c_connection_owner
 	byte unknowna4[4];
 	s_network_observer_channel channels[MAXIMUM_OBSERVER_CHANNELS];
 
-	/* Upload estimates in bits per second. Peak and smoothed rates start at NONE. */
+	/* Upload estimates in bits per second. Peak and smoothed rates reset to NONE. */
 	byte bandwidth_control_enabled;
 	byte estimate_is_reliable[3];   /* Only the first byte is used. A reliable estimate allows a larger share. */
 	long estimated_bandwidth;
@@ -249,7 +253,7 @@ struct s_network_observer : public c_connection_owner
 	long budget_channel_count;      /* Last nonzero count of established channels with a simulation callback. */
 	long channel_budget;            /* Share in bits per second, or NONE for no limit. */
 	real active_channel_rate;       /* Packets per second with an active callback. */
-	real inactive_channel_rate;     /* With an inactive callback, at most one packet every two frames. */
+	real inactive_channel_rate;     /* Inactive callback rate, capped at half the frame rate under bandwidth control. */
 
 	long bandwidth_reset_time;
 	long probe_update_time;
@@ -257,40 +261,42 @@ struct s_network_observer : public c_connection_owner
 	long cycle_start_time;          /* NONE before the first measurement cycle. */
 	bool cycle_reset_pending;
 	bool undo_probes_pending;
-	bool should_sample_sent_rate;     /* Use the total send rate after a shared cut. */
+	bool should_sample_sent_rate;     /* Sample the total send rate after a cut with pass_on set. */
 	byte unknown4f3f;
 	long probe_count;                /* Trials started in this round. */
 	long probe_limit;
 
-	/* Cancel this channel's trial and cut its budget. With pass_on set, try to cut the busiest channel first. */
+	/* Cancels the trial and cuts the budget subject to its floor, including recovery limits.
+	   With pass_on set, first tries to cut the busiest channel and requests a total send rate sample.
+	   The next cycle update undoes other channels' trials. */
 	void channel_reduce_bandwidth(long channel_index, bool pass_on);
 
-	/* Retry address lookup or the handshake when due. A channel without a connection slot waits. */
+	/* Advances address lookup or the handshake when due if a connection slot exists.
+	   Retries and the first attempt after a disconnect need one owner's approval. */
 	void channel_advance_connection(long channel_index);
 
 	s_network_observer();
 	~s_network_observer();
 
-	/* Count outgoing bytes. On an active channel, deferred client data means the budget was too small. */
+	/* Counts outgoing bytes. Active channels also count them this cycle
+	   and treat deferred client data as a budget limit. */
 	void packet_sent(long connection_index, long size, bool client_deferred_data);
 
 	/* Looks up the channel for an incoming packet and discards the result.
 	   Only acknowledgments contribute to the delivery statistics. */
 	void packet_arrived(long connection_index, long size);
 
-	/* Count acknowledged bytes for every channel. On an active channel, also add them to the current
-	   cycle and sample the round trip in milliseconds. */
+	/* Counts acknowledged bytes for this channel. Active channels also count them
+	   this cycle and sample the round trip in milliseconds. */
 	void packet_acknowledged(long connection_index, long size, long delay);
 
-	/* Records whether the peer received the packet and whether the reply was late.
-	   Loss can temporarily lower the send limits. Both loss and late replies count toward congestion. */
+	/* Records loss and congestion. Set late for both lost packets and late replies.
+	   Loss can temporarily lower an active channel's send limits. */
 	void packet_retired(long connection_index, bool delivered, bool late);
 
-	/* Returns true when the connection can send a packet now, or false if it must wait.
-	   Clients report ordinary and priority data separately and can also request reliable delivery.
-	   On success, this writes voice first, reports the voice size and remaining stream capacity
-	   in bytes, and says whether to send reliably and whether to pad.
-	   Stream capacity is a multiple of eight. */
+	/* Returns true if the connection can send now. Clients report ordinary and priority data separately.
+	   On success, writes voice first, reports voice size and remaining stream capacity in bytes,
+	   and says whether to send reliably and whether to pad. Capacity is a multiple of eight. */
 	bool build_packet(long connection_index, bool ordinary, bool priority, bool reliable,
 		bool *send_reliable, bool *pad, long *capacity, long *voice_size,
 		long voice_capacity, void *voice_data);
@@ -300,8 +306,8 @@ CHECK_SIZE(s_network_observer, 0x4f48);
 /* The session clock uses the startup list to find each session's clock offset. */
 extern s_network_session_list *g_session_channel_session_list;
 
-/* Returns network time in milliseconds. The clock stands still during an update so that
-   everything in the update shares one timestamp. */
+/* Returns network time in milliseconds. Everything in a network update normally shares one
+   timestamp. The clock follows system ticks when unfixed, including during game loading. */
 long network_clock_now(void);
 /* Returns the milliseconds since start_time on the same clock. */
 long network_clock_elapsed(long start_time);
@@ -317,9 +323,9 @@ long network_observer_find_channel(s_network_observer *observer, long owner, lon
 /* Closes an open connection on request. The observer keeps the channel slot. */
 void network_observer_close_channel(s_network_observer *observer, long channel_index);
 
-/* Sends a message to a channel's machine if the channel has a connection slot. Out-of-band messages travel outside
-   the stream and can use the owner's address before the handshake.
-   An open stream clears the waiting bit for this message type and queues the message. Sizes are in bytes. */
+/* Sends a message to the remote machine if the channel has a connection slot. Sizes are in bytes.
+   Out-of-band messages travel outside the stream and can use the owner's address before the handshake.
+   A connection past the closed state clears the type's waiting bit before queuing a stream message. */
 void network_observer_send_message(s_network_observer *observer, long owner, long channel_index,
 	bool out_of_band, long message_type, long message_size, const void *message);
 
@@ -341,18 +347,16 @@ bool network_observer_channel_is_responsive(s_network_observer *observer, long o
    The machine that runs the authoritative simulation sets the callback's active flag. */
 bool __fastcall link_connection_has_active_callback(s_link_connection *connection);
 
-/* Returns true and writes the bandwidth measurements when both rates and at least one completed period exist.
-   Otherwise it returns false and writes nothing. The measurements are the peak and smoothed rates in bits
-   per second and the fraction of completed periods that were unconstrained.
-   An active channel qualifies if it meets its packet rate target and either its budget holds
-   no data back or it delivers at least the configured number of bits per second.
-   A period is unconstrained when the fraction of qualifying channels exceeds the configured threshold.
-   The observer counts a period only when the fraction stays on the same side of that threshold
-   for the configured time. */
+/* Returns true and writes the peak and smoothed rates in bits per second and the fraction
+   of unconstrained periods if both rates and a completed period exist. Otherwise it returns
+   false and writes nothing. An active channel qualifies if it meets its packet rate targets
+   and either its budget holds no data back or delivery reaches the configured minimum.
+   A period counts when the qualifying fraction stays above the threshold or at or below it
+   for the configured time. Only the former is unconstrained. Skipped tests leave the timer running. */
 bool __fastcall network_observer_get_bandwidth(
 	s_network_observer *observer, long *peak_bandwidth, real *unconstrained_fraction, long *smoothed_bandwidth);
 
-/* Returns an e_transport_connect_status. An unset address is idle. */
+/* Returns the address's e_transport_connect_status. An unset address is idle. */
 long __fastcall network_observer_channel_connect_status(s_network_observer *observer, long channel_index);
 
 /* Releases connections and outstanding quality probes, then clears the registered owners. */
@@ -379,8 +383,9 @@ bool __fastcall network_observer_initialize(
 	s_network_observer *observer, void *packet_link, s_network_observer_configuration *configuration,
 	void *protocol_registry, void *out_of_band_sender);
 
-/* Resets measurements and starts the shared budget at the estimated rate less a reserve, subject to
-   the configured floor. Channels get fresh limits on the next bandwidth update. */
+/* Resets measurements and sets the shared budget to the estimate less a reserve,
+   subject to the configured floor. Preserves the bandwidth control setting.
+   Shared channel limits change at the next scheduled budget update. */
 void __fastcall network_observer_reset_bandwidth(s_network_observer *observer);
 
 /* Returns true and writes the quality measurements for an active channel.
@@ -399,20 +404,23 @@ void __fastcall network_observer_set_voice_capacities(s_network_observer *observ
    network_observer_recreate_connections can reconnect them. */
 void __stdcall network_observer_dispose_connections(void *context);
 
-/* Answers another machine's request to connect. It accepts if the address and connection flags are valid and an
-   owned channel to the sender exists. A refusal echoes the sequence number of the attempt. */
+/* Accepts a connection request from a connected remote address matching an owned channel
+   if the flags are valid and exclude loopback. A change of host address or a change to a known
+   remote sequence number replaces an open connection. A refusal echoes the attempt's sequence number. */
 void __stdcall network_observer_answer_connect_request(
 	void *observer_pointer, s_network_address_and_port const *address, void const *message);
 
-/* Asks for a connection on a channel. If the channel has a connection slot, this restarts a closed channel and
-   starts the handshake as soon as the address and retry schedule allow. */
+/* Requests a connection if the channel has a connection slot. A closed channel restarts
+   its address search with zero attempts and still skips owners whose addresses failed.
+   The handshake starts as soon as the address and retry schedule allow. */
 void __fastcall network_observer_request_channel(s_network_observer *observer, long channel_index);
 
-/* Runs the observer for one frame, before the link sends the frame's packets: retires unused channels, advances
-   open connections and adjusts the limits for game traffic and voice. */
+/* Updates the observer before the frame's sends. Retires unused channels, advances
+   connections, checks for silent peers, probes quality and adjusts send limits and voice routing. */
 void __fastcall network_observer_update(s_network_observer *observer);
 
-/* Gives each surviving channel a new connection if one is free and resumes its retry schedule. */
+/* Gives each surviving channel a new connection and resumes its retry schedule.
+   If no connection is free, the channel closes and waits. */
 void __fastcall network_observer_recreate_connections(s_network_observer *observer);
 
 #endif

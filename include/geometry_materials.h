@@ -228,7 +228,7 @@ struct s_geometry_part_range
 	byte unknown0e[2];
 	point3f position;
 	byte unknown1c[0x2c - 0x1c];
-	real sort_priority;
+	real detail_size_scale;  /* Multiplies the projected size when choosing a group of shader passes. */
 	byte unknown30[0x48 - 0x30];
 };
 CHECK_SIZE(s_geometry_part_range, 0x48);
@@ -239,7 +239,7 @@ CHECK_OFFSET(s_geometry_part_range, count, 0x8);
 CHECK_OFFSET(s_geometry_part_range, first_subpart, 0xa);
 CHECK_OFFSET(s_geometry_part_range, subpart_count, 0xc);
 CHECK_OFFSET(s_geometry_part_range, position, 0x10);
-CHECK_OFFSET(s_geometry_part_range, sort_priority, 0x2c);
+CHECK_OFFSET(s_geometry_part_range, detail_size_scale, 0x2c);
 
 /* The parts of a loaded geometry section. */
 struct s_geometry_part_list

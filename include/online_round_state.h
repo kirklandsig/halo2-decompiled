@@ -32,7 +32,7 @@ enum e_online_round_end_reason
 	_online_round_end_reason_replaced      /* online_round_begin started another */
 };
 
-/* Each member sends this in s_session_parameters::online_round_status. The session checks the round
+/* Each member sends this in s_session_member_properties::online_round_status. The session checks the round
    key first. For a matching game ID, online_round_get_status returns the current state or, once the
    round has ended, its outcome. */
 enum e_online_round_status

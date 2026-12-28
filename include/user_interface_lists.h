@@ -1,8 +1,8 @@
-/* The lists of the main and pause menus, campaign and multiplayer setup, profile and variant editors, and
-   Xbox Live. Some screens keep their list and the settings that determine how it opens.
+/* This file covers the main and pause menus, campaign and multiplayer setup, profile and variant
+   editors, and Xbox Live. Some screens keep their list and the settings that determine how it opens.
    The campaign loading screen waits for the selected map and starts it.
-   Start with the conventions that all lists share, above c_profile_variant_menu. Then read c_main_menu_list
-   for a menu with one row per choice, or c_saved_variant_menu for a list with more choices than rows. */
+   See the conventions above c_profile_variant_menu, then c_main_menu_list for one row per choice
+   or c_saved_variant_menu for choices that can outnumber the rows. */
 
 #ifndef USER_INTERFACE_LISTS_H
 #define USER_INTERFACE_LISTS_H
@@ -32,15 +32,13 @@ enum e_actions_screen_mode
 	_actions_screen_game_variant = 1
 };
 
-/* Each list owns a pool with a record for each choice and reuses its row widgets as the player scrolls.
-   get_item_data returns the row widgets and get_item_count says how many are available. The pool can have a
-   different count.
-   bind_item_row fills one row widget with the texts and pictures of the choice that it shows now. The widget's
-   datum index identifies that choice's record in the pool. The record can hold the choice itself, whose number
-   can differ from the record's place in the pool. The list's skin supplies its scroll arrows and row animations.
-   The second argument is the index of that skin. All these lists ignore it.
-   When the player activates a row, handler calls handle_item with the button event as a controller reference and
-   a pointer to a copy of the row's datum index. user_flags selects controllers by bit.
+/* Each list owns one pool record per choice and reuses rows as the player scrolls.
+   get_item_data returns the row widgets. get_item_count counts rows, which can differ from choices.
+   bind_item_row sets text and pictures. The row's datum index identifies a record or is NONE.
+   A choice number can differ from its pool index. The skin supplies arrows and row animations.
+   All lists ignore the skin index passed as the second argument to bind_item_row.
+   On activation, handler passes handle_item the button event as a controller reference and a pointer
+   to a copy of the datum index, possibly NONE. user_flags selects controllers by bit.
    The original shares identical methods between lists (user_interface_list_methods.cpp). */
 
 /* The Settings menu. It opens the profile selector or starts the variant editor, which asks for the game type. */
@@ -71,7 +69,7 @@ public:
 
 	c_squad_privacy_setting_list(word user_flags);
 
-	/* Focuses the squad's current privacy setting. */
+	/* Focuses the squad's current privacy setting if the list includes it. */
 	virtual void initialize();
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
@@ -103,8 +101,8 @@ public:
 	c_list_item_handler handler;
 };
 
-/* The multiplayer pause menu shows five of the six controller settings at a time.
-   Each change saves the player's profile immediately. */
+/* Both pause menus show five of six controller settings at once.
+   Each selection immediately requests a profile save, which can finish in the background. */
 class c_mp_controller_settings_game_list : public c_ui_item_list
 {
 public:
@@ -122,8 +120,8 @@ public:
 	c_list_item_handler handler;
 };
 
-/* The four handicaps that a player can choose in a multiplayer game. The new handicap (0 to 3) goes to the
-   session before the menu closes. */
+/* Sets the player's multiplayer handicap (0 to 3) in the slot and sends the record
+   to the session before closing if the slot has a session user. */
 class c_handicap_settings_edit_list : public c_ui_item_list
 {
 public:
@@ -141,7 +139,8 @@ public:
 	c_list_item_handler handler;
 };
 
-/* The variant editor opens settings for the current game type, its score, teams, players, vehicles and weapons. */
+/* The variant editor shares player, vehicle and weapon settings across game types.
+   Score, teams and game rules need a page for the current game type. */
 class c_variant_editing_options_list : public c_ui_item_list
 {
 public:
@@ -240,8 +239,9 @@ public:
 	c_list_item_handler handler;
 };
 
-/* A player's own settings in the multiplayer pause menu. Guests get only controller settings. Voice permission
-   adds voice output and masking. Signing in online adds the option to appear offline. */
+/* Guests get only controller settings in the multiplayer pause menu. Other players also get
+   voice output and masking on System Link or with voice permission, and can choose to appear
+   offline when the console is on Xbox Live. */
 class c_mp_player_settings_game_list : public c_ui_item_list
 {
 public:
@@ -259,8 +259,8 @@ public:
 	c_list_item_handler handler;
 };
 
-/* What a member can do on the clan tab. The lowest clan rank can only leave. Higher ranks can also invite
-   players by name, send group messages and invite the clan to an online game. */
+/* The clan tab offers Leave to everyone. Ranks above the lowest can also invite players
+   by name, send group messages and invite the clan to an Xbox Live game. */
 class c_clan_options_list : public c_ui_item_list
 {
 public:
@@ -315,34 +315,36 @@ public:
 	c_list_item_handler handler;
 };
 
-/* The variant screen lists saved and built-in variants of one game type.
-   The screen passes the game type and both selection modes to the list before loading. */
+/* Lists saved and built-in variants of one game type. Before loading, the screen supplies
+   the game type and two flags for editing, map selection or lobby selection. */
 class c_saved_variant_menu : public c_ui_item_list
 {
 public:
 	c_saved_variant_menu(word user_flags);
 
-	/* Fills the list and commits pending edits. For lobby selection, it focuses the last
-	   variant chosen if that variant still appears in the list. */
+	/* Fills the list, tries to save pending edits and clears the edit.
+	   Lobby selection focuses the last choice if it loads and appears in the list. */
 	virtual void initialize();
-	/* Rebuilds the list when editing ends or the player confirms deletion of an unreadable variant. */
+	/* Rebuilds the list when editing ends or the player confirms deletion after
+	   a failed load requests a refresh. Deletion need not succeed. */
 	virtual void update_tree();
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
-	/* Opens the actions menu in edit mode, opens map selection, or tries to set the squad's variant and closes the
-	   screen. In edit mode, New Variant starts from the defaults of the game type and a built-in variant starts a
-	   copy, and both ask for a name. An unreadable file prompts for deletion except when copying a built-in variant. */
+	/* Edit mode opens actions for a saved variant. New Variant uses the game type defaults and a built-in
+	   variant starts a copy. Both ask for a name and show a storage error on failure. Outside edit mode,
+	   a choice opens map selection without changing the lobby variant or tries to set the squad's variant
+	   and closes the screen. An unreadable file prompts for deletion except when copying a built-in variant. */
 	void handle_item(s_controller_reference **controller, long *item);
 
 	/* Rebuilds the pool. Edit mode adds New Variant first. */
 	void fill();
 	void fill_and_select_first();
-	/* Rebuilds the list and keeps the focused row's position. If that position is past the new
-	   end of the list, selects the last row. */
+	/* Rebuilds the list and keeps the focused position. A position past the end
+	   selects the last entry, as does NONE because it masks to 0xffff. */
 	void fill_and_keep_focus();
-	/* Focuses the saved choice if it still appears. */
+	/* Focuses the last choice if it loads by name and its file index appears in the list. */
 	void select_last_variant();
 
 	c_ui_list_entry items[k_visible_variant_count];
@@ -352,9 +354,7 @@ public:
 	long game_type;
 	long unused49a0;	/* set to NONE and never read */
 	long previous_edit_file_index;  /* NONE if no file was being edited at the last update. */
-	/* Edit mode offers actions for a saved variant.
-	   Outside edit mode, a choice opens the map list if opens_map_selection is set.
-	   Otherwise it sets the squad's variant. */
+	/* Edit mode opens actions for a saved variant even when opens_map_selection is set. */
 	bool is_edit_mode;
 	bool opens_map_selection;
 	/* Set when a failed load prompts for deletion. Confirmation resets g_saved_variant_delete_index to NONE. */
@@ -362,7 +362,8 @@ public:
 	c_list_item_handler handler;
 };
 
-/* Voice masking in the profile editor and pause menu. A choice also changes the controller's live voice mask. */
+/* Voice masking in the profile editor and pause menu. A choice also requests a live
+   mask change for the controller if voice is available. */
 class c_voice_mask_list : public c_ui_item_list
 {
 public:
@@ -377,7 +378,7 @@ public:
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[k_voice_mask_count];
-	bool saves_on_selection;  /* Pause menus save the profile as soon as the player chooses. */
+	bool saves_on_selection;  /* Pause menus request a save on selection. */
 	byte padding[0x18c - 0x189];
 	c_list_item_handler handler;
 };
@@ -399,7 +400,7 @@ public:
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[k_voice_output_count];
-	bool saves_on_selection;  /* Pause menus save the profile as soon as the player chooses. */
+	bool saves_on_selection;  /* Pause menus request a save on selection. */
 	byte padding[0x28c - 0x289];
 	c_list_item_handler handler;
 };
@@ -417,7 +418,7 @@ public:
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[k_stick_layout_count];
-	bool saves_on_selection;  /* Pause menus save the profile as soon as the player chooses. */
+	bool saves_on_selection;  /* Pause menus request a save on selection. */
 	byte padding[0x28c - 0x289];
 	c_list_item_handler handler;
 };
@@ -437,7 +438,7 @@ public:
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[k_visible_row_count];
-	bool saves_on_selection;  /* Pause menus save the profile as soon as the player chooses. */
+	bool saves_on_selection;  /* Pause menus request a save on selection. */
 	byte padding[0x28c - 0x289];
 	c_list_item_handler handler;
 };
@@ -455,7 +456,7 @@ public:
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[k_setting_row_count];
-	bool saves_on_selection;  /* Pause menus save the profile as soon as the player chooses. */
+	bool saves_on_selection;  /* Pause menus request a save on selection. */
 	byte padding[0x18c - 0x189];
 	c_list_item_handler handler;
 };
@@ -473,7 +474,7 @@ public:
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[k_button_layout_count];
-	bool saves_on_selection;  /* Pause menus save the profile as soon as the player chooses. */
+	bool saves_on_selection;  /* Pause menus request a save on selection. */
 	byte padding[0x28c - 0x289];
 	c_list_item_handler handler;
 };
@@ -491,7 +492,7 @@ public:
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[k_setting_row_count];
-	bool saves_on_selection;  /* Pause menus save the profile as soon as the player chooses. */
+	bool saves_on_selection;  /* Pause menus request a save on selection. */
 	byte padding[0x18c - 0x189];
 	c_list_item_handler handler;
 };
@@ -509,13 +510,13 @@ public:
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[k_setting_row_count];
-	bool saves_on_selection;  /* Pause menus save the profile as soon as the player chooses. */
+	bool saves_on_selection;  /* Pause menus request a save on selection. */
 	byte padding[0x18c - 0x189];
 	c_list_item_handler handler;
 };
 
-/* Subtitles for the edited profile. The default uses them when the map and game languages differ.
-   The other choices always show them or turn them off. */
+/* Any signed-in player can enable subtitles. On always requests them, Default only
+   when the map and game languages differ, and Off never does. */
 class c_subtitle_setting_list : public c_ui_item_list
 {
 public:
@@ -551,8 +552,8 @@ public:
 	c_list_item_handler handler;
 };
 
-/* Whether to appear offline. Editing a different profile changes only that edit.
-   A change to the controller's own profile is saved immediately. */
+/* Whether to appear offline. Only the controller's own profile gets an immediate
+   save request, if it has a file index. The list resumes any prior edit of that profile. */
 class c_xbox_live_appear_offline_list : public c_ui_item_list
 {
 public:
@@ -624,8 +625,9 @@ public:
 	long color_slot_index;
 };
 
-/* The base of the screens that change one setting of the edited profile. Moving through the list previews the
-   change. With restore_on_back set, B or Back restores the settings saved when the screen opened. */
+/* Model, color and emblem screens preview each choice as the player moves through the list.
+   X changes how the foreground emblem is drawn. With restore_on_back set, B or Back restores
+   the profile settings saved when the screen opened. */
 class c_profile_setting_screen : public c_screen_with_menu
 {
 public:
@@ -647,8 +649,8 @@ public:
 	c_player_color_screen(long channel, long window_slot, word user_flags);
 	virtual void update_tree();
 
-	/* Selects the profile's current color for the slot being edited. The range check always
-	   tests the first profile color, even when the screen edits another slot. */
+	/* Focuses the edited slot's color if listed. The range check always tests the
+	   first profile color, which must be NONE or a palette index. */
 	virtual void on_loaded();
 	virtual screen_load_proc get_load_proc();
 
@@ -662,7 +664,7 @@ class c_choose_emblem_list : public c_ui_item_list
 public:
 	enum { k_visible_row_count = 4 };
 
-	c_choose_emblem_list(word user_flags, long mode);
+	c_choose_emblem_list(word user_flags, long emblem_part);
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return NUMBEROF(items); }
@@ -672,7 +674,7 @@ public:
 
 	c_ui_list_entry items[k_visible_row_count];
 	c_list_item_handler handler;
-	long mode;  /* 0 for foreground, 1 for background */
+	long emblem_part;  /* an e_emblem_part */
 };
 
 /* The two answers to the legal notice. Declining opens the console's dashboard. Accepting continues to the
@@ -714,7 +716,8 @@ public:
 	c_list_item_handler handler;
 };
 
-/* B, Back and Start close the multiplayer pause menu while a row has focus. */
+/* A focused row starts closing the multiplayer pause menu and returns true for B,
+   Back or Start. Other events go to the base list entry. */
 class c_mp_pause_game_list_item : public c_ui_list_entry
 {
 public:
@@ -723,8 +726,9 @@ public:
 	virtual bool handle_event(s_widget_event *event);
 };
 
-/* The multiplayer pause menu always offers Quit, Settings and Handicap. Game rules can add Change Teams.
-   Players on the leader's console also get Squad Privacy in a network game and End Game outside matchmaking. */
+/* The multiplayer pause menu always offers Quit, Settings and Handicap. Custom game rules
+   can add Change Teams. Players on the leader's console also get Squad Privacy in network
+   games and End Game outside matchmaking. */
 class c_mp_pause_game_list : public c_ui_item_list
 {
 public:
@@ -755,8 +759,9 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	/* Sets the campaign difficulty and cancels any request to resume a saved game.
-	   Squad play returns to the lobby. Solo play opens the loading screen. */
+	/* Sets and saves the campaign difficulty and cancels any resume request.
+	   The leader's console also requests a lobby change. Squad play closes this
+	   screen. Solo play opens the loading screen. */
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[k_game_difficulty_count];
@@ -766,8 +771,9 @@ public:
 	bool unused_2a1;  /* Set to false when the menu opens. */
 };
 
-/* The multiplayer map list preloads map pictures. Downloaded maps appear when a signed-in player's
-   profile records the last campaign level as finished or when the campaign has no levels. */
+/* The multiplayer map list preloads map pictures. Downloaded maps appear if the main campaign
+   has no map IDs or a signed-in player's saved profile records a finished level whose recognized
+   map ID equals or exceeds the highest ID in the main campaign. */
 class c_custom_game_maps_list : public c_ui_item_list
 {
 public:
@@ -802,14 +808,17 @@ public:
 
 	c_campaign_level_handles_list(word user_flags, bool is_for_squad);
 
-	/* Focuses the last level chosen if it appears in the list. */
+	/* Focuses the remembered campaign level if listed. The first signed-in player
+	   supplies the choice, or the default without a profile file. With no player
+	   or a choice of NONE, use the global preference, then the default. */
 	virtual void initialize();
 	virtual bool handle_event(s_widget_event *event) { return c_ui_item_list::handle_event(event); }
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	/* Requests the map in the background. Squad play closes the list, solo opens difficulty selection. */
+	/* Requests the map in the background. Squad play closes the list. Solo play
+	   needs a save file reservation to request the map and open difficulty selection. */
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[k_visible_row_count];
@@ -830,7 +839,7 @@ public:
 
 	c_game_engine_variant_category_list(word user_flags);
 
-	/* Focuses the game type of the last variant chosen when the list opens for squad setup. */
+	/* In squad setup, focuses the last variant's game type if available. */
 	virtual void initialize();
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
@@ -841,8 +850,8 @@ public:
 
 	c_ui_list_entry items[k_visible_row_count];
 	bool edit_settings;  /* Opens the list of variants of the chosen game type in edit mode. */
-	bool create;  /* Creates a file and asks for a name. */
-	bool chooses_map_next;  /* A variant choice leads to the map list. */
+	bool create;  /* Creates and loads a file before asking for a name. */
+	bool chooses_map_next;  /* Choosing a variant opens the map list without changing the lobby variant. */
 	c_list_item_handler handler;
 };
 
@@ -863,7 +872,8 @@ public:
 	bool chooses_map_next;
 };
 
-/* The clan member screen asks for confirmation before granting the chosen rank. */
+/* The clan member screen asks for confirmation before requesting a rank change,
+   twice for a transfer of leadership. */
 class c_clan_member_privileges_list : public c_ui_item_list
 {
 public:
@@ -871,7 +881,7 @@ public:
 	/* Clears the confirmation dialog's reference to this list. */
 	virtual ~c_clan_member_privileges_list();
 
-	/* Focuses the member's present rank. */
+	/* Focuses the member's current rank if the ID is nonzero and the rank is listed. */
 	virtual void initialize();
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return NUMBEROF(items); }
@@ -886,7 +896,7 @@ public:
 	long privilege;
 };
 
-/* The clan member's rank determines the initial choice on this screen. */
+/* The clan rank screen selects the member's rank if the ID is nonzero and the rank is listed. */
 class c_clan_member_privileges_screen : public c_screen_with_menu
 {
 public:
@@ -907,12 +917,13 @@ public:
 	/* Clears the confirmation dialog's reference to this list. */
 	~c_xbox_live_message_list();
 
-	/* Returns true if the list or the base widget handles the event. B requests a return
-	   when the screen is present. X replays voice mail. The widget handles remaining events. */
+	/* Returns true if the list or base widget handles the event. B requests a return
+	   if the screen is present. X always counts as handled and requests a voice mail
+	   replay or sounds an error if no recording is ready. */
 	virtual bool handle_event(s_widget_event *event);
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
-	virtual void bind_item_row(c_ui_widget *item, long unused);
+	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
 	/* Rebuilds the actions and focuses the first. NULL clears the list. */
@@ -940,15 +951,16 @@ public:
 	c_campaign_level_handles_list list;
 };
 
-/* Campaign loading waits for the map, a full progress bar and the pause after the menu music.
-   A load failure or a dialog that is open or queued on a dialog or submenu channel makes the screen
-   request a return once. */
+/* Campaign loading waits for the map, a nearly full progress bar and the pause after
+   the menu music. A load failure or a dialog open or queued on a dialog or submenu
+   channel triggers one return request. These checks stop when the screen starts closing. */
 class c_campaign_loading_screen : public c_ui_screen
 {
 public:
 	c_campaign_loading_screen(long channel, long window_slot, word user_flags);
 
-	/* Requests a pending map copy in the background and resets the transition. */
+	/* Resets the transition. In chosen-map mode, first gives any pending map copy
+	   at least background priority without waiting. */
 	virtual void dispose();
 	virtual void update_tree();
 	/* Discards the child widgets and starts the transition with an empty bar. */
@@ -974,7 +986,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	/* Starts the selected edit, rename or delete operation on the profile or game variant.
+	/* Starts editing or renaming the profile or variant, or asks for confirmation before deletion.
 	   The menu closes even if *item is NONE or the action fails. */
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -983,7 +995,8 @@ public:
 	c_list_item_handler handler;
 };
 
-/* The actions screen sets the title and prompt for the selected file and owns the list of actions. */
+/* The actions screen owns the action list and sets the file type's title and prompt
+   if it finds the prompt label. */
 class c_actions_screen : public c_screen_with_menu
 {
 public:

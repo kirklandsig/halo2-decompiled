@@ -1,9 +1,9 @@
-/* Collision queries find what a line hits, test whether a point is in solid space and gather
-   collision shapes near a sphere. They also fit a sphere into free space.
-   A collision tree (BSP) divides space with planes. Its leaves identify open regions.
-   The level groups leaves into clusters. A geometry instance places a reusable piece of the
-   level at a particular position and orientation. Its intact mask has one bit for each
-   breakable surface. A set bit means the surface is still intact. */
+/* Collision queries trace lines, test points for solid space, gather shapes near a sphere
+   and fit a sphere into free space. A collision tree (BSP) divides space with planes.
+   Its leaves identify open regions. The level groups leaves into clusters.
+   A geometry instance places reusable level geometry at a given position and orientation.
+   Its eight mask bits mark intact breakable surfaces. Indices above 7 count as intact.
+   collision_flags.h lists the query options. collision_trace_line handles a full line search. */
 
 #ifndef COLLISION_QUERIES_H
 #define COLLISION_QUERIES_H
@@ -19,18 +19,27 @@ struct s_vehicle_ray;
 struct s_collision_test_result;
 struct s_collision_shape_collection;
 
-/* Computes the exclusion bits from the object and its header. The caller caches them in the
-   object's cluster links. A query rejects the object if any of these bits match its exclusion mask. */
+/* Indices into s_collision_shape_collection::counts, in the order the tests visit the arrays. */
+enum e_collision_shape_type
+{
+	_collision_shape_sphere = 0,
+	_collision_shape_cylinder = 1,
+	_collision_shape_prism = 2
+};
+
+/* Computes the bits cached in the object's cluster links. Point and line queries skip entries
+   with any bit in the query's exclusion mask. Sibling walks can bypass this test. */
 word __fastcall collision_object_flags(long object_index);
 
+/* Reverses the plane normal and distance. The output can replace the input. */
 void __fastcall plane_flip(plane3f const *plane, plane3f *out);
 
-/* Returns true if the line hits the starting object, a following sibling or one of their children.
-   Skips children when requested. Skips the whole search if the starting object or any ancestor
-   is hidden or pending deletion.
-   Unlike collision_trace_line, this supplies no default directions for crossings into or out
-   of solid space. Even with neither direction selected, it tests crossings between two leaves
-   marked for two-sided surfaces unless the flags skip them.
+/* Returns true for a hit before the endpoint on the starting object, a following sibling or any descendant.
+   A hidden or pending-deletion starting object or ancestor blocks the search. Descendants
+   require an eligible parent whose bounding sphere passes the test and can be skipped by flag.
+   Explicit type bits apply even without k_collision_with_objects_flag. With that flag an empty
+   type mask selects all types. Neither entry into nor exit from solid space defaults on.
+   Crossings between two leaves marked for two-sided surfaces still count unless disabled.
    Writes the point and location of the hit or, on a miss, of the line's end. */
 bool __fastcall collision_trace_object_list(
 	long flags, s_biped_ground_collision *output, long object_index, point3f const *point,
@@ -38,16 +47,20 @@ bool __fastcall collision_trace_object_list(
 
 /* Returns true if the ray origin lies in solid space. Outside the level always counts as solid.
    Flags can add fog with a material, instances and objects. Object tests here require explicit
-   object types. */
+   object types for cluster entries. Following siblings can bypass the type test. */
 bool __stdcall collision_point_is_inside_solid(
 	long flags, s_vehicle_ray const *ray, long ignore_object_index, long other_ignored_object_index);
 
 /* Traces the full displacement from point and returns true on a hit. Writes the nearest hit
-   to collision, or any hit if requested. A miss writes the endpoint and fraction 1.
-   With no direction bits both crossings
-   count. With no object type bits all types count. Use NONE for either unused exclusion.
-   Even when level hits are ignored, the first accepted level surface ends the walk that supplies
-   clusters for the other tests. */
+   among the candidates tested, or any hit if requested. Adjustment can move it off the line
+   or reduce its fraction.
+   A miss writes the endpoint and fraction 1. Use NONE for either unused exclusion.
+   Both crossing directions default on. With object testing enabled an empty type mask
+   selects all types. Following siblings of a cluster entry can bypass types and exclusions.
+   Even an ignored level hit ends the leaf walk at the first accepted surface. Only recorded
+   leaves supply clusters for fog, instance and object tests. Beyond 256 leaves the walk keeps
+   the first 255 and the last, so it can miss intervening clusters.
+   A nearer hit in a cluster can leave end_location at the last recorded level leaf. */
 bool __stdcall collision_trace_line(
 	long flags, point3f const *point, vector3f const *vector, long ignore_object_index,
 	long other_ignored_object_index, s_collision_test_result *collision);
@@ -67,11 +80,10 @@ bool __fastcall collision_trace_single_instance(
 	dword flags, s_collision_test_result *collision, long instance_index, point3f const *point,
 	vector3f const *vector);
 
-/* Returns true when it writes the destination or a point backed away from a hit toward the start.
-   A miss copies the destination. On a hit it backs up 0.01 world units. If the hit is less than
-   0.0001 world units from the start, it backs up 0.01 times that distance instead.
-   Returns false and leaves result untouched if the trace hits something but its end_location
-   has no cluster. */
+/* Returns true when it writes the destination on a miss or backs away from the reported hit.
+   From the possibly adjusted hit point it backs up 0.01 world units toward the start,
+   possibly past it. For distances under 0.0001 world units, it backs up 1% of the distance instead.
+   A hit with no end_location cluster returns false and leaves result untouched. */
 bool __fastcall collision_move_point_until_blocked(
 	point3f const *from, point3f const *to, long ignore_object_index, long other_ignored_object_index,
 	point3f *result);
@@ -80,6 +92,7 @@ bool __fastcall collision_move_point_until_blocked(
    flags filters the instance. For test_flags, pass query bits 23 through 28 in positions 0 through 5.
    These are the flags that collision_flags_to_test_flags prepares for the BSP.
    Only crossings between two leaves marked for two-sided surfaces consult the instance's intact mask.
+   A clear bit rules out a breakable surface with the corresponding index from 0 through 7.
    The caller computes the hit point and level location. */
 bool __fastcall collision_trace_instance(
 	long instance_index, dword flags, dword test_flags, point3f const *point, vector3f const *vector,
@@ -87,32 +100,39 @@ bool __fastcall collision_trace_instance(
 
 /* Gathers nearby collision shapes and returns true if the collection contains any shapes.
    Clears the counts first. The search radius is extent plus 1/16 world unit.
-   The shapes allow for an upright capsule of the given radius and center separation (height). */
+   The shapes allow for an upright capsule of the given radius and center separation (height).
+   This lets the caller test just the center of the lower end, as at a teleporter exit. */
 bool __stdcall collision_gather_shapes_in_sphere(
 	dword flags, point3f const *position, real extent, real height, real radius, long ignore_object_index,
 	long other_ignored_object_index, s_collision_shape_collection *shapes);
 
 /* Fits a sphere in free space and returns true if at least one prism supplies a trace.
-   A prism qualifies if the center projects inside its polygon or the projection lies less than
-   one radius from a candidate derived from the edges in the plane of the polygon.
-   The chosen point is the projection if it lies inside the polygon. Otherwise it is the nearest
-   candidate to the projection. The query traces from the center toward the chosen point and away
-   from it. If the center is within 0.01 world units of that point, it traces only along the
-   outward face normal. Each trace stops at the first obstacle or at one radius.
-   The endpoints bound a free segment. For a one-way trace the center is one endpoint.
+   Each prism extends a polygon along its normal. A center projected on or inside the polygon
+   supplies the target directly. Otherwise only edges with the projection on their line or
+   on their inner side supply candidates. The perpendicular used to shift the projection
+   retains the edge's length, so a candidate can lie off the edge. The closest candidate
+   qualifies only if it is less than one radius from the projection.
+
+   The query traces one radius from the center toward the target and one away. At a target
+   distance of 0.01 world units or less it traces only along the outward face normal.
+   A trace stops early only for a hit whose normal dotted with the displacement is below
+   -0.0001, even at the start. The trace endpoints bound the segment used for the fit.
+   For a one-way trace the center is one endpoint.
    If any one-way traces exist, only those traces determine the fit.
-   Writes the average of the free segments' midpoints to out and half the shortest length to out_radius.
+   Writes the average of the segment midpoints to out. The output radius is the smaller of
+   the input radius and half the shortest segment length.
    Returns false and copies the input center and radius if the radius is nonpositive or no prism qualifies. */
 bool __stdcall collision_fit_sphere_in_free_space(
 	long flags, point3f const *point, real radius, long ignore_object_index, long other_ignored_object_index,
 	point3f *out, real *out_radius);
 
-/* Returns true if the sphere query records a surface, edge or vertex in any selected BSP,
-   even if the collection is full. The sphere must cross a splitting plane for the query
-   to test its surfaces. Tangency alone does not count.
-   Tests the sphere at point with the given radius in each BSP's node space.
-   Expands the recorded features into world-space shapes for an upright capsule of radius
-   thickness and end-center separation height. */
+/* Returns true if any selected BSP records a surface, edge or vertex, even if the collection is full.
+   The point and radius are in world space. Each BSP tests the sphere in its model node's
+   coordinates, multiplying the radius by the inverse transform's scale.
+   The sphere must cross a splitting plane. Tangency alone does not count.
+   Adds world-space shapes for an upright capsule of radius thickness and end-center
+   separation height. Edges between faces with the same oriented plane index and some
+   concave edges yield no shape. Full arrays drop further entries. */
 bool __stdcall collision_model_gather_sphere_hits(
 	s_collision_model_lookup *lookup, point3f const *point, real radius, real height, real thickness,
 	s_collision_shape_collection *collection);

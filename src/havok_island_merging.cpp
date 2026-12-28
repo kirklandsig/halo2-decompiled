@@ -1,17 +1,20 @@
 // @flags /O2 /GL- /GX
-// Merging two islands lets the physics solver advance both groups of bodies together.
-// havok_world_merge_islands, near the end, transfers bodies, actions and constraints to the first island.
-// It merges sorted collision records by endpoint ID and appends overlaps awaiting the next
-// bounding box sweep. It combines solver storage totals and preserves requests for a connectivity check or recovery.
-// Actions run on bodies each step. Constraints include joints and contacts.
-// Only disconnected groups of bodies split into separate islands.
-// Recovery cleans up an island after a change in its use of overflow memory.
+// havok_world_merge_islands at the end of the file joins two islands into one. An island is a group of bodies that the
+// solver advances together.
+// The first island takes over the second one's bodies, actions and constraints. Actions run on bodies each step.
+// Constraints include joints and contacts. It also takes the second one's collision pairs, which
+// havok_island_merge_pairs sorts into its own list by the IDs of the two bodies, its pending overlaps and its
+// totals of solver storage.
+// Two requests pass on as well: to check the island for disconnected groups, and to recover it. The game asks for
+// recovery if the amount of overflow memory in use changes while it finds an island's collisions or merges it. The
+// amount covers both overflow pools, not just what one island uses.
 #include "havok_growable_array.h"
 #include "havok_stack_arrays.h"
 #include "havok_island_membership.h"
 #include "havok_components.h"
 
-// The pair points to the box index and object ID inside each body.
+// One end of a collision pair. These two words lie inside the collision record of a body or query volume: the index
+// of its bounding box in the sweep and the ID that sorts the pairs.
 struct s_havok_pair_body_id
 {
 	long sweep_box_index;
@@ -20,6 +23,7 @@ struct s_havok_pair_body_id
 	unsigned long read_id() const { return id; }
 };
 
+// The start of a contact manager's virtual table. The merge calls only cleanup.
 class c_havok_island_pair_contact_manager
 {
 public:
@@ -30,6 +34,7 @@ public:
 	virtual void cleanup() {}
 };
 
+// The collision agent of a pair with its virtual table. The merge calls only cleanup, then that of its manager.
 class c_havok_island_pair_agent
 {
 public:
@@ -44,10 +49,12 @@ public:
 	c_havok_island_pair_contact_manager *contact_manager;
 };
 
-// The broad phase finds overlaps between bounding boxes. Each pair stores its endpoints
-// in ID order. The agent finds contacts and the contact manager tracks them between steps.
-// search_step records where to start the search for the time of first contact.
-// Zero uses the base tolerance. A positive value counts increments above that tolerance.
+// Two bodies whose bounding boxes overlap, as s_havok_island_agent_entry in havok_simulation_island.h has them.
+// The agent finds the contacts of the two shapes. Its manager tracks them between steps, except for the world's
+// shared manager for bodies that ignore contacts, which discards them.
+// A pair can have no agent. Insertion then leaves search_step unset. Otherwise search_step counts the increments
+// that the next contact test adds to the base tolerance, and that test can change it. A negative value skips the
+// search for the time of first contact.
 struct s_havok_island_collision_pair
 {
 	s_havok_pair_body_id const *first;
@@ -76,6 +83,7 @@ inline bool havok_pair_is_earlier(s_havok_island_collision_pair const *left, s_h
 	return false;
 }
 
+// Returns true if both pairs join the same two bodies. Each pair has the smaller ID first.
 inline bool havok_pair_has_same_bodies(s_havok_island_collision_pair const &left, s_havok_island_collision_pair const &right)
 {
 	return left.first->read_id() == right.first->read_id() && left.second->read_id() == right.second->read_id();
@@ -83,16 +91,19 @@ inline bool havok_pair_has_same_bodies(s_havok_island_collision_pair const &left
 
 HAVOK_GROWABLE_ARRAY(s_havok_sorted_collision_pairs, s_havok_island_collision_pair);
 
+// Returns the number of pairs in the list.
 inline long havok_collision_pair_count(s_havok_sorted_collision_pairs const &pairs)
 {
 	return pairs.size;
 }
 
-// Merge the two sorted lists into the destination. A duplicate releases the source pair's agent
-// and contact manager, leaving the destination copy for a later comparison or the final tail.
+// Merges the source's sorted pairs into the destination's list, which stays sorted.
+// If both lists hold a pair of the same two bodies, the destination's stays. The source's agent and contact manager
+// get a call to cleanup. The shared manager that ignores contacts does nothing there and lives on.
 // @retail 0x30ed40
 static void __cdecl havok_island_merge_pairs(s_havok_sorted_collision_pairs *destination, s_havok_sorted_collision_pairs const *source)
 {
+	// The merge writes over the destination's pairs, so it reads them from a copy on the scratch stack.
 	s_havok_stack_vector_buffer copy_storage(havok_collision_pair_count(*destination));
 	// Each stack vector has room for one 16-byte collision record.
 	s_havok_sorted_collision_pairs *copy = (s_havok_sorted_collision_pairs *)&copy_storage;
@@ -118,7 +129,8 @@ static void __cdecl havok_island_merge_pairs(s_havok_sorted_collision_pairs *des
 		}
 		else if (havok_pair_has_same_bodies(copy->data[copy_cursor], source->data[source_cursor]))
 		{
-			// The duplicate source pair must have both an agent and a contact manager.
+			// The duplicate source pair must have both an agent and a contact manager. Only the source moves on.
+			// The destination's pair is written on a later pass.
 			c_havok_island_pair_agent *agent = source_pair->agent;
 			c_havok_island_pair_contact_manager *manager = agent->contact_manager;
 			agent->cleanup();
@@ -151,6 +163,8 @@ static void __cdecl havok_island_merge_pairs(s_havok_sorted_collision_pairs *des
 	}
 }
 
+// The parts of a body, an action and a constraint that the merge changes: the island each belongs to, and the body's
+// place in that island's list.
 struct s_havok_merged_body
 {
 	char fields_before_island[0x44];
@@ -171,6 +185,7 @@ struct s_havok_merged_constraint
 	c_havok_body_group_merge_view *island;
 };
 
+// An overlap that waits for the next sweep: the two addresses of s_havok_overlap_pair. The merge only copies it.
 struct s_havok_deferred_pair
 {
 	void *first_endpoint_address;
@@ -182,12 +197,13 @@ HAVOK_GROWABLE_ARRAY(s_havok_merged_actions, s_havok_merged_action *);
 HAVOK_GROWABLE_ARRAY(s_havok_merged_constraints, s_havok_merged_constraint *);
 HAVOK_GROWABLE_ARRAY(s_havok_deferred_pairs, s_havok_deferred_pair);
 
-// This view of c_havok_body_group exposes the deleting destructor to match the original's code.
+// The island as the merge sees it. This view of c_havok_body_group names the lists and totals that move, and it
+// exposes the deleting destructor to match the original's code.
 class c_havok_body_group_merge_view
 {
 public:
-	// Destroy the island and free its storage if the caller sets the free flag.
-	// The caller invokes the deleting destructor without a null check.
+	// Destroys the island. k_havok_island_destructor_free_flag also frees its storage. Unlike delete, a call has no
+	// null check.
 	virtual void destroy(unsigned int flags) {}
 
 	long size_and_reference_count;
@@ -215,9 +231,8 @@ CHECK_OFFSET(c_havok_body_group_merge_view, index, 0x24);
 CHECK_OFFSET(c_havok_body_group_merge_view, active, 0x29);
 CHECK_OFFSET(c_havok_body_group_merge_view, bodies, 0x3c);
 
-// Merges the second island into the first and returns the first island.
-// If both arguments name the same island, it returns that island unchanged.
-// Otherwise the world activates both before the transfer, removes the second
+// Merges the second island into the first and returns the first. Identical arguments change nothing.
+// Otherwise the world wakes any sleeping island before the transfer, removes the second island
 // from the active list and deletes it.
 // @retail 0x30f030
 void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *other_)
@@ -227,7 +242,7 @@ void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *othe
 	c_havok_body_group_merge_view *other = (c_havok_body_group_merge_view *)other_;
 	if (island != other)
 	{
-		// Wake both islands and merge their sorted collision pair lists.
+		// Wake sleeping islands and merge their sorted collision pairs.
 		if (!island->active)
 		{
 			((hkWorld *)this)->havok_world_activate_island((c_havok_body_group *)island);
@@ -267,8 +282,9 @@ void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *othe
 			constraint->island = island;
 		}
 
-		// A term is a vector in a solver row. Keep the larger of the two islands'
-		// maximum storage requirements for a single constraint. Add the running totals.
+		// Combine the solver storage. A term is a vector in a solver row. maximum_term_bytes is the most that any one
+		// constraint has asked for when it joined, even if it has left since, so the larger one stays. The others
+		// are current totals and add up.
 		island->maximum_term_bytes = island->maximum_term_bytes > other->maximum_term_bytes
 			? island->maximum_term_bytes : other->maximum_term_bytes;
 		island->term_bytes += other->term_bytes;
@@ -276,7 +292,8 @@ void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *othe
 		island->result_count += other->result_count;
 		island->motion_state_bytes += other->motion_state_bytes;
 
-		// These unsorted pairs still await a broad phase. They have no agent records yet.
+		// Append the second island's unsorted overlaps. Other islands found and queued them there. The next bounding
+		// box sweep of the island adds them to the overlaps it finds itself. Until then they have no agents.
 		int const first_pending_pair_index = island->deferred_pairs.size;
 		island->deferred_pairs.resize(first_pending_pair_index + other->deferred_pairs.size);
 		int destination_index = first_pending_pair_index;
@@ -285,11 +302,13 @@ void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *othe
 			island->deferred_pairs.data[destination_index] = other->deferred_pairs.data[i];
 		}
 
-		// Remove the second island from the active list, carry over its flags and destroy it.
+		// Take the second island out of the active list. The last island fills the gap.
 		active_islands.data[other->index] = active_islands.data[active_islands.size - 1];
 		active_islands.data[other->index]->index = other->index;
 		active_islands.size--;
 
+		// Only the split and recovery requests pass on. The second island's sleep timers and the rest of its state
+		// go with it.
 		island->needs_split_check = island->needs_split_check || other->needs_split_check;
 		if (other->needs_recovery)
 		{

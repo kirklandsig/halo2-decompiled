@@ -57,7 +57,7 @@ s_slot_joint_action_handler g_actor_behavior_provoke_ally =
 {
 	{
 		{
-			_behavior_provoke_ally, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+			_behavior_provoke_ally, _slot_action, 0, k_initial_decision_stamp, 0,
 			actor_behavior_provoke_ally_priority, (t_slot_evaluate)actor_behavior_provoke_ally_evaluate, joint_initiate,
 				joint_leave, NONE, {0},
 			actor_behavior_provoke_ally_forget_actor, 0, 0, 0, 0, 0, k_behavior_is_joint

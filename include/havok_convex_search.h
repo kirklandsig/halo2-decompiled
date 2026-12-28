@@ -47,6 +47,17 @@ struct s_havok_convex_search_state
 
 CHECK_SIZE(s_havok_convex_search_state, 0xc);
 
+/* A support query writes a vertex and its ID into one vector. The low 16 bits of the fourth lane hold the ID. */
+union s_havok_tagged_support_vertex
+{
+	__m128 point;
+	struct
+	{
+		float xyz[3];
+		unsigned short id;
+	} vertex;
+};
+
 /* The first three lanes hold the unit normal in the first shape's frame. The fourth holds
    the signed distance in world units before subtracting either shape's radius. */
 struct s_havok_convex_search_result

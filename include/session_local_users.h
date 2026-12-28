@@ -67,7 +67,7 @@ bool __fastcall network_session_interface_local_is_lobby_leader(void);
 
 /* Returns the party's e_party_purpose, or _party_purpose_none without a live party.
    A live session has a roster and settings. It can still be leaving or disbanding. */
-long __fastcall network_session_interface_get_lobby_mode(void);
+long __fastcall network_session_interface_get_party_purpose(void);
 
 /* Returns true if the lobby leader requests the game rules, the simulation mode and a stop to the countdown.
    A null or inactive variant clears the rules. Each step depends on the previous one succeeding.
@@ -198,7 +198,7 @@ bool __fastcall network_session_interface_set_map_selection(long campaign_id, lo
 
 /* Returns true if the lobby leader changes the party's purpose (e_party_purpose) or asks the host to change it.
    Only the lobby leader can make the change. With a remote host, true means only that the request was made. */
-bool __fastcall network_session_interface_set_lobby_mode(long lobby_mode);
+bool __fastcall network_session_interface_set_party_purpose(long party_purpose);
 
 /* Returns true if the lobby leader requests both a map change and a stop to the countdown.
    The leader asks to stop the countdown only if the map request succeeds.

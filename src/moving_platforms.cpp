@@ -28,10 +28,9 @@
 #include "vector_magnitudes.h"
 #include "matrix4x3.h"
 
-/* Search options and result buffer limit for objects_search_by_radius. */
+/* Result buffer limit for objects_search_by_radius. */
 enum
 {
-	k_object_search_all_partitions = 0,
 	k_platform_search_maximum_objects = 1024
 };
 

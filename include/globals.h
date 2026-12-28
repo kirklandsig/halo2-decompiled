@@ -1,11 +1,11 @@
-/* The game in progress, from the map and its rules to the players, actors and objects in it.
-   The clock, cameras, controls, heads-up display (HUD), sound and network all share this state.
-   The global variables stand near the end, grouped by subject, from g_current_game on. The records they
-   point to come first. The largest are s_current_game for the map and the rules of the game,
-   s_multiplayer_match_state for a match and its scores, s_loaded_scenario for what the map places in the level
-   and s_structure_bsp_tag for the level's geometry.
-   A tag is a named block of game data stored in the map.
-   Several records show only the part of a saved game or map tag that their readers use. */
+/* The running game's shared state. Globals start at g_current_game near the end, grouped by subject.
+   See s_current_game for the map and rules, s_multiplayer_match_state for the match and scores,
+   s_loaded_scenario for map placements and s_structure_bsp_tag for level geometry.
+   A tag is a named block of game data stored in the map. The globals tag (s_tag_header_globals)
+   supplies shared settings. The scenario says what the map contains and where it goes.
+   The records after the level geometry cover the display, sound, controllers, AI, memory and networking.
+   Some records show only the fields their readers use. In these views, a byte array can stand for
+   fields that another file reads individually. A number after unknown gives the byte offset in hex. */
 
 #ifndef GLOBALS_H
 #define GLOBALS_H
@@ -69,7 +69,7 @@ enum
 	k_game_state_module_callback_count = 30
 };
 
-/* Both seeds advance by the same rule. The upper half of the result supplies the sample. */
+/* Both random seeds in s_random_globals advance by the same rule. The upper half of the result supplies the sample. */
 enum
 {
 	k_random_result_shift = 16,
@@ -81,7 +81,7 @@ enum { k_random_unit_vector_count = 1026 };
 /* One bit per behavior type, as in s_flag_bits (actor_behavior_choice.h). */
 enum { k_actor_behavior_mask_words = 5 };
 
-/* The four edges of the HUD light up to show where damage came from. */
+/* The four edges of the heads-up display (HUD) light up to show where damage came from. */
 enum e_damage_indicator
 {
 	_damage_indicator_above = 0,
@@ -91,7 +91,8 @@ enum e_damage_indicator
 	k_damage_indicator_count
 };
 
-/* The game clock starts at tick zero on each map. A speed change adjusts the tick rate. */
+/* A tick is one update of the game. The game clock starts at tick zero on each map.
+   Speed changes alter the length of a tick in game time. The number of ticks per real second stays the same. */
 struct s_game_time_globals
 {
 	bool active;
@@ -114,16 +115,16 @@ enum
 	k_map_path_length = 0x104  /* includes the terminator */
 };
 
-/* One s_session_player in the starting roster. game_results_start copies the player's key and settings
-   as bytes. It finds or adds the machine address in the results table and stores its index with the player.
-   See game_option_records.h for the full settings and the two campaign loadouts. */
+/* One s_session_player in the starting roster. For active players, game_results_start copies
+   the key and settings as bytes, finds or adds the machine address and stores its table index.
+   See game_option_records.h for the full settings and both campaign loadouts. */
 struct s_game_options_player
 {
 	bool active;
 	byte has_left_game;
 	short index;  /* Local player number. */
 	long controller;
-	byte machine[sizeof(s_machine_address)];  /* Hardware address of the player's machine. */
+	byte machine[sizeof(s_machine_address)];  /* Ethernet address. Zero for departed players and local additions. */
 	byte id[k_session_player_id_size];
 	byte unknown1a[2];
 	byte configuration[k_game_options_player_configuration_size];  /* Name, appearance, team and skill. */
@@ -134,8 +135,9 @@ CHECK_OFFSET(s_game_options_player, id, 0xe);
 CHECK_OFFSET(s_game_options_player, configuration, 0x1c);
 CHECK_OFFSET(s_game_options_player, loadouts, 0xac);
 
-/* The running game keeps a copy of s_game_options from game_type through the roster.
-   The rules starting at variant_header are an s_game_variant (game_variant_validation.h). */
+/* The running game copies s_game_options starting at game_type, including the four bytes after the roster.
+   Applying options clears unused_option_flag and can reset an invalid variant.
+   The rules at variant_header are an s_game_variant (game_variant_validation.h). */
 struct s_current_game
 {
 	byte is_initializing_map;
@@ -143,8 +145,8 @@ struct s_current_game
 	short active_bsp_index;  /* NONE before the first structure loads. */
 	byte unknown04[4];
 
-	long game_type;  /* e_game_loop_state. */
-	char simulation_mode;  /* Local (1), synchronous client or host (2, 3), distributed client or host (4, 5). */
+	long game_type;  /* e_game_loop_state. Sessions also allow 4 and 5 without a roster. */
+	char simulation_mode;  /* Local (1), synchronous client/host (2/3), distributed client/host (4/5). Sessions also allow 0. */
 	byte network_session_type_plus_one;  /* Session type plus one, zero without a session. */
 	short ticks_per_second;  /* Normal rate before speed changes. */
 	long game_id_low;  /* The two halves of the random game ID shared by all machines. */
@@ -154,7 +156,9 @@ struct s_current_game
 	long map_id;
 	char map_path[k_map_path_length];
 	short starting_bsp_index;
-	byte unknown12a[0x130 - 0x12a];
+	byte pad_12a[2];
+	bool unused_option_flag;
+	byte pad_12d[3];
 	bool script_flag_570;  /* Returned by script function 570. */
 	byte unknown131;
 	short difficulty;  /* Easy through Legendary, 0 to 3. */
@@ -163,8 +167,8 @@ struct s_current_game
 		bool is_cooperative;
 		byte is_cooperative_byte;
 	};
-	byte unknown135[0x138 - 0x135];  /* Starts with is_solo_start from s_game_options.
-	   The menu sets it for a solo campaign. The next level clears it. */
+	bool is_solo_start;  /* The menu sets it for a solo campaign. The next level clears it. */
+	byte pad_136[2];
 
 	long hopper_index;  /* Matchmaking playlist (hopper), or NONE. */
 	byte variant_header[k_game_variant_engine_offset];
@@ -190,17 +194,22 @@ struct s_current_game
 		long round_time_limit;
 		short round_time_limit_low;
 	};
-	byte unknown194[0x1b4 - 0x194];  /* Menu settings 0x0e and 0x0f at the two ends. */
-	long living_player_limit;  /* Per side, zero for no limit. */
+	long menu_setting_0e;  /* Menu option 0x0e accepts values from 0 to 2. */
+	byte unknown198[0x1b0 - 0x198];
+	long menu_setting_0f;  /* Menu option 0x0f accepts values from 0 to 16. */
+	long living_player_limit;  /* Per team or shared in individual games. Zero for no limit. */
 	long lives_per_round;  /* 0 for unlimited lives. */
 	long respawn_time;  /* Seconds. */
 	long suicide_penalty_time;  /* Extra seconds before respawn. */
-	byte unknown1c4[0x1e0 - 0x1c4];  /* Starts with the shield mode. */
+	long shield_mode;  /* Normal, none or triple. */
+	byte unknown1c8[0x1e0 - 0x1c8];
 	long team_scoring;
 	long team_respawn_mode;  /* With a teammate, in waves or individually. */
 	long betrayal_penalty_time;  /* Extra seconds before respawn. */
-	byte unknown1ec[0x208 - 0x1ec];  /* A reserved long and the team limit come first. */
-	/* Zero keeps the map's choice of vehicles, pickups and starting weapons. */
+	long reserved_zero;  /* A nonzero value invalidates the variant. */
+	long team_limit;  /* Maximum teams the game fills automatically. Zero allows eight. */
+	byte unknown1f4[0x208 - 0x1f4];
+	/* Zero keeps the map's vehicles, weapon set and starting weapons or the usual respawn delay. */
 	signed char vehicle_respawn_rate;
 	byte vehicle_choices[0x210 - 0x209];  /* Map placement kinds 1 to 7 select entries 0 to 6. */
 	union
@@ -237,9 +246,10 @@ struct s_current_game
 		} oddball_rules;
 		struct
 		{
-			/* No points while two teams, or two players of a game without teams, are in the hill. */
+			/* Exactly one team or, in individual games, one player must occupy the hill. */
 			dword uncontested_scoring : 1;
-			/* Every team member in the hill gets the point, not only the one there longest. */
+			/* All teammates in the hill qualify. Otherwise the longest stay wins, ties going
+			   to the higher slot. Only the last selected player's timer restarts at one tick. */
 			dword all_occupants_score : 1;
 			dword extra_damage : 1;
 			dword damage_resistance : 1;
@@ -265,7 +275,9 @@ struct s_current_game
 	};
 	union
 	{
-		long reset_time;  /* Seconds before a dropped flag or bomb returns home. */
+		long reset_time;  /* Seconds until a dropped flag or bomb returns home.
+		   Nearby eligible players pause the countdown unless the bomb is armed.
+		   Zero still waits for the first step. */
 		struct
 		{
 			union
@@ -281,15 +293,24 @@ struct s_current_game
 	short ball_carrier_speed;
 	short ball_marker_mode;
 	byte carrier_damage_mode[sizeof(long)];  /* Flag or bomb carrier damage setting. */
-	long objective_marker_mode;  /* In Capture the Flag, 0 means dropped only, 1 always and 2 away from home.
-	   In Assault, 0 means always, 1 dropped and 2 armed. In both games, 3 means no marker.
-	   These choices govern friendly flags and enemy bombs. Enemy flags and friendly bombs ignore them.
-	   An uncarried neutral item shows for any setting except 3. */
+	long objective_marker_mode;  /* Friendly flags show when dropped away from home (0), always (1)
+	   or away from home (2). Enemy bombs show always (0), dropped away from home (1) or fully charged (2).
+	   Mode 3 hides both. Enemy flags and friendly bombs ignore this setting.
+	   Friendly carriers hide the item marker. Uncarried neutral items show except in mode 3.
+	   On an enemy carrier away from home, neutral items follow the rules above for their type. */
 	long team_mode;  /* 0 for one per team, 1 for a single defender, 2 for a neutral item. */
 	/* Assault uses seconds for both the arming delay and the fuse. */
 	short bomb_arming_time;
-	short bomb_fuse_time;  /* Bomb fuse in seconds. Zero gives the bomb 10 seconds but its marker uses 5. */
-	byte unknown248[0x2dc - 0x248];  /* End of variant, menu reason and machine list. */
+	short bomb_fuse_time;  /* Fuse in seconds. Zero starts at 10 but the marker uses 5.
+	   Each step caps the remaining time at max(reset_time, 5). */
+	byte variant_settings_tail[0x26c - 0x248];
+
+	long menu_reason;  /* Why the main menu opened. */
+	long machine_mask;  /* Bit i marks machines[i] in use. */
+	s_machine_address machines[k_variant_player_limit];
+	byte local_machine_valid;
+	s_machine_address local_machine;
+	byte unknown2db;
 	s_game_options_player players[k_variant_player_limit];
 	byte unknown111c[4];
 
@@ -304,9 +325,9 @@ struct s_current_game
 	long active_ragdoll_count;
 	byte unknown1134[4];
 
-	/* game_clusters_update keeps one bit per cluster for visibility to any player and to local players.
-	   Both masks use the camera in the main menu and can include the scripted camera's view.
-	   Active clusters include the first mask, clusters with actors and those visible from the focus. */
+	/* game_clusters_update marks clusters visible to any player and to local players in separate masks.
+	   Both use the menu camera in the main menu and can include the scripted view. Active clusters
+	   include those visible to any player or from the focus and, with AI active, those with awake actors. */
 	dword visible_clusters[k_game_cluster_mask_words];
 	dword locally_visible_clusters[k_game_cluster_mask_words];
 	dword active_clusters[k_game_cluster_mask_words];
@@ -323,17 +344,25 @@ CHECK_SIZE(s_current_game, 0x1200);
 CHECK_OFFSET(s_current_game, game_type, 8);
 CHECK_OFFSET(s_current_game, map_path, 0x24);
 CHECK_OFFSET(s_current_game, starting_bsp_index, 0x128);
+CHECK_OFFSET(s_current_game, unused_option_flag, 0x12c);
 CHECK_OFFSET(s_current_game, is_cooperative_byte, 0x134);
+CHECK_OFFSET(s_current_game, is_solo_start, 0x135);
+CHECK_OFFSET(s_current_game, variant_header, 0x13c);
 CHECK_OFFSET(s_current_game, engine_index, 0x180);
 CHECK_OFFSET(s_current_game, rule_flags, 0x184);
 CHECK_OFFSET(s_current_game, round_limit, 0x188);
 CHECK_OFFSET(s_current_game, score_to_win, 0x18c);
 CHECK_OFFSET(s_current_game, round_time_limit_low, 0x190);
+CHECK_OFFSET(s_current_game, menu_setting_0e, 0x194);
+CHECK_OFFSET(s_current_game, menu_setting_0f, 0x1b0);
 CHECK_OFFSET(s_current_game, respawn_time, 0x1bc);
 CHECK_OFFSET(s_current_game, suicide_penalty_time, 0x1c0);
+CHECK_OFFSET(s_current_game, shield_mode, 0x1c4);
 CHECK_OFFSET(s_current_game, team_scoring, 0x1e0);
 CHECK_OFFSET(s_current_game, team_respawn_mode, 0x1e4);
 CHECK_OFFSET(s_current_game, betrayal_penalty_time, 0x1e8);
+CHECK_OFFSET(s_current_game, reserved_zero, 0x1ec);
+CHECK_OFFSET(s_current_game, team_limit, 0x1f0);
 CHECK_OFFSET(s_current_game, vehicle_respawn_rate, 0x208);
 CHECK_OFFSET(s_current_game, vehicle_choices, 0x209);
 CHECK_OFFSET(s_current_game, map_pickup_palette, 0x210);
@@ -344,6 +373,14 @@ CHECK_OFFSET(s_current_game, objective_marker_mode, 0x23c);
 CHECK_OFFSET(s_current_game, team_mode, 0x240);
 CHECK_OFFSET(s_current_game, bomb_arming_time, 0x244);
 CHECK_OFFSET(s_current_game, bomb_fuse_time, 0x246);
+CHECK_OFFSET(s_current_game, variant_settings_tail, 0x248);
+CHECK_OFFSET(s_current_game, menu_reason, 0x26c);
+CHECK_OFFSET(s_current_game, machine_mask, 0x270);
+CHECK_OFFSET(s_current_game, machines, 0x274);
+CHECK_OFFSET(s_current_game, local_machine_valid, 0x2d4);
+CHECK_OFFSET(s_current_game, local_machine, 0x2d5);
+CHECK_OFFSET(s_current_game, players, 0x2dc);
+CHECK_OFFSET(s_current_game, is_running, 0x1120);
 CHECK_OFFSET(s_current_game, active_ragdoll_count, 0x1130);
 CHECK_OFFSET(s_current_game, revert_ticks_left, 0x1124);
 CHECK_OFFSET(s_current_game, visible_clusters, 0x1138);
@@ -355,7 +392,7 @@ CHECK_OFFSET(s_current_game, includes_camera_visibility, 0x11f8);
    player index or NONE for an unassigned local user. */
 struct s_local_player_assignments
 {
-	long player_count;  /* Excludes players who left their slots reserved. */
+	long player_count;  /* Reserved slots do not count. Rejoining counts even with the departure flag set. */
 	bool every_player_is_dead;
 	bool any_player_dead;
 	byte control_disabled;  /* Scripts and cutscenes can hand control of a player to an actor. */
@@ -370,25 +407,30 @@ CHECK_OFFSET(s_local_player_assignments, any_player_dead, 5);
 CHECK_OFFSET(s_local_player_assignments, control_disabled, 6);
 CHECK_OFFSET(s_local_player_assignments, user_count, 8);
 
-/* A checkpoint request from a script. The game retries until it can save or the request expires. */
+/* A script's pending checkpoint request. Ordinary saves need three consecutive safe checks.
+   Timed requests can expire after eight seconds. Wait-until-safe requests never expire.
+   Forced and cutscene saves skip safety checks. Only cutscene saves proceed during a cutscene. */
 struct s_checkpoint_sequence_globals
 {
 	long stage;  /* Idle (0), timed, wait until safe, forced or cutscene, in increasing priority. */
 	long retry_delay_ticks;
 	long start_time;  /* Game tick when the request began. */
 	short safe_check_count;  /* Consecutive successful safety checks. */
-	long blocking_object_index;  /* Object that prevented the save, or NONE. */
+	long blocking_object_index;  /* The last object to block a save, or NONE. A new request leaves this unchanged. */
 };
 
-/* The game keeps separate random sequences for simulation and local effects. */
+/* The game keeps separate random sequences for simulation and local effects.
+   Menus and matchmaking also draw from the local sequence. */
 struct s_random_globals
 {
 	dword deterministic_seed;
-	dword seed;
+	dword local_seed;  /* Starts from the clock, the system tick count and rand(). */
 };
+CHECK_SIZE(s_random_globals, 8);
+CHECK_OFFSET(s_random_globals, local_seed, 4);
 
-/* The vitality flags of a live object, at their place in s_object_common_datum (object_datum.h). The HUD drops a
-   waypoint when its target runs out of health. */
+/* Vitality flags at their offsets in s_object_common_datum (object_datum.h).
+   With a local unit, the HUD drops scripted waypoints for missing or depleted targets. */
 struct s_object_vitality_flags
 {
 	byte unknown000[0x10a];
@@ -407,26 +449,25 @@ struct s_device_group_globals
 
 enum { k_machine_portal_limit = 512 };
 
-/* The game state keeps a bit set for each open portal controlled by a machine. */
+/* One bit per structure portal, set when open. The map sets the initial state. */
 struct s_machine_portal_mask
 {
 	byte open_bits[k_machine_portal_limit / 8];
 };
 
-/* The match assigns each base a team. Read each word as a signed short for NONE. */
+/* Team per base. Read each word as a signed short for NONE (unassigned). */
 struct s_team_designator_map
 {
 	enum { k_team_designator_count = 9 };
 	word team_indices[k_team_designator_count];
 };
 
-/* The match starts the death marker with the player's respawn delay.
-   Each machine counts it down and clears the marker when time runs out. Replication uses unsigned
-   values for the two death timers and the current action. The HUD reads those three fields as
-   signed values in s_game_engine_player_info.
-   Distributed clients receive the current action from the host. Elsewhere, the queued action
-   starts when state_ticks reaches zero. A third distinct action brings the queued action
-   forward immediately unless the marker shows a hit. */
+/* Both death marker timers start at the respawn delay. Each machine clears the marker when time runs out.
+   The host sends the position and signed duration. Clients restart both timers locally.
+   A death without a unit has no position. The HUD reads the unsigned timers and current action as signed values.
+   Distributed clients take the current action from the host. Elsewhere the queue advances
+   when state_ticks reaches zero or a third distinct action arrives. During a hit, the new
+   action replaces the queued one instead. Clearing the action clears the queue. */
 struct s_game_engine_player_state
 {
 	byte has_death_marker;
@@ -455,7 +496,7 @@ struct s_teleporter
 	long entrance_marker_index;
 	long exit_marker_index;
 	long recharge_ticks;        /* ticks until the teleporter works again */
-	long blocked_message_ticks; /* ticks until the blocked message shows again */
+	long blocked_message_ticks; /* Blocked attempts to skip before the next warning. */
 };
 CHECK_SIZE(s_teleporter, 0x10);
 
@@ -471,9 +512,9 @@ struct s_score_display
 };
 CHECK_SIZE(s_score_display, 0x6c);
 
-/* Player score lookup from the start of the statistics table. It needs the header as its base to match
-   the original's code. Each round_score sits four bytes into a stride. In s_statborg the same four bytes
-   precede the rows. */
+/* The match stores player and team statistics in a table called the statborg.
+   Player score lookup starts at the table header to match the original's code.
+   Each record starts four bytes before its s_statborg_player row. */
 struct s_player_score_view
 {
 	byte unknown00[4];
@@ -500,8 +541,8 @@ CHECK_SIZE(s_player_score_view, 0x1c);
 CHECK_SIZE(s_team_score_view, 0x12);
 CHECK_SIZE(s_statborg_score_view, 0x254);
 
-/* One player's match statistics. The team row shares the first nine counters. See s_statborg_score_view
-   for lookups from the header. */
+/* One player's match statistics. Team rows use the same first nine counters.
+   Death and adding round scores to match totals reset kills_this_life and rapid_kill_chain. */
 struct s_statborg_player
 {
 	short round_score;
@@ -513,8 +554,8 @@ struct s_statborg_player
 	short assists;
 	short rounds_won;
 	short betrayal_assists;
-	short kill_streak;
-	short kill_chain;
+	short kills_this_life;
+	short rapid_kill_chain;  /* At most four seconds between successive kills. */
 	byte unknown16[2];
 	long last_kill_time;  /* Game tick of the last kill. Death sets it to NONE. Adding round scores to match totals sets it to zero. */
 };
@@ -533,7 +574,7 @@ struct s_statborg_team
 	short betrayal_assists;
 };
 
-/* The kill counter steps by one s_statborg_player from the table header, then skips four bytes. */
+/* The kill counter skips one s_statborg_player per preceding slot from the table header, then four bytes. */
 struct s_statborg_player_lookup
 {
 	byte unknown00[4];
@@ -542,8 +583,7 @@ struct s_statborg_player_lookup
 CHECK_SIZE(s_statborg_player_lookup, 0x20);
 CHECK_OFFSET(s_statborg_player_lookup, player, 4);
 
-/* The statborg is the match's table of statistics, with a row for each player and each team. Only the counters
-   that both kinds of row share travel in score updates.
+/* Only the counters that player and team rows share travel in score updates.
    s_statborg_columns in multiplayer_score_tracking.cpp indexes these rows by column. */
 struct s_statborg
 {
@@ -568,8 +608,8 @@ CHECK_OFFSET(s_statborg_team, betrayals, 0xa);
 CHECK_OFFSET(s_statborg_team, assists, 0xc);
 CHECK_OFFSET(s_statborg_team, rounds_won, 0xe);
 CHECK_OFFSET(s_statborg_team, betrayal_assists, 0x10);
-CHECK_OFFSET(s_statborg_player, kill_streak, 0x12);
-CHECK_OFFSET(s_statborg_player, kill_chain, 0x14);
+CHECK_OFFSET(s_statborg_player, kills_this_life, 0x12);
+CHECK_OFFSET(s_statborg_player, rapid_kill_chain, 0x14);
 CHECK_OFFSET(s_statborg_player, last_kill_time, 0x18);
 CHECK_OFFSET(s_statborg_team, total_score, 2);
 CHECK_SIZE(s_statborg_team, 0x12);
@@ -579,12 +619,13 @@ CHECK_OFFSET(s_statborg, teams, 0x1c4);
 
 enum { k_netgame_placement_count = 100 };
 
-/* The match tracks one item for each equipment placement in the scenario. */
+/* One entry per multiplayer item or vehicle collection placement. Only matching game types get updates. */
 struct s_netgame_entry_state
 {
 	long index;  /* Object index, or NONE. */
-	short respawn_time;  /* Seconds left. Zero tests the respawn condition. NONE prevents respawn.
-	   Each check decrements a positive count, even one just set. Reaching zero triggers a respawn attempt. */
+	short respawn_time;  /* Seconds left. NONE stops the countdown. Zero tests the respawn condition.
+	   Each check decrements a positive count, even one just set. Reaching zero tries a respawn.
+	   Occupants or nearby players delay vehicle replacement. */
 	short abandoned_time;  /* Seconds spent abandoned. */
 };
 
@@ -603,9 +644,9 @@ enum
 	k_match_teleporter_limit = 16
 };
 
-/* Player updates can carry three optional samples. The scoreboard uses the last four words: round-trip
-   delay in milliseconds, packet rate in tenths of a packet per second, received rate in tenths of a
-   kibibit per second (1024 bits per second), and packet loss in percent. */
+/* Three optional samples precede four scoreboard values. These give round-trip delay in ms,
+   assigned packet rate in tenths of a packet per second, receive rate in tenths of a
+   kibibit per second (1024 bits per kibibit) and packet loss in percent. */
 struct s_player_connection_statistics
 {
 	bool has_optional_samples;
@@ -643,7 +684,7 @@ struct s_multiplayer_match_state
 	word current_round_index;  /* Starts at zero. */
 	long round_start_time;  /* Game tick. */
 	byte previous_standings[sizeof(s_score_display)];
-	word round_time;  /* Seconds left, or elapsed seconds without a limit. */
+	word round_time;  /* Seconds left, or elapsed seconds up to 32767 in an untimed round. */
 	byte unknowne2[2];
 	real local_fades[k_local_player_limit];  /* 0 for clear, 1 for black. */
 	byte fade_flags;  /* One bit per view waiting for geometry. */
@@ -655,7 +696,7 @@ struct s_multiplayer_match_state
 	byte game_type_state_tail[0x304 - 0x120];  /* The rest of game_type_state. */
 	s_statborg_score_view score_view;
 	s_game_engine_player_state players[k_variant_player_limit];
-	long update_time;  /* Game tick of the last connection update. */
+	long update_time;  /* Last game tick the host flagged connection statistics for sending. */
 	s_player_connection_statistics connection_statistics[k_variant_player_limit];
 	s_netgame_entry_state netgame_entries[k_netgame_placement_count];
 
@@ -703,8 +744,8 @@ enum
 	_match_event_respawning = 21
 };
 
-/* The multiplayer notice shown to one local user. A change clears notice_reset_value
-   and looks up a new definition. */
+/* Multiplayer notice selected for one local user. Changing its type clears
+   notice_reset_value and looks up a new definition. */
 struct s_local_engine_player
 {
 	long notice_type;  /* NONE without a notice. */
@@ -722,14 +763,16 @@ struct s_local_engine_player
 /* The scoreboard and notices for each local user. */
 struct s_local_engine_state
 {
-	byte timers[k_local_player_limit];  /* Ticks open, up to a quarter second. Counts down on closing. */
-	byte round_end_updates;  /* Shared end-of-round delay. Each local controller advances it. */
+	/* Counts up to a quarter second rounded to whole ticks, then back down when the scoreboard closes. */
+	byte scoreboard_open_ticks[k_local_player_limit];
+	byte round_end_updates;  /* Shared end-of-round delay. Each local player with a controller advances it. */
 	byte unknown05[3];
 	real scoreboard_scroll[k_local_player_limit];  /* Vertical offset in pixels. */
 	s_local_engine_player players[k_local_player_limit];
 	short talking_ticks[k_local_player_limit][k_variant_player_limit];  /* Ticks heard in a row. */
 };
 
+CHECK_OFFSET(s_local_engine_state, scoreboard_open_ticks, 0x0);
 CHECK_OFFSET(s_local_engine_state, round_end_updates, 4);
 CHECK_OFFSET(s_local_engine_state, scoreboard_scroll, 8);
 CHECK_OFFSET(s_local_engine_state, talking_ticks, 0x48);
@@ -774,7 +817,7 @@ struct s_game_results_player_view
 	byte configuration[0x8c - 0x10];  /* Name through clan ID, followed by the rest of the settings. */
 	char team_index;
 	byte handicap_through_rating_points[0x13];
-	char standing;  /* Zero for first place, NONE before the player has a standing. */
+	char standing;  /* Zero for first place and the starting roster. Later arrivals start at NONE. */
 	byte spare_result_byte;
 	short score;  /* Low 16 bits of the score. */
 };
@@ -800,11 +843,11 @@ enum
 	k_first_medal_range = k_first_pair_range + k_results_pair_statistics
 };
 
-/* One recorded statistic. In an update, flag tells the receiver to replace the previous value. */
+/* One recorded statistic. In an update, has_new_value tells the receiver to replace the previous value. */
 struct s_game_results_counter
 {
 	word value : 15;
-	word flag : 1;
+	word has_new_value : 1;
 };
 
 /* The recorder and the network snapshot use the same counter layout (game_results_snapshot.h).
@@ -874,9 +917,12 @@ struct s_sound_globals_head
 	dword sound_classes_tag_index;
 };
 
+struct s_physics_effect_globals;
+struct s_ui_tag_references;
+struct s_player_representation;
 struct s_damage_table;
 struct s_view_path_tag;
-struct s_player_control_settings;
+struct s_player_look_settings;
 struct s_unit_player_settings;
 struct s_campaign_path_table;
 struct s_campaign_level_table;
@@ -887,7 +933,12 @@ struct s_unit_action_grenade;
    The members named ..._present are counts too: their readers test them as pointers, just for zero. */
 struct s_tag_header_globals
 {
-	byte unknown00[0xc0 - 0x0];
+	byte unknown00[0xac];
+	long language;  /* The map's language for subtitles. */
+	byte unknownb0[4];
+	s_physics_effect_globals *physics_effect;  /* Optional effect when physics removes an object. */
+	byte unknownb8[4];
+	s_tag_reference *collision_damage;
 	union
 	{
 		void *sound_globals_present;
@@ -908,7 +959,7 @@ struct s_tag_header_globals
 	union
 	{
 		byte *player_control;
-		s_player_control_settings *player_control_settings;
+		s_player_look_settings *player_control_settings;
 	};
 	void *difficulty_table_present;
 	real *difficulty_modifiers;
@@ -924,19 +975,26 @@ struct s_tag_header_globals
 	};
 	long render_globals_count;
 	byte *render_globals;
-	byte unknown110[0x134 - 0x110];
+	long interface_tag_count;
+	s_ui_tag_references *interface_tags;
+	byte unknown118[0x134 - 0x118];
 	union
 	{
 		byte *player_information;
 		s_unit_player_settings *zoom_settings;
 		s_unit_player_settings *player_settings;
 	};
-	byte unknown138[0x144 - 0x138];
+	long player_representation_count;
+	s_player_representation *player_representations;  /* Player models and first-person arms. */
+	byte unknown140[4];
 	byte *falling_damage;
 	byte unknown148[0x150 - 0x148];
 	long material_count;
 	byte *materials;
-	byte unknown158[0x16c - 0x158];
+	byte unknown158[8];
+	long player_color_count;
+	color3f *player_colors;
+	byte unknown168[4];
 	long multiplayer_globals_tag_index;
 	void *has_campaign_paths;
 	s_campaign_path_table *campaign_paths;
@@ -945,6 +1003,9 @@ struct s_tag_header_globals
 	byte unknown180[0x184 - 0x180];
 	long lighting_parameters_index;  /* Default when the scenario specifies NONE. */
 };
+CHECK_OFFSET(s_tag_header_globals, language, 0xac);
+CHECK_OFFSET(s_tag_header_globals, physics_effect, 0xb4);
+CHECK_OFFSET(s_tag_header_globals, collision_damage, 0xbc);
 CHECK_OFFSET(s_tag_header_globals, sound_globals_count, 0xc0);
 CHECK_OFFSET(s_tag_header_globals, sound_globals, 0xc4);
 CHECK_OFFSET(s_tag_header_globals, ai_globals_count, 0xc8);
@@ -964,12 +1025,18 @@ CHECK_OFFSET(s_tag_header_globals, grenade_types_present, 0x100);
 CHECK_OFFSET(s_tag_header_globals, grenade_types, 0x104);
 CHECK_OFFSET(s_tag_header_globals, render_globals_count, 0x108);
 CHECK_OFFSET(s_tag_header_globals, render_globals, 0x10c);
+CHECK_OFFSET(s_tag_header_globals, interface_tag_count, 0x110);
+CHECK_OFFSET(s_tag_header_globals, interface_tags, 0x114);
 CHECK_OFFSET(s_tag_header_globals, player_information, 0x134);
 CHECK_OFFSET(s_tag_header_globals, zoom_settings, 0x134);
 CHECK_OFFSET(s_tag_header_globals, player_settings, 0x134);
+CHECK_OFFSET(s_tag_header_globals, player_representation_count, 0x138);
+CHECK_OFFSET(s_tag_header_globals, player_representations, 0x13c);
 CHECK_OFFSET(s_tag_header_globals, falling_damage, 0x144);
 CHECK_OFFSET(s_tag_header_globals, material_count, 0x150);
 CHECK_OFFSET(s_tag_header_globals, materials, 0x154);
+CHECK_OFFSET(s_tag_header_globals, player_color_count, 0x160);
+CHECK_OFFSET(s_tag_header_globals, player_colors, 0x164);
 CHECK_OFFSET(s_tag_header_globals, multiplayer_globals_tag_index, 0x16c);
 CHECK_OFFSET(s_tag_header_globals, has_campaign_paths, 0x170);
 CHECK_OFFSET(s_tag_header_globals, campaign_paths, 0x174);
@@ -977,8 +1044,8 @@ CHECK_OFFSET(s_tag_header_globals, has_level_definitions, 0x178);
 CHECK_OFFSET(s_tag_header_globals, level_definitions, 0x17c);
 CHECK_OFFSET(s_tag_header_globals, lighting_parameters_index, 0x184);
 
-/* A scenario marker for a base, an objective or one end of a teleporter. The low three flag bits
-   select games with an item per team, one defending team or a neutral item, respectively. */
+/* A base, objective or teleporter endpoint. For flags and bombs, bits 0 to 2 select
+   one item per team, one defending team or a neutral item, respectively. */
 struct s_marker_entry
 {
 	point3f position;
@@ -990,7 +1057,23 @@ struct s_marker_entry
 	byte unknown18[8];
 };
 
+struct s_scenery_placement;
+struct s_scenario_palette_entry;
+struct s_scenario_unit_placement;
+struct s_scenario_equipment_view;
+struct s_scenario_device_group;
+struct s_scenario_machine_placement;
+struct s_scenario_control_view;
+struct s_scenario_light_fixture_view;
+struct s_sound_emitter_placement;
 struct s_light_placement;
+struct s_scenario_recorded_animation;
+struct s_seat_filter;
+struct s_spawn_influence_settings;
+struct s_scenario_crate_view;
+struct s_scenario_flock;
+struct s_bsp_transition_volume_reference;
+struct s_scenario_interpolator;
 struct s_placed_light_kind;
 struct s_scenario_trigger_volume;
 struct s_scenario_netgame_equipment;
@@ -1014,7 +1097,8 @@ struct s_weapon_rule;
 struct s_fog_entry;
 struct s_planar_fog_entry;
 
-/* A player start in the scenario. The first start selects which campaign loadout carries over. */
+/* The first player start selects which campaign loadout carries over. Model 1 selects the alternate.
+   For the player model itself, player_configuration_verify skips starts without a model. */
 struct s_scenario_starting_location
 {
 	point3f position;
@@ -1027,7 +1111,10 @@ CHECK_SIZE(s_scenario_starting_location, 0x34);
 CHECK_OFFSET(s_scenario_starting_location, representation_index, 0x2c);
 
 /* The scenario tag of the current map. Each structure reference names one BSP.
-   The active one is g_scenario_loaded_structure. Kill volumes refer to trigger volumes by index. */
+   g_scenario_loaded_structure is the index of the active reference, or NONE.
+   Kill volumes refer to trigger volumes by index.
+   Each placement and palette block starts with a count followed by a pointer.
+   The object type supplies both block offsets and the size of one placement. */
 struct s_loaded_scenario
 {
 	byte unknown00[8];
@@ -1037,16 +1124,50 @@ struct s_loaded_scenario
 	byte flags;
 	byte unknown13[0x1c - 0x13];
 	real north_angle;  /* Radians. */
-	byte unknown20[0x4c - 0x20];  /* The last long counts the object names. */
+	byte unknown20[0x48 - 0x20];
+	long object_name_count;
 	byte *object_names;
-	byte unknown50[0x7c - 0x50];
-	byte *vehicle_palette;
-	byte unknown80[0x90 - 0x80];
+
+	/* A placement gives an object's position and an index into its palette, a list of object tags. */
+	long scenery_placement_count;
+	s_scenery_placement *scenery_placements;
+	long scenery_palette_count;
+	s_scenario_palette_entry *scenery_palette;
+	long biped_placement_count;
+	s_scenario_unit_placement *biped_placements;
+	long biped_palette_count;
+	s_scenario_palette_entry *biped_palette;
+	long vehicle_placement_count;
+	s_scenario_unit_placement *vehicle_placements;
+	long vehicle_palette_count;
+	byte *vehicle_palette;  /* Seat selection steps through s_scenario_palette_entry records by byte offset. */
+	long equipment_placement_count;
+	s_scenario_equipment_view *equipment_placements;
+	long equipment_palette_count;
+	s_scenario_palette_entry *equipment_palette;
 	long weapon_placement_count;
 	byte *weapon_placements;
 	long weapon_palette_count;
 	byte *weapon_palette;
-	byte unknowna0[0xe8 - 0xa0];
+
+	long device_group_count;
+	s_scenario_device_group *device_groups;
+	long machine_placement_count;
+	s_scenario_machine_placement *machine_placements;
+	long machine_palette_count;
+	s_scenario_palette_entry *machine_palette;
+	long control_placement_count;
+	s_scenario_control_view *control_placements;
+	long control_palette_count;
+	s_scenario_palette_entry *control_palette;
+	long light_fixture_placement_count;
+	s_scenario_light_fixture_view *light_fixture_placements;
+	long light_fixture_palette_count;
+	s_scenario_palette_entry *light_fixture_palette;
+	long sound_scenery_placement_count;
+	s_sound_emitter_placement *sound_scenery_placements;
+	long sound_scenery_palette_count;
+	s_scenario_palette_entry *sound_scenery_palette;
 	long light_placement_count;
 	s_light_placement *light_placements;
 	long light_palette_count;
@@ -1062,20 +1183,25 @@ struct s_loaded_scenario
 		s_scenario_trigger_volume *trigger_volume_entries;
 		byte *trigger_volumes;
 	};
-	byte recorded_animations[sizeof(s_tag_array)];
+	long recorded_animation_count;
+	s_scenario_recorded_animation *unit_recordings;
 	long marker_count;
 	s_marker_entry *marker_entries;
-	long equipment_count;
+
+	/* Multiplayer placements select item and vehicle collections. The match tracks their respawns. */
+	long netgame_equipment_count;
 	union
 	{
-		byte *equipment_data;
-		s_scenario_netgame_equipment *equipment;
+		byte *netgame_equipment_data;
+		s_scenario_netgame_equipment *netgame_equipment;
 	};
 	long weapon_rule_count;
 	s_weapon_rule *weapon_rules;
 	long relocation_count;
 	byte *relocations;
-	byte unknown138[0x150 - 0x138];
+	byte unknown138[0x144 - 0x138];
+	s_tag_reference *decal_palette;
+	byte unknown148[0x150 - 0x148];
 
 	/* AI placements and the zones that hold their firing positions. */
 	long style_count;
@@ -1111,9 +1237,9 @@ struct s_loaded_scenario
 
 	/* Command scripts use the name at the start of each 0x28-byte entry to find a recording. */
 	long recording_name_count;
-	char *recording_names;  /* Command scripts look up a name every 0x28 bytes. */
+	char *recording_names;
 	byte unknown1a0[0x1b4 - 0x1a0];
-	long script_literal_data; /* Base address added to each string literal's source offset. */
+	long script_literal_data; /* Add this address to each string expression's source offset. */
 	long script_count;
 	union
 	{
@@ -1149,9 +1275,10 @@ struct s_loaded_scenario
 		s_structure_bsp_reference *structure_references;
 		byte *structures;
 	};
-	byte unknown218[0x230 - 0x218];
+	byte unknown218[0x22c - 0x218];
+	s_seat_filter *seat_filters;
 	long kill_volume_count;
-	short *kill_volume_triggers;  /* Trigger volume index for each kill volume. */
+	short *kill_volume_triggers;  /* Trigger volume index for each kill volume, or NONE to skip it. */
 	long expression_node_count;
 	s_hs_expression_node *expression_nodes;
 	long order_count;
@@ -1162,22 +1289,41 @@ struct s_loaded_scenario
 	};
 	long ai_trigger_count;
 	s_ai_trigger *ai_triggers;
-	byte unknown250[0x33c - 0x250];
+	byte unknown250[0x318 - 0x250];
+
+	/* The map can override the default weights and distances used to choose a spawn point. */
+	long spawn_settings_count;
+	s_spawn_influence_settings *spawn_settings;
+	byte unknown320[4];
+	long sound_playback_tag_index;
+	long crate_placement_count;
+	s_scenario_crate_view *crate_placements;
+	long crate_palette_count;
+	s_scenario_palette_entry *crate_palette;
+	byte unknown338[4];
 	long lighting_parameters_index;  /* or NONE, for those of the globals tag */
 	long fog_entry_count;
 	s_fog_entry *fog_entries;
 	long planar_fog_count;
 	s_planar_fog_entry *planar_fogs;
-	byte unknown350[0x35c - 0x350];  /* Begins with the flock block (scenario_flocks.cpp). */
+	long flock_count;
+	s_scenario_flock *flocks;
+	byte unknown358[4];
 	long subtitle_strings_index;
-	byte unknown360[0x378 - 0x360];
+	byte unknown360[8];
+	long creature_placement_count;
+	byte *creature_placements;  /* The creature type supplies the stride in creature_object_type.cpp. */
+	long creature_palette_count;
+	s_scenario_palette_entry *creature_palette;
 	long reference_count;
 	union
 	{
 		s_tag_reference const *references;
 		long *reference_words;
 	};
-	byte unknown380[0x3a4 - 0x380];  /* Begins with the BSP transition volume block. */
+	long bsp_transition_volume_count;
+	s_bsp_transition_volume_reference *bsp_transition_volumes;
+	byte unknown388[0x3a4 - 0x388];
 	long territory_string_list_index;
 	byte unknown3a8[0x3b0 - 0x3a8];
 	long ai_dialogue_globals_count;
@@ -1185,7 +1331,8 @@ struct s_loaded_scenario
 	byte unknown3b8[0x3bc - 0x3b8];
 	long objectives_string_list_index;  /* the texts of the mission's objectives, or NONE */
 	long interpolator_count;  /* of the values that change over time (scenario_value_interpolation.h) */
-	byte unknown3c4[0x3d0 - 0x3c4];
+	s_scenario_interpolator *interpolators;
+	byte unknown3c8[0x3d0 - 0x3c8];
 	long filter_count;
 	byte *filters;
 };
@@ -1196,33 +1343,73 @@ CHECK_OFFSET(s_loaded_scenario, ai_trigger_count, 0x248);
 CHECK_OFFSET(s_loaded_scenario, ai_triggers, 0x24c);
 CHECK_OFFSET(s_loaded_scenario, weapon_rule_count, 0x128);
 CHECK_OFFSET(s_loaded_scenario, weapon_rules, 0x12c);
+CHECK_OFFSET(s_loaded_scenario, seat_filters, 0x22c);
 CHECK_OFFSET(s_loaded_scenario, kill_volume_count, 0x230);
 CHECK_OFFSET(s_loaded_scenario, kill_volume_triggers, 0x234);
 CHECK_OFFSET(s_loaded_scenario, sky_count, 0x8);
 CHECK_OFFSET(s_loaded_scenario, type, 0x10);
 CHECK_OFFSET(s_loaded_scenario, flags, 0x12);
 CHECK_OFFSET(s_loaded_scenario, north_angle, 0x1c);
+CHECK_OFFSET(s_loaded_scenario, object_name_count, 0x48);
 CHECK_OFFSET(s_loaded_scenario, object_names, 0x4c);
+CHECK_OFFSET(s_loaded_scenario, scenery_placement_count, 0x50);
+CHECK_OFFSET(s_loaded_scenario, scenery_placements, 0x54);
+CHECK_OFFSET(s_loaded_scenario, scenery_palette_count, 0x58);
+CHECK_OFFSET(s_loaded_scenario, scenery_palette, 0x5c);
+CHECK_OFFSET(s_loaded_scenario, biped_placement_count, 0x60);
+CHECK_OFFSET(s_loaded_scenario, biped_placements, 0x64);
+CHECK_OFFSET(s_loaded_scenario, biped_palette_count, 0x68);
+CHECK_OFFSET(s_loaded_scenario, biped_palette, 0x6c);
+CHECK_OFFSET(s_loaded_scenario, vehicle_placement_count, 0x70);
+CHECK_OFFSET(s_loaded_scenario, vehicle_placements, 0x74);
+CHECK_OFFSET(s_loaded_scenario, vehicle_palette_count, 0x78);
 CHECK_OFFSET(s_loaded_scenario, vehicle_palette, 0x7c);
+CHECK_OFFSET(s_loaded_scenario, equipment_placement_count, 0x80);
+CHECK_OFFSET(s_loaded_scenario, equipment_placements, 0x84);
+CHECK_OFFSET(s_loaded_scenario, equipment_palette_count, 0x88);
+CHECK_OFFSET(s_loaded_scenario, equipment_palette, 0x8c);
 CHECK_OFFSET(s_loaded_scenario, weapon_placement_count, 0x90);
 CHECK_OFFSET(s_loaded_scenario, weapon_placements, 0x94);
 CHECK_OFFSET(s_loaded_scenario, weapon_palette_count, 0x98);
 CHECK_OFFSET(s_loaded_scenario, weapon_palette, 0x9c);
+CHECK_OFFSET(s_loaded_scenario, device_group_count, 0xa0);
+CHECK_OFFSET(s_loaded_scenario, device_groups, 0xa4);
+CHECK_OFFSET(s_loaded_scenario, machine_placement_count, 0xa8);
+CHECK_OFFSET(s_loaded_scenario, machine_placements, 0xac);
+CHECK_OFFSET(s_loaded_scenario, machine_palette_count, 0xb0);
+CHECK_OFFSET(s_loaded_scenario, machine_palette, 0xb4);
+CHECK_OFFSET(s_loaded_scenario, control_placement_count, 0xb8);
+CHECK_OFFSET(s_loaded_scenario, control_placements, 0xbc);
+CHECK_OFFSET(s_loaded_scenario, control_palette_count, 0xc0);
+CHECK_OFFSET(s_loaded_scenario, control_palette, 0xc4);
+CHECK_OFFSET(s_loaded_scenario, light_fixture_placement_count, 0xc8);
+CHECK_OFFSET(s_loaded_scenario, light_fixture_placements, 0xcc);
+CHECK_OFFSET(s_loaded_scenario, light_fixture_palette_count, 0xd0);
+CHECK_OFFSET(s_loaded_scenario, light_fixture_palette, 0xd4);
+CHECK_OFFSET(s_loaded_scenario, sound_scenery_placement_count, 0xd8);
+CHECK_OFFSET(s_loaded_scenario, sound_scenery_placements, 0xdc);
+CHECK_OFFSET(s_loaded_scenario, sound_scenery_palette_count, 0xe0);
+CHECK_OFFSET(s_loaded_scenario, sound_scenery_palette, 0xe4);
 CHECK_OFFSET(s_loaded_scenario, light_placement_count, 0xe8);
 CHECK_OFFSET(s_loaded_scenario, starting_profile_count, 0xf8);
 CHECK_OFFSET(s_loaded_scenario, starting_profiles, 0xfc);
 CHECK_OFFSET(s_loaded_scenario, starting_locations, 0x104);
+CHECK_OFFSET(s_loaded_scenario, bsp_transition_volume_count, 0x380);
+CHECK_OFFSET(s_loaded_scenario, bsp_transition_volumes, 0x384);
 CHECK_OFFSET(s_loaded_scenario, territory_string_list_index, 0x3a4);
 CHECK_OFFSET(s_loaded_scenario, objectives_string_list_index, 0x3bc);
 CHECK_OFFSET(s_loaded_scenario, trigger_volume_entries, 0x10c);
 CHECK_OFFSET(s_loaded_scenario, trigger_volumes, 0x10c);
+CHECK_OFFSET(s_loaded_scenario, recorded_animation_count, 0x110);
+CHECK_OFFSET(s_loaded_scenario, unit_recordings, 0x114);
 CHECK_OFFSET(s_loaded_scenario, marker_count, 0x118);
 CHECK_OFFSET(s_loaded_scenario, marker_entries, 0x11c);
-CHECK_OFFSET(s_loaded_scenario, equipment_count, 0x120);
-CHECK_OFFSET(s_loaded_scenario, equipment_data, 0x124);
-CHECK_OFFSET(s_loaded_scenario, equipment, 0x124);
+CHECK_OFFSET(s_loaded_scenario, netgame_equipment_count, 0x120);
+CHECK_OFFSET(s_loaded_scenario, netgame_equipment_data, 0x124);
+CHECK_OFFSET(s_loaded_scenario, netgame_equipment, 0x124);
 CHECK_OFFSET(s_loaded_scenario, relocation_count, 0x130);
 CHECK_OFFSET(s_loaded_scenario, relocations, 0x134);
+CHECK_OFFSET(s_loaded_scenario, decal_palette, 0x144);
 CHECK_OFFSET(s_loaded_scenario, style_count, 0x150);
 CHECK_OFFSET(s_loaded_scenario, styles, 0x154);
 CHECK_OFFSET(s_loaded_scenario, group_count, 0x158);
@@ -1261,23 +1448,38 @@ CHECK_OFFSET(s_loaded_scenario, structures, 0x214);
 CHECK_OFFSET(s_loaded_scenario, order_count, 0x240);
 CHECK_OFFSET(s_loaded_scenario, order_data, 0x244);
 CHECK_OFFSET(s_loaded_scenario, orders, 0x244);
+CHECK_OFFSET(s_loaded_scenario, spawn_settings_count, 0x318);
+CHECK_OFFSET(s_loaded_scenario, spawn_settings, 0x31c);
+CHECK_OFFSET(s_loaded_scenario, sound_playback_tag_index, 0x324);
+CHECK_OFFSET(s_loaded_scenario, crate_placement_count, 0x328);
+CHECK_OFFSET(s_loaded_scenario, crate_placements, 0x32c);
+CHECK_OFFSET(s_loaded_scenario, crate_palette_count, 0x330);
+CHECK_OFFSET(s_loaded_scenario, crate_palette, 0x334);
 CHECK_OFFSET(s_loaded_scenario, lighting_parameters_index, 0x33c);
+CHECK_OFFSET(s_loaded_scenario, flock_count, 0x350);
+CHECK_OFFSET(s_loaded_scenario, flocks, 0x354);
 CHECK_OFFSET(s_loaded_scenario, subtitle_strings_index, 0x35c);
+CHECK_OFFSET(s_loaded_scenario, creature_placement_count, 0x368);
+CHECK_OFFSET(s_loaded_scenario, creature_placements, 0x36c);
+CHECK_OFFSET(s_loaded_scenario, creature_palette_count, 0x370);
+CHECK_OFFSET(s_loaded_scenario, creature_palette, 0x374);
 CHECK_OFFSET(s_loaded_scenario, reference_count, 0x378);
 CHECK_OFFSET(s_loaded_scenario, references, 0x37c);
 CHECK_OFFSET(s_loaded_scenario, reference_words, 0x37c);
 CHECK_OFFSET(s_loaded_scenario, ai_dialogue_globals_count, 0x3b0);
 CHECK_OFFSET(s_loaded_scenario, dialogue_tag_references, 0x3b4);
+CHECK_OFFSET(s_loaded_scenario, interpolator_count, 0x3c0);
+CHECK_OFFSET(s_loaded_scenario, interpolators, 0x3c4);
 CHECK_OFFSET(s_loaded_scenario, filter_count, 0x3d0);
 CHECK_OFFSET(s_loaded_scenario, filters, 0x3d4);
 
-/* A collision material in the structure BSP or another tag. The two layouts keep the global
-   material index in different places. Only a BSP entry supplies the shader and scroll axes. */
+/* Collision material. The global material index is at 0x08 in a BSP and 0x10 in a model.
+   Only the BSP entry supplies the shader and scroll axes. */
 struct s_collision_material_entry
 {
 	byte unknown00[8];
 	short bsp_material_index;
-	short scroll_axes_index;  /* NONE for a surface without scrolling. */
+	short scroll_axes_index;  /* NONE for no scroll axes. The shader sets the speeds. */
 	byte unknown0c[4];
 	union
 	{
@@ -1332,8 +1534,8 @@ struct s_structure_bsp_tag
 	s_collision_material_entry *collision_materials;
 	byte unknown14[4];
 	s_bsp3d *bsp;
-	/* Piloted hover and flight vehicles are pulled back inside a range of heights and a radius around a center.
-	   Zero disables each limit. */
+	/* Powered hover and flight vehicles outside AI control can be pulled back within
+	   the height range and the sphere around flight_center. Zero disables each limit. */
 	real flight_height_lower;
 	real flight_height_upper;
 	byte unknown24[0x2c - 0x24];
@@ -1372,7 +1574,7 @@ struct s_structure_bsp_tag
 	long sound_environment_count;
 	s_listener_environment_definition *sound_environments;
 	byte unknowne4[0xe8 - 0xe4];
-	byte *cluster_pair_values;  /* Packed distance and blocked bit for each pair when audibility_count is zero. */
+	byte *cluster_pair_values;	/* With no audibility entries, each distinct pair shares a distance byte. Bit 7 means blocked. */
 	byte unknownec[0xf4 - 0xec];
 	long decal_count;
 	s_cluster_decal_placement *decals;
@@ -1483,7 +1685,8 @@ struct s_hud_timed_message_definition
 	short fade_ticks;
 };
 
-/* A warning in the HUD globals. The HUD draws the bitmap sequence and can play a sound. */
+/* HUD warning icon and optional sound. The HUD uses the sequence's first bitmap
+   and first sprite bounds, or the first bitmap for index zero without sequences. */
 struct s_hud_warning_icon_definition
 {
 	byte unknown00[0x4];
@@ -1543,7 +1746,7 @@ struct s_hud_globals_definition
 	dword message_color;
 	dword alternate_tutorial_color;
 	byte unknownac[0xb6 - 0xac];
-	byte tutorial_color_flags;  /* Bit zero allows the alternate color for unhighlighted text. */
+	byte tutorial_color_flags;  /* Bit 0 selects an alternate text color that the player's marker color overrides. */
 	byte unknownb7[0xcc - 0xb7];
 	s_hud_timed_message_definition timed_message;
 	byte unknownec[0x120 - 0xec];
@@ -1604,7 +1807,7 @@ struct s_draw_string_globals
 	enum { k_maximum_tab_stops = 16 };
 
 	long font;
-	dword flags;  /* Bit zero permits wrapping only at allowed breaks. */
+	dword flags;  /* Bit 0 wraps at the last break or after the glyph that reaches or crosses the edge. */
 	long style;
 	long justification;
 	color4f color;
@@ -1624,17 +1827,19 @@ struct s_draw_string_globals
 
 enum { k_impulse_sound_slot_count = 16 };
 
-/* The looping sound state remembers which permutation started on an object so its animation
-   can follow the sound. */
+/* Tracks a one-shot sound and any unit animated to it. The slot chooses the recording
+   for a single pitch range. Otherwise playback chooses it. */
 struct s_impulse_sound_slot
 {
 	long tag_index;
-	long start_time;  /* Game tick when playback began. */
-	long source_index;  /* Source object index. */
+	long start_time;  /* Game tick when the slot is reserved. */
+	long source_index;  /* Unit index while tracking animation, otherwise the playing sound index or NONE. */
 	s_sound_permutation_choice permutation;
-	bool active;
+	bool tracks_unit_animation;
 	byte unknown0f;
 };
+CHECK_SIZE(s_impulse_sound_slot, 0x10);
+CHECK_OFFSET(s_impulse_sound_slot, tracks_unit_animation, 0xe);
 
 /* The saved game keeps each listener's ambient sound, door obstruction and the sound driver settings. */
 struct s_looping_sound_globals
@@ -1647,8 +1852,8 @@ struct s_looping_sound_globals
 	};
 
 	long indices[k_local_player_limit * k_ambient_indices_per_listener];  /* Detail loop and environment tag. */
-	long latest_sound_end_time;  /* Latest scheduled end tick. */
-	long ducking_end_time;  /* Last tick to lower the other sounds. */
+	long latest_sound_end_time;  /* Latest expected end tick plus 10 for shared voices that extend ambience timers. */
+	long ducking_end_time;  /* Last tick of reduced volume unless cutscene ambience takes precedence. */
 	word scales[k_machine_portal_scale_count];  /* Obstruction per machine portal reference, from 0 to 65535. */
 	s_impulse_sound_slot slots[k_impulse_sound_slot_count];
 	real gains[k_sound_driver_gain_count];  /* First four values of s_sound_driver_volumes. */
@@ -1666,7 +1871,8 @@ struct s_bink_globals
 	byte initialized;
 	byte has_vblank_override;
 	byte needs_frame_decode;
-	byte can_skip;
+	/* Only movies allowed during a map copy wait for this permission. The movie must also be skippable. */
+	byte loader_allows_skip;
 	byte finished;
 	byte unknown05[3];
 	dword flags;
@@ -1679,9 +1885,11 @@ struct s_bink_globals
 	byte unknown30[0x3c - 0x30];
 	byte material[0xd4 - 0x3c];  /* An s_interface_quad_request for drawing the frame. */
 	byte *permanent_memory;
-	long permanent_memory_used;  /* Bytes taken by decoder allocations. */
+	long permanent_memory_used;  /* Bytes reserved, including slack, until all decoder buffers are free. */
 	long permanent_memory_size;  /* Bytes available to the decoder, including those already used. */
 };
+CHECK_SIZE(s_bink_globals, 0xe0);
+CHECK_OFFSET(s_bink_globals, loader_allows_skip, 3);
 
 /* Distances in world units from the camera to the near and far clipping planes. */
 struct s_range
@@ -1703,7 +1911,7 @@ struct s_camera_observer_view
 	real aspect;
 	real screen_shift_x;  /* Both shifts are fractions of half the view height. */
 	real screen_shift_y;
-	/* how far the shift of the view on the screen moves the point one unit ahead of the camera */
+	/* This measures the screen shift one unit ahead of the camera, with projection depth clamped. */
 	real deviation;
 	real vertical_field_of_view;  /* Radians. */
 	real field_of_view_ratio;  /* Field of view divided by the default angle. */
@@ -1736,12 +1944,12 @@ CHECK_OFFSET(s_camera_observer_view, deviation, 0x48);
    camera_observer_motion.cpp tracks the blend. */
 struct s_camera_observer_state_view
 {
-	byte unknown00[0xb8];
+	byte command_and_flags[0xb8];
 	s_camera_observer_view view;
-	byte unknown158[0x358 - 0x158];
+	byte observer_motion_tail[0x358 - 0x158];  /* Rest of the object matrix, blend curves and end signature. */
 };
 
-/* Each local camera keeps its current flash, kick and shake. The damage indicators fade in a quarter second. */
+/* Each local camera keeps its flash, kick and shake. Damage indicators fade in about a quarter second. */
 struct s_player_camera_effects
 {
 	vector3f kick_direction;
@@ -1749,9 +1957,9 @@ struct s_player_camera_effects
 	s_screen_flash_request flash;
 	s_camera_kick_settings kick;
 	s_camera_shake_settings shake;
-	/* These offsets and motor levels fade together over shake_fade_ticks. */
-	real fading_left_motor;
-	real fading_right_motor;
+	/* Distance and angle fade over shake_fade_ticks. Motor levels hold until the end. */
+	real extra_shake_left_motor;
+	real extra_shake_right_motor;
 	real fading_distance;
 	real fading_angle;
 	short shake_fade_ticks;
@@ -1771,13 +1979,16 @@ struct s_player_camera_effects
 	};
 	byte damage_direction_intensity;
 	byte unknown8a[2];
-	/* where the last damage came from, in the space of the player's view */
+	/* Offset from the player's head to the last known damage source in view coordinates. */
 	real damage_direction_side;
 	real damage_direction_up;
 	real damage_direction_forward;
-	real shake_priority;  /* Also scales the shake strength. */
-	real kick_priority;  /* Also scales the kick strength. */
+	real shake_priority;  /* Scales the shake strength after the new shake flag clears. */
+	real kick_priority;  /* Scales the kick strength after the new kick flag clears. */
 };
+
+CHECK_OFFSET(s_player_camera_effects, extra_shake_left_motor, 0x6c);
+CHECK_OFFSET(s_player_camera_effects, extra_shake_right_motor, 0x70);
 
 enum { k_camera_shake_axis_count = 3 };
 
@@ -1855,7 +2066,7 @@ struct s_player_slot_head
 		dword : 1;
 		dword recenter_pitch : 1;
 	} settings;
-	byte unknown118[0x470 - 0x118];
+	byte profile_and_sign_in_state[0x470 - 0x118];
 };
 
 /* The second base of a player slot starts at the online user. The flags follow the user ID. */
@@ -1869,7 +2080,7 @@ struct s_player_slot_flags
    account and clan records that follow the profile without exposing their types here. */
 struct s_player_slot : s_player_slot_head, s_player_slot_flags
 {
-	byte unknown479[0xc70 - 0x479];
+	byte account_clan_and_presence[0xc70 - 0x479];
 };
 
 /* An input event sent by a controller to the window manager. It adds an amount after the three fields
@@ -1889,7 +2100,7 @@ enum { k_controller_event_capacity = 4, k_menu_event_button_amount = 0xff };
 struct s_player_slots_storage
 {
 	s_player_slot slots[k_maximum_gamepads];
-	s_controller_event events[k_controller_event_capacity];  /* One event dispatched per update. */
+	s_controller_event events[k_controller_event_capacity];  /* Each update dispatches one queued event even if fresh input is blocked. */
 	bool reconnect[k_maximum_gamepads];  /* Prompt the player to plug this controller back in. */
 	bool menu_input_blocked;
 };
@@ -1933,10 +2144,11 @@ struct s_view_angles
 	real pitch;
 };
 
-/* The view and zoom fields of one player's s_player_control_action_state (player_control_gamepad_input.h). */
+/* One player's view, zoom and held buttons. s_player_control_action_state in player_control_gamepad_input.h
+   names the individual inputs, targets and timers in the byte arrays. */
 struct s_player_control_view
 {
-	byte unknown00[0x10];  /* Unit index, action buttons, interaction flags and blocked buttons. */
+	byte unit_and_button_state[0x10];  /* Unit index, action buttons, interaction flags and blocked buttons. */
 	union
 	{
 		struct
@@ -1948,15 +2160,25 @@ struct s_player_control_view
 	};
 	byte movement_and_weapon_inputs[0x2e - 0x18];  /* Includes the requested grenade type. */
 	short desired_zoom_level;  /* or NONE */
-	byte unknown30[0x89 - 0x30];  /* Includes the carrier, aim target and pitch limits. */
+	byte recenter_and_carrier_state[0x44 - 0x30];  /* Pitch recentering and the object the player stands on. */
+	byte aim_and_interaction_targets[0x78 - 0x44];
+	byte look_timing_and_limits[0x88 - 0x78];  /* Time past each stick threshold and the pitch limits. */
+	byte is_crouch_held;
 	bool is_zoom_held;
 	byte zoom_history_and_button_states[0x94 - 0x8a];
 };
+CHECK_SIZE(s_player_control_view, 0x94);
+CHECK_OFFSET(s_player_control_view, recenter_and_carrier_state, 0x30);
+CHECK_OFFSET(s_player_control_view, aim_and_interaction_targets, 0x44);
+CHECK_OFFSET(s_player_control_view, look_timing_and_limits, 0x78);
+CHECK_OFFSET(s_player_control_view, is_crouch_held, 0x88);
+CHECK_OFFSET(s_player_control_view, is_zoom_held, 0x89);
 
-/* Local controls shared with scripts. action_mask records player actions and suppression_mask blocks them.
-   After suppression ends, input_lock_mask tests the interaction press bit but the confirm and cancel down bits.
-   Confirm and cancel stay locked until release. The gamepad tick sets the press bit of Use only after the
-   test, so the lock can clear while Use is down. */
+/* Local players share these script controls. action_mask records requests and prescribed look directions.
+   suppression_mask blocks Use, confirm and cancel. After suppression, input_lock_mask tests the down
+   bits for confirm and cancel. Any local player's release clears the corresponding lock.
+   Use can unlock while held because the gamepad tick sets its press bit after the test.
+   input_lock_mask also blocks turns in selected directions. */
 struct s_player_control_globals_view
 {
 	byte initialized;
@@ -2004,7 +2226,7 @@ struct s_ai_index_pair
 /* The AI groups nearby impacts of the same kind. The dispatcher reads this as an s_ai_unit_event. */
 struct s_ai_projectile_event
 {
-	short stimulus_kind;  /* NONE when expired. */
+	short stimulus_kind;  /* NONE once the search detects expiration. */
 	short sound_type;
 	short sample_count;  /* Impacts grouped since creation. Only the first second's positions are averaged. */
 	byte unknown06[2];
@@ -2017,8 +2239,9 @@ CHECK_OFFSET(s_ai_projectile_event, creation_time, 0x14);
 
 enum { k_ai_projectile_event_count = 32 };
 
-/* The AI reuses expired slots before appending at the tail. When the tail catches the head,
-   the oldest event drops out. */
+/* The AI drops expired entries at the head and stops at the first live match.
+   A new event takes the last expired slot found elsewhere or goes at the tail.
+   When the tail catches the head, the head entry drops out. */
 struct s_ai_projectile_event_history
 {
 	short head_index;
@@ -2027,18 +2250,19 @@ struct s_ai_projectile_event_history
 };
 CHECK_SIZE(s_ai_projectile_event_history, 0x304);
 
-/* The AI keeps its update budgets, projectile alerts and script switches in the saved game.
-   substitution_balance counts character substitutions across all squads minus the sum of their
-   original probabilities. Only random draws count. Forced replacements bypass the draw.
-   The AI uses this balance to adjust the chance of the next substitution. */
+/* The saved game keeps AI update budgets, projectile alerts and script switches.
+   An actor is an AI character. A clump groups actors that share what they know.
+   substitution_balance counts random substitutions across all squads minus the sum of their
+   original probabilities. Only random draws count. Each draw subtracts whichever has greater
+   magnitude from its probability, the squad balance or a third of the global balance. */
 struct s_ai_globals
 {
 	bool enabled;
 	bool active;
-	bool was_enabled;  /* Used to detect the first tick with AI disabled. */
+	bool was_enabled;  /* Detects the first disabled tick for active AI outside distributed clients. */
 	union
 	{
-		byte unknown03[2];
+		byte actor_update_flags[2];
 		struct
 		{
 			byte searched_firing_positions;
@@ -2046,7 +2270,7 @@ struct s_ai_globals
 		};
 	};
 	byte unknown05;
-	/* Each tick takes the previous longest wait as its threshold, then measures the new waits in ticks. */
+	/* Each pass uses the previous pass's longest outstanding waits in ticks as thresholds. */
 	short path_wait_threshold;
 	short longest_path_wait;
 	byte path_update_used;
@@ -2068,10 +2292,10 @@ struct s_ai_globals
 	s_ai_projectile_event_history projectile_history;
 	bool grenades_enabled;
 	byte unit_list_storage[0x364 - 0x341];  /* s_ai_unit_list starts its count one byte in. */
-	long last_spawn_selection;  /* Last script selection for spawning, initially NONE.
-	   A counted request records the selection even if nothing spawns.
-	   ai_spawn_selection records the squad for a single starting location. */
-	short sight_check_cursor;  /* Low half of the last actor index checked. */
+	long last_spawn_selection;  /* This holds the last script selection for spawning, initially NONE. */
+	/* Counted requests record non-NONE selections even on failure.
+	   ai_spawn_selection records the squad for a valid starting location. */
+	short sight_check_cursor;  /* Low half of the last selected actor index, or NONE if checks remain. */
 	short awake_actor_count;
 	long last_player_shot_time;  /* Game tick, initially NONE. */
 	long next_prop_reclaim_time;  /* Game tick after which the AI may reclaim props. */
@@ -2081,6 +2305,8 @@ CHECK_SIZE(s_ai_globals, 0x374);
 CHECK_OFFSET(s_ai_globals, projectile_history.head_index, 0x3c);
 CHECK_OFFSET(s_ai_globals, projectile_history.tail_index, 0x3e);
 CHECK_OFFSET(s_ai_globals, projectile_history.events, 0x40);
+CHECK_OFFSET(s_ai_globals, actor_update_flags, 0x3);
+CHECK_OFFSET(s_ai_globals, unused_update_flag, 0x4);
 CHECK_OFFSET(s_ai_globals, searched_firing_positions, 0x3);
 CHECK_OFFSET(s_ai_globals, path_wait_threshold, 0x6);
 CHECK_OFFSET(s_ai_globals, longest_path_wait, 0x8);
@@ -2093,8 +2319,9 @@ CHECK_OFFSET(s_ai_globals, maximum_clump_wait_count, 0x18);
 CHECK_OFFSET(s_ai_globals, substitution_balance, 0x1c);
 CHECK_OFFSET(s_ai_globals, awake_actor_count, 0x36a);
 
-/* The AI reserves a vehicle seat for ten seconds after a player exits or five when an actor yields it.
-   The timer runs only while the player is away from the vehicle. */
+/* The AI reserves a seat for ten seconds after a player exits or five when an actor agrees to yield it.
+   The timer runs while the player's center is at least three units outside the vehicle's bounding sphere.
+   Entering a vehicle clears the reservation. */
 struct s_ai_player
 {
 	long player_index;  /* NONE in an unused campaign slot. */
@@ -2116,17 +2343,21 @@ CHECK_SIZE(s_ai_player, 0x1c);
 
 #include "campaign_ai_players.h"
 
-/* The decal system restores these callbacks and the page cache allocator after loading a game.
-   delete_proc removes the decal group that owns the block, if any. busy_proc returns true when
-   the cache must keep the block because the group's first decal is protected or permanent. */
+/* The decal system restores these callbacks after a load. delete_proc removes the owning
+   group, if any, and clears its entry. busy_proc returns true if the first decal is protected
+   or permanent, so the cache must keep the block. */
 struct s_decal_vertex_cache_view
 {
 	byte cache_name[k_page_cache_name_size];
 	void (__stdcall *delete_proc)(long index);
 	bool (__stdcall *busy_proc)(long index);
-	byte unknown28[0x6c - 0x28];
+	byte page_cache_state[offsetof(s_page_cache_allocator, allocator) -
+		offsetof(s_page_cache_allocator, state_proc)];
 	c_data_allocator *allocator;
 };
+CHECK_SIZE(s_decal_vertex_cache_view, sizeof(s_page_cache_allocator));
+CHECK_OFFSET(s_decal_vertex_cache_view, page_cache_state, offsetof(s_page_cache_allocator, state_proc));
+CHECK_OFFSET(s_decal_vertex_cache_view, allocator, offsetof(s_page_cache_allocator, allocator));
 
 /* The AI restores the hash and comparison functions that find the actor claiming a firing position.
    This prefix of hash_table in fixed_hash_table_layout.h takes firing references as longs.
@@ -2139,8 +2370,8 @@ struct s_firing_position_owner_table
 	c_data_allocator *allocator;
 };
 
-/* Physics returns tagged blocks to the Havok allocator through slot five. The first five slots
-   preserve its calling interface. */
+/* Physics returns tagged blocks through slot five. See c_havok_allocator in physics_allocator.h
+   for the signatures of the five preceding slots. */
 class c_havok_block_release_view
 {
 public:
@@ -2154,7 +2385,8 @@ public:
 	virtual void *release_block(long block, long size, long tag) = 0;
 };
 
-/* The network heap calls these slots on its allocator. The empty slots keep the order of the interface. */
+/* The network heap calls the library allocator here. Empty slots preserve the order of its virtual methods.
+   The library supplies the implementations at run time. */
 class c_allocator
 {
 public:
@@ -2167,7 +2399,7 @@ public:
 	virtual void unused_slot_2() {}
 	virtual void unused_slot_3() {}
 	virtual void unused_slot_4() {}
-	/* Requests size bytes or returns null. The game passes zero for both options. */
+	/* Returns a block of size bytes or null on failure. The game passes zero for both options. */
 	virtual void *allocate(long size, long first_option, long second_option) { return 0; }
 	virtual void unused_slot_6() {}
 	virtual void unused_slot_7() {}
@@ -2181,6 +2413,8 @@ public:
 	virtual void dispose(long flags) {}
 };
 
+#define k_allocator_free_storage_flag 1
+
 /* The network heap tracks live blocks and owns the allocator that supplied them. */
 struct s_allocator_globals
 {
@@ -2188,12 +2422,12 @@ struct s_allocator_globals
 	long count;
 	byte unknown08;
 
-	/* Release the allocator if it was constructed. */
+	/* Disposes of the allocator and frees its storage if it was constructed. */
 	~s_allocator_globals()
 	{
 		if (allocator)
 		{
-			allocator->dispose(1);
+			allocator->dispose(k_allocator_free_storage_flag);
 			allocator = 0;
 		}
 	}
@@ -2213,8 +2447,8 @@ struct s_breakable_surface_slot
 	long breakable_index;  /* NONE in an unused slot. */
 };
 
-/* The simulation groups breakable surfaces into 32-bit masks. Each group has one entity.
-   Slot bytes start at 0xff, which also addresses the last group when read as an unsigned byte. */
+/* The host tries to create one entity per 32-bit group of breakable surfaces.
+   Clients assign slots by group number. Slot bytes start at 0xff, also the last unsigned group index. */
 struct s_breakable_surface_slot_tables
 {
 	enum
@@ -2259,9 +2493,9 @@ struct s_transport_globals
 enum { k_session_id_bytes = 8 };
 
 /* The lobby remembers its session search, the membership last refreshed and the presence last published. */
-struct s_peer_list_globals
+struct s_session_lobby_globals
 {
-	bool active;
+	bool is_search_open;
 	bool has_cached_membership;
 	byte session_id[k_session_id_bytes];
 	byte unknown0a[2];
@@ -2270,14 +2504,14 @@ struct s_peer_list_globals
 	short presence_minutes;
 	short presence_session_minutes;  /* The lobby always writes zero and never reads it. */
 	dword presence_start_time;  /* Window manager time in milliseconds. */
-	/* Choosing to leave suppresses the lost session dialog until the lobby state is cleared. */
+	/* Choosing to leave suppresses the lost session dialog until map initialization or lobby reset. */
 	bool leave_was_chosen;
 	bool session_booted;  /* The session just left had removed this player. */
 	byte unknown1e[0x20 - 0x1e];
 };
 
-/* Voice routes use one bit per player. Proximity, radio and dead masks list listeners for each talker.
-   Speaker and headset masks list talkers for each listener. */
+/* Voice routes use one bit per player. Each local player's proximity mask lists nearby remote players.
+   Radio and dead masks list listeners for each talker. Speaker and headset masks list talkers for each listener. */
 struct s_voice_player_settings
 {
 	bool initialized;
@@ -2288,12 +2522,13 @@ struct s_voice_player_settings
 	long routed_talker_mask;
 	long speaker_talker_masks[k_variant_player_limit];
 	long headset_talker_masks[k_variant_player_limit];
-	long last_radio_time[k_variant_player_limit];  /* Game tick of the last radio transmission. */
+	long last_radio_time[k_variant_player_limit];  /* Last eligible radio tick for any local listener, even if muted. Cutoff can clear it. */
 	long distance_volume;  /* Distance and direction losses in hundredths of a decibel. */
 	long directional_volume;
 	bool uses_squared_distance_gain;
 	byte unknown191[3];
-	long talk_start_time[k_variant_player_limit];  /* Game ticks for both talk timers, zero when idle. */
+	long talk_start_time[k_variant_player_limit];  /* Both timers count game ticks and read zero when idle. */
+	/* Silence clears both. After timeout or death, the start time stays set until both talk buttons are up. */
 	long last_talk_time[k_variant_player_limit];
 };
 
@@ -2360,7 +2595,7 @@ extern s_record_pool *g_cloths;
 extern s_record_pool *g_decals;
 extern s_decal_vertex_cache_view *g_decal_vertex_cache;
 
-/* Each decoder advances its channel index as it writes the next animation node. */
+/* Sampling advances each index as it consumes channels, even for skipped nodes. */
 extern long g_animation_rotation_channel_index;
 extern long g_animation_translation_channel_index;
 extern long g_animation_scale_channel_index;
@@ -2375,16 +2610,16 @@ extern c_data_allocator *g_memory_noop_allocator;  /* The pool already has stora
 extern c_havok_block_release_view *g_havok_memory_allocator;
 extern c_havok_fixed_memory *g_havok_scratch_pool;  /* Null while the AI has the buffers. */
 
-/* Havok components link objects to physics bodies. Without a BSP and during saves and loads,
-   the game uses the saved object count to check the limit of 512 while components are disabled. */
+/* Havok components link objects to physics bodies. Without a BSP or during saves and loads
+   that detach bodies, the game checks the saved count against the 512-object limit for
+   bipeds, vehicles, machines, crates and creatures. */
 extern s_record_pool *g_havok_components;
 extern long *g_havok_object_count;
 extern bool g_havok_components_enabled;
 
-/* Actors, the groups they belong to and what they know about other objects.
-   A prop is a record that a group shares for each known object or swarm. Each actor has its own
-   reference to the prop. If the actor tracks it, a separate record holds the remembered position,
-   search direction and time left. */
+/* A prop is a record that an AI group shares for each known object or swarm.
+   An actor needs its own reference to use the prop. If the actor tracks it, a separate record
+   holds the remembered position, search direction and time left. */
 extern s_ai_globals *g_ai_shared_state;
 extern AI_PLAYER_RECORDS g_ai_player_records;
 extern s_record_pool *g_actors;
@@ -2406,8 +2641,8 @@ extern short g_actor_behavior_result_none;      /* -1, finished or no selection.
 extern short g_actor_behavior_result_continue;  /* -2 */
 extern short g_actor_behavior_result_abort;     /* -3 */
 
-/* A candidate must allow every current state and have its type enabled. The decision stamp skips
-   behaviors already considered. The running stamp marks the ones the actor runs. */
+/* A candidate must allow every current state and have its type enabled. The decision stamp
+   excludes behaviors for this decision. The running stamp marks those on the actor's stack. */
 extern long g_actor_behavior_decision_stamp;
 extern long g_actor_behavior_running_stamp;
 extern dword g_actor_behavior_state_mask;
@@ -2444,8 +2679,8 @@ extern s_player_slots_storage g_player_slots;
    Connection status seeds has_mapped_state. The input mapper then updates it as samples arrive. */
 extern byte g_input_gamepad_globals[sizeof(s_player_gamepad_storage)];
 
-/* The simulation tracks the shared world and the session that owns it. A failed update
-   requests a halt on the next frame. */
+/* The simulation tracks the shared world and its session. Failure to queue a tick or apply
+   a player change requests a halt at the next running update. Watcher failure halts immediately. */
 extern byte g_simulation_initialized;
 extern s_simulation_world *g_simulation_shared_game;
 extern s_simulation_world_owner *g_simulation_session_tracker;
@@ -2455,7 +2690,7 @@ extern byte g_simulation_halted;
 extern s_transport_globals g_transport_globals;
 extern s_network_heap_globals g_network_heap;
 extern s_record_pool *g_online_tasks;
-extern s_peer_list_globals g_session_lobby_state;
+extern s_session_lobby_globals g_session_lobby_state;
 extern s_voice_routing g_voice_routing;
 
 /* An all-zero player identifier means no player. */

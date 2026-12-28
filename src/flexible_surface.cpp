@@ -99,7 +99,7 @@ struct s_surface_attachment
 };
 
 // origin is the owner's last bounds center. speed is the linear speed of its root object.
-// A pinned vertex follows its attachment marker.
+// A pinned vertex follows its marker when found and stays pinned when missing.
 struct s_surface_record
 {
 	short salt, unknown02;
@@ -120,8 +120,7 @@ struct s_surface_rest_vertex
 	real u, v;
 };
 
-// Each link gives the target distance between two vertices.
-// Each solver pass moves the free endpoints toward that distance.
+// Each solver pass moves the free ends of a link toward its target length.
 struct s_surface_link
 {
 	long unknown00;
@@ -155,7 +154,7 @@ CHECK_OFFSET(s_surface_definition, material_index, 0xc);
 CHECK_OFFSET(s_surface_definition, vertices, 0x50);
 CHECK_SIZE(s_surface_link, 0x10);
 
-// Returns the live cloth from the pool. Its tag holds the shared rest shape and material.
+// Returns the cloth at a caller-supplied live index. Its tag holds the rest shape and material.
 static inline s_surface_record *surface_record(long index)
 {
 	return (s_surface_record *)(g_cloths->data + (index & k_record_pool_index_mask) * (long)sizeof(s_surface_record));
@@ -264,8 +263,8 @@ void cloth_delete_if_owner_dead(long index)
 	}
 }
 
-// Returns true if the cloth should appear in this view. It hides the cloth in first person
-// if the root object is a biped controlled by the player viewing it.
+// Returns true if the cloth should appear in this view. First person hides it when the
+// root biped's player index matches the local user's, even if both are NONE.
 // @retail 0x117100
 bool cloth_is_visible(long index)
 {
@@ -289,10 +288,9 @@ bool cloth_is_visible(long index)
 	return result;
 }
 
-// Pairs markers with vertices in the first column and returns true if it finds at least one marker.
-// It sorts up to six markers along one axis. order holds their original indices.
-// Its last two zeros make the vertices paired with the fifth and sixth original markers
-// follow the first original marker when the pins are updated.
+// Sorts up to six markers along X or Z, pairs them with first-column vertices and returns true if it finds any.
+// The order array tracks original marker indices. Its last two entries start at zero,
+// so pins for the fifth and sixth original markers follow the first original marker.
 // @retail 0x1171a0
 bool cloth_choose_attachments(long index)
 {
@@ -341,9 +339,9 @@ bool cloth_choose_attachments(long index)
 	return record->attachment_count > 0;
 }
 
-// Returns true if it finds an attachment and places the new cloth on its object.
-// It places the rest shape at the center of the object's bounds and calls the link solver
-// five times to settle the cloth. A missing named marker makes placement fail.
+// Returns false without an attachment. Otherwise places the rest shape at the object's bounds center
+// and calls the link solver five times. The first call adds the center again if it is over 0.4 units
+// from the initial origin of zero.
 // @retail 0x1173e0
 bool cloth_place_on_object(long object_index, long index)
 {
@@ -369,8 +367,8 @@ bool cloth_place_on_object(long object_index, long index)
 	return result;
 }
 
-// Computes the normal of each vertex of a cloth from the triangles around it. The normals of the last frame update
-// are not cleared first, so each contributes alongside the new unit normals.
+// Adds adjacent triangle normals to each stored vertex normal and normalizes the sum.
+// Stored normals start at zero and reset to left. A sum too short to normalize gives forward.
 // @retail 0x117510
 void cloth_update_normals(long index)
 {
@@ -398,9 +396,9 @@ void cloth_update_normals(long index)
 			record->vertices[i].normal = *g_real_math_forward3d;
 }
 
-// Adjusts the vertices toward their original link lengths. The initial pass count ranges from 1 to 15
-// and rises with the root object's speed. A free endpoint moves twice as far if its partner is pinned.
-// Each correction over 2 units before doubling resets the cloth to its rest shape and adds another pass.
+// Adjusts free vertices toward the links' target lengths. Root speed raises the initial pass count from 1 to 15.
+// A pinned partner doubles the correction. Any correction over 2 units in magnitude before doubling
+// resets the cloth and adds a pass, even for two pinned endpoints.
 // @retail 0x117790
 void __stdcall cloth_solve_links(long index)
 {
@@ -434,11 +432,11 @@ void __stdcall cloth_solve_links(long index)
 				length = k_cloth_length_epsilon;
 			real inverse = 1.0f / length;
 			vector3f direction = { delta_i * inverse, delta_j * inverse, delta.k * inverse };
-			// From here on, length is the correction per free endpoint, negative for a stretched link.
+			// length now gives the correction per free endpoint, negative when the estimated length exceeds the target.
 			length = (rest_squared / (length * length + rest_squared) - 0.5f) * length;
 			vector3f_scale(&direction, length, &direction);
 
-			// A pinned endpoint leaves its partner to take the whole correction.
+			// If only one endpoint is free, it takes the whole correction.
 			// The vector helpers treat vertex positions as offsets from the world origin.
 			if (!bit_vector_test(record->pinned, link->first_vertex))
 			{
@@ -462,8 +460,9 @@ void __stdcall cloth_solve_links(long index)
 	}
 }
 
-// Pins the attached vertices to the owner's markers and records the owner's bounds center and the root object's speed.
-// If the bounds center moves more than 0.4 units, the whole cloth moves along and loses its own movement.
+// Updates pins from available markers and records the owner's bounds center and root speed.
+// A shift over 0.4 units from the stored origin moves the whole cloth and clears its motion.
+// The origin starts at zero after a reset. Missing markers leave existing pins alone.
 // @retail 0x117a80
 void cloth_follow_object(long index)
 {
@@ -505,7 +504,9 @@ void cloth_follow_object(long index)
 	}
 }
 
-// Copies a unit vector and keeps it at least the given angle away from straight up or down.
+// Copies a unit vector and keeps it at least angle radians from vertical for angles from 0 to pi/2.
+// A negative cosine reverses the vertical component's sign.
+// The heading defaults to positive X if both horizontal magnitudes are below 0.01.
 // @retail 0x117c80
 void vector3f_limit_steepness(vector3f const *input, vector3f *output, real angle)
 {
@@ -520,7 +521,7 @@ void vector3f_limit_steepness(vector3f const *input, vector3f *output, real angl
 		output->i = 1.0f;
 		output->j = 0.0f;
 	}
-	// Keep the redundant second normalization to match the original's code.
+	// Repeat the normalization even when the first one succeeds to match the original's code.
 	surface_normalize_horizontal(output);
 	real horizontal = (real)sqrt(1.0f - output->k * output->k);
 	output->i *= horizontal;
@@ -535,18 +536,18 @@ void cloth_get_wind(long index, vector3f *wind)
 {
 	s_surface_definition *definition = surface_definition(surface_record(index));
 	real scaled_ticks = (real)game_time_clock_tick_count() * g_game_time_globals->ticks_per_second;
-	real fraction = random_next_real(&g_random_seeds->seed, NULL, 0);
+	real fraction = random_next_real(&g_random_seeds->local_seed, NULL, 0);
 	real angle = fraction * (real)cos(scaled_ticks * k_wind_turn_rate) * (real)cos(scaled_ticks * k_wind_turn_rate) * k_wind_maximum_turn;
 	if (!g_cloth_wind_direction_initialized)
 	{
-		g_cloth_wind_direction = g_random_unit_vector_table[random_index(&g_random_seeds->seed, k_random_unit_vector_count)];
+		g_cloth_wind_direction = g_random_unit_vector_table[random_index(&g_random_seeds->local_seed, k_random_unit_vector_count)];
 		if (!(fabs(vector3f_normalize_get_length(&g_cloth_wind_direction)) < k_cloth_length_epsilon))
 			g_cloth_wind_direction_initialized = true;
 	}
 	if ((long)g_render_frame_number > g_cloth_wind_last_frame)
 	{
 		vector3f axis;
-		vector3f const *unit = random_unit_vector(&g_random_seeds->seed, &axis);
+		vector3f const *unit = random_unit_vector(&g_random_seeds->local_seed, &axis);
 		// Rotate the wind about axis. unit points to that same vector. The order of the rotation terms matches the
 		// original's code.
 		real cross_i = g_cloth_wind_direction.j * unit->k - g_cloth_wind_direction.k * unit->j;
@@ -566,7 +567,7 @@ void cloth_get_wind(long index, vector3f *wind)
 		g_cloth_wind_last_frame = *(dword const *)&g_render_frame_number;
 	}
 
-	// Each cloth changes the shared strength, even if another cloth turned the wind this frame.
+	// Each cloth adds the wave to the shared strength, even within the same frame.
 	real wave = (real)((cos((real)(scaled_ticks * k_wind_wave_rate)) * cos(scaled_ticks * k_wind_wave_modulation_rate) +
 		(real)sin((real)(scaled_ticks * k_wind_sine_rate))) * cos(scaled_ticks * k_wind_envelope_rate)) * k_wind_wave_amplitude;
 	g_cloth_wind_strength += wave * k_wind_response;
@@ -581,9 +582,8 @@ void cloth_get_wind(long index, vector3f *wind)
 }
 
 // Moves the loose vertices by their damped motion, gravity and wind.
-// tangent_drag removes that fraction of the wind that blows along the surface.
-// At a root speed of 1.5 world units per second or more, this step clears the vertices' own motion
-// and skips gravity and wind. The link solver and cloth_follow_object can still move the cloth.
+// At a root speed of 1.5 world units per second or more, this step clears vertex motion
+// and skips gravity and wind forces. It still updates the shared wind.
 // @retail 0x118140
 void cloth_move_vertices(long index)
 {
@@ -622,7 +622,7 @@ void cloth_move_vertices(long index)
 				position.y = acceleration.j + position.y;
 				position.z = acceleration.k + position.z;
 
-				// Remove the drag fraction of the wind parallel to the cloth.
+				// Remove the tangent_drag fraction of wind along the cloth, or of all wind if the normal is zero.
 				real dot = vertex->normal.j * force.j + vertex->normal.k * force.k + vertex->normal.i * force.i;
 				vector3f projected;
 				projected.i = vertex->normal.i * dot;
@@ -648,7 +648,8 @@ void cloth_move_vertices(long index)
 	}
 }
 
-// Puts a cloth back into its rest shape and attaches it to its object again.
+// Restores the rest positions, clears motion and points the normals left.
+// Keeps the pins and follows the owner from an initial origin of zero.
 // @retail 0x118430
 void __stdcall cloth_reset_to_rest_shape(long index)
 {
@@ -674,7 +675,8 @@ static inline byte *surface_tag(long index)
 	return g_tag_instances[index & k_tag_index_mask].bytes;
 }
 
-// Draw both sides of the cloth with one material pass. Even the default material needs a valid tag for program lookup.
+// Draws both sides of visible cloth in one material pass.
+// Even the default material needs a valid tag for program lookup.
 // @retail 0x116b00
 void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long stage, long pass,
 	long cloth_index, void *sort_record)
@@ -682,7 +684,7 @@ void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long sta
 	if (!cloth_is_visible(cloth_index))
 		return;
 
-	// Use the owner's shader inputs and the variant selected in the sort record.
+	// Use the owner's cached shader inputs if available and the sort record's variant.
 	s_surface_record *record = surface_record(cloth_index);
 	s_surface_definition *definition = surface_definition(record);
 	long object_index = record->object_index;
@@ -692,7 +694,7 @@ void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long sta
 		lighting = &OBJECT_RENDER_STATE_AT(lighting_index)->inputs;
 	shader_inputs_set_context(lighting);
 	vertex_compression_set_constants(0, 0);
-	material_pass_select(tag_index, group, ((s_sorted_draw_record_view *)sort_record)->variant, stage, pass);
+	material_pass_select(tag_index, group, ((s_sorted_draw_record_view *)sort_record)->material_variant, stage, pass);
 
 	// Particle tags supply the same material data through their interface.
 	long material_index = tag_index == NONE ? render_globals_get()->default_material.tag_index : tag_index;
@@ -722,7 +724,7 @@ void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long sta
 	// Draw both sides of the strip. The order of a triangle's vertices on screen
 	// determines which side faces the viewer. Skip counterclockwise triangles
 	// on the first pass and clockwise triangles on the second.
-	// The tangent and binormal give the shader two directions along the surface.
+	// The tangent and binormal use fixed left and forward vectors.
 	// For the back, reverse the tangent and the normal but keep the binormal.
 	DWORD old_cull;
 	D3DDevice_GetRenderState(D3DRS_CULLMODE, &old_cull);
@@ -758,7 +760,7 @@ void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long sta
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, old_cull);
 }
 
-// Draws each transparent layer with a usable material variant.
+// Draws visible cloth for each transparent pass with a usable variant in the first material group.
 // @retail 0x117060
 void __stdcall cloth_draw_transparent_layers(void *submission)
 {

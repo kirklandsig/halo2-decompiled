@@ -11,7 +11,7 @@
 #include "base_definitions.h"
 #include "animation_playback_sampling.h"
 
-/* How the weight of a timed blend grows with its time */
+/* How counter progress sets blend weight in either direction. */
 enum e_animation_blend_curve
 {
 	_animation_blend_linear = 0,
@@ -43,7 +43,7 @@ enum
 	k_animation_state_is_frozen_flag = 1,
 	_animation_state_has_fixed_seed_bit = 1,  /* pick variants with the deterministic random seed */
 	k_animation_state_has_fixed_seed_flag = 1 << _animation_state_has_fixed_seed_bit,
-	/* The outgoing clip forbids blending out or the new base or transition forbids blending in. */
+	/* The old base forbids blending out or the new base or transition forbids blending in. */
 	k_animation_state_blend_forbidden_flag = 0x10,
 	k_animation_state_second_leads_flag = 0x20,  /* the events come from _animation_channel_slow_movement */
 };
@@ -76,8 +76,8 @@ enum
 struct rigid_transform_scaled;
 struct s_blend_orientation;
 
-/* The state advances its counters once per tick through the signed view s_blend_counter.
-   s_unit_animation_slot stores the same fields for each unit fade. */
+/* Call blend_counters_update separately from update each tick. It uses the signed view
+   s_blend_counter. Unit fades in s_unit_animation_slot use the same fields. */
 struct s_animation_blend_counter
 {
 	byte progress_ticks;
@@ -136,11 +136,11 @@ struct s_animation_state
 
 	/* Expand current and default names. A weapon type can override the class except for dual weapons. */
 	void names_resolve(s_animation_names *names, long mode, long weapon_class, long weapon_type, long set);
-	/* Return true for a matching clip or, with k_animation_set_accepts_names_flag, a matching weapon
-	   type even when result->index is NONE. Request resources on success. names gets the resolved
-	   request. found gets the last mode, weapon class and weapon type tried, even on a miss.
-	   Its set changes to idle only if the fallback finds a clip. A match on names alone replaces
-	   only the fields in found that the graph takes as "any". */
+	/* Return true for a clip or, with k_animation_set_accepts_names_flag, a matching weapon type
+	   even if result->index is NONE. Request resources on success. names gets the resolved request.
+	   found gets the last mode, weapon class and type tried, or NONE for each untried field.
+	   Its set changes to idle only on a successful fallback. A names-only match replaces only
+	   fields the graph accepts as "any". */
 	bool animation_lookup(s_animation_names *names, s_animation_names *found, long mode, long weapon_class,
 		long weapon_type, long set, long lookup_flags, c_animation_in_graph *result);
 	/* Return the slower stride and write its set to partner_set, both NONE if unavailable. */
@@ -153,12 +153,13 @@ struct s_animation_state
 	/* Measure the gap between root positions, or clear it without both clips or permission to offset. */
 	void transition_offset_compute();
 
-	/* Return true when the base clip starts with channel_flags or the state accepts names alone,
-	   even on a miss. The k_animation_set_* flags control fallback, progress, blending and transitions. */
+	/* Return true if the base clip starts with channel_flags or k_animation_set_accepts_names_flag
+	   is set. On success save the resolved request even on a miss. The other k_animation_set_*
+	   flags control fallback, progress, blending and transitions. */
 	bool animation_set(long mode, long weapon_class, long weapon_type, long set, long state_flags,
 		long channel_flags);
-	/* Set up the graph and return true if it fits the model or model_tag_index is NONE.
-	   NONE skips the model check. Try to start idle. A missing idle clip is allowed. */
+	/* Set up the graph and return true if node counts match or model_tag_index is NONE.
+	   Start idle if available. */
 	bool initialize(long graph_tag_index, long model_tag_index, bool use_fixed_seed);
 	/* Forget clips and delays but keep channel positions and flags. */
 	__declspec(noinline) void channels_clear_partial();
@@ -182,7 +183,8 @@ struct s_animation_state
 	void channels_clear();
 	/* Clears all channels except the base channel. */
 	void secondary_channels_clear();
-	/* Prefer the transition, then a nearly full slow stride, then the base clip. NONE if empty. */
+	/* Prefer an enabled transition, then a slow stride with movement blending enabled
+	   and weight at least 0.9999, then the base clip. Return NONE if none is available. */
 	c_animation_in_graph current_animation_get();
 	/* Return movement_blend biased slightly toward the slow stride and clamped to [0, 1].
 	   Leave the stored weight unchanged. */
@@ -196,9 +198,10 @@ struct s_animation_state
 	/* Advance the channel and return true if the state has a graph and the channel has a graph
 	   and a clip. A frozen state still succeeds but skips the tick. */
 	bool channel_update(c_animation_channel *channel, animation_event_callback callback, long user);
-	/* Return the inherited node mapping, or NULL for a local or missing animation. */
+	/* Return the inherited node mapping, or NULL for a local clip or no usable mapping. */
 	s_graph_inheritance *inheritance_get(c_animation_in_graph animation_id);
-	/* Randomly select a linked variant using the state's seed setting. */
+	/* Pick a linked variant at random using the state's seed setting. Return the original ID
+	   if none are linked. A root weight of at least 1 always selects the root. */
 	c_animation_in_graph variant_get(c_animation_in_graph animation_id);
 	/* Return true if the channel starts the clip or a requested variant.
 	   Requires a graph and clip. On success, save the set, indices and source kind.
@@ -229,8 +232,8 @@ struct s_animation_state
 	/* Build skeleton matrices below root from the local node orientations. */
 	void nodes_compute(transform4x3f *matrices, rigid_transform_scaled const *orientations,
 		transform4x3f const *root);
-	/* Blend from the previous pose toward orientations by the weight of pose_blend and write the result
-	   back to orientations. Covers the nodes in mask, or all nodes if mask is NULL. */
+	/* Blend from the previous pose toward orientations in place using pose_blend.
+	   NULL mask selects all nodes. A disabled blend leaves orientations unchanged. */
 	void orientations_blend(s_blend_orientation const *previous_orientations, short count, dword const *mask,
 		s_blend_orientation *orientations);
 
@@ -245,10 +248,10 @@ struct s_animation_state
 	/* Return true if either blend advanced, including the tick that finishes it. */
 	bool blend_counters_update();
 
-	/* Apply the current animation to the pose in transforms. Supply a 16-byte-aligned array.
-	   Components the clip does not store keep their values. Sample the transition alone if playing,
-	   otherwise the base stride mixed with the slow stride by movement_blend. A NULL node_mask
-	   allows every node within each channel's arm restriction. Only the root gets the transition offset. */
+	/* Apply the current animation to 16-byte-aligned transforms, preserving unstored components.
+	   Use an enabled transition alone if present. Otherwise sample the base stride, mixing in
+	   the slow stride by movement_blend when enabled. NULL node_mask allows all nodes within
+	   each arm restriction. The root transition offset obeys node_mask but ignores arm restrictions. */
 	void sample(long render_model, real weight, dword const *node_mask, real_quaternion_transform *transforms,
 		long unused, long object_index, long node_count);
 	/* Write movement and turn per second to velocity and turn_rate. Both are zero without an active
@@ -258,15 +261,14 @@ struct s_animation_state
 	   have clips. Blend both values for movement. A clip without position keys contributes zero
 	   to both values. A missing clip returns false. */
 	bool velocity_get(vector3f *position_out, vector3f *velocity);
-	/* Find the base clip of a set in the current mode. */
+	/* Return the base clip of a set in the current mode, or an ID with index NONE. */
 	c_animation_in_graph animation_get(long set, long weapon_class, long weapon_type);
-	/* Advance the iterator and return true if it finds another marker pair for this mode and weapon class.
-	   A marker gives a position and orientation on a model. The pair names a marker on a limb
-	   and the target marker on another model that the limb should reach.
-	   Return false at the end. */
+	/* Advance the iterator and return true for another pair, false at the end. Each pair names
+	   a marker on a limb and the marker it should reach on another model. A marker gives a position
+	   and orientation. Search the current mode and class, then any class, any mode and both. */
 	bool pairs_iterate(s_graph_pair_iterator *iterator);
-	/* Build skeleton matrices below root as nodes_compute does. Reflect one node across the XZ plane
-	   and attach it to mirror_parent_index. */
+	/* Build skeleton matrices below root as nodes_compute does. Reflect one node across the XZ plane,
+	   set its local scale to 1 and attach it to mirror_parent_index. */
 	void nodes_compute_mirrored(transform4x3f *matrices, rigid_transform_scaled const *orientations,
 		transform4x3f const *root, short mirrored_node_index, short mirror_parent_index);
 
@@ -294,13 +296,13 @@ struct s_animation_state
 	   Clear the channel and return false if the lookup or the replacement start fails.
 	   Indexed clips, transitions and clips without a source kind also clear and return false. */
 	bool channel_refresh(c_animation_channel *channel, long weapon_class, long weapon_type);
-	/* Update the active channels and return true if the state has a graph or no channels are active.
-	   Synchronize the strides. When the transition ends or has one tick left, release the base clip
-	   and, if allowed, start a pose blend. That copies the current pose into orientations as the pose
-	   to blend from. */
+	/* Update active channels and return true with a graph or no active channels. Synchronize
+	   strides when movement blending is enabled. With one tick or less left, clear the transition
+	   and release the base clip. If blending out is allowed, copy the current pose to orientations
+	   and start a 0.267-second blend unless there are no nodes or a longer blend remains. */
 	bool update(animation_event_callback callback, long user, long node_count, s_blend_orientation *orientations,
 		s_blend_orientation const *current_orientations);
-	/* Resolve an overlay as for playback without starting it on any of the state's channels. */
+	/* Try the overlay on a temporary channel. Return its ID on success or an ID with index NONE. */
 	c_animation_in_graph overlay_find_for_class(long weapon_class, long weapon_type, long set);
 	c_animation_in_graph overlay_find(long set, long weapon_class,
 		long weapon_type)

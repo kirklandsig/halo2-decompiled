@@ -39,7 +39,7 @@ enum e_screen_flash_blend
 
 struct s_exposure_state;
 
-/* The active frame's copy of s_camera_storage. The rectangle gives the drawn area in pixels. */
+/* The active frame's copy of s_camera_storage. The rectangle gives the original viewport in pixels. */
 struct s_frame_camera
 {
 	point3f position;
@@ -53,7 +53,7 @@ struct s_frame_camera
 	short left;
 	short bottom;
 	short right;
-	byte safe_area[8]; /* Pixel rectangle that sets the center and vertical span of the field of view. */
+	byte safe_area[8]; /* This pixel rectangle sets the center and vertical span of the camera's clip bounds. */
 	real near_distance; /* Clip distances are in world units. Zero selects the camera's near clip plane. */
 	real far_distance;
 	byte near_clip_plane_and_crop[0x74 - 0x48]; /* Also holds the optional pixel offset. */
@@ -78,7 +78,7 @@ struct s_frame_storage
 			short mode; /* e_view_mode */
 			word unused_view_word; /* Copied from the saved view and never read. */
 			byte unused_view_flag;  /* Every view leaves this flag clear. */
-			byte scaled; /* Enables viewport scaling. */
+			byte scaled; /* Requests viewport scaling. The screen copy stays full size. */
 			byte target_clear_settings[0x10]; /* clears_target through clear_color in s_saved_frame_view. */
 			union
 			{
@@ -118,8 +118,8 @@ struct s_frame_storage
 			};
 
 			/* The active copy of s_fog_state uses vectors for layer colors and a pair
-			   of bounds for the sheet distances. */
-			long fog_mode;
+			   of bounds for the sheet distances. Sheets are fog textures that drift across the view. */
+			long fog_mode; /* e_fog_mode in fog_state.h */
 			byte background_color[0xc];
 			byte is_sky_visible;
 			byte covers_sky;
@@ -153,9 +153,11 @@ struct s_frame_storage
 			real bloom_strength;
 			real target_gamma;
 			dword flags; /* Fog layers that the viewer's cluster turns off (fog_records.h). */
-			byte plane_and_presence[0x254 - 0x240];
-			real plane_distance;
-			real plane_viewer_depth;
+			plane3f plane; /* The surface of the fog when has_plane is set. */
+			bool has_plane;
+			byte padding_after_has_plane[3];
+			real plane_distance; /* Signed distance from the viewer, negative inside the fog. */
+			real plane_viewer_depth; /* 0 at or above the plane, 1 at full depth. */
 			byte plane_start_distance[4];
 			byte draws_layers_with_plane;
 			byte padding_after_draws_layers_with_plane[3];
@@ -168,7 +170,7 @@ struct s_frame_storage
 			long flash_blend_mode;
 			real flash_amount;
 			color4f flash_color;
-			byte unknown288[8]; /* The first four bytes are cleared and never read. */
+			byte unused_after_flash_color[8]; /* The first four bytes are cleared and never read. */
 			/* The view can have no exposure state, in which case this pointer is NULL. */
 			s_exposure_state *exposure;
 			byte unused_effect_flag_and_padding[4]; /* The first byte holds unused_effect_flag. */
@@ -190,8 +192,12 @@ CHECK_LAYOUT(offsetof(s_frame_storage, camera) == 0x18 &&
 	offsetof(s_frame_storage, sheets_tag_index) == 0x1b8 &&
 	offsetof(s_frame_storage, sheet_distances) == 0x1dc &&
 	offsetof(s_frame_storage, gamma_weight) == 0x22c &&
+	offsetof(s_frame_storage, plane) == 0x240 &&
+	offsetof(s_frame_storage, has_plane) == 0x250 &&
+	offsetof(s_frame_storage, plane_distance) == 0x254 &&
 	offsetof(s_frame_storage, sets_fog) == 0x26c &&
 	offsetof(s_frame_storage, flash_color) == 0x278 &&
+	offsetof(s_frame_storage, unused_after_flash_color) == 0x288 &&
 	offsetof(s_frame_storage, exposure) == 0x290 &&
 	sizeof(s_frame_storage) == k_frame_storage_bytes);
 

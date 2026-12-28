@@ -16,7 +16,6 @@
 // Ordinary object slots give filter groups 1 through 0x800.
 // Fallen bodies share group 0x802, outside that range.
 #define k_fallen_body_filter_group 0x802
-#define k_havok_model_override_layer 2
 // The bit s_havok_component::transformed.
 #define k_havok_component_transformed_flag 0x40
 
@@ -111,7 +110,7 @@ c_havok_rigid_body *havok_component_create_rigid_body(
 	description.dynamics_kind = (byte)*motion_override;
 	description.orientation = orientation;
 	// The high 16 bits select the filter group. The low five bits select the collision layer.
-	description.collision_filter = (filter_group << k_collision_filter_group_shift) | (override_layer ? k_havok_model_override_layer : collision_layer);
+	description.collision_filter = (filter_group << k_collision_filter_group_shift) | (override_layer ? _collision_layer_override : collision_layer);
 	description.linear_damping = linear_drag;
 	description.angular_damping = angular_drag;
 

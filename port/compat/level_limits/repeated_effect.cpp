@@ -27,7 +27,7 @@ static long follows(real first, real second, real third, dword seed)
 	events[0].skip_chance = first;
 	events[1].skip_chance = second;
 	events[2].skip_chance = third;
-	seeds.seed = port_seed = seed;
+	seeds.local_seed = port_seed = seed;
 	return effect_choose_next_event(&effect);
 }
 
@@ -43,7 +43,7 @@ static void port_test(void)
 	g_tag_instances = tags;
 	g_random_seeds = &seeds;
 
-	limit_check(follows(0.0f, 1.0f, 1.0f, 1) == 0 && seeds.seed == 1,
+	limit_check(follows(0.0f, 1.0f, 1.0f, 1) == 0 && seeds.local_seed == 1,
 		"an event that is never skipped comes without a random number");
 	limit_check(follows(2.0f, 0.0f, 2.0f, 1) == 1, "one that is always skipped is passed over");
 	for (dword seed = 1; seed < 200; seed++)
@@ -54,7 +54,7 @@ static void port_test(void)
 
 		while (port_draw() < chances[wanted])
 			wanted = (wanted + 1) % EVENTS;
-		same = same && found == wanted && seeds.seed == port_seed;
+		same = same && found == wanted && seeds.local_seed == port_seed;
 		chose_third_event = chose_third_event || found == 2;
 	}
 	limit_check(same && chose_third_event, "the others play by the same random numbers");

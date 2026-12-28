@@ -1,10 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
 /* Builds convex hulls, clips polygons and tests points against polygons in the plane.
-   Start at polygon2d_build_convex_hull for hulls and polygon2d_clip_to_line for clipping.
-   polygon2d_is_point_within_margin uses a distance from each edge line.
-   polygon2d_is_point_inside uses a tolerance on the cross product.
    Portal visibility, decals and breakable surfaces use these operations. A polygon is an array
-   of points. Where the side of an edge matters, the points run counterclockwise. */
+   of points. Where the side of an edge matters, the points run counterclockwise. The line that
+   clips a polygon is a plane2f. Clipping keeps the side that its normal points to.
+   Hulls: start at polygon2d_build_convex_hull. polygon2d_get_affine_dimension finds out whether
+   the points span an area at all.
+   Clipping: start at polygon2d_clip_to_line. polygon2d_clip_to_polygon repeats it for each edge of
+   a convex polygon. polygon2d_clip_with_vertex_mask also reports which points are intersections.
+   Points: polygon2d_is_point_within_margin uses a distance from each edge line.
+   polygon2d_is_point_inside uses a tolerance on the cross product. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -15,7 +19,7 @@
 
 #define k_real_epsilon 0.0001f
 #define k_convex_hull_minimum_edge_length 0.00024414062f
-#define MAXIMUM_POLYGON_POINTS 48
+#define k_maximum_hull_points 48
 #define FLAG(bit) (1 << (bit))
 #define TEST_FLAG(flags, bit) (((flags) & FLAG(bit)) != 0)
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
@@ -152,7 +156,7 @@ short polygon2d_clip_to_line(short count, point2f const *points, plane2f const *
 	return (short)output_count;
 }
 
-/* Scales the vector to length 1 and returns its old length; a vector too short stays as it is and gives 0. */
+/* Scales the vector to length 1 and returns its old length. A vector shorter than 0.0001 stays as it is and gives 0. */
 static inline real normalize2d(vector2f *vector)
 {
 	real length = (real)sqrt(vector->i * vector->i + vector->j * vector->j);
@@ -185,8 +189,9 @@ real g_polygon2d_full_turn_radians = g_real_math_two_pi;
 long polygon2d_build_convex_hull(long count, point2f const *points, point2f *hull);
 short polygon2d_get_convex_hull_indices(short count, point2f const *points, short *indices);
 
-/* Tells whether the points span an area: NONE for no points, 0 for a single location, 1 for a line, 2 for an area.
-   Distances below 0.0001 count as zero, first from the initial point and then from the line. */
+/* Returns the points' affine dimension, which says how far they spread: NONE for no points, 0 for a single
+   location, 1 for a line, 2 for an area. Distances below 0.0001 count as zero, first from the initial point
+   and then from the line. line.n and normal are the same vector. Both stand to match the original's code. */
 // @retail 0x239b80
 short polygon2d_get_affine_dimension(short count, point2f const *points)
 {
@@ -235,15 +240,16 @@ short polygon2d_get_affine_dimension(short count, point2f const *points)
 	return dimension;
 }
 
-// Builds the convex hull of the x and y coordinates. Only the first 48 points contribute.
+// Builds the convex hull of the first 48 points' x and y coordinates. Returns the number of corners, or zero
+// without touching the output if fewer than three form a hull.
 // @retail 0x239cb0
 long polygon2d_build_xy_hull(long count, point3f const *points, point2f *hull)
 {
-	point2f points2d[MAXIMUM_POLYGON_POINTS];
+	point2f points2d[k_maximum_hull_points];
 
-	if (count > MAXIMUM_POLYGON_POINTS)
+	if (count > k_maximum_hull_points)
 	{
-		count = MAXIMUM_POLYGON_POINTS;
+		count = k_maximum_hull_points;
 	}
 	for (long i = 0; i < count; i++)
 	{
@@ -254,37 +260,38 @@ long polygon2d_build_xy_hull(long count, point3f const *points, point2f *hull)
 	return polygon2d_build_convex_hull(count, points2d, hull);
 }
 
-// Writes the corners of the convex hull and returns their number. Returns 0 if the points span no area
-// or the hull walk finds fewer than three corners. The count must be at most 48.
-// First drops points that nearly coincide. The last point takes the place of a dropped one and is
-// not compared with the same point again, so a near duplicate can stay.
+// Writes the convex hull and returns its corner count. Fewer than three corners give zero and leave the
+// output untouched. Pass at most 48 points. The copy stops there, but the loops go by count.
+// Points within 0.0001 of an earlier one on both axes are dropped first. The remaining points can span no area
+// even where all of them together did. Duplicates, even exact ones, can survive because the loop skips the point
+// that replaces a dropped one.
 // @retail 0x239d50
 long polygon2d_build_convex_hull(long count, point2f const *points, point2f *hull)
 {
-	point2f unique_points[MAXIMUM_POLYGON_POINTS];
-	short indices[MAXIMUM_POLYGON_POINTS];
+	point2f remaining_points[k_maximum_hull_points];
+	short indices[k_maximum_hull_points];
 
-	short unique_count = (short)count;
-	memcpy(unique_points, points, sizeof(point2f) * (count > MAXIMUM_POLYGON_POINTS ? MAXIMUM_POLYGON_POINTS : count));
-	for (long i = 0; i < unique_count - 1; i++)
+	short remaining_count = (short)count;
+	memcpy(remaining_points, points, sizeof(point2f) * (count > k_maximum_hull_points ? k_maximum_hull_points : count));
+	for (long i = 0; i < remaining_count - 1; i++)
 	{
-		for (long j = i + 1; j < unique_count; j++)
+		for (long j = i + 1; j < remaining_count; j++)
 		{
-			if (fabs(unique_points[i].x - unique_points[j].x) < k_real_epsilon &&
-				fabs(unique_points[i].y - unique_points[j].y) < k_real_epsilon)
+			if (fabs(remaining_points[i].x - remaining_points[j].x) < k_real_epsilon &&
+				fabs(remaining_points[i].y - remaining_points[j].y) < k_real_epsilon)
 			{
-				unique_points[j] = unique_points[unique_count - 1];
-				unique_count--;
+				remaining_points[j] = remaining_points[remaining_count - 1];
+				remaining_count--;
 			}
 		}
 	}
 
-	short hull_count = polygon2d_get_convex_hull_indices(unique_count, unique_points, indices);
+	short hull_count = polygon2d_get_convex_hull_indices(remaining_count, remaining_points, indices);
 	if (hull_count >= k_minimum_polygon_points)
 	{
 		for (long i = 0; i < hull_count; i++)
 		{
-			hull[i] = unique_points[indices[i]];
+			hull[i] = remaining_points[indices[i]];
 		}
 	}
 	else
@@ -294,12 +301,12 @@ long polygon2d_build_convex_hull(long count, point2f const *points, point2f *hul
 	return hull_count;
 }
 
-/* Writes the indices of the points visited on the convex hull and returns their count.
-   Returns zero if the points span no area. The walk can return fewer than three indices
-   if it finds no point far enough away or returns to the start after one edge.
-   Walks counterclockwise from the lowest point, favoring the leftmost within tolerance.
-   Each step considers points more than 1/4096 unit away and takes the
-   smallest left turn. Ties favor the start point, then the farther point. */
+/* Walks around the points' convex hull, writes the indices of its corners and returns their count.
+   Returns zero if the points span no area. Starting near the bottom and facing right,
+   the walk favors the smallest left turn to a point more than 1/4096 unit away.
+   A right turn of up to 0.0001 radians is allowed as well. A larger one counts as the long way around to the left.
+   The count stays below three if no point is far enough away, if the walk returns to its start after
+   one edge or if a repeated index leaves a loop of only two points. */
 // @retail 0x239e50
 short polygon2d_get_convex_hull_indices(short count, point2f const *points, short *indices)
 {
@@ -307,25 +314,27 @@ short polygon2d_get_convex_hull_indices(short count, point2f const *points, shor
 
 	if (polygon2d_get_affine_dimension(count, points) == _affine_dimension_plane)
 	{
-		// Start near the lowest y, favoring the leftmost point within tolerance.
+		// The start is near the bottom. Each point is compared with the best one so far. A point more than 0.0001
+		// lower wins. A slightly lower one wins unless it lies 0.0001 or more to the right. A slightly higher one
+		// wins if it lies more than 0.0001 to the left, so several such steps can end above the lowest point.
 		short current;
 		bool has_left_start = false;
 		real previous_angle = 0.f;
-		real lowest_y = FLT_MAX;
-		real lowest_x = FLT_MAX;
+		real start_y = FLT_MAX;
+		real start_x = FLT_MAX;
 		for (short i = 0; i < count; ++i)
 		{
-			if (lowest_y - k_real_epsilon > points[i].y ||
-				lowest_y > points[i].y && lowest_x + k_real_epsilon > points[i].x ||
-				lowest_y + k_real_epsilon > points[i].y && lowest_x - k_real_epsilon > points[i].x)
+			if (start_y - k_real_epsilon > points[i].y ||
+				start_y > points[i].y && start_x + k_real_epsilon > points[i].x ||
+				start_y + k_real_epsilon > points[i].y && start_x - k_real_epsilon > points[i].x)
 			{
-				lowest_x = points[i].x;
-				lowest_y = points[i].y;
+				start_x = points[i].x;
+				start_y = points[i].y;
 				current = i;
 			}
 		}
 
-		// Walk counterclockwise around the hull by picking the smallest left turn at each vertex.
+		// Walk around the hull. Add a full turn to clockwise angles beyond the tolerance.
 		do
 		{
 			if (hull_count < count)
@@ -381,7 +390,8 @@ short polygon2d_get_convex_hull_indices(short count, point2f const *points, shor
 			}
 			else
 			{
-				// If the walk runs out of steps, keep the loop between the first repeated pair of indices.
+				// The walk has taken as many steps as there are points. If an index repeats, only the first loop
+				// between two equal indices stays. Otherwise the whole walk stays.
 				for (short i = 0; i < hull_count; i++)
 				{
 					short j;
@@ -409,14 +419,15 @@ done_loop:;
 	return hull_count;
 }
 
+/* Gives the vector from one point to another. */
 PRIVATE __forceinline void polygon2d_subtract_points(point2f const *to, point2f const *from, vector2f *result)
 {
 	result->i = to->x - from->x;
 	result->j = to->y - from->y;
 }
 
-// Returns true if the point is inside the convex polygon or no more than the radius outside
-// each edge line. Near a corner, a point farther than the radius from the polygon can still pass.
+// Returns true if the point is inside the convex polygon or at most |radius| outside each nonzero edge's line.
+// Near a corner, a point farther than |radius| from the polygon can still pass.
 // @retail 0x23a160
 bool polygon2d_is_point_within_margin(point2f const *point, real radius, short count, point2f const *points)
 {
@@ -449,9 +460,10 @@ bool polygon2d_is_point_within_margin(point2f const *point, real radius, short c
 	return result;
 }
 
-/* Returns true if the point passes every edge test for the convex polygon.
+/* Tests whether the point is inside a convex polygon, allowing a tolerance at each edge.
    Each edge's cross product with the offset to the point must be at least -epsilon.
-   A positive epsilon admits points outside an edge by up to epsilon divided by its length. */
+   A positive epsilon admits points outside an edge by up to epsilon divided by its length.
+   An edge of length zero has a cross product of zero, which fails only a negative epsilon. */
 // @retail 0x23a220
 bool polygon2d_is_point_inside(point2f const *points, short count, point2f const *point, real epsilon)
 {
@@ -473,17 +485,16 @@ bool polygon2d_is_point_inside(point2f const *points, short count, point2f const
 	return result;
 }
 
-/* Clips a nonempty polygon to the side the normal points to and returns the number of points left.
-   Overflow restores the input points and returns NONE. The output must hold the original points.
-   In place, the input limit is 512 points.
-   Edges cross at zero distance. If no vertex lies more than epsilon on the retained side, the result
-   is zero. Otherwise, if no vertex lies more than epsilon on the discarded side, the original points
-   and count are restored. A split leaving fewer than three points gives zero.
-   Retained vertices carry their point_mask bits forward. Intersections set their bits and set clipped
-   even if the duplicate check drops them. The mask has room for only 32 vertex bits.
-   A new point is dropped if it differs from the first or previous output point by less than
-   epsilon on both axes. With zero epsilon, even identical points stay.
-   Restoring the original points does not restore the mask. */
+/* Clips a nonempty polygon to the side the normal points to and returns the remaining point count.
+   If the output is full before the next point, the original points go to the output and the result is NONE.
+   Only a walk that finishes is tested against epsilon. It gives zero if no point lies more than epsilon on the kept
+   side, and the original polygon if one does and none lies more than epsilon on the other side. Any other result
+   of fewer than three points is zero too.
+   The output must hold the input. In place, the limit is 512 points.
+   point_mask and clipped are optional. The mask has one bit for each of 32 points. A kept point carries its bit
+   along and an intersection sets its own. clipped is set if any edge crosses the line.
+   A point within epsilon of the one before it or of the first is dropped again. Its bit stays until the next point
+   takes its place, so it can lie beyond the returned count. A dropped intersection has set clipped as well. */
 // @retail 0x23a6f0
 short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)
@@ -492,7 +503,8 @@ short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f cons
 	short output_count = 0;
 	bool has_positive = false;
 	bool has_negative = false;
-	// As in the original, the vertex shifts run even without a mask and have no 32-bit bounds check.
+	// As in the original, the shifts check no bounds. Without point_mask the code still builds output_mask
+	// but leaves out the shift that reads an input bit.
 	dword output_mask = 0;
 	if (clipped)
 	{
@@ -525,7 +537,8 @@ short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f cons
 			has_negative = true;
 		}
 
-		// Mark the crossing before comparing it with the first and last output vertices.
+		// A full output ends the walk before the crossing is marked. The mark comes before the comparison
+		// with the first and last output vertices, so it outlasts a crossing that is dropped there.
 		if (inside != previous_inside)
 		{
 			if (output_count == capacity)
@@ -613,16 +626,17 @@ short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f cons
 	return output_count;
 }
 
-// Clips the polygon to the inside of the convex polygon clip and returns the number of points left. Goes from edge
-// to edge, skipping those shorter than 0.0001. Each call to polygon2d_clip_to_line takes at most 128 input points
-// and never returns NONE.
-// Each cut copies an uncut polygon in full regardless of capacity.
-// With no clip edges, the function returns the input count and leaves the output untouched.
+// Clips the input polygon to the inside of the convex polygon clip, one edge after the other, and returns the
+// remaining point count. Each cut takes at most 128 points, also those of an intermediate polygon. The caller
+// has to see to that, as nothing here checks it. A polygon that an edge leaves uncut is copied in full regardless
+// of capacity, and so is any polygon at an edge shorter than 0.0001.
+// With no clip edges, returns the input count without writing.
 // @retail 0x23a2b0
 short polygon2d_clip_to_polygon(short count, point2f const *points, short clip_count,
 	point2f const *clip, short capacity, point2f *output, real epsilon)
 {
-	// Alternate scratch buffers until the last edge writes to the caller.
+	// The cuts alternate between two scratch buffers and the last edge writes to the caller.
+	// An empty polygon ends the loop early, and then the caller's buffer stays as it was.
 	point2f buffers[2][k_maximum_clip_polygon_points];
 	for (short i = 0; i < clip_count && count > 0; i++)
 	{
@@ -648,6 +662,7 @@ short polygon2d_clip_to_polygon(short count, point2f const *points, short clip_c
 		{
 			plane.d = plane.n.i * clip[i].x + plane.n.j * clip[i].y;
 			count = polygon2d_clip_to_line(count, points, &plane, epsilon, capacity, destination);
+			// polygon2d_clip_to_line never returns NONE. The original has this test all the same.
 			if (count == NONE)
 			{
 				return NONE;

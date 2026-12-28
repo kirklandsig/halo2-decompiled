@@ -420,7 +420,7 @@ void c_xbox_live_menu_list::handle_item(s_controller_reference **controller, lon
 					{
 						session_lobby_reset_settings();
 						session_lobby_initialize_game(_lobby_game_matchmaking);
-						network_session_interface_set_lobby_mode(_party_purpose_matchmaking);
+						network_session_interface_set_party_purpose(_party_purpose_matchmaking);
 						window_manager_set_hopper_index(hopper_index);
 						session_lobby_set_hopper(hopper_index);
 						g_session_lobby_countdown_requested = true;

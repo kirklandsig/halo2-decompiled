@@ -1,12 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* Creates and updates lights for the scenario, object attachments and effects. A light can follow
-   its object in position, color and radius. The partition lists the lights that reach each cluster
-   (region) of the level. The renderer uses the light's shape for drawing and its projections to
-   find the clusters visible from the light.
-   The scenario lists the lights placed in the map. A node is a moving part of a model.
+/* Creates and updates lights placed in the map by the scenario, attached to objects or created by effects.
+   A light can follow its object in position, color and radius. A node is a moving part of a model.
    A marker gives a position and orientation on a model where a light can attach.
-   Start at lights_advance_tick, near the end. For drawing, lights_update_distance_fades adjusts
-   brightness and shadows for the camera and light_submit_lens_flare queues flares and beams. */
+   The partition lists the lights that reach each cluster (region) of the level. The renderer uses
+   each light's shape for drawing and its projections to find the clusters visible from it.
+   Start at lights_advance_tick for updates and lights_update_distance_fades for camera distance fades. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -86,8 +84,8 @@ s_light_marks_storage g_light_marks_storage;
 #define k_light_intensity_multiplier 2.0f
 #define k_light_maximum_intensity 4.0f
 
-// Returns a fade that falls from 1 to 0 while the near side of a sphere gets farther from the camera than the
-// start distance at index in the table. range is the length of the fade, at least 0.1.
+// Returns a fade that falls from 1 to 0 as the near side of the sphere passes the start distance
+// at index in the table. The fade spans range units, with a minimum of 0.1.
 // @retail 0xc0a50
 real light_fade_by_camera_distance(point3f const *point, long index, real range, real radius, real const *start_distances)
 {
@@ -136,7 +134,7 @@ void lights_connect_unattached()
 	}
 }
 
-// Deletes every light that is not an attachment of an object.
+// Deletes scenario lights and all effect lights, even those on object nodes.
 // @retail 0xc01c0
 void lights_delete_except_attachments()
 {
@@ -177,7 +175,8 @@ void __stdcall lights_on_object_deleted(long object_index)
 	saved_object->has_node_lights = false;
 }
 
-/* A light of the scenario. cone replaces the sizes of the definition if the flag for it is set. */
+/* Scenario placements can override shape and size. For spheres, cone.far_distance
+   gives the radius. The definition can still scale the second radius. */
 enum
 {
 	k_light_placement_has_own_shape_flag = 1,
@@ -378,7 +377,7 @@ static __forceinline real light_distance_fade(s_light_datum *light, long index, 
 
 // Computes five fade factors from the distance between the camera and the light's fade sphere.
 // Limits shadow opacity to the light's distance fade and the second color's fade to shadow opacity.
-// The renderer can later restore full shadow opacity for a light that reaches more than one cluster.
+// The full-shadow flag restores full opacity when the visibility list spans multiple clusters.
 // @retail 0xc12d0
 void light_update_distance_fades(long light_index)
 {
@@ -399,8 +398,8 @@ void light_update_distance_fades(long light_index)
 		light->secondary_color_fade = light->shadow_opacity;
 }
 
-// Lists first-person lights that follow the current camera and returns their count.
-// The interface view (NONE) skips the search. All other values give the same search.
+// Lists first-person lights that follow the current camera and are allowed in this view.
+// Returns their count, or zero for the interface view (NONE). All numbered views use the same search.
 // The visibility query uses this list to find lights outside all clusters.
 // @retail 0xc3950
 long lights_collect_first_person(long view_index, long *indices, long maximum)
@@ -451,9 +450,9 @@ static inline real light_segment_normalize_direction(vector3f *v)
 	return 0.f;
 }
 
-/* Returns true if a sample along the segment lies in a cluster of the level.
-   Writes the first such point to out and its distance from start to distance.
-   The search starts at start and stops before end. The steps double from 0.001 up to 0.1. */
+/* Returns true if a segment sample lies in a level cluster. Writes the first such
+   point to out and its distance from start to distance. Samples from start up to
+   but excluding end in steps doubling from 0.001 to 0.1. Skips segments too short to normalize. */
 // @retail 0xc0840
 bool segment_find_first_point_in_map(point3f const *start, point3f const *end, point3f *out, real *distance)
 {
@@ -503,9 +502,8 @@ enum
 // The inline depth matches the original's code.
 #pragma inline_depth(0)
 // Applies the light's animation curves to its intensity, color and texture offsets.
-// For a curve with two sets of parameters, range_blend selects the mix. Zero selects the first
-// set and one selects the second. Unless the lights go in step, the seed puts each at a time
-// of its own, up to a minute later.
+// range_blend mixes parameter sets from first (0) to second (1).
+// Unless synchronized, the seed offsets game time by less than a minute.
 // @retail 0xc0b00
 void light_animation_apply(s_light_animation const *animation, long seed, real range_blend, real *intensity,
 	vector3f *color, real *texture_offsets)
@@ -518,6 +516,7 @@ void light_animation_apply(s_light_animation const *animation, long seed, real r
 			(k_seconds_per_minute * g_game_time_globals->ticks_per_second) +
 			g_game_time_globals->game_time) * g_game_time_globals->seconds_per_tick;
 	// Each byte pointer addresses a curve block. The intensity curve also needs its scalar bounds.
+	// Texture offsets require consecutive U and V records even when the count is one.
 	if (animation->intensity_count > 0)
 	{
 		byte *function = animation->intensity;
@@ -592,7 +591,7 @@ static inline void light_cone_compute_far_size(point2f const *point, vector2f co
 	result->y = vector->j * scale + point->y;
 }
 
-// Scales one color's radius by the current animation scale.
+// Scales one color's radius by the frame's radius scale.
 static inline void light_scale_sphere_radius(real value, s_light_frame const *frame, real *result)
 {
 	*result = value * frame->radius_scale;
@@ -687,7 +686,7 @@ bool lights_engine_enabled(bool respect_engine)
 	return enabled;
 }
 
-/* Tells whether a light's shape covers anything. */
+/* Returns true if the radius, or both the far distance and far diagonal, exceed the minimum length. */
 static __forceinline bool light_shape_has_extent(s_light_shape const *shape)
 {
 	if ((short)shape->kind == _light_kind_sphere)
@@ -700,8 +699,8 @@ static __forceinline bool light_shape_has_extent(s_light_shape const *shape)
 	return false;
 }
 
-// Fills in the shape of a lit light for drawing and tells whether it covers anything.
-// Leaves the shape untouched for disabled or unlit lights.
+// Prepares the light's shape for drawing and returns true if it passes the size test.
+// Disabled or unlit lights leave the shape untouched and return false.
 // @retail 0xc17f0
 bool light_prepare_for_render(long light_index, s_light_shape *shape, bool respect_engine)
 {
@@ -734,10 +733,9 @@ enum
 // The far distance of a shape that is a local, by its offset to match the original's code
 #define LIGHT_SHAPE_FAR_DISTANCE(shape) (*(real const *)((byte const *)&(shape) + (long)offsetof(s_light_shape, cone.far_distance)))
 
-// Returns true if it prepares the light for drawing and writes eight corners for its distance fade sphere.
-// The caller must supply a nonspherical light. The first four corners are at the light and the last
-// four are at its far distance. They ignore the near distance and the radius scale.
-// On failure, corners stays untouched.
+// For a nonspherical light, writes the eight volume corners used to compute the fade sphere.
+// Preparation tests scaled dimensions. The first four corners lie at the light and the last four
+// at its unscaled far distance, ignoring near distance. Returns false without writing if preparation fails.
 // @retail 0xc35a0
 bool light_get_volume_corners(long light_index, point3f *corners)
 {
@@ -791,7 +789,8 @@ bool light_get_volume_corners(long light_index, point3f *corners)
 	return result;
 }
 
-// Sets the sphere the distance fades use: the bounding sphere, or one round the corners of the light volume.
+// Sets the distance fade sphere to the bounding sphere for spherical lights or a sphere
+// around the volume corners otherwise. Missing corners give zero radius at the world origin.
 // @retail 0xc2c50
 void light_compute_fade_sphere(long light_index)
 {
@@ -819,7 +818,7 @@ void light_compute_fade_sphere(long light_index)
 #include "object_markers.h"
 #include "value_limits.h"
 
-// A second marker tells the renderer that more than one matched.
+// A second world marker reveals a duplicate match.
 enum { k_light_flare_marker_limit = 2 };
 
 /* Set once a light with a flare has been found on a second marker, which gets no flare. Nothing else reads it. */
@@ -828,10 +827,9 @@ byte g_light_extra_markers_seen;
 // An axis of a light, by its offset to match the original's code
 #define LIGHT_AXIS(light, axis) ((vector3f *)((byte *)(light) + offsetof(s_light_datum, frame.axis)))
 
-// Queues the lens flare and beam of a lit light allowed in this view.
-// An attachment gets a flare at its first matching marker. Other lights get it at the light itself.
-// The beam starts at the light even without a flare. Both fade with the camouflage of the object
-// unless the light ignores camouflage. The callback ignores the requested visibility flags.
+// Requests the flare and beam of a lit light allowed in this view, ignoring the requested visibility flags.
+// Attachment flares need a matching marker and use the first. Other flares and all beams start at the light.
+// Both fade with the root unit's camouflage unless the light ignores it.
 // @retail 0xc3340
 void __stdcall light_submit_lens_flare(long light_index, long unused_requested_flags)
 {
@@ -848,8 +846,7 @@ void __stdcall light_submit_lens_flare(long light_index, long unused_requested_f
 				long marker_name = object_definition_attachment_marker(light->owner_index, light->attachment_index);
 				s_object_marker markers[k_light_flare_marker_limit];
 				long count = 0;
-				// Try the weapon's first-person marker before its world marker.
-				// The first-person marker extends s_object_marker without adding fields.
+				// Try first-person markers before world markers. The derived marker adds no fields.
 				if (object->object_type == _object_kind_weapon && object->parent_index != NONE)
 					count = first_person_weapon_get_markers(light->owner_index, marker_name,
 						(s_first_person_marker *)markers, 1);
@@ -958,13 +955,14 @@ void light_compute_bounding_sphere(long light_index)
 		}
 		light->location_point = light->centre;
 	}
-	// Distance fades use all eight corners of a directional light.
+	// Directional lights use the volume corners for distance fades when available.
 	light_compute_fade_sphere(light_index);
 }
 
 struct s_view_frustum;
 
-/* Projects a direction onto the plane at distance 1 in front of a camera matrix. */
+/* Projects a direction onto the plane one unit in front of the camera.
+   The camera looks along negative up, with forward horizontal and left vertical. */
 PRIVATE inline void light_project_direction(transform4x3f const *matrix, vector3f const *direction, point2f *result)
 {
 	real vi = direction->i;
@@ -1076,7 +1074,7 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 		}
 		else
 		{
-			// One camera, which looks along the light
+			// Aim along the frame's forward axis and center the rectangle on the light's direction.
 			*count = 1;
 			entry = entries;
 			memset(entry, 0, sizeof(*entry));
@@ -1107,7 +1105,7 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 		entry->has_far_plane = true;
 		entry->clips_far_segments = false;
 		matrix4x3_invert(&entry->matrix, &entry->inverse);
-		// The frustum builder reads the camera and writes its volume through its own record views.
+		// Every face uses camera zero. An empty rectangle leaves a valid camera with zero volume.
 		frustum_build_from_camera((s_frustum_camera_view *)entry, 0, &bounds, (s_view_frustum *)&entry->volume);
 	}
 }
@@ -1134,7 +1132,7 @@ void light_remove_from_cluster_partition(long light_index)
 	light_partition_clear(light_index);
 }
 
-// Takes out of the cluster partition every connected light that hangs on no object.
+// Removes lit, connected lights with neither an owner nor a parent from the cluster partition.
 // @retail 0xc0110
 void lights_disconnect_unattached()
 {
@@ -1150,8 +1148,8 @@ void lights_disconnect_unattached()
 	}
 }
 
-// Disconnects and frees a light. With clear_object_flag, the object that an effect put it on keeps its mark for
-// such lights only if another one is left there.
+// Disconnects and frees a light. With clear_object_flag, the parent's effect light flag
+// reflects whether any other lights have that parent.
 // @retail 0xc3260
 void __stdcall light_disconnect_and_release(long light_index, bool clear_object_flag)
 {
@@ -1188,10 +1186,9 @@ void __stdcall light_disconnect_and_release(long light_index, bool clear_object_
 #include "matrix_transform.h"
 #include "slot_handler.h"
 
-// Updates a lit light's position and enters it in the clusters its bounding sphere reaches.
-// Marks it connected even if no cluster links are made. A light without a shadow can use its
-// object's root location if its sphere center lies outside the level. The local references and
-// single-use names match the original's code.
+// Updates a lit light's position and links it to clusters its sphere reaches. Even with no links, it counts as
+// connected. If the center has no cluster, a disabled or shadowless light can use its root object's location. The local
+// references and single-use names match the original's code.
 // @retail 0xc2d00
 void __stdcall light_connect_to_map(long light_index)
 {
@@ -1207,9 +1204,7 @@ void __stdcall light_connect_to_map(long light_index)
 		segment_find_first_point_in_map(&light->frame.position, &light->frame.endpoint,
 			&light->frame.map_entry_point, &light->frame.clip_distance);
 
-	// Place an attachment at its marker. Try the weapon's first-person marker first if requested.
-	// If the world marker lookup finds no match, it still writes the object's first node transform.
-	// A light created by an effect follows its node using the saved position and axes.
+	// Place attachments at their markers and effect lights at their saved offsets and axes relative to their nodes.
 	word attachment_index = light->attachment_index;
 	if (attachment_index != (word)NONE)
 	{
@@ -1248,7 +1243,7 @@ void __stdcall light_connect_to_map(long light_index)
 	if (!(flags & k_light_datum_connected_flag) && light->location.cluster_index == NONE &&
 		(definition->signed_flags & k_light_moves_into_free_space_flag) && light->radius > 0.0f)
 	{
-		// The light takes the fitted center and keeps its original radius.
+		// Move the center if the sphere fits, but keep the original radius.
 		real fitted_radius;
 		collision_fit_sphere_in_free_space(k_collision_light_sphere_mask, &light->centre, light->radius,
 			light_index, NONE, &light->centre, &fitted_radius);
@@ -1367,8 +1362,9 @@ enum
 	k_light_restricted_to_types_4_and_5 = 2
 };
 
-// Creates the lights of the scenario. A light placed for creation on request needs a lens flare unless the game type
-// is 4 or 5. Those two have no name in e_game_loop_state, though session_options_are_valid accepts them.
+// Creates scenario lights. Flare-only lights always need a lens flare.
+// Other lights created on request need one except in game types 4 and 5,
+// which have no names in e_game_loop_state.
 // @retail 0xc09c0
 void lights_create_from_scenario(long game_type)
 {
@@ -1459,9 +1455,7 @@ void __stdcall light_update_color_and_intensity(long light_index)
 		light->secondary_color = definition->second_secondary_color;
 		light->intensity = definition->second_intensity;
 	}
-	// The animation, then the camouflage of the unit that carries the light. The camouflage dims both colors
-	// unless the definition ignores it.
-	// The animation multiplies the primary RGB components as a three-component vector.
+	// Animate primary RGB as a vector, then dim both colors for root unit camouflage unless ignored.
 	light_animation_apply(&definition->animation, light_index,
 		light->fraction, &light->intensity, (vector3f *)&light->primary_color, light->texture_offsets);
 	light->camouflage_fade = 0.0f;
@@ -1516,7 +1510,7 @@ void __stdcall light_update_color_and_intensity(long light_index)
 	}
 }
 
-// Creates the pool of lights, the light globals and the partition of lights by cluster.
+// Allocates the light pool and globals. A successful pool allocation also sets up the cluster partition.
 // @retail 0xbffa0
 void lights_pool_create()
 {
@@ -1534,8 +1528,8 @@ void lights_pool_create()
 	}
 }
 
-// Takes the lights that effects put on an object out of the partition, connects them again, or both, and
-// returns their number.
+// Counts all effect lights on the object. Optionally removes lit ones from the partition,
+// connects them to the map, or does both in that order.
 // @retail 0xc1720
 long __stdcall lights_reconnect_on_object(long object_index, byte remove_from_partition, byte update)
 {
@@ -1612,8 +1606,8 @@ done:
 		((object_index) & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum)))->flags >> \
 		(long)_object_header_late_update_bit) & 1))
 
-// Updates every light. One in the cluster partition is taken out and connected again if its object has the late
-// update flag, and one past its lifetime is deleted.
+// Updates every light and deletes expired lights. Reconnects lights marked connected
+// if their owner or effect parent has the late update flag.
 // @retail 0xc1400
 void lights_advance_tick()
 {

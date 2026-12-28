@@ -25,7 +25,7 @@ struct s_sound_permutation_choice;
 real __fastcall sound_permutation_choice_duration(
 	long definition_index, s_sound_permutation_choice const *choice);
 
-/* Returns a random number from lower through upper - 1. Steps g_random_seeds->seed. */
+/* Returns a random number from lower through upper - 1. Steps g_random_seeds->local_seed. */
 long __fastcall sound_random_range(short lower, short upper);
 
 /* Chooses the next permutation of a sound that has exactly one pitch range. Otherwise writes NONE to both indices.

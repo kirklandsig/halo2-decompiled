@@ -261,7 +261,7 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 		s_player_appearance const *appearance = TEST_FIELD_BIT(item->has_appearance) ?
 			(s_player_appearance const *)item->appearance : NULL;
 		long text_id = widget_item_get_text_id(item);
-		word *inline_text = TEST_FIELD_BIT(item->has_inline_text) ? (word *)item->inline_text : NULL;
+		word *inline_text = TEST_FIELD_BIT(item->has_inline_text) ? item->inline_text : NULL;
 		byte shows_placeholder = widget_item_shows_placeholder(item);
 		long range_index = widget_item_get_range(item);
 		long color_icon_frame = widget_item_get_color_icon_frame(item);

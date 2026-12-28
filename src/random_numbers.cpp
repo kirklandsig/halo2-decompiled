@@ -1063,7 +1063,7 @@ void random_initialize(void)
 	dword time_seed = (dword)time(0);
 	dword seed = (dword)rand();
 	seed ^= GetTickCount();
-	g_random_seeds->seed = seed ^ time_seed;
+	g_random_seeds->local_seed = seed ^ time_seed;
 }
 
 // Makes a seed from the time, the system's tick count and a random number.

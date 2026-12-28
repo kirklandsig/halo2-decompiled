@@ -2,7 +2,7 @@
 /* A session gives each machine up to four player slots and reserves places for players still joining.
    The host sends changes to the live roster to peers. For matchmaking it publishes a separate
    list of parties and their players, including players still joining.
-   If the host disappears, the peers compare which machines they can reach to elect a replacement.
+   If the host disappears, the peers compare proposals, including which machines each candidate can reach.
    Start at network_session_build_membership_update, at the end. */
 
 #include "network_membership_update.h"
@@ -22,9 +22,9 @@
 #include "matchmaking_hopper_list.h"
 #include "port_differences.h"
 
-/* The highest level and rating in the roster summary. A hopper is a matchmaking playlist, and each player has a
-   level and a rating in it. The summary uses five bits for both counts and party indices.
-   A separate presence bit leaves the full range of each level and rating available. */
+/* A hopper is a matchmaking playlist. These constants give the highest player level and rating
+   the summary can store for a playlist. Separate presence bits preserve both ranges.
+   Counts and party indices use five bits. */
 enum
 {
 	k_summary_level_maximum = (1 << k_hopper_level_bits) - 1,
@@ -224,8 +224,8 @@ void network_session_expire_reservations(c_network_game_session *session)
 	}
 }
 
-// Returns the number of places open to players without reservations.
-// Joined players already count against the limit, so only unfilled reservations cost extra slots.
+// Returns the number of places open to players without reservations, which can be negative.
+// Joined players already count against the limit, so only unfilled active reservations cost extra places.
 // @retail 0x62e30
 long network_session_get_open_slot_count(c_network_game_session *session)
 {
@@ -461,11 +461,9 @@ void network_session_enter_state_hosting(c_network_game_session *session)
 	session->state = _network_session_state_hosting;
 }
 
-// Starts an election by proposing this machine as host. The pending mask starts with this
-// machine alone and also tracks peers with recent valid proposals. The failed mask starts
-// with the former host, even if its channel is still open. It also marks peers that drop out.
-// Both masks use session member indices. The proposal uses its own machine order for the masks
-// that record which machines the proposed host can reach and which agree on the choice.
+// Starts an election by proposing this machine as host. The former host counts as failed even if its channel is open.
+// The pending mask tracks this machine and peers with recent valid proposals. Both pending and failed masks
+// use session member indices. The proposal numbers reachable machines and votes in its own machine order.
 // @retail 0x616e0
 void network_session_enter_state_election(c_network_game_session *session)
 {
@@ -601,9 +599,8 @@ static inline bool session_peer_map_agrees(s_session_peer_map *map, const s_sess
 }
 
 // Records whether a peer agrees on the proposed host and returns true when its vote changes.
-// After a peer drops out, the remaining machines must agree on a host for a time before it takes over.
-// A changed vote restarts that wait.
 // A new vote in favor counts as a change even when the machine list is full and cannot record it.
+// A changed vote restarts the wait for stable agreement after a peer drops out.
 // @retail 0x62ca0
 bool session_peer_map_set_agreement(s_session_peer_map *map, const s_session_member_identity *member, bool agrees)
 {
@@ -637,44 +634,44 @@ static inline void wide_string_copy_bounded(wchar_t *dest, const wchar_t *source
 // Builds the member's property update for the host's roster message. The caller clears the update
 // first. A new member needs every group of properties, an existing member only the changed groups.
 // @retail 0x602b0
-void session_parameters_build_update(const s_session_parameters *parameters, const s_session_parameters *old_parameters,
-	s_session_parameters_update *update)
+void session_member_properties_build_update(const s_session_member_properties *properties,
+	const s_session_member_properties *old_properties, s_session_member_properties_update *update)
 {
-	if (!old_parameters || wcsncmp(parameters->name, old_parameters->name, NUMBEROF(parameters->name)) ||
-		wcsncmp(parameters->description, old_parameters->description, NUMBEROF(parameters->description)))
+	if (!old_properties || wcsncmp(properties->name, old_properties->name, NUMBEROF(properties->name)) ||
+		wcsncmp(properties->description, old_properties->description, NUMBEROF(properties->description)))
 	{
 		update->name_changed = true;
-		wide_string_copy_bounded(update->name, parameters->name, NUMBEROF(update->name));
-		wide_string_copy_bounded(update->description, parameters->description, NUMBEROF(update->description));
+		wide_string_copy_bounded(update->name, properties->name, NUMBEROF(update->name));
+		wide_string_copy_bounded(update->description, properties->description, NUMBEROF(update->description));
 	}
-	if (!old_parameters || parameters->map_load_status != old_parameters->map_load_status ||
-		parameters->map_load_percent != old_parameters->map_load_percent)
+	if (!old_properties || properties->map_load_status != old_properties->map_load_status ||
+		properties->map_load_percent != old_properties->map_load_percent)
 	{
 		update->map_status_changed = true;
-		update->map_load_status = parameters->map_load_status;
-		update->map_load_percent = parameters->map_load_percent;
+		update->map_load_status = properties->map_load_status;
+		update->map_load_percent = properties->map_load_percent;
 	}
-	if (!old_parameters || parameters->downstream_bandwidth != old_parameters->downstream_bandwidth ||
-		parameters->estimated_bandwidth != old_parameters->estimated_bandwidth ||
-		parameters->address_translation_mode != old_parameters->address_translation_mode ||
-		memcmp(parameters->member_latency, old_parameters->member_latency, sizeof(parameters->member_latency)))
+	if (!old_properties || properties->downstream_bandwidth != old_properties->downstream_bandwidth ||
+		properties->estimated_bandwidth != old_properties->estimated_bandwidth ||
+		properties->address_translation_mode != old_properties->address_translation_mode ||
+		memcmp(properties->member_latency, old_properties->member_latency, sizeof(properties->member_latency)))
 	{
 		update->network_quality_changed = true;
-		update->downstream_bandwidth = parameters->downstream_bandwidth;
-		update->estimated_bandwidth = parameters->estimated_bandwidth;
-		update->address_translation_mode = parameters->address_translation_mode;
-		memcpy(update->member_latency, parameters->member_latency, sizeof(update->member_latency));
+		update->downstream_bandwidth = properties->downstream_bandwidth;
+		update->estimated_bandwidth = properties->estimated_bandwidth;
+		update->address_translation_mode = properties->address_translation_mode;
+		memcpy(update->member_latency, properties->member_latency, sizeof(update->member_latency));
 	}
-	if (!old_parameters ||
-		memcmp(parameters->hopper_map_status, old_parameters->hopper_map_status, sizeof(parameters->hopper_map_status)))
+	if (!old_properties ||
+		memcmp(properties->hopper_map_status, old_properties->hopper_map_status, sizeof(properties->hopper_map_status)))
 	{
 		update->hopper_map_status_changed = true;
-		memcpy(update->hopper_map_status, parameters->hopper_map_status, sizeof(update->hopper_map_status));
+		memcpy(update->hopper_map_status, properties->hopper_map_status, sizeof(update->hopper_map_status));
 	}
-	if (!old_parameters || parameters->online_round_status != old_parameters->online_round_status)
+	if (!old_properties || properties->online_round_status != old_properties->online_round_status)
 	{
 		update->online_round_status_changed = true;
-		update->online_round_status = parameters->online_round_status;
+		update->online_round_status = properties->online_round_status;
 	}
 }
 
@@ -746,8 +743,8 @@ byte session_summary_decode(s_bitstream *stream, s_session_summary *summary)
 
 #define SUMMARY_MAX(a, b) ((a) > (b) ? (a) : (b))
 
-// Returns the level at which the player is matched, or NONE if the level is unknown. Except in playlist zero,
-// it is at least the lowest level that can match the highest level in the player's party.
+// Returns the player's matchmaking level, or NONE if unknown. Except in playlist zero, the level
+// rises if needed to the bottom of the unbroken range that can match the party's highest level.
 // @retail 0x63220
 long session_summary_get_adjusted_level(s_session_summary *summary, long player_index, long hopper_index)
 {
@@ -766,10 +763,9 @@ long session_summary_get_adjusted_level(s_session_summary *summary, long player_
 	return result;
 }
 
-/* These macros find a member or player in a roster (s_network_session_membership) and a change in the
-   outgoing update (s_membership_update). All of them arrive as byte buffers. To match the original's code, both
-   the macros and the identity copies use byte offsets. The macros count from the start of the buffer.
-   The copies count from entry to entry->machine_identity or entry->user_identity. */
+/* The macros and identity copies use byte offsets to match the original's code.
+   The first four macros count from the roster or update buffer, the last two from a member.
+   Identity copies count from the start of a change record. */
 #define MEMBERSHIP_MEMBER(block, index) \
 	((block) + offsetof(s_network_session_membership, members) + (index) * (long)sizeof(s_session_member))
 #define MEMBERSHIP_PLAYER(block, index) ((const s_network_session_player *)((block) + \
@@ -779,10 +775,11 @@ long session_summary_get_adjusted_level(s_session_summary *summary, long player_
 #define UPDATE_PLAYER_CHANGE(update, index) ((s_membership_player_change *)((update) + \
 	offsetof(s_membership_update, player_changes) + (index) * (long)sizeof(s_membership_player_change)))
 #define MEMBER_HAS_PROPERTIES(member) ((member)[offsetof(s_session_member, properties_valid)])
-#define MEMBER_PROPERTIES(member) ((const s_session_parameters *)((member) + offsetof(s_session_member, properties)))
+#define MEMBER_PROPERTIES(member) \
+	((const s_session_member_properties *)((member) + offsetof(s_session_member, properties)))
 
-// Builds the host's message about the roster: the changes that lead from the previous roster to the current one.
-// Machines are matched by identity, so that moving a member preserves its players.
+// Builds the host's message describing the changes from the previous roster to the current one.
+// Matching machines by identity lets players keep their slots when a machine changes index.
 // With no previous roster, the update introduces every member and player and names the leader.
 // @retail 0x60400
 void __stdcall network_session_build_membership_update(c_network_game_session *session, const byte *current_data,
@@ -836,14 +833,14 @@ void __stdcall network_session_build_membership_update(c_network_game_session *s
 			memcpy((byte *)entry + offsetof(s_membership_member_change, machine_identity), member, sizeof(entry->machine_identity));
 			entry->has_property_update_byte = true;
 			entry->has_valid_properties_byte = MEMBER_HAS_PROPERTIES(member);
-			session_parameters_build_update(MEMBER_PROPERTIES(member), NULL, &entry->properties);
+			session_member_properties_build_update(MEMBER_PROPERTIES(member), NULL, &entry->properties);
 		}
 		else
 		{
 			bool changed = false;
 			const byte *old_member = MEMBERSHIP_MEMBER(previous_data, *old_index);
 			if (MEMBER_HAS_PROPERTIES(member) != MEMBER_HAS_PROPERTIES(old_member) ||
-				memcmp(MEMBER_PROPERTIES(member), MEMBER_PROPERTIES(old_member), sizeof(s_session_parameters)))
+				memcmp(MEMBER_PROPERTIES(member), MEMBER_PROPERTIES(old_member), sizeof(s_session_member_properties)))
 				changed = true;
 			if (changed || i != (*old_index))
 			{
@@ -855,7 +852,8 @@ void __stdcall network_session_build_membership_update(c_network_game_session *s
 				{
 					entry->has_property_update_byte = true;
 					entry->has_valid_properties_byte = MEMBER_HAS_PROPERTIES(member);
-					session_parameters_build_update(MEMBER_PROPERTIES(member), MEMBER_PROPERTIES(old_member), &entry->properties);
+					session_member_properties_build_update(MEMBER_PROPERTIES(member), MEMBER_PROPERTIES(old_member),
+						&entry->properties);
 				}
 			}
 		}
@@ -886,7 +884,7 @@ void __stdcall network_session_build_membership_update(c_network_game_session *s
 			}
 		}
 	}
-	// Describe the new players, and those of the same slot whose properties changed.
+	// Add or update players. Omit controller, properties and voice flags for unassigned players.
 	for (long i = 0; i < MAXIMUM_PLAYERS_PER_SESSION; i++)
 	{
 		if (current->player_mask & (1 << i))

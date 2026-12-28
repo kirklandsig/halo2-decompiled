@@ -1,8 +1,9 @@
 // @flags /O2 /Gr /arch:SSE
-/* Blends rotations, combines and inverts transforms, and computes distances and intersections
-   for line segments, spheres and triangles. It also lists the corners of a box and converts
-   a direction to yaw and pitch. A unit quaternion represents a rotation with four numbers.
-   Opposite signs on all four numbers give the same rotation.
+/* Blends rotations, combines and inverts transforms, measures how far a point or a line segment is
+   from a segment, tests segments and rays against spheres and tells whether a point lies on a triangle.
+   It also lists the corners of a box and converts a direction to yaw and pitch.
+   A unit quaternion represents a rotation with four numbers. Opposite signs on all four numbers give
+   the same rotation. A transform scales a point, rotates it and then moves it.
    Start with quaternion_blend_linear for rotations and point_to_segment_distance_squared
    for distances. The distance between two segments is computed at the end of the file
    in segment_to_segment_distance_squared. */
@@ -21,16 +22,20 @@
 #include "vector_basis_and_quaternion.h"
 #include "vector_dominant_axis.h"
 
+/* The tolerance of this file's tests on sines, squared lengths and doubled areas. As a squared length
+   it stands for a length of 0.01. */
 #define k_real_epsilon 0.0001f
+
+/* What quaternion_transform_invert gives as the inverse of a scale of 0. */
 #define k_zero_scale_inverse 10000.f
 
 /* Flattens a point by dropping its coordinate along axis. side tells which way the surface faces along that axis
    and decides the order of the other two. Defined in decal_placement.cpp. */
 inline void decal_flatten_point(real const *point, short axis, bool side, point2f *out);
 
-// Mixes two quaternions linearly along the shorter way and normalizes the result. The rotation goes from
-// first at fraction = 0 to second at fraction = 1. A negative dot product makes the second endpoint the normalized
-// negation of second.
+// Blends linearly from first at fraction = 0 to second at 1 and normalizes the result.
+// A negative dot product selects -second for the shorter arc.
+// A nonpositive squared length gives the identity rotation.
 // @retail 0x11d950
 void quaternion_blend_linear(
 	quaternionf const *first,
@@ -63,9 +68,11 @@ struct s_quaternion_arc_terms
 	};
 };
 
-// Blends from first toward second without normalizing. A negative dot product negates second's weight but
-// keeps the longer angle, so fraction = 1 yields -second. If the angle's sine has magnitude below 0.0001, the
-// function instead rounds fraction and clamps it to 0 or 1 to select first or second without changing signs.
+// Blends from first toward second without normalizing the result. Each weight is the sine of a part of the
+// angle between the two, divided by the sine of the whole angle. A negative dot product keeps the longer
+// angle but negates second's weight, giving -second at fraction = 1.
+// If the whole angle's sine has a magnitude below 0.0001, the rounded fraction selects first or second
+// without a sign change.
 // @retail 0x11da10
 void quaternion_blend_spherical(
 	quaternionf const *first,
@@ -208,6 +215,7 @@ void quaternion_transform_invert(
 {
 	real inverse_scale;
 
+	// Negating w gives the same rotation as negating i, j and k, which is the inverse.
 	out->rotation = in->rotation;
 	out->rotation.w = out->rotation.w * -1.f;
 	quaternion_rotate_point(&out->rotation, &in->position, &out->position);
@@ -247,11 +255,12 @@ real point_to_segment_distance_squared(
 
 	if (length_sq3f(displacement) > k_real_epsilon)
 	{
-		vector3f v;
-		vector3d_from_points3d(segment_start, point, &v);
-		real t = dot3f(&v, displacement) / length_sq3f(displacement);
+		vector3f start_to_point;
+		vector3d_from_points3d(segment_start, point, &start_to_point);
+		real fraction = dot3f(&start_to_point, displacement) / length_sq3f(displacement);
 		vector3f offset;
-		vector3f_add_scaled(&v, displacement, -(t < 0.f ? 0.f : (t > 1.f ? 1.f : t)), &offset);
+		vector3f_add_scaled(&start_to_point, displacement,
+			-(fraction < 0.f ? 0.f : (fraction > 1.f ? 1.f : fraction)), &offset);
 		result = length_sq3f(&offset);
 	}
 	else
@@ -325,9 +334,9 @@ PRIVATE __forceinline real dot3f_reversed(vector3f const *first, vector3f const 
 }
 
 /* Clamps a fraction of a segment to the range [0, 1]. Fractions in that range stay unchanged. */
-PRIVATE __forceinline real segment_parameter_clamp(real value)
+PRIVATE __forceinline real segment_fraction_clamp(real fraction)
 {
-	return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
+	return fraction < 0.0f ? 0.0f : (fraction > 1.0f ? 1.0f : fraction);
 }
 
 /* Writes the cross product of the two vectors to out. */
@@ -338,21 +347,20 @@ PRIVATE __forceinline void cross3f_to_output(vector3f const *first, vector3f con
 	out->k = second->j * first->i - first->j * second->i;
 }
 
-/* Writes the point that lies the fraction parameter of the way along direction from origin. */
-PRIVATE __forceinline void segment_get_point_at(point3f const *origin, vector3f const *direction, real parameter, point3f *out)
+/* Writes the point origin + direction * fraction. Fractions 0 and 1 give the two ends of a segment. */
+PRIVATE __forceinline void segment_get_point_at(point3f const *origin, vector3f const *direction, real fraction, point3f *out)
 {
-	out->x = direction->i * parameter + origin->x;
-	out->y = direction->j * parameter + origin->y;
-	out->z = direction->k * parameter + origin->z;
+	out->x = direction->i * fraction + origin->x;
+	out->y = direction->j * fraction + origin->y;
+	out->z = direction->k * fraction + origin->z;
 }
 
-/* Chooses a fraction along each segment for the distance test when the squared length of the
-   cross product is below 0.0001. This happens for nearly parallel segments and can also happen
-   for short segments at any angle.
-   Projects each segment's endpoints onto the other, clamps the fractions to [0, 1] and averages them.
-   A segment of length 0.01 or less uses its start instead.
-   The resulting pair of points can be farther apart than the minimum distance. */
-PRIVATE __forceinline void parallel_segments_get_parameters(
+/* Estimates the closest points on nearly parallel segments and on some short segments at any angle.
+   Each point is written as a fraction of the way from its segment's start to its end. The function projects
+   both ends of the other segment onto this one, clamps the two fractions to [0, 1] and averages them.
+   A segment of length 0.01 or less uses its start. The estimate can overstate the distance.
+   delta runs from the first segment's start to the second's. */
+PRIVATE __forceinline void parallel_segments_get_fractions(
 	vector3f const *first_vector, vector3f const *second_vector, vector3f const *delta,
 	real *first_fraction, real *second_fraction)
 {
@@ -363,7 +371,7 @@ PRIVATE __forceinline void parallel_segments_get_parameters(
 		real inverse = 1.0f / first_length_squared;
 		real start = dot3f_reversed(first_vector, delta) * inverse;
 		real end = vector_dot * inverse + start;
-		*first_fraction = (segment_parameter_clamp(start) + segment_parameter_clamp(end)) * 0.5f;
+		*first_fraction = (segment_fraction_clamp(start) + segment_fraction_clamp(end)) * 0.5f;
 	}
 	else
 		*first_fraction = 0.0f;
@@ -373,19 +381,18 @@ PRIVATE __forceinline void parallel_segments_get_parameters(
 		real inverse = 1.0f / second_length_squared;
 		real start = 0.0f - dot3f_reversed(second_vector, delta) * inverse;
 		real end = vector_dot * inverse + start;
-		*second_fraction = (segment_parameter_clamp(start) + segment_parameter_clamp(end)) * 0.5f;
+		*second_fraction = (segment_fraction_clamp(start) + segment_fraction_clamp(end)) * 0.5f;
 	}
 	else
 		*second_fraction = 0.0f;
 }
 
-// Returns 1 if the two segments come within the given radius of each other, otherwise 0.
-// first_start and second_start are the starts. first_vector and second_vector run to the ends.
-// The cross products locate the closest points on the infinite lines as fractions along the segments.
-// A fraction outside [0, 1] selects an endpoint. Test the other segment against a sphere around that end.
-// Exactly one radius counts except in these sphere tests, which require starting inside or entering the sphere.
-// Nearly parallel segments and some short segments use averaged projections that can overestimate
-// the distance. See parallel_segments_get_parameters.
+// Returns 1 if two segments come within radius of each other, otherwise 0. first_vector and second_vector run
+// from first_start and second_start to the respective ends. If a closest point on either infinite line lies
+// beyond an end, the function centers a sphere of the given radius on that end. The other segment must then
+// start inside the sphere or enter it before its own end. In all other cases a distance of exactly radius counts.
+// If the squared length of the vectors' cross product is below 0.0001, the function uses the estimate
+// of parallel_segments_get_fractions, which can miss a hit.
 // @retail 0x11ea30
 long segments_are_within_radius(
 	point3f const *first_start, vector3f const *first_vector,
@@ -399,6 +406,7 @@ long segments_are_within_radius(
 	real first_fraction, second_fraction;
 	if (!(fabs(normal_squared) < k_real_epsilon))
 	{
+		// The fractions locate the closest points on the infinite lines.
 		real inverse = 1.0f / normal_squared;
 		normal.i *= inverse;
 		normal.j *= inverse;
@@ -409,6 +417,7 @@ long segments_are_within_radius(
 		vector3f second_cross;
 		cross3f_to_output(&delta, first_vector, &second_cross);
 		second_fraction = dot3f_reversed(&second_cross, &normal);
+		// Each fraction outside the segment selects an endpoint to test.
 		bool first_outside = first_fraction < 0.0f || first_fraction > 1.0f;
 		bool second_outside = second_fraction < 0.0f || second_fraction > 1.0f;
 		if (first_outside || second_outside)
@@ -425,7 +434,7 @@ long segments_are_within_radius(
 		}
 	}
 	else
-		parallel_segments_get_parameters(first_vector, second_vector, &delta, &first_fraction, &second_fraction);
+		parallel_segments_get_fractions(first_vector, second_vector, &delta, &first_fraction, &second_fraction);
 	point3f first_point;
 	segment_get_point_at(first_start, first_vector, first_fraction, &first_point);
 	point3f second_point;
@@ -437,8 +446,9 @@ long segments_are_within_radius(
 	return 0;
 }
 
-// Returns where a ray enters a sphere, as a multiple of direction: 0 when it starts inside, and the largest
-// real when it misses the sphere, only touches it or points away from it.
+// Returns the sphere entry point as a multiple of direction, or FLT_MAX for a miss or tangency.
+// Returns 0 if the ray starts inside or points inward from the surface. b and c have the same meaning
+// as in segment_intersects_sphere.
 // @retail 0x11e6f0
 real ray_get_sphere_entry(
 	point3f const *origin,
@@ -478,8 +488,8 @@ real ray_get_sphere_entry(
 // Returns true if point is less than 0.01 from the triangle's plane and its projection passes the area
 // and edge tests. The projection drops the coordinate where the normal has its largest absolute component.
 // Twice the projected triangle's area must exceed 0.0001. A point just outside an edge can pass.
-// The tests measure the error in twice the signed area formed by the edge and the projected point.
-// The error must be less than 0.0001 at edges AB and AC. Edge BC allows exactly 0.0001 as well.
+// Outside an edge, twice the area between the edge and the projected point must be
+// below 0.0001 at AB and AC or at most 0.0001 at BC.
 // Only a hit sets weight_b and weight_c, the projected point's weights for vertex_b and vertex_c.
 // @retail 0x11e800
 bool point_is_on_triangle(
@@ -574,12 +584,12 @@ PRIVATE __forceinline void segment_distance_cross_product(vector3f const *first,
 	out->k = second->j * first->i - first->j * second->i;
 }
 
-/* Writes the point that lies the fraction parameter of the way along direction from origin. */
-PRIVATE __forceinline void segment_distance_point_at(point3f const *origin, vector3f const *direction, real parameter, point3f *out)
+/* Writes the point origin + direction * fraction. Fractions 0 and 1 give the two ends of a segment. */
+PRIVATE __forceinline void segment_distance_point_at(point3f const *origin, vector3f const *direction, real fraction, point3f *out)
 {
-	out->x = direction->i * parameter + origin->x;
-	out->y = direction->j * parameter + origin->y;
-	out->z = direction->k * parameter + origin->z;
+	out->x = direction->i * fraction + origin->x;
+	out->y = direction->j * fraction + origin->y;
+	out->z = direction->k * fraction + origin->z;
 }
 
 // Returns the squared distance between two segments. first_vector and second_vector run from first_start
@@ -587,7 +597,7 @@ PRIVATE __forceinline void segment_distance_point_at(point3f const *origin, vect
 // tests that end against the other segment. It takes the lesser distance when both ends need testing.
 // Each endpoint test treats the other segment as its start if its length is 0.01 or less.
 // Nearly parallel segments and some short segments use averaged projections instead.
-// See parallel_segments_get_parameters. Both shortcuts can overestimate the distance.
+// See parallel_segments_get_fractions. Both shortcuts can overestimate the distance.
 // @retail 0x11e130
 real segment_to_segment_distance_squared(
 	point3f const *first_start, vector3f const *first_vector,
@@ -636,7 +646,7 @@ real segment_to_segment_distance_squared(
 		}
 	}
 	else
-		parallel_segments_get_parameters(first_vector, second_vector, &delta, &first_fraction, &second_fraction);
+		parallel_segments_get_fractions(first_vector, second_vector, &delta, &first_fraction, &second_fraction);
 	point3f first_point;
 	segment_distance_point_at(first_start, first_vector, first_fraction, &first_point);
 	point3f second_point;

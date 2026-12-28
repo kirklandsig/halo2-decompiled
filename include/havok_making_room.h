@@ -1,6 +1,7 @@
-/* This class stops nested attempts to make room in the PC physics world and limits attempts that make no room.
-   havok_enforce_entity_limit sends objects away when the world is full. The console repeats its last attempt
-   forever if nothing may go. The PC world can hold more bodies, so the remaining objects stay. */
+/* This guard helps havok_enforce_entity_limit prevent nested eviction searches on the PC.
+   At 850 entities, insertion tries to reduce the count to 846 or fewer.
+   If nothing qualifies, the console repeats the last search forever. The PC stops on failure
+   or after 32 successful evictions that make no room. Its larger world permits insertion anyway. */
 
 #ifndef HAVOK_MAKING_ROOM_H
 #define HAVOK_MAKING_ROOM_H
@@ -11,10 +12,9 @@
 
 extern long g_havok_world_entity_count;
 
-/* Evicting a copy of an object controlled by another machine rebuilds it with fixed motion.
-   Its new bodies go back into the same world. Inserting them can start another attempt to make room.
-   is_running prevents that nested attempt. The attempt limit stops repeated evictions that leave
-   the world as full as before. */
+/* Evicting a local copy of an object controlled by another machine rebuilds it with fixed motion.
+   Reinserting its bodies can start another search or leave the world as full as before.
+   Return if is_nested() is true. The guard restores the previous search state on exit. */
 class c_havok_making_room
 {
 public:

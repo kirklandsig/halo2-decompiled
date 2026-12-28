@@ -94,11 +94,13 @@ enum e_vertex_layout
    layout. Its position in the program's list gives the register. */
 enum e_vertex_input_type
 {
+	_vertex_input_type_position = 0,
 	_vertex_input_type_texture_coordinates = 3,
 	_vertex_input_type_normal = 4,
 	_vertex_input_type_tangent = 5,
 	_vertex_input_type_binormal = 6,
 	_vertex_input_type_color = 14,  /* of a particle model */
+	k_vertex_input_type_count = 21,
 };
 
 /* Returns the first register for this input type in the shader entry, or NONE if absent. declaration is the

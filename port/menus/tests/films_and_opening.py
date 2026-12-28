@@ -54,7 +54,7 @@ def another_runner_can_leave_the_films_to_films_py():
         def wait(seconds):
             now[0] += seconds
             playing = film()
-            mem.put_film(base, started=True, can_skip=True, flags=playing[1] if playing else 0,
+            mem.put_film(base, started=True, loader_allows_skip=True, flags=playing[1] if playing else 0,
                          movie=0x5000 if playing else 0)
 
         def tap():

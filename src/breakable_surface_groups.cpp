@@ -30,7 +30,7 @@ enum
 #define k_collision_surface_breakable_flag 8
 #define k_breakable_surfaces_per_group 32
 
-s_collision_surface_list *g_structure_collision_bsp;
+s_bsp3d *g_structure_collision_bsp;
 
 /* Returns a pointer to the intact bits in the loaded structure BSP. NONE selects the structure's own bits.
    An instance index selects that instance's byte. */
@@ -116,7 +116,7 @@ bool breakable_surface_matches_index(long instance_index, long surface_index, lo
 
 	if (instance_index == NONE)
 	{
-		collision_bsp = (s_bsp3d *)g_structure_collision_bsp;
+		collision_bsp = g_structure_collision_bsp;
 	}
 	else
 	{
@@ -262,7 +262,7 @@ __forceinline void slot_assign(long instance_index, long breakable_index, long s
 void breakable_surface_build_groups()
 {
 	s_structure_bsp_tag *structure_bsp = g_loaded_level_section;
-	s_bsp3d *collision_bsp = (s_bsp3d *)g_structure_collision_bsp;
+	s_bsp3d *collision_bsp = g_structure_collision_bsp;
 	long slot_count = 0;
 	bool group_used[k_breakable_group_count] = { false };
 

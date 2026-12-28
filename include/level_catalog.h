@@ -9,6 +9,9 @@
 /* The game's own campaign, the only one that the menus ask for. */
 enum { k_main_campaign_id = 1 };
 
+/* A party can start with this campaign map even if nobody has reached it. The maps before it are for solo play only. */
+enum { k_first_campaign_map_id_for_party = 0x69 };
+
 /* Index in g_window_manager.music_and_content_status for a content search or map package failure. */
 enum { k_content_failed_status = 4 };
 

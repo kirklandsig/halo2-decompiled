@@ -8,34 +8,34 @@
 struct s_path_node_position;
 union point3f;
 
-/* Return true if the actor finds a clear trajectory from its head and saves the throw.
-   Request the low arc for a ballistic throw. A throw without gravity uses straight aim.
-   Test the first 90 percent of flight time.
-   Obstacle traces ignore target_vehicle_index, or all vehicles if the thrower is riding.
-   A separate test checks each segment for friendly bipeds.
-   With tracks_target the actor can aim again at the tracked object before release.
-   Failure leaves the plan unchanged. */
+/* Returns true if the actor saves a throw from its head and starts the one-second timer.
+   Failure leaves the plan unchanged. The solver tries a low arc or aims straight without gravity.
+   Obstacle traces cover the first 90 percent of flight time. Each excludes target_vehicle_index.
+   Riding also excludes all vehicles. Only clear segments get a separate test against up to 32
+   friendly bipeds on foot plus eligible player bipeds outside the actor's vehicle.
+
+   At release the actor tries to adjust the launch even without tracking. With tracks_target
+   and a reference to a noticed prop (a shared record of an object or swarm), it first tries
+   a destination 0.2 units above the prop's path point. The new point must pass a blast safety
+   check. If the launch adjustment fails, the prepared throw stands. */
 bool __stdcall actor_prepare_grenade_throw(
 	s_path_node_position const *target_point, long actor_index, long prop_ref_index, long target_vehicle_index,
 	bool tracks_target);
 
-/* Return true if a nonhostile clump member or a friendly player unit is inside the larger radius.
-   A clump is a group of nearby actors on the same team. The thrower itself can count.
-   Both friend and enemy checks skip clumps centered 6 or more units beyond the larger radius.
-   The separate player check counts any player unit in that radius unless the player team is hostile.
-   If supplied, enemy_count receives the number of hostile clump members inside enemy_radius,
-   even when the check finds a friend. */
+/* Returns true if a nonhostile unit lies inside the larger radius. The thrower can count.
+   A clump groups nearby teammates. The search skips members without units and clumps centered
+   at least 6 units beyond the larger radius. Inactive AI skips all clumps. If supplied,
+   enemy_count receives the number of hostile clump units inside enemy_radius even when the
+   search finds a friend. If it finds none and the player team is nonhostile, a separate
+   check tests the center of each player unit's bounds against the larger radius. */
 bool __fastcall actor_has_friend_near_point(
 	long actor_index, point3f const *point, real enemy_radius, real friend_radius, short *enemy_count);
 
-/* Return true if the actor saves a throw at the point and starts a one-second attempt timer.
-   The first 90 percent of the flight time must be clear of obstacles and friendly bipeds. The actor
-   needs a clump, a throw animation and a safe blast area. The point must be in range and
-   horizontally ahead or to either side. A prop is a shared record of a known object or swarm.
-   Pass the index of the actor's reference to that prop in prop_ref_index, or NONE for a
-   throw without a prop. A supplied prop must represent a live enemy the actor perceives,
-   has just lost or still needs to check at its last known position.
-   With tracks_target the actor tries to update its aim from the prop's position at release. */
+/* Returns true if the actor saves a throw and starts a one-second attempt timer. It needs a clump,
+   a throw animation, a safe blast area and a trajectory that passes actor_prepare_grenade_throw.
+   The point must lie strictly within range, at least 0.0001 units away horizontally and no farther
+   back than either side. prop_ref_index is NONE or the actor's reference to a live enemy it
+   perceives, has just lost or must still check. */
 bool __fastcall actor_plan_grenade_throw(
 	long actor_index, s_path_node_position const *target_point, long prop_ref_index, bool tracks_target);
 

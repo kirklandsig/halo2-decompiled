@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Machine callbacks turn device power and position into motion for doors and gears.
-   They bind pathfinding sectors, move rigid bodies and update portals for visibility and sound.
+/* Machines are the doors, platforms and gears of a level, devices with a power and a position from 0 to 1.
+   Their callbacks turn power and position into motion for doors and gears. They bind pathfinding sectors
+   (patches of navigable surface), move rigid bodies and update portals for visibility and sound.
    They also report the activity of phantom shapes, volumes that can push overlapping bodies.
    A portal connects two clusters, the regions the game tests for visibility.
    Start at machine_tick. object_play_animation_event handles animation events for objects. */
@@ -49,15 +50,19 @@
 
 enum
 {
+	/* Bits of s_machine::object_flags. The first marks a machine with sectors of its own, of which only the
+	   marked parts are obstacles. The second alone leaves the whole machine out of the obstacles. */
 	k_object_has_pathfinding_bit = 22,
 	k_object_skip_pathfinding_obstacle_bit = 23,
+
 	_tag_code_machine = 'mach',
 	k_machine_scenario_placements_offset = 0xa8,
 	k_machine_scenario_palette_offset = 0xb0,
 	_marker_machine_one_sided = 0x7000686,
 };
 
-// The machine tag and the placement code number the obstacle policies in opposite orders.
+// A pathfinding policy leaves the machine an obstacle, gives it sectors of its own or does neither.
+// The machine tag and the placement code number the policies in opposite orders.
 enum e_machine_tag_pathfinding_policy
 {
 	_machine_tag_pathfinding_obstacle = 0,
@@ -82,6 +87,7 @@ enum
 
 #define k_path_object_has_node_bindings_flag 1
 
+// Bits of s_scenario_machine_placement::flags. machine_place turns them into bits of s_machine::flags.
 #define k_scenario_machine_not_automatic_flag 1
 #define k_scenario_machine_one_sided_flag 2
 #define k_scenario_machine_lock_override_flag 4
@@ -89,12 +95,15 @@ enum
 #define k_scenario_machine_one_sided_for_player_flag 0x10
 #define k_scenario_machine_disable_automatic_closing_flag 0x20
 
+// Bits of s_machine::flags beyond those in machine_object_type.h.
 #define k_machine_open_on_melee 0x20
-#define k_machine_keyframed_bodies_flag 0x40
+// Keyframed bodies follow the animation instead of forces. machine_keyframe_rigid_bodies sets this bit after
+// each move that is not a snap, since such a move can leave velocities on them.
+#define k_machine_clear_keyframed_velocities_flag 0x40
 
 #define k_object_dynamic_lighting_flag 0x800
-#define k_physical_state_phantom_minimum_power_bit 10
-#define k_physical_state_phantom_or_replacement_bit 12
+#define k_rigid_body_phantom_minimum_power_bit 10
+#define k_rigid_body_phantom_or_replacement_bit 12
 #define k_machine_door_check_tick_mask 3
 #define k_vehicle_opens_automatic_doors_bit 20
 #define k_unit_vitality_body_depleted_bit 2
@@ -103,7 +112,8 @@ enum
 #define k_device_moved_bit 2
 #define k_device_moved_flag 4
 
-/* Device position runs from 0 for a closed door to 1 for a fully open door. */
+/* A machine in the level: the object and device fields that this file reads, then the machine's own from
+   flags on. Device position runs from 0 for a closed door to 1 for a fully open door. */
 struct s_machine
 {
 	long definition_index;
@@ -120,17 +130,17 @@ struct s_machine
 		};
 	} object_flags;
 	byte unknown008[0xc];
-	long parent_object_index;
+	long parent_index;
 	byte unknown018[0x28 - 0x18];
 	s_location location;
-	point3f center;
-	real radius;
+	point3f bounds_center;
+	real bounds_radius;
 	byte unknown040[0xb4 - 0x40];
 	long havok_component_index;
 	byte unknown0b8[0xc0 - 0xb8];
-	word physical_state_flags;
+	word rigid_body_flags;
 	byte unknown0c2[0xd4 - 0xc2];
-	long replication_target_index;
+	long replication_entity_index;
 	byte unknown0d8[0x10a - 0xd8];
 	word vitality_flags;
 	byte unknown10c[0x12a - 0x10c];
@@ -145,9 +155,10 @@ struct s_machine
 	byte unknown148[0x18c - 0x148];
 	c_animation_channel channels[k_device_channel_count];
 	dword flags;
-	long door_open_ticks;
+	long door_open_ticks;  /* Counts up while a door is fully open. */
 	short pathfinding_index;
 	byte unknown1d6[0x1da - 0x1d6];
+	/* The portals that the machine opens and closes, a range of portal_references->portal_indices in the BSP. */
 	short first_portal_reference;
 	short portal_reference_count;
 };
@@ -156,30 +167,33 @@ CHECK_OFFSET(s_machine, flags, 0x1cc);
 CHECK_OFFSET(s_machine, pathfinding_index, 0x1d4);
 CHECK_OFFSET(s_machine, first_portal_reference, 0x1da);
 
+/* The machine's tag, with the settings that all machines of one kind share. */
 struct s_machine_definition
 {
 	byte unknown000[0xbc];
 	dword device_flags;
 	byte unknown0c0[0xc8 - 0xc0];
-	real powered_velocity;
+	real position_speed;  /* At full power. For a gear, animation cycles per second. */
 	byte unknown0cc[4];
-	real depowered_velocity;
+	real depowered_position_speed;
 	byte unknown0d4[0x118 - 0xd4];
-	real automatic_activation_radius;
-	short type;
+	real automatic_activation_radius;  /* World units. Near zero, the machine's own bounds count instead. */
+	short type;  /* _machine_door, _machine_platform or _machine_gear */
 	word : 2;
 	word uses_static_lighting : 1;
 	word : 13;
 	real door_open_seconds;
-	real obstruction_lower_bound;
-	real obstruction_upper_bound;
+	/* How much the door muffles sound at positions 0 and 1, with 1 for the most. Other positions blend the two. */
+	real obstruction_when_closed;
+	real obstruction_when_open;
 	byte unknown12c[4];
 	short pathfinding_policy;
 };
 
 CHECK_OFFSET(s_machine_definition, door_open_seconds, 0x120);
 
-/* A scenario placement can name a separate pathfinding object for each section of the map (BSP). */
+/* The level's settings for one placed machine. It can name a separate pathfinding object for each
+   section of the map (BSP). */
 struct s_scenario_machine_placement
 {
 	byte unknown00[0x3c];
@@ -193,13 +207,15 @@ struct s_scenario_machine_placement
 };
 CHECK_SIZE(s_scenario_machine_placement, 0x48);
 
-// path_bind_object_nodes reads this same table as s_path_object_sector_table. Placement tests only the low byte.
+// An object with sectors of its own in the pathfinding data. Placement tests only the low byte of its flags.
 struct s_machine_path_object
 {
 	byte flags;
 	byte unknown01[0x1c - 1];
 };
 
+// The objects of the loaded BSP's pathfinding data. path_bind_object_nodes reads the same data
+// as s_path_object_sector_table.
 struct s_machine_path_table
 {
 	byte unknown00[0x30];
@@ -210,7 +226,7 @@ CHECK_SIZE(s_machine_path_object, 0x1c);
 CHECK_OFFSET(s_machine_path_table, objects, 0x34);
 
 #define MACHINE_GET(index) ((s_machine *)OBJECT_DATUM_AT(index))
-#define OBJECT_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & k_record_pool_index_mask])
+#define OBJECT_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & k_object_pool_index_mask])
 #define MACHINE_DEFINITION_GET(index) ((s_machine_definition *)g_tag_instances[(index) & k_tag_index_mask].bytes)
 #define MACHINE_PORTAL_SCALES (g_object_looping_sound_globals->scales)
 // The mask stores bytes, but the door updates a full word of 32 portal bits at a time.
@@ -218,15 +234,14 @@ CHECK_OFFSET(s_machine_path_table, objects, 0x34);
 
 enum
 {
+	/* s_machine_definition::type */
 	_machine_door = 0,
 	_machine_platform,
 	_machine_gear,
 
-	MAXIMUM_OBJECTS_OPENING_MACHINE = 16,
-	MACHINE_DOOR_OPEN_TICKS_DELAY = -3
+	k_machine_maximum_nearby_units = 16,
+	k_machine_door_open_ticks_start = -3
 };
-
-#define MACHINE_DEVICE_GROUP_GET(index) (&((s_device_group *)g_device_groups.groups->data)[(index) & k_record_pool_index_mask])
 
 /* Returns the low 16 bits of the rounded sound obstruction. The floating-point instruction
    rounds before the conversion to a short. */
@@ -242,6 +257,7 @@ __forceinline short machine_round(real value)
 	return (short)result;
 }
 
+// Sets or clears one bit of an object's flags.
 static inline void flags_set_bit(dword *flags, long bit, bool enabled)
 {
 	if (enabled)
@@ -252,14 +268,14 @@ static inline void flags_set_bit(dword *flags, long bit, bool enabled)
 
 PRIVATE void machine_clear_keyframed_velocities(long machine_index);
 
-// Apply the scenario settings and bind moving pathfinding sectors to the machine.
-// A sector is a patch of navigable surface. The binding lets it follow a moving part of the machine.
+// Applies the scenario settings and binds moving pathfinding sectors to the machine.
+// The binding lets a sector follow a moving part of the machine.
 // @retail 0x115020
 void __stdcall machine_place(long machine_index, s_scenario_machine_placement *scenario_machine)
 {
 	s_machine *machine = MACHINE_GET(machine_index);
 
-	// Placement and runtime flags use different bit positions.
+	// Only the flag that disables automatic opening keeps its bit position.
 	if (scenario_machine->flags & k_scenario_machine_not_automatic_flag)
 		machine->flags |= k_machine_not_automatic_flag;
 	if (scenario_machine->flags & k_scenario_machine_disable_automatic_closing_flag)
@@ -338,6 +354,7 @@ void __stdcall machine_place(long machine_index, s_scenario_machine_placement *s
 	object_refresh_cluster_record(machine_index);
 }
 
+// Sets the dynamic_lighting bit of an object's flags.
 PRIVATE inline void machine_set_dynamic_lighting(dword *object_flags)
 {
 	*object_flags |= k_object_dynamic_lighting_flag;
@@ -392,7 +409,9 @@ void __stdcall machine_open_portals(long machine_index)
 	}
 }
 
-/* Advances the machine, moves its rigid bodies and returns true to keep the machine awake.
+/* Runs the machine for one tick and returns true to keep it awake. Applies the forces of its phantoms, turns
+   a gear, opens an automatic door for nearby units, closes a door on its timer, updates the door's portals
+   and moves the rigid bodies along.
    An automatic door stays awake even on ticks when it skips its proximity check. */
 // @retail 0x1152e0
 bool __stdcall machine_tick(long machine_index)
@@ -403,18 +422,18 @@ bool __stdcall machine_tick(long machine_index)
 	bool animated = false;
 	bool keep_awake = false;
 
-	// A phantom is a volume that tracks the objects overlapping it and can push them. The machine's power
-	// scales the force, but a phantom can require full force even when the machine has no power.
-	if (TEST_FIELD_BIT((machine->physical_state_flags >> k_physical_state_phantom_or_replacement_bit) & 1))
+	// A phantom is a volume that tracks and can push overlapping objects. Machine power scales the force.
+	// The minimum power bit, which a level script can set, gives the whole component full force even without power.
+	if (TEST_FIELD_BIT((machine->rigid_body_flags >> k_rigid_body_phantom_or_replacement_bit) & 1))
 	{
-		// Keep the negated comparison so an unordered power value passes this test.
+		// The negated comparison also lets a power value that is not a number pass.
 		if ((!(k_real_epsilon > (real)fabs(machine->power)) ||
-			TEST_FIELD_BIT((machine->physical_state_flags >> k_physical_state_phantom_minimum_power_bit) & 1)) &&
+			TEST_FIELD_BIT((machine->rigid_body_flags >> k_rigid_body_phantom_minimum_power_bit) & 1)) &&
 			machine->havok_component_index != NONE)
 		{
 			s_havok_component *component = havok_component_get(machine->havok_component_index);
 			real minimum_power =
-				TEST_FIELD_BIT((machine->physical_state_flags >> k_physical_state_phantom_minimum_power_bit) & 1) ?
+				TEST_FIELD_BIT((machine->rigid_body_flags >> k_rigid_body_phantom_minimum_power_bit) & 1) ?
 				1.0f : 0.0f;
 
 			havok_component_apply_phantom_forces(component, machine->power > minimum_power ? machine->power : minimum_power);
@@ -438,8 +457,8 @@ bool __stdcall machine_tick(long machine_index)
 			machine->channels[_device_channel_position].set_frame_ratio(machine->position);
 		machine->position_velocity = 0.0f;
 
-		real velocity = (1.0f - machine->power) * definition->depowered_velocity +
-			definition->powered_velocity * machine->power;
+		real velocity = (1.0f - machine->power) * definition->depowered_position_speed +
+			definition->position_speed * machine->power;
 
 		if (fabs(velocity) > k_real_epsilon)
 		{
@@ -459,14 +478,14 @@ bool __stdcall machine_tick(long machine_index)
 			// The original looks up the object again before notifying the simulation.
 			s_machine *current = MACHINE_GET(machine_index);
 
-			if (current->replication_target_index != NONE)
-				simulation_entity_mark_changed(current->replication_target_index, k_device_position_flag);
+			if (current->replication_entity_index != NONE)
+				simulation_entity_mark_changed(current->replication_entity_index, k_device_position_flag);
 			device_mark_moved(machine_index);
 			if (animated)
 				machine->channels[_device_channel_position].set_frame_ratio_and_advance(
 					machine->position, state, object_play_animation_event, machine_index);
 			if (machine->position_group_index != NONE)
-				MACHINE_DEVICE_GROUP_GET(machine->position_group_index)->value = machine->position;
+				DEVICE_GROUP_GET(machine->position_group_index)->value = machine->position;
 			keep_awake = true;
 		}
 	}
@@ -475,17 +494,17 @@ bool __stdcall machine_tick(long machine_index)
 	if (!(machine->flags & k_machine_not_automatic_flag) && definition->type == _machine_door)
 	{
 		keep_awake = true;
-		// The machine index staggers the doors' checks of up to 16 units across four ticks.
-		// Distributed clients leave this check to the host.
+		// The machine index staggers checks of up to 16 units per door across four ticks.
+		// Distributed clients leave the check to the host.
 		if (!((g_game_time_globals->game_time + machine_index) & k_machine_door_check_tick_mask) &&
 			g_current_game->simulation_mode != _simulation_distributed_client)
 		{
 			bool unit_requests_opening = false;
-			real radius = k_real_epsilon > definition->automatic_activation_radius ? machine->radius :
+			real radius = k_real_epsilon > definition->automatic_activation_radius ? machine->bounds_radius :
 				definition->automatic_activation_radius;
-			long object_indices[MAXIMUM_OBJECTS_OPENING_MACHINE];
+			long object_indices[k_machine_maximum_nearby_units];
 			long object_count = objects_search_by_radius(k_search_collidable_objects_flag, k_object_unit_mask,
-				&machine->location, &machine->center, radius, object_indices, MAXIMUM_OBJECTS_OPENING_MACHINE);
+				&machine->location, &machine->bounds_center, radius, object_indices, k_machine_maximum_nearby_units);
 
 			for (long i = 0; i < object_count; i++)
 			{
@@ -504,7 +523,7 @@ bool __stdcall machine_tick(long machine_index)
 				if ((TEST_FIELD_BIT((unit_tag->unit.flags >> k_unit_excludes_automatic_doors_bit) & 1)) || !can_open)
 					continue;
 
-				// For a closed one-sided door, reject units in front of the marker plane.
+				// A closed one-sided door rejects units centered in front of the marker plane.
 				if ((machine->flags & k_machine_one_sided_flag) ||
 					(machine->flags & k_machine_one_sided_for_player_flag) && unit->controlling_player != NONE)
 				{
@@ -515,7 +534,7 @@ bool __stdcall machine_tick(long machine_index)
 
 						if (object_find_markers(machine_index, _marker_machine_one_sided, &marker, 1, false) <= 0)
 						{
-							marker.matrix.position = machine->center;
+							marker.matrix.position = machine->bounds_center;
 							object_get_facing_in_world(machine_index, &marker.matrix.forward, NULL);
 						}
 						vector3d_from_points3d(&marker.matrix.position, &unit->bounds_center, &direction);
@@ -533,13 +552,14 @@ bool __stdcall machine_tick(long machine_index)
 			{
 				if (machine->position_group_index != NONE)
 					device_group_request_value(machine->position_group_index, 1.0f);
-				// If the close timer runs below, it counts this tick too. Start three ticks below zero.
-				machine->door_open_ticks = MACHINE_DOOR_OPEN_TICKS_DELAY;
+				// The next check is four ticks away. The count starts below zero because the close timer
+				// below, if it runs, adds one on this tick already.
+				machine->door_open_ticks = k_machine_door_open_ticks_start;
 			}
 		}
 	}
 
-	// A request to open can make the portal visible before the door starts to move.
+	// A position group can open the portals before the door moves. Without one they close.
 	if (definition->type == _machine_door)
 	{
 		bool portal_open = false;
@@ -547,7 +567,7 @@ bool __stdcall machine_tick(long machine_index)
 		if (machine->position_group_index != NONE)
 		{
 			portal_open = (machine->device_flags & k_device_can_move_flag) &&
-				MACHINE_DEVICE_GROUP_GET(machine->position_group_index)->value != 0.0f ||
+				DEVICE_GROUP_GET(machine->position_group_index)->value != 0.0f ||
 				machine->position != 0.0f;
 		}
 
@@ -556,8 +576,9 @@ bool __stdcall machine_tick(long machine_index)
 		for (long i = machine->first_portal_reference; i < machine->first_portal_reference + machine->portal_reference_count; i++)
 		{
 			long portal_index = g_loaded_level_section->portal_references->portal_indices[(word)i];
-			real lower_bound = definition->obstruction_lower_bound;
-			real obstruction = (definition->obstruction_upper_bound - lower_bound) * machine->position + lower_bound;
+			real obstruction_when_closed = definition->obstruction_when_closed;
+			real obstruction = (definition->obstruction_when_open - obstruction_when_closed) * machine->position +
+				obstruction_when_closed;
 
 			if (portal_open)
 				MACHINE_PORTAL_BITS[portal_index >> k_bit_vector_dword_shift] |= 1 << (portal_index & k_bit_vector_dword_mask);
@@ -566,7 +587,7 @@ bool __stdcall machine_tick(long machine_index)
 			MACHINE_PORTAL_SCALES[i] = machine_round(PIN(obstruction, 0.0f, 1.0f) * k_machine_portal_scale_maximum);
 		}
 
-		// The close timer runs only while the door is fully open.
+		// The close timer runs only while fully open, even with automatic opening off.
 		if (machine->position == 1.0f && !(machine->flags & k_machine_disable_automatic_closing_flag) &&
 			g_current_game->simulation_mode != _simulation_distributed_client)
 		{
@@ -583,7 +604,7 @@ bool __stdcall machine_tick(long machine_index)
 		}
 	}
 
-	// Rebuild the pose before moving the rigid bodies that follow it.
+	// If the machine itself moves, rebuild its pose before moving the rigid bodies that follow it.
 	bool moved = TEST_FIELD_BIT((machine->device_flags >> k_device_moved_bit) & 1);
 
 	if (moved)
@@ -593,7 +614,7 @@ bool __stdcall machine_tick(long machine_index)
 		machine->device_flags &= ~k_device_moved_flag;
 	}
 	// A moving parent can carry the machine even when its own position stays fixed.
-	for (long parent_index = machine->parent_object_index; !moved && parent_index != NONE; )
+	for (long parent_index = machine->parent_index; !moved && parent_index != NONE; )
 	{
 		s_object_header_datum *header = OBJECT_HEADER_GET(parent_index);
 		s_object_common_datum *parent = header->object;
@@ -617,10 +638,11 @@ bool __stdcall machine_tick(long machine_index)
 	return keep_awake;
 }
 
-/* Return true when the machine has portals, so the caller can skip its usual cluster test.
-   The caller initializes found to false. A visible cluster on either side sets it to true. */
+/* Tests whether a machine can be seen through its portals. Returns true if it has any, and this answer
+   then replaces the usual cluster test. The caller initializes visible to false. A visible cluster on
+   either side of a portal sets it to true, even if the portal is closed. */
 // @retail 0x115a40
-bool __stdcall machine_test_cluster_visibility(long machine_index, dword const *cluster_bits, bool *found)
+bool __stdcall machine_test_cluster_visibility(long machine_index, dword const *cluster_bits, bool *visible)
 {
 	bool result = false;
 	s_machine *machine = MACHINE_GET(machine_index);
@@ -640,7 +662,7 @@ bool __stdcall machine_test_cluster_visibility(long machine_index, dword const *
 				cluster_bits[portal->front_cluster_index >> k_bit_vector_dword_shift] &
 					(1 << (portal->front_cluster_index & k_bit_vector_dword_mask)))
 			{
-				*found = true;
+				*visible = true;
 				break;
 			}
 		}
@@ -649,9 +671,9 @@ bool __stdcall machine_test_cluster_visibility(long machine_index, dword const *
 	return result;
 }
 
-/* Moves the machine's keyframed bodies, those that its animation drives instead of forces.
-   Each follows the node of its first model body, or the root if that node is NONE.
-   The body reaches the node immediately or in one tick. */
+/* Moves the keyframed bodies that the machine's animation drives.
+   Each follows its first model body's node or the root for NONE. Snapping clears both velocities.
+   Otherwise Havok sets velocities for one tick and ignores turns below 0.001 radians. */
 // @retail 0x115b10
 PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool snap_immediately)
 {
@@ -694,18 +716,18 @@ PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool snap_immedia
 		}
 	}
 	if (!snap_immediately)
-		machine->flags |= k_machine_keyframed_bodies_flag;
+		machine->flags |= k_machine_clear_keyframed_velocities_flag;
 	else
-		machine->flags &= ~k_machine_keyframed_bodies_flag;
+		machine->flags &= ~k_machine_clear_keyframed_velocities_flag;
 }
 
-/* Clear velocities set by the last keyframed update once the machine stops. */
+/* Clears both velocities of all keyframed bodies when the machine stops after a nonsnapping update. */
 // @retail 0x115c70
 PRIVATE void machine_clear_keyframed_velocities(long machine_index)
 {
 	s_machine *machine = MACHINE_GET(machine_index);
 
-	if ((machine->flags & k_machine_keyframed_bodies_flag) && machine->havok_component_index != NONE)
+	if ((machine->flags & k_machine_clear_keyframed_velocities_flag) && machine->havok_component_index != NONE)
 	{
 		s_havok_component *component = havok_component_get(machine->havok_component_index);
 
@@ -717,7 +739,7 @@ PRIVATE void machine_clear_keyframed_velocities(long machine_index)
 				havok_component_rigid_body_angular_velocity_set(i, component, g_real_math_zero_vector3d);
 			}
 		}
-		machine->flags &= ~k_machine_keyframed_bodies_flag;
+		machine->flags &= ~k_machine_clear_keyframed_velocities_flag;
 	}
 }
 
@@ -741,8 +763,9 @@ bool __stdcall machine_query_function_value(long object_index, long key, long va
 	return result;
 }
 
-/* The machine callbacks occupy the same slots as in s_object_type_definition. The dispatcher visits
-   the base object, device and machine in that order. The last callback does nothing. */
+/* The machine's entry in the list of object types: its callbacks, and where the scenario keeps its placements.
+   Callback slots match s_object_type_definition. Dispatch order is base object, device, machine.
+   Creation stops on failure and queries stop at the first answer. The last callback does nothing. */
 struct s_machine_type_definition
 {
 	char const *name;
@@ -794,15 +817,15 @@ s_machine_type_definition g_object_type_machine =
 	{ &g_object_type_base, &g_object_type_device, &g_object_type_machine }
 };
 
-// Plays a sound, starts an effect or forwards a footstep event for an animated object.
-// A sound plays on a player-controlled unit only if the sound event permits it.
-// A biped also gets the footstep callback for a sound or effect event with no tag.
+// Plays a tagged sound or starts a tagged effect on an animated object.
+// A player-controlled unit plays the sound only if the event permits it.
+// Bipeds send all other events, including untagged sounds and effects, to the footstep handler.
 // @retail 0xbf600
 void __stdcall object_play_animation_event(long object_index, real frame, s_animation_frame_event const *event)
 {
 	if (event->category == _animation_event_category_sound && event->tag_index != NONE)
 	{
-		s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (object_index & k_record_pool_index_mask);
+		s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (object_index & k_object_pool_index_mask);
 		s_object_common_datum *object = header->object;
 		dword type_mask = 1u << object->object_type;
 		long controlling_player = NONE;
@@ -833,7 +856,7 @@ void __stdcall object_play_animation_event(long object_index, real frame, s_anim
 		effect_start_at_object_position(object_index, NULL, 0.0f, event->tag_index, 0.0f, NULL, NULL);
 	else
 	{
-		s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (object_index & k_record_pool_index_mask);
+		s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (object_index & k_object_pool_index_mask);
 		if (header->type == _object_kind_biped)
 			biped_on_footstep_event(object_index, event);
 	}

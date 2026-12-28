@@ -25,10 +25,15 @@ enum
 /* Jump surfaces with this bit skip the feasibility test between different coordinate frames. */
 enum { k_skip_jump_feasibility_flag = 1 };
 
+/* The climb types a character can use, bits of s_path_settings::marker_flags. */
+#define k_climb_marker_0_flag 0x400
+#define k_climb_marker_1_flag 0x800
+#define k_climb_marker_2_flag 0x1000
+
 /* actor_build_path_settings combines character, style and vehicle limits for one search. */
 struct s_path_settings
 {
-	long flags; /* Allowed surface types, one bit per type. */
+	long flags; /* Each bit allows a surface type or a move over an obstacle. */
 	long marker_flags; /* Movement markers the character can use. */
 	long jump_type_mask; /* One bit per allowed jump height class. */
 	bool skips_jump_mask_overlap_test; /* The trajectory test still uses jump_type_mask. */
@@ -38,12 +43,12 @@ struct s_path_settings
 	short min_jump_priority;
 	short max_jump_priority;
 	byte unknown16[2];
-	long transition_object_index; /* Object the actor is moving over, or NONE. */
+	long transition_object_index; /* Object of a recent special move attempt, or NONE. */
 };
 
 /* The actor supplies its starting point and clearance radius in world units. A positive link_penalty
    adds to the cost of jumps, vertical moves, climbs and perch jumps. The optional distance limit
-   applies to distance traveled before cost adjustments. */
+   checks unadjusted travel distance at sector entries only. */
 struct s_path_source
 {
 	real radius;
@@ -54,11 +59,11 @@ struct s_path_source
 	bool has_point; /* Set when the caller supplies an origin. */
 	byte unknown11[3];
 	s_path_node_position point;
-	long start_sector_index; /* Sector containing point. */
+	long start_sector_index; /* Sector containing point, or NONE for a flying actor. */
 	union
 	{
 		byte repeller_settings[0x44 - 0x28];
-		/* A nearby repeller raises the path cost. */
+		/* A positive weight raises costs for samples inside the repeller's radius. */
 		struct
 		{
 			bool repeller_valid;
@@ -116,8 +121,8 @@ struct s_path_node_heap_view
 	byte unknown02[0x42];
 };
 
-/* The heap ranks open nodes by cost so far plus estimated distance to the goal, multiplied by ten
-   and truncated to an integer. */
+/* The heap ranks open nodes by cost so far plus estimated distance to the goal, if any.
+   It multiplies the total by ten and truncates it to an integer. */
 struct path_heap_entry
 {
 	short node;
@@ -184,24 +189,23 @@ void path_search_initialize(s_path_search_state *state, s_path_location const *l
 void __fastcall path_source_assign_origin(
 	s_path_source *source, s_path_node_position const *point, long sector_index);
 
-/* Sets the repeller, a point that routes keep away from. Inside its radius the search multiplies
-   the segment length by up to 1 + weight before adding any link penalty.
-   Setting avoids_repeller also makes the repeller an obstacle to steer around. */
-void __fastcall path_source_configure_influence(
+/* Sets a repeller, a point routes tend to avoid. The search multiplies each segment's length
+   by a factor that falls from 1 + weight at the center to 1 at the radius before adding link penalties.
+   avoids_repeller also makes the point an obstacle that an ordinary detour retry can ignore. */
+void __fastcall path_source_set_repeller(
 	s_path_source *source, point3f const *point, real radius, long object_index, real weight,
 	bool avoids_repeller);
 
 /* Returns true if this attempt excludes the saved link for the ordinary edge. */
 bool __fastcall path_location_has_blocked_edge(long edge_index, s_path_location const *location);
 
-/* Returns true if the search reached the target sector and supplies a point to approach the target from.
-   Starts at the sector's entry point and walks back through parents. It stops before the first parent
-   whose binding differs from the target's or whose horizontal line to the target is blocked.
-   out receives the approach point. is_path_start tells whether that point is the start of the path.
-   A sector the search has not reached gives false and leaves both outputs untouched. */
+/* Finds where the last straight stretch of the route to a target begins. Walks back along the route from
+   the target's sector as long as the points share the target's binding and the horizontal line from the
+   target to them is clear. is_path_start tells whether the walk came back to the route's start.
+   Returns false and leaves both outputs untouched if the search found no way into the sector. */
 bool __fastcall path_find_approach_point(
-	s_path_search_state *state, s_path_node_position const *point, long sector_index, bool *is_path_start,
-	s_path_node_position *out);
+	s_path_search_state *state, s_path_node_position const *target_point, long sector_index, bool *is_path_start,
+	s_path_node_position *approach_point_out);
 
 /* Builds steps from a finished search and returns true for a usable route, even a partial one.
    With actor_index NONE, builds the route without an actor. */
@@ -215,9 +219,10 @@ bool __fastcall path_finalize_actor_route(
 void __fastcall path_set_destination(
 	s_path_search_state *state, s_path_node_position const *point, long sector_index, real radius);
 
-/* Returns true if the search reaches the goal's sector or radius, or if it can start without a goal.
-   buffer holds an s_path_search_state. A successful search without a goal leaves costs for later queries.
-   Failure advances the exclusion mask from 0 to 32, from 32 back to 0, or otherwise by one. */
+/* Runs the search in buffer (an s_path_search_state). Returns true if the search starts without a goal
+   or gets within the goal radius. Taking a goal sector node off the heap counts as zero distance.
+   A search without a goal leaves costs for later queries.
+   Failure changes the exclusion mask from 0 to 32, from 32 to 0 or otherwise by one. */
 bool __fastcall path_search_run(byte *buffer);
 
 #endif

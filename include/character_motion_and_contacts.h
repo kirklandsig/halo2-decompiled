@@ -68,7 +68,7 @@ void __fastcall character_physics_set_lunge_target(
 void __fastcall character_physics_initialize_contact_input(
 	s_character_physics_contact_input *contact_input, s_character_motion_header *physics_state,
 	long settings_address, long component_index, long platform_index, bool at_rest, bool is_airborne,
-	bool preserve_ground, bool recently_jumped, bool jumped,
+	bool skip_ground_search, bool recently_jumped, bool jumped,
 	point3f *character_world_position, point3f *facing_vector, point3f *control_vector);
 
 /* Fills in the input for flight. Scales speed and acceleration by crouch fraction, boost and speed scale. Bank is

@@ -16,7 +16,8 @@ enum { _dynamic_firing_set_rings = 0, _dynamic_firing_set_cover = 1 };
 #define k_dynamic_firing_point_limit 32
 #define k_dynamic_firing_set_index_mask 0x7fff
 
-// The ground point and axes stay as they were when the set was created.
+// The set saves the root's ground point and the owner's world axes.
+// A bound ground point moves with its node.
 // For rings, count is the number of points accepted so far. For cover it stays at 32 so each
 // marker keeps its slot number. The active bits mark slots that hold firing points.
 // Cover requires a collision leaf with a cluster. For rings, a missing leaf leaves the
@@ -59,14 +60,12 @@ void __fastcall dynamic_firing_points_set_owner(long actor_index, long owner_ind
    object itself if it has no parent. */
 long __fastcall dynamic_firing_points_create_cover(long object_index);
 
-/* Returns true if the horizontal path from the root object's stored ground point to the
-   proposed firing point tests clear. Requires a cover set. The trace treats an invalid
-   starting sector as clear, so the caller must check the returned sector before using the point.
-   The right pose (1) steps 0.25 world units along the marker's horizontal left axis.
-   The left pose (2) steps the same distance against it. The center pose (3) has no side
-   offset. All three add 0.15 times the horizontal part of the marker's up axis.
-   On success, output gets the path point and output_sector gets the ending sector.
-   If supplied, output_world_point gets the world position on success. */
+/* Projects a cover marker into the root's saved ground coordinates and returns true if the horizontal path
+   from the saved ground point tests clear. An invalid starting sector counts as clear, so reject ending
+   sectors NONE and 0xffff. Success gives the path point, ending sector and optional world point.
+   Failure can change output. All poses require the marker's horizontal left axis. Right (1) steps 0.25
+   world units along it, left (2) steps as far against it and center (3) has no side offset.
+   All three add 0.15 times the horizontal part of the marker's up axis. */
 bool __fastcall dynamic_firing_points_project_marker(
 	long record_index, s_object_marker const *marker, short pose, point3f *output_world_point,
 	s_path_node_position *output, long *output_sector);
@@ -77,15 +76,15 @@ long __fastcall dynamic_firing_points_find(long owner, short type);
 /* Counts the actor as a user unless already attached to this set. The caller releases any old set. */
 void __fastcall dynamic_firing_points_attach_actor(long record_index, long actor_index);
 
-/* Returns the firing point that a dynamic reference names, or null if its slot is not in use. The low
-   15 bits of block_or_type must name a live set. The lookup checks only the entry. */
+/* Returns the referenced firing point, or null for an out-of-range or inactive slot.
+   The low 15 bits of block_or_type must name a live set. */
 s_firing_position_definition_view *__stdcall dynamic_firing_points_get_entry(s_reference reference);
 
 /* Returns true if the actor passes the distance test and either the root object passes
    the speed test or ignore_speed is set.
    The root object's bounds center must be less than 15 world units from the actor.
    Its speed must be below 0.1 world units per second unless ignore_speed is set.
-   An object_index of NONE fails. */
+   An object_index of NONE fails. Any other index must name a live object. */
 bool __fastcall dynamic_firing_points_can_attach(long actor_index, long object_index, bool ignore_speed);
 
 /* Returns true if it adds a standing position or the slot is already occupied.
@@ -99,16 +98,17 @@ bool __fastcall dynamic_firing_points_add_marker(
 
 /* Collects up to capacity cover markers and returns their number. Left poses (2) come first,
    then right (1) and center (3). types receives the pose of each marker and may be null.
-   The caller must provide at least one marker slot. A failed search can write a fallback there
-   even when the count is zero. */
+   Provide at least one slot even at zero capacity. Failed searches write an uncounted
+   fallback in the next free slot. */
 short __stdcall dynamic_firing_points_collect_markers(
 	long object_index, s_object_marker *markers, short *types, short capacity);
 
 /* Checks the current set or tries to attach the actor to rings around the owner.
-   Attaching to rings adds eight seconds to the wait for squad reassignment.
-   A failed check detaches the actor. Passing the attachment test resets the failure count.
-   A failed allocation or set check then counts as one failed tick.
-   The actor drops the owner when the count exceeds five seconds or the actor enters a vehicle. */
+   A new attachment skips the check and adds eight seconds to the squad reassignment timer.
+   Failure detaches the actor. Passing the attachment test resets the failure count,
+   so a failed allocation or set check counts as one tick.
+   After more than five seconds of failures, the actor drops the owner and clears the timer.
+   An actor in a vehicle drops the owner immediately. */
 void __stdcall dynamic_firing_points_update_actor(long actor_index);
 
 /* Clears the deleted object from the sets of dynamic firing points it owned. */

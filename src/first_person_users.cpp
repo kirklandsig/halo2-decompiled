@@ -2,7 +2,9 @@
 /* The first person weapons of the local users, their animations, sounds and recoil, and the models and
    markers built from their poses. A marker is a named attachment point on the model.
    An animation graph lists clips and the nodes (moving parts) that they animate.
-   A channel plays one clip at a time. An overlay adds motion such as a walking gait to the base weapon pose.
+   A set name such as idle tells the graph which clip to look up. A channel plays one clip at a time.
+   An overlay adds motion such as a walking gait to the base weapon pose.
+   Each hand has its own weapon slot. Both slots share the user's sway and view adjustment.
    Start at first_person_users_tick_all for the animation update and
    first_person_weapons_get_models at the end for drawing. */
 
@@ -97,8 +99,7 @@ enum
 	k_weapon_offhand_channel_flags = k_channel_usual_flags | k_channel_plays_offhand_weapon_entries_flag,
 	k_weapon_delayed_overlay_flags = k_channel_usual_flags | k_channel_starts_late_flag,
 	k_offhand_arm_node = 0x20,
-	// These flags mark opposite weapon attachment points. For the offhand weapon,
-	// a root whose parent has flag A attaches to B. Otherwise it attaches to A.
+	// To mirror the offhand weapon, use B if its root's parent has flag A. Otherwise use A.
 	k_weapon_attachment_node_a = 8,
 	k_weapon_attachment_node_b = 0x10,
 	k_weapon_resource_request_ticks = 30,
@@ -120,7 +121,7 @@ enum
 #define k_movement_overlay_minimum_rate 0.5f
 #define k_charge_overlay_rate 2.0f
 #define k_charge_overlay_base_weight 0.5f
-#define k_recoil_per_shot 0.05f
+#define k_barrel_0_recoil_velocity_increment 0.05f
 #define k_recoil_return_speed 6.0f
 #define k_recoil_return_acceleration 9.0f
 #define k_overlay_fade_in_seconds 0.4f
@@ -144,9 +145,8 @@ static inline void first_person_overlay_id_reset(c_animation_in_graph *pair)
 	pair->index = NONE;
 }
 
-// Clears the three overlay references. Each graph index and the animation index
-// immediately after it form one clip reference (c_animation_in_graph).
-// Each pair is cleared through that record, not field by field, to match the original's code.
+// Clears each overlay's graph and animation indices as one c_animation_in_graph
+// to match the original's code.
 static inline void first_person_indices_reset(s_first_person_indices *indices)
 {
 	first_person_overlay_id_reset((c_animation_in_graph *)&indices->sway_graph_index);
@@ -154,7 +154,7 @@ static inline void first_person_indices_reset(s_first_person_indices *indices)
 	first_person_overlay_id_reset((c_animation_in_graph *)&indices->aiming_graph_index);
 }
 
-// render_model_get_named_markers writes the same record for world and first-person markers.
+// World and first person markers share the s_object_marker layout.
 struct s_first_person_marker : s_object_marker
 {
 };
@@ -295,8 +295,9 @@ long first_person_representation_to_weapon_animation_index(long representation_i
 	return representation_index;
 }
 
-// Copies the matrices of an animation graph's nodes to the nodes of a render model, relative to base if it is
-// given. A node without a match in the graph is left as it is.
+// Copies graph node matrices into render model order, applying the base transform if supplied.
+// The node map gives the graph index for each model node.
+// Unmatched nodes keep their matrices.
 // @retail 0x168395
 void first_person_nodes_remap(transform4x3f const *base, transform4x3f *model_nodes, long model_node_capacity,
 	transform4x3f const *nodes, long const *node_map, long render_model_index)
@@ -358,8 +359,8 @@ void first_person_model_build(long render_model_index, long node_count, transfor
 	}
 }
 
-// Finds markers of a weapon as its user sees it in first person, placed in the world, and returns how many.
-// The arms marker belongs to the arms model even when requested through the weapon. Inactive slots count too.
+// Writes the weapon's first person markers in world space and returns the count.
+// The arms marker comes from the arms model. Inactive slots can supply markers too.
 // @retail 0x1662c1
 short first_person_weapon_get_markers_internal(long weapon_index, long marker_name,
 	s_first_person_marker *markers, short marker_count)
@@ -409,7 +410,7 @@ short first_person_weapon_get_markers_internal(long weapon_index, long marker_na
 				}
 
 				{
-					// The slot's node matrices put the markers in view space. Effects need world space.
+					// Convert to world space but keep node_matrix relative to the node for effects.
 					long marker_index;
 
 					for (marker_index = 0; marker_index < result; marker_index++)
@@ -423,8 +424,7 @@ short first_person_weapon_get_markers_internal(long weapon_index, long marker_na
 	return result;
 }
 
-// Finds the weapon's first person markers in world space and returns their count.
-// Only the view of the local user who holds the weapon gets its markers.
+// Returns the number of world-space markers written for the holder's view, zero for other views.
 // @retail 0x1662a1
 short first_person_weapon_get_markers(long weapon_index, long marker_name, s_first_person_marker *markers, short marker_count)
 {
@@ -481,7 +481,7 @@ long first_person_weapon_state_animation(short state)
 		result = _animation_first_person_from_idle_6;
 		break;
 
-	// An empty magazine has its own reload animation.
+	// Empty magazines have their own reload except at the first stage of a staged reload.
 	case _first_person_reload_empty:
 		result = _animation_first_person_reload_empty;
 		break;
@@ -535,7 +535,7 @@ long first_person_weapon_state_animation(short state)
 		result = _animation_throw_grenade_alternate;
 		break;
 
-	// The melee sequence alternates strikes and follow-throughs.
+	// The next melee strike can replace the first or second follow-through.
 	case _first_person_melee_first:
 		result = _animation_melee_first;
 		break;
@@ -581,9 +581,9 @@ long first_person_weapon_state_animation(short state)
 	return result;
 }
 
-// Saves the current pose to blend from. A new blend uses blend_time seconds.
-// A running blend with more time left keeps its counter unchanged.
-// Otherwise, a change in duration or direction rescales its progress.
+// Saves the current pose, if any, to blend from over blend_time seconds.
+// A longer remaining blend keeps its counter. Otherwise a change in duration or direction
+// rescales progress. Blends last at most 127 ticks and are disabled at one tick or less.
 // @retail 0x166c39
 void first_person_weapon_save_orientations(long user_index, long equipped_slot_index, real blend_time)
 {
@@ -598,6 +598,7 @@ void first_person_weapon_save_orientations(long user_index, long equipped_slot_i
 
 		memcpy(orientations + k_first_person_pose_bytes, orientations, weapon->orientation_count *
 			(long)sizeof(s_animation_node_orientation));
+		// The blend helpers read the stored tick bytes as signed counters.
 		if (blend_time >= animation_blend_seconds_remaining((s_blend_counter *)&weapon->animation.pose_blend))
 		{
 			animation_blend_counter_set((s_blend_counter *)&weapon->animation.pose_blend, true, blend_time);
@@ -660,7 +661,8 @@ void __stdcall first_person_weapon_sound_event_left(long user_index, real frame,
 	first_person_weapon_sound_event(user_index, _unit_hand_offhand, event);
 }
 
-// Shows or hides the weapon without changing its object or node maps.
+// Enables or disables building and drawing the weapon pose without detaching the weapon.
+// The animation clock and sound events still advance in an inactive slot.
 // @retail 0x168311
 void first_person_weapon_set_active(long user_index, long equipped_slot_index, bool active)
 {
@@ -693,9 +695,9 @@ void first_person_weapon_set_object(long user_index, long equipped_slot_index, l
 	}
 }
 
-// Returns the weapon's first person animation for the player who holds it, or null.
-// If the first sound event has a graph entry, copies its tag index to first_sound_tag_index_out
-// when supplied. The tag index can be NONE. Without an entry, the output stays unchanged.
+// Returns the inventory owner's first person animation, or null. Checks the overlay first.
+// The weapon need not be equipped. Only a graph entry for the first sound event sets
+// the optional sound tag index, which can be NONE.
 // @retail 0x168470
 s_animation const *first_person_weapon_animation_get(long weapon_index, long animation_name, long *first_sound_tag_index_out)
 {
@@ -796,16 +798,16 @@ short first_person_weapon_animation_ticks(long weapon_index, long animation_name
 	return result;
 }
 
-// Returns true if the local player's active primary weapon supplies the requested first person marker.
-// The object's topmost parent determines the player. On success, writes the marker's world position
-// and forward and up axes. On failure, leaves all three outputs unchanged.
+// Returns true if the local player's active primary slot supplies the first person marker.
+// The object's topmost parent determines the player if it is a unit. Only success writes the marker's
+// world position and forward and up axes.
 // @retail 0x16640f
 bool first_person_weapon_get_marker(long object_index, long marker_name, point3f *position, vector3f *forward, vector3f *up)
 {
 	s_first_person_marker marker;
-	long unit_index = object_get_root(object_index);
-	long user_index = unit_get_player_index(unit_index) == NONE ?
-		NONE : first_person_player_get(unit_get_player_index(unit_index))->user_index;
+	long root_object_index = object_get_root(object_index);
+	long user_index = unit_get_player_index(root_object_index) == NONE ?
+		NONE : first_person_player_get(unit_get_player_index(root_object_index))->user_index;
 	bool result = false;
 
 	if (user_index != NONE)
@@ -899,7 +901,7 @@ void __stdcall first_person_weapons_on_object_deleted(long object_index)
 	}
 }
 
-// Requests all resources on the equipped weapon's preload list.
+// Processes the equipped weapon's entire preload list. Sound entries only check the cache.
 // Resets the countdown to the next request even if the slot is empty.
 // @retail 0x16840e
 void first_person_weapon_request_resources(long user_index, long equipped_slot_index)
@@ -960,10 +962,9 @@ void first_person_users_tick_all(void)
 
 void first_person_weapon_set_animation(long user_index, long equipped_slot_index, long animation_name, bool fade_previous_sound);
 
-// Plays the weapon state's animation in the local user's slot or on the weapon for other player-controlled holders.
-// For a local user, firing barrel 0 adds recoil to the selected hand.
-// The standard draw and immediate removal rebuild both slots.
-// Later reload stages let the previous sound continue.
+// Requests the state's animation in the local slot or on the weapon itself.
+// Without a local user, the weapon clears its old animation even if the request fails.
+// Starting a new one requires a player-controlled holder.
 // @retail 0x168896
 void first_person_weapon_play_state(long user_index, long weapon_index, long equipped_slot_index, long state)
 {
@@ -978,7 +979,7 @@ void first_person_weapon_play_state(long user_index, long weapon_index, long equ
 		{
 		case _first_person_fire_0:
 			weapon->fire_hold_ticks = k_firing_pose_hold_ticks;
-			weapon->indices.recoil_velocity += k_recoil_per_shot;
+			weapon->indices.recoil_velocity += k_barrel_0_recoil_velocity_increment;
 			break;
 		case _first_person_draw:
 		case _first_person_offhand_draw:
@@ -1010,9 +1011,9 @@ void first_person_weapon_play_state(long user_index, long weapon_index, long equ
 	}
 }
 
-// Changes the weapon animation, blending from the saved pose when the new animation calls for it.
-// A successful change can fade even an overheat sound because sound_animation stores only the low
-// half of the animation name and cannot equal the full overheat name.
+// Requests a weapon animation, preparing the blend before lookup. If the graph supplies
+// an idle clip for a missing set, current_set still holds the requested name.
+// Even an overheat sound can fade because sound_animation holds only the low half of the name.
 // @retail 0x166992
 void first_person_weapon_set_animation(long user_index, long equipped_slot_index, long animation_name, bool fade_previous_sound)
 {
@@ -1023,35 +1024,35 @@ void first_person_weapon_set_animation(long user_index, long equipped_slot_index
 	{
 		s_first_person_weapon_definition *definition =
 			first_person_object_definition_get(first_person_object_get(weapon->weapon_index));
-		long current_animation = weapon->animation.current_set;
+		long current_set_name = weapon->animation.current_set;
 		long weapon_class = first_person_weapon_class_name(user_index);
 		real blend_time;
 		long channel_flags;
 
-		// Ignore repeated draws and held shots. Some poses can only start from idle.
+		// Ignore repeated draws and held barrel 0 shots. Poses 5 and 6 require idle or random idle.
 		switch (animation_name)
 		{
 		case _animation_draw:
-			if (current_animation == _animation_draw)
+			if (current_set_name == _animation_draw)
 			{
 				animation_name = NONE;
 			}
 			break;
 		case _animation_fire_0:
-			if (current_animation == _animation_fire_0 && TEST_FIELD_BIT(definition->holds_firing_animation))
+			if (current_set_name == _animation_fire_0 && TEST_FIELD_BIT(definition->holds_firing_animation))
 			{
 				return;
 			}
 			break;
 		case _animation_first_person_from_idle_5:
 		case _animation_first_person_from_idle_6:
-			if (current_animation != _animation_idle && current_animation != _animation_random_idle)
+			if (current_set_name != _animation_idle && current_set_name != _animation_random_idle)
 			{
 				animation_name = NONE;
 			}
 			break;
 		case _animation_draw_alternate:
-			if (current_animation == _animation_draw_alternate)
+			if (current_set_name == _animation_draw_alternate)
 			{
 				animation_name = NONE;
 			}
@@ -1062,7 +1063,7 @@ void first_person_weapon_set_animation(long user_index, long equipped_slot_index
 			return;
 		}
 
-		// Shorten the blend for close combat and some reloads. Draws cut straight in. Shots keep any running blend.
+		// Shorten some melee and reload blends. Draws cut straight in. Shots keep the old blend.
 		blend_time = k_pose_blend_seconds;
 		switch (animation_name)
 		{
@@ -1089,7 +1090,7 @@ void first_person_weapon_set_animation(long user_index, long equipped_slot_index
 			break;
 		}
 
-		// Discard the previous blend before drawing a weapon or starting a strike.
+		// Cancel the old blend for draws and non-lunge melee attacks.
 		switch (animation_name)
 		{
 		case _animation_melee:
@@ -1110,7 +1111,7 @@ void first_person_weapon_set_animation(long user_index, long equipped_slot_index
 			first_person_weapon_save_orientations(user_index, equipped_slot_index, blend_time);
 		}
 
-		// With two weapons, each hand also gets the events marked for that hand.
+		// With two weapons, each hand also accepts events marked for that hand alone.
 		channel_flags = k_channel_usual_flags;
 		if (weapon_class == _animation_dual_weapon_class)
 		{
@@ -1127,8 +1128,8 @@ void first_person_weapon_set_animation(long user_index, long equipped_slot_index
 	}
 }
 
-// Chooses what the weapon plays when its current animation ends. Most animations return to idle.
-// A sequence can instead wait for recovery or advance to the next stage without another request from the unit.
+// Chooses the next animation at or one step before the end of the base clip.
+// Most return to idle. Sequences can wait for recovery or advance on their own.
 // @retail 0x16674e
 void first_person_weapon_animation_finished(long user_index, long equipped_slot_index)
 {
@@ -1136,10 +1137,10 @@ void first_person_weapon_animation_finished(long user_index, long equipped_slot_
 	s_first_person_weapon *weapon = &user->weapons[equipped_slot_index];
 	s_first_person_weapon_definition *definition =
 		first_person_object_definition_get(first_person_object_get(weapon->weapon_index));
-	long animation_name = weapon->animation.current_set;
+	long current_set_name = weapon->animation.current_set;
 	long next_animation = NONE;
 
-	switch (animation_name)
+	switch (current_set_name)
 	{
 	case _animation_idle:
 	case _animation_melee:
@@ -1173,7 +1174,7 @@ void first_person_weapon_animation_finished(long user_index, long equipped_slot_
 		{
 			next_animation = _animation_idle;
 		}
-		if (definition->weapon_behavior_style == _weapon_style_second_barrel_overheat && animation_name == _animation_fire_1)
+		if (definition->weapon_behavior_style == _weapon_style_second_barrel_overheat && current_set_name == _animation_fire_1)
 		{
 			next_animation = _animation_overheated;
 		}
@@ -1195,7 +1196,7 @@ void first_person_weapon_animation_finished(long user_index, long equipped_slot_
 		next_animation = _animation_lunge_strike;
 		break;
 
-	// The alternate throw and draw play while a weapon awaits recovery.
+	// Alternate throws and draws enter the overheated pose without rechecking recovery.
 	case _animation_overheat:
 	case _animation_throw_grenade_alternate:
 	case _animation_draw_alternate:
@@ -1241,9 +1242,9 @@ static inline void transform4x3f_set_identity(transform4x3f *matrix)
 	matrix->position.z = 0.0f;
 }
 
-// Rebuilds the slot's animations and overlays for the equipped weapon.
+// Rebuilds the equipped weapon's animations and overlays.
 // The slot stays empty unless both the arms and the weapon map to its animation graph.
-// Rebuilding either slot clears the shared pose and view adjustment.
+// Rebuilding either slot clears the shared pose flag and the user's view adjustment.
 // @retail 0x167e86
 void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_index)
 {
@@ -1334,7 +1335,7 @@ void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_i
 								{
 									short node_index;
 
-									// Mirror the weapon under the other attachment node.
+									// Save the root and opposite attachment node for mirroring.
 									if (graph->nodes[root_node->parent_index].flags & k_weapon_attachment_node_a)
 									{
 										node_index = (short)animation_graph_find_flagged_node(graph, k_weapon_attachment_node_b);
@@ -1354,7 +1355,7 @@ void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_i
 						}
 					}
 
-					// Start at idle and find the overlays used by this weapon class.
+					// Attach the weapon and find its overlays even if idle fails to start.
 					if (TEST_FLAG(weapon->flags, _first_person_weapon_has_node_map_bit) &&
 						TEST_FLAG(weapon->flags, _first_person_weapon_has_arms_node_map_bit))
 					{
@@ -1373,6 +1374,7 @@ void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_i
 						state->overlay_play_for_class(&weapon->charged_overlay, k_weapon_delayed_overlay_flags, weapon_class,
 							_string_id_current, _animation_charge_overlay);
 						// Each clip fills two adjacent shorts, the graph and the animation within it.
+						// The casts copy the pair without adding constructors to the slot.
 						*(c_animation_in_graph *)&weapon->indices.sway_graph_index = state->overlay_find_for_class(weapon_class,
 							_string_id_current, _animation_sway_overlay);
 						*(c_animation_in_graph *)&weapon->indices.ammo_graph_index = state->overlay_find_for_class(weapon_class,
@@ -1411,8 +1413,8 @@ point2f *g_real_math_zero_euler2d = (point2f *)g_real_math_zero_components;
 // calls this helper in first_person_user_animate_weapons.
 static __forceinline real random_next_real(dword *seed, char const *file, long line);
 
-// Advances both weapons by one tick and builds the active poses. The first weapon sets the speed
-// and acceleration of sway from movement and turning. Turning uses the previous tick's angle changes.
+// Updates both slots for one tick and builds active poses. The primary weapon can override
+// sway speed and acceleration limits. Turning uses the previous tick's angle changes.
 // @retail 0x166d75
 void __stdcall first_person_user_animate_weapons(long user_index)
 {
@@ -1456,8 +1458,8 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 			}
 		}
 
-		// Move the sway weights toward the throttle and the previous tick's turn rates.
-		// Movement and turning have separate speed and acceleration limits.
+		// Move the sway weights toward throttle and last tick's turn rates, with separate limits for movement and
+		// turning.
 		real_approach_with_acceleration(&user->sway.forward, &user->sway.forward_velocity, unit->throttle.i,
 			g_game_time_globals->seconds_per_tick, movement_speed, movement_acceleration, false, -1.0f, 1.0f);
 		real_approach_with_acceleration(&user->sway.left, &user->sway.left_velocity, unit->throttle.j,
@@ -1510,6 +1512,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 				s_weapon_firing_view *weapon_object = (s_weapon_firing_view *)first_person_object_get(weapon->weapon_index);
 				byte *orientations = first_person_orientations + (equipped_slot_index + user_index *
 					MAXIMUM_FIRST_PERSON_WEAPONS) * k_first_person_orientation_bytes;
+				// Each hand's callback reads just the s_first_person_event prefix of a frame event.
 				animation_event_callback callback = equipped_slot_index == _unit_hand_primary ?
 					(animation_event_callback)first_person_weapon_sound_event_right :
 					(animation_event_callback)first_person_weapon_sound_event_left;
@@ -1530,9 +1533,8 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 					}
 				}
 
-				// Use the movement overlay when throttle input exceeds the threshold.
-				// Use the sprint overlay instead if the unit is sprinting and the weapon has that clip.
-				// Neither overlay plays while the unit is airborne.
+				// Above the throttle threshold, use movement or, when sprinting, the sprint clip if available. The
+				// delayed airborne test disables both.
 				throttle_magnitude = magnitude3d(&unit->throttle);
 				use_movement_overlay = throttle_magnitude > k_movement_overlay_threshold;
 				use_sprint_overlay = use_movement_overlay && unit_is_sprinting(user->unit_index);
@@ -1551,7 +1553,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 					}
 				}
 
-				// Advance the old gait before deciding whether to keep it.
+				// Update the old gait before deciding whether to keep it.
 				if (animation_channel_has_animation(&weapon->movement_overlay))
 				{
 					bool should_clear;
@@ -1594,7 +1596,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 					}
 				}
 
-				// Blend in a new overlay when movement starts or the gait changes.
+				// Request a short blend even if the new gait fails to start.
 				if ((use_movement_overlay || use_sprint_overlay) && !animation_channel_has_animation(&weapon->movement_overlay))
 				{
 					if (use_sprint_overlay)
@@ -1634,7 +1636,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 					}
 				}
 
-				// Let the kick from each shot settle back to zero.
+				// Recoil from barrel 0 settles back to zero in either hand.
 				real_approach_with_acceleration(&weapon->indices.recoil_weight, &weapon->indices.recoil_velocity, 0.0f,
 					g_game_time_globals->seconds_per_tick, k_recoil_return_speed, k_recoil_return_acceleration, false, 0.0f, 1.0f);
 				if (weapon->indices.recoil_weight == 1.0f)
@@ -1643,7 +1645,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 				}
 				weapon->animation.blend_counters_update();
 
-				// A random idle variation needs no aim target score, zoom request, recoil or sway.
+				// Random idle requires zero aim score, no zoom request and zero recoil and sway weights.
 				if (player_control_get_aim_score(user_index) == 0.0f && player_control_requested_magnification_index(user_index) == NONE &&
 					weapon->indices.recoil_weight == 0.0f && user->sway.forward == 0.0f &&
 					user->sway.left == 0.0f && user->sway.yaw == 0.0f &&
@@ -1656,13 +1658,13 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 
 						if (weapon->idle_delay_ticks == 0)
 						{
-							weapon->idle_delay_ticks = (short)game_time_seconds_to_ticks(random_real_between(&g_random_seeds->seed, NULL, 0,
+							weapon->idle_delay_ticks = (short)game_time_seconds_to_ticks(random_real_between(&g_random_seeds->local_seed, NULL, 0,
 								globals->idle_delay.lo, globals->idle_delay.hi));
 						}
 						if (++weapon->idle_ticks > weapon->idle_delay_ticks)
 						{
 							weapon->idle_delay_ticks = 0;
-							if (random_next_real(&g_random_seeds->seed, NULL, 0) >= globals->idle_skip_threshold)
+							if (random_next_real(&g_random_seeds->local_seed, NULL, 0) >= globals->idle_skip_threshold)
 							{
 								first_person_weapon_set_animation(user_index, equipped_slot_index, _animation_random_idle, true);
 							}
@@ -1694,7 +1696,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 			}
 		}
 
-		// When neither hand is visible, skip measuring the next turn. The saved turn still drives sway.
+		// With both slots inactive, keep the saved turn for next tick's sway.
 		if (!TEST_FLAG(user->weapons[_unit_hand_primary].flags, _first_person_weapon_active_bit) &&
 			!TEST_FLAG(user->weapons[_unit_hand_offhand].flags, _first_person_weapon_active_bit))
 		{
@@ -1728,8 +1730,8 @@ static __forceinline void first_person_orientations_set_default(s_render_model_t
 	}
 }
 
-/* Samples a sway animation at its frame for the sign of the value, with the value's size times weight as the
-   weight. value is read again after the frame is set, to match the original's code. */
+/* The sign of value selects the sway frame. The sample weight is abs(value) * weight. Zero skips the sample.
+   Reads value again after setting the frame to match the original's code. */
 #define FIRST_PERSON_CHANNEL_SAMPLE_SWAY(channel, value, positive_frame, negative_frame, weight, node_count, orientations) \
 	if ((value) > 0.0f) \
 	{ \
@@ -1742,8 +1744,8 @@ static __forceinline void first_person_orientations_set_default(s_render_model_t
 		(channel).sample(NULL, 0.0f - (value) * (weight), NULL, (node_count), (real_quaternion_transform *)(orientations), 0, 0); \
 	}
 
-// Build weapon and arm matrices from the current animation and the previous pose.
-// The ammunition display stays at full weight as other overlays fade.
+// Builds weapon and arm matrices from model defaults and animations.
+// Samples the ammunition display at full weight before blending with the saved pose.
 // @retail 0x16760c
 void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_slot_index)
 {
@@ -1774,6 +1776,8 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 			first_person_weapon_rebuild(user_index, equipped_slot_index);
 		}
 
+		// Sampling, blending and matrix construction share the pose buffer. Each reads
+		// a rotation, translation and scale per node, with the blend indexing the components.
 		// Start unmapped nodes at identity and mapped nodes in the model pose.
 		weapon->orientation_count = state->node_count_get();
 		orientations = first_person_orientations + (equipped_slot_index + user_index * MAXIMUM_FIRST_PERSON_WEAPONS) *
@@ -1791,7 +1795,7 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 			s_animation *animation;
 			real blend_time;
 
-			// Apply the base pose and animations driven by the weapon object.
+			// Sample the animation state, then apply animations driven by the weapon object.
 			state->sample(0, 1.0f, NULL, (real_quaternion_transform *)orientations, 0, 0, weapon->orientation_count);
 			object_apply_function_animations(weapon_index, (s_render_model_default_nodes *)weapon_model, state, 0,
 				weapon->orientation_count, orientations);
@@ -1872,8 +1876,8 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 				s_animation *ammo_animation = channel.animation_channel_get_clip();
 				long frame;
 
-				// Loaded rounds select the frame. For one weapon style the display
-				// moves toward the available magazine load over five ticks.
+				// Loaded rounds select the frame. One weapon style blends toward the available reload count over five
+				// ticks.
 				if (definition->weapon_behavior_style == _weapon_style_blend_ammo_display &&
 					(state->current_set == _animation_first_person_reload_empty ||
 						state->current_set == _animation_first_person_reload_partial))
@@ -1923,7 +1927,7 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 				channel.sample(NULL, 1.0f, NULL, weapon->orientation_count, (real_quaternion_transform *)orientations, 0, 0);
 			}
 
-			// Blend the finished pose with the one saved at the last transition.
+			// Blend from the last saved pose toward the finished pose.
 			if (TEST_FLAG(user->flags, _first_person_user_has_pose_bit) && state->pose_blend.duration_ticks)
 			{
 				state->orientations_blend((s_blend_orientation const *)(orientations + k_first_person_pose_bytes),
@@ -1967,9 +1971,8 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 
 CHECK_OFFSET(s_unit_record, animation_control_offset, 0x33e);
 
-/* Moves the first person arms to grip a single weapon. The graph pairs each arm marker with a weapon marker.
-   The same fade that unit_animation_hold_weapon uses for the unit's own limbs controls how far the arm moves.
-   The target rotation applies in full. */
+/* Moves the first person arms to grip a single weapon using the first marker in each paired group.
+   The unit's grip fade blends the target position. A successful bend applies the full target rotation. */
 // @retail 0x168644
 void first_person_arms_attach_to_weapon(long user_index, s_first_person_model *arms, s_first_person_model *weapon_model)
 {
@@ -1995,8 +1998,8 @@ void first_person_arms_attach_to_weapon(long user_index, s_first_person_model *a
 			{
 				s_graph_pair_iterator iterator;
 
-				// The graph pairs an arm marker with a target on the weapon.
-				// The reset function takes the iterator as an array of longs.
+				// The graph pairs each arm marker with a target on the weapon. Reset takes a pointer to the iterator's
+				// first long.
 				animation_marker_pair_iterator_reset((long *)&iterator);
 				while (state->pairs_iterate(&iterator))
 				{
@@ -2055,10 +2058,9 @@ void first_person_arms_attach_to_weapon(long user_index, s_first_person_model *a
 	}
 }
 
-// Builds the first person models for drawing and returns a count that includes the arms slot
-// even when there is too little room to build the arms.
-// The arms come first, then the active weapons and finally the body if visible.
+// Builds the arms, active weapons and visible body in that order and returns the slot count.
 // The user's world matrix comes from the camera with the weapon adjustment undone.
+// The count includes the arms even if they don't fit. The grip adjustment needs room for two models.
 // @retail 0x165f16
 long __stdcall first_person_weapons_get_models(long user_index, long unit_index, long maximum_count,
 	s_first_person_model *models)
@@ -2125,8 +2127,7 @@ long __stdcall first_person_weapons_get_models(long user_index, long unit_index,
 				}
 				user->matrix = base;
 
-				// Both weapons contribute to one arms model. Its slot counts even when maximum_count
-				// is too small to build it.
+				// Both weapons share one arms slot, counted even if it cannot be built. The offhand writes last.
 				count = k_first_person_arms_model_count;
 				for (equipped_slot_index = 0; equipped_slot_index < MAXIMUM_FIRST_PERSON_WEAPONS; equipped_slot_index++)
 				{

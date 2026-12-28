@@ -60,25 +60,27 @@ struct transform4x3f;
 struct s_scenario_object_placement;
 struct s_scenario_block;
 
-/* Puts an object to rest or wakes it. Waking clears the rest flag and wakes ancestors. Units, machines,
-   crates and creatures with active physics leave rest to their rigid bodies. Replicated items and
-   projectiles report the change. */
+/* Requests rest or wakes the object. Units, machines, crates and creatures with active physics
+   and a Havok component leave rest to their rigid bodies. Waking a sleeping object wakes its
+   ancestors too. Replicated items and projectiles report even repeated requests. */
 void __stdcall object_set_physics_at_rest(long object_index, bool at_rest);
 
-/* Blends an object's node orientations from the stored pose over the given seconds and wakes the object and
-   its parents.
-   Requires stored orientations and a model. A longer blend already in progress continues. */
+/* Requests a blend from the current node orientations over the given seconds.
+   Requires stored orientations and a model. A blend with more time left continues.
+   Even without a new blend, the object wakes, along with its parents if it was asleep. */
 void __fastcall object_blend_node_orientations(long object_index, real seconds);
 
-/* Sets the scale and refreshes nodes and bounds. Stored orientations allow a blend from the old scale
-   over seconds. Ignores NONE and nonpositive scales. */
+/* Sets the scale and refreshes nodes and bounds. Ignores NONE and nonpositive scales.
+   With stored orientations, requests a blend over the given seconds and rescales the previous
+   root node's scale and translation by old scale / new scale even if no blend starts. */
 void __fastcall object_change_scale(long object_index, real scale, real seconds);
 
 /* Tells whether the topmost parent of an object is entered in the clusters of the map. */
 bool __fastcall object_root_is_in_clusters(long object_index);
 
-/* Changes visibility and refreshes the collision record. If the root is in the map, also removes or
-   reconnects lights. Repeating the current setting has no effect. */
+/* Changes visibility and refreshes the collision record for collidable objects in clusters.
+   If the root is in clusters, tries to remove or reconnect lights.
+   Repeating the current setting has no effect. */
 void __fastcall object_hide_or_show(long object_index, bool hide);
 
 /* Makes an object without a parent active, so that it is updated, if it is in a cluster of the map. */
@@ -94,21 +96,22 @@ void __fastcall object_get_facing_in_world(long object_index, vector3f *forward,
    Other bipeds and vehicles are also pushed away from the parent. */
 void __stdcall object_detach_by_type(long object_index);
 
-/* Marks an object and its children for deletion and tells the other systems about it. A distributed
-   client detaches children with replication entities and leaves their deletion to the host. */
+/* Marks the object and its children for deletion and notifies other systems.
+   A distributed client leaves replicated children for the host to delete, detaching them
+   or requesting an immediate seat exit. */
 void __stdcall object_prepare_for_freeing(long object_index, bool unused);
 
 /* Releases widgets, attachments, physics and storage throughout the subtree. With detach set, first
    unlinks the starting object from its parent, deactivates it and removes its cluster links. */
 void __stdcall object_free_with_children(long object_index, bool detach);
 
-/* Detaches the child from its parent, keeping its world pose and giving it the parent's two velocities.
-   Clears the variant child flag. The child rejoins the map if the root was in clusters.
-   Requires a parent. */
+/* Detaches the child, preserves its world pose and copies the parent's linear and angular velocities.
+   Clears the variant child flag and rejoins clusters if the root was registered. Requires a parent.
+   Rejected placement requests deletion except for replicated children on distributed clients. */
 void __fastcall object_detach_from_parent(long object_index);
 
-/* Tests whether a player can see the object for cleanup purposes. Checks the root's visible clusters
-   and allows for zoom, the object's radius, direction of aim and model range. */
+/* Returns true if a player could see the object for cleanup purposes. Checks the root's
+   visible clusters, zoom, object radius, aim and model range without tracing a line of sight. */
 bool __fastcall object_is_seen_by_player(long object_index);
 
 /* Refreshes the object's bounds and returns true if it updates the sphere used for cluster membership.
@@ -122,34 +125,36 @@ void __fastcall object_reset_for_teleport(long object_index);
 /* Takes an object and its lights out of the clusters of the map. */
 void __stdcall object_remove_from_clusters(long object_index);
 
-/* Tries to move the object out of a wall and returns true if the trace finds a usable cluster.
-   The trace from point ignores the object and ignore_unit_index. A clear path to an object already
-   in a cluster succeeds without moving it. Otherwise the function returns false if the trace ends
-   outside all clusters. An endpoint inside a cluster gives true even if the move fails and requests deletion. */
+/* Tries to move the object out of a wall. The trace from point ignores the object and ignore_unit_index.
+   A clear path to an object already in a cluster succeeds without moving it. Otherwise an endpoint
+   in a cluster gives true even if placement fails and requests deletion. Replicated objects on
+   distributed clients escape this deletion request. */
 bool __stdcall object_move_out_of_wall(long object_index, point3f const *point, long ignore_unit_index);
 
-/* Sends a local client's melee hit to the host. The hit must land on a replicated object or on a
-   surface of the level geometry. The level's binary space partition (BSP) identifies the surface. */
+/* Requests melee damage from the host for a local unit on a distributed client.
+   The client must have received the unit's simulation entity. The hit must name a replicated
+   object or, without an object, a surface in the level's binary space partition (BSP). */
 void __stdcall simulation_event_request_melee_damage(
 	long unit_index, s_unit_melee_hit const *hit, long damage_definition_index);
 
 /* Makes all objects inactive and takes them out of the clusters before the structure is unloaded. */
 void objects_leave_structure_bsp();
 
-/* Links the object to up to 256 clusters and updates its activity. Its sphere selects the clusters unless
-   a flag of the object selects the whole map. supplied_location is the address of an s_location or zero to
-   try the sphere center and then the object's position. */
+/* Registers the object in up to 256 clusters and updates its activity, which can request deletion.
+   Its sphere selects the clusters unless a flag selects the whole map. Pass the address of an
+   s_location or zero to try the sphere center and then the object's position.
+   Registration flags are set even without links. */
 void __stdcall object_add_to_clusters(long object_index, long supplied_location);
 
-/* Creates the lights, looping sounds, effects and contrails that the definition attaches to the object.
-   Beams, lens flares and liquids get a slot but no live instance here. */
+/* Starts the object's lights, looping sounds, effects and contrails. Failed creation leaves
+   the kind set and the index at NONE. Beams, lens flares and liquids get only a slot. */
 void __stdcall object_start_attachments(long object_index);
 
 /* Adds parentless objects to the new structure's clusters unless their placement is hidden. Restores baked
    lighting and reconnects unattached lights after notifying the objects. */
 void objects_enter_structure_bsp();
 
-/* Moves and turns the object so its marker matches the target position and orientation. */
+/* Tries to align the object's marker with the target. The object turns even if the move fails. */
 void __fastcall object_move_by_marker(
 	long object_index, s_object_marker const *marker, transform4x3f const *target);
 
@@ -162,13 +167,12 @@ long __fastcall object_create_from_scenario(
 	s_scenario_object_placement const *datum, long type, long placement_index, s_scenario_block *palette,
 	bool check_local_creation, bool start_at_rest);
 
-/* Updates the object's pose, velocities and rest state from physics. A movable main body supplies
-   the pose. While the bodies are active, the first body supplies the velocities. A rotation lock
-   leaves the object's orientation and angular velocity alone during that update.
-   An immovable body or one controlled by animation leaves the object's pose alone and gives it
-   zero velocities. The first inactive tick keeps the last pose and velocities. Later inactive ticks
-   set both velocities to zero if the component has rigid bodies. Without active physics the object
-   inherits its parent's rest state or rests if it has no parent. */
+/* Updates pose, velocities and rest state from physics. Without active physics the object
+   inherits its parent's rest state or rests if it has no parent.
+   The first tick with no active body keeps the last pose and velocities as the object rests.
+   Otherwise a movable main body supplies the pose unless animation tracks a point.
+   When copying the pose with any body active, the first body supplies velocities. A rotation
+   lock preserves orientation and angular velocity. Other updates with bodies zero both velocities. */
 void __stdcall object_copy_physics_motion(long object_index);
 
 /* Attaches the child to a node of the parent. The child's pose is stored relative to that node, so its world
@@ -183,8 +187,8 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 void __stdcall object_attach_by_markers(
 	long parent_index, long parent_marker_name, long child_index, long child_marker_name);
 
-/* Creates the variant's children with the parent's damage owner and attaches them at their markers.
-   Skips missing child tags and does nothing without a variant. */
+/* Creates the variant's children with the parent's damage owner and tries to attach them
+   at their markers. Skips missing tags. Even unattached children get the variant child flag. */
 void __stdcall object_create_variant_objects(long object_index);
 
 #endif

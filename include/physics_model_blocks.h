@@ -13,7 +13,8 @@ struct s_physics_rigid_body;
 struct s_physics_model_node;
 struct s_physics_entry;
 
-/* A shape's user value points back to its tag element. The material lookup reads this prefix. */
+/* The start of a shape's tag element, which names the shape's materials. The shape's user value points here
+   for the material lookup. Restoring the shape clears that pointer. */
 struct s_shape_material_indices
 {
 	byte unknown00[4];
@@ -24,26 +25,30 @@ CHECK_SIZE(s_shape_material_indices, 8);
 CHECK_OFFSET(s_shape_material_indices, material_index, 4);
 CHECK_OFFSET(s_shape_material_indices, surface_material_index, 6);
 
-/* A material names a global material by one of two keys. The second is tried first. */
+/* A material of the model. physics_model_get_body_material returns global_key if it names a global material.
+   Otherwise it returns fallback_key without checking it. */
 struct s_physics_model_material
 {
-	long key;
+	long fallback_key;
 	long global_key;
-	short phantom_force_index;
+	short phantom_force_index; /* For the material of a phantom, the index of its rules in phantom_forces. */
 	byte unknown0a[2];
 };
 CHECK_SIZE(s_physics_model_material, 0xc);
 CHECK_OFFSET(s_physics_model_material, phantom_force_index, 8);
 
-/* This bit in s_havok_phantom_force_definition::flags lets the phantom's object carry bipeds.
-   On first contact it becomes the biped's carrier if the biped has no carrier yet. */
+/* This flag lets the phantom's object carry a biped that has no carrier when the overlap begins. */
 #define k_phantom_rule_sets_biped_carrier_flag 0x01000000
 
-/* A phantom tracks objects that overlap its volume and can push them. These settings determine which
-   objects it accepts and how it pushes them. Each rigid body has a numeric level. The game also uses
-   body levels to choose collision layers for crates and obstacle priorities for pathfinding.
-   The phantom checks the highest body level of the other object against its allowed range.
-   Level 0 skips that test. The exclusions in flags still apply by object type, player control and depletion. */
+/* A phantom tracks and can push overlapping objects. Each rigid body has a numeric level.
+   The phantom tests the other component's highest body level against its allowed range.
+   Level 0 skips this test. Flags can still exclude objects by type, units by player control
+   and bipeds by depletion. Body levels also set crate collision layers and pathfinding
+   obstacle priorities.
+   A marker is a named place on the phantom's object. The point values act along the line from
+   an overlapping body to the marker, the radial values along the shortest line to the marker's
+   forward axis and the forward values along that axis. The alignment and angular values turn
+   the body toward the orientation of the alignment marker, if one is named, or else the marker. */
 struct s_havok_phantom_force_definition
 {
 	dword flags;
@@ -94,10 +99,9 @@ CHECK_SIZE(s_physics_model_region, 0xc);
 CHECK_OFFSET(s_physics_model_region, permutations, 8);
 
 /* The loaded physics model holds bodies, links, joints and a block for each kind of shape.
-   When a body enters the physics world, the two sleep scales adjust the strict and relaxed
-   limits on distance and angle. These limits help decide when the body moves little enough
-   to stop simulating its motion. Each entry links two nodes or a node and the world.
-   A link can hold bodies together even with no joints. */
+   The sleep scales adjust how little a body must move before the game stops simulating its motion.
+   The strict and relaxed tests measure translation and the change in orientation scaled by the shape radius.
+   Each entry links two nodes or a node and the world. A link can hold bodies together without joints. */
 struct s_shape_block_table
 {
 	byte unknown00[8];
@@ -171,8 +175,8 @@ CHECK_OFFSET(s_shape_block_table, prismatic_joints, 0x100);
 CHECK_OFFSET(s_shape_block_table, phantom_shapes, 0x108);
 
 /* The sizes of the elements in the shape blocks above. A shape starts at the beginning of a list, tree or phantom
-   element and after k_physics_model_shape_header_size bytes in the others. Spheres and boxes also have a
-   transform that places them, at the offset given here. */
+   element and after k_physics_model_shape_header_size bytes (physics_part_tables.h) in the others. Spheres and
+   boxes also have a transform that places them, at the offset given here. */
 #define k_sphere_element_size 0x80
 #define k_sphere_transform_offset 0x30
 #define k_sphere_set_element_size 0xb0

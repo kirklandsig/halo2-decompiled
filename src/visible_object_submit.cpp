@@ -34,7 +34,7 @@ PRIVATE __forceinline real visible_object_get_distance(point3f const *first_poin
 
 // The two pragmas around the function match the original's code.
 #pragma inline_depth(0)
-// Submits the objects found by the query for drawing, starting with models that have vertex lighting data.
+// Submits visible objects for drawing, starting with ordinary models that have vertex lighting data.
 // If a light pass selects first-person models, it revisits the object for the ordinary model's shadow.
 // The first-person models themselves cast no shadow.
 // @retail 0x133720
@@ -59,11 +59,10 @@ void visibility_submit_objects(s_visibility_query *query, bool includes_children
 }
 #pragma inline_depth(255)
 
-// Prepares one object for drawing and returns true if it selects first-person models.
-// The result holds even if no models are submitted. The function submits the object
-// and its requested attachments unless it has faded out or a light or shadow pass
-// skips it because of camouflage. A depth group keeps transparent surfaces together in the draw order.
-// group_counter counts the depth groups allocated for overlays.
+// Prepares one object for drawing and returns true if it selects first-person models, even if it submits none.
+// Faded objects are skipped, as are camouflaged objects in light and shadow passes. An empty batch can still
+// submit attachments. group_counter counts overlay depth groups, which keep transparent surfaces together in draw
+// order.
 // @retail 0x133790
 bool visibility_submit_object(s_visibility_query *query, short list_index, bool only_casts_shadow,
 	long *group_counter, long group_index, bool includes_children)
@@ -77,8 +76,7 @@ bool visibility_submit_object(s_visibility_query *query, short list_index, bool 
 	request.object_index = source_object_index;
 	request.bounds_center = object->bounds_center;
 	request.bounds_radius = object->bounds_radius;
-	// How large the object is on the screen: its depth in the view, then its diameter in pixels. One operation in
-	// each statement, so that every product and sum is rounded as in the original.
+	// Estimate the diameter in pixels. Keep depth operations separate to preserve the original rounding.
 	point3f const *sphere_center = &request.bounds_center;
 	real depth_from_y = sphere_center->y * g_render_view_storage.projection.camera.world_y_axis.k;
 	real view_depth = sphere_center->z * g_render_view_storage.projection.camera.world_z_axis.k;
@@ -110,8 +108,7 @@ bool visibility_submit_object(s_visibility_query *query, short list_index, bool 
 	request.depth_group_counter = group_counter;
 	request.depth_group_index = group_index;
 	request.override_material_index = NONE;
-	// The original sets the type only for an object with a depth group but tests it for every object. NONE is the
-	// value object_render_request_submit uses for no group.
+	// The original can test the type before setting it. The port uses NONE for no group.
 	PORT_SET(request.depth_group_type, NONE);
 	request.is_camouflage_pass = false;
 	request.camouflage_strength = 0.0f;
@@ -151,13 +148,10 @@ bool visibility_submit_object(s_visibility_query *query, short list_index, bool 
 	return used_first_person;
 }
 
-// Submits an object's overlays, then its ordinary models and what is attached to it.
-// Each overlay calls this function again with is_overlay set. That call draws the overlay
-// without creating more overlays. It passes is_overlay on to any children it visits.
-// Camouflage replaces the ordinary draw and shares a depth group with the object function
-// overlay if both are present. Shield overlays exclude attached objects.
-// Function and camouflage overlays request children even if the original request did not.
-// First-person batches never walk the attachments.
+// Submits overlays, models and requested attachments. Overlay calls create no further overlays.
+// Camouflage replaces the ordinary draw and shares any function overlay's depth group.
+// Both overlays request children even if the caller omits them. Shield overlays and first-person
+// batches skip attachments.
 // @retail 0x133ab0
 void s_visibility_query::submit_object_with_children(s_object_render_request *entry, bool includes_children,
 	bool is_overlay, bool ignores_first_person)

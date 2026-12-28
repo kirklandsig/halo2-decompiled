@@ -78,7 +78,7 @@ void c_havok_limited_hinge::build(s_havok_solver_input const *input, s_havok_sol
 		friction_rows.axes = &world_a[1];
 		friction_rows.friction_limit = friction;
 		friction_rows.count = 1;
-		friction_rows.values = (s_havok_friction_axis_result const *)&results[k_friction_result_index];
+		friction_rows.axis_results = (s_havok_friction_axis_result const *)&results[k_friction_result_index];
 		havok_solver_add_angular_friction(&friction_rows, (s_havok_constraint_row_input const *)input,
 			(s_havok_solver_output_cursors *)output);
 	}

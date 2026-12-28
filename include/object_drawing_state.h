@@ -1,6 +1,6 @@
-/* The renderer keeps an object's light samples and shader inputs in the drawing cache.
-   Each player's view remembers its own detail level and which version of each model region
-   to draw. These choices are the model permutations. */
+/* The drawing cache holds each object's light samples and shader inputs.
+   Each player's view remembers its detail level and which version of each model region
+   to draw. That version is the region's permutation. */
 
 #ifndef OBJECT_DRAWING_STATE_H
 #define OBJECT_DRAWING_STATE_H
@@ -36,8 +36,9 @@ struct s_light_sample
 };
 CHECK_SIZE(s_light_sample, 0x14);
 
-/* object_lighting_build_record gives the shader an ambient color and two roughly opposing lights.
-   The directions follow the light and the shadow as they fall on the object. */
+/* Gives the shader an ambient color, two lights and a shadow. Directions follow the incoming light.
+   The secondary light starts opposite the primary and turns about the vertical axis
+   by the configured angle or five degrees in the fallback. */
 struct s_lighting_record
 {
 	union
@@ -46,7 +47,8 @@ struct s_lighting_record
 		vector3f ambient_color_vector;
 	};
 	vector3f shadow_direction;
-	real direction_length;  /* length of the sampled light direction */
+	/* Length of the sampled direction, or a preset value for synthetic lighting. */
+	real direction_length;
 	real shadow_intensity;
 	union
 	{
@@ -60,8 +62,8 @@ struct s_lighting_record
 		vector3f secondary_color_vector;
 	};
 	vector3f secondary_direction;
-	/* The renderer copies this short but never tests it. */
-	short unused_lighting_value;  /* Context and scripted light set NONE. No drawing code reads it. */
+	/* Scripted lighting and shader context setup set this to NONE. The renderer copies it but never tests it. */
+	short unused_lighting_value;
 	byte unknown52[2];
 };
 CHECK_SIZE(s_lighting_record, 0x54);
@@ -83,9 +85,9 @@ union u_view_stamp
 /* Gives the value of a function by its name, a string handle. source is the context's object_index. */
 typedef real (__stdcall *t_shader_input_function)(long source, long name);
 
-/* The object that a shader pass is drawn for (shader_inputs_set_context). For the interface and the
-   particles, object_index and read_function_value belong to a source of their own.
-   Beams use s_beam_shader_inputs with a queue index in place of object_index. */
+/* Holds the inputs for a shader pass. read_function_value takes an object index,
+   NONE for the HUD or a particle system address.
+   Beams use s_beam_shader_inputs with a queue index instead. */
 struct s_shader_input_context
 {
 	long object_index;  /* or the address of a particle system */
@@ -96,7 +98,7 @@ struct s_shader_input_context
 	dword tints[k_object_tint_limit];  /* packed colors */
 	byte tint_count;
 	byte unknown75;
-	/* Material overrides multiply each strength by 256 and clamp it to [0, 255]. */
+	/* Material overrides multiply the pass's strength by 256, truncate and clamp to [0, 255]. */
 	byte camouflage;  /* 0xff selects the full camouflage draw stages */
 	byte overlay_opacity;
 };
@@ -106,23 +108,25 @@ CHECK_OFFSET(s_shader_input_context, lighting, 0x10);
 CHECK_OFFSET(s_shader_input_context, tints, 0x64);
 CHECK_OFFSET(s_shader_input_context, camouflage, 0x76);
 
-/* One slot in g_object_lighting_cache_pool. A root object's current light approaches its last
-   sample, target_light. The renderer builds inputs.lighting from the current light.
-   An attached object that shares the root's lighting copies the finished record and puts
-   the root's current light in both light and target_light. */
+/* The renderer builds inputs.lighting from the root's current light, which can blend toward
+   the sample in target_light. Scripted and baked lighting take precedence.
+   A cached child sharing the root's record copies the root's current light into both light
+   and target_light without changing either flag. */
 struct s_object_drawing_state
 {
 	short identifier;  /* high half of the cache index */
-	bool has_light;  /* light and target_light hold a sample */
-	bool has_lighting;  /* inputs.lighting was built from it */
+	bool has_light;  /* sample usable by the cache */
+	bool has_lighting;  /* update built a record, even if the sample is now invalid */
 	long object_index;
 	dword last_sample_frame;  /* g_render_frame_number at the last attempt, NONE initially */
-	dword last_drawn_frame;  /* NONE until first drawn */
-	point3f sample_position;  /* bounds center at the last successful sample */
+	dword last_drawn_frame;  /* last frame a model entered the batch, initially NONE */
+	/* Bounds center at the last successful sample, even if target_light stayed the same. */
+	point3f sample_position;
 	s_light_sample light;
 	s_light_sample target_light;
 	s_shader_input_context inputs;
-	signed char detail_levels[k_render_view_limit];  /* NONE before the first draw or when neither the requested nor the previous level can be drawn */
+	/* Each view stores the requested detail level or the previous one, or NONE initially or if neither can be drawn. */
+	signed char detail_levels[k_render_view_limit];
 	signed char permutations[k_render_view_limit][k_model_region_limit];  /* per region, NONE to omit it */
 };
 CHECK_SIZE(s_object_drawing_state, 0x100);
@@ -137,7 +141,7 @@ CHECK_OFFSET(s_object_drawing_state, permutations, 0xc0);
 #define OBJECT_IS_LIT_BY_SCRIPT(object) \
 	(((byte const *)&((s_object_common_datum const *)(object))->object_flags)[k_scripted_lighting_flag_byte] \
 		& k_scripted_lighting_byte_mask)
-/* The shared lighting record spans ambient_color and scripted_lighting_tail. */
+/* Points to the shared record spanning ambient_color and scripted_lighting_tail. */
 #define SCRIPTED_LIGHTING_GET() \
 	((s_lighting_record *)&g_object_globals->ambient_color)
 

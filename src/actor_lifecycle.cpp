@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Creates actors from squad placements, equips their units, updates them each tick and removes them.
-// Nearby teammates form a clump and share records of known objects and swarms called props.
+// Creates, equips, updates and removes actors. An actor controls a unit or leads a swarm of creatures.
+// Squad and temporary placements specify where they start. Nearby teammates form a clump.
+// Each clump shares records called props, one for each known object or swarm.
 // A dying unit can keep firing, drop supplies or spawn another actor.
 // Also handles damage, impulses, weapon trades and attached projectiles, and finds actors near a point.
 // Start at actor_update_all near the end for the tick that samples units, runs behaviors and applies controls.
@@ -91,6 +92,9 @@
 #include "location_zones.h"
 #include "object_tag_definitions.h"
 
+// A tag is a game data record. Its type determines how to interpret the bytes in the tag table.
+// Character settings lookups return addresses of blocks within character tags.
+
 // The actor can override either radius with a value from its current movement goal.
 #define k_vehicle_arrival_radius 0.5f
 #define k_actor_arrival_radius 0.3f
@@ -102,11 +106,11 @@
 
 enum
 {
-	k_sight_checks_per_tick = 5,
+	k_sight_check_slots_per_tick = 5,
 	k_unlimited_jump_class = 7
 };
 
-// Start each tick facing, aiming and looking as before, with no movement or firing.
+// Reset controls to the sampled facing, aim and look directions with no movement or firing.
 // @retail 0x1e3860
 void actor_reset_unit_controls(long actor_index)
 {
@@ -122,8 +126,9 @@ void actor_reset_unit_controls(long actor_index)
 	actor->animation_mode = _animation_mode_default;
 }
 
-// Returns the radius used to test arrival at the actor's destination. An override takes precedence
-// over the vehicle or character settings. A flying unit can have a vehicle entry of its own.
+// Returns the distance from the goal that counts as arrival, in world units.
+// A nonzero override bypasses the settings. The minimum of 0.2 applies either way.
+// A flying unit can have its own vehicle entry.
 // @retail 0x1e3920
 real actor_get_arrival_radius(long actor_index)
 {
@@ -183,6 +188,7 @@ PRIVATE __forceinline s_clump *actor_point_next_group(s_actor_point_request *req
 		s_clump *group;
 		if (index != NONE)
 		{
+			// The pool stores clumps as bytes. The salt distinguishes successive occupants of a slot.
 			group = (s_clump *)(pool->data + pool->size * index);
 			request->slot_index = index;
 			request->datum_index = (group->salt << k_record_pool_salt_shift) | index;
@@ -201,8 +207,9 @@ PRIVATE __forceinline s_clump *actor_point_next_group(s_actor_point_request *req
 	return result;
 }
 
-// Returns the next actor within the radius and records its index and squared distance, or returns NULL when
-// there is none left. The search skips clumps at least 6 units beyond the radius.
+// Returns the next actor strictly inside the radius and saves its index and squared distance.
+// The search tests clump centers first, skipping those six or more units beyond the radius.
+// At the end, return NULL and leave the last result intact.
 // @retail 0x1e47d0
 s_actor_moving *actor_find_next_nearby(s_actor_point_request *request)
 {
@@ -215,7 +222,7 @@ s_actor_moving *actor_find_next_nearby(s_actor_point_request *request)
 			s_clump *group;
 			while ((group = actor_point_next_group(request)) != NULL)
 			{
-				// The whole clump shares the same team.
+				// The filter uses the clump's team even if a member has since changed sides.
 				switch (request->filter)
 				{
 				case _actor_radius_nonhostile:
@@ -236,6 +243,7 @@ s_actor_moving *actor_find_next_nearby(s_actor_point_request *request)
 					if (sqrt(length_sq3f(&delta)) < request->radius + k_clump_outer_radius)
 					{
 						request->current_clump_index = request->group_index;
+						// The original looks the clump up again by its pool slot.
 						request->actors.next_index = ((s_clump *)g_clumps->data)[request->current_clump_index & k_record_pool_index_mask].first_actor_index;
 						break;
 					}
@@ -263,6 +271,7 @@ s_actor_moving *actor_find_next_nearby(s_actor_point_request *request)
 		request->current_clump_index = NONE;
 	}
 done:
+	// The search exposes the movement fields of the actor record.
 	return (s_actor_moving *)actor;
 }
 
@@ -313,12 +322,15 @@ void actor_record_impulse(long actor_index, const vector3f *direction, real magn
 	}
 }
 
-// Return true if the actor supplies a direction of length at least 0.0001 and write it as a unit vector.
-// Use the steering direction while moving or the direction to the path destination at rest.
-// Return false for a swarm, a missing direction or a direction below that length.
+// Writes the steering direction while moving or the direction to the path destination at rest.
+// Returns true for a unit vector. The caller needs room for three reals even on failure.
+// A vector shorter than 0.0001 stays in the output unscaled and gives false.
+// Swarms and stationary actors without a valid path return false without writing.
+// The destination keeps its stored coordinates if world conversion fails.
 // @retail 0x1e3370
 bool actor_get_movement_direction(long actor_index, void *direction_out)
 {
+	// Callers pass either a vector3f or an array of reals.
 	vector3f *direction = (vector3f *)direction_out;
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	bool result = false;
@@ -351,6 +363,7 @@ done:
 bool actor_get_firing_direction(long actor_index, vector3f *direction)
 {
 	// The actor index stays on the stack across the lookups to match the original's code.
+	// The direct pool lookup avoids a call to actor_get with inlining disabled.
 	const long *index_reference = &actor_index;
 	s_actor_view *actor = (s_actor_view *)(g_actors->data +
 		(*index_reference & k_record_pool_index_mask) * sizeof(s_actor_view));
@@ -415,7 +428,9 @@ void actor_schedule_periodic_updates(long actor_index)
 	actor->is_tracking_update_due = update_tracking;
 }
 
-// Returns the vertical launch speed for the character's jump height class.
+// Return the vertical jump speed in world units per second used to judge long falls.
+// Class 7 means unlimited height and bypasses the jump height table. Higher classes use
+// the last listed height. A nonpositive class or a failed table lookup gives zero speed.
 // @retail 0x1e20b0
 real actor_get_jump_speed(long actor_index)
 {
@@ -437,12 +452,13 @@ real actor_get_jump_speed(long actor_index)
 	return result;
 }
 
-// Applies the actor's controls to its unit. A player's unit takes them only while player control is disabled.
-// The simulation also receives them when the unit has an actor slot and the active world is local or authoritative.
+// Apply the actor's controls unless a player has control.
+// A running local or authoritative simulation also saves them in the occupied actor slot.
 // @retail 0x1e4390
 void actor_apply_unit_controls(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
+	// moving_object_get exposes only the tag and velocity. Player control belongs to the unit.
 	s_unit_record *unit = (s_unit_record *)moving_object_get(actor->unit_index);
 	if (unit->controlling_player == NONE || g_local_player_assignments->control_disabled)
 	{
@@ -465,6 +481,7 @@ void actor_apply_unit_controls(long actor_index)
 			actor->needs_reactivation = false;
 		}
 		unit_apply_control_state(actor->unit_index, &state);
+		// The shared world pointer is opaque. Its actor slots are separate from AI actor indices.
 		if (unit->actor_slot_index != NONE && !g_simulation_halted &&
 			((c_simulation_world_state *)g_simulation_shared_game)->state != _world_unused)
 			// The simulation copies the control record as an array of 32-bit words.
@@ -485,9 +502,10 @@ enum
 	k_arc_unidentified_drive = 2 /* The drive type is unidentified. */
 };
 
-/* Cache the unit's motion, vehicle role, flight and airborne states, vitality, combat strength
-   and directions for facing, aiming and looking. Record whether its body marker is submerged.
-   A swarm takes its motion from its creatures. */
+/* Cache the unit's motion, vehicle role, flight and airborne states, vitality, combat strength,
+   facing, aim and gaze. Check whether its body marker is submerged and clear the cached player weight.
+   A swarm averages positions for its center. It clears the actor's motion cache and
+   samples only the first creature's sight point, position, facing, location and velocity. */
 // @retail 0x1e3b60
 void actor_refresh_movement_state(long actor_index)
 {
@@ -500,8 +518,9 @@ void actor_refresh_movement_state(long actor_index)
 	}
 	else
 	{
-		// Sample the unit before checking which vehicle controls it.
+		// Sample the unit before checking whether it drives a vehicle.
 		s_actor_creation_definition *general_settings = character_general_settings_get(actor->character_index);
+		// The motion lookup returns a partial object. Only the common fields apply to every parent.
 		s_unit_record *object = (s_unit_record *)moving_object_get(actor->unit_index);
 		long parent_index = object->parent_index;
 		s_unit_record *parent = (s_unit_record *)(parent_index == NONE ? NULL : (byte *)moving_object_get(parent_index));
@@ -520,8 +539,9 @@ void actor_refresh_movement_state(long actor_index)
 		actor->vehicle_index = NONE;
 		motion->steering_mode = _actor_steer_unit;
 		actor->weapon_holder_index = NONE;
-		// The carrier is the vehicle the unit rides or the unit itself if it is a vehicle.
-		// The search for its controlling vehicle follows only parts added by a model variant.
+
+		// Any vehicle parent counts, even without a seat. Otherwise the unit itself can be the vehicle.
+		// Following links created by a model variant replaces that vehicle only with another vehicle.
 		long carrier = parent && parent->object_type == _object_kind_vehicle ? parent_index :
 			object->object_type == _object_kind_vehicle ? actor->unit_index : NONE;
 		if (carrier != NONE)
@@ -584,6 +604,7 @@ void actor_refresh_movement_state(long actor_index)
 				}
 				if (!actor->is_gunner && !actor->is_driver && object->parent_seat_index != NONE)
 				{
+					// The unit tag stores the seat definitions in an untyped array.
 					s_unit_definition const *definition = (s_unit_definition const *)g_tag_instances[parent->definition_index & k_tag_index_mask].bytes;
 					motion->is_in_boarding_seat = (byte)((((s_unit_seat_definition *)definition->unit.seats.address)
 						[object->parent_seat_index].flag_bits >> k_boarding_seat_bit) & 1);
@@ -598,7 +619,8 @@ void actor_refresh_movement_state(long actor_index)
 			motion->cached_location_flag = 0;
 		}
 
-		// A positioned pose can hold a biped off the ground without making it airborne.
+		// Only a biped with no vehicle or active pose counts as airborne after 0.2 seconds
+		// off the ground. A pose is an action such as a vault, a climb or taking cover.
 		actor->is_airborne = false;
 		if (object->object_type == _object_kind_biped && actor->vehicle_index == NONE)
 		{
@@ -662,20 +684,20 @@ enum
 	k_damage_animation_seconds = 2,
 	k_check_attached_projectiles_damage_type = 11,
 	k_default_projectile_limit = 50,
-	k_attached_projectile_observation = 4,
 	k_trade_for_stronger_weapon = 0xbc,
 	k_trade_for_weaker_weapon = 0xbd,
 	k_trade_for_equivalent_weapon = 0xbe
 };
 #define k_player_damage_weight 0.2f
-#define k_friendly_hit_attention_seconds 0.6f
+#define k_nonhostile_hit_attention_seconds 0.6f
 #define k_damage_animation_blend_seconds 0.5f
 
-// Record who attacked, limit damage callouts to one per second and check for a reason to flee.
+// Record the attacker and damage, space spoken reactions more than a second apart and check whether to flee from
+// attached projectiles.
 // @retail 0x1e2570
 void __stdcall actor_on_damage(long actor_index, word damage_type, long attacker_index, real amount, long damage_direction_address)
 {
-	// Update the attacker even if the actor has not seen it yet.
+	// The victim needs its own reference to the clump's prop. An awake actor can request a missing one.
 	long prop_ref_index = NONE;
 	if (attacker_index != NONE)
 	{
@@ -703,11 +725,14 @@ void __stdcall actor_on_damage(long actor_index, word damage_type, long attacker
 				view->attacker_age_ticks = 0;
 				view->is_recent_attacker = true;
 			}
+			// The clump counts at most one per hit, even before the victim perceives the attacker.
 			prop->damage_to_clump += amount > 1.0f ? 1.0f : amount;
 			if (reference->state < _prop_perceived)
 				prop_ref_index = NONE;
-			/* In a vehicle, a hit from a friendly player adds 0.6 seconds of attention if the
-			   AI player index matches the current one or the lookup returns NONE. */
+
+			// For a victim with a vehicle, a hit from a nonhostile player can add 0.6 seconds
+			// to the attention timer. The attacker needs a player index. Its AI slot must
+			// match the selected slot or be NONE, which clears the selection but still adds time.
 			if (prop->is_player_controlled && !prop->is_hostile)
 			{
 				s_actor_view *actor = actor_get(actor_index);
@@ -716,24 +741,27 @@ void __stdcall actor_on_damage(long actor_index, word damage_type, long attacker
 					long player_index = object_get(attacker_index)->player_index;
 					if (player_index != NONE)
 					{
-						short player = ai_player_index_get(player_index);
-						if (player == actor->attention_player_index || player == NONE)
+						short ai_player_slot = ai_player_index_get(player_index);
+						if (ai_player_slot == actor->attention_player_index || ai_player_slot == NONE)
 						{
-							actor->attention_player_index = player;
-							actor->player_attention_ticks += (short)real_to_long((real)g_game_time_globals->ticks_per_second * k_friendly_hit_attention_seconds);
+							actor->attention_player_index = ai_player_slot;
+							actor->player_attention_ticks += (short)real_to_long((real)g_game_time_globals->ticks_per_second * k_nonhostile_hit_attention_seconds);
 						}
 					}
 				}
 			}
 		}
+		// Damage reports carry the optional direction as a 32-bit address.
 		actor_react_to_attacker(actor_index, prop_ref_index, (vector3f const *)damage_direction_address);
 	}
+
 	s_actor_view *actor = actor_get(actor_index);
 	// Only positive damage counts toward a taunt or a spoken reaction.
 	if (amount > 0.0f)
 	{
 		long time = g_game_time_globals->game_time;
-		// The first hit can prompt a callout. Wait more than a second before requesting another.
+		// The first positive hit opens a chance to speak. The next needs a gap of more
+		// than a second. Each chance resets the timer, even without a unit to speak.
 		// Separate lookups keep the compiler from reusing the actor pointer here.
 		if (actor_get(actor_index)->last_damage_callout_time == NONE
 			|| time - actor_get(actor_index)->last_damage_callout_time > g_game_time_globals->ticks_per_second)
@@ -752,7 +780,8 @@ void __stdcall actor_on_damage(long actor_index, word damage_type, long attacker
 		}
 	}
 
-	// The first projectile that combines with others sets the limit for the whole group.
+	// This test runs even at zero damage. The first combining projectile sets the flee threshold.
+	// All attached projectiles with the flag count, even those with a different definition.
 	if (damage_type == k_check_attached_projectiles_damage_type)
 	{
 		actor = actor_get(actor_index);
@@ -778,17 +807,18 @@ void __stdcall actor_on_damage(long actor_index, word damage_type, long attacker
 						count++;
 					}
 				}
-				child_index = child->next_object_index;
+				child_index = child->next_sibling_index;
 			}
+			// Insertion mode 0 asks the chooser to try fleeing first in the top group.
 			if (count >= limit)
 				actor_behavior_queue_request(actor_index, _behavior_flee_projectile, k_flee_request_ticks,
-					k_flee_request_priority, _behavior_top, NONE, 0);
+					k_flee_request_priority, _behavior_top, NONE, 0 /* _insertion_first */);
 		}
 	}
 }
 
-// Requests a comment on a weapon trade with a player by comparing the combat strength of the two weapons.
-// An empty hand counts as zero.
+// Request a spoken reaction to a player trade by comparing the weapons' combat strengths.
+// An empty hand counts as zero. Only an actor with a unit can request a line.
 // @retail 0x1e18f0
 void __fastcall actor_on_weapon_trade(long actor_index, long old_weapon, long player_index, long new_weapon)
 {
@@ -836,7 +866,7 @@ enum
 	k_high_difficulty_shield_vitality = offsetof(s_character_vitality_settings, high_difficulty_shield_vitality) / sizeof(real)
 };
 
-// Returns the actor index for a new unit or swarm, or NONE. With substitute set, the squad can
+// Creates a unit or swarm and returns its actor index or NONE. With substitute set, the squad can
 // follow a chain of character replacements. Placement weapons and grenades override squad defaults.
 // If actor creation fails, the new unit or swarm is discarded.
 // @retail 0x1e0850
@@ -857,11 +887,11 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 			bool replace = true;
 			while (replace && definition->substitute_character_index != NONE)
 			{
-				bool enabled = false;
+				bool use_probability_roll = false;
 				real probability = 0.0f;
 				bool forced = false;
-				squad_get_character_substitution_chance(character_index, squad->substitution_mode, &enabled, &forced, &probability);
-				replace = enabled ? squad_roll_character_substitution((short)squad_index, probability) : forced;
+				squad_get_character_substitution_chance(character_index, squad->substitution_mode, &use_probability_roll, &forced, &probability);
+				replace = use_probability_roll ? squad_roll_character_substitution((short)squad_index, probability) : forced;
 				if (replace)
 				{
 					character_index = definition->substitute_character_index;
@@ -896,6 +926,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 				if (unit_index != NONE)
 				{
 					// For each weapon the starting location takes precedence over the squad.
+					// The scenario stores the palette as bytes. Each entry names a weapon tag.
 					long primary = NONE, secondary = NONE;
 					short grenade = NONE;
 					s_loaded_scenario *scenario = g_scenario;
@@ -914,7 +945,8 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 					if (secondary_index >= 0 && secondary_index < scenario->weapon_palette_count)
 						secondary = ((s_scenario_palette_entry *)scenario->weapon_palette)[secondary_index].tag_index;
 
-					// Zero inherits the squad's choice. Subtract one to get the grenade type used by the unit.
+					// Zero inherits the squad's choice or leaves grenade at NONE without one.
+					// Other choices are one-based. The temporary placement's NONE thus passes -2.
 					// A direct squad field read changes the generated branch.
 					short grenade_index = placement->grenade_type;
 					if (grenade_index - 1 != NONE)
@@ -925,6 +957,8 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 					actor_index = actor_initialize_unit_controller(character_index, squad_index, unit_index, start_inactive);
 				}
 			}
+
+			// A swarm gets one actor for all the creatures that joined.
 			if (swarm_index != NONE)
 				actor_index = actor_create_with_swarm_support(character_index, squad_index, NONE, swarm_index, start_inactive);
 			if (actor_index != NONE)
@@ -945,7 +979,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 				}
 				if (actor->unit_index != NONE)
 				{
-					// Start in flight or already climbing, without the entry animation.
+					// Request flight or climbing without the entry animation.
 					switch (placement->movement_mode)
 					{
 					case k_start_flying:
@@ -981,7 +1015,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 				}
 				if (actor->unit_index != NONE)
 				{
-					// A deployed form in the tag lets the actor deploy this weapon.
+					// The actor records whether its current weapon has a deployed form.
 					long weapon = unit_inventory_weapon_index(actor->unit_index, ai_object_get(actor->unit_index)->current_weapon);
 					if (weapon != NONE &&
 						((s_weapon_definition const *)g_tag_instances[ai_object_get(weapon)->definition_index & k_tag_index_mask].bytes)->deployed_definition_index != NONE)
@@ -993,7 +1027,8 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 			}
 			else
 			{
-				// The controller failed, so discard what it would have controlled.
+				// Either the unit or swarm failed to spawn, or its controller failed.
+				// Only the latter leaves a unit or swarm to discard.
 				if (unit_index != NONE)
 					object_request_deletion(unit_index);
 				else if (swarm_index != NONE)
@@ -1004,12 +1039,14 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 	return actor_index;
 }
 
-// Set vitality before equipping the unit. Each weapon that fails to enter the inventory is deleted.
+// Sets body and shield limits before equipping the unit. Both limits change only if the character
+// supplies vitality settings and at least one resulting limit is positive.
+// Each weapon created but refused by the unit is marked for deletion.
 // @retail 0x1e04a0
 void actor_initialize_unit_loadout(long primary_tag, long character_index, long unit_index, long secondary_tag, short grenade_type)
 {
-	// Legendary uses the higher difficulty settings if either limit is positive.
-	// Heroic averages them with the base settings.
+	// Only the campaign uses the high limits. If either is positive, Legendary uses both
+	// and Heroic averages them with the base limits. Otherwise both use the base limits.
 	real *limits = (real *)character_vitality_settings_get(character_index);
 	if (limits)
 	{
@@ -1053,7 +1090,7 @@ void actor_initialize_unit_loadout(long primary_tag, long character_index, long 
 			object_set_vitality_limits(unit_index, &body, &shield);
 	}
 
-	// A primary replaces the inventory. Try the second weapon in the other hand if allowed.
+	// Specifying a primary strips weapons before creation, even if creation fails. Grenades stay.
 	byte placement[sizeof(s_object_placement_data)];
 	if (primary_tag != NONE)
 	{
@@ -1063,6 +1100,8 @@ void actor_initialize_unit_loadout(long primary_tag, long character_index, long 
 		if (weapon != NONE && !unit_give_weapon(unit_index, weapon, _give_weapon_best_immediate))
 			object_request_deletion(weapon);
 	}
+
+	// The secondary can enter the regular inventory if the other hand is disallowed or fails.
 	if (secondary_tag != NONE)
 	{
 		object_placement_set_defaults(placement, secondary_tag, unit_index, 0);
@@ -1093,8 +1132,9 @@ void actor_initialize_unit_loadout(long primary_tag, long character_index, long 
 extern long g_ai_current_actor_index;
 bool actor_can_update(long actor_index);
 
-// Runs one tick of perception, decisions and behavior for an actor that can update, then updates its swarm
-// or directs its unit's movement, aim and fire.
+// Runs perception, decisions and behavior for one tick if the actor can update.
+// It updates a swarm with a nonzero index or prepares movement, aim and fire for a unit.
+// A player-controlled unit keeps the player's input while player control is enabled.
 // @retail 0x1e34e0
 void actor_run_behavior_tick(long actor_index)
 {
@@ -1140,8 +1180,9 @@ void actor_run_behavior_tick(long actor_index)
 	g_ai_current_actor_index = NONE;
 }
 
-// Updates the active actors for one tick. Gives them turns at sight checks, removes those marked for deletion
-// and refreshes movement for all actors that can update before running their behaviors.
+// Update awake actors for one tick. Give them turns at sight checks and remove those marked for deletion.
+// Only actors above inactive activity mode that pass actor_can_update run behaviors.
+// All their movement samples are ready before the first behavior runs.
 // @retail 0x1e2f50
 void actor_update_all()
 {
@@ -1156,9 +1197,10 @@ void actor_update_all()
 	globals->tracking_wait_threshold = globals->longest_tracking_wait;
 	globals->longest_tracking_wait = 0;
 
-	// Clear the old selections, then start just after the last actor served.
+	// Selection resumes after the last actor offered a sight check. It precedes deletion
+	// and activity tests, so a selected actor may never make the check.
 	long last_actor_index = 0;
-	short remaining = k_sight_checks_per_tick;
+	short remaining = k_sight_check_slots_per_tick;
 	s_actor_iterator iterator;
 	if (globals->active)
 	{
@@ -1168,6 +1210,7 @@ void actor_update_all()
 		iterator.active_only = true;
 	}
 	s_actor_view *actor;
+	// The iterator returns untyped records. The repeated setup matches the original's code.
 	// Keep byte stores here so the compiler reloads the iterator index after a selection.
 	while ((actor = (s_actor_view *)actor_iterator_advance(&iterator)) != NULL)
 		((byte *)actor)[offsetof(s_actor_view, can_run_sight_check)] = false;
@@ -1250,13 +1293,13 @@ void actor_update_all()
 enum
 {
 	k_swarm_spawn_throw_flag = 2,
-	k_default_swarm_size = 3
+	k_default_death_spawn_attempts = 3
 };
 
-// Spawn an actor at the given point and return its index, or NONE on failure.
-// Inherit the dead unit's squad. If the new actor has no squad, try to activate it immediately.
-// For swarms, a nonpositive count defaults to three creatures. If the dead biped
-// had stable support, the swarm gets the platform velocity as an impulse when available.
+// Spawns an actor with point as the origin and returns its index or NONE.
+// The dead unit's current actor, if any, supplies the squad and cleanup eligibility.
+// A squadless actor gets an immediate activation attempt. A nonpositive count gives
+// a swarm three spawn attempts. Only creatures that join count toward its size.
 // @retail 0x1e0fe0
 long actor_spawn_on_unit_death(point3f const *point, long unit_index, long character_index, short creature_count)
 {
@@ -1271,9 +1314,10 @@ long actor_spawn_on_unit_death(point3f const *point, long unit_index, long chara
 	placement.yaw = 0.0f;
 	placement.pitch = 0.0f;
 	// The throw flag launches swarm creatures upward in random directions.
+	// Each starts above the origin, offset further along its launch direction.
 	placement.flags = k_swarm_spawn_throw_flag;
 	short requested_spawn_count = *creature_count_reference;
-	placement.creature_count = requested_spawn_count > 0 ? requested_spawn_count : k_default_swarm_size;
+	placement.creature_count = requested_spawn_count > 0 ? requested_spawn_count : k_default_death_spawn_attempts;
 	long previous = object->actor_index;
 	if (previous != NONE)
 	{
@@ -1295,6 +1339,8 @@ long actor_spawn_on_unit_death(point3f const *point, long unit_index, long chara
 		actor->is_cleanup_eligible = cleanup_eligible;
 		if (actor->is_swarm && actor->swarm_index != NONE)
 		{
+			// A biped on stable support can pass platform velocity to the swarm as an impulse.
+			// The platform must be active and rotate its riders.
 			dword mask = 1;
 			// The second pointer keeps the type test separate in the original code.
 			s_unit_record *dead_unit = object;
@@ -1318,13 +1364,12 @@ void __stdcall actor_on_projectile_attached(long object_index, long actor_index)
 	long const *actor_reference = &actor_index;
 	s_ai_object *object = ai_object_get(object_index);
 	if (((s_projectile_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes)->hazard_radius > 0.0f)
-		actor_update_object_knowledge(*actor_reference, object_index, k_attached_projectile_observation, NONE, NONE, NONE);
+		actor_update_object_knowledge(*actor_reference, object_index, _knowledge_contact, NONE, NONE, NONE);
 }
 
-// Return true if the actor can update this tick and save the result in can_update.
-// Remove a swarm actor that lost its swarm.
-// When the loaded section of the level (BSP) changes, an actor that cannot activate leaves its squad and goes to sleep.
-// Save its old squad for reassignment.
+// Returns whether the actor can update this tick. A false result can mean the actor no longer exists.
+// An actor whose level section (BSP) differs from the loaded one must be able to activate there.
+// On failure it remembers its squad, leaves it and sleeps.
 // @retail 0x1e35f0
 bool actor_can_update(long actor_index)
 {
@@ -1337,6 +1382,8 @@ bool actor_can_update(long actor_index)
 		// Volatile preserves the second read and the saved stack slot across removal.
 		long const *swarm_index = &actor->swarm_index;
 		volatile long saved_swarm_index = *swarm_index;
+		// Losing the swarm releases the actor here. The original still checks the BSP
+		// and writes can_update through the released slot before returning false.
 		actor_remove_and_adjust_drops(actor_index);
 		if (object_index != NONE)
 			object_request_deletion(object_index);
@@ -1399,28 +1446,30 @@ void c_actor_removal::actor_remove_with_objects(bool free_immediately)
 
 enum
 {
-	k_unit_death_fire_flag = 1,
+	k_unit_death_fire_flag = 1, /* The active bit set by unit_set_active. */
 	k_death_fire_buttons = (1 << _unit_input_main_primary_bit) | (1 << _unit_input_offhand_primary_bit)
 };
 #define k_death_fire_minimum_chance 0.1f
 #define k_death_fire_maximum_chance 0.6f
-#define k_death_fire_near_distance 3.0f
+#define k_death_fire_aim_distance 3.0f
 #define k_death_fire_chance_multiplier 4.0f
 #define k_death_fire_minimum_seconds 0.8f
 #define k_death_fire_maximum_seconds 1.3f
 
-// Adjusts ammunition and grenade drops, counts the casualty in the actor's clump and unlinks the actor.
+// Unlinks the actor after adjusting drops for its unit, if any, and counting the loss if it belongs to a clump.
 // A dying unit can keep firing until it drops its weapons.
 // @retail 0x1e2a90
 void actor_remove_and_adjust_drops(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_character_weapon_settings *weapon_options = (s_character_weapon_settings *)actor_get_current_weapon_settings(actor_index);
-	// Only an alert actor with a running drop timer and a weapon in hand can keep firing.
+	// The actor must be in alert mode with alertness at or above k_alert_fast_notice.
+	// Its unit must still be active, with time left before the drop and a weapon in either hand.
 	if (actor->activity_mode == _activity_alert && actor->alert_state >= k_alert_fast_notice && actor->unit_index != NONE)
 	{
 		s_ai_object *unit = ai_object_get(actor->unit_index);
 		s_record_pool *objects = g_object_headers;
+		// The full unit record supplies the signed timer and offhand slot missing from the AI view.
 		if ((unit->unit_flags & k_unit_death_fire_flag) && ((s_unit_record *)unit)->signed_weapon_drop_ticks > 0 &&
 			(unit_inventory_weapon_index(actor->unit_index,
 				((s_ai_object_header *)objects->data)[actor->unit_index & k_object_pool_index_mask].object->current_weapon) != NONE ||
@@ -1435,9 +1484,9 @@ void actor_remove_and_adjust_drops(long actor_index)
 			}
 			else
 				probability = k_death_fire_minimum_chance;
-			// Pursuit or a nearby target increases the chance up to the same cap.
+			// Aggressive pursuit or short aim distance raises the chance up to the same cap.
 			if (actor->is_pursuing_aggressively || (actor->target_type > _actor_target_none &&
-				actor->aim_distance < k_death_fire_near_distance))
+				actor->aim_distance < k_death_fire_aim_distance))
 			{
 				real increased = probability * k_death_fire_chance_multiplier;
 				if (increased > k_death_fire_maximum_chance)
@@ -1446,15 +1495,16 @@ void actor_remove_and_adjust_drops(long actor_index)
 			}
 			if (probability > random_draw_fraction(&g_random_seeds->deterministic_seed))
 			{
-				real delay;
+				real firing_seconds;
 				if (weapon_options && weapon_options->death_fire_duration != 0.0f)
 				{
-					delay = weapon_options->death_fire_duration < k_death_fire_minimum_seconds ? k_death_fire_minimum_seconds :
+					firing_seconds = weapon_options->death_fire_duration < k_death_fire_minimum_seconds ? k_death_fire_minimum_seconds :
 						(weapon_options->death_fire_duration > k_death_fire_maximum_seconds ? k_death_fire_maximum_seconds : weapon_options->death_fire_duration);
 				}
 				else
-					delay = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, k_death_fire_minimum_seconds, k_death_fire_maximum_seconds);
-				long ticks = game_time_seconds_to_ticks(delay);
+					firing_seconds = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, k_death_fire_minimum_seconds, k_death_fire_maximum_seconds);
+				// The same duration sets forced fire for both hands and the delay before the weapons drop.
+				long ticks = game_time_seconds_to_ticks(firing_seconds);
 				unit_force_buttons_for_ticks(actor->unit_index, (short)ticks, k_death_fire_buttons);
 				((s_unit_record *)unit)->weapon_drop_ticks = (byte)ticks;
 			}
@@ -1466,7 +1516,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 		s_character_grenade_settings *grenade_options = (s_character_grenade_settings *)character_grenade_settings_get(actor->character_index,
 			unit->selected_grenade_type);
 
-		// The actor records both weapons in hand before adjusting the drops.
+		// Save each hand's weapon index, or NONE for an empty hand.
 		// The AI view lists the weapons. The unit record supplies the slot for each hand.
 		long weapons[k_unit_hand_count];
 		for (long hand = 0; hand < k_unit_hand_count; hand++)
@@ -1485,10 +1535,11 @@ void actor_remove_and_adjust_drops(long actor_index)
 			grenade_options->discard_chance > random_next_real(&g_random_seeds->deterministic_seed, NULL, 0))))
 			((s_unit_record *)unit)->both_grenade_counts = 0;
 
-		// Both hands use the active weapon's settings. The fraction sets the battery charge
-		// or the first magazine's load. A round count then sets the requested total for
-		// the first magazine. Keep the loaded rounds up to that total, put the rest in
-		// reserve up to its capacity and empty the other magazine.
+		// Both hands use the active weapon's settings. Either adjustment can run alone.
+		// The fraction sets battery charge or the first magazine's load, adjusting the reserve
+		// to preserve total rounds where possible. The count applies only to existing magazines.
+		// It sets the first magazine's total and empties the second. Loaded rounds stay up to
+		// the new total and the rest go into reserve up to capacity.
 		if (weapon_options)
 		{
 			for (long hand = 0; hand < k_unit_hand_count; hand++)
@@ -1522,7 +1573,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 	// The clump counts the loss before the actor leaves.
 	if (actor->clump_index != NONE)
 	{
-		s_clump *clump = (s_clump *)clump_get_by_index(actor->clump_index);
+		s_clump *clump = clump_get_by_index(actor->clump_index);
 		clump->casualty_count++;
 	}
 	actor_release_and_unlink(actor_index, true);

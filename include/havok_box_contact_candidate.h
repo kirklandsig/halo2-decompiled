@@ -8,24 +8,26 @@
 #include <xmmintrin.h>
 
 /* A candidate describes where two boxes might touch. Start with
-   c_havok_box_contact_generator for the search. The two corner decoders recover
-   corners from saved keys. The face and edge contact builders turn local points
-   and normals into world contacts. These classes view the same query through
+   c_havok_box_contact_generator for the search. A key identifies the face and corner
+   or pair of edges that touch. The two corner decoders recover corners from saved
+   keys. The face and edge contact builders turn local points and normals into
+   world contacts. These classes view the same query through
    the fields each step needs. The byte arrays in the smaller views span fields
    of the generator that the step skips. Its padding aligns the vectors to 16 bytes.
 
-   A face contact gives one corner in both frames. kind is the face axis (0 to 2 on the first
-   box, 3 to 5 on the second). face_sign points from the first center toward the second.
+   A face contact gives one corner in both frames, the local coordinates of each box.
+   kind is the face axis (0 to 2 on the first box, 3 to 5 on the second). For a new
+   contact, face_sign is the sign of the center offset from first to second along
+   that axis, with zero counting as positive. Saved contacts recover it from the key.
 
-   For edges, havok_box_select_contact_feature starts with the two axis numbers in
-   kind and second_edge_key. The point fields give the direction toward the second
-   box in each box's frame. The signs perpendicular to each edge select the edge.
-   The search reverses those signs for the second box. It starts the first edge
-   at its positive end and the second at its negative end. It replaces both axis
-   numbers with packed edge keys.
-   For a new edge pair the distance test replaces first_point with the closest point
-   on the first edge. It sets normal in the first box's frame, pointing from the
-   second box toward the first. second_point keeps its direction. */
+   In the edge search, kind and second_edge_key start as axis numbers and become packed keys.
+   The point fields hold the axes' cross product in both frames, reversed if it points
+   away from the second center. Parallel axes give zero. For each edge the signs of
+   the two components perpendicular to its axis select a starting corner, with the
+   signs reversed for the second box. The first edge starts at its positive end,
+   the second at its negative.
+   On success the distance test replaces first_point with the closest point on the first
+   edge and sets normal from second to first in the first box's frame. */
 struct s_havok_box_contact_candidate
 {
 	__m128 first_point;
@@ -40,11 +42,11 @@ struct s_havok_box_contact_candidate
 struct s_havok_box_face_candidate;
 struct s_havok_edge_axis_pair;
 
-// Selects a corner of one box facing a given face of the other.
-// When corners reach equally far or nearly equally far toward the face, a small
-// bias favors the corner nearer the other box's center. The two routines give
-// that corner in both boxes' frames. Both center offsets run from the first
-// center to the second, one in each box's frame.
+// Selects a corner facing a given face of the other box and gives it in both frames.
+// Each component of the face axis in the corner's frame gets a bias of 0.00001
+// before its sign selects a side. The bias favors the side nearer the other box's
+// center when the component is close to zero. Both center offsets run from the
+// first center to the second, one in each box's frame.
 class c_havok_box_face_support
 {
 public:
@@ -66,15 +68,14 @@ CHECK_OFFSET(c_havok_box_face_support, first_frame_center_offset, 0xb0);
 CHECK_OFFSET(c_havok_box_face_support, second_frame_center_offset, 0xc0);
 CHECK_SIZE(c_havok_box_face_support, 0xd0);
 
-// Computes the cross product of the two edge axes and writes it in both boxes' frames.
-// The result points toward the second box and need not have unit length.
-// direction runs from the first center to the second in the first box's frame.
-// Its dot product with the cross product selects the sign of the normal.
+// Gives the unnormalized cross product of the edge axes in both frames.
+// Reverses it if its dot product with direction is negative. direction runs
+// from the first center to the second in the first box's frame.
 class c_havok_box_edge_normals
 {
 public:
 	char query_before_relative_transform[0x70];
-	__m128 axes[3];
+	__m128 axes[k_havok_query_axis_count];
 	__m128 position;
 	__m128 direction;
 
@@ -98,7 +99,7 @@ public:
 	char query_before_first_extents[0x20];
 	__m128 half_extents;
 	char second_extents_bounds_and_limits[0x40];
-	__m128 axes[3];
+	__m128 axes[k_havok_query_axis_count];
 	__m128 position;
 
 	void havok_box_decode_first_corner(s_havok_first_box_corner *out, s_havok_first_corner_key const *key) const;
@@ -115,7 +116,7 @@ public:
 	char query_before_second_extents[0x30];
 	__m128 half_extents;
 	char bounds_and_contact_limits[0x30];
-	__m128 axes[3];
+	__m128 axes[k_havok_query_axis_count];
 	__m128 position;
 
 	void havok_box_decode_second_corner(s_havok_second_box_corner *out, s_havok_second_corner_key const *key) const;
@@ -123,6 +124,7 @@ public:
 	// Takes a point from the second box's frame to the first's.
 	void place(__m128 *out, __m128 const *point) const
 	{
+		// The aligned load takes the address of the vector's first float.
 		__m128 const local_point = _mm_load_ps((float const *)point);
 		*out = _mm_add_ps(_mm_add_ps(
 			_mm_mul_ps(axes[0], _mm_shuffle_ps(local_point, local_point, k_havok_splat_x)),
@@ -208,13 +210,17 @@ enum { k_havok_box_separating_axis_count = 15 };
 
 struct s_havok_box_contact_transform
 {
-	__m128 rotation[3];
+	__m128 rotation[k_havok_matrix_columns];
 	__m128 translation;
 };
 
 class c_havok_box_contact_allocator;
 struct s_havok_box_contact_array;
 
+// Finds box contacts and can save them in the pair's manifold between steps.
+// The manifold stores up to eight pairs of touching features and their contact IDs.
+// Each pair identifies a face and the opposite corner or one edge of each box.
+// Positive separation means a gap, negative separation an overlap.
 // The box pair query supplies the two world transforms and half extents including the rounding radii.
 // Adding the contact tolerance to the extents gives the bounds for testing corners.
 class c_havok_box_contact_generator
@@ -240,23 +246,39 @@ public:
 	char padding_before_relative_transform[0x70 - 0x68];
 
 	// The second box in the first box's frame, then the offset between centres in each frame.
-	__m128 axes[3];
+	__m128 axes[k_havok_query_axis_count];
 	__m128 position;
-	float first_frame_center_offset[4];
-	float second_frame_center_offset[4];
+	float first_frame_center_offset[k_havok_matrix_lane_count];
+	float second_frame_center_offset[k_havok_matrix_lane_count];
 
 	// The first three axes belong to the first box's faces, the next three to the second's.
 	// The last nine are cross products of the boxes' edge directions.
 	float separations[k_havok_box_separating_axis_count];
 
+	// Tries to add a contact to the manifold and output list. Success writes its ID into key.
+	// Duplicate features, nearby face contacts and a manifold with eight entries block insertion.
+	// The face proximity test starts at output index zero and can include another pair's points.
+	// A normal change of 90 degrees or more or a refused ID undoes insertion and clears full.
 	void havok_box_add_manifold_contact(c_havok_box_feature_table *table, s_havok_box_contact_candidate const *feature, s_havok_box_feature_key *key);
-	// Returns true if the closest points lie inside both edges away from their ends,
-	// the cross product meets minimum_length and the separation is at most contact_tolerance.
-	// On success, writes first_point, normal and separation. Leaves second_point unchanged.
+
+	// Returns true if the closest points on the edges in kind and second_edge_key form a contact.
+	// Each packed key names an axis and a starting corner. Each point must be more than
+	// g_havok_box_edge_epsilon times its edge length from either end. The cross product
+	// must meet minimum_length and separation must be at most contact_tolerance.
+	// Success sets first_point, normal and separation and leaves second_point unchanged.
+	// Failure returns false and leaves the candidate unchanged.
 	s_havok_box_feature_result havok_box_find_edge_contact(s_havok_box_contact_candidate *feature);
+
+	// Tries to add an edge pair absent from the manifold. It must pass the edge contact tests
+	// and have signed separation at least 0.999 times distance.
 	void havok_box_try_edge_contact(c_havok_box_feature_table *table, s_havok_box_feature_key *key, float distance);
+
+	// Tries all four pairings of the selected edges and their parallel neighbors.
+	// Direction signs select the edges, reversed for the second box. Each flip axis
+	// selects the coordinate to reverse for the neighbor.
 	void havok_box_test_neighboring_edges(c_havok_box_feature_table *table, int first_axis, int second_axis, int first_flip_axis, int second_flip_axis,
 		__m128 const *first_direction, __m128 const *second_direction, float distance);
+
 	// Tests corners of the named box against a face of the other box.
 	// Each bit in fixed_coordinate_mask holds one corner coordinate fixed (0x10 for x, 0x20 for y, 0x40 for z).
 	// A new corner must lie strictly inside the bounds and have separation at least
@@ -265,13 +287,22 @@ public:
 		unsigned short fixed_coordinate_mask, float minimum_separation);
 	void havok_box_test_first_corners(c_havok_box_feature_table *table, s_havok_box_feature_key key,
 		unsigned short fixed_coordinate_mask, float minimum_separation);
+
+	// Looks for more contacts on the facing sides. The pair's contacts must come last
+	// in the output. Each box needs a face axis within about 11 degrees of the pair's
+	// first contact normal in either direction. Both corner searches use the pair's
+	// smallest initial separation, capped at 1, as minimum_separation.
+	// Four face contacts mark the manifold full and end the search. Otherwise, after
+	// optional edge tests, three or more contacts suffice if no edge has exactly one contact.
 	void havok_box_expand_contact_manifold(c_havok_box_feature_table *table, s_havok_box_feature_key key);
 
-	// Selects a face and corner or two edges and writes both feature words of the key.
-	// Tries axes in order of decreasing separation. Returns 2 for a new contact or 1 for
-	// an existing contact. After eight failed attempts it returns 0 without trying the remaining axes.
-	// The search leaves key->id unchanged even when it finds an existing contact.
-	// An existing contact leaves separation unset. An existing edge pair also leaves normal unset.
+	// Selects a face and corner or two edges in order of decreasing separation.
+	// Returns 2 for a new contact, 1 for an existing one or 0 after eight failures.
+	// Overwrites rejected separations and leaves the last feature in key without changing its ID.
+	// Only new contacts get a separation. Only new edge pairs get a normal.
+	// An existing contact has the corner and face_sign or just the edge keys and cross
+	// products. The normal builder can still copy the unset normal for a saved edge pair.
+	// On failure the last candidate describes a rejected feature.
 	int havok_box_select_contact_feature(c_havok_box_feature_table *table, s_havok_box_feature_key *key, s_havok_box_contact_candidate *feature);
 };
 

@@ -65,9 +65,9 @@ enum e_pending_join
 /* What can be drawn over the menus to check them. */
 enum e_debug_display
 {
-	_debug_display_safe_frame = 0,	/* a frame around the part that every television shows */
+	_debug_display_safe_frame = 0,	/* The frame marks the central 85% of each dimension as safe for television display. */
 	_debug_display_unused_1,	/* cleared at the start and never read */
-	_debug_display_widget_numbers = 2,	/* each widget's number in its definition */
+	_debug_display_widget_numbers = 2,	/* Each widget shows its index in the definition. */
 	k_debug_display_count
 };
 
@@ -98,13 +98,13 @@ public:
 	virtual void clear();
 	/* Closes the window through its own dispose method. */
 	virtual void reset();
-	/* Gets the window ready for a new map. Only the background window has work here: it loads its screen. */
+	/* Prepares for a new map. Only the background resets its fade and loads a screen on the main menu map. */
 	virtual void prepare_for_map() {}
 	/* Frees the current, queued and previous screens and clears focus. */
 	virtual void dispose();
 
-	/* Loads the queued screen, starts both transitions and updates the widget trees.
-	   Returning to a menu also restores its saved focus. */
+	/* Opens the queued screen, closes the old one and updates the widget trees.
+	   On return, the screen tries to restore its saved focus. */
 	virtual void update();
 	/* Draws the previous, current and queued screens into the c_render_window at window.
 	   During a game the screens can tint what is behind them but never blur it. */
@@ -117,7 +117,7 @@ public:
 	/* Frees the screen and clears focus if it belonged to that screen. */
 	virtual void remove(c_ui_screen *screen);
 
-	/* Saves the current screen's loader and destination before freeing all screens. */
+	/* Saves the current screen's loader and destination without its focus, then frees all screens. */
 	virtual void unload_screens();
 	/* Queues the saved screen only if the request still has k_screen_reload_type. */
 	virtual void reload_screen();
@@ -140,12 +140,12 @@ public:
 	c_ui_widget *focus;
 };
 
-/* Each key gives the widget's opacity (scale) and offset from its usual position.
+/* Each key gives the widget's opacity and offset from its usual position.
    Interpolation uses only these two fields. The first word is unused in both fade keys too. */
 struct s_widget_animation_key
 {
 	long unused_key_word;
-	real scale;
+	real opacity;
 	point3f offset;
 };
 CHECK_SIZE(s_widget_animation_key, 0x14);
@@ -162,41 +162,41 @@ public:
 	/* Loads the background immediately on the main menu map. */
 	virtual void prepare_for_map();
 	virtual void dispose();
-	/* Picks the fade for the focused screen and restarts the animation when the state changes. */
+	/* Picks the fade for the screen with focus in the shared menu and restarts it when the state changes. */
 	virtual void update();
 	/* Frees the background screens without saving a reload request, as in the original. The base class would keep a
 	   request to load the current screen again. */
 	PORT_ONLY(virtual void unload_screens() { dispose(); })
-	/* Recreates the background for this map without a saved request. */
+	/* Resets the fade and reloads the main menu background without a saved request. */
 	virtual void reload_screen();
 
 	/* Returns the two fade keys and writes the duration in milliseconds, direction (1) and frame count.
 	   An animation index of NONE clears the outputs and returns null. */
 	void *get_transition(short index, long *cycle_time, short *direction, short *frame_count);
 
-	/* The opacity runs from 0 to 1. Both offsets stay zero as the background fades in place. */
+	/* Opacity ranges from 0 to 1. Both offsets stay zero. */
 	union
 	{
 		s_widget_animation_key transition_keys[2];
 		struct
 		{
 			long unused_start_key_word;
-			real start_scale;
+			real start_opacity;
 			point3f start_offset;
 			long unused_end_key_word;
-			real end_scale;
+			real end_opacity;
 			point3f end_offset;
 		};
 	};
 	/* The background fade lasts 250 milliseconds by default. */
 	long transition_time;
-	/* The focused screen selects hidden (0), fade out (1), fade in (2) or shown (3). Starts at NONE. */
+	/* Starts at NONE. Shared menu focus selects hidden (0), fade out (1), fade in (2) or shown (3). */
 	long state;
 };
 
 CHECK_OFFSET(c_menu_background_channel, transition_keys, 0x38);
 CHECK_OFFSET(c_menu_background_channel, start_offset, 0x40);
-CHECK_OFFSET(c_menu_background_channel, end_scale, 0x50);
+CHECK_OFFSET(c_menu_background_channel, end_opacity, 0x50);
 CHECK_OFFSET(c_menu_background_channel, end_offset, 0x54);
 CHECK_OFFSET(c_menu_background_channel, transition_time, 0x60);
 
@@ -218,10 +218,10 @@ public:
 	virtual void clear();
 	/* Frees the screens. Only an unload preserves the history. */
 	virtual void dispose();
-	/* Queues the next screen. Unless the new request skips or clears history, saves a request
-	   to reopen the current screen with its focus restored. */
+	/* Queues the next screen. Unless the request skips or clears history, tries to save
+	   the current screen's request and focus for a return. */
 	virtual void set_next(c_ui_screen *screen, s_screen_parameters *new_request);
-	/* Goes back one screen. */
+	/* Goes back one screen. With no history, closes only if closes_when_history_empty is set. */
 	virtual void go_back();
 	/* Keeps the history across a reload. */
 	virtual void unload_screens();
@@ -258,8 +258,8 @@ public:
 	long unused_dialog_data;
 };
 
-/* The notification channel gets the icon type and message ID from the service, then looks up
-   the sender in the inbox. The entry stays zeroed if the ID is missing there. */
+/* The service supplies the message type and ID. The inbox supplies the entry,
+   which stays zeroed if the ID is missing. */
 struct s_channel_message
 {
 	long type; /* An e_channel_message_type. */
@@ -273,16 +273,17 @@ struct s_channel_message
 	byte unknown4c[4];
 };
 
-/* The online menu keeps the newest message by send time for each controller. */
+/* Each controller keeps the newest message by send time. A missing inbox entry
+   can set the pending flag without replacing the message. */
 struct s_channel_slot
 {
-	/* Five-second deadline in UI milliseconds, or zero while inactive. The shared notice
-	   stays visible until every controller's deadline has passed. */
+	/* The five-second deadline uses UI milliseconds. Zero means inactive. Even an expired deadline can open the
+	   shared notice, which stays until all deadlines pass. */
 	dword display_deadline_ms;
 	byte unknown04[4];
 	s_channel_message message;
-	/* An incoming message sets this flag. The first poll with no new message and no running
-	   timer starts the five-second display timer and clears the flag. */
+	/* A notification sets this flag. The first poll with no new notification and no active timer starts the
+	   five-second timer and clears the flag. */
 	bool has_pending_message;
 	byte unknown59[7];
 };
@@ -295,8 +296,9 @@ public:
 
 	/* Removes the prompt and notice before disposing of the menu screens. */
 	virtual void dispose();
-	/* Updates the prompt on the main menu map and polls for messages while logged on. Polls are normally at least a
-	   second apart. Removing a notice sets the last poll time to zero, so the next update can poll again at once. */
+	/* Updates the prompt on the main menu map and the notices and screens on every map.
+	   While logged on, polls for messages at least a second apart in UI time.
+	   Removing a notice resets last_poll_time to zero, so the next update can poll immediately. */
 	virtual void update();
 	/* Draws the prompt and notice over the menu. */
 	virtual void render(long window);
@@ -338,7 +340,7 @@ struct s_target_player_selection
 		s_id_triplet id;
 		XUID xuid;
 	};
-	/* A direct join sets this so the service hears about it even if the friend is playing another title. */
+	/* Report an approved direct join to the service if the friend is playing another title. */
 	bool report_direct_join;
 	byte unknown75[3];
 };
@@ -382,20 +384,20 @@ struct s_window_manager_music
 
 	long applied_request; /* Last request applied, even if starting the loop failed. */
 	long wanted; /* The idle timer requests silence before the attract movie without changing enabled. */
-	long enabled; /* Whether the focused screen requests music. */
+	long enabled; /* The focused screen in the shared menu sets the music preference. */
 	long last_change_time_ms; /* UI time when the last request was applied. Zero allows an immediate change. */
 	long sound_index; /* Loop index, cleared to NONE as soon as a stop is requested. */
 };
 
-/* The window manager draws the background, menus, online menu, submenus, keyboard, dialogs and
-   priority dialog in that order. It also keeps the online selection and the profile and variant
-   being edited while the player moves between screens. */
+/* Draws the shared background, menu, online menu, submenu, keyboard, dialog and priority
+   dialog in order. Personal slots draw only the menu, submenu and dialog. Movies hide all windows.
+   Keeps the online selection and the profile and variant being edited between screens. */
 class c_window_manager
 {
 public:
 	c_window_manager();
 
-	/* The window slot that is drawn, which window_manager_render writes as a long. NONE means no slot. */
+	/* Slot selected for rendering, stored as a long. NONE means no slot. */
 	byte render_window_index[sizeof(long)];
 	bool active; /* Opening the initial menu sets this flag. Removing a screen clears it if no window has
 	   a current or queued screen. A previous screen can still be visible. */
@@ -404,7 +406,8 @@ public:
 	/* The variant list omits Juggernaut and Territories while online play is required. */
 	bool requires_online_play;
 	byte unknown09[0xc - 0x09];
-	/* An e_pending_join for the first signed-in player after the map change. */
+	/* An e_pending_join tells how the first signed-in player joins a friend after a map change. The request clears
+	   even offline. */
 	long pending_join_type;
 	/* Scenario type (e_map_type), or NONE between maps. */
 	char shell_mode;
@@ -440,8 +443,8 @@ public:
 	long edited_variant_file_index;
 	union
 	{
-		/* The settings and name editors share this working copy. Saving or cancelling clears it and sets
-		   edited_variant_file_index to NONE. Built-in files are never overwritten. */
+		/* The settings and name editors share this copy. Saving or canceling clears it and the file index even if
+		   saving fails. The keyboard skips saving built-in files. */
 		s_game_variant edited_variant;
 		byte variant_edit_buffer[k_game_variant_size];
 	};
@@ -458,7 +461,7 @@ public:
 	long selected_challenge_level; /* Easy through Legendary once chosen. */
 	bool is_campaign_resume_requested; /* Solo campaign startup checks for a saved game. */
 	byte was_campaign_chosen; /* Lets a lone online player return to Main Menu after choosing Campaign. */
-	/* Local send time of the message on display. */
+	/* Last local send time successfully converted for the message label. */
 	SYSTEMTIME message_local_time;
 	byte unknown1246[0x1248 - 0x1246];
 	s_window_manager_music main_menu_music;
@@ -478,8 +481,8 @@ CHECK_OFFSET(c_window_manager, music_and_content_status, 0x125c);
 CHECK_OFFSET(c_window_manager, last_menu_focus_time, 0x1264);
 CHECK_SIZE(c_window_manager, 0x1268);
 
-/* The renderer draws visible widgets from far to near. Depths within 0.001 of each other count
-   as equal, so lower layers come first, then higher widget types within a layer. */
+/* The renderer sorts up to 256 visible widgets per screen from far to near. Depths within
+   0.001 count as equal, so lower layers come first, then higher widget types within a layer. */
 struct s_screen_sort_entry
 {
 	c_ui_widget *widget;
@@ -503,9 +506,9 @@ struct s_widget_animation_keys
 	long keyframes; /* Address of the keyframe array. */
 };
 
-/* The interface globals supply three sequences per animation. Opening a new screen plays its opening
-   sequence and the old screen's replacing sequence. Going back plays both in reverse. Idle plays
-   between transitions. */
+/* A new screen plays its opening sequence while the old one plays its replacing sequence.
+   Going back reverses both sequences and swaps their roles. Idle plays between transitions.
+   List rows use the skin's idle animation. The background and its children use fade keys. */
 struct s_widget_animation_definition
 {
 	byte unknown00[4];
@@ -616,8 +619,8 @@ struct s_ui_globals_definition
 	} title_bounds[k_screen_title_set_count];
 	/* Looping sound for the main menu. */
 	s_tag_reference_8 main_menu_music;
-	/* Milliseconds of silence before the attract movie or campaign can start.
-	   The attract movie plays when the player leaves Press Start or the main menu idle. */
+	/* The idle timer requests silence this many milliseconds before the attract movie. Campaign startup waits this
+	   long after the stop request and requires disabled music and a loop index of NONE. */
 	long main_menu_music_silence_time;
 };
 CHECK_OFFSET(s_ui_globals_definition, typing_delay, 0x48);
@@ -660,7 +663,7 @@ void __fastcall window_channel_release_previous_screen(c_window_channel *channel
    widget must belong to the current or the next screen, or the call does nothing. */
 void __fastcall window_channel_set_focus(c_window_channel *channel, c_ui_widget *widget);
 
-/* Starts the exit animation on the current screen unless it is already closing. */
+/* Starts the current screen's exit animation if present and not already closing. */
 void __fastcall window_channel_close_current_screen(c_window_channel *channel);
 
 #endif

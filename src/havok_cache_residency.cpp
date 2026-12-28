@@ -5,8 +5,6 @@
 #include "base_definitions.h"
 #include "map_tags_and_load_progress.h"
 
-#define k_cache_tag_memory_base_address 0x80061000
-
 // Returns the size of the reserved tag memory in bytes, or zero when no map is loaded.
 PRIVATE inline long cache_file_get_loaded_size()
 {

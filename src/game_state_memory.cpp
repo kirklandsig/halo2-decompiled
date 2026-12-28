@@ -38,7 +38,6 @@
 
 enum
 {
-	k_save_default_flags = 0,
 	k_core_path_capacity = 1024,
 	k_revert_without_sounds = 0,
 	k_revert_keep_sounds_flag = 1,

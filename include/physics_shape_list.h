@@ -1,6 +1,5 @@
-/* A collision shape built at run time from a list of children. The list holds a reference
-   to each child and can give each one a separate collision filter. The description stores
-   shapes and filters separately. The list pairs them for bounds and ray queries. */
+/* A run-time collision shape that retains each child and pairs it with an optional filter.
+   Bounds include all children. Ray tests can filter them individually. */
 
 #ifndef PHYSICS_SHAPE_LIST_H
 #define PHYSICS_SHAPE_LIST_H
@@ -52,7 +51,8 @@ struct s_havok_shape_list_info
 	havok_shape_references child_filters;
 };
 
-/* The list pairs each shape with its filter when it imports the description. */
+/* Imports and exports shape-filter pairs. Import skips null shapes and uses null filters
+   if the array sizes differ. */
 class c_havok_shape_list_storage : public c_havok_shape_user_value
 {
 public:

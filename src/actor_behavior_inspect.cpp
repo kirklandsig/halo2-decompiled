@@ -219,7 +219,7 @@ long g_actor_behavior_inspect_mask = k_target_search_states;
 s_slot_action_handler g_actor_behavior_inspect =
 {
 	{
-		_behavior_inspect, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		_behavior_inspect, _slot_action, 0, k_initial_decision_stamp, 0,
 		actor_behavior_inspect_priority, actor_behavior_inspect_evaluate, actor_behavior_inspect_start,
 			slot_proc_nothing, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0

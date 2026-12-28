@@ -1,8 +1,8 @@
 /* Defines the records and rules for rating firing positions by travel, cover, visibility and
    the needs of the current search. Start with s_firing_position_candidate for one position
    and s_firing_position_search_context for the rules the search requests.
-   firing_position_score_candidates scores the list before sorting.
-   firing_position_finalize_candidate tests one position after sorting.
+   firing_position_score_candidates scores the list. firing_position_finalize_candidate
+   tests one position at a time, in rank order except on fallback.
    The owner table also uses the hash and key comparison declared here. */
 
 #ifndef FIRING_POSITION_SCORING_H
@@ -19,7 +19,7 @@
 struct s_firing_position_source_record
 {
 	point3f position;
-	short binding_index; /* Path node for the position, or NONE for world coordinates. */
+	short binding_index; /* Index into g_path_node_bindings for the object and node, or NONE for world coordinates. */
 	union
 	{
 		struct
@@ -37,42 +37,41 @@ CHECK_SIZE(s_firing_position_source_record, 0x18);
 CHECK_OFFSET(s_firing_position_source_record, position, 0);
 CHECK_OFFSET(s_firing_position_source_record, binding_index, 0xc);
 
-/* The search measures paths to the candidate from both the actor and the target.
-   Distances are in world units. Unmeasured path lengths and clearance start at FLT_MAX.
-   For combat and inspection, cover scoring can move the world position to a peek point
-   after the search has measured the paths. */
+/* Distances are in world units. Unmeasured path lengths and clearance start at FLT_MAX.
+   Combat and inspection can move the position to a peek point without updating
+   distances or directions. */
 struct s_firing_position_geometry
 {
 	point3f position;
 	real approach_length; /* Length of the route from the actor. */
 	vector3f initial_travel_direction;
 	real target_path_distance; /* Length of the route from the target. */
-	/* Ground routes record the closest sampled distance to the point the route tries
-	   to avoid (the target or hazard acting as a repeller), or zero without one.
-	   Flight uses the distance from the target point to the straight approach segment. */
+	/* Ground routes record the closest sampled distance to the target or hazard the route
+	   tries to avoid, or zero without one. Only the last sample counts outside its radius.
+	   Flight uses the target's distance to the straight approach segment. */
 	real path_clearance;
 	real target_distance_squared;
-	/* Initial heading along the route from the target. Flight and searches that request
-	   a direction without a target route use the straight bearing from the target.
-	   When a target route is requested, flight measures only points within 20 units. */
+	/* Initial heading from the target, zero until measured. Flight and searches
+	   without a target route use the straight bearing. Flight measures a requested
+	   target route only at distances under 20 units. */
 	vector3f target_path_direction;
-	vector3f direct_target_direction; /* Straight from the target to the position. */
+	vector3f direct_target_direction; /* Straight bearing from the target, zero until measured. */
 };
 
 /* The search and the scorer use two views of the same candidate. The search stores a path
    point pointer in s_firing_position_candidate_view. Scoring reads the first 0x18 bytes
    of the position definition through that pointer and treats is_in_search_area as a byte.
-   The search tries valid, unflagged positions first. A flag disqualifies a position unless
-   the request allows it. */
+   The search tries valid, unflagged positions first. A flag disqualifies a position
+   unless the request allows it. Ground fallback still requires a valid sector. */
 struct s_firing_position_candidate
 {
 	s_firing_position_source_record *definition;
 	s_reference reference;
-	/* 0 means clear. 1 means the center trace and a side trace disagree about whether
-	   the view is clear. A blocked line shorter than one unit gives 4.
-	   On longer lines, including lines exactly one unit long, a hit less than one unit
-	   from the source gives 2. Otherwise retreat and cover give 3 for a hit less than
-	   four units from the target. Other blocked lines and invisible clusters give 4. */
+	/* 0 initially or clear, 1 if center and side traces disagree.
+	   On blocked lines at least one unit long, a hit less than one unit from
+	   the source gives 2. Otherwise retreat and cover give 3 for a hit less
+	   than four units from the target on such a line. Other blockages give 4,
+	   including lost-target approaches of at least 6 units. */
 	short visibility_rating;
 	byte unknown0a[2];
 	union
@@ -96,14 +95,15 @@ struct s_firing_position_candidate
 	real score_before_finalization;
 	real score;
 	bool is_perch;
-	bool skips_landing; /* Set for scenario positions without the standing flag, including some perches. */
-	/* Worth 4 points outside a vehicle. Preferred areas qualify. The single-position
-	   suitability test gives this bonus to every scenario position. */
+	bool skips_landing; /* Scenario positions without the standing flag set this bit unless the search reuses a claim. */
+	/* Worth 4 points on foot in preferred areas. The suitability test marks
+	   every scenario position. */
 	bool has_on_foot_bonus;
 	byte is_in_search_area;
 	short cover_side; /* 0 none, 1 right, 2 left, 3 center */
 	byte unknown5e[2];
-	/* Both are relative to the supporting object, if any. */
+	/* Both use the bound node's path coordinates, or world coordinates if unbound.
+	   A dynamic marker can set cover_side before either field is written. */
 	point3f cover_point;
 	vector3f cover_normal;
 };
@@ -119,42 +119,68 @@ struct s_firing_position_search_context
 		k_maximum_firing_lines = 0x20
 	};
 
-	byte type; /* Low byte of the short in s_firing_position_request and s_firing_position_search. */
-	byte unknown01[3];
+	/* Rule tables use the low byte. Cover and visibility test the whole short. */
+	union
+	{
+		short full_type;
+		struct
+		{
+			byte type;
+			byte type_high;
+		};
+	};
+	byte unknown02[2];
+	bool checks_visited_areas;
+	byte unknown05[3];
+
 	/* Retreat and repositioning use the same distance settings.
 	   These share storage with the settings for seeking a lost target. */
 	union
 	{
 		struct
 		{
-			bool checks_visited_areas;
-			byte unknown05[3];
 			/* A prop is an object the actor tracks. This reference identifies the prop
 			   whose previously searched areas the scorer checks. NONE skips the check. */
 			long search_prop_ref_index;
-			byte last_detection_time[4]; /* Game ticks when looking for a lost target. */
+			long last_detection_time; /* Game ticks when looking for a lost target. */
 			bool allows_visible_points;
 			bool is_following_leader;
 			byte unknown12[2];
-			bool allows_flagged_positions;
-			byte unknown15[3]; /* Starts with allows_random_fallback. */
-			real travel_score_range; /* Default travel limit in world units. */
 		};
 		struct
 		{
-			byte unknown04_[4];
 			/* The travel bonus rises from the minimum to twice that distance.
 			   If travel_score_range extends farther, the bonus reaches 8 and fades to zero
 			   at travel_score_range. Otherwise it drops to zero at twice the minimum. */
 			real minimum_travel_distance;
 			real minimum_target_distance;
 			real preferred_target_distance;
-			byte unknown14_[4];
 		};
 	};
-	byte unknown1c[0x51 - 0x1c]; /* Travel limit, explicit point and repeller settings in the request. */
+	bool allows_flagged_positions;
+	bool allows_random_fallback; /* Tries one random position when none is in range. */
+	byte unknown16[2];
+	real travel_score_range; /* Default travel limit in world units. */
+	real maximum_distance; /* Zero selects travel_score_range during search preparation. */
+
+	/* An explicit point can replace the target or threat. Its location gives the
+	   path point and sector (a patch of walkable ground) for route searches. */
+	bool has_explicit_point;
+	byte unknown21[3];
+	point3f explicit_point;
+	s_location_view explicit_location;
+	short explicit_cluster_index; /* Region of the level used for visibility. */
+
+	/* A repeller makes routes near its center more costly. The target takes
+	   precedence over a nearby hazard when both could serve as repellers. */
+	bool uses_target_repeller;
+	byte unknown47;
+	real repeller_weight;
+	real repeller_radius;
+	bool allows_traversing_repeller;
 	bool checks_hazard_clearance;
-	byte retreat_and_target_path_flags[2];
+	bool retreat_search_flag;
+	bool needs_target_path;
 	bool needs_target_path_direction;
 	bool needs_direct_target_direction;
 	bool uses_flight_paths;
@@ -168,8 +194,8 @@ struct s_firing_position_search_context
 	real forward_score_weight;
 	s_object_marker *cover_markers; /* Dynamic positions select a marker by reference.entry_index. */
 	byte unknown68[0x70 - 0x68];
-	/* With any spheres, a position outside them all earns 10 points. Inside, the bonus falls
-	   toward zero at the center, using the smallest distance as a fraction of the sphere's radius. */
+	/* With any spheres, award 10 points times the smallest distance-to-radius
+	   ratio, capped at one. Ignore nonpositive radii. */
 	long sphere_count;
 	s_firing_position_exclusion_sphere spheres[k_maximum_firing_position_exclusion_spheres];
 	/* Lines of fire from other actors in the group (type 0) and nonhostile players (type 1)
@@ -185,7 +211,8 @@ struct s_firing_position_search_context
 		point3f point;
 		vector3f direction;
 	} lines[k_maximum_firing_lines];
-	/* The search copies the weapon offset when it can use it to predict the aim origin. */
+	/* The search copies the weapon offset to predict the aim origin if its squared length exceeds 0.0001. Retreat
+	   and cover start crouched. */
 	union
 	{
 		byte weapon_aim_offset[0x60c - 0x5fc];
@@ -200,25 +227,26 @@ struct s_firing_position_search_context
 	bool has_point;
 	byte unknown619[3];
 	real target_distance;
-	byte target_points[0x24]; /* point, target_aim_origin and visibility_point in the request */
+	point3f point; /* Target position used for distance and route estimates. */
+	point3f target_aim_origin; /* Sets the horizontal bearing for the predicted weapon offset. */
+	point3f visibility_point; /* A cover test can use the last sighting of an unseen unit. */
 	bool allows_blocked_views;
 	byte unknown645[3];
 	long target_root_index;
 	long target_sector_index;
 	point3f target_path_point;
-	short target_binding_index; /* Object node the target point is relative to, or NONE for world space. */
+	short target_binding_index; /* Binding table index for the target path point, or NONE for world coordinates. */
 	byte unknown65e[2];
 	short target_cluster_index;
 	byte unknown662[2];
-	/* The actor's reference to the target or threat chosen during search preparation.
-	   An explicit target point gives NONE. */
+	/* Target or threat reference, NONE for an explicit point. Unchanged without a point. */
 	long prop_ref_index;
 	bool has_preferred_direction;
 	byte unknown669[3];
 	vector3f preferred_direction;
 	real character_minimum_range;
-	/* When can_stop is true, the search stops if the best score so far is at least the next
-	   candidate's score plus the most the final rules can still add. */
+	/* When true, the search stops if the next candidate cannot beat the best score even with all remaining bonuses.
+	   The best score starts at zero. */
 	bool can_stop;
 	byte unknown67d[3];
 	real remaining_score_bonus;
@@ -241,10 +269,35 @@ struct s_firing_position_search_context
 	   Pass this field's address for the list only when the context occupies
 	   a full s_firing_position_request. The rest of the list extends past this field. */
 };
+CHECK_OFFSET(s_firing_position_search_context, full_type, 0);
+CHECK_OFFSET(s_firing_position_search_context, type, 0);
+CHECK_OFFSET(s_firing_position_search_context, type_high, 1);
+CHECK_OFFSET(s_firing_position_search_context, checks_visited_areas, 4);
+CHECK_OFFSET(s_firing_position_search_context, search_prop_ref_index, 8);
+CHECK_OFFSET(s_firing_position_search_context, minimum_travel_distance, 8);
+CHECK_OFFSET(s_firing_position_search_context, last_detection_time, 0xc);
+CHECK_OFFSET(s_firing_position_search_context, is_following_leader, 0x11);
+CHECK_OFFSET(s_firing_position_search_context, allows_flagged_positions, 0x14);
+CHECK_OFFSET(s_firing_position_search_context, allows_random_fallback, 0x15);
+CHECK_OFFSET(s_firing_position_search_context, travel_score_range, 0x18);
+CHECK_OFFSET(s_firing_position_search_context, maximum_distance, 0x1c);
+CHECK_OFFSET(s_firing_position_search_context, has_explicit_point, 0x20);
+CHECK_OFFSET(s_firing_position_search_context, explicit_point, 0x24);
+CHECK_OFFSET(s_firing_position_search_context, explicit_location, 0x30);
+CHECK_OFFSET(s_firing_position_search_context, explicit_cluster_index, 0x44);
+CHECK_OFFSET(s_firing_position_search_context, uses_target_repeller, 0x46);
+CHECK_OFFSET(s_firing_position_search_context, repeller_weight, 0x48);
+CHECK_OFFSET(s_firing_position_search_context, repeller_radius, 0x4c);
+CHECK_OFFSET(s_firing_position_search_context, allows_traversing_repeller, 0x50);
+CHECK_OFFSET(s_firing_position_search_context, checks_hazard_clearance, 0x51);
+CHECK_OFFSET(s_firing_position_search_context, needs_target_path, 0x53);
 CHECK_OFFSET(s_firing_position_search_context, cover_markers, 0x64);
 CHECK_OFFSET(s_firing_position_search_context, has_weapon_aim_offset, 0x5fc);
 CHECK_OFFSET(s_firing_position_search_context, aim_offset, 0x600);
 CHECK_OFFSET(s_firing_position_search_context, flight_origin, 0x60c);
+CHECK_OFFSET(s_firing_position_search_context, point, 0x620);
+CHECK_OFFSET(s_firing_position_search_context, target_aim_origin, 0x62c);
+CHECK_OFFSET(s_firing_position_search_context, visibility_point, 0x638);
 CHECK_OFFSET(s_firing_position_search_context, target_root_index, 0x648);
 CHECK_OFFSET(s_firing_position_search_context, target_sector_index, 0x64c);
 CHECK_OFFSET(s_firing_position_search_context, target_path_point, 0x650);
@@ -252,6 +305,7 @@ CHECK_OFFSET(s_firing_position_search_context, target_binding_index, 0x65c);
 CHECK_OFFSET(s_firing_position_search_context, target_cluster_index, 0x660);
 CHECK_OFFSET(s_firing_position_search_context, prop_ref_index, 0x664);
 CHECK_OFFSET(s_firing_position_search_context, area_type_mask, 0x69e);
+CHECK_OFFSET(s_firing_position_search_context, flight_point_cache, 0x6a0);
 
 /* Applies a final scoring rule and returns true if the candidate remains valid.
    With no candidate, true means the rule permits an early stop. The rule then adds
@@ -273,6 +327,7 @@ extern firing_position_post_evaluator g_firing_position_post_evaluator_table[];
    Four times the reference's low byte selects one of 0x400 buckets. */
 long __stdcall firing_position_hash_owner_key(long key);
 
+/* Tests whether both owner table keys name the same position. */
 bool __stdcall firing_position_is_same_key(long first_key, long second_key);
 
 /* Applies the first table of rules to the candidate array. */

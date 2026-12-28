@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* The channels of the sound driver, each a stream that plays chunks of sound data, and what the driver
-   does once a frame: the filters and effects of the channels, the listener and the reverbs around it. Also
-   the impulse buffers, which play short curves into a mix bin (one of the device's 32 mixing buses), and the
-   shutdown of the driver. A send routes a copy of a sound to a mix bin. A low-frequency oscillator
-   (LFO) varies the pitch, or the filter cutoff and volume, over time.
-   Start at sound_driver_begin_frame and sound_driver_end_frame, near the end. */
+/* Sound driver channels, their filters and effects, the mix, the listener, reverbs and driver shutdown.
+   Each channel plays a stream in chunks. Impulse buffers play short curves into a mix bin,
+   one of the device's 32 mixing buses. A send routes a copy of a sound to a mix bin.
+   A low-frequency oscillator (LFO) varies pitch or filter cutoff and volume over time.
+   Start at sound_driver_begin_frame and sound_driver_end_frame, near the end. For a single channel, start at
+   sound_driver_create_channel, which opens its stream, and sound_driver_apply_channel_effects. */
 
 #include "base_definitions.h"
 #include "bit_vector.h"
@@ -63,11 +63,16 @@ enum
 	k_packed_blocks_per_second = k_stream_sample_rate / k_packed_samples_per_block,
 	k_pcm_channels = 2,
 	k_pcm_bits_per_sample = 16,
-	k_pcm_frame_bytes = 4,
-	k_maximum_mixbin_headroom = 7,
-	k_maximum_impulse_sample = 0xff
+	k_pcm_frame_bytes = 4
 };
 
+enum
+{
+	k_maximum_mixbin_headroom = 7,
+	k_maximum_impulse_sample = 0xff	/* impulse buffers hold unsigned bytes */
+};
+
+/* Limits of the settings sent to the device: the equalizer's gain coefficients (eq), its quality and the oscillators. */
 enum
 {
 	k_eq_maximum_boost = 0x7fff,
@@ -93,6 +98,7 @@ enum
 #define k_filter_interpolation_threshold 0.0001f
 #define k_listener_direction_threshold 0.05f
 #define k_reverb_scale_threshold 0.0001f
+/* The device takes volumes in hundredths of a decibel. The two ranges run from -64 decibels to the maximum. */
 #define k_volume_units_per_decade 2000.0f
 #define k_maximum_reflections_db 10.0f
 #define k_maximum_reverb_db 20.0f
@@ -102,7 +108,7 @@ enum
 enum
 {
 	k_silent_volume = -6400,	/* -64 decibels */
-	k_stream_playing_status_bit = 16,
+	k_stream_playing_status_bit = 16,	/* in a stream's status, set while the device plays it */
 	/* the two low-frequency oscillators of a channel: one for its filter and amplitude, one for its pitch */
 	k_combined_oscillator = 0,
 	k_pitch_oscillator = 1
@@ -142,8 +148,9 @@ static inline void sound_driver_channel_halt(s_sound_stream *stream)
 	sound_driver_channel_flush(stream);
 }
 
-// Returns the device's coefficient for an equalizer gain in decibels: 0 to 0x7fff for a boost and 0xc001 to
-// 0xdfff for a cut. A cut small enough to truncate to zero gives the same coefficient as zero decibels.
+// Converts equalizer gain in dB to a device coefficient. Boosts give 0 to 0x7fff,
+// cuts 0xc001 to 0xdfff. Tiny cuts truncate to zero. On the console, conversion
+// overflow makes the cut calculation wrap and return 0xc000.
 // @retail 0x21e330
 long sound_filter_eq_gain_coefficient(real decibels)
 {
@@ -238,11 +245,9 @@ bool sound_driver_create_channel(long channel_index, long type)
 	return sound_stream_create(stream, codec, &description, (short)type);
 }
 
-// Gives a completed ADPCM chunk back to the codec and requests another stream update when needed.
-// The device calls this when it finishes a packet. stream_context is the channel's index.
-// WMA packets carry no chunk, so the callback does nothing for them.
-// The codec gets the chunk even on failure. Only a successful packet prompts another update,
-// and only if the stream is neither flushing nor marked as on its last chunk.
+// Gives a finished packet's chunk back to the codec, even after a failure. After a success it also feeds the stream
+// again, unless the stream is flushing or on its last chunk. The device calls this with the channel index as
+// stream_context. Invalid indices and packets without chunks, including WMA packets, are ignored.
 // @retail 0x220730
 void __stdcall sound_driver_stream_callback(LPVOID stream_context, LPVOID completed_chunk, DWORD status)
 {
@@ -287,7 +292,7 @@ void sound_driver_resume_impulses(void)
 	}
 }
 
-// Sets the headroom, from 0 to 7, of one of the 32 mix bins. The scripts use it.
+// Sets how much headroom one of the 32 mix bins keeps against clipping, clamped to 0 through 7. Only scripts use it.
 // @retail 0x21f490
 void sound_driver_set_mixbin_headroom(long mixbin, long headroom)
 {
@@ -330,8 +335,8 @@ static inline real sound_pitch_ratio(long steps)
 	return (real)exp(octaves * k_pitch_log_two);
 }
 
-// Returns how fast a channel plays its sound, 1 being the normal speed. The constants take away what
-// sound_driver_channel_update adds to the pitch for the sample rate of the sound.
+// Returns playback speed relative to normal (1), undoing the sample rate adjustment
+// and ignoring the pitch oscillator.
 // @retail 0x21f650
 real sound_driver_channel_playback_rate(long channel_index, long sample_rate_index)
 {
@@ -363,7 +368,7 @@ void __stdcall sound_driver_get_channel_usage(s_sound_driver_channel_usage *usag
 	long i;
 
 	memset(usage, 0, sizeof(*usage));
-	// Start with all standard voices free. Each playing channel claims its voice below.
+	// Start with all standard voices free. Even paused streams claim their assigned voices.
 	memset(usage->free_voices, 0xff,
 		((globals->standard_voice_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift) * sizeof(dword));
 	for (i = 0; i < globals->channel_count; i++)
@@ -391,7 +396,7 @@ void __stdcall sound_driver_get_channel_usage(s_sound_driver_channel_usage *usag
 }
 
 // Stops the channel and saves a nonnegative byte offset for the next ADPCM chunk. WMA ignores it.
-// A channel with a controller stays paused until sound_driver_synchronize_controller_streams starts it.
+// A channel with a controller pauses for a synchronized start.
 // @retail 0x21f5d0
 void sound_driver_reset_channel(long channel_index, long offset)
 {
@@ -424,7 +429,7 @@ void sound_driver_stop_all_channels(void)
 	}
 }
 
-// Takes over the levels and settings of a sound mix for the effect sends (sound_mix_apply).
+// Copies the mix and sets up the effect sends again.
 // @retail 0x21f6d0
 void __stdcall sound_driver_apply_mix(dword const *direct_levels, dword const *split_levels, void const *settings)
 {
@@ -438,9 +443,9 @@ void __stdcall sound_driver_apply_mix(dword const *direct_levels, dword const *s
 	sound_driver_set_effects(globals->effects);
 }
 
-// Rewinds one impulse buffer and sets it to full volume. A new identifier makes the driver pause the buffer,
-// sample the curve at 0.001 intervals from 0 through 0.999 and resume playback. With the same identifier,
-// a paused buffer stays paused. The buffer feeds _mixbin_impulse whatever valid bin is asked for.
+// Rewinds an impulse buffer at full volume and fills it with the curve if that is a new one. Only a new identifier
+// makes the driver pause the buffer, sample the curve from 0 through 0.999 in steps of 0.001 and resume playback.
+// Both buffers feed _mixbin_impulse whatever valid bin is requested.
 // @retail 0x21f720
 void __stdcall sound_driver_trigger_impulse(s_looping_impulse_parameters const *impulse)
 {
@@ -476,7 +481,7 @@ void __stdcall sound_driver_trigger_impulse(s_looping_impulse_parameters const *
 	}
 }
 
-// This view of c_wma_codec in sound_stream_codecs.cpp has only the method that the channels call.
+// This view of c_wma_codec in sound_stream_codecs.cpp exposes only the method used here at shutdown.
 #define c_wma_codec_release_view c_wma_codec
 class c_wma_codec_release_view
 {
@@ -538,8 +543,8 @@ void sound_driver_dispose(void)
 	SOUND_DRIVER_GLOBALS->is_initialized = false;
 }
 
-/* A block of data for effects of the sound processor (s_effect_data_header). effect_mask has a bit for each
-   effect that gets the data. The offset into the effect state and the size are in bytes. */
+/* A sound processor parameter block. Each set bit of effect_mask selects an effect.
+   The offset into the effect state and the payload size are in bytes. */
 struct s_sound_effect_data
 {
 	dword effect_mask;
@@ -586,9 +591,8 @@ static inline bool bit_iterator_next(s_bit_iterator *iterator)
 /* the block that starts i words after the component count at the head of the buffer */
 #define EFFECT_DATA(i) ((s_sound_effect_data const *)&buffer[(i) + 1])
 
-// Applies the enabled blocks of settings to the sound processor and marks their effects as used this frame.
-// The first word counts components, each of which can supply several speaker blocks, so the size in bytes
-// determines where the blocks end.
+// Applies enabled blocks to the sound processor and marks their effects as used this frame.
+// The first word counts components, each of which can supply four blocks, so the byte count ends the scan.
 // @retail 0x21f960
 void sound_driver_apply_effect_blocks(dword size, dword const *buffer)
 {
@@ -637,28 +641,28 @@ void sound_driver_apply_effect_blocks(dword size, dword const *buffer)
 					}
 				}
 
-				// Even unchanged settings keep the effect in use for this frame.
+				// Even unchanged or oversized partial settings count as use.
 				g_sound_effects_image->used_this_frame |= (word)EFFECT_DATA(word_offset)->effect_mask;
 			}
 		}
 	}
 }
 
-/* Each filter takes two frequency and gain pairs. In the combined mode the first pair is for the
-   low-pass filter and the second for the equalizer. */
+/* What a channel's filter does with its two pairs of frequency and gain. */
 enum e_sound_filter_mode
 {
 	_sound_filter_equalizer,
 	_sound_filter_low_pass,
-	_sound_filter_both	/* only for mono channels */
+	_sound_filter_both	/* low pass with the first pair and equalizer with the second, only for mono channels */
 };
 
-// Each filter supplies two frequency and gain pairs.
+// A channel's filter: two pairs of frequency in hertz and gain in decibels, from which the driver makes the device's
+// four coefficients.
 struct s_sound_filter_parameters
 {
 	long mode;	/* e_sound_filter_mode */
-	long quality;
-	s_sound_random_parameter coefficients[4];
+	long quality;	/* of the equalizer, 0 to 7 */
+	s_sound_random_parameter coefficients[4];	/* first frequency, first gain, second frequency, second gain */
 };
 
 // The pitch oscillator and the combined oscillator use the third parameter differently.
@@ -672,19 +676,21 @@ enum e_sound_lfo_parameter
 	k_lfo_parameter_count
 };
 
+// The settings of one oscillator, by e_sound_lfo_parameter.
 struct s_sound_lfo_parameters
 {
 	s_sound_random_parameter values[k_lfo_parameter_count];
 };
 
+// The filter, the two oscillators and the effect blocks that sound_driver_apply_channel_effects gives a channel.
 // The filter and both oscillators are optional. They draw from one random sequence.
 // Playback clears the two unused words when it loads the defaults. The driver skips them.
 // The same words appear in s_sound_playback_effects.
 // The driver reads the data and byte count of s_sound_effect_buffer as unsigned words.
 struct s_sound_channel_parameters
 {
-	dword seed;
-	real interpolation;
+	dword seed;	/* of the random sequence */
+	real interpolation;	/* blends each setting between its two bounds */
 	long unused_playback_words[2];
 	s_sound_filter_parameters const *filter;
 	s_sound_lfo_parameters const *pitch_lfo;
@@ -697,7 +703,7 @@ CHECK_OFFSET(s_sound_channel_parameters, effect_data_size, 0x41c);
 
 // Updates the channel's filter and sends its effect blocks. force stands for a new sound, which also sets both
 // oscillators and clears unused settings. Later updates skip the filter if interpolation has barely changed. The
-// volatile accesses are there to match the original's code.
+// volatile accesses are there to match the original's code. NULL parameters change nothing.
 // @retail 0x2201f0
 void sound_driver_apply_channel_effects(long channel_index, s_sound_channel_parameters const *parameters, bool force)
 {
@@ -878,11 +884,11 @@ PRIVATE long const g_sound_driver_reverb_effect_table[] =
 /* Returns the overlap in radians between the reverb's range of angles and one interval
    of the speaker's sector. Returns zero if they do not overlap. */
 PRIVATE __forceinline real sound_speaker_sector_overlap(s_sound_portal_angles const *angles,
-	real const *const *ranges, long channel, long interval)
+	real const *const *ranges, long speaker, long interval)
 {
-	real upper = ranges[channel][interval + 1];
+	real upper = ranges[speaker][interval + 1];
 	real maximum = angles->upper_azimuth;
-	real lower = ranges[channel][interval];
+	real lower = ranges[speaker][interval];
 	real minimum = angles->lower_azimuth;
 	real overlap_end = maximum > upper ? upper : maximum;
 	real overlap_start = minimum > lower ? minimum : lower;
@@ -945,14 +951,15 @@ void sound_driver_end_frame(void)
 	}
 
 	// A change in direction or fade can alter the speaker levels without changing the reverb.
-	for (long group = 0; group < k_sound_driver_reverb_count; group++)
+	for (long reverb_index = 0; reverb_index < k_sound_driver_reverb_count; reverb_index++)
 	{
-		if (SOUND_DRIVER_GLOBALS->reverb_dirty[group])
+		if (SOUND_DRIVER_GLOBALS->reverb_dirty[reverb_index])
 		{
-			sound_driver_set_reverb(g_sound_driver_reverb_effect_table[group], &SOUND_DRIVER_GLOBALS->reverbs[group]);
-			SOUND_DRIVER_GLOBALS->reverb_dirty[group] = false;
+			sound_driver_set_reverb(g_sound_driver_reverb_effect_table[reverb_index],
+				&SOUND_DRIVER_GLOBALS->reverbs[reverb_index]);
+			SOUND_DRIVER_GLOBALS->reverb_dirty[reverb_index] = false;
 		}
-		if (SOUND_DRIVER_GLOBALS->reverb_volumes_dirty[group])
+		if (SOUND_DRIVER_GLOBALS->reverb_volumes_dirty[reverb_index])
 		{
 			// Each pair bounds one interval. The rear speakers need only two intervals.
 			real front_left[k_sector_endpoint_count] =
@@ -984,21 +991,22 @@ void sound_driver_end_frame(void)
 				front_left, front_right, rear_left, rear_right
 			};
 
-			// Weight each speaker by the fraction of its sector covered by this environment.
-			real scale = SOUND_DRIVER_GLOBALS->reverb_scales[group];
-			s_sound_portal_angles const *angles = &SOUND_DRIVER_GLOBALS->reverb_angles[group];
-			for (long channel = 0; channel < k_reverb_output_count; channel++)
+			// Scale the fraction of each speaker's sector covered by this environment about the offset, then apply the
+			// fade.
+			real scale = SOUND_DRIVER_GLOBALS->reverb_scales[reverb_index];
+			s_sound_portal_angles const *angles = &SOUND_DRIVER_GLOBALS->reverb_angles[reverb_index];
+			for (long speaker = 0; speaker < k_reverb_output_count; speaker++)
 			{
-				real overlap0 = sound_speaker_sector_overlap(angles, ranges, channel, k_first_interval);
-				real overlap1 = sound_speaker_sector_overlap(angles, ranges, channel, k_second_interval);
-				real overlap2 = sound_speaker_sector_overlap(angles, ranges, channel, k_third_interval);
+				real overlap0 = sound_speaker_sector_overlap(angles, ranges, speaker, k_first_interval);
+				real overlap1 = sound_speaker_sector_overlap(angles, ranges, speaker, k_second_interval);
+				real overlap2 = sound_speaker_sector_overlap(angles, ranges, speaker, k_third_interval);
 				real fraction = (overlap2 + overlap1 + overlap0) * k_inverse_sector_width;
 				real offset = angles->offset;
 				real gain = ((fraction - offset) * angles->scale + offset) * scale;
-				SOUND_DRIVER_GLOBALS->submix_buffers[group * k_reverb_output_count + channel]->SetVolume(
+				SOUND_DRIVER_GLOBALS->submix_buffers[reverb_index * k_reverb_output_count + speaker]->SetVolume(
 					sound_submix_gain_to_volume(gain));
 			}
-			SOUND_DRIVER_GLOBALS->reverb_volumes_dirty[group] = false;
+			SOUND_DRIVER_GLOBALS->reverb_volumes_dirty[reverb_index] = false;
 		}
 	}
 
@@ -1049,12 +1057,12 @@ void sound_driver_end_frame(void)
 	sound_effects_restore_unused();
 }
 
-// With no environment, all four levels fall below the driver's silence floor.
+// The reverb of a slot without an environment. All four levels fall below the driver's silence floor.
 #define k_default_reverb_level_db -100.0f
 #define k_default_decay_seconds 1.0f
 #define k_default_hf_reference_hz 5000.0f
 
-/* The device ignores the eight bytes before the room levels. */
+/* The driver compares the first eight bytes but never sends them. The meaning of 0x80 is unknown. */
 extern const s_sound_driver_reverb g_sound_driver_default_reverb =
 {
 	{ 0, 0, 0, 0, 0, 0x80, 0, 0 },
@@ -1071,9 +1079,8 @@ static __forceinline bool sound_real_equal(real current, real previous, real eps
 	return fabs(current - previous) < epsilon;
 }
 
-// Takes over the listener's direction and the environments around it. Reverb settings that differ are marked,
-// and sound_driver_end_frame sends them. The position goes to the sound device only while the driver starts
-// up.
+// Updates the listener's direction and marks changes to the surrounding reverbs for sound_driver_end_frame.
+// The device gets the listener's position only at startup.
 // @retail 0x220790
 void sound_driver_set_listener(s_sound_driver_listener const *listener)
 {
@@ -1088,7 +1095,7 @@ void sound_driver_set_listener(s_sound_driver_listener const *listener)
 		SOUND_DRIVER_GLOBALS->listener_position = listener->position;
 	}
 
-	// Send both axes together if any component has moved far enough.
+	// Send both axes together at startup or when any component moves far enough.
 	globals = SOUND_DRIVER_GLOBALS;
 	if (!(sound_real_equal(listener->forward.i, globals->listener_forward.i, k_listener_direction_threshold) &&
 		sound_real_equal(listener->forward.j, globals->listener_forward.j, k_listener_direction_threshold) &&
@@ -1155,8 +1162,10 @@ void sound_driver_set_listener(s_sound_driver_listener const *listener)
 /* how many times the sound library had to restart the console's two signal processors, which then lose their effects */
 extern "C" DWORD g_sound_processor_restart_count;
 
-// Reloads the effects after the signal processors were restarted and lets the sound device do its work. A stream out
-// of chunks is flushed once the device has finished playing it. The identical cases match the original's code.
+// Starts a frame: services the device and flushes streams that finish playing after running out of chunks.
+// After a reset of the sound processor it first reloads the effects image and marks both reverbs to be sent again.
+// The driver records the reset even if reloading the effects fails.
+// The identical cases stay separate to match the original's code.
 // @retail 0x21ec00
 void sound_driver_begin_frame(void)
 {

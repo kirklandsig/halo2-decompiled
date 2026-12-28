@@ -162,9 +162,9 @@ bool s_bit_vector::is_empty() const
 	return result;
 }
 
-// Returns angle minus reference_angle in radians, taking the short way round. Adjusts the difference by at most
-// one turn. For angles within one turn of each other, the result lies between minus and plus half a turn, with
-// either exact half turn returned as positive.
+// Returns angle minus reference_angle in radians, adjusted by at most one turn.
+// For angles within one turn of each other, takes the shorter way around.
+// Either exact half turn gives a positive result.
 // @retail 0xbff60
 inline real angle_subtract_wrapped(real angle, real reference_angle)
 {
@@ -189,7 +189,7 @@ bool object_is_settling_after_creation(long object_index)
 	return result;
 }
 
-// Sets the ticks until the shield recharges, kept from zero to the longest delay that ends.
+// Sets the shield recharge delay to 0 through 32766 ticks, excluding permanent stun.
 static __forceinline void object_set_shield_stun_ticks(long object_index, short stun_ticks)
 {
 	long clamped = stun_ticks;
@@ -211,7 +211,7 @@ void object_set_shield_vitality(long object_index, real shield, short stun_ticks
 	object_set_shield_stun_ticks(object_index, stun_ticks);
 }
 
-// Finds the stored lighting entry of every object.
+// Finds each object's first matching baked lighting entry or sets its index to NONE.
 // @retail 0xbfcc0
 void objects_match_baked_lighting(void)
 {

@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* The animation channels. A channel plays one animation of a graph at 30 frames per second times its rate.
+/* An animation channel plays one clip at 30 frames per second times its rate. An animation graph
+   lists the clips, the joints they move (nodes) and the other graphs it inherits clips from.
    Start with update, which runs one tick of playback. c_animation_channel_advance moves the current frame on
    and reports the sounds, effects and other events the animation passes. sample applies the pose of the
    current frame to a set of node transforms. sample_aiming blends poses for the direction of aim.
+   sample_ratio takes a pose at a fraction of the clip without moving playback.
    velocity_get and movement_rate_get report motion from the clip. The volatile reads and some
    locals here are written that way to match the original's code. */
 
@@ -135,7 +137,7 @@ bool c_animation_channel::set(long graph_tag_index, word flags, c_animation_in_g
 	return false;
 }
 
-// Returns the graph the channel's animation is in: the channel's own, or one that graph inherits from.
+// Returns the clip's local or inherited graph, or NULL for a missing inheritance entry or tag.
 // @retail 0x1c6bb0
 s_graph_tag *c_animation_channel_get_graph(c_animation_channel const *channel)
 {
@@ -148,8 +150,8 @@ s_graph_tag *c_animation_channel_get_graph(c_animation_channel const *channel)
 	return graph;
 }
 
-// Gets what the codecs need to know of the channel's animation, waiting for its data if necessary.
-// A codec specifies how the animation data is stored.
+// Gets the clip data and its storage format for the decoder, waiting for the data if necessary.
+// The channel needs a valid graph. An empty clip ID leaves data untouched.
 // @retail 0x1c7380
 void c_animation_channel_data_get(c_animation_channel const *channel, s_animation_data *data)
 {
@@ -177,9 +179,10 @@ void c_animation_channel_node_position_get(c_animation_channel const *channel, p
 	long translation_channel_index = *(volatile short const *)&position_index;
 	g_sampling_settings.frame_index = frame_index;
 	g_sampling_settings.next_frame_index = frame_index;
-	// Both frame and keyframe tables start with the codec byte.
+	// Frame and keyframe tables both start with the codec byte. Sampler set 0 reads whole frames.
 	g_sampling_settings.codec_data = (s_animation_frame_table *)animated_data;
 	g_sampling_settings.frame_fraction = 0.0f;
+	// The decoder writes a translation vector into the transform's position.
 	g_animation_decode_output = (s_animation_output *)&transform;
 	g_animation_translation_channel_index = translation_channel_index;
 	g_animation_codec_table[g_sampling_settings.codec_data->codec].samplers[0].translation();
@@ -187,7 +190,8 @@ void c_animation_channel_node_position_get(c_animation_channel const *channel, p
 }
 
 // Reads how far the animation moves and turns in a frame. Both are zero without an animation. The local
-// struct is there to match the original's code.
+// struct is there to match the original's code. The cast to s_animation_motion_data
+// lets movement_get read frame_info_type as an unsigned byte.
 // @retail 0x1c6dc0
 void c_animation_channel_movement_get(c_animation_channel const *channel, vector3f *movement, real *turn, long frame)
 {
@@ -211,10 +215,12 @@ void c_animation_channel_movement_get(c_animation_channel const *channel, vector
 	}
 }
 
-// Returns true if the channel has a graph and animation and writes the whole frame's position
-// and the change to the next key. Both outputs are zero without position keys.
-// A missing graph or animation returns false and leaves both outputs alone.
-// The local struct preserves the original compiler's code.
+// Returns true if the channel has a graph and clip and writes the whole frame's position
+// and change to the next key. Each key stores one frame's position.
+// The change is zero on the last frame. Without keys both outputs are zero.
+// A missing graph or clip returns false and leaves both outputs alone.
+// The local struct preserves the original compiler's code. The cast gives the position reader
+// the same view of the clip as the movement reader.
 // @retail 0x1c6c80
 bool c_animation_channel_frame_sample(c_animation_channel const *channel, real frame, vector3f *delta_out, vector3f *position_out)
 {
@@ -239,7 +245,7 @@ bool c_animation_channel_frame_sample(c_animation_channel const *channel, real f
 	return result;
 }
 
-// Records the types of upcoming frame events as bits in remaining_events.
+// Records upcoming frame event types as bits in remaining_events.
 // A positive rate includes events strictly after the fractional playback position.
 // A zero or negative rate includes events strictly before it, back to frame zero.
 // @retail 0x1c69b0
@@ -312,8 +318,8 @@ void c_animation_channel::set_frame_last()
 	delay_ticks = 0;
 }
 
-// Clamps the frame and updates the remaining events without reporting any. For a playing channel that
-// is neither paused nor ended, k_channel_is_ending_flag tells whether one more step reaches the end.
+// Clamps the frame and refreshes events without reporting them. During active playback,
+// checks whether one tick reaches the upper frame limit, ignoring the start delay.
 // @retail 0x1c6560
 void c_animation_channel::set_frame_position(real frame)
 {
@@ -365,7 +371,7 @@ void c_animation_channel::update(s_animation_state *state, animation_event_callb
 	}
 }
 
-// Moves to a fraction (0 to 1) of the animation and reports the events on the way. Ends any start delay.
+// Advances to a fraction (0 to 1) of the clip, canceling any delay and reporting enabled events.
 // @retail 0x1c6920
 void c_animation_channel::set_frame_ratio_and_advance(real ratio, s_animation_state *state,
 	animation_event_callback callback, long user)
@@ -414,7 +420,7 @@ real c_animation_channel::get_duration() const
 	return result;
 }
 
-// Returns the time in seconds of the animation's first primary event, or -1 if there is none.
+// Returns seconds from the start to the first primary event at rate 1, or -1 if absent.
 // @retail 0x1c6ee0
 real c_animation_channel::get_event_time() const
 {
@@ -461,9 +467,10 @@ bool c_animation_channel::allows_transition_offset() const
 }
 
 // Applies the pose where node_mask and the channel's arm mask allow it. k_channel_interpolates_flag
-// requests interpolation even for a channel advanced by hand. Playback at a nonzero rate also requests
-// it if the rate differs from 1 or the game runs at other than 30 ticks per second.
-// A delayed overlay requests its variants and leaves the pose alone.
+// requests interpolation even for manual advances. Playback at a nonzero rate also requests it
+// unless the rate is 1 at 30 ticks per second.
+// A delayed clip of nonzero type only requests the selected clip and all variants after the root.
+// The root here is the first clip in a list of alternatives for the same action.
 // @retail 0x1c6f60
 void c_animation_channel::sample(void const *render_model, real weight, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms, long unused, long object_index)
@@ -489,6 +496,7 @@ void c_animation_channel::sample(void const *render_model, real weight, dword co
 	{
 		interpolate = true;
 	}
+	// The arm lookup uses the saved tag table here and in sample_ratio to match the original's code.
 	tags = g_tag_instances;
 	graph_mask = NULL;
 	if (channel_flags & k_channel_left_arm_only_flag)
@@ -527,6 +535,7 @@ inline s_graph_entry *graph_sound_get(s_graph_tag *graph, long index)
 	return result;
 }
 
+// Looks up an effect by the type stored in a visual trigger. NONE gives no entry.
 inline s_graph_entry *graph_effect_get(s_graph_tag *graph, long index)
 {
 	s_graph_entry *result = NULL;
@@ -538,9 +547,9 @@ inline s_graph_entry *graph_effect_get(s_graph_tag *graph, long index)
 	return result;
 }
 
-// Hands the events from the lower of two frames up to, but not including, the higher one to the callback, and
-// returns the types of the frame events as bits. flags are those of the channel. frame_a above frame_b means the
-// animation plays backwards.
+// Returns enabled frame event types as bits and sends eligible events to the optional callback.
+// Include the lower frame and exclude the higher in either direction. frame_a above frame_b
+// means backward playback. Channel flags can suppress each event category.
 // @retail 0x1c7450
 long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword flags, real frame_a, real frame_b,
 	animation_event_callback callback, long user)
@@ -549,7 +558,7 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 	real lower = frame_a > frame_b ? frame_b : frame_a;
 	real upper = frame_a > frame_b ? frame_a : frame_b;
 
-	// Record every frame event in the interval even if there is no callback.
+	// Record enabled frame events even without a callback.
 	if (!(flags & k_channel_without_frame_events_flag))
 	{
 		long count = animation->event_count;
@@ -617,7 +626,7 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 					{
 						continue;
 					}
-					// Weapon sounds fall back to the root without a matching marker.
+					// Weapon sounds use the root if no marker matches. First-person callbacks ignore the marker.
 					if (play)
 					{
 						s_animation_frame_event notification;
@@ -692,9 +701,10 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 	return events;
 }
 
-// Advances the channel to the requested frame and reports the events it crosses.
-// At the end, playback stops or resumes at the loop frame. A loop to frame zero may pick another variant.
-// The callback can replace the animation, so each dispatch is followed by an id check.
+// Advances toward the requested frame and reports enabled events along the way.
+// At the end, playback stops or resumes at the loop frame. A loop to zero may pick another variant.
+// One advance handles at most one loop. Reverse playback holds at zero without ending the clip.
+// Each dispatch checks the clip ID afterward because a callback can replace the clip.
 // @retail 0x1c66a0
 void __stdcall c_animation_channel_advance(c_animation_channel *channel, real frame, s_animation_state *state,
 	animation_event_callback callback, long user)
@@ -768,9 +778,9 @@ void __stdcall c_animation_channel_advance(c_animation_channel *channel, real fr
 	}
 }
 
-// Returns true if the channel has a graph and animation and writes the current whole frame's
+// Returns true if the channel has a graph and clip and writes the current whole frame's
 // position and velocity per second at the playback rate. Both outputs are zero without keys.
-// A missing graph or animation returns false and leaves both outputs alone.
+// A missing graph or clip returns false and leaves both outputs alone.
 // @retail 0x1c6c00
 bool c_animation_channel::velocity_get(vector3f *position_out, vector3f *velocity) const
 {
@@ -809,8 +819,9 @@ void c_animation_channel::movement_rate_get(vector3f *velocity, real *turn_rate)
 	}
 }
 
-/* Blends the poses around the requested yaw and pitch. An aiming screen is a grid of animation
-   frames with one column per yaw step and one row per pitch step. See src/animation_node_sampling.cpp. */
+/* Samples a grid of animation frames for the requested yaw and pitch. It requests interpolation
+   across yaw columns and a blend between pitch rows unless close to one row.
+   See "Two frames" in src/animation_node_sampling.cpp for the limits on direct writes. */
 void animation_sample_aiming_screen(s_aiming_screen const *screen, s_graph_tag *graph,
 	c_animation_in_graph animation_id, long node_count,
 	real yaw, real pitch, real weight, s_graph_inheritance *inheritance, dword const *node_mask,
@@ -828,7 +839,7 @@ PRIVATE __forceinline dword const *animation_channel_get_node_mask(c_animation_c
 	return graph_mask;
 }
 
-// Samples the channel's aiming screen for a yaw and a pitch; does nothing if the animation has no screen.
+// Samples the aiming screen for a yaw and pitch. Even a missing screen can trigger variant requests.
 // @retail 0x1c7100
 void c_animation_channel::sample_aiming(real yaw, real pitch, real weight, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)

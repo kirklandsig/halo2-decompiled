@@ -84,13 +84,13 @@ enum
 	k_alert_baseline = 1,
 	k_alert_hazard = 2,
 	k_alert_fast_notice = 3,
-	k_actor_combat_alertness = 7 /* Combat for both the actor and its squad. */
+	k_actor_combat_alertness = 7 /* The actor enters combat at this level. The squad also requires a target. */
 };
 
 #define k_hazard_prediction_seconds 1.5f
 
-/* A higher type takes precedence. An equal type must beat hazard_distance, which stays
-   zero from selection until the next distance measurement. */
+/* Higher types win. A tie requires another object closer than hazard_distance.
+   Selection zeros the distance until the next measurement. */
 enum
 {
 	_hazard_none = 0,
@@ -107,16 +107,17 @@ enum
 	_hazard_own = 2
 };
 
-/* A ground point and its pathfinding sector, cached by the actor or used in a position search. */
+/* A ground point and its pathfinding sector, cached by the actor or used in a position search.
+   A sector is a patch of walkable ground. */
 struct s_location_view
 {
 	s_path_node_position point;
 	long sector_index;
 };
 
-/* One entry in the actor's circular history of firing positions. An empty entry holds g_firing_position_none.
-   When the actor switches positions, it asks to mark the old one. Recording a position again can
-   clear its mark but cannot add one. Both marked and unmarked positions count in the history test. */
+/* Each entry records a firing position in the actor's circular history. Empty entries hold g_firing_position_none.
+   Adopting a position requests a mark on the old one. Direct claims skip history.
+   Recording a position again can only clear its mark. The history test counts marked and unmarked positions. */
 struct s_reference_entry
 {
 	bool is_marked;
@@ -232,7 +233,7 @@ struct s_actor_view
 		long reassignment_squad_index;
 		word reassignment_squad_index_low;
 	};
-	short reassignment_ticks; /* NONE if no reassignment is pending. */
+	short reassignment_ticks; /* Ticks to next squad search. Starts at NONE, zero on success. */
 	byte unknown02e[2];
 	union
 	{
@@ -269,7 +270,8 @@ struct s_actor_view
 	long clump_index; /* Group of nearby actors on the same team. */
 	long next_clump_actor_index; /* Next actor in the clump. */
 
-	/* Alertness rises with danger. The decay timer accumulates while a drop in alertness is pending. */
+	/* Scripts can fix alertness. The decay timer builds during a pending drop.
+	   An unchanged level adds one tick even after a reset. */
 	short activity_mode;
 	union
 	{
@@ -329,7 +331,8 @@ struct s_actor_view
 	};
 	byte unknown22b;
 
-	/* Position, vehicle seat, facing and health as of the last update from the unit. */
+	/* Unit motion, seat and health. Drivers face along the vehicle.
+	   Swarms clear this block and sample their first creature's motion. */
 	point3f head_position;
 	point3f position;
 	vector3f object_forward; /* Facing of the sampled object. */
@@ -412,7 +415,8 @@ struct s_actor_view
 	short player_attention_loss_ticks;
 	byte unknown322[2];
 
-	/* Counts of nearby friends and threats, and the targets chosen from the prop references. */
+	/* The actor counts allies and threats and selects targets from its prop references.
+	   Close allies are within 8 units or fighting the same target. Nearby allies are at least partly visible within 3 units. */
 	char hostile_prop_count;
 	char detected_hostile_count;
 	char close_ally_count;
@@ -427,8 +431,8 @@ struct s_actor_view
 	byte unknown341[3];
 	long threat_prop_ref_index; /* Threat to retreat from. */
 	long sight_blocker_index;
-	byte threat_detection_flags[0x350 - 0x34c]; /* A recent sighting sets the first byte. */
-	long lost_contact_ticks; /* NONE at creation. Current contact resets the count. */
+	byte threat_detection_flags[0x350 - 0x34c]; /* Byte 0 marks _threat_recently_seen or higher. */
+	long lost_contact_ticks; /* NONE until first contact. Perception or a recent hit resets it. */
 	bool reduces_target_bonus;
 	byte unknown355[0x358 - 0x355];
 
@@ -452,14 +456,14 @@ struct s_actor_view
 	vector3f hazard_velocity;
 	point3f predicted_hazard_position;
 	real hazard_distance;
-	real hazard_midpoint_distance_squared; /* Measured to the previous midpoint before the prediction changes. */
+	real hazard_midpoint_distance_squared; /* Each sample measures the distance to the previous predicted midpoint. */
 	real hazard_bounds_radius;
 	union
 	{
 		point3f hazard_midpoint;
 		long hazard_midpoint_bits[sizeof(point3f) / sizeof(long)];
 	};
-	short hazard_ticks; /* Time remaining, or NONE if unknown. Moving vehicles leave this at zero. */
+	short hazard_ticks; /* Ticks left or NONE if unknown. Starts at zero and stays zero for moving vehicles. */
 	byte unknown3ae[2];
 
 	/* Events that can interrupt a behavior or bring the actor to an ally's aid. */
@@ -476,7 +480,7 @@ struct s_actor_view
 	real felt_threat;
 	real smoothed_threat;
 
-	/* Crossing a friendly line of fire can make the actor crouch or wait. */
+	/* Only a player's firing line extends crouching. Recent player fire can also halt an approach. */
 	union
 	{
 		byte firing_line_flags[k_actor_firing_line_flag_count];
@@ -499,17 +503,16 @@ struct s_actor_view
 	bool has_evaded;
 	bool uses_search_areas;
 	byte unknown3f3;
-	/* An object can supply a set of moving firing points. Passing the attachment test
-	   resets the failure count even if the set then proves unusable. */
+	/* An object can supply moving firing points. Passing the attachment test resets
+	   failures, so only failed attachment tests can raise the count above one. */
 	long location_record_index;
 	long location_record_owner_index;
 	short location_record_failed_update_ticks;
-	short position_history_index; /* Last new entry. Changing a mark leaves the index alone.
-	                                The next insertion wraps to zero at the end. */
+	short position_history_index; /* The index starts at the last slot and advances only for new entries, wrapping to zero. */
 	s_reference_entry firing_position_history[k_firing_position_history_count];
 	s_reference claimed_firing_position; /* g_firing_position_none until the actor claims one. */
 
-	/* Behaviors renew these requests for aim, gaze, posture and movement each tick. */
+	/* Each behavior tick clears aim, gaze, posture and movement requests but keeps the movement goal. */
 	short aiming_mode;
 	byte unknown41e[0x420 - 0x41e];
 	short aiming_direction_type;
@@ -529,7 +532,7 @@ struct s_actor_view
 	bool requests_precise_facing;
 	byte unknown44e[0x450 - 0x44e];
 	dword requested_animation_mode; /* NONE lets the actor choose from its activity and flags. */
-	short axis_override; /* Facing axis, or NONE for automatic selection. */
+	short axis_override; /* Walking axis relative to facing, or NONE for automatic selection. */
 	bool has_direct_movement;
 	byte unknown457[0x458 - 0x457];
 	vector3f direct_movement_vector;
@@ -681,7 +684,7 @@ struct s_actor_view
 		byte stuck_flag;
 	};
 	byte unknown5d9;
-	short stuck_ticks;	/* ticks in which the actor has stayed within 0.03 of stuck_reference_position */
+	short stuck_ticks;	/* Moving ticks within 0.03 units of the reference position. */
 	point3f stuck_reference_position;
 	short isolated_search_count;
 	byte unknown5ea[0x5ec - 0x5ea];
@@ -702,7 +705,7 @@ struct s_actor_view
 	short movement_pause_ticks;
 	short fire_inhibit_ticks;
 
-	/* Launch velocity for a jump and the last perch chosen in flight. */
+	/* Jump velocity, perch position and surface normal saved before takeoff. */
 	bool has_jump_velocity;
 	byte unknown623;
 	real jump_direction_x;
@@ -757,8 +760,8 @@ struct s_actor_view
 	byte unknown68a[2];
 	long override_target_index;
 	byte override_vector_tail[sizeof(vector3f) - sizeof(long)];
-	long idle_aiming_timer; /* Ticks until the actor can choose a new direction. */
-	long idle_looking_timer; /* Ticks until the actor can choose a new look direction. */
+	long idle_aiming_timer; /* Ticks left on the idle aim unless replaced early. */
+	long idle_looking_timer; /* Ticks left on the glance. A new idle aim resets both timers. */
 	short idle_aiming_direction_type;
 	byte unknown6a2[2];
 	long idle_aiming_target_index;
@@ -814,8 +817,7 @@ struct s_actor_view
 	short shot_delay; /* Ticks. */
 	short blocked_ticks;
 	byte special_cooldown_bytes[sizeof(short)]; /* Ticks before another special fire attempt. */
-	short remaining_vehicle_charge_attempts; /* After a gunner special attack, three charge attempts with a gunner special weapon
-	                                         must pass before another special attack. Attempts without a target count. */
+	short remaining_vehicle_charge_attempts; /* After selecting a gunner special attack, the driver must attempt three charges with a gunner special weapon before the next special attack. Attempts without a target count. */
 	byte special_fire_flags[0x710 - 0x70c]; /* Pending special fire and barrel choices. */
 	real firing_pattern_blend;
 	union
@@ -826,12 +828,10 @@ struct s_actor_view
 	byte unknown715[3];
 	long burst_start_time; /* Game tick of the last burst start. NONE initially and during primary-only fire. */
 	real burst_distance; /* Head to initial target in world units, including scatter. */
-	/* Counts short impacts across bursts. Only shots fired since the current burst at a prop began
-	   can change the count. Shots affected by gravity do not count.
-	   A shot at least half a unit short of the burst distance raises the count unless it hits an object
-	   with the same root as the target. The root is the topmost object in a chain of attachments.
-	   Such hits and shots that travel far enough lower the count. Movement resets the count and
-	   prevents further changes from shots in that burst. */
+	/* Movement resets this count across bursts and stops counting for the current burst. Only shots without gravity
+	   fired since the latest burst began count, and the biped must target a prop at impact. Add one if travel before
+	   the impact step falls at least 0.5 units short of burst_distance, unless the hit object and target share the same
+	   outermost parent. Otherwise subtract two, down to zero. */
 	short short_impact_count;
 
 	/* The current shot can follow a prop or a point. s_actor_combat_view spells out the aim and burst fields. */
@@ -879,9 +879,13 @@ struct s_actor_view
 	{
 		struct
 		{
-			dword unknown0 : 13;
+			// Bit numbers refer to the whole unit_action_requests word copied to the unit's buttons.
+			// Crouch is bit 0, jump 1, precise facing 3 and boost 11.
+			dword low_action_flags : 13;
 			dword phantom_power_button : 1; /* Vehicle melee sets this within horizontal range. */
-			dword unknown14 : 18;
+			// Bit 15 supplies a look point. Primary and secondary triggers use bits 16 and 17
+			// for the main hand and 21 and 22 for the offhand. Bit 27 requests a lowered weapon.
+			dword high_action_flags : 18;
 		} unit_action_bits;
 		dword unit_action_requests;
 	};
@@ -891,11 +895,11 @@ struct s_actor_view
 	vector3f output_reference;
 	vector3f output_aiming;
 	vector3f output_looking;
-	vector3f output_point; /* World point for the unit to look at. */
+	vector3f output_point; /* World look point when bit 15 of unit_action_requests is set. */
 
 	/* Command scripts queued for this actor. */
 	long first_command_script_index;
-	long active_command_script_index;	/* Currently running script, or NONE. */
+	long active_command_script_index;	/* Active script, including a suspended script, or NONE. */
 	byte unknown860[4];
 	s_cs_state order;
 };

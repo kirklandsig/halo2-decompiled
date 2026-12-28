@@ -62,7 +62,7 @@ long __fastcall player_control_find_aimed_player(long user_index);
 short __fastcall player_control_requested_magnification_index(long user_index);
 
 /* Makes the local players that aim at an object which is being deleted forget it. */
-void __fastcall player_control_on_object_deleted(long datum_index);
+void __fastcall player_control_on_object_deleted(long object_index);
 
 /* Records actions including Start and Back in action_mask, where scripts look for them, then applies
    the scripts' restrictions to the sample. Suppressing use leaves its down bit intact.

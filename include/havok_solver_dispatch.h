@@ -37,7 +37,7 @@ struct s_havok_solver_velocity_accumulator
 	signed char kind;
 	unsigned char metadata[11];
 	/* A set flag lets the row builders use a constraint axis without rotating it. */
-	unsigned char axes_already_local;
+	unsigned char uses_world_angular_axes;
 	unsigned char padding_before_velocities[3];
 	__m128 linear; /* The velocity of the centre, in the world's coordinates. */
 	__m128 angular; /* Angular velocity in body coordinates for diagonal inertia or world coordinates for a sphere. */
@@ -87,7 +87,7 @@ struct s_havok_angular_row_cursor : s_havok_angular_jacobian_row
 long __cdecl havok_solver_execute_constraints(s_havok_solver_step *step, unsigned char *operations,
 	s_havok_solver_velocity_accumulator *bodies, float *impulses);
 
-CHECK_OFFSET(s_havok_solver_velocity_accumulator, axes_already_local, 0xc);
+CHECK_OFFSET(s_havok_solver_velocity_accumulator, uses_world_angular_axes, 0xc);
 CHECK_OFFSET(s_havok_solver_velocity_accumulator, accumulated_linear, 0x40);
 CHECK_SIZE(s_havok_solver_velocity_accumulator, k_havok_solver_body_size);
 CHECK_OFFSET(s_havok_solver_step, substep_time, 0x10);

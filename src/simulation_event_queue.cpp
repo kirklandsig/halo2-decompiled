@@ -98,7 +98,7 @@ void replication_node_start(s_replication_event_node *node, s_replication_event_
 	} while (i < k_event_channel_count);
 	if (!has_recipient)
 	{
-		owner->manager->release_entity_holds(node);
+		owner->dispatcher->release_entity_holds(node);
 		s_replication_event_node **link = &owner->head;
 		if (*link)
 		{
@@ -139,7 +139,7 @@ long simulation_world_get_controlled_unit(void *world, long index)
 	else if (index < k_control_count)
 	{
 		long slot = index - k_player_control_count;
-		if (((c_simulation_world_state *)world)->actors[slot].actor_index != NONE)
+		if (((c_simulation_world_state *)world)->actors[slot].actor_slot_index != NONE)
 			unit_index = ((c_simulation_world_state *)world)->actors[slot].unit_index;
 	}
 	return unit_index;
@@ -301,7 +301,7 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 // Preparing controls clears the dry-fire flags it reports.
 // Both distribution loops use byte addresses for unaligned packet copies to match the original's code.
 // destination points to VIEW_STORAGE(view)->control_channel. Each loop copies the packet into
-// controls[index] and sets the corresponding bit in active_mask.
+// controls[index] and sets the corresponding bit in pending_control_mask.
 // @retail 0x69b50
 void simulation_world_distribute_actor_controls(c_simulation_world_state *world, dword mask, const byte *input)
 {
@@ -310,11 +310,11 @@ void simulation_world_distribute_actor_controls(c_simulation_world_state *world,
 	s_simulation_world_actor *actor = world->actors;
 	for (; i < k_actor_control_count; i++, cursor += (long)sizeof(s_unit_control_input), actor++)
 	{
-		if (actor->actor_index != NONE && (mask & (1 << i)))
+		if (actor->actor_slot_index != NONE && (mask & (1 << i)))
 		{
 			s_simulation_control_packet packet;
 			simulation_control_from_actor_state(cursor, &packet, actor->unit_index);
-			long index = actor->actor_index + k_player_control_count;
+			long index = actor->actor_slot_index + k_player_control_count;
 			s_view_iterator iterator = { k_distributed_client_view_mask, 0 };
 			c_simulation_view *view;
 			while (world_next_view(world, &iterator, &view))
@@ -324,7 +324,7 @@ void simulation_world_distribute_actor_controls(c_simulation_world_state *world,
 				{
 					memcpy(destination + (long)offsetof(c_control_replicator, controls) + index * (long)sizeof(packet),
 						&packet, sizeof(packet));
-					((c_control_replicator *)destination)->active_mask |= 1 << index;
+					((c_control_replicator *)destination)->pending_control_mask |= 1 << index;
 				}
 			}
 		}
@@ -363,7 +363,7 @@ void simulation_world_distribute_player_controls(c_simulation_world_state *world
 						{
 							memcpy(destination + (long)offsetof(c_control_replicator, controls) + index * (long)sizeof(packet),
 								&packet, sizeof(packet));
-							((c_control_replicator *)destination)->active_mask |= 1 << index;
+							((c_control_replicator *)destination)->pending_control_mask |= 1 << index;
 						}
 					}
 				}
@@ -427,7 +427,7 @@ void simulation_controller_set_action(s_simulation_controller *controller, s_pla
 		{
 			long index = controller->player_index;
 			memcpy(&destination->controls[index], &packet, sizeof(packet));
-			destination->active_mask |= 1 << index;
+			destination->pending_control_mask |= 1 << index;
 			if (controller->control_mode == _control_local_client && valid)
 				destination->set_pending_motion(index, &motion);
 		}

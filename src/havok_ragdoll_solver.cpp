@@ -121,7 +121,7 @@ void c_havok_ragdoll::build(s_havok_solver_input const *input, s_havok_solver_ou
 		friction_rows.friction_limit = friction;
 		friction_rows.axes = first_body->transform()->rotation;
 		friction_rows.count = k_friction_row_count;
-		friction_rows.values = (s_havok_friction_axis_result const *)&results[k_frictionless_result_count];
+		friction_rows.axis_results = (s_havok_friction_axis_result const *)&results[k_frictionless_result_count];
 		havok_solver_add_angular_friction(&friction_rows,
 			(s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 	}

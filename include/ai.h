@@ -12,7 +12,7 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* Indices in s_actor_view::animation_mode_flags. Skipping the idle turn takes priority. */
+/* Indices in s_actor_view::animation_mode_flags. Explicit mode wins, then skip idle turn, then retreat. */
 enum e_actor_animation_mode_request
 {
 	_actor_mode_request_retreat = 0,
@@ -68,7 +68,7 @@ extern bool g_visibility_query_buffer_borrowed;
 /* Free all AI player slots and cancel seat reservations. */
 void __fastcall ai_players_reset(void);
 
-/* Gives a player a free record in the AI. It does so only in the campaign. */
+/* Gives a campaign player the first free AI record, if any. */
 void __fastcall ai_player_add(long player_index);
 
 /* Returns the player's slot in g_ai_player_records or NONE if no slot matches.
@@ -82,11 +82,11 @@ s_ai_player *__fastcall ai_player_get(long player_index);
 /* Cancel every player reservation for a seat in the deleted vehicle. */
 void __fastcall ai_players_unit_deleted(long unit_index);
 
-/* Passes the direction and strength of a damage impulse to the actor controlling the unit. */
+/* While AI is active, passes the damage impulse direction and strength to the unit's actor, if any. */
 void __fastcall ai_on_unit_damage_impulse(long unit_index, real shake, vector3f const *direction);
 
-/* Returns true if a player controls the unit and the unit's team is not hostile to the actor's team.
-   On success, notify asks the actor to give up its vehicle seat to the player. */
+/* Returns true for a player-controlled unit whose team is not hostile to the actor's team.
+   On success, notify asks a seated actor to give up its vehicle seat. Refusal leaves the result unchanged. */
 bool __fastcall ai_unit_is_friendly_player(long unit_index, long actor_index, bool notify);
 
 /* Returns the index of the unit credited with the damage, or NONE if the object is missing or is not a unit.
@@ -94,8 +94,8 @@ bool __fastcall ai_unit_is_friendly_player(long unit_index, long actor_index, bo
    Otherwise the driver gets credit, or the unit itself if it has no driver. */
 long __fastcall ai_resolve_damage_source(long object_index, bool credit_gunner);
 
-/* Builds a mask of clusters with awake actors and always returns true.
-   Clears the mask for count clusters before marking them. The mask stays empty while the AI is off. */
+/* Clears the mask for count clusters, marks those with awake actors and always returns true.
+   Inactive AI leaves the mask empty. Disabling updates alone does not. */
 bool __fastcall ai_build_actor_cluster_mask(dword *mask, short count);
 
 /* Return the minimum smoothed threat needed to speak a line. Dialogue levels 1 through 8
@@ -111,13 +111,14 @@ long __fastcall ai_resolve_vehicle_parent(long object_index);
 /* Allocates everything the AI keeps in the game state. */
 void ai_allocate_game_state(void);
 
-/* Unlink creatures from their swarms, invalidate the map pools and switch off the AI. */
+/* If active, unlinks creatures from their swarms, invalidates the map pools and shuts down the AI. */
 void ai_dispose_from_old_map(void);
 
-/* Ask riders from outside bsp_index to dismount immediately from the player's mount. */
+/* Asks riders on the player's vehicle or biped to dismount immediately
+   if their actors' level section (structure BSP) differs from bsp_index. */
 void __fastcall ai_dismount_other_bsp_riders(long player_index, short bsp_index);
 
-/* Deletes the flocks when the game leaves a section of the level (structure BSP). */
+/* Clears the flocks when the game leaves a section of the level (structure BSP) while the AI is active. */
 void ai_clear_structure_flocks(void);
 
 /* Borrow one of two scratch buffers or return NULL if both are in use. */
@@ -126,13 +127,14 @@ byte *__fastcall ai_scratch_buffer_get(void);
 /* Takes a scratch buffer back. After the last one the memory returns to its owners. */
 void __fastcall ai_scratch_buffer_release(byte *address);
 
-/* List sleeping unassigned actors and inactive squads with units, oldest first.
-   Skip entries with no recorded time. The collector's level and size arguments are unused. */
+/* Lists sleeping unassigned actors and inactive squads with units, oldest first.
+   Fills the list with actors first, skipping entries without a recorded time.
+   Ignores level and size. The list is empty while the AI is inactive. */
 void __stdcall ai_importance_list_build(long level, s_ai_importance_list *list, long size);
 
-/* Writes the position the AI uses for an object.
-   Use the body marker of a biped, vehicle or creature, the center of mass of an unattached
-   physics object or the center of the bounding sphere for any other object. */
+/* Writes the object's AI position. Bipeds, vehicles and creatures use the body marker
+   or the first model node. Other unattached physics objects use the main body's center
+   of mass or, without a main body, the object's position. Others use the bounding sphere's center. */
 void __fastcall ai_object_get_position(long object_index, point3f *position);
 
 /* Forwards an effect's request to spawn creatures if the AI is active and character_index defines a swarm. */
@@ -147,18 +149,19 @@ bool __fastcall ai_has_checkpoint_threat(long *unit_index);
 /* Returns true if an enemy threatens any player enough to block a cooperative respawn. */
 bool __fastcall ai_is_respawn_blocked(void);
 
-/* Updates the firing actor's count of shots falling short during a stationary burst.
-   This only happens while AI is active. hit_object_index is the object the projectile struck, or NONE. */
+/* While the AI is active, tracks shots that fall short of a biped actor's target
+   during its current stationary burst. Ignores projectiles affected by gravity.
+   hit_object_index is the object struck, or NONE. */
 void __stdcall ai_on_projectile_impact(long projectile_index, long hit_object_index);
 
 /* Starts the AI for a new map. Clears the map records, rebuilds the campaign player records
    and loads the scenario's squads. In multiplayer the AI stays off. */
 void ai_reset_map_state(void);
 
-/* Collect capsules for other bipeds on foot in the clump and for nonhostile bipeds the actor
-   perceives on foot with body vitality left. Collect up to maximum_count from these two groups.
-   Unless the player team is hostile, allow extra space for player bipeds outside the actor's
-   vehicle. They can exceed that limit. Return the number of capsules written. */
+/* Returns the number of friendly fire capsules written. Takes up to maximum_count
+   from other clump bipeds on foot, then nonhostile bipeds perceived on foot with body vitality left.
+   Unless the player team is hostile, allow one extra capsule per player outside the actor's
+   vehicle. Player capsules can duplicate earlier ones and exceed maximum_count. */
 short __stdcall ai_collect_friendly_fire_capsules(
 	long actor_index, short maximum_count, s_ai_capsule_view *capsules);
 
@@ -166,11 +169,9 @@ short __stdcall ai_collect_friendly_fire_capsules(
    swarm root. Return the actor index or NONE on failure. */
 long __stdcall actor_create(long definition_index);
 
-/* Tells whether a shot from origin along the full length of direction clears the friendly bipeds
-   collected by ai_collect_friendly_fire_capsules. Skips excluded_object.
-   If supplied, blocking_index gets the index of the actor's link to the first blocker's shared
-   prop, or NONE. Collection order decides which blocker comes first.
-   A clump member can block the shot even when blocking_index receives NONE. */
+/* Returns true if the shot from origin to origin + direction clears the friendly bipeds
+   collected by ai_collect_friendly_fire_capsules, ignoring excluded_object.
+   blocking_index, if supplied, gets the actor's link to the first blocker's shared prop, or NONE if the shot clears or the link is missing. */
 bool __fastcall ai_firing_line_is_clear(
 	long actor_index, long excluded_object, point3f const *origin, vector3f const *direction,
 	long *blocking_index);

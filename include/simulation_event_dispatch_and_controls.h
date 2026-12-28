@@ -1,8 +1,14 @@
-/* In a distributed game each remote machine gets one packet client. It shares packet space
-   among events, changes to entities and unit controls, giving priority to what that machine's
-   players can see. A good place to begin is c_replication_view_storage, near the end: it holds what one view (the
-   connection to one machine) needs, the packet client and its three channels. The views share one event queue.
-   c_simulation_event_dispatcher connects that queue to the game's event definitions. */
+/* How the machines of a distributed game share their packets. Such a game sends changes to single entities (things that
+   the machines share, such as a unit) instead of whole ticks. A view is this machine's end of the connection to one other
+   machine. Each view has a packet client with three channels: events, entities and the controls of units (characters
+   and vehicles). The channels offer what they have to send, and the packet client takes the offers in the order of
+   their priority. Most priorities depend on how near a thing is to the other machine's players and on where they look.
+   Begin with c_replication_view_storage near the end, which holds all this for one view, and then read
+   c_replication_packet_client and c_view_replicator, the interface of a channel. The entity channel has a header of its
+   own, replication_entity_channel.h. The views share one queue of events (s_replication_event_queue), and
+   c_simulation_event_dispatcher connects it to the definitions of the event types.
+   The functions at the end belong to the relevance source, the event queue, the entity channel's messages
+   (replication_entity_messages.cpp) and the controls of actors. */
 
 #ifndef SIMULATION_EVENT_DISPATCH_AND_CONTROLS_H
 #define SIMULATION_EVENT_DISPATCH_AND_CONTROLS_H
@@ -23,21 +29,23 @@ enum
 {
 	_payload_control = 9,
 	_payload_motion = 10,
-	_payload_entity_creation = 0xc,
-	_payload_entity_state = 0xd,
-	_payload_event = 0xe
+	_payload_entity_creation = 12,
+	_payload_entity_state = 13,
+	_payload_event = 14
 };
 
 enum
 {
+	/* The slots of unit controls: the players' come first, then the actors' (characters that the AI plays). */
 	k_player_control_count = k_variant_player_limit,
 	k_actor_control_count = k_tick_actor_capacity,
 	k_control_count = k_player_control_count + k_actor_control_count,
-	/* sets of e_simulation_view_type */
+	/* Sets of e_simulation_view_type. An authority view stands for the host, a client view for one of its clients. */
 	k_authority_view_mask = (1 << _view_synchronous_authority) | (1 << _view_distributed_authority),
 	k_synchronous_client_view_mask = 1 << _view_synchronous_client,
 	k_distributed_client_view_mask = 1 << _view_distributed_client,
 	k_client_view_mask = k_synchronous_client_view_mask | k_distributed_client_view_mask,
+	/* One event channel for each other machine. */
 	k_event_channel_count = k_replication_entity_channel_count
 };
 
@@ -46,7 +54,7 @@ enum
 	k_event_entity_limit = 2        /* the entities that an event names */
 };
 
-/* Channel order in each packet. */
+/* The channels of a packet client, in the order of their parts in a packet. */
 enum e_packet_channel
 {
 	_packet_channel_events,
@@ -59,7 +67,8 @@ enum e_packet_channel
 class c_replication_relevance_source;
 struct s_replication_event_node;
 
-/* One decoded payload in a packet. Packet cleanup frees data unless the channel has taken it. */
+/* One decoded payload of a packet. The packet client frees data when it is done with the packet, unless the channel has
+   taken the payload over and cleared the pointer. */
 struct s_replication_payload_item
 {
 	short size;  /* Bytes in memory. */
@@ -69,27 +78,25 @@ struct s_replication_payload_item
 CHECK_SIZE(s_replication_payload_item, 8);
 CHECK_OFFSET(s_replication_payload_item, data, 4);
 
-/* Each block holds one entity operation, event or control. In the entity channel's view
-   (s_replication_entity_block), definition_index is the operation and index is the first handle.
-   For events they are the event type and NONE, and
-   event_references starts with up to two handles. Controls use index for the unit's control slot.
-   The payload items share storage with the raw words used by the event channel. */
+/* One decoded message of a channel: an entity operation, an event or the controls of one slot.
+   An event has its type in definition_index, NONE in index and the handles of its two entities at the start of
+   event_references, NONE for each absent one. Controls have NONE in definition_index and their slot in index.
+   The entity channel fills the same bytes as s_replication_entity_block, which begins with the operation and the first
+   handle. */
 struct s_replication_receive_block
 {
 	long definition_index;
 	long index;
 	byte event_references[sizeof(s_replication_entity_block_info)];
 	long count;  /* Item slots, including empty slots for absent control or motion. */
-	union
-	{
-		void *data[k_replication_payload_capacity * sizeof(s_replication_payload_item) / sizeof(void *)];
-		s_replication_payload_item items[k_replication_payload_capacity];
-	};
+	s_replication_payload_item items[k_replication_payload_capacity];
 };
 CHECK_SIZE(s_replication_receive_block, 0x80);
 CHECK_OFFSET(s_replication_receive_block, items, 0x40);
 
-/* The event and control channels need only the stream position to write their end marker. */
+/* The start of an s_bitstream up to its position, which is all that the end marker of the events or controls needs.
+   Moving the position on by one bit makes that marker, a zero bit, because the packet client clears a channel's buffer
+   before the channel writes and a write that is taken back clears its bits again. */
 struct s_replication_stream_cursor
 {
 	byte unknown00[offsetof(s_bitstream, bit_position)];
@@ -97,51 +104,60 @@ struct s_replication_stream_cursor
 };
 CHECK_OFFSET(s_replication_stream_cursor, bit_position, 0x10);
 
-/* The packet client asks each channel for candidates, then tries them in priority order.
-   The packet key is its sequence number. Each channel ends with a marker even when empty.
+/* One channel of a view, as the packet client calls it. The packet client asks each channel for candidates, then has them
+   written in the order of their priority. A channel's part of the packet ends with a marker even if it has nothing to
+   send. The key of a packet is its sequence number.
    Here and in the classes below, observers, payload, stream and buffer carry an address where they are a long. */
 class c_view_replicator
 {
 public:
+	/* Returns true if the channel has something to send. */
 	virtual bool has_pending_work() { return false; }
 
-	/* Returns the number of candidates written to entries, up to max_count. observers points
-	   to the recipient's s_replication_observer_set. */
+	/* Lists what the channel offers for the next packet as s_replication_update_candidate in entries. Returns their
+	   number, at most max_count. observers points to the recipient's s_replication_observer_set. */
 	virtual long list_candidates(long observers, long max_count, void *entries) { return 0; }
 
 	/* Returns the number of bits needed to end this channel's part of the packet.
 	   Events and controls end with one zero bit. The entity channel reserves a message type. */
 	virtual long get_terminator_bits();
 
-	/* Writes one candidate into the packet. The first argument carries an event node or a slot index.
-	   Roll back a write that would leave fewer than reserved_bits for the rest of the packet. */
+	/* Writes one candidate into the packet. The first argument is an event's node or, as a number, the slot of an entity
+	   or control. A write that would leave fewer than reserved_bits for the rest of the packet is taken back. */
 	virtual void write_item(s_replication_event_node *node, long entity_operation, long observers,
 		long key, s_bitstream *stream, long reserved_bits) {}
+
+	/* Ends this channel's part of the packet with one zero bit. The entity channel writes a message type instead. */
 	virtual void write_terminator(long key, s_replication_stream_cursor *stream);
 
 	/* Reads this channel's part of the packet into blocks and returns an e_replication_read_error.
 	   The output count includes completed blocks even on failure so the packet client can free them. */
 	virtual long read_blocks(dword key, s_bitstream *stream, long max_blocks,
 		s_replication_receive_block *blocks, long *count_out) { return 0; }
+
+	/* Carries out one received block. A channel that takes a payload over clears the payload's pointer in the block. */
 	virtual void apply_block(s_replication_receive_block *block) {}
 
-	/* Tells the channel that the packet arrived before its turn to retire.
-	   The pointer value is the packet's sequence number. */
+	/* Reports that a packet has arrived while an older one is still open. The packet retires later, when its turn comes
+	   in the order of sending, and packet_retired reports that. The game never makes this early report to a channel:
+	   a view registers its packet client only for the final one (k_view_handler_flags in
+	   simulation_remote_machine_view.cpp). key holds the packet's sequence number and is no address. */
 	virtual void packet_delivered(void *key) {}
 
-	/* Reports delivery or loss. The channel can retry lost changes. */
+	/* Reports that a packet has retired, delivered or lost. Packets retire in the order of sending. The channel can send
+	   lost changes again. */
 	virtual void packet_retired(long key, bool is_delivered) {}
 };
 
-/* The packet client sorts these offers by priority. Only the entity channel sets entity_operation
-   to an e_replication_entity_message. The other channels give NONE. */
+/* What a channel offers for the next packet. The packet client sorts the offers of all channels by priority. Only the
+   entity channel sets entity_operation to an e_replication_entity_message. The other channels give NONE. */
 struct s_replication_update_candidate
 {
 	long channel_index;
 	real priority;
 	long size;  /* Estimated bits in the packet. */
 	long entity_operation;
-	long index;  /* Entity or control slot. The event channel stores a node here. */
+	long index;  /* Entity or control slot. The event channel stores a node here (s_replication_event_candidate). */
 };
 
 /* The relevance source (c_replication_relevance_source), as the control channel calls it. */
@@ -153,8 +169,9 @@ public:
 		long *update_interval) {}
 };
 
-/* Each view shares the same slots for incoming and outgoing controls. Players use slots 0 to 15
-   and actors use 16 to 31. A slot can carry control, motion or both. */
+/* The control channel of one view, which sends and receives the controls and motion of units. Players use slots 0 to 15
+   and actors 16 to 31. A slot can carry control, motion or both, and incoming and outgoing ones share its storage.
+   The channel does not remember what a packet carried, so it does not send lost controls again. */
 class c_control_replicator : public c_view_replicator
 {
 public:
@@ -163,7 +180,9 @@ public:
 
 	virtual bool has_pending_work();
 
-	/* Rates pending controls by age and relevance. Motion alone has a fixed priority. */
+	/* Lists the slots with something to send and returns their count. The priority of a control depends on the unit's
+	   relevance and on whether its update interval has passed since the slot last sent anything. Motion alone has a
+	   fixed priority, and so does the control of a slot that has sent nothing for control_staleness_time. */
 	virtual long list_candidates(long observers, long max_count, void *entries);
 
 	/* Writes the pending control, motion or both for one slot. The candidate passes its slot number
@@ -176,56 +195,62 @@ public:
 	virtual long read_blocks(dword key, s_bitstream *stream, long max_blocks,
 		s_replication_receive_block *blocks, long *count_out);
 
-	/* Saves each received part until the simulation takes it. */
+	/* Keeps the received control and motion for the simulation to take. A later block replaces either part, even if the
+	   simulation has not taken the earlier one. */
 	virtual void apply_block(s_replication_receive_block *block);
 
-	/* Clears the pending and received masks and the send times for a new view. */
+	/* Makes the channel ready for a new view. Sets the relevance source and clears the pending and received masks and the
+	   send times. */
 	void reset(c_control_relevance_source *new_source);
 
 	/* Returns true if it copies the latest control for this slot and clears its received bit.
 	   Returns false without touching packet if none is waiting. */
 	bool take_received_control(long index, s_simulation_control_packet *packet);
 
-	/* Copies the motion for this control slot, replacing any motion still waiting to be sent. */
+	/* Queues the motion of this control slot, replacing any motion still waiting to be sent. */
 	void set_pending_motion(long index, s_player_object_motion const *motion);
 
 	long child_index;  /* e_packet_channel in the view's packet client. */
 	bool initialized;
 	byte unknown09[3];
 	c_control_relevance_source *source;
-	dword active_mask;  /* Controls waiting to be sent. */
+	/* Each mask has one bit per slot. A received part waits until the simulation takes it. */
+	dword pending_control_mask;  /* Controls waiting to be sent. */
 	dword received_control_mask;
 	s_simulation_control_packet controls[k_control_count];
-	dword times[k_control_count];  /* Network time of the last send in milliseconds, initially zero. */
-	dword pending_motion_mask;
+	dword last_send_times[k_control_count];  /* Network time in milliseconds when the slot last sent anything, or zero. */
+	dword pending_motion_mask;  /* Motion waiting to be sent. */
 	dword received_motion_mask;
 	s_player_object_motion motion_states[k_control_count];
 };
 
-/* The dispatcher reads the start of the queue's s_replication_event_node through this view. */
+/* The start of an s_replication_event_node, as the dispatcher and the event definitions read it. */
 struct s_simulation_event_header
 {
 	long has_started;
-	long type;
+	long type;  /* e_simulation_event */
 	byte time_and_timeout[2 * sizeof(long)];  /* Start time and timeout in milliseconds. */
 	long handles[k_event_entity_limit];  /* NONE for each absent entity. */
 };
 
-/* The dispatcher calls the event types defined in event_definitions.h through these slots.
-   A definition names up to two entities. Payload sizes are decoded bytes and estimates are bits.
-   In apply, entities holds the address of the array of entity handles, or zero if there are none.
-   The definitions return a bool from apply. The dispatcher ignores it, so its view of apply returns void. */
+/* The definition of one type of event, as the dispatcher calls it: what the event sends and what it does on the machine
+   that receives it. The definitions stand in event_definitions.h and derive from c_event_definition there, with two
+   exceptions. c_device_touch_event is in simulation_item_events.cpp, and c_game_engine_event has the same methods
+   without deriving. event always points to the header of a whole s_replication_event_node, because some definitions read
+   the payload pointer behind the header. Payload sizes are decoded bytes and estimates are bits. */
 class c_simulation_event_definition
 {
 public:
 	virtual long event_type() { return 0; }
-	virtual void event_name_slot() {}
+	virtual void event_name_slot() {}  /* c_event_definition::get_event_name, which the dispatcher never calls. */
 	virtual long payload_size() { return 0; }
 	virtual long entity_count() { return 0; }
 
 	/* Returns true if the event can still be sent while its entities await deletion.
 	   Such an event holds its entities until it leaves the queue. */
 	virtual bool allows_pending_deletion() { return false; }
+
+	/* Returns true if the event concerns this recipient. While it returns false, the event is not offered to it. */
 	virtual bool applies_to_recipient(s_simulation_event_header *event,
 		s_replication_observer_set *observers) { return false; }
 	virtual void estimate_bits(s_simulation_event_header *event,
@@ -240,28 +265,34 @@ public:
 	virtual void describe(s_simulation_event_header *event, long observers,
 		long maximum_distance_bits, long buffer_size, long buffer) {}
 	virtual void encode(long data_size, long payload, long stream) {}
+
+	/* Reads the payload and returns true if the definition accepts it. On false the dispatcher returns
+	   _replication_read_bad_data, and the packet client then applies nothing from that packet. */
 	virtual bool decode(long data_size, void *payload, void *stream) { return false; }
+
+	/* Applies a received event. entities is zero if entity_count returns zero. Otherwise it is the address of two
+	   handles, each NONE if absent. The definitions return a bool that the dispatcher ignores, so there is none here. */
 	virtual void apply(long entity_count, long entities, long data_size, void *payload) {}
 };
 
-/* The event table follows the entity table in s_simulation_definition_registry.
-   The dispatcher indexes handlers by event type up to count. */
+/* The definitions of the event types in s_simulation_definition_registry (network_lifecycle.h), which come after those of
+   the entity types. Valid event types run from zero through count - 1. */
 struct s_simulation_event_definitions
 {
-	byte entity_definitions[0x84];  /* Count and entity definition pointers. */
+	byte entity_definitions[0x84];  /* The entity types' count and 32 pointers. */
 	long count;
-	c_simulation_event_definition *handlers[1];  /* First entry of the registry array. */
+	c_simulation_event_definition *handlers[1];  /* Stands for the start of the array, indexed by e_simulation_event. */
 };
 
-/* The world's event dispatcher links the shared queue to the game definitions and entity database.
-   The queue calls these slots through c_replication_event_dispatch. In decode_event and apply_event,
+/* The world's event dispatcher, which passes each event of the shared queue to the definition of its type.
+   The event channels call these methods through c_replication_event_dispatch. In decode_event and apply_event,
    entity_references holds the address of an array of two entity handles. An absent handle is NONE. */
 class c_simulation_event_dispatcher
 {
 public:
-	/* Decodes the event payload and returns an e_replication_read_error.
-	   Appends one item for a nonempty payload and none for an empty one.
-	   The caller provides room for one item. maximum_count is not checked. */
+	/* Decodes the payload and returns an e_replication_read_error. A payload that the definition accepts becomes one new
+	   item in items and adds one to count. An empty payload, a refused one and a failed allocation add none.
+	   The caller provides room for the item. maximum_count is not checked. */
 	virtual long decode_event(long event_type, long entity_references, long maximum_count,
 		long *count, s_replication_payload_item *items, void *stream);
 
@@ -272,12 +303,16 @@ public:
 	/* Writes the payload using the event definition. data_size counts decoded bytes. */
 	virtual void encode_event(long event_type, long data_size, long payload, long stream);
 
-	/* Lets deletion proceed when the last queued event releases an entity. */
+	/* Releases the event's hold on its entities when the event leaves the queue. An entity can be deleted once the last
+	   event that holds it has released it. */
 	virtual void release_entity_holds(s_simulation_event_header *event);
 
-	/* Reports priority and payload bits, both zero if the recipient fails the event's test or a handle
-	   is stale. The recipient must know each locally owned entity unless the event permits delivery
-	   during its deletion. A positive fixed priority overrides the range based on relevance. */
+	/* Gives the event's priority for one recipient and the estimated bits of its payload. Both are zero if the event does
+	   not apply to the recipient or if one of its entities rules it out.
+	   An entity passes if the recipient's channel holds the same handle and another machine owns the entity. An entity of
+	   this machine must also be known to the recipient and not be marked for deletion. One that fails this still passes
+	   if it is marked for deletion and the definition allows pending deletion.
+	   A positive fixed priority overrides the range based on relevance. */
 	virtual void rate_event(s_simulation_event_header *event, s_replication_observer_set *observers,
 		real *priority, long *estimated_bits);
 
@@ -287,18 +322,21 @@ public:
 
 	byte world_binding[0xc];  /* Initialization flag, world and queue in s_event_distribution. */
 	s_simulation_event_definitions *handlers;
-	c_simulation_entity_database *datums;
+	c_simulation_entity_database *entities;
 };
 
-/* One event stays on the world's queue until every recipient has received it or dropped it.
-   The dispatcher can hold its entities against deletion for that whole time. */
+/* One event in the world's queue, where it stays until every recipient has received it or dropped it.
+   The dispatcher can hold its entities against deletion for that whole time.
+   A view drops the event once its age reaches timeout. The view checks the age only when it lists candidates, and only
+   while the event waits to be sent, so an event in a packet in flight can outlive its timeout.
+   With a timeout of NONE the event has no limit until a view finds no positive priority for it at an age of at least
+   irrelevant_event_expiry_time (s_network_configuration). That view sets the timeout to zero for all views. */
 struct s_replication_event_node
 {
-	long has_started;
-	long definition_index;  /* Event type, NONE until assigned. */
-	long time;  /* Network time in milliseconds when sending began. */
-	long timeout;  /* Maximum age in milliseconds, shared by all views. With NONE, one view that finds
-	                  the event irrelevant after the configured expiry time sets this to zero for all. */
+	long has_started;  /* 1 once the event has been given to its recipients. */
+	long definition_index;  /* e_simulation_event, NONE until assigned. */
+	long time;  /* Network time in milliseconds when the event was given to its recipients. */
+	long timeout;  /* Milliseconds, or NONE. */
 	long first_entity_handle;  /* Each handle is NONE if absent. */
 	long second_entity_handle;
 	void *data;
@@ -308,7 +346,7 @@ struct s_replication_event_node
 	s_replication_event_node *next;
 };
 
-/* The event channel offers an s_replication_update_candidate with a node in place of the index. */
+/* An s_replication_update_candidate of the event channel, with a node in place of the index. */
 struct s_replication_event_candidate
 {
 	long channel_index;
@@ -318,8 +356,8 @@ struct s_replication_event_candidate
 	s_replication_event_node *node;
 };
 
-/* The queue calls c_simulation_event_dispatcher through these slots. The payload words hold
-   an s_replication_payload_item and the references hold up to two entity handles. */
+/* The methods of c_simulation_event_dispatcher that the event channels and the queue call. items and item point to an
+   s_replication_payload_item, and entity_references to two entity handles, NONE if absent. */
 class c_replication_event_dispatch
 {
 public:
@@ -331,14 +369,14 @@ public:
 	virtual void rate_event(s_replication_event_node *node, long observers, real *priority, long *estimated_bits) {}
 };
 
-/* The world's views share one queue of events awaiting delivery. */
+/* The world's queue of events awaiting delivery, which all views share. */
 struct s_replication_event_queue
 {
 	struct s_replication_entity_table *entities;
-	c_replication_event_dispatch *manager;
-	dword sender_mask;  /* Registered event channels by view slot. */
-	c_replication_event_channel *senders[k_event_channel_count];
-	long count;
+	c_replication_event_dispatch *dispatcher;  /* The world's c_simulation_event_dispatcher. */
+	dword sender_mask;  /* One bit for each event channel in senders. */
+	c_replication_event_channel *senders[k_event_channel_count];  /* The views' event channels, by the view's slot. */
+	long count;  /* Events in the list that begins at head. */
 	s_replication_event_node *head;
 };
 
@@ -349,7 +387,8 @@ struct s_replication_packet_event_link
 	s_replication_packet_event_link *next;
 };
 
-/* The event channel keeps these links until the packet is acknowledged or lost. */
+/* The events that one packet carried. The event channel frees the record and its links once the packet is delivered or
+   lost, or when replication_event_channel_clear empties the channel. */
 struct s_replication_packet_events
 {
 	long key;  /* Packet sequence number. */
@@ -357,19 +396,21 @@ struct s_replication_packet_events
 	s_replication_packet_events *next;
 };
 
-/* One channel per recipient draws events from the world's queue. view_index selects this
-   machine's bit in each event's active and in-flight masks. */
+/* The event channel of one view, which sends the recipient the events of the world's queue that it still needs.
+   view_index selects the recipient's bit in each event's active and in-flight masks. */
 class c_replication_event_channel : public c_view_replicator
 {
 public:
 	c_replication_event_channel() : is_initialized(0) {}
 	~c_replication_event_channel();
 
-	/* Returns true if any event still waits to be sent to this machine.
+	/* Returns true if any event still waits to be sent to the recipient.
 	   Events already in flight do not count. */
 	virtual bool has_pending_work();
 
-	/* Drops expired events and offers those with positive priority that are not already in flight. */
+	/* Lists the events that wait to be sent and have a positive priority. Returns their count, at most max_count.
+	   Events in flight are skipped. An expired event is dropped for this view when the scan reaches it. The scan stops at
+	   max_count, so expired events behind that point stay. */
 	virtual long list_candidates(long observers, long max_count, void *entries);
 
 	/* Writes one queued event into the packet and records it for acknowledgment.
@@ -380,29 +421,36 @@ public:
 	/* Reads one block per event, including events without payloads. */
 	virtual long read_blocks(dword key, s_bitstream *stream, long max_blocks,
 		s_replication_receive_block *blocks, long *count_out);
+
+	/* Has the definition of the event's type apply one received event. */
 	virtual void apply_block(s_replication_receive_block *block);
+
+	/* Both reports on a packet settle its events. */
 	virtual void packet_delivered(void *key);
 	virtual void packet_retired(long key, bool is_delivered);
 
-	/* Requeues lost events. Delivery releases the event once no other view needs it. */
+	/* Handles the delivery or loss of the packet with this key and frees its record. Lost events wait to be sent to the
+	   recipient again. A delivered event leaves the queue once no other view needs it. A second report for the same key
+	   finds no record and does nothing. */
 	void settle_packet_events(long key, bool is_delivered);
 
 	long child_index;  /* e_packet_channel in the view's packet client. */
 	byte is_initialized;
-	byte has_allocation_error;
+	byte has_allocation_error;  /* Stops further writes and makes reads fail. */
 	byte unknown0a[2];
 	long view_index;
-	s_replication_packet_events *requests;
-	long request_count;
-	s_replication_event_queue *owner;
+	s_replication_packet_events *sent_packets;  /* Newest first. */
+	long sent_packet_count;  /* Counts a record even if none of its events fitted. A cleared channel keeps the count. */
+	s_replication_event_queue *owner;  /* The world's queue. */
 	long delivered_event_count;
-	long pending;  /* Excludes events in flight. */
+	long pending;  /* Events waiting to be sent, without those in flight. */
 	long in_flight_event_count;
 };
 
 /* The connection's built-in client adds one bit to each packet to say whether all connection clients take part.
    A connection client is a part of the game that contributes data to the connection's packets.
-   The functions below follow the order of c_connection_client in link_connection.cpp.
+   The functions below follow the order of c_connection_client in link_connection.cpp. The packet client derives from
+   this class for that order and has its own version of all but the first two.
    The connection registers this client only for packets, so it is not told whether they arrive. */
 class c_link_connection_own_client
 {
@@ -417,12 +465,12 @@ public:
 
 	/* Returns 1 to stop reading on disagreement, zero on agreement. */
 	virtual long read_packet(dword *sequence, s_bitstream *stream);
-	virtual void message_delivered(void *packet_key) {}
-	virtual void message_retired(long sequence, long was_delivered) {}
+	virtual void packet_delivered(void *packet_key) {}
+	virtual void packet_retired(long sequence, long was_delivered) {}
 };
 
-/* A distributed view's packet client sorts up to 2,000 candidates from all three channels
-   and considers the top 256. Packets carry events first, then entities, then controls. */
+/* The packet client of one distributed view, which fills and reads the view's packets. It sorts up to 2,000 candidates
+   from the three channels and tries the first 256. Packets carry events first, then entities, then controls. */
 class c_replication_packet_client : public c_link_connection_own_client
 {
 public:
@@ -436,25 +484,29 @@ public:
 	/* Returns the combined terminator sizes regardless of available space. */
 	virtual long reserve_bits(long capacity, long available);
 
-	/* Writes the three channels into the packet and returns true if a candidate's estimated
-	   size exceeds the remaining budget. Smaller items can still fit.
-	   A sequence of NONE writes only the terminators. */
+	/* Writes the three channels. Returns true if it skipped a candidate because its estimated size exceeds the bits that
+	   remain. Smaller candidates can still fit after that. The result does not tell of candidates that were never tried
+	   because no bits remained, or that turned out too long when written. A sequence of NONE writes only the
+	   terminators. */
 	virtual bool write_packet(long sequence, s_bitstream *out, long client_bits, long reserved_bits);
 
-	/* Reads all channels and applies their changes only if the whole packet succeeds.
-	   In skip mode it advances the stream without changing the simulation.
-	   It releases remaining payloads even on failure and returns an e_replication_read_error. */
+	/* Reads the three channels and applies their changes if all three could be read. Returns an e_replication_read_error.
+	   The connection reads on after this and can still reject the packet, but the changes stay.
+	   Skip mode advances the stream without changing the simulation.
+	   Payloads that no channel took over are released even on failure. */
 	virtual long read_packet(dword *sequence, s_bitstream *stream);
-	virtual void message_delivered(void *packet_key);
-	virtual void message_retired(long sequence, long was_delivered);
+
+	/* Pass a report on a packet to every channel. */
+	virtual void packet_delivered(void *packet_key);
+	virtual void packet_retired(long sequence, long was_delivered);
 
 	bool is_initialized;
 	byte unknown05[3];
 	long view_index;
 	c_view_replicator *children[k_packet_channel_count];
-	long channel_reserved_bits[k_packet_channel_count];  /* End marker for each channel. */
+	long channel_reserved_bits[k_packet_channel_count];  /* End marker sizes in bits. */
 	long total_reserved_bits;
-	c_replication_relevance_source *source;
+	c_replication_relevance_source *source;  /* Supplies the observers that the candidates are rated for. */
 };
 
 /* The relevance source copies positions and aim directions as three real components. */
@@ -463,20 +515,20 @@ struct s_relevance_vector
 	real v[sizeof(vector3f) / sizeof(real)];
 };
 
-/* The relevance source takes a player's viewpoint from the current unit or, between lives,
-   the previous unit. s_relevance_observer in simulation_relevance.cpp starts at replication_entity_index
-   and reads the zoom byte as signed to test for NONE. */
+/* The viewpoint of one player on the recipient's machine. It comes from the player's unit or, without one, from the
+   object in previous_unit_index of s_player_datum: the last unit or a relocation target. A player with neither has no
+   entry. simulation_relevance.cpp reads the entries as s_relevance_observer, which starts at replication_entity_index. */
 struct s_replication_observer
 {
 	long player_index;
 	long replication_entity_index;
 	s_relevance_vector position;
 	s_relevance_vector aim_goal;
-	byte desired_zoom_level;  /* Read as a signed byte, NONE when unzoomed. */
+	byte desired_zoom_level;  /* Zoom the player asks for, or NONE. The unit's own can differ. Read as signed. */
 	byte unknown21[3];
 };
 
-/* Fields of the unit copied into the observer for this player. */
+/* The fields of s_unit_record that a viewpoint copies. */
 struct s_relevance_object_view
 {
 	byte unknown00[0x64];
@@ -486,29 +538,18 @@ struct s_relevance_object_view
 	byte unknownd8[0x15c - 0xd8];
 	s_relevance_vector aim_goal;
 	byte unknown168[0x241 - 0x168];
-	byte desired_zoom_level;  /* Read as a signed byte, NONE when unzoomed. */
+	byte desired_zoom_level;
 };
 
-/* The relevance source looks up both unit handles in g_player_records. */
-struct s_relevance_player_view
-{
-	byte unknown00[0x1a];
-	short machine_index;
-	short machine_user_index;
-	byte unknown1e[0x2c - 0x1e];
-	long unit_index;  /* NONE between lives. */
-	long previous_unit_index;  /* Skip this player if both are NONE. */
-	byte unknown34[sizeof(s_player_datum) - 0x34];
-};
-
-/* One slot in g_object_headers, indexed by the low bits of the unit handle. */
+/* The part of s_object_header_datum that leads to the object. The low bits of an object's handle give its header's place
+   in g_object_headers. */
 struct s_relevance_object_header
 {
 	byte unknown00[8];
 	s_relevance_object_view *object;
 };
 
-/* The part of c_simulation_view used to find the remote players and their entity channel. */
+/* The part of c_simulation_view that the relevance source uses to find the remote players and the entity channel. */
 struct s_replication_relevance_view
 {
 	byte salt[sizeof(word)];
@@ -524,45 +565,51 @@ struct s_replication_relevance_view
 	long player_mask;
 };
 
-/* A host collects up to four observers for each client. An authority view has no observers
-   and a player mask of NONE. */
+/* The players whose viewpoints decide what matters to one view's machine. A host finds up to four for each client.
+   An authority view has no observers and a player mask of NONE. */
 struct s_replication_observer_set
 {
 	c_replication_relevance_source *owner;
-	byte is_unsynchronized;
+	byte is_unsynchronized;  /* The client is still joining. Never set in an authority view. */
 	byte unknown05[3];
-	long player_mask;  /* Players the client has acknowledged with matching keys, or NONE for an authority view. */
+	/* The players of the game that the client has confirmed. The client reports such a slot as occupied and active, and
+	   the key it gives matches the world and the session, where the player has not left. NONE for an authority view. */
+	long player_mask;
 	long count;  /* Number of viewpoints found on that machine. */
 	s_replication_observer entries[k_local_player_limit];
 };
 
-/* The view rates updates by distance and by where its players are looking. */
+/* The relevance source of one view. It finds the viewpoints of the players on the view's machine and rates control
+   updates by how near a unit is to them and whether they look at it. */
 class c_replication_relevance_source
 {
 public:
-	/* Rebuilds and returns the view's observer set. Only client views in a running game supply players. */
+	/* Rebuilds and returns the view's observer set. Only a client view in a running game has players in it. */
 	virtual s_replication_observer_set *collect_observers();
 
-	/* Writes relevance and milliseconds between updates, both zero without a controlled unit. */
+	/* Gives the relevance of the unit in a control slot and the milliseconds between its updates. Both are zero without a
+	   unit. */
 	virtual void get_update_interval(long control_index, long observer_set, real *relevance, long *update_interval);
 
 	s_replication_relevance_view *remote_view;
 	s_replication_observer_set observers;
 };
 
-/* The first two fields of s_simulation_world_player identify the slot and its player datum. */
+/* The first two fields of s_simulation_world_player: the slot and the player's record. */
 struct s_replication_world_player
 {
 	long player_index;
 	long player_record_index;  /* Handle in g_player_records. */
 };
 
-/* The view pool stores these channels and their shared relevance source before the results baseline. */
+/* What one view of a distributed game needs to exchange packets. The slot lies in g_simulation_distributed_views, a pool
+   apart from that of the c_simulation_view records (g_simulation_views). Both slots have the same handle.
+   After these members the slot holds the baseline for game results (s_simulation_view_data). */
 class c_replication_view_storage
 {
 public:
 	c_replication_view_storage();
-	long slot_header;  /* Low word holds the salt shared with the view pool. */
+	long slot_header;  /* The low word is the salt, which the slot of the c_simulation_view shares. */
 	c_replication_packet_client packet_client;
 	c_replication_entity_channel entity_channel;
 	c_replication_event_channel event_channel;
@@ -570,19 +617,20 @@ public:
 	c_replication_relevance_source relevance_source;
 };
 
-/* Both c_simulation_view and s_replication_relevance_view point to the distributed view slot. */
+/* The packet client and channels of a view. view is a c_simulation_view, or the same record as an
+   s_replication_relevance_view. Its data is null if network memory was set up without distributed games. */
 #define VIEW_STORAGE(view) ((c_replication_view_storage *)(view)->data)
 
-/* The channel tracks the entities known to the observers' machine. */
+/* The entity channel of the view that an observer set belongs to. It tracks the entities known to the view's machine. */
 #define OBSERVERS_ENTITY_CHANNEL(observers) \
 	(&VIEW_STORAGE(((s_replication_observer_set *)(observers))->owner->remote_view)->entity_channel)
 
 /* Returns the entity if its full handle, including the salt, matches, or null otherwise.
    Callers skip NONE. */
-inline s_simulation_entity *simulation_event_entity_try_get(c_simulation_entity_database *datums, long handle)
+inline s_simulation_entity *simulation_event_entity_try_get(c_simulation_entity_database *database, long handle)
 {
-	return datums->entries[handle & k_entity_index_mask].identifier == handle ?
-		&datums->entries[handle & k_entity_index_mask] : 0;
+	return database->entries[handle & k_entity_index_mask].identifier == handle ?
+		&database->entries[handle & k_entity_index_mask] : 0;
 }
 
 /* Returns the network time in milliseconds. It stays fixed while a frame sends its packets. */
@@ -593,14 +641,15 @@ inline long time_now()
 	return GetTickCount();
 }
 
-/* Checks for a matching handle owned here and marked for deletion in the recipient's channel. */
+/* Returns true if the handle matches the recipient's channel entry and the shared
+   entity table marks the entity as locally owned and awaiting deletion. */
 bool replication_entity_is_being_deleted(c_replication_relevance_source *source, long handle);
 
 /* Unlinks and frees a queued event. The caller releases any holds on its entities first. */
 void replication_node_remove(s_replication_event_queue *owner, s_replication_event_node *node);
 
-/* Frees the payload and, with bit 0 of flags, the node itself. Returns the original address
-   even when the node has been freed. */
+/* Frees the event's payload and, with bit 0 of flags (k_free_event_node in simulation_event_queue.cpp), the node itself.
+   Returns the original address even when the node has been freed. */
 s_replication_event_node *replication_node_free(s_replication_event_node *node, long flags);
 
 /* Returns the world slot for this machine and user slot (0 to 3), or NULL. The gamepad index is separate. */
@@ -610,8 +659,8 @@ s_replication_world_player *__stdcall simulation_world_find_player_by_user(
 /* Returns the unit for a player or actor control slot, or NONE for an empty slot or missing unit. */
 long simulation_world_get_controlled_unit(void *world, long index);
 
-/* Writes relevance from 0 to 1 and the interval in milliseconds. The interval falls from the
-   configured maximum to the minimum between the slow and fast relevance thresholds. */
+/* Gives a unit's relevance to the observers, from 0 to 1, and the milliseconds between its control updates. The interval
+   falls from the configured maximum to the minimum between the slow and fast relevance thresholds. */
 void __stdcall simulation_object_get_update_interval(long object_index,
 	struct s_relevance_observers const *observers, real *relevance, long *interval_milliseconds);
 
@@ -639,13 +688,14 @@ bool replication_entity_write_chain_creation(
 bool replication_entity_write_chain_deletion(
 	c_replication_entity_channel *self, long index, s_bitstream *stream, long reserved_bits);
 
-/* Writes an entity update and returns true if the entity definition successfully writes at least
-   one field and the reserved bits remain free. Records only the pending fields actually written. */
+/* Writes an update and returns true if at least one field succeeds with the reserved bits free.
+   Written fields leave the pending mask even if delivery record allocation fails.
+   That failure sets has_allocation_error without changing the result. */
 bool replication_entity_write_update(
 	c_replication_entity_channel *self, long index, s_bitstream *stream, long observers, long reserved_bits);
 
 /* Returns true if it writes the actor's unit index and cached input younger than control_expiry_time seconds.
-   It first takes any fresh control from the authority. Otherwise, if the cache is empty or expired,
+   It first puts any new control from the host into the cache. If the cache is empty or expired after that,
    it returns false without changing the outputs. */
 bool __stdcall simulation_world_actor_get_control(
 	s_simulation_world_actor *actor, long *object_index, s_unit_control_input *output);

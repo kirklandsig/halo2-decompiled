@@ -525,7 +525,7 @@ void game_engine_event_play_sound(s_event_response *response, s_event *event)
 
 	if (response->permutation_count > 0)
 	{
-		real draw = random_next_real(&g_random_seeds->seed, __FILE__, __LINE__);
+		real draw = random_next_real(&g_random_seeds->local_seed, __FILE__, __LINE__);
 		real cumulative_weight = 0.0f;
 		long i;
 

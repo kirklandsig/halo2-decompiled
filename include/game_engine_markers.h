@@ -88,6 +88,14 @@ CHECK_OFFSET(s_slot_table, top_scorers, 0x14c);
 CHECK_OFFSET(s_slot_table, flags, 0x170);
 CHECK_OFFSET(s_slot_table, charge_ticks, 0x1a0);
 
+/* The reset timers count seconds to a flag return or bomb detonation.
+   Their bit follows the defending team and swap timer in the match update. */
+enum
+{
+	_ctf_reset_timers_bit = 7,
+	k_ctf_update_reset_timers_mask = 1 << _ctf_reset_timers_bit
+};
+
 /* Each game mode starts with the shared settings. Flags and bombs have one slot per team plus the
    neutral slot. seconds_left counts down to a return or detonation, charge_ticks holds the bomb charge
    and slot_flags uses the bits of s_slot_flags. NONE means no timer or no planter.
@@ -180,7 +188,7 @@ public:
 	   The search checks teams 0 through 6 and returns NONE if none has players. */
 	virtual long get_first_team();
 	/* Records a carrier kill and awards a medal to the player who gets credit for it. */
-	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long award);
+	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long kill_award);
 	/* Returns the announcement event for a credited kill of a flag or bomb carrier.
 	   Returns NONE for any other death. */
 	virtual long get_kill_event(long killer, long victim, bool kill_uncredited);
