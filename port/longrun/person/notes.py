@@ -18,8 +18,10 @@ def load():
 
 
 class Notes:
-    def __init__(self, game, folder):
-        self.game, self.folder = game, folder
+    """The notes on GAME, in FOLDER. FRAME: the file into which the game writes its newest frame, or None."""
+
+    def __init__(self, game, folder, frame):
+        self.game, self.folder, self.frame = game, folder, frame
         os.makedirs(os.path.join(folder, "pictures"), exist_ok=True)
         self.events = self.table("events", "second", "utc", "what", "map", "tick", "state", "screens")
         self.stops = self.table(
@@ -90,14 +92,13 @@ class Notes:
         return "%.1f" % ((run[-1][1] - run[0][1]) / (run[-1][0] - run[0][0]))
 
     def picture(self, place):
-        """The frame file kept as a picture of PLACE, when the run writes one: its name without .bmp, or "-"."""
-        frame = os.environ.get("HALO2_PORT_FRAME_FILE")
-        if not frame or not os.path.exists(frame):
+        """The game's newest frame kept as a picture of PLACE, when the run writes one: its name without .bmp, or "-"."""
+        if not self.frame or not os.path.exists(self.frame):
             return "-"
         self.pictures += 1
         name = "%03d-%s" % (self.pictures, place.replace(" ", "-"))
         try:
-            shutil.copyfile(frame, os.path.join(self.folder, "pictures", name + ".bmp"))
+            shutil.copyfile(self.frame, os.path.join(self.folder, "pictures", name + ".bmp"))
         except OSError:
             return "-"
         return name

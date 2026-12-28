@@ -52,13 +52,13 @@ static void look_for_boot_requests(void)
 		{
 			boot_requests++;
 			printf("%sa betrayal boot's request: player %ld's flag 0x200 went on (players_update_spawns_and_actions 0x14d3a0), game time %ld\n",
-				who, i, g_game_time_globals ? g_game_time_globals->game_time : -1L);
+				who, i, game_ticks());
 		}
 		if (window && !boot_window_on[i])
 		{
 			boot_windows++;
 			printf("%sa betrayal boot's window opened for player %ld, the X button up (flag 0x400), game time %ld\n",
-				who, i, g_game_time_globals ? g_game_time_globals->game_time : -1L);
+				who, i, game_ticks());
 		}
 		boot_flag_on[i] = on;
 		boot_window_on[i] = window;
@@ -193,7 +193,7 @@ static void count_seat_try(long this_try, long faced, bool alive, bool seated, b
 static bool seat_try_frame(unsigned int c, bool hosting, long own, long local_index, bool alive, bool seated)
 {
 	/* which try this is: a number of its own for each of the game */
-	long ticks = g_game_time_globals ? g_game_time_globals->game_time : 0;
+	long ticks = game_ticks();
 	long window = (ticks - FIRST_CYCLE_TICK) / (VARIED_CYCLE * TICKS_A_SECOND / 1000);
 	long this_try = window * TRY_NUMBERS_PER_WINDOW + (long)((c - VARIED_SEAT_FROM) / VARIED_TRY) + 1;
 	if (window != seat_window)
@@ -715,7 +715,7 @@ static bool read_host_samples(const char *directory, const char *name)
 static void after_the_map(long own, bool hosting, long acting, long seconds, long before, long objects_fewest, long objects_more)
 {
 	world_status("in the map, at the end");
-	long after = g_game_time_globals ? g_game_time_globals->game_time : -1;
+	long after = game_ticks();
 	printf("%sin the map: game time %ld ticks, then %ld after %ld s of frames\n", who, before, after, seconds);
 	check(after > before, "the game runs in the map (the game time advances, g_game_time_globals)");
 	check_streams();
@@ -776,7 +776,7 @@ static void in_the_map(const char *directory)
 	/* the frames */
 	port_gamepad_connect(0);
 	map_anew(seconds, acting);
-	long before = g_game_time_globals ? g_game_time_globals->game_time : -1;
+	long before = game_ticks();
 	world_status("in the map");
 	unsigned int start = port_link_test_milliseconds(), shown = start;
 	while (port_link_test_milliseconds() - start < (unsigned int)seconds * 1000)

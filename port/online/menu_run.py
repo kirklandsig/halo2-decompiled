@@ -43,10 +43,6 @@ from menu_screens import LOBBY_SCREEN, RESULTS_SCREEN, SESSION_IN_GAME, SESSION_
     Results, ResultsScreen, Screens, Session, image_symbols                                                 # noqa: E402, F401
 
 KILL_AFTER = 10                     # seconds from the time limit's signal to a Linux copy's end by force
-# the settings that name a host file, which a Windows copy gets as a path on Wine's drive Z: (with the
-# drives' folders, HALO2_PORT_DRIVE_<LETTER>)
-WINDOWS_PATH_SETTINGS = ("HALO2_PORT_ROOT", "HALO2_PORT_FRAME_FILE", "HALO2_PORT_GAMEPAD_SCRIPT",
-                         "PORT_ONLINE_MENU_PAD", "HALO2_PORT_XBE")
 
 
 # ---------------------------------------------------------------- the command line
@@ -397,7 +393,7 @@ def make_fighters(args, copies, kinds):
 
 # ---------------------------------------------------------------- the start
 
-def environment(args, copy, base, others, windows_path):
+def environment(args, copy, base, others):
     """The copy's settings, and nothing of the runner's own window. BASE: its
     ports; OTHERS: the other copies'."""
     env = dict(os.environ, LC_ALL="C", LANG="C", HALO2_PORT_ROOT=os.path.join(copy.folder, "root"),
@@ -421,11 +417,7 @@ def environment(args, copy, base, others, windows_path):
         env["HALO2_PORT_GRAPHICS"] = "vulkan"
     env.update((k, v) for k, _, v in (e.partition("=") for e in args.env))
     if copy.windows is not None:
-        # its own time limit ends the copy; Wine's own messages are off
-        for k in list(env):
-            if (k.startswith("HALO2_PORT_DRIVE_") or k in WINDOWS_PATH_SETTINGS) and env[k].startswith("/"):
-                env[k] = windows_path(env[k])
-        env.update(WINEDEBUG="-all", HALO2_PORT_WINDOWS_SECONDS=str(int(args.seconds)))
+        whole_game.settings_for_windows(env, args.seconds)
     with open(os.path.join(copy.folder, "environment.txt"), "w") as f:
         f.write("".join("%s=%s\n" % (k, env[k]) for k in sorted(env) if k.startswith(("HALO2_PORT_", "PORT_ONLINE_"))))
     return env
@@ -641,7 +633,7 @@ def main():
         link.child_subreaper(True)
     start = time.time()
     for number, c in enumerate(copies):
-        env = environment(args, c, bases[number], bases[:number] + bases[number + 1:], whole_game.windows_path)
+        env = environment(args, c, bases[number], bases[:number] + bases[number + 1:])
         start_copy(args, c, env, start, wine, link, number)
     cache = CacheSlots()
     ended, why = follow(args, copies, kinds, cache, until, asked, start)

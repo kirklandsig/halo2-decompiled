@@ -47,6 +47,12 @@ enum
 /* filters and address modes of a stage, in one byte: the magnifying and
    the minifying filter are the same in every pass here */
 #define OWN_LINEAR 0x20                  /* else the nearest texel */
+/* A flag in the same byte, set together with D3DTADDRESS_BORDER: the border has OWN_PULSE_BORDER_COLOR, which is black
+   but not transparent, where every other border here is 0. The motion sensor's pulse and mask have it
+   (motion_sensor_finish_and_composite). The lighter way reads a bitmap with such a border by hand
+   (port_vk_light_by_hand), so its shader differs. */
+#define OWN_PULSE_BORDER 0x40
+#define OWN_PULSE_BORDER_COLOR 0x46000000u
 
 struct port_own_stage
 {
@@ -321,9 +327,9 @@ static struct port_own_row const port_own_rows[] = {
 	{P_FLARE, PORT_OWN_LEVELS, 0, {OWN_RGB, B_ALPHA_ADD}, S_WRAPPED(OWN_BITMAP)},
 	{P_FLARE, PORT_OWN_LEVELS, 1, {OWN_RGB, B_ALPHA_ADD, Z_BEFORE}, S_WRAPPED(OWN_BITMAP)},
 	{P_SENSOR_PULSE, PORT_OWN_LEVELS, 0, {OWN_RGB, D3DBLEND_ONE, D3DBLEND_SRCALPHA, D3DBLENDOP_ADD},
-		{{OWN_BITMAP, OWN_LINEAR | D3DTADDRESS_BORDER}}},
+		{{OWN_BITMAP, OWN_LINEAR | D3DTADDRESS_BORDER | OWN_PULSE_BORDER}}},
 	{P_SENSOR_MASK, PORT_OWN_LEVELS, 0, {OWN_RGB, PORT_BLEND_ZERO, D3DBLEND_SRCALPHA, D3DBLENDOP_ADD},
-		{{OWN_BITMAP, OWN_LINEAR | D3DTADDRESS_BORDER}}},
+		{{OWN_BITMAP, OWN_LINEAR | D3DTADDRESS_BORDER | OWN_PULSE_BORDER}}},
 	{P_SENSOR_BLIPS, PORT_OWN_LEVELS, 0, {OWN_RGB, B_ADDED}, {{OWN_BITMAP, OWN_LINEAR | D3DTADDRESS_BORDER}}},
 	{P_SENSOR, PORT_OWN_LEVELS, 0, {OWN_RGB, B_LAID, Z_ALWAYS}, S_LINEAR(OWN_SURFACE_SWIZZLED)},
 	{P_SENSOR, PORT_OWN_LEVELS, 0, {OWN_RGB, B_LAID}, S_LINEAR(OWN_SURFACE_SWIZZLED)},
@@ -660,7 +666,7 @@ static void port_own_set(struct port_own_program const *p, struct port_own_state
 		s[D3DTSS_MIPFILTER] = D3DTEXF_NONE;
 		s[D3DTSS_MIPMAPLODBIAS] = 0;
 		s[D3DTSS_MAXMIPLEVEL] = 0;
-		s[D3DTSS_BORDERCOLOR] = 0;
+		s[D3DTSS_BORDERCOLOR] = stages[i].how & OWN_PULSE_BORDER ? OWN_PULSE_BORDER_COLOR : 0;
 	}
 }
 

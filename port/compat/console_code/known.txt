@@ -121,28 +121,22 @@ last digits: the console keeps a number unrounded on the float unit, or rounds i
 	collision_trace_shapes
 	light_build_projection_constants
 	looping_sound_choose_offset
-	looping_sound_pitch_attenuation
 	new_hud_apply_widget_transform
 	object_lighting_apply_parameters
-	obstacle_tangent_directions
 	path_corner_get_tangent_point
 	projectile_solve_ballistic_arc
 	projectile_solve_launch_trajectory
 	screen_quad_get_vertex_attribute
 	sound_class_apply_ducking
-	sound_decibels_to_gain
-	sound_definition_get_gain
 	sound_evaluate_random_parameter
 	sound_gain_from_silence
 	sound_get_five_speaker_gains
 	sound_get_four_speaker_gains
 	sound_get_position_gain
-	sound_interpolate_gain
 	sound_listener_get_doppler_pitch
 	sound_speaker_get_gain
 	spherical_harmonics_evaluate_direction
 	swarm_creature_solve_launch_velocity
-	tangent_directions
 	view_project_sphere
 	weapon_barrel_aim
 

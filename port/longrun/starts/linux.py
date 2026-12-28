@@ -27,6 +27,7 @@ class Run:
         self.folder, self.drives, self.seconds = folder, drives, seconds
         self.faults, self.told = [], []
         self.process = self.closed_at = self.player = self.pads = None
+        self.frame = str(folder / "frame.bmp") if args.pictures else None      # where the game writes its newest frame, for --pictures
 
     def environment(self):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("HALO2_PORT_", "SDL_", "SOUND_STAND_IN", "STAND_IN_"))
@@ -47,8 +48,8 @@ class Run:
             for name in ("HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW"):
                 del env[name]
             self.pads = self.own_pads(env)
-        if self.args.pictures:
-            env["HALO2_PORT_FRAME_FILE"] = os.environ["HALO2_PORT_FRAME_FILE"] = str(f / "frame.bmp")
+        if self.frame:
+            env["HALO2_PORT_FRAME_FILE"] = self.frame
         return env
 
     def lines(self):

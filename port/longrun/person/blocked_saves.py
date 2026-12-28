@@ -17,18 +17,16 @@ class BlockedSaves:
         Change the settings under the same restriction. Restore access and check where the campaign resumes."""
         yield from self.begin(kept)
         yield from self.some_level(kept)
-        yield from self.quit_campaign()                 # a whole save, with room for it
-        pending_resume = self.progress.pending_resume
-        kept.place = pending_resume and (self.level, pending_resume[1])
+        yield from self.leave_level(kept)               # a whole save, with room for it
         self.note("KEPT with room: %s" % (kept.place,))
         yield from self.some_level(kept)
         before, _ = saves(self.run.drives)
         self.run.block(True)
         self.note("the folder is %s from here" % BLOCKED[self.run.case])
         yield from self.quit_blocked()
-        if self.run.case in ("folder-no-new", "folder-marked") and self.progress.pending_resume:
+        if self.run.case in ("folder-no-new", "folder-marked"):
             # The existing save can be written over, and the runtime takes a mark off the files it writes.
-            kept.place = self.level, self.progress.pending_resume[1]
+            self.keep_place(kept)
         self.run.told.append("left with the folder %s: the game shows %s" % (BLOCKED[self.run.case], self.game.seen()))
         self.stop("after the save in the blocked folder")
         yield from self.settings_blocked()
@@ -99,8 +97,7 @@ class BlockedSaves:
             yield from self.some_level(kept)
         if moment is None:
             yield from self.wait(left_too_young(self.run.drives, time.time()))
-            yield from self.quit_campaign()
-            kept.place = self.level, self.progress.pending_resume[1]
+            yield from self.leave_level(kept)
             return (yield from self.close_the_window())
         kept.before, _ = saves(self.run.drives)
         kept.newer = self.place_of()

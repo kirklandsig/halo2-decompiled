@@ -719,7 +719,9 @@ void port_vulkan_again(void)
    without the window's it would free the picture that the window reads. The
    game's thread has the locks nearly always but never for long, so they are waited
    for, two seconds at most, by the steady clock; a thread that the driver keeps, or
-   that ended with a lock, is left.
+   that ended with a lock, is left. The thread that shows a picture holds the window's
+   lock itself. If its display is gone, the window's library ends the program on that
+   thread, which must not wait for its own lock.
 
    A driver that draws on this PC's processor gets up to ten seconds. On a slow or busy PC
    it compiles one draw's shaders for longer than two, it always comes back, and its
@@ -734,11 +736,12 @@ static void port_vulkan_stop(void)
 	clock_gettime(CLOCK_MONOTONIC, &until);
 	until.tv_sec += !port_vk_processor ? 2 : asked <= 0 || asked > PORT_VK_END_SECONDS ? PORT_VK_END_SECONDS :
 		asked < 2 ? 2 : asked;
-	if (pthread_mutex_clocklock(&port_vk_window_lock, CLOCK_MONOTONIC, &until) != 0)
+	if (!port_vk_window_held && pthread_mutex_clocklock(&port_vk_window_lock, CLOCK_MONOTONIC, &until) != 0)
 		return;
 	if (pthread_mutex_clocklock(&port_vulkan_lock, CLOCK_MONOTONIC, &until) != 0)
 	{
-		pthread_mutex_unlock(&port_vk_window_lock);
+		if (!port_vk_window_held)
+			pthread_mutex_unlock(&port_vk_window_lock);
 		return;
 	}
 	while (port_vk_left_at_work.count && vkWaitForFences(port_vk_left_at_work.device, port_vk_left_at_work.count,
@@ -760,5 +763,6 @@ static void port_vulkan_stop(void)
 		port_vulkan_state = -1;
 	}
 	pthread_mutex_unlock(&port_vulkan_lock);
-	pthread_mutex_unlock(&port_vk_window_lock);
+	if (!port_vk_window_held)
+		pthread_mutex_unlock(&port_vk_window_lock);
 }

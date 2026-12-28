@@ -338,8 +338,10 @@ class Readings(unittest.TestCase):
         resume, start = player.goes_on(), player.in_level()
         next(resume)
         next(start)
-        campaign_start_timeout_seconds = 420
+        press_answered_seconds, campaign_start_timeout_seconds = 20, 420
         player.game.state, player.game.tick = reading.CAMPAIGN, 0
+        player.now = press_answered_seconds
+        next(start)                     # it goes on waiting, 400 seconds more
         player.now = campaign_start_timeout_seconds
         with self.assertRaises(StopIteration) as stopped:
             next(resume)
@@ -422,12 +424,12 @@ class Readings(unittest.TestCase):
             self.assertEqual(counters.fault_at(counters.MERGE, 0, lines + ["done 2"], reference), expected)
 
     def test_gamepad_polling(self):
-        """Stop on the first ready reading or at the deadline, without another poll."""
+        """Stop on the first ready reading, or on the first one after the deadline, without another poll."""
         poll, most = 0.01, 10
-        for times, answers in (([0, 0, poll], [False, True]), ([0, 0, most], [False])):
+        for times, answers in (([0, 0, poll], [False, True]), ([0, 0, most], [False, False])):
             ready = Mock(side_effect=answers)
             with patch.object(gamepads.time, "time", side_effect=times), patch.object(gamepads.time, "sleep") as sleep:
-                gamepads.wait_until(ready)
+                self.assertEqual(gamepads.wait_until(ready), answers[-1])
             self.assertEqual(ready.call_count, len(answers))
             sleep.assert_called_once_with(poll)
 

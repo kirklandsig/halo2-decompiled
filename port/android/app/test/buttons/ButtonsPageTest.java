@@ -51,10 +51,10 @@ public class ButtonsPageTest {
     private boolean press(int device, int code) {
         assert page.isShowing();
         int before = page.passedOn;
-        page.dispatchKeyEvent(new KeyEvent(device, ACTION_DOWN, code));
+        page.dispatchKeyEvent(new KeyEvent(device, KeyEvent.ACTION_DOWN, code));
         boolean kept = page.passedOn == before;
         assert page.isShowing();
-        page.dispatchKeyEvent(new KeyEvent(device, ACTION_UP, code));
+        page.dispatchKeyEvent(new KeyEvent(device, KeyEvent.ACTION_UP, code));
         return kept;
     }
 
@@ -128,7 +128,7 @@ public class ButtonsPageTest {
         assert !pull(CONTROLLER, 1, 1) && !pull(SECOND_CONTROLLER, 0, 1) && waits(ConsoleButton.A);
 
         // A trigger that is a key and held sends its press again and again.
-        KeyEvent held = new KeyEvent(SECOND_CONTROLLER, ACTION_DOWN, BUTTON_L2);
+        KeyEvent held = new KeyEvent(SECOND_CONTROLLER, KeyEvent.ACTION_DOWN, BUTTON_L2);
         held.repeats = 1;
         page.dispatchKeyEvent(held);
         assert waits(ConsoleButton.A);

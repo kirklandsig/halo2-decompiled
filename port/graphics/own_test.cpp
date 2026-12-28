@@ -56,7 +56,7 @@ static DWORD const states[] = {
 	D3DRS_STENCILWRITEMASK };
 static DWORD const kept_stage_states[] = {
 	D3DTSS_ADDRESSU, D3DTSS_ADDRESSV, D3DTSS_ADDRESSW, D3DTSS_MAGFILTER, D3DTSS_MINFILTER, D3DTSS_MIPFILTER, D3DTSS_MIPMAPLODBIAS,
-	D3DTSS_MAXMIPLEVEL, D3DTSS_COLORSIGN, D3DTSS_ALPHAKILL };
+	D3DTSS_MAXMIPLEVEL, D3DTSS_COLORSIGN, D3DTSS_ALPHAKILL, D3DTSS_BORDERCOLOR };
 enum { STATES = sizeof(states) / sizeof(states[0]), STAGE_STATES = sizeof(kept_stage_states) / sizeof(kept_stage_states[0]) };
 
 struct kept
@@ -296,7 +296,6 @@ static void pass_draw(kept const &k, float x, float y)
 		D3DDevice_SetTexture(s, picture(which));
 		for (int i = 0; i < STAGE_STATES; i++)
 			D3DDevice_SetTextureStageState(s, (D3DTEXTURESTAGESTATETYPE)kept_stage_states[i], k.stage[s][i]);
-		D3DDevice_SetTextureStageState(s, D3DTSS_BORDERCOLOR, 0);
 		/* Swizzled textures use coordinates from 0 to 1. Linear textures use texels. */
 		sides[s] = which == SURFACE_SWIZZLED || which >= BITMAP ? 1.0f :
 			which == SURFACE || which == WORDS ? (float)SIDE : 64.0f;
@@ -535,13 +534,13 @@ static void load_next_level(void)
 static void every_redrawn_pass_keeps_its_picture(int rank)
 {
 	static DWORD sums[MOST], sums_again[MOST];
-	unsigned long made[MOST], given[5];
+	unsigned long made[MOST], given[PIPELINE_COUNTS];
 
 	/* Let unused pipelines go before the first draws. */
 	quiet(64);
 	port_vulkan_pipeline_counts(given);
-	unsigned long const unused_released = given[1];
-	unsigned long const used_released = given[0];
+	unsigned long const unused_released = given[RELEASED_UNUSED];
+	unsigned long const used_released = given[RELEASED_USED];
 	draw_first_pictures(sums, made);
 
 	/* Let used pipelines go too, then draw twice in the first level. */
@@ -552,7 +551,7 @@ static void every_redrawn_pass_keeps_its_picture(int rank)
 	bool const changed = memcmp(sums, sums_again, sizeof(sums)) != 0;
 	D3DDevice_Swap(0);
 	unsigned long const third = draw_all(sums_again, made);
-	printf("again %d %lu %lu %lu %lu\n", levels, unused_released, given[0] - used_released, second, third);
+	printf("again %d %lu %lu %lu %lu\n", levels, unused_released, given[RELEASED_USED] - used_released, second, third);
 
 	load_next_level();
 	printf("still %lu\n", draw_all(sums_again, made));

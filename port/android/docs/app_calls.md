@@ -15,15 +15,22 @@ the game finds its memory.
   makes the calls that can wait, one after another.
 - [bridge.c](../app/bridge.c) hands Java's calls to the library. Build the two together, so that they agree on the
   picture counters in `port_progress`.
-- [Overlay](../app/java/Overlay.java) draws the touch controls over the picture, inside the screen's safe edges.
+- [Overlay](../app/java/Overlay.java) draws the touch controls over the picture, inside the screen's safe edges and below
+  the game's counters. They are laid out in millimeters by the dots per inch that the phone states. As some state a wrong
+  number, a millimeter there is no less than a 120th and no more than a 50th of the picture's height.
 - [Touch](../app/java/Touch.java) keeps each finger on the control it touched first. A drag that looks around is added
-  up for about 33 ms and becomes the right stick's place: 80 mm a second is the whole way, and a faster swipe turns no
-  faster. The game's own sensitivity, acceleration and zoom come on top.
-- [Pads](../app/java/Pads.java) reads the gamepads. The first player's slot stays connected when a gamepad takes over
-  from touch or the other way round, and each begins with nothing held. It gives each key and each trigger to the
-  console's button that the player [chose for it](playing.md#the-controllers-buttons)
-  ([ButtonChoice](../app/java/ButtonChoice.java)). A trigger is an axis on some controllers, a key on others and both
-  on many, and counts the same.
+  up for about 33 ms and becomes the right stick's place. It counts in millimeters, so the screen's size and density do
+  not matter. At the usual camera speed 80 mm a second is the whole way, at twice [the speed](playing.md#look-around-by-touch)
+  40 mm, and a faster swipe turns no faster. Above the usual speed a finger that is lifted in such a swipe leaves the rest
+  of its turn behind: the stick stays pushed for up to 0.2 seconds for each step of 1.0 above it, or until a finger comes
+  down to look. The game's own sensitivity, acceleration and zoom come on top.
+- [Pads](../app/java/Pads.java) reads the gamepads. One gets a slot when it is first used: by a button pressed, or by a
+  stick, a trigger or a direction pushed at least half way. That Android lists it is not enough, since some phones list a
+  part of the phone itself as a gamepad. The first player's slot stays connected when a gamepad takes over from touch or
+  a finger brings touch back, and each begins with nothing held. Pads gives each key and each trigger to the console's
+  button that the player [chose for it](playing.md#the-controllers-buttons)
+  ([ButtonChoice](../app/java/ButtonChoice.java)). A trigger is an axis on some controllers, a key on others and both on
+  many, and counts the same.
 - [Tilt](../app/java/Tilt.java) runs the gyroscope while the game asks for it ([below](#the-phones-turn)).
 
 What Android itself does, and what the app makes of it:
@@ -34,7 +41,8 @@ What Android itself does, and what the app makes of it:
 - **Sound.** Android grants the audio focus and tells when another app takes it or the headphones are pulled out. The
   library plays through AAudio. A device that refuses six channels gets stereo, mixed by the port.
 - **The picture.** The surface leaves room for the display's cutout, and Vulkan shows the picture on it. The controls
-  use the full screen and keep clear of the edges where the system waits for its gestures.
+  use the full screen and keep clear of the edges where the system waits for its gestures. Android works out only at a
+  layout where something lies over the picture, so the app asks for one whenever the controls appear or disappear.
 
 ## The files the game gets
 
@@ -56,8 +64,8 @@ Hand on `HALO2_PORT_XBE` unchanged when you have one. The library copies the set
 `settings.txt`. This app sends what the player chose on its page Settings, once that was saved: the wide picture
 (`HALO2_PORT_WIDESCREEN`), whether the picture is stretched (`HALO2_PORT_WINDOW_FIT`), the way of shading if the player
 took one of the two (`HALO2_PORT_VULKAN_LIGHT`), which controller the game shows (`HALO2_PORT_GAMEPAD_KIND`) and the
-four for tilting. The controller's buttons are no setting of the game's. The app
-itself puts them in their places before `port_pad`.
+four for tilting. The controller's buttons and the camera's speed by touch are no settings of the game's. The app
+itself works them in before `port_pad`.
 
 ## The calls in their order
 
@@ -191,7 +199,7 @@ its own ([device.h](../../graphics/vulkan/device.h)), so a limit that the report
 
 - The viewport is 4096 square even for a small picture.
 - With fewer than 96 components between the shaders it takes a smaller shader.
-- The layout of its descriptors keeps two places for reading the colour and the depth in the order in which pixels are
+- The layout of its descriptors keeps two places for reading the color and the depth in the order in which pixels are
   drawn. It reads them so only when the driver has the feature and allows that use of the images.
 - Depth is 24 bits with a stencil, or floating point with a stencil when the driver lacks that. [The lighter
   way](../../graphics/docs/shaders.md#the-lighter-way), which a phone with a small chip gets by itself, tries floating

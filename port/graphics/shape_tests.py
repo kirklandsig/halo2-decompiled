@@ -56,6 +56,9 @@ OWN_RUNS = (("headless", [1], None), ("first", [0], {"HALO2_PORT_VULKAN_PIPELINE
             ("seed", [1, "few"], {"HALO2_PORT_OWN_SHAPES": "2", "HALO2_PORT_VULKAN_PIPELINES": "0"}),
             ("check", [1], {"HALO2_PORT_OWN_SHAPES": "2", "HALO2_PORT_VULKAN_PIPELINES": "0", "HALO2_PORT_GRAPHICS_CHECK": "1"}),
             ("off", [1], {"HALO2_PORT_OWN_SHAPES": "0"}),
+            # (its colors may differ from the exact way's, as far as pixel_test.h allows, so its pictures are not compared)
+            ("light", [1], {"HALO2_PORT_VULKAN_PIPELINES": "%d,0" % OWN_PASSES, "HALO2_PORT_OWN_SHAPES": "2",
+                            "HALO2_PORT_VULKAN_LIGHT": "1"}),
             # (a level's shapes not wanted: these have a setting of their own)
             ("alone", [1], {"HALO2_PORT_OWN_SHAPES": "2", "HALO2_PORT_LEVEL_SHAPES": "0"}))
 OWN_FILED = 147         # the other list's shapes (fill_own_list), and a room for all the passes and some of these
@@ -499,6 +502,9 @@ def check_own_made(got, check):
     check(got["first"]["own"] == [OWN_USUAL] * 4 + [0], "first: a usual pass's shape not made ahead: %s" % got["first"]["own"])
     check(got["every"]["own"] == [OWN_PASSES] * 4 + [0], "every: a pass's shape not made ahead: %s" % got["every"]["own"])
     check(got["check"]["own"][0] == OWN_PASSES and got["check"]["own"][4] == 0, "check: a pipeline made at a draw")
+    # (the lighter way has fewer shapes than passes, as the card does some of what the exact shaders do)
+    light = got["light"]["own"]
+    check(light[1] > OWN_USUAL and light == [OWN_PASSES] + [light[1]] * 3 + [0], "light: a pass's shape not made ahead: %s" % light)
     check(got["off"]["own"] == [OWN_PASSES, 0, 0, 0, OWN_PASSES], "off: not every shape made at its draw: %s" % got["off"]["own"])
     check(got["alone"]["own"] == [OWN_PASSES] * 4 + [0], "alone: a pass's shape not made ahead as a level's are off: %s" %
           got["alone"]["own"])
@@ -562,7 +568,8 @@ def run_own_test(objs, log, report):
             OWN_TEST, "FAILS" if wrong else "passes"))
         return 1 if wrong else 0
     for name, result in got.items():
-        check(result["pictures"] == want[:len(result["pictures"])], "%s: not the headless device's pictures" % name)
+        check(name == "light" or result["pictures"] == want[:len(result["pictures"])],
+              "%s: not the headless device's pictures" % name)
     check_own_made(got, check)
     check_own_again(got, check)
     report.append("the game's own passes (%s): %d runs, %d wrong; %d passes, each drawn as the software path draws it with a "

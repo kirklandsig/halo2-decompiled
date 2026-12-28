@@ -2,7 +2,9 @@
 
 You need Android 11 or later on a 64-bit ARM device, a Vulkan driver and your own copy of the game.
 Install the APK from [Play it](../../../README.md#play-it). Then give it your copy of the game: the image of your
-disc, or the disc's files.
+disc, or the disc's files. After that come [playing](#play), the app's settings from [the wide
+picture](#the-wide-picture) to [aiming by tilting the phone](#aim-by-tilting-the-phone), and [the report](#share-a-report)
+that you can send when something goes wrong.
 
 ## Play from a disc image
 
@@ -45,8 +47,10 @@ Without an image, choose one way to put the disc's files on the phone.
   If the computer cannot see that folder, use the picker.
 * The first page also replaces or deletes this copy, including a cable
   install. A replacement needs space for both copies until it finishes.
-  Deleting the copy leaves private saves alone. Uninstalling the app
-  removes its files, including saves.
+  **Delete game files** deletes only the app's own copy, with its map packs
+  and what you put there by cable. Your disc image, the folder you copied
+  from, your saves and your settings stay. Uninstalling the app removes its
+  files, including saves.
 
 ## Add map packs
 
@@ -87,9 +91,15 @@ report identifies packs by number and leaves out folder and map names.
 
 ## Play
 
-Tap **Play** and hold the phone either way in landscape. A gamepad takes
-over from touch for player one. Unplug it to bring the buttons back.
-Up to four gamepads can play. There are no keyboard controls or network play.
+Tap **Play** and hold the phone either way in landscape. The buttons are
+on the screen from the start. To play with a gamepad, press one of its buttons,
+or push a stick or trigger at least half way. The first gamepad used this way
+plays for player one, and the buttons on the screen disappear. Touch the
+screen to bring them back until you use that gamepad again; that first touch
+presses nothing. They also come back when that gamepad is gone.
+
+Up to four gamepads can play: the second one used plays for player two, and so
+on. There are no keyboard controls or network play.
 
 With the decoder included, the game plays music and the films in `bink`.
 To skip a film, tap anywhere or press **A** on a gamepad. The opening film
@@ -101,7 +111,7 @@ can only be skipped once the menu has loaded.
   inserts a space and **Start** finishes. To take the suggested name,
   press **Start** straight away. Choose **Don't Sign In** to reach the main
   menu.
-* Drag on the left to move. Lift and start anywhere free to centre the
+* Drag on the left to move. Lift and start anywhere free to center the
   stick there. Drag on the right to look. You can also drag while holding
   **Fire** or **Grenade** with the same finger. **Next grenade** changes
   the type. With two weapons, **Grenade** fires the left one.
@@ -121,13 +131,15 @@ Home pauses the game. Returning resumes it if Android has kept it running.
 If Android has stopped it, you start again from the game's own saves.
 
 To quit, use the phone's Back action and choose **End game**. You return
-to the last save. The **Back** button on the picture belongs to the gamepad.
+to the last save. The touch button **Back** does something else: it stands for
+Back on the console's controller, which shows the scores.
 If another app takes over the sound or you unplug headphones, check the
 volume and tap **Resume** when asked.
 
-The app's first page has a button **Settings** with six choices: the wide picture, the picture stretched over the whole
-screen, how the game draws, the buttons of a controller, the controller that the game shows in its pictures, and aiming
-by tilting the phone. All are off or as usual until you change them, and a change counts from the next start of the game.
+The app's first page has a button **Settings** with seven choices: the wide picture, the picture stretched over the whole
+screen, how the game draws, the buttons of a controller (your gamepad), the controller that the game shows in its
+pictures, how fast you look around by touch, and aiming by tilting the phone. All are off or as usual until you change
+them, and a change counts from the next start of the game.
 
 ### The wide picture
 
@@ -138,7 +150,7 @@ the console.
 
 The picture is always whole. On a phone that is longer than 16:9 narrow bars stay at the sides, since the game never
 drew anything wider, unless you also stretch the picture (below). The touch buttons lie over the edges of the wide
-picture and leave its middle free.
+picture. They leave its middle free, and the counters of ammunition and grenades in its two upper corners.
 
 ### Stretch over the whole screen
 
@@ -148,8 +160,8 @@ story scene stay in the normal picture. **Wide picture** has none. The game show
 wider than it is. On a screen of 20:9 a level is two thirds wider with the normal picture and only a quarter with **Wide
 picture**, so the two go well together. On a tablet of 4:3 the wide picture looks taller instead.
 
-The touch buttons stay where they are, over the edges of the picture. Beside the phone's camera a narrow strip stays
-black, so that nothing of the game is hidden behind it.
+The touch buttons stay where they are, over the edges of the picture and below the counters in its upper corners. Beside
+the phone's camera a narrow strip stays black, so that nothing of the game is hidden behind it.
 
 ### How the game draws
 
@@ -190,6 +202,23 @@ The console came with a big controller first and with a slimmer one later. The s
 game's settings show the big one. Tick **Show the slim controller** and tap **OK** to see the slim one there. Nothing
 else changes.
 
+### Look around by touch
+
+The slider under **Look around by touch** sets how fast the view turns when you drag on the right side of the screen, also
+while your finger holds **Fire** or **Grenade**. The app counts the drag in millimeters, so a small phone and a large one
+turn the view alike. If your phone tells the app a wrong size of its screen, the view turns too fast or too slowly. The
+slider makes up for that.
+
+| Speed | What it does |
+| --- | --- |
+| 0.2 to 0.9 | slower, for a calm aim. At 0.5 the same turn takes twice the drag |
+| 1.0, in the middle | the usual speed. The view stops with your finger |
+| 1.2 to 6.0 | faster. At 2.0 half the drag turns the view as far. If you flick, so that your finger leaves the screen while it is still quick, the view keeps turning for a moment: up to a fifth of a second for each step of 1.0 above the usual speed, so up to one second at 6.0. From about 5.0 one flick can turn you round. To stop it, touch a free place on the right side |
+
+The view never turns faster than with a gamepad's stick pushed all the way. How fast that is you set in the game itself:
+the look sensitivity among the controller settings of your profile. It counts for touch and for gamepads. If quick turns
+stay too slow for you at a high speed here, raise it there.
+
 ### Aim by tilting the phone
 
 You can turn the view by turning the phone, beside your thumb or a gamepad. It is off until you ask for it:
@@ -217,7 +246,11 @@ last run. It says what lay on the two places in memory that the game
 needs, which way of shading the game used and why, where the sound goes,
 and of each film that the game opened its size, its length, its sound and
 how far it was played, or why it did not open. "Lighter" there is the
-way that the page Settings calls faster.
+way that the page Settings calls faster. One line names the gamepads that
+Android lists, by their names and the numbers of maker and product, and says
+which of them were used. Some phones list a part of the phone itself as a
+gamepad, so the line can name one that you do not have. A name that may be a
+person's is left out.
 After a start without room for the game it lists the ranges in use below
 4 GB. File names of yours are left out. Please send the whole text: some
 programs cut a long one. Nothing is sent automatically.
@@ -236,14 +269,15 @@ the last complete snapshot says the run was cut off. The report includes
 * total pictures and the mean time per picture in menus and levels.
   Loading and films are outside those two averages.
 * time on the drawing thread for the game, vertex programs, other drawing,
-  making programs, waiting for the chip, showing pictures and pacing.
-  Work done in parallel appears only where this thread waits for it.
+  making programs, waiting for the chip, showing pictures and pacing, which
+  is the wait until the next picture is due. Work done in parallel appears
+  only where this thread waits for it.
 * what the game waited for, as part of its time: its checkpoint, a level's
   data, a map's copy on its way to storage, saves, other files, memory.
   "Processor" is the time in which the game, vertex and drawing parts had
-  none. "Pictures held" counts those the game makes and does not show at a
-  return to a checkpoint, a cut or a new place, three for one as on the
-  console.
+  none. "Pictures held" counts those the game makes and does not show. After
+  a return to a checkpoint, a cut or a new place it makes three and shows
+  only the last, as on the console.
 * active time from launch to the first visible menu or level picture and
   the number of drawing programs made by then. Pauses stop the clock.
 

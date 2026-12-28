@@ -189,7 +189,7 @@ static void ground_under(long player_index, long unit_index, const real *positio
 {
 	static const long flags[2] = {FOOTSTEP_RAY, STANDING_RAY};
 	printf("%splayer %ld has a new unit 0x%lx at (%.3f %.3f %.3f) at game time %ld:", who, player_index,
-		(unsigned long)unit_index, position[0], position[1], position[2], g_game_time_globals ? g_game_time_globals->game_time : -1L);
+		(unsigned long)unit_index, position[0], position[1], position[2], game_ticks());
 	for (int k = 0; k < 2; k++)
 	{
 		s_ray_hit hit;
@@ -213,7 +213,7 @@ static void sample_players(void)
 		memset(units_had, 0, sizeof(units_had));
 	s_player_sample *sample = &own_samples.samples[own_samples.count++];
 	memset(sample, 0, sizeof(*sample));
-	sample->game_time = g_game_time_globals ? g_game_time_globals->game_time : NONE;
+	sample->game_time = game_ticks();
 	sample->clock = port_link_test_shared_milliseconds();
 	if (samples_by_clock)
 	{
@@ -241,7 +241,7 @@ static void sample_players(void)
 		{
 			const real *was = own_samples.samples[own_samples.count - 2].position[i];
 			printf("%splayer %ld has lost its unit 0x%lx at game time %ld: it was last at (%.3f %.3f %.3f)\n", who, i,
-				(unsigned long)sampled_units[i], g_game_time_globals ? g_game_time_globals->game_time : -1L, was[0], was[1], was[2]);
+				(unsigned long)sampled_units[i], game_ticks(), was[0], was[1], was[2]);
 		}
 		sampled_units[i] = unit_index;
 	}
@@ -462,7 +462,7 @@ static void world_status(const char *label)
 	if (!world)
 		return;
 	printf("%s%s: game time %ld (ticks of %.4f s), objects %ld, mode %d, world state %ld step %ld, next block %ld, queued %ld, last queued %ld, taken %ld, views %ld",
-		who, label, g_game_time_globals ? g_game_time_globals->game_time : -1L, g_game_time_globals ? g_game_time_globals->seconds_per_tick : 0.0f,
+		who, label, game_ticks(), g_game_time_globals ? g_game_time_globals->seconds_per_tick : 0.0f,
 		g_object_headers ? g_object_headers->actual_count : -1L,
 		g_current_game ? (int)g_current_game->simulation_mode : -1,
 		world->state, world->connection_state, world->expected_tick_sequence, world->block_count, world->last_queued_update,
@@ -494,8 +494,8 @@ struct s_pad_state
 
 /* the places in analog */
 enum { PAD_A, PAD_B, PAD_X, PAD_Y, PAD_BLACK, PAD_WHITE, PAD_LEFT_TRIGGER, PAD_RIGHT_TRIGGER };
-/* a bit of buttons: the left stick pressed down */
-enum { PAD_LEFT_THUMB = 0x40 };
+/* bits of buttons: the sticks pressed as buttons */
+enum { LEFT_STICK_IN = 0x40, RIGHT_STICK_IN = 0x80 };
 
 /* the host's stick, milliseconds into the walk: still for the first second, then
    forward, right, back and left, two seconds each, over and over */
@@ -563,7 +563,7 @@ static void pad_actions(unsigned int milliseconds, s_pad_state *pad)
 	if (c >= 11000 && c < 13000)
 		pad->analog[PAD_RIGHT_TRIGGER] = 255;	/* a burst from it */
 	if (c >= 13000 && c < 13500)
-		pad->buttons |= PAD_LEFT_THUMB;	/* a crouch */
+		pad->buttons |= LEFT_STICK_IN;	/* a crouch */
 	if (c >= 14000 && c < 14300)
 		pad->analog[PAD_WHITE] = 255;
 	if (c >= 15000 && c < 15300)

@@ -6,7 +6,8 @@ For files that also use SSE, follow Beside.held. It assigns whole expressions to
 and repeats the analysis as it finds more values that must be stored or used only on the float unit."""
 
 import float_order
-from float_rules.forms import EDGE, FIELD, IN_DOUBLES, LOADED, OF_A_COPY, RESULT, STORE, TOKEN, VARIABLE, plain
+from float_rules.forms import (
+    BEGINS_WITH_VARIABLE, EDGE, FIELD, IN_DOUBLES, LOADED, OF_A_COPY, RESULT, STORE, TOKEN, VARIABLE, plain)
 from float_rules.waiting import reaches
 
 
@@ -206,11 +207,36 @@ class Beside:
         kinds = set(starts.values())
         if i in self.only or "fresh" in kinds:
             return True
-        if ends_in_variable or "float unit" not in kinds:
+        if ends_in_variable:
+            return False
+        if self.begins_on_the_unit(i, starts):
+            # (the unit reads back what it has stored for SSE itself)
+            return not self.starts_in_sse(starts, lambda d, k: d in self.stored or self.can_be_read(d, k))
+        if "float unit" not in kinds:
             return False
         # If it reads the unit's numbers twice, or goes to memory itself, it reads the fields there too that SSE has at hand.
         twice = list(starts.values()).count("float unit") > 1
         return not self.starts_in_sse(starts, self.can_be_read if twice or self.goes_to_memory(i) else self.is_stored)
+
+    def begins_on_the_unit(self, i, starts):
+        """Return true if the expression that ends at line i, with these starts, begins in the source with a variable of the
+        float unit. A stored one counts too, since the unit can read it back.
+        Return false if none of its numbers is the unit's from its own basic block, or if all are the unit's: a product of
+        two stored variables, for example, is SSE's."""
+        f, given = self.f, {d for d, _ in starts}
+        of_the_unit = given & (self.unit | self.stored)
+        if given == of_the_unit or all(f.block[d] != f.block[i] for d in of_the_unit):
+            return False
+        # Go down the steps that begin with a variable to one that reads a number of the unit. The optimizer may have swapped
+        # the sides of a step, so either side counts.
+        step = i
+        while step is not None and BEGINS_WITH_VARIABLE in f.steps[step][1].group(1):
+            sides = [d for d in map(f.defined.get, f.operands(step)) if d is not None]
+            if of_the_unit.intersection(sides):
+                return True
+            step = next((d for d in sides if self.arithmetic(d) and
+                         BEGINS_WITH_VARIABLE in RESULT.match(f.lines[d]).group(1)), None)
+        return False
 
     def settle(self, i, ends_in_variable):
         """Choose which unit computes the expression ending at line i.

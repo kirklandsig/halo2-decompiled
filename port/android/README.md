@@ -45,10 +45,11 @@ See [Building the app](docs/building.md) for signing and debugging.
 | `app/java/ImageChoice.java`, `DiscImage.java` | the disc image that the player chose: the right to read it, and what is on it |
 | `app/java/Play.java`, `Bridge.java`, `app/bridge.c` | the game's process: its surface, its life, the calls into the library |
 | `app/heap_loan.c`, `low_map.c` and their headers | the game's fixed addresses on loan from the Java heap, and what the report says of the memory below 4 GB ([how](docs/java_heap.md)) |
-| `app/java/Overlay.java`, `Touch.java`, `Pad.java`, `Pads.java`, `Slots.java` | the touch controls and the gamepads |
+| `app/java/Overlay.java`, `Touch.java`, `Pad.java`, `Pads.java` | the touch controls and the gamepads |
+| `app/java/Slots.java`, `Pushes.java`, `PadList.java` | which player each gamepad plays for, from its first use on, and the report's line on them |
 | `app/java/ButtonChoice.java`, `ConsoleButton.java`, `ButtonsPage.java` | which button of a controller stands for which of the console's, and the page where the player chooses |
 | `app/java/Tilt.java`, `host/tilt.c`, `tilt.h` | aiming by tilting the phone: the gyroscope, and the turn on its way into the game ([how](docs/app_calls.md#the-phones-turn)) |
-| `app/java/SettingsPage.java`, `PictureChoice.java`, `ShadingChoice.java`, `ControllerChoice.java`, `TiltChoice.java` | the app's settings, and how the game gets them |
+| `app/java/SettingsPage.java`, `PictureChoice.java`, `ShadingChoice.java`, `ControllerChoice.java`, `TouchChoice.java`, `TiltChoice.java` | the app's settings, and how the game or the touch controls get them |
 | `app/java/Sound.java` | audio focus, headphones pulled out |
 | `app/java/Report.java`, `LastRun.java` | the report of the last run |
 | `app/driver.c`, `host/requirements.h` | the check of the phone's graphics driver |
@@ -85,7 +86,9 @@ and the bridge against a stand-in game. Look for `PASS` lines.
 With `ANDROID_HOME` exported and `platforms/android-35/android.jar` installed,
 the same suite tests pausing with controllers, their buttons and triggers as
 the player chose them, and aiming by tilting with made-up events of the
-gyroscope. When platform 35 includes
+gyroscope. It also checks how the touch controls and a gamepad take turns, beside
+a gamepad that Android lists and nobody uses, and that the player sees the
+buttons on the screen. When platform 35 includes
 `data/api-versions.xml`, it also uses Build Tools 35.0.1 and asks the Java
 compiler to resolve the app's methods and constants. It checks them against
 the manifest minimum and direct SDK version guards, including constants
@@ -128,7 +131,9 @@ reports a skip without the driver or `vulkaninfo`.
 
 The tests cover surface ownership and fitting, a driver that does not
 answer as the app pauses or gives up its surface, sound loss and reopening,
-touch layout, simultaneous fingers, drags at 30 and 60 reads per second,
+the places of the touch controls (none over another, and none over the game's
+counters in any picture), their size when the phone states its dots per inch
+wrongly, simultaneous fingers, drags at 30 and 60 reads per second,
 a tap during a film, four pad slots, rumble and each setting for tilting.
 They check saved reports, black and delayed frames and whether a fresh driver gets the programs
 saved during preparation, at pause and on exit. A phone is still needed
@@ -140,7 +145,7 @@ backgrounding and sustained level play.
 
 | Page | What it has |
 | --- | --- |
-| [Playing on a phone](docs/playing.md) | playing from a disc image, the files on the phone, map packs, the controls, the settings, the report; [Play from a disc image](docs/playing.md#play-from-a-disc-image), [Put the files on the phone](docs/playing.md#put-the-files-on-the-phone), [Add map packs](docs/playing.md#add-map-packs), [Play](docs/playing.md#play), [The wide picture](docs/playing.md#the-wide-picture), [Stretch over the whole screen](docs/playing.md#stretch-over-the-whole-screen), [How the game draws](docs/playing.md#how-the-game-draws), [The controller's buttons](docs/playing.md#the-controllers-buttons) |
+| [Playing on a phone](docs/playing.md) | playing from a disc image, the files on the phone, map packs, the controls, the settings, the report; [Play from a disc image](docs/playing.md#play-from-a-disc-image), [Put the files on the phone](docs/playing.md#put-the-files-on-the-phone), [Add map packs](docs/playing.md#add-map-packs), [Play](docs/playing.md#play), [The wide picture](docs/playing.md#the-wide-picture), [Stretch over the whole screen](docs/playing.md#stretch-over-the-whole-screen), [How the game draws](docs/playing.md#how-the-game-draws), [The controller's buttons](docs/playing.md#the-controllers-buttons), [The controller in the game's pictures](docs/playing.md#the-controller-in-the-games-pictures), [Look around by touch](docs/playing.md#look-around-by-touch), [Aim by tilting the phone](docs/playing.md#aim-by-tilting-the-phone), [Share a report](docs/playing.md#share-a-report) |
 | [Building the app](docs/building.md) | [Build and install the app](docs/building.md#build-and-install-the-app), [Music and films](docs/building.md#music-and-films) |
 | [The Java heap](docs/java_heap.md) | which parts of Android's Java runtime may lend the game its addresses, and what guards a run |
 | [The app's calls](docs/app_calls.md) | what the bridge has to keep to, call by call; the limits the report compares; [Driver checks](docs/app_calls.md#driver-checks) |

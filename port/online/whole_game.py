@@ -306,11 +306,14 @@ def free_base(taken):
     sys.exit("no free port base found")
 
 
+OWN_SETTINGS = ("PORT_ONLINE", "PORT_TEST", "HALO2_PORT_")     # what the names of the port's and its tests' settings begin with
+
+
 def copy_environment(folder, *kept):
     """Give the copy its own drives under folder/root and disable host gamepads.
     Preserve the named settings when filtering the environment."""
     env = {k: v for k, v in os.environ.items()
-           if k in kept or not k.startswith(("PORT_ONLINE", "PORT_TEST", "HALO2_PORT_")) and
+           if k in kept or not k.startswith(OWN_SETTINGS) and
            k not in ("DISPLAY", "WAYLAND_DISPLAY")}
     env.update(LC_ALL="C", HALO2_PORT_ROOT=os.path.join(folder, "root"), HALO2_PORT_GAMEPADS="0")
     return env
@@ -350,6 +353,15 @@ def windows_path(path):
     """A path of this machine as a Windows program under Wine names it (the
     drive Z: is the root of the file system in a Wine prefix)."""
     return "Z:" + os.path.abspath(path)
+
+
+def settings_for_windows(env, seconds):
+    """Turn a copy's settings into those of a Windows program under Wine: files are named as Windows names them,
+    the program ends itself after so many seconds, and Wine adds no messages of its own."""
+    for key, value in env.items():
+        if key.startswith(OWN_SETTINGS) and value.startswith("/"):
+            env[key] = windows_path(value)
+    env.update(WINEDEBUG="-all", HALO2_PORT_WINDOWS_SECONDS=str(int(seconds)))
 
 
 def wine_command():

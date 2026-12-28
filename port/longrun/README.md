@@ -7,24 +7,23 @@ the window or the PC sleeps. The first two tests need no game data. The others r
 | --- | --- | --- |
 | `test.py` | starts the graphics device's counters just below the edge of their 32 bits, so that days pass in a second | clang; one to three minutes |
 | `evening_test.py` | the rules, the readers and the made-up players of the scripts below, with no game | clang; some seconds |
-| `evening.py` | plays the whole game for hours as a person does, and measures it | your copy of the game's data |
+| `evening.py` | plays the whole game for hours as a person does, on Linux or under Wine, and measures it | your copy of the game's data |
 | `trouble.py` | closes the window on every screen, pulls gamepads out, puts the PC to sleep, takes the sound card away, closes or fills the folder of the saves | the same |
 | `campaign.py` | holds a campaign's saves against the game's own rules | the same |
 | `keys.py` | presses every key and button of the window's default map in a real game, and checks what the game did | the same |
 
 The runs need no visible window. A made-up player reads the game's memory and waits for the right screen
-before each press. `test.py`, `evening_test.py`, `trouble.py` and `keys.py` report failed checks with status 1.
+before each press. All but `campaign.py` report failed checks with status 1.
 Where there is no Vulkan `test.py` leaves out half of its counters and [ends with status 3](docs/counters.md#counters-that-come-round).
-For `evening.py` look for `FAULT` in `events.tsv`. For `campaign.py` look in `progress.tsv`. A fault in
-either log need not change the exit status.
+For `campaign.py` look for `FAULT` in `progress.tsv`: a fault there need not change the exit status.
 
 ## The files
 
 | Folder | What is in it |
 | --- | --- |
-| `person/` | the made-up player: what it reads of the running game (`reading.py`, `screens.py`, `body.py`), its hands (`hands.py`, `keyboard.py`), and the ways it knows (`menus.py`, `games.py` and one file for each kind of trouble) |
+| `person/` | the made-up player (`player.py`): what it reads of the running game (`reading.py`, `screens.py`, `body.py`), its hands (`hands.py`, `keyboard.py`), and the ways it knows (`menus.py`, `games.py`, the plans of an evening in `plans.py` and one file for each kind of trouble) |
 | `rules/` | what must come of each thing: every rule gives the faults it finds |
-| `starts/` | one start of the game as a player's start file does it, on Linux and under Wine, and the options of `trouble.py` and `keys.py` |
+| `starts/` | one start of the game as a player's start file does it, on Linux and under Wine, and the options that `evening.py`, `trouble.py` and `keys.py` share |
 | `tests/` | the checks of `evening_test.py`, by subject |
 | `host/` | what is put before the game, or tries that: a clock, a sound card, gamepads |
 

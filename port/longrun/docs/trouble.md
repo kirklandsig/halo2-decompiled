@@ -1,7 +1,7 @@
 # What a player and a PC do to it
 
 `trouble.py` checks what survives a closed window, sleep, a lost sound card or a failed save.
-It starts an existing program with no visible window. `keys.py` uses the same start.
+It starts an existing program with no visible window. `evening.py` and `keys.py` use the same start.
 
 1. From the repository's root, [build the program](../../docs/building.md#what-each-command-makes).
    `TAG` is the name you gave `--tag`. For Windows keep the `.map` beside the `.exe` and use

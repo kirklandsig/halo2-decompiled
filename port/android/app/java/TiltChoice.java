@@ -9,9 +9,14 @@ final class TiltChoice {
     int speed = 10;     // In tenths: at 10 the view turns as far as the phone.
     boolean invertHorizontal, invertVertical;
 
-    // The speed as the page shows it and the game reads it, with a point in every language.
+    // The speed as the page shows it and the game reads it.
     String speedText() {
-        return speed / 10 + "." + speed % 10;
+        return inTenths(speed);
+    }
+
+    // A number of tenths as a text, with a point in every language: 25 is "2.5".
+    static String inTenths(int tenths) {
+        return tenths / 10 + "." + tenths % 10;
     }
 
     // The choice in words, for the report that a player shares.

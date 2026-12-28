@@ -31,7 +31,7 @@ final class Report {
     // hold a path.
     private static final String[] KNOWN_STARTS = {
         "port app: heap ", "port app: ended ", "port app: tilting aims ", "port app: no room for ", "port app: abort ",
-        "port loader:", "sound: ", "film: ", "graphics: drawing in software", "graphics: a slow frame",
+        "port loader:", "gamepads: ", "sound: ", "film: ", "graphics: drawing in software", "graphics: a slow frame",
         "graphics: slow frames", "window:", "port window:", "Physics library start-up",
         "port link: game data: the map of a map pack "
     };

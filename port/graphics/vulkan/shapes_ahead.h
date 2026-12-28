@@ -52,7 +52,8 @@ struct port_vk_shape_record
 enum { PORT_VK_SHAPE_WAITS, PORT_VK_SHAPE_IN_HAND, PORT_VK_SHAPE_MADE, PORT_VK_SHAPE_GONE, PORT_VK_SHAPE_REFUSED };
 
 static pthread_mutex_t port_vk_shapes_lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t port_vk_shapes_signal = PTHREAD_COND_INITIALIZER;
+static pthread_cond_t port_vk_shapes_signal = PTHREAD_COND_INITIALIZER;     /* to the workers: a shape to make, or the end */
+static pthread_cond_t port_vk_shapes_put_down = PTHREAD_COND_INITIALIZER;   /* to the drawing thread: a worker is done with one */
 static pthread_t port_vk_shapes_threads[PORT_VK_SHAPES_THREADS];
 static int port_vk_shapes_started;       /* threads begun and not joined yet */
 static int port_vk_shapes_end;           /* they are to end, each after the shape in its hand */
@@ -98,7 +99,8 @@ static int port_vk_shapes_fits(struct port_shader_key const *shape)
 	for (stage = 0; port_vk_open_only && stage < PORT_TEXTURE_STAGES; stage++)
 		if ((shape->fixed[stage] & PORT_FIXED_SET) && !(shape->fixed[stage] & PORT_FIXED_LEVELS_OPEN))
 			return 0;
-	return shape->light == port_vk_light && shape->first_lane == (DWORD)port_vk_first_lane &&
+	/* (the lighter way's shaders never read from the first lane, and its keys say 0) */
+	return shape->light == port_vk_light && (shape->light || shape->first_lane == (DWORD)port_vk_first_lane) &&
 		(!shape->blend || port_vk_blend_reads) &&
 		(!shape->depth_read || port_vk_depth_reads);
 }
@@ -197,6 +199,13 @@ static VkPipeline port_vk_shapes_make(struct port_vk_shape_record const *record)
 	return pipeline;
 }
 
+/* Sets the state of a shape, for a worker that holds the list's lock. A worker has to store it this way, since the drawing
+   thread reads it without that lock (port_vk_shapes_state). The drawing thread's own changes are plain stores under the lock. */
+static void port_vk_shapes_tell(int index, int state)
+{
+	__atomic_store_n(&port_vk_shapes[index].state, state, __ATOMIC_RELEASE);
+}
+
 static int port_vk_shapes_alive;         /* threads begun that have not ended */
 static void *port_vk_shapes_main(void *number)
 {
@@ -219,8 +228,8 @@ static void *port_vk_shapes_main(void *number)
 		record = *port_vk_shapes[i].record;
 		if (!port_vk_shapes_fits(&record.shape) || (record.pipeline.pass && !port_vk_depth_format))
 		{
-			port_vk_shapes[i].state = PORT_VK_SHAPE_REFUSED;
-			pthread_cond_broadcast(&port_vk_shapes_signal);
+			port_vk_shapes_tell(i, PORT_VK_SHAPE_REFUSED);
+			pthread_cond_broadcast(&port_vk_shapes_put_down);
 			continue;
 		}
 		if (!port_vk_shapes[i].asked)
@@ -232,29 +241,32 @@ static void *port_vk_shapes_main(void *number)
 				if (!port_vk_addresses_left_out++)
 					port_graphics_note("graphics: this program is short of addresses: shaders that nothing has drawn with yet are "
 						"left to their first draw");
-				port_vk_shapes[i].state = PORT_VK_SHAPE_GONE;
-				pthread_cond_broadcast(&port_vk_shapes_signal);
+				port_vk_shapes_tell(i, PORT_VK_SHAPE_GONE);
+				pthread_cond_broadcast(&port_vk_shapes_put_down);
 				continue;
 			}
 		}
 		/* (an entry in a thread's hand stays where it is) */
-		port_vk_shapes[i].state = PORT_VK_SHAPE_IN_HAND;
+		port_vk_shapes_tell(i, PORT_VK_SHAPE_IN_HAND);
 		pthread_mutex_unlock(&port_vk_shapes_lock);
 		pipeline = port_vk_shapes_make(&record);
 		pthread_mutex_lock(&port_vk_shapes_lock);
 		port_vk_shapes[i].pipeline = pipeline;
-		port_vk_shapes[i].state = pipeline ? PORT_VK_SHAPE_MADE : PORT_VK_SHAPE_REFUSED;
+		port_vk_shapes_tell(i, pipeline ? PORT_VK_SHAPE_MADE : PORT_VK_SHAPE_REFUSED);
 		/* the device is lost, not this one refused: the rest is
 		   not tried. (The game's thread hears of it at its own next call) */
 		if (!pipeline && __atomic_load_n(&port_vk_make_lost, __ATOMIC_RELAXED))
+		{
 			port_vk_shapes_end = 1;
+			pthread_cond_broadcast(&port_vk_shapes_signal);
+		}
 		if (pipeline && i < port_vk_shapes_filed)
 			port_vk_shapes_counts[1]++;
 		else if (pipeline && i < port_vk_shapes_listed)
 			port_vk_own_counts[1]++;
 		if (pipeline && port_vk_shapes[i].level)
 			port_vk_level_now.made++;
-		pthread_cond_broadcast(&port_vk_shapes_signal);
+		pthread_cond_broadcast(&port_vk_shapes_put_down);
 	}
 	pthread_mutex_unlock(&port_vk_shapes_lock);
 	__atomic_sub_fetch(&port_vk_shapes_alive, 1, __ATOMIC_RELEASE);
@@ -388,35 +400,32 @@ static void port_vk_shapes_begin(void)
 	{
 		pthread_mutex_lock(&port_vk_shapes_lock);
 		while (port_vk_shapes_to_come(0))
-			pthread_cond_wait(&port_vk_shapes_signal, &port_vk_shapes_lock);
+			pthread_cond_wait(&port_vk_shapes_put_down, &port_vk_shapes_lock);
 		pthread_mutex_unlock(&port_vk_shapes_lock);
 	}
+}
+
+/* Returns 1 if this place of the list holds the requested shape, a struct port_vk_shape_record (port_vk_find). */
+PORT_VK_INLINE int port_vk_shapes_matches(int index, void const *record, uint32_t hash)
+{
+	return port_vk_shapes[index].record_hash == hash &&
+		!memcmp(port_vk_shapes[index].record, record, sizeof(*port_vk_shapes[index].record));
 }
 
 /* a shape's place on the list, -1 with none (the drawing thread alone puts
    entries on the list and takes them off) */
 static int port_vk_shapes_find(struct port_vk_shape_record const *record)
 {
-	uint32_t hash;
-	int i;
-	if (!port_vk_shapes_count)
-		return -1;
-	hash = port_vk_key_hash(record, sizeof(*record));
-	for (i = 0; i < port_vk_shapes_count; i++)
-		if (port_vk_shapes[i].record_hash == hash && !memcmp(port_vk_shapes[i].record, record, sizeof(*record)))
-			return i;
-	return -1;
+	static unsigned short hints[PORT_VK_HINTS];
+	return port_vk_find(port_vk_shapes_matches, record, port_vk_key_hash(record, sizeof(*record)), hints, port_vk_shapes_count);
 }
 
+/* Returns the state of the shape at this place to the drawing thread, or GONE for no place (-1). It does not take the
+   list's lock: every draw asks whose own pipeline is still to come, and a worker that lost its processor while it
+   held the lock would hold up the picture. */
 static int port_vk_shapes_state(int index)
 {
-	int state;
-	if (index < 0)
-		return PORT_VK_SHAPE_GONE;
-	pthread_mutex_lock(&port_vk_shapes_lock);
-	state = port_vk_shapes[index].state;
-	pthread_mutex_unlock(&port_vk_shapes_lock);
-	return state;
+	return index < 0 ? PORT_VK_SHAPE_GONE : __atomic_load_n(&port_vk_shapes[index].state, __ATOMIC_ACQUIRE);
 }
 
 /* an entry that is gone or refused is to be made once more. It keeps its place, as a second entry of
@@ -469,7 +478,8 @@ static int port_vk_shapes_ask(struct port_vk_shape_record const *record, int ind
 		port_vk_shapes_count += index == port_vk_shapes_count;
 	}
 	port_vk_shapes[index].asked = 1;
-	pthread_cond_broadcast(&port_vk_shapes_signal);
+	/* (one shape needs one worker. If all of them woke, they would hold the lock when the game next asks) */
+	pthread_cond_signal(&port_vk_shapes_signal);
 	pthread_mutex_unlock(&port_vk_shapes_lock);
 	return 1;
 }
@@ -485,7 +495,7 @@ static int port_vk_shapes_take(struct port_vk_shape_record const *record, VkPipe
 	if (port_vk_shapes[i].state == PORT_VK_SHAPE_IN_HAND)
 		port_vk_shapes_counts[3]++;
 	while (port_vk_shapes[i].state == PORT_VK_SHAPE_IN_HAND)
-		pthread_cond_wait(&port_vk_shapes_signal, &port_vk_shapes_lock);
+		pthread_cond_wait(&port_vk_shapes_put_down, &port_vk_shapes_lock);
 	if (port_vk_shapes[i].state == PORT_VK_SHAPE_MADE)
 	{
 		*out = port_vk_shapes[i].pipeline;
@@ -553,7 +563,7 @@ static void port_vk_shapes_level_off(int aside)
 	for (i = port_vk_shapes_listed; i < port_vk_shapes_count; i++)
 	{
 		while (port_vk_shapes[i].state == PORT_VK_SHAPE_IN_HAND)
-			pthread_cond_wait(&port_vk_shapes_signal, &port_vk_shapes_lock);
+			pthread_cond_wait(&port_vk_shapes_put_down, &port_vk_shapes_lock);
 		if (!port_vk_shapes[i].pipeline)
 			continue;
 		if (aside && port_vk_aside && port_vk_aside_count < PORT_VK_ASIDE_ROOM)
@@ -653,6 +663,7 @@ static void port_vk_shapes_no_more(void)
 	pthread_mutex_lock(&port_vk_shapes_lock);
 	port_vk_shapes_end = 1;
 	pthread_cond_broadcast(&port_vk_shapes_signal);
+	pthread_cond_broadcast(&port_vk_shapes_put_down);
 	pthread_mutex_unlock(&port_vk_shapes_lock);
 }
 

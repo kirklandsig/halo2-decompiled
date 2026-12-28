@@ -80,10 +80,12 @@ static void check_log_stream(void)
 	puts("PASS Bionic serializes log callbacks from four writers");
 }
 
-/* Wait until the log speaks of the menu's map, which the empty drive of this test does not have, and enough frames have
-   passed. Return 1 then, or 0 if the game ends first. */
+/* Wait until the log has spoken of the menu's map, which the empty drive of this test does not have, and enough frames have
+   passed. The log is short: on a busy PC its lines on slow frames can push that line out before the frames have passed, so
+   remember that it was there. Return 1 then, or 0 if the game ends first. */
 static int wait_for_menu_map(uint64_t minimum_frames, char *log, size_t size)
 {
+	int asked_for_map = 0;
 	for (;;)
 	{
 		usleep(POLL_INTERVAL_US);
@@ -91,7 +93,8 @@ static int wait_for_menu_map(uint64_t minimum_frames, char *log, size_t size)
 		port_last(log, size);
 		if (p.state == PORT_ENDED)
 			return 0;
-		if (p.frames >= minimum_frames && strstr(log, "mainmenu.map"))
+		asked_for_map |= strstr(log, "mainmenu.map") != NULL;
+		if (asked_for_map && p.frames >= minimum_frames)
 			return 1;
 	}
 }

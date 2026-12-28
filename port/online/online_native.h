@@ -69,6 +69,9 @@ struct port_association
 	unsigned char source[4];               /* the host address its last datagram came from */
 	unsigned heard_time;                   /* the host's clock then */
 	unsigned used_time;                    /* and at the last use of any kind */
+	bool unanswered;                       /* whether something went to it since its last datagram (port_sent_to) */
+	unsigned unanswered_from;              /* when the sending without an answer began, after the last long pause (port_sent_to) */
+	unsigned unanswered_to;                /* and when the last datagram of it went */
 };
 
 /* one that went with its key, and still takes what the game sends to it for a moment */
@@ -85,6 +88,7 @@ port_association *port_find_secure(DWORD address);
 const port_parting *port_find_parting(DWORD address);
 port_association *port_associate(const XNADDR *address, const port_key *key);
 bool port_source_fits(const XNADDR *sender, const unsigned char *source);
+void port_sent_to(port_association *entry);
 
 /* a datagram of another copy came from this host address: true when the copy is new at this address */
 bool port_heard(const XNADDR *sender, const port_net_address *from);

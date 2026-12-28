@@ -198,7 +198,7 @@ static void play_after_loss(const char *directory, s_machine_loss &loss)
 {
 	unsigned int start = port_link_test_milliseconds(), shown = 0;
 	long last_state = -1, last_owner = -1, last_count = -1;
-	loss.time_before = g_game_time_globals ? g_game_time_globals->game_time : -1;
+	loss.time_before = game_ticks();
 	loss.time_noticed = loss.time_last = -1;
 	step("a machine goes: frames until the game notices");
 	while (port_link_test_milliseconds() - start < VANISH_LIMIT)
@@ -221,14 +221,14 @@ static void play_after_loss(const char *directory, s_machine_loss &loss)
 			shown = now;
 			printf("%safter the machine went (%u ms): session state %ld, members %ld, this one %ld, owner state %ld, game time %ld, map '%.48s'\n",
 				who, loss.gone ? now - loss.gone : 0, s->state, s->member_count, s->local_member_index, g_session_lifecycle_state.state,
-				g_game_time_globals ? g_game_time_globals->game_time : -1L, g_current_game ? g_current_game->map_path : "");
+				game_ticks(), g_current_game ? g_current_game->map_path : "");
 			world_status("after the machine went");
 		}
 		if (!loss.noticed && loss.gone && s && s->member_count == members_expected - 1 &&
 			(s->state == _network_session_state_hosting || s->state == _network_session_state_established))
 		{
 			loss.noticed = now;
-			loss.time_noticed = g_game_time_globals ? g_game_time_globals->game_time : -1;
+			loss.time_noticed = game_ticks();
 			step("the session has one member less");
 		}
 		if (loss.noticed && g_game_time_globals)
@@ -244,7 +244,7 @@ static void play_after_loss(const char *directory, s_machine_loss &loss)
 static bool check_machine_loss(const s_machine_loss &loss)
 {
 	c_network_game_session *s = session();
-	long time_after = g_game_time_globals ? g_game_time_globals->game_time : -1;
+	long time_after = game_ticks();
 	session_status("after the machine went, at the end");
 	status("after the machine went, at the end");
 	printf("%sthe machine that went: noticed after %u ms; game time %ld when it went, %ld when noticed, %ld at the end (%ld ticks run since, the clock started over %ld times); the longest frame %ld ms\n", who,

@@ -20,8 +20,6 @@ import java.util.Set;
 
 final class ButtonsPage extends AlertDialog {
     private static final String BUTTONS = "controller-buttons";
-    // A trigger that is an axis counts as pulled from half way on, and as let go below a third.
-    private static final float PULLED = 1 / 2f, LET_GO = 1 / 3f;
 
     private final SharedPreferences preferences;
     private final ButtonChoice choice;
@@ -111,14 +109,15 @@ final class ButtonsPage extends AlertDialog {
     }
 
     // Returns true if a new pull of this trigger answers the waiting line.
-    // The pull ranges from 0 to 1. The page must see this trigger released before it accepts a pull.
+    // The pull ranges from 0 to 1. It counts from half way on, and the trigger as released below a third (Pushes).
+    // The page must see this trigger released before it accepts a pull.
     // A pull counts as used even when no line waits. A trigger held when the page opens or when
     // the player taps a line must be released before it can answer.
     private boolean answers(int controller, int trigger, float pull) {
         List<Integer> which = List.of(controller, trigger);
-        if (pull < LET_GO)
+        if (pull < Pushes.LET_GO)
             letGo.add(which);
-        if (pull < PULLED)
+        if (pull < Pushes.PUSHED)
             return false;
         boolean wasReleased = letGo.remove(which);      // Also while no line waits: this pull is over for the next one.
         if (!wasReleased || waiting == null)

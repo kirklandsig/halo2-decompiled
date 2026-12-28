@@ -261,7 +261,7 @@ static void voice_place_player(long i, long unit_index, const real *at, long tal
 		object_detach_by_type(unit_index);
 		object_set_position_and_axes(unit_index, &place, &forward, g_real_math_up3d, NULL, false);
 		printf("%svoice: player %ld is put %.2f from the talker, player %ld (it stood %.2f from it), at (%.3f %.3f %.3f) at game time %ld\n",
-			who, i, wanted, talker, now, place.x, place.y, target[2], g_game_time_globals ? g_game_time_globals->game_time : -1L);
+			who, i, wanted, talker, now, place.x, place.y, target[2], game_ticks());
 		placed = true;
 	}
 	if (killing)
@@ -399,7 +399,7 @@ static void observe_voice_turn(s_voice_turn *turn, long own, long talker, bool t
    their places as each turn begins after the first round */
 static void voice_frame(long own, bool placing)
 {
-	long ticks = g_game_time_globals ? g_game_time_globals->game_time : 0;
+	long ticks = game_ticks();
 	long players = members_expected;
 	voice_radio_down = false;
 

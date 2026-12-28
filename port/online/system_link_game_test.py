@@ -559,10 +559,6 @@ def the_copies(args, work, bases):
 
 # what else a copy never takes over from who runs the test: where its sound goes
 SOUND_OF_THIS_MACHINE = ("ALSA_CONFIG_PATH", "WINEDLLOVERRIDES", "PULSE_SERVER")
-# the settings that name a file or a folder, which a Windows copy gets as Windows names it
-NAMES_A_FILE = ("HALO2_PORT_ROOT", "HALO2_PORT_DRIVE_D", "PORT_ONLINE_HEADSET_MICROPHONE", "PORT_ONLINE_HEADSET_EARPIECE",
-                "HALO2_PORT_SOUND_WAV", "HALO2_PORT_SOUND_WINDOWS_LIBRARY", "PORT_ONLINE_HEADSET_LIBRARY",
-                "PORT_TEST_SERVER_SPOKEN", "PORT_TEST_SERVER_HEARD", "PORT_TEST_SERVER_PLAYED", "PORT_TEST_SERVER_LOG")
 
 
 def settings(args, copy):
@@ -634,15 +630,10 @@ def start(args, copy, programs, env, wine):
     command = [programs[copy.on_windows]] + copy.arguments
     if copy.on_windows:
         command[:3] = [wine[0], command[0], command[1], whole_game.windows_path(command[2])]
-        for key in NAMES_A_FILE:
-            if env.get(key, "host") != "host":
-                env[key] = whole_game.windows_path(env[key])
-        # the player's executable, when named as this machine names it
-        if env.get("HALO2_PORT_XBE", "").startswith("/"):
-            env["HALO2_PORT_XBE"] = whole_game.windows_path(env["HALO2_PORT_XBE"])
+        whole_game.settings_for_windows(env, args.seconds)
         # with the system's own sound Wine tells of each library it loads
-        env.update(WINEDEBUG="-all,+loaddll" if args.host_sound == "system" and copy.plays else "-all",
-                   HALO2_PORT_WINDOWS_SECONDS=str(args.seconds))
+        if args.host_sound == "system" and copy.plays:
+            env["WINEDEBUG"] = "-all,+loaddll"
     copy.process = whole_game.start_copy(command, copy.folder, env, wine[1] if copy.on_windows else None)
 
 

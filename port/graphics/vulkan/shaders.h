@@ -30,12 +30,16 @@ struct port_vulkan_shader
 static struct port_vulkan_shader *port_vk_shaders;
 static int port_vk_shader_count;
 static int port_vk_shaders_gone;         /* the free entries among them */
-/* the shapes' and the pipelines' tables are searched when the last pipeline will not do.
-   Each entry's key is compared whole (memcmp) only with a key of the
-   same hash, which is kept beside the table in an array of its own
-   (port_vk_key_hash): the entry found is the same, since no two
-   entries hold the same key. The counts: lookups, entries passed by
-   their hash, keys compared whole (port_vulkan_lookup_counts) */
+/* The tables of shapes and of pipelines are searched when a draw cannot use the last pipeline again. The list of shapes
+   made ahead (shapes_ahead.h) is searched when a draw's own pipeline is not made yet. A search compares a whole key
+   (memcmp) only where the hashes agree (port_vk_key_hash). The two tables keep their hashes in arrays of their own.
+   No two entries hold the same key.
+   A search first looks at the place where it last found a key with the same low bits of the hash (PORT_VK_HINTS).
+   Entries move and go, so it checks that place like any other. It goes through the whole table only for a key that is
+   new, whose entry has moved, or whose hint another key has taken (port_vk_find).
+   The counts are of the two tables' searches, not of the list's: lookups, entries skipped for a different hash and keys
+   compared whole (port_vulkan_lookup_counts). */
+#define PORT_VK_HINTS 4096
 static uint32_t port_vk_shader_hashes[PORT_VULKAN_SHADERS];
 static unsigned long long port_vk_lookups[3];
 
@@ -55,6 +59,32 @@ static uint32_t port_vk_key_hash(void const *key, size_t size)
 		hash = (hash ^ bytes[i]) * 16777619u;
 	return hash;
 }
+
+/* Returns whether an entry of the two tables has the hash that is looked for, and counts the look. */
+PORT_VK_INLINE int port_vk_same_hash(uint32_t entry, uint32_t wanted)
+{
+	port_vk_lookups[entry == wanted ? 2 : 1]++;
+	return entry == wanted;
+}
+
+/* Returns the place of a key among a table's first count entries, or -1 if it is not there. hash is the key's
+   (port_vk_key_hash), hints the table's own PORT_VK_HINTS places. matches compares the key with the entry at one place. */
+PORT_VK_INLINE int port_vk_find(int (*matches)(int place, void const *key, uint32_t hash), void const *key, uint32_t hash,
+	unsigned short *hints, int count)
+{
+	unsigned short *const hint = &hints[hash % PORT_VK_HINTS];
+	int i;
+	if (*hint < count && matches(*hint, key, hash))
+		return *hint;
+	for (i = 0; i < count; i++)
+		if (matches(i, key, hash))
+		{
+			*hint = (unsigned short)i;
+			return i;
+		}
+	return -1;
+}
+
 /* the shapes drawn with, and those past the table's room */
 static unsigned long port_vk_shaders_drawn, port_vk_shaders_over;
 /* the modules made for a draw's own pipeline, and those the driver refused */
@@ -300,36 +330,35 @@ unsigned long port_vulkan_stipple_draws(void)
 	return port_vk_stipple_draws;
 }
 
-/* Returns 1 if this slot still holds the requested shader. A released slot can have a matching zero key. */
-PORT_VK_INLINE int port_vk_shader_matches(int index, struct port_shader_key const *key)
+/* Returns 1 if this slot still holds the shader of the requested key, a struct port_shader_key (port_vk_find).
+   A released slot can have a matching zero key. */
+PORT_VK_INLINE int port_vk_shader_matches(int index, void const *key, uint32_t hash)
 {
 	struct port_vulkan_shader const *shader = &port_vk_shaders[index];
-	return !shader->gone && !memcmp(&shader->key, key, sizeof(*key));
+	return port_vk_same_hash(port_vk_shader_hashes[index], hash) && !shader->gone && !memcmp(&shader->key, key, sizeof(shader->key));
+}
+
+/* Returns the slot of a shape in the table, or -1 if it has none. hash is the key's (port_vk_key_hash). */
+static int port_vk_shader_find(struct port_shader_key const *key, uint32_t hash)
+{
+	static unsigned short hints[PORT_VK_HINTS];
+	port_vk_lookups[0]++;
+	return port_vk_find(port_vk_shader_matches, key, hash, hints, port_vk_shader_count);
 }
 
 /* the shape's entry in the table, made the first time (the lock held); -1 when the table cannot be started or is
    full */
-static int port_vk_shader_of(struct port_shader_key const *wanted)
+static int port_vk_shader_of(struct port_shader_key const *key)
 {
-	struct port_shader_key key = *wanted;
 	struct port_vulkan_shader *shader;
 	uint32_t hash;
 	int i;
 	if (!port_vk_pixel_start())
 		return -1;
-	hash = port_vk_key_hash(&key, sizeof(key));
-	port_vk_lookups[0]++;
-	for (i = 0; i < port_vk_shader_count; i++)
-	{
-		if (port_vk_shader_hashes[i] != hash)
-		{
-			port_vk_lookups[1]++;
-			continue;
-		}
-		port_vk_lookups[2]++;
-		if (port_vk_shader_matches(i, &key))
-			return i;
-	}
+	hash = port_vk_key_hash(key, sizeof(*key));
+	i = port_vk_shader_find(key, hash);
+	if (i >= 0)
+		return i;
 	/* (an entry given back first: the pipelines' keys hold the numbers of
 	   the others, so none moves) */
 	i = port_vk_shader_count;
@@ -345,11 +374,11 @@ static int port_vk_shader_of(struct port_shader_key const *wanted)
 	shader = &port_vk_shaders[i];
 	port_vk_shaders_gone -= shader->gone;
 	memset(shader, 0, sizeof(*shader));
-	shader->key = key;
+	shader->key = *key;
 	port_vk_shader_hashes[i] = hash;
 	port_vk_shaders_drawn++;
-	port_vk_shaders_blending += key.blend != 0;
-	port_vk_shaders_depth_reading += key.depth_read != 0;
+	port_vk_shaders_blending += key->blend != 0;
+	port_vk_shaders_depth_reading += key->depth_read != 0;
 	if (i == port_vk_shader_count)
 		port_vk_shader_count++;
 	return i;

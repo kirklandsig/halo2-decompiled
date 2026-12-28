@@ -8,8 +8,8 @@ import re
 import struct
 
 from float_rules.forms import (
-    BITS_READ, BITS_TAKEN, CHOICE, EDGE, EDGES, IN_DOUBLE, LABEL, LEADS, MATHS, NARROW, NEGATE, ONE_ARM, PHI, PLAIN, RESULT,
-    STEP_OF_TWO, TOKEN, WIDENED, number, plain)
+    BITS_READ, BITS_TAKEN, CHOICE, EDGE, EDGES, IN_DOUBLE, LABEL, LEADS, MATHS, NARROW, NEGATE, OF_A_DOUBLE,
+    ONE_ARM, PHI, PLAIN, RESULT, STEP_OF_TWO, TOKEN, WIDENED, number, plain)
 from float_rules.function import Function, dominators
 
 
@@ -231,7 +231,7 @@ def in_floats(lines):
             source[m.group(1)] = m.group(2)
             continue
         m = IN_DOUBLE.match(line)
-        if not m or "contract" not in m.group(3):
+        if not m or "contract" not in m.group(3) or OF_A_DOUBLE in m.group(1):      # (a double of the source stays one)
             continue
         parts = [short(x) for x in (m.group(4), m.group(5)) if x]
         if None in parts or not any(x.startswith("%") for x in parts):
@@ -240,7 +240,7 @@ def in_floats(lines):
         source[m.group(1)] = name
         new[i] = ["  %s = %s %sfloat %s%s" % (name, m.group(2), m.group(3), ", ".join(parts), m.group(6)),
                   "  %s = fpext float %s to double" % (m.group(1), name)]
-    # only what ends in a root and its like is worked out so; a double of the source stays one
+    # only what ends in a root and its like, over steps that are worked out so themselves, is worked out in floats
     made, good = {RESULT.match(lines[i]).group(1): i for i in new}, set(new)
     while True:
         bad = {i for name, i in made.items() if i in good and not (

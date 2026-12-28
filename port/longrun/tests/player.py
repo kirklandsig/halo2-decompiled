@@ -1,15 +1,22 @@
-"""Test how evening.py's player handles lost presses, slow menus, forgotten settings and timeouts.
-Also check how it measures a process's address space."""
+"""Test how the player handles lost presses, slow menus, forgotten settings, timeouts and the way into a campaign level, and which
+starts evening.py makes. Also check how a process's address space is measured, and when pads.py presses and releases a button.
+Start with player() at the end, which evening_test.py calls. The made-up games are in made_up.py."""
 
+import functools
+import itertools
+import pathlib
 from types import SimpleNamespace
 from unittest import mock
 
-import evening
 import pads
+from evening import Evening
 from person import addresses, reading, screens
-from person.hands import GaveUp
+from person.plans import Plans
+from person.player import Kept
+from person.reading import CAMPAIGN
+from starts import linux
 from tests.checks import check
-from tests.made_up import Endless, Lobby, Screens, SignIn, play, player_settings
+from tests.made_up import Asked, Campaign, Endless, Lobby, Party, Screens, SignIn, play, player_settings
 
 
 def presses(folder):
@@ -44,8 +51,12 @@ def menus(folder):
                 "a second player joins though each screen comes late", "%s, %s" % (fault, game.screens))
     game = Lobby()
     player, fault, _ = play(folder, game, lambda p: p.pick(0, screens.MAPS, 1))
-    return bad + check(fault is None and game.side == 0 and "3.4" not in game.screens,
-                       "a map picked: the way back is pressed only once the list is gone", "%s, side %d" % (fault, game.side))
+    bad += check(fault is None and game.side == 0 and "3.4" not in game.screens,
+                 "a map picked: the way back is pressed only once the list is gone", "%s, side %d" % (fault, game.side))
+    game = Party()
+    player, fault, _ = play(folder, game, lambda p: p.to_menu())
+    return bad + check(fault is None and game.screens["5.4"] == screens.MAIN, "four players leave the lobby for the main menu",
+                       "%s, %s" % (fault, game.slots))
 
 
 def faults(folder):
@@ -61,36 +72,81 @@ def faults(folder):
 
 
 def given_up(folder):
-    """Check that part() logs a scene timeout in events.tsv and catches GaveUp."""
+    """Check that part() logs a scene that never ends as a fault and goes on, and that a plan always plays one round."""
     def steps(player):
         player.stop = lambda place: None        # The made-up game has no process to measure.
-        return player.part("scene", player.skip_scene(40))
+        return player.part("scene", player.played(40))
     player, fault, events = play(folder, Endless(), steps, 200)
-    return check(fault is None and "GAVE UP scene: the scene did not end in 40 s" in events and player.presses <= 6,
-                 "a scene that never ends is given up", "%s, %d presses" % (fault, player.presses))
+    bad = check(fault is None and "FAULT gave up scene: no level to play came" in events and player.presses <= 6,
+                "a scene that never ends is given up", "%s, %d presses" % (fault, player.presses))
+    plays_first = player.another_round()
+    player.lap = 1
+    return bad + check(plays_first and not player.another_round(), "a plan plays one round though its time is over, and no second one")
 
 
 def plan_stopped(folder):
-    """Check that a GaveUp outside part() is logged and raised once.
-    The next call to evening.play must ask the game to exit."""
-    memory = mock.Mock(pid=12, sound=reading.SOUND_LINUX)
-    before, raised = folder / "before", 0
-    before.mkdir()
-    (before / "kept.tsv").write_text("3/0/0\tkey\t100\n")
-    # The "again" plan waits for the title. Screens starts at the main menu and never shows the title.
-    with mock.patch.object(evening, "Game", lambda memory: Screens()), mock.patch.object(evening.os, "kill") as kill, \
-            mock.patch.dict(evening.PLAYER, player=None, steps=None, ended=False):
-        for second in range(400):
-            try:
-                evening.play(float(second), memory, ["again", str(folder / "pad.txt"), str(folder / "again"), str(before)])
-            except GaveUp:
-                raised += 1
-            if kill.called:
-                break
-    events = (folder / "again" / "events.tsv").read_text()
-    return check(raised == 1 and [call.args[0] for call in kill.mock_calls] == [12] and
-                 events.count("FAULT the plan ended before its end: GaveUp") == 1,
-                 "a plan that cannot go on says so and the game is closed", "%d, %s, %s" % (raised, kill.mock_calls, events[-300:]))
+    """Check that a plan which gives up outside part() is one fault, and that the start then ends the game."""
+    game, seconds = Screens(), itertools.count()
+    game.memory, game.sounds = SimpleNamespace(pid=-1, at=lambda name: None), lambda: (0,) * 6
+    # The player waits for the title. Screens starts at the main menu and never shows it.
+    run = linux.Run(SimpleNamespace(pictures=False), "evening", functools.partial(Plans, 1), lambda p: p.title(), folder / "stopped",
+                    folder, 2000)
+    run.folder.mkdir()
+    run.began, run.begin, run.attach, run.status, run.end = 0, lambda: None, lambda: game.memory, lambda: None, mock.Mock()
+    clock = SimpleNamespace(monotonic=lambda: next(seconds), sleep=lambda _: None)
+    with mock.patch.object(linux, "Game", lambda memory: game), mock.patch.object(linux, "time", clock):
+        run.go()
+    events = (run.folder / "events.tsv").read_text()
+    return check(run.faults == ["gave up: no title screen"] and events.count("FAULT") == 1 and run.end.call_count == 1,
+                 "a plan that cannot go on says so and the game is closed", "%s, %s" % (run.faults, events[-300:]))
+
+
+def levels(folder):
+    """Check that the player resumes a campaign, begins another beside it, and presses again if the difficulty screen stays."""
+    bad = 0
+    for what, new, deaf, ticks in (("the campaign goes on where it was left", False, None, range(500, 9999)),
+                                   ("a new campaign begins beside the one that was left", True, None, range(1, 499)),
+                                   ("a press that the difficulties did not take is made again", True, screens.DIFFICULTY,
+                                    range(1, 499))):
+        kept, game = Kept(), Campaign(500, deaf)
+        kept.place = "m", 500
+
+        def steps(player):
+            yield from player.to_level(kept, new)
+            yield from player.in_level()
+        player, fault, _ = play(folder, game, steps)
+        pending = player.progress.pending_resume
+        bad += check(fault is None and game.state == CAMPAIGN and game.tick in ticks and (pending is None) == new, what,
+                     "%s, tick %s, %s" % (fault, game.tick, pending))
+    return bad
+
+
+class Days(Evening):
+    """Record the starts of a plan without a program. CLOSES is when each start closes its window, or None if none does."""
+
+    def __init__(self, plan, closes):
+        super().__init__(SimpleNamespace(out=pathlib.Path("."), seconds=1), plan)
+        self.closes, self.starts = closes, []
+
+    def start(self, person, steps, seconds, folder="run"):
+        self.starts.append(folder)
+        return SimpleNamespace(closed_at=self.closes)
+
+    def judge_end(self, run, place):
+        pass
+
+    def tell_all(self, run, before=""):
+        pass
+
+
+def days():
+    """Check that only the plan "evening" has a next day, and only if its player got as far as closing the window."""
+    starts = []
+    for plan, closes in (("evening", 5.0), ("evening", None), ("maps", 5.0)):
+        case = Days(plan, closes)
+        case.play()
+        starts.append(case.starts)
+    return check(starts == [["run", "next day"], ["run"], ["run"]], "the next day comes after an evening that came to its end", starts)
 
 
 def room():
@@ -170,7 +226,7 @@ def shared_starts(folder):
         game = Lobby()
         game.state, game.tick = reading.SHARED, 100
 
-        game.memory = SimpleNamespace(pid=-1)
+        game.memory = SimpleNamespace(pid=-1, at=lambda name: None)
         audible = looping = buffers = 0
         playing_streams, paused_streams, streams = 2, 1, 7      # the first two have sound that waits to be played
         game.sounds = lambda: (audible, looping, playing_streams, paused_streams, buffers, streams)
@@ -187,6 +243,19 @@ def shared_starts(folder):
                      first.get("total streams") == "7",
                      "record the start of a %s game" % plan, first)
     return bad
+
+
+def own_pictures(folder):
+    """Check that two starts side by side keep pictures of their own frames."""
+    kept = []
+    for name in ("one", "other"):
+        (folder / name).mkdir()
+        run = Asked(folder / name)
+        run.frame = str(folder / name / "frame.bmp")
+        pathlib.Path(run.frame).write_text(name)
+        kept.append((Plans(1, Screens(), run), run))
+    got = [(run.folder / "pictures" / (player.picture("the menu") + ".bmp")).read_text() for player, run in kept]
+    return check(got == ["one", "other"], "two games side by side keep pictures of their own", got)
 
 
 def tick_waits(folder):
@@ -212,5 +281,6 @@ def tick_waits(folder):
 
 
 def player(folder):
-    return presses(folder) + menus(folder) + faults(folder) + given_up(folder) + plan_stopped(folder) + room() + \
-        button_times() + reconnecting(folder) + walking(folder) + shared_starts(folder) + tick_waits(folder)
+    return presses(folder) + menus(folder) + faults(folder) + given_up(folder) + plan_stopped(folder) + levels(folder) + \
+        days() + room() + button_times() + reconnecting(folder) + walking(folder) + shared_starts(folder) + \
+        own_pictures(folder) + tick_waits(folder)

@@ -249,6 +249,7 @@ int port_vulkan_window_frame(unsigned long now, unsigned long after, unsigned ch
 		}
 	}
 	pthread_mutex_unlock(&port_vulkan_lock);
+	port_vk_window_held = best != NULL;
 	if (!best)
 		pthread_mutex_unlock(&port_vk_window_lock);
 	return best != NULL;
@@ -256,5 +257,6 @@ int port_vulkan_window_frame(unsigned long now, unsigned long after, unsigned ch
 
 void port_vulkan_window_shown(void)
 {
+	port_vk_window_held = 0;
 	pthread_mutex_unlock(&port_vk_window_lock);
 }

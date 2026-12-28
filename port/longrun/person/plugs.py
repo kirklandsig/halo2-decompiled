@@ -15,7 +15,7 @@ class Plugs:
         yield from self.plugs_split()
         yield from self.last_shares()
         yield from self.to_menu()
-        yield from self.plugs_level()
+        yield from self.plugs_level(kept)
         yield from self.close_the_window()
 
     def comes_at_title(self, kept):
@@ -203,14 +203,12 @@ class Plugs:
             yield from self.wait(4)
             self.note("answered pad %d: %s" % (asked[0], self.state_words()))
 
-    def plugs_level(self):
-        yield from self.main_row(0, screens.CAMPAIGN_OPTIONS)
-        yield from self.to_difficulty()
-        self.tap("a-button")
-        yield from self.campaign_begins()
-        yield from self.wait(15)
+    def plugs_level(self, kept):
+        yield from self.to_level(kept)
+        yield from self.in_level()
+        yield from self.wait(11)
         yield from self.pull(1, "opening scene", False)     # Scenes suppress the reconnect dialog.
-        yield from self.skip_scene()
+        yield from self.played()
         yield from self.wait(10)
         yield from self.walk(12, [1])
         self.say("+0 stick left 0 1", "+0 down right-trigger")

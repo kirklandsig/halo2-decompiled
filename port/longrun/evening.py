@@ -1,85 +1,57 @@
 #!/usr/bin/env python3
 """port/longrun/evening.py: plays the port as a person does for an evening, in one session, and writes down what it finds.
 
-It is a file for port/link.py's --sample-module: link.py runs the game and calls sample() with the run's process at
-each --sample interval. The player reads the screens from the running game. When a press meant to bring up a screen
-leaves the display unchanged, the player counts it as lost and tries again. The words after the file's name:
+    python3 port/longrun/evening.py --image build/port/TAG/image-run.elf --data FOLDER --xbe FILE [--only PLAN ...] [--seconds N]
+    python3 port/longrun/evening.py --image build/port/TAG/windows/image-ucrtbase.exe --wine-prefix FOLDER --data FOLDER --xbe FILE
+    python3 port/longrun/evening.py --list
 
-    PLAN PAD_FILE OUT_FOLDER [SECONDS]
-
-PLAN is one of docs/evening.md; "again" has an earlier evening's OUT_FOLDER in place of
-SECONDS. PAD_FILE is the gamepad script the runtime follows (HALO2_PORT_GAMEPAD_SCRIPT, with
-HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1).
-
-OUT_FOLDER gets the tables docs/evening.md lists and, with HALO2_PORT_FRAME_FILE set, pictures of the measured places in
-pictures/. The pictures are the user's data: look, then delete.
+The plans are in docs/evening.md, "An evening, played by a program", with the tables that each start's folder gets. The player reads
+the screens from the running game. When a press meant to bring up a screen leaves the display unchanged, the player counts it as lost
+and tries again. Without --only the plan "evening" is played. After it the game is started once more on the same drives, as on the next
+day.
 
 Maps are named by letters, in the order seen. No name out of a map or a profile is printed or kept.
 """
 
-import os
-import signal
+import functools
+import pathlib
 import sys
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from person import reading                                                                                  # noqa: E402
 from person.plans import Plans                                                                              # noqa: E402
-from person.player import Player                                                                            # noqa: E402
-from person.plugs import Plugs                                                                              # noqa: E402
-from person.reading import Game, Memory, SOUND_LINUX, symbols                                               # noqa: E402
+from person.player import Kept                                                                              # noqa: E402
+from rules import progress                                                                                  # noqa: E402
+from starts import command                                                                                  # noqa: E402
 
-
+PLANS = ("evening", "maps", "four", "two", "row4", "row2")
 DEFAULT_SESSION_SECONDS = 90 * 60
+LAST_ROUND_SECONDS = 40 * 60        # how long a plan's last round may take, on a busy machine too, before the game is ended
+NEXT_DAY_SECONDS = 40 * 60          # and the whole next day
+NAMES = reading.NAMES + (progress.STORE,)                               # the game's records that the player reads
 
 
-class Evening(Plans, Plugs, Player):
-    """Run the player's plan for one session. After LENGTH seconds the evening plan starts
-    no new lap. The other timed plans start no new game. A lap can include several games."""
+class Evening(command.Case):
+    """One plan of an evening, named by self.name. The plan "evening" has a second start, the next day's."""
 
-    def __init__(self, game, pad_file, folder, length):
-        super().__init__(game, pad_file, folder)
-        self.length = length
-
-    def steps(self, plan, before=None):
-        """The steps of a plan; BEFORE: the folder of the evening that "again" goes on from."""
-        return {"evening": self.evening, "maps": self.maps, "again": lambda: self.again(before),
-                "four": lambda: self.party(4), "two": lambda: self.party(2),
-                "row4": lambda: self.party(4, minutes=1, games=10),
-                "row2": lambda: self.party(2, minutes=1, games=10)}[plan]()
-
-
-# ---- the calls of port/link.py --sample-module
-PLAYER = {"player": None, "steps": None}
+    def play(self):
+        """Play the plan until its player closes the window, and then the next day on the same drives."""
+        kept, person = Kept(), functools.partial(Plans, self.args.seconds)
+        run = self.start(person, lambda player: player.steps(self.name, kept), self.args.seconds + LAST_ROUND_SECONDS)
+        self.judge_end(run, "")
+        self.tell_all(run)
+        if self.name == "evening" and run.closed_at:
+            run = self.start(person, lambda player: player.next_day(kept), NEXT_DAY_SECONDS, "next day")
+            self.judge_end(run, "")
+            self.tell_all(run, "the next day: ")
 
 
-def play(second, memory, words):
-    """Reads the running game and advances the player's plan one step at a time.
-    The caller makes MEMORY once the game runs. The end of the plan closes the Linux game."""
-    if PLAYER["player"] is None:
-        plan, pad_file, folder = words[:3]
-        length = float(words[3]) if len(words) > 3 and plan != "again" else DEFAULT_SESSION_SECONDS
-        PLAYER["player"] = player = Evening(Game(memory), pad_file, folder, length)
-        PLAYER["steps"] = player.steps(plan, words[3] if len(words) > 3 else None)
-        player.look(second)
-        return
-    PLAYER["player"].look(second)
-    try:
-        next(PLAYER["steps"])
-    except StopIteration:
-        # the close a person asks for (a run started in the background ignores Ctrl+C);
-        # under Wine the run's time limit ends it
-        if not PLAYER.get("ended"):
-            PLAYER["ended"] = True
-            if memory.sound is SOUND_LINUX:
-                os.kill(memory.pid, signal.SIGTERM)
-    except Exception as e:
-        # the run tells it once in its own log and asks again, which ends the
-        # game: whoever reads events.tsv must see why the plan stopped there
-        PLAYER["player"].fault("the plan ended before its end: %s: %s" % (type(e).__name__, e))
-        raise
+def add_options(parser):
+    """Add the evening's own option to the ones that starts/command.py gives every script."""
+    parser.add_argument("--seconds", type=float, default=DEFAULT_SESSION_SECONDS,
+                        help="begin no new round of a plan after this many (default %d)" % DEFAULT_SESSION_SECONDS)
 
 
-def sample(view):
-    if PLAYER.get("memory") is None:
-        PLAYER["memory"] = Memory(view.pid, symbols(os.path.join(str(view.folder), "image-run.elf")))
-    play(view.seconds, PLAYER["memory"], view.words)
+if __name__ == "__main__":
+    sys.exit(command.main(__doc__, PLANS, Evening, NAMES, add_options=add_options, usual=("evening",)))

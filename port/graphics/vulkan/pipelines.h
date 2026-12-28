@@ -456,23 +456,20 @@ static int port_vk_open_shape(struct port_shader_key *shape)
 	return open;
 }
 
-/* a pipeline's place in the table, -1 with none */
+/* Returns 1 if this place of the table holds the pipeline of the requested key, a struct port_vulkan_pipeline_key
+   (port_vk_find). */
+PORT_VK_INLINE int port_vk_pipeline_matches(int index, void const *key, uint32_t hash)
+{
+	return port_vk_same_hash(port_vk_pipeline_hashes[index], hash) &&
+		!memcmp(&port_vk_pipeline_table[index].key, key, sizeof(port_vk_pipeline_table[index].key));
+}
+
+/* Returns a pipeline's place in the table, or -1 if it has none. hash is the key's (port_vk_key_hash). */
 static int port_vk_pipeline_find(struct port_vulkan_pipeline_key const *key, uint32_t hash)
 {
-	int i;
+	static unsigned short hints[PORT_VK_HINTS];
 	port_vk_lookups[0]++;
-	for (i = 0; i < port_vk_pipeline_count; i++)
-	{
-		if (port_vk_pipeline_hashes[i] != hash)
-		{
-			port_vk_lookups[1]++;
-			continue;
-		}
-		port_vk_lookups[2]++;
-		if (!memcmp(&port_vk_pipeline_table[i].key, key, sizeof(*key)))
-			return i;
-	}
-	return -1;
+	return port_vk_find(port_vk_pipeline_matches, key, hash, hints, port_vk_pipeline_count);
 }
 
 /* a new entry of the table, its pipeline not made; -1 when it is full */
@@ -499,16 +496,10 @@ static int port_vk_pipeline_open(struct port_vk_shape_record const *record)
 	int i, state;
 	if (!(port_vk_level_now.levels || port_vk_own_done) || !port_vk_open_shape(&open.shape))
 		return -1;
-	/* Probe without allocating a slot or counting a hashed lookup in port_vk_shader_of. */
-	for (i = 0; i < port_vk_shader_count; i++)
-		if (port_vk_shader_matches(i, &open.shape))
-		{
-			key.shader = i;
-			i = port_vk_pipeline_find(&key, port_vk_key_hash(&key, sizeof(key)));
-			if (i >= 0)
-				return port_vk_pipeline_table[i].made ? i : -1;
-			break;
-		}
+	key.shader = port_vk_shader_find(&open.shape, port_vk_key_hash(&open.shape, sizeof(open.shape)));
+	i = key.shader < 0 ? -1 : port_vk_pipeline_find(&key, port_vk_key_hash(&key, sizeof(key)));
+	if (i >= 0)
+		return port_vk_pipeline_table[i].made ? i : -1;
 	state = port_vk_shapes_state(port_vk_shapes_find(&open));
 	if (state != PORT_VK_SHAPE_MADE && state != PORT_VK_SHAPE_IN_HAND)
 		return -1;

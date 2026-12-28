@@ -1,4 +1,5 @@
-// Lay out the touch controls and track one finger per control until it lifts.
+// Lay out the touch controls and track one finger per control until it lifts. A drag on the right side becomes a push of the
+// right stick (sample). Above the usual camera speed a flick keeps the stick pushed for a moment after it (LookAxis).
 // The first sixteen places follow Pad.key, including the four directions.
 package io.github.kirklandsig.halo2port;
 
@@ -8,6 +9,16 @@ final class Touch {
     static final int A = 8, B = 9, X = 10, Y = 11;
     static final int NEXT = 12, LIGHT = 13, GRENADE = 14, FIRE = 15;
     static final int MOVE = 16, LOOK = 17;
+    // The stick's place at rest, from the left and the lower edge, and the size of its circle, in layout units.
+    private static final float STICK_X = 23, STICK_Y = 18, STICK_RADIUS = 9;
+    // The least distance of the circle's middle from the left edge at which it lies beside all buttons of the left thumb,
+    // however high it is. The arrow RIGHT reaches farthest: to 22, its middle at 17.5 and its radius of 4.5.
+    private static final float BESIDE_BUTTONS = 22 + STICK_RADIUS;
+    // The least distance of the circle's middle below that of the arrow DOWN. With at least STICK_X from the left edge
+    // the two lie apart.
+    private static final float BELOW_DOWN = 7.5f;
+    // A tap is held for about two of the game's frames, so that the game sees it.
+    private static final int SHORTEST_PRESS_MS = 66;
 
     static final class Place {
         float x, y, radius;
@@ -21,14 +32,45 @@ final class Touch {
         }
     }
 
+    // One axis of the right stick, and what a flick still has to turn there after the finger is gone.
+    private static final class LookAxis {
+        // The longest time that the view keeps turning after a flick, in seconds for each step of 1.0 above the usual
+        // camera speed.
+        private static final float FLICK_SECONDS = .2f;
+        private float rest;     // in seconds of the full stick
+
+        // Returns the stick's place, -1 to 1, for a drag over so many seconds. A drag of 1 takes the whole stick, and a
+        // faster one leaves a rest. A finger on the screen has to keep up that pace, or the rest is dropped and the view
+        // stops with the finger. Once the finger has flicked and gone, only a full drag the other way drops the rest.
+        float push(float drag, float seconds, float speed, boolean flicked) {
+            float alongRest = rest < 0 ? -drag : drag;
+            if (alongRest < (flicked ? -1 : 1))
+                rest = 0;
+            float wanted = drag + rest / seconds;
+            float push = Math.max(-1, Math.min(1, wanted));
+            float longestRest = FLICK_SECONDS * Math.max(0, speed - 1);
+            rest = Math.max(-longestRest, Math.min(longestRest, (wanted - push) * seconds));
+            return push;
+        }
+    }
+
     final Place[] places = new Place[LOOK + 1];
+    // The middle of the circle that is drawn round the stick. The stick itself is where the finger came down.
+    float circleX, circleY;
     private final Pad pad = new Pad(true);
-    private float middle, pixelsPerMm;
+    private float left, top, bottom, middle, unit, pixelsPerMm;
     private float dx, dy;
     private boolean turning;
     private int fingers;
+    private final float speed;
+    private final LookAxis yaw = new LookAxis(), pitch = new LookAxis();
+    private boolean flicked;    // The finger that looked is gone, and its flick still turns the view.
 
-    Touch() {
+    Touch() { this(1); }
+
+    // Takes the player's camera speed, 1 for the usual one. At 2 half the drag does the same.
+    Touch(float speed) {
+        this.speed = speed;
         for (int i = 0; i < places.length; i++)
             places[i] = new Place();
     }
@@ -40,24 +82,46 @@ final class Touch {
         p.radius = radius;
     }
 
+    // Return how far down the picture's counters reach, on a surface of this size, whichever picture the player chose.
+    // The game draws them in its two upper corners and ends them above the 80th of its 480 lines. A picture is
+    // as high as the surface, or the wide one lies in the middle of a surface that is narrower than 16:9.
+    static float countersEnd(float width, float height) {
+        float wide = Math.min(height, width * 9 / 16);
+        return Math.max(height / 6, (height - wide) / 2 + wide / 6);
+    }
+
+    // Return the size of a layout unit in pixels as layout() takes it: a millimeter by what the phone says of its screen,
+    // but no less than a 120th and no more than a 50th of the picture's height. A phone may say something quite wrong, and
+    // the buttons would then be too small for a finger. No phone is lower than 50 mm. On a tablet higher than 120 mm the
+    // buttons grow with the picture.
+    static float wantedUnit(float screenPixelsPerMm, float pictureHeight) {
+        return within(screenPixelsPerMm, pictureHeight / 120, pictureHeight / 50);
+    }
+
     // Place controls along the safe edges. Return the pixels per layout unit.
-    // A unit is one millimetre unless the 96 by 60 layout needs to shrink.
-    float layout(float left, float top, float right, float bottom, float screenPixelsPerMm) {
+    // That is the wanted unit unless the 96 by 52 layout needs to shrink. The caller's top is below
+    // the game's counters (countersEnd), so no control hides them. The arrows and what is above them hang
+    // from there, since on a high screen the game's motion sensor is lower down.
+    float layout(float left, float top, float right, float bottom, float wantedUnit, float screenPixelsPerMm) {
+        this.left = left;
+        this.top = top;
+        this.bottom = bottom;
         middle = (left + right) / 2;
         pixelsPerMm = screenPixelsPerMm;
-        float unit = Math.min(screenPixelsPerMm, Math.min((right - left) / 96, (bottom - top) / 60));
-        place(BACK, left + 5 * unit, top + 5 * unit, 4.5f * unit);
-        place(LIGHT, left + 16 * unit, top + 5 * unit, 4.5f * unit);
-        place(UP, left + 11 * unit, top + 16 * unit, 4.5f * unit);
-        place(LEFT, left + 4.5f * unit, top + 23 * unit, 4.5f * unit);
-        place(RIGHT, left + 17.5f * unit, top + 23 * unit, 4.5f * unit);
-        place(DOWN, left + 11 * unit, top + 30 * unit, 4.5f * unit);
+        unit = Math.min(wantedUnit, Math.min((right - left) / 96, (bottom - top) / 52));
+        place(BACK, left + 5 * unit, top + 4.5f * unit, 4.5f * unit);
+        place(LIGHT, left + 17 * unit, top + 4.5f * unit, 4.5f * unit);
+        place(UP, left + 11 * unit, top + 12.5f * unit, 4.5f * unit);
+        place(LEFT, left + 4.5f * unit, top + 19.5f * unit, 4.5f * unit);
+        place(RIGHT, left + 17.5f * unit, top + 19.5f * unit, 4.5f * unit);
+        place(DOWN, left + 11 * unit, top + 26.5f * unit, 4.5f * unit);
         place(CROUCH, left + 5 * unit, bottom - 5 * unit, 5 * unit);
-        place(MOVE, left + 23 * unit, bottom - 18 * unit, 9 * unit);
+        place(MOVE, left + STICK_X * unit, bottom - STICK_Y * unit, STICK_RADIUS * unit);
+        placeCircle(places[MOVE].x, places[MOVE].y);
 
-        place(START, right - 5 * unit, top + 5 * unit, 4.5f * unit);
-        place(NEXT, right - 16 * unit, top + 5 * unit, 4.5f * unit);
-        place(ZOOM, right - 6 * unit, bottom - 45 * unit, 5 * unit);
+        place(START, right - 4.5f * unit, bottom - 47.5f * unit, 4.5f * unit);
+        place(ZOOM, right - 13.9f * unit, bottom - 42.7f * unit, 5 * unit);
+        place(NEXT, right - 23 * unit, bottom - 47.5f * unit, 4.5f * unit);
         place(FIRE, right - 7 * unit, bottom - 32 * unit, 7 * unit);
         place(GRENADE, right - 21 * unit, bottom - 32 * unit, 6 * unit);
         place(Y, right - 13.5f * unit, bottom - 19 * unit, 5 * unit);
@@ -68,12 +132,39 @@ final class Touch {
         return unit;
     }
 
+    private static float within(float value, float least, float most) {
+        return Math.max(least, Math.min(value, most));
+    }
+
+    // Place the stick's circle as near to the finger as it can be without covering a button. It has two regions: beside the
+    // buttons, and below the arrows.
+    private void placeCircle(float x, float y) {
+        float lowest = bottom - STICK_RADIUS * unit;
+        float besideX = Math.max(x, left + BESIDE_BUTTONS * unit);
+        float besideY = within(y, top + STICK_RADIUS * unit, lowest);
+        float belowX = Math.max(x, left + STICK_X * unit);
+        float belowY = within(y, places[DOWN].y + BELOW_DOWN * unit, lowest);
+        boolean beside = Math.hypot(besideX - x, besideY - y) < Math.hypot(belowX - x, belowY - y);
+        circleX = beside ? besideX : belowX;
+        circleY = beside ? besideY : belowY;
+    }
+
     // Buttons take priority. Anywhere else, the left half moves and the right half looks.
     int hit(float x, float y) {
         for (int i = 0; i < MOVE; i++)
             if (places[i].contains(x, y))
                 return i;
         return x < middle ? MOVE : LOOK;
+    }
+
+    // Returns whether a finger on this control turns the view. It can keep aiming while it holds either trigger.
+    private boolean looks(Place p) {
+        return p == places[LOOK] || p == places[GRENADE] || p == places[FIRE];
+    }
+
+    // Returns whether any finger is on such a control now.
+    private boolean looking() {
+        return places[LOOK].owner >= 0 || places[GRENADE].owner >= 0 || places[FIRE].owner >= 0;
     }
 
     void down(int id, float x, float y, long now) {
@@ -85,13 +176,15 @@ final class Touch {
         p.owner = id;
         p.lastX = x;
         p.lastY = y;
+        if (looks(p))
+            flicked = false;
         if (index == MOVE) {
             p.x = x;
             p.y = y;
+            placeCircle(x, y);
         } else if (index < MOVE) {
-            // Keep short taps down for about two frames from the first touch.
-            // A finger still on the button holds it past that deadline.
-            p.until = now + 66;
+            // A finger still on the button holds it past this deadline.
+            p.until = now + SHORTEST_PRESS_MS;
         }
     }
 
@@ -104,8 +197,7 @@ final class Touch {
             Place p = places[i];
             if (p.owner != id)
                 continue;
-            // A finger can keep aiming while it holds either trigger.
-            if (i == LOOK || i == GRENADE || i == FIRE) {
+            if (looks(p)) {
                 dx += x - p.lastX;
                 dy += y - p.lastY;
             } else if (i == MOVE) {
@@ -118,10 +210,7 @@ final class Touch {
         }
     }
 
-    void up(int id) {
-        up(id, false);
-    }
-
+    // A finger lifts, or Android takes it back (canceled), as it does with a palm.
     void up(int id, boolean canceled) {
         fingers &= ~(1 << id);
         for (Place p : places) {
@@ -131,16 +220,25 @@ final class Touch {
                     p.until = 0;
                 if (p == places[MOVE])
                     centerMovement();
+                // A finger that leaves Look has flicked, even beside one that only fires. One that leaves a trigger has
+                // not while another finger may still turn the view.
+                if (looks(p))
+                    flicked = !canceled && (p == places[LOOK] || !looking());
             }
         }
     }
 
-    // Convert drag speed to right-stick position. Each axis reaches
-    // full deflection at 80 mm/s, even on a scaled-down layout.
+    // Convert drag speed to right-stick position. At the usual camera speed each axis reaches
+    // full deflection at 80 mm/s, whatever the screen's size and density, even on a scaled-down layout.
+    // The game turns no faster than that. A flick is a finger that lifts while its drag asks for more.
+    // Above the usual speed the view then keeps turning for a moment, or until a finger comes down to look.
     void sample(float seconds) {
-        float travel = pixelsPerMm * 80 * seconds;
-        pad.look(dx / travel, dy / travel);
-        turning = dx != 0 || dy != 0;
+        float travel = pixelsPerMm * 80 / speed * seconds;
+        float x = yaw.push(dx / travel, seconds, speed, flicked);
+        float y = pitch.push(dy / travel, seconds, speed, flicked);
+        pad.look(x, y);
+        turning = x != 0 || y != 0;
+        flicked = flicked && (yaw.rest != 0 || pitch.rest != 0);
         dx = dy = 0;
     }
 
@@ -148,12 +246,10 @@ final class Touch {
     // a finger holds Look or either trigger, until the last drag returns
     // to neutral and until every short tap expires. Times are in milliseconds.
     boolean needsSample(long now) {
-        if (places[LOOK].owner >= 0 || places[FIRE].owner >= 0 || places[GRENADE].owner >= 0)
-            return true;
-        if (turning || dx != 0 || dy != 0)
+        if (looking() || turning || dx != 0 || dy != 0)
             return true;
         for (Place p : places)
-            if (p.owner == -1 && p.until > now)
+            if (p.owner < 0 && p.until > now)
                 return true;
         return false;
     }
@@ -176,6 +272,8 @@ final class Touch {
         fingers = 0;
         turning = false;
         dx = dy = 0;
+        yaw.rest = pitch.rest = 0;
+        flicked = false;
         centerMovement();
         pad.look(0, 0);
     }

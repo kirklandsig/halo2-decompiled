@@ -192,7 +192,7 @@ static void port_vk_own_begin(void)
 	pthread_mutex_lock(&port_vk_shapes_lock);
 	pthread_cond_broadcast(&port_vk_shapes_signal);
 	while (wait && *wait == '1' && port_vk_shapes_to_come(0))
-		pthread_cond_wait(&port_vk_shapes_signal, &port_vk_shapes_lock);
+		pthread_cond_wait(&port_vk_shapes_put_down, &port_vk_shapes_lock);
 	pthread_mutex_unlock(&port_vk_shapes_lock);
 }
 

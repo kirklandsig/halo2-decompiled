@@ -89,9 +89,6 @@ void port_vulkan_submit_counts(unsigned long counts[3]);
    and at the present), of them the depth buffer's (compared whole), of
    them with a change found, and their bytes handed to memcmp */
 void port_vulkan_memory_compare_counts(unsigned long long counts[6]);
-/* the shapes' and the pipelines' lookups at a draw, the entries
-   skipped for a different hash, and those with a matching hash */
-void port_vulkan_lookup_counts(unsigned long long counts[3]);
 /* Marks cached textures for another comparison at their next draw
    (port_memory_changes_of). Returns the number newly marked.
    A texture qualifies if its palette or any part of its saved range

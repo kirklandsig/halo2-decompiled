@@ -22,12 +22,14 @@ object there.
 | has a variable that nothing but the float unit reads where it is made (`real m = a * b; ... sin(x) * m ... cos(x) * m`) | it is on the float unit too, unless it starts from what SSE has worked out. Numbers in memory do not count as that: the float unit reads them from there |
 | stores a result, or sets a variable with it in an arm of a branch, and a value of the float unit is in it (`x *= limit / sqrt(s)`) | it is worked out on the float unit from the unrounded value, unless SSE has another part of it at hand |
 | sets a variable that only other basic blocks read, or uses values of the float unit twice in one expression (`v->x * cosine - v->y * sine`) | it is worked out on the float unit from the unrounded value, unless SSE has another part of it at hand. A field counts as memory here even where SSE has read it already; a copy of it (`real x = v->x`) is a variable, which SSE has at hand |
+| begins an expression with a variable that it has worked out on the float unit (`cosine * v->x - sine * v->y`, `cosine * distance`) | the expression is worked out there too, if a number in it is not the unit's and SSE has none at hand that the unit cannot read from memory. A variable that was stored is read back for it. An expression that begins with another number (`v->x * sine + v->y * cosine`) goes by the other lines of this table |
 | reads, behind a branch, a value that SSE made ahead of it | the float unit reads it from memory if it is a field of a record, or a variable that is widened to double somewhere, as for a root; SSE has any other variable at hand |
 | puts a result through a field of a record (`scaled.i = v.i * k; w.i += scaled.i`) | the field is a variable, though clang takes the record apart |
 | copies a record as a whole after its fields were set | the fields are read from memory, so rounded; so is, behind a branch, a field that was stored at once |
 | compares with what is worked out on the float unit, or compares doubles (`a - b > 0.0`) | both sides are worked out there |
-| works a value out in double (`(real)(1.0 / x)`) | that is on the float unit, though clang does it in float |
+| works a value out in double (`(real)(1.0 / x)`) | that is on the float unit, though clang does it in float. A number that the source keeps in a `double` is never rounded to a float |
 | works a value out ahead of a branch, for one arm (`real d = a - b; if (c) e = sqrt(d * d)`) | it is worked out there. clang's optimiser would move it into the arm, so that is switched off until the roundings are settled |
+| works out the same thing in both arms of a branch (`if (left) turn(sin(a), cos(a)); else turn(sin(-a), cos(a));`) | it is worked out in each arm, where the steps that follow have it unrounded. clang's optimizer would take the cosine out ahead of the branch; that is switched off too |
 | multiplies by a sign that a branch chose (`sign = c ? 1.0f : -1.0f; ... x * sign`) | it does that multiplication. clang chooses between `x` and `-x` instead, which the step turns back |
 | calls `fmod`, `pow`, `acos` or `asin` | that is a function, called at its place. A number that it gets from ahead of a branch is stored, so rounded. A root or a sine is an instruction and is worked out where its only reader stands |
 | calls `floor` or `ceil` (`(long)floor(seconds * ticks_per_second)`) | the function gets the unrounded number. Rounded to a float first, a product just below a whole number would become that number, and `floor` would give one more. One just above it would too, and `ceil` would give one less |
@@ -85,7 +87,8 @@ comparison found, with the cause where somebody has looked for it.
   Run `python3 port/compat/float_unit.py --list FILE.ll`. Add `--whole` if the source's
   `@flags` line lacks `/arch:SSE`. The command prints the rewritten LLVM text and a count
   of results. What is done ahead of the optimiser is missing there: the order of sums, and the names that
-  tell a field, a copy of one in a variable, and a comparison in double.
+  tell a field, a copy of one in a variable, what begins with a variable, a result kept in a double, and a
+  comparison in double.
 - **To leave out both steps**, add `--plain-floats` to a clang probe or
   `--flag=-DPORT_PLAIN_FLOATS` to `python3 port/link.py`. Both steps are skipped at
   `-O0` and with clang's `-fsanitize=` checks.

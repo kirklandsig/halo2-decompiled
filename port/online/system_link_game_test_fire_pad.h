@@ -182,7 +182,7 @@ static void judge_the_fire(s_fire_cycle *cycle)
 static void pad_fire(bool hosting, s_pad_state *pad)
 {
 	/* where the run is: the cycle k, c milliseconds into it, and its shooter */
-	long ticks = g_game_time_globals ? g_game_time_globals->game_time : 0;
+	long ticks = game_ticks();
 	long players = port_link_test_setting_number("PORT_TEST_MEMBERS", 2);
 	if (hosting && !kill_edge_done && ticks >= KILL_EDGE_TICKS && port_link_test_setting_number("PORT_TEST_KILL_EDGE", 0) != 0)
 		kill_edge_move();

@@ -4,8 +4,8 @@
    code: this file only calls the game's functions in the game's order and reads
    what they leave. No map is loaded.
 
-   Start at system_link_test_main. It runs host or client. In join mode,
-   client calls join after it checks the host's entry in the list.
+   Start at system_link_test_main. It runs host or client. In join mode the
+   client's find_the_host calls join after it checks the host's entry in the list.
 
    Usage (system_link_test.py runs it and gives the settings):
      system_link_test host DIR [join]
@@ -298,9 +298,41 @@ static void join(long index, const test_summary *hosted, const char *directory)
 	check_streams();
 }
 
-/* Checks the listed session against the host's summary and joins it
-   in join mode if its description is still available. */
-static void check_discovered_session(long index, const test_summary *hosted, const char *directory)
+/* Runs frames until the host's summary is in the shared folder, for up to 30 s, and
+   reads it into hosted. The summary says what the client is to find. */
+static void read_the_summary(const char *directory, test_summary *hosted)
+{
+	char file[LINK_TEST_PATH_SIZE];
+	path(file, directory, "summary.bin");
+	int got = -1;
+	unsigned int start = port_link_test_milliseconds();
+	while ((got = port_link_test_read(file, hosted, summary_size)) < 0 && port_link_test_milliseconds() - start < 30000)
+		frames(100);
+	check(got == summary_size, "the host's summary arrives within 30 s");
+}
+
+/* Opens the system link list and returns the index of its first session, or NONE if
+   none comes within limit milliseconds. The list stays open: client closes it. */
+static long search(unsigned int limit)
+{
+	user_interface_memory_pool_create(1);
+	session_search_menu_open(false);
+	check(g_network_link_globals.system_link.active, "the system link list starts (session_search_menu_open 0x199b33, system_link_search_start 0xb2e30)");
+	long index = NONE;
+	unsigned int start = port_link_test_milliseconds();
+	while (index == NONE && port_link_test_milliseconds() - start < limit)
+	{
+		frame();
+		port_link_test_sleep(FRAME_MS);
+		index = session_search_menu_next(NONE);
+	}
+	if (index != NONE)
+		printf("client: found the session at index %ld after %u ms\n", index, port_link_test_milliseconds() - start);
+	return index;
+}
+
+/* Checks that the listed session is the host's, is the only one and stays. */
+static void check_the_session(long index, const test_summary *hosted)
 {
 	byte *description = session_search_menu_get_description(index);
 	check(description != NULL, "its description is offered (session_search_menu_get_description 0x199bbf)");
@@ -322,66 +354,46 @@ static void check_discovered_session(long index, const test_summary *hosted, con
 	   must go on answering for this one to stay */
 	frames(3500);
 	check(session_search_menu_next(NONE) == index, "the session is still listed 3.5 s later (the host keeps answering)");
-	/* as the menu does (c_squad_browser_list::handle_item): a session is joined only while it offers its description */
-	if (!join_mode)
+}
+
+/* Finds the session of the client's host and, in join mode, joins it. */
+static void find_the_host(const char *directory)
+{
+	static test_summary hosted;
+	read_the_summary(directory, &hosted);
+	long index = search(10000);
+	check(index != NONE, "the host's session is in the list within 10 s (session_search_menu_next 0x199b6a)");
+	if (index == NONE)
 		return;
-	if (session_search_menu_get_description(index))
-		join(index, hosted, directory);
-	else
+	check_the_session(index, &hosted);
+	/* as the menu does (c_squad_browser_list::handle_item): a session is joined only while it offers its description */
+	if (join_mode && session_search_menu_get_description(index))
+		join(index, &hosted, directory);
+	else if (join_mode)
 		check(false, "its description is still offered as the join begins");
+}
+
+/* Checks that a client with no host in reach finds nothing. */
+static void find_nobody(void)
+{
+	check(search(4000) == NONE, "with no host in reach, the list stays empty for 4 s (two queries and more)");
+	check(g_network_link_globals.system_link.has_list_changed == false, "and nothing changed it");
 }
 
 /* the copy that searches, to its end */
 static void client(const char *directory, bool alone)
 {
-	char file[LINK_TEST_PATH_SIZE];
-	static test_summary hosted;
 	who = alone ? "(client, alone) " : join_mode ? "(client, join) " : "(client) ";
 	start_up();
-
-	/* what it is to find */
-	path(file, directory, "summary.bin");
-	int got = -1;
-	unsigned int start = port_link_test_milliseconds();
-	while (!alone && (got = port_link_test_read(file, &hosted, summary_size)) < 0 &&
-		port_link_test_milliseconds() - start < 30000)
-		frames(100);
-	check(alone || got == summary_size, "the host's summary arrives within 30 s");
-
-	/* the list: open until it has a session, or for some of the game's questions */
-	user_interface_memory_pool_create(1);
-	session_search_menu_open(false);
-	check(g_network_link_globals.system_link.active, "the system link list starts (session_search_menu_open 0x199b33, system_link_search_start 0xb2e30)");
-	long index = NONE;
-	start = port_link_test_milliseconds();
-	unsigned int limit = alone ? 4000 : 10000;
-	while (index == NONE && port_link_test_milliseconds() - start < limit)
-	{
-		frame();
-		port_link_test_sleep(FRAME_MS);
-		index = session_search_menu_next(NONE);
-	}
-	unsigned int took = port_link_test_milliseconds() - start;
-
-	/* what it has */
 	if (alone)
-	{
-		check(index == NONE, "with no host in reach, the list stays empty for 4 s (two queries and more)");
-		check(g_network_link_globals.system_link.has_list_changed == false, "and nothing changed it");
-	}
+		find_nobody();
 	else
-	{
-		check(index != NONE, "the host's session is in the list within 10 s (session_search_menu_next 0x199b6a)");
-		if (index != NONE)
-		{
-			printf("client: found the session at index %ld after %u ms\n", index, took);
-			check_discovered_session(index, &hosted, directory);
-		}
-	}
+		find_the_host(directory);
 	session_search_menu_close();
 	check(!g_network_link_globals.system_link.active, "the system link list stops (session_search_menu_close 0x199b45)");
 	if (!alone)
 	{
+		char file[LINK_TEST_PATH_SIZE];
 		path(file, directory, "done");
 		check(port_link_test_write(file, "done", 4) == 0, "the client tells the host it is done");
 	}

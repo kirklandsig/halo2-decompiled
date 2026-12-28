@@ -56,8 +56,7 @@ def run(args, work, step):
     env = whole_game.copy_environment(work)
     env.update(PORT_ONLINE_ADDRESS="127.0.0.1", PORT_ONLINE_PORT_BASE=str(base))
     if args.windows:
-        env.update(HALO2_PORT_ROOT=whole_game.windows_path(env["HALO2_PORT_ROOT"]), WINEDEBUG="-all",
-                   HALO2_PORT_WINDOWS_SECONDS=str(RUN_SECONDS))
+        whole_game.settings_for_windows(env, RUN_SECONDS)
     copy = whole_game.start_copy(command, work, env, no_randomisation)
     if args.windows:
         code = whole_game.wait_windows(copy, RUN_SECONDS + whole_game.WINDOWS_GRACE_SECONDS)

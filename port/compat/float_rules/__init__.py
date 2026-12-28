@@ -35,10 +35,15 @@ where it is made to its last use, and an edge leads from one block to another:
 - The float unit computes an expression that uses its numbers twice, or that sets a variable read only in other
   basic blocks, if the other inputs are in memory. A field that SSE has already read counts as in memory here.
   A variable that is a copy of a field (real x = v->x) does not.
+- The float unit also computes an expression that begins with one of its variables (cosine * v->x - sine * v->y),
+  if a number in it is not the unit's and SSE has none at hand that the unit cannot read from memory. A variable
+  that was stored is read back for it. An expression that begins with another number (v->x * sine + v->y * cosine)
+  goes by the other rules.
 - After a branch, the float unit reads some results of SSE from memory: a field of a record, and a variable that
   is widened to double, as for a square root. Any other variable is still available in SSE.
 - a comparison is made on the float unit, with both its sides, if one of them is worked out there or the source compares
-  doubles (a - b > 0.0); and a step in double, (real)(1.0 / x), is worked out there, though clang does both in float;
+  doubles (a - b > 0.0); and a step in double, (real)(1.0 / x), is worked out there, though clang does both in float.
+  A number that the source keeps in a double is never rounded to a float;
 - A value can wait on the float unit until its next use if only that unit reads it. A call in between,
   a read by SSE or a read in a loop makes the unit store the value and round it.
 - The float unit is a stack. It stores a value if an older value below it must be used up or discarded
@@ -54,6 +59,8 @@ where it is made to its last use, and an edge leads from one block to another:
   The console calls fmod, pow, acos and asin where they appear, and they take from the unit only what the same basic
   block has made. It computes a square root or sine with an instruction where the only user of the result needs it.
   floor and ceil are functions that get their number from the unit;
+- what both arms of a branch work out, such as the cosine of one angle, each arm works out for itself, so its steps can
+  use the unrounded value;
 - a loop with a few turns of a step or two each is written out, on the console and here: what follows it can still find
   the value of its last turn on the unit;
 - what is made of a call's result cannot wait on the unit while another call runs: it is stored;

@@ -58,7 +58,7 @@ static bool seat_try_presses_x(unsigned int t)
    until the first cycle begins */
 static unsigned int varied_phase(void)
 {
-	long ticks = g_game_time_globals ? g_game_time_globals->game_time : 0;
+	long ticks = game_ticks();
 	if (ticks < FIRST_CYCLE_TICK)
 		return 0;
 	return (unsigned int)((ticks - FIRST_CYCLE_TICK) % (VARIED_CYCLE * TICKS_A_SECOND / 1000)) * 1000 / TICKS_A_SECOND;
@@ -187,7 +187,6 @@ static long find_vehicles(long *vehicles, bool armed = false)
    pressed (e_gamepad_button, value 255), a stick's axis, or BUTTON for the others
    (value: the button's bit) */
 enum { STICK_LEFT_X = 8, STICK_LEFT_Y, STICK_RIGHT_X, STICK_RIGHT_Y, BUTTON };
-enum { LEFT_STICK_IN = 0x40, RIGHT_STICK_IN = 0x80 };	/* the sticks pressed as buttons */
 struct s_pad_move
 {
 	unsigned int from, to;	/* milliseconds into the cycle, or into the drive */

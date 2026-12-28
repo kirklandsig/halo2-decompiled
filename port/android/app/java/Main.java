@@ -41,7 +41,8 @@ public final class Main extends Activity {
     private Copy copy;
     private Uri playFrom;       // the disc image that the game plays from, or null for the copied files
     private boolean installed, busy;
-    private String last = "", pendingMessage, decoder;
+    private String lastLog = "";        // the report of the last run, as the game's process gave it back
+    private String pendingMessage, decoder;
     private long nextUpdate;
 
     protected void onCreate(Bundle state) {
@@ -68,8 +69,8 @@ public final class Main extends Activity {
                 unfinished()));
         findViewById(R.id.stop).setOnClickListener(v -> copy.stopRequested = true);
         findViewById(R.id.delete).setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setMessage(R.string.confirm).setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.delete, (dialog, which) -> delete()).show());
+                .setMessage(R.string.confirm_delete).setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.delete_copy, (dialog, which) -> delete()).show());
         decoder = decoderTexts();
         findViewById(R.id.licences).setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setTitle(R.string.licences).setMessage(getString(R.string.port_licence) + decoder)
@@ -398,13 +399,14 @@ public final class Main extends Activity {
 
     // Starts the game with the copied files, or with the disc image and the map packs beside it.
     private void play() {
-        last = "";
+        lastLog = "";
         File game = Copy.gameFolder(parent);
         List<String> choices = new ArrayList<>(Arrays.asList(settings.forGame()));
         if (playFrom != null)
             choices.addAll(Arrays.asList("HALO2_PORT_CONTENT", new File(game, GameFiles.content).getPath()));
         startActivityForResult(new Intent(this, Play.class).putExtra("game", game.getPath()).putExtra("image", playFrom)
-                .putExtra("settings", choices.toArray(new String[0])).putExtra("buttons", settings.buttons()), PLAY);
+                .putExtra("settings", choices.toArray(new String[0])).putExtra("buttons", settings.buttons())
+                .putExtra("cameraSpeed", settings.cameraSpeed()), PLAY);
     }
 
     protected void onActivityResult(int request, int result, Intent data) {
@@ -422,12 +424,12 @@ public final class Main extends Activity {
                 takeImage(data.getData());
         }
         if (request == PLAY) {
-            last = data.getStringExtra("log");
+            lastLog = data.getStringExtra("log");
             int code = data.getIntExtra("result", -1);
             switch (code) {
                 case Play.SUCCESS: pendingMessage = getString(R.string.ended); break;
                 case Play.ADDRESS_IN_USE:
-                    pendingMessage = getString(Report.javaHeapInTheWay(last) ? R.string.address_heap : R.string.address);
+                    pendingMessage = getString(Report.javaHeapInTheWay(lastLog) ? R.string.address_heap : R.string.address);
                     break;
                 case Play.HEAP_TOO_NEAR: pendingMessage = getString(R.string.heap_too_near); break;
                 case Play.APP_FAILURE: pendingMessage = getString(R.string.loader); break;
@@ -444,7 +446,7 @@ public final class Main extends Activity {
     }
 
     private void share() {
-        String snapshot = last;
+        String snapshot = lastLog;
         boolean fromImage = playFrom != null;
         worker.execute(() -> {
             String driver;

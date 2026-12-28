@@ -7,6 +7,7 @@ static pthread_mutex_t port_vulkan_lock = PTHREAD_MUTEX_INITIALIZER;
 /* held while the window reads a frame's pixels (port_vulkan_window_frame), so that the program's end does not free them;
    taken before the other */
 static pthread_mutex_t port_vk_window_lock = PTHREAD_MUTEX_INITIALIZER;
+static __thread int port_vk_window_held; /* set on the thread that holds it for the window */
 static int port_vulkan_state;            /* 0 not tried yet, 1 on, -1 off */
 static int port_vulkan_check;            /* HALO2_PORT_GRAPHICS_CHECK: the memory kept alongside and compared */
 /* Keep small helpers in the loops that record draws and write corners. */

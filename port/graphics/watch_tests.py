@@ -216,7 +216,8 @@ ROOM_RUNS = (("ahead", "ahead", ROOM_CARD), ("ahead-software", "ahead", {}),
              ("goes-texture", "goes 1", dict(ROOM_GOES, HALO2_PORT_VULKAN_TEXTURE_ROOM="8")),
              ("coverage", "coverage", ROOM_CARD),
              ("coverage-light", "coverage", dict(ROOM_CARD, HALO2_PORT_VULKAN_LIGHT="1", WATCH_JOINS="1")),
-             ("refused", "refused", {}), ("showing", "showing", {}), ("beside", "beside", {}))
+             ("refused", "refused", {}), ("showing", "showing", {}), ("showing-ends", "showing ends", {}),
+             ("beside", "beside", {}))
 # the runs that have room for all but WATCH_SHORT of the megabytes another took, and must draw that one's picture
 ROOM_SMALL = (("small", "small-enough"), ("hollow", "hollow-enough"), ("blocks-short", "blocks-enough"),
               ("emptied", "emptied-enough"))
@@ -554,6 +555,12 @@ def check_watch_levels(got, check):
     check(late and late[0][0] > LATE_SEARCH_INTERVALS * FRAMES_PER_SEARCH and late[0][1] >= LEVELS_DRAWN and
           late[0][2] == late[0][3] == 0 and late[0][4] <= LEVELS_SHAPES - LEVELS_DRAWN,
           "levels-late: a shape made at its draw, or given back before it, or never made: %s" % late)
+    # The searches of a frame whose draws have all been drawn before, and the entries they skipped. That is about two for
+    # each search, as a pipeline given back meanwhile is looked for in the whole table. Without the hints, the places where
+    # keys were last found (PORT_VK_HINTS in vulkan/shaders.h), it is some 27. The limit of 8 lies between the two.
+    searches = numbers("late", "searches")
+    check(searches and searches[0][0] >= LEVELS_DRAWN and searches[0][1] < 8 * searches[0][0],
+          "levels-late: draws go through the tables for a pipeline found before: %s" % searches)
     left = numbers("left", "left")
     check(left and left[0][1] < 2 * left[0][0] - 2 * WATCH_THREADS and left[0][2] <= left[0][1] + 2 * WATCH_THREADS,
           "levels-left: more made of levels that were left than what was in hand: %s" % left)

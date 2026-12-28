@@ -6,6 +6,11 @@
 
 #include "graphics_test_calls.h"
 
+/* What port_vulkan_pipeline_counts counts, by its places. Two counts are of pipelines given back, with a draw and without one
+   since they were made. REBUILT is of shapes asked for that this run had made a pipeline for before. The last two are of the
+   pipelines that are kept, with a draw and without. */
+enum { RELEASED_USED, RELEASED_UNUSED, REBUILT, HELD_USED, HELD_UNUSED, PIPELINE_COUNTS };
+
 /* (each call is itself, with the wait before it) */
 #define port_backend_counts(...) (port_calls_finish(), port_backend_counts(__VA_ARGS__))
 #define port_backend_depth_counts(...) (port_calls_finish(), port_backend_depth_counts(__VA_ARGS__))
@@ -63,6 +68,7 @@
 #define port_vulkan_images_dropped(...) (port_calls_finish(), port_vulkan_images_dropped(__VA_ARGS__))
 #define port_vulkan_level_counts(...) (port_calls_finish(), port_vulkan_level_counts(__VA_ARGS__))
 #define port_vulkan_level_handed(...) (port_calls_finish(), port_vulkan_level_handed(__VA_ARGS__))
+#define port_vulkan_lookup_counts(...) (port_calls_finish(), port_vulkan_lookup_counts(__VA_ARGS__))
 #define port_vulkan_loss_counts(...) (port_calls_finish(), port_vulkan_loss_counts(__VA_ARGS__))
 #define port_vulkan_lost(...) (port_calls_finish(), port_vulkan_lost(__VA_ARGS__))
 #define port_vulkan_merge_choose(...) (port_calls_finish(), port_vulkan_merge_choose(__VA_ARGS__))

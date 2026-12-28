@@ -1325,3 +1325,37 @@ T product_beside_a_product(float *o, float a, float b, float c) {
 	if (a * c * b > (float)sqrt(a * a) * b * c)
 		o[0] = 1.0f;
 }
+
+/* An expression that begins with a variable of the float unit is worked out there (cosine * v->x - sine * v->y), and so is a
+   product of such a variable and a number in memory. One that begins with another number (v->x * sine + cosine * v->y) goes by
+   the other rules, which give it to SSE here */
+T turned_to_both_sides(float *o, float const *v, float a, float b) {
+	float s = 1.0f;
+	if (b > 0.0f) {
+		s = a / b;
+		if (s > 1.0f)
+			s = 1.0f;
+	}
+	float c = (float)sqrt(1.0f - s * s), n = 0.0f - s;
+	o[0] = v[0] * c - n * v[1];
+	o[1] = v[0] * n + c * v[1];
+	o[2] = c * v[0] - s * v[1];
+	o[3] = v[0] * s + c * v[1];
+	o[4] = c * b;
+}
+
+/* A sine and a cosine that each arm of a branch works out for itself stay there. clang would take the cosine of one angle out
+   of both arms, ahead of the branch */
+inline void put_two(float *r, float x, float y) {
+	r[0] = x;
+	r[1] = y;
+}
+inline void turn(float const *v, float s, float c, float *r) {
+	put_two(r, c * v[0] - s * v[1], v[1] * c + v[0] * s);
+}
+T turned_in_each_arm(float *o, float const *v, float a, float b) {
+	if (b > 1.0f)
+		turn(v, (float)sin(-a), (float)cos(a), o);
+	else
+		turn(v, (float)sin(a), (float)cos(a), o);
+}

@@ -133,7 +133,7 @@ static void jumps_of_a_drive(long player, long passed)
 /* one frame in the map: each player, once when the tick changes */
 static void jumps_frame(void)
 {
-	long now = g_game_time_globals ? g_game_time_globals->game_time : 0, passed = now - jump_game_time;
+	long now = game_ticks(), passed = now - jump_game_time;
 	if (!passed)
 		return;
 	jump_game_time = now;
