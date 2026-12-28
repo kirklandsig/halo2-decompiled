@@ -64,7 +64,7 @@ bool online_round_create_id(unsigned __int64 *created_id);
 long online_result_query_start(void);
 bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t const *filename, wchar_t *path, dword *path_size);
 long online_storage_download_to_memory(long kind, long controller, struct _XUID owner, wchar_t const *filename, byte *buffer, dword size, long *task_out);
-void online_connect_to_service_20(void);
+void online_disconnect_from_service_20(void);
 
 /* ---- the record ---- */
 
@@ -218,7 +218,7 @@ static void presence(void)
 static void services(void)
 {
 	check(online_get_nat_type() == 0, "address translation: online_get_nat_type 0x6b550 gives 0");
-	online_connect_to_service_20();
+	online_disconnect_from_service_20();
 	check(online_friends_startup() == NONE, "friends: online_friends_startup 0x8cc40 starts no task");
 	check(online_friends_enumerate(0) == NONE, "friends: online_friends_enumerate 0x8cce0 starts no task");
 	static s_online_message_entry entries[125];

@@ -1152,19 +1152,19 @@ void sound_driver_set_listener(s_sound_driver_listener const *listener)
 	}
 }
 
-/* how many times the sound processor has been reset, counted by the sound library */
-extern "C" DWORD g_dwDirectSoundDeltaPanicCount;
+/* how many times the sound library had to restart the console's two signal processors, which then lose their effects */
+extern "C" DWORD g_sound_processor_restart_count;
 
-// Reloads effects after a sound processor reset and lets the sound device do its work. A stream out of chunks
-// is flushed once the device has finished playing it. The identical cases match the original's code.
+// Reloads the effects after the signal processors were restarted and lets the sound device do its work. A stream out
+// of chunks is flushed once the device has finished playing it. The identical cases match the original's code.
 // @retail 0x21ec00
 void sound_driver_begin_frame(void)
 {
-	if (SOUND_DRIVER_GLOBALS->last_reset_count != g_dwDirectSoundDeltaPanicCount)
+	if (SOUND_DRIVER_GLOBALS->last_reset_count != g_sound_processor_restart_count)
 	{
 		sound_effects_reload_image();
 		memset(SOUND_DRIVER_GLOBALS->reverb_dirty, true, sizeof(SOUND_DRIVER_GLOBALS->reverb_dirty));
-		SOUND_DRIVER_GLOBALS->last_reset_count = g_dwDirectSoundDeltaPanicCount;
+		SOUND_DRIVER_GLOBALS->last_reset_count = g_sound_processor_restart_count;
 	}
 
 	DirectSoundDoWork();

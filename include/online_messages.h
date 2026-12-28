@@ -39,10 +39,11 @@ void __fastcall online_message_delete(DWORD controller_index, DWORD message_id, 
 long __fastcall online_message_details(DWORD controller_index, const s_online_message_entry *entry);
 
 /* Reads one e_online_message_property from a finished task of online_message_details and returns true on success.
-   size is the buffer's size in bytes. Clears the buffer and both outputs before reading. Only a short buffer sets
-   too_small and reports the required byte count. */
+   size is the buffer's size in bytes. Clears the buffer and both outputs before reading. For a property that is stored
+   apart from the message, as a voice recording can be, returns false, sets stored_apart and gives the property's size
+   in bytes in stored_size. After any other failure both outputs stay clear. */
 bool __fastcall online_message_details_get_property(
-	long task_index, long property, void *buffer, DWORD size, bool *too_small, DWORD *required_size);
+	long task_index, long property, void *buffer, DWORD size, bool *stored_apart, DWORD *stored_size);
 
 /* Starts downloading a property that is stored apart from the message, such as its voice recording, once
    the details task succeeds. Returns the task, or NONE. */

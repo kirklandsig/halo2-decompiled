@@ -88,13 +88,13 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts)
 	if (SUCCEEDED(DirectSoundCreate(NULL, &SOUND_DRIVER_GLOBALS->direct_sound, NULL)) &&
 		SUCCEEDED(SOUND_DRIVER_GLOBALS->direct_sound->GetCaps(&SOUND_DRIVER_GLOBALS->caps)) &&
 		SUCCEEDED(SOUND_DRIVER_GLOBALS->direct_sound->SetDistanceFactor(k_meters_per_world_unit, DS3D_IMMEDIATE)) &&
-		SUCCEEDED(SOUND_DRIVER_GLOBALS->direct_sound->SetDopplerFactor(0.0f, DS3D_IMMEDIATE)))
+		SUCCEEDED(SOUND_DRIVER_GLOBALS->direct_sound->SetRolloffFactor(0.0f, DS3D_IMMEDIATE)))
 	{
 		if (sound_driver_query_surround())
 		{
 			for (long mixbin = 0; mixbin <= k_mixbin_count - 1; mixbin++)
 				SOUND_DRIVER_GLOBALS->direct_sound->SetMixBinHeadroom(mixbin, 0);
-			SOUND_DRIVER_GLOBALS->direct_sound->SetRolloffFactor(0.0f, DS3D_DEFERRED);
+			SOUND_DRIVER_GLOBALS->direct_sound->SetDopplerFactor(0.0f, DS3D_DEFERRED);
 			DirectSoundUseLightHRTF4Channel();
 
 			// Start the listener at the origin and leave WMA sample storage for the shared memory stage.

@@ -19,7 +19,7 @@
 #include <stdlib.h>
 #include "../runtime/monotonic.h"
 
-ENTRY(WmaCreateInMemoryDecoder, 20);
+ENTRY(WmaCreateInMemoryDecoderEx, 20);
 
 int sound_output_active(void)
 {
@@ -46,9 +46,9 @@ static double now_ms(void)
 /* The decoder's table, as the game's calls go through it. */
 struct methods {
     void *unused0;
-    void (METHOD *release)(struct XMediaObject *);
+    void (METHOD *release)(struct XWmaFileMediaObject *);
     void *unused2, *unused3;
-    HRESULT (METHOD *process)(struct XMediaObject *, XMEDIAPACKET *, XMEDIAPACKET *);
+    HRESULT (METHOD *process)(struct XWmaFileMediaObject *, XMEDIAPACKET *, XMEDIAPACKET *);
 };
 
 /* Prepares the music decoder on a separate thread. The device can start
@@ -84,8 +84,8 @@ int main(int argc, char **argv)
     }
     double loaded = now_ms() - began, longest = 0, whole = 0;
     WAVEFORMATEX format;
-    struct XMediaObject *decoder = NULL;
-    WmaCreateInMemoryDecoder(read_file, &file, 1, &format, &decoder);
+    struct XWmaFileMediaObject *decoder = NULL;
+    WmaCreateInMemoryDecoderEx(read_file, &file, PORT_WMA_YIELD_RATE, &format, &decoder);
     if (!decoder)
         return 2;
     const struct methods *methods = *(const struct methods *const *)decoder;

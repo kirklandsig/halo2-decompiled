@@ -2,7 +2,7 @@
    completed packets. Two streams start together while a third stays paused. */
 #include "checks.h"
 
-extern "C" DWORD g_dwDirectSoundDeltaPanicCount;
+extern "C" DWORD g_sound_processor_restart_count;
 
 int main()
 {
@@ -35,7 +35,7 @@ int main()
         test_advance(40);
     }
     DirectSoundDoWork();
-    CHECK(DirectSoundDoWork, !done[0] && !done[1] && !done[2] && g_dwDirectSoundDeltaPanicCount == 0);
+    CHECK(DirectSoundDoWork, !done[0] && !done[1] && !done[2] && g_sound_processor_restart_count == 0);
     IDirectSound_SynchPlayback(sound);
     test_advance(99);
     DirectSoundDoWork();

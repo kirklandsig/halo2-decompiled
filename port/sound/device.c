@@ -5,7 +5,7 @@ struct IDirectSound sound_device;
 ENTRY(IDirectSoundBuffer_Release, 4);
 
 /* sound_driver_begin_frame reloads the effects after a reset. The native mixer has no processor resets. */
-DWORD g_dwDirectSoundDeltaPanicCount;
+DWORD g_sound_processor_restart_count;
 
 /* Starts the mixer and returns a reference to the shared sound device.
    Returns E_FAIL if the caller supplies no output pointer.
@@ -61,7 +61,7 @@ HRESULT WINAPI IDirectSound_SetDistanceFactor(LPDIRECTSOUND sound, float factor,
 }
 
 /* Sets the listener's Doppler factor immediately or at the next commit.
-   Returns S_OK. sound_driver_initialize disables Doppler immediately and checks success. */
+   Returns S_OK. sound_driver_initialize turns Doppler off with the next commit. */
 ENTRY(IDirectSound_SetDopplerFactor, 12);
 HRESULT WINAPI IDirectSound_SetDopplerFactor(LPDIRECTSOUND sound, float factor, DWORD apply)
 {
@@ -70,12 +70,13 @@ HRESULT WINAPI IDirectSound_SetDopplerFactor(LPDIRECTSOUND sound, float factor, 
 }
 
 /* Sets how quickly sound fades with distance from the listener.
-   The change takes effect immediately or at the next commit.
-   sound_driver_initialize defers the change until the commit. */
+   The change takes effect immediately or at the next commit. Returns S_OK.
+   sound_driver_initialize turns the fading off at once and checks success. */
 ENTRY(IDirectSound_SetRolloffFactor, 12);
-void WINAPI IDirectSound_SetRolloffFactor(LPDIRECTSOUND sound, float factor, DWORD apply)
+HRESULT WINAPI IDirectSound_SetRolloffFactor(LPDIRECTSOUND sound, float factor, DWORD apply)
 {
     SPATIAL_WRITE(sound, listener, rolloff, factor, apply);
+    return S_OK;
 }
 
 /* Stores the headroom for bins 0 through 31 and ignores other bin numbers.

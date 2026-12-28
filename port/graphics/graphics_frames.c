@@ -7,10 +7,10 @@
    HALO2_PORT_FRAME_NUMBER. Only drawn frames go to the window and frame file.
 
    Drawn frames must be an odd number of presents apart. Each present swaps
-   the front and back buffers' memory (port_flip). The game's
-   texture_stage_bind_render_target uses the frame count to find the
-   previous picture as a texture. An odd gap puts the
-   last drawn picture in the buffer the game expects. Round an even N up
+   the front and back buffers' memory (port_flip), and the game's
+   texture_stage_bind_render_target tells the two apart by the frame count.
+   Its front buffer (_render_target_front_buffer) stands for the previous
+   picture. After an odd gap it holds the last drawn one. Round an even N up
    and apply the same rule to timed and numbered frames.
 
    A skipped frame still runs vertex programs that write constants for

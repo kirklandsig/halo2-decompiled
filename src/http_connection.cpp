@@ -278,9 +278,10 @@ bool http_response_check_done(char const *response, bool *complete)
 /* Returns true and saves the request path if the connection starts, even if it is still pending.
    The caller supplies the IPv4 address and port in network byte order.
    A pending connection already counts in attempt_count until close.
-   use_connect_option asks the transport to set its connection data before connecting. */
+   With unprotected set, the transport asks for a connection without encryption or proof of who the server is, and
+   connects even if the socket refuses that option. The only caller leaves it clear. */
 // @retail 0xb5d40
-bool s_http_connection::connect(long address, word port, char const *path, bool use_connect_option)
+bool s_http_connection::connect(long address, word port, char const *path, bool unprotected)
 {
 	s_http_connection *connection = this;
 	connection->address.address_length = k_ipv4_address_length;
@@ -296,8 +297,8 @@ bool s_http_connection::connect(long address, word port, char const *path, bool 
 		endpoint->socket = NONE;
 		endpoint->flags = 0;
 		endpoint->type = _transport_endpoint_tcp;
-		if (use_connect_option)
-			connection->endpoint->flags |= _transport_endpoint_connect_option_flag;
+		if (unprotected)
+			connection->endpoint->flags |= _transport_endpoint_unprotected_flag;
 		bool opened = transport_endpoint_begin_connection(connection->endpoint, &connection->address);
 		if (opened)
 			connection->attempt_count++;

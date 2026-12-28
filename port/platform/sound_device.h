@@ -34,7 +34,7 @@ struct IDirectSoundBuffer;
 struct IDirectSoundStream;
 /* the decoder object (below); C files see these four as incomplete types,
    since their bodies are C++ */
-struct XMediaObject;
+struct XWmaFileMediaObject;
 typedef struct IDirectSound *LPDIRECTSOUND;
 typedef struct IDirectSoundBuffer *LPDIRECTSOUNDBUFFER;
 typedef struct IDirectSoundStream *LPDIRECTSOUNDSTREAM;
@@ -198,7 +198,7 @@ typedef struct port_dsenvelopedesc
 /* ---- 3d and reverb parameters ---- */
 
 #define DS3D_IMMEDIATE 0                        /* sound_driver_initialize: SetDistanceFactor's last push */
-#define DS3D_DEFERRED 1                         /* sound_driver_initialize: SetRolloffFactor's last push */
+#define DS3D_DEFERRED 1                         /* sound_driver_initialize: SetDopplerFactor's last push */
 
 /* an obstruction or occlusion level: 8 bytes */
 typedef struct port_dsi3dl2obstruction
@@ -320,7 +320,7 @@ typedef struct port_xmediapacket
 /* the decoder object the WMA codec holds: the build calls its release
    through slot 1 and its process through slot 4 (c_wma_codec) */
 #ifdef __cplusplus
-struct XMediaObject
+struct XWmaFileMediaObject
 {
 	virtual void port_slot0() = 0;
 	virtual void Release() = 0;
@@ -351,7 +351,7 @@ HRESULT WINAPI IDirectSound_GetCaps(LPDIRECTSOUND sound, DSCAPS *caps);
 HRESULT WINAPI IDirectSound_GetSpeakerConfig(LPDIRECTSOUND sound, DWORD *config);
 HRESULT WINAPI IDirectSound_SetDistanceFactor(LPDIRECTSOUND sound, float factor, DWORD apply);
 HRESULT WINAPI IDirectSound_SetDopplerFactor(LPDIRECTSOUND sound, float factor, DWORD apply);
-void WINAPI IDirectSound_SetRolloffFactor(LPDIRECTSOUND sound, float factor, DWORD apply);
+HRESULT WINAPI IDirectSound_SetRolloffFactor(LPDIRECTSOUND sound, float factor, DWORD apply);
 void WINAPI IDirectSound_SetMixBinHeadroom(LPDIRECTSOUND sound, DWORD mixbin, DWORD headroom);
 void WINAPI IDirectSound_SetPosition(LPDIRECTSOUND sound, float x, float y, float z, DWORD apply);
 void WINAPI IDirectSound_SetOrientation(LPDIRECTSOUND sound, float forward_x, float forward_y, float forward_z,
@@ -407,8 +407,10 @@ HRESULT WINAPI XAudioDownloadEffectsImage(char const *name, DSEFFECTIMAGELOC con
 	PORT_ADDRESS(LPDSEFFECTIMAGEDESC) *description);
 void WINAPI XAudioSetEffectData(DWORD effect, LPCDSFX_HIGH_LEVEL_EFFECT_DESCRIPTION description, void *reserved);
 
-void WINAPI WmaCreateInMemoryDecoder(port_wma_read_callback callback, LPVOID context, DWORD decoder_option,
-	WAVEFORMATEX *format, PORT_ADDRESS(struct XMediaObject *) *decoder);
+/* the third argument of the game's two calls (k_wma_decoder_yield_rate). The port's decoder ignores it */
+#define PORT_WMA_YIELD_RATE 1
+void WINAPI WmaCreateInMemoryDecoderEx(port_wma_read_callback callback, LPVOID context, DWORD yield_rate,
+	WAVEFORMATEX *format, PORT_ADDRESS(struct XWmaFileMediaObject *) *decoder);
 
 #ifdef __cplusplus
 }
@@ -426,7 +428,7 @@ struct IDirectSound
 	HRESULT GetSpeakerConfig(DWORD *config) { return IDirectSound_GetSpeakerConfig(this, config); }
 	HRESULT SetDistanceFactor(float factor, DWORD apply) { return IDirectSound_SetDistanceFactor(this, factor, apply); }
 	HRESULT SetDopplerFactor(float factor, DWORD apply) { return IDirectSound_SetDopplerFactor(this, factor, apply); }
-	void SetRolloffFactor(float factor, DWORD apply) { IDirectSound_SetRolloffFactor(this, factor, apply); }
+	HRESULT SetRolloffFactor(float factor, DWORD apply) { return IDirectSound_SetRolloffFactor(this, factor, apply); }
 	void SetMixBinHeadroom(DWORD mixbin, DWORD headroom) { IDirectSound_SetMixBinHeadroom(this, mixbin, headroom); }
 	HRESULT CreateSoundBuffer(DSBUFFERDESC const *description, PORT_ADDRESS(LPDIRECTSOUNDBUFFER) *buffer, void *outer)
 	{

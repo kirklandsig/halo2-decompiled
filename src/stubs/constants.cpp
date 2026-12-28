@@ -5,3 +5,8 @@
 #if !GAME_BUILD
 extern long const g_sound_source_default_gain = 0;
 #endif
+
+// A counter of the sound library on the disc. The version of the library that this build links with has none.
+#if !GAME_BUILD
+extern "C" unsigned long g_sound_processor_restart_count = 0;
+#endif

@@ -3,7 +3,7 @@
 #include <stdlib.h>
 
 struct decoder_methods;
-struct XMediaObject {
+struct XWmaFileMediaObject {
 #ifdef __aarch64__
 	DWORD methods, slots[5];
 #else
@@ -13,7 +13,7 @@ struct XMediaObject {
 };
 
 /* c_wma_codec::release_decoder drops the object from slot 1 and then frees its chunks. */
-static void METHOD release(struct XMediaObject *decoder)
+static void METHOD release(struct XWmaFileMediaObject *decoder)
 {
     sound_music_end(decoder->music);
     free(decoder);
@@ -23,7 +23,7 @@ static void METHOD release(struct XMediaObject *decoder)
    Request whole stereo frames of four bytes each so a short result means
    the chunk ends. c_wma_codec::get_packet checks the signed result and
    completed length. */
-static HRESULT METHOD process(struct XMediaObject *decoder, XMEDIAPACKET *input, XMEDIAPACKET *out)
+static HRESULT METHOD process(struct XWmaFileMediaObject *decoder, XMEDIAPACKET *input, XMEDIAPACKET *out)
 {
     if (input || !out || (!PORT_LOAD(LPVOID, out->pvBuffer) && out->dwMaxSize))
         return E_FAIL;
@@ -35,38 +35,23 @@ static HRESULT METHOD process(struct XMediaObject *decoder, XMEDIAPACKET *input,
     return S_OK;
 }
 
-PORT_MAC_SLOT(void, release, (struct XMediaObject *decoder), (decoder))
-PORT_MAC_SLOT(HRESULT, process, (struct XMediaObject *decoder, XMEDIAPACKET *input, XMEDIAPACKET *out),
+PORT_MAC_SLOT(void, release, (struct XWmaFileMediaObject *decoder), (decoder))
+PORT_MAC_SLOT(HRESULT, process, (struct XWmaFileMediaObject *decoder, XMEDIAPACKET *input, XMEDIAPACKET *out),
               (decoder, input, out))
 
 #ifndef __aarch64__
 struct decoder_methods {
     void *unused0;
-    void (METHOD *release)(struct XMediaObject *);
+    void (METHOD *release)(struct XWmaFileMediaObject *);
     void *unused2, *unused3;
-    HRESULT (METHOD *process)(struct XMediaObject *, XMEDIAPACKET *, XMEDIAPACKET *);
+    HRESULT (METHOD *process)(struct XWmaFileMediaObject *, XMEDIAPACKET *, XMEDIAPACKET *);
 };
 static const struct decoder_methods methods = {NULL, release, NULL, NULL, process};
 #endif
 
-/* Creates a decoder that keeps the game's read callback and context.
-   On success it fills FORMAT and returns the decoder through OUT.
-   On failure it leaves OUT null if the caller supplies an output slot.
-   c_wma_codec::start passes an uninitialized format. The decoder supplies
-   the same 44,100 Hz, 16-bit stereo PCM that sound_driver_get_stream_format
-   sets for the downstream channel. */
-ENTRY(WmaCreateInMemoryDecoder, 20);
-void WINAPI WmaCreateInMemoryDecoder(port_wma_read_callback read, void *context, DWORD decoder_option,
-                                     WAVEFORMATEX *format, PORT_ADDRESS(struct XMediaObject *) *out)
+/* Gives a new decoder the two methods that the game calls. */
+static void set_methods(struct XWmaFileMediaObject *decoder)
 {
-    if (!out)
-        return;
-    *out = PORT_STORE(NULL);
-    if (!read || !format)
-        return;
-    struct XMediaObject *decoder = calloc(1, sizeof(*decoder));
-    if (!decoder)
-        return;
 #ifdef __aarch64__
     /* The game reads four bytes per slot. Make the table before
        publishing the object so another thread can call it at once. */
@@ -76,6 +61,29 @@ void WINAPI WmaCreateInMemoryDecoder(port_wma_read_callback read, void *context,
 #else
     decoder->methods = &methods;
 #endif
+}
+
+/* Creates a decoder that keeps the game's read callback and context.
+   On success it fills FORMAT and returns the decoder through OUT.
+   On failure it leaves OUT null if the caller supplies an output slot.
+   It ignores YIELD_RATE, which the game always sets to 1.
+   c_wma_codec::start passes an uninitialized format. The decoder supplies
+   the same 44,100 Hz, 16-bit stereo PCM that sound_driver_get_stream_format
+   sets for the downstream channel. */
+ENTRY(WmaCreateInMemoryDecoderEx, 20);
+void WINAPI WmaCreateInMemoryDecoderEx(port_wma_read_callback read, void *context, DWORD yield_rate,
+                                       WAVEFORMATEX *format, PORT_ADDRESS(struct XWmaFileMediaObject *) *out)
+{
+    (void)yield_rate;
+    if (!out)
+        return;
+    *out = PORT_STORE(NULL);
+    if (!read || !format)
+        return;
+    struct XWmaFileMediaObject *decoder = calloc(1, sizeof(*decoder));
+    if (!decoder)
+        return;
+    set_methods(decoder);
     decoder->music = sound_music_start(read, context);
     if (!decoder->music) {
         free(decoder);

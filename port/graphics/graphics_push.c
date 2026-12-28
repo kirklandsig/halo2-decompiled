@@ -181,7 +181,7 @@ void WINAPI port_D3DDevice_EndPush(DWORD *push)
 }
 
 /* D3D::SetFence increments the fence counter and returns its new value.
-   It ignores flags. immediate_primitive_end passes 1 when the device's
+   The console's fences are two apart. It ignores flags. immediate_primitive_end passes 1 when the device's
    flag word has 0x1000 set. No caller reads the result. */
 DWORD __stdcall port_SetFence(DWORD flags)
 {

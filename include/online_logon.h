@@ -11,8 +11,9 @@ enum
 {
 	k_online_service_count = 13,
 
-	/* Two services that the game also looks up individually after sign-in. It connects to service 20 before every
-	   change of the signed-in users. What the service does is unknown, so it goes by its number. */
+	/* Two services that the game also looks up individually after sign-in. Before it asks to add or remove a user,
+	   it closes its connection to service 20 if the sign-in found that service and its address is known. What the
+	   service does is unknown, so it goes by its number. */
 	k_online_service_20 = 0x14,
 	k_online_service_result_upload = 0x4d530064    /* the servers that take the results of games */
 };

@@ -26,8 +26,9 @@ static inline long controller_index_next(long index)
 	return next;
 }
 
-/* Tells friends that signed-in players are in the menus without a session. Reads one user per controller.
-   Skips guests, empty slots and failed sign-ins. Sends only while connected.
+/* Hides the signed-in players from their friends, who see them as offline until the game reports a state of its own.
+   Reads one user per controller. Skips guests, empty slots and failed sign-ins. Sends only while connected.
+   The record that goes along says that the player is in the menus without a session.
    The empty session ID goes with a time code that friends read as 600 session minutes. */
 void __fastcall online_presence_clear(XONLINE_USER *users);
 

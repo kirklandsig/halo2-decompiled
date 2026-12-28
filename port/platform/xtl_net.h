@@ -308,7 +308,11 @@ typedef struct port_xnet_startup_params
      registered (no caller reads it).
    - XNetConnect returns 0 and XNetGetConnectStatus 2 (the state
      network_observer_answer_connect_request needs) for a known peer's secure address and for
-     127.0.0.1; for anything else, 1 and 0. */
+     127.0.0.1; for anything else, 1 and 0.
+   - XNetUnregisterInAddr closes the connection behind a secure address on the
+     console. The port's peers have none to close, and another session may still
+     use the address, so it changes nothing. It returns 0 for a known peer's
+     address and 1 for anything else (no caller reads it). */
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -324,6 +328,7 @@ int __stdcall XNetXnAddrToInAddr(const XNADDR *address, const XNKID *kid, IN_ADD
 int __stdcall XNetInAddrToXnAddr(IN_ADDR address, XNADDR *result, XNKID *kid);
 int __stdcall XNetTsAddrToInAddr(const TSADDR *address, DWORD service, const XNKID *kid, IN_ADDR *result);
 int __stdcall XNetConnect(IN_ADDR address);
+int __stdcall XNetUnregisterInAddr(IN_ADDR address);
 /* the game maps 0, 1, 2 and 3 to its own states (transport_security_get_connect_status 0x7acf0);
    only 2 lets a peer's connection request through (network_observer_answer_connect_request
    0x785d0), so offline any other value will do */

@@ -279,6 +279,9 @@ int __stdcall XNetTsAddrToInAddr(const TSADDR *address, DWORD service, const XNK
 #ifndef PORT_ONLINE_NATIVE
 int __stdcall XNetConnect(IN_ADDR address) { (void)address; return 1; }
 
+/* no connection to close */
+int __stdcall XNetUnregisterInAddr(IN_ADDR address) { (void)address; return 1; }
+
 /* anything but 2 is "not connected" to network_observer_answer_connect_request */
 DWORD __stdcall XNetGetConnectStatus(IN_ADDR address) { (void)address; return 0; }
 #endif
@@ -516,10 +519,11 @@ HRESULT __stdcall XOnlineChangeLogonUsersTaskGetResults(XONLINETASK_HANDLE task,
    failure it hands over no saved sign-in (the launch data's sign-in stays zero) */
 HRESULT __stdcall XOnlineSaveLogonState(XONLINE_LOGON_STATE *state) { PORT_CALLED(XOnlineSaveLogonState); (void)state; return port_offline_failure; }
 
-/* online_connect_to_service_20 0x6d220 (its service 0x14 is not marked to
-   connect in g_online_logon_service_table, so the call is not made) and
-   online_logon_finish 0x6bff0 after a sign-in: a failure, cleared, and the game
-   connects to nothing (no XNetConnect) */
+/* Fails and clears the record, if there is one: no service has an address here.
+   online_logon_finish 0x6bff0 asks after a sign-in.
+   online_disconnect_from_service_20 0x6d220 asks only for a service that is
+   marked as found in g_online_logon_service_table. None is, so it closes no
+   connection (no XNetUnregisterInAddr) */
 HRESULT __stdcall XOnlineGetServiceInfo(DWORD service, XONLINE_SERVICE_INFO *info)
 {
 	PORT_CALLED(XOnlineGetServiceInfo);
@@ -535,11 +539,28 @@ DWORD __stdcall XOnlineGetNatType(void) { PORT_CALLED(XOnlineGetNatType); return
 /* Returns FALSE for every title ID in both builds. The flags then leave
    out "this game". A native service would compare the supplied title ID
    with the game's own ID.
-   online_friend_state_get_flags 0x8cf00, online_friend_get_presence_status
-   0x8d230, online_presence_get_flags 0x8c280 and online_title_is_this_title
-   0x8c540 ask about a friend's, a presence record's or a message's title.
-   None of those records exists offline. */
+   online_friend_state_get_flags 0x8cf00, online_presence_get_flags 0x8c280 and
+   online_title_is_this_title 0x8c540 ask about a friend's, a presence record's
+   or a message's title. None of those records exists offline. */
 BOOL __stdcall XOnlineTitleIdIsSameTitle(DWORD title_id) { PORT_CALLED(XOnlineTitleIdIsSameTitle); (void)title_id; return FALSE; }
+
+/* Returns FALSE for every title ID in both builds. The upper half of a title ID
+   is its publisher. online_friend_get_presence_status 0x8d230 asks about the
+   game of a friend who is online, and there is no such friend here. */
+BOOL __stdcall XOnlineTitleIdIsSamePublisher(DWORD title_id) { PORT_CALLED(XOnlineTitleIdIsSamePublisher); (void)title_id; return FALSE; }
+
+/* Fails, because there is no update to fetch. dialog_callback_update_title
+   0x236926 calls this when the player agrees to the update that the service
+   demands. After the failure the game leaves its sessions and goes to the main
+   menu. */
+HRESULT __stdcall XOnlineTitleUpdate(DWORD context) { PORT_CALLED(XOnlineTitleUpdate); (void)context; return port_offline_failure; }
+
+/* The address of the online library's client object.
+   transport_endpoint_begin_connection 0xb51b0 hands it to the socket library
+   to ask for a connection without protection. No caller of the game asks for
+   one, so it can stay null. */
+class CXo;
+CXo *g_pXo = NULL;
 
 /* tasks: none ever starts (with the switch on, only a sign-in task of
    online_accounts.cpp's, which has these two there) */
@@ -574,8 +595,9 @@ HRESULT __stdcall XOnlineFriendsRemove(DWORD user, const XONLINE_FRIEND *friend_
 /* online_friends_answer_request 0x8ce40, behind the sign-in test; the result is not read */
 HRESULT __stdcall XOnlineFriendsAnswerRequest(DWORD user, const XONLINE_FRIEND *friend_, XONLINE_REQUEST_ANSWER_TYPE answer) { PORT_CALLED(XOnlineFriendsAnswerRequest); (void)user; (void)friend_; (void)answer; return port_offline_failure; }
 
-/* online_friends_game_invite 0x8cfe0, behind the sign-in test; the result is not read */
-HRESULT __stdcall XOnlineFriendsGameInvite(DWORD user, XNKID session, DWORD count, const XONLINE_FRIEND *friends) { PORT_CALLED(XOnlineFriendsGameInvite); (void)user; (void)session; (void)count; (void)friends; return port_offline_failure; }
+/* Fails to take back an invitation. online_friends_cancel_game_invite 0x8cfe0
+   calls this only while signed in and does not read the result. */
+HRESULT __stdcall XOnlineFriendsRevokeGameInvite(DWORD user, XNKID session, DWORD count, const XONLINE_FRIEND *friends) { PORT_CALLED(XOnlineFriendsRevokeGameInvite); (void)user; (void)session; (void)count; (void)friends; return port_offline_failure; }
 
 /* online_friends_answer_game_invite 0x8d050, behind the sign-in test; the result is not read */
 HRESULT __stdcall XOnlineFriendsAnswerGameInvite(DWORD user, const XONLINE_FRIEND *friend_, XONLINE_GAMEINVITE_ANSWER_TYPE answer) { PORT_CALLED(XOnlineFriendsAnswerGameInvite); (void)user; (void)friend_; (void)answer; return port_offline_failure; }

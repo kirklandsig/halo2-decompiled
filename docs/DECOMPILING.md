@@ -558,6 +558,33 @@ and jump table entries must reach the same offsets in both builds.
   version, as with `??_H` and `vector_constructor_iterator`. For unmarked
   targets, the checker compares the map symbol with the inventory's `name`
   when both are known. It recognises library aliases.
+- **Calls into the libraries.** The game was linked with libraries that are
+  not part of this repository, and the inventory names few of their
+  functions. So `tools/library_code.py` compares code: the library function
+  that our build holds at the call's target must be the code at retail's
+  target. Fields that the linker fills in are masked. The comparison follows
+  every such field that it can resolve and compares what is called and read
+  there too, which tells apart the many functions that only hand their
+  arguments on or set one variable. It also finds where the libraries keep
+  their variables. An offset past the last one that a library's own code uses
+  can belong to data that the linker map leaves out, so it proves nothing.
+  A target that differs demotes the match, as for a wrong target inside the
+  game. A target stays unverified, and the match stands, if the function is
+  too short to be told apart or is a listed version. One name can stand for
+  only one retail address, unless the map gives the function several names.
+- **Other versions of library functions.** Some are really different on the
+  disc, because the game was linked with another version of a library.
+  `config/library_versions.csv` lists them by address, with the reason. A row
+  has a name if the game itself calls the function. A row without one stands
+  for a function inside a library, and counts only where a library function
+  calls it. The graphics library is an exception: the optimizer builds it
+  together with the game and can put its code into the game's functions, which
+  then call the inside of the library directly. Add a row only after comparing
+  the two functions, because a wrong call looks just the same.
+  Of the 5,080 address fields of the matched functions that lead into a
+  library, the comparison settles 4,857. The rest are 188 calls to ten listed
+  functions, 8 calls to functions that do nothing but jump to a listed one,
+  and 27 addresses in tables whose place no library code shows.
 - **Absolute addresses.** The checker knows the retail addresses of marked
   functions and of globals listed in `config/globals.csv` or named
   `g_<address>`. It compares offsets from those addresses. For strings and

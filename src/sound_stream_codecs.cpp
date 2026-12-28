@@ -27,7 +27,7 @@ extern s_decibels const g_sound_mixbin_muted_level = k_sound_silence_db;
 enum
 {
 	k_wma_packet_shift = 16,
-	k_wma_decoder_option = 1, // Both decoder creation paths pass this value.
+	k_wma_decoder_yield_rate = 1, // Both decoder creation paths pass this value.
 	k_adpcm_bytes_per_channel_block = 36,
 	k_smallest_adpcm_packet_size = 2 * k_adpcm_bytes_per_channel_block,
 	k_sound_stream_creation_flag = 0x20000000, // Set for every stream. Its effect on the device is unknown.
@@ -60,7 +60,7 @@ public:
 	dword read(dword offset, dword byte_count, void **chunk_bytes);
 
 	s_sound_stream *m_stream;
-	XMediaObject *m_decoder;
+	XWmaFileMediaObject *m_decoder;
 	dword m_decoded_bytes;
 	dword m_output_capacity;
 	byte *m_buffer;
@@ -135,7 +135,7 @@ void c_wma_codec::start(s_sound_stream *stream)
 
 	release_decoder();
 	stream->started_count++;
-	WmaCreateInMemoryDecoder(wma_codec_read_callback, this, k_wma_decoder_option, &format, &m_decoder);
+	WmaCreateInMemoryDecoderEx(wma_codec_read_callback, this, k_wma_decoder_yield_rate, &format, &m_decoder);
 }
 
 // Decodes into a free packet and returns true if any decoded bytes are ready to submit.
@@ -197,7 +197,7 @@ bool c_wma_codec::get_packet(s_sound_stream *stream, XMEDIAPACKET *packet)
 			}
 
 			stream->started_count++;
-			WmaCreateInMemoryDecoder(wma_codec_read_callback, this, k_wma_decoder_option, &format, &m_decoder);
+			WmaCreateInMemoryDecoderEx(wma_codec_read_callback, this, k_wma_decoder_yield_rate, &format, &m_decoder);
 		}
 
 		// A partial packet can still play. Give the device its status word.

@@ -113,9 +113,8 @@ Both paths follow the same choice.
 - The depth offset is the offset plus the slope times the depth's largest
   change across a pixel, in steps of the depth word; on w the offset alone.
 - The pass that draws a light's depth map sets the multisample mode to 2
-  (`shadow_map_states_begin`), but the map's size, its viewport and the numbers it is
-  read with are those of 512 by 512 texels, so it gets one sample a texel.
-  Whether the console took the offset's slope across one or more is not known.
+  (`shadow_map_states_begin`). That mode counts for the back buffer only, and the map is
+  already the target, so the map gets one sample a texel, on the console too.
 - The flicker filter and the soft display filter the game sets are taken for the
   television signal's, not the picture's: they are kept and not drawn.
 - Frame buffers of an old size live until the device goes or a buffer of that

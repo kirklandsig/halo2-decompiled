@@ -28,8 +28,8 @@ struct s_match_player_rating_collection;
    party should advertise. */
 void __fastcall session_listing_store_id(c_session_listing *listing);
 
-/* Returns true if Xbox Live supplies a new round ID in created_id. Pass this ID to online_round_begin
-   as round_key. Returns false while disconnected or if the request fails. */
+/* Makes a new random round ID in created_id and returns true. Pass this ID to online_round_begin as round_key.
+   Returns false while disconnected or if the library fails to make one. */
 bool __fastcall online_round_create_id(unsigned __int64 *created_id);
 
 /* Returns the e_online_round_status of a game's round, including the final outcome after the round ends, or

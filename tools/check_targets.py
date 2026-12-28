@@ -126,6 +126,15 @@ def straddling_offsets(va, size, fixups):
     return offsets
 
 
+def compare(ours, theirs, masked):
+    """Return the first differing byte offset outside masked, or None for a match.
+    If the common prefix matches but the lengths differ, return the shorter length."""
+    for k in range(min(len(ours), len(theirs))):
+        if k not in masked and ours[k] != theirs[k]:
+            return k
+    return None if len(ours) == len(theirs) else min(len(ours), len(theirs))
+
+
 def dword(data, k, signed=False):
     return int.from_bytes(data[k:k + 4], 'little', signed=signed)
 
@@ -136,6 +145,15 @@ def relative_targets(ours, start, theirs, theirs_va, k):
     Both addresses wrap at 32 bits."""
     return ((start + k + 4 + dword(ours, k, signed=True)) & 0xFFFFFFFF,
             (theirs_va + k + 4 + dword(theirs, k, signed=True)) & 0xFFFFFFFF)
+
+
+def leaving_targets(ours, start, theirs, theirs_va, relative):
+    """Yield (offset, our target, retail's target) of each complete relative field whose target lies outside our
+    function. ours holds the function's code without the fill behind it."""
+    for k in sorted(field_starts(start, min(len(ours), len(theirs)), relative)):
+        mine, target = relative_targets(ours, start, theirs, theirs_va, k)
+        if not start <= mine < start + len(ours):
+            yield k, mine, target
 
 
 def points_inside(ours, start, theirs, theirs_va, k, both=False):
@@ -241,7 +259,8 @@ class Targets:
     For a marked function or a global with a known retail address, compare
     the offsets from the symbol's base in the two images. For a literal,
     subtract the offset from retail's address and compare the literal's bytes.
-    Other symbols leave the field unverified.
+    library (library_code.LibraryCode) settles the functions, variables and
+    imports of the libraries. Other symbols leave the field unverified.
 
     A loop's end pointer can fall inside the next symbol. An indexed read
     of array[index - first] can put the address field before the array.
@@ -256,14 +275,17 @@ class Targets:
     settle_statuses demotes a byte match if any target differs. Unverified
     targets leave the match intact."""
 
-    def __init__(self, identity, image, retail, globals_table=None):
-        self.identity, self.image, self.retail = identity, image, retail
+    def __init__(self, identity, image, retail, globals_table=None, library=None):
+        self.identity, self.image, self.retail, self.library = identity, image, retail, library
         self.globals = read_globals() if globals_table is None else globals_table
 
     def retail_address(self, symbol):
-        """Where its marker, config/globals.csv or its name (g_<hex>) puts a symbol in retail, else None."""
+        """Where its marker, config/globals.csv, its name (g_<hex>) or the library's own code puts a symbol
+        in retail, else None."""
         if symbol.name in self.identity.address_of:
             return self.identity.address_of[symbol.name]
+        if self.library is not None and symbol.name in self.library.variables:
+            return self.library.variables[symbol.name]
         return global_address(plain_name(symbol.name).rpartition('::')[2], self.globals)
 
     def size(self, symbol):
@@ -301,13 +323,17 @@ class Targets:
         # identical functions the linker folded into one share an address: any of their markers may be retail's
         s = next((s for s in symbols if bases[s.name] is not None and bases[s.name] + offset == value), None)
         if s is not None:
+            if conflict := self.library_variable(s, offset, value):
+                return conflict
             reach = (s.name, offset) if offset and self.size(s) is None else None
             return 'verified', None, _label(s, offset), value, reach
         s = next((s for s in symbols if bases[s.name] is None), symbols[0])
         name, base, size = _label(s, offset), bases[s.name], self.size(s)
         literal = literal_size(s.name) is not None
         if base is None and not literal:
-            return 'unverified', target_category(s), name, None, None
+            if self.library is not None and not offset and self.library.settles(s, value):
+                return self.library_target(symbols, value)
+            return self.library_variable(s, offset, value) or ('unverified', target_category(s), name, None, None)
         if literal and offset < size and self.same_bytes(s, offset, value):
             return 'verified', None, name, None, None
         for other in self.identity.linkmap.around(s, NEARBY):
@@ -327,14 +353,34 @@ class Targets:
                     return 'verified', None, _label(other, -ahead), value, None
         if size is not None and offset >= size:
             return 'unverified', "past a symbol's end", name, None, None
+        if self.library is not None and offset > self.library.reached.get(s.name, offset):
+            return 'unverified', 'library data', name, None, None  # can be data behind the variable
         if literal:
             return 'differs', None, name, None, None
         return 'differs', None, name, base + offset, (s.name, offset) if offset and size is None else None
+
+    def library_variable(self, symbol, offset, value):
+        """absolute's tuple for a variable of the game if retail has a variable of a library at value, else None."""
+        holder = self.library and self.library.other_variable(symbol, value)
+        if not holder:
+            return None
+        return 'differs', None, f"{_label(symbol, offset)}, not the library's {holder}", None, None
+
+    def library_target(self, symbols, target):
+        """absolute's tuple for a function or an import of a library, which can have several names in our image.
+        The first name that does not differ from retail counts, or the first of all if every name differs."""
+        answers = [(s, *self.library.verdict(s, target)) for s in symbols]
+        s, verdict, category, other = next((a for a in answers if a[1] != 'differs'), answers[0])
+        name = plain_name(s.name)
+        return verdict, category, name if other is None else f'{name}, which has other code ({other})', None, None
 
     def call(self, mine, target):
         """absolute's tuple for a call or jump to mine in our image and to target in retail."""
         verdict = self.identity.verdict(mine, target)
         symbols = self.identity.linkmap.symbols_at(mine)
+        if (verdict != 'differs' and self.library is not None and symbols and mine == symbols[0].va
+                and self.library.settles(symbols[0], target)):
+            return self.library_target(symbols, target)
         expected = next((self.identity.address_of[s.name] for s in symbols if s.name in self.identity.address_of), None)
         name = plain_name(symbols[0].name) if symbols else f'{mine:#x}'
         return verdict, 'call' if verdict == 'unverified' else None, name, expected, None
@@ -365,10 +411,8 @@ def function_targets(full, start, theirs, theirs_va, absolute, relative, targets
         if not points_inside(ours, start, theirs, theirs_va, k):
             found.append((k, dword(theirs, k),
                           *targets.absolute(dword(ours, k), dword(theirs, k), index_scale(ours, k))))
-    for k in sorted(field_starts(start, size, relative)):
-        mine, target = relative_targets(ours, start, theirs, theirs_va, k)
-        if not start <= mine < start + len(ours):
-            found.append((k, target, *targets.call(mine, target)))
+    for k, mine, target in leaving_targets(ours, start, theirs, theirs_va, relative):
+        found.append((k, target, *targets.call(mine, target)))
     return sorted(found)
 
 

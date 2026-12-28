@@ -169,7 +169,7 @@ PRIVATE __forceinline point2f const *draw_fan_edge(point2f const *current, point
 
 #define k_flare_mask_alpha 0xc0000000
 
-// Copies part of the previous frame's alpha into the color channels of a 64 by 64 target.
+// Copies part of the screen's alpha, as drawn so far, into the color channels of a 64 by 64 target.
 // The target's alpha comes from the round mask. The shader doubles the product of the
 // mask's alpha and the constant's alpha.
 // The bounds are the left, right, top and bottom edges in pixels.
@@ -183,22 +183,14 @@ void __stdcall lens_flare_capture_mask(short target, real const *bounds)
 	sampler_state_write(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
 	sampler_state_write(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 	sampler_state_write(0, D3DTSS_MIPFILTER, D3DTEXF_POINT);
-	sampler_state_write(0, D3DTSS_MAXANISOTROPY, 0);
-	sampler_state_write(0, D3DTSS_MIPMAPLODBIAS, 0);
-	sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
-	sampler_state_write(0, D3DTSS_COLORSIGN, 0);
-	sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
+	sampler_clear_adjustments(0);
 	texture_stage_bind_tag_bitmap(render_globals_get()->round_spot.tag_index, 0, 1, 0.0f);
 	sampler_state_write(1, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 	sampler_state_write(1, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
 	sampler_state_write(1, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
 	sampler_state_write(1, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 	sampler_state_write(1, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
-	sampler_state_write(1, D3DTSS_MAXANISOTROPY, 0);
-	sampler_state_write(1, D3DTSS_MIPMAPLODBIAS, 0);
-	sampler_state_write(1, D3DTSS_MAXMIPLEVEL, 0);
-	sampler_state_write(1, D3DTSS_COLORSIGN, 0);
-	sampler_state_write(1, D3DTSS_ALPHAKILL, 0);
+	sampler_clear_adjustments(1);
 	g_render_state_cache[_render_state_cull_mode] = 0;
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
 	g_render_state_cache[_render_state_color_write_mask] = k_color_write_all;
@@ -273,11 +265,7 @@ bool simple_shadow_begin(void)
 		sampler_state_write(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
 		sampler_state_write(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 		sampler_state_write(0, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
-		sampler_state_write(0, D3DTSS_MAXANISOTROPY, 0);
-		sampler_state_write(0, D3DTSS_MIPMAPLODBIAS, 0);
-		sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
-		sampler_state_write(0, D3DTSS_COLORSIGN, 0);
-		sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
+		sampler_clear_adjustments(0);
 		texture_stages_apply();
 		surface_select_with_viewport((short)g_render_main_target_index, 0, true);
 		// color: black, alpha: the texture's times the vertex's
@@ -399,11 +387,7 @@ bool palette_create_from_colors(long index, void const *colors, D3DPalette **out
 // @retail 0x15780
 void texture_stage_set_sampling_mode(long stage, long mode)
 {
-	sampler_state_write(stage, D3DTSS_MAXANISOTROPY, 0);
-	sampler_state_write(stage, D3DTSS_MIPMAPLODBIAS, 0);
-	sampler_state_write(stage, D3DTSS_MAXMIPLEVEL, 0);
-	sampler_state_write(stage, D3DTSS_COLORSIGN, 0);
-	sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
+	sampler_clear_adjustments(stage);
 	switch (mode)
 	{
 	case _texture_sampling_clamp_unsmoothed:
@@ -651,7 +635,7 @@ void solid_rectangle_draw(short_rectangle2d const *rectangle, color4f const *col
 	D3DDevice::End();
 }
 
-// Releases the back buffers and the depth buffer and frees the textures made on them.
+// Releases the back, front and depth buffers and frees the textures made on them.
 // @retail 0x14980
 void frame_buffers_release(void)
 {
@@ -951,7 +935,7 @@ bool render_target_bind_surfaces(D3DSurface *target, D3DSurface *depth, bool is_
 
 // Selects a drawing surface and sets the viewport, with a depth buffer if requested and available.
 // Only targets that hold a view of the screen use the frame's bounds.
-// Supply a target with a drawing surface. _render_target_previous_frame and
+// Supply a target with a drawing surface. _render_target_current_frame and
 // _render_target_exposure_sample leave the surface null. Outside a small view,
 // the viewport setup reads the surface description for both.
 // @retail 0x14bc0
@@ -968,7 +952,7 @@ void surface_select_with_viewport(short index, short element, bool use_depth)
 		depth = g_frame_buffer_depth_surface;
 		is_frame_buffer = true;
 		break;
-	case _render_target_other_frame_buffer:
+	case _render_target_front_buffer:
 		target = g_frame_buffer_surfaces[1];
 		is_frame_buffer = true;
 		break;
@@ -1020,7 +1004,7 @@ void surface_select_with_viewport(short index, short element, bool use_depth)
 		target = (D3DSurface *)render_target_get_surface(_render_target_second_screen_copy);
 		depth = NULL;
 		break;
-	case _render_target_previous_frame:
+	case _render_target_current_frame:
 		depth = NULL;
 		break;
 	case _render_target_half_size_first:
@@ -1126,7 +1110,7 @@ viewport_ready:
 }
 
 // Selects a render target as a texture and records the size reported by render_target_get_size, which can
-// differ from the texture's size. The frame buffer and _render_target_previous_frame select the same texture.
+// differ from the texture's size. The frame buffer and _render_target_current_frame select the same texture.
 // @retail 0x14f60
 void texture_stage_bind_render_target(short stage, short index)
 {
@@ -1139,10 +1123,11 @@ void texture_stage_bind_render_target(short stage, short index)
 	switch (index)
 	{
 	case _render_target_frame_buffer:
-		// The two buffers take turns holding the previous frame.
+		// Each texture stays on its memory, while every swap exchanges the memory of the two buffers and counts one
+		// frame. So this is always the back buffer, which holds the frame being drawn.
 		texture = g_frame_buffer_textures[(g_render_frame_count - 1) % 2];
 		break;
-	case _render_target_other_frame_buffer:
+	case _render_target_front_buffer:
 		texture = g_frame_buffer_textures[g_render_frame_count % 2];
 		break;
 	case _render_target_small_first:
@@ -1155,7 +1140,7 @@ void texture_stage_bind_render_target(short stage, short index)
 	case _render_target_depth_as_color:
 		texture = g_frame_buffer_depth_texture;
 		break;
-	case _render_target_other_depth:
+	case _render_target_depth_as_swapped_color:
 		texture = g_frame_buffer_depth_alternate_texture;
 		break;
 	case _render_target_offscreen:
@@ -1167,7 +1152,7 @@ void texture_stage_bind_render_target(short stage, short index)
 	case _render_target_fog_sheets:
 		texture = (D3DBaseTexture *)render_target_get_texture(_render_target_fog_sheets);
 		break;
-	case _render_target_previous_frame:
+	case _render_target_current_frame:
 		texture = g_frame_buffer_textures[(g_render_frame_count - 1) % 2];
 		break;
 	case _render_target_shader_texture:
@@ -2100,19 +2085,19 @@ void __stdcall render_target_clear(dword flags, dword color, real depth, byte st
 	}
 }
 
-// These linear formats have no entry in the bitmap format table. The alternate view of the depth
-// buffer uses 0x3f in bits 8 through 15 of k_linear_depth_format. The other pixel layouts are unknown.
+// These linear formats have no entry in the bitmap format table. The names give the channels from the highest
+// bit down. The alternate view of the depth buffer, k_linear_swapped_color_format, holds 0x3f in bits 8 to 15.
 enum
 {
-	k_device_format_unmapped_linear_16 = 0x16,
-	k_device_format_unmapped_linear_1c = 0x1c,
-	k_device_format_unmapped_linear_35 = 0x35,
-	k_device_format_unmapped_linear_37 = 0x37,
-	k_device_format_unmapped_linear_3d = 0x3d,
-	k_device_format_unmapped_linear_3e = 0x3e,
-	k_device_format_depth_texture_linear = 0x3f,
-	k_device_format_unmapped_linear_40 = 0x40,
-	k_device_format_unmapped_linear_41 = 0x41,
+	k_device_format_red_8_blue_8_linear = 0x16,
+	k_device_format_color_5_no_alpha_linear = 0x1c,
+	k_device_format_gray_16_linear = 0x35,
+	k_device_format_red_6_green_5_blue_5_linear = 0x37,
+	k_device_format_color_5_alpha_1_linear = 0x3d,
+	k_device_format_color_4_alpha_4_linear = 0x3e,
+	k_device_format_alpha_blue_green_red_linear = 0x3f,
+	k_device_format_blue_green_red_alpha_linear = 0x40,
+	k_device_format_red_green_blue_alpha_linear = 0x41,
 };
 
 // Gets the e_bitmap_format for one of the device's formats, or NONE, and whether that format is linear. Linear
@@ -2128,21 +2113,21 @@ void bitmap_format_from_surface_format(long format, bool alternate, long *result
 	case k_device_format_red_5_green_6_blue_5_linear:
 	case k_device_format_color_linear:
 	case k_device_format_gray_8_linear:
-	case k_device_format_unmapped_linear_16:
+	case k_device_format_red_8_blue_8_linear:
 	case k_device_format_two_channels_linear:
 	case k_device_format_alpha_gray_8_linear:
-	case k_device_format_unmapped_linear_1c:
+	case k_device_format_color_5_no_alpha_linear:
 	case k_device_format_alpha_4_color_4_linear:
 	case k_device_format_color_no_alpha_linear:
 	case k_device_format_alpha_8_linear:
 	case k_device_format_alpha_8_gray_8_linear:
-	case k_device_format_unmapped_linear_35:
-	case k_device_format_unmapped_linear_37:
-	case k_device_format_unmapped_linear_3d:
-	case k_device_format_unmapped_linear_3e:
-	case k_device_format_depth_texture_linear:
-	case k_device_format_unmapped_linear_40:
-	case k_device_format_unmapped_linear_41:
+	case k_device_format_gray_16_linear:
+	case k_device_format_red_6_green_5_blue_5_linear:
+	case k_device_format_color_5_alpha_1_linear:
+	case k_device_format_color_4_alpha_4_linear:
+	case k_device_format_alpha_blue_green_red_linear:
+	case k_device_format_blue_green_red_alpha_linear:
+	case k_device_format_red_green_blue_alpha_linear:
 		*linear = true;
 		break;
 	}
@@ -3548,9 +3533,9 @@ void render_projection_set_constants(bool scaled, real const *projection, real *
 	}
 }
 
-// Gets both back buffers and the depth buffer and returns true if all required surfaces and textures exist.
-// The textures read the back buffers as colors and the depth buffer as either colors or depths.
-// The depth setup still reads the first back buffer and the depth surface if the initial check fails.
+// Gets the back, front and depth buffers and returns true if all required surfaces and textures exist.
+// All textures read the buffers as colors. The depth buffer has a second one that exchanges red and blue.
+// The depth setup still reads the back buffer and the depth surface if the initial check fails.
 // Both must exist for those reads.
 // @retail 0x14600
 bool frame_buffers_create()
@@ -3612,7 +3597,7 @@ bool frame_buffers_create()
 	}
 	else
 		result = false;
-	// The same as a texture of depths
+	// The same texture with red and blue exchanged
 	memory = VirtualAlloc(NULL, sizeof(D3DTexture), MEM_COMMIT | MEM_TOP_DOWN, PAGE_READWRITE);
 	if (!memory)
 		GetLastError();
@@ -3623,7 +3608,7 @@ bool frame_buffers_create()
 		g_frame_buffer_depth_alternate_texture->Data = g_frame_buffer_depth_surface->Data;
 		g_frame_buffer_depth_alternate_texture->Lock = 0;
 		g_frame_buffer_depth_alternate_texture->Size = k_screen_packed_size;
-		g_frame_buffer_depth_alternate_texture->Format = k_linear_depth_format;
+		g_frame_buffer_depth_alternate_texture->Format = k_linear_swapped_color_format;
 	}
 	else
 		result = false;
@@ -3796,11 +3781,7 @@ short __stdcall lens_flare_blur_mask(short first, short second, short count)
 				sampler_state_write(stage, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
 				sampler_state_write(stage, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 				sampler_state_write(stage, D3DTSS_MIPFILTER, D3DTEXF_POINT);
-				sampler_state_write(stage, D3DTSS_MAXANISOTROPY, 0);
-				sampler_state_write(stage, D3DTSS_MIPMAPLODBIAS, 0);
-				sampler_state_write(stage, D3DTSS_MAXMIPLEVEL, 0);
-				sampler_state_write(stage, D3DTSS_COLORSIGN, 0);
-				sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
+				sampler_clear_adjustments(stage);
 			}
 			surface_select_with_viewport(target, 0, false);
 			// The first pass keeps the full strength, the others half.
@@ -4941,9 +4922,9 @@ again:
 		texture_stage_bind_render_target(stage, _render_target_small_second);
 		texture_surface_dimensions(_render_target_small_second, width, height);
 		break;
-	case _engine_texture_previous_frame:
-		texture_stage_bind_render_target(stage, _render_target_previous_frame);
-		texture_surface_dimensions(_render_target_previous_frame, width, height);
+	case _engine_texture_current_frame:
+		texture_stage_bind_render_target(stage, _render_target_current_frame);
+		texture_surface_dimensions(_render_target_current_frame, width, height);
 		break;
 	case _engine_texture_first_filter:
 	case _engine_texture_second_filter:
@@ -6382,7 +6363,8 @@ void frame_apply_parameters(s_render_frame_parameters const *parameters)
 	if (g_timed_effect_globals && g_timed_effect_globals->far_clip_distance > 0.0f)
 		upper_bound = g_timed_effect_globals->far_clip_distance;
 	g_render_clip_distances.hi = upper_bound;
-	// The caches, and the frame buffers after a change of the display settings
+	// The caches, and the frame buffers after a change of the display settings. New textures fit an odd count only:
+	// texture_stage_bind_render_target then takes the first one for the back buffer.
 	visibility_slots_begin_frame();
 	geometry_cache_update();
 	texture_cache_update_frame();
@@ -6502,11 +6484,7 @@ void lens_flare_draw_glow(long tag, point3f const *position)
 	sampler_state_write(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
 	sampler_state_write(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 	sampler_state_write(0, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
-	sampler_state_write(0, D3DTSS_MAXANISOTROPY, 0);
-	sampler_state_write(0, D3DTSS_MIPMAPLODBIAS, 0);
-	sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
-	sampler_state_write(0, D3DTSS_COLORSIGN, 0);
-	sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
+	sampler_clear_adjustments(0);
 	device_state_write_cached(D3DRS_CULLMODE, D3DCULL_CCW);
 	device_state_write_cached(D3DRS_COLORWRITEENABLE, k_color_write_alpha);
 	device_state_write_cached(D3DRS_ALPHABLENDENABLE, 0);
@@ -6538,7 +6516,7 @@ void lens_flare_draw_glow(long tag, point3f const *position)
 	D3DDevice::SetVertexData2s(k_vertex_attribute_texture_coordinates, 0, 1);
 	D3DDevice::SetVertexData4f(k_vertex_attribute_position, bounds[0], bounds[3], k_maximum_depth, k_maximum_depth);
 	D3DDevice::End();
-	// Copy the previous frame's alpha into the color channels of both small targets.
+	// Copy the alpha just drawn into the color channels of both small targets.
 	// The round mask supplies their alpha. Blur the copied colors.
 	lens_flare_capture_mask(_render_target_small_first, filter_bounds);
 	lens_flare_capture_mask(_render_target_small_second, filter_bounds);
@@ -6955,7 +6933,7 @@ bool __stdcall weather_layer_draw(void *context)
 		constants[1] = WEATHER_VIEW_VALUES(point2f const, row, offsets)->y * *layer_size;
 		constants[2] = 0.0f;
 		constants[3] = 0.0f;
-		D3DDevice_SetVertexShaderConstantFast(_vertex_constant_weather_offsets + layer++, constants, 1);
+		D3DDevice_SetVertexShaderConstant(_vertex_constant_weather_offsets + layer++, constants, 1);
 		++layer_size;
 	}
 	// The strength of each layer, which the pixel shader takes as the green of its color, and the final color
@@ -7010,17 +6988,7 @@ bool __stdcall weather_layer_draw(void *context)
 		surface_select_with_viewport((short)g_render_main_target_index, 0, true);
 		// Stage 0 reads the depth of the scene, the others the three textures.
 		texture_stage_bind_render_target(0, _render_target_depth_as_color);
-		sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
-		sampler_state_write(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
-		sampler_state_write(0, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
-		sampler_state_write(0, D3DTSS_MAGFILTER, D3DTEXF_POINT);
-		sampler_state_write(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
-		sampler_state_write(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
-		sampler_state_write(0, D3DTSS_MAXANISOTROPY, 0);
-		sampler_state_write(0, D3DTSS_MIPMAPLODBIAS, 0);
-		sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
-		sampler_state_write(0, D3DTSS_COLORSIGN, 0);
-		sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
+		sampler_clamp_unsmoothed(0);
 		device_state_write_cached(D3DRS_COLORWRITEENABLE, k_color_write_rgb);
 		device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
 		device_state_write_cached(D3DRS_SRCBLEND, D3DBLEND_ONE);
@@ -7045,11 +7013,7 @@ bool __stdcall weather_layer_draw(void *context)
 			sampler_state_write(stage, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
 			sampler_state_write(stage, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 			sampler_state_write(stage, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
-			sampler_state_write(stage, D3DTSS_MAXANISOTROPY, 0);
-			sampler_state_write(stage, D3DTSS_MIPMAPLODBIAS, 0);
-			sampler_state_write(stage, D3DTSS_MAXMIPLEVEL, 0);
-			sampler_state_write(stage, D3DTSS_COLORSIGN, 0);
-			sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
+			sampler_clear_adjustments(stage);
 			++stage;
 		}
 		texture_stages_apply_all();
@@ -7766,11 +7730,7 @@ void contrail_set_shader(long bitmap_index, byte *shader, long tag, dword flags)
 	sampler_state_write(0, D3DTSS_MAGFILTER, ((s_contrail_shader *)shader)->sampler_flags & k_contrail_unsmoothed_flag ? D3DTEXF_POINT : D3DTEXF_LINEAR);
 	sampler_state_write(0, D3DTSS_MINFILTER, ((s_contrail_shader *)shader)->sampler_flags & k_contrail_unsmoothed_flag ? D3DTEXF_POINT : D3DTEXF_LINEAR);
 	sampler_state_write(0, D3DTSS_MIPFILTER, ((s_contrail_shader *)shader)->sampler_flags & k_contrail_unsmoothed_flag ? D3DTEXF_POINT : D3DTEXF_LINEAR);
-	sampler_state_write(0, D3DTSS_MAXANISOTROPY, 0);
-	sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
-	sampler_state_write(0, D3DTSS_MIPMAPLODBIAS, 0);
-	sampler_state_write(0, D3DTSS_COLORSIGN, 0);
-	sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
+	sampler_clear_adjustments(0);
 	// The ribbon tests scene depth without changing it.
 	device_state_write_cached(D3DRS_CULLMODE, 0);
 	device_state_write_cached(D3DRS_COLORWRITEENABLE, k_color_write_rgb);

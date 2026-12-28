@@ -168,8 +168,10 @@ PRIVATE inline short input_thumbstick_dead_zone(short value)
 	return result;
 }
 
-// Reads the pads: pressures, sticks, and how long each button has been down, up to a maximum. A failed read
-// leaves the last sample intact.
+// Reads the pads: pressures, sticks, and how long each button has been down, up to a maximum. On the console the
+// test for a failed read never fires, because the read answers with zero or a positive error number. For a pad that was
+// just pulled out it hands over the last data once more, and that counts as a new sample. The port's read answers with
+// a negative number then, and the pad keeps its last sample.
 // @retail 0x124c00
 void input_read_gamepads(long milliseconds)
 {

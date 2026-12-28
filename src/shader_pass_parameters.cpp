@@ -1012,7 +1012,8 @@ s_shader_device_state_parameter g_shader_render_state_parameter_table[7] = {
 	{ D3DRS_FOGCOLOR, 6, _shader_state_value_alpha }
 };
 
-// The code does not show what the states 26 and 27 are. They follow the four bump factors.
+// The states of a texture stage that a shader can set. The six from D3DTSS_BUMPENVMAT00 on are the stage's bump
+// environment: a matrix for the offsets of the coordinates, then a scale and an offset for the brightness.
 s_shader_device_state_parameter g_shader_texture_stage_parameter_table[11] = {
 	{ D3DTSS_MIPMAPLODBIAS, 0, _shader_state_value_real },
 	{ D3DTSS_COLORKEYCOLOR, 1, _shader_state_value_alpha },
@@ -1022,8 +1023,8 @@ s_shader_device_state_parameter g_shader_texture_stage_parameter_table[11] = {
 	{ D3DTSS_BUMPENVMAT01, 5, _shader_state_value_real },
 	{ D3DTSS_BUMPENVMAT10, 6, _shader_state_value_real },
 	{ D3DTSS_BUMPENVMAT11, 7, _shader_state_value_real },
-	{ 26, 8, _shader_state_value_real },
-	{ 27, 9, _shader_state_value_real },
+	{ D3DTSS_BUMPENVLSCALE, 8, _shader_state_value_real },
+	{ D3DTSS_BUMPENVLOFFSET, 9, _shader_state_value_real },
 	{ 0, 0, 0 }
 };
 

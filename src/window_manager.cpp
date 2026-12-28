@@ -356,7 +356,7 @@ void dialog_show_online_logon_error(long error, bool keep_sessions)
 		return;
 	case _online_logon_update_required:
 		dialog_id = _dialog_online_update_required;
-		first = dialog_callback_leave_sessions;
+		first = dialog_callback_update_title;
 		choice = true;
 		leave = true;
 		break;

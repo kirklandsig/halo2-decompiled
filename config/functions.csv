@@ -11435,7 +11435,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 002d1f58,38,xdk:xapilib,size,packed,_DuplicateHandle@28,,002d1d94,,todo
 002d1f7e,56,xdk:xapilib,size,packed,_XapiCallThreadNotifyRoutines@4,,,,todo
 002d1fb6,82,xdk:xapilib,size,ebp packed,_SetThreadPriority@8,,002d1d94,,todo
-002d2008,38,xdk:xapilib,size,ebp packed,_SuspendThread@4,,002d1d94,,todo
+002d2008,38,xdk:xapilib,size,ebp packed,_ResumeThread@4,,002d1d94,,todo
 002d202e,86,xdk:xapilib,size,ebp packed,_RaiseException@16,,,,todo
 002d2084,19,xdk:xapilib,size,packed,_SwitchToThread@0,,,,todo
 002d2097,18,xdk:xapilib,size,packed,_SetUnhandledExceptionFilter@4,,,,todo

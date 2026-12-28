@@ -31,10 +31,11 @@ void __fastcall live_feedback_open_for_message(long controller_index);
 void __stdcall online_message_decline_game_invite(
 	void *message, long controller_index, unsigned __int64 session_id);
 
-/* Invites the selected player to the current session, even from outside the friends list.
+/* Takes back the invitation to the current session that the user sent to the selected player, who need not be on the
+   friends list.
    While connected, the caller must have a live party session with a listing ID.
-   Otherwise the invite dereferences a null pointer. */
-void __fastcall online_player_send_game_invite(long controller_index);
+   Otherwise this dereferences a null pointer. */
+void __fastcall online_player_cancel_game_invite(long controller_index);
 
 /* Accepts the selected player's friend request. */
 void __fastcall online_friend_request_accept(long controller_index);

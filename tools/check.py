@@ -18,10 +18,11 @@ from capstone import CS_ARCH_X86, CS_MODE_32, Cs
 import build
 import reduced
 from check_reports import compare_reports
-from check_targets import (Identity, NEAR, StandinCalls, Targets, dword, awaits_targets, extract,
-                           field_starts, find_overload, function_targets, masked_offsets, points_inside,
-                           relative_targets, resolve, settle_statuses, straddling_offsets,
+from check_targets import (Identity, NEAR, StandinCalls, Targets, compare, dword, awaits_targets, extract,
+                           field_starts, find_overload, function_targets, leaving_targets, masked_offsets,
+                           points_inside, relative_targets, resolve, settle_statuses, straddling_offsets,
                            targets_summary)
+from library_code import LibraryCode
 from inventory import HAVOK, check_retail, in_scope_owner, read_rows, write_rows
 from linkmap import plain_name
 from xbe import FUNCTIONS_CSV, ROOT, Xbe, retail_xbe_path
@@ -54,15 +55,6 @@ def absolute_ok(ours, start, theirs, theirs_va, k, lo, hi):
     if points_inside(ours, start, theirs, theirs_va, k):
         return value - theirs_va == mine - start
     return lo <= value < hi
-
-
-def compare(ours, theirs, masked):
-    """Return the first differing byte offset outside masked, or None for a match.
-    If the common prefix matches but the lengths differ, return the shorter length."""
-    for k in range(min(len(ours), len(theirs))):
-        if k not in masked and ours[k] != theirs[k]:
-            return k
-    return None if len(ours) == len(theirs) else min(len(ours), len(theirs))
 
 
 def _text(ins):
@@ -199,6 +191,34 @@ def write_report(path, report, merge):
         json.dump(report, f, indent=1, sort_keys=True)
 
 
+def linked_function(m, row, ours, retail, standin_calls):
+    """Return (symbol, start, end, linked bytes, retail's bytes) of marker m, whose inventory row gives the size.
+    end is where the next symbol begins, so the linked bytes can end in fill. None if our image lacks it."""
+    symbol = resolve(ours.linkmap, m, standin_calls)
+    if symbol is None:
+        return None
+    start, end = ours.linkmap.extent(symbol)
+    return symbol, start, end, ours.image.read(start, end - start), retail.read(m.retail, int(row['size']))
+
+
+def outside_calls(markers, rows, ours, retail, standin_calls):
+    """Yield (target in our image, target in retail) of each call and jump that leaves one of the marked functions."""
+    for m in markers:
+        if linked := linked_function(m, rows[m.retail], ours, retail, standin_calls):
+            _, start, end, code, theirs = linked
+            relative = reduced.fields_within(ours.relative, start, end)
+            for _, mine, target in leaving_targets(extract(code, theirs), start, theirs, m.retail, relative):
+                yield mine, target
+
+
+def address_targets(markers, rows, ours, retail, identity, standin_calls):
+    """The Targets that checks the address fields of the marked functions. It first compares every library
+    function that they call, to know where the library variables are."""
+    library = LibraryCode(ours, retail, identity)
+    library.learn(outside_calls(markers, rows, ours, retail, standin_calls))
+    return Targets(identity, ours.image, retail, library=library)
+
+
 def check_one(m, row, ours, retail, identity, standin_calls, targets):
     """Compare marker m in our built image with the retail bytes sized by
     its inventory row. Return (report entry, linked symbol or None).
@@ -207,16 +227,14 @@ def check_one(m, row, ours, retail, identity, standin_calls, targets):
     differ, or MATCH if the bytes agree and no target appears to differ.
     Otherwise settle_statuses prints the result after it checks the target
     evidence from the other functions in this run."""
-    symbol = resolve(ours.linkmap, m, standin_calls)
-    if symbol is None:
+    linked = linked_function(m, row, ours, retail, standin_calls)
+    if linked is None:
         print(f'MISSING {m.retail:08x} {m.name}: not in the image '
               '(the linker folded it into an identical function, or nothing references it)')
         return dict(name=m.name, source=m.path, status='todo', size=int(row['size']), ours=0, first_difference=0,
                     score=None), None
-    start, end = ours.linkmap.extent(symbol)
-    theirs = retail.read(m.retail, int(row['size']))
+    symbol, start, end, code, theirs = linked
     window = (start - 3, end)  # a four-byte fixup can start three bytes before the function and overlap it
-    code = ours.image.read(start, end - start)
     absolute, relative = reduced.fields_within(ours.absolute, *window), reduced.fields_within(ours.relative, *window)
     status, first, lines, length = check_function(
         code, start, theirs, m.retail, absolute, relative,
@@ -332,7 +350,7 @@ def fast_report(ours, retail, rows, marked, markers, targets, full, caveats):
     build caveats. Return the report for settle_statuses to finish."""
     standin_calls = StandinCalls(ours.linkmap, ours.image, marked)
     identity = Identity(ours.linkmap, rows, markers, standin_calls)
-    addresses = Targets(identity, ours.image, retail)
+    addresses = address_targets(targets, rows, ours, retail, identity, standin_calls)
     report = {}
     for m in targets:
         entry, symbol = check_one(m, rows[m.retail], ours, retail, identity, standin_calls, addresses)
@@ -487,14 +505,15 @@ def full_check(args, wanted, retail_path):
     check_unique_markers(marked + stubs)
     standin_calls = StandinCalls(ours.linkmap, ours.image, marked)
     identity = Identity(ours.linkmap, rows, marked + stubs, standin_calls)
-    addresses = Targets(identity, ours.image, retail)
     if missing_markers(wanted, marked):
         return 1
+    selected = [m for m in marked if not wanted or m.retail in wanted]
+    for m in selected:
+        inventory_row(m, rows)
+    addresses = address_targets(selected, rows, ours, retail, identity, standin_calls)
     report, claimed = {}, set()
-    for m in marked:
-        if wanted and m.retail not in wanted:
-            continue
-        row = inventory_row(m, rows)
+    for m in selected:
+        row = rows[m.retail]
         entry, _ = check_one(m, row, ours, retail, identity, standin_calls, addresses)
         claimed.add(m.retail)
         row['source'] = m.path
