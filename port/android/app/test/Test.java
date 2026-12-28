@@ -439,8 +439,8 @@ public class Test {
         assert Bridge.start("/game/🎮", "/saves", settings) == 0;
     }
 
-    // A choice for tilt aiming: its place among the page's choices, and a speed of 2.5.
-    private static final int ZOOMED = 2, SPEED_2_5_IN_TENTHS = 25;
+    // A choice for the speed of tilt aiming.
+    private static final int SPEED_2_5_IN_TENTHS = 25;
 
     // Check tilt aiming's defaults and its words in the report, before and after a choice.
     // Return the settings for aiming while zoomed at speed 2.5 with vertical motion reversed.
@@ -449,7 +449,7 @@ public class Test {
         assert Arrays.equals(tilt.settings(), new String[] {"HALO2_PORT_TILT_AIM", "off", "HALO2_PORT_TILT_AIM_SPEED", "1.0",
                 "HALO2_PORT_TILT_AIM_INVERT_HORIZONTAL", "0", "HALO2_PORT_TILT_AIM_INVERT_VERTICAL", "0"});
         assert tilt.words().equals("tilt aiming off");
-        tilt.mode = ZOOMED;
+        tilt.mode = TiltChoice.ZOOMED;
         tilt.speed = SPEED_2_5_IN_TENTHS;
         tilt.invertVertical = true;
         assert tilt.words().equals("tilt aiming zoomed, speed 2.5, up and down swapped");
@@ -478,10 +478,11 @@ public class Test {
         return settings.toArray(new String[0]);
     }
 
-    // Check the settings, pad delivery, film taps, vibration, tilting and the game's lifecycle across JNI.
+    // Check the settings, pad delivery, film taps, vibration, tilting, whether the player can look around and the game's
+    // lifecycle across JNI.
     private static void checkBridge(int[] snapshot) {
         startGame(playersSettings());
-        assert Bridge.tilt(0, 0) && Bridge.tilt(.25f, -.5f);
+        assert Bridge.tilt(0, 0) && Bridge.tilt(.25f, -.5f) && Bridge.mayLook();
         Bridge.pad(2, snapshot);
         assert !Bridge.stoppingOrEnded() && !Bridge.preparing();
         assert !Bridge.film(true) && Bridge.preparing();
@@ -491,7 +492,7 @@ public class Test {
         assert Bridge.rumble(2) == 0 && !Bridge.heapTooNear();
         assert Bridge.pause() == 0 && Bridge.resume() == 0;
         assert Bridge.stop() == 0 && Bridge.stoppingOrEnded() && Bridge.result() == ADDRESS_IN_USE;
-        assert !Bridge.tilt(.25f, -.5f);
+        assert !Bridge.tilt(.25f, -.5f) && !Bridge.mayLook();
     }
 
     // Two results of the game's end that Report.tail tells apart (docs/app_calls.md, Play.java).

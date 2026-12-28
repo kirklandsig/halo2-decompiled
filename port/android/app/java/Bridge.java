@@ -42,6 +42,9 @@ final class Bridge {
     // Return true when the running game waits at least two seconds for the first
     // visible menu or level picture and no film is showing.
     static native boolean preparing();
+    // Return true while the first player can look around in a level: not in a menu, a pause, a film or a scene that holds
+    // the view.
+    static native boolean mayLook();
     // The game's exit status once it has finished. The control calls above return their own status.
     static native int result();
     static native byte[] last();

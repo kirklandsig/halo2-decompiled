@@ -2,9 +2,9 @@
 
 You need Android 11 or later on a 64-bit ARM device, a Vulkan driver and your own copy of the game.
 Install the APK from [Play it](../../../README.md#play-it). Then give it your copy of the game: the image of your
-disc, or the disc's files. After that come [playing](#play), the app's settings from [the wide
-picture](#the-wide-picture) to [aiming by tilting the phone](#aim-by-tilting-the-phone), and [the report](#share-a-report)
-that you can send when something goes wrong.
+disc, or the disc's files. After that come [map packs](#add-map-packs), [playing](#play), the app's settings from
+[the wide picture](#the-wide-picture) to [aiming by tilting the phone](#aim-by-tilting-the-phone), and
+[the report](#share-a-report) that you can send when something goes wrong.
 
 ## Play from a disc image
 
@@ -101,7 +101,8 @@ presses nothing. They also come back when that gamepad is gone.
 Up to four gamepads can play: the second one used plays for player two, and so
 on. There are no keyboard controls or network play.
 
-With the decoder included, the game plays music and the films in `bink`.
+The game plays music and the films in `bink`, unless your build of the app
+leaves out the decoder for both.
 To skip a film, tap anywhere or press **A** on a gamepad. The opening film
 can only be skipped once the menu has loaded.
 
@@ -115,6 +116,9 @@ can only be skipped once the menu has loaded.
   stick there. Drag on the right to look. You can also drag while holding
   **Fire** or **Grenade** with the same finger. **Next grenade** changes
   the type. With two weapons, **Grenade** fires the left one.
+  In a level the labels **Drag to move** and **Drag to look** show the two
+  places. Both go at your first drag in either place. You see them only
+  while you can look around, and never in a menu.
 * **A** jumps, **B** strikes and **Y** switches weapons. Tap **X** to reload
   or hold it to use something or get in a vehicle. Hold **Crouch** or tap
   **Zoom**. Labels assume the game's default controls.
@@ -269,9 +273,9 @@ the last complete snapshot says the run was cut off. The report includes
 * total pictures and the mean time per picture in menus and levels.
   Loading and films are outside those two averages.
 * time on the drawing thread for the game, vertex programs, other drawing,
-  making programs, waiting for the chip, showing pictures and pacing, which
-  is the wait until the next picture is due. Work done in parallel appears
-  only where this thread waits for it.
+  making programs ("driver" in the report), waiting for the chip, showing
+  pictures and pacing, which is the wait until the next picture is due.
+  Work done in parallel appears only where this thread waits for it.
 * what the game waited for, as part of its time: its checkpoint, a level's
   data, a map's copy on its way to storage, saves, other files, memory.
   "Processor" is the time in which the game, vertex and drawing parts had

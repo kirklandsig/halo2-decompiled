@@ -22,11 +22,12 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
     private final DisplayManager displays;
     private final Runnable read = this::sample;
     private static final int SAMPLE_MS = 33;    // about one of the game's frames
-    private long previous;
+    private long sampleStart;       // when the sample that waits for its end began, or 0 when none does
     private int rotation;
-    private boolean hints = true;
+    private boolean hints = true;   // The player has not moved or looked around in a level yet.
+    private boolean mayLook;        // The player can look around now, by the game's own word.
     private boolean skipFinger;     // The next finger to come down presses nothing.
-    private float unit;
+    private float unit;             // the pixels in a layout unit, or 0 while there is no room for the controls
 
     // Takes the player's camera speed, 1 for the usual one.
     Overlay(Context context, float cameraSpeed) {
@@ -62,9 +63,19 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
         skipFinger = true;
     }
 
+    // Takes whether the player can look around in the game now. The hints that say where to drag are shown only then,
+    // since they would cover the words of the game's menus.
+    void setMayLook(boolean now) {
+        if (mayLook == now)
+            return;
+        mayLook = now;
+        if (hints)
+            invalidate();
+    }
+
     private void reset() {
         removeCallbacks(read);
-        previous = 0;
+        sampleStart = 0;
         skipFinger = false;
         touch.cancel();
         if (getVisibility() == VISIBLE) {
@@ -145,13 +156,14 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
         // The picture leaves out the camera's strip (Play).
         float pictureWidth = getWidth() - camera.left - camera.right, pictureHeight = getHeight() - camera.top - camera.bottom;
         float wantedUnit = wantedUnit(pixelsPerMm, pictureHeight);
-        corner = Math.max(corner, 3 * wantedUnit);
+        // Every control stays at least 3 layout units away from each edge, also where the screen has no round corners.
+        float margin = Math.max(corner, 3 * wantedUnit);
         // How far down the game's counters of grenades and ammunition reach: the controls begin below them.
         float countersBottom = camera.top + countersEnd(pictureWidth, pictureHeight);
-        float left = Math.max(edges.left, corner);
-        float top = Math.max(Math.max(edges.top, corner), countersBottom);
-        float right = getWidth() - Math.max(edges.right, corner);
-        float bottom = getHeight() - Math.max(edges.bottom, corner);
+        float left = Math.max(edges.left, margin);
+        float top = Math.max(Math.max(edges.top, margin), countersBottom);
+        float right = getWidth() - Math.max(edges.right, margin);
+        float bottom = getHeight() - Math.max(edges.bottom, margin);
         unit = left < right && top < bottom ? touch.layout(left, top, right, bottom, wantedUnit, pixelsPerMm) : 0;
     }
 
@@ -193,8 +205,11 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
                 touch.move(event.getPointerId(i), event.getX(i), event.getY(i));
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP)
             touch.up(id, canceled);
-        if (touch.places[MOVE].owner >= 0 || touch.places[LOOK].owner >= 0)
+        // A finger beside the buttons of a menu has not shown that the player knows where to drag.
+        if (hints && mayLook && (touch.places[MOVE].owner >= 0 || touch.places[LOOK].owner >= 0)) {
             hints = false;
+            invalidate();
+        }
         send(now);
         if (action != MotionEvent.ACTION_MOVE || touch.places[MOVE].owner >= 0)
             invalidate();
@@ -203,19 +218,18 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
 
     // Sends the current touch controls to the game and schedules the next sample if needed.
     // Button presses go through immediately. A drag is sampled every SAMPLE_MS.
-    // A nonzero previous marks the start of a pending sample.
     private void send(long now) {
         Bridge.pad(0, touch.snapshot(now));
-        if (previous == 0 && touch.needsSample(now)) {
-            previous = now;
+        if (sampleStart == 0 && touch.needsSample(now)) {
+            sampleStart = now;
             postDelayed(read, SAMPLE_MS);
         }
     }
 
     private void sample() {
         long now = SystemClock.uptimeMillis();
-        touch.sample((now - previous) / 1000f);
-        previous = 0;
+        touch.sample((now - sampleStart) / 1000f);
+        sampleStart = 0;
         send(now);
     }
 
@@ -234,7 +248,8 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
         canvas.drawCircle(x, y, r, paint);
     }
 
-    // Draw a label round its middle, its letters so many layout units high, or smaller if it would be wider than the width.
+    // Draw a label with its middle at x and y. The size is the height of its letters in layout units. They get smaller if
+    // the label would be wider than the width, which is in pixels like x and y.
     private void text(Canvas canvas, String label, float x, float y, float size, float width, int color) {
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(color);
@@ -255,8 +270,9 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
         text(canvas, getResources().getString(message), p.x, p.y, 2.2f, 1.7f * w, MINT);
     }
 
-    // Draw the buttons with their labels, the stick while a thumb holds it, and the hints until the player has moved or
-    // looked around. A label of two lines has the larger letters on its second one, but A, B, X and Y have them on the first.
+    // Draw the buttons with their labels, the stick while a thumb holds it, and in a level the hints until the player has
+    // moved or looked around. A label of two lines has the larger letters on its second one, but A, B, X and Y have them
+    // on the first.
     protected void onDraw(Canvas canvas) {
         if (unit == 0)
             return;
@@ -283,7 +299,7 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
             disc(canvas, touch.circleX, touch.circleY, stick.radius, MINT, false);
             disc(canvas, touch.circleX + dx / scale, touch.circleY + dy / scale, 3.5f * unit, MINT, true);
         }
-        if (hints) {
+        if (hints && mayLook) {
             hint(canvas, stick, R.string.move);
             hint(canvas, touch.places[LOOK], R.string.look);
         }

@@ -324,6 +324,7 @@ static void first_start(void)
 {
 	char log[4096];
 	struct port_progress p;
+	int asked_for_map = 0; /* The log is short and may drop the map's line again. */
 	CHECK(!game.start(wanted.settings, wanted.count));
 	do
 	{
@@ -331,7 +332,8 @@ static void first_start(void)
 		p = game.status();
 		game.last(log, sizeof(log));
 		CHECK(p.state != PORT_ENDED);
-	} while (wanted.frames ? p.frames < wanted.frames : p.frames < 150 || !strstr(log, "mainmenu.map"));
+		asked_for_map |= strstr(log, "mainmenu.map") != NULL;
+	} while (wanted.frames ? p.frames < wanted.frames : p.frames < 150 || !asked_for_map);
 	CHECK(low_maps() > host.maps && p.stacks > 1 && p.mappings > 1);
 	CHECK(host.allocation == dlsym(RTLD_DEFAULT, "malloc") && host.release == dlsym(RTLD_DEFAULT, "free"));
 	CHECK(host.creation == dlsym(RTLD_DEFAULT, "pthread_create"));

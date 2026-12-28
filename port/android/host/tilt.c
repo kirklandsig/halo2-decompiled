@@ -1,7 +1,8 @@
 /* Aiming by tilting the phone, the game's side. The app hands on how far the phone was turned (port_tilt in app.h).
    Each read of the first player's pad takes what came since the read before, as a mouse's motion is taken
    (port/window/window_player.c), and mouse_look.cpp adds it to the turn of that picture, once. So the angle does not
-   depend on the frame rate, and what came in a menu is gone. */
+   depend on the frame rate, and what came in a menu is gone.
+   port_android_tilt also tells the app whether the first player can look around, even with tilting off. */
 #include "app_internal.h"
 #include "tilt.h"
 #include "../../runtime/host_settings.h"
@@ -64,19 +65,22 @@ void port_android_tilt_read(void)
 }
 
 /* Gives the turn of the game's last read of the first player's pad, once, and returns whether there is one.
-   may_turn is 0 in a pause and while a script holds the view: the turn is lost then, and the app soon lets the
-   gyroscope rest. While the player is not zoomed in it stays on, ready for the zoom. */
+   may_turn is 0 in a pause, in a menu and while a script holds the view: the turn is lost then, and the app soon lets
+   the gyroscope rest. While the player is not zoomed in it stays on, ready for the zoom.
+   Whatever the settings say, the app learns here whether the player can look around (may_look in app.h). */
 int port_android_tilt(int may_turn, int zoomed, float *right, float *down)
 {
-	if (mode == TILT_OFF)
-		return 0;
 	pthread_mutex_lock(&session->input);
-	int turns = may_turn && (mode == TILT_ALWAYS || zoomed);
+	int turns = may_turn && (mode == TILT_ALWAYS || (mode == TILT_ZOOMED && zoomed));
 	*right = turns ? turn_right : 0;
 	*down = turns ? turn_down : 0;
 	turn_right = turn_down = 0;
+	session->tilt.may_look = may_turn;
 	if (may_turn)
-		session->tilt.asked = 1;
+	{
+		session->tilt.played = 1;
+		session->tilt.wanted = mode != TILT_OFF;
+	}
 	pthread_mutex_unlock(&session->input);
 	return *right != 0 || *down != 0;
 }

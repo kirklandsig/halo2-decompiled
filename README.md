@@ -691,7 +691,8 @@ People who took part without a merged pull request of their own:
   asked for aiming by tilting the phone (#2497), which is in since Android build 15.
 - [volatlaxolotl](https://github.com/volatlaxolotl): measured the Android app on
   a Galaxy A14 and asked for the wide picture and for buttons that can be
-  changed (#2509). Both are in, and so are buttons that leave the counters free.
+  changed (#2509). Both are in, and so are buttons that leave the game's counters
+  of ammunition and grenades free.
 - [rockman6554](https://github.com/rockman6554): found the phones on which the
   Android app cannot start yet (#2512), with the list of memory that shows why.
 - [michaelmouton](https://github.com/michaelmouton): the first two levels on a
@@ -704,7 +705,8 @@ People who took part without a merged pull request of their own:
   driver were given the slow way of drawing (#2526). They get the fast one now.
   They also asked for a faster camera by touch, which is a setting since build 19.
 - [geminisaipro2000-alt](https://github.com/geminisaipro2000-alt): had no touch
-  buttons at all on a POCO F6 (#2529). That led to two faults that could hide them.
+  buttons at all on a POCO F6 (#2529). Their report led us to two faults that
+  could hide them.
 
 If you took part and are not named here, or your entry leaves something out,
 open an issue and it will be put right.

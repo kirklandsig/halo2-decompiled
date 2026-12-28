@@ -45,7 +45,8 @@ See [Building the app](docs/building.md) for signing and debugging.
 | `app/java/ImageChoice.java`, `DiscImage.java` | the disc image that the player chose: the right to read it, and what is on it |
 | `app/java/Play.java`, `Bridge.java`, `app/bridge.c` | the game's process: its surface, its life, the calls into the library |
 | `app/heap_loan.c`, `low_map.c` and their headers | the game's fixed addresses on loan from the Java heap, and what the report says of the memory below 4 GB ([how](docs/java_heap.md)) |
-| `app/java/Overlay.java`, `Touch.java`, `Pad.java`, `Pads.java` | the touch controls and the gamepads |
+| `app/java/Overlay.java`, `Touch.java`, `Pad.java`, `Pads.java` | the touch controls, [the hints where to drag](docs/app_calls.md#whether-the-player-can-look-around) and the gamepads |
+| `app/res/values/styles.xml` | the theme of the game's window, black where no picture is |
 | `app/java/Slots.java`, `Pushes.java`, `PadList.java` | which player each gamepad plays for, from its first use on, and the report's line on them |
 | `app/java/ButtonChoice.java`, `ConsoleButton.java`, `ButtonsPage.java` | which button of a controller stands for which of the console's, and the page where the player chooses |
 | `app/java/Tilt.java`, `host/tilt.c`, `tilt.h` | aiming by tilting the phone: the gyroscope, and the turn on its way into the game ([how](docs/app_calls.md#the-phones-turn)) |
@@ -78,8 +79,9 @@ Some files that every system uses hold a few lines for Android alone. This lists
 
 ## Checks without a phone
 
-With Python 3 and clang installed and `JAVA_HOME` exported, run the Java tests
-and the bridge against a stand-in game. Look for `PASS` lines.
+With Python 3 and clang installed and `JAVA_HOME` exported, this command runs
+the Java tests and the bridge against a stand-in game. It also checks the app's
+manifest and the color of the game's window. Look for `PASS` lines.
 
     sh port/android/app/test/run.sh
 
@@ -87,8 +89,9 @@ With `ANDROID_HOME` exported and `platforms/android-35/android.jar` installed,
 the same suite tests pausing with controllers, their buttons and triggers as
 the player chose them, and aiming by tilting with made-up events of the
 gyroscope. It also checks how the touch controls and a gamepad take turns, beside
-a gamepad that Android lists and nobody uses, and that the player sees the
-buttons on the screen. When platform 35 includes
+a gamepad that Android lists and nobody uses, that the player sees the
+buttons on the screen, and that the hints where to drag are seen in a level
+alone. When platform 35 includes
 `data/api-versions.xml`, it also uses Build Tools 35.0.1 and asks the Java
 compiler to resolve the app's methods and constants. It checks them against
 the manifest minimum and direct SDK version guards, including constants

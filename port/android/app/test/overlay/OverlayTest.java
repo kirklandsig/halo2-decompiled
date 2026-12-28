@@ -1,4 +1,5 @@
-// Check that the player sees the touch controls and can press them, with made-up fingers, gamepads and a window of a phone.
+// Check that the player sees the touch controls and can press them, and sees the hints where to drag in a level alone, with
+// made-up fingers, gamepads and a window of a phone.
 // The window, the drawing and the devices are stand-ins. The controls and all behind them are the app's own.
 package io.github.kirklandsig.halo2port;
 
@@ -17,6 +18,8 @@ public class OverlayTest {
     private static final int GAMEPAD = 0;
     private static final int LONG_SIDE = 2712, SHORT_SIDE = 1220;   // the screen's, in dots
     private static final int BUTTONS = Touch.MOVE;
+    // A place without a button. A drag from there looks around.
+    private static final float[] FREE = {LONG_SIDE / 2f, SHORT_SIDE / 2f};
 
     private final InputManager manager = new InputManager();
     private final Overlay overlay = new Overlay(new Context(), 1);
@@ -33,6 +36,22 @@ public class OverlayTest {
     }
 
     private boolean seesNothing() { return overlay.picture().discs.isEmpty(); }
+
+    // Whether the player sees the two hints that say where to drag, which come and go together.
+    private boolean seesHints() {
+        List<String> texts = overlay.picture().texts;
+        boolean look = texts.contains(overlay.getResources().getString(R.string.look));
+        assert look == texts.contains(overlay.getResources().getString(R.string.move));
+        return look;
+    }
+
+    // Whether the player sees the hints after the game's next word on whether the view can be turned now.
+    private boolean seesHintsWhen(boolean mayLook) {
+        Bridge.mayLook = mayLook;
+        pads.poll();
+        assert seesButtons();
+        return seesHints();
+    }
 
     // Put a finger down on the screen as Play does. The places are those of all fingers, with this one's last.
     private void down(float... places) {
@@ -83,19 +102,19 @@ public class OverlayTest {
         assert seesNothing();
         down(start);
         assert seesButtons() && !gameSeesStart();
-        down(LONG_SIDE / 2f, SHORT_SIDE / 2f, start[0], start[1]);
+        down(FREE[0], FREE[1], start[0], start[1]);
         assert gameSeesStart();
-        up(LONG_SIDE / 2f, SHORT_SIDE / 2f, start[0], start[1]);
-        up(LONG_SIDE / 2f, SHORT_SIDE / 2f);
+        up(FREE[0], FREE[1], start[0], start[1]);
+        up(FREE);
 
         // A finger rests on the screen while the gamepad is used. Another one brings the buttons back.
-        down(LONG_SIDE / 2f, SHORT_SIDE / 2f);
+        down(FREE);
         tapGamepad();
         assert seesNothing();
-        down(LONG_SIDE / 2f, SHORT_SIDE / 2f, start[0], start[1]);
+        down(FREE[0], FREE[1], start[0], start[1]);
         assert seesButtons() && !gameSeesStart();
-        up(LONG_SIDE / 2f, SHORT_SIDE / 2f, start[0], start[1]);
-        up(LONG_SIDE / 2f, SHORT_SIDE / 2f);
+        up(FREE[0], FREE[1], start[0], start[1]);
+        up(FREE);
         down(start);
         assert gameSeesStart();
         up(start);
@@ -142,7 +161,8 @@ public class OverlayTest {
     }
 
     // Some phones state far too few or far too many dots per inch. The smallest button stays at least 4.8 mm wide on this one,
-    // and at most a tenth wider than with the true number. Where the phone states nothing, Android's own density counts.
+    // and at most a tenth wider than with the true number. With the least unit of Touch.wantedUnit it is 4.86 mm wide here.
+    // Where the phone states nothing, Android's own density counts.
     private void wrongDots() {
         float real = smallestButton(DisplayMetrics.REAL_DPI);
         for (float stated : new float[]{1, 72, 160, 300, 700, 5000, 1e9f}) {
@@ -153,11 +173,43 @@ public class OverlayTest {
         System.out.println("PASS all 16 buttons large enough for a finger, however many dots an inch the phone states");
     }
 
+    // Check that the hints are seen only while the player can look around, and only until the first drag there. In a menu
+    // they would cover the words at its lower edge. The fingers of the checks before this one do not end the hints, since
+    // Bridge.mayLook was false in all of them.
+    private void hintsInPlay() {
+        assert !seesHintsWhen(false);
+        down(FREE);
+        up(FREE);
+        assert seesHintsWhen(true) && !seesHintsWhen(false) && seesHintsWhen(true);
+        float[] start = start();
+        down(start);
+        up(start);
+        assert seesHints();
+        down(FREE);
+        up(FREE);
+        assert !seesHints() && !seesHintsWhen(false) && !seesHintsWhen(true);
+        System.out.println("PASS the hints where to drag are seen in a level until the first drag there, and never in a menu");
+    }
+
+    // Check that the hints also go at once when the finger of the first drag has been on the screen since a menu.
+    private void hintsEndUnderRestingFinger() {
+        overlay.resize(LONG_SIDE, SHORT_SIDE);
+        pads.listen();
+        assert !seesHintsWhen(false);
+        down(FREE);
+        assert seesHintsWhen(true);
+        overlay.onTouchEvent(MotionEvent.touch(ACTION_MOVE, 0, FREE[0] + 50, FREE[1]));
+        assert !seesHints();
+        System.out.println("PASS the hints go at the first drag in a level, also with a finger that has rested there since a menu");
+    }
+
     public static void main(String[] args) {
         OverlayTest test = new OverlayTest();
         test.startsWithButtons();
         test.comesBack();
         test.comesBackAfterInterruptions();
         test.wrongDots();
+        test.hintsInPlay();
+        new OverlayTest().hintsEndUnderRestingFinger();
     }
 }

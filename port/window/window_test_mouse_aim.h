@@ -15,11 +15,13 @@ void aim_test_update();
 void aim_test_zoom(float magnification);
 void aim_test_stun(float amount, float most);
 void aim_test_pause(bool paused);
+void aim_test_menu(bool open);
 void aim_test_invert(long port, bool always, bool in_flight, bool flies);
 void aim_test_script(bool holds_view, unsigned long locks);
 unsigned long aim_test_locks();
 void aim_test_phone(float right, float down);
 bool aim_test_phone_zoomed();
+bool aim_test_phone_may_turn();
 /* Return the actions recorded for scripts and clear them for the next check. */
 unsigned long aim_test_seen();
 
@@ -132,6 +134,13 @@ static void aim_tilting(int port)
 	aim_test_script(false, 0);
 	aim_picture();
 	TEST_CHECK("aim", "a pause and a script hold a tilted phone's turn, and a blocked direction it alone", aim_turned(0, 50));
+	aim_test_menu(true);
+	aim_tilt(50, 50);
+	bool told_of_menu = !aim_test_phone_may_turn();
+	aim_test_menu(false);
+	aim_picture();
+	TEST_CHECK("aim", "a menu over a game that goes on holds a tilted phone's turn, and the phone's part is told",
+		aim_turned(0, 0) && told_of_menu && aim_test_phone_may_turn());
 	aim_test_player(port);
 }
 

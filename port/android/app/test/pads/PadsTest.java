@@ -23,6 +23,7 @@ class Overlay {
     }
     void showForFinger() { enable(true); }
     void setAlpha(float value) {}
+    void setMayLook(boolean now) {}
 }
 
 public class PadsTest {
@@ -153,7 +154,8 @@ public class PadsTest {
         System.out.println("PASS a trigger as an axis, as a key and as both, for a trigger, for A and for a stick button");
     }
 
-    // A phone may list a part of itself as a gamepad. It never sends anything, or only what is no use of it.
+    // A phone may list a part of itself as a gamepad. It never sends anything, or only what does not count as using it: a
+    // small move of a stick, the release of a button, a volume key.
     // The touch controls stay, and a real gamepad is player one all the same.
     private static void phantom() {
         InputManager manager = new InputManager();

@@ -1,4 +1,5 @@
-// A text for each control, and the screen's dots per inch.
+// Stand in for the app's resources: a label of two lines for each control, a different text for each number in R.string,
+// and the screen's dots per inch.
 package android.content.res;
 
 import android.util.DisplayMetrics;
@@ -10,6 +11,6 @@ public class Resources {
         Arrays.fill(texts, "one\ntwo");
         return texts;
     }
-    public String getString(int id) { return "text"; }
+    public String getString(int id) { return "text " + id; }
     public DisplayMetrics getDisplayMetrics() { return new DisplayMetrics(); }
 }

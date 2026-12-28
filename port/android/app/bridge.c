@@ -108,6 +108,8 @@ METHOD(jboolean, preparing)(CLASS)
 	return status.state == PORT_RUNNING && since && status.nanoseconds >= since + PREPARATION_DELAY_NS && !port_film(0);
 }
 
+METHOD(jboolean, mayLook)(CLASS) { return port_status().may_look; }
+
 METHOD(jint, result)(CLASS) { return port_status().result; }
 
 static jbyteArray utf8(JNIEnv *env, const char *text)

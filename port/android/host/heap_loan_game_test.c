@@ -117,9 +117,11 @@ static unsigned long checksum_of_place(size_t *nonzero)
 }
 
 /* Waits until the game has shown so many pictures and has asked for the main menu's map. The test ends if the game ends or
-   the heap comes near. */
+   the heap comes near. The log is short and may drop the map's line before the pictures are shown, so asked_for_map
+   remembers it, also for the next call. */
 static void wait_for_frames(uint64_t frames)
 {
+	static int asked_for_map;
 	char log[PORT_LAST_BYTES];
 	for (;;)
 	{
@@ -128,7 +130,8 @@ static void wait_for_frames(uint64_t frames)
 		if (now.state == PORT_ENDED)
 			fprintf(stderr, "%s\n", log);
 		CHECK(now.state != PORT_ENDED && !heap_loan_too_near());
-		if (now.frames >= frames && strstr(log, "mainmenu.map"))
+		asked_for_map |= strstr(log, "mainmenu.map") != NULL;
+		if (now.frames >= frames && asked_for_map)
 			return;
 		usleep(MICROSECONDS_BETWEEN_LOOKS);
 	}

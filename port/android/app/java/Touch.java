@@ -1,6 +1,7 @@
 // Lay out the touch controls and track one finger per control until it lifts. A drag on the right side becomes a push of the
 // right stick (sample). Above the usual camera speed a flick keeps the stick pushed for a moment after it (LookAxis).
 // The first sixteen places follow Pad.key, including the four directions.
+// Start at layout() for the places, at down(), move() and up() for the fingers, and at snapshot() for what the game reads.
 package io.github.kirklandsig.halo2port;
 
 final class Touch {
@@ -59,9 +60,9 @@ final class Touch {
     float circleX, circleY;
     private final Pad pad = new Pad(true);
     private float left, top, bottom, middle, unit, pixelsPerMm;
-    private float dx, dy;
+    private float dx, dy;       // the drag that turns the view since the last sample, in pixels
     private boolean turning;
-    private int fingers;
+    private int fingers;        // a bit for each finger on the screen, by its number
     private final float speed;
     private final LookAxis yaw = new LookAxis(), pitch = new LookAxis();
     private boolean flicked;    // The finger that looked is gone, and its flick still turns the view.
@@ -91,9 +92,10 @@ final class Touch {
     }
 
     // Return the size of a layout unit in pixels as layout() takes it: a millimeter by what the phone says of its screen,
-    // but no less than a 120th and no more than a 50th of the picture's height. A phone may say something quite wrong, and
-    // the buttons would then be too small for a finger. No phone is lower than 50 mm. On a tablet higher than 120 mm the
-    // buttons grow with the picture.
+    // but no less than a 120th and no more than a 50th of the picture's height. A phone may say something quite wrong. With
+    // too few dots per inch the buttons would be too small for a finger. With too many, the margin at the edges, which
+    // Overlay counts in these units, would leave them little or no room. The upper limit alone makes no button smaller,
+    // since layout() fits 52 units into the height. On a tablet more than 120 mm high the buttons grow with the picture.
     static float wantedUnit(float screenPixelsPerMm, float pictureHeight) {
         return within(screenPixelsPerMm, pictureHeight / 120, pictureHeight / 50);
     }
@@ -102,6 +104,7 @@ final class Touch {
     // That is the wanted unit unless the 96 by 52 layout needs to shrink. The caller's top is below
     // the game's counters (countersEnd), so no control hides them. The arrows and what is above them hang
     // from there, since on a high screen the game's motion sensor is lower down.
+    // screenPixelsPerMm moves no control. It is what the phone says of its screen, and sample() measures drags by it.
     float layout(float left, float top, float right, float bottom, float wantedUnit, float screenPixelsPerMm) {
         this.left = left;
         this.top = top;

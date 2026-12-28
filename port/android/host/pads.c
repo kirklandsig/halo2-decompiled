@@ -73,7 +73,7 @@ static void read_pad(int port)
 static void motors(void)
 {
 	pthread_mutex_lock(&session->input);
-	for (int i = 0; i < 4; i++)
+	for (int i = 0; i < PORT_PAD_SLOTS; i++)
 	{
 		struct port_pad_slot *slot = &session->pads[i];
 		if (slot->connected && (present & (1u << i)))
@@ -85,7 +85,7 @@ static void motors(void)
 void port_android_changes(void)
 {
 	if (enabled)
-		for (int i = 0; i < 4; i++)
+		for (int i = 0; i < PORT_PAD_SLOTS; i++)
 			update_pad(i, 0);
 }
 

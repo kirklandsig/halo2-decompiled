@@ -40,7 +40,7 @@ int port_start(const struct port_setting_pair *settings, size_t count)
 		assert(!strcmp(settings[i].value, expected_settings[i].value));
 	}
 	film = 0;
-	status = (struct port_progress){.state = PORT_RUNNING, .frames = 17, .nanoseconds = PREPARATION_DUE_NS - 1,
+	status = (struct port_progress){.state = PORT_RUNNING, .frames = 17, .nanoseconds = PREPARATION_DUE_NS - 1, .may_look = 1,
 		.pictures = {.menus = {3, 51000000}, .levels = {2, 67000000}, .programs = 5, .waiting_since = WAIT_START_NS,
 			.game = 32000000, .vertex = 7000000, .draw = 35000000, .wait = 15000000,
 			.driver = 22000000, .show = 6000000, .pace = 1000000, .still = 11000000, .held = 14,
@@ -82,6 +82,7 @@ int port_stop(void)
 	assert(status.state == PORT_RUNNING);
 	status.state = PORT_ENDED;
 	status.result = 2;
+	status.may_look = 0;
 	status.pictures.first_ns = 3500000000;
 	return 0;
 }

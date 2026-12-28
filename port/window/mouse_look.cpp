@@ -18,6 +18,7 @@
 #include "unit_record.h"
 #include "unit_view_scaling.h"
 #include "window.h"
+#include "window_manager.h"
 #include "../runtime/host_input.h"
 #include <string.h>
 
@@ -143,8 +144,14 @@ void port_mouse_look(long player_index, real *yaw_delta, real *pitch_delta)
 			mouse_look_add_turn(player, right, down, mouse_look_is_inverted(player->controller_index), yaw_delta, pitch_delta);
 	}
 
-	/* The phone's own settings say which way it turns the view. The look
+	/* Tell the phone whether it may turn the view, and add its turn.
+	   With several players a menu may stand over a game that goes on. The
+	   game drops this player's turn then (player_control_build_action). The
+	   phone is told all the same, so that the app stops the gyroscope and
+	   hides the hints where to drag.
+	   The phone's own settings say which way it turns the view. The look
 	   inversion of the game's menu is the stick's and does not count. */
-	if (port_gamepad_tilt(player->controller_index, may_turn, mouse_look_zoom_level(player) != NONE, &right, &down))
+	bool phone_may_turn = may_turn && !window_manager_is_input_captured(player->controller_index);
+	if (port_gamepad_tilt(player->controller_index, phone_may_turn, mouse_look_zoom_level(player) != NONE, &right, &down))
 		mouse_look_add_turn(player, right, down, false, yaw_delta, pitch_delta);
 }

@@ -2,26 +2,27 @@
 package io.github.kirklandsig.halo2port;
 
 final class TiltChoice {
-    // The words of HALO2_PORT_TILT_AIM, in the order of the choices on the Settings page.
+    // The choices on the Settings page in their order, and the words of HALO2_PORT_TILT_AIM for them.
+    static final int OFF = 0, ALWAYS = 1, ZOOMED = 2;
     private static final String[] MODES = {"off", "always", "zoomed"};
 
-    int mode;
+    int mode = OFF;
     int speed = 10;     // In tenths: at 10 the view turns as far as the phone.
     boolean invertHorizontal, invertVertical;
 
     // The speed as the page shows it and the game reads it.
     String speedText() {
-        return inTenths(speed);
+        return tenthsText(speed);
     }
 
     // A number of tenths as a text, with a point in every language: 25 is "2.5".
-    static String inTenths(int tenths) {
+    static String tenthsText(int tenths) {
         return tenths / 10 + "." + tenths % 10;
     }
 
     // The choice in words, for the report that a player shares.
     String words() {
-        if (mode == 0)
+        if (mode == OFF)
             return "tilt aiming off";
         return "tilt aiming " + MODES[mode] + ", speed " + speedText() +
                 (invertHorizontal ? ", left and right swapped" : "") + (invertVertical ? ", up and down swapped" : "");

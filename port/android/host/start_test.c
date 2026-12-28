@@ -80,9 +80,10 @@ static void check_log_stream(void)
 	puts("PASS Bionic serializes log callbacks from four writers");
 }
 
-/* Wait until the log has spoken of the menu's map, which the empty drive of this test does not have, and enough frames have
-   passed. The log is short: on a busy PC its lines on slow frames can push that line out before the frames have passed, so
-   remember that it was there. Return 1 then, or 0 if the game ends first. */
+/* Wait until the log has spoken of the menu's map, which the empty drive of this test does not have, and at least
+   minimum_frames frames have passed. Return 1 then, or 0 if the game ends first.
+   The log is short: on a busy PC its lines on slow frames can push the map's line out before the frames have passed, so
+   asked_for_map remembers that it was there. */
 static int wait_for_menu_map(uint64_t minimum_frames, char *log, size_t size)
 {
 	int asked_for_map = 0;
@@ -145,8 +146,11 @@ static int play_film(const struct port_setting_pair *settings, size_t count, con
 		strstr(report, "sound at 44100 Hz in 2 channels; it plays\n") && !strstr(report, "the film is silent");
 }
 
+/* The arguments are the folder for saves, the game's drive, the file for its picture, the film's drive and the file for the
+   film's sound. port/android/test.py makes them. */
 int main(int argc, char **argv)
 {
+	enum { FRAMES_BEFORE_PAUSE = 150 };
 	if (argc != 6)
 		return 2;
 	check_log_stream();
@@ -161,7 +165,7 @@ int main(int argc, char **argv)
 	fprintf(stderr, "Bionic page size %ld\n", sysconf(_SC_PAGESIZE));
 	if (port_start(settings, sizeof(settings) / sizeof(*settings)))
 		return 1;
-	if (!wait_for_menu_map(150, log, sizeof(log)))
+	if (!wait_for_menu_map(FRAMES_BEFORE_PAUSE, log, sizeof(log)))
 	{
 		fprintf(stderr, "%s\n", log);
 		port_stop();

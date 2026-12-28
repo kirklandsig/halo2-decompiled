@@ -311,10 +311,12 @@ final class Pads implements InputManager.InputDeviceListener {
         return true;
     }
 
-    // Hide the touch controls while a film plays, and hand the game's motor requests on. Play calls this every 50 ms.
+    // Hide the touch controls while a film plays, tell them whether the player can look around, and hand the game's motor
+    // requests on. Play calls this every 50 ms.
     void poll() {
         // Keep receiving releases for fingers already down when a film opens.
         overlay.setAlpha(Bridge.film(false) ? 0 : 1);
+        overlay.setMayLook(Bridge.mayLook());
         for (int i = 0; i < devices.length; i++) {
             if (!plays(i))
                 continue;
