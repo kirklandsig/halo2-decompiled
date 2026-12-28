@@ -1,6 +1,7 @@
 # Playing
 
-How to start the game on Linux or Windows, use the keyboard and mouse, quit and play with others.
+How to start the game on Linux or Windows, get a newer version on Windows, use the keyboard and mouse, quit and play with
+others.
 If you built and started it with `demo.py` under [Run it](../README.md#run-it), go straight to the title screen below.
 
 ## Your copy of the game
@@ -29,12 +30,14 @@ start, the game says so and asks for it again. You can also drop the image or th
 system](../link/docs/player_folder.md#what-the-folders-need)). On Linux run `sh play.sh --menu` in a terminal in that
 folder to put the game into the desktop's menu.
 
-**A newer version on Windows:** double-click `update.cmd` in the game's folder. It asks before it fetches the newest build
-from the releases page and puts it in the place of the old one. Your saves, settings and map packs stay. The game itself
-never looks for a newer build.
-
 After the film or the loading screen press Escape at the title. Press Enter to create a profile and Escape to accept the
 suggested name. Choose "Don't Sign In" to reach the main menu.
+
+## A newer version on Windows
+
+Double-click `update.cmd` in the game's folder. It asks before it fetches the newest build from the releases page and puts
+it in the place of the old one. Your saves, settings and map packs stay. If an update was stopped in the middle, the next
+start of `update.cmd` first puts the old build back, without a question. The game itself never looks for a newer build.
 
 ## The keys
 

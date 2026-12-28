@@ -64,6 +64,8 @@ Python 3, clang and the 32-bit build tools in [The tools](../docs/building.md#th
 - For 32-bit ARM on a PC use `lld`, `qemu-arm` or `qemu-arm-static` and the ARM
   C library under `/usr/arm-linux-gnueabihf`.
 
+The commands:
+
     python3 port/runtime/test.py                 # every family
     python3 port/runtime/test.py --family files  # one family (its name or its file), with --windows too
     python3 port/runtime/test.py --windows --wine                              # as Windows programs (--family too)

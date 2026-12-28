@@ -1,7 +1,7 @@
 # On Windows
 
-How the Windows program starts, how it keeps the game's calls apart from Windows's, and how the same host code
-can run on Linux and Windows.
+How the Windows program starts, how it keeps the game's calls apart from Windows's, how a player's folder gets a
+newer build, and how the same host code can run on Linux and Windows.
 
 ## On Windows: the runtime's own names
 
@@ -73,7 +73,7 @@ program, where the game does not read it. Then it says so and stays until Enter 
 time. The program is linked as one for a text window, since the copy's progress is read there too, Ctrl+C ends a game
 whose window never came, and the tests, a launcher and the command interpreter wait for its end.
 
-### The update file
+## The update file
 
 `windows/update.cmd` is one text file that a player starts to get the newest build. The game never starts it, and it leaves
 nothing behind that runs later. It needs Windows 10 from version 1803 on, which brings `curl`, `tar` and `certutil`.
@@ -82,11 +82,12 @@ nothing behind that runs later. It needs Windows 10 from version 1803 on, which 
   with `port-test-windows-` and has a ZIP file. The build in the folder is the release whose `target_commitish` is the
   commit in `version.txt`. So a release needs such a tag, its full commit as the target, and a ZIP file with one folder
   that has no folders in it.
-- **What it trusts.** The ZIP file must have the size and the SHA-256 that the API states. A release without one is not
-  taken.
+- **What it trusts.** The ZIP file must have the size and the SHA-256 that the API states. When the API states none for the
+  newest build, nothing is fetched, and no older build is taken in its place.
 - **The exchange.** The new files are unpacked in `halo2-port-update`, on the same disk, so putting them in place only
   renames them. `halo2-port.exe` leaves first and comes last: no game starts from half an update. A start of `update.cmd`
-  that finds the old program there and none in the game's folder puts the old files back.
+  that finds the old program there and none in the game's folder puts the old files back. It does not ask before that, only
+  before it fetches a build.
 - **Itself.** Windows reads a batch file while it runs, so `update.cmd` is replaced last, in a block that ends the run.
 - **Under RecompLauncher** (`RECOMPLAUNCHER` is set) it only says that the launcher does the updates. Started by hand in
   the launcher's folder it cannot know that. Where a folder `game` with `maps` lies beside it, it says to answer no.

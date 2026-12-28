@@ -307,7 +307,7 @@ ROW("how many textures are kept on the card, 8 to 1,024, and after a comma how m
 SETTING("HALO2_PORT_VULKAN_TEXTURE_ROOM", "8..1024,1..", "")
 ROW("`0`: a texture let go waits for the frame the card is at, also when its last draw is long finished")
 SETTING("HALO2_PORT_VULKAN_TEXTURE_UNREAD", "0|1", "1")
-ROW("`1`: a lighter way of shading for small graphics chips, whose pixels may lie a step or two beside the exact ones; `0`: the exact way (unset: the lighter one on a phone's small chip)")
+ROW("`1`: a lighter way of shading for small graphics chips, whose pixels may lie a step or two beside the exact ones; `0`: the exact way (unset: the exact one, but the lighter one on a phone whose chip works on fewer than 64 pixels at once or does not say). The app for Android has both on its page Settings")
 SETTING("HALO2_PORT_VULKAN_LIGHT", "0|1", "")
 ROW("`0`: the triangles' corners stay in the PC's memory, also where the card has room the processor can write to")
 SETTING("HALO2_PORT_VULKAN_CARD_WRITES", "0|1", "1")

@@ -61,6 +61,11 @@
     <string name="wide_picture_about">A level shows more to the sides, and menus and letters get wider, as on the console.</string>
     <string name="stretched_picture">Stretch over the whole screen</string>
     <string name="stretched_picture_about">The picture fills the screen without bars around it, and on a long phone everything in it looks wider. The bars of a story scene stay, unless the picture is wide too.</string>
+    <string name="shading">How the game draws</string>
+    <string name="shading_about">The faster way leaves the colors to the graphics chip, and some may be a hair lighter or darker than on the console. The exact way works out every dot as the console did. That is many times the work, and even a strong phone gets slow with it in places. If the game is jerky everywhere, choose Faster.</string>
+    <string name="shading_automatic">Automatic (faster or exact, by the kind of graphics chip)</string>
+    <string name="shading_faster">Faster</string>
+    <string name="shading_exact">Exact</string>
     <string name="slim_controller">Show the slim controller</string>
     <string name="slim_controller_about">The console had a big controller first and a slimmer one later. The sign-in screen and the game’s settings show the big one until you tick this. Nothing else changes.</string>
     <string name="controller_buttons">Controller buttons</string>

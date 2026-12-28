@@ -20,28 +20,31 @@ enum { FORMAT_DEPTH_24_ALONE = 125, FORMAT_DEPTH_16_STENCIL = 128 };
 
 /* ---- the made-up cards and their memory ---- */
 
-/* WATCH_CARD: the made-up cards. What each says is what public lists of the makers' drivers show for their usual cards
-   (limits, features, formats, kinds of memory, queue families); nothing here was read off a card. Their vendor numbers
-   are the makers' own, so that whatever tells cards apart by them does so here */
-struct made_card const made_cards[MALI + 1] = {
-	{ NULL, NULL, 0, 0, 0, NULL },
-	{ "green", "watch green", 0x10de, 0x2484, VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, "both,copies,computes" },
-	{ "red", "watch red", 0x1002, 0x73bf, VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, "both,computes,copies" },
-	{ "blue", "watch blue", 0x8086, 0x9a49, VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, "both" },
-	{ "power", "watch power", 0x1010, 0x71061212, VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, "both" },
-	{ "adreno", "watch adreno", 0x5143, 0x43050a01, VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, "both" },
-	{ "mali", "watch mali", 0x13b5, 0xa8670000u, VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, "both" },
+/* WATCH_CARD: the made-up cards. All but the small mali say what public lists of the makers' drivers show for their usual
+   cards (limits, features, formats, kinds of memory, queue families). The small mali has a single core and answers as the
+   app's report of such a phone showed it: a new driver gives it the features of the strongest chips. That report has no
+   subgroup size, so its lanes are those of other chips of the same design. The vendor numbers are the makers' own, so that
+   whatever tells cards apart by them does so here */
+struct made_card const made_cards[CARD_COUNT] = {
+	{ NULL, NULL, 0, 0, 0, NULL, 0 },
+	{ "green", "watch green", 0x10de, 0x2484, VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, "both,copies,computes", 0 },
+	{ "red", "watch red", 0x1002, 0x73bf, VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, "both,computes,copies", 0 },
+	{ "blue", "watch blue", 0x8086, 0x9a49, VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, "both", 0 },
+	{ "power", "watch power", 0x1010, 0x71061212, VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, "both", 0 },
+	{ "adreno", "watch adreno", 0x5143, 0x43050a01, VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, "both", 0 },
+	{ "mali", "watch mali", 0x13b5, 0xa8670000u, VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, "both", 0 },
+	{ "mali-small", "watch mali-small", 0x13b5, 0x90910010u, VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, "both", 16 },
 };
 
 /* the made-up card of this name; NO_CARD without one, and, with a word on the standard error, for one that is not here */
 int card_named(char const *v)
 {
 	int k;
-	for (k = 1; v && k <= MALI; k++)
+	for (k = 1; v && k < CARD_COUNT; k++)
 		if (!strcmp(v, made_cards[k].word))
 			return k;
 	if (v && *v)
-		fprintf(stderr, "vulkan_watch: WATCH_CARD is green, red, blue, power, adreno or mali\n");
+		fprintf(stderr, "vulkan_watch: WATCH_CARD is green, red, blue, power, adreno, mali or mali-small\n");
 	return NO_CARD;
 }
 
@@ -96,7 +99,7 @@ static void list_memory_kinds(void)
 		kind_add(OWN | SEEN | CACHED, 0);
 		kind_add(OWN | NEVER_KEPT, 0);
 	}
-	else if (card_played == MALI)
+	else if (card_played == MALI || card_played == MALI_SMALL)
 	{
 		kind_add(OWN | SEEN | COHERENT, 0);
 		kind_add(OWN | SEEN | CACHED, 0);
@@ -353,10 +356,11 @@ EXPORT VkResult vkEnumeratePhysicalDevices(VkInstance i, uint32_t *n, VkPhysical
 EXPORT void vkGetPhysicalDeviceProperties2(VkPhysicalDevice p, port_vk_physical_device_properties2 *q)
 {
 	VkPhysicalDeviceSubgroupProperties *subgroups = q->pNext;
+	uint32_t const lanes = option_lanes ? option_lanes : made_cards[card_played].lanes;
 	real_props2(REAL_CARD(p), q);
 	card_shown(p, &q->properties);
-	if (option_lanes && subgroups && subgroups->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES)
-		subgroups->subgroupSize = option_lanes;
+	if (lanes && subgroups && subgroups->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES)
+		subgroups->subgroupSize = lanes;
 }
 
 EXPORT VkResult vkEnumerateInstanceExtensionProperties(const char *l, uint32_t *n, VkExtensionProperties *p)
@@ -364,18 +368,28 @@ EXPORT VkResult vkEnumerateInstanceExtensionProperties(const char *l, uint32_t *
 	return real_vkEnumerateInstanceExtensionProperties(l, n, p);
 }
 
-/* the ordered read of the target under its older name, which alone the mali has */
-#define ORDER_OLDER "VK_ARM_rasterization_order_attachment_access"
+/* The ordered read of the target, an extension with two names: the newer one, which the host's own device has, and the
+   older one. */
+static char const *const order_newer = "VK_EXT_rasterization_order_attachment_access";
+static char const *const order_older = "VK_ARM_rasterization_order_attachment_access";
+
+/* The name under which the played card has the ordered read of the target, NULL without one: the mali has the older
+   name alone. The small one has both, of which the newer is listed here. */
+static char const *order_name_of_card(void)
+{
+	return option_no_order || option_least ? NULL : card_played == MALI ? order_older :
+		card_played == MALI_SMALL ? order_newer : NULL;
+}
 
 EXPORT VkResult vkEnumerateDeviceExtensionProperties(VkPhysicalDevice d, const char *l, uint32_t *n,
 	VkExtensionProperties *p)
 {
 	VkResult r = real_vkEnumerateDeviceExtensionProperties(REAL_CARD(d), l, n, p);
+	char const *order = order_name_of_card();
 	uint32_t i;
 	for (i = 0; (option_no_order || option_least || card_played) && p && i < *n; i++)
 		if (strstr(p[i].extensionName, "rasterization_order_attachment"))
-			strcpy(p[i].extensionName, card_played == MALI && !option_no_order && !option_least ? ORDER_OLDER :
-				"VK_hidden");
+			strcpy(p[i].extensionName, order ? order : "VK_hidden");
 	return r;
 }
 
@@ -383,7 +397,7 @@ EXPORT VkResult vkEnumerateDeviceExtensionProperties(VkPhysicalDevice d, const c
 
 port_vk_limits_start own_limits;
 
-/* a limit L of the host's own device, brought down (or, for a least alignment, up) to the card's */
+/* The limit `name` in l, the host's own device's limits: brought down (or, for a least alignment, up) to the card's n. */
 #define AT_MOST(name, n) if (l->name > (n)) l->name = (n)
 #define AT_LEAST(name, n) if (l->name < (n)) l->name = (n)
 
@@ -472,7 +486,17 @@ static void card_limits(port_vk_limits_start *l)
 		AT_LEAST(minUniformBufferOffsetAlignment, 16);
 		AT_LEAST(minStorageBufferOffsetAlignment, 4);
 	}
-	if (PHONE)
+	if (card_played == MALI_SMALL)
+	{
+		AT_MOST(maxPushConstantsSize, 256);
+		AT_MOST(maxBoundDescriptorSets, 7);
+		AT_MOST(maxFragmentInputComponents, 128);
+		AT_MOST(maxComputeWorkGroupInvocations, 512);
+		AT_MOST(maxComputeWorkGroupSize[0], 512);
+		AT_LEAST(minUniformBufferOffsetAlignment, 16);
+		AT_LEAST(minStorageBufferOffsetAlignment, 64);
+	}
+	else if (PHONE)
 	{
 		AT_MOST(maxStorageBufferRange, LEAST_STORAGE_BUFFER_BYTES);
 		AT_MOST(maxUniformBufferRange, 65536);
@@ -652,7 +676,7 @@ EXPORT VkResult vkGetPhysicalDeviceImageFormatProperties(VkPhysicalDevice d, uin
 
 EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, const void *a, VkDevice *d)
 {
-	static char const *const order_name = "VK_EXT_rasterization_order_attachment_access";
+	char const *card_order = order_name_of_card();
 	VkResult r;
 	FAIL_IF_ASKED(vkCreateDevice);
 	if (card_of(p) && getenv("WATCH_BROKEN") && strstr(card_of(p)->name, getenv("WATCH_BROKEN")))
@@ -696,11 +720,11 @@ EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, 
 				for (k = 0; k < PORT_VK_FEATURE_WORDS; k++)
 					if (last_features_on[k] && !has.words[k])
 						return NO_FEATURE;
-				if (last_order_on && (card_played != MALI || strcmp(i->ppEnabledExtensionNames[0], ORDER_OLDER)))
+				if (last_order_on && (!card_order || strcmp(i->ppEnabledExtensionNames[0], card_order)))
 					return NO_EXTENSION;
 				/* (the host's own device has it under its newer name) */
 				if (last_order_on)
-					info.ppEnabledExtensionNames = &order_name;
+					info.ppEnabledExtensionNames = &order_newer;
 			}
 		}
 		r = real_vkCreateDevice(REAL_CARD(p), &info, a, d);

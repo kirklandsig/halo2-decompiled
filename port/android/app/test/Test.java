@@ -6,8 +6,9 @@
 package io.github.kirklandsig.halo2port;
 
 import java.io.*;
-import java.nio.file.Files;
+import java.nio.file.*;
 import java.util.*;
+import java.util.regex.*;
 
 public class Test {
     private static final int LEVEL_BYTES = 900_000;
@@ -455,19 +456,24 @@ public class Test {
         return tilt.settings();
     }
 
-    // Check the default picture and controller and return the settings in the order that game.c expects: the tilt
-    // settings, a wide picture stretched over the whole screen, and the slim controller in the game's pictures.
+    // Check the default picture, way of drawing and controller and return the settings in the order that game.c expects: the
+    // tilt settings, a wide picture stretched over the whole screen, the exact way of drawing, and the slim controller in the
+    // game's pictures.
     private static String[] playersSettings() {
         PictureChoice picture = new PictureChoice();
         assert Arrays.equals(picture.settings(), new String[] {"HALO2_PORT_WIDESCREEN", "0", "HALO2_PORT_WINDOW_FIT", "any"});
         assert picture.words().isEmpty();
         picture.wide = picture.stretched = true;
+        ShadingChoice shading = new ShadingChoice();
+        assert shading.settings().length == 0 && shading.words().isEmpty();
+        shading.way = ShadingChoice.EXACT;
         ControllerChoice controller = new ControllerChoice();
         assert Arrays.equals(controller.settings(), new String[] {"HALO2_PORT_GAMEPAD_KIND", "big"});
         assert controller.words().isEmpty();
         controller.slim = true;
         List<String> settings = new ArrayList<>(Arrays.asList(tiltSettings()));
         Collections.addAll(settings, picture.settings());
+        Collections.addAll(settings, shading.settings());
         Collections.addAll(settings, controller.settings());
         return settings.toArray(new String[0]);
     }
@@ -522,7 +528,7 @@ public class Test {
     }
 
     // Check which diagnostics survive filtering and which names stay private.
-    private static void checkReportPrivacy() {
+    private static void checkReportPrivacy() throws IOException {
         String log = Report.tail(new String(Bridge.last(), java.nio.charset.StandardCharsets.UTF_8), ADDRESS_IN_USE);
         assert log.contains("fixed place 0x1+2");
         String fixed = "port app: no room for fixed place ";
@@ -551,6 +557,7 @@ public class Test {
         assert Report.packFaults("The folder: /x\nport runtime: map packs: fault: \n").isEmpty();
         assert Report.tail(fault, 0).equals("port runtime: map packs: fault: pack 2: its file is not whole.\n");
         checkFilmsAndSound();
+        checkShading();
         System.out.println("PASS JNI UTF-8, settings, lifecycle, film tap, pad bytes, motors, tilting, report privacy and low map");
     }
 
@@ -562,6 +569,23 @@ public class Test {
         assert Report.tail(lines + "film: d:\\folder\\a_film.bik: the file is not there\n" +
                 "sound: /storage/Private/sound.wav\n", 0).equals(lines);
         System.out.println("PASS the lines on films and on the sound's way, without folders");
+    }
+
+    // Check that each line which the game's source has on its way of shading reaches the report, that the last one counts
+    // after the graphics chip was opened again, and that a line the short log has cut in two, or one with a folder, does not.
+    private static void checkShading() throws IOException {
+        String source = new String(Files.readAllBytes(Paths.get("../../graphics/vulkan/device.h")), "UTF-8");
+        Matcher written = Pattern.compile("\"(graphics: the \\w+ way of shading[^\"]*)\"").matcher(source);
+        int lines = 0;
+        for (; written.find(); lines++)
+            assert Report.shading(Report.tail(written.group(1) + "\n", 0)).equals(written.group(1)) : written.group(1);
+        assert lines == 5 : lines;
+        String lighter = "graphics: the lighter way of shading, as the phone's chip works on fewer than 64 pixels at once";
+        String exact = "graphics: the exact way of shading, as the player chose";
+        assert Report.shading(lighter + "\nport app: heap 1\n" + exact + "\n").equals(exact);
+        assert Report.shading("way of shading, as the player chose\nport app: heap 1\n").isEmpty();
+        assert Report.shading(Report.tail(lighter + " /Private/a\n", 0)).isEmpty();
+        System.out.println("PASS the line on the way of shading and why");
     }
 
     private static void reports(File folder) throws IOException {
@@ -578,6 +602,11 @@ public class Test {
         assert Bridge.stop() == 0;
         String end = run.finish(LastRun.Ending.PLAYER, Bridge.result());
         assert end.startsWith("Run ended by the player") && end.contains("First picture 3500 ms, programs 5");
+        // The game's line on its way of shading was in the log at first and is gone by now. Each report has it once.
+        String shading = "graphics: the exact way of shading, as the player chose\n";
+        assert Report.shading(new String(Bridge.last(), "UTF-8")).isEmpty();
+        assert saved.indexOf(shading) > 0 && saved.indexOf(shading) == saved.lastIndexOf(shading);
+        assert end.indexOf(shading) > 0 && end.indexOf(shading) == end.lastIndexOf(shading);
         File file = new File(folder, "last-run.txt");
         assert !new String(Files.readAllBytes(file.toPath()), "UTF-8").contains("Private");
         try (FileWriter out = new FileWriter(file, true)) {

@@ -325,11 +325,11 @@ def test_light_clears_only_its_own_log(runners, tmp_path, monkeypatch):
     def draw(exe, lines, env, tag):
         assert Path(env["WATCH_LOG"]) == log and not log.exists()
         assert tag == "light-halftexels"
-        return {"output": cards.LIGHT_NOTE}
+        return {"output": "PASS first\nstderr: " + cards.LIGHT_CHOSEN + "\nPASS second"}
 
     monkeypatch.setattr(cards, "run_built", draw)
     got = cards.run_with_light("test", "pixel_test.cpp", "half texels", {}, tmp_path, [])
-    assert got["light"] and not got["faults"] and other.exists()
+    assert got["way"] == cards.LIGHT_CHOSEN and not got["faults"] and other.exists()
 
 
 def test_cache_loader_and_recovery_arguments(runners, tmp_path, monkeypatch):

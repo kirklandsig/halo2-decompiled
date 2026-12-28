@@ -54,8 +54,9 @@ the log in the saves folder and link to it beside play.sh.
                        port/library/film_decoder_build.sh left it in DIR (a
                        Linux PC has its own)
     --jobs N           compiles at once (all processors without it)
-    --built DIR        takes the programs of build/port/DIR as they are, where
+    --built TAG        takes the programs of build/port/TAG as they are, where
                        nothing they are made of has changed since
+    --dry-run          says what would be done
     -- OPTION ...      more options for port/link.py
 """
 
@@ -459,8 +460,8 @@ halo2-port.exe: then they are used where they are.
 Double-click update.cmd. It says which build this folder has and which one is the
 newest, and asks. If you type yes, it fetches the newest and puts it in this folder,
 where your saves, settings and map packs stay as they are. When it was stopped in the
-middle, start it again: it puts the build from before back. The game itself never looks
-for a newer build. You can do it by hand too:
+middle, start it again: it first puts the build from before back, without a question.
+The game itself never looks for a newer build. You can do it by hand too:
 """,
     "FIREWALL": """\
 when Windows asks at the first start, allow private networks.
@@ -772,7 +773,8 @@ def encode_player_texts(words, programs, commit, command, build, newline):
 
 
 def windows_update():
-    """update.cmd, which fetches a newer build when the player starts it. The game knows nothing of it."""
+    """Return the bytes of update.cmd, with Windows's line ends. It fetches a newer build when the player starts it. The game
+    knows nothing of it."""
     text = (ROOT / "port" / "runtime" / "windows" / WINDOWS_UPDATE).read_text(encoding="ascii")
     return text.replace("\n", "\r\n").encode("ascii")
 

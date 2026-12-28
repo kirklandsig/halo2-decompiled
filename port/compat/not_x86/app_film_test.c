@@ -13,15 +13,16 @@ enum { MICROSECONDS_BETWEEN_LOOKS = 50000, MOST_SECONDS = 40 };
 enum { MOST_LOOKS = MOST_SECONDS * 1000000 / MICROSECONDS_BETWEEN_LOOKS, MOST_SETTINGS = 32 };
 static char report[PORT_LAST_BYTES];
 
-/* Waits until the report says that the film plays, for as long as a slow emulator may need. A line on what is wrong with
-   the film can come before that, and the log has one of its own as the film closes. */
+/* Waits until the report says that the film plays, for as long as a slow emulator may need. "film: " alone is no sign of
+   that: a line on what is wrong with the film can come first, and the log has a line of its own as the film closes. */
 static void wait_for_film(void)
 {
 	for (int looks = 0; game.last(report, sizeof(report)), !strstr(report, "; it plays"); looks++)
 	{
-		if (looks == MOST_LOOKS || game.status().state == PORT_ENDED)
+		const int waiting = looks < MOST_LOOKS && game.status().state != PORT_ENDED;
+		if (!waiting)
 			fputs(report, stderr);
-		CHECK(looks < MOST_LOOKS && game.status().state != PORT_ENDED);
+		CHECK(waiting);
 		usleep(MICROSECONDS_BETWEEN_LOOKS);
 	}
 }

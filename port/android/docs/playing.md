@@ -109,9 +109,25 @@ can only be skipped once the menu has loaded.
   or hold it to use something or get in a vehicle. Hold **Crouch** or tap
   **Zoom**. Labels assume the game's default controls.
 
-The app's first page has a button **Settings** with five choices: the wide picture, the picture stretched over the whole
-screen, the buttons of a controller, the controller that the game shows in its pictures, and aiming by tilting the
-phone. All are off or as usual until you change them, and a change counts from the next start of the game.
+At the first menu and when a level opens, the driver may spend several
+seconds making drawing programs. The previous picture can stay on screen
+or the screen can be black. After two seconds the app says “Preparing
+the graphics. This takes longer the first time.” The message stays until
+the first visible picture reaches the screen. Films have no such message.
+The app saves the work the driver makes available, including on pause,
+so the next start can reuse it.
+
+Home pauses the game. Returning resumes it if Android has kept it running.
+If Android has stopped it, you start again from the game's own saves.
+
+To quit, use the phone's Back action and choose **End game**. You return
+to the last save. The **Back** button on the picture belongs to the gamepad.
+If another app takes over the sound or you unplug headphones, check the
+volume and tap **Resume** when asked.
+
+The app's first page has a button **Settings** with six choices: the wide picture, the picture stretched over the whole
+screen, how the game draws, the buttons of a controller, the controller that the game shows in its pictures, and aiming
+by tilting the phone. All are off or as usual until you change them, and a change counts from the next start of the game.
 
 ### The wide picture
 
@@ -134,6 +150,21 @@ picture**, so the two go well together. On a tablet of 4:3 the wide picture look
 
 The touch buttons stay where they are, over the edges of the picture. Beside the phone's camera a narrow strip stays
 black, so that nothing of the game is hidden behind it.
+
+### How the game draws
+
+The game can work out its colors in two ways. Under **How the game draws** on the page Settings you choose one.
+
+| Choice | What it does |
+| --- | --- |
+| Automatic | the game chooses by the phone's graphics chip: the exact way if the chip works on 64 or more pixels at once, else the faster one |
+| Faster | the graphics chip mixes the colors itself. Some may be a hair lighter or darker than on the console, which is hard to see |
+| Exact | every dot is worked out as the console did it. That is many times the work for the chip. A small one needs half a second for a picture, and even a strong one gets slow in places |
+
+**If the game is jerky everywhere, choose Faster.** The game cannot find out how fast a chip is. Some slow chips work on
+64 pixels at once as a strong one does, so **Automatic** takes the exact way on them too.
+
+After a change the first start takes longer again, because the phone prepares the graphics anew for the other way.
 
 ### The controller's buttons
 
@@ -177,30 +208,16 @@ Tilting it like a steering wheel does nothing. It moves the view of the first pl
 around in a level. The gyroscope is off everywhere else, and always while the setting is off. On a phone without a
 gyroscope the page says so.
 
-At the first menu and when a level opens, the driver may spend several
-seconds making drawing programs. The previous picture can stay on screen
-or the screen can be black. After two seconds the app says “Preparing
-the graphics. This takes longer the first time.” The message stays until
-the first visible picture reaches the screen. Films have no such message.
-The app saves the work the driver makes available, including on pause,
-so the next start can reuse it.
-
-Home pauses the game. Returning resumes it if Android has kept it running.
-If Android has stopped it, you start again from the game's own saves.
-
-To quit, use the phone's Back action and choose **End game**. You return
-to the last save. The **Back** button on the picture belongs to the gamepad.
-If another app takes over the sound or you unplug headphones, check the
-volume and tap **Resume** when asked.
-
 ## Share a report
 
 On the first page, tap **Share report** before starting another game.
 The app opens Android's share sheet with the build, phone model, Android
 version, page size, graphics details and filtered diagnostics from the
 last run. It says what lay on the two places in memory that the game
-needs, where the sound goes, and of each film that the game opened its size,
-its length, its sound and how far it was played, or why it did not open.
+needs, which way of shading the game used and why, where the sound goes,
+and of each film that the game opened its size, its length, its sound and
+how far it was played, or why it did not open. "Lighter" there is the
+way that the page Settings calls faster.
 After a start without room for the game it lists the ranges in use below
 4 GB. File names of yours are left out. Please send the whole text: some
 programs cut a long one. Nothing is sent automatically.

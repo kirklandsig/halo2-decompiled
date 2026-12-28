@@ -135,7 +135,7 @@ run `python3 port/speed/test.py` too.
 ## What is not done
 
 **Little measured on a real graphics card.** Players run the game on cards under
-Windows and on two phones; the lighter way was never seen on a real chip. The tests run
+Windows and on three phones. The lighter way has been seen on one of them. The tests run
 on `llvmpipe` alone, and the stand-in for the loader plays other cards. A card's
 arithmetic and the time its driver takes to make a pipeline or allocate memory still
 need measuring. The defaults for [pipelines and shapes](docs/shapes.md),

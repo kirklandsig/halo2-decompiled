@@ -93,14 +93,19 @@ def run_surface_test(out, common):
         print("SKIP Vulkan surface test (need vulkaninfo and llvmpipe with VK_EXT_headless_surface)")
 
 
+def linux_picture(linux, name):
+    """Return the path of the picture that family_test.py's start called name left. linux is the Linux library's folder."""
+    return linux / "tests" / ("link-%s.bmp" % name)
+
+
 def require_current_links(base, linux):
     """End the program if one of the two libraries is not what the tree would give, or a picture to compare with is of an
     older library than the Linux one. This test compiles its own part from the tree."""
     link = "python3 " + HERE + "/link_arm.py --arm64 --app"
-    made_of.require_current(base, link + " --android NDK")
+    made_of.require_current(base, link + " --android NDK --tag " + base.name)
     made_of.require_current(linux, link)
     for _, name in PAGE_SIZES:
-        picture = linux / "tests" / ("link-%s.bmp" % name)
+        picture = linux_picture(linux, name)
         if not picture.is_file() or picture.stat().st_mtime < (linux / "libgame.so").stat().st_mtime:
             sys.exit("%s is missing or of an older library. Run first: python3 %s/family_test.py --app" % (
                 os.path.relpath(picture, ROOT), HERE))
@@ -119,7 +124,7 @@ def same_picture(frame, linux, name, picture_label):
     """Return the picture that a start has written, or exit if it is not the one of family_test.py's start called name.
     linux is the folder of the Linux library. The message calls the picture picture_label."""
     picture = frame.read_bytes()
-    if picture != (linux / "tests" / ("link-%s.bmp" % name)).read_bytes():
+    if picture != linux_picture(linux, name).read_bytes():
         sys.exit("%s differs from Linux" % picture_label)
     return picture
 

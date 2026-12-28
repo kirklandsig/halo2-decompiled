@@ -63,10 +63,12 @@ a uniform slot of 1,024 bytes.
 
 ## The lighter way
 
-`HALO2_PORT_VULKAN_LIGHT=1` selects the lighter shaders for small graphics chips.
-`0` selects the exact shaders. The lighter way lets the card interpolate colours
-and coordinates, blend pixels and usually filter textures. Both ways use the same
-code for the game's colour program. The card's rounding can change the picture
+A phone draws the lighter way if its graphics chip works on fewer than 64 pixels at once
+or the driver does not say how many. Other phones and all PCs draw the exact one
+([why](#which-way-is-taken)). `HALO2_PORT_VULKAN_LIGHT=1` selects the lighter shaders on
+any of them, `0` the exact ones. The lighter way lets the card interpolate colors and
+coordinates, blend pixels and usually filter textures. Both ways use the same code for the
+game's color program. The card's rounding can change the picture
 ([what the tests allow](tests.md)). A draw into the depth buffer's stencil bytes
 ([why there is one](vulkan.md#targets-that-share-memory)) filters its targets by hand as
 the exact way does, so the fog behind a camouflaged figure keeps its edge.
@@ -102,8 +104,42 @@ a floating-point depth buffer and let the card test first. The buffer can change
 between the two ways of storing depth only when a full depth clear or a copy
 from memory replaces all its depths (`port_vk_depth_kind`).
 
-With the setting unset, the backend chooses the lighter way when all three hold:
+### Which way is taken
 
-- the card offers lazily allocated memory for its tiles;
-- its shaders have no 64-bit integers;
-- its subgroup size is below 64 or the driver cannot report it.
+With the setting unset, `port_vk_light_choose` in `vulkan/device.h` chooses. It asks a
+phone's chip one thing, how many pixels it works on at once (its subgroup size):
+
+| Where the game runs | The way it takes |
+| --- | --- |
+| a PC, whatever its card says | the exact one |
+| a phone whose chip works on 64 or more pixels at once | the exact one |
+| a phone whose chip works on fewer, or does not say | the lighter one |
+
+**This size does not measure speed.** Nothing that Vulkan tells does:
+
+| What a driver tells | Why it does not settle it |
+| --- | --- |
+| 64-bit integers, and any other feature | says what the driver can do. A new driver gives a chip with one core the features of a strong one |
+| the subgroup size | how many pixels one core works on at once. It is the same for all chips of one design, with one core or with ten |
+| the number of cores and what each does in a clock | the thing itself, but only ARM's drivers tell it, by two extensions that older ones lack. The clock's rate is missing |
+| lazily allocated memory | the chip draws in tiles. The chips of Apple's PCs do too, and they are strong |
+| the limits, the maker, the name | the limits are mostly the same for a maker's small and large chips. A list of names is out of date with the next phone |
+
+The size is used all the same, because it parts the phones that players have reported in
+the right place. The strongest chip among them, an Adreno 740, works on 64 pixels at once.
+With the exact way it takes 34 ms for a picture on average, and 60 to 77 ms in the
+heaviest places. At 30 pictures a second there are 33 ms for each. Nobody has seen the
+lighter way on such a chip, so its picture stays the console's. The small chips are ARM's,
+whose designs work on 16 pixels at most. One took half a second for each picture, and
+about 40 ms with the lighter way.
+
+**It is wrong for some phones.** A weak Adreno answers as the strong one does. It gets the
+exact way and is slow until its player chooses **Faster** on
+[the app's page Settings](../../android/docs/playing.md#how-the-game-draws). A strong chip
+of ARM's gets the lighter way, and its player can choose **Exact**.
+
+A short drawing could be timed at the first start instead. That needs a limit in
+milliseconds that nobody can check without the phones, it judges a chip that is still at
+its resting clock, and two phones of one model could end up with different pictures.
+
+The app's report has the backend's line on which way it took and why.

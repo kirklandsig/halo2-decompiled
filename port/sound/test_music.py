@@ -1,10 +1,11 @@
 """Build ASF files and check the samples that music_test.c reads through the game's decoder interface.
 A stand-in decoder produces known samples one block late (music_test_decoder.h). On Linux the first two blocks of a piece
 are the encoder's lead-in, which must not be heard.
-The tests need neither game files nor an installed decoder.
+The tests need neither game files nor an installed decoder. Start at music_part, then music_cases.
 """
 import array
 from concurrent.futures import ThreadPoolExecutor
+import functools
 import shutil
 import struct
 
@@ -30,6 +31,7 @@ FIRST_CUT, SECOND_CUT = 300, 500        # where "parts" cuts a block in three
 INTERLEAVED_S16, INTERLEAVED_FLOAT, PLANAR_S16 = "1", "3", "6"
 SETTINGS = bytes.fromhex("00880000170000000000")
 WHOLE_FRAME_SETTINGS = bytes.fromhex("00880000150000000000")  # no frame begins in one block and ends in the next
+# How many blocks the port leaves out at the start of a piece. On Windows it takes what the decoder gives.
 LEAD_IN_BLOCKS = {"linux": 2, "windows": 0}
 SILENT_PAIRS = BLOCK_BYTES * 44100 // BYTES_A_SECOND       # the time of a block that is left out
 LASTS_MS, BEFORE_MS = 1857, 1579        # a length that a header gives, and the time it counts before the start
@@ -189,8 +191,8 @@ class Case:
 
 
 def music_cases(bench):
-    lead_in = LEAD_IN_BLOCKS[bench.system]
-    blocks, sound = [music_block(n) for n in range(40)], music_pairs(range(40), lead_in=lead_in)
+    expected = functools.partial(music_pairs, lead_in=LEAD_IN_BLOCKS[bench.system])
+    blocks, sound = [music_block(n) for n in range(40)], expected(range(40))
     silent = bytes(4 * (LASTS_MS * 44100 // 1000))
     whole = music_file(blocks, lasts=LASTS_MS)
     # Leave the twelfth packet 100 bytes short.
@@ -204,15 +206,11 @@ def music_cases(bench):
              Case("three blocks a packet", music_file(blocks, "several"), sound, opened),
              Case("blocks in three parts over packets", music_file(blocks, "parts"), sound, opened),
              Case("another stream's packets between", music_file(blocks, "streams"), sound, opened),
-             Case("one channel", music_file(blocks, channels=1), music_pairs(range(40), 1, lead_in),
-                  opened.replace("open 2", "open 1")),
-             Case("cut short in its 12th packet", truncated, music_pairs(range(11), lead_in=lead_in), opened),
-             Case("lost and misplaced parts: the blocks that are whole play on", lost_parts[0],
-                  music_pairs(lost_parts[1], lead_in=lead_in), opened),
-             Case("packets with a wrong end: the blocks that are whole play on", wrong_ends[0],
-                  music_pairs(wrong_ends[1], lead_in=lead_in), opened),
-             Case("a block the decoder refuses", music_file(refused),
-                  music_pairs([None if n == 7 else n for n in range(40)], lead_in=lead_in), opened),
+             Case("one channel", music_file(blocks, channels=1), expected(range(40), 1), opened.replace("open 2", "open 1")),
+             Case("cut short in its 12th packet", truncated, expected(range(11)), opened),
+             Case("lost and misplaced parts: the blocks that are whole play on", lost_parts[0], expected(lost_parts[1]), opened),
+             Case("packets with a wrong end: the blocks that are whole play on", wrong_ends[0], expected(wrong_ends[1]), opened),
+             Case("a block the decoder refuses", music_file(refused), expected([None if n == 7 else n for n in range(40)]), opened),
              Case("no output playing", whole, silent, MUSIC_TEST_NO_OUTPUT="1"),
              # Both times need their high words. The duration counts 100 ns ticks, the lead-in counts ms.
              Case("64-bit duration and lead-in", music_file(blocks, lasts=LASTS_MS, lead_ms=2**32 + 750000),

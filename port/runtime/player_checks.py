@@ -75,6 +75,8 @@ class PlayerRun:
                     "exec sleep 3\n" % program))      # the player closes it a while later
 
     def start(self, mode, errors="null", word="a run", before=None, **extra):
+        """Start the program in this mode, with errors as the kind of its standard error. before is called in the child
+        before the program begins, in the place of tools.no_randomisation. Return self."""
         env = dict(self.env, HALO2_PORT_TEST_MODE=mode, PORT_TEST_WORD=word, **extra)
         ours = theirs = None
         self.written = b""

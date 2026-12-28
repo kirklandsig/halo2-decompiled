@@ -160,9 +160,10 @@ static int is_head_alone(const struct block *b)
 /* Accepts a block and makes the previous one ready for output. A block that is
    empty behind its head brings no sound of its own. With settings by which no
    block waits for the next, its own sound is ready at once. NULL drains the
-   decoder: the held block is lost, and as FFmpeg 6.1 does it gives a fading
-   sound in its place. Returns 0 on success. A wrong size or a fifth
-   byte of 255 returns -1 and leaves both blocks unchanged. */
+   decoder, and the held block does not come out whole: it has half its strength,
+   where FFmpeg 6.1 gives a fading sound. With MUSIC_STAND_IN_OLDER nothing
+   comes. Returns 0 on success. A wrong size or a fifth byte of 255 returns -1
+   and leaves both blocks unchanged. */
 EXPORT int avcodec_send_packet(struct context *c, const struct block *b)
 {
     if (b && (b->size != c->block || b->data[4] == 255))

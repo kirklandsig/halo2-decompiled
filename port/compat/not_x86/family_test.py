@@ -81,7 +81,7 @@ class FamilyTests:
         self.base = ROOT / "build/port" / args.tag
         self.out = self.base / "tests"
         self.out.mkdir(exist_ok=True)
-        # A previous link may have had the same file at another number.
+        # The list is read and not the folder: a link before may have left the same file there under another number.
         self.linked = [Path(line) for line in (self.base / "objects.rsp").read_text().splitlines()]
         self.probe, self.library = load("probe", "port/probe.py"), load("library", "port/library/test.py")
         answers = load("answers", HERE + "/same_answers.py")
@@ -447,7 +447,7 @@ def require_current_links(args):
     """End the program if a link that the tests use is not the one that the tree would give."""
     link = "python3 " + HERE + "/link_arm.py --arm64 "
     mode = "--app" if args.app else "--pc link --loader" if args.loader else "--pc link"
-    made_of.require_current(ROOT / "build/port" / args.tag, link + mode)
+    made_of.require_current(ROOT / "build/port" / args.tag, link + mode + " --tag " + args.tag)
     if args.app:
         made_of.require_current(ROOT / "build/port/arm64", link + "--pc link")     # its picture is what the library's has to be
 

@@ -43,7 +43,9 @@ for, and has a second way (a subgroup's first lane is used on `llvmpipe` alone):
 store of the whole target and a load when the next pass begins. The backend
 keeps passes open where it can. It avoids tile-only and protected memory
 because its images outlive a pass. The [watch](../host/README.md) simulates
-three phone chips. Some chips also get [the lighter shaders](shaders.md#the-lighter-way).
+four phone chips. A phone whose chip works on fewer than 64 pixels at once, or does not
+say, gets [the lighter shaders](shaders.md#which-way-is-taken) unless its player chooses
+the exact ones.
 
 ## The backend's parts
 

@@ -108,7 +108,8 @@ Each folder here answers one family of those calls.
 
 - **A picture:** the game sets states and draws; `graphics/` turns each draw into triangles and gives them to the card
   by Vulkan, or draws them on the processor, with the same result but for a few cards
-  ([which](graphics/docs/vulkan.md)). The finished frame goes to `window/`, which enlarges it.
+  ([which](graphics/docs/vulkan.md)) and for some phones ([why](graphics/docs/shaders.md#which-way-is-taken)). The finished
+  frame goes to `window/`, which enlarges it.
 - **A sound:** the game says what plays, how loud and where; `sound/` mixes it into 48,000 frames a second for two or
   six speakers and queues them for the sound card.
 - **A press:** a real gamepad is read by `runtime/`. The keyboard and the mouse stand for one, so every control works.

@@ -94,8 +94,9 @@ inline functions and the names to join. No PC program needs to run for the ARM l
     python3 port/compat/not_x86/link_arm.py --arm64 --pc TAG
     python3 port/compat/not_x86/family_test.py
 
-`--keep-game` on a later link reuses `arm64-game` after a change to host code
-alone. After a change to a shared header the link refuses them. `--no-small-disk` skips
+`--keep-game` on a later link reuses the game's objects in `arm64-game` after a
+change to host code alone. If a file that they were made of has changed, the link
+refuses them: leave the option out then. `--no-small-disk` skips
 three cases that use a separate file system. `arm64_test.py` prints the checks
 passed at `-O0` and `-O2`. `arm_test.py` gives a count for the runtime.
 

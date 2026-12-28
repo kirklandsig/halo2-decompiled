@@ -14,6 +14,7 @@ import java.util.*;
 final class SettingsPage {
     private static final String WIDE_PICTURE = "wide-picture";
     private static final String STRETCHED_PICTURE = "stretched-picture";
+    private static final String SHADING = "shading";
     private static final String SLIM_CONTROLLER = "slim-controller";
     private static final String TILT_MODE = "tilt";
     private static final String TILT_SPEED = "tilt-speed";
@@ -29,10 +30,12 @@ final class SettingsPage {
     }
 
     // The settings for the game's start, names and values by turns. A choice that the player never saved is left out.
+    // The way of shading needs no check for that: ShadingChoice gives no setting while the game chooses, saved or not.
     String[] forGame() {
         List<String> settings = new ArrayList<>();
         if (preferences.contains(WIDE_PICTURE))
             Collections.addAll(settings, picture().settings());
+        Collections.addAll(settings, shading().settings());
         if (preferences.contains(SLIM_CONTROLLER))
             Collections.addAll(settings, controller().settings());
         if (preferences.contains(TILT_MODE))
@@ -44,7 +47,8 @@ final class SettingsPage {
     // out of the short log. The other choices have one each where they differ from the start.
     String forReport() {
         StringBuilder lines = new StringBuilder(tilt().words());
-        for (String words : new String[] {picture().words(), controller().words(), ButtonsPage.saved(preferences).words()})
+        for (String words : new String[] {picture().words(), shading().words(), controller().words(),
+                ButtonsPage.saved(preferences).words()})
             if (!words.isEmpty())
                 lines.append('\n').append(words);
         return lines.toString();
@@ -64,6 +68,16 @@ final class SettingsPage {
 
     void keep(PictureChoice choice) {
         preferences.edit().putBoolean(WIDE_PICTURE, choice.wide).putBoolean(STRETCHED_PICTURE, choice.stretched).apply();
+    }
+
+    private ShadingChoice shading() {
+        ShadingChoice choice = new ShadingChoice();
+        choice.way = preferences.getInt(SHADING, choice.way);
+        return choice;
+    }
+
+    void keep(ShadingChoice choice) {
+        preferences.edit().putInt(SHADING, choice.way).apply();
     }
 
     private ControllerChoice controller() {
@@ -95,11 +109,13 @@ final class SettingsPage {
     void show() {
         View page = activity.getLayoutInflater().inflate(R.layout.settings, null);
         Runnable keepPicture = showPicture(page);
+        Runnable keepShading = showShading(page);
         Runnable keepController = showController(page);
         Runnable keepTilt = showTilt(page);
         new AlertDialog.Builder(activity).setTitle(R.string.settings).setView(page)
                 .setNegativeButton(R.string.cancel, null).setPositiveButton(android.R.string.ok, (shown, which) -> {
                     keepPicture.run();
+                    keepShading.run();
                     keepController.run();
                     keepTilt.run();
                 }).show();
@@ -115,6 +131,27 @@ final class SettingsPage {
         return () -> {
             choice.wide = wide.isChecked();
             choice.stretched = stretched.isChecked();
+            keep(choice);
+        };
+    }
+
+    // Checks the button at this place in the group.
+    private static void checkPlace(RadioGroup group, int place) {
+        group.check(group.getChildAt(place).getId());
+    }
+
+    // Returns the place in the group of the button that is checked.
+    private static int checkedPlace(RadioGroup group) {
+        return group.indexOfChild(group.findViewById(group.getCheckedRadioButtonId()));
+    }
+
+    // Fills in the page's part about the way of drawing and returns what keeps the player's choice there.
+    private Runnable showShading(View page) {
+        ShadingChoice choice = shading();
+        RadioGroup ways = page.findViewById(R.id.shading_ways);
+        checkPlace(ways, choice.way);
+        return () -> {
+            choice.way = checkedPlace(ways);
             keep(choice);
         };
     }
@@ -141,14 +178,14 @@ final class SettingsPage {
         }
         TiltChoice choice = tilt();
         RadioGroup modes = page.findViewById(R.id.tilt_modes);
-        modes.check(modes.getChildAt(choice.mode).getId());
+        checkPlace(modes, choice.mode);
         CheckBox horizontal = page.findViewById(R.id.tilt_invert_horizontal);
         CheckBox vertical = page.findViewById(R.id.tilt_invert_vertical);
         horizontal.setChecked(choice.invertHorizontal);
         vertical.setChecked(choice.invertVertical);
         followSpeed(page, choice);
         return () -> {
-            choice.mode = modes.indexOfChild(modes.findViewById(modes.getCheckedRadioButtonId()));
+            choice.mode = checkedPlace(modes);
             choice.invertHorizontal = horizontal.isChecked();
             choice.invertVertical = vertical.isChecked();
             keep(choice);

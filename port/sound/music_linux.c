@@ -1,6 +1,7 @@
 /* Decodes WMA blocks for music.c with libavcodec on Linux, Android and the Mac.
    Loads calls and sets options by name at run time, using only fields whose offsets agree across versions.
-   The Mac build translates library names in port/macos/sound/music_names.h. */
+   The Mac build translates library names in port/macos/sound/music_names.h.
+   Start at sound_music_host at the end, the calls that music.c makes. */
 #ifndef _WIN32
 #include "music.h"
 #include <dlfcn.h>
@@ -195,7 +196,7 @@ static int fill_packet(struct decoder *d, const uint8_t *bytes, unsigned count)
         memcpy(d->packet->data, bytes, count);
     } else {
         memset(d->packet->data, 0, count);
-        d->packet->data[0] = 1; /* the number of frames in the low half */
+        d->packet->data[0] = 1; /* the low four bits count the frames that begin in the block */
     }
     return 1;
 }

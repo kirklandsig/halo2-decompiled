@@ -1,6 +1,7 @@
 @echo off
 rem Fetches the newest Windows build of this game and puts it in the place of the one in
-rem this folder. It runs only when you start it, and it asks before it changes anything.
+rem this folder. It runs only when you start it, and it asks before it fetches a build.
+rem Without a question it reads GitHub's list, and undoes an update stopped in the middle.
 rem The game never starts this file and never looks for a newer build itself.
 rem
 rem Four programs that Windows 10 (from version 1803 on) and 11 bring do the work: curl
@@ -23,7 +24,9 @@ set "NoDefaultCurrentDirectoryInExePath=1"
 set "PAGE=https://github.com/kirklandsig/halo2-decompiled/releases"
 set "LIST=https://api.github.com/repos/kirklandsig/halo2-decompiled/releases?per_page=100"
 set "WORK=halo2-port-update"
+set "RESULT=Nothing was changed."
 
+rem A step that ends with 1 is the last: it has said why, or the answer was not yes
 call :look_at_folder || goto :not_updated
 call :find_newest || goto :not_updated
 call :ask || goto :not_updated
@@ -46,7 +49,7 @@ if exist %WORK%\old\halo2-port.exe (
     echo Not all old files could be put back. Start update.cmd again: it goes on with that.
 ) else (
     if exist %WORK%\ rd /s /q %WORK% 2>nul
-    echo Nothing was changed.
+    echo !RESULT!
 )
 popd
 pause
@@ -54,11 +57,13 @@ exit /b 1
 
 
 :look_at_folder
-rem In an update halo2-port.exe leaves first and comes last, so nobody starts a mixture.
-rem Where only the old one is found, an update was stopped in the middle
+rem Undoes a stopped update, and looks for the game and Windows's four programs.
+rem halo2-port.exe leaves first and comes last, so nobody starts a mixture: where only the
+rem old one is found, one was stopped in the middle
 if not exist halo2-port.exe if exist %WORK%\old\halo2-port.exe (
     echo An update was stopped before its end. The build from before is put back first.
     call :put_back || exit /b 1
+    set "RESULT=The build from before is back. Nothing else was changed."
 )
 if exist %WORK%\ rd /s /q %WORK% 2>nul
 if not exist halo2-port.exe (
@@ -84,13 +89,17 @@ exit /b 1
 :find_newest
 rem Sets NEWEST, LINK, SIZE and SUM for the newest build, and BUILD, the one in this folder.
 rem In GitHub's list every value has a line of its own. The line target_commitish says which
-rem source a build is made from, as version.txt here does, and a line url begins each file
+rem source a build is made from, as version.txt does by ten digits. A line url begins each
+rem file. FILE counts them, since size and SHA-256 may come before the link or after it. In
+rem the link part 6 is the tag, part 7 the file's name
 call :make_work_folder || exit /b 1
 echo Looking for the newest build on %PAGE%
 curl.exe --fail --silent --show-error --proto "=https" --connect-timeout 30 --max-time 120 ^
     --output %WORK%\releases.json "%LIST%" || goto :fetch_failed
 set "SOURCE=not known"
-if exist version.txt for /f "tokens=2 delims=: " %%s in ('findstr.exe /r /c:"^Source:" version.txt') do set "SOURCE=%%s"
+if exist version.txt for /f "tokens=2 delims=: " %%s in ('findstr.exe /r /c:"^Source:" version.txt') do (
+    if not "%%s"=="not" set "SOURCE=%%s"
+)
 set "BUILD="
 set "NEWEST="
 set "FILE=0"
@@ -130,7 +139,7 @@ if "!BUILD!"=="!NEWEST!" (
     echo You have the newest build, !NEWEST!.
     exit /b 1
 )
-if not defined BUILD set "BUILD=a build that is not on that page, made from the source !SOURCE!"
+if not defined BUILD set "BUILD=a build that is not on that page (its source: !SOURCE!)"
 echo This folder has  !BUILD!
 echo The newest is    !NEWEST!
 echo What is new      %PAGE%/tag/!NEWEST!
@@ -163,11 +172,12 @@ echo differs. It is deleted. Try again later.
 exit /b 1
 
 
+rem (23: curl cannot write its file)
 :fetch_failed
 if "!errorlevel!"=="23" (
     echo The file could not be written. The disk may be full.
 ) else (
-    echo GitHub could not be reached, or the connection broke off. Try again later.
+    echo GitHub could not be reached or did not send the whole file. Try again later.
 )
 exit /b 1
 
@@ -193,7 +203,8 @@ exit /b 0
 
 
 :game_is_closed
-rem Windows opens no program for writing while it runs. Nothing is written to them here
+rem Looks whether both programs are closed: Windows opens none for writing while it runs.
+rem (call ) writes nothing
 for %%p in (halo2-port.exe check-pc.exe) do if exist %%p (
     2>nul (>>%%p (call )) || (
         echo %%p still runs, or Windows does not let it be replaced. Close it and start
@@ -205,8 +216,9 @@ exit /b 0
 
 
 :replace_files
-rem files.txt names all new files but update.cmd, halo2-port.exe last. added.txt names those
-rem that this folder did not have
+rem Moves the old files into the folder old and the new ones in, or all back when one fails.
+rem files.txt names all new files but update.cmd, halo2-port.exe last: a full disk cuts it
+rem off. added.txt names those that this folder did not have
 call :game_is_closed || exit /b 1
 (for %%n in (%WORK%\new\*) do if not exist "%%~nxn" echo %%~nxn) > %WORK%\added.txt
 (
@@ -214,8 +226,8 @@ call :game_is_closed || exit /b 1
     echo halo2-port.exe
 ) > %WORK%\files.txt
 mkdir %WORK%\old
-findstr.exe /r /c:"^halo2-port" %WORK%\files.txt >nul && if exist %WORK%\old\ goto :exchange
-echo The disk is full.
+findstr.exe /r /c:"^halo2-port.exe" %WORK%\files.txt >nul && if exist %WORK%\old\ goto :exchange
+echo The disk may be full.
 exit /b 1
 
 :exchange
@@ -233,7 +245,9 @@ exit /b 1
 
 
 :put_back
-for /f "delims=" %%f in (%WORK%\added.txt) do if exist "%%f" del "%%f"
+rem Moves the added files out and the old ones back, halo2-port.exe last: while it is in the
+rem folder old, the next start goes on
+for /f "delims=" %%f in (%WORK%\added.txt) do if exist "%%f" (call :move_file "%%f" %WORK%\new || exit /b 1)
 for /f "delims=" %%f in (%WORK%\files.txt) do (
     if exist "%WORK%\old\%%f" (call :move_file "%WORK%\old\%%f" . || exit /b 1)
 )
@@ -241,7 +255,8 @@ exit /b 0
 
 
 :move_file
-rem A virus scanner may hold a new file for a moment, so this tries for five seconds
+rem Moves a file into a folder, over one of the same name. A virus scanner may hold a new
+rem file for a moment, so this tries for five seconds
 for /l %%i in (1,1,5) do (
     move /y "%~1" "%~2" >nul 2>nul && exit /b 0
     timeout.exe /t 1 >nul 2>nul
