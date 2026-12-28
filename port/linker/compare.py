@@ -9,13 +9,17 @@ from .common import ROOT, from_root
 from .undefined import GROUPS, NAMED_BY_PORT
 
 
+# Column positions in undefined.tsv, including reports with extra trailing columns.
+UNDEFINED_GROUP, UNDEFINED_MANGLED, UNDEFINED_NAMED_BY = 0, 2, 7
+
+
 def earlier_link(folder):
     """(the files it built, {missing name: (group, whether the game's objects ask for it)})"""
     with open(folder / "undefined.tsv") as f:
-        rows = [row for row in csv.reader(f, delimiter="\t")][1:]
+        rows = list(csv.reader(f, delimiter="\t"))[1:]
     files = json.loads((folder / "results.json").read_text())["files"]
     return set(r["file"] for r in files if r["status"] == "built"), dict(
-        (r[2], (r[0], r[7] != NAMED_BY_PORT)) for r in rows)
+        (row[UNDEFINED_MANGLED], (row[UNDEFINED_GROUP], row[UNDEFINED_NAMED_BY] != NAMED_BY_PORT)) for row in rows)
 
 
 def compare(link, loops):

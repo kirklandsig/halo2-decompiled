@@ -40,8 +40,9 @@ static void port_save_search_close(void *object)
 	free(search);
 }
 
-/* Fills DATA with the save in the folder NAME of the root: 1, 0 where that is none the game can list, or -1 where its name
-   cannot be read just now. */
+/* Fill data for one save. Return 1 if listed, 0 if skipped or -1 if its
+   display name cannot be read now. Match port_save_is_listed in save_folders.c
+   so the game can open every folder it lists without truncating its path. */
 static int port_save_fill(const char *root, const char *host_root, const char *name, XGAME_FIND_DATA *data)
 {
 	char folder[PORT_PATH_SIZE + 256];

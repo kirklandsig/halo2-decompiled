@@ -81,7 +81,8 @@
    It then checks for a press on any playing pad of the other kind
    from 150 ms before the new pad's press through the time of the check.
    If it finds one, the new pad waits for another press. Otherwise it
-   tries to claim a port.
+   tries to claim a port, and the game gets that press first, since it
+   may be over by then.
    The wait also ends when the last pad of the other kind leaves.
    A returning pad that already had a port skips the wait. */
 
@@ -150,7 +151,8 @@ struct port_winpad
 	/* the motor speeds last sent (changed only with the send lock held) */
 	unsigned sent; /* both together for the lock-free stop */
 	int waits; /* plugged in, waiting for a press of its own or the other kind to leave ("Two kinds" above) */
-	long long asked; /* the press that is to bring it in, or 0 */
+	long long asked; /* the press that is to bring it in, or 0, */
+	unsigned short asked_with; /* and the buttons that were down then */
 	struct port_joypad joypad; /* one of another kind: its map */
 };
 
@@ -238,13 +240,23 @@ static void port_winpad_claim(int number)
 	if (port < 0)
 		port = port_gamepad_claim();
 	if (port < 0)
+	{
+		pad->asked = 0; /* (its next press asks again) */
 		return;
+	}
 	pad->port = port;
 	pad->last_port = port;
+	pad->swap_xy = swap && swap[0] == '1';
+	if (pad->asked)
+	{
+		/* a press given before port_gamepad_device waits for the game's read */
+		struct port_winpad_state press = pad->last;
+		press.buttons |= pad->asked_with;
+		port_winpad_publish(pad, &press);
+	}
 	pad->waits = 0;
 	pad->asked = 0;
 	port_gamepad_device(port);
-	pad->swap_xy = swap && swap[0] == '1';
 	port_winpad_publish(pad, &pad->last);
 	if (number >= PORT_WINPAD_COUNT)
 		port_winpad_tell_joypad(pad->joypad.model, port);
@@ -293,7 +305,10 @@ static void port_winpad_read(int number)
 		pad->pressed = now;
 		pad->presses++;
 		if (pad->waits && !pad->asked)
+		{
 			pad->asked = now;
+			pad->asked_with = state.buttons;
+		}
 	}
 	if (port_winpad_changed(&state, &pad->last))
 	{
@@ -601,7 +616,7 @@ static void port_winpad_others(void)
 	int i, count = 0, reports = 0;
 	for (i = 0; i < listed && i < PORT_HOST_PADS; i++)
 	{
-		if (port_host_report_pad(pads[i].model) && !port_joypad_chosen(pads[i].model))
+		if (port_host_report_pad(pads[i].model) && !port_joypad_skip_reports(pads[i].model))
 			reports = 1;
 		else
 			models[count++] = pads[i].model;

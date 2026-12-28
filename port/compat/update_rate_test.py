@@ -44,6 +44,9 @@ COUNTER = Path(__file__).with_name("update_rate_test_count.c")
 GUIDES = [Path(__file__).parent / "docs" / name for name in ("picture_size.md", "picture_and_clock.md")]
 KINDS = ("no game", "campaign", "several players", "menus")
 LEAST = 40  # pictures of a sort that make its mean worth reading
+# Without an end-of-code symbol the upper bound can be a function's start.
+# Leave room for that function and nearby code in the counter's address range.
+EXTRA_CODE_BYTES = 4096
 
 SMALL = r"""
 int options[4] = {0, 0, 1, 0}, *game = options, turn, changed;
@@ -141,10 +144,11 @@ def counting(folder, places, names, counts):
     at = {key: place_of(places, name) for key, name in names.items()}
     if not all(at.values()):
         raise SystemExit("the program has no " + ", ".join(names[k] for k, v in at.items() if not v))
+    bottom = min(v for k, v in places.items() if plain(k) in ("start", "executable_start"))
     top = max(v for k, v in places.items() if plain(k) in ("etext", "_fini", "main", names["PASS"]))
     env = {"HALO2_RATE_" + key: hex(value) for key, value in at.items()}
     env.update(LD_PRELOAD=str(build_counter(folder)), HALO2_RATE_FILE=str(counts),
-               HALO2_RATE_TEXT="%#x %#x" % (min(places[k] for k in places if plain(k) in ("start", "executable_start")), top + 4096))
+               HALO2_RATE_TEXT="%#x %#x" % (bottom, top + EXTRA_CODE_BYTES))
     return env
 
 
@@ -184,8 +188,13 @@ def classify(mean):
         baseline = known[0][1]
 
     # Estimate the fraction of calls independent of updates in a picture with one update.
-    share = baseline / (baseline + max(slope, 0)) if baseline + max(slope, 0) else 0
-    return "picture" if share > 0.8 else "update" if share < 0.2 else "both"
+    estimated_calls = baseline + max(slope, 0)
+    share = baseline / estimated_calls if estimated_calls else 0
+    if share > 0.8:
+        return "picture"
+    if share < 0.2:
+        return "update"
+    return "both"
 
 
 def small_program(folder):
@@ -242,16 +251,16 @@ def report(program, counts, list_file):
         if any(pictures[kind, u] for u in range(4)):
             print("%s: pictures with 0, 1, 2 updates: %s" % (name, ", ".join(str(pictures[kind, u]) for u in range(3))))
     lines, found = [], collections.defaultdict(set)
-    for at, c in calls.items():
+    for at, counts_by_group in calls.items():
         for kind in range(1, 4):
-            mean = means(pictures, c, kind)
-            what = classify(mean)
-            if what:
+            mean = means(pictures, counts_by_group, kind)
+            classification = classify(mean)
+            if classification:
                 name = plain(functions.get(at, hex(at)))
-                if kind in GAMES and what != "seldom":
-                    found[name].add(what)
-                lines.append("%s\t%#x\t%s\t%s\t%s" % (name, at, KINDS[kind], what,
-                                                    "\t".join("-" if m is None else "%.3f" % m for m in mean)))
+                if kind in GAMES and classification != "seldom":
+                    found[name].add(classification)
+                averages = "\t".join("-" if m is None else "%.3f" % m for m in mean)
+                lines.append("%s\t%#x\t%s\t%s\t%s" % (name, at, KINDS[kind], classification, averages))
     if list_file:
         Path(list_file).write_text("function\tplace\tgame\tby\tcalls with 0\t1\t2 updates\n" + "\n".join(sorted(lines)) + "\n")
     met = [name for name in ROWS if name in found]

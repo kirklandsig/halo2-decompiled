@@ -5,6 +5,13 @@
 #define TEST_STYLE_VISIBLE 0x10000000u
 #define TEST_WINDOW_PROCEDURE_INDEX (-4)
 
+enum
+{
+	CLOSE_POLL_MS = 10, CLOSE_MAX_POLLS = 6000,
+	NORMAL_EXIT_WAIT_MS = 60000,
+	STUCK_EXIT_LIMIT_SECONDS = 10, STUCK_EXIT_FALLBACK_MS = 20000
+};
+
 /* The Windows runtime starts a separate thread for exit while the main
    thread continues. By then the window must be hidden, the mouse released
    and the gamepad clear, even with W and the left button pressed before the close.
@@ -121,8 +128,8 @@ static void mode_close(int in_hold)
 		port_window_read_status(&status);
 		ready = status.focused == 1 && status.captured == 1 && test_pad.left_y == 32767 &&
 			test_pad.analog[PAD_RIGHT_TRIGGER] == 255;
-		test_sleep(10);
-	} while (!ready && ++i < 6000);
+		test_sleep(CLOSE_POLL_MS);
+	} while (!ready && ++i < CLOSE_MAX_POLLS);
 	test_check("close", "before the close: focused, the mouse captured, W and the left button held",
 		ready && (system_get_long(test_window, TEST_STYLE_INDEX) & TEST_STYLE_VISIBLE) != 0);
 	test_clip_took = read_room(&test_clip_held) && !empty_room(&test_clip_held) &&
@@ -138,7 +145,7 @@ static void mode_close(int in_hold)
 	system_post(test_window, MESSAGE_CLOSE, 0, 0);
 	present_test_frame();
 	/* the run must be over before this ends */
-	test_sleep(60000);
+	test_sleep(NORMAL_EXIT_WAIT_MS);
 	test_check("close", "the program ended at the close", 0);
 }
 
@@ -174,7 +181,7 @@ static void stuck_exit_checks(void)
 	snprintf(text, sizeof(text),
 		"at the exit after the close: the window's thread stands in another program's hook for good, "
 		"and the program came to its end all the same (after %.1f s)", seconds);
-	test_check("close", text, seconds < 10);
+	test_check("close", text, seconds < STUCK_EXIT_LIMIT_SECONDS);
 }
 
 static void mode_close_stuck(void)
@@ -192,10 +199,10 @@ static void mode_close_stuck(void)
 	set_long(test_window, TEST_WINDOW_PROCEDURE_INDEX, (int32_t)overlay_procedure);
 	system_post(test_window, MESSAGE_STUCK, 0, 0);
 	while (!thread_stuck)
-		test_sleep(10);
+		test_sleep(CLOSE_POLL_MS);
 	atexit(stuck_exit_checks);
 	stuck_from = test_now();
 	port_window_end();
-	test_sleep(20000);
+	test_sleep(STUCK_EXIT_FALLBACK_MS);
 	test_check("close", "the program ended at the close", 0);
 }

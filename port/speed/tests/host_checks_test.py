@@ -30,10 +30,31 @@ class HostChecks(unittest.TestCase):
         """Both tables stop after the compiler reports failure, even when the failure is cached."""
         runner = runpy.run_path(str(SPEED / "test.py"))
         sampled = runner["sampled"]
-        with patch.object(sampled, "KNOWN", {}), patch.object(sampled, "compiled", return_value=None) as build:
+        sampled.known_program.cache_clear()
+        self.addCleanup(sampled.known_program.cache_clear)
+        with patch.object(sampled, "compiled", return_value=None) as build:
             runner["run_table"].main_table()
             runner["other_tables"].lines()
         build.assert_called_once()
+
+    def test_sample_header(self):
+        """Reject a truncated or foreign header, but accept a header with no samples."""
+        common = runpy.run_path(str(SPEED / "test.py"))["common"]
+        files = common.run_files
+        (ROOT / "build").mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as folder:
+            path = Path(folder) / files.SAMPLES
+            common.write_samples(folder, [])
+            header, samples = files.read_samples(path)
+            self.assertEqual(header["taken"], 0)
+            self.assertEqual(samples, [])
+            data = path.read_bytes()
+            path.write_bytes(data[:-1])
+            with self.assertRaisesRegex(ValueError, "^short header$"):
+                files.read_samples(path)
+            path.write_bytes(bytes(len(data)))
+            with self.assertRaisesRegex(ValueError, "^not a sampler file$"):
+                files.read_samples(path)
 
     def run_card(self, body):
         """Build and run a native check against the quiet card in the same translation unit."""
@@ -58,17 +79,22 @@ int main(void)
             subprocess.run([program], env=env, check=True)
 
     def test_pipeline_handles(self):
-        """Both pipeline calls share one handle sequence and count their own requests, including empty ones."""
+        """Pipelines and descriptor sets share a handle sequence and count their own requests, including empty ones."""
         self.run_card(r"""
-	VkPipeline handles[5] = { 0 };
+	uint64_t handles[7] = { 0 };
+	VkDescriptorSetAllocateInfo info = { 0 };
 	assert(vkCreateGraphicsPipelines(NULL, 0, 0, NULL, NULL, NULL) == VK_SUCCESS);
 	assert(vkCreateComputePipelines(NULL, 0, 2, NULL, NULL, handles) == VK_SUCCESS);
-	assert(vkCreateGraphicsPipelines(NULL, 0, 2, NULL, NULL, handles + 2) == VK_SUCCESS);
-	for (unsigned i = 0; i < 4; i++)
+	assert(vkAllocateDescriptorSets(NULL, &info, NULL) == VK_SUCCESS);
+	info.descriptorSetCount = 2;
+	assert(vkAllocateDescriptorSets(NULL, &info, handles + 2) == VK_SUCCESS);
+	assert(vkCreateGraphicsPipelines(NULL, 0, 2, NULL, NULL, handles + 4) == VK_SUCCESS);
+	for (unsigned i = 0; i < 6; i++)
 		assert(handles[i] == HANDLE_BASE + HANDLE_STEP * (i + 1));
-	assert(!handles[4]);
+	assert(!handles[6]);
 	assert(made[AT_vkCreateGraphicsPipelines] == 2);
 	assert(made[AT_vkCreateComputePipelines] == 1);
+	assert(made[AT_vkAllocateDescriptorSets] == 2);
 """)
 
     def test_memory_requirements(self):

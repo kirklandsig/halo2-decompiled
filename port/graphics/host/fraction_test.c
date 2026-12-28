@@ -69,11 +69,14 @@ static float float_of(uint32_t bits)
    24 bits of the word */
 static uint32_t word_of_bits(uint32_t bits)
 {
-	uint32_t const e = bits >> 23 & 255, m = (bits & 0x7fffffu) | 0x800000u, s = 126 - e;
-	uint32_t const shift = s <= 24 ? s : 31, depth = s <= 24 ? (m + ((1u << shift) >> 1)) >> shift : 0;
+	uint32_t const exponent = bits >> 23 & 255;
+	uint32_t const significand = (bits & 0x7fffffu) | 0x800000u;
+	uint32_t const shift_count = 126 - exponent;
+	uint32_t const shift = shift_count <= 24 ? shift_count : 31;
+	uint32_t const depth = shift_count <= 24 ? (significand + ((1u << shift) >> 1)) >> shift : 0;
 	if (bits == 0 || bits > 0x7f800000u)
 		return 0;
-	return e >= 127 ? PORT_DEPTH_MAX : depth;
+	return exponent >= 127 ? PORT_DEPTH_MAX : depth;
 }
 
 /* Rounds 1/b to the nearest float from a nearby estimate, following
@@ -84,20 +87,21 @@ static uint32_t word_of_bits(uint32_t bits)
    or the estimate lies more than eight steps outside the range. */
 static inline float inverse(float b, float near)
 {
-	uint32_t const bits = bits_of(b), size = bits & 0x7fffffffu, m = (size & 0x7fffffu) | 0x800000u;
+	uint32_t const bits = bits_of(b), size = bits & 0x7fffffffu;
+	uint32_t const significand = (size & 0x7fffffu) | 0x800000u;
 	int32_t const first = (int32_t)(bits_of(near) & 0x7fffffffu), start = (int32_t)((0x7f000000u - size) & 0x7f800000u);
 	int32_t const end = start | 0x7fffff, from = first < start ? start : first > end ? end : first;
 	uint32_t const steps = ((uint32_t)from & 0x7fffffu) | 0x800000u;
-	/* Start four steps low. In the doubled remainder, 8*m accounts for
-	   those four steps and another m rounds to the nearest step. */
-	int32_t rest = (int32_t)(9 * m - steps * (2 * m)), made = from - 4, k;
+	/* Start four steps low. In the doubled remainder, eight times the significand
+	   accounts for those four steps and one more rounds to the nearest step. */
+	int32_t rest = (int32_t)(9 * significand - steps * (2 * significand)), made = from - 4, k;
 	uint32_t const exponent_span = 252u << 23, max_distance = 8;
 	/* Bias the unsigned difference so distances from -max_distance through +max_distance start at zero. */
 	int const can_correct = size - (1u << 23) < exponent_span &&
 		(uint32_t)first - (uint32_t)from + max_distance < 2 * max_distance + 1;
 	for (k = 2; k >= 0; k--)
 	{
-		int32_t const less = (int32_t)((uint32_t)rest - (m << (k + 1)));
+		int32_t const less = (int32_t)((uint32_t)rest - (significand << (k + 1)));
 		if (less >= 0)
 		{
 			rest = less;
@@ -113,8 +117,8 @@ static inline float inverse(float b, float near)
    16 steps below that estimate to 15 above it in the root's significand. */
 static inline float root(float x, float near)
 {
-	uint32_t const bits = bits_of(x), e = bits >> 23, start = (e + 127) >> 1 << 23;
-	uint32_t const radicand_low = ((bits & 0x7fffffu) | 0x800000u) << (24 - (e & 1));
+	uint32_t const bits = bits_of(x), exponent = bits >> 23, start = (exponent + 127) >> 1 << 23;
+	uint32_t const radicand_low = ((bits & 0x7fffffu) | 0x800000u) << (24 - (exponent & 1));
 	int32_t const first = (int32_t)bits_of(near), end = (int32_t)(start | 0x7fffffu);
 	uint32_t const from = (uint32_t)(first < (int32_t)start ? (int32_t)start : first > end ? end : first);
 	uint32_t steps = from - start + 0x800000u - 16;
@@ -136,16 +140,21 @@ static inline float root(float x, float near)
    of floats, including values between depth steps, negatives and NaN. */
 static void other_floats(void)
 {
+	/* A quiet NaN, the smallest negative subnormal in magnitude and -1. */
+	static uint32_t const extra[] = { 0x7fc00000u, 0x80000001u, 0xbf800000u };
 	unsigned long tried = 0, wrong = 0;
 	uint32_t bits;
+	unsigned i;
 	for (bits = 0; bits < 0x40000000u; bits += 977)
 	{
 		tried++;
 		wrong += word_of_bits(bits) != port_vulkan_depth_word(float_of(bits));
 	}
-	wrong += word_of_bits(0x7fc00000u) != port_vulkan_depth_word(float_of(0x7fc00000u));
-	wrong += word_of_bits(0x80000001u) != port_vulkan_depth_word(float_of(0x80000001u));
-	wrong += word_of_bits(0xbf800000u) != port_vulkan_depth_word(-1.0f);
+	for (i = 0; i < sizeof(extra) / sizeof(extra[0]); i++)
+	{
+		tried++;
+		wrong += word_of_bits(extra[i]) != port_vulkan_depth_word(float_of(extra[i]));
+	}
 	printf("fraction other floats %lu, %lu wrong\n", tried, wrong);
 	test_check("the shift and the processor agree on floats that are no word's fraction", !wrong);
 }

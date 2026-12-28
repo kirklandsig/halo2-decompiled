@@ -63,7 +63,7 @@ static void __cdecl way_out_heard(unsigned long number, unsigned short left, uns
 			"neither the main thread nor the one that overflowed",
 			g_overflowed_thread != 0 && me != g_overflowed_thread && me != g_main_thread);
 	}
-	printf("done %s\n", test_failures ? "with failures" : "ok");
+	test_done();
 	_flushall();
 }
 
@@ -149,7 +149,7 @@ static int run_way_out(const char *mode, void *library)
 	*hook = way_out_heard;
 	_flushall();
 	if (crash)
-		*(volatile int *)16 = 1;
+		*(volatile int *)16 = 1; /* Deliberately fault in the unmapped first page. */
 	if (test_same(mode, "overflow"))
 	{
 		g_overflowed_thread = g_main_thread;
@@ -194,7 +194,7 @@ static void __cdecl event_heard(unsigned long number, unsigned short left, unsig
 	TEST_CHECK("port_windows_gamepads_motors_off", g_twice
 		? "the stop comes after the first press's exit-time functions have begun (from the second press)"
 		: "the stop comes before the exit-time functions begin", g_twice ? g_exit_begun != 0 : g_exit_begun == 0);
-	printf("done %s\n", test_failures ? "with failures" : "ok");
+	test_done();
 	_flushall();
 }
 

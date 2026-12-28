@@ -8,15 +8,15 @@ import types
 from winplay import geometry
 from winplay.player import common, hunts, progress, structures
 from winplay.tests.support import change, check, put_back
-from winplay.tests.level_worlds import answer_of, still_answer, waiting_thread, with_planner
+from winplay.tests.level_worlds import still_answer, waiting_thread, with_planner
 from winplay.tests.worlds import (
-    CURRENT_STRUCTURE, DEFAULT_BOXES, PLAYER_UNITS, VOLUME_HAS_ALL, last_rows, level_report_text, script_call,
+    CURRENT_STRUCTURE, PLAYER_UNITS, SHORT_INTEGER, VOLUME_HAS_ALL, last_rows, level_report_text, script_call,
     script_volume_test, stand_in_ways)
-from winplay.tests.fight_worlds import FightWatcher, FightWorld, SquadWorld, fire_world_run
+from winplay.tests.fight_worlds import FightWatcher, FightWorld, SquadWorld, fight_answer, fire_world_run
 
 
 # Constant types in a script expression (e_hs_type).
-HS_REAL, HS_SHORT, HS_AI = 6, 7, 19
+HS_REAL, HS_AI = 6, 19
 VITALITY_035_BITS = 0x3eb33333  # 0.35 as a single-precision script constant
 
 
@@ -111,7 +111,7 @@ def level_hunt_first():
             other = [(0x002c0001, 44) + t[2:] for t in got if t[1] == 40]
             if self.waits == [12] or not self.waits:
                 structure = script_call(CURRENT_STRUCTURE)
-                condition = script_call(structures.LEVEL_EQUAL, structure, ("value", HS_SHORT, 0))
+                condition = script_call(structures.LEVEL_EQUAL, structure, ("value", SHORT_INTEGER, 0))
                 got = [t for t in got if t[1] != 40] + [waiting_thread(0x00280000, 40, condition)]
             return got + other
     w, lv, hunted = squad_run(TwoWorld)
@@ -231,7 +231,7 @@ def level_early_stand():
 
 # The search timer runs for a squad wait and stops when the script switches to a volume wait.
 POPULATION = script_call(common.LEVEL_LIVING[0], ("value", HS_AI, 20))
-SQUAD_GONE = script_call(structures.LEVEL_EQUAL, POPULATION, ("value", HS_SHORT, 0))
+SQUAD_GONE = script_call(structures.LEVEL_EQUAL, POPULATION, ("value", SHORT_INTEGER, 0))
 PLAYERS_INSIDE = script_volume_test(12, VOLUME_HAS_ALL, PLAYER_UNITS)
 STANDS_AT = {"unit centre": [0.0, 0.0, 1.0]}
 
@@ -243,10 +243,10 @@ def waits_for(expr):
 
 def standing_answer(**more):
     """A level answer that stands for script 40 at volume 9's passed wait, with these fields besides."""
-    w = FightWorld([0.0, 0.0, 1.6], {9: DEFAULT_BOXES[9]}, (9,))
-    lv = answer_of(w, FightWatcher)
-    lv._row = lambda *a: None
-    for name, value in dict(dict(stand_for=[40, 0.0], hop={}, gain_at=0.0, passed=[(40, 9)]), **more).items():
+    # Keep the real push method so an unexpected movement command fails the timer checks.
+    lv = fight_answer()
+    lv.stand_for, lv.hop, lv.gain_at, lv.passed = [40, 0.0], {}, 0.0, [(40, 9)]
+    for name, value in more.items():
         setattr(lv, name, value)
     return lv
 

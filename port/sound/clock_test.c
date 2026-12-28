@@ -376,24 +376,21 @@ static int rooms(LONG room_highs, float decay_highs)
 
 int main(int argc, char **argv)
 {
-    if (argc > 2 && !strcmp(argv[1], "play")) {
-        int code = play(argv[2]);
-        if (code)
-            return code;
+    int code;
+    if (argc > 2 && !strcmp(argv[1], "play"))
+        code = play(argv[2]);
 #ifdef __linux__
-    } else if (argc == 4 && !strcmp(argv[1], "rooms")) {
-        int code = rooms(strtol(argv[2], NULL, 10), (float)atof(argv[3]));
-        if (code)
-            return code;
-    } else if (argc == 2 && !strcmp(argv[1], "jump")) {
-        int code = jump();
-        if (code)
-            return code;
+    else if (argc == 4 && !strcmp(argv[1], "rooms"))
+        code = rooms(strtol(argv[2], NULL, 10), (float)atof(argv[3]));
+    else if (argc == 2 && !strcmp(argv[1], "jump"))
+        code = jump();
 #endif
-    } else {
+    else {
         printf("usage: clock_test play PAUSES | rooms HIGHS RATIO | jump\n");
         return 2;
     }
+    if (code)
+        return code;
     printf("DONE\n");
     return 0;
 }

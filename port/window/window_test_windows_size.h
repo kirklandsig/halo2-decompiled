@@ -107,8 +107,8 @@ static struct full_frame full_frame(void)
 
 enum opening_result { FRAME_NOT_SHOWN, WINDOW_NOT_FOUND, WINDOW_FOUND };
 
-/* Present the first frame and report how far the opening got.
-   The wide test reports either failure as a failure to open. */
+/* Present the first frame and return how far the opening got: whether the
+   frame was shown, and whether the system then has the window. */
 static enum opening_result show_and_find_window(unsigned width, unsigned height)
 {
 	if (!present_sized(width, height, 1))
@@ -216,7 +216,7 @@ static void resize_alt_enter(void)
 {
 	struct port_window_status status;
 	const struct full_frame full = full_frame();
-	int waited, inside;
+	int waited, inside, entered_fullscreen;
 	char text[200];
 	post_alt_key(SCAN_ALT, TEST_VIRTUAL_ALT, 1);
 	post_alt_key(SCAN_ENTER, TEST_VIRTUAL_ENTER, 1);
@@ -227,8 +227,9 @@ static void resize_alt_enter(void)
 	waited = present_until_over(full.width, full.height, 7, 1000);
 	inside = client_is(full.across, full.down);
 	port_window_read_status(&status);
-	test_check("fullscreen", "Alt+Enter: full screen", status.fullscreen == 1 && status.switches == 3 && inside);
-	if (!(status.fullscreen == 1 && status.switches == 3 && inside))
+	entered_fullscreen = status.fullscreen == 1 && status.switches == 3 && inside;
+	test_check("fullscreen", "Alt+Enter: full screen", entered_fullscreen);
+	if (!entered_fullscreen)
 	{
 		snprintf(text, sizeof(text), "Alt+Enter: full screen %d, switches %lu, waited %d ms, inside %u x %u",
 			status.fullscreen, status.switches, waited, status.width, status.height);
@@ -283,11 +284,8 @@ static void mode_wide(void)
 	struct test_rect display;
 	unsigned full_width, full_height;
 	test_wide = 1;
-	if (show_and_find_window(100, 90) != WINDOW_FOUND)
-	{
-		test_check("wide", "the window opens", 0);
+	if (!open_sized_window("wide", 100, 90))
 		return;
-	}
 	test_check("wide", "a frame of 100 x 90 at scale 3: 400 x 270",
 		client_is(400, 270) && compare_fitted(100, 90, 100 * 4) == 0);
 	drag_inside(480, 270);
@@ -302,6 +300,26 @@ static void mode_wide(void)
 	present_until_over(full_width, full_height, 3, 1000);
 	test_check("wide", "full screen: the picture as wide as the display, black bars above and below",
 		over_display(NULL) && compare_fitted(full_width, full_height, full_width * 4) == 0);
+}
+
+/* HALO2_PORT_WINDOW_FIT=stretch: the window opens at the frame's shape, and at each size that the player
+   gives it the picture fills it. The sizes are whole multiples of the frame, another one across than down,
+   where the system's stretch is exact */
+static void mode_stretch(void)
+{
+	test_stretched = 1;
+	if (!open_sized_window("stretch", 100, 90))
+		return;
+	test_check("stretch", "a frame of 100 x 90 at scale 3: 300 x 270",
+		client_is(300, 270) && compare_fitted(100, 90, 100 * 4) == 0);
+	drag_inside(500, 270);
+	present_sized(100, 90, 2);
+	test_check("stretch", "a wider window (500 x 270 inside): the picture over all of it, no bars",
+		client_is(500, 270) && compare_fitted(100, 90, 100 * 4) == 0);
+	drag_inside(300, 450);
+	present_sized(100, 90, 3);
+	test_check("stretch", "a taller one (300 x 450 inside): the same",
+		client_is(300, 450) && compare_fitted(100, 90, 100 * 4) == 0);
 }
 
 /* Find the largest whole scale that fits, allowing for the window frame.
@@ -637,7 +655,8 @@ struct test_monitor
 
 static struct
 {
-	int monitor, monitor_info, desktop, metrics, work;
+	int monitor, desktop, metrics, work;
+	_Bool monitor_info_fails;
 	struct test_rect monitor_rect, metrics_rect;
 	unsigned long asked_desktop, asked_metrics, asked_work;
 } fake;
@@ -653,13 +672,14 @@ static void *TEST_SYSTEM_CALL fake_monitor_of(void *window, uint32_t flags)
 
 static int TEST_SYSTEM_CALL fake_monitor_info(void *monitor, void *info)
 {
+	struct test_monitor *record = info;
 	if (monitor != FAKE_MONITOR)
 		return system_monitor_info(monitor, info);
-	if (fake.monitor_info == READ_FAIL)
+	if (fake.monitor_info_fails)
 		return 0;
-	((struct test_monitor *)info)->whole = fake.monitor_rect;
-	((struct test_monitor *)info)->work = fake.monitor_rect;
-	((struct test_monitor *)info)->flags = 1;
+	record->whole = fake.monitor_rect;
+	record->work = fake.monitor_rect;
+	record->flags = 1;
 	return 1;
 }
 
@@ -823,7 +843,7 @@ static void display_by_name(void)
 static void display_named_without_place(void)
 {
 	int ok;
-	fake.monitor_info = READ_FAIL;
+	fake.monitor_info_fails = 1;
 	ok = switch_until_over(NULL, 1000);
 	test_check("display", "the named display's place failing: full screen over the desktop window's rectangle, not "
 		"the metrics' 900 x 700", ok && !same_rect(&display_desktop, &display_metrics));
@@ -837,7 +857,7 @@ static void display_not_named(void)
 {
 	int ok;
 	fake.monitor = READ_FAIL;
-	fake.monitor_info = READ_SYSTEM;
+	fake.monitor_info_fails = 0;
 	ok = switch_until_over(NULL, 1000);
 	test_check("display", "no display named for the window: full screen over the desktop window's rectangle, not "
 		"the metrics' 900 x 700", ok);
@@ -944,6 +964,7 @@ static void mode_display_none(void)
 	struct port_window_status status;
 	struct test_rect before, at, metrics;
 	enum opening_result result;
+	int restored;
 	if (!give_stand_ins())
 		return;
 	set_rect(&metrics, 0, 0, 900, 700);
@@ -975,8 +996,9 @@ static void mode_display_none(void)
 	switch_off();
 	wait_back(320, 240, 3, &before, 1000, "display-none");
 	system_window_rect(test_window, &at);
-	test_check("display", "full screen off: the window back as before", same_rect(&at, &before));
-	if (!same_rect(&at, &before))
+	restored = same_rect(&at, &before);
+	test_check("display", "full screen off: the window back as before", restored);
+	if (!restored)
 	{
 		char text[200];
 		snprintf(text, sizeof(text), "before full screen the window was at (%ld, %ld) to (%ld, %ld)",

@@ -8,6 +8,9 @@
 #include "../../runtime/host_input.h"
 #include "../../runtime/host_settings.h"
 
+/* Indices in the analog button array defined by runtime/host_input.h. */
+enum { BUTTON_A = 0, BUTTON_X = 2, BUTTON_Y = 3 };
+
 static unsigned present; /* One bit per pad that input.c knows about. */
 static int enabled, swap_xy_buttons;
 
@@ -38,14 +41,14 @@ static void update_pad(int port, int reading)
 		   Polling for connections leaves the tap pending. */
 		if (reading && port == 0 && session->tap)
 		{
-			pad.analog[0] = 255;
+			pad.analog[BUTTON_A] = 255;
 			session->tap = 0;
 		}
 		if (swap_xy_buttons)
 		{
-			unsigned char x = pad.analog[2];
-			pad.analog[2] = pad.analog[3];
-			pad.analog[3] = x;
+			unsigned char x = pad.analog[BUTTON_X];
+			pad.analog[BUTTON_X] = pad.analog[BUTTON_Y];
+			pad.analog[BUTTON_Y] = x;
 		}
 		port_gamepad_touch(port, pad.touch);
 		port_gamepad_set_state(port, pad.buttons, pad.analog,

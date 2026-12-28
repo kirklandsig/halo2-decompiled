@@ -5,7 +5,7 @@ On stretches marked "edges", check proposed steps against the unit's track and t
 
 import math
 
-from winplay.geometry import angles, bearing, flat, frame_to_world, off, off_leg
+from winplay.geometry import angles, bearing, flat, off, off_leg
 from winplay.player.common import (
     FOOTING, LEVEL_VITALS_EVERY, MOVER_EVERY, MOVER_FAR, MOVER_FAST, MOVER_HIGH, MOVER_WARY, WAY_HIGH)
 from winplay.player.pushes import reads_for
@@ -100,8 +100,7 @@ class Movers:
         if not edges or self.frame is None:
             return True
         p = [u[0] + far * math.cos(math.radians(degrees)), u[1] + far * math.sin(math.radians(degrees)), u[2]]
-        lines = [[q["at"] for q in self.track]] + [
-            [frame_to_world(self.frame, q) for q in self.ways["ways"].get(v, ())] for v in edges]
+        lines = [[q["at"] for q in self.track]] + [self.way_places(v) for v in edges]
         return any(abs(u[2] - a[2]) <= WAY_HIGH and off_leg(p, a, b) <= FOOTING
                    for line in lines for a, b in zip(line, line[1:]))
 

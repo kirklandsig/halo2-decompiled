@@ -185,11 +185,15 @@ class Stands:
 
     # ---- the view
 
+    def turn_reads(self, degrees):
+        """Return the number of gamepad reads to turn through the given angle in either direction."""
+        return reads_for(abs(degrees), max(self.turn_rate, PUSH_RATE_MIN), STAND_TURN_READS)
+
     def turn_view(self, view, pad, now, second, r, point, doing, words):
         """One turn of a standing unit's view toward POINT, unless it is on it."""
         want = off(angles(r["direction"])[1], bearing(r["unit centre"], point))
         if abs(want) > LEVEL_FIGHT_AIM:
-            reads = reads_for(abs(want), max(self.turn_rate, PUSH_RATE_MIN), STAND_TURN_READS)
+            reads = self.turn_reads(want)
             self.look_push(view, pad, now, second, r, want, reads, "the level: %s, a turn %s %d reads (%.0f degrees to %s)" % (
                 doing, "left" if want > 0 else "right", reads, abs(want), words))
 
@@ -228,7 +232,7 @@ class Stands:
         self.looked_at = second
         if self.stands and self.stands[-1]["to"] is None:
             self.stands[-1]["looks"] = self.stands[-1].get("looks", 0) + 1
-        reads = reads_for(STAND_TURN, max(self.turn_rate, PUSH_RATE_MIN), STAND_TURN_READS)
+        reads = self.turn_reads(STAND_TURN)
         self.look_push(view, pad, now, second, r, -STAND_TURN, reads,
                        "the level: standing, a look round (a turn right %d reads)" % reads)
 

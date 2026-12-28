@@ -34,7 +34,7 @@ It does four things:
 | `reciprocal.h` | tables of one Intel processor's approximate reciprocals and reciprocal square roots. The console's results are [unknown](docs/c_library.md#host-differences) |
 | `x86_in_c.h` | the game's assembly in plain C++, for a processor that is not an x86 |
 | `not_x86/` | for the same: the copies of the game's source with those calls in the place of the blocks, and the vector calls of the port's own C files ([not_x86/README.md](not_x86/README.md)) |
-| `symbol_names.h` | how a function of the port's C code has to be called for the game's objects to find it |
+| `symbol_names.h`, `c_name_prefix.h` | how a function of the port's C code has to be called for the game's objects to find it, and what a C compiler puts before a C name |
 | `stdio.h`, `stdlib.h`, `string.h` and the others | the C library the game sees |
 | `math.h` | the same for its mathematical functions; on an x86 the sines, the arc tangents and the logarithms are the processor's own instructions, which the console's compiler wrote in their place |
 
@@ -75,7 +75,7 @@ such as `work` from [First steps for work](../README.md#first-steps-for-work).
 | `python3 port/compat/msvc_runtime_test.py` | the compiler layer's runtime as a game file reaches it, and 40,000 random numbers printed through it. `--target msvc --wine` as Windows programs, `--target linux` and `--compiler gcc` with the other layouts |
 | `python3 port/compat/host_differences_test.py` | measures how the Linux C library sorts ties and rounds numbers. [Differences](docs/c_library.md#host-differences) are for inspection and do not fail the test |
 | `python3 port/compat/failures_test.py`, `print_io_test.py` | that the runtime and this folder's test programs notice a full disk, no memory, a thread that does not start and a rounding mode that cannot be set |
-| `python3 port/compat/narrow_parameters.py`, `plain_waits.py`, `type_reports.py` | searches: parameters read in another width than their type's; loops that wait on plain memory; what a game built with the type checks has reported |
+| `python3 port/compat/narrow_parameters.py`, `plain_waits.py`, `type_reports.py` | searches: parameters read in another width than their type's; loops that wait on plain memory; what a game built with the type checks has reported. `components.py` finds rings in a graph for `plain_waits.py` and `evaluation_order_test.py` |
 
 **Values that nobody has set.** A folder's tests can be run with garbage in every variable and block of memory that
 was never written, which otherwise often holds 0 and hides a mistake: clang fills the variables, the C library of

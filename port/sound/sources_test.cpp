@@ -23,8 +23,8 @@ static bool pcm(unsigned bits, unsigned channels, const BYTE *data, const short 
    the same downwards from -300 and -32,000. */
 static void compressed(unsigned channels)
 {
-    enum { rate = 44100, blocks_per_second = rate / adpcm_frames_per_block,
-           blocks = 2, total_frames = blocks * adpcm_frames_per_block, word_bytes = 4, code_words = 8 };
+    enum { rate = 44100, blocks_per_second = rate / adpcm_frames_per_block, blocks = 2, word_bytes = 4, code_words = 8,
+           total_frames = blocks * adpcm_frames_per_block, step_index_offset = sizeof(short), last_step_index = 88 };
     unsigned word_stride = word_bytes * channels;
     WORD align = adpcm_bytes_per_channel * channels;
     XBOXADPCMWAVEFORMAT format = {{WAVE_FORMAT_XBOX_ADPCM, (WORD)channels, rate,
@@ -32,9 +32,9 @@ static void compressed(unsigned channels)
     BYTE data[blocks * 2 * adpcm_bytes_per_channel] = {};
     for (unsigned ch = 0; ch < channels; ++ch) {
         short initial = ch ? -300 : 200, next = ch ? -32000 : 32000;
-        memcpy(data + ch * word_bytes, &initial, 2);
-        memcpy(data + align + ch * word_bytes, &next, 2);
-        data[align + ch * word_bytes + 2] = 88;
+        memcpy(data + ch * word_bytes, &initial, sizeof(initial));
+        memcpy(data + align + ch * word_bytes, &next, sizeof(next));
+        data[align + ch * word_bytes + step_index_offset] = last_step_index;
         BYTE *word = data + word_bytes * (channels + ch);
         word[0] = ch ? 0xa9 : 0x21;
         word[1] = ch ? 0xcb : 0x43;

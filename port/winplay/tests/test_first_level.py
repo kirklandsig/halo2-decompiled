@@ -34,6 +34,16 @@ class DeviceWatcher:
         return self.world.power_group if spec[3] == "f32" else 0
 
 
+def poll_world(world, answer, samples, next_read, end, stop=None):
+    """Poll the view every frame, adding readings at least half a second apart until END or an early stop."""
+    while world.t < end and (stop is None or not stop()):
+        world.read()
+        if world.t >= next_read:
+            samples.append((world.t, world.values()))
+            next_read = round(world.t + 0.5, 3)
+        answer.poll(world, world.t, world.t, samples)
+
+
 def device_answer_world(limit=400.0, inverted=False, gone_at=None, **world):
     """The view answer in its walk, with the device answer, polled against a DeviceWorld that starts the player 1.75 from the
     flag: (world, answer)."""
@@ -47,14 +57,7 @@ def device_answer_world(limit=400.0, inverted=False, gone_at=None, **world):
     a = view.ViewAnswer(0.0, camera=(0, 1), device=d)
     a.phase, a.inverted, a.next_at = "walk", inverted, 1e9
     a.frame_time = DeviceWorld.FRAME
-    samples, t, next_read = [], 0.0, 0.0
-    while t < limit and d.state != "done":
-        w.read()
-        t = w.t
-        if t >= next_read:
-            samples.append((t, w.values()))
-            next_read = round(t + 0.5, 3)
-        a.poll(w, t, t, samples)
+    poll_world(w, a, [], next_read=0.0, end=limit, stop=lambda: d.state == "done")
     return w, a
 
 
@@ -69,6 +72,9 @@ def device_answer():
     control's front, turns the view onto it and presses the action button until the group reads 1.0; the stick's turn way and
     the reads' sizes are learnt (a turn stick that turns the other way, a look inverted, a slower walk). The pushes are timed
     in reads ("+Nr"), each with a note."""
+    # The first frame must supply a sample even when the run lasts less than half a second.
+    first, answer = device_answer_world(limit=DeviceWorld.FRAME)
+    assert first.reads == 1 and answer.phase == "device", (first.reads, answer.phase)
     notes = []
     for name, kw in (("normal", {}), ("the turn stick the other way", {"turn": 6.0}),
                      ("the look inverted", {"pitch": -4.0, "inverted": True}),
@@ -170,9 +176,12 @@ def device_blocked():
     d.restart(1.0)
     assert d.summary()["row count"] == 1
     d.power = 1.0
-    for flags in range(4):
-        for dev in range(4):
-            assert d.usable({"group flags": flags, "device flags": dev}) == (flags != 3 and dev < 2)
+    # Include an unrelated high bit so the check distinguishes masks from numeric limits.
+    group_mask, device_bit = 0b11, 0b10
+    for flags in range(8):
+        for dev in range(8):
+            blocked = (flags & group_mask) == group_mask or (dev & device_bit) != 0
+            assert d.usable({"group flags": flags, "device flags": dev}) == (not blocked), (flags, dev)
 
 
 def volume_others(n):
@@ -229,14 +238,7 @@ def volume_world_run(limit=400.0, path=((0.0, 0.0), (5.0, 0.0), (5.0, 5.0)), bef
     a.phase, a.next_at = "device", 1e9
     a.walked_at = walked_at if walked else None
     a.frame_time = DeviceWorld.FRAME
-    next_read = round(t + 0.5, 3)
-    end = t + limit
-    while w.t < end:
-        w.read()
-        if w.t >= next_read:
-            samples.append((w.t, w.values()))
-            next_read = round(w.t + 0.5, 3)
-        a.poll(w, w.t, w.t, samples)
+    poll_world(w, a, samples, next_read=round(t + 0.5, 3), end=t + limit)
     return w, a
 
 
@@ -341,6 +343,13 @@ def volume_left_alone():
         "TypeError" in a.volume.problem, a.volume.problem
 
 
+def check_standing_after(rows, prefix):
+    """Return the first event matching PREFIX and check that the player makes no further moves."""
+    start = next(i for i, row in enumerate(rows) if row["what"].startswith(prefix))
+    assert not any(row["what"].startswith(("forward", "a turn", "a step")) for row in rows[start:]), rows[start:start + 4]
+    return rows[start]
+
+
 @check
 def volume_lifted():
     """The level lifts the player out of the box's top: it stands, with no push after the lift began."""
@@ -348,9 +357,7 @@ def volume_lifted():
     v = a.volume
     s = v.summary()
     assert v.state == "lifted" and w.lifted >= 4.0 and s["lift top"] >= 3.9 and s["lifted at run second"], s
-    lift_row = next(i for i, r in enumerate(v.rows) if r["what"].startswith("carried up out of volume 0"))
-    assert not any(r["what"].startswith(("forward", "a turn", "a step")) for r in v.rows[lift_row:]), \
-        v.rows[lift_row:][:4]
+    check_standing_after(v.rows, "carried up out of volume 0")
     text = answer_lines(a)
     assert "Carried up out of the box's top at run second" in text, text
 
@@ -364,10 +371,8 @@ def volume_carried():
     s = v.summary()
     assert v.state == "carried" and w.carried >= 20.0 and s["carried at run second"] and \
         s["carried most"] >= 19.0 and s["lifted at run second"] is None, (v.state, w.carried, s)
-    carry_row = next(i for i, r in enumerate(v.rows) if r["what"].startswith("carried out of volume 0"))
-    assert "after our last push ended: standing" in v.rows[carry_row]["what"], v.rows[carry_row]
-    assert not any(r["what"].startswith(("forward", "a turn", "a step")) for r in v.rows[carry_row:]), \
-        v.rows[carry_row:][:4]
+    carry_row = check_standing_after(v.rows, "carried out of volume 0")
+    assert "after our last push ended: standing" in carry_row["what"], carry_row
     text = answer_lines(a)
     assert "Carried out of the box with no push of ours at run second" in text, text
     w, a = volume_world_run(limit=200.0, global_index=-1)

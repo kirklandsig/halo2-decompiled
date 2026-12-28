@@ -62,6 +62,7 @@ LINK_LIBS = ["-lpthread", "-ldl", "-lm"]
 # A busy machine can stretch the elapsed time of a working test without increasing its CPU time.
 PROCESSOR_SECONDS = 900
 STILL_SECONDS = 120
+MIN_PROGRESS_SECONDS = 0.5  # Reset the inactivity timer after more than this much CPU time.
 
 COMPAT = "port/compat"    # the compiler layer's folder (test.py's --compat)
 _GAME_CXX = []            # the command for a game object, once it was asked for (game_cxx), by one thread at a time
@@ -112,7 +113,7 @@ def run_test_program(command, env, most=PROCESSOR_SECONDS, still=STILL_SECONDS):
                 if used is None:
                     stop = now - started > most
                 else:
-                    if used - moved > 0.5:
+                    if used - moved > MIN_PROGRESS_SECONDS:
                         moved, moved_at = used, now
                     stop = used > most or now - moved_at > still
                 if stop:
@@ -156,14 +157,19 @@ def nm_tool():
     sys.exit("test.py: no nm tool found")
 
 
+# nm marks global code, initialized data, zero-initialized data and read-only data with these letters.
+NM_DEFINITIONS = "TDBR"
+NM_UNDEFINED = "U"
+
+
 def symbols(obj, defined):
     p = subprocess.run([nm_tool(), obj], capture_output=True, text=True)
     out = []
     for line in p.stdout.splitlines():
         parts = line.split()
-        if defined and len(parts) == 3 and parts[1] in "TDBR":
+        if defined and len(parts) == 3 and parts[1] in NM_DEFINITIONS:
             out.append(parts[2])
-        elif not defined and len(parts) == 2 and parts[0] == "U":
+        elif not defined and len(parts) == 2 and parts[0] == NM_UNDEFINED:
             out.append(parts[1])
     return out
 
@@ -288,8 +294,17 @@ def run_test(test, objs, log, env=None, tag=None):
     return exe and run_built(exe, log, env, tag)
 
 
-def link_test(obj, objs, exe, test, log):
-    """Link a test object with the device and return the executable path or None on failure."""
+def compile_and_link_test(test, objs, log, compiler, tag="", *, require_clean=False):
+    """Build a test and return its executable path or None. Host tests also fail on compiler diagnostics."""
+    src = GRAPHICS / test
+    stem = src.stem + tag
+    obj = OUT / (stem + ".o")
+    exe = OUT / stem
+    p = run(compiler + ["-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
+    if p.returncode != 0 or (require_clean and p.stderr.strip()):
+        print("%s: the test did not compile%s" % (test, " cleanly" if require_clean else ""))
+        print(p.stderr.strip()[-3000:])
+        return None
     p = run(LINK + [str(obj)] + objs + LINK_LIBS + ["-o", str(exe)], log)
     if p.returncode != 0:
         print("%s: the test did not link" % test)
@@ -300,15 +315,7 @@ def link_test(obj, objs, exe, test, log):
 
 def build_test(test, objs, log):
     """builds and links one test program: its path, or None"""
-    src = GRAPHICS / test
-    obj = OUT / (src.stem + ".o")
-    exe = OUT / src.stem
-    p = run(game_cxx() + ["-I", str(OUT), "-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
-    if p.returncode != 0:
-        print("%s: the test did not compile" % test)
-        print(p.stderr.strip()[-3000:])
-        return None
-    return link_test(obj, objs, exe, test, log)
+    return compile_and_link_test(test, objs, log, game_cxx() + ["-I", str(OUT)])
 
 
 # main() builds the Vulkan loader stand-in here. run_built uses it for Vulkan runs without their own
@@ -356,15 +363,8 @@ def run_built(exe, log, env=None, tag=None, shapes="0", words=()):
 
 def run_host_test(test, objs, log, tag=""):
     """builds, links and runs one host C test (HOST_TESTS); tag names another build of the device's"""
-    src = GRAPHICS / test
-    obj = OUT / (src.stem + tag + ".o")
-    exe = OUT / (src.stem + tag)
-    p = run(RUNTIME_CC + ["-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
-    if p.returncode != 0 or p.stderr.strip():
-        print("%s: the test did not compile cleanly" % test)
-        print(p.stderr.strip()[-3000:])
-        return None
-    if link_test(obj, objs, exe, test, log) is None:
+    exe = compile_and_link_test(test, objs, log, RUNTIME_CC, tag, require_clean=True)
+    if exe is None:
         return None
     env = dict(os.environ)
     env["HALO2_PORT_SHAPES"] = "0"
@@ -372,7 +372,7 @@ def run_host_test(test, objs, log, tag=""):
     env["CODE_TEST_FOLDER"] = str(OUT / ("code-host%s" % tag))
     output, errors, status = run_test_program([exe], env)
     log.append("$ %s\n%s%s" % (exe, output, errors))
-    (OUT / (src.stem + tag + ".out")).write_text(output)
+    exe.with_name(exe.name + ".out").write_text(output)
     return test_result(output, status)
 
 

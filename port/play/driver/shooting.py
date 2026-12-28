@@ -14,12 +14,14 @@ from driver.view import look_lines
 from driver.weapons import OTHER_WEAPON
 
 PULL_UP = 3                 # ticks that the trigger is up between two pulls
+MAX_FIRE_DELAY_TICKS = 8    # how far ahead to schedule a shot at the end of a turn
 # ticks the trigger is held on after a sample, and at a stretch: a weapon that charges fires as it is let go
 HOLD, HOLD_MOST = 15, 45
 BLOW_EVERY, THROW_EVERY = 25, 90
 THROWS = 3                  # grenades in one fight
 SWAP_AFTER = 12             # full bursts at one target before the other weapon
 ALIGNED = 25                # ticks after a look at something in which the view is left alone
+WALK_VIEW = ("tilt", "turn")  # changes to the view that aiming cancels
 
 
 def due(f, name, tick, every):
@@ -32,9 +34,8 @@ class Shooting:
 
     def aim_and_fire(self, f, tick, pos, yaw, pitch, d, a, seeing):
         """One sample of a fight with the enemy a, d away: the view, the hands and the feet."""
-        s, pace = self.s, self.running_pace()
-        for k in ("tilt", "turn"):
-            s.pop(k, None)
+        pace = self.running_pace()
+        self.forget(WALK_VIEW)
         if self.stood(f, tick):
             return
         self.step_over(f, pos, tick)
@@ -72,8 +73,8 @@ class Shooting:
         may start firing when the current push of the look stick ends, soon ticks from now.
         A weapon change or grenade takes priority over a blow or a shot."""
         s, fire = self.s, None              # (the ticks from now the trigger is held from)
-        bursts = s.get("bursting") is not None and s["bursting"] == s.get("weapon")
-        no_shot = self.blade_in_hand() or self.no_shot(f, pos, d, a, bursts)
+        explosive = s.get("bursting") is not None and s["bursting"] == s.get("weapon")
+        no_shot = self.blade_in_hand() or self.no_shot(f, pos, d, a, explosive)
         self.weigh_harm(f, a)
         # (a blow goes over a small creature, and lets the left hand's weapon fall)
         fires_near = bool((s.get("left") or a.squad == SWARM) and (s.get("rounds") or (0,))[0])
@@ -85,10 +86,11 @@ class Shooting:
             if clear and on and not no_shot:
                 fire = 0
                 self.count_burst(f, tick)
-            elif clear and soon <= 8 and not no_shot and not bursts and (fires_near or d > self.o["melee"]):
+            elif (clear and soon <= MAX_FIRE_DELAY_TICKS and not no_shot and not explosive
+                  and (fires_near or d > self.o["melee"])):
                 fire = soon
         now, other = s.get("rounds") or (None, None)
-        press = self.other_weapon(f, tick) if fire == 0 or now == 0 and other or bursts and \
+        press = self.other_weapon(f, tick) if fire == 0 or now == 0 and other or explosive and \
                 s.get("on_deck") is not None else None
         press = press or clear and on and self.throw(f, tick, pos, d, a)
         if press:
@@ -101,14 +103,14 @@ class Shooting:
             return lines + self.trigger(f, tick, fire)
         return lines + self.let_go()
 
-    def no_shot(self, f, pos, d, a, bursts):
+    def no_shot(self, f, pos, d, a, explosive):
         """Return True to skip a shot that may go to waste or hurt the unit.
         With explosive rounds, skip shots at enemies that cannot see the unit, at targets less than 2 units
         away and between the platform's walls. With other rounds, stop after two bursts at an enemy that
         cannot see the unit unless the enemy is within ambush range at an ambush. A wall often blocks the shot."""
-        if bursts and (d < 2.0 or self.s.get("on_deck") is not None):
+        if explosive and (d < 2.0 or self.s.get("on_deck") is not None):
             return True
-        return a.sight in (0, -1) and (bursts or f.get("on_it", 0) >= 2 and
+        return a.sight in (0, -1) and (explosive or f.get("on_it", 0) >= 2 and
                                        not (d <= AMBUSH_REACH and self.ambush(pos)))
 
     def weigh_harm(self, f, a):
@@ -319,8 +321,7 @@ class Shooting:
             g["harm"] += g["left"] - left
         g.update(left=left, last=tick, n=g["n"] + 1)
         s["moving_at"] = tick
-        for k in ("tilt", "turn"):
-            s.pop(k, None)
+        self.forget(WALK_VIEW)
 
     def moving_over(self, tick, g):
         """Nobody to fire at: the trigger let go, and the look stick, or the view would turn on under the walk's next
@@ -329,7 +330,7 @@ class Shooting:
         if self.s.get("trigger") and not fights:
             self.send(["+0 " + line for _, line in self.let_go()])
         aim = g.pop("aim", None)
-        if aim and not fights and not self.s.keys() & {"turn", "tilt"} and \
+        if aim and not fights and self.s.keys().isdisjoint(WALK_VIEW) and \
                 self.now < aim["at"] + self.felt_after(self.running_pace()) + aim["long"]:
             self.send(["+0 stick right 0 0"])
         if g.get("since") is None or tick - g["last"] <= 10:

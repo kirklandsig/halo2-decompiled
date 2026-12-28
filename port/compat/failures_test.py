@@ -88,6 +88,13 @@ COUNTER = r"""
 int main(void)
 {
 	static unsigned short ids[3];
+	/* The test starts with an empty environment. Missing fields read as zero. */
+	if (number("RANGE", 0) || number("RANGE", 1))
+		return 1;
+	if (setenv("RANGE", "0x10", 1) || number("RANGE", 0) != 16 || number("RANGE", 1))
+		return 1;
+	if (setenv("RANGE", "0 0x20", 1) || number("RANGE", 0) || number("RANGE", 1) != 32)
+		return 1;
 	numbers = ids;
 	text_size = 3;
 	pass = 1;
@@ -174,9 +181,20 @@ def counts_on_a_full_disk(folder):
 
 
 def vector_test_failures(folder):
-    """The test of the vector calls fails without inputs, without the rounding mode it asks for and on a full disk."""
+    """Check the order of vector checksums and failures on missing inputs, rounding errors and a full disk."""
     vectors = build(folder, "vectors.c", VECTORS, "-mssse3", "-mfpmath=sse", "-ffp-contract=off", "-frounding-math",
                     "-Wl,--wrap=fesetround")
+
+    def read_slots(count):
+        """Read the slot number and operation name from each checksum line."""
+        lines = subprocess.check_output([vectors, count, "sums"], text=True).splitlines()
+        return [line.split()[1] for line in lines if line.startswith("  sum ")]
+
+    # A second input must reuse all the slots from the first, including the last comparison.
+    first = read_slots("1")
+    assert first and first == read_slots("2")
+    assert [int(slot.split("-")[0]) for slot in first] == list(range(len(first)))
+    assert first[-1].endswith("-comilt_sd")
     assert subprocess.run([vectors, "0"]).returncode == 1
     assert subprocess.run([vectors, "1"], env={"FAIL_ROUND": "1"}).returncode == 1
     with open("/dev/full", "wb") as full:

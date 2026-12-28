@@ -29,7 +29,9 @@ int PORT_HOST_CALL port_gamepad_claim(void);
 /* Call this when connecting a real gamepad. Until it disconnects, the
    runtime samples its buttons at the console's frame rate. A tap entirely
    between samples is lost. For other sources, such as scripts, the
-   runtime checks for presses at every change of state. A real gamepad's
+   runtime checks for presses at every change of state. So a press given to
+   the port before this call waits for the game's next read: it is the one
+   that brought the gamepad in, and it may be over by now. A real gamepad's
    sticks also get the reach of the console's (stick_reach.h). */
 void PORT_HOST_CALL port_gamepad_device(int port);
 /* Select how the runtime treats the next stick positions on this port.

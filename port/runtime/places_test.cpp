@@ -221,14 +221,16 @@ static const DWORD g_view_length = 0x4000000 - 0x3145000;
 /* The smallest range holds one graphics view. Check its length in whole 64 KB units. */
 static const DWORD g_minimum_range = g_view_length & ~0xfffful;
 
-/* Checks that port_host_places lists the game's and graphics memory ranges and says which are held.
-   LACKING identifies the graphics range still occupied after the last start, or zero for none. */
-static void check_list(int lacking)
+/* The view numbers index the list from port_host_places. Entry zero is the game's memory. */
+enum missing_view { NO_MISSING_VIEW, MISSING_FIRST_VIEW, MISSING_SECOND_VIEW };
+
+/* Checks that port_host_places lists the game's and graphics memory ranges and says which are held. */
+static void check_list(missing_view lacking)
 {
 #ifdef __ELF__
 	const int let_go = 0;
 #else
-	const int let_go = lacking == 1; /* the game's place ends in the first view's unit and goes with it */
+	const int let_go = lacking == MISSING_FIRST_VIEW; /* the game's place ends in the first view's unit and goes with it */
 #endif
 	int places_count, held = 0;
 	const port_host_place *places = port_host_places(&places_count);
@@ -314,14 +316,14 @@ static void check_both_places()
 	}
 }
 
-static void check_lacking_place(int lacking)
+static void check_lacking_place(missing_view lacking)
 {
 	const int mapped = port_host_map_twin(g_first_view, g_second_view, g_view_length);
 	/* Two failed attempts must produce one warning (output_checks.py).
 	   Where the first view has its place, mapping it alone proves that neither attempt left it mapped. */
 	TEST_CHECK("port_host_map_twin", "taken, with nothing mapped", mapped == PORT_HOST_TWIN_TAKEN &&
 		port_host_map_twin(g_first_view, g_second_view, g_view_length) == PORT_HOST_TWIN_TAKEN &&
-		port_host_map_twin(g_first_view, NULL, g_view_length) == (lacking == 1 ? PORT_HOST_TWIN_TAKEN : 0));
+		port_host_map_twin(g_first_view, NULL, g_view_length) == (lacking == MISSING_FIRST_VIEW ? PORT_HOST_TWIN_TAKEN : 0));
 }
 
 /* the places are there and the host gives no memory for them; said once too */
@@ -368,6 +370,12 @@ static void check_long_holder()
 /* ---- the ends a run is asked for ---- */
 
 #ifndef __ELF__
+/* Write the diagnostic to standard error before the process exits. */
+static void write_diagnostic(const char *text)
+{
+	_write(2, text, test_length(text));
+}
+
 static void end_first_process()
 {
 	if (!end_the_starter(41))
@@ -376,16 +384,16 @@ static void end_first_process()
 	Sleep(2000);
 	/* The second process should already be gone. windows_tests.py waits
 	   before reading stderr so it can catch this line if the process survives. */
-	_write(2, "the second process still runs\n", 30);
+	write_diagnostic("the second process still runs\n");
 }
 
 static void close_first_process()
 {
 	const int returned = close_the_starter(42);
 	Sleep(500);
-	_write(2, "the second process goes on\n", 27);
+	write_diagnostic("the second process goes on\n");
 	if (returned != 1)
-		_write(2, returned ? "the event could not be made\n" : "the first process did not answer\n", returned ? 28 : 33);
+		write_diagnostic(returned ? "the event could not be made\n" : "the first process did not answer\n");
 }
 #endif
 
@@ -418,8 +426,8 @@ int main(int count, char **words)
 	test_own_root();
 	const char *mode = getenv("HALO2_PORT_TEST_MODE"), *there = NULL;
 	mode = mode ? mode : "";
-	const int lacking = test_same(mode, "lacking") || test_same(mode, "no-start") ? 2 :
-		test_same(mode, "lacking-first") ? 1 : 0;
+	const missing_view lacking = test_same(mode, "lacking") || test_same(mode, "no-start") ? MISSING_SECOND_VIEW :
+		test_same(mode, "lacking-first") ? MISSING_FIRST_VIEW : NO_MISSING_VIEW;
 	const bool refused = test_same(mode, "refused");
 	const int again = port_host_places_again(&there);
 #ifdef __ELF__

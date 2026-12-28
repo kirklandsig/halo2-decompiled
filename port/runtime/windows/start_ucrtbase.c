@@ -43,8 +43,6 @@ int __cdecl __stdio_common_vsprintf(unsigned long long options, char *buffer, un
    messages to standard error instead of a window. Disabling fault reports
    makes abort exit with status 3, as it does in msvcrt.dll. Otherwise the
    DLL reports a fault to the system, which may show an error window. */
-int __cdecl port_windows_c_library_start(int *argc, char ***argv, char ***environment);
-
 int __cdecl port_windows_c_library_start(int *argc, char ***argv, char ***environment)
 {
 	_set_app_type(PORT_UCRT_CONSOLE_APP);
@@ -58,8 +56,6 @@ int __cdecl port_windows_c_library_start(int *argc, char ***argv, char ***enviro
 }
 
 /* the standard output: the DLL's stream 1, the one printf writes to */
-port_c_file *__cdecl port_windows_c_library_stdout(void);
-
 port_c_file *__cdecl port_windows_c_library_stdout(void)
 {
 	return __acrt_iob_func(1);

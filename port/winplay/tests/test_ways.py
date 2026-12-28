@@ -13,7 +13,7 @@ from winplay.player import choosing, common, level, scripts_read, stands, way_fi
 from winplay.tests.support import HERE, change, check, put_back
 from winplay.tests.test_goals import way_text
 from winplay.tests.worlds import (
-    DEFAULT_BOXES, VolumeWorld, first_walk, last_rows, level_report_text, stand_in_ways, volume_box)
+    DEFAULT_BOXES, EYE_ABOVE_CENTRE, VolumeWorld, first_walk, last_rows, level_report_text, stand_in_ways, volume_box)
 from winplay.tests.level_worlds import LevelWorld, StairWorld, StandWorld, WallWorld, level_world_run, stair_level
 
 
@@ -183,11 +183,13 @@ def way_start_line():
     """A start line gives the same places the file's own frame, also with the frame turned a quarter and the places turned back."""
     lvl = stair_level()
     places, (x, y, z) = stair_places(lvl), lvl["start"]
-    w2, a2 = stair_run(stand_in_ways({7: places}, start=(x, y, z - 0.6, 0.0)), lvl)
+    # The simulation starts at eye height. The way file records the unit's centre.
+    centre = (x, y, z - EYE_ABOVE_CENTRE)
+    w2, a2 = stair_run(stand_in_ways({7: places}, start=(*centre, 0.0)), lvl)
     s2 = a2.level.summary()["way file"]
     assert w2.passed and s2["frame from"] == "the way file's start line" and \
         s2["first read"] == [0.0, 0.0, 0.0, 0.0], (w2.passed, s2)
-    w3, a3 = stair_run(stand_in_ways({7: [[q[1], -q[0], q[2]] for q in places]}, start=(x, y, z - 0.6, 90.0)), lvl)
+    w3, a3 = stair_run(stand_in_ways({7: [[q[1], -q[0], q[2]] for q in places]}, start=(*centre, 90.0)), lvl)
     s3 = a3.level.summary()["way file"]
     assert w3.passed and abs(w3.passed[0][1] - w2.passed[0][1]) < 30.0 and abs(s3["first read"][3] + 90.0) < 0.1, (
         w3.passed, w2.passed, s3)
@@ -199,7 +201,7 @@ def way_joined_by_height():
     place over it on the upper floor."""
     lvl = stair_level()
     x, y, z = lvl["start"]
-    over = stand_in_ways({7: stair_places(lvl) + [[0.7 - x, 0.75 - y, 2.0]]}, start=(x, y, z - 0.6, 0.0))
+    over = stand_in_ways({7: stair_places(lvl) + [[0.7 - x, 0.75 - y, 2.0]]}, start=(x, y, z - EYE_ABOVE_CENTRE, 0.0))
     w, a = stair_run(over, dict(lvl, start=[1.2, 0.75, z]))
     n = first_walk(a)
     assert w.passed and n["joined"] in (4, 5), (w.passed, n)
@@ -344,29 +346,38 @@ def held_ways(most):
     return stand_in_ways({}, holds={9: {"tests": [(3, "not", 0), (5, "is", 0)], "most": most}})
 
 
+def check_released_hold(world, answer):
+    """Check that the player waits for the globals before approaching volume 9 and return the hold record."""
+    held = answer.level.summary()["way file"]["held"]
+    details = (world.passed, held, answer.level.hops[:2])
+    assert world.passed and world.passed[0][1] > 110.0, details
+    assert len(held) == 1 and 109.0 <= held[0]["to"] <= 116.0, details
+    assert answer.level.hops[0]["read at"] >= 109.0, details
+    return held[0]
+
+
 @check
 def way_hold():
     """Hold the player until global 3 is nonzero and global 5 is zero, or until the time limit expires.
     Even with a nearer wait at volume 12, the player stays put and visits volume 9 first."""
     w, a = level_world_run(limit=400.0, boxes=near_box(), waits=(9,), kind=HeldWorld, ways=held_ways(300.0))
-    h = a.level.summary()["way file"]["held"]
-    assert w.passed and w.passed[0][1] > 110.0 and len(h) == 1 and 109.0 <= h[0]["to"] <= 116.0 and \
-        "read as asked (1, 0)" in h[0]["why"] and a.level.hops[0]["read at"] >= 109.0, (w.passed, h)
+    hold = check_released_hold(w, a)
+    assert "read as asked (1, 0)" in hold["why"], (w.passed, hold)
     text = whole_text(a)
     assert "A hold on script 40's volume 9 (global 3 not 0 and global 5 is 0; 300 s at most)" in text, text
     two = {**near_box(), 12: ((0.5, -1.5, 0.8), 0.0, (0.4, 0.4, 2.0), common.VOLUME_NONE)}
     w, a = level_world_run(limit=400.0, boxes=two, waits=(9,), kind=HeldWorld, ways=held_ways(300.0), also=(42, 12))
-    b, hops = a.level.summary()["way file"]["held"], a.level.hops
-    assert w.passed and w.passed[0][1] > 110.0 and len(b) == 1 and 109.0 <= b[0]["to"] <= 116.0 and \
-        hops[0]["index"] == 9 and hops[0]["read at"] >= 109.0 and [q["index"] for q in hops] == [9, 12] and \
-        hops[1]["read at"] > w.passed[0][1], (w.passed, b, hops[:2])
+    competing_hold = check_released_hold(w, a)
+    hops = a.level.hops
+    assert [q["index"] for q in hops] == [9, 12] and hops[1]["read at"] > w.passed[0][1], (
+        w.passed, competing_hold, hops[:2])
 
     class NeverWorld(LevelWorld):
         script_globals = {3: 0, 5: 1}
     w, a = level_world_run(limit=400.0, boxes=near_box(), waits=(9,), kind=NeverWorld, ways=held_ways(50.0))
     c = a.level.summary()["way file"]["held"]
     assert w.passed and len(c) == 1 and "held 5" in c[0]["why"] and 68.0 <= c[0]["to"] <= 78.0, (w.passed, c)
-    return "a hold of %.0f s and one ended at its most" % (h[0]["to"] - h[0]["from"])
+    return "a hold of %.0f s and one ended at its most" % (hold["to"] - hold["from"])
 
 
 class PlaceWorld(StandWorld):

@@ -51,7 +51,9 @@ def keys_of(source):
         if isinstance(node, ast.Compare) and is_state(node.comparators[0]):
             named.add(text_of(node.left))
         if isinstance(node, ast.Subscript) and isinstance(node.ctx, (ast.Store, ast.Del)):
-            written |= {key_of(node.value)} | ({key_of(node)} if isinstance(node.ctx, ast.Store) else set())
+            written.add(key_of(node.value))
+            if isinstance(node.ctx, ast.Store):
+                written.add(key_of(node))
         if isinstance(called, ast.Attribute):
             if called.attr == "setdefault":
                 written.add(key_of(node))
@@ -103,5 +105,6 @@ def a_use_of_the_state_is_found():
     source = 's["a"] = 1; self.s["b"].append(2); s.setdefault("c", []); s.update({"d": 1}, e=2); s.get("f"); "g" in s\n' \
              's["h"]["x"] = 3; s.pop("i"); t["j"] = 1; del s["k"]; d.s.get("l", {}).pop(3); s[name] = 2\n' \
              'self.looks_again("m", 5); since_when(s, "n", 1, 2)\n'
+    assert keys_of('del s["outer"]["inner"]') == ({"outer"}, {"outer"})
     named, written = keys_of(source)
     assert (named, written) == (set("abcdefghiklmn"), set("abcdehlmn")), (named, written)

@@ -17,14 +17,25 @@ double sound_level(double volume)
     return pow(10, volume / 2000.0);
 }
 
-/* Whether BIN is anything but a speaker in a corner. (Of the corners the odd
-   ones are on the right.) */
-#define no_corner(bin) ((bin) > bin_last_speaker || (bin) == bin_centre || (bin) == bin_low)
-
-/* Given a corner bin, return true for the rear pair in either set of bins. */
-static inline int rear_corner(DWORD bin)
+/* Direct and positional bins feed the same four corners. Return sound_output_most
+   for a bin with no speaker of its own, such as the impulse bin. */
+static inline __attribute__((always_inline)) unsigned speaker_for_bin(DWORD bin)
 {
-    return bin == bin_direct_rear_left || bin == bin_direct_rear_right || bin >= bin_rear_left;
+    static const unsigned char speakers[] = {
+        [bin_direct_front_left] = speaker_front_left, [bin_direct_front_right] = speaker_front_right,
+        [bin_centre] = speaker_centre, [bin_low] = speaker_low,
+        [bin_direct_rear_left] = speaker_rear_left, [bin_direct_rear_right] = speaker_rear_right,
+        [bin_front_left] = speaker_front_left, [bin_front_right] = speaker_front_right,
+        [bin_rear_left] = speaker_rear_left, [bin_rear_right] = speaker_rear_right
+    };
+    return bin <= bin_last_speaker ? speakers[bin] : sound_output_most;
+}
+
+/* True for either front or rear speaker. In each pair the odd speaker is on the right. */
+static inline __attribute__((always_inline)) int is_corner(unsigned speaker)
+{
+    return speaker == speaker_front_left || speaker == speaker_front_right ||
+           speaker == speaker_rear_left || speaker == speaker_rear_right;
 }
 
 /* How a placed source's power is split between the front and the rear. */
@@ -91,18 +102,18 @@ static struct sound_pair spatial_gains(const struct source_settings *source, dou
    at full strength after scaling. Other rear bins, including a room's
    rear returns, use the rear shares below. The low frequency and the
    impulse go to both sides at half their level. */
-static struct sound_pair fold(DWORD bin)
+static struct sound_pair fold(unsigned speaker)
 {
     const double surround = 0.7071067811865475;
-    switch (bin) {
-    case bin_direct_front_left: case bin_front_left:
+    switch (speaker) {
+    case speaker_front_left:
         return (struct sound_pair){1, 0};
-    case bin_direct_front_right: case bin_front_right:
+    case speaker_front_right:
         return (struct sound_pair){0, 1};
-    case bin_centre: return (struct sound_pair){surround, surround};
-    case bin_direct_rear_left: case bin_rear_left:
+    case speaker_centre: return (struct sound_pair){surround, surround};
+    case speaker_rear_left:
         return (struct sound_pair){surround, 0};
-    case bin_direct_rear_right: case bin_rear_right:
+    case speaker_rear_right:
         return (struct sound_pair){0, surround};
     default: return (struct sound_pair){0.5, 0.5};
     }
@@ -194,25 +205,24 @@ static void accumulate_middle(struct sound_pair *dest, const struct sound_pair *
     }
 }
 
-/* Returns the pair of sums in struct sound_mix that holds BIN's channel in a six-speaker mix.
+/* Returns the pair of sums in struct sound_mix that holds SPEAKER's channel in a six-speaker mix.
    Converts the two levels in GAIN to a gain for that channel alone. A corner takes its side's level.
    The center and low-frequency channels take the mean of both.
    For other bins it returns NULL and leaves GAIN unchanged. The caller uses fold to route them
    to the front pair as in a two-speaker mix. */
-static struct sound_pair *own_speaker(struct sound_mix *mix, DWORD bin, struct sound_pair *gain)
+static struct sound_pair *own_speaker(struct sound_mix *mix, unsigned speaker, struct sound_pair *gain)
 {
-    double middle = (gain->left + gain->right) / 2;
-    switch (bin) {
-    case bin_direct_front_left: case bin_front_left:
-        *gain = (struct sound_pair){gain->left, 0}; return mix->dry;
-    case bin_direct_front_right: case bin_front_right:
-        *gain = (struct sound_pair){0, gain->right}; return mix->dry;
-    case bin_centre: *gain = (struct sound_pair){middle, 0}; return mix->centre_low;
-    case bin_low: *gain = (struct sound_pair){0, middle}; return mix->centre_low;
-    case bin_direct_rear_left: case bin_rear_left:
-        *gain = (struct sound_pair){gain->left, 0}; return mix->rear;
-    case bin_direct_rear_right: case bin_rear_right:
-        *gain = (struct sound_pair){0, gain->right}; return mix->rear;
+    if (is_corner(speaker)) {
+        if (speaker % 2)
+            gain->left = 0;
+        else
+            gain->right = 0;
+        return speaker >= speaker_rear_left ? mix->rear : mix->dry;
+    }
+    if (speaker == speaker_centre || speaker == speaker_low) {
+        double middle = (gain->left + gain->right) / 2;
+        *gain = speaker == speaker_centre ? (struct sound_pair){middle, 0} : (struct sound_pair){0, middle};
+        return mix->centre_low;
     }
     return NULL;
 }
@@ -390,9 +400,10 @@ static struct sound_pair front_and_rear(const struct voice_settings *v, const st
     unsigned listed = 0;
     for (unsigned i = 0; i < v->count; ++i) {
         DWORD bin = v->pairs[i].dwMixBin;
-        if (no_corner(bin))
+        unsigned speaker = speaker_for_bin(bin);
+        if (!is_corner(speaker))
             continue;
-        unsigned side = bin % 2, behind = rear_corner(bin);
+        unsigned side = speaker % 2, behind = speaker >= speaker_rear_left;
         double level = v->levels[i] * bin_headroom(sound_device.headroom[bin]);
         if (split && positional_bin(bin))
             level *= behind ? split->rear : split->front;
@@ -449,33 +460,42 @@ static void route_to_rooms(struct route_block *block, unsigned route, enum outpu
     }
 }
 
+/* Apply the front and rear shares and route both ends of the glide to the output channels. */
 static void route_to_speakers(struct route_block *block, unsigned route, enum output_side channel,
                               struct sound_pair gain, DWORD bin)
 {
     struct sound_mix *mix = block->mix;
     const struct sound_pair *direct = block->direct;
     unsigned frames = block->frames;
-    double scale = no_corner(bin) ? 0 : bin % 2 ? block->fold_scale.right : block->fold_scale.left;
+    unsigned speaker = speaker_for_bin(bin);
+    if (block->positional && positional_bin(bin)) {
+        double share = speaker >= speaker_rear_left ? block->split.rear : block->split.front;
+        gain.left *= share;
+        gain.right *= share;
+    }
+    double scale = 0;
+    if (is_corner(speaker))
+        scale = speaker % 2 ? block->fold_scale.right : block->fold_scale.left;
     if (scale) {
         gain.left *= scale;
         gain.right *= scale;
     }
     /* It is the gain before the speaker's share that glides. Both ends of the glide then take that share. */
     struct path_gain path = block_gain(block, route_paths * route, gain);
-    if (mix->centre_low && channel == both_ears && (bin == bin_centre || bin == bin_low)) {
-        accumulate_middle(mix->centre_low, direct, frames, &path, bin == bin_low);
+    if (mix->centre_low && channel == both_ears && (speaker == speaker_centre || speaker == speaker_low)) {
+        accumulate_middle(mix->centre_low, direct, frames, &path, speaker == speaker_low);
         return;
     }
-    struct sound_pair *speaker_sums = mix->centre_low ? own_speaker(mix, bin, &path.to) : NULL;
+    struct sound_pair *speaker_sums = mix->centre_low ? own_speaker(mix, speaker, &path.to) : NULL;
     if (speaker_sums) {
-        own_speaker(mix, bin, &path.from);
+        own_speaker(mix, speaker, &path.from);
     } else {
         /* a corner that is scaled goes to its side's speaker whole */
-        struct sound_pair speaker = scale ? fold(bin % 2) : fold(bin);
-        path.to.left *= speaker.left;
-        path.to.right *= speaker.right;
-        path.from.left *= speaker.left;
-        path.from.right *= speaker.right;
+        struct sound_pair share = fold(scale ? speaker % 2 : speaker);
+        path.to.left *= share.left;
+        path.to.right *= share.right;
+        path.from.left *= share.left;
+        path.from.right *= share.right;
         speaker_sums = mix->dry;
     }
     accumulate_path(speaker_sums, direct, frames, &path, channel);
@@ -512,13 +532,8 @@ static void route_one(struct route_block *block, unsigned route, DWORD bin, doub
     }
     block->sounded = 1;
     struct sound_pair gain = {block->pan.left * send, block->pan.right * send};
-    if (block->positional && positional_bin(bin)) {
-        double share = rear_corner(bin) ? block->split.rear : block->split.front;
-        gain.left *= share;
-        gain.right *= share;
-    } else if (block->positional && rooms_bin(bin)) {
+    if (block->positional && rooms_bin(bin))
         gain.left = gain.right = block->whole * send;
-    }
     /* a sound of two channels gives its left and its right in turn, in the list's order */
     enum output_side channel = block->input->channels == 2 ? (route % 2 ? right_channel : left_channel) : both_ears;
     if (bin == bin_own_buffer || submix_bin(bin))

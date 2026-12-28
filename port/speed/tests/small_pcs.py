@@ -20,6 +20,7 @@ def choice_of_processors():
     before = {c: (0.0, 0.0) for c in range(8)}
     after = {c: (work, 2.0) for c, work in enumerate((0.0, 1.5, 0.1, 2.0, 0.3, 0.2, 0.4, 0.1))}
     nodes = [[0, 1, 2, 3], [4, 5, 6, 7]]
+    # Use one memory node when it has enough eligible processors. Five require both nodes.
     chosen = [processors.quietest(before, after, count, free, nodes) for count, free in (
         (2, range(8)), (3, range(8)), (2, [1, 3, 4, 6]), (5, range(8)))]
     check("small_pc.py: the quietest processors, all beside one memory",
@@ -164,6 +165,8 @@ def frames_by_their_times():
     """Checks how frame_times.py places frames in time and summarizes them by scene and time interval.
     The frame rate drops, other programs briefly use a processor, and the last timing row is incomplete."""
     folder = scratch("times")
+    busy_seconds = 2
+    steady_fps = 30
     frames = [(33333, 13333, 700)] * 300 + [(50000, 0, 100)] * 40
     folders.write(os.path.join(folder, frame_times.TIMES),
                   "frame\tus\tgame\traster\tpace\twaits\tdraws\ttriangles\n" + "".join(
@@ -171,9 +174,10 @@ def frames_by_their_times():
         for n, (us, pace, draws) in enumerate(frames, 1)) + "341\t50")
     looks = []
     for t in range(13):         # (the first look comes three seconds after the start)
-        done = min(t * 30 if t <= 10 else 300 + (t - 10) * 20, 340)
+        done = min(t * steady_fps if t <= 10 else 300 + (t - 10) * 20, len(frames))
+        other_work = max(0, min(t - 5, busy_seconds))
         looks.append(observation_row(seconds=t + 3, frames=done, ran=2 * t, waited=0,
-                                     busy=2 * t + max(0, min(t - 5, 2)), main=t, memory=100, addresses=400, load=43 + t))
+                                     busy=2 * t + other_work, main=t, memory=100, addresses=400, load=43 + t))
     write_looks(folder, looks)
     parts, rows = frame_times.read_times(os.path.join(folder, frame_times.TIMES))
     frame_times.set_times(rows, [])
@@ -196,15 +200,16 @@ def frames_by_their_times():
           close(steady[frame_times.PROCESSOR_USAGE]["ours"], 2, 0.01), steady)
     check("small_pc.py: a slow one: 20 a second, all late, its longest part first",
           close(slow["fps"], 20, 0.01) and slow["late"] == 1.0 and slow["parts"][0] == (48.0, "raster"), slow)
+    expected_quiet = len(frames) - busy_seconds * steady_fps
     quiet = frame_times.quiet_frames(rows, looks, 0.2)
     check("small_pc.py: only the frames of seconds in which other programs left the processors alone",
-          len(quiet) in range(278, 283) and not [r for r in quiet if 8.05 < r["at"] < 9.95], len(quiet))
+          abs(len(quiet) - expected_quiet) <= 2 and not [r for r in quiet if 8.05 < r["at"] < 9.95], len(quiet))
     text = frame_times.frame_table(folder, [scenes.parse_window("slow:13.02-16")], by=5)
     check("small_pc.py: the table: a line for every five seconds and one for the window",
           len([row for row in text.splitlines() if row.startswith("| ")]) == 2 + 3 + 1 and "| slow | 13 to 15 |" in text, text)
 
 
-def windows_that_are_none():
+def invalid_windows_rejected():
     refused = []
     for text in ("slow", "slow:9-3", ":1-2", "a:=x"):
         try:

@@ -13,15 +13,14 @@ vector3f *g_real_math_up3d = &port_up;
 static s_bsp3d port_mesh;
 s_collision_surface_list *g_structure_collision_bsp = (s_collision_surface_list *)&port_mesh;
 /* Material zero has no velocity. The other slots hold materials 1 through 3. */
-static vector3f port_speed[4];
+static vector3f port_speed[k_conveyor_material_limit + 1];
 static long port_property_nonzero, port_property_writes, port_property_erases;
 
 bool structure_get_surface_velocity(long index, vector3f *result)
 {
-	long const material = index & (NUMBEROF(port_speed) - 1);
-	if (!material)
+	if (!index)
 		return false;
-	*result = port_speed[material];
+	*result = port_speed[index];
 	return true;
 }
 
@@ -119,9 +118,10 @@ static void port_run_surface_case(float const *in, float *out, unsigned moving_c
 	s_havok_component *component = (s_havok_component *)room;
 	static s_havok_component_rigid_body body;
 	static hkEntity entity;
+	byte const port_unset_body_byte = 0x55;
 
 	memset(room, 0, sizeof(room));
-	memset(&body, 0x55, sizeof(body));
+	memset(&body, port_unset_body_byte, sizeof(body));
 	memset(&entity, 0, sizeof(entity));
 	port_set_contacts(component, in, moving_count);
 	port_set_velocities(in);
@@ -173,6 +173,7 @@ static unsigned long const port_limit_bodies[][32] =
    Count a row as wrong if any velocity component or packed property word differs from the console's. */
 static void port_check_surface_rows(unsigned long const (*bodies)[32], int rows, char const *description, char const *what)
 {
+	enum { port_case_settings_shift = 3, port_disable_pushes_flag = 1 << 4 };
 	int wrong = 0;
 
 	for (int n = 0; n < rows; n++)
@@ -181,12 +182,13 @@ static void port_check_surface_rows(unsigned long const (*bodies)[32], int rows,
 		memcpy(in, bodies[n], sizeof(in));
 		/* The first case uses bits from the last input to choose how many materials move
 		   and whether to disable pushes. All three materials supply a velocity. */
-		unsigned long const case_settings = bodies[n][15] >> 3;
-		port_run_surface_case(in, out, 1 + case_settings % 3, (case_settings >> 4) & 1);
+		unsigned long const case_settings = bodies[n][NUMBEROF(in) - 1] >> port_case_settings_shift;
+		unsigned const moving_count = 1 + case_settings % k_conveyor_material_limit;
+		port_run_surface_case(in, out, moving_count, (case_settings & port_disable_pushes_flag) != 0);
 		port_run_surface_case(in, out + 4, 3, false);
 		port_run_surface_case(in, out + 8, 2, true);
 		port_run_surface_case(in, out + 12, 1, false);
-		wrong += memcmp(out, &bodies[n][16], sizeof(out)) != 0;
+		wrong += memcmp(out, &bodies[n][NUMBEROF(in)], sizeof(out)) != 0;
 	}
 	printf("%d of %d rows %s otherwise than the console's\n", wrong, rows, description);
 	port_check(!wrong, what);

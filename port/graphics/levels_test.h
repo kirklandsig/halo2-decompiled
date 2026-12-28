@@ -1,5 +1,5 @@
 /* port/graphics/levels_test.h: builds and draws the test levels for levels_test.cpp and room_test.cpp.
-   Start with build. It writes the tag tables in the game's layout in device memory.
+   Start with build. It writes the game's tag tables, which map level resources to their data in device memory.
    level_there sets the game's pointers to those tables or clears them while a level loads.
    frame draws the materials and returns a hash of the picture.
 
@@ -71,7 +71,21 @@ static int start(void)
 
 /* ---- a level's materials ---- */
 
-enum { MATERIALS = 24, RECORD = 0x132, TEXTURE_SLOT = 7 };
+enum { MATERIALS = 24, TEXTURE_SLOT = 7 };
+
+/* Pixel program registers and input mappings as read by graphics_pixel_colour.c. */
+enum
+{
+	CONSTANT1_REGISTER = 2, RESULT_REGISTER = 12,
+	MAPPING_SHIFT = 5, INVERT_INPUT = 1 << MAPPING_SHIFT, INPUT_ONE = INVERT_INPUT,  /* inverted zero */
+	SUM_TO_RESULT = RESULT_REGISTER << 8, DOUBLE_OUTPUT = 1 << 16
+};
+
+/* Pack the four inputs to A * B + C * D in order from the high byte. */
+static inline __attribute__((always_inline)) DWORD combiner_inputs(DWORD a, DWORD b, DWORD c, DWORD d)
+{
+	return a << 24 | b << 16 | c << 8 | d;
+}
 
 /* Write the RGB inputs, RGB outputs, alpha inputs and alpha outputs of one
    combiner step, in that order. The level and material numbers determine
@@ -79,21 +93,24 @@ enum { MATERIALS = 24, RECORD = 0x132, TEXTURE_SLOT = 7 };
 static void material_step(int level, int m, int step, DWORD out[4])
 {
 	int const which = level * MATERIALS + m;
-	DWORD const a = 4u | (DWORD)(which & 7) << 5, b = 8u | (DWORD)(which >> 3 & 7) << 5, c = 4u | (DWORD)(which >> 6 & 7) << 5;
+	out[1] = out[3] = SUM_TO_RESULT;
 	if (step == 0)
 	{
-		/* r0 = the mapped color by the mapped texture, plus the color mapped separately */
-		out[0] = a << 24 | b << 16 | c << 8 | 0x20u;
-		out[1] = 0xcu << 8 | (m & 1 ? 0x10000u : 0);
-		out[2] = 0x14u << 24 | 0x18u << 16;
-		out[3] = 0xcu << 8;
+		/* Multiply mapped colour by mapped texture, then add the colour with its own mapping.
+		   Each group of three bits selects one mapping. Odd materials double the RGB sum. */
+		DWORD const a = VERTEX_COLOR_REGISTER | (DWORD)(which & 7) << MAPPING_SHIFT;
+		DWORD const b = FIRST_TEXTURE_REGISTER | (DWORD)(which >> 3 & 7) << MAPPING_SHIFT;
+		DWORD const c = VERTEX_COLOR_REGISTER | (DWORD)(which >> 6 & 7) << MAPPING_SHIFT;
+		out[0] = combiner_inputs(a, b, c, INPUT_ONE);
+		if (m & 1)
+			out[1] |= DOUBLE_OUTPUT;
+		out[2] = combiner_inputs(ALPHA_INPUT | VERTEX_COLOR_REGISTER, ALPHA_INPUT | FIRST_TEXTURE_REGISTER, 0, 0);
 		return;
 	}
-	/* r0 = r0 by one, plus the color or the texture by constant 1 */
-	out[0] = 0xcu << 24 | 0x20u << 16 | (DWORD)(step == 1 ? 4 : 8) << 8 | 2u;
-	out[1] = 0xcu << 8;
-	out[2] = 0x1cu << 24 | 0x30u << 16;
-	out[3] = 0xcu << 8;
+	/* Add the vertex colour or texture times constant C1, keeping the previous alpha. */
+	DWORD const source = step == 1 ? VERTEX_COLOR_REGISTER : FIRST_TEXTURE_REGISTER;
+	out[0] = combiner_inputs(RESULT_REGISTER, INPUT_ONE, source, CONSTANT1_REGISTER);
+	out[2] = combiner_inputs(ALPHA_INPUT | RESULT_REGISTER, ALPHA_INPUT | INPUT_ONE, 0, 0);
 }
 
 /* a material's bitmap, and how its stage reads it: the filters (the
@@ -115,10 +132,11 @@ static bool of_parts(int m) { return m >= MATERIALS - 4; }
 
 static void material_program(int level, int m, int way, D3DPIXELSHADERDEF *p)
 {
+	enum { MUX_ALPHA_MSB = 0x100, PER_STAGE_C0 = 0x1000, PER_STAGE_C1 = 0x10000 };
 	int const steps = of_parts(m) ? 2 : 1;
 	memset(p, 0, sizeof(*p));
 	p->PSTextureModes = 1;
-	p->PSCombinerCount = 0x11100 | steps;
+	p->PSCombinerCount = MUX_ALPHA_MSB | PER_STAGE_C0 | PER_STAGE_C1 | steps;
 	for (int i = 0; i < steps; i++)
 	{
 		DWORD v[4];
@@ -128,14 +146,15 @@ static void material_program(int level, int m, int way, D3DPIXELSHADERDEF *p)
 		p->PSAlphaInputs[i] = v[2];
 		p->PSAlphaOutputs[i] = v[3];
 	}
-	p->PSFinalCombinerInputsABCD = 0xc;
+	p->PSFinalCombinerInputsABCD = RESULT_REGISTER;
 	/* (with no last part of its own a program from parts has an alpha of one) */
-	p->PSFinalCombinerInputsEFG = of_parts(m) ? 0x2000 : 0x1c00;
+	p->PSFinalCombinerInputsEFG = (of_parts(m) ? INPUT_ONE : ALPHA_INPUT | RESULT_REGISTER) << 8;
 }
 
 /* the render states a pass has of its own, five bytes each in its table */
+enum { MAX_MATERIAL_STATES = 5 };
 struct own_state { DWORD state, value; };
-static int material_states(int m, own_state out[5])
+static int material_states(int m, own_state out[MAX_MATERIAL_STATES])
 {
 	int n = 0;
 	own_state const fog = { D3DRS_FOGENABLE, 0 };
@@ -183,13 +202,15 @@ static DWORD range_of(DWORD first, DWORD count)
 	return first | count << FIRST_INDEX_BITS;
 }
 
+enum { TAG_ENTRY_BYTES = 16, TAGS_PER_MATERIAL = 3 };
 static DWORD handle_of(DWORD i) { return 0xe1740000u | i; }
 static void tag_at(DWORD tags, DWORD i, DWORD group, DWORD data)
 {
-	dword_at(tags + i * 16, group);
-	dword_at(tags + i * 16 + 4, handle_of(i));
-	dword_at(tags + i * 16 + 8, data);
-	dword_at(tags + i * 16 + 12, 0);
+	DWORD const entry = tags + i * TAG_ENTRY_BYTES;
+	dword_at(entry, group);
+	dword_at(entry + 4, handle_of(i));
+	dword_at(entry + 8, data);
+	dword_at(entry + 12, 0);
 }
 
 enum { TAG_BITMAP, TAG_LEVELS, TAG_MATERIALS };         /* (three tags a material after the two bitmaps) */
@@ -198,16 +219,22 @@ enum { ROOM = 256 * 1024 };
 /* the two bitmaps: 32 by 32, eight bits a channel, the second with five smaller levels */
 static void build_bitmaps(DWORD tags)
 {
+	enum
+	{
+		BITMAPS_TAG = 0x6269746d, BITMAP_TAG_BYTES = 0x4c, BITMAP_TABLE = 0x44,
+		BITMAP_BYTES = 0x74, BITMAP_WIDTH = 4, BITMAP_HEIGHT = 6, BITMAP_DEPTH = 8,
+		BITMAP_FORMAT = 0xc, BITMAP_EXTRA_LEVELS = 0x14, BITMAP_ALPHA_8_COLOR_8 = 11
+	};
 	for (int i = 0; i < 2; i++)
 	{
-		DWORD const bitmap = take(0x4c), one = take(0x74);
-		table_at(bitmap + 0x44, 1, one);
-		word_at(one + 4, 32);
-		word_at(one + 6, 32);
-		place(one + 8)[0] = 1;
-		word_at(one + 0xc, 11);
-		word_at(one + 0x14, i * 5);
-		tag_at(tags, TAG_BITMAP + i, 0x6269746d, bitmap);
+		DWORD const bitmap = take(BITMAP_TAG_BYTES), one = take(BITMAP_BYTES);
+		table_at(bitmap + BITMAP_TABLE, 1, one);
+		word_at(one + BITMAP_WIDTH, 32);
+		word_at(one + BITMAP_HEIGHT, 32);
+		place(one + BITMAP_DEPTH)[0] = 1;
+		word_at(one + BITMAP_FORMAT, BITMAP_ALPHA_8_COLOR_8);
+		word_at(one + BITMAP_EXTRA_LEVELS, i * 5);
+		tag_at(tags, TAG_BITMAP + i, BITMAPS_TAG, bitmap);
 	}
 }
 
@@ -219,95 +246,129 @@ static void build_parts(int level, int m, DWORD record, DWORD tables)
 {
 	enum { FIRST_MATERIAL_SWITCH = 4, EXTERNAL_SWITCH = 1 };
 	enum { PART_BYTES = 4, BLOCK_BYTES = 6, STEP_BYTES = 32 };
+	enum { TEXTURE_MODES = 0xde, PART_RANGE = 0xf6, PARTS_TABLE = 0x20, BLOCKS_TABLE = 0x28, STEPS_TABLE = 0x30 };
 	DWORD const parts = take(2 * PART_BYTES), blocks = take(4 * BLOCK_BYTES), steps = take(4 * STEP_BYTES);
-	dword_at(record + 0xde, 1);     /* the stages' modes */
-	word_at(record + 0xf6, range_of(0, 2));
-	table_at(tables + 0x20, 2, parts);
+	dword_at(record + TEXTURE_MODES, 1);     /* the stages' modes */
+	word_at(record + PART_RANGE, range_of(0, 2));
+	table_at(tables + PARTS_TABLE, 2, parts);
 	word_at(parts, FIRST_MATERIAL_SWITCH);
 	word_at(parts + 2, range_of(0, 2));
 	word_at(parts + PART_BYTES, EXTERNAL_SWITCH);
 	word_at(parts + PART_BYTES + 2, range_of(2, 2));
-	table_at(tables + 0x28, 4, blocks);
-	table_at(tables + 0x30, 4, steps);
+	table_at(tables + BLOCKS_TABLE, 4, blocks);
+	table_at(tables + STEPS_TABLE, 4, steps);
 	for (int k = 0; k < 4; k++)
 	{
 		DWORD v[4];
 		material_step(level, m, k < 2 ? 0 : k - 1, v);
 		if (k < 2 && k != (m & 1))
-			v[0] ^= 0x20;
+			v[0] ^= INVERT_INPUT;
 		for (int i = 0; i < 4; i++)
 			dword_at(steps + k * STEP_BYTES + i * 4, v[i]);
 		word_at(blocks + k * BLOCK_BYTES + 4, range_of(k, 1));
 	}
 }
 
-/* material M's pass and its one implementation */
-static void build_pass(int level, int m, DWORD pass, DWORD tables, DWORD record, DWORD reads, DWORD states, DWORD stages)
+/* Write the pass tag and its one implementation, with a single texture read and stage. */
+static void build_pass(int level, int m, DWORD tags, DWORD index)
 {
-	own_state own[5];
+	enum
+	{
+		PASS_GROUP = 0x73706173, PASS_BYTES = 0x24, PASS_TABLES = 0x20, TABLES_BYTES = 0x38,
+		READS_TABLE = 8, STATES_TABLE = 0x10, STAGES_TABLE = 0x18,
+		IMPLEMENTATION_BYTES = 0x132, READ_BYTES = 4, STATE_BYTES = 5, STAGE_BYTES = 0x18,
+		STATE_RANGE = 2, STAGE_RANGE = 4, PROGRAM_OFFSET = 6
+	};
+	DWORD const pass = take(PASS_BYTES), tables = take(TABLES_BYTES), record = take(IMPLEMENTATION_BYTES);
+	DWORD const reads = take(READ_BYTES), states = take(MAX_MATERIAL_STATES * STATE_BYTES);
+	DWORD const stages = take(STAGE_BYTES);
+	own_state own[MAX_MATERIAL_STATES];
 	int const count = material_states(m, own);
 	stage_kind const &kind = kinds[m % 4];
-	dword_at(pass + 0x20, tables);
+	tag_at(tags, index, PASS_GROUP, pass);
+	dword_at(pass + PASS_TABLES, tables);
 	table_at(tables, 1, record);
-	table_at(tables + 8, 1, reads);
+	table_at(tables + READS_TABLE, 1, reads);
 	place(reads)[0] = TEXTURE_SLOT;
-	table_at(tables + 0x10, count, states);
+	table_at(tables + STATES_TABLE, count, states);
 	for (int i = 0; i < count; i++)
 	{
-		place(states + i * 5)[0] = (BYTE)own[i].state;
-		dword_at(states + i * 5 + 1, own[i].value);
+		place(states + i * STATE_BYTES)[0] = (BYTE)own[i].state;
+		dword_at(states + i * STATE_BYTES + 1, own[i].value);
 	}
-	table_at(tables + 0x18, 1, stages);
+	table_at(tables + STAGES_TABLE, 1, stages);
 	place(stages)[0] = (BYTE)(kind.smaller << 4);
 	place(stages)[1] = (BYTE)(kind.larger | kind.between << 4);
 	place(stages)[3] = (BYTE)kind.most;
 	place(stages)[4] = place(stages)[5] = place(stages)[6] = (BYTE)kind.address;
 	word_at(record, range_of(0, 1));
-	word_at(record + 2, range_of(0, count));
-	word_at(record + 4, range_of(0, 1));
+	word_at(record + STATE_RANGE, range_of(0, count));
+	word_at(record + STAGE_RANGE, range_of(0, 1));
 	if (of_parts(m))
 		build_parts(level, m, record, tables);
 	else
 	{
 		D3DPIXELSHADERDEF program;
 		material_program(level, m, 0, &program);
-		memcpy(place(record + 6), &program, sizeof(program));
+		memcpy(place(record + PROGRAM_OFFSET), &program, sizeof(program));
 	}
 }
 
-/* material M: the material, its template and its pass, a tag each */
+/* Material zero and every eighth material after it use the stencil, which puts the pass in layer 1. */
+static inline __attribute__((always_inline)) bool material_uses_stencil(int m)
+{
+	return m % 8 == 0;
+}
+
+/* Write one level of detail with the pass in the last layer and one texture slot in its layout. */
+static void build_template(int m, DWORD tags, DWORD index)
+{
+	enum
+	{
+		TEMPLATE_GROUP = 0x7374656d, TEMPLATE_BYTES = 0x60, TEMPLATE_TABLES = 0x5c, TABLES_BYTES = 0x28,
+		LAYERS_TABLE = 8, PASSES_TABLE = 0x10, LAYOUTS_TABLE = 0x18, PLACES_TABLE = 0x20,
+		LOD_BYTES = 10, LAYER_BYTES = 2, PASS_ENTRY_BYTES = 10, LAYOUT_BYTES = 6, PLACE_BYTES = 4,
+		PASS_HANDLE = 4, LAYOUT_RANGE = 8
+	};
+	DWORD const material_template = take(TEMPLATE_BYTES), tables = take(TABLES_BYTES);
+	DWORD const lods = take(LOD_BYTES), layers = take(2 * LAYER_BYTES), passes = take(PASS_ENTRY_BYTES);
+	DWORD const layouts = take(LAYOUT_BYTES), places = take(PLACE_BYTES);
+	DWORD const layer = material_uses_stencil(m) ? 1 : 0;
+	tag_at(tags, index, TEMPLATE_GROUP, material_template);
+	dword_at(material_template + TEMPLATE_TABLES, tables);
+	table_at(tables, 1, lods);
+	word_at(lods, range_of(0, layer + 1));
+	table_at(tables + LAYERS_TABLE, 2, layers);
+	word_at(layers + layer * LAYER_BYTES, range_of(0, 1));
+	table_at(tables + PASSES_TABLE, 1, passes);
+	dword_at(passes + PASS_HANDLE, handle_of(index + 1));
+	word_at(passes + LAYOUT_RANGE, range_of(0, 1));
+	table_at(tables + LAYOUTS_TABLE, 1, layouts);
+	word_at(layouts, range_of(0, 1));
+	table_at(tables + PLACES_TABLE, 1, places);
+	place(places)[0] = TEXTURE_SLOT;
+}
+
+/* Write three consecutive tags for the material, its template and its pass. */
 static void build_material(int level, int m, DWORD tags)
 {
-	DWORD const mine = TAG_MATERIALS + 3 * m;
-	DWORD const material = take(0x4c), parameters = take(0x40), bitmaps = take(12);
-	DWORD const material_template = take(0x60), template_tables = take(0x28),
-		lods = take(10), layers = take(4), passes = take(10), layouts = take(6), places = take(4), pass = take(0x24),
-		tables = take(0x38), record = take(RECORD), reads = take(4), states = take(5 * 5), stages = take(0x18);
-	/* its parameters, and which of the first part's ways it is */
-	dword_at(material + 0x24, parameters);
-	word_at(material + 0x3e, m & 1);
-	word_at(material + 0x40, 0);
-	tag_at(tags, mine, 0x73686164, material);
+	enum
+	{
+		MATERIAL_GROUP = 0x73686164, MATERIAL_BYTES = 0x4c, PARAMETERS = 0x24,
+		SECONDARY_COLOR_MODE = 0x3e, MATERIAL_SWITCH = 0x40,
+		PARAMETER_BYTES = 0x40, BITMAPS_TABLE = 4, BITMAP_ENTRY_BYTES = 12
+	};
+	DWORD const mine = TAG_MATERIALS + TAGS_PER_MATERIAL * m;
+	DWORD const material = take(MATERIAL_BYTES), parameters = take(PARAMETER_BYTES), bitmaps = take(BITMAP_ENTRY_BYTES);
+	tag_at(tags, mine, MATERIAL_GROUP, material);
+	dword_at(material + PARAMETERS, parameters);
+	word_at(material + SECONDARY_COLOR_MODE, m & 1);
+	word_at(material + MATERIAL_SWITCH, 0);
 	dword_at(parameters, handle_of(mine + 1));
-	table_at(parameters + 4, 1, bitmaps);
+	table_at(parameters + BITMAPS_TABLE, 1, bitmaps);
 	dword_at(bitmaps, handle_of(TAG_BITMAP + kinds[m % 4].bitmap));
-	/* its template: one level of detail. The pass is in layer 0,
-	   or in layer 1 for the materials drawn with the stencil */
-	dword_at(material_template + 0x5c, template_tables);
-	tag_at(tags, mine + 1, 0x7374656d, material_template);
-	table_at(template_tables, 1, lods);
-	word_at(lods, range_of(0, m % 8 ? 1 : 2));
-	table_at(template_tables + 8, 2, layers);
-	word_at(layers + (m % 8 ? 0 : 2), range_of(0, 1));
-	table_at(template_tables + 0x10, 1, passes);
-	dword_at(passes + 4, handle_of(mine + 2));
-	word_at(passes + 8, range_of(0, 1));
-	table_at(template_tables + 0x18, 1, layouts);
-	word_at(layouts, range_of(0, 1));
-	table_at(template_tables + 0x20, 1, places);
-	place(places)[0] = TEXTURE_SLOT;
-	tag_at(tags, mine + 2, 0x73706173, pass);
-	build_pass(level, m, pass, tables, record, reads, states, stages);
+	build_template(m, tags, mine + 1);
+	build_pass(level, m, tags, mine + 2);
 }
 
 /* level LEVEL's tables replace the previous level's. Returns the tag table
@@ -317,7 +378,7 @@ static DWORD build(int level)
 	DWORD tags;
 	memset(place(base), 0, ROOM);
 	at = base;
-	tags = take((TAG_MATERIALS + 3 * MATERIALS + 1) * 16);
+	tags = take((TAG_MATERIALS + TAGS_PER_MATERIAL * MATERIALS + 1) * TAG_ENTRY_BYTES);
 	build_bitmaps(tags);
 	for (int m = 0; m < MATERIALS; m++)
 		build_material(level, m, tags);
@@ -340,7 +401,7 @@ static void level_there(DWORD tags)
 static void clear_all(DWORD color)
 {
 	set_viewport(0, 0, WIDTH, HEIGHT);
-	D3DDevice_Clear(0, NULL, 0xf3, color, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, color, 1.0f, 0);
 }
 
 struct cell_corners { float x[4], y[4]; };
@@ -359,8 +420,8 @@ static void material_draw(int level, int m, int way, int cell, int small)
 {
 	stage_kind const &kind = kinds[m % 4];
 	D3DPIXELSHADERDEF program;
-	own_state own[5];
-	int const count = material_states(m, own), stencil = m % 8 == 0;
+	own_state own[MAX_MATERIAL_STATES];
+	int const count = material_states(m, own), stencil = material_uses_stencil(m);
 	cell_corners const corners = corners_of_cell(cell);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, D3DZB_USEW);
 	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
@@ -368,7 +429,7 @@ static void material_draw(int level, int m, int way, int cell, int small)
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
 	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, stencil);

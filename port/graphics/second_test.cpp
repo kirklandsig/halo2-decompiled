@@ -23,12 +23,12 @@ enum { WIDTH = 640, HEIGHT = 480, CELLS = 8, WIDE = WIDTH / CELLS, HIGH = 36, ED
 enum { PALETTE_ONE_REFERENCE = PORT_COMMON_TYPE_PALETTE | 1, PALETTE_INDEX_FORMAT = 0x0b, PALETTE_INDEX = 7 };
 static DWORD const CLEARED = 0xff101010, WHITE = 0xffffffff;
 
-static unsigned failures;
 static D3DSurface *back, *depth;
 
+/* Count failures with the other tests but keep the row diagnostics free of source line numbers. */
 static void check(char const *what, bool good)
 {
-	failures += !good;
+	test_failures += !good;
 	printf("%s second %s\n", good ? "PASS" : "FAIL", what);
 }
 
@@ -50,7 +50,7 @@ static void spoil(void *at, unsigned bytes)
 
 struct corner_words
 {
-	float place[4], set[4];
+	float place[4], texture_coordinates[4];
 	DWORD color, other;
 };
 
@@ -75,8 +75,9 @@ static void given_rectangle(int cell, int row, DWORD color)
 	D3DDevice_Begin(D3DPT_QUADLIST);
 	for (int i = 0; i < 4; i++)
 	{
-		D3DDevice_SetVertexDataColor(9, color);
-		D3DDevice_SetVertexData4f(2, four[i].set[0], four[i].set[1], four[i].set[2], four[i].set[3]);
+		float const *coordinates = four[i].texture_coordinates;
+		D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, color);
+		D3DDevice_SetVertexData4f(texture_program[0].from, coordinates[0], coordinates[1], coordinates[2], coordinates[3]);
 		D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, four[i].place[0], four[i].place[1], four[i].place[2], four[i].place[3]);
 	}
 	D3DDevice_End();
@@ -93,10 +94,10 @@ static void use_buffer(corner_words const *vertices, int color_at)
 	memset(layout, 0, sizeof(layout));
 	for (int i = 0; i < 16; i++)
 		layout[i].format = ATTRIBUTE_EMPTY;
-	layout[0].format = layout[2].format = ATTRIBUTE_FLOAT4;
-	layout[2].offset = offsetof(corner_words, set);
-	layout[9].format = ATTRIBUTE_PACKED_COLOR;
-	layout[9].offset = color_at;
+	layout[0].format = layout[texture_program[0].from].format = ATTRIBUTE_FLOAT4;
+	layout[texture_program[0].from].offset = offsetof(corner_words, texture_coordinates);
+	layout[TEST_COLOR_INPUT].format = ATTRIBUTE_PACKED_COLOR;
+	layout[TEST_COLOR_INPUT].offset = color_at;
 	header.Common = 1;
 	header.Data = (DWORD)port_video_physical(vertices);
 	streams[0][0] = (DWORD)&header;
@@ -117,7 +118,14 @@ static void indexed_rectangle(int first)
 
 /* ---- the rows, each with one thing the game writes over ---- */
 
-static corner_words *buffer;     /* four corners a cell */
+/* Give each test its own row of vertices so queued draws can still read the preceding rows. */
+enum
+{
+	CORNERS_PER_ROW = 4 * CELLS, BUFFER_ROWS = 8,
+	INDICES_REGION = 0, LAYOUT_REGION = CORNERS_PER_ROW,
+	HEADER_REGION = 2 * CORNERS_PER_ROW, BUSY_REGION = 3 * CORNERS_PER_ROW
+};
+static corner_words *buffer;
 static D3DTexture *texture, *numbered;     /* one of colours, one of numbers for a palette's */
 static BYTE *texels[2];
 static D3DCOLOR *palettes[2];
@@ -133,7 +141,7 @@ static void corner_colors(void)
 static void texture_colors(void)
 {
 	D3DPIXELSHADERDEF program;
-	show_register(&program, 1, FIRST_TEXTURE_REGISTER);
+	show_register(&program, PROJECT_2D, FIRST_TEXTURE_REGISTER);
 }
 
 static void fill(BYTE *to, DWORD color)
@@ -144,7 +152,7 @@ static void fill(BYTE *to, DWORD color)
 
 static void indices_row(int row)
 {
-	corner_words *const cells = buffer;
+	corner_words *const cells = buffer + INDICES_REGION;
 	for (int cell = 0; cell < CELLS; cell++)
 		corners(cells + 4 * cell, cell, row, color_of(cell), CLEARED);
 	use_buffer(cells, COLOR_AT);
@@ -188,38 +196,39 @@ static void pixel_program_row(int row)
 
 static void vertex_program_row(int row)
 {
-	/* the colour passed on is register 9's, or register 10's by turns */
+	/* Alternate between the usual color input and its neighbor. */
+	enum { ALTERNATE_COLOR_INPUT = TEST_COLOR_INPUT + 1 };
 	static DWORD program[1 + 4 * 4];
 	for (int cell = 0; cell < CELLS; cell++)
 	{
-		int const from = 9 + (cell & 1);
+		int const from = cell & 1 ? ALTERNATE_COLOR_INPUT : TEST_COLOR_INPUT;
 		program[0] = 4u << 16;
 		own_program_tail(program + 1, from);
 		D3DDevice_LoadVertexShaderProgram(program, 0);
 		D3DDevice_SelectVertexShaderDirect(NULL, 0);
 		spoil(program, sizeof(program));
-		D3DDevice_SetVertexDataColor(10, from == 10 ? color_of(cell) : WHITE);
-		given_rectangle(cell, row, from == 9 ? color_of(cell) : WHITE);
+		D3DDevice_SetVertexDataColor(ALTERNATE_COLOR_INPUT, from == ALTERNATE_COLOR_INPUT ? color_of(cell) : WHITE);
+		given_rectangle(cell, row, from == TEST_COLOR_INPUT ? color_of(cell) : WHITE);
 	}
 	load_own_program(texture_program, 1);
 }
 
 static void layout_row(int row)
 {
-	corner_words *const cells = buffer + 4 * CELLS;
+	corner_words *const cells = buffer + LAYOUT_REGION;
 	for (int cell = 0; cell < CELLS; cell++)
 		corners(cells + 4 * cell, cell, row, cell & 1 ? WHITE : color_of(cell), cell & 1 ? color_of(cell) : WHITE);
 	for (int cell = 0; cell < CELLS; cell++)
 	{
 		use_buffer(cells, cell & 1 ? OTHER_AT : COLOR_AT);
 		indexed_rectangle(4 * cell);
-		layout[9].offset = cell & 1 ? COLOR_AT : OTHER_AT;
+		layout[TEST_COLOR_INPUT].offset = cell & 1 ? COLOR_AT : OTHER_AT;
 	}
 }
 
 static void buffer_header_row(int row)
 {
-	corner_words *const cells = buffer + 4 * 2 * CELLS;
+	corner_words *const cells = buffer + HEADER_REGION;
 	for (int cell = 0; cell < CELLS; cell++)
 		corners(cells + 4 * cell, cell, row, color_of(cell), CLEARED);
 	for (int cell = 0; cell < CELLS; cell++)
@@ -331,7 +340,7 @@ static void push_words_row(int row)
 static void busy_row(int row)
 {
 	/* one cell's vertices, written over for the next once the busy test says that nobody needs them */
-	corner_words *const cell_of = buffer + 4 * 3 * CELLS;
+	corner_words *const cell_of = buffer + BUSY_REGION;
 	for (int cell = 0; cell < CELLS; cell++)
 	{
 		header.Data = (DWORD)port_video_physical(cell_of);
@@ -623,7 +632,7 @@ static void rounded_picture(void)
 		D3DDevice_Begin(D3DPT_TRIANGLELIST);
 		for (int k = 0; k < 3; k++)
 		{
-			D3DDevice_SetVertexDataColor(9, next() | 0xff000000u);
+			D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, next() | 0xff000000u);
 			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, between(-1.0f, 1.0f), between(-1.0f, 1.0f), between(0.0f, 1.0f), between(0.5f, 1.0f));
 		}
 		D3DDevice_End();
@@ -710,7 +719,7 @@ int main(int argc, char **argv)
 	printf("backend %s\n", port_backend_name());
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_GetDepthStencilSurface(&depth);
-	buffer = (corner_words *)port_video_alloc(8 * CELLS * 4 * sizeof(corner_words), 4096);
+	buffer = (corner_words *)port_video_alloc(BUFFER_ROWS * CORNERS_PER_ROW * sizeof(corner_words), 4096);
 	texture = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
 	numbered = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, PALETTE_INDEX_FORMAT, D3DRTYPE_TEXTURE);
 	D3DLOCKED_RECT locked;
@@ -751,7 +760,6 @@ int main(int argc, char **argv)
 	D3DResource_Release(back);
 	D3DResource_Release(depth);
 	D3DDevice_Release();
-	printf("done %u failures\n", failures);
-	test_end();
-	return failures != 0;
+	printf("done %d failures\n", test_failures);
+	return test_end();
 }

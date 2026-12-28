@@ -11,9 +11,23 @@ import struct
 from winplay import geometry, memory
 from winplay.player import common, doors, level
 from winplay.tests.support import change, check, put_back, scratch_folder
-from winplay.tests.worlds import level_report_text, script_call, stand_in_ways
+from winplay.tests.worlds import first_walk, last_rows, level_report_text, script_call, stand_in_ways
 from winplay.tests.level_worlds import WallWorld, level_world_run, waiting_thread
 from winplay.tests.fight_worlds import FightWatcher, FightWorld, FireWorld, SquadWorld, UnitWatcher, fire_world_run
+
+
+@check
+def door_motion_limits():
+    """Motion takes priority at the end stops. Only a stationary door can be fully open or shut."""
+    lv = doors.Doors()
+    lv.fresh()
+    for fraction, moving, state in ((0, 1, "opening"), (1, -1, "shutting"), (-1, 0, "shut"), (2, 0, "open"),
+                                    (0.5, 0, "part open"), (math.nan, 0, "part open"), (0, math.nan, "part open")):
+        assert doors.door_state(fraction, moving) == state
+        door = {"index": 5, "state": state, "centre": [1, 0, 0]}
+        lv.doors_near[5], lv.door_states[5] = door, state
+        ahead = lv.door_ahead([0, 0, 0], [2, 0, 0])
+        assert ahead is (door if state in ("shut", "shutting") else None), state
 
 
 class DoorWorld(WallWorld):
@@ -66,7 +80,7 @@ def door_run(world, way, limit, read=True, **lines):
         ways.update(lines)
         w, a = level_world_run(limit=limit, boxes=boxes, waits=(9,), kind=world, ways=ways,
                                walls=(((4.0, -30.0), (4.0, 30.0)),))
-        return w, a.level, a.level.summary()["way file"]["walked"][0], [r["what"] for r in a.level.rows]
+        return w, a.level, first_walk(a), [r["what"] for r in a.level.rows]
 
 
 RUN_WAY = [[1.0, 0.0, 0.0], [2.2, 0.0, 0.0], [3.5, 0.0, 0.0], [4.1, 0.0, 0.0], [5.2, 0.0, 0.0], [7.0, 0.0, 0.0]]
@@ -217,17 +231,20 @@ def level_door_holders():
              (6, 1, 2.8, 1.5, 1.0, 1, 0)]
 
     class Near:
+        UNIT_STRIDE = 0x1000
+
         def objects(self, kinds=(0, 1)):
-            return [(i, kind, i * 0x1000) for i, kind, *_ in units]
+            return [(i, kind, i * self.UNIT_STRIDE) for i, kind, *_ in units]
 
         def read_at(self, address, size):
-            i, kind, at, radius, body, team, dead = next(q for q in units if q[0] == address // 0x1000)
+            index, offset = divmod(address, self.UNIT_STRIDE)
+            _, _, at, radius, body, team, dead = next(q for q in units if q[0] == index)
             raw = bytearray(0x200)
             struct.pack_into("<4f", raw, memory.UNIT_CENTRE, at, 0.0, 0.0, radius)
             struct.pack_into("<f", raw, common.OBJECT_VITALITY + 8, body)
             struct.pack_into("<H", raw, doors.UNIT_DEAD, dead)
             struct.pack_into("<h", raw, common.OBJECT_TEAM, team)
-            return bytes(raw[address % 0x1000:address % 0x1000 + size])
+            return bytes(raw[offset:offset + size])
     _, lv = fire_world_run(watcher=FightWatcher, kind=FightWorld, foe_until=-1.0, fight=True, limit=30.0)
     lv.watcher, lv.vital = Near(), {"team": 1}
     lv.watch_value = lambda spec: 1 if spec == common.PLAYER_UNIT_HANDLE else 0b10
@@ -282,7 +299,7 @@ def level_leave_door():
             got.append(fire_world_run(watcher=OwnWatcher, kind=OwnWorld, boxes=boxes, foe=(50.0, 50.0, 1.0), limit=120.0))
     (w, lv), (w2, lv2) = got
     assert w.passed and w.passed[0][0] == 9 and 1 <= lv.leaves[lv.passed[0]]["pushes"] <= doors.DOOR_LEAVES, (
-        w.passed, lv.leaves, w.unit(), [r["what"] for r in lv.rows][-8:])
+        w.passed, lv.leaves, w.unit(), last_rows(lv, 8))
     assert not w2.passed and lv2.state == "inside" and not any(q["pushes"] for q in lv2.leaves.values()), (w2.passed, lv2.state, w2.unit())
     return "volume 9's wait passed at %.0f s after %d pushes on into it; without them it stood for good" % (
         w.passed[0][1], lv.leaves[lv.passed[0]]["pushes"])
@@ -302,26 +319,28 @@ def door_motion(machine, second):
 class DoorWatcher(FightWatcher):
     """FightWatcher with four machines: the door at 1.5 3.0 (it opens at 60 s, is open from 62 s, shuts at 80 s and is
     shut from 82 s), one with no flags, a machine of another type and a far door."""
+    MACHINE_STRIDE = 0x1000000
+    DEFINITION_BASE, DEFINITION_STRIDE = 0x80000000, 0x1000
     MACHINES = {20: ([1.5, 3.0, 1.0], 0, 9), 21: ([3.0, 3.0, 1.0], 0, 0), 22: ([2.0, 2.0, 1.0], 1, 0),
                 23: ([30.0, 30.0, 1.0], 0, 0)}
 
     def objects(self, types=memory.OBJECT_UNIT_TYPES, most=memory.OBJECT_MOST):
         if tuple(types) == (common.OBJECT_MACHINE,):
-            return [(k, common.OBJECT_MACHINE, 0x1000000 * k) for k in sorted(self.MACHINES)]
+            return [(k, common.OBJECT_MACHINE, self.MACHINE_STRIDE * k) for k in sorted(self.MACHINES)]
         return FightWatcher.objects(self, types, most)
 
     def record(self, step, handle):
         assert step == "!", step
-        return 0x80000000 + 0x1000 * (handle & 0xffff)
+        return self.DEFINITION_BASE + self.DEFINITION_STRIDE * (handle & 0xffff)
 
     def read_at(self, address, size):
-        if address >= 0x80000000:
-            k, at = (address - 0x80000000) >> 12, address & 0xfff
+        if address >= self.DEFINITION_BASE:
+            k, at = divmod(address - self.DEFINITION_BASE, self.DEFINITION_STRIDE)
             says = {"type": self.MACHINES[k][1], "radius": 0.0 if k == 21 else 2.5, "seconds": 3.0}
             return next(struct.pack(form, says[name]) for name, offset, form in doors.MACHINE_DEFINITION if offset == at)
-        if address < 0x1000000:
+        if address < self.MACHINE_STRIDE:
             return FightWatcher.read_at(self, address, size)
-        k, t = address >> 24, self.world.t
+        k, t = address // self.MACHINE_STRIDE, self.world.t
         place, _, flags = self.MACHINES[k]
         raw, a = bytearray(doors.MACHINE_SIZE), common.MACHINE_AT
         struct.pack_into("<i", raw, a["definition"], 0x00070000 + k)

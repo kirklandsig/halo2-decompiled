@@ -11,6 +11,7 @@ from driver.walk import push_ticks
 # a vehicle this far off is gone to, and one that the unit was just thrown from is still its own
 NEAR, OWN_NEAR = 16.0, 3.0
 MAX_BOARD_DISTANCE = 30.0
+VEHICLE_SEARCH_TICKS, ROLLING_SEARCH_TICKS = 30, 6
 MOVES = 0.05                # its speed a second at or above which it is allowed to stop first
 AGAIN = 6000                # ticks one that could not be entered is left alone, or one that was fetched
 ACTION = "+0 press x-button 35t"            # the action button, held as long as getting in or out asks
@@ -167,7 +168,7 @@ class Boarding:
         Search every 30 ticks, or every six while all the nearby vehicles it has driven are rolling.
         Return None between searches, while waiting for one to stop or when none qualifies."""
         s = self.s
-        if 0 <= tick - s.get("board_look", -1000) < 30:
+        if 0 <= tick - s.get("board_look", -1000) < VEHICLE_SEARCH_TICKS:
             return None
         s["board_look"] = tick
         if self.level == 5 and tick < s.get("board_tick", tick + 1):
@@ -187,7 +188,7 @@ class Boarding:
                     tick, v.kind, self.where(v.place), flat(v.place, pos), v.sitting))
         own = [v for v in near if self.is_own(v, pos)]
         if own and min(v.speed for v in own) >= MOVES:
-            s["board_look"] = tick - 24
+            s["board_look"] = tick - (VEHICLE_SEARCH_TICKS - ROLLING_SEARCH_TICKS)
             return None
         near = [v for v in own or near if v.speed < MOVES]
         if not near:

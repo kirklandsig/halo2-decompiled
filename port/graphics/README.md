@@ -75,10 +75,10 @@ The tests compare the two paths pixel for pixel.
 | `graphics_present.c`, `graphics_frame_file.c`, `graphics_frame_notes.c` | the finished frame: to the window; to a file, for tests; the notes beside that |
 | `graphics_lod.h` | the level of detail of reads whose place is worked out at the pixel, written once and compiled for both paths |
 | **The software path** | |
-| `graphics_queue.c`, `graphics_bands.c`, `graphics_meets.c`, `graphics_threads.c`, `graphics_census.c`, `graphics_queue.h` | the queue of draws, the threads that draw it, and the draws counted by kind |
-| `graphics_raster.c`, `graphics_raster_*.c`, `graphics_raster_lanes.h` | the rasteriser: which pixels a triangle covers; what a draw's bands need to know of its triangles, and what lies hidden; its walk along a row, one pixel after another or several at once |
+| `graphics_queue.c`, `graphics_queue_*.c`, `graphics_bands.c`, `graphics_meets.c`, `graphics_threads.c`, `graphics_census.c`, `graphics_queue.h` | the queue of draws, the threads that draw it, and the draws counted by kind |
+| `graphics_raster.c`, `graphics_raster_*.c`, `graphics_raster_lanes*.h` | the rasteriser: which pixels a triangle covers; what a draw's bands need to know of its triangles, and what lies hidden; its walk along a row, one pixel after another or several at once |
 | `graphics_pixel.c`, `graphics_samplers.c`, `graphics_texel_reads.c`, `graphics_pixel_colour.c` | the pixel stage, a pixel at a time: a draw's state, tests and blend; its textures; their formats and filters; the pixel programs |
-| `graphics_plan.c`, `graphics_plan_*.c`, `graphics_wide.c`, `graphics_pixel_lanes*.h`, `graphics_combiners*`, `graphics_kept.c`, `graphics_plan.h` | the same for several pixels at once: a draw's state worked out once, its pixels side by side, its pixel program as code, textures kept unpacked |
+| `graphics_plan.c`, `graphics_plan_*.c`, `graphics_wide*`, `graphics_pixel_lanes*.h`, `graphics_combiners*`, `graphics_kept.c`, `graphics_plan.h` | the same for several pixels at once: a draw's state worked out once, its pixels side by side, its pixel program as code, textures kept unpacked |
 | `graphics_stages.h`, `graphics_lanes.h`, `graphics_halves.h`, `graphics_neon.h` | what these files share, and the steps "several pixels at once" is written in: by the processor's own eight, by two fours, on 64-bit ARM |
 | **The Vulkan backend** | |
 | `graphics_vulkan.c`, `vulkan/` | finding and opening a card; the rest by subject in `vulkan/` ([its parts](docs/vulkan.md#the-backends-parts)) |
@@ -93,7 +93,7 @@ The tests compare the two paths pixel for pixel.
 | `blank_wait.cpp` | the game's own wait for the display. The console's is a loop that keeps the processor busy for most of a picture; here the thread sleeps until the same blank |
 | `graphics_record.c`, `graphics_passed.c` | a record of the words the game writes into the push buffer itself; the device's own list of what the game sets and it does not carry out |
 | **Headers** | |
-| `graphics.h` | the headers by subject, all of them, for tests and other folders; a file here includes those it uses. `graphics_core.h` is what every file needs. Those with `_internal.h`, `graphics_present.h` and `graphics_stages.h` are for the few files their first lines name. Software texture sampling also uses the level indices in `graphics_shader_internal.h`. `graphics_test_calls.h` and `pixel_counts.h` have what the tests ask the device besides the game's calls: its counts and switches |
+| `graphics.h` | the headers by subject, all of them, for tests and other folders; a file here includes those it uses. `graphics_core.h` is what every file needs. Those with `_internal.h`, `graphics_present.h` and `graphics_stages.h` are for the few files their first lines name. The software renderer also uses the combiner words and level indices in `graphics_shader_internal.h`. `graphics_test_calls.h` and `pixel_counts.h` have what the tests ask the device besides the game's calls: its counts and switches |
 | **Tests** | |
 | `test.py`, `*_tests.py`, `graphics_tools.py` | what builds and runs the tests, a file for each subject, and what those share ([Building and testing](#the-tests)) |
 | `*_test.cpp`, `pixel_test*.h` | the tests, written as the game calls the device; the parts of the longest one |

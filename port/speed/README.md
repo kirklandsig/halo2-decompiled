@@ -51,15 +51,15 @@ The drawing's own files, in the order a draw goes through them:
 | --- | --- |
 | `graphics_triangles_named.c`, `graphics_triangles_cut.c`, `graphics_triangles.c` | name a draw's triangles by their corners, without those nobody sees; cut those that need it; write them out, the longer way |
 | `graphics_planes.c` | a triangle's numbers before any of its pixels |
-| `graphics_queue.c` | the queue of draws, as the game's thread sees it: puts them in, waits where it must |
+| `graphics_queue.c` with `graphics_queue_triangles.c`, `graphics_queue_state.c`, `graphics_queue_rows.c`, `graphics_queue_visibility.c` | the queue of draws, as the game's thread sees it: puts them in and waits where it must; keeps their triangles, each corner once, and the parts of their state that are read; clears and copies; the game's visibility tests counted later |
 | `graphics_bands.c`, `graphics_meets.c` | the queued draws drawn band by band, and which draws must wait for which |
 | `graphics_threads.c` | the threads that draw: how many, asleep or called |
-| `graphics_raster.c`, `graphics_raster_plain.c`, `graphics_raster_list.c`, `graphics_raster_hidden.c` | which pixels of a band a draw's triangles cover (the *raster stage*), several side by side; the same one after another; which bands each triangle has pixels in; the parts of a triangle that lie behind what is drawn |
+| `graphics_raster.c` with `graphics_raster_lanes*.h`, `graphics_raster_plain.c`, `graphics_raster_list.c`, `graphics_raster_hidden.c` | which pixels of a band a draw's triangles cover (the *raster stage*), several side by side; the same one after another; which bands each triangle has pixels in; the parts of a triangle that lie behind what is drawn |
 | `graphics_pixel.c`, `graphics_samplers.c`, `graphics_texel_reads.c`, `graphics_pixel_colour.c` | a draw's state, a pixel's tests and blend; the draw's textures; a pixel's texture reads; its colour program: one pixel at a time, the plain way (the *pixel stage*, with the rows down to `graphics_kept.c`) |
 | `graphics_plan.c` | what is worked out once a draw for all its pixels, its *plan* |
 | `graphics_plan_colour.c`, `graphics_plan_levels.c`, `graphics_plan_unchanged.c` | from the plan: a pixel's color program, its levels of detail, and which pixels a draw leaves as they were |
-| `graphics_wide.c` | from the plan: four or eight pixels side by side, the way nearly every draw goes |
-| `graphics_combiners.c`, `graphics_combiners_eight.c` | a draw's colour program as machine code for four pixels; for eight, as code or as a list of steps |
+| `graphics_wide.c`, `graphics_wide_*.h`, `graphics_pixel_lanes*.h` | from the plan: four or eight pixels side by side, the way nearly every draw goes: what a band keeps of a draw, texels as words, what a pass over the screen keeps, and the steps themselves |
+| `graphics_combiners.c`, `graphics_combiners_eight.c` with `graphics_combiners_eight_*.h` | a draw's color program as machine code for four pixels; for eight, as code or as a list of steps |
 | `graphics_kept.c` | textures' levels kept worked out |
 | `graphics_texels.c` | a whole level as bytes, for the graphics card |
 | `graphics_census.c` | the draws counted by their shape, for measuring |
@@ -108,18 +108,19 @@ Every setting of the drawing is in [Settings](../docs/settings.md).
 - *Light through fog and glass.* Draws that read several slanted textures cost
   80 to 170 ns a pixel, and the slowest places of the levels lay many of them
   over each other. Groups that add exactly nothing are left out, but a mesh
-  still reads and weighs the texture that says so: 120 to 160 ns for eight
-  pixels, where a pass over the screen takes 6 to 30. Groups that are only too
-  faint to change a byte (an eighth of the pass that lights walls) are still
-  worked out.
+  still looks up the texels that say so, group by group, where a pass over the
+  screen leaves out whole runs. Groups that are only too faint to change a byte
+  (an eighth of the pass that lights walls, and half of a see-through layer over
+  the whole screen in the first level's opening scenes) are still worked out.
+  Asking first whether a group's alpha is near 0 costs more than it saves: few
+  have so small an alpha, and most are faint by color and alpha together.
 - *Draws that still go a pixel at a time.* `port_plan_begin_in` in
   `graphics_plan.c` and `port_plan_wide_of` in `graphics_wide.c` list the cases.
   One is a final color calculation that reads `V1 + R0` without limiting the
   sum to 1. Another is a draw that reads other pixels of the picture it draws on.
-- *The game's main thread.* It makes the draws and writes their triangles into the
+- *The game's main thread.* It makes the draws and writes their vertices into the
   queue, 16 to 20 ms a frame in the levels with the game's own work, and nothing
-  else can share it. The queue keeps whole triangles; keeping vertices, each
-  once, would copy less. A second thread could write the corners' record for the
+  else can share it. A second thread could write the corners' record for the
   card. Draws past a side of the screen hold an eighth of the vertices a level
   runs; a look at a draw's box finds them, but costs nearly what it saves.
 - *Waits for a whole draw.* About three draws in a hundred read what an
@@ -135,7 +136,9 @@ before them; the processor's own instruction for eight reads at once (gather),
 slower than eight plain loads; the font's 16-bit texels read eight side by side,
 as most letters' groups of pixels lie on several rows; the form by halves in AVX's
 steps. A pass that draws the scene's depth alone first is not worth building either:
-the pixels still hidden behind others are 4 to 6% of the bands' walk.
+the pixels still hidden behind others are 4 to 6% of the bands' walk, and of the
+pixels that recorded frames change, under 2% in most frames and 15% at the most are
+covered by a later draw.
 
 **Never tried:** a processor with exactly eight free threads and nothing else
 to do; a real processor without AVX2 (its form was drawn and timed on this

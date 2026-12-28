@@ -42,7 +42,7 @@ def traced_files(trace, proot):
     # When drive folders overlap, the longest matching path identifies the drive.
     folders = drive_folders(proot)
     longest_first = sorted(folders.items(), key=lambda item: -len(item[1]))
-    rows, order, other = {}, [], set()
+    rows, other = {}, set()
     pending = {}
     try:
         with open(trace, errors="replace") as calls:
@@ -71,11 +71,7 @@ def traced_files(trace, proot):
             other.add(full)
             continue
         rel = os.path.relpath(full, folders[drive])
-        key = (drive, rel)
-        if key not in rows:
-            rows[key] = [0, 0, 0, ""]
-            order.append(key)
-        row = rows[key]
+        row = rows.setdefault((drive, rel), [0, 0, 0, ""])
         row[0] += 1
         if failed:
             row[1] += 1
@@ -83,15 +79,14 @@ def traced_files(trace, proot):
         if m.group(2) == "creat" or any(f in flags for f in ("O_WRONLY", "O_RDWR", "O_CREAT")):
             row[2] += 1
     got = []
-    for key in order:
-        drive, rel = key
+    for (drive, rel), row in rows.items():
         host = os.path.join(folders[drive], rel)
         try:
             size = os.stat(host).st_size
             kind = "folder" if os.path.isdir(host) else "file"
         except OSError:
             size, kind = -1, "missing"
-        got.append((drive, rel) + tuple(rows[key]) + (size, kind))
+        got.append((drive, rel) + tuple(row) + (size, kind))
     return got, len(other)
 
 

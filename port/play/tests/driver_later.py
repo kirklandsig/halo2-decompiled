@@ -51,6 +51,21 @@ def later_conditions_in_order():
 
 
 @check
+def enemy_car_preference():
+    """Give the current car an eight-unit advantage and take the first car in a tie."""
+    d = load_drive().Driver(lambda lines: None, lambda: "", lambda text: None)
+    targets = []
+    d.later_go = lambda seconds, tick, reads, pos, fw, goal, step: targets.append((goal, step["point"]))
+    near = (1, (5.0, 0.0, 0.0))
+    for distance, expected in ((12.9, 2), (13.0, 1), (13.1, 1)):
+        d.s["later_car"] = 2
+        cars = [near, (2, (distance, 0.0, 0.0))]
+        d.to_car(1.0, 100, {}, ORIGIN, AHEAD, cars)
+        assert d.s["later_car"] == expected
+        assert targets[-1] == (("foe", expected), cars[expected - 1][1])
+
+
+@check
 def seated_actor_position():
     """Follow the unit handle to its world center. Fall back to the actor position on either failed read."""
     d = load_drive().Driver(lambda lines: None, lambda: "", lambda text: None)
@@ -211,6 +226,21 @@ def volumes_that_count_at_once():
 
 
 @check
+def volume_that_the_unit_stands_too_high_in():
+    """The game asks for the unit's middle. With only its feet under the volume's top the goal does not count: the unit steps
+    toward the volume's middle, down from what it stands on. Lower it counts as ever."""
+    for up, counts in ((1.8, False), (1.5, True)):
+        d, _, _ = begun(79, 8014)
+        steps = []
+        d.step_to = lambda pos, fw, to, *more: steps.append(to)
+        reads = box_reads({14: ((-3.0, -1.0, 0.0), (4.0, 2.0, 2.0))})
+        for tick in range(200, 202 + later_play.INSIDE):
+            d.later_walk(5.0, tick, reads, (0.0, 0.0, up), AHEAD, 8014)
+        assert (d.goal != 8014) == counts and bool(steps) != counts, (up, d.goal, steps[:1])
+        assert not steps or steps[0][:2] == (-1.0, 0.0), steps[0]
+
+
+@check
 def volume_whose_scene_was_missed():
     """One whose scene has put the unit elsewhere between two looks counts as well; a set back, a walk and another goal
     do not."""
@@ -239,6 +269,20 @@ def volumes_in_a_scene():
             d.later_walk(5.0, 200 + k, dict(reads, **{watches.SCENE: scene}), ORIGIN, AHEAD, d.goal)
         assert sent.count("a walk") == 1 and not any("a-button" in str(l) for l in sent), sent
         assert (d.goal == "over11") == over == any("its scene plays" in l for l in logs), (goal, logs)
+
+
+@check
+def lift_that_is_up_already():
+    """Check that the driver advances past the fourteenth level's lift from a checkpoint at the top.
+    Keep the unit at the shaft's head with the lift up. Disable the approach to the foot
+    so the test checks whether the height and lift readings let the driver advance."""
+    d, _, logs = begun(74, "lift14", (401.8, -89.6, 112.2))
+    d.stand_near = lambda *a: None
+    up = {watches.device_specs(158).position: 0.0}
+    for tick in range(200, 260, 4):
+        if d.goal == "lift14":
+            d.one_step(2.0, tick, up, (401.8, -89.6, 112.2), AHEAD, "lift14")
+    assert d.goal == 11050, logs
 
 
 # ---- waits

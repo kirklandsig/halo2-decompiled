@@ -111,6 +111,8 @@ class Progress:
             self.pending_setback = "map %s from tick %s to %s, the save at %s: %d ticks lost" % (
                 now.where, was.tick, now.tick, was.at, was.tick - now.tick), wrong, now.where, was.tick
         if now.at != was.at or (now.saved and not was.saved):
-            wrong = None if min(was.tick, now.tick) - 1 <= now.at <= now.tick else \
+            # (set back since the last look, the game can have saved from the time of its last save on)
+            earliest = min(was.at, now.tick) if now.tick < was.tick else was.tick
+            wrong = None if earliest - 1 <= now.at <= now.tick else \
                 "the game time was %s to %s" % (was.tick, now.tick)
             self.tell("SAVED", "map %s, the save's time %s, now at tick %s" % (now.where, now.at, now.tick), wrong)

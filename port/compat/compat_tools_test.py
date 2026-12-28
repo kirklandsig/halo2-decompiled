@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Check the compiler layer's test drivers without running a 32-bit program.
+"""Check the compiler layer's test drivers without running a 32-bit program. Start at main for the list.
 
-Run python3 port/compat/compat_tools_test.py with clang on a 64-bit Linux host with 32-bit link libraries.
-The C++ test runs the portable replacements alone. x86_in_c_test.py compares them with assembly.
+    python3 port/compat/compat_tools_test.py
+
+Needs clang on a 64-bit Linux host with 32-bit link libraries. A check that fails ends the program with its traceback.
+sampled_results runs the portable replacements for assembly alone. x86_in_c_test.py compares them with the assembly.
 """
 
 import contextlib
@@ -25,26 +27,25 @@ HERE = Path(__file__).resolve().parent
 
 
 def reciprocal_setting(folder):
-    """Check that the test removes the inherited reciprocal table setting.
-    Both comparisons need a clean environment. Check that the runtime uses
-    the table only when the setting explicitly says "table"."""
-    test = reciprocal_test
-    source = test.ASKS + """
+    """The reciprocal test's programs must not see the caller's own choice of the table, and the caller's environment
+    must stay as it is. The runtime uses the table only if the setting says "table"."""
+    source = reciprocal_test.ASKS + """
 #include <stdlib.h>
 #include <string.h>
 #include "runtime/reciprocal_blocks.h"
 """
     asks = folder / "asks"
     subprocess.run(["clang", "-iquote", HERE, "-x", "c", "-", "-o", asks], input=source, text=True, check=True)
-    with patch.dict(os.environ, {test.SETTING: "table", "KEEP": "yes"}):
-        clean = test.without_setting()
-        assert test.SETTING not in clean and clean["KEEP"] == "yes"
-        assert test.setting_read([asks])
-        assert os.environ[test.SETTING] == "table"
+    setting = reciprocal_test.SETTING
+    with patch.dict(os.environ, {setting: "table", "KEEP": "yes"}):
+        clean = reciprocal_test.without_setting()
+        assert setting not in clean and clean["KEEP"] == "yes"
+        assert reciprocal_test.setting_read([asks])
+        assert os.environ[setting] == "table"
 
 
 def printing_headers():
-    """Either header alone and both include orders must declare the same wide printing function."""
+    """stdio.h alone, wchar.h alone and both in either order must declare the same wide printing function."""
     for headers in ("stdio", "wchar", "stdio wchar", "wchar stdio"):
         source = "".join("#include <%s.h>\n" % name for name in headers.split())
         source += "int (__cdecl *print_wide)(wchar_t *, size_t, const wchar_t *, va_list) = _vsnwprintf;\n"
@@ -53,7 +54,10 @@ def printing_headers():
 
 
 def heap_wraparound(folder):
-    """Delete across the table boundary, skipping an entry already in its home slot."""
+    """Remove an address from the last slot of the runtime's table of blocks (runtime/operators.h).
+
+    first and second both belong into slot 7, the last one, and zero into slot 0. So second steps over zero into slot 1.
+    When first goes, second must move back to slot 7, past zero, which has to stay."""
     source = r"""
 #include <assert.h>
 #include <stdlib.h>
@@ -90,22 +94,37 @@ int main(void)
     subprocess.run([program], check=True)
 
 
-def object_names(folder):
-    """Check the last allowed rename step and prefix length, and read the constructors of a linked ELF32 file."""
-    rows = [("identifier", a, b) for a, b in zip("abcde", "bcdef")]
-    names = same_code.Names(rows, [])
-    assert names.word("a") == "e"
-    assert names.decorated("X" * 11 + "a") == "X" * 11 + "e"
-    assert names.decorated("X" * 12 + "a") == "X" * 12 + "a"
+def rename_limits():
+    """same_code.py follows a chain of renames for a few steps, and looks for a name behind a few letters of a type.
+    One step or one letter more leaves the name as it is."""
+    steps, letters = same_code.MAX_RENAME_STEPS, same_code.MAX_PREFIX_LENGTH
+    chain = ["name_%d" % i for i in range(steps + 2)]
+    names = same_code.Names([("identifier", old, new) for old, new in zip(chain, chain[1:])], [])
+    assert names.word(chain[0]) == chain[steps] and names.word(chain[1]) == chain[-1]
+    assert names.decorated("X" * letters + chain[1]) == "X" * letters + chain[-1]
+    too_long = "X" * (letters + 1) + chain[1]
+    assert names.decorated(too_long) == too_long
+
+
+def constructors_and_variables(folder):
+    """start_order_test.py finds the two constructors of its small 32-bit program, and names the variables that differ."""
     program = start_order_test.build_small(folder)
     image = start_order_test.Program(program, same_code.CONSTRUCTOR_PREFIX)
     assert len(image.slots) == 2
     first = next(address for address, name in image.variables if name == "first")
     assert image.differ([(first, b"a")], [(first, b"b")]) == {"first"}
+    # A change on each side of a block boundary, including a final block of one byte.
+    boundary = start_order_test.COMPARE_BLOCK_BYTES
+    image.variables = [(boundary - 1, "left"), (boundary, "right")]
+    image.starts = [boundary - 1, boundary]
+    original = [(0, bytes(boundary + 1))]
+    assert not image.differ(original, original)
+    assert image.differ(original, [(0, bytes(boundary - 1) + b"ab")]) == {"left", "right"}
 
 
 def type_checks():
-    """An unreadable pointer and a discarded return value give different comparison results."""
+    """type_reports.py tells a pointer type that it cannot read (None) from one that fits (no differences), and lists what
+    differs. It reports two bool values read at one place on two rows, and a value that comes again only once."""
     function = "long __cdecl step(long)"
     assert type_reports.call_differences(function, "unreadable") is None
     assert type_reports.call_differences(function, "void (*)(long)") == []
@@ -116,11 +135,17 @@ def type_checks():
 
 
 def observed_calls(folder):
-    """Check that the report counts addresses even when two functions share a name or too few pictures allow classification.
+    """update_rate_test.py counts called functions by their addresses, also when two share a name or when there are too few
+    pictures to say what a function's calls go by.
 
     A pictures row gives the game type, updates per picture and picture count.
     A call row gives the address, game type, updates per picture, call count
     and number of pictures with calls."""
+    # Mean calls per picture with 0, 1 and 2 updates. In the first two, 80% and 20% of the calls do not go by the updates:
+    # both are still a mixture. In the third there were no pictures without an update, and the calls go by the updates.
+    assert update_rate_test.classify([4, 5, 6]) == "both"
+    assert update_rate_test.classify([1, 5, 9]) == "both"
+    assert update_rate_test.classify([None, 0, 1]) == "update"
     counts = folder / "counts"
     counts.write_text("pictures 1 0 50\npictures 1 1 50\n1 1 1 50 50\n2 1 1 50 50\n")
     output = io.StringIO()
@@ -136,20 +161,26 @@ def observed_calls(folder):
 
 
 def sampled_results(folder):
-    """Each subject starts with fresh counters and checksum, even when there are no trials."""
-    test = x86_in_c_test
-    source = test.source_program()
-    with patch.object(test, "OUT", folder):
-        test.write_blocks(source, test.source_blocks(source))
+    """Each subject of x86_in_c_test.cpp starts with fresh counters and a fresh checksum, even when there are no trials.
+    The checksums of a few subjects are held against those that x86_in_c_test.py's 32-bit program gives for the same inputs,
+    where the replacements agree with the assembly. They change only with a subject or its inputs."""
+    nothing_added = "811c9dc5"      # what the program's checksum (FNV-1a) begins with
+    source = x86_in_c_test.source_program()
+    with patch.object(x86_in_c_test, "OUT", folder):
+        x86_in_c_test.write_blocks(source, x86_in_c_test.source_blocks(source))
     program = folder / "bodies"
     subprocess.run(["clang++", "-std=gnu++11", "-fms-extensions", "-fms-compatibility", "-ffp-contract=off",
                     "-iquote", folder, HERE / "x86_in_c_test.cpp", "-o", program, "-lm", "-pthread"], check=True)
     empty = game_tests.run([program, "0"])
     sums = [line.split()[-1] for line in empty.stdout.splitlines() if line.startswith("  sum ")]
-    assert empty.returncode == 1 and sums and set(sums) == {"811c9dc5"}
+    assert empty.returncode == 1 and sums and set(sums) == {nothing_added}
     one = game_tests.run([program, "1"])
     assert one.returncode == 0 and one.stdout.count("  sum ") == len(sums)
     assert "  sum real_to_long 850d5707" in one.stdout and "  sum real_truncate 050c5707" in one.stdout
+    # Nine trials include two with arbitrary float bits and all three matrix product destinations.
+    nine = game_tests.run([program, "9"])
+    assert nine.returncode == 0
+    assert "  sum transform_product b683e98b" in nine.stdout and "  sum orientation_to_matrix f6e9a324" in nine.stdout
 
 
 def main():
@@ -160,7 +191,8 @@ def main():
         reciprocal_setting(folder)
         printing_headers()
         heap_wraparound(folder)
-        object_names(folder)
+        rename_limits()
+        constructors_and_variables(folder)
         type_checks()
         observed_calls(folder)
         sampled_results(folder)

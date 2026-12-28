@@ -95,6 +95,12 @@ def only_the_last_loopback_setting_supplies_port_bases():
     """An absent or empty list supplies no ports. Keep the script's own base first."""
     assert bases_of({}) == bases_of({"--online-loopback": []}) == []
     assert bases_of({"--online-loopback": ["50000", "50200,50100"]}) == [50200, 50100]
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        paths = [written(os.path.join(d, name), "# menus: --online-loopback 50000 --online-loopback=" + value)
+                 for name, value in (("host", "050200,50100"), ("guest", "50100,50200"), ("solo", ""))]
+        assert game_groups(paths) == [[path] for path in paths]
+        written(paths[0], "# menus: --online-loopback 50200,50100")
+        assert game_groups(paths) == [paths[:2], paths[2:]]
 
 
 @check
@@ -138,8 +144,9 @@ def pace_shortens_every_wait_alike():
             assert "--seconds %d " % most in said[1] and said[2].split()[0] == "30", (of, reads, said[:3])
         for path in scripts():
             copy = pace_copy(path, 0.4, out)
-            assert not check_script(PLAY, copy)[1], path
-            old, new = read_steps(PLAY, path)[0], read_steps(PLAY, copy)[0]
+            new, problems = check_script(PLAY, copy)
+            assert not problems, (path, problems)
+            old = read_steps(PLAY, path)[0]
             assert len(old) == len(new), path
             for a, b in zip(old, new):
                 assert [a[k] for k in ("line", "action", "pad", "note")] == [b[k] for k in (

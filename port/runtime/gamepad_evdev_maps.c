@@ -27,7 +27,7 @@
 /* lines (their GUIDs, parsed), in the order read */
 struct port_evdev_map
 {
-	unsigned char guid[16];
+	unsigned char guid[PORT_GUID_BYTES];
 	unsigned short check; /* its crc field: for pads with this check of their name alone; 0: none */
 	int own; /* the player's, by a setting of the port's; else a launcher's or the window library's */
 	char *line;
@@ -76,7 +76,7 @@ static unsigned short port_evdev_line_check(const char *line)
    comma, with no platform other than Linux and every condition holding */
 static void port_evdev_maps_add_line(struct port_evdev_maps *maps, const char *line, const char *end, int own)
 {
-	unsigned char guid[16];
+	unsigned char guid[PORT_GUID_BYTES];
 	if (port_map_line(&line, end, "Linux", guid) != PORT_MAP_GOOD)
 		return;
 	if (maps->count == maps->capacity)
@@ -178,7 +178,7 @@ static int port_evdev_library_text(struct dl_phdr_info *library, size_t size, vo
 		if (part->p_type != PT_LOAD || !(part->p_flags & PF_R) || (part->p_flags & PF_W))
 			continue;
 		for (; text < end && (stop = memchr(text, 0, (size_t)(end - text))) != NULL; text = stop + 1)
-			if (stop - text > 33 && text[32] == ',')
+			if (stop - text > PORT_GUID_FIELD_LENGTH && text[PORT_GUID_DIGITS] == ',')
 				port_evdev_library_line(text, stop);
 	}
 	return 0;
@@ -223,12 +223,19 @@ static unsigned char port_evdev_slides(int fd, const unsigned char *axes)
 	return slides;
 }
 
+/* Write a two-byte number in the GUID's little-endian order. */
+static void port_guid_write(unsigned char *guid, int offset, unsigned short value)
+{
+	guid[offset] = (unsigned char)value;
+	guid[offset + 1] = (unsigned char)(value >> 8);
+}
+
 /* reads a device's identity, name and codes; 0 when it is not an event
    device (a pipe in a test) */
 int port_evdev_describe(int fd, struct port_evdev_description *description)
 {
 	struct input_id id;
-	unsigned short crc;
+	unsigned char *guid = description->guid;
 	memset(description, 0, sizeof(*description));
 	if (ioctl(fd, EVIOCGID, &id) < 0)
 		return 0;
@@ -246,23 +253,17 @@ int port_evdev_describe(int fd, struct port_evdev_description *description)
 		memset(description->who.number, 0, sizeof(description->who.number));
 	if (ioctl(fd, EVIOCGPHYS(sizeof(description->who.where) - 1), description->who.where) < 0)
 		memset(description->who.where, 0, sizeof(description->who.where));
-	crc = port_crc16(description->name);
-	description->guid[0] = (unsigned char)id.bustype;
-	description->guid[1] = (unsigned char)(id.bustype >> 8);
-	description->guid[2] = (unsigned char)crc;
-	description->guid[3] = (unsigned char)(crc >> 8);
+	port_guid_write(guid, PORT_GUID_BUS, id.bustype);
+	port_guid_write(guid, PORT_GUID_CRC, port_crc16(description->name));
 	description->by_ids = id.vendor && id.product;
 	if (description->by_ids)
 	{
-		description->guid[4] = (unsigned char)id.vendor;
-		description->guid[5] = (unsigned char)(id.vendor >> 8);
-		description->guid[8] = (unsigned char)id.product;
-		description->guid[9] = (unsigned char)(id.product >> 8);
-		description->guid[12] = (unsigned char)id.version;
-		description->guid[13] = (unsigned char)(id.version >> 8);
+		port_guid_write(guid, PORT_GUID_VENDOR, id.vendor);
+		port_guid_write(guid, PORT_GUID_PRODUCT, id.product);
+		port_guid_write(guid, PORT_GUID_VERSION, id.version);
 	}
 	else
-		strncpy((char *)description->guid + 4, description->name, 11);
+		strncpy((char *)guid + PORT_GUID_NAME, description->name, PORT_GUID_NAME_BYTES - 1);
 	return 1;
 }
 
@@ -295,31 +296,35 @@ int port_evdev_ignored_device(const struct port_evdev_description *description)
 static const char *port_evdev_find_map(const struct port_evdev_maps *maps, const struct port_evdev_description *description)
 {
 	const int is_half = port_evdev_which_half(description) != PORT_EVDEV_WHOLE;
+	const unsigned char *device = description->guid;
+	const unsigned short crc = port_guid_read(device, PORT_GUID_CRC);
 	const char *best = NULL;
 	int best_score = -1, i;
 	for (i = 0; i < maps->count; i++)
 	{
 		const unsigned char *guid = maps->map[i].guid;
+		const unsigned short map_crc = port_guid_read(guid, PORT_GUID_CRC);
 		const int check = maps->map[i].check;
 		int score = check ? 2 : 0;
 		if (is_half && !maps->map[i].own)
 			continue;
-		if (memcmp(guid, description->guid, 2) != 0 || (check && check != (description->guid[2] | description->guid[3] << 8)))
+		if (port_guid_read(guid, PORT_GUID_BUS) != port_guid_read(device, PORT_GUID_BUS) || (check && check != crc))
 			continue;
 		if (description->by_ids)
 		{
-			if (memcmp(guid + 4, description->guid + 4, 8) != 0 || memcmp(guid + 14, description->guid + 14, 2) != 0)
+			if (memcmp(guid + PORT_GUID_VENDOR, device + PORT_GUID_VENDOR, PORT_GUID_IDS_BYTES) != 0 ||
+				port_guid_read(guid, PORT_GUID_DRIVER) != port_guid_read(device, PORT_GUID_DRIVER))
 				continue;
-			if (memcmp(guid + 12, description->guid + 12, 2) == 0)
+			if (port_guid_read(guid, PORT_GUID_VERSION) == port_guid_read(device, PORT_GUID_VERSION))
 				score += 4;
 		}
 		else
 		{
-			if (memcmp(guid + 4, description->guid + 4, 12) != 0)
+			if (memcmp(guid + PORT_GUID_NAME, device + PORT_GUID_NAME, PORT_GUID_NAME_BYTES) != 0)
 				continue;
 			score += 4;
 		}
-		if ((guid[2] == 0 && guid[3] == 0) || memcmp(guid + 2, description->guid + 2, 2) == 0)
+		if (!map_crc || map_crc == crc)
 			score += 1;
 		if (score >= best_score)
 		{
@@ -368,6 +373,7 @@ int port_evdev_first_button(const struct port_evdev_description *description)
 #define PORT_EVDEV_OWN_PLAYSTATION PORT_EVDEV_OWN "pads with the order of PlayStation's," PORT_EVDEV_OWN_PLACES \
 	"a:b1,b:b2,x:b0,y:b3,back:b8,start:b9,leftstick:b10,rightstick:b11,rightx:a2,"
 
+#define PORT_EVDEV_MICROSOFT 0x045e
 #define PORT_EVDEV_ALL_STICK_AXES 0x3f /* all six codes from ABS_X through ABS_RZ */
 
 /* the axes from ABS_X to ABS_RZ, a bit each */
@@ -389,7 +395,8 @@ static const char *port_evdev_maker_map(const struct port_evdev_description *des
 	if (vendor == PORT_EVDEV_NINTENDO && (last == BTN_MODE || last == BTN_THUMBL))
 		return PORT_EVDEV_OWN "a Switch Pro Controller," PORT_EVDEV_OWN_PLACES "a:b0,b:b1,x:b2,y:b3,back:b8,start:b9,"
 			"leftstick:b10,rightstick:b11,rightx:a2,righty:a3,lefttrigger:b6,righttrigger:b7,";
-	if (vendor == 0x045e && (last == BTN_TR2 || last == BTN_SELECT) && port_evdev_stick_axes(description) == PORT_EVDEV_ALL_STICK_AXES)
+	if (vendor == PORT_EVDEV_MICROSOFT && (last == BTN_TR2 || last == BTN_SELECT) &&
+		port_evdev_stick_axes(description) == PORT_EVDEV_ALL_STICK_AXES)
 		return PORT_EVDEV_OWN "an Xbox One pad's first program," PORT_EVDEV_OWN_PLACES "a:b0,b:b1,x:b2,y:b3,back:b6,start:b7,"
 			"leftstick:b8,rightstick:b9,rightx:a3,righty:a4,lefttrigger:a2,righttrigger:a5,";
 	return NULL;

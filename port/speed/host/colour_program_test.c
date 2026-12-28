@@ -40,7 +40,7 @@ static float test_texel_part(int is_signed)
 /* the signed parts of what stage reads: a texel's, for the coordinates themselves have none */
 static int test_signs_of(struct port_pixel_plan const *plan, unsigned stage)
 {
-	return test_pixel.texture_modes[stage] == TEST_MODE_FLAT ? plan->textures[stage].signs : 0;
+	return test_pixel.texture_modes[stage] == PORT_MODE_FLAT ? plan->textures[stage].signs : 0;
 }
 
 /* the registers as a span's textures and colours fill them: what the plan

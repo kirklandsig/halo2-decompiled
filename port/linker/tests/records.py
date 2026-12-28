@@ -312,19 +312,21 @@ class InsideCase:
     def fields_kept(self):
         """Check that --reuse keeps the field offsets until the command or header changes.
         Recomputing the offsets recreates the folder and removes the marker file."""
-        laid = self.folder / "fields" / "answers-kept"
-        for what, defines, touched, again in (("the first time", (), False, True), ("again", (), False, False),
-                                              ("another command", ["-DPORT_TEST_WRONG_FIELD"], False, True),
-                                              ("the first command", (), False, True), ("another header", (), True, True)):
+        marker = self.folder / "fields" / "answers-kept"
+        for what, defines, touched, expect_rebuild in (
+                ("the first time", (), False, True), ("again", (), False, False),
+                ("another command", ["-DPORT_TEST_WRONG_FIELD"], False, True),
+                ("the first command", (), False, True), ("another header", (), True, True)):
             self.link.STATES.clear()
             if touched:
                 self.header.write_text(self.header.read_text() + "/* another text */\n")
-            laid.parent.mkdir(exist_ok=True)
-            laid.write_text("")
+            marker.parent.mkdir(exist_ok=True)
+            marker.write_text("")
             bases, elsewhere, _, _ = self.fields(defines, True)
-            self.expect(laid.exists() != again and list(bases.values()) == [0x600c00] and len(elsewhere) == len(defines),
-                        "the fields with --reuse, %s: %s, %s" % (what, "kept" if laid.exists() else "asked again",
-                                                                 (bases, elsewhere)))
+            rebuilt = not marker.exists()
+            self.expect(rebuilt == expect_rebuild and list(bases.values()) == [0x600c00] and len(elsewhere) == len(defines),
+                        "the fields with --reuse, %s: %s, %s" % (
+                            what, "asked again" if rebuilt else "kept", (bases, elsewhere)))
 
     def lists_after(self):
         """Update the link's lists in place and check that each joined name is defined once, as in the joined copies."""

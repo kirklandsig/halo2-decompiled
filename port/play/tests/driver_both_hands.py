@@ -6,6 +6,7 @@ from tests.common import AHEAD, ORIGIN, check, fighter
 from tests.driver_weapons import CALM, RIGHT_SLOT_0, LyingAbout
 
 HOLDS, PULLS = Make(True, False, None, True), Make(True, False, 11, True)       # fires on, and once a pull
+NINTH_LEVEL_VOLUMES = 112
 BOTH_SLOTS_0_1 = 0x0100     # right hand in slot 0, left hand in slot 1
 TWO_HANDED = Make(True, False, None, False)
 FITS = (1.5, 0.0, 0.0), 0, 40, 0.0, 0                       # a weapon that lies about, as LyingAbout takes it
@@ -41,12 +42,13 @@ def second_weapon_left_lying():
     It rejects a weapon that is too far away, needs both hands or fires differently.
     It also passes if the unit is hurt, has nothing to fire, needs both hands for its weapon,
     holds two weapons, needs grenades or has an enemy nearby.
-    The ninth level has 112 trigger volumes. On the later levels, winplay handles weapon searches."""
+    On the later levels, winplay handles weapon searches."""
     far, both_hands, by_pulls = ((3.5, 0.0, 0.0),) + FITS[1:], FITS[:4] + (1,), FITS[:4] + (3,)
     for weapon, state in ((far, {}), (both_hands, {}), (by_pulls, {}), (FITS, {"in_hand": PULLS}),
                           (FITS, {"hit_at": 900}), (FITS, {"vitality": watches.Vitality(30.0, 70.0, 1.0, 0.4)}),
                           (FITS, {"rounds": (0, 40)}), (FITS, {"in_hand": TWO_HANDED}), (FITS, {"in_hand": None}),
-                          (FITS, {"left": HOLDS}), (FITS, {"on_deck": 500, "bursting": -1}), (FITS, {"later": 112}),
+                          (FITS, {"left": HOLDS}), (FITS, {"on_deck": 500, "bursting": -1}),
+                          (FITS, {"later": NINTH_LEVEL_VOLUMES}),
                           (FITS, {"actors": [ENEMY._replace(place=(8.0, 0.0, 0.0))]})):
         d, sent, _ = with_hands(weapon, **state)
         assert not d.take(1000, ORIGIN, AHEAD) and "+0 press y-button 25t" not in sent, (weapon, state, sent)

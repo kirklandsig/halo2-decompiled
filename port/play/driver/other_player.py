@@ -31,6 +31,7 @@ HELD, HOP = 45, 60                          # ticks with no way made before a ju
 # ticks with none before a step aside, those of the first one, and how many before it gives the place up
 ASIDE, TURN, SIDES = 120, 24, 6
 KEPT = 80                                   # so many of the places it has come by are kept
+ALONE = 300                                 # ticks without a first player before it goes back over them
 
 # a seat beside the first one: the sides of the vehicle it tries, in degrees from its front; how far off it walks round
 # it, and how near its middle it goes (each seat sets its entry distance from its marker: vehicle_seat_accepts_approach;
@@ -71,7 +72,8 @@ class OtherPlayer:
     "foot" marks the bottom of a deep drop ahead or below.
 
     "sits" records what the unit sits in, the seat and what that object sits on. "car" tracks the vehicle
-    the follower tries to board. "refused" lists handles of vehicles it gives up on or that have only one
+    the follower tries to board. "alone" is since when the first player has no unit and "turned" whether
+    it goes back since then. "refused" lists handles of vehicles it gives up on or that have only one
     player seat. "air" tracks its flight. "behind" says whether the first player flies off without it."""
 
     def __init__(self, send, log, pad):
@@ -85,7 +87,7 @@ class OtherPlayer:
     def forget(self):
         """The level begins again: whoever had fallen has a unit again, and nobody has walked anywhere."""
         self.trail, self.last, self.first, self.own, self.gone = [], None, None, None, None
-        self.past, self.back, self.foot = [], None, None
+        self.past, self.back, self.foot, self.alone, self.turned = [], None, None, None, False
         self.toward, self.nearest, self.nearest_at, self.hopped = None, 0.0, 0, -1000
         self.aside_until, self.aside = 0, 0.0
         self.car, self.refused, self.out_at, self.air, self.behind = None, [], -1000, None, False
@@ -125,9 +127,15 @@ class OtherPlayer:
         if back:
             self.forget()
         self.told = tick
-        if not self.place_told(seconds, tick, at, first, back) or first is None:
+        if not self.place_told(seconds, tick, at, first, back):
             self.push(0.0, 0.0)
             return
+        if first is None:
+            self.go_back(seconds, tick, at, faces, plays)
+            return
+        if self.alone is not None:
+            self.trail, self.past, self.last = [], [], None         # (it comes back beside this one)
+            self.alone, self.turned = None, False
         self.follow_first(tick, first)
         if car and car.get("seats") == 1 and car["handle"] not in self.refused:
             self.refused, self.car = self.refused + [car["handle"]], None
@@ -138,9 +146,7 @@ class OtherPlayer:
             return
         self.air = None
         self.note_trail(first)
-        came = [i for i, p in enumerate(self.trail) if flat(at, p) < REACHED and abs(at[2] - p[2]) < LEVEL]
-        if came:
-            self.come_by(came[-1] + 1)
+        self.come_to(at)
         if not plays or faces is None:
             self.stop()
         elif car and self.goes_for(car, at, first, flight):
@@ -188,6 +194,7 @@ class OtherPlayer:
         elif math.dist(at, self.own) > PUT:
             self.puts += 1
             self.tell(seconds, tick, "was put %.0f away%s" % (math.dist(at, self.own), far))
+            self.past = []                      # (it did not walk here)
             if first is not None and math.dist(at, first) < PUT:
                 self.trail = []
         self.own = at
@@ -196,7 +203,7 @@ class OtherPlayer:
     def follow_first(self, tick, first):
         """Where the first player is, and since when it stands there."""
         if self.first is not None and math.dist(first, self.first) > PUT:
-            self.trail, self.past, self.last = [], [], None                 # (nobody walked between the two places)
+            self.trail, self.last = [], None                                # (nobody walked between the two places)
         self.first = first
         if self.stands is None or tick < self.stands_since or math.dist(first, self.stands) > 1.0:
             self.stands, self.stands_since = first, tick
@@ -205,6 +212,12 @@ class OtherPlayer:
         if self.last is None or math.dist(first, self.last) >= STEP:
             self.trail.append(first)
             self.last = first
+
+    def come_to(self, at):
+        """The trail's places up to the last one that it is at now are behind it."""
+        came = [i for i, p in enumerate(self.trail) if flat(at, p) < REACHED and abs(at[2] - p[2]) < LEVEL]
+        if came:
+            self.come_by(came[-1] + 1)
 
     def come_by(self, n):
         """The trail's next n places are behind it."""
@@ -234,6 +247,23 @@ class OtherPlayer:
         elif self.behind and flight != "on" and math.dist(at, first) < AGAIN_NEAR:
             self.behind, self.trail, self.last, self.refused = False, [], None, []
         return self.behind
+
+    def go_back(self, seconds, tick, at, faces, plays):
+        """Wait ALONE ticks after the first player loses its unit, then retrace the follower's route.
+        The game brings the first player back beside the follower. An enemy threatening
+        the follower can prevent this (ai_is_respawn_blocked), so the follower walks back."""
+        if self.alone is None:
+            self.alone = tick
+        waited = tick - self.alone
+        if waited >= ALONE and not self.turned:
+            self.turned, self.trail, self.past = True, self.past[::-1], []
+            self.tell(seconds, tick, "goes back over %d places: the first one has had no unit for %d ticks" % (
+                len(self.trail), waited))
+        self.come_to(at)
+        if self.turned and self.trail and plays and faces is not None and self.sits is None:
+            self.walk(seconds, tick, at, faces, self.trail[-1], True, None)
+        else:
+            self.stop()
 
     # ---- the sticks
 
@@ -280,6 +310,8 @@ class OtherPlayer:
         to = inner if inner is not None and away < NEAR else self.trail[0] if self.trail else first
         off, (x, y) = flat(at, to), self.steer(faces, to[0] - at[0], to[1] - at[1])
         if (x, y) == (0.0, 0.0):
+            if off < 1e-3 and to in self.trail[:1]:
+                self.come_by(1)             # (the first one jumped here, and no step leads to a place right overhead)
             self.push(0.0, 0.0)
             return
         if to != self.toward or off < self.nearest - 0.3:

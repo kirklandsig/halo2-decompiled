@@ -1,13 +1,12 @@
-/* port/runtime/test_rumble.h: a stand-in for an event device that takes
-   rumble, for the tests of the Linux event-device backend (gamepad_test.cpp,
-   game_input_test.cpp). No such device can be made without privileges, so
-   one end of a socket pair stands in: it carries the kernel's input events
-   in and the backend's EV_FF events out, and the backend's ioctl calls on
-   it are answered here. test.py links a test that includes this with the
-   linker's --wrap for the ioctl name the backend's object calls
-   (HOST_IOCTL: ioctl, or the C library's name for it with 64-bit times),
-   so every ioctl of the backend comes here first and the others go on to
-   the host's. Include it after test.h. */
+/* port/runtime/test_rumble.h simulates a Linux gamepad with rumble for
+   gamepad_test.cpp and game_input_test.cpp. Include it after test.h.
+   Start with open_rumble_device(). A socket pair lets the test send input
+   and read force feedback events (EV_FF) without privileges.
+
+   test.py uses the linker's --wrap to intercept device requests (ioctl).
+   HOST_IOCTL names the call the backend uses, either ioctl or the C
+   library's variant for 64-bit times. Requests for other devices go
+   to the host. */
 #ifndef PORT_RUNTIME_TEST_RUMBLE_H
 #define PORT_RUNTIME_TEST_RUMBLE_H
 
@@ -122,9 +121,10 @@ extern "C" int __cdecl TEST_PASTE(__wrap_, HOST_IOCTL)(int fd, unsigned long req
    With wait false, try once. Otherwise retry for about two seconds. */
 static bool device_event(bool wait, unsigned short *code, long *value)
 {
+	enum { MAX_EVENT_READS = 2000 };
 	host_input_event event;
 	unsigned long have = 0;
-	for (long i = 0; i < (wait ? 2000 : 1) && have < sizeof(event); i++)
+	for (long i = 0; i < (wait ? MAX_EVENT_READS : 1) && have < sizeof(event); i++)
 	{
 		long count = recv(g_device.other, (unsigned char *)&event + have, sizeof(event) - have, HOST_MSG_DONTWAIT);
 		if (count > 0)

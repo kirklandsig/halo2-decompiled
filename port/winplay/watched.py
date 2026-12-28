@@ -22,6 +22,10 @@ THEN_HEAD_RE = re.compile(r"^# the second script(?:, round (\d+))?, from script 
 
 # ---- the table
 
+# A float can contain a decimal point or an exponent. The n also catches nan and inf.
+FLOAT_MARKERS = ".en"
+
+
 def watch_cell(value):
     if value is None:
         return "-"
@@ -46,8 +50,7 @@ def read_watch_table(path):
             return None
         if "," in cell:
             return [float(x) for x in cell.split(",")]
-        # A float can contain a decimal point or an exponent. The n also catches nan and inf.
-        return float(cell) if any(c in cell for c in ".en") else int(cell)
+        return float(cell) if any(c in cell for c in FLOAT_MARKERS) else int(cell)
     try:
         with open(path) as f:
             lines = [line.split("\t") for line in f.read().splitlines()]

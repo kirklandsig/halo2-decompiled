@@ -23,8 +23,11 @@ def file_result(f):
         result = "opened %d, failed %d (%s)" % (opens - failed, failed, f["first failure"] or "?")
     else:
         result = "opened %d time%s" % (opens, "s" if opens != 1 else "")
-    return result + (", %d for writing" % writes if writes else "") + (" [%s]" % f["kind"] if f["kind"] and
-                                                                       f["kind"] != "file" else "")
+    if writes:
+        result += ", %d for writing" % writes
+    if f["kind"] and f["kind"] != "file":
+        result += " [%s]" % f["kind"]
+    return result
 
 
 def report_text(settings, summary, frames):

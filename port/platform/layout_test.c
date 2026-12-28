@@ -33,7 +33,15 @@ SIZE(ULARGE_INTEGER, 8);
 SIZE(SYSTEMTIME, 0x10);
 
 /* graphics_device.h, graphics_setup.h */
+SIZE(struct D3DResource, 0xc);
+PLACE(struct D3DResource, Common, 0);
+PLACE(struct D3DResource, Data, 4);
+PLACE(struct D3DResource, Lock, 8);
 SIZE(struct D3DPalette, 0xc);
+PLACE(struct D3DPalette, Data, 4);
+PLACE(struct D3DPixelContainer, Lock, 8);
+PLACE(struct D3DPixelContainer, Format, 0xc);
+PLACE(struct D3DPixelContainer, Size, 0x10);
 SIZE(struct D3DTexture, 0x14);
 SIZE(struct D3DBaseTexture, 0x14);
 SIZE(struct D3DSurface, 0x18);

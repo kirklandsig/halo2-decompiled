@@ -51,6 +51,7 @@ put your value behind the `=` and start the game again:
 | **The window and the graphics card (`window/`, `graphics/`, `runtime/`)** | | |
 | `HALO2_PORT_WINDOW_FULLSCREEN` | `1`: full screen from the start; `0`: a window. In the game F11 or Alt+Enter switches | `0` |
 | `HALO2_PORT_WIDESCREEN` | `1`: the wide picture, 16:9, as on a console set to widescreen: a level shows more to the sides, its scenes have no black bars, and two players on one screen sit side by side. The menus, the letters and the films become a third wider. `0`: the normal picture, 4:3 | `0` |
+| `HALO2_PORT_WINDOW_FIT` | how the picture lies in the window or on the whole screen, `any`: in its own shape and as large as fits, with black bars where there is room left over; `whole`: the same, but only whole multiples of the frame, so that its dots stay even; `stretch`: over all of it, whatever its shape, so that no bars stay around the picture and things look wider or taller. The app for Android has `stretch` on its page Settings | `any` |
 | `HALO2_PORT_SPLIT_SCREEN_DETAIL` | `1`: in split screen walls and surfaces are drawn in full detail far away too, and vehicles and machines have their light in every window, as with one player; costs a little speed (with three players 2 in a hundred more work for the pictures of a canyon in the campaign, and 11 where a great machine stood in all three windows). `0`: as on the console, where walls get flat and paler from some way off, and a machine can be one flat shape in the second window | `0` |
 | `HALO2_PORT_GRAPHICS` | what draws, `vulkan`: the graphics card, which the start files ask for; `software`: the processor, many times slower | `software` |
 | `HALO2_PORT_VULKAN_DEVICE` | which graphics card, by a part of its name, where the PC has more than one |  |
@@ -90,7 +91,6 @@ set.
 | --- | --- | --- |
 | **The window and the picture in it (`window/`, `graphics/`)** | | |
 | `HALO2_PORT_WINDOW_SCALE` | the window's size in frames, 1 to 16; `auto`: the largest that fits, which the start files take | `1` |
-| `HALO2_PORT_WINDOW_FIT` | `whole`: only whole multiples of the frame, `any`: as large as the window holds | `any` |
 | `HALO2_PORT_WINDOW_FILTER` | the picture where it is no whole multiple: `nearest`, `linear` (soft) or `sharp` | `nearest` |
 | `HALO2_PORT_WINDOW_VSYNC` | `1`: each frame waits for the display's refresh, against tearing | `0` |
 | `HALO2_PORT_WINDOW_TITLE_RATE` | `1`: the frames a second in the window's title. The start files turn it on | `0` |
@@ -280,7 +280,7 @@ source alone, and its one lock keeps the threads that make shapes from working s
 | `HALO2_PORT_GRAPHICS` | Defaults to `vulkan` with software fallback. Use `software` for comparison. |
 | `HALO2_PORT_WINDOW` | On by default. Use `0` for headless runs. |
 | `HALO2_PORT_WINDOW_FILTER` | `sharp` (default here), `nearest` or `linear`: see [Sharp or smooth pixels](../window/docs/picture.md#sharp-or-smooth-pixels). |
-| `HALO2_PORT_WINDOW_FIT` | `any` fills the available space keeping the aspect ratio. `whole` prefers whole multiples of the frame height. Android sets the surface size, so desktop `HALO2_PORT_WINDOW_SCALE` cannot resize it. |
+| `HALO2_PORT_WINDOW_FIT` | `any` fills the available space keeping the aspect ratio. `whole` prefers whole multiples of the frame height. `stretch` fills the whole surface. Android sets the surface size, so desktop `HALO2_PORT_WINDOW_SCALE` cannot resize it. |
 | `HALO2_PORT_RASTER_THREADS` | Limit software drawing workers, for example to `4`. |
 | `HALO2_PORT_SOUND_OUTPUT` | Defaults to `auto` for AAudio. `off`, or an empty value, gives silence. Output retries after a route loss. |
 | `HALO2_PORT_GAMEPADS` | `0` disables physical pads. A gamepad script takes precedence. |
@@ -288,8 +288,11 @@ source alone, and its one lock keeps the threads that make shapes from working s
 | `PORT_ONLINE_ADDRESS` | Defaults to `off`. |
 
 `settings.txt` lies in the app's private folder there, which a phone does not open to its owner. The app's page
-**Settings** has the four for [aiming by tilting](../android/docs/playing.md#aim-by-tilting-the-phone). Once you have
-saved that page it goes before the file.
+**Settings** has [the wide picture](../android/docs/playing.md#the-wide-picture), `HALO2_PORT_WIDESCREEN`, [the picture
+stretched over the whole screen](../android/docs/playing.md#stretch-over-the-whole-screen), `HALO2_PORT_WINDOW_FIT`, and
+the four for [aiming by tilting](../android/docs/playing.md#aim-by-tilting-the-phone). Once you have saved that page it
+goes before the file. A gamepad's buttons are chosen there too, on [a page of their
+own](../android/docs/playing.md#the-controllers-buttons), and no setting here stands for them.
 
 **Which setting of the software drawing for which PC** is in
 [How fast it is today](../speed/docs/numbers.md), and

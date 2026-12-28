@@ -144,13 +144,15 @@ static bool time_stamp_keeps_registers(void)
 /* GetTickCount: moves forward by the time slept */
 static void test_tick_count()
 {
-	DWORD first = GetTickCount();
-	DWORD previous = first;
+	/* Unsigned subtraction gives the elapsed ticks even when the counter wraps.
+	   Two consecutive reads must be less than half a 32-bit cycle apart. */
+	const DWORD largest_forward_tick_delta = 0x7fffffff;
+	DWORD previous = GetTickCount();
 	bool forward = true;
 	for (long i = 0; i < 100000; i++)
 	{
 		DWORD now = GetTickCount();
-		if (now - previous > 0x7fffffff)
+		if (now - previous > largest_forward_tick_delta)
 			forward = false;
 		previous = now;
 	}

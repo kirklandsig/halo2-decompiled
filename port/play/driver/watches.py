@@ -51,14 +51,21 @@ def vitality(v):
     return v and Vitality(*v)
 
 
-# ---- objects in the game's pool
+# ---- objects in the game's pool and their definitions
 POOL, POOL_SIZE = "g_object_headers->0x44", 2048
+DEFINITIONS = "g_tag_instances"
+DEFINITION_ENTRY_SIZE, DEFINITION_POINTER_OFFSET = 16, 8
 
 
 def object_spec(handle):
     """Return the watch prefix for fields of the object named by a handle watch.
     The low 16 bits select a 12-byte header whose pointer at byte 8 leads to the object."""
     return POOL + "->8+[%s&0xffff]*12->" % handle
+
+
+def definition_spec(kind):
+    """Return the watch prefix for a definition selected by the low half of the object's type number."""
+    return DEFINITIONS + "->%d+[%s&0xffff]*%d->" % (DEFINITION_POINTER_OFFSET, kind, DEFINITION_ENTRY_SIZE)
 
 
 # ---- the first player's unit
@@ -71,7 +78,10 @@ TEAM = UNIT + "0x138:2"
 HELD, GRENADES = UNIT + "0x212:2", UNIT + "0x23e:2"
 CHARGE_SPENT_LIMIT = 0.98   # at this fraction spent, count an energy weapon as empty
 RIGHT, LEFT = 0, 8          # where in HELD each hand's number begins
-
+# The pool reader in objects.py uses these fields for weapons on the ground.
+CHARGE_SPENT, ROUNDS = 0x184, 0x22a
+PARTS = 0x2c0               # magazine, trigger and barrel lists in the definition, each a count and a pointer
+LOADED = 0xa                # maximum loaded rounds in the first magazine record
 
 WeaponSpecs = collections.namedtuple("WeaponSpecs", "handle rounds spent")
 
@@ -83,15 +93,18 @@ def weapon_specs(i):
     (src/weapons.cpp). The fraction is 0 for a weapon with a magazine and 1 for a spent energy weapon."""
     name = "wp%d" % i
     weapon = object_spec(name)
-    return WeaponSpecs("%s=%s0x%x" % (name, UNIT, 0x218 + 4 * i), weapon + "0x22a", weapon + "0x184:float")
+    return WeaponSpecs("%s=%s0x%x" % (name, UNIT, 0x218 + 4 * i),
+                       weapon + "0x%x" % ROUNDS, weapon + "0x%x:float" % CHARGE_SPENT)
 
 
 def magazine_specs(i):
     """Return three watches for the weapon in slot i.
     Look them up in reads to get the weapon definition number, its magazine count and the maximum
     number of rounds the first magazine holds."""
-    return ["wd%d=%s0x0" % (i, object_spec("wp%d" % i))] + [
-        "g_tag_instances->8+[wd%d&0xffff]*16->%s" % (i, w) for w in ("0x2c0", "0x2c4->0xa:2")]
+    name = "wd%d" % i
+    definition = definition_spec(name)
+    return ["%s=%s0x0" % (name, object_spec("wp%d" % i)), definition + "0x%x" % PARTS,
+            definition + "0x%x->0x%x:2" % (PARTS + 4, LOADED)]
 
 
 def charged(reads, i):
@@ -142,7 +155,7 @@ RIDE_READS = [RIDE, RIDE_SEAT] + [RIDE_OBJECT + "0x%x:float3" % o for o in (0x64
 # (src/unit_object_type.cpp); a seat with one of SEAT_CLOSED is no comrade's: a place to board from, or
 # one that no player may take
 RIDE_ROOM = ["ridekind=" + RIDE_OBJECT + "0x0"] + [
-    "g_tag_instances->8+[ridekind&0xffff]*16->0x%x" % o for o in (0x1c8, 0x1cc)]
+    definition_spec("ridekind") + "0x%x" % o for o in (0x1c8, 0x1cc)]
 SEAT_SIZE, SEAT_CLOSED = 0xb0, 1 << 11 | 1 << 16
 
 # ---- the level: how many trigger volumes it has and where their records are, a record's size, the four fields of its
@@ -249,7 +262,6 @@ NODE_OFFSET = 0x116
 OBJECT_PREFIX_SIZE = NODE_OFFSET + 2
 NODE_SIZE = 13 * 4          # scale, three axes and position, in floats (geometry.axes_of)
 VEHICLE_TYPES, MACHINE_TYPES = "g_scenario->0x7c", "g_scenario->0xb4"
-DEFINITIONS = "g_tag_instances"                         # the table of what the game's things are defined by
 
 
 def node_address(address, record):

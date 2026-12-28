@@ -6,6 +6,7 @@ import struct
 from driver import watches
 from driver.geometry import box, centre
 from driver.levels import level3, level4
+from driver.objects import POSITION_SIZE
 from driver.watches import number, triple
 
 VOLUMES_MOST = 512          # more than any level has: a count past this is not one
@@ -167,7 +168,8 @@ class LevelState:
             record = watches.VOLUME_SIZE * n
             got[watches.kill_spec(n)], = struct.unpack_from("<H", raw, record + watches.KILL_NUMBER)
             for field in watches.BOX_FIELDS:
-                got[watches.box_spec(n, field)] = raw[record + field:record + field + 12]
+                start = record + field
+                got[watches.box_spec(n, field)] = raw[start:start + POSITION_SIZE]
         return got
 
     def kills(self, tick, reads):

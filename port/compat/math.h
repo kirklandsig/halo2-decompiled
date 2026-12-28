@@ -1,7 +1,9 @@
 /* port/compat/math.h: the math.h that the game's files include. It gives each function
-   the console's precision. The host's math library is called with __cdecl. The C++
-   float overloads stay in double where the console keeps results on the x87 stack: a
-   product of two cosines, for example, rounds only once, when the game stores it. */
+   the console's precision. The parts, in this order: the functions for double; the ones
+   with an f at the end, for float; the C++ overloads; and sqrt as a macro for clang. The
+   overloads that take a float return a double, since the console keeps such results on the
+   x87 stack: a product of two cosines, for example, rounds only once, when the game stores
+   it. Functions of the host's library are called with __cdecl. */
 
 #ifndef PORT_MATH_H
 #define PORT_MATH_H
@@ -16,14 +18,20 @@ double __cdecl sqrt(double x);
    differ in the last bit of a double, which can survive subtraction of
    two nearly equal angles. The console uses library routines for asin
    and acos whose exact steps are unknown. The port uses the arc tangent
-   with x and sqrt((1 - x)(1 + x)). The port_x87_ names keep host
-   calls to the math library separate. */
+   with x and sqrt((1 - x)(1 + x)).
+
+   PORT_X87 declares a function. For C++ files of the game on an x86, where
+   msvc.h has defined PORT_C_LABEL, it also writes it out: code leaves the
+   result on top of the x87 stack. The symbol is port_x87_NAME there, so
+   that the port's C files still get the host library's function. */
 #if defined(__cplusplus) && defined(__i386__) && defined(PORT_C_LABEL)
 #define PORT_X87(name, arguments, code) \
 	double __cdecl name arguments PORT_C_LABEL("port_x87_" #name); \
 	inline __attribute__((naked)) double __cdecl name arguments { __asm__(code "ret" : ); }
-/* Load or use a double at a byte offset from ESP. The two forms are AT&T and Intel syntax. */
+/* An instruction with a double at a byte offset from ESP, in AT&T and in Intel syntax. The first argument lies at 4 and
+   the second at 12. */
 #define PORT_X87_WITH(instruction, place) instruction "{l " place "(%%esp)| qword ptr [esp + " place "]}\n\t"
+/* sqrt((1 - x)(1 + x)) for the first argument */
 #define PORT_X87_ROOT "fld1\n\t" PORT_X87_WITH("fsub", "4") "fld1\n\t" PORT_X87_WITH("fadd", "4") "fmulp\n\tfsqrt\n\t"
 #else
 #define PORT_X87(name, arguments, code) double __cdecl name arguments;
@@ -78,6 +86,8 @@ PORT_EXTERN_C_END
 
 #ifdef __cplusplus
 
+/* The overloads of a function with one or two arguments: for float, which returns a double (see the top), and for long
+   double, which is worked out as a double. */
 #define PORT_MATH_1(f) \
 	inline double __cdecl f(float x) { return f((double)x); } \
 	inline long double __cdecl f(long double x) { return f((double)x); }
@@ -93,7 +103,7 @@ PORT_MATH_1(asin)
 PORT_MATH_1(acos)
 PORT_MATH_1(atan)
 PORT_MATH_2(atan2)
-/* one float and one double: the arc tangent of a float and a root */
+/* A call with one float and one double, as the arc tangent of a float and a root, would fit the others equally well. */
 inline double __cdecl atan2(float y, double x) { return atan2((double)y, x); }
 inline double __cdecl atan2(double y, float x) { return atan2(y, (double)x); }
 PORT_MATH_1(exp)
@@ -113,17 +123,20 @@ inline double __cdecl pow(double x, int y) { return pow(x, (double)y); }
 inline float __cdecl pow(float x, int y) { return (float)pow((double)x, (double)y); }
 inline long double __cdecl pow(long double x, int y) { return pow((double)x, (double)y); }
 
-/* the absolute value of a floating-point number */
+/* abs is for whole numbers in C (port_crt.h). In C++ it takes floating-point numbers too. */
 inline float __cdecl abs(float x) { return (float)fabs((double)x); }
 inline double __cdecl abs(double x) { return fabs(x); }
 inline long double __cdecl abs(long double x) { return fabs((double)x); }
 
 #endif /* __cplusplus */
 
+/* Under clang sqrt is a macro, so that its argument is worked out in double as on the console. */
 #ifdef __clang__
 #ifdef __cplusplus
 /* Under a square root the console keeps both products and sums in
-   double. Templates let this header precede the game types. */
+   double, also in the game's own dot3f and length_sq3f. These two stand
+   in for them. As templates they need no type of the game's, which this
+   header comes before. */
 struct port_root_dot3f
 {
 	template <class A, class B> double operator()(A const *a, B const *b) const

@@ -258,12 +258,13 @@ class LaterSteps:
         return True
 
     def hunted(self, tick, pos, reach):
-        """Return the enemy to pursue, or None if no eligible enemy is in reach.
+        """Return the enemy to pursue, or None if no eligible enemy is in reach. One in a vehicle is not eligible.
         Keep its record number, starting tick and chosen position in s["later_foe"] as a Hunted.
         Choose again if the enemy moves more than six units from that position or leaves the search.
         After HUNT_FOR ticks of pursuit, leave the enemy alone for LEFT_FOR ticks."""
         s, left, h = self.s, self.s.setdefault("later_left", {}), self.s.get("later_foe")
-        foes = [a for a in self.foes(pos, reach) if not 0 <= tick - left.get(a.record, -10000) < LEFT_FOR]
+        foes = [a for a in self.foes(pos, reach) if not a.rides and
+                not 0 <= tick - left.get(a.record, -10000) < LEFT_FOR]
         a = next((a for a in foes if h and a.record == h.record), None)
         if a is not None and 0 <= tick - h.since < HUNT_FOR and math.dist(a.place, h.place) <= 6.0:
             return a

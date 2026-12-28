@@ -661,10 +661,11 @@ PORT_W_INLINE unsigned long long PORT_W(places_by_lane)(struct port_plan_level c
 /* Fetch the lanes' texels at their places, one vector per corner in WORDS. The eight-lane row reader fills WORDS
    directly; the others group the texels by lane in TEXELS first. A volume's second slice stays there, from
    PORT_WIDE_MOST_LANES on. BORDER has port_wide_edges' bits. */
-PORT_W_INLINE void PORT_W(words_of)(struct port_plan_texture const *t, struct port_plan_level const *const levels[],
-	int same, int volume, struct port_wide_places const *at, int weighs_any, unsigned long long border, unsigned band,
-	DWORD stage, uint32_t texels[][4], wide_vec words[4])
+PORT_W_INLINE void PORT_W(words_of)(struct port_wide_read const *r, struct port_plan_level const *const levels[],
+	int same, int volume, struct port_wide_places const *at, int weighs_any, unsigned long long border,
+	uint32_t texels[][4], wide_vec words[4])
 {
+	struct port_plan_texture const *t = r->texture;
 	int bit;
 #if PORT_WIDE_LANES == 8
 	if (!volume && same && t->rows_words && PORT_W(beside)(levels[0], *(__m256i const *)(void const *)at->x0,
@@ -675,7 +676,7 @@ PORT_W_INLINE void PORT_W(words_of)(struct port_plan_texture const *t, struct po
 	if (volume)
 		t->fetch_volume(t, levels, at, !weighs_any, texels, PORT_WIDE_LANES);
 	else
-		t->fetch(levels, at, !weighs_any | same << 1, port_wide_tiles[band][stage], texels, PORT_WIDE_LANES);
+		t->fetch(levels, at, !weighs_any | same << 1, r->tiles, texels, PORT_WIDE_LANES);
 	/* port_wide_edges packs eight border bits per lane. The low two
 	   bits of the bit index select the corner and bit 2 selects the slice. */
 	if (__builtin_expect(border != 0, 0))
@@ -740,10 +741,10 @@ PORT_W_INLINE void PORT_W(level_alone)(struct port_plan_level const *const level
    four texels, or eight across two slices for a volume. The others
    take the nearest texel. Return a bit for each lane whose coordinates
    had it read separately. */
-PORT_W_INLINE int PORT_W(level)(struct port_plan_texture const *t, struct port_plan_level const *const levels[],
-	wide_vec u, wide_vec v, wide_vec w, wide_ivec linear, int linear_bits, unsigned band, DWORD stage, wide_vec out[4],
-	int volume)
+PORT_W_INLINE int PORT_W(level)(struct port_wide_read const *r, struct port_plan_level const *const levels[],
+	wide_vec u, wide_vec v, wide_vec w, wide_ivec linear, int linear_bits, wide_vec out[4], int volume)
 {
+	struct port_plan_texture const *t = r->texture;
 	struct PORT_W(spots) spot;
 	struct port_wide_places at;
 	uint32_t __attribute__((aligned(32))) texels[2 * PORT_WIDE_MOST_LANES][4];
@@ -785,7 +786,7 @@ PORT_W_INLINE int PORT_W(level)(struct port_plan_texture const *t, struct port_p
 		PORT_W(parts_of)(port_w_splati((int)border_word), 0, out);
 	else
 	{
-		PORT_W(words_of)(t, levels, same, volume, &at, weighs_any, border, band, stage, texels, words);
+		PORT_W(words_of)(r, levels, same, volume, &at, weighs_any, border, texels, words);
 		if (border_lanes)
 			PORT_W(border_in)(words, corner_mask, border_word);
 		/* (asked once here, not at every part: hardly a texture has signed parts) */
@@ -855,46 +856,44 @@ PORT_W_INLINE int PORT_W(choose_filter)(struct port_sampler const *s, wide_vec l
    outside the vector reader's range at either level. Reading all lanes
    separately because the texture has no vector reader does not itself
    set these bits. A flat read ignores W, so PORT_W(sample) passes V twice. */
-PORT_W_INLINE int PORT_W(sample_of)(struct port_pixel_state const *state, struct port_plan_texture const *t,
-	struct port_sampler const *s, struct port_plan_level const *const base[], wide_vec u, wide_vec v, wide_vec w,
-	wide_vec lod, int live, unsigned band, DWORD stage, wide_vec out[4], int volume)
+PORT_W_INLINE int PORT_W(sample_of)(struct port_wide_read const *r, struct port_plan_level const *const base[],
+	wide_vec u, wide_vec v, wide_vec w, wide_vec lod, int live, wide_vec out[4], int volume)
 {
+	struct port_plan_texture const *t = r->texture;
 	struct PORT_W(level_filter) filter;
 	int weighed, part, lane, odd;
 	struct port_plan_level const *levels[PORT_WIDE_LANES];
 	int __attribute__((aligned(32))) at[PORT_WIDE_LANES];
-	if (!PORT_W(choose_filter)(s, lod, &filter))
-		return PORT_W(level)(t, base, u, v, w, filter.linear, filter.linear_bits, band, stage, out, volume);
+	if (!PORT_W(choose_filter)(r->sampler, lod, &filter))
+		return PORT_W(level)(r, base, u, v, w, filter.linear, filter.linear_bits, out, volume);
 	*(wide_ivec *)at = filter.first;
 	for (lane = 0; lane < PORT_WIDE_LANES; lane++)
 		levels[lane] = base[lane] + at[lane];
-	odd = PORT_W(level)(t, levels, u, v, w, filter.linear, filter.linear_bits, band, stage, out, volume);
+	odd = PORT_W(level)(r, levels, u, v, w, filter.linear, filter.linear_bits, out, volume);
 	weighed = port_w_bits(filter.rest > port_w_splat(0.0f));
 	if (weighed)
 	{
 		wide_vec next[4];
 		for (lane = 0; lane < PORT_WIDE_LANES; lane++)
 			levels[lane] += (weighed >> lane) & 1;
-		odd |= PORT_W(level)(t, levels, u, v, w, filter.linear, filter.linear_bits, band, stage, next, volume);
+		odd |= PORT_W(level)(r, levels, u, v, w, filter.linear, filter.linear_bits, next, volume);
 		for (part = 0; part < 4; part++)
 			if ((t->held >> part) & 1)
 				out[part] = out[part] + (next[part] - out[part]) * filter.rest;
-		state->counts->mip_weighed += (unsigned long)__builtin_popcount((unsigned)(weighed & live));
+		r->state->counts->mip_weighed += (unsigned long)__builtin_popcount((unsigned)(weighed & live));
 	}
 	return odd;
 }
 
-static __attribute__((noinline)) int PORT_W(sample)(struct port_pixel_state const *state,
-	struct port_plan_texture const *t, struct port_sampler const *s, struct port_plan_level const *const base[],
-	wide_vec const place[3], wide_vec const *lod, int live, unsigned band, DWORD stage, wide_vec out[4])
+static __attribute__((noinline)) int PORT_W(sample)(struct port_wide_read const *r,
+	struct port_plan_level const *const base[], wide_vec const place[3], wide_vec const *lod, int live, wide_vec out[4])
 {
-	return PORT_W(sample_of)(state, t, s, base, place[0], place[1], place[1], *lod, live, band, stage, out, 0);
+	return PORT_W(sample_of)(r, base, place[0], place[1], place[1], *lod, live, out, 0);
 }
 
-static __attribute__((noinline)) int PORT_W(sample_volume)(struct port_pixel_state const *state,
-	struct port_plan_texture const *t, struct port_sampler const *s, struct port_plan_level const *const base[],
-	wide_vec const place[3], wide_vec const *lod, int live, unsigned band, DWORD stage, wide_vec out[4])
+static __attribute__((noinline)) int PORT_W(sample_volume)(struct port_wide_read const *r,
+	struct port_plan_level const *const base[], wide_vec const place[3], wide_vec const *lod, int live, wide_vec out[4])
 {
-	state->counts->volume_lookups += (unsigned long)__builtin_popcount((unsigned)live);
-	return PORT_W(sample_of)(state, t, s, base, place[0], place[1], place[2], *lod, live, band, stage, out, 1);
+	r->state->counts->volume_lookups += (unsigned long)__builtin_popcount((unsigned)live);
+	return PORT_W(sample_of)(r, base, place[0], place[1], place[2], *lod, live, out, 1);
 }

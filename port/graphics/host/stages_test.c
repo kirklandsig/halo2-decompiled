@@ -8,6 +8,7 @@
 #include "../graphics_plan.h"
 #include "../graphics_queue.h"
 #include "../graphics_passed.h"
+#include "../graphics_shapes.h"
 
 #define TEST_NAME "stages"
 #include "host_test.h"
@@ -27,6 +28,8 @@ static void bitmap_headers(void)
 		BITMAP_TAG_BYTES = 0x4c, BITMAP_COUNT = 0x44, BITMAP_ADDRESS = 0x48,
 		BITMAP_ENTRY_BYTES = 0x74, BITMAP_WIDTH = 4, BITMAP_HEIGHT = 6, BITMAP_DEPTH = 8,
 		BITMAP_FORMAT = 0xc, BITMAP_FLAGS = 0xe, BITMAP_SMALLER_LEVELS = 0x14,
+		BITMAP_RGB_565 = 6, BITMAP_COLOR_8 = 10, BITMAP_ALPHA_8_COLOR_8 = 11,
+		BITMAP_DXT1 = 14, BITMAP_DXT5 = 16, BITMAP_FORMAT_COUNT = 24,
 		FORMAT_OVERRIDE = 0x20, LINEAR_LAYOUT = 0x10, MAX_TABLE_ENTRIES = 0x100000
 	};
 	BYTE *tags = port_video_alloc(1024, 4);
@@ -45,8 +48,8 @@ static void bitmap_headers(void)
 	put_word(tag + BITMAP_ADDRESS, (DWORD)(uintptr_t)first);
 	first[BITMAP_WIDTH] = first[BITMAP_HEIGHT] = 32;
 	first[BITMAP_DEPTH] = 1;
-	second[BITMAP_FORMAT] = 6;
-	for (bitmap = 10; bitmap <= 11; bitmap++)
+	second[BITMAP_FORMAT] = BITMAP_RGB_565;
+	for (bitmap = BITMAP_COLOR_8; bitmap <= BITMAP_ALPHA_8_COLOR_8; bitmap++)
 	{
 		first[BITMAP_FORMAT] = (BYTE)bitmap;
 		first[BITMAP_FLAGS] = FORMAT_OVERRIDE;
@@ -57,25 +60,25 @@ static void bitmap_headers(void)
 			format == 0x13629 && size == port_linear_size_word(64, 64, 256));
 	}
 	test_check("the second bitmap changes precision", port_level_other(0, 0) == 1);
-	second[BITMAP_FORMAT] = 10;
+	second[BITMAP_FORMAT] = BITMAP_COLOR_8;
 	test_check("the same precision needs no other shape", port_level_other(0, 0) == PORT_LEVEL_NONE);
 	/* A 4 by 4 block is already the smallest compressed level. */
 	first[BITMAP_WIDTH] = first[BITMAP_HEIGHT] = 4;
 	first[BITMAP_FLAGS] = 0;
 	first[BITMAP_SMALLER_LEVELS] = 2;
-	for (bitmap = 14; bitmap <= 16; bitmap++)
+	for (bitmap = BITMAP_DXT1; bitmap <= BITMAP_DXT5; bitmap++)
 	{
 		first[BITMAP_FORMAT] = (BYTE)bitmap;
 		test_check("a single compressed block has no smaller levels",
 			port_level_bitmap(0, 0, &format, &size) == 1 && ((format >> 16) & 15) == 1);
 	}
-	first[BITMAP_FORMAT] = 11;
+	first[BITMAP_FORMAT] = BITMAP_ALPHA_8_COLOR_8;
 	test_check("an uncompressed bitmap of the same size has smaller levels",
 		port_level_bitmap(0, 0, &format, &size) == 2 && ((format >> 16) & 15) > 1);
-	first[BITMAP_FORMAT] = 24;
+	first[BITMAP_FORMAT] = BITMAP_FORMAT_COUNT;
 	test_check("format past the table", !port_level_bitmap(0, 0, &format, &size));
-	first[BITMAP_FORMAT] = 10;
-	second[BITMAP_FORMAT] = 6;
+	first[BITMAP_FORMAT] = BITMAP_COLOR_8;
+	second[BITMAP_FORMAT] = BITMAP_RGB_565;
 	put_word(tag + BITMAP_COUNT, MAX_TABLE_ENTRIES + 1);
 	test_check("oversized table", !port_level_bitmap(0, 0, &format, &size) && port_level_other(0, 0) == PORT_LEVEL_NONE);
 	put_word(tag + BITMAP_COUNT, 2);
@@ -191,7 +194,8 @@ static void source_bands(void)
 {
 	struct port_raster_queued q = {0};
 	struct port_pipe_draw draw = {0};
-	struct port_triangle triangles[2] = {0};
+	struct port_band_vertex vertices[6] = {0};
+	unsigned const corners[2][3] = {{0, 1, 2}, {3, 4, 5}};
 	struct port_sampler *s = &q.pixel.samplers[0];
 	unsigned const saved = port_pipe_band_count;
 	BYTE pixels[4 * PORT_RASTER_BAND_ROWS];
@@ -199,10 +203,9 @@ static void source_bands(void)
 	port_pipe_band_count = 4;
 	draw.q = &q;
 	draw.y1 = PORT_RASTER_BAND_ROWS;
-	q.triangles = triangles;
-	q.count = 2;
+	q.triangles.band_list = (struct port_band_triangles){vertices, corners, 2};
 	q.pixel_on = 1;
-	q.pixel.texture_modes[0] = 1;
+	q.pixel.texture_modes[0] = PORT_MODE_FLAT;
 	s->bits = pixels;
 	s->width = s->pitch = 1;
 	s->size = s->height = sizeof(pixels);
@@ -210,17 +213,17 @@ static void source_bands(void)
 	s->address_v = D3DTADDRESS_CLAMP;
 	for (int t = 0; t < 2; t++)
 	{
-		triangles[t].x[1] = triangles[t].y[2] = 8;
+		vertices[corners[t][1]].x = vertices[corners[t][2]].y = 8;
 		for (int i = 0; i < 3; i++)
 		{
-			triangles[t].texture[i][0][1] = (float)(2 * t * PORT_RASTER_BAND_ROWS + 4 + i);
-			triangles[t].texture[i][0][3] = 1;
+			vertices[corners[t][i]].texture[0][1] = (float)(2 * t * PORT_RASTER_BAND_ROWS + 4 + i);
+			vertices[corners[t][i]].texture[0][3] = 1;
 		}
 	}
 	port_pipe_ranges_of(&draw);
 	test_check("screen band zero reads bands zero and two", draw.reads[0].sourced &&
 		draw.sources[0][0] == ((1u << 0) | (1u << 2)) && !draw.sources[0][1]);
-	triangles[1].texture[2][0][3] = 2;
+	vertices[corners[1][2]].texture[0][3] = 2;
 	port_pipe_ranges_of(&draw);
 	test_check("an unbounded second triangle invalidates the whole stage", !draw.reads[0].sourced);
 	port_pipe_band_count = saved;
@@ -254,6 +257,41 @@ static void channel_rounding(void)
 	test_check("alpha test at half a byte", port_pixel_finish(&state, color, 0));
 	state.alpha_reference = 2;
 	test_check("distance uses the same alpha byte", port_pixel_alpha_close(&state, color) == PORT_CLOSE_ALPHA_FOUR);
+}
+
+/* Classify each five-bit mode by where the sampler gets its coordinates. */
+static void texture_modes(void)
+{
+	enum { NO_READ, DIRECT, PER_PIXEL };
+	static BYTE const expected[32] = {
+		[1] = DIRECT, [2] = DIRECT, [3] = PER_PIXEL, [6] = DIRECT,
+		[9] = PER_PIXEL, [11] = PER_PIXEL, [12] = PER_PIXEL
+	};
+	DWORD mode;
+	int reads = 1, lookups = 1;
+	for (mode = 0; mode < sizeof(expected) / sizeof(expected[0]); mode++)
+	{
+		reads &= port_pixel_mode_reads(mode) == (expected[mode] != NO_READ);
+		lookups &= port_pixel_mode_looks_up(mode) == (expected[mode] == PER_PIXEL);
+	}
+	test_check("only texture sampling modes read texels", reads && !port_pixel_mode_reads(~0u));
+	test_check("cube and dot product reads compute positions at each pixel", lookups && !port_pixel_mode_looks_up(~0u));
+}
+
+/* At a tie, both the position and the change in texels must use the X face. */
+static void cube_projection(void)
+{
+	float const direction[3][3] = {{2, 2, -1}, {1, 0, 0}, {0, 0, 0}};
+	float const zero[3][3] = {{0}};
+	float face, u, v;
+	int valid;
+	port_lodc_cube_place(direction[0], &face, &u, &v, &valid);
+	test_check("equal X and Y select positive X", valid && face == 0 && u == 0.75f && v == 0);
+	/* Changing the divisor moves the lookup one texel across and two down. */
+	test_check("the cube level uses the same face", port_lodc_cube_rho(direction, 8, 8) == 5);
+	port_lodc_cube_place(zero[0], &face, &u, &v, &valid);
+	test_check("zero direction is invalid with finite coordinates and distance",
+		!valid && u == 0.5f && v == 0.5f && port_lodc_cube_rho(zero, 8, 8) == 0);
 }
 
 /* Flat reads use the larger change in texels, both for triangles and at a pixel. */
@@ -298,7 +336,7 @@ static void saved_span(void)
 	unsigned long const before = port_plan_waits[0].redone;
 	long const columns[2] = { 1, 0 };
 	plan.fog = 1;
-	state.texture_modes[0] = 4;   /* read the texture coordinates as colour */
+	state.texture_modes[0] = PORT_MODE_COORDINATES;   /* read the texture coordinates as color */
 	planes.needs = 1;
 	planes.q[0] = 1.0f;
 	for (int retry = 0; retry < 2; retry++)
@@ -362,12 +400,14 @@ int main(void)
 	source_bands();
 	vertex_color();
 	channel_rounding();
+	texture_modes();
+	cube_projection();
 	texture_levels();
 	test_check("no report yet", empty_row(0, D3DTSS_ADDRESSU));
 	setenv("HALO2_PORT_PASSED_OVER", "1", 1);
 	test_check("counting enabled", port_passed_read());
 	port_passed_stage_state(0, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
-	test_check("no row beyond a table", empty_row(PORT_TEXTURE_STAGES, 0) && empty_row(0, 32) &&
+	test_check("no row beyond a table", empty_row(PORT_TEXTURE_STAGES, 0) && empty_row(0, PORT_TEXTURE_STATE_COUNT) &&
 		empty_row(-1, PORT_RENDER_STATE_COUNT) && !empty_row(0, D3DTSS_ADDRESSU));
 	printf("stages checked %d, depth ramps %d\n", test_checks, counts.ramps);
 	return test_done();

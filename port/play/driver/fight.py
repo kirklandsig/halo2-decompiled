@@ -48,7 +48,7 @@ class Fight:
         yaw, pitch = s.get("view") or self.view(fw)
         if not f.get("on") and self.view_turning(tick, yaw, pitch):
             return False
-        foes, seeing, hidden = self.fight_with(tick, pos, f)
+        foes, seeing, hidden_count = self.fight_with(tick, pos, f)
         near = max(self.o["fight_near"], levels.NEAR.get(self.goal, 0.0), AMBUSH_REACH if self.ambush(pos) else 0.0,
                    FAR if self.early() and seeing else 0.0)
         if not f.get("on"):
@@ -61,9 +61,10 @@ class Fight:
             return False
         f["none"] = 0 if foes else f["none"] + 1
         if not foes:
-            if f["none"] < 3 and not hidden:
+            if f["none"] < 3 and not hidden_count:
                 return True
-            self.fight_end(tick, "%d near, none that sees the unit" % hidden if hidden else "no enemy near")
+            why = "%d near, none that sees the unit" % hidden_count if hidden_count else "no enemy near"
+            self.fight_end(tick, why)
             return False
         d, a = self.target(tick, f, foes, seeing, near)
         if not self.leave_alone(tick, f, d, a):

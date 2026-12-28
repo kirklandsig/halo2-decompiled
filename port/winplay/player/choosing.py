@@ -217,7 +217,7 @@ class Choosing:
                     "inside at": None, "passed at": None, "nearest": None, "extents": size,
                     "distance": round(flat(r["unit centre"], self.centre), 2)}
         self.hops.append(self.hop)
-        self.state, self.chained, self.nothing = "scene", None, None
+        self.state, self.chained, self.without_target_since = "scene", None, None
         if c.no_way and c.rank >= 1:
             self.hop["no way near"] = True
         box_text = "its box %s, %.2f away, flat" % (" by ".join("%.2f" % e for e in extents), self.hop["distance"])

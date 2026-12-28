@@ -112,12 +112,13 @@ static int marks_of(struct port_shader_key const *key)
 /* a program of one flat texture on stage 0, with this many combiner stages */
 static struct port_shader_key key_of(int stages, int light)
 {
+	enum { CHOOSE_BY_ALPHA_HIGH_BIT = 0x100, PER_STAGE_C0 = 0x1000, PER_STAGE_C1 = 0x10000 };
 	struct port_shader_key key;
 	memset(&key, 0, sizeof(key));
 	key.program = 1;
 	key.modes[0] = 1;
 	key.reads = 1;
-	key.combiners = 0x11100u | (DWORD)stages;
+	key.combiners = (DWORD)stages | CHOOSE_BY_ALPHA_HIGH_BIT | PER_STAGE_C0 | PER_STAGE_C1;
 	key.light = light;
 	return key;
 }

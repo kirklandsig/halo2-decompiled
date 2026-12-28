@@ -131,28 +131,6 @@ PORT_W_INLINE wide_vec PORT_W(lookup_lod)(struct port_pixel_state const *state, 
 	return lod;
 }
 
-/* Sample a flat texture at PLACE for modes 6 and 9, which get their
-   coordinates from an earlier texel. Return a bit for each lane whose
-   coordinates fall outside the vector reader's range at either level.
-   Return 0 if all lanes are read together. Reading all lanes separately
-   because the texture has no vector reader sets no bits by itself. */
-PORT_W_INLINE int PORT_W(placed)(struct port_pixel_state const *state, struct port_plan_texture const *t,
-	struct port_sampler const *sampler, wide_vec const place[3], wide_vec const *lod, int live, unsigned band, DWORD stage,
-	wide_vec out[4])
-{
-	struct port_plan_level const *base[PORT_WIDE_LANES];
-	int lane;
-#if PORT_WIDE_LANES == 8
-	/* as a flat stage's read (the menus' warp reads a level of
-	   16 by 16 texels this way) */
-	if (t->flat && PORT_W(flat)(state, t, sampler, t->level, place[0], place[1], lod, live, band, stage, out))
-		return 0;
-#endif
-	for (lane = 0; lane < PORT_WIDE_LANES; lane++)
-		base[lane] = t->level;
-	return PORT_W(sample)(state, t, sampler, base, place, lod, live, band, stage, out);
-}
-
 /* the place mode 6 reads, by port_pixel_push's steps: AT, the stage's coordinates, over q and moved by the TEXEL's
    blue and green */
 PORT_W_INLINE void PORT_W(push)(DWORD stage, wide_vec const at[4], wide_vec const texel[4], wide_vec place[3])
@@ -215,24 +193,24 @@ static __attribute__((noinline)) int PORT_W(dots)(struct port_pixel_plan const *
 	for (u = 0; u < plan->used_count; u++)
 	{
 		DWORD stage = plan->used[u], mode = state->texture_modes[stage];
-		struct port_plan_texture const *t = &plan->textures[stage];
-		struct port_sampler const *sampler = &state->samplers[stage];
+		struct port_wide_read const *r = &port_wide_bands[band].reads[stage];
+		struct port_plan_texture const *t = r->texture;
 		wide_vec *out = s[PORT_REG_T0 + stage];
 		wide_vec lod = zero;
 		if (mode <= 4)
 		{
-			odd |= PORT_W(texture)(plan, state, in, lods, live, band, stage, mode, s);
-			if (mode == 4 || port_wide_reads(t) || t->shadow)
+			odd |= PORT_W(texture)(r, in, lods, live, s);
+			if (r->gets != PORT_GETS_NOTHING)
 				made |= 1u << stage;
 			continue;
 		}
 		if (mode == 6)
 		{
 			wide_vec place[3];
-			if (!sampler->on)
+			if (!r->sampler->on)
 				continue;
 			PORT_W(push)(stage, &in[8 + 4 * stage], PORT_W_SOURCE(stage), place);
-			odd |= PORT_W(placed)(state, t, sampler, place, &lods[stage], live, band, stage, out);
+			odd |= PORT_W(placed)(r, place, &lods[stage], live, out);
 			made |= 1u << stage;
 			continue;
 		}
@@ -241,7 +219,7 @@ static __attribute__((noinline)) int PORT_W(dots)(struct port_pixel_plan const *
 		if (mode == 17)
 			continue;
 		state->counts->dot_lookups += (unsigned long)__builtin_popcount((unsigned)live);
-		if (!sampler->on)
+		if (!r->sampler->on)
 			continue;
 		if (mode == 9)
 		{
@@ -249,7 +227,7 @@ static __attribute__((noinline)) int PORT_W(dots)(struct port_pixel_plan const *
 			if (point)
 				lod = PORT_W(lookup_lod)(state, t->numbers, stage, 9, point,
 					(wide_vec const (*)[3])vectors, live);
-			odd |= PORT_W(placed)(state, t, sampler, place, &lod, live, band, stage, out);
+			odd |= PORT_W(placed)(r, place, &lod, live, out);
 		}
 		else
 		{
@@ -269,7 +247,7 @@ static __attribute__((noinline)) int PORT_W(dots)(struct port_pixel_plan const *
 					lod = PORT_W(lookup_lod)(state, t->numbers, stage, 12, point,
 						(wide_vec const (*)[3])vectors, live);
 			}
-			odd |= PORT_W(cube)(state, t, sampler, direction, &lod, live, band, stage, out);
+			odd |= PORT_W(cube)(r, direction, &lod, live, out);
 		}
 		made |= 1u << stage;
 	}

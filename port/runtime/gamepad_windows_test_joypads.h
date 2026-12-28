@@ -10,6 +10,13 @@
 
 static fake_joypad *g_joypads;
 
+/* the controls of a joystick with two sticks and a direction pad */
+#define TWO_STICKS (FAKE_HAS_Z | FAKE_HAS_R | FAKE_HAS_DIRECTION)
+
+/* a press that is seen and over before its pad gets a port: longer than the 8 ms between two looks at the pads, shorter
+   than the 150 ms in which a press may still prove to be a copy (gamepad_reports_twice.c) */
+enum { TAP_BEFORE_CLAIM_MS = 60 };
+
 /* Windows measures clockwise from up in hundredths of a degree. */
 enum { JOY_ANGLE_STEP = 45 * 100, JOY_CENTERED = 0xffff };
 
@@ -194,14 +201,34 @@ static void check_library_pad_comes()
 	g_fake[0].plugged_in = 1;
 	TEST_CHECK("XGetDeviceChanges", "a gamepad of the library's that comes while they play waits for a button", nothing_changes(1800));
 	set_buttons(0, FAKE_A);
+	Sleep(TAP_BEFORE_CLAIM_MS);
+	set_buttons(0, 0);
 	TEST_CHECK("XGetDeviceChanges", "which brings it into the third port", changes_are(4, 0));
 	HANDLE pad = open_port(2);
-	TEST_CHECK("XInputGetState", "with that button down", pad != NULL && sample_and_read(pad) && buttons_are(0, 0, 0xff));
-	set_buttons(0, 0);
+	TEST_CHECK("XInputGetState", "and which the game has too, though it is up again by then", one_press_is_read(pad));
 	g_fake[0].plugged_in = 0;
 	const bool gone = changes_are(0, 4);
 	g_fake[0].plugged_in = 1;
 	TEST_CHECK("XGetDeviceChanges", "one that had a port and comes back does not wait", gone && changes_are(4, 0));
+	XInputClose(pad);
+}
+
+/* A mapped joystick comes in beside the gamepad of the library's, and its
+   button is still held as it gets its port: the game reads that button as
+   down until it is let go */
+static void check_joypad_comes()
+{
+	joypad_in(7, 0x046d, 0xc216, TWO_STICKS);
+	*g_listed |= FAKE_LIST_TWO_STICKS;
+	const bool waited = nothing_changes(1800);
+	g_joypads[7].buttons = 2; /* its second one, the game's A */
+	TEST_CHECK("XGetDeviceChanges", "a pad of the other kind waits for a button too", waited && changes_are(8, 0));
+	HANDLE pad = open_port(3);
+	bool down = pad != NULL;
+	for (int i = 0; i < 4; i++)
+		down = down && sample_and_read(pad) && buttons_are(0, 0, 0xff);
+	g_joypads[7].buttons = 0;
+	TEST_CHECK("XInputGetState", "with that button down until it is let go", down && sample_and_read(pad) && buttons_are(0, -1, 0));
 	XInputClose(pad);
 }
 
@@ -224,6 +251,7 @@ static int run_with_joypads(const char *, void *library)
 	XInputClose(dualsense);
 	dualsense = check_dualsense_returns();
 	check_library_pad_comes();
+	check_joypad_comes();
 	XInputClose(other);
 	XInputClose(dualsense);
 	port_gamepad_stop_rumble();
@@ -297,8 +325,6 @@ static int run_with_forms(const char *, void *library)
    the string gives the game control for the next button, starting at 0.
    A B X Y are the face buttons. W K are white and black, L R the triggers,
    < > back and start, ( ) the stick presses. A dash means no control. */
-#define TWO_STICKS (FAKE_HAS_Z | FAKE_HAS_R | FAKE_HAS_DIRECTION)
-
 static bool two_sticks_play(const char *buttons, const int sticks[4])
 {
 	static const struct { char letter; unsigned short digital; int analog; } meanings[] = {

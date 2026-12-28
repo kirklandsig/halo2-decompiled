@@ -42,7 +42,8 @@ extern "C" {
    The largest picture that fits keeps the frame's shape, a third wider with HALO2_PORT_WIDESCREEN=1, and sits
    centered between black bars. With HALO2_PORT_WINDOW_FIT=whole, the height is the largest whole multiple
    of the frame height that fits at that shape. The width rounds to the nearest pixel. If no whole
-   multiple fits, the picture uses the largest size that fits.
+   multiple fits, the picture uses the largest size that fits. HALO2_PORT_WINDOW_FIT=stretch fills the window
+   instead, whatever its shape.
    A change in frame size resizes the window only while it still has the size the frames gave it and
    is out of full screen.
 

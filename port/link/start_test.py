@@ -18,7 +18,7 @@ Each exit case checks the order of the messages and the final status or signal.
 
 The tests also check when the program reports abandoned map copies and whether it flushes buffered output.
 A game whose pictures stop is said to have stopped after 10 looks, with the places of its own threads and not of a
-library's; three times in a run at most, and each time it goes on.
+library's; 20 times in a run at most, and each time it goes on.
 A thread with default attributes gets a 2 MB stack. A thread that requests 512 KB gets that size.
 
 Compile the C files separately with the Windows compiler flags and the stand-in headers in
@@ -194,19 +194,20 @@ static void *waits(void *name)
 		pause();
 	return 0;
 }
-/* the map watcher's thread: looks as often as in a minute each time, while the pictures stop, come again and stop */
+/* the map watcher's thread, while the pictures stop, come again and stop, once more than the port tells of (TOLD_STOPS).
+   It looks twelve times at each stop, as it does in a minute of the game */
 static void *looks(void *data)
 {
 	int stops, seconds;
 	(void)data;
 	test_thread = "place of the watcher\n";
-	for (stops = 0; stops < 4; stops++)
+	for (stops = 0; stops < TOLD_STOPS + 1; stops++)
 	{
 		port_test_picture();
 		for (seconds = 0; seconds < 12; seconds++)
 		{
 			test_look();
-			usleep(20000); /* the threads write their lines meanwhile */
+			usleep(5000); /* the threads write their lines meanwhile */
 		}
 	}
 	/* a pause too short to tell of */
@@ -300,9 +301,11 @@ END_LINES = set(SLOW + LAST + ["second", "given up another"])
 STACKS = (("unnamed", 2048), ("named", 512))
 STACK_SLACK = 64
 
-# what a run says of its pictures that stopped four times for as long, each line as often as it has to come
-STOPS = {"port link: no new picture for 10 s. Where the game's threads are:": 3, "port link: a new picture again, after 11 s": 3,
-         "place of the main thread": 3, "place of the game's thread": 3}
+# The port tells of so many stops of a run's pictures at most. The stand-in's pictures stop once more than that, and each of
+# these lines has to come as often as the port tells of one.
+TOLD_STOPS = 20
+STOPS = dict.fromkeys(("port link: no new picture for 10 s", "port link: a new picture again, after 11 s",
+                       "place of the main thread", "place of the game's thread"), TOLD_STOPS)
 
 
 def build(port, out):
@@ -316,7 +319,7 @@ def build(port, out):
     (out / "game.cpp").write_text(GAME)
     (out / "host.c").write_text(HOST)
     (out / "library.c").write_text(LIBRARY)
-    jobs = [(game, files / "start.cpp"), (game, out / "game.cpp"), (host, out / "host.c"),
+    jobs = [(game, files / "start.cpp"), (game, out / "game.cpp"), (host + ["-DTOLD_STOPS=%d" % TOLD_STOPS], out / "host.c"),
             (host, files / "time_limit.c"), (host, files / "thread_start.c"), (host, files / "standstill.c")]
 
     def run(cmd):
@@ -408,7 +411,7 @@ def stops_case(image):
     faults = [] if got == 7 else ["ended with %s, expected 7" % got]
     faults += ["said %d times, not %d: %s" % (said[line], STOPS.get(line, 0), line)
                for line in sorted(set(said) | set(STOPS)) if said[line] != STOPS.get(line, 0)]
-    return "pictures that stop: the game's threads say where they are, three times at most", faults
+    return "pictures that stop: the game's threads say where they are, 20 times at most", faults
 
 
 def main():

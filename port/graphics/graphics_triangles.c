@@ -39,7 +39,7 @@ unsigned port_cull(struct port_triangle *triangles, unsigned count, DWORD mode)
 			port_pixel_counts.culled++;
 			continue;
 		}
-		if (port_cull_no_area(t->x[0], t->y[0], t->x[1], t->y[1], t->x[2], t->y[2]))
+		if (port_cull_coincident_corners(t->x[0], t->y[0], t->x[1], t->y[1], t->x[2], t->y[2]))
 			continue;
 		if (kept != i)
 			triangles[kept] = triangles[i];

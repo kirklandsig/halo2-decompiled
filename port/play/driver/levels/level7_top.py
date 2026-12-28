@@ -279,10 +279,10 @@ class Top:
         elif not self.look_to(left[n], pos, fw, tick, 10.0) and not 0 <= tick - s.get("cut_at", -1000) < 40:
             s["cut_at"], cuts = tick, s.get("cuts", 0)
             s["cuts"] = cuts + 1
+            action, button = ("trigger", "right-trigger") if cuts % 2 == 0 else ("button", "b-button")
             self.log("t%d a blow at part %d with the %s, %.1f off and %.1f up, its body %.3f" % (
-                tick, n, "trigger" if cuts % 2 == 0 else "button", flat(left[n], pos), left[n][2] - pos[2],
-                found[n]["body"]))
-            self.send(["+0 press %s 6t" % ("right-trigger" if cuts % 2 == 0 else "b-button")])
+                tick, n, action, flat(left[n], pos), left[n][2] - pos[2], found[n]["body"]))
+            self.send(["+0 press %s 6t" % button])
 
     def awaits_crew(self, name, place, seconds, tick, pos, fw):
         """Move to a wide place and wait for nearby enemies before the first cut and after the last.

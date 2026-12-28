@@ -5,6 +5,7 @@ import json
 import os
 
 from measure.folders import shown
+from measure.launch import INTERVAL_US
 from measure.run_tables import SPEED_JSON
 from measure.stages import JIT
 from measure.text_table import table
@@ -45,7 +46,8 @@ def shader_line(name, run):
     The estimate counts samples in anonymous code classified as compiled shaders (JIT)."""
     frames = sum(w["frames"] for w in run["windows"])
     samples = sum(n for _, _, stage, n in run["functions"] if stage == JIT)
-    seconds = samples * run["header"].get("interval_us", 2000) / 1e6
+    # For a saved header without an interval, use the default shared by launch.py and host/sampler.c.
+    seconds = samples * run["header"].get("interval_us", INTERVAL_US) / 1e6
     return "%s: the host device's compiled shaders %.3f processor-seconds a frame (%d samples, %d frames)" % (
         name, seconds / frames if frames else 0.0, samples, frames)
 

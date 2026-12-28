@@ -559,7 +559,7 @@ static int look_at_copy(const char *folder)
 		return EXECUTABLE_GOOD; /* (how it ends is another part's) */
 	for (at = said; *at; at = end)
 	{
-		end = at + up_to(at, "\r\n");
+		end = at + strcspn(at, "\r\n");
 		while (*end == '\r' || *end == '\n')
 			*end++ = 0;
 		if (strncmp(at, LOG_PACKS, sizeof(LOG_PACKS) - 1) == 0)

@@ -1,0 +1,3 @@
+<Button xmlns:android="http://schemas.android.com/apk/res/android" style="?android:attr/borderlessButtonStyle"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
+    android:gravity="start|center_vertical" android:textAllCaps="false" />

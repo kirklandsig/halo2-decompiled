@@ -89,17 +89,30 @@ uint32_t port_shader_lod_of(struct port_fragment *f, DWORD stage, uint32_t rho)
 #define LOD_SEL(condition, a, b) port_select(s, (condition), (a), (b))
 #include "graphics_lod.h"
 
+/* Emit the same three products and two additions for the combiners as for level selection. */
+uint32_t port_shader_dot3(struct port_spirv *s, uint32_t const a[3], uint32_t const b[3])
+{
+	return port_lods_dot3(s, a, b);
+}
+
+enum
+{
+	PORT_SHADER_PLANE_FLOATS = 3,
+	PORT_SHADER_STAGE_FLOATS = 4 * PORT_SHADER_PLANE_FLOATS
+};
+
 /* Unpack one coordinate plane and emit its value and changes in x and y at the pixel.
    The planes start at fragment input 10. Each stage has four planes of three
    floats each. The floats run across four-component input vectors without padding. */
 static void port_shader_lod_value(struct port_fragment *f, DWORD stage, int component,
 	uint32_t across, uint32_t down, uint32_t w, uint32_t value[3])
 {
-	int at = 12 * (int)stage + 3 * component, k;
-	uint32_t plane[3];
-	for (k = 0; k < 3; k++)
-		plane[k] = f->loaded[10 + (at + k) / 4][(at + k) % 4];
-	port_lods_value(&f->s, plane, across, down, w, f->loaded[7][1], f->loaded[7][2], value);
+	int at = PORT_SHADER_STAGE_FLOATS * (int)stage + PORT_SHADER_PLANE_FLOATS * component, k;
+	uint32_t plane[PORT_SHADER_PLANE_FLOATS];
+	for (k = 0; k < PORT_SHADER_PLANE_FLOATS; k++)
+		plane[k] = f->loaded[PORT_SHADER_LOD_INPUT + (at + k) / 4][(at + k) % 4];
+	port_lods_value(&f->s, plane, across, down, w,
+		f->loaded[PORT_SHADER_W_INPUT][1], f->loaded[PORT_SHADER_W_INPUT][2], value);
 }
 
 /* Computes the stage's level of detail at the pixel when the triangle supplies no fixed level.
@@ -151,13 +164,14 @@ void port_fragment_lods(struct port_fragment *f, uint32_t entry)
 	}
 	if (flat || needs)
 	{
+		uint32_t const *plane = f->loaded[PORT_SHADER_W_INPUT];
 		uint32_t place = port_load(s, s->t_vec4, f->frag_coord);
-		across = port_sub(s, port_sub(s, port_extract(s, place, 0), port_const_f(s, 0.5f)), f->loaded[7][3]);
-		down = port_sub(s, port_sub(s, port_extract(s, place, 1), port_const_f(s, 0.5f)), f->loaded[8][0]);
-		/* (with the depth on w the depth word began with the same steps) */
+		across = port_sub(s, port_sub(s, port_extract(s, place, 0), port_const_f(s, 0.5f)), plane[3]);
+		down = port_sub(s, port_sub(s, port_extract(s, place, 1), port_const_f(s, 0.5f)),
+			f->loaded[PORT_SHADER_ORIGIN_Y_INPUT][0]);
+		/* Reuse w when the depth calculation has already evaluated this plane. */
 		w = f->w ? f->w : port_inverse(s, port_add(s,
-			port_add(s, f->loaded[7][0], port_mul(s, f->loaded[7][1], across)),
-			port_mul(s, f->loaded[7][2], down)));
+			port_add(s, plane[0], port_mul(s, plane[1], across)), port_mul(s, plane[2], down)));
 	}
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{

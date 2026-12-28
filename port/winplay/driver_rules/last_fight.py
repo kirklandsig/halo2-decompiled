@@ -28,6 +28,7 @@ WINDOW, ENOUGH, OVER = "g3", "g15", "g20"
 
 # The round floor, seen from above; angles in degrees round its middle
 MIDDLE = (-29.0, 198.0)
+FLOOR_MAX_Z, FLOOR_RADIUS = 24.0, 11.8  # exclusive limits, including jumps above the floor
 RING = 10.1                     # how far from the middle the unit walks, on the ring
 INNER = 8.3                     # and where the ring begins: nearer the middle the unit is inside the wall
 WALL_IN, WALL_OUT = 7.7, 8.7    # the inner and the outer side of the wall between the ring and the floor within
@@ -47,6 +48,7 @@ FLOOR_REPORT_TICKS = 60
 JUMP_LIMIT = 200                # exclusive upper bound on ticks left in a jump
 CLIMB_TICKS = 55                # jump out from under the walkway
 LEAP_TICKS = 42                 # jump on the ring
+CLIMB_PUSH_TICKS, LEAP_PUSH_TICKS = 36, 40  # push lengths requested at the start of each jump
 STUCK_TICKS = 18                # wait this long without moving before trying a jump
 RING_EXPIRES = 90               # discard a reading of the unit's position this many ticks old
 RING_JUMPS = 2                  # failed jumps before reversing direction
@@ -58,6 +60,7 @@ CLOSE = 9.0                     # nearer than this the unit walks away from it,
 TURN = 25.0                     # so many degrees round the floor at a time,
 TOUCH = 4.5                     # and nearer than this in a window too
 SOON = 32                       # the script that runs just before a window
+STILL_RADIUS = 1.0              # moving farther than this restarts the wait
 STILL = 300                     # ticks the opponent stands in one place before the unit draws it out
 
 
@@ -133,7 +136,8 @@ def post(pos, foe):
 
 def on_floor(driver, pos):
     """Whether the unit is on the round floor in the level's last fight, or over it in a jump."""
-    return driver.s.get("later") == LEVEL and goal_now(driver) == HALL and pos is not None and pos[2] < 24.0 and out_of(pos) < 11.8
+    return driver.s.get("later") == LEVEL and goal_now(driver) == HALL and pos is not None and \
+        pos[2] < FLOOR_MAX_Z and out_of(pos) < FLOOR_RADIUS
 
 
 def on_ledge(driver, pos):
@@ -150,13 +154,18 @@ def window(s):
 class LastFight(Rule):
     """The ways out from under the hall's walkway, and the fight on the round floor."""
 
-    USES = ("fight", "fight_end", "hidden", "later_go", "later_stop", "later_walk", "log", "look_at", "push", "restored", "send",
-            "shield", "where")
+    USES = ("fight", "fight_end", "hidden", "later_go", "later_stop", "later_walk", "log", "look_at", "push", "reset_walk",
+            "restored", "send", "shield", "where")
     NEEDS = ("levels.later.LEVELS",)
 
     @classmethod
     def begin(cls, parts):
         return {GUARDS, DOOR, HALL} <= set(parts.levels.later.LEVELS.get(LEVEL, {}).get("goals", ()))
+
+    def reset_walk(self):
+        """Restart the wait for the opponent when the driver starts a new walk."""
+        self.s.pop("chief_still_since", None)
+        return super().reset_walk()
 
     def later_walk(self, seconds, tick, reads, pos, fw, goal):
         if goal in (GUARDS, DOOR) and self.climb(tick, pos, fw):
@@ -192,7 +201,7 @@ class LastFight(Rule):
         elif c["at"] + 1 < len(places):
             c["at"] += 1
         else:
-            self.push(pos, fw, to + (pos[2],), 36, tick, "later", jump="crouched")
+            self.push(pos, fw, to + (pos[2],), CLIMB_PUSH_TICKS, tick, "later", jump="crouched")
             s["climb_until"] = tick + CLIMB_TICKS
         s["later_moves"] = True
         return True
@@ -247,11 +256,10 @@ class LastFight(Rule):
         """Chooses the next point on the ring toward an opening where the unit can wait, and whether to jump.
         If the opponent stays put for more than STILL ticks, the unit approaches it to draw it out.
         Returns (None, False) when the unit is close enough to its destination."""
-        # (the key is the driver's, for a search without a way, and so goes with its walk)
-        since, place = self.s.get("no_way_said") or (tick, foe)
-        if since > tick or math.dist(place, foe) > 1.0:
+        since, place = self.s.get("chief_still_since") or (tick, foe)
+        if since > tick or math.dist(place, foe) > STILL_RADIUS:
             since, place = tick, foe
-        self.s["no_way_said"] = (since, place)
+        self.s["chief_still_since"] = (since, place)
         to = foe if tick - since > STILL else post(pos, foe)
         away = flat(pos, to)
         if away < 0.6:
@@ -287,7 +295,7 @@ class LastFight(Rule):
         s = self.s
         self.send(["+0 drop"])                  # (what the last push still has to come, its stop above all)
         if jump_needed:
-            self.push(pos, fw, to, 40, tick, "later", jump=True)
+            self.push(pos, fw, to, LEAP_PUSH_TICKS, tick, "later", jump=True)
             s["leap_until"] = tick + LEAP_TICKS
         else:
             self.push(pos, fw, to, max(10, min(24, int(flat(pos, to) / RING_PER_TICK))), tick, "later")
@@ -300,9 +308,13 @@ class LastFight(Rule):
         s, around = self.s, self.s.get("actors") or ()
         chiefs, floor = [a for a in around if a.squad == CHIEF], on_floor(self, pos)
         s["at_floor"] = pos if floor else None
-        why = "nothing hurts it now" if floor and chiefs and not window(s) else \
-            "no place for one" if on_ledge(self, pos) else \
-            "it is too near" if floor and window(s) and min((flat(a.place, pos) for a in chiefs), default=0.0) < TOUCH else None
+        why = None
+        if floor and chiefs and not window(s):
+            why = "nothing hurts it now"
+        elif on_ledge(self, pos):
+            why = "no place for one"
+        elif floor and window(s) and (not chiefs or any(flat(a.place, pos) < TOUCH for a in chiefs)):
+            why = "it is too near"          # (or it is not among those that the game shows)
         if why:
             self.fight_end(tick, why)
             return False

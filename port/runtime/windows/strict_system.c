@@ -95,7 +95,14 @@ PORT_IMPORT int __stdcall SetProcessShutdownParameters(unsigned long level, unsi
 PORT_IMPORT __declspec(noreturn) void __stdcall ExitProcess(unsigned int status);
 PORT_IMPORT void *__stdcall MapViewOfFileEx(void *section, unsigned long access, unsigned long offset_high,
 	unsigned long offset_low, size_t size, void *address);
-PORT_IMPORT void __stdcall GetSystemInfo(void *information);
+/* SYSTEM_INFO on 32-bit Windows. The test only needs the address limit. */
+struct strict_system_info
+{
+	unsigned long unused[3];
+	unsigned long highest_address;
+	unsigned long rest[5];
+};
+PORT_IMPORT void __stdcall GetSystemInfo(struct strict_system_info *information);
 PORT_IMPORT int __stdcall SleepConditionVariableSRW(void **variable, void **lock, unsigned long milliseconds,
 	unsigned long flags);
 PORT_IMPORT void __stdcall AcquireSRWLockShared(void **lock);
@@ -389,9 +396,10 @@ int __stdcall port_strict_SetFileInformationByHandle(void *file, int kind, const
    the last error set otherwise */
 static int strict_address(const void *address, size_t size)
 {
-	unsigned long information[9] = {0};
-	GetSystemInfo(information);
-	return !address || (uint64_t)(uintptr_t)address + size <= (uint64_t)information[3] + 1 || strict_refuse(487);
+	struct strict_system_info information = {0};
+	GetSystemInfo(&information);
+	return !address || (uint64_t)(uintptr_t)address + size <= (uint64_t)information.highest_address + 1 ||
+		strict_refuse(487);
 }
 
 void *__stdcall port_strict_VirtualAllocEx(void *process, void *address, size_t size, unsigned long type,

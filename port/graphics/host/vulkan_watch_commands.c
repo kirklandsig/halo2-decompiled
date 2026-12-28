@@ -300,7 +300,7 @@ static void apply_image_barrier(VkFlags src, VkFlags dst, VkImageMemoryBarrier c
 		return;
 	object_use(image);
 	if (barrier->oldLayout != VK_IMAGE_LAYOUT_UNDEFINED && barrier->oldLayout != image->layout)
-		report("a barrier from layout %u where the %s is in %u", barrier->oldLayout, resource_name(image), image->layout);
+		report("a barrier from layout %u where the %s is in %u", barrier->oldLayout, resource_description(image), image->layout);
 	if (barrier->oldLayout != barrier->newLayout)
 		image_change_layout(image, src, barrier->srcAccessMask, dst, barrier->dstAccessMask, barrier->newLayout,
 			"a layout change");
@@ -326,6 +326,17 @@ EXPORT void vkCmdPipelineBarrier(VkCommandBuffer c, VkFlags src, VkFlags dst, Vk
 		apply_image_barrier(src, dst, &ip[k]);
 	real_vkCmdPipelineBarrier(c, src, dst, flags, mn, mp, bn, bp, in, ip);
 	LEAVE;
+}
+
+/* Apply the pass dependency to an attachment. An implicit dependency only orders a layout change. */
+static inline __attribute__((always_inline)) void apply_attachment_dependency(struct object *image,
+	uint32_t from, uint32_t to, VkSubpassDependency const *specified, VkSubpassDependency const *implicit, char const *what)
+{
+	VkSubpassDependency const *d = specified ? specified : implicit;
+	if (from != to)
+		image_change_layout(image, d->srcStageMask, d->srcAccessMask, d->dstStageMask, d->dstAccessMask, to, what);
+	else if (specified)
+		access_order(image, d->srcStageMask, d->srcAccessMask, d->dstStageMask, d->dstAccessMask, 1);
 }
 
 EXPORT void vkCmdBeginRenderPass(VkCommandBuffer c, const VkRenderPassBeginInfo *b, uint32_t contents)
@@ -364,24 +375,18 @@ EXPORT void vkCmdBeginRenderPass(VkCommandBuffer c, const VkRenderPassBeginInfo 
 	{
 		struct object *o = image_of_view(framebuffer_now->views[k]);
 		VkAttachmentDescription const *at = &pass_now->attachments[k];
-		/* (the order the specification gives a pass that names none) */
-		VkSubpassDependency d = { VK_SUBPASS_EXTERNAL, 0, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, STAGE_ALL_COMMANDS, 0,
-			ATTACHMENT_ACCESSES, 0 };
+		VkSubpassDependency const implicit = { VK_SUBPASS_EXTERNAL, 0, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+			STAGE_ALL_COMMANDS, 0, ATTACHMENT_ACCESSES, 0 };
 		if (!o)
 			continue;
 		object_use(o);
 		if (o->layout != at->initialLayout && at->initialLayout)
-			report("a pass that starts from layout %u where the %s is in %u", at->initialLayout, resource_name(o),
+			report("a pass that starts from layout %u where the %s is in %u", at->initialLayout, resource_description(o),
 				o->layout);
 		if (!at->initialLayout)
 			o->written = 0;                  /* (what it held is given up) */
-		if (pass_now->has_in)
-			d = pass_now->in;
-		if (at->initialLayout != pass_now->subpass_layouts[k])
-			image_change_layout(o, d.srcStageMask, d.srcAccessMask, d.dstStageMask, d.dstAccessMask,
-				pass_now->subpass_layouts[k], "the pass's own layout change at its start");
-		else if (pass_now->has_in)
-			access_order(o, d.srcStageMask, d.srcAccessMask, d.dstStageMask, d.dstAccessMask, 1);
+		apply_attachment_dependency(o, at->initialLayout, pass_now->subpass_layouts[k],
+			pass_now->has_in ? &pass_now->in : NULL, &implicit, "the pass's own layout change at its start");
 
 		/* The load belongs to this pass. The next attachment's initial layout change is outside it. */
 		in_pass = 1;
@@ -411,21 +416,15 @@ EXPORT void vkCmdEndRenderPass(VkCommandBuffer c)
 	{
 		struct object *o = image_of_view(framebuffer_now->views[k]);
 		VkAttachmentDescription const *at = &pass_now->attachments[k];
-		/* (the order the specification gives a pass that names none) */
-		VkSubpassDependency d = { 0, VK_SUBPASS_EXTERNAL, STAGE_ALL_COMMANDS, STAGE_BOTTOM_OF_PIPE, ATTACHMENT_ACCESSES, 0,
-			0 };
+		VkSubpassDependency const implicit = { 0, VK_SUBPASS_EXTERNAL, STAGE_ALL_COMMANDS,
+			STAGE_BOTTOM_OF_PIPE, ATTACHMENT_ACCESSES, 0, 0 };
 		if (!o)
 			continue;
 		access_check(o, k == pass_now->colour ? VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT :
 			VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT, k == pass_now->colour ? VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT :
 			VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, 1, 0, ~0ull, "a pass's store");
-		if (pass_now->has_out)
-			d = pass_now->out;
-		if (at->finalLayout != pass_now->subpass_layouts[k])
-			image_change_layout(o, d.srcStageMask, d.srcAccessMask, d.dstStageMask, d.dstAccessMask, at->finalLayout,
-				"the pass's own layout change at its end");
-		else if (pass_now->has_out)
-			access_order(o, d.srcStageMask, d.srcAccessMask, d.dstStageMask, d.dstAccessMask, 1);
+		apply_attachment_dependency(o, pass_now->subpass_layouts[k], at->finalLayout,
+			pass_now->has_out ? &pass_now->out : NULL, &implicit, "the pass's own layout change at its end");
 	}
 	in_pass = 0;
 	real_vkCmdEndRenderPass(c);
@@ -473,7 +472,7 @@ static void check_copy_in_image(struct object *i, VkImageSubresourceLayers const
 	h = h ? h : 1;
 	if (part->mipLevel >= i->levels || part->baseArrayLayer + part->layerCount > i->layers ||
 		!pixels_within(from->x, extent->width, w) || !pixels_within(from->y, extent->height, h))
-		report("a copy past its image's edge (%s)", resource_name(i));
+		report("a copy past its image's edge (%s)", resource_description(i));
 }
 
 /* Check one buffer-image copy region. Return the buffer range [start, end), including gaps between rows and layers. */

@@ -12,7 +12,7 @@ static void port_test(void)
 	   flags, the signed x offset from the second closest point to the first, and the squared
 	   distance between the points in three dimensions. Zero flags mean that neither point
 	   needs to be clamped to an endpoint. */
-	static struct { unsigned long given[12]; int flags; unsigned long offset, distance_squared; } const pairs[] =
+	static struct { unsigned long given[12]; int flags; unsigned long offset_x, distance_squared; } const pairs[] =
 	{
 		{ { 0x3f0377b6, 0xbe8857bc, 0xbf78c566, 0x3ecfae30, 0x3f4cee7c, 0x3c7e2480,
 		  0x3e0097e0, 0x3f0bd0c2, 0xbe45da98, 0x3f1f015a, 0xbf71932c, 0x3ea8adb4 }, 0, 0x3e92e5e2, 0x3f6bd8c4 },
@@ -38,7 +38,7 @@ static void port_test(void)
 		for (int j = 0; j < NUMBEROF(given); j++)
 			memcpy(&given[j], &pairs[i].given[3 * j], 3 * sizeof(float));
 		int flags = havok_segments_find_closest_points(&given[0], &given[1], &given[2], &given[3], &closest);
-		wrong += flags != pairs[i].flags || memcmp(&closest.offset, &pairs[i].offset, sizeof(pairs[i].offset)) != 0 ||
+		wrong += flags != pairs[i].flags || memcmp(&closest.offset, &pairs[i].offset_x, sizeof(pairs[i].offset_x)) != 0 ||
 			memcmp(&closest.distance_squared, &pairs[i].distance_squared, sizeof(pairs[i].distance_squared)) != 0;
 	}
 	printf("%d of %d pairs otherwise than the console's\n", wrong, pair_count);

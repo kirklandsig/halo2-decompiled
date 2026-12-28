@@ -3,9 +3,9 @@
 // part, or NONE for the ground. There is room for 100 parts. An invalid number leaves the point or direction unchanged.
 
 #include "../../../src/path_node_bindings.cpp"
-#include "../network_limits/limits.h"
+#include "record_pool_test.h"
 
-enum { ROOM = 100, LIFT = 1 };
+enum { ROOM = k_path_node_binding_count, LIFT = 1 };
 
 s_record_pool *g_object_headers;
 
@@ -27,7 +27,6 @@ static long last_has(short number)
 
 static void port_test(void)
 {
-	static s_record_pool objects;
 	static s_object_header_datum headers[2];
 	static s_path_object_sectors way;
 	s_pathfinding_object *lift = (s_pathfinding_object *)memory_before_a_wall(sizeof(s_pathfinding_object));
@@ -38,8 +37,7 @@ static void port_test(void)
 
 	lift->type = _object_kind_machine;
 	headers[LIFT].object = (s_object_common_datum *)lift;
-	objects.data = (byte *)headers;
-	g_object_headers = &objects;
+	g_object_headers = pool_of(headers);
 	way.has_node_bindings = true;
 	way.node_count = 1;
 	way.nodes = &node;

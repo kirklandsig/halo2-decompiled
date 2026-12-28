@@ -18,6 +18,8 @@ RUNS, WAITING = "f33,f21,f0", "f13,f21,f0"
 # Script 224 wakes 221 when the hall's south door is free. Script 208 has yet to start.
 BEFORE_SOUTH_DOOR = {208: "", 224: "f5,f21,f0"}
 SOUTH_DOOR_FREE = {208: "", 221: "f0", 224: "f6,f21,f0"}
+# The room beyond the hall has a separate south door.
+ROOM_SOUTH_DOOR, CORE_LIFT_DEVICE = 356, 372
 SOUTH = (0.0, -1.0, 0.0)
 NO_COMBAT_HEIGHT = -50  # A height limit this far below the unit excludes every nearby enemy.
 
@@ -30,6 +32,7 @@ def seventh_level_ways():
     assert level7.GOALS[-1] == "end7" and not set(level7.GOALS) & set(before)
     assert all(0 <= g - level7.THOUSAND < level7.VOLUMES and levels.DWELL[g] == 5 for g in goals)
     assert level7.GOALS[level7.GOALS.index("land7") + 1:-2] == level7.UP and len(level7.UP) == 13
+    assert levels.WAYS[4016][-2:] == levels.WAYS["mouth7"][:2]
     assert levels.WAYS["mouth7"][:-1] == levels.WAYS["lift7"][:6]
     assert levels.WAYS[4018][-4:] == levels.WAYS[4019][:4]
     assert levels.WAYS[4019] == levels.WAYS[4020][:-2]
@@ -283,7 +286,7 @@ def room_between_two_doors():
                                            (900, 0.6, "f0", 1.0, False), (1010, 0.0, "", 0.6, False),
                                            (1020, 0.0, "", 1.0, True), (640, 0.0, "", 1.0, False),
                                            (660, 0.6, "", 1.0, False), (965, 0.0, "", 1.0, True)):
-        w.d.s.update(devices={356: door}, threads={233: runs}, vitality=Vitality(30.0, 70.0, 1.0, shield))
+        w.d.s.update(devices={ROOM_SOUTH_DOOR: door}, threads={233: runs}, vitality=Vitality(30.0, 70.0, 1.0, shield))
         assert w.matches_wait("door7", level7.DOOR, tick, done), tick
     assert w.passes("door7", (0.1, 36.0, 20.0), 1100)
 
@@ -410,7 +413,7 @@ def lift_in_the_core():
     for tick, pos, lift, place, presses in ((3000, (-0.1, 8.5, 30.0), 0.04, level7.CORE_LIFT_SIDE, 0),
                                             (3100, (-1.9, -4.3, 32.1), 0.0, at, 0), (3210, at, 0.0, None, 1),
                                             (3300, at, 0.0, None, 1), (3340, at, 0.0, None, 2)):
-        w.d.s["devices"] = {372: lift}
+        w.d.s["devices"] = {CORE_LIFT_DEVICE: lift}
         assert w.wait("ride7", pos, tick) and not w.passed, tick
         assert [q[:2] for _, q in w.stood] == ([place[:2]] if place else []), (tick, w.stood)
         assert w.presses("press x-button") == presses, (tick, w.lines_sent)

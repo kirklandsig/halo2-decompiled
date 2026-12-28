@@ -35,12 +35,12 @@ finds a difference or had nothing to compare.
 
 | Test | What it proves |
 | --- | --- |
-| `host/level_bound_test.c` | where the bound says "level 0 over the whole triangle", every pixel's own level is 0; each case stands at the bound's very edge; flat textures and cube maps |
-| `host/wide_reads_test.c` | eight reads at once give the bits of eight single ones, for every format, address mode and filter; volumes in every address mode, inside and past their borders, against the plain read; a kept level is worked out again when its bytes change and is never stale; a notice that some memory may change marks the kept levels over it and no others |
+| `host/level_bound_test.c` | where the bound says "level 0 over the whole triangle", the pixels' own levels are 0: all of a small box, 600 of a larger one; each case stands at the bound's very edge; flat textures and cube maps |
+| `host/wide_reads_test.c` | eight reads at once give the bits of eight single ones, for every format, address mode and filter; volumes in every address mode, inside and past their borders, against the plain read; a cube map's reads are counted by their levels; a kept level is worked out again when its bytes change and is never stale; a notice that some memory may change marks the kept levels over it and no others |
 | `host/card_bytes_test.c` | a texture's level straight to bytes for the graphics card, each of the 14 kinds, against the decoded values over their divisors, and four neighbours together; with `time` it says how long a texel takes each way |
 | `host/several_reads_test.c` | several reads a pixel, and a texel's alpha that leaves the pixel out, against the rule worked out again in double precision |
 | `host/alpha_kill_test.c` | random draws that drop pixels by a texel's alpha, eight at once against a pixel at a time: colour, depth and every count |
-| `host/unchanged_pixels_test.c` | random programs, blends and textures with black parts, with and without the groups that add 0 left out: the same colors, depths and counts, also for passes that leave out whole runs of them and for corners that are infinite or not a number; and each band against the walk that takes a pixel at a time |
+| `host/unchanged_pixels_test.c` | random programs, blends and textures with black parts, with and without the groups that add 0 left out: the same colors, depths and counts, also for passes that leave out whole runs of them, for corners that are infinite or not a number and for lights that add two mostly black textures of several levels; and each band against the walk that takes a pixel at a time |
 | `host/colour_program_test.c` | the color program's machine code in AVX2's steps and in SSE4.1's, and its list of steps, on random programs and registers, against the plan's own steps; the same program again over a pair with other signed parts |
 | `host/vector_steps_test.c` | every SSE step the drawing takes, on random and on awkward numbers: a sum for each, the same as a PC program and as an ARM one |
 | `host/named_corners_test.c` | triangles named by their corners against the longer way, over random lists, strips, fans and strips of quads |
@@ -49,10 +49,11 @@ finds a difference or had nothing to compare.
 | `host/row_reads_test.c` | passes of a texel a pixel, of the other powers of two and of any other step, begun on the grid or off it, over textures whose bytes change between two draws; passes in which one picture moves another, with and without a depth test; textures of one colour; coordinates millions of texels away: against each pixel's own reads |
 | `host/one_colour_test.c` | triangles of one colour under every blend, mask, test and rounding, against each pixel's own colour |
 | `host/hidden_blocks_test.c` | scenes with every depth function and stencil, with and without the hidden blocks left out: the same colours, depths and stencils |
+| `host/queued_corners_test.c` | a queued draw's triangles, kept as vertices and corners' numbers, against the same written out: each vertex once, small draws put behind it, the numbers begun again at their end, the memory given back at its bound, a draw refused without memory |
 | `host/joined_draws_test.c` | small draws joined, and half of all given by their corners, against the same draws apart and written out, with one thing after another changed or put between them |
 | `host/waiting_bands_test.c` | draws, clears and copies over pictures that overlap in one memory, draws whose pixels are asked for there and then, and a second thread that waits: the same memory and pixels counted at once and through the queue, under thirteen settings of the queue |
 | `host/stipple_test.c` | the stipple pattern's holes keep what was there, on every path, and a queued draw keeps its pattern |
-| `host/half_rows_test.c` | with every second row or column left out, the pixels worked out have their usual bytes and the others copy them; draws the setting must not reach stay whole |
+| `host/half_rows_test.c` | with every second row or column left out, the pixels worked out have their usual bytes and the others copy them, also where a light leaves a color as it was but writes a depth; draws the setting must not reach stay whole |
 
 They are kept honest by faults put in on purpose: a new shorter way is not
 finished until its test has caught several wrong forms of it.

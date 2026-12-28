@@ -178,7 +178,7 @@ unsigned port_memory_changes_of(void const *bits, size_t bytes)
    swizzled order at port_swizzled_close.
 
    With Vulkan off, the software queue can do both copies in draw order. It keeps a row buffer for each of
-   up to eight sizes (graphics_queue.c). With Vulkan on, or when a copy cannot be queued, the device thread
+   up to eight sizes (graphics_queue_rows.c). With Vulkan on, or when a copy cannot be queued, the device thread
    waits for queued draws and does that copy itself. */
 
 /* One row buffer shared by all swizzled targets copied by the device thread.

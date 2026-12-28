@@ -1,0 +1,183 @@
+/* Plays the start of the game in addresses on loan from a stand-in for the Java heap, whose collector drops the pages
+   of its free regions all the time, as Android's does. Run by port/android/test.py under the emulator with the Linux
+   build of the game's library: LIBRARY ROOT DRIVE FRAME. */
+#define _GNU_SOURCE
+#include "app.h"
+#include "app_space.h"
+#include "../app/heap_loan.h"
+#include "../app/test/reported_phone.h"
+#include <dlfcn.h>
+#include <pthread.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#define CHECK(test) do { if (!(test)) { fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #test); exit(1); } } while (0)
+
+#define HEAP_START PHONE_HEAP_START
+#define HEAP_END (PHONE_HEAP_START + PHONE_HEAP_BYTES)
+#define REGION_BYTES (256ul << 10)
+/* The runtime's few objects lie in the first regions. */
+#define USED_BYTES (8ul << 20)
+#define OBJECT 0x12345678u
+/* The least that the paused game has to have written in the place, so that a check of its memory means something */
+#define LEAST_WRITTEN_BYTES 100000
+
+enum { MICROSECONDS_BETWEEN_COLLECTIONS = 10000, MICROSECONDS_BETWEEN_LOOKS = 50000 };
+
+static __typeof__(&port_start) start;
+static __typeof__(&port_status) status;
+static __typeof__(&port_pause) pause_game;
+static __typeof__(&port_resume) resume;
+static __typeof__(&port_stop) stop;
+static __typeof__(&port_last) last;
+
+static void open_library(const char *path)
+{
+	void *library = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+	if (!library)
+		fprintf(stderr, "%s\n", dlerror());
+	CHECK(library);
+	CHECK((start = dlsym(library, "port_start")) && (status = dlsym(library, "port_status")));
+	CHECK((pause_game = dlsym(library, "port_pause")) && (resume = dlsym(library, "port_resume")));
+	CHECK((stop = dlsym(library, "port_stop")) && (last = dlsym(library, "port_last")));
+}
+
+/* Maps the ranges of a reported phone, whose heap lies over the game's memory, and puts objects into the first regions.
+   Named files in memory stand in for all of them, since the emulator cannot name other memory.
+   With pages of 16 KB the emulator puts this program itself to the bottom in one start of about thirty. The phone's
+   large objects are left out then. */
+static void map_phone(void)
+{
+	uintptr_t mapped = 0;
+	for (size_t i = 0; i < sizeof(reported_phone) / sizeof(*reported_phone); i++)
+	{
+		const struct phone_range *range = &reported_phone[i];
+		/* Whole pages of 16 KB. A small range can lie in the last page of the one before it. */
+		uintptr_t start = range->start & ~(uintptr_t)0x3fff, end = (range->start + range->size + 0x3fff) & ~(uintptr_t)0x3fff;
+		if (start < mapped)
+			start = mapped;
+		if (start >= end || ((uintptr_t)map_phone >= start && (uintptr_t)map_phone < end))
+			continue;
+		mapped = end;
+		int file = memfd_create(strrchr(range->name, '/') ? "dalvik-boot.art" : range->name, MFD_CLOEXEC);
+		CHECK(file >= 0 && !ftruncate(file, (off_t)(end - start)));
+		CHECK(mmap((void *)start, end - start, PROT_READ | PROT_WRITE,
+			MAP_PRIVATE | MAP_NORESERVE | MAP_FIXED_NOREPLACE, file, 0) == (void *)start);
+		close(file);
+	}
+	for (uintptr_t at = HEAP_START; at < HEAP_START + USED_BYTES; at += REGION_BYTES)
+		*(unsigned *)at = OBJECT;
+}
+
+static void drop_free_regions(void)
+{
+	for (uintptr_t at = HEAP_START + USED_BYTES; at < HEAP_END; at += REGION_BYTES)
+		CHECK(!madvise((void *)at, REGION_BYTES, MADV_DONTNEED));
+}
+
+static volatile int collecting = 1;
+static unsigned long collections;
+
+static void *collector(void *unused)
+{
+	(void)unused;
+	for (; collecting; collections++)
+	{
+		drop_free_regions();
+		usleep(MICROSECONDS_BETWEEN_COLLECTIONS);
+	}
+	return NULL;
+}
+
+/* Returns a checksum of the game's memory in the place as far as it can be read, in which the order of the words counts.
+   written gets the bytes of the words that are not zero. The game has to be paused. */
+static unsigned long checksum_of_place(size_t *written)
+{
+	unsigned long sum = 0;
+	struct low_map map = low_map_read();
+	*written = 0;
+	for (size_t i = 0; i < map.count; i++)
+	{
+		const struct low_mapping *mapping = &map.mappings[i];
+		if (mapping->start < PORT_GAME_PLACE || mapping->end > PORT_GAME_PLACE_END || mapping->rights[0] != 'r')
+			continue;
+		for (uintptr_t at = mapping->start; at < mapping->end; at += sizeof(unsigned))
+		{
+			sum = sum * 31 + *(const unsigned *)at;
+			*written += *(const unsigned *)at ? sizeof(unsigned) : 0;
+		}
+	}
+	low_map_free(&map);
+	return sum;
+}
+
+/* Waits until the game has shown so many pictures and has asked for the main menu's map. The test ends if the game ends or
+   the heap comes near. */
+static void wait_for_frames(uint64_t frames)
+{
+	char log[PORT_LAST_BYTES];
+	for (;;)
+	{
+		struct port_progress now = status();
+		last(log, sizeof(log));
+		if (now.state == PORT_ENDED)
+			fprintf(stderr, "%s\n", log);
+		CHECK(now.state != PORT_ENDED && !heap_loan_too_near());
+		if (now.frames >= frames && strstr(log, "mainmenu.map"))
+			return;
+		usleep(MICROSECONDS_BETWEEN_LOOKS);
+	}
+}
+
+/* The memory of a paused game is the same before and after a collection of the heap that lends its place. */
+static void check_paused_memory(void)
+{
+	size_t written, written_after;
+	CHECK(!pause_game());
+	unsigned long sum = checksum_of_place(&written);
+	CHECK(written > LEAST_WRITTEN_BYTES);
+	drop_free_regions();
+	CHECK(sum == checksum_of_place(&written_after) && written == written_after);
+	printf("PASS %zu bytes of the paused game outlive a collection\n", written);
+	CHECK(!resume());
+}
+
+int main(int argc, char **argv)
+{
+	CHECK(argc == 5);
+	struct port_setting_pair settings[] = {
+		{"HALO2_PORT_ROOT", argv[2]}, {"HALO2_PORT_DRIVE_D", argv[3]},
+		{"HALO2_PORT_FRAME_FILE", argv[4]}, {"HALO2_PORT_FRAME_FILE_SECONDS", "0.15"},
+		{"HALO2_PORT_WINDOW", "0"}, {"HALO2_PORT_GRAPHICS", "software"},
+		{"HALO2_PORT_RASTER_THREADS", "4"}, {"HALO2_PORT_SOUND_OUTPUT", ""},
+		{"PORT_ONLINE_ADDRESS", "off"}
+	};
+	pthread_t thread;
+	setvbuf(stdout, NULL, _IONBF, 0);
+	open_library(argv[1]);
+	map_phone();
+	struct low_map map = low_map_read();
+	heap_loan_take(&map, stdout);
+	low_map_free(&map);
+	CHECK(!start(settings, sizeof(settings) / sizeof(*settings)));
+	CHECK(!pthread_create(&thread, NULL, collector, NULL));
+	wait_for_frames(150);
+	check_paused_memory();
+	wait_for_frames(status().frames + 20);
+	CHECK(!stop() && !status().result && !status().mappings);
+	collecting = 0;
+	CHECK(!pthread_join(thread, NULL) && collections > 10);
+	printf("PASS the game played on through %lu collections of the Java heap that lends its place\n", collections);
+
+	heap_loan_return();
+	for (uintptr_t at = PORT_GAME_PLACE; at < PORT_GAME_PLACE_END; at += REGION_BYTES)
+	{
+		CHECK(!*(unsigned *)at);
+		*(unsigned *)at = OBJECT;
+	}
+	for (uintptr_t at = HEAP_START; at < HEAP_START + USED_BYTES; at += REGION_BYTES)
+		CHECK(*(unsigned *)at == OBJECT);
+	puts("PASS the place is back in the heap, empty, and the heap's objects are whole");
+	return 0;
+}

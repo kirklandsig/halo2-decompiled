@@ -39,12 +39,15 @@ static int port_vk_both_framebuffer(struct port_vulkan_image *image, struct port
 	return 1;
 }
 
+/* Only snap coordinates strictly inside this range, in both scalar and vector code. */
+#define PORT_VK_SNAP_LIMIT 32768.0f
+
 /* Snaps a window coordinate to the software rasterizer's grid of PORT_RASTER_STEP steps per pixel,
    with a pixel center at step zero (port_raster_snap_corners). Multiplying by w and dividing again on the card
    can change the last bit. Starting on the grid keeps that rounding from moving an edge to the next step. */
 static float port_vk_on_step(float value)
 {
-	if (!(fabsf(value) < 32768.0f))
+	if (!(fabsf(value) < PORT_VK_SNAP_LIMIT))
 		return value;
 	return (float)lrintf((value - 0.5f) * (float)PORT_RASTER_STEP) / (float)PORT_RASTER_STEP + 0.5f;
 }
@@ -55,7 +58,7 @@ static float port_vk_on_step(float value)
    a step. Every coordinate for which the rasterizer supplies no step also fails this range test. */
 static inline float port_vk_from_step(float value, long step)
 {
-	if (!(fabsf(value) < 32768.0f))
+	if (!(fabsf(value) < PORT_VK_SNAP_LIMIT))
 		return value;
 	return (float)step / (float)PORT_RASTER_STEP + 0.5f;
 }
@@ -92,9 +95,9 @@ static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct 
 	uniforms[4 * PORT_U_TESTS] = (float)pixel->alpha_reference;
 	uniforms[4 * PORT_U_TESTS + 1] = pixel->depth_near_test;
 	uniforms[4 * PORT_U_TESTS + 2] = pixel->depth_far;
-	/* the depth offset on w (depth 2), which the shader adds to the pixel's w;
+	/* the depth offset on w, which the shader adds to the pixel's w;
 	   on z it is in the triangle's plane already */
-	uniforms[4 * PORT_U_TESTS + 3] = pixel->depth == 2 && pixel->depth_offset ? pixel->depth_offset_units : 0.0f;
+	uniforms[4 * PORT_U_TESTS + 3] = pixel->depth == D3DZB_USEW && pixel->depth_offset ? pixel->depth_offset_units : 0.0f;
 
 	for (k = 0; k < PORT_TEXTURE_STAGES; k++)
 	{

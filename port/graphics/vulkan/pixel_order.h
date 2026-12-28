@@ -40,7 +40,7 @@ static int port_vk_order_ready(struct port_vulkan_image const *image)
 			port_vk_make_words_pipeline(port_vk_order_module, &port_vk_order_pipeline))
 			port_vk_order_state = 1;
 	}
-	return port_vk_order_state > 0 && port_vk_words_room((VkDeviceSize)image->width * image->height * 8);
+	return port_vk_order_state > 0 && port_vk_words_room((VkDeviceSize)image->width * image->height * 2 * sizeof(uint32_t));
 }
 
 /* the words at the buffer's start put in the other order, right behind them.

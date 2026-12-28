@@ -6,7 +6,7 @@
 #include "../../../src/liquid_draw.cpp"
 #include "record_pools.h"
 
-enum { ROOM = k_liquid_maximum_arcs, ARCS = 8, BEHIND = 77, ALL_NOISE_LEVELS = 0xffff };
+enum { ROOM = k_liquid_maximum_arcs, ARCS = 8, GUARD_VALUE = 77, ALL_NOISE_LEVELS = 0xffff };
 
 s_tag_instance *g_tag_instances;
 s_game_time_globals *g_game_time_globals;
@@ -32,11 +32,11 @@ static long moving_arcs(long count)
 	definition.arc_count = count;
 	memset(pool_data.liquid.arc_noise, 0, sizeof(pool_data.liquid.arc_noise));
 	for (long i = 0; i < (long)NUMBEROF(pool_data.behind); i++)
-		pool_data.behind[i] = BEHIND;
+		pool_data.behind[i] = GUARD_VALUE;
 	liquids_update(1.0f);
 	for (long i = 0; i < (long)NUMBEROF(pool_data.behind); i++)
 	{
-		if (pool_data.behind[i] != BEHIND)
+		if (pool_data.behind[i] != GUARD_VALUE)
 			return NONE;
 	}
 	for (long i = 0; i < ROOM; i++)

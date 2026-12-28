@@ -618,6 +618,11 @@ def run_told_test(objs, log, report):
     return 1 if wrong else 0
 
 
+def rule_key(rule, card):
+    """Identify one run regardless of the order of the card settings or the result being checked."""
+    return rule, tuple(sorted(card.items()))
+
+
 def run_rules_test(_objs, log, report):
     """Check that the stand-in for the Vulkan loader reports broken rules and stays silent when all are kept.
     Run each distinct case and card in RULES once and check every expected report.
@@ -634,7 +639,7 @@ def run_rules_test(_objs, log, report):
     if p.returncode != 0 or p.stderr.strip():
         report.append("%s: did not build cleanly: %s" % (RULES_TEST, p.stderr.strip()[-1500:]))
         return 1
-    runs = sorted(set((rule, tuple(sorted(card.items()))) for rule, card, _ in RULES))
+    runs = sorted({rule_key(rule, card) for rule, card, _ in RULES})
 
     def one(job):
         rule, card = job
@@ -656,7 +661,7 @@ def run_rules_test(_objs, log, report):
         return 0
     wrong = []
     for rule, card, told in RULES:
-        key = (rule, tuple(sorted(card.items())))
+        key = rule_key(rule, card)
         result, where = got[key], "%s%s" % (rule, " (%s)" % ", ".join("%s=%s" % pair for pair in key[1]) if card else "")
         lines = result["output"].splitlines()
         if result["status"] != 0 or "done " + rule not in lines or any(line.startswith("FAIL ") for line in lines):

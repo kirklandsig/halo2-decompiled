@@ -16,6 +16,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 from .case import failed, fresh, passed, plain_c_command, refusals_missed, rel, verdict
 from .windows_run import SampledProcess
@@ -56,17 +57,36 @@ def main_thread_faults(code, seconds, rows):
     return []
 
 
+def expression_levels(function):
+    """The expression of the test program's script thread as read_scripts gives it: six calls of function 3, one in another,
+    the last with the value 7."""
+    tree = ("value", 0, 7)
+    for _ in range(6):
+        tree = ("call", 3, function, [tree])
+    return tree
+
+
+def matches_script_thread(code, thread):
+    """Return True if script 5 is waiting until tick 100 with the expected nested call in its only frame."""
+    if thread.id != (0x1234 << 16 | 1) or thread.script != 5 or thread.sleep != 100:
+        return False
+    if len(thread.frames) != 1:
+        return False
+    frame, = thread.frames
+    if len(frame) < 4:
+        return False
+    kind, number, evaluator, expression = frame[:4]
+    named = code.function(evaluator or 0)
+    return (kind, number) == ("function", 3) and bool(named) and "port_test_evaluate" in named[1] and \
+        expression == expression_levels(evaluator)
+
+
 def script_faults(code, seconds, scripts):
     """What is wrong with a sample's script threads: game time 40 and one thread, of script 5 until tick 100, which evaluates
     function 3 (port_test_evaluate) with the expression that expression_levels describes."""
     time, threads = scripts or (None, [])
-    if time == 40 and len(threads) == 1 and threads[0][0] == (0x1234 << 16 | 1) and threads[0][2:4] == (5, 100) and \
-            len(threads[0][5]) == 1 and len(threads[0][5][0]) > 3:
-        kind, number, evaluator, expression = threads[0][5][0][:4]
-        named = code.function(evaluator or 0)
-        if (kind, number) == ("function", 3) and named and "port_test_evaluate" in named[1] and \
-                expression == expression_levels(evaluator):
-            return []
+    if time == 40 and len(threads) == 1 and matches_script_thread(code, threads[0]):
+        return []
     return ["%.1f s: script threads %s at game time %s" % (seconds, threads, time)]
 
 
@@ -278,17 +298,9 @@ def check_script_body_list(link):
     """--script-body's values: indexes in any order, all, and what is no index."""
     faults = ["%s: %s" % (texts, link.script_body_list(texts)) for texts, want in (
         (["all", "4"], None), (["4,2", "4"], [2, 4])) if link.script_body_list(texts) != (want, None)]
-    faults += ["%s is taken" % text for text in ("x", "3,-1", "0x8000") if not link.script_body_list([text])[1]]
+    invalid = ("x", "3,-1", hex(link.HS_SCRIPTS_MOST))
+    faults += ["%s is taken" % text for text in invalid if not link.script_body_list([text])[1]]
     return verdict("body list", faults, "indexes and all are taken; a word, a number below 0 and one past the most are refused")
-
-
-def expression_levels(function):
-    """The expression of the test program's script thread as read_scripts gives it: six calls of function 3, one in another,
-    the last with the value 7."""
-    tree = ("value", 0, 7)
-    for _ in range(6):
-        tree = ("call", 3, function, [tree])
-    return tree
 
 
 SAMPLE_MODULE_FILE = r"""
@@ -930,3 +942,60 @@ def check_watch_updates(link, out):
             lines[2:] != ["1.00\tmissing\tno: not in the image: missing", "3.00\tmissing\tfrom the next sample"]:
         return failed("watch updates: %s, %s" % (watches.watch_why, lines))
     return passed("watch updates: nested indexes move and a repeated refusal is logged only once")
+
+
+def check_script_links(link):
+    """Stop at a missing name node, an unreadable argument or a cycle in the argument list."""
+    memory = MadeUpScripts(link)
+    memory.load()
+
+    def expression():
+        return link.read_script_bodies(memory.read, memory.addresses, [0])[1][0][4]
+
+    second = memory.NODE_DATA + 2 * link.HS_NODE_SIZE
+    first = ("value", 6, 0x40200000)
+    memory.word(second + link.HS_NODE_NEXT, 2)
+    if expression()[-1] != [first]:
+        return failed("script links: repeated argument")
+    memory.word(second + link.HS_NODE_NEXT, 8)
+    if expression()[-1] != [first, ("...",)]:
+        return failed("script links: unreadable argument")
+    memory.word(memory.NODE_DATA + link.HS_NODE_VALUE, 8)
+    if expression() != ("call", 9, memory.EVALUATOR, []):
+        return failed("script links: unreadable name")
+    return passed("script links: missing names, missing arguments and cycles")
+
+
+def check_watch_symbols(link):
+    """Keep local and read-only data, skip weak symbols and show at most twelve characters of a bad expression."""
+    output = "0001 b local\n0002 R table\n0003 V weak\n0004 v absent\n0005 T code\n0006 D table\n"
+    with patch("linker.watches.subprocess.run", return_value=subprocess.CompletedProcess([], 0, output)):
+        names = link.image_names("image")
+    if names != {"local": 1, "table": 2}:
+        return failed("watch symbols: %s" % names)
+    for spec, message in (("a!abcdefghijkl", "'!abcdefghijk' cannot be read"),
+                          ("a+bad_number_here", "a number is missing at 'bad_number_h'"),
+                          ("a+[b", "']' is missing at ''")):
+        try:
+            link.watch_parse(spec, {})
+        except link.WatchError as error:
+            if str(error) != message:
+                return failed("watch symbols: %s" % error)
+        else:
+            return failed("watch symbols: accepted %s" % spec)
+    return passed("watch symbols: data sections and error previews")
+
+
+def check_sample_reads(link):
+    """Keep short reads for the caller and return None for bad addresses, missing memory and failed reads."""
+    import io
+
+    sampler = link.Sampler.__new__(link.Sampler)
+    sampler.sample_memory = lambda read, seconds: [read(1, 2), read(2, 2), read(0, 1), read(1, 0), read(1 << 80, 1)]
+    with patch("linker.samples.open", return_value=io.BytesIO(b"abc")):
+        got = sampler.read_memory(1, 0)
+    with patch("linker.samples.open", side_effect=OSError):
+        missing = sampler.read_memory(1, 0)
+    if got != [b"bc", b"c", None, None, None] or missing != [None] * 5:
+        return failed("sample reads: %s, %s" % (got, missing))
+    return passed("sample reads: short data, invalid requests and unavailable memory")

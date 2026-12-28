@@ -18,7 +18,7 @@ from winplay.tests.level_worlds import still_answer
 from winplay.tests.worlds import DEFAULT_BOXES, DeviceWorld, level_report_text, stand_in_ways
 from winplay.tests.fight_worlds import (
     FAR, VIEW, ArmsWatcher, ArmsWorld, FightWatcher, FightWorld, SquadWorld, UnitWatcher, at_east, beside_enemy,
-    fire_world_run, quiet_answer, track_east)
+    enemy_to_east, fire_world_run, quiet_answer, track_east)
 
 
 @check
@@ -64,6 +64,11 @@ def level_vitality():
     text = level_report_text(lv.summary(), lv.rows)
     assert "death at" in text and "enemies within 5, 10, 20: 1, 1, 1" in text and \
         "(a biped, " in text and "the retreat off" in text, text
+    for index, limit in enumerate(level_report.ENEMY_DISTANCES):
+        counts = vitals.counts_within([{"distance": limit}, {"distance": limit + 0.01}])
+        assert counts[index] == 1
+    assert "normally every" in text and "near fast-moving vehicles" in text
+    assert "the last reading near the lowest body vitality at %.1f s" % lowest["second"] in text
     return "%d death(s), the foe %.1f away at the last read" % (w.deaths, near[0][0])
 
 
@@ -270,23 +275,22 @@ def level_few_rounds():
     return "%d pulls" % len(pulled)
 
 
-def stood(shield, seconds, body=1.0, away=4.5, full=0.2, magazine=None, sees=None, back=False, came=True):
-    """A fight of SECONDS with an enemy of SHIELD, AWAY from the unit, whose own shield is at FULL and its body at BODY: the
-    pushes, how each fight ended, the level answer. MAGAZINE: the rounds of its one weapon; SEES: whether the enemy is seen;
-    BACK: a retreat may begin; CAME: there is a track to go back along."""
+def stood(enemy_shield, seconds, body=1.0, away=4.5, player_shield=0.2, magazine=None, sees=None, back=False, came=True):
+    """Fight for SECONDS and return the pushes, how each fight ended and the level answer.
+    The enemy stands AWAY from the player. BODY and MAGAZINE give the player's health and rounds.
+    SEES sets enemy visibility. BACK allows a retreat and CAME supplies a track to follow back."""
     lv, pushes = quiet_answer(), []
     lv._push = lambda *args, **kw: pushes.append(args[7])
     lv.hops, lv.stand_for, lv.strikers, lv.grenades = [{"index": 27}], [40, 0.0], {4}, 0
     lv.track = track_east(10, -9.0) if came else []
-    lv.others = [{"distance": away, "kind": 0, "same team": False, "index": 4, "team": 0, "peace": False,
-                  "height": 0.0, "at": [away, 0.0, 1.0], "body": 0.6, "shield": shield}]
+    lv.others = [enemy_to_east(away, enemy_shield, body=0.6)]
     if magazine is not None:
         lv.arms = {"slot": 0, "held": [{"index": 9, "slot": 0, "loaded": magazine, "spare": 0}]}
         lv.with_rounds, lv.most_loaded = {9}, {9: magazine}
     for t in range(10, 10 + seconds):
         now = float(t)
         lv.last_second = lv.hit_at = now
-        lv.vital = {"second": now, "body": body, "shield": full, "max shield": 1.0, "place": None}
+        lv.vital = {"second": now, "body": body, "shield": player_shield, "max shield": 1.0, "place": None}
         if sees is not None:
             lv.sight[4] = {"sees": sees, "at": now, "seen": now if sees else -1e9}
         lv.others[0]["body"] -= 0.03  # (each burst tells: one that does not is let be)
@@ -311,7 +315,7 @@ def level_finish():
     assert any(for_retreat(ended)) and len(long) < 12, (long, ended)
     weak, ended, _ = stood(0.0, 4, body=0.3)
     assert not weak and all(for_retreat(ended)), (weak, ended)
-    near, far, hidden = [stood(0.0, 4, away=away, full=1.0, magazine=36, sees=sees)[0]
+    near, far, hidden = [stood(0.0, 4, away=away, player_shield=1.0, magazine=36, sees=sees)[0]
                          for away, sees in ((6.0, True), (10.0, True), (10.0, False))]
     assert len(near) >= 3 and all("a pull" in p for p in near) and not far and not hidden, (near, far, hidden)
     assert not any("grenade" in p for p in down + long)
@@ -569,8 +573,8 @@ def level_no_round():
         level.LevelAnswer.hasty = lambda self: False
         w2, lv2 = go()
     n = lv.summary()["way file"]["walked"][0]
-    assert [p[0] for p in w.passed] == [9, 12] and not w.blown and n.get("chained", 0) >= 3, (w.passed, w.blown, n)
-    assert w2.blown >= 3 and (not w2.passed[1:] or w2.passed[1][1] > w.passed[1][1] + 5.0), (w2.passed, w2.blown)
+    assert [p[0] for p in w.passed] == [9, 12] and not w.melee_hits and n.get("chained", 0) >= 3, (w.passed, w.melee_hits, n)
+    assert w2.melee_hits >= 3 and (not w2.passed[1:] or w2.passed[1][1] > w.passed[1][1] + 5.0), (w2.passed, w2.melee_hits)
 
     class RiderWatcher(RamWatcher):
         rides = True
@@ -587,5 +591,5 @@ def level_no_round():
     assert foot.fired and max(walking) > sight.RIDER_NEAR and near.fired and \
         all(a <= sight.RIDER_NEAR for a in riding), (foot.fired, near.fired, riding, walking)
     return "volume 12 at %.0f s and no blow; without the rule: %d blows, %s; a rider fought from %s away, one on foot from " \
-        "%.1f" % (w.passed[1][1], w2.blown, "at %.0f s" % w2.passed[1][1] if w2.passed[1:] else "not in 300 s",
+        "%.1f" % (w.passed[1][1], w2.melee_hits, "at %.0f s" % w2.passed[1][1] if w2.passed[1:] else "not in 300 s",
                   "%.1f" % max(riding) if riding else "-", max(walking))

@@ -61,9 +61,13 @@ enum { F_CUBE_ARRAY = 2, F_GEOMETRY = 4, F_TESSELLATION = 5, F_SAMPLE_SHADING = 
 	F_FRAGMENT_STORES = 26, F_GATHER = 28, F_MORE_FORMATS = 29, F_CLIP = 37, F_CULL = 38,
 	F_FLOAT64 = PORT_VK_FEATURE_SHADER_FLOAT64, F_INT64 = PORT_VK_FEATURE_SHADER_INT64, F_INT16 = 41 };
 
-/* Minimum limits used both to simulate WATCH_LEAST and to check commands. */
+/* Vulkan guarantees these limits on every card. The watch checks portable commands against
+   them directly and uses own_limits for checks that depend on the selected card. */
 enum
 {
+	LEAST_IMAGE_SIDE = 4096, LEAST_IMAGE_LAYERS = 256,
+	LEAST_ALLOCATIONS = 4096, LEAST_SAMPLERS = 4000, LEAST_BOUND_SETS = 4,
+	LEAST_STAGE_COMPONENTS = 64, SET_BUFFER_ALIGNMENT = 256,
 	LEAST_GROUPS_PER_DIMENSION = 65535, LEAST_PUSH_CONSTANT_BYTES = 128,
 	LEAST_UNIFORM_BUFFER_BYTES = 16384, LEAST_STORAGE_BUFFER_BYTES = 1u << 27,
 	LEAST_VERTEX_BINDINGS = 16, LEAST_VERTEX_ATTRIBUTES = 16,
@@ -159,7 +163,7 @@ struct object
 	int has_in, has_out;
 	/* modules, pipelines, sets */
 	uint32_t bindings;
-	uint64_t words;   /* a module's, hashed */
+	uint64_t shader_hash;   /* hash of the original module bytes, before WATCH_HALF */
 	int depth_or_stencil_test;
 	struct slot slots[TRACKED_BINDINGS];
 	uint64_t pool;
@@ -337,7 +341,7 @@ struct object *object_still(int kind, uint64_t handle, unsigned long serial);
 void check_in_memory(struct object *o);
 void check_feature(int feature, char const *what);
 void check_accesses(uint32_t stages, uint32_t access, char const *what);
-char const *resource_name(struct object *o);
+char const *resource_description(struct object const *o);
 /* a read or write: that it is ordered with those before it */
 void access_check(struct object *o, uint32_t stage, uint32_t access, int write, uint64_t start, uint64_t end,
 	char const *what);

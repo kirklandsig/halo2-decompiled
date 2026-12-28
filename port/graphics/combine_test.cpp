@@ -30,25 +30,20 @@ static void fill_textures(void)
 				((DWORD *)locked.pBits)[swizzled(x, y, SIDE, SIDE)] = next();
 		D3DTexture_UnlockRect(colors[stage], 0);
 		D3DDevice_SetTexture(stage, colors[stage]);
-		D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
-		D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
-		D3DDevice_SetTextureStageState(stage, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
-		D3DDevice_SetTextureStageState(stage, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
-		D3DDevice_SetTextureStageState(stage, D3DTSS_MIPFILTER, D3DTEXF_NONE);
-		D3DDevice_SetTextureStageState(stage, D3DTSS_MAXANISOTROPY, 1);
-		D3DDevice_SetTextureStageState(stage, D3DTSS_MIPMAPLODBIAS, 0);
-		D3DDevice_SetTextureStageState(stage, D3DTSS_MAXMIPLEVEL, 0);
-		D3DDevice_SetTextureStageState(stage, D3DTSS_COLORSIGN, 0);
-		D3DDevice_SetTextureStageState(stage, D3DTSS_ALPHAKILL, 0);
+		set_sampler_states(stage, D3DTEXF_LINEAR, 1, D3DTEXF_NONE, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
 	}
 }
+
+/* The texture registers are consecutive. R0 and R1 hold temporary results. */
+enum { T0 = FIRST_TEXTURE_REGISTER, T1 = T0 + 1, R0 = 12, R1 = 13 };
 
 /* the registers a program reads: the two constants, the fog colour, the
    corners' two colours, the four texels and the two it keeps numbers in */
 static DWORD readable(void)
 {
-	static DWORD const registers[11] = { 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13 };
-	return registers[next() % 11];
+	enum { C0 = 1, C1 = 2, FOG = 3, V0 = VERTEX_COLOR_REGISTER, V1 = V0 + 1 };
+	static DWORD const registers[] = { C0, C1, FOG, V0, V1, T0, T1, T0 + 2, T0 + 3, R0, R1 };
+	return registers[next() % (sizeof(registers) / sizeof(registers[0]))];
 }
 
 /* Packs random register, channel and mapping choices for a combiner stage's inputs.
@@ -59,7 +54,7 @@ static DWORD inputs(void)
 {
 	DWORD word = 0;
 	for (int i = 0; i < 4; i++)
-		word = word << 8 | (next() % 8) << 5 | (next() % 4 == 0 ? 0x10 : 0) | (next() % 8 ? readable() : 0);
+		word = word << 8 | (next() % 8) << 5 | (next() % 4 == 0 ? ALPHA_INPUT : 0) | (next() % 8 ? readable() : 0);
 	return word;
 }
 
@@ -70,17 +65,18 @@ static DWORD inputs(void)
    to 17 select the scale and bias. */
 static DWORD outputs(bool color)
 {
-	static DWORD const kept[4] = { 12, 13, 12, 8 };
+	/* Choose R0 twice as often as either other destination. */
+	static DWORD const kept[4] = { R0, R1, R0, T0 };
 	static DWORD const scales[6] = { 0, 1, 2, 3, 4, 6 };
 	DWORD word = kept[next() % 4] << 8 | scales[next() % 6] << 15;
 	if (next() % 3 == 0)
-		word |= 13u << 4;
+		word |= R1 << 4;
 	if (next() % 3 == 0)
-		word |= 9u;
+		word |= T1;
 	if (next() % 6 == 0)
 		word |= 0x4000;
 	if (color && next() % 5 == 0)
-		word = (word & ~0xf00u) | 0x2000 | 13u << 4;
+		word = (word & ~0xf00u) | 0x2000 | R1 << 4;
 	return word;
 }
 
@@ -113,7 +109,7 @@ static void random_program(void)
 	for (int i = 0; i < 4; i++)
 		program.PSFinalCombinerInputsABCD = program.PSFinalCombinerInputsABCD << 8 | (next() % 4 == 0 ? 0x20 : 0) |
 			(next() % 5 == 0 ? 14 + next() % 2 : i == 3 && next() % 2 ? 0 : readable());
-	program.PSFinalCombinerInputsEFG = readable() << 24 | readable() << 16 | (0x10 | readable()) << 8 |
+	program.PSFinalCombinerInputsEFG = readable() << 24 | readable() << 16 | (ALPHA_INPUT | readable()) << 8 |
 		(next() % 2 ? 0x80 : 0) | (next() % 4 == 0 ? 0x40 : 0) | (next() % 4 == 0 ? 0x20 : 0);
 	D3DDevice_SetPixelShaderProgram(&program);
 }

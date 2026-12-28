@@ -105,7 +105,7 @@ KEYS = {
         "fire while walking, outside a fight. since and last are the first and latest ticks, target is the actor "
         "record, n counts samples and harm totals the damage seen. More than ten ticks after the last sample, "
         "only the aim slowdown estimate is kept, if available"),
-    "moving_at": ("shooting", "the tick of the last such fire"),
+    "moving_at": ("shooting", "the last tick the driver tracked a passing target, even if it did not fire"),
     "trigger": ("driving, saves, shooting", "True while the trigger is held"),
     "trigger_line_at": ("drive", "the tick a trigger line was last sent"),
     "threw": ("shooting", "the tick of the last grenade"),
@@ -149,14 +149,15 @@ KEYS = {
                 "{t0, n, from, target, why, ...}: the push of the stick under way"),
     "climb": ("walk", "the direction of a push that changed the height toward the goal's: the same way again"),
     "straight_fail": ("walk", "the straight walks at the volume in a row that gained too little"),
-    "moved_once": ("later_play, level_changes, levels.level2, walk", "True once a walk has moved the unit in this level"),
+    "moved_once": ("later_play, level_changes, levels.level2, walk",
+        "True when failed straight pushes count even at the starting point"),
     "needs_room": ("later_play, walk", "the tick other players were last asked to keep off"),
     # ---- the known way (levels.WAYS)
     "known_line": ("walk", "which of the way's lines is walked"),
     "known_point": ("walk", "the index of its next place"),
     "known_fails": ("walk", "the pushes in a row that hardly moved the unit"),
     "known_gain": ("walk", "{at: (goal, place), nearest, pushes}: how near the unit came to it, and the pushes since"),
-    "known_skips": ("walk", "{goal: places skipped because four pushes gained nothing}"),
+    "known_skips": ("walk", "{goal: number of skips after four poor pushes}, each past one or more waypoints"),
     "known_restarts": ("walk", "how often it was begun again after coming off its floor"),
     "known_over": ("walk", "True once the way is walked to its end or given up"),
     "known_shut": ("walk", "the place it was given up at, None at its end"),
@@ -175,7 +176,7 @@ KEYS = {
     # (winplay's driver_rules/last_fight.py keeps something else under this one: since when its opponent stands, and where)
     "no_way_said": ("search", "True once the log was told that every way is shut"),
     # ---- the retreat and the way forward again
-    "trail": ("levels.level7, retreat", "the places walked, 0.5 apart"),
+    "trail": ("levels.level7, retreat", "consecutive recorded positions are at least 0.5 world units apart horizontally"),
     "trail_healed": ("levels.level7, retreat", "for each of them, whether the shield was full there"),
     "retreat": ("retreat", "the tick the retreat began; there while it goes on"),
     "retreat_i": ("retreat", "the index in the trail of the place gone back to"),
@@ -196,7 +197,7 @@ KEYS = {
     "run_on": ("retreat", "the tick a stand under fire was given up for the way on: no retreat for a while"),
     "shelter": ("retreat", "{goal, tick, i, n}: the walk to a place out of the fire while a goal waits"),
     # ---- runs through fire
-    "rush": ("goals, runs, set_backs", "the tick the run began; there while it goes on"),
+    "rush": ("goals, runs, set_backs", "the tick from which the current run's time limit counts"),
     "rush_for": ("runs", "the ticks this one may last where that is not the usual number"),
     "rushed": ("runs", "the tick the last run ended"),
     "low_at": ("runs", "the tick since when the unit stands on the third level's platform at its lower end"),
@@ -219,7 +220,7 @@ KEYS = {
     "seat": ("drive", "{handle, seat, place, forward, ...} of the seat the unit is in, None on foot"),
     "unseat": ("boarding", "{t0, handle, asked}: the way out of a seat not to be driven"),
     "board": ("boarding", "{t0, handle, kind, walks, tries, ...}: the way into a vehicle"),
-    "board_look": ("boarding", "the tick a vehicle was last looked for"),
+    "board_look": ("boarding", "the tick the search interval counts from, set earlier while a vehicle rolls"),
     "board_tick": ("boarding", "the tick of the last choice: one below it tells of a level begun again"),
     "board_bad": ("boarding, driving", "{handle: the tick from which it is left alone for a while}"),
     "board_free": ("boarding", "the vehicles the log was last told of"),

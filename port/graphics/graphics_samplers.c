@@ -157,6 +157,8 @@ struct port_level_chain
 };
 
 #define PORT_LEVEL_CHAINS 128
+#define PORT_LEVEL_MISMATCH_LIMIT 20
+#define PORT_LEVEL_REPORT_INTERVAL (1ul << 20)
 static struct port_level_chain port_level_chains[PORT_LEVEL_CHAINS];
 static int port_level_chain_mode = -1;
 /* the check's: samplers compared, and those that differed */
@@ -206,18 +208,16 @@ static inline __attribute__((always_inline)) int port_next_mip(struct port_mip_l
 
 /* Return the cached level layout for a texture with no size word.
    Build it on a cache miss. Return NULL if level 0 is missing or empty.
+   The cache key records a cube lookup even if all six directions repeat a single face.
    Only the device's thread calls this function. A later lookup that uses
    the same cache slot can replace the layout. */
 static struct port_level_chain const *port_level_chain_of(struct D3DPixelContainer const *texture, int cube,
-	int device_created)
+	int device_created, int volume_texture, DWORD faces)
 {
 	int key = 1 | (cube ? 2 : 0) | (device_created ? 4 : 0);
 	DWORD format = texture->Format;
 	DWORD hash = (format ^ (DWORD)key << 4) * 0x9e3779b1u;
 	struct port_level_chain *c = &port_level_chains[(hash >> 16) % PORT_LEVEL_CHAINS];
-	int volume_texture = ((format >> 4) & 0xf) == 3, faces_apart = cube && !volume_texture &&
-		(format & PORT_FORMAT_CUBEMAP) != 0;
-	DWORD const last_face_index = cube ? 5 : 0;
 	DWORD levels = (format >> 16) & 0xf, i;
 	if (c->key == key && c->format == format)
 		return c;
@@ -225,7 +225,7 @@ static struct port_level_chain const *port_level_chain_of(struct D3DPixelContain
 	if (!port_container_level(texture, 0, 0, &c->first) || !c->first.width || !c->first.height)
 		return NULL;
 	c->format = format;
-	c->face_bytes = faces_apart ? port_face_bytes(texture) : 0;
+	c->face_bytes = faces > 1 ? port_face_bytes(texture) : 0;
 	c->mip_levels = 1;
 	c->reach = 0;
 	memset(c->mips, 0, sizeof(c->mips));
@@ -233,7 +233,7 @@ static struct port_level_chain const *port_level_chain_of(struct D3DPixelContain
 	c->mips[0].height = c->first.height;
 	c->mips[0].depth = volume_texture ? c->first.depth : 1;
 	/* Cache the furthest byte needed so a draw can check all levels at once. */
-	struct port_mip_layout layout = { device_created, volume_texture, faces_apart,
+	struct port_mip_layout layout = { device_created, volume_texture, faces > 1,
 			c->face_bytes, c->first.offset, c->first.size };
 	for (i = 1; i < levels && i < PORT_SAMPLER_LEVELS; i++)
 	{
@@ -241,7 +241,7 @@ static struct port_level_chain const *port_level_chain_of(struct D3DPixelContain
 		unsigned long long end;
 		if (!port_next_mip(&layout, texture, i, &c->mips[i - 1], mip))
 			break;
-		end = c->first.offset + (unsigned long long)last_face_index * c->face_bytes + mip->offset + mip->size;
+		end = c->first.offset + (unsigned long long)(faces - 1) * c->face_bytes + mip->offset + mip->size;
 		if (end > c->reach)
 			c->reach = end;
 		c->mip_levels = i + 1;
@@ -506,7 +506,7 @@ static void port_sampler_setup_by(DWORD stage, struct port_sampler *s, int read_
 {
 	struct D3DPixelContainer const *texture = (struct D3DPixelContainer const *)port_graphics.textures[stage];
 	struct port_level level;
-	int volume_texture, one_face, device_created = 0;
+	int volume_texture, repeat_cube_face, device_created = 0;
 	DWORD format, faces;
 	struct port_level_chain const *chain = NULL;
 	unsigned long counted = mode >= 0;
@@ -525,15 +525,15 @@ static void port_sampler_setup_by(DWORD stage, struct port_sampler *s, int read_
 	/* the header's dimensions: 3 a volume (graphics_resources.c's
 	   creation, the game's bitmaps of type 1) */
 	volume_texture = ((texture->Format >> 4) & 0xf) == 3;
-	one_face = port_sampler_other_kind(texture, format, read_kind, volume_texture, counted);
-	faces = read_kind == PORT_LIGHT_CUBE && !one_face ? 6 : 1;
+	repeat_cube_face = port_sampler_other_kind(texture, format, read_kind, volume_texture, counted);
+	faces = read_kind == PORT_LIGHT_CUBE && !repeat_cube_face ? 6 : 1;
 	/* Only flat and cube reads use the cached layout. For a volume
 	   read, level 0 may need to be reduced to one slice below. */
 	if (!texture->Size)
 	{
 		device_created = port_resource_lookup(texture) != NULL;
 		if (mode > 0 && read_kind != PORT_LIGHT_VOLUME)
-			chain = port_level_chain_of(texture, read_kind == PORT_LIGHT_CUBE, device_created);
+			chain = port_level_chain_of(texture, read_kind == PORT_LIGHT_CUBE, device_created, volume_texture, faces);
 	}
 	if (chain)
 		level = chain->first;
@@ -556,8 +556,8 @@ static void port_sampler_setup_by(DWORD stage, struct port_sampler *s, int read_
 	if (read_kind == PORT_LIGHT_CUBE)
 	{
 		s->cube = 1;
-		s->face_bytes = one_face ? 0 : chain ? chain->face_bytes : port_face_bytes(texture);
-		if (!one_face && s->face_bytes < level.size)
+		s->face_bytes = repeat_cube_face ? 0 : chain ? chain->face_bytes : port_face_bytes(texture);
+		if (!repeat_cube_face && s->face_bytes < level.size)
 			return;
 	}
 	/* the data word is a physical address: the device's own memory or
@@ -590,10 +590,12 @@ void port_sampler_setup(DWORD stage, struct port_sampler *s, int read_kind)
 		static struct port_sampler plain;
 		port_sampler_setup_by(stage, &plain, read_kind, -1);
 		port_level_chain_checked++;
-		if (memcmp(&plain, s, sizeof(plain)) != 0 && ++port_level_chain_different <= 20)
+		if (memcmp(&plain, s, sizeof(plain)) != 0 && ++port_level_chain_different <= PORT_LEVEL_MISMATCH_LIMIT)
 			fprintf(stderr, "pixel levels check: stage %lu: the levels from the shape's chain differ\n",
 				(unsigned long)stage);
-		if (!(port_level_chain_checked & (port_level_chain_checked - 1)) || !(port_level_chain_checked & 0xfffff))
+		/* Report at powers of two and at regular intervals thereafter. */
+		if (!(port_level_chain_checked & (port_level_chain_checked - 1)) ||
+			port_level_chain_checked % PORT_LEVEL_REPORT_INTERVAL == 0)
 			fprintf(stderr, "pixel levels check: %lu samplers compared, %lu different\n", port_level_chain_checked,
 				port_level_chain_different);
 	}

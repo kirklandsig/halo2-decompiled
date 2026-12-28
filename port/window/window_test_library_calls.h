@@ -172,7 +172,7 @@ static const char *const every_ways[] = {
 };
 enum
 {
-	EVERY_NO_WINDOW = 1, EVERY_SILENT = 2, EVERY_KEY = 4, EVERY_CLOSE = 8,
+	EVERY_OPEN_CHECK_FAILED = 1, EVERY_SILENT = 2, EVERY_KEY = 4, EVERY_CLOSE = 8,
 	EVERY_PROCESS_FAILED = 128 /* the child could not start or did not exit normally */
 };
 
@@ -208,10 +208,10 @@ static int every_run(void)
 	/* A missing required call must prevent opening and be named in the reason. */
 	if (every_way == CALL_MISSING && calls[every_call].required_to_open)
 		return status.state != PORT_WINDOW_OPEN && said("no window (") == 1 && said(call_name) == 1 ? 0 :
-			EVERY_NO_WINDOW;
+			EVERY_OPEN_CHECK_FAILED;
 	if (status.state != PORT_WINDOW_OPEN)
 		return every_way == FAIL_FROM_START && said("no window (") == 1 && said("no reason given") == 0 ?
-			0 : EVERY_NO_WINDOW;
+			0 : EVERY_OPEN_CHECK_FAILED;
 	/* If any of the last 30 frames fails to reach the display, expect a
 	   warning. SDL_RenderPresent returns no result to report a failure. */
 	if (late != 30 && said("shows none until it does") == 0 && strcmp(call_name, "SDL_RenderPresent") != 0)
@@ -257,7 +257,7 @@ static void every(void)
 					snprintf(list + at, sizeof(list) - at, "; %s %s (%s)%s%s%s%s%s", calls[every_call].name,
 						every_ways[every_way], every_surface ? "surface" : "renderer",
 						how & EVERY_PROCESS_FAILED ? ", died" : "",
-						how < EVERY_PROCESS_FAILED && how & EVERY_NO_WINDOW ? ", window or reason wrong" : "",
+						how < EVERY_PROCESS_FAILED && how & EVERY_OPEN_CHECK_FAILED ? ", window or reason wrong" : "",
 						how < EVERY_PROCESS_FAILED && how & EVERY_SILENT ? ", no picture and nothing said" : "",
 						how < EVERY_PROCESS_FAILED && how & EVERY_KEY ? ", key lost" : "",
 						how < EVERY_PROCESS_FAILED && how & EVERY_CLOSE ? ", close lost" : "");

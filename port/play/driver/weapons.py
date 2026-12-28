@@ -33,6 +33,20 @@ MAX_DROP_PER_SAMPLE = 20
 MIN_TRIGGER_AGE, MAX_TRIGGER_AGE = 60, 2000     # ticks, upper bound excluded
 FIRING_SAMPLES = 4
 
+# The goals around volume 17 allow longer walks to weapons as ammunition runs low.
+RACK_GOALS = (17, 41, 40)
+PLENTY_OF_ROUNDS, LOW_ON_ROUNDS = 120, 60
+SHORT_RACK_WALK, MEDIUM_RACK_WALK, LONG_RACK_WALK = 3.5, 9.0, 99.0
+
+
+def choose_rack_walk_limit(rounds):
+    """Return the longest walk to a rack allowed by the total rounds in both weapons."""
+    if rounds > PLENTY_OF_ROUNDS:
+        return SHORT_RACK_WALK
+    if rounds > LOW_ON_ROUNDS:
+        return MEDIUM_RACK_WALK
+    return LONG_RACK_WALK
+
 
 class Weapons:
     """What the unit carries and what it goes for."""
@@ -226,7 +240,7 @@ class Weapons:
             return None
         length, way, rest = min(routes, key=lambda route: route[0])
         have = self.total_rounds()
-        if self.goal in (17, 41, 40) and length > (3.5 if have > 120 else 9.0 if have > 60 else 99.0):
+        if self.goal in RACK_GOALS and length > choose_rack_walk_limit(have):
             return None
         if only_ask:
             return way

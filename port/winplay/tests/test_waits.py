@@ -16,7 +16,7 @@ from winplay.tests.support import HERE, capture, change, check, put_back
 from winplay.tests.stage import Stage
 from winplay.tests.worlds import (
     BOX_BEYOND_DOOR, CURRENT_STRUCTURE, DEFAULT_BOXES, IF, LOOKING_DOWN, PLAYER_UNITS, SHORT_INTEGER,
-    VOLUME_HAS_ALL, VOLUME_HAS_ANY, VolumeWorld, level_report_text, script_call, script_volume_test,
+    VOLUME_HAS_ALL, VOLUME_HAS_ANY, VolumeWorld, first_walk_in, level_report_text, script_call, script_volume_test,
     stand_in_ways, structure_comparison, way_to_door)
 from winplay.tests.level_worlds import (
     LevelWorld, StandWorld, answer_of, level_world_run, play, still_answer, waiting_thread)
@@ -252,7 +252,7 @@ def level_out():
     walked on to its end, for what comes next there."""
     w, lv, said = out_run(ways=OUT_WAY, seconds=20.0)
     s = lv.summary()
-    walked = s["way file"]["walked"][0]
+    walked = first_walk_in(s)
     assert [p[0] for p in w.passed] == [OUT, 15] and w.inside == 0 and walked["ended"] == "walked to its end", (
         w.passed, w.inside, walked, said[-10:])
     text = level_report_text(s, lv.rows)
@@ -272,7 +272,7 @@ def level_out():
                 return
             OutWorld.read(self)
     w2, lv2, said2 = out_run((OUT, "machine", 15), NextWorld, ways=OUT_WAY, seconds=8.0, reach=None)
-    walked2 = lv2.summary()["way file"]["walked"][0]
+    walked2 = first_walk_in(lv2.summary())
     assert [p[0] for p in w2.passed] == [OUT, "machine", 15] and walked2["ended"] == "walked to its end" and \
         walked2["to"] > w2.passed[0][1], (w2.passed, walked2, said2[-10:])
     return "out of volume 25 by its way, the wait passed at %.0f s; passed while walked (%.0f s) and walked to the end " \

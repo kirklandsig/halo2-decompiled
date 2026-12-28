@@ -83,6 +83,7 @@ static void random_bytes(void)
 
 #ifndef PORT_ONLINE_NATIVE
 static const DWORD LOOPBACK_NETWORK_ORDER = 0x0100007f;
+enum { XNET_CONNECTED = 2, IPV4_ADDRESS_SIZE = 0x10, SHUTDOWN_BOTH = 2 };
 
 /* no address, no key and no connection, and nothing starts */
 static void secure_layer(void)
@@ -101,7 +102,7 @@ static void secure_layer(void)
 	IN_ADDR in;
 	in.s_addr = LOOPBACK_NETWORK_ORDER;
 	check(XNetConnect(in) != 0, "XNetConnect fails");
-	check(XNetGetConnectStatus(in) != 2, "not connected");
+	check(XNetGetConnectStatus(in) != XNET_CONNECTED, "not connected");
 	check(XNetStartup(NULL) != 0, "XNetStartup fails");
 	/* The offline service lookup fails and returns no result.
 	   The native lookup returns a completed probe that contacted no
@@ -122,15 +123,15 @@ static void socket_calls(void)
 	char bytes[4] = { 0, 0, 0, 0 };
 	int length = (int)sizeof(bytes);
 	check(ioctlsocket(5, FIONBIO, &argument) == -1, "ioctlsocket fails");
-	check(bind(5, NULL, 0x10) == -1, "bind fails");
-	check(connect(5, NULL, 0x10) == -1, "connect fails");
+	check(bind(5, NULL, IPV4_ADDRESS_SIZE) == -1, "bind fails");
+	check(connect(5, NULL, IPV4_ADDRESS_SIZE) == -1, "connect fails");
 	check(send(5, bytes, 4, 0) == -1, "send fails");
 	check(recv(5, bytes, 4, 0) == -1, "recv fails");
-	check(sendto(5, bytes, 4, 0, NULL, 0x10) == -1, "sendto fails");
+	check(sendto(5, bytes, 4, 0, NULL, IPV4_ADDRESS_SIZE) == -1, "sendto fails");
 	check(recvfrom(5, bytes, 4, 0, NULL, &length) == -1, "recvfrom fails");
 	check(setsockopt(5, SOL_SOCKET, SO_BROADCAST, bytes, 4) == -1, "setsockopt fails");
 	check(getsockopt(5, SOL_SOCKET, SO_RCVBUF, bytes, &length) == -1, "getsockopt fails");
-	check(shutdown(5, 2) == -1, "shutdown fails");
+	check(shutdown(5, SHUTDOWN_BOTH) == -1, "shutdown fails");
 	check(closesocket(5) == -1, "closesocket fails");
 }
 #endif
@@ -461,15 +462,22 @@ static void whole_record(void)
 }
 
 #ifndef PORT_ONLINE_NATIVE
+/* Create the offline engine with zeroed parameters and report whether it succeeded. */
+static bool create_offline_engine(XHVEngine **engine)
+{
+	XHV_RUNTIME_PARAMS parameters;
+	memset(&parameters, 0, sizeof(parameters));
+	*engine = NULL;
+	return SUCCEEDED(XHVEngineCreate(&parameters, engine)) && *engine != NULL;
+}
+
 /* Checks that the offline voice engine starts, reports no headset or
    remote talkers, and refuses voice mail. With PORT_ONLINE_NATIVE,
    online_native_test.cpp checks the native engine. */
 static void voice(void)
 {
-	XHV_RUNTIME_PARAMS parameters;
-	memset(&parameters, 0, sizeof(parameters));
-	XHVEngine *engine = NULL;
-	check(SUCCEEDED(XHVEngineCreate(&parameters, &engine)) && engine != NULL, "engine created");
+	XHVEngine *engine;
+	check(create_offline_engine(&engine), "engine created");
 	if (engine)
 	{
 		check(SUCCEEDED(engine->EnableProcessingMode(NULL)), "EnableProcessingMode");
@@ -481,7 +489,8 @@ static void voice(void)
 		DWORD count = 30;
 		XUID talkers[30];
 		check(SUCCEEDED(engine->GetRemoteTalkers(&count, talkers)) && count == 0, "no remote talkers");
-		check(!engine->IsTalking(talkers[0]), "nobody talking");
+		XUID nobody = {};
+		check(!engine->IsTalking(nobody), "nobody talking");
 		BYTE wave[32];
 		check(FAILED(engine->VoiceMailPlay(0, sizeof(wave), wave, TRUE)), "voice mail play fails");
 		check(FAILED(engine->VoiceMailRecord(0, 1000, sizeof(wave), wave)), "voice mail record fails");
@@ -493,10 +502,8 @@ static void voice(void)
 /* every other engine method succeeds and does nothing */
 static void voice_does_nothing(void)
 {
-	XHV_RUNTIME_PARAMS parameters;
-	memset(&parameters, 0, sizeof(parameters));
-	XHVEngine *engine = NULL;
-	XHVEngineCreate(&parameters, &engine);
+	XHVEngine *engine;
+	create_offline_engine(&engine);  /* voice counts the creation check once. */
 	if (engine)
 	{
 		XUID talker;

@@ -30,6 +30,8 @@ import test_tools as tools
 TEST = "windows/start_test.c"
 # the status of a program that an event of its text window ended; Linux sees the lowest byte of a Windows status
 CONSOLE_EVENT_STATUS = 0xC000013A
+# and of one whose window answered no more, once Windows offered to close it and the player agreed
+NO_ANSWER_STATUS = 0xCFFFFFFF
 # Both on_exit and the command shell print the status as a signed 32-bit number.
 SHELL_LINE = "status %d" % (CONSOLE_EVENT_STATUS - (1 << 32))
 CONSOLE_EXIT_LINE = "exit-time on_exit %s data ok" % SHELL_LINE
@@ -682,7 +684,7 @@ ALONE_RUNS = [
 # the same program behind play.cmd (port/runtime/windows/play.cmd), run by
 # Wine's command interpreter, one after another in one folder up to a None and
 # in the next folder after it, the folders side by side: (the start, the mode,
-# the status given to play-status, play.cmd's own status, the words
+# the status it ends with where the mode does not say it, play.cmd's own status, the words
 # it must say, words it must not say, whether a crash is in log.txt
 # afterwards, and whether log-before.txt must hold one). Before PLAY_CLOSED's the folder
 # is as a player leaves it who closed the text window while it told them what
@@ -692,6 +694,7 @@ ALONE_RUNS = [
 # it, so the status is that of a program that Windows did not let begin, or of
 # an older one
 PLAY_HELP = "To ask for help, "
+PLAY_STOPPED = "The game had shown no new picture for a while"
 PLAY_CLOSED = "closed while it spoke"
 PLAY_HELD = "while a reader has the log before it open"
 PLAY_BARE = "bare"
@@ -711,8 +714,14 @@ PLAY_RUNS = [
      [PLAY_HELP, "no key is left", "2 found with 3 maps"], False, False),
     ("a game that closed itself", "play-addresses", 0, 0, ["The game closed itself"], ["ended by its window's close", PLAY_HELP],
      False, False),
-    ("a game whose pictures stopped", "play-standstill", 0, 1, ["The game had shown no new picture for a while", PLAY_HELP],
-     ["may say why"], False, False),
+    ("a game whose pictures stopped, ended in the Task Manager", "play-standstill", 1, 1, [PLAY_STOPPED, PLAY_HELP], ["may say why"],
+     False, False),
+    ("the same, ended by its text window's Ctrl+C", "play-standstill", CONSOLE_EVENT_STATUS, 1, [PLAY_STOPPED, PLAY_HELP],
+     ["by Ctrl+C"], False, False),
+    ("the same, closed as Windows offered it", "play-standstill", NO_ANSWER_STATUS, 1, [PLAY_STOPPED, PLAY_HELP], ["Windows ended"],
+     False, False),
+    ("a window closed so before the log had a word of it", "play-status", NO_ANSWER_STATUS, 1, [
+        "its window had not answered for some seconds.", "Wait 15 seconds the next time", PLAY_HELP], [PLAY_STOPPED], False, False),
     ("a second crash", "play-crash", 0, 1, ["port windows: the program crashed: "], [], True, False),
     ("a start that was " + PLAY_CLOSED, "play-fine", 0, 0, ["The game ended by itself."], [], False, True),
     ("a third crash", "play-crash", 0, 1, ["port windows: the program crashed: "], [], True, False),

@@ -23,25 +23,27 @@ class Games:
             # Delays are relative to the previous line. Set all sticks at once, then delay only the first press.
             sticks, presses, expected = [], [], []
             for pad in pads:
-                x, y, u, v = moves[(turn + pad) % len(moves)]
-                expected.append((pad, x, y))
+                left_x, left_y, right_x, right_y = moves[(turn + pad) % len(moves)]
+                expected.append((pad, left_x, left_y))
                 prefix = self.pad_prefix(pad)
-                sticks += ["+0 %sstick left %s %s" % (prefix, x, y), "+0 %sstick right %s %s" % (prefix, u, v)]
+                sticks += ["+0 %sstick left %s %s" % (prefix, left_x, left_y),
+                           "+0 %sstick right %s %s" % (prefix, right_x, right_y)]
                 if action:
-                    presses.append("+%d %spress %s" % (not presses, prefix, action))
+                    delay = 1 if not presses else 0
+                    presses.append("+%d %spress %s" % (delay, prefix, action))
             self.say(*(sticks + presses))
             yield from self.wait(1)
             tick = self.game.tick
             yield from self.wait(2)
-            for pad, x, y in expected:
+            for pad, left_x, left_y in expected:
                 got = self.game.sticks(pad - 1)
                 if self.game.pads[pad - 1] and got and not (
-                        abs(got[0] - x * FULL_STICK) < STICK_TOLERANCE and
-                        abs(got[1] - y * FULL_STICK) < STICK_TOLERANCE):
+                        abs(got[0] - left_x * FULL_STICK) < STICK_TOLERANCE and
+                        abs(got[1] - left_y * FULL_STICK) < STICK_TOLERANCE):
                     if (self.game.tick or 0) - (tick or 0) < MIN_STICK_TICKS:
                         self.note("STILL: hardly a game tick for 2 seconds, so the sticks are not read either")
                     else:
-                        self.fault("gamepad %d's stick reads %s where it is at %s %s" % (pad, got[:2], x, y))
+                        self.fault("gamepad %d's stick reads %s where it is at %s %s" % (pad, got[:2], left_x, left_y))
             yield from self.wait(1)
             turn += 1
         self.say(*["+0 %srelease" % self.pad_prefix(pad) for pad in pads])

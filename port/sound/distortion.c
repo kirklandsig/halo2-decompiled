@@ -1,0 +1,53 @@
+/* The distortion of speech by radio (docs/mixing.md, "Speech by radio"). The game sends such a line to a bin of its
+   own, and one of the effects in its image takes the sound from there: an equalizer, a curve that bends the wave,
+   another equalizer and a level. The game sets the equalizers and the level. The curve is the port's own. */
+#include "state.h"
+#include <math.h>
+
+/* The game's seven numbers behind the kind of the effect (sound_effect_build_component_block): the level, and for each
+   equalizer the middle of its band in hertz, its gain in decibels and its quality. */
+struct numbers { float level, equalizer[2][3]; };
+
+/* Turns the distortion on with the game's level and its settings for the two equalizers. These keep the samples that
+   they remember, so a change in mid-speech makes no click. */
+void sound_distortion_set(struct sound_distortion *d, const DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION *desc)
+{
+    struct numbers n;
+    memcpy(&n, (const BYTE *)desc + sizeof(desc->effectType), sizeof(n));
+    d->on = 1;
+    d->level = n.level;
+    for (unsigned i = 0; i < 2; ++i) {
+        const float *band = n.equalizer[i];
+        sound_peak_set(&d->equalizer[i], band[0], pow(10, band[1] / 20), band[2]);
+    }
+}
+
+/* Bends one sample, for a wave of 1 at full scale. Well above SMALL the result is about the square root of the sample's
+   size, with the sample's sign: this adds overtones, which the stream's low-pass has taken from the speech, and lifts
+   what is quiet. Well below SMALL it is about 16 times the sample and no more, or the least noise in a pause would be
+   heard. */
+static double bent(double wave)
+{
+    const double small = 1. / 256;
+    return wave / sqrt(fabs(wave) + small);
+}
+
+/* Distorts a block in place. Both sides get the same sound. */
+void sound_distortion_apply(struct sound_distortion *d, struct sound_pair *samples, unsigned frames)
+{
+    enum { full_scale = 32768 };
+    for (unsigned i = 0; i < frames; ++i) {
+        double wave = (samples[i].left + samples[i].right) / 2 / full_scale;
+        wave = bent(sound_biquad_step(&d->equalizer[0], wave));
+        wave = sound_biquad_step(&d->equalizer[1], wave) * d->level * full_scale;
+        samples[i] = (struct sound_pair){wave, wave};
+    }
+    sound_biquad_settle(&d->equalizer[0]);
+    sound_biquad_settle(&d->equalizer[1]);
+}
+
+/* Returns 1 while an equalizer has sound to play after the speech ends. */
+int sound_distortion_tail(const struct sound_distortion *d)
+{
+    return sound_biquad_rings(&d->equalizer[0]) || sound_biquad_rings(&d->equalizer[1]);
+}

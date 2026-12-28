@@ -8,12 +8,16 @@ from driver.geometry import bearing, flat, half_turn
 
 # Initial delay in seconds from a sample to a stick movement. Runtime timestamps refine the estimate.
 LAG = 0.15
+MAX_INPUT_LAG_SECONDS = 0.5
+MAX_PREVIOUS_PUSH_AGE_SECONDS = 1.0
+MIN_PITCH_DISTANCE = 0.3    # horizontal distance used even when the target is directly above or below
 MAX_LEAD_SECONDS = 0.5
 FULL_LEAD_DISTANCE = 1.5     # Reduce the lead in proportion to distance inside this range.
 MIN_SAMPLE_SECONDS, MAX_SAMPLE_SECONDS = 0.02, 1.0
 MAX_AXIS_SPEED = 8.0         # world units per second on any one axis
 MIN_REPORTED_TURN_DEGREES = 3.0
 MIN_SLOWDOWN_TURN_DEGREES = 1.5
+MIN_TURN_SPEED_FRACTION, MAX_TURN_SPEED_FRACTION = 0.3, 1.1
 # the game's ticks from a step of the script to the first turn of the view that a sample shows
 FRAMES = 1.0
 LEAST = 3.0                 # the ticks a push lasts at the least
@@ -26,32 +30,35 @@ Seen = collections.namedtuple("Seen", "second record place pos")
 
 
 class Aim:
-    """What the pushes before tell is kept with the fight's state: "aim" the last push, "seen" the last sample, "speed"
-    how the target and the unit move, "slow" what the aim help leaves of the view's speed on each axis, "turned" what
-    was asked for and what came of it."""
+    """Predict the next look-stick push from previous samples. A fight and a shot on the move keep
+    separate histories. Each tracks the last push ("aim"), the last sample ("seen"), the velocities
+    of the target and unit ("speed"), the fraction of turn speed left under aim help ("slow") and
+    the requested and measured turns ("turned")."""
 
     def felt_after(self, pace):
         """Seconds from a sample until the push it sends turns the view."""
         return self.s.get("lag", LAG) + max(0.0, FRAMES) / pace
 
-    def aim(self, f, a, pos, yaw, pitch):
-        """Aim at actor a using the previous samples in f.
+    def aim(self, fight, target, pos, yaw, pitch):
+        """Predict the stick push to aim at target using the samples in fight.
         Return (stick x, stick y, seconds, (current yaw error, current pitch error)) in degrees for both errors."""
-        now, pace, middle = self.now, self.running_pace(), SMALL_MIDDLE if a.squad == SWARM else MIDDLE
+        now, pace, middle = self.now, self.running_pace(), SMALL_MIDDLE if target.squad == SWARM else MIDDLE
 
-        def off(target, eye):
-            return (half_turn(bearing(eye, target) - yaw),
-                    math.degrees(math.atan2(target[2] - eye[2] - middle, max(flat(target, eye), 0.3))) - pitch)
-        err, speed = off(a.place, pos), self.smoothed_velocities(f, now, a, pos)
-        lag, more, held, slow = self.push_before(f, now, yaw, pitch, err, pace)
+        def off(place, eye):
+            distance = max(flat(place, eye), MIN_PITCH_DISTANCE)
+            return (half_turn(bearing(eye, place) - yaw),
+                    math.degrees(math.atan2(place[2] - eye[2] - middle, distance)) - pitch)
+
+        err, speed = off(target.place, pos), self.smoothed_velocities(fight, now, target, pos)
+        lag, more, held, slow = self.push_before(fight, now, yaw, pitch, err, pace)
         v, push_seconds, near = (0.0, 0.0), LEAST / pace, False
 
         # The first estimate of the push duration tells the second pass how far ahead to aim.
         for _ in range(2):
-            ahead = min(MAX_LEAD_SECONDS, lag + push_seconds) * min(1.0, flat(a.place, pos) / FULL_LEAD_DISTANCE)
-            there = [x + ahead * u for x, u in zip(tuple(a.place) + tuple(pos), speed)]
-            if f.get("moves"):
-                there[3:5] = [x + u for x, u in zip(there[3:5], self.drift(f["moves"], now, now + ahead))]
+            ahead = min(MAX_LEAD_SECONDS, lag + push_seconds) * min(1.0, flat(target.place, pos) / FULL_LEAD_DISTANCE)
+            there = [x + ahead * u for x, u in zip(tuple(target.place) + tuple(pos), speed)]
+            if fight.get("moves"):
+                there[3:5] = [x + u for x, u in zip(there[3:5], self.drift(fight["moves"], now, now + ahead))]
             ex, ey = off(there[:3], there[3:])
             want = half_turn(ex - more[0]), ey - more[1]
             near = max(abs(want[0]), abs(want[1])) <= CONE
@@ -59,25 +66,26 @@ class Aim:
             adjusted = [math.copysign(max(0.0, abs(e) - CONE) + min(abs(e), CONE) / slow[k], e)
                         for k, e in enumerate(want)]
             v, push_seconds = self.look.push(*adjusted, LEAST / pace, held)
-        f["aim"] = {"at": now, "v": v, "long": push_seconds, "held": held, "view": (yaw, pitch),
-                    "more": more, "near": near}
+        fight["aim"] = {"at": now, "v": v, "long": push_seconds, "held": held, "view": (yaw, pitch),
+                        "more": more, "near": near}
         return (*self.look.stick(-v[0], v[1]), push_seconds, err)
 
     @staticmethod
-    def smoothed_velocities(f, now, a, pos):
+    def smoothed_velocities(fight, now, target, pos):
         """Return six smoothed velocities per second, x, y and z for the target followed by x, y and z for the unit.
         In a fight, drift predicts the unit's side steps because they can reverse during a push."""
-        last, f["seen"] = f.get("seen"), Seen(now, a.record, a.place, pos)
-        if not last or last.record != a.record:
-            f["speed"] = (0.0,) * 6
+        last, fight["seen"] = fight.get("seen"), Seen(now, target.record, target.place, pos)
+        if not last or last.record != target.record:
+            fight["speed"] = (0.0,) * 6
         elif MIN_SAMPLE_SECONDS < now - last.second < MAX_SAMPLE_SECONDS:
-            step = [(b - c) / (now - last.second) for b, c in zip(tuple(a.place) + tuple(pos),
-                                                              tuple(last.place) + tuple(last.pos))]
-            if f.get("on"):
+            current = tuple(target.place) + tuple(pos)
+            previous = tuple(last.place) + tuple(last.pos)
+            step = [(b - c) / (now - last.second) for b, c in zip(current, previous)]
+            if fight.get("on"):
                 step[3:] = (0.0,) * 3
             if max(abs(v) for v in step) < MAX_AXIS_SPEED:
-                f["speed"] = tuple(0.5 * u + 0.5 * v for u, v in zip(f["speed"], step))
-        return f["speed"]
+                fight["speed"] = tuple(0.5 * u + 0.5 * v for u, v in zip(fight["speed"], step))
+        return fight["speed"]
 
     @staticmethod
     def drift(moves, since, to):
@@ -98,12 +106,13 @@ class Aim:
         more, held, slow = (0.0, 0.0), tuple(self.look_held), f.get("slow") or (self.look.near,) * 2
         first, last = (made.get(n) for n in was["lines"]) if was and "lines" in was else (None, None)
         if first is not None:
-            self.s["lag"] = 0.9 * self.s.get("lag", LAG) + 0.1 * min(0.5, max(0.0, first - was["at"]))
+            measured = min(MAX_INPUT_LAG_SECONDS, max(0.0, first - was["at"]))
+            self.s["lag"] = 0.9 * self.s.get("lag", LAG) + 0.1 * measured
         # (a step made is read by the game's next frame, and that frame's turn is seen after it)
         frame = FRAMES / pace
         # Keep signed frame offsets for same-frame turns. felt_after treats a negative offset as zero.
         lag = self.s.get("lag", LAG) + frame
-        if was and 0.0 < now - was["at"] < 1.0:
+        if was and 0.0 < now - was["at"] < MAX_PREVIOUS_PUSH_AGE_SECONDS:
             begins = first + frame if first is not None else max(was["at"] + lag, now if "lines" in was else 0.0)
             ends = last + frame if last is not None else begins + was["long"]
             left = min(now + lag, ends) - max(now, begins)
@@ -126,7 +135,8 @@ class Aim:
             if due >= MIN_REPORTED_TURN_DEGREES:
                 f.setdefault("turned", []).append((k, due, did))
             if due >= MIN_SLOWDOWN_TURN_DEGREES and was["near"]:
-                slow[k] = min(1.1, max(0.3, 0.85 * slow[k] + 0.15 * did / due))
+                fraction = 0.85 * slow[k] + 0.15 * did / due
+                slow[k] = min(MAX_TURN_SPEED_FRACTION, max(MIN_TURN_SPEED_FRACTION, fraction))
         return tuple(slow)
 
     def still_turns(self, v, seconds, held, err, slow):
@@ -153,7 +163,7 @@ class Aim:
         return same
 
     def send_timed(self, lines, pace, f):
-        """Replace pending commands with (ticks from now, command) pairs, converting tick offsets to delays in seconds.
+        """Send (ticks from now, command) pairs as script lines with delays in seconds, dropping pending commands.
         Save the look stick's start and stop line numbers so push_before can find their runtime timestamps."""
         at, out = 0.0, ["+0 drop"]
         for k, line in sorted(lines, key=lambda l: l[0]):

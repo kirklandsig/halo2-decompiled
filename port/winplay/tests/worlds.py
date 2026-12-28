@@ -16,6 +16,7 @@ from winplay.player.structures import LEVEL_EQUAL
 
 TICKS_PER_SECOND = 30
 COUNTDOWN_SECONDS = 300
+EYE_ABOVE_CENTRE = 0.6         # height of the simulated camera above the unit's centre
 SHORT_INTEGER, LONG_INTEGER = 7, 8
 
 
@@ -189,7 +190,7 @@ class DeviceWorld:
         step = [ly * m.cos(y) + lx * m.sin(y), ly * m.sin(y) - lx * m.cos(y)]
         moved = [self.eye[0] + step[0] * self.walk, self.eye[1] + step[1] * self.walk]
         # the control's body stops the player 0.4 from its centre
-        if ((moved[0] - self.centre[0]) ** 2 + (moved[1] - self.centre[1]) ** 2) ** 0.5 >= 0.4:
+        if geometry.flat(moved, self.centre) >= 0.4:
             self.eye[0], self.eye[1] = moved
         self.pressed = self.held_line if self.held else None    # the line of the press this read had down
         if self.held:
@@ -270,7 +271,7 @@ class VolumeWorld(DeviceWorld):
             self.eye[0] += step
 
     def unit(self):
-        return [self.eye[0], self.eye[1], self.eye[2] - 0.6]
+        return [self.eye[0], self.eye[1], self.eye[2] - EYE_ABOVE_CENTRE]
 
     def inside(self):
         return geometry.volume_inside(self.unit(), self.position, self.vforward, self.vup, self.extents)[0]
@@ -311,9 +312,14 @@ def stand_in_ways(places, **more):
     return dict({"level": None, "start": None, "file": "stand-in", "ways": places, "holds": {}, "avoid": {}}, **more)
 
 
+def first_walk_in(summary):
+    """Return the first walk recorded for the way file in a level summary."""
+    return summary["way file"]["walked"][0]
+
+
 def first_walk(answer):
-    """What the way file's first walk came to, for a run's level answer."""
-    return answer.level.summary()["way file"]["walked"][0]
+    """Return the first walk along a recorded way for a ViewAnswer."""
+    return first_walk_in(answer.level.summary())
 
 
 def last_rows(lv, most=12):

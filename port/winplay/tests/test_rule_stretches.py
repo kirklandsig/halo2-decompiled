@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from winplay.driver_rules import stretches
 from winplay.driver_rules.boarding import Boarding
 from winplay.driver_rules.stretches import Stretches
-from winplay.tests.arms_worlds import Actor, Nearest
+from winplay.tests.arms_worlds import SWARM, Actor, Nearest
 from winplay.tests.rule_worlds import HALL, HERE, PLAIN, YARD, unit
 from winplay.tests.support import check
 from winplay.tests.test_rule_boarding import decisions
@@ -29,13 +29,15 @@ def walked(d, *looks):
 
 @check
 def stretches_run():
-    """While running, skip fights, retreats and weapon pickups. Fight an enemy within arm's reach only when stuck.
+    """While running, skip fights, retreats and weapon pickups. Fight an enemy within arm's reach only when stuck, and no
+    small creature even then.
     Check that the yard rule applies only below its height limit and that other goals keep normal behaviour."""
     near, at_arm = (156, (3.0, 0.0, 0.0)), (156, (1.0, 0.0, 0.0))
     d = unit(Stretches, goal=HALL, fight={"on": True}, retreat=5)
     assert tried(d, 65, near) == (False, False, False, True) and d.calls == ["end", "stand"] and "retreat" not in d.s, d.calls
     d.s["later_way"] = {"best": Nearest(1, 2.0, 66)}
     assert [tried(d, 66 + k, at_arm)[1] for k in (1, stretches.HELD)] == [False, True], "held up, and it does nothing"
+    assert not tried(d, 67 + stretches.HELD, (SWARM, (1.0, 0.0, 0.0)))[1], "it stops for a creature"
     assert tried(unit(Stretches, goal=PLAIN), 70, near) == (True,) * 4
     for over, runs in ((1.0, False), (-1.0, True)):
         d = unit(Stretches, goal=YARD)

@@ -53,11 +53,7 @@ static void *port_pages_in(size_t length, int protection, uintptr_t bottom, uint
 {
 	uintptr_t from = __atomic_load_n(last, __ATOMIC_RELAXED);
 	int turn;
-#ifdef PORT_APP
 	if (length <= top - bottom)
-#else
-	if (length < top - bottom)
-#endif
 	{
 		for (turn = 0; turn < 2; turn++, from = top)
 		{
@@ -147,11 +143,45 @@ static int port_pages_reserve(void *address, size_t length)
 	return 0;
 }
 
-/* the block replaces the reservation in place (MAP_FIXED), so no other
-   mapping can come between */
+/* Creates a file of this size that lies in memory alone, and returns its descriptor, or -1 with errno set.
+   Mappings of the file keep the memory, so close the descriptor when they are made. */
+static int port_create_memory_file(const char *name, size_t size)
+{
+	int fd = memfd_create(name, MFD_CLOEXEC);
+	if (fd >= 0 && ftruncate(fd, (off_t)size) != 0)
+	{
+		int error = errno;
+		close(fd);
+		errno = error;
+		return -1;
+	}
+	return fd;
+}
+
+/* port_map_reserved_pages maps new pages over a part of a reservation in one
+   step (MAP_FIXED), so no other mapping can come between. It returns what mmap does. */
+#ifdef PORT_APP
+/* On a phone the addresses can be on loan from the Java heap, whose runtime tells the system from time to time to
+   drop the pages of its free parts (MADV_DONTNEED). That would empty private pages. A file in memory keeps them. */
+static void *port_map_reserved_pages(void *address, size_t length, int protection)
+{
+	int fd = port_create_memory_file("halo2-port-memory", length);
+	if (fd < 0)
+		return MAP_FAILED;
+	void *result = mmap(address, length, protection, MAP_SHARED | MAP_FIXED, fd, 0);
+	close(fd);
+	return result;
+}
+#else
+static void *port_map_reserved_pages(void *address, size_t length, int protection)
+{
+	return mmap(address, length, protection, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+}
+#endif
+
 static void *port_pages_in_reservation(void *address, size_t length, int protection)
 {
-	void *result = mmap(address, length, protection, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+	void *result = port_map_reserved_pages(address, length, protection);
 	return result == MAP_FAILED ? NULL : result;
 }
 
@@ -225,22 +255,17 @@ static int port_twin_unmap_view(uintptr_t address, size_t size, int held)
    PORT_HOST_TWIN_TAKEN or -1 */
 static int port_twin_map_views(uintptr_t first, uintptr_t second, size_t size, int first_held, int second_held)
 {
-	int fd = memfd_create("halo2-port-twin", MFD_CLOEXEC), result;
+	int fd = port_create_memory_file("halo2-port-twin", size), result;
 	if (fd < 0)
 		return -1;
-	if (ftruncate(fd, (off_t)size) != 0)
-		result = -1;
-	else
+	result = port_twin_view(fd, first, size, first_held);
+	if (result == 0 && second)
 	{
-		result = port_twin_view(fd, first, size, first_held);
-		if (result == 0 && second)
-		{
-			result = port_twin_view(fd, second, size, second_held);
-			if (result != 0)
-				port_twin_unmap_view(first, size, first_held);
-		}
+		result = port_twin_view(fd, second, size, second_held);
+		if (result != 0)
+			port_twin_unmap_view(first, size, first_held);
 	}
-	close(fd); /* the views keep the memory */
+	close(fd);
 	return result;
 }
 

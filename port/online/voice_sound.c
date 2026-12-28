@@ -168,7 +168,7 @@ struct port_voice_ear
 	int loud;                    /* the last block's mean absolute sample value exceeds both the minimum and a quarter of the recent peak */
 	int peak;                    /* how loud the talk got lately (a block's mean size) */
 	int waited;                  /* blocks since the first one that waits came */
-	int broke;                   /* blocks of silence, from 1, since it ran dry in the middle of a word; 0: it did not */
+	int silence_after_break;     /* counts from the fade-out block when the queue runs dry mid-word, zero otherwise */
 	int first, count;
 	short block[EAR_ROOM][BLOCK];
 	struct port_voice_decoder decoder;
@@ -189,14 +189,18 @@ static void ear_level(struct port_voice_ear *ear, const short *block)
 	ear->loud = level > port_voice_minimum_mean && level * port_voice_peak_fraction_divisor > ear->peak;
 }
 
+/* Remove the oldest block from a nonempty earpiece queue. */
+static inline __attribute__((always_inline)) void ear_drop(struct port_voice_ear *ear)
+{
+	ear->first = (ear->first + 1) % EAR_ROOM;
+	ear->count--;
+}
+
 /* one more frame for a talker's queue; NULL: a lost one */
 static void ear_block(struct port_voice_ear *ear, const unsigned char *frame)
 {
 	if (ear->count == EAR_ROOM)
-	{
-		ear->first = (ear->first + 1) % EAR_ROOM;
-		ear->count--;
-	}
+		ear_drop(ear);
 	port_voice_decode(&ear->decoder, frame, ear->block[(ear->first + ear->count) % EAR_ROOM]);
 	ear->count++;
 }
@@ -218,8 +222,8 @@ static void earpiece_block(short *samples)
 			continue;
 		if (!ear->playing)
 		{
-			if (ear->broke && ++ear->broke > port_voice_talk_over)
-				ear->broke = 0;
+			if (ear->silence_after_break && ++ear->silence_after_break > port_voice_talk_over)
+				ear->silence_after_break = 0;
 			if (!ear->count || (ear->count < ear->lead && ear->waited++ < ear->lead))
 				continue;
 			ear->playing = 1;
@@ -231,7 +235,7 @@ static void earpiece_block(short *samples)
 			port_voice_decode(&ear->decoder, NULL, ear->block[ear->first]);
 			ear->playing = 0;
 			ear->waited = 0;
-			ear->broke = ear->loud;
+			ear->silence_after_break = ear->loud;
 			if (ear->loud)
 			{
 				ear->lead += port_voice_lead_step;
@@ -250,10 +254,7 @@ static void earpiece_block(short *samples)
 			sum[i] += block[i];
 		ear_level(ear, block);
 		do
-		{
-			ear->first = (ear->first + 1) % EAR_ROOM;
-			ear->count--;
-		}
+			ear_drop(ear);
 		while (ear->count > ear->lead + port_voice_extra_blocks && (!ear->loud || ear->count > port_voice_loud_limit));
 	}
 	for (i = 0; i < BLOCK; i++)
@@ -736,7 +737,7 @@ int port_voice_sound_left(unsigned int ear_index)
 	{
 		if (ear->playing)
 			left = ear->count * BLOCK_MILLISECONDS;
-		else if (ear->broke)
+		else if (ear->silence_after_break)
 			left = 0;            /* dry in a word: it needs the next piece at once */
 	}
 	pthread_mutex_unlock(&port_voice_sound_lock);

@@ -49,6 +49,13 @@ void sound_room_return(struct sound_mix *mix, unsigned room, const struct sound_
         sound_accumulate(mix->dry, wet, frames, (struct sound_pair){1, 1}, both_ears);
 }
 
+/* The effect that takes B's sound from its bin before B reads it, or NULL. */
+static struct sound_distortion *effect_before(LPDIRECTSOUNDBUFFER b)
+{
+    struct sound_image *image = sound_device.image;
+    return b->input_bin == bin_radio && image && image->distortion.on ? &image->distortion : NULL;
+}
+
 /* The inputs from FIRST up to END, in the order their sounds go through them:
    each one's sum through its filter and on to where it plays. */
 static void render_buses(struct sound_mix *mix, unsigned frames,
@@ -57,6 +64,10 @@ static void render_buses(struct sound_mix *mix, unsigned frames,
     for (LPDIRECTSOUNDBUFFER b = first; b != end; b = b->bus.next) {
         b->bus.consumed = 1;
         if (b->bus.pending || b->bus.tail) {
+            /* (what reads the radio's bin plays to the speakers alone) */
+            struct sound_distortion *distortion = effect_before(b);
+            if (distortion)
+                sound_distortion_apply(distortion, b->bus.samples, frames);
             /* With one sum for both paths and the two filters in the same
                state (to the bit), the two filters would give the same
                block and end in the same state: one runs, its state is
@@ -79,7 +90,7 @@ static void render_buses(struct sound_mix *mix, unsigned frames,
             };
             sound_route_paths(mix, &input, b->bus.samples, room, frames);
             b->bus.tail = sound_filter_tail(&b->bus.direct_filter) || sound_filter_tail(&b->bus.room_filter) ||
-                          sound_environment_tail(b->bus.bands);
+                          sound_environment_tail(b->bus.bands) || (distortion && sound_distortion_tail(distortion));
             memset(b->bus.samples, 0, frames * sizeof(*b->bus.samples));
             if (b->bus.room_apart)
                 memset(b->bus.room, 0, frames * sizeof(*b->bus.room));

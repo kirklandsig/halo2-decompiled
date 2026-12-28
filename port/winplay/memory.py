@@ -15,8 +15,10 @@ import struct
 
 from winplay.image import IMAGE_BASE, image_header, read_map, symbol_address
 
-WATCH_SPEC_RE = re.compile(r"^(\w+)((?:(?:->|[+@#%!])(?:0x[0-9a-fA-F]+|\d+))*)(?::(\w+))?$")
-WATCH_STEP_RE = re.compile(r"(->|[+@#%!])(0x[0-9a-fA-F]+|\d+)")
+WATCH_OPERATOR = r"->|[+@#%!]"
+WATCH_OFFSET = r"0x[0-9a-fA-F]+|\d+"
+WATCH_SPEC_RE = re.compile(rf"^(\w+)((?:(?:{WATCH_OPERATOR})(?:{WATCH_OFFSET}))*)(?::(\w+))?$")
+WATCH_STEP_RE = re.compile(rf"({WATCH_OPERATOR})({WATCH_OFFSET})")
 OBJECT_HEADERS = "g_object_headers"
 HEADER_FORMAT = "<hBBII"
 HEADER_SIZE = struct.calcsize(HEADER_FORMAT)
@@ -27,10 +29,11 @@ TAG_ENTRY_SIZE, TAG_DEFINITION = 16, 8  # bytes per tag and offset of its defini
 # Each entry gives (global, uses pool, record size, pointer offset).
 # For a pool, follow its data pointer at POOL_DATA to find the table.
 # A pointer offset of None selects the record itself. Otherwise follow the pointer at that offset.
+TAG_RECORD = ("g_tag_instances", False, TAG_ENTRY_SIZE, TAG_DEFINITION)
 WATCH_RECORDS = {"@": (OBJECT_HEADERS, True, HEADER_SIZE, HEADER_DATA),
                  "#": (OBJECT_HEADERS, True, HEADER_SIZE, None),
                  "%": ("g_device_groups", True, DEVICE_GROUP_SIZE, None),
-                 "!": ("g_tag_instances", False, TAG_ENTRY_SIZE, TAG_DEFINITION)}
+                 "!": TAG_RECORD}
 # the kinds of value; "unit" is an object's handle, and its value that object's centre
 WATCH_KINDS = {"u8": "<B", "u16": "<H", "u32": "<I", "i32": "<i", "u64": "<Q", "i16": "<h", "f32": "<f", "f32x2": "<2f",
                "f32x3": "<3f", "f32x4": "<4f", "unit": "<i"}
@@ -48,6 +51,12 @@ OWN_NAMES = tuple(sorted(set(w[0] for w in WATCH_RECORDS.values()))) + (
 POOL_MAXIMUM, POOL_HIGH_WATER, POOL_DATA = 0x20, 0x38, 0x44
 OBJECT_UNIT_TYPES = (0, 1)      # a biped and a vehicle
 OBJECT_MOST = 4096
+
+
+def record_offset(layout, handle):
+    """Use the low 16 bits of HANDLE to locate the record or its data pointer within the table."""
+    _, _, size, pointer = layout
+    return size * (handle & 0xffff) + (pointer or 0)
 
 
 def told_fault(e):
@@ -223,11 +232,13 @@ class Watcher:
 
     def record(self, step, handle):
         """Where a record step goes from a handle or an index (its low 16 bits), or None."""
-        table, pool, size, held = WATCH_RECORDS[step]
+        layout = WATCH_RECORDS[step]
+        table, pool, _, pointer = layout
         if handle is None or handle == -1:
             return None
-        at = self.chase(table, *([POOL_DATA] if pool else []) + [size * (handle & 0xffff)])
-        return at if at is None or held is None else self.pointer(at + held) or None
+        offset = record_offset(layout, handle)
+        at = self.chase(table, POOL_DATA, offset) if pool else self.chase(table, offset)
+        return at if at is None or pointer is None else self.pointer(at) or None
 
     def value(self, spec):
         """A watch's value now: a number or a list of numbers, or None."""

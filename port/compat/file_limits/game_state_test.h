@@ -3,6 +3,21 @@
 enum { IN_THE_GAME = 0x03030303 };
 static dword game[k_game_state_size / sizeof(dword)];
 
+static long loads, told;
+static s_current_game running;
+
+s_current_game *g_current_game = &running;
+s_main_globals main_globals;
+
+/* Accept the level and count how often the game starts a load and reports a problem. */
+bool __stdcall version_is_compatible(char const *) { return true; }
+bool __stdcall session_options_are_valid(s_game_options const *) { return true; }
+bool __stdcall session_options_match(s_game_options const *, s_game_options const *) { return true; }
+bool __stdcall structure_change(short, bool) { return true; }
+void game_state_modules_call_before_load(dword) { loads++; }
+void game_state_modules_call_after_load(dword) {}
+extern "C" void __cdecl port_game_note(char const *) { told++; }
+
 /* Fill the running game with a known pattern and give it a valid arena header. */
 static s_arena_header *begin_level(void)
 {
@@ -15,6 +30,8 @@ static s_arena_header *begin_level(void)
 	header->base_address = (long)game;
 	g_game_state_globals.base_address = (byte *)game;
 	g_game_state_globals.arena = header;
+	running.is_running = true;
+	loads = told = 0;
 	return header;
 }
 

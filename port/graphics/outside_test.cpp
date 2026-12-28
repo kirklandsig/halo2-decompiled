@@ -23,14 +23,6 @@ enum
 /* an edge of the viewport that all of a draw's places lie past */
 enum { NO_SIDE = -1, LEFT_SIDE, RIGHT_SIDE, UPPER_SIDE, LOWER_SIDE };
 
-/* Undo the window transform in set_window_constants, including its
-   half-pixel offset, so the vertex lands at window coordinates (x, y). */
-static void vertex(float x, float y, float z, float w, DWORD color)
-{
-	D3DDevice_SetVertexDataColor(9, color);
-	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (x - 320.5f) * w / 320.0f, (y - 240.5f) * w / -240.0f, z * w, w);
-}
-
 /* a place along one side's direction: near an edge of the viewport, in it
    or anywhere around it */
 static float place(float low, float size)
@@ -81,7 +73,7 @@ static void scene(DWORD number)
 					y[c] = TOP + DOWN + between(1.1f, 90.0f);
 			}
 			for (int c = 0; c < 3; c++)
-				vertex(x[c], y[c], between(0.05f, 0.95f), w[c], 1 | (next() & 0x010100));
+				set_colored_window_vertex(x[c], y[c], between(0.05f, 0.95f) * w[c], w[c], 1 | (next() & 0x010100));
 		}
 		D3DDevice_End();
 	}

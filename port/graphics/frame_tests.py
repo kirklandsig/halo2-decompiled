@@ -9,12 +9,11 @@ import concurrent.futures
 import os
 import pathlib
 import re
-import shutil
 
 from graphics_tools import (
-    OUT, SOFTWARE_VULKAN_DEVICE, WINDOW_CLEARED, WINDOW_DRIVER, build_test, checksum, drawn_lines,
+    OUT, SOFTWARE_VULKAN_DEVICE, WINDOW_DRIVER, build_test, checksum, drawn_lines,
     frame_file_known, picture_rows, run_built)
-from watch_tests import check_picture_matches_requested_frame, parse_frame_lines
+from watch_tests import check_picture_matches_requested_frame, parse_frame_lines, prepare_frame_window
 
 # All three tests know the expected pixels of frame 4. Use it for the file comparisons unless a run asks
 # for another frame.
@@ -227,11 +226,11 @@ class Run:
         if mode.startswith("vulkan"):
             env["HALO2_PORT_GRAPHICS"] = "vulkan"
             env.setdefault("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
-        if mode not in UNNUMBERED:
-            env["HALO2_PORT_FRAME_NUMBER"] = str(number)
         if mode in WINDOW_MODES:
-            self.open_window(env, name)
+            self.open_window(env, name, number)
         else:
+            if mode not in UNNUMBERED:
+                env["HALO2_PORT_FRAME_NUMBER"] = str(number)
             env["HALO2_PORT_FRAME_FILE"] = str(self.frame_file)
         if stem == "pixel_test":
             env["HALO2_PORT_VISIBILITY_LOG"] = str(self.visibility_log)
@@ -242,7 +241,7 @@ class Run:
             env.update(("HALO2_PORT_" + setting, value) for setting, value in SETTING_MODES[mode][1].items())
         self.env = env
 
-    def open_window(self, env, name):
+    def open_window(self, env, name, number):
         """Configure the run to capture the numbered frame handed to the window.
         The usual frame file would make the run wait for the card to read back that frame.
         The window's copy must match the size and checksum of the test's expected frame.
@@ -250,14 +249,7 @@ class Run:
 
         Delete and recreate the run's runtime folder. Use a video driver that shows nothing,
         remove access to the display and keep the gamepad code from reading devices."""
-        runtime_dir = OUT / "window-runtime" / name
-        shutil.rmtree(runtime_dir, ignore_errors=True)
-        runtime_dir.mkdir(parents=True, mode=0o700)
-        for cleared in WINDOW_CLEARED:
-            env.pop(cleared, None)
-        env.update(HALO2_PORT_WINDOW="1", HALO2_PORT_WINDOW_DRIVER=WINDOW_DRIVER, SDL_VIDEODRIVER=WINDOW_DRIVER,
-                   XDG_RUNTIME_DIR=str(runtime_dir), HALO2_PORT_GAMEPADS="0",
-                   HALO2_PORT_WINDOW_FRAME_FILE=str(self.frame_file))
+        prepare_frame_window(env, name, self.frame_file, number)
         assert WINDOW_DRIVER in ("dummy", "offscreen") and not any(display in env for display in (
             "DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET"))
 
@@ -344,7 +336,8 @@ class FrameTest:
         self.visibility_late = {}           # the visibility tests that ended with a count still to come
         self.given = self.turned = None     # the presents that did not wait; the parts of rings used up
 
-    def tell(self, fine, line):
+    def record_check(self, fine, line):
+        """Append the result and remember whether any check has failed."""
         self.report.append(line)
         self.failed = self.failed or not fine
 
@@ -371,11 +364,11 @@ class FrameTest:
 
     def look_at(self, run):
         """what one run must show by itself; those that leave the plain run's frame are kept for compare"""
-        plain_headless_or_vulkan = run.mode == "headless" or run.on_card
+        headless_or_using_vulkan = run.mode == "headless" or run.on_card
         self.window(run)
-        if run.mode in ("headless", "vulkan") and plain_headless_or_vulkan:
+        if run.mode in ("headless", "vulkan") and headless_or_using_vulkan:
             self.times(run)
-        if run.mode in ("headless", "vulkan", "vulkan-check") and plain_headless_or_vulkan:
+        if run.mode in ("headless", "vulkan", "vulkan-check") and headless_or_using_vulkan:
             self.presents(run)
             self.waits(run)
         if self.stem == "pixel_test" and (run.mode in ("headless", WAITS_MODE) or
@@ -414,19 +407,20 @@ class FrameTest:
             also += " (the library's %s driver)" % WINDOW_DRIVER
         elif run.mode == "vulkan-host-blend":
             also = HOST_BLEND_DESCRIPTION
-        self.tell(good == len(checks) and checks and held and run.whole,
-                  "frame (%s, %s): %d checks pass (%d of them the depth buffer's, %d the draws', %d the pixel stage's), %d "
-                  "fail; frame file: frame %d %s" % (
-                      self.test, run.backend + (", " + also if also else ""), good, passed(run.checks("depth")),
-                      passed(run.checks("draw")), passed(run.checks("pixel")), len(checks) - good, FRAME_FILE_NUMBER,
-                      "(%d x %d) matches the test's frame size and checksum%s" % (
-                          *run.picture[:2], " (the frame the window got)" if run.mode in WINDOW_MODES else "")
-                      if held else "FAILS"))
+        self.record_check(
+            good == len(checks) and checks and held and run.whole,
+            "frame (%s, %s): %d checks pass (%d of them the depth buffer's, %d the draws', %d the pixel stage's), %d "
+            "fail; frame file: frame %d %s" % (
+                self.test, run.backend + (", " + also if also else ""), good, passed(run.checks("depth")),
+                passed(run.checks("draw")), passed(run.checks("pixel")), len(checks) - good, FRAME_FILE_NUMBER,
+                "(%d x %d) matches the test's frame size and checksum%s" % (
+                    *run.picture[:2], " (the frame the window got)" if run.mode in WINDOW_MODES else "")
+                if held else "FAILS"))
         self.report.extend("  FAIL frame (%s): %s" % (run.mode, what) for state, what in checks if state != "PASS")
         if not run.whole:
             self.report.append("%s (%s): stopped early or failed (exit %s)" % (self.test, run.mode, run.result["status"]))
         if run.mode == FLOAT_DEPTH_MODE and "depth buffer: 32-bit float depth" not in run.result["output"]:
-            self.tell(False, "  FAIL %s, %s: not on the floating-point depth buffer" % (self.test, run.mode))
+            self.record_check(False, "  FAIL %s, %s: not on the floating-point depth buffer" % (self.test, run.mode))
         self.runs[run.mode] = run
         for start, (stem, count, modes, _) in COUNTED.items():
             if self.stem == stem and (modes is None or run.mode in modes):
@@ -468,7 +462,7 @@ class FrameTest:
             answers is not None and answers[0] > 0 and answers[1] == 0
         lag = presented - state[1] if fine else 0
         behind = " (%d frame%s behind the present)" % (lag, "" if lag == 1 else "s") if lag else ""
-        self.tell(fine, "window (%s, %s): %s" % (
+        self.record_check(fine, "window (%s, %s): %s" % (
             self.test, "headless" if headless else run.backend,
             "shown %d of %d presented frames%s, the window %d x %d at the end, on the library's %s driver (no display); its "
             "answer called %d times from the draws" % (
@@ -481,7 +475,7 @@ class FrameTest:
         fine, what = frame_times_fine(run.times_file, run.mode)
         total, by = run.note("copies of the backend's image to the memory\t"), run.note("of them, by what asked: a lock,")
         summed = bool(total) and bool(by) and total[0] == sum(by)
-        self.tell(fine and summed, "frame times (%s, %s): %s; copies back to memory by what asked: %s" % (
+        self.record_check(fine and summed, "frame times (%s, %s): %s; copies back to memory by what asked: %s" % (
             self.test, run.mode, what, "%s, adding up to %s" % (", ".join(map(str, by)), total[0]) if summed else
             "FAILS (%r, %r)" % (total, by)))
 
@@ -493,7 +487,7 @@ class FrameTest:
         if run.mode == "vulkan":
             self.given = given[0] if given else None
         fine = bool(given) if run.mode == "vulkan" else given == [0, 0, 0]
-        self.tell(fine, "presents without a wait (%s, %s): %s" % (
+        self.record_check(fine, "presents without a wait (%s, %s): %s" % (
             self.test, run.mode, "%d up to the frame file's frame %d, %d command buffers waited for before recording into "
             "them again" % (given[0], FRAME_FILE_NUMBER, given[1]) if fine else "FAILS (%r)" % given))
 
@@ -501,7 +495,7 @@ class FrameTest:
         """Check that the notes for FRAME_FILE_NUMBER record at least one call to port_raster_wait."""
         waits, number = run.note("waits for the software path's queued draws"), run.noted_frame()
         fine = bool(waits) and number == FRAME_FILE_NUMBER and waits[0] > 0
-        self.tell(fine, "software path's waits (%s, %s): %s" % (
+        self.record_check(fine, "software path's waits (%s, %s): %s" % (
             self.test, run.mode, "%d up to the frame file's frame %d" % (waits[0], FRAME_FILE_NUMBER) if fine else
             "FAILS (%r, frame %d)" % (waits, number)))
 
@@ -521,7 +515,7 @@ class FrameTest:
         late = sum(1 for row in ends if len(row) > 6 and row[6] != "0")
         fine = len(ends) == 2 and reads == [(23, 2800, 0), (13, 60800, 0)]
         self.visibility_late[run.mode] = late if fine else None
-        self.tell(fine, "visibility log (%s, %s): %s" % (
+        self.record_check(fine, "visibility log (%s, %s): %s" % (
             self.test, run.mode, "2 tests ended (%d of them with a count still to come), read as 2,800 and 60,800 pixels" % late
             if fine else "FAILS (%r)" % rows))
 
@@ -529,7 +523,7 @@ class FrameTest:
         checks = run.checks("frame", "depth", "draw", "pixel")
         good, noted = passed(checks), len(run.said("stderr: graphics: Vulkan backend off"))
         fine = run.backend == "headless" and checks and good == len(checks) and noted == 1 and run.whole
-        self.tell(fine, "frame (%s, the switch on and no Vulkan device to be had): %s" % (
+        self.record_check(fine, "frame (%s, the switch on and no Vulkan device to be had): %s" % (
             self.test, "one note and the headless device goes on, %d checks pass" % good if fine else
             "FAILS (backend %s, %d of %d checks, %d notes)" % (run.backend, good, len(checks), noted)))
 
@@ -538,18 +532,19 @@ class FrameTest:
         the rest of its output, which is a failure"""
         note = next((line[8:] for line in run.lines if line.startswith("stderr: graphics:")), "no note")
         if not run.whole:
-            self.tell(False, "frame (%s, %s): FAILS: stopped early or failed (exit %s; %s)" % (
+            self.record_check(False, "frame (%s, %s): FAILS: stopped early or failed (exit %s; %s)" % (
                 self.test, run.mode, run.result["status"], note))
             return
-        self.tell(not self.require_vulkan,
-                  "frame (%s): NOT RUN on the Vulkan backend: this host gave none (%s)" % (self.test, note))
+        self.record_check(
+            not self.require_vulkan,
+            "frame (%s): NOT RUN on the Vulkan backend: this host gave none (%s)" % (self.test, note))
 
     def notes_alone(self, run):
         """the notes alone, the last frame's, no picture"""
         number, written = run.noted_frame(), (run.note("frame files written\t") or [0])[0]
         alone, left, presented = any(line.startswith("frame pictures\tnone") for line in run.notes), run.left_over(), len(run.frames)
         fine = alone and not run.frame_file.exists() and number == written == presented and number > 1 and not left and run.whole
-        self.tell(fine, "frame notes alone (%s, headless): %s" % (
+        self.record_check(fine, "frame notes alone (%s, headless): %s" % (
             self.test, "no picture written, the notes left are the last frame's (%d of %d presented, %d notes written, one a "
             "frame)" % (number, presented, written) if fine else
             "FAILS (frame %d of %d, written %d, picture %s, alone %s, left %r, exit %s)" % (
@@ -572,7 +567,7 @@ class FrameTest:
                 reuse[2] == 0
             words = "%d vertices run both ways and compared bit for bit, %d different; %d reused vertices run again and " \
                 "compared, %d different" % (*plan, *reuse[1:]) if fine else ""
-        self.tell(fine, "vertex stage (%s, %s): %s" % (self.test, run.mode, words if fine else "FAILS (%r, %r)" % (reuse, plan)))
+        self.record_check(fine, "vertex stage (%s, %s): %s" % (self.test, run.mode, words if fine else "FAILS (%r, %r)" % (reuse, plan)))
 
     def newest_file(self, run):
         """Check that the file holds a frame the test presents.
@@ -592,14 +587,14 @@ class FrameTest:
             words = ("matches the size and checksum of frame %d of %d presented, with notes for frame %d "
                      "(the writer still had the picture's notes at exit)" % (other[0], presented, number)
                      if other else how)
-        self.tell(held, "frame file without a number (%s, headless): %s" % (self.test, words))
+        self.record_check(held, "frame file without a number (%s, headless): %s" % (self.test, words))
 
     def drawn_file(self, run):
         """the first frame known only by its drawn line, written by number and put through the check above, as if the
         once-a-second write had landed on it"""
         held, number, how = frame_file_known(run.frame_file, run.picture, run.frames, run.drawn)
         fine = held and number == self.only_drawn[0] and how == "its drawn line" and run.whole
-        self.tell(fine, "frame file at a frame known only by its drawn line (%s, headless): %s" % (
+        self.record_check(fine, "frame file at a frame known only by its drawn line (%s, headless): %s" % (
             self.test, "frame %d, the first of the frames it knows only by their drawn line (%s), passes the check of the frame "
             "file without a number, by its drawn line and its notes' size" % (number, ", ".join(map(str, self.only_drawn)))
             if fine else "FAILS (frame %d of %r: %s, exit %s)" % (number, self.only_drawn, how, run.result["status"])))
@@ -620,7 +615,7 @@ class FrameTest:
                 (steps[5] == 0 or not checking)
             words = ", %s of them copied in the software path's queue%s" % (
                 steps[1] if steps else "?", " and each compared with the memory after a wait, none different" if checking else "")
-        self.tell(fine, "frame file off the frame's path (%s, %s): %s" % (
+        self.record_check(fine, "frame file off the frame's path (%s, %s): %s" % (
             self.test, run.backend, "the file left matches the size and checksum of frame %d of %d presented, "
             "with that frame's notes (%d files written, all but the first by the writer's thread%s)" % (
                 number, len(run.frames), written, words) if fine else
@@ -629,7 +624,7 @@ class FrameTest:
         # the writer's thread (the numbered runs write their frame on the presenting thread and start none) has the
         # runtime's signal stack (port_host_fault_stack)
         stacks = [line.split()[0] for line in run.said("thread stacks ")]
-        self.tell(stacks == ["1"], "fault stack (%s, %s): %s" % (
+        self.record_check(stacks == ["1"], "fault stack (%s, %s): %s" % (
             self.test, run.backend, "the frame file's writer thread ran with the runtime's alternate signal stack"
             if stacks == ["1"] else "FAILS (%r)" % stacks))
 
@@ -637,7 +632,7 @@ class FrameTest:
         """how often a ring's part was used up, up to the frame file's frame (summed over the frame tests)"""
         used = run.note("times a ring's part was used up")
         self.turned = used[0] if used else -1
-        self.tell(used, "rings in parts (%s): %s" % (
+        self.record_check(used, "rings in parts (%s): %s" % (
             self.test, "a part used up %d times up to the frame file's frame %d, the commands going on without a wait each time" % (
                 used[0], FRAME_FILE_NUMBER) if used else "FAILS (no count in the notes)"))
 
@@ -655,10 +650,10 @@ class FrameTest:
         self.same_depth_words()
         self.same_drawn_frames()
 
-    def told(self, fine, title, words, counts):
+    def report_count_comparison(self, fine, title, words, counts):
         """Report the comparison of counts across runs. Call words() to describe a pass.
         On failure, show the raw counts instead."""
-        self.tell(fine, "%s (%s): %s" % (title, self.test, words() if fine else "FAILS (%r)" % (counts,)))
+        self.record_check(fine, "%s (%s): %s" % (title, self.test, words() if fine else "FAILS (%r)" % (counts,)))
 
     def vertex_runs(self, counts, checking=VERTEX_MODES[1]):
         """a count of the vertex stage in the plain run, in the run by the programs' words and in a check's"""
@@ -668,48 +663,53 @@ class FrameTest:
         """the runs of four vertices, and their vertices. The plain run takes the vertices given one at a time in fours too
         (HALO2_PORT_VERTEX_HELD), which the check does not"""
         plain, words, checked = self.vertex_runs(counts)
-        self.told(plain and words == [0, 0] and checked and plain[1] >= checked[1] > 0, "vertices four at once",
-                  lambda: "%d vertices in %d runs (%d with the vertex plan's check, which compared each with the words' "
-                  "interpreter); none with the words' interpreter" % (plain[1], plain[0], checked[1]), counts)
+        self.report_count_comparison(
+            plain and words == [0, 0] and checked and plain[1] >= checked[1] > 0, "vertices four at once",
+            lambda: "%d vertices in %d runs (%d with the vertex plan's check, which compared each with the words' "
+            "interpreter); none with the words' interpreter" % (plain[1], plain[0], checked[1]), counts)
 
     def scalar_steps(self, counts):
         """the scalar steps on all four lanes at once, and lane by lane"""
         plain, words, checked = self.vertex_runs(counts)
-        self.told(plain and plain[1] == 0 and words == [0, 0] and checked and plain[0] >= checked[0] > 0 and checked[1] == 0,
-                  "scalar steps on four lanes at once",
-                  lambda: "%d steps on all lanes at once, none lane by lane (%d with the vertex plan's check, which compared "
-                  "each vertex with the words' interpreter); none with the words' interpreter" % (plain[0], checked[0]), counts)
+        self.report_count_comparison(
+            plain and plain[1] == 0 and words == [0, 0] and checked and plain[0] >= checked[0] > 0 and checked[1] == 0,
+            "scalar steps on four lanes at once",
+            lambda: "%d steps on all lanes at once, none lane by lane (%d with the vertex plan's check, which compared "
+            "each vertex with the words' interpreter); none with the words' interpreter" % (plain[0], checked[0]), counts)
 
     def stream_plan(self, counts):
         """the stream draws whose reads were worked out once, the vertices the check read both ways, those different"""
         plain, words, checked = self.vertex_runs(counts)
         fours = self.counts["vertices four at once"].get(VERTEX_MODES[1])
-        self.told(plain and plain[0] > 0 and plain[1:] == [0, 0] and words == [0, 0, 0] and checked and
-                  checked[0] == plain[0] and fours and checked[1] >= fours[1] and checked[2] == 0,
-                  "stream reads worked out once a draw",
-                  lambda: "%d draws; with the stream plan's check %d vertices read both ways, none different; none with the "
-                  "reads at every vertex" % (plain[0], checked[1]), counts)
+        self.report_count_comparison(
+            plain and plain[0] > 0 and plain[1:] == [0, 0] and words == [0, 0, 0] and checked and
+            checked[0] == plain[0] and fours and checked[1] >= fours[1] and checked[2] == 0,
+            "stream reads worked out once a draw",
+            lambda: "%d draws; with the stream plan's check %d vertices read both ways, none different; none with the "
+            "reads at every vertex" % (plain[0], checked[1]), counts)
 
     def stream_rows(self, counts):
         """the blocks whose attributes were read straight into the vertex stage's rows, the vertices the check read both
         ways, those different"""
         plain, words, checked = self.vertex_runs(counts, STREAM_ROWS_CHECK_MODE)
         fours = self.counts["vertices four at once"].get(VERTEX_MODES[1])
-        self.told(plain and plain[0] > 0 and plain[1:] == [0, 0] and words == counts.get(VERTEX_MODES[1]) == [0, 0, 0] and
-                  fours and checked == [plain[0], fours[1], 0],
-                  "streams read into the vertex stage's rows",
-                  lambda: "%d blocks; with the check %d vertices also read at the vertex, none different; none with the words' "
-                  "interpreter or the vertex plan's check" % (plain[0], checked[1]), counts)
+        self.report_count_comparison(
+            plain and plain[0] > 0 and plain[1:] == [0, 0] and words == counts.get(VERTEX_MODES[1]) == [0, 0, 0] and
+            fours and checked == [plain[0], fours[1], 0],
+            "streams read into the vertex stage's rows",
+            lambda: "%d blocks; with the check %d vertices also read at the vertex, none different; none with the words' "
+            "interpreter or the vertex plan's check" % (plain[0], checked[1]), counts)
 
     def vertex_code(self, counts):
         """the blocks run by their program's own code; the programs written, found again, refused; the blocks the check ran by
         the loops too, those different"""
         plain, words, checked = self.vertex_runs(counts, CODE_CHECK_MODE)
-        self.told(plain and plain[0] > 0 and plain[1] > 0 and plain[3:] == [0, 0, 0] and words == [0] * 6 and checked and
-                  checked[0] == plain[0] and checked[3:] == [0, plain[0], 0],
-                  "vertex programs as machine code",
-                  lambda: "%d blocks, %d programs written, none refused; with the check every block also run by the loops over "
-                  "the plan, none different; none with the words' interpreter" % (plain[0], plain[1]), counts)
+        self.report_count_comparison(
+            plain and plain[0] > 0 and plain[1] > 0 and plain[3:] == [0, 0, 0] and words == [0] * 6 and checked and
+            checked[0] == plain[0] and checked[3:] == [0, plain[0], 0],
+            "vertex programs as machine code",
+            lambda: "%d blocks, %d programs written, none refused; with the check every block also run by the loops over "
+            "the plan, none different; none with the words' interpreter" % (plain[0], plain[1]), counts)
 
     def queued_copies(self, counts):
         """The swizzled targets' copies into rows that went into the software path's queue, the frames copied there, and the
@@ -718,27 +718,29 @@ class FrameTest:
         plain, one, waits, vulkan, checked, opened = (counts.get(mode) for mode in (
             "headless", "headless-one-thread", WAITS_MODE, "vulkan", SWIZZLED_CHECK_MODE, SWIZZLED_OPEN_MODE))
         # (the check compares each copy into rows and each copy back)
-        self.told(plain and plain[0] > 0 and plain[2] == 0 and waits == [0, 0, 0, 0] and
-                  not self.visibility_late.get(WAITS_MODE) and (vulkan is None or vulkan[0] == 0) and
-                  checked and checked[0] == plain[0] and checked[0] <= checked[2] <= 2 * checked[0] and checked[3] == 0 and
-                  opened and opened[0] == plain[0],
-                  "steps in the software path's queue",
-                  lambda: "on the headless device %d copies of a swizzled target into rows queued (%s with one drawing thread) "
-                  "and %d of the 2 visibility tests ended with their draw's count still to come; with every step after a wait "
-                  "none queued and both tests whole at their ends; on Vulkan no swizzled copy queued; with the copies' check %d "
-                  "copies into rows and back compared with the device's own, none different; with the copies back the device's "
-                  "own %d copies into rows queued" % (
-                      plain[0], one[0] if one else "?", self.visibility_late.get("headless") or 0, checked[2], opened[0]),
-                  (counts, self.visibility_late))
+        self.report_count_comparison(
+            plain and plain[0] > 0 and plain[2] == 0 and waits == [0, 0, 0, 0] and
+            not self.visibility_late.get(WAITS_MODE) and (vulkan is None or vulkan[0] == 0) and
+            checked and checked[0] == plain[0] and checked[0] <= checked[2] <= 2 * checked[0] and checked[3] == 0 and
+            opened and opened[0] == plain[0],
+            "steps in the software path's queue",
+            lambda: "on the headless device %d copies of a swizzled target into rows queued (%s with one drawing thread) "
+            "and %d of the 2 visibility tests ended with their draw's count still to come; with every step after a wait "
+            "none queued and both tests whole at their ends; on Vulkan no swizzled copy queued; with the copies' check %d "
+            "copies into rows and back compared with the device's own, none different; with the copies back the device's "
+            "own %d copies into rows queued" % (
+                plain[0], one[0] if one else "?", self.visibility_late.get("headless") or 0, checked[2], opened[0]),
+            (counts, self.visibility_late))
 
     def resource_waits(self, counts):
         """the locks and busy tests that waited for the queued draws on their own memory alone, compared, different"""
         plain, waits, checked = (counts.get(mode) for mode in ("headless", WAITS_MODE, SWIZZLED_CHECK_MODE))
-        self.told(plain and plain[0] > 0 and plain[1:] == [0, 0] and waits == [0, 0, 0] and checked == [plain[0], plain[0], 0],
-                  "waits for one resource's memory",
-                  lambda: "%d locks and busy tests of the headless run waited for their own memory's queued draws alone; none "
-                  "with the switch at 0; with the check each compared after a wait for every queued draw, none different" %
-                  plain[0], counts)
+        self.report_count_comparison(
+            plain and plain[0] > 0 and plain[1:] == [0, 0] and waits == [0, 0, 0] and checked == [plain[0], plain[0], 0],
+            "waits for one resource's memory",
+            lambda: "%d locks and busy tests of the headless run waited for their own memory's queued draws alone; none "
+            "with the switch at 0; with the check each compared after a wait for every queued draw, none different" %
+            plain[0], counts)
 
     def places(self, counts):
         """Check that Vulkan draws triangles by vertex index in the plain run.
@@ -746,41 +748,45 @@ class FrameTest:
         number handed back. The check compares indices with triangles written out.
         It counts comparisons and differences without drawing by index."""
         plain, checked = counts.get("vulkan"), counts.get(PLACES_CHECK_MODE)
-        self.told(plain and checked and plain[1] >= plain[0] > 0 and plain[3] == 0 and checked[0] == 0 and checked[3] > 0 and
-                  checked[4] == 0, "draws by places",
-                  lambda: "on Vulkan %d draws of %d triangles made from their vertices' numbers, %d handed back; with the check "
-                  "%d draws compared with their triangles written out, none different" % (*plain[:3], checked[3]), counts)
+        self.report_count_comparison(
+            plain and checked and plain[1] >= plain[0] > 0 and plain[3] == 0 and checked[0] == 0 and checked[3] > 0 and
+            checked[4] == 0, "draws by places",
+            lambda: "on Vulkan %d draws of %d triangles made from their vertices' numbers, %d handed back; with the check "
+            "%d draws compared with their triangles written out, none different" % (*plain[:3], checked[3]), counts)
 
     def texture_bytes(self, counts):
         """Checks that Vulkan creates and fills byte images only with the texture bytes setting on.
         The plain run must create float images, and neither run may fall back to float images after staging fails."""
         floats, made = counts.get("vulkan"), counts.get(BYTES_MODE)
-        self.told(made and floats and made[2] >= made[0] > 0 and made[3] == 0 and floats[1] > 0 and
-                  floats[0] == floats[2] == floats[3] == 0, "textures' images of bytes",
-                  lambda: "with HALO2_PORT_VULKAN_TEXTURE_BYTES=1 %d images of bytes on Vulkan (%d of four floats: volumes and "
-                  "depth textures), filled %d times, none made again of four floats; plain none of bytes, %d of four floats" % (
-                      *made[:3], floats[1]), counts)
+        self.report_count_comparison(
+            made and floats and made[2] >= made[0] > 0 and made[3] == 0 and floats[1] > 0 and
+            floats[0] == floats[2] == floats[3] == 0, "textures' images of bytes",
+            lambda: "with HALO2_PORT_VULKAN_TEXTURE_BYTES=1 %d images of bytes on Vulkan (%d of four floats: volumes and "
+            "depth textures), filled %d times, none made again of four floats; plain none of bytes, %d of four floats" % (
+                *made[:3], floats[1]), counts)
 
     def texture_fours(self, counts):
         """Check how many images Vulkan creates and fills with four source texels packed into each image texel.
         It must create and fill none when HALO2_PORT_VULKAN_TEXTURE_FOURS is 0 or when
         the shader reads the texture state from the uniform buffer."""
         made = counts.get("vulkan")
-        self.told(made and made[1] >= made[0] > 0 and counts.get(FOURS_OFF_MODE) == counts.get(STATE_READ_MODE) == [0, 0],
-                  "textures' images of fours",
-                  lambda: "%d made on Vulkan, filled %d times; none with HALO2_PORT_VULKAN_TEXTURE_FOURS=0 or "
-                  "HALO2_PORT_VULKAN_FIXED_STATE=0" % tuple(made), counts)
+        self.report_count_comparison(
+            made and made[1] >= made[0] > 0 and counts.get(FOURS_OFF_MODE) == counts.get(STATE_READ_MODE) == [0, 0],
+            "textures' images of fours",
+            lambda: "%d made on Vulkan, filled %d times; none with HALO2_PORT_VULKAN_TEXTURE_FOURS=0 or "
+            "HALO2_PORT_VULKAN_FIXED_STATE=0" % tuple(made), counts)
 
     def first_lane(self, counts):
         """Whether the shaders read a triangle's numbers from the subgroup's first lane, and how many lanes it has (0 where
         they do not): on llvmpipe the plain run does, and more than one, else the read would gain nothing"""
         plain, own = counts.get("vulkan"), counts.get(LANES_MODE)
         named = self.runs["vulkan"].backend if "vulkan" in self.runs else ""
-        self.told(own == [0, 0] and plain and (plain[0] == 1 or SOFTWARE_VULKAN_DEVICE not in named) and
-                  (plain[1] > 1 if plain[0] == 1 else plain[1] == 0),
-                  "the triangle's flat numbers from the first lane",
-                  lambda: "%s on Vulkan (%s); with HALO2_PORT_VULKAN_FIRST_LANE=0 from each lane" % (
-                      "read from the subgroup's first lane (%d lanes)" % plain[1] if plain[0] else "from each lane", named), counts)
+        self.report_count_comparison(
+            own == [0, 0] and plain and (plain[0] == 1 or SOFTWARE_VULKAN_DEVICE not in named) and
+            (plain[1] > 1 if plain[0] == 1 else plain[1] == 0),
+            "the triangle's flat numbers from the first lane",
+            lambda: "%s on Vulkan (%s); with HALO2_PORT_VULKAN_FIRST_LANE=0 from each lane" % (
+                "read from the subgroup's first lane (%d lanes)" % plain[1] if plain[0] else "from each lane", named), counts)
 
     def busy_own(self, counts):
         """Check that a busy test marks the tested texture on Vulkan and lets the other
@@ -789,23 +795,25 @@ class FrameTest:
         The last three count busy tests of the texture's own memory, tests of type 0 and tests
         of other types."""
         plain, headless = counts.get("vulkan"), [mode for mode in counts if not mode.startswith("vulkan")]
-        self.told(plain and plain[0] == 1 and plain[2] >= 1 and all(
-            each and each[3:] == [1, 1, 0] and (mode not in headless or each[2] == 0) for mode, each in counts.items()),
-                  "a busy test on the tested texture's own memory",
-                  lambda: "on Vulkan the other texture's next compare left out and %d kept texture%s marked (%d compares); the "
-                  "headless device marks none (%d runs)" % (plain[2], "" if plain[2] == 1 else "s", plain[1], len(headless)),
-                  counts)
+        self.report_count_comparison(
+            plain and plain[0] == 1 and plain[2] >= 1 and all(
+                each and each[3:] == [1, 1, 0] and (mode not in headless or each[2] == 0) for mode, each in counts.items()),
+            "a busy test on the tested texture's own memory",
+            lambda: "on Vulkan the other texture's next compare left out and %d kept texture%s marked (%d compares); the "
+            "headless device marks none (%d runs)" % (plain[2], "" if plain[2] == 1 else "s", plain[1], len(headless)),
+            counts)
 
     def early_depth(self, counts):
         """the shapes with the early depth test: some on Vulkan, none with its switch at 0"""
         plain, checked, off = (counts.get(mode) or [-1] for mode in ("vulkan", "vulkan-check", EARLY_OFF_MODE))
-        self.told(plain[0] > 0 and checked[0] > 0 and off == [0], "early depth test",
-                  lambda: "%d shapes test the depth early on Vulkan, %d with the check, %d with HALO2_PORT_VULKAN_DEPTH_READ=0" % (
-                      plain[0], checked[0], off[0]), counts)
+        self.report_count_comparison(
+            plain[0] > 0 and checked[0] > 0 and off == [0], "early depth test",
+            lambda: "%d shapes test the depth early on Vulkan, %d with the check, %d with HALO2_PORT_VULKAN_DEPTH_READ=0" % (
+                plain[0], checked[0], off[0]), counts)
 
     def window_stayed_off(self):
         on = [mode for mode, off in self.window_off.items() if not off]
-        self.tell(self.window_off and not on, "window (%s): %s" % (
+        self.record_check(self.window_off and not on, "window (%s): %s" % (
             self.test, "FAILS off in %s" % ", ".join(on) if on or not self.window_off else
             "off in the %d runs without the switch: no frame shown, nothing said, the library not loaded, the window's answer "
             "left out at the draws (%d times)" % (len(self.window_off), self.answers_left_out)))
@@ -815,7 +823,7 @@ class FrameTest:
         files = {mode: run.frame_file.read_bytes() for mode, run in self.runs.items() if run.frame_file.exists()}
         plain = files.get("headless")
         same = plain is not None and all(data == plain for data in files.values())
-        self.tell(same, "frame files (%s): the headless device's and %s are %s (%d bytes)" % (
+        self.record_check(same, "frame files (%s): the headless device's and %s are %s (%d bytes)" % (
             self.test, run_names([mode for mode in files if mode != "headless"]), "byte-identical" if same else "DIFFERENT",
             len(plain or b"")))
 
@@ -827,7 +835,7 @@ class FrameTest:
         threaded, alone = ([line for line in self.runs[mode].notes if not line.startswith(own) and "the blanks held back" not in line]
                            for mode in ("headless", "headless-one-thread"))
         agree = threaded and threaded == alone
-        self.tell(agree, "frame notes (%s): with four drawing threads and with one, %s" % (
+        self.record_check(agree, "frame notes (%s): with four drawing threads and with one, %s" % (
             self.test, "the same counts (%d lines)" % len(threaded) if agree else "DIFFERENT counts"))
 
     def same_depth_words(self):
@@ -837,7 +845,7 @@ class FrameTest:
             return
         first = words.get("headless")
         same = first and all(each == first for each in words.values())
-        self.tell(same, "depth words (%s): %s in %s: %s" % (
+        self.record_check(same, "depth words (%s): %s in %s: %s" % (
             self.test, "the same" if same else "DIFFERENT", ", ".join(words), "; ".join(first) if same else
             "; ".join("%s: %s" % (mode, " ".join(each)) for mode, each in words.items())))
 
@@ -859,7 +867,7 @@ class FrameTest:
             """Return the test's pixel difference counts, or '?' if it printed none."""
             return "; ".join(self.runs[mode].said("apart ") if mode in self.runs else []) or "?"
         verb = ("equal" if several else "equals") if same else ("differ from" if several else "differs from")
-        self.tell(first, "drawn frames (%s): the headless device's checksum%s %s %s: %s%s" % (
+        self.record_check(first, "drawn frames (%s): the headless device's checksum%s %s %s: %s%s" % (
             self.test, "s" if several else "", verb, run_names(others) or "no other run's", "; ".join(first) or "none printed",
             "" if same else " (pixels apart, with the check: %s)" % apart("vulkan-check")))
         # a run whose setting changes only how a path works draws its own path's plain frames exactly
@@ -867,7 +875,7 @@ class FrameTest:
         strays = [mode for mode in others if mode != "vulkan-check" and
                   drawn[mode] != (plain if mode.startswith("vulkan") else first)]
         if strays:
-            self.tell(False, "drawn frames (%s): FAIL, not the plain run of their own path: %s" % (
+            self.record_check(False, "drawn frames (%s): FAIL, not the plain run of their own path: %s" % (
                 self.test, "; ".join("%s: %s" % (mode, ", ".join(drawn[mode]) or "none printed") for mode in strays)))
         if drawn.get("vulkan-host-blend"):
             # what the checks of the card's own blend allowed, in pixels
@@ -876,7 +884,7 @@ class FrameTest:
                 self.test, HOST_BLEND_DESCRIPTION, "the same checksums" if equal else "pixels apart, with the check: " + apart("vulkan-host-blend")))
         if "headless-one-thread" in drawn:
             one = drawn["headless-one-thread"]
-            self.tell(one == first, "drawn frames (%s): with one drawing thread the headless device's checksum%s %s" % (
+            self.record_check(one == first, "drawn frames (%s): with one drawing thread the headless device's checksum%s %s" % (
                 self.test, "s are" if several else " is", "the same" if one == first else
                 "NOT the same: %s" % ("; ".join(one) or "none printed")))
 

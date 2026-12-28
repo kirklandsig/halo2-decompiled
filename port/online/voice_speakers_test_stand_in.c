@@ -9,23 +9,7 @@
 
 #ifdef PORT_ONLINE_NATIVE
 
-#include "online_host.h"
-#include "../platform/game_address.h"
-#include "../sound/voice_source.h"
-
-/* what the native test reads (online_native_test.cpp has the same
-   layout: four bytes for each number and address in both ABIs) */
-struct port_test_speakers
-{
-	unsigned int routes;             /* sound_voice_route calls */
-	unsigned int route_talker;       /* the last one's talker */
-	PORT_ADDRESS(const void *) route_bins;          /* and its bins */
-	unsigned int enables;            /* sound_voice_enable calls */
-	int on[sound_voice_talkers];     /* each talker on (1) or off (0) */
-	unsigned int fed[sound_voice_talkers];    /* samples fed to each talker while on */
-	unsigned int feeds;              /* sound_voice_feed calls */
-	unsigned int last_count;         /* the last feed's samples */
-};
+#include "voice_speakers_test.h"
 
 static const struct port_test_speakers port_test_speakers_initial = {
 	.on = {[sound_voice_mail] = 1, [sound_voice_mail + 1] = 1, [sound_voice_mail + 2] = 1, [sound_voice_mail + 3] = 1}

@@ -47,6 +47,7 @@ MENU_COUNT = 45.0
 # The profile list can refresh between reading the focus and pressing A, opening the new-profile keyboard.
 # For an existing profile, press B to return to the title and wait this many seconds on the next profile list.
 MENU_LATE = 8.0
+MENU_WAIT = 20.0                            # seconds before pressing A on the campaign wait screen
 MENU_PASS = 25                              # ticks after which a press that the game has read shows at any frame rate
 MENU_LOST = 60.0                            # seconds after which one that the runtime never reports is given up
 ROW_WAIT = 8.0             # seconds to wait for the focused row to become readable
@@ -121,7 +122,11 @@ class Menus:
             button, m["late"] = "b-button", True
         if not self.menu_taken(m, seconds, tick):
             return
-        shown = 20.0 if screen == WAIT else MENU_LATE if screen == PROFILES and m.get("late") else MENU_SHOWN
+        shown = MENU_SHOWN
+        if screen == WAIT:
+            shown = MENU_WAIT
+        elif screen == PROFILES and m.get("late"):
+            shown = MENU_LATE
         if name is None or reads.get(watches.GAME_STATE) != watches.MENU_STATE or seconds - m["since"] < shown or \
                 screen == TITLE and (tick or 0) < MENU_TITLE or seconds - m["at"] < MENU_AGAIN or \
                 seconds - m["row_at"] < 1.0:

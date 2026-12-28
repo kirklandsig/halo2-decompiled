@@ -10,6 +10,8 @@ import collections
 import re
 from pathlib import Path
 
+from race_reports import race_findings, race_limits
+
 ROOT = Path(__file__).resolve().parents[2]
 KNOWN = ROOT / "port" / "checks" / "known.tsv"
 
@@ -200,8 +202,9 @@ def minimal_findings(text, functions):
 def read_known(path=KNOWN):
     """The list of what is known: rows of checker, kind, file, function,
     class and reason, by tabs; "#" starts a comment. A row holds for every
-    place of its kind in its function of its file (the address checker
-    names no file, so a row of its holds for the function)."""
+    place of its kind in its function of its file (the two other checkers
+    name no file, so a row of theirs holds for the function; of a race it is
+    two, and the file has the one that shares its value with the other)."""
     rows = []
     for number, line in enumerate(Path(path).read_text().splitlines(), 1):
         if not line.strip() or line.lstrip().startswith("#"):
@@ -230,7 +233,7 @@ def known_row(finding, known):
     for row in known:
         if row["checker"] == finding["checker"] and row["kind"] == finding["kind"] and \
                 row["function"] == finding["function"] and \
-                (finding["checker"] == "address" or row["file"] == finding["file"]):
+                (finding["checker"] != "undefined" or row["file"] == finding["file"]):
             return row
     return None
 
@@ -405,8 +408,10 @@ def report(folder, logs, known_path=KNOWN, say=print, program_map=None):
     program's reports need its map."""
     text, count = read_logs(logs)
     found = minimal_findings(text, map_functions(program_map)) if program_map else findings(text)
+    found += race_findings(text, plain_function)
     known = read_known(known_path)
     lines, new = summary_lines(found, known, count)
+    lines += ["  the race detector: " + limit for limit in race_limits(text)]
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     write_findings(folder / "findings.tsv", found, known)

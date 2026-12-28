@@ -7,7 +7,7 @@ import math
 import struct
 
 from driver import watches
-from driver.geometry import SPEED, Box, axes_of, flat
+from driver.geometry import SPEED, Box, axes_of, flat, off_line
 from driver.levels.level5 import LEDGE
 from driver.objects import PLACE
 
@@ -21,6 +21,9 @@ DECK_DOWN = [(4.0, 0.0, 2.96), (2.0, 0.0, 2.96), (-0.6, 0.0, 2.96), (-1.2, 0.0, 
              (-4.0, 0.0, 1.2)]
 LOWER_FLOOR = ((-4.91, -1.74, 1.18), (1.98, 3.41, 1.84))
 ACROSS = 4.7
+# How far west of LEDGE the unit may jump from, in the order in which the places are tried. A friend stands in the way of a
+# jump if it is at most BLOCKER_RADIUS from the place and MAX_PATH_OFFSET beside the line to the platform.
+BESIDE_LEDGE, BLOCKER_RADIUS, MAX_PATH_OFFSET = (0.0, -0.9, -1.8, -2.7), 1.5, 0.5
 # The passage from the slope to the front is 0.8 wide, so enemies come one at a time.
 # QUIET is the wait in ticks at the front after arrival, a fight or a hit. The rim has a separate wait.
 DECK_FRONT = [(0.8, 1.6, 2.96), (3.4, 1.5, 2.96), (3.7, 0.6, 2.96), (4.0, 0.0, 2.96)]
@@ -158,7 +161,8 @@ class Platform:
         """Move to the rim, fight from there if needed, then cross to the upper floor.
         Return True while handling these steps. The platform must stand still for at least 120 ticks.
         The landing must be no more than 0.8 above the unit or 5.0 below it.
-        The unit must be within ACROSS of the landing or within 1.6 of LEDGE horizontally.
+        The unit must be within ACROSS of the landing or within 1.6 of the rim point
+        chosen by free_rim. Both distances are horizontal.
         Return False if any of these requirements fails."""
         s, at = self.s, self.body_frame(pos)
         if not 0 <= tick - s.get("crew_said", -10 ** 6) < 150:
@@ -168,7 +172,8 @@ class Platform:
                 tuple(q)) for n, squad, left, q in self.crew(0.4, 5.6)) or "nobody"))
         low, high = DECK
         to = self.on_platform([min(max(at[k], low[k] + 0.6), high[k] - 0.6) for k in (0, 1)] + [3.2])
-        far, back = flat(to, pos), flat(self.frame(pos), LEDGE)
+        rim = self.free_rim(pos, to)
+        far, back = flat(to, pos), flat(self.frame(pos), rim)
         if tick - s["platform"]["still"] < 120 or not -0.8 <= pos[2] - to[2] <= 5.0 or far > ACROSS and back > 1.6:
             return False
         pend = s.get("pending")
@@ -176,7 +181,7 @@ class Platform:
             return True
         s.pop("pending", None)
         if back > 0.35 and abs(self.frame(pos)[2] - LEDGE[2]) <= 0.5:       # (a jump from farther back falls short)
-            self.to_rim(tick, pos, fw)
+            self.to_rim(tick, pos, fw, rim)
         elif not self.fights_from_rim(seconds, tick, pos, fw, to):
             s["crossings"] = s.get("crossings", 0) + 1
             self.log("%.1f s t%d: across to the platform, %.1f away and %.1f below, from %s (%d)" % (
@@ -185,10 +190,28 @@ class Platform:
             s["pending"]["jump"] = far > 1.5            # (allowed to end before a fight, as every jump that has begun)
         return True
 
-    def to_rim(self, tick, pos, fw):
-        """Slowly to the place at the ledge's rim, by the lane beside the crates."""
+    def free_rim(self, pos, to):
+        """Choose a starting point for the jump to the platform.
+        A unit that hits a friend falls short, and the game may save a checkpoint there.
+        If the unit is already at the rim west of LEDGE and within jumping distance,
+        try its current position first. Then try LEDGE and the remaining offsets in
+        BESIDE_LEDGE in order. Return the first clear point, or LEDGE if all are blocked."""
+        friends = [self.frame(a.place) for a in self.s.get("actors") or () if not self.enemy(a.team) and
+                   math.dist(a.place, pos) <= 6.0]
         here = self.frame(pos)
-        lane = LEDGE if abs(here[0] - LEDGE[0]) <= 0.15 or here[1] < 638.0 else (LEDGE[0], 638.5)
+        west = here[0] - LEDGE[0]
+        stands = BESIDE_LEDGE[-1] <= west < -0.35 and here[1] - LEDGE[1] <= 0.35 and flat(to, pos) <= ACROSS
+        for west in ((west,) if stands else ()) + BESIDE_LEDGE:
+            rim = (LEDGE[0] + west, *LEDGE[1:])
+            if not any(flat(rim, f) <= BLOCKER_RADIUS and f[1] < rim[1] + 0.3 and
+                       off_line(rim, self.frame(to), f).beside <= MAX_PATH_OFFSET for f in friends):
+                return rim
+        return LEDGE
+
+    def to_rim(self, tick, pos, fw, rim):
+        """Slowly to a place at the ledge's rim, by the lane beside the crates."""
+        here = self.frame(pos)
+        lane = rim if abs(here[0] - rim[0]) <= 0.15 or here[1] < 638.0 else (rim[0], 638.5)
         self.push(pos, fw, self.unframe(lane) + (pos[2],), max(4, int(flat(here, lane) / (0.5 * SPEED))), tick,
                   "rim", pace=0.5)
 

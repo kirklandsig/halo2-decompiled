@@ -21,7 +21,7 @@ import menu_plans
 import menu_report
 import menu_screens
 import online_host_test
-from menu_copies import Copy, png_of_bmp
+from menu_copies import Copy, png_of_bmp, profile_accounts
 from menu_planner import Planner
 from menu_screens import DIALOG_END_GAME, DIALOG_LEAVE, PROFILE_LIST, RESULTS_SCREEN, SESSION_POST_GAME
 
@@ -110,13 +110,32 @@ class OnlineTools(unittest.TestCase):
         self.plan.profile_step(0, [PROFILE_LIST], True)
         return view
 
+    def test_profile_files(self):
+        # A full name touches the account field. Ignore the incomplete middle file.
+        for slot, name, account in (("a", "é" * 32, b"0123456789abcdef"), ("b", "short", b"x"),
+                                    ("c", "last\0ignored", b"\xff\0".ljust(16, b"x"))):
+            folder = self.folder / "u" / slot
+            folder.mkdir(parents=True)
+            (folder / "profile").write_bytes(bytes(8) + name.encode("utf-16-le").ljust(64, b"\0") + account)
+        self.assertEqual(profile_accounts(self.folder), [("é" * 32, "0123456789abcdef"), ("last", "\ufffd")])
+
+    def test_profile_file_changes_in_drive_order(self):
+        self.copy.profiles_start = [("same", "A"), ("lost", "B"), ("changed", "C")]
+        end = [("lost", ""), ("new", ""), ("same", "A"), ("changed", "D")]
+        with patch.object(menu_report, "profile_accounts", return_value=end):
+            line, = menu_report.summarise_profile_files(self.copy)
+            self.assertTrue(line.endswith("(lost forgot B; new is new; changed now remembers D)"), line)
+            self.copy.profiles_start = end
+            self.assertTrue(menu_report.summarise_profile_files(self.copy)[0].endswith(", the same"))
+
     def test_create_profile(self):
         create = dict(index=None, name="create new profile", account="")
         saved = dict(index=1, name="first", account="")
         view = dict(items=[create, saved, create], focus=1, data=3)
         self.plan.profile_want = "new"
         self.plan.read_list = lambda: view
-        self.plan.guest = [0, "asked", 0, 1]
+        guest_index, phase, at, presses = 0, "asked", 0, 1
+        self.plan.guest = [guest_index, phase, at, presses]
         self.plan.since = 0
         self.assertEqual(self.plan.profile_target(view), (0, None))
         self.plan.guest_picks(10, [PROFILE_LIST], {}, True, True, None)
@@ -148,7 +167,8 @@ class OnlineTools(unittest.TestCase):
         items = [dict(index=1, name="first", account=""), dict(index=2, name="second", account="")]
         self.plan.profile_want = "kept"
         self.plan.profile_item = items[0]
-        self.plan.profile = ["retitle", [menu_plans.PROFILE_TITLE], 0, 1]
+        phase, previous_screens, at, count = "retitle", [menu_plans.PROFILE_TITLE], 0, 1
+        self.plan.profile = [phase, previous_screens, at, count]
         self.plan.read_list = lambda: dict(items=items, focus=1, data=2)
         self.plan.profile_step(1, [PROFILE_LIST], True)
         self.plan.profile_step(2, [PROFILE_LIST], True)
@@ -168,6 +188,37 @@ class OnlineTools(unittest.TestCase):
         self.assertEqual(self.plan.profile_moves, 1)
         self.assertEqual(self.plan.profile_item["index"], 2)
 
+    def test_focus_missing_from_lists(self):
+        item = dict(index=1, name="first", account="")
+        self.plan.read_list = lambda: dict(items=[item], focus=None, data=1)
+        self.plan.profile_name = "first"
+        self.plan.profile_step(0, [PROFILE_LIST], True)
+        self.assertIn("the focus not read", self.plan.notes[0][1])
+        self.assertFalse(self.pad.exists())
+
+        plan = Planner(self.copy, [("accounts", None, "a-button", 2)], self.pad)
+        plan.read_accounts = lambda: dict(items=[], focus=0, data=0)
+        plan.accounts_step(1, [menu_screens.PROFILE_ACCOUNTS], True, None, {})
+        self.assertEqual(self.pad.read_text(), "press a-button 2\n")
+
+    def test_list_move_limits(self):
+        # Profiles can scroll through the pool. Accounts count only visible rows.
+        items = [dict(index=i, name=str(i), account="", kind="account") for i in range(2)]
+        view = dict(items=items, focus=0, data=4)
+        self.plan.read_list = lambda: view
+        self.plan.profile_name = "1"
+        self.plan.profile_moves = 9
+        self.plan.profile_read(1, [PROFILE_LIST])
+        self.assertEqual(self.plan.profile_moves, 10)
+        self.plan.profile_read(2, [PROFILE_LIST])
+        self.assertEqual(self.plan.stopped, 1)
+        plan = Planner(self.copy, [("accounts", 2, "a-button", 2)], self.pad)
+        plan.read_accounts = lambda: view
+        plan.account_moves = 6
+        plan.accounts_step(3, [menu_screens.PROFILE_ACCOUNTS], True, 2, {})
+        self.assertEqual(plan.stopped, 1)
+        self.assertEqual(self.pad.read_text(), "tap dpad-down\n")
+
     def test_profile_timeout(self):
         self.start_scroll()
         for i in range(1, menu_plans.PRESSES + 1):
@@ -175,6 +226,50 @@ class OnlineTools(unittest.TestCase):
         self.assertEqual(self.pad.read_text(), "tap dpad-down\n" * menu_plans.PRESSES)
         self.assertEqual(self.plan.stopped, 1)
         self.assertIn("the focus did not move after 8 taps", self.plan.notes[-1][1])
+
+    def test_first_visible_pause_target_or_scroll(self):
+        target = (menu_screens.PAUSE_END_GAME, "end game")
+        view = dict(items=[dict(item=0), dict(item=target[0]), dict(item=target[0])], data=3)
+        self.assertEqual(self.plan.pause_target(1, view, target, False, False), (1, "end game"))
+        view["items"] = [dict(item=0)]
+        self.assertEqual(self.plan.pause_target(2, view, target, False, False), (1, "end game"))
+        view["data"] = 1
+        self.assertEqual(self.plan.pause_target(3, view, target, False, False), (None, None))
+        self.assertEqual(self.plan.stopped, 1)
+
+    def test_results_taps(self):
+        history = {"client": {"=state 4": 0, RESULTS_SCREEN: 0}}
+        for i in range(4):
+            self.plan.results_step(i * menu_plans.CHANGE_WAIT, [RESULTS_SCREEN], history, 0)
+        self.assertEqual(self.pad.read_text(), "tap b-button\n" * 3)
+        self.assertEqual(self.plan.stopped, 1)
+
+    def test_play_times_and_early_results(self):
+        playing = {"client": {"=state 3": 0}}
+        ended = {"client": {"=state 4": 9}}
+        for step, following, advanced in [(("in-game", 60), [], 1), (("in-game", 60), [("end-game",)], 2),
+                                          (("in-game", 60), [("results", 0)], 1), (("fight",), [], 1)]:
+            plan = Planner(self.copy, [step] + following, self.pad)
+            fighter = self.copy.fighter = Mock(games=[dict(ended=None)])
+            plan.step(0, [RESULTS_SCREEN], ended)
+            plan.step(1, ["loading"], playing)
+            self.assertIsNone(plan.game_since)
+            plan.step(2, [], playing)
+            self.assertEqual(plan.game_since, 2)
+            plan.step(4, ["pause"], playing)
+            plan.step(6, [], playing)
+            self.assertEqual(plan.game_since, 2 if step == ("fight",) else 6)
+            plan.step(7, [RESULTS_SCREEN], playing)
+            self.assertEqual(plan.index, 0)
+            plan.step(10, [RESULTS_SCREEN], ended)
+            self.assertEqual(plan.index, advanced)
+            self.assertIsNone(plan.game_since)
+            if step == ("fight",):
+                fighter.begin.assert_called_once_with(2)
+                fighter.stop.assert_called_once_with(10)
+                self.assertIn("after 7 s", plan.notes[-1][1])
+            else:
+                self.assertIn("after 3 s", plan.notes[-1][1])
 
     def test_leave_or_stay(self):
         view = dict(number=DIALOG_LEAVE, default=1, focus=0,
@@ -219,6 +314,15 @@ class OnlineTools(unittest.TestCase):
         self.assertEqual(plan.stopped, 1)
         self.assertEqual(plan.menu_choice_failures, 4)
 
+    def test_expected_screen_exhausts_retries(self):
+        plan = Planner(self.copy, [("menu", 3), ("expect", "browser", 2)], self.pad)
+        for attempt in range(4):
+            plan.index = 1
+            plan.expect_step(attempt, ["c_main_menu_screen"], True, "browser", 2)
+        self.assertEqual(plan.stopped, 2)
+        self.assertEqual(plan.menu_choice_failures, 4)
+        self.assertFalse(self.pad.exists())
+
     def test_retry_last_menu(self):
         plan = Planner(self.copy, [("menu", 0), ("menu", 3), ("expect", "browser", 2), ("join", "browser")], self.pad)
         main = ["c_main_menu_screen"]
@@ -235,6 +339,16 @@ class OnlineTools(unittest.TestCase):
                                     (b"A\0B\0C\0", 2, "AB"), (b"\x00\xd8", 1, "\ufffd")):
             self.assertEqual(menu_screens.read_wide_text(b"xx" + raw, 2, size), expected)
 
+    def test_results_row_limits(self):
+        results = menu_screens.Results.__new__(menu_screens.Results)
+        results.where = {menu_screens.RESULTS_COUNT: 0, menu_screens.RESULTS_TYPE: 4, menu_screens.RESULTS_ROWS: 8}
+        self.copy.memory = lambda: (0, 0)
+        for count, rows in ((-1, 0), (0, 0), (1, 1), (16, 16), (17, 16)):
+            data = struct.pack("<ii", count, 0) + bytes(17 * menu_screens.RESULTS_ROW_SIZE)
+            with patch.object(menu_screens, "open", side_effect=[io.BytesIO(data), io.StringIO()], create=True):
+                results.look(self.copy, 1, [RESULTS_SCREEN])
+            self.assertEqual(self.copy.results_log[-1][1].count("standing"), rows)
+
     def test_session_marks(self):
         self.assertIsNone(menu_screens.session_state({"=leads": 0}))
         self.assertEqual(menu_screens.session_state({"=leads": 0, "=state 3": 5}), 3)
@@ -250,26 +364,45 @@ class OnlineTools(unittest.TestCase):
         self.assertIn("  gamepad script steps: 1", lines)
         self.assertIn("        4.0 s  start", lines)
 
+    def test_route_over_a_step(self):
+        mesh = menu_fight.Mesh()
+        mesh.floors = {(0, 0): [0.0], (1, 0): [0.2], (2, 0): [0.2]}
+        ways = menu_fight.Ways(mesh)
+        start, middle, goal = (0, 0, 0), (1, 0, 0), (2, 0, 0)
+        self.assertIsNone(ways.way(None, goal))
+        self.assertIsNone(ways.way(start, goal, most=2))
+        self.assertEqual(ways.way(start, goal), [(start, None), (middle, "walk"), (goal, "walk")])
+
+    @staticmethod
+    def square_floor(height):
+        """Build one horizontal square with its normal pointing up."""
+        corners = [(0, 0, height), (1, 0, height), (1, 1, height), (0, 1, height)]
+        return [(corners, (0, 0, 1))]
+
+    def check_layer_two(self, mesh, height):
+        """Check that only layer two is solid and a path above it stays clear."""
+        self.assertEqual(mesh.solid[0, 0], 1 << 2)
+        self.assertFalse(mesh.clear((0, 0, height), (1, 1, height)))
+        above = height + 0.25
+        self.assertTrue(mesh.clear((0, 0, above), (1, 1, above)))
+
     def test_mesh_layers(self):
         mesh = menu_fight.Mesh()
-        self.assertEqual(mesh.layers(-201, -199.75), 0b111)
-        self.assertEqual(mesh.layers(-199, -200), 0)
-        corners = [(0, 0, -199.75), (1, 0, -199.75), (1, 1, -199.75), (0, 1, -199.75)]
-        mesh.share([([(corners, (0, 0, 1))], None)])
-        self.assertEqual(mesh.solid[0, 0], 0b100)
-        self.assertFalse(mesh.clear((0, 0, -199.75), (1, 1, -199.75)))
-        self.assertTrue(mesh.clear((0, 0, -199.5), (1, 1, -199.5)))
+        origin = menu_fight.LAYER_ORIGIN
+        layer_two = origin + 0.25
+        self.assertEqual(mesh.layers(origin - 1, layer_two), 0b111)  # layers zero through two
+        self.assertEqual(mesh.layers(origin + 1, origin), 0)
+        mesh.share([(self.square_floor(layer_two), None)])
+        self.check_layer_two(mesh, layer_two)
 
     def test_mesh_with_its_own_origin(self):
         # The campaign planners set layer zero close to the part that they search.
         mesh = menu_fight.Mesh()
         mesh.low = 9.0
-        self.assertEqual(mesh.layers(8, 9.25), 0b111)
-        corners = [(0, 0, 9.25), (1, 0, 9.25), (1, 1, 9.25), (0, 1, 9.25)]
-        mesh.lay([(corners, (0, 0, 1))], None)
-        self.assertEqual(mesh.solid[0, 0], 0b100)
-        self.assertFalse(mesh.clear((0, 0, 9.25), (1, 1, 9.25)))
-        self.assertTrue(mesh.clear((0, 0, 9.5), (1, 1, 9.5)))
+        layer_two = mesh.low + 0.25
+        self.assertEqual(mesh.layers(mesh.low - 1, layer_two), 0b111)
+        mesh.lay(self.square_floor(layer_two), None)
+        self.check_layer_two(mesh, layer_two)
 
     def test_instance_limits(self):
         memory = Mock()
@@ -298,12 +431,20 @@ class OnlineTools(unittest.TestCase):
         seen = []
         mesh.level = lambda corners, normal: seen.append(("level", normal[2]))
         mesh.steep = lambda corners: seen.append(("steep", corners[0]))
-        matrix = (2, 0, 1, 0, -1, 0, 0, 0, 0, 1, 10, 20, 30)
-        mesh.lay([([(1, 2, 3)], (0, 0, z)) for z in (0.35, -0.95)], matrix)
-        self.assertEqual(seen, [("level", 0.35), ("steep", [6, 22, 36]), ("level", -0.95)])
+        scale, position = 2, (10, 20, 30)
+        forward, left, up = (0, 1, 0), (-1, 0, 0), (0, 0, 1)
+        matrix = (scale, *forward, *left, *up, *position)
+        level_min, steep_limit = menu_fight.LEVEL_MIN_Z, -menu_fight.STEEP_MAX_Z
+        self.assertEqual((level_min, steep_limit), (0.35, -0.95))
+        mesh.lay([([(1, 2, 3)], (0, 0, z)) for z in (level_min, steep_limit)], matrix)
+        self.assertEqual(seen, [("level", level_min), ("steep", [6, 22, 36]), ("level", steep_limit)])
 
     def test_player_and_ammunition(self):
-        # Supply one player, a unit in slot 2 and its weapon in slot 3.
+        # The low half of each handle selects its slot. The unit also has the sign bit set.
+        player_slot, unit_slot, weapon_slot = 0, 2, 3
+        player_handle = (1 << 16) | player_slot
+        unit_handle = (0x8001 << 16) | unit_slot
+        weapon_handle = (1 << 16) | weapon_slot
         data = bytearray(0x2000)
         memory = menu_fight.Memory.__new__(menu_fight.Memory)
         memory.symbols = {name: 4 * i for i, name in enumerate(menu_fight.SYMBOLS)}
@@ -314,14 +455,14 @@ class OnlineTools(unittest.TestCase):
             struct.pack_into("<I", data, memory.symbols[name], address)
         struct.pack_into("<I", data, pool + menu_fight.POOL_HIGH_WATER, 1)
         struct.pack_into("<I", data, pool + menu_fight.POOL_DATA, players)
-        struct.pack_into("<I", data, local + menu_fight.FIRST_LOCAL_PLAYER, 0x10000)
+        struct.pack_into("<I", data, local + menu_fight.FIRST_LOCAL_PLAYER, player_handle)
         struct.pack_into("<I", data, objects + menu_fight.POOL_DATA, headers)
         struct.pack_into("<H", data, players, 1)
-        struct.pack_into("<I", data, players + menu_fight.PLAYER_UNIT, 0x80010002)
-        for slot, address in ((2, unit), (3, weapon)):
+        struct.pack_into("<I", data, players + menu_fight.PLAYER_UNIT, unit_handle)
+        for slot, address in ((unit_slot, unit), (weapon_slot, weapon)):
             struct.pack_into("<I", data, headers + slot * menu_fight.HEADER_SIZE + menu_fight.HEADER_OBJECT, address)
         struct.pack_into("<f", data, unit + menu_fight.OBJECT_BODY, 0.75)
-        struct.pack_into("<4i", data, unit + menu_fight.UNIT_WEAPONS, 0x10003, -1, -1, -1)
+        struct.pack_into("<4i", data, unit + menu_fight.UNIT_WEAPONS, weapon_handle, -1, -1, -1)
         struct.pack_into("<2h", data, weapon + menu_fight.WEAPON_ROUNDS, 7, 5)
         fighter = menu_fight.Fighter(self.copy, {}, self.pad, fires=False)
         fighter.memory = memory

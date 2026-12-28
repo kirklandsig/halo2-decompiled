@@ -162,10 +162,14 @@ def signs(lines):
         out.append(line)
     if not chosen:
         return lines
-    read = {name for line in out for name in TOKEN.findall(line)[NEGATE.match(line) is not None:]}
+    read = set()
+    for line in out:
+        names = TOKEN.findall(line)
+        read.update(names[1:] if NEGATE.match(line) else names)
     behind = []
     for line in out:
-        if NEGATE.match(line) and NEGATE.match(line).group(1) not in read:
+        negation = NEGATE.match(line)
+        if negation and negation.group(1) not in read:
             continue
         behind.append(line)
         m = RESULT.match(line)
@@ -285,8 +289,10 @@ def equal_results(lines, repeated, asked):
             instead[m.group(1)] = RESULT.match(lines[first]).group(1)
             gone.add(i)
             if MATHS.match(line):
-                asked |= {m.group(3) for k in map(f.defined.get, TOKEN.findall(line.split(" = ")[1])) if k is not None
-                          for kind, m in [f.steps.get(k, ("", None))] if kind == "widen"}
+                for operand in TOKEN.findall(line.split(" = ")[1]):
+                    kind, conversion = f.steps.get(f.defined.get(operand), ("", None))
+                    if kind == "widen":
+                        asked.add(conversion.group(3))
             if NARROW.match(line) and all(len(f.reads(k)) == 1 or instead[m.group(1)] in repeated for k in (first, i)):
                 repeated.add(instead[m.group(1)])
     return [TOKEN.sub(lambda t: instead.get(t.group(0), t.group(0)), line) for i, line in enumerate(lines) if i not in gone]
@@ -295,23 +301,22 @@ def equal_results(lines, repeated, asked):
 def widened_at_use(lines):
     """The function with the double form of a float worked out where it is wanted, unless a phi reads it: clang makes it
     once for all uses, and the question where the number itself is read has to be asked for each."""
-    forms, uses = {}, {}
+    forms = {}
     for i, line in enumerate(lines):
         m = WIDENED.match(line)
         if m:
             forms[m.group(1)] = (i, m.group(2))
     if not forms:
         return lines
-    for i, line in enumerate(lines):
-        for name in set(TOKEN.findall(line)) & set(forms):
-            if i != forms[name][0]:
-                uses.setdefault(name, []).append(i)
-    apart = {name for name, those in uses.items() if not any(" = phi " in lines[u] for u in those)}
-    drop, out = {i for name, (i, _) in forms.items() if name in apart or name not in uses}, []
+    uses = index_names(lines)
+    widen_at_use = {name for name, (i, _) in forms.items()
+                    if not any(" = phi " in lines[u] for u in uses[name] if u != i)}
+    drop = {forms[name][0] for name in widen_at_use}
+    out = []
     for i, line in enumerate(lines):
         if i in drop:
             continue
-        for name in sorted(set(TOKEN.findall(line)) & apart):
+        for name in sorted(set(TOKEN.findall(line)) & widen_at_use):
             here = '%%"%s.at%d"' % (plain(name), i)
             out.append("  %s = fpext float %s to double" % (here, forms[name][1]))
             line = TOKEN.sub(lambda t: here if t.group(0) == name else t.group(0), line)

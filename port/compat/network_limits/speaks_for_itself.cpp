@@ -39,10 +39,11 @@ public:
 	virtual bool session_client_player_may_join(const XUID *) { return true; }
 };
 
-static s_session_member_identity machine_of(byte number)
+/* Give each machine a distinct identity by repeating one byte. */
+static s_session_member_identity machine_of(byte identity_byte)
 {
 	s_session_member_identity identity;
-	memset(&identity, number, sizeof(identity));
+	memset(&identity, identity_byte, sizeof(identity));
 	return identity;
 }
 
@@ -67,8 +68,8 @@ static c_network_game_session *session_of_three(long state, long own)
 }
 
 /* Returns true if the host passes exactly one join request to its listener.
-   The request names machine number, but the sender's address identifies sender. */
-static bool host_takes_request_for(byte number)
+   The request names the machine made from identity_byte. The address identifies sender. */
+static bool host_takes_request_for(byte identity_byte)
 {
 	static c_counting_listener listener;
 	c_network_game_session *session = session_of_three(_network_session_state_hosting, HOST_PLACE);
@@ -77,7 +78,7 @@ static bool host_takes_request_for(byte number)
 
 	memset(&message, 0, sizeof(message));
 	memset(&address, 0, sizeof(address));
-	message.request.member_identity = machine_of(number);
+	message.request.member_identity = machine_of(identity_byte);
 	session->listener = &listener;
 	listener.requests = 0;
 	network_session_handle_join_request(session, (const s_network_message_session_query *)&message, &address);
@@ -106,18 +107,21 @@ static bool member_begins_election(long *refusal)
 
 static void port_test(void)
 {
+	byte const other_member_number = OTHER_PLACE + 1;
 	byte const stranger = MEMBERS + 1;
 	long refusal;
 
 	sender_known = true;
-	sender = machine_of(OTHER_PLACE + 1);
-	limit_check(host_takes_request_for(OTHER_PLACE + 1), "a machine's request for itself is taken");
+	sender = machine_of(other_member_number);
+	limit_check(host_takes_request_for(other_member_number), "a machine's request for itself is taken");
 	limit_check(member_begins_election(&refusal) && refusal == NONE, "a member's proposal begins an election");
 	sender = machine_of(stranger);
 	limit_check(host_takes_request_for(stranger), "a new machine's request for itself is taken");
-	limit_check(!host_takes_request_for(OTHER_PLACE + 1), "a request that does not come from the machine it names is refused");
+	limit_check(!host_takes_request_for(other_member_number),
+		"a request that does not come from the machine it names is refused");
 	limit_check(!member_begins_election(&refusal), "the proposal of a machine that is no member begins none");
 	limit_check(refusal == _election_refusal_unknown_sender, "and that machine is told that it is unknown");
 	sender_known = false;
-	limit_check(!host_takes_request_for(OTHER_PLACE + 1), "a request from an address that names no machine is refused");
+	limit_check(!host_takes_request_for(other_member_number),
+		"a request from an address that names no machine is refused");
 }

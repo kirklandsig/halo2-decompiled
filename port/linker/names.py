@@ -122,7 +122,9 @@ def ms_name_parts(d):
         return q, q.split("::")[-1], None
     else:
         q = strip_params(d)
-        q = q.split()[-1] if q.split() else q
+        words = q.split()
+        if words:
+            q = words[-1]
     q = re.sub(r"<.*>", "", q).lstrip("*&")
     return q, q.split("::")[-1], None
 
@@ -149,19 +151,19 @@ ADDR_NAME_RE = re.compile(r"_([0-9a-f]{5,8})$")          # a name with its retai
 C_DECORATED_RE = re.compile(r"^[_@]([A-Za-z_]\w*)@(\d+)$")
 
 
-def c_name(name):
-    """A C name without the Microsoft target's decoration: _name@N for a standard call, @name@N for a fast call (a plain C
-    call has none)."""
-    m = C_DECORATED_RE.match(name)
-    return m.group(1) if m else name
-
-
 def decorated_c_name(name):
     """Return the C identifier, calling convention and argument byte count as written, or None."""
     match = C_DECORATED_RE.match(name)
     if match:
         return match.group(1), "__fastcall" if name.startswith("@") else "__stdcall", match.group(2)
     return None
+
+
+def c_name(name):
+    """A C name without the Microsoft target's decoration: _name@N for a standard call, @name@N for a fast call (a plain C
+    call has none)."""
+    decorated = decorated_c_name(name)
+    return decorated[0] if decorated else name
 
 
 def c_convention(name):

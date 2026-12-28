@@ -103,7 +103,9 @@ static const LONG levels[pace_moves + 1][4] = {
     {-700, -2500, -900, -500},
     {0, 0, 0, 0},
 };
-static const DWORD voice_bins[4] = {0, 1, 4, 5};
+static const DWORD voice_bins[4] = {
+    bin_direct_front_left, bin_direct_front_right, bin_direct_rear_left, bin_direct_rear_right
+};
 /* "stream": a stream on bin 11, the input of a voice's submix, which plays on
    bins 0 and 1 at full level as sound_driver_voice_new makes it. This is the
    stream's level to bin 11 (s_mixbin_settings::set_on_stream): to nothing and on
@@ -111,7 +113,7 @@ static const DWORD voice_bins[4] = {0, 1, 4, 5};
    move 10 leaves it there) before it comes back. */
 static const LONG stream_levels[pace_moves + 1] = {0, -300, -10000, -1500, -800, -10000, -400, -1200, -600,
                                                    -10000, -10000, -2000, 0};
-enum { volume_row = 7, voice_volume = -600, relist_row = 10, relisted_bin = 2 };
+enum { volume_row = 7, voice_volume = -600, relist_row = 10, relisted_bin = bin_centre };
 
 /* "rooms": a placed voice as the game makes its voices, at (0, 0, 2), whose
    sound of 0.1 s plays while the level of its bin 10 moves, the rooms' input.
@@ -204,9 +206,9 @@ static int play_voice(LPDIRECTSOUND device)
 
 static int play_stream(LPDIRECTSOUND device)
 {
-    DSMIXBINVOLUMEPAIR submix_pairs[2] = {{0, 0}, {1, 0}};
+    DSMIXBINVOLUMEPAIR submix_pairs[2] = {{bin_direct_front_left, 0}, {bin_direct_front_right, 0}};
     DSMIXBINS submix_list = {2, submix_pairs};
-    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), DSBCAPS_FXIN2, 0, NULL, NULL, 11};
+    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), DSBCAPS_FXIN2, 0, NULL, NULL, bin_first_input};
     LPDIRECTSOUNDBUFFER submix = NULL;
     if (IDirectSound_CreateSoundBuffer(device, &desc, &submix, NULL) != S_OK || !submix)
         return 0;
@@ -217,7 +219,7 @@ static int play_stream(LPDIRECTSOUND device)
     if (IDirectSound_CreateSoundStream(device, &stream_desc, &stream, NULL) != S_OK || !stream)
         return 0;
     const struct stream_calls *calls = test_stream_calls(stream);
-    DWORD bin = 11;
+    DWORD bin = bin_first_input;
     DSMIXBINVOLUMEPAIR pair;
     DSMIXBINS list = {1, &pair};
     level_pairs(&stream_levels[0], &bin, 1, &pair);
@@ -327,6 +329,14 @@ static int play_impulse(LPDIRECTSOUND device)
     return 1;
 }
 
+/* Build both front speaker routes in the caller's pair array. */
+static DSMIXBINS restart_routes(const LONG *row, DSMIXBINVOLUMEPAIR *pairs)
+{
+    static const DWORD bins[] = {bin_direct_front_left, bin_direct_front_right};
+    level_pairs(row, bins, 2, pairs);
+    return (DSMIXBINS){2, pairs};
+}
+
 /* Submits the first FRAMES frames of the sound at the levels in ROW.
    Returns 1 if the stream accepts the packet. Prints START with NUMBER
    for every packet except the first, whose number is 0. */
@@ -335,10 +345,8 @@ static int restart_packet(LPDIRECTSOUNDSTREAM stream, const LONG *row, unsigned 
     static DWORD done_bytes[restart_starts + 1], status[restart_starts + 1];
     const struct stream_calls *calls = test_stream_calls(stream);
     XMEDIAPACKET packet = {sound, frames * sizeof(sound[0]), &done_bytes[number], &status[number], NULL, NULL};
-    DWORD bins[2] = {0, 1};
     DSMIXBINVOLUMEPAIR pairs[2];
-    DSMIXBINS list = {2, pairs};
-    level_pairs(row, bins, 2, pairs);
+    DSMIXBINS list = restart_routes(row, pairs);
     IDirectSoundStream_SetMixBins(stream, &list);
     if (number)
         printf("START %u %lu 0\n", number, (unsigned long)test_mix_frame());
@@ -349,11 +357,9 @@ static int restart_packet(LPDIRECTSOUNDSTREAM stream, const LONG *row, unsigned 
    moved to ROW and restart_glide_ms of that glide. */
 static void restart_move(LPDIRECTSOUND device, LPDIRECTSOUNDSTREAM stream, const LONG *row)
 {
-    DWORD bins[2] = {0, 1};
     DSMIXBINVOLUMEPAIR pairs[2];
-    DSMIXBINS list = {2, pairs};
     work_every_20_ms(device, restart_work_ms);
-    level_pairs(row, bins, 2, pairs);
+    DSMIXBINS list = restart_routes(row, pairs);
     IDirectSoundStream_SetMixBinVolumes(stream, &list);
     IDirectSound_CommitDeferredSettings(device);
     test_advance(restart_glide_ms);
@@ -392,7 +398,8 @@ static int mixed_centre(void)
     enum { frames = sound_block_frames };
     struct sound_pair middle[frames] = {0}, rear[frames] = {0};
     struct sound_mix mix = {.centre_low = middle, .rear = rear};
-    struct voice_settings sends = {.routed = 1, .count = 2, .pairs = {{2, 0}, {3, 0}}, .levels = {1, 1}};
+    struct voice_settings sends = {.routed = 1, .count = 2,
+                                   .pairs = {{bin_centre, 0}, {bin_low, 0}}, .levels = {1, 1}};
     const struct sound_pair samples[] = {{2400, -800}, {-2400, 800}, {1600, -1600}, {0, 3200}};
     sound_device.buffers = calloc(1, sizeof *sound_device.buffers);
     if (!sound_device.buffers)

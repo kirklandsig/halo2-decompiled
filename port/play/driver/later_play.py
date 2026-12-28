@@ -6,7 +6,7 @@ from itertools import chain
 
 from driver import watches
 from driver.conditions import At, StepKey, device_value
-from driver.geometry import box, centre, flat, inside
+from driver.geometry import box, centre, flat, inside, unit_inside
 from driver.later_rides import OFFER
 from driver.level_changes import KEPT
 from driver.levels import later
@@ -14,6 +14,7 @@ from driver.look import LET_GO
 
 # ticks inside a volume before its wait counts as passed: a script asks once a second by default
 INSIDE = 45
+VOLUME_STEP_TICKS = 12      # of a push toward a volume's center, down from what stands under its top
 SHIP, SHIP_GOAL = 86, 6031  # the ninth level's first ship, and the goal behind its ride
 BEGINS_ANEW = ("again", "lost", "dropped")              # conditions after which a wait goes back to its first step
 WITH_PLACE = ("use", "stand", "fall", "leap", "spring", "board", "aboard", "take", "fly", "land")
@@ -193,6 +194,10 @@ class LaterPlay:
         elif not inside(pos, volume):
             s["inside_since"] = None
             self.later_go(seconds, tick, reads, pos, fw, goal, {"volume": goal % 1000})
+        elif not unit_inside(pos, volume):
+            # (it stands on something just under the volume's top: down from that, and on)
+            s["inside_since"] = None
+            self.step_to(pos, fw, centre(volume), VOLUME_STEP_TICKS, tick)
         else:
             if s.get("inside_since") is None or s["inside_since"] > tick:
                 s["inside_since"] = tick

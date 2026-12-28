@@ -93,12 +93,14 @@ static long look_at_the_weapon(const s_unit_record *unit, long hand)
    player's settings; what is behind the name's end is nobody's to see */
 static long look_at_the_settings(const s_player_datum *player)
 {
-	dword sum = 2166136261UL;
+	const dword fnv_offset_basis = 2166136261UL;
+	const dword fnv_prime = 16777619UL;
+	dword sum = fnv_offset_basis;
 	for (long i = 0; i < s_player_datum::k_name_capacity && player->name[i]; i++)
-		sum = (sum ^ player->name[i]) * 16777619UL;
+		sum = (sum ^ player->name[i]) * fnv_prime;
 	for (long i = 0; i < s_player_datum::k_appearance_size; i++)
-		sum = (sum ^ player->appearance[i]) * 16777619UL;
-	sum = (sum ^ player->team_byte) * 16777619UL;
+		sum = (sum ^ player->appearance[i]) * fnv_prime;
+	sum = (sum ^ player->team_byte) * fnv_prime;
 	return (long)(sum & 0x7fffffff);
 }
 

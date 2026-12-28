@@ -29,6 +29,11 @@ OPTIONAL_WHERE = "called by the port's own code only where there is one (a weak 
 Missing = collections.namedtuple("Missing", "group name mangled objects where weak named_by")
 
 
+def optional_platform_reference(group, weak, named_by):
+    """Return True for a platform name marked weak and referenced only by the port."""
+    return group == "platform" and bool(weak) and named_by == NAMED_BY_PORT
+
+
 def optional_line(rows):
     """The summary's line for missing platform names only the port's own code asks for, and weakly, or None."""
     found = ["%s (called by %s)" % (r.name, ", ".join(r.objects)) for r in rows if r.where == OPTIONAL_WHERE]
@@ -48,8 +53,8 @@ def named_by(objects, port_objects):
 def platform_work(rows):
     """What the port has still to write, by how many objects ask for each name. One that only the port's own code asks for,
     and weakly, is not on it: nothing waits for it."""
-    return sorted((r for r in rows if r.group == "platform" and not (r.weak and r.named_by == NAMED_BY_PORT)),
-                  key=lambda r: (-len(r.objects), r.name))
+    required = (r for r in rows if r.group == "platform" and not optional_platform_reference(r.group, r.weak, r.named_by))
+    return sorted(required, key=lambda r: (-len(r.objects), r.name))
 
 
 def load_functions_csv():
@@ -248,7 +253,7 @@ def group_missing(link):
         group, where = link.grouping.group_of(mangled)
         asking = symbols.asked_by[mangled]
         weak, by = mangled in symbols.asked_weakly, named_by(asking, link.port_objects)
-        if group == "platform" and weak and by == NAMED_BY_PORT:
+        if optional_platform_reference(group, weak, by):
             where = OPTIONAL_WHERE
         elif mangled in never:
             where += "; the program never comes to it (missing.tsv)"

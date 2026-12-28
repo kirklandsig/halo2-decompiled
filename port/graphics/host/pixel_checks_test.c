@@ -115,6 +115,15 @@ static void test_wrap(void)
 		level.wrap_u == ~(DWORD)0 && !level.wrap_v && level.limits_and_wrap_w[3] == 3);
 }
 
+/* Open the stream used by the redirected fprintf calls. Report a failure and return 0 if it cannot open. */
+static int open_report_stream(char **text, size_t *bytes, char const *check)
+{
+	reports = open_memstream(text, bytes);
+	if (!reports)
+		test_check(check, 0);
+	return reports != NULL;
+}
+
 /* Exercise both reports at draw completion and at exit, including a quiet draw in between. */
 static void test_reports(void)
 {
@@ -126,12 +135,8 @@ static void test_reports(void)
 	char expected[1024], *got = NULL;
 	size_t bytes;
 	int n;
-	reports = open_memstream(&got, &bytes);
-	if (!reports)
-	{
-		test_check("open the report buffer", 0);
+	if (!open_report_stream(&got, &bytes, "open the report buffer"))
 		return;
-	}
 	setenv("HALO2_PORT_PIXEL_PLAN", "check", 1);
 	port_plan_last_told = 1;  /* Call the exit report here, before closing the stream. */
 	port_plan.check = port_plan.code_check = 1;
@@ -169,12 +174,8 @@ static void test_report_intervals(void)
 {
 	char *got = NULL;
 	size_t bytes;
-	reports = open_memstream(&got, &bytes);
-	if (!reports)
-	{
-		test_check("open the interval buffer", 0);
+	if (!open_report_stream(&got, &bytes, "open the interval buffer"))
 		return;
-	}
 	port_plan.draws = 509;
 	port_code_draws_all = 507;
 	port_pixel_plan_end(&port_plan);

@@ -1,8 +1,11 @@
-/* reciprocal_test.py runs these checks on the runtime's replacements for reciprocal instructions in assembly.
-   Start at test_routine. It uses the assembly in harness to compare each replacement with an empty call.
-   Only the result of the selected instruction or table lookup and the x87 pointers may differ.
-   A mark below the stack reveals use of the table path even when both paths give the same answer. */
+/* Tests the five routines that stand for reciprocal instructions in the game's assembly blocks
+   (runtime/reciprocal_blocks.h). reciprocal_test.py builds and runs this.
+   Start at test_routine. It calls each routine and an empty one from the assembly in harness, with the same state of the
+   processor. Behind the calls only the result may differ, and the x87 unit's pointers. The result has to be the
+   processor's or the table's, as port_reciprocal_by_table says. A mark below the stack shows whether a routine went
+   through the table, also where both give the same. */
 
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 #include "reciprocal.h"
@@ -14,29 +17,52 @@ void port_rsqrtss_xmm0_from(void);
 void port_rcpss_xmm1_xmm0(void);
 void port_rcpss_xmm0_from(void);
 
-/* the names of this file's own assembly, the same in every object format
-   (a Windows object would put an underscore before a C name) */
+/* The names of this file's own assembly are the same in every object format.
+   (A Windows object would put an underscore before a C name.) */
 #define NAMED(name) __asm__(#name)
+
+/* The empty routines: one without an argument, and one that takes its argument off the stack as a FROM routine does */
 void nothing(void) NAMED(nothing);
 void nothing_from(void) NAMED(nothing_from);
 
+/* The state of the processor before or behind a call */
 struct registers
 {
-	unsigned int general[7]; /* 0: eax ecx edx ebx esi edi ebp */
-	unsigned int stack;      /* 28 */
-	unsigned int flags;      /* 32 */
-	unsigned int control;    /* 36: the control word of the vector unit */
-	unsigned int pushed;     /* 40: the argument of a FROM routine */
-	unsigned int mark;       /* 44: the word at STACK_MARK_OFFSET below the caller */
-	unsigned int xmm[8][4];  /* 48 */
-	unsigned char unit[112]; /* 176: the float unit as fnsave writes it, 108 bytes */
+	unsigned int general[7]; /* eax ecx edx ebx esi edi ebp */
+	unsigned int stack;
+	unsigned int flags;
+	unsigned int control;    /* the control word of the vector unit */
+	unsigned int pushed;     /* the argument of a FROM routine */
+	unsigned int mark;       /* the word at STACK_MARK_OFFSET below the caller */
+	unsigned int xmm[8][4];
+	unsigned char unit[112]; /* the float unit as fnsave writes it, in 108 bytes */
 };
+
+/* Where the assembly finds these. A register's own number is a multiple of 4 or of 16 behind the first one's. */
+#define AT_GENERAL 0
+#define AT_STACK 28
+#define AT_FLAGS 32
+#define AT_CONTROL 36
+#define AT_PUSHED 40
+#define AT_MARK 44
+#define AT_XMM 48
+#define AT_UNIT 176
+#define LIES_AT(field, place) _Static_assert(offsetof(struct registers, field) == (place), #field)
+LIES_AT(general, AT_GENERAL);
+LIES_AT(stack, AT_STACK);
+LIES_AT(flags, AT_FLAGS);
+LIES_AT(control, AT_CONTROL);
+LIES_AT(pushed, AT_PUSHED);
+LIES_AT(mark, AT_MARK);
+LIES_AT(xmm, AT_XMM);
+LIES_AT(unit, AT_UNIT);
 
 /* Load the general registers, flags and SSE state from in. Set up the
    same x87 stack for every call. If push is set, push in->pushed.
    Call routine and save the resulting processor state in out.
    The caller's x87 state is lost. */
 void harness(const struct registers *in, struct registers *out, void (*routine)(void), int push) NAMED(harness);
+/* What harness keeps in memory across the call, when no register is free */
 unsigned int harness_out NAMED(harness_out), harness_routine NAMED(harness_routine), harness_stack NAMED(harness_stack);
 unsigned int harness_eax NAMED(harness_eax), harness_control NAMED(harness_control);
 
@@ -45,6 +71,10 @@ unsigned int harness_eax NAMED(harness_eax), harness_control NAMED(harness_contr
 #define STACK_MARK_OFFSET -400
 #define TEXT_OF(x) #x
 #define TEXT(x) TEXT_OF(x)
+/* An operand in the struct registers that eax points to: a general register, a vector register, or another field */
+#define GENERAL(number) TEXT(AT_GENERAL) "+4*" #number "(%eax)"
+#define XMM(number) TEXT(AT_XMM) "+16*" #number "(%eax)"
+#define FIELD(place) TEXT(place) "(%eax)"
 
 __asm__(
 	".text\n"
@@ -58,6 +88,7 @@ __asm__(
 	"\tpushl %ebx\n"
 	"\tpushl %esi\n"
 	"\tpushl %edi\n"
+	/* Behind the four pushes and the return address the arguments begin at 20(%esp). in stays in eax. */
 	"\tmovl 20(%esp), %eax\n"
 	"\tmovl 24(%esp), %ecx\n"
 	"\tmovl %ecx, harness_out\n"
@@ -65,61 +96,66 @@ __asm__(
 	"\tmovl %ecx, harness_routine\n"
 	"\tmovl %esp, harness_stack\n"
 	"\tstmxcsr harness_control\n"
+	/* the float unit with three numbers on its stack, and the vector unit */
 	"\tfninit\n"
 	"\tfldpi\n"
 	"\tfldl2e\n"
 	"\tfld1\n"
-	"\tldmxcsr 36(%eax)\n"
-	"\tmovups 48(%eax), %xmm0\n"
-	"\tmovups 64(%eax), %xmm1\n"
-	"\tmovups 80(%eax), %xmm2\n"
-	"\tmovups 96(%eax), %xmm3\n"
-	"\tmovups 112(%eax), %xmm4\n"
-	"\tmovups 128(%eax), %xmm5\n"
-	"\tmovups 144(%eax), %xmm6\n"
-	"\tmovups 160(%eax), %xmm7\n"
+	"\tldmxcsr " FIELD(AT_CONTROL) "\n"
+	"\tmovups " XMM(0) ", %xmm0\n"
+	"\tmovups " XMM(1) ", %xmm1\n"
+	"\tmovups " XMM(2) ", %xmm2\n"
+	"\tmovups " XMM(3) ", %xmm3\n"
+	"\tmovups " XMM(4) ", %xmm4\n"
+	"\tmovups " XMM(5) ", %xmm5\n"
+	"\tmovups " XMM(6) ", %xmm6\n"
+	"\tmovups " XMM(7) ", %xmm7\n"
+	/* the mark, the argument if the routine takes one, and the flags */
 	"\tmovl $" TEXT(UNUSED_STACK) ", " TEXT(STACK_MARK_OFFSET) "(%esp)\n"
 	"\tcmpl $0, 32(%esp)\n"
 	"\tje 1f\n"
-	"\tpushl 40(%eax)\n"
-	"1:\tpushl 32(%eax)\n"
+	"\tpushl " FIELD(AT_PUSHED) "\n"
+	"1:\tpushl " FIELD(AT_FLAGS) "\n"
 	"\tpopfl\n"
-	"\tmovl 4(%eax), %ecx\n"
-	"\tmovl 8(%eax), %edx\n"
-	"\tmovl 12(%eax), %ebx\n"
-	"\tmovl 16(%eax), %esi\n"
-	"\tmovl 20(%eax), %edi\n"
-	"\tmovl 24(%eax), %ebp\n"
-	"\tmovl 0(%eax), %eax\n"
+	/* the general registers, eax last */
+	"\tmovl " GENERAL(1) ", %ecx\n"
+	"\tmovl " GENERAL(2) ", %edx\n"
+	"\tmovl " GENERAL(3) ", %ebx\n"
+	"\tmovl " GENERAL(4) ", %esi\n"
+	"\tmovl " GENERAL(5) ", %edi\n"
+	"\tmovl " GENERAL(6) ", %ebp\n"
+	"\tmovl " GENERAL(0) ", %eax\n"
 	"\tcall *harness_routine\n"
+	/* Everything back into out. None of these moves changes the flags. */
 	"\tmovl %eax, harness_eax\n"
 	"\tmovl harness_out, %eax\n"
-	"\tmovl %ecx, 4(%eax)\n"
-	"\tmovl %edx, 8(%eax)\n"
-	"\tmovl %ebx, 12(%eax)\n"
-	"\tmovl %esi, 16(%eax)\n"
-	"\tmovl %edi, 20(%eax)\n"
-	"\tmovl %ebp, 24(%eax)\n"
-	"\tmovl %esp, 28(%eax)\n"
+	"\tmovl %ecx, " GENERAL(1) "\n"
+	"\tmovl %edx, " GENERAL(2) "\n"
+	"\tmovl %ebx, " GENERAL(3) "\n"
+	"\tmovl %esi, " GENERAL(4) "\n"
+	"\tmovl %edi, " GENERAL(5) "\n"
+	"\tmovl %ebp, " GENERAL(6) "\n"
+	"\tmovl %esp, " FIELD(AT_STACK) "\n"
 	"\tmovl harness_eax, %ecx\n"
-	"\tmovl %ecx, 0(%eax)\n"
+	"\tmovl %ecx, " GENERAL(0) "\n"
 	"\tmovl harness_stack, %ecx\n"
 	"\tmovl " TEXT(STACK_MARK_OFFSET) "(%ecx), %ecx\n"
-	"\tmovl %ecx, 44(%eax)\n"
+	"\tmovl %ecx, " FIELD(AT_MARK) "\n"
 	"\tpushfl\n"
 	"\tpopl %ecx\n"
-	"\tmovl %ecx, 32(%eax)\n"
+	"\tmovl %ecx, " FIELD(AT_FLAGS) "\n"
 	"\tcld\n"
-	"\tstmxcsr 36(%eax)\n"
-	"\tmovups %xmm0, 48(%eax)\n"
-	"\tmovups %xmm1, 64(%eax)\n"
-	"\tmovups %xmm2, 80(%eax)\n"
-	"\tmovups %xmm3, 96(%eax)\n"
-	"\tmovups %xmm4, 112(%eax)\n"
-	"\tmovups %xmm5, 128(%eax)\n"
-	"\tmovups %xmm6, 144(%eax)\n"
-	"\tmovups %xmm7, 160(%eax)\n"
-	"\tfnsave 176(%eax)\n"
+	"\tstmxcsr " FIELD(AT_CONTROL) "\n"
+	"\tmovups %xmm0, " XMM(0) "\n"
+	"\tmovups %xmm1, " XMM(1) "\n"
+	"\tmovups %xmm2, " XMM(2) "\n"
+	"\tmovups %xmm3, " XMM(3) "\n"
+	"\tmovups %xmm4, " XMM(4) "\n"
+	"\tmovups %xmm5, " XMM(5) "\n"
+	"\tmovups %xmm6, " XMM(6) "\n"
+	"\tmovups %xmm7, " XMM(7) "\n"
+	"\tfnsave " FIELD(AT_UNIT) "\n"
+	/* the caller's own state */
 	"\tldmxcsr harness_control\n"
 	"\tmovl harness_stack, %esp\n"
 	"\tpopl %edi\n"
@@ -128,6 +164,7 @@ __asm__(
 	"\tpopl %ebp\n"
 	"\tret\n");
 
+/* What this processor's instructions give for the bits of one float, as bits */
 static unsigned int processor_rsqrt(unsigned int word)
 {
 	float x = port_reciprocal_real(word), r;
@@ -144,6 +181,7 @@ static unsigned int processor_reciprocal(unsigned int word)
 	return port_reciprocal_bits(r);
 }
 
+/* Random bits, the same in every run */
 static unsigned int seed = 0x2f6e2b1;
 static unsigned int next(void)
 {
@@ -158,11 +196,12 @@ static const unsigned int special[] =
 	0xbf800000, 0x3f800000, 0x7f7fffff, 0x00800000, 0x7e800000, 0x40800000, 0x3eaaaaab, 0x42c80000
 };
 
-/* Compare the x87 control, status and tag words and all eight registers.
-   Skip bytes 12 through 27, which include the last instruction's address. */
+/* Compare two states of the float unit: its control, status and tag words, and its eight registers. Between these
+   fnsave writes the addresses of the last instruction and of its operand, which may differ. */
 static int same_unit(const unsigned char *a, const unsigned char *b)
 {
-	return !memcmp(a, b, 12) && !memcmp(a + 28, b + 28, 80);
+	enum { three_words = 12, at_registers = 28, register_bytes = 8 * 10 };
+	return !memcmp(a, b, three_words) && !memcmp(a + at_registers, b + at_registers, register_bytes);
 }
 
 #define CALLS 20000 /* of each routine, with the table and without */

@@ -20,8 +20,10 @@ the game finds its memory.
   up for about 33 ms and becomes the right stick's place: 80 mm a second is the whole way, and a faster swipe turns no
   faster. The game's own sensitivity, acceleration and zoom come on top.
 - [Pads](../app/java/Pads.java) reads the gamepads. The first player's slot stays connected when a gamepad takes over
-  from touch or the other way round, and each begins with nothing held.
-
+  from touch or the other way round, and each begins with nothing held. It gives each key and each trigger to the
+  console's button that the player [chose for it](playing.md#the-controllers-buttons)
+  ([ButtonChoice](../app/java/ButtonChoice.java)). A trigger is an axis on some controllers, a key on others and both
+  on many, and counts the same.
 - [Tilt](../app/java/Tilt.java) runs the gyroscope while the game asks for it ([below](#the-phones-turn)).
 
 What Android itself does, and what the app makes of it:
@@ -49,9 +51,12 @@ Link the bridge to the library, as this app does, or open the library with `RTLD
 - `HALO2_PORT_ROOT`: a private folder that can be written and stays from start to start. Allow 1.5 GB for the copies
   of the maps, and room for the saves.
 
-Hand on `HALO2_PORT_XBE` unchanged when you have one. The library copies the settings before `port_start` returns.
-Any [player's setting](../../docs/settings.md#the-players-settings) can go along in the same way and goes before
-`settings.txt`. This app sends what the player chose on its page Settings, once that was saved.
+Hand on `HALO2_PORT_XBE` unchanged when you have one. The library copies the settings before `port_start` returns. Any
+[player's setting](../../docs/settings.md#the-players-settings) can go along in the same way and goes before
+`settings.txt`. This app sends what the player chose on its page Settings, once that was saved: the wide picture
+(`HALO2_PORT_WIDESCREEN`), whether the picture is stretched (`HALO2_PORT_WINDOW_FIT`) and the four for tilting. The
+controller's buttons are no setting of the game's. The app
+itself puts them in their places before `port_pad`.
 
 ## The calls in their order
 
@@ -107,7 +112,9 @@ port_last(tail, sizeof tail);
   - When the graphics driver does not answer, the call returns after three seconds at most and the port leaves the old
     surface alone. It keeps its reference and shows no picture until the driver answers.
   - Take the window away before `surfaceDestroyed` returns, and let no late window come in beside a stop.
-  - The picture is fitted to the surface with black bars, and Vulkan scales it, also when the processor draws the game.
+  - The picture is fitted to the surface with black bars, as 4:3 or, with `HALO2_PORT_WIDESCREEN=1`, as 16:9. With
+    `HALO2_PORT_WINDOW_FIT=stretch` either one fills the surface. It is 640 by 480 dots in each case, and never cut
+    off. Vulkan scales it, also when the processor draws the game.
     Two pictures can be on their way at once. They are shown in order (FIFO), and the port asks for 60 Hz, so that the
     menus can show each of theirs.
 * **`port_pad`** takes a slot, 0 to 3, which the app gives to each Android device.
@@ -125,6 +132,9 @@ port_last(tail, sizeof tail);
 * **`port_last`** can be read at any time. Save what it gives before the next start. The same lines go to logcat under
   `halo2-port`.
 
+Before `port_start` this app frees the game's fixed addresses where [the Java heap covers them](java_heap.md), and it gives
+them back once `port_stop` has returned zero. While the game runs it looks whether that heap grows toward the game.
+
 `result` is 0 after a stop, and else says why the game ended:
 
 | Result | What it means |
@@ -133,10 +143,17 @@ port_last(tail, sizeof tail);
 | 125 | the library's loader found no room for the game, or failed; the reason is in `port_last` |
 | 126 | the picture can no longer be shown |
 
+The app adds results of its own, below zero (`Play.java`). -4 means that it ended the game as a precaution, because the
+Java heap may have come close to the game's memory.
+
 When there was no room, `port_last` also lists what lies below 4 GB, each range as its start and its length in
-hexadecimal, and the larger ones of the Java runtime with Android's names for them. A long list is cut. The game
-[borrows its place](../../compat/not_x86/docs/app_library.md) from the Java runtime's range for large objects where
-that range covers it. The game's process still has a Java heap, so an allocation there can meet the borrowed pages.
+hexadecimal, and the larger ones of the Java runtime with Android's names for them. A long list is cut there. The report
+has two things from the bridge instead, taken right before the start:
+
+- **First of all a line for each fixed place of the game**, `port app: fixed place 0x80060000+3fa0000:`, with the name,
+  the range and the rights of what lay there, and whether the game got the place, or why not. Some programs through which
+  a player sends the report cut it, one of them after 512 characters.
+- **As its last line all ranges below 4 GB**, uncut, when there was no room. Neighbors count as one range.
 
 ## The phone's turn
 

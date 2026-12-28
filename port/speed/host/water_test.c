@@ -112,6 +112,14 @@ static void test_randomize_bump_matrices(void)
 	test_set_bump_matrices();
 }
 
+enum { TEST_PAIR_BYTES = 2, TEST_PITCH_UNIT = 64 };
+
+/* Return the byte count of a row of pairs, rounded up to the next multiple of 64. */
+static inline __attribute__((always_inline)) unsigned test_pair_pitch(unsigned width)
+{
+	return (width * TEST_PAIR_BYTES + TEST_PITCH_UNIT - 1) / TEST_PITCH_UNIT * TEST_PITCH_UNIT;
+}
+
 /* the texel of a stage at a place in texels, no filter; 0 when the place is
    too near an edge to say */
 static int test_texel(BYTE const *memory, int stage, double u, double v, int signed_parts, double out[4])
@@ -135,11 +143,12 @@ static int test_texel(BYTE const *memory, int stage, double u, double v, int sig
 	{
 		double part[2][2];
 		int k;
-		at = test_rows ? row * ((wide * 2 + 63) & ~63u) / 2 + column : test_swizzled(column, row, test_bits[0][0], test_bits[0][1]);
+		at = test_rows ? row * test_pair_pitch(wide) / TEST_PAIR_BYTES + column :
+			test_swizzled(column, row, test_bits[0][0], test_bits[0][1]);
 		for (k = 0; k < 2; k++)
 		{
-			signed char number = (signed char)p[2 * at + k];
-			part[0][k] = p[2 * at + k] / 255.0;
+			signed char number = (signed char)p[TEST_PAIR_BYTES * at + k];
+			part[0][k] = p[TEST_PAIR_BYTES * at + k] / 255.0;
 			part[1][k] = number / 127.5;
 		}
 		/* (alpha, red, green, blue: the sign's bits from the lowest) */
@@ -180,8 +189,11 @@ static void test_random_stage(struct test_pass *pass, unsigned stage, BYTE const
 	if (stage || !test_rows)
 		t->Format |= test_bits[stage][0] << 20 | test_bits[stage][1] << 24;
 	else
-		t->Size = ((1u << test_bits[0][0]) - 1) | ((1u << test_bits[0][1]) - 1) << 12 |
-			((((2u << test_bits[0][0]) + 63) / 64) - 1) << 24;
+	{
+		unsigned const width = 1u << test_bits[0][0], height = 1u << test_bits[0][1];
+		unsigned const pitch_units = test_pair_pitch(width) / TEST_PITCH_UNIT;
+		t->Size = (width - 1) | (height - 1) << 12 | (pitch_units - 1) << 24;
+	}
 	port_graphics.textures[stage] = (struct D3DBaseTexture *)t;
 	if (!stage)
 	{

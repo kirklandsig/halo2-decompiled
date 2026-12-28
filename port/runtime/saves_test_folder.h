@@ -82,12 +82,13 @@ static void lost_names()
    or zero for a save another program may still be writing. saves is the expected list size. */
 static void half_made_saves()
 {
+	static const long long FUTURE_SAVE_TIME = 4000000000ll;
 	char folder[256], host[1100];
 	static const struct { const char *what; int size; long long made; int saves; const char *picture; } half[] = {
-		{"a save that was being made when the program ended is none", 0, 1000000000ll, 0, ""},
-		{"the same with its picture still to be put in its place is none", 0, 1000000000ll, 0, ".port-whole"},
-		{"the same in a folder whose time is ahead of the PC's clock is none", 0, 4000000000ll, 0, ""},
-		{"the same with its file written is one", 5, 1000000000ll, 1, ""},
+		{"a save that was being made when the program ended is none", 0, OLD_SAVE_TIME, 0, ""},
+		{"the same with its picture still to be put in its place is none", 0, OLD_SAVE_TIME, 0, ".port-whole"},
+		{"the same in a folder whose time is ahead of the PC's clock is none", 0, FUTURE_SAVE_TIME, 0, ""},
+		{"the same with its file written is one", 5, OLD_SAVE_TIME, 1, ""},
 		{"a save another program is making now is one", 0, 0, 1, ""}};
 	for (int i = 0; i < 5; i++)
 	{
@@ -174,6 +175,14 @@ static void retry_name()
 	XDeleteSaveGame("u:\\", g_name);
 }
 
+/* Write a signed, numbered profile directly to the host path. */
+static void make_signed_profile(const char *path, DWORD number)
+{
+	fill(number, PROFILE);
+	sign(g_data, PROFILE, g_data + PROFILE);
+	make_file(path, g_data, PROFILE + MARK);
+}
+
 /* A first profile whose signed file never got its final name. */
 static void waiting_profile()
 {
@@ -183,16 +192,14 @@ static void waiting_profile()
 	make_file(host, g_name, sizeof(g_name));
 	port_host_path("u:\\00000001\\profile", host, sizeof(host));
 	make_file(host, "", 0);
-	fill(7, PROFILE);
-	sign(g_data, PROFILE, g_data + PROFILE);
-	make_file(beside(host, g_other_suffix), g_data, PROFILE + MARK);
+	make_signed_profile(beside(host, g_other_suffix), 7);
 #ifdef __ELF__
 	port_host_path("u:\\00000001", host, sizeof(host));
-	host_age(host, 1000000000);
+	host_age(host, OLD_SAVE_TIME);
 #else
 	Sleep(PAST_MAKING_MS);
 #endif
-	g_scanned_until = seconds_now() + 3600;
+	g_scanned_until = seconds_now() + SCANNER_HOLD_SECONDS;
 	port_saves_start();
 	g_scanned_until = 0;
 	TEST_CHECK("XFindFirstSaveGame", "a first profile waiting beside an empty file survives cleanup",
@@ -200,24 +207,28 @@ static void waiting_profile()
 	XDeleteSaveGame("u:\\", g_name);
 }
 
-/* An interrupted rename leaves the new profile full of zeros and its signed
-   replacement beside it. Recover the replacement before choosing which save to keep. */
-static void waiting_name()
+/* Make the two saves left by an interrupted rename. Leave the second
+   profile's final path in host even if its signed file still has a suffix. */
+static void make_interrupted_rename(const char *suffix, char (&host)[1100])
 {
-	char host[1100];
 	CreateDirectoryA("u:\\00000001", NULL);
 	CreateDirectoryA("u:\\00000002", NULL);
 	port_host_path("u:\\00000001\\savename.old-00000002", host, sizeof(host));
 	make_file(host, g_name, sizeof(g_name));
 	port_host_path("u:\\00000002\\savename.port", host, sizeof(host));
 	make_file(host, g_other_name, sizeof(g_other_name));
-	for (DWORD number = 1; number <= 2; number++)
-	{
-		port_host_path(number == 1 ? "u:\\00000001\\profile" : "u:\\00000002\\profile", host, sizeof(host));
-		fill(number, PROFILE);
-		sign(g_data, PROFILE, g_data + PROFILE);
-		make_file(number == 1 ? host : beside(host, g_other_suffix), g_data, PROFILE + MARK);
-	}
+	port_host_path("u:\\00000001\\profile", host, sizeof(host));
+	make_signed_profile(host, 1);
+	port_host_path("u:\\00000002\\profile", host, sizeof(host));
+	make_signed_profile(beside(host, suffix), 2);
+}
+
+/* An interrupted rename leaves the new profile full of zeros and its signed
+   replacement beside it. Recover the replacement before choosing which save to keep. */
+static void waiting_name()
+{
+	char host[1100];
+	make_interrupted_rename(g_other_suffix, host);
 	memset(g_data, 0, PROFILE + MARK);
 	make_file(host, g_data, PROFILE + MARK);
 	other_drive();
@@ -230,16 +241,7 @@ static void waiting_name()
 static void held_name()
 {
 	char host[1100];
-	for (DWORD number = 1; number <= 2; number++)
-	{
-		CreateDirectoryA(number == 1 ? "u:\\00000001" : "u:\\00000002", NULL);
-		port_host_path(number == 1 ? "u:\\00000001\\savename.old-00000002" : "u:\\00000002\\savename.port", host, sizeof(host));
-		make_file(host, number == 1 ? g_name : g_other_name, number == 1 ? sizeof(g_name) : sizeof(g_other_name));
-		port_host_path(number == 1 ? "u:\\00000001\\profile" : "u:\\00000002\\profile", host, sizeof(host));
-		fill(number, PROFILE);
-		sign(g_data, PROFILE, g_data + PROFILE);
-		make_file(host, g_data, PROFILE + MARK);
-	}
+	make_interrupted_rename("", host);
 	other_drive();
 	g_held = "/00000002/profile";
 	list();

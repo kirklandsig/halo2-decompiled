@@ -12,7 +12,7 @@ from pathlib import Path
 from .commands import (
     ONLINE_NATIVE_DEFINE, PORT_C_FLAGS, folder_c_command, linux_name_defines, with_host_fp, with_no_pic, with_port_opt
 )
-from .common import LEFT_OUT_FLAG, ROOT, delete, file_size, from_root, run, stem_of as port_object_stem
+from .common import LEFT_OUT_FLAG, ROOT, delete, file_size, from_root, run, stem_of as port_object_stem, write_table
 from .compiler_errors import first_error
 from .compiles import kept_or_built
 from .objects import STRONG_TYPES
@@ -245,7 +245,6 @@ def left_out_line(rows, link, allowed):
 
 def write_left_out(path, rows):
     """port-left-out.tsv: every port file a link of this run leaves out, the failing ones first."""
-    with open(path, "w") as f:
-        f.write("\t".join(LEFT_OUT_COLUMNS) + "\n")
-        for r in sorted(rows, key=lambda r: (r[3] != "yes", r[0], r[1])):
-            f.write("\t".join(str(x).replace("\t", " ").replace("\n", " ") for x in r) + "\n")
+    ordered = sorted(rows, key=lambda row: (row[3] != "yes", row[0], row[1]))
+    write_table(path, LEFT_OUT_COLUMNS, (
+        [str(cell).replace("\t", " ").replace("\n", " ") for cell in row] for row in ordered))

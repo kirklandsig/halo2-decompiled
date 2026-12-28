@@ -4,12 +4,96 @@
 import unittest
 
 from float_rules.compiling import free_to_inline
+from float_rules.divisions import divisions
 from float_rules.function import Function
-from float_rules.source_form import arms, equal_results, index_names
-from float_rules.waiting import in_memory, lasting
+from float_rules.on_the_unit import Beside, on_the_stack
+from float_rules.source_form import arms, equal_results, index_names, signs, widened_at_use
+from float_rules.waiting import in_memory, lasting, read_back
 
 
 class FloatRules(unittest.TestCase):
+    def test_division_keeps_its_notes_on_the_final_product(self):
+        lines = ["define void @divide(float %y, float %x, float %d) {",
+                 "  %a = fdiv contract float %x, 2.0, !dbg !1",
+                 "  %b = fdiv contract float %x, %d, !dbg !2",
+                 "  %p = fmul contract float %x, %y",
+                 "  %c = fdiv contract float %p, %d, !dbg !3",
+                 "  %zero = fdiv contract float %x, 0.0", "  ret void"]
+        self.assertEqual(divisions(lines.copy(), set(), set()), [
+            lines[0], "  %a = fmul contract float %x, 0x3FE0000000000000, !dbg !1",
+            '  %"b.inverse" = fdiv contract float 0x3FF0000000000000, %d',
+            '  %b = fmul contract float %x, %"b.inverse", !dbg !2',
+            '  %"c.0" = fmul contract float %"b.inverse", %y',
+            '  %c = fmul contract float %"c.0", %x, !dbg !3', *lines[5:]])
+
+    def test_call_reaches_only_single_use_steps_in_its_block(self):
+        lines = ["define float @use(float %x) {", "  %v = call float @get()",
+                 "  %a = fneg float %v", "  %b = fadd contract float %x, %a",
+                 "  br label %next", "next:", "  %c = fneg float %v", "  ret float %c"]
+        f = Function(lines)
+        self.assertTrue(f.from_call(3))
+        self.assertFalse(f.from_call(6))
+        lines.insert(4, "  store float %a, ptr @copy, align 4")
+        self.assertFalse(Function(lines).from_call(3))
+
+    def test_expression_stops_at_shared_input(self):
+        f = Function(["define float @tree(float %x) {", "  %a = fneg float %x",
+                      "  %b = fneg float %a", "  %c = fneg float %b",
+                      "  %d = fmul contract float %a, %x", "  %e = fadd contract float %c, %d",
+                      "  ret float %e"], whole=False)
+        beside = Beside(f, set())
+        beside.held()
+        self.assertEqual(beside.expression(5)[0], {2, 3, 4, 5})
+
+    def test_bypass_and_loop_queries_with_the_same_key(self):
+        f = Function(["define void @loop(i1 %c) {", "entry:", "  br i1 %c, label %again, label %end",
+                      "again:", "  br label %again", "end:", "  ret void"])
+        # Python considers the keys (0, 1) and (0, True) equal.
+        self.assertTrue(f.leads_past(0, 1))
+        self.assertEqual(f.loops(0, True), {1})
+        self.assertIs(f.leads_past(0, 1), True)
+
+    def test_repeated_call_records_the_float_before_widening(self):
+        lines = ["define double @twice(float %x) {", "  %d = fpext float %x to double",
+                 "  %a = call double @sqrt(double %d)", "  %b = call double @sqrt(double %d)",
+                 "  ret double %b"]
+        asked = set()
+        self.assertEqual(equal_results(lines, set(), asked), [*lines[:3], "  ret double %a"])
+        self.assertEqual(asked, {"%x"})
+
+    def test_field_addresses_share_a_base_until_a_pointer_changes(self):
+        lines = ["define float @add(ptr %other) {", "  %local = alloca [4 x float]",
+                 "  %row = getelementptr float, ptr %local, i32 1",
+                 "  %field = getelementptr float, ptr %row, i32 1",
+                 "  %x = load float, ptr %field, align 4", "  %y = load float, ptr %row, align 4",
+                 "  %sum = fadd contract float %x, %y", "  store float %sum, ptr %field, align 4",
+                 "  ret float %sum"]
+        f = Function(lines)
+        self.assertTrue(on_the_stack(f, "%field"))
+        self.assertFalse(on_the_stack(f, "%other"))
+        self.assertEqual(read_back(f, {6}), {})
+        lines[5] = lines[5].replace("%row", "%other")
+        self.assertEqual(read_back(Function(lines), {6}), {"%sum": (7, 8)})
+        lines.insert(2, '  call void asm "", "r"(ptr %local)')
+        self.assertFalse(on_the_stack(Function(lines), "%field"))
+
+    def test_sign_keeps_a_negation_only_if_still_read(self):
+        lines = ["define float @sign(float %x) {", "  %c = fcmp olt float %x, 0.0", "  %neg = fneg float %x",
+                 "  %mul = select i1 %c, float %x, float %neg", "  ret float %mul"]
+        self.assertNotIn(lines[2], signs(lines))
+        lines.insert(4, "  %again = fneg float %neg")
+        self.assertIn(lines[2], signs(lines))
+
+    def test_widen_once_per_use_line_unless_a_phi_reads_it(self):
+        lines = ["define double @wide(float %x) {", "entry:", "  %unused = fpext float %x to double",
+                 "  %a = fpext float %x to double", "  %b = fpext float %x to double",
+                 "  %twice = fadd double %a, %a", "  br label %next", "next:",
+                 "  %p = phi double [ %b, %entry ]", "  %sum = fadd double %a, %p", "  ret double %sum"]
+        self.assertEqual(widened_at_use(lines), [
+            *lines[:2], lines[4], '  %"a.at5" = fpext float %x to double',
+            '  %twice = fadd double %"a.at5", %"a.at5"', *lines[6:9],
+            '  %"a.at9" = fpext float %x to double', '  %sum = fadd double %"a.at9", %p', lines[10]])
+
     def test_shared_attributes(self):
         lines = ["define linkonce_odr void @kept() #7 {", "}", "define void @free() #7 {", "}",
                  "attributes #7 = { noinline nounwind }"]

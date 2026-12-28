@@ -11,7 +11,8 @@ With --native, compile NATIVE_GAME_SIDE as game files and build the host
 files too. Both sides use PORT_ONLINE_NATIVE. The offline test checks that
 services without native support still answer offline. online_native_test.cpp
 tests native networking over the loopback interface. menu_pad_test.c checks
-the scripted gamepads. network_cards_test.c checks that the game keeps
+the scripted gamepads. online_windows_parts_test.c checks two parts of the
+Windows code without Windows. network_cards_test.c checks that the game keeps
 running while the system takes its time listing network cards.
 
 On a POSIX host, the native programs also link RUNTIME_FAULTS. The headset
@@ -188,15 +189,18 @@ class Build:
         self.log.append("$ " + " ".join(cmd) + "\n" + p.stdout + p.stderr)
         return p
 
-    def step(self, name, cmd, cwd=None, env=None):
-        """Run and log the command. Return True if its exit status is zero.
-        Print the status and up to the last 4,000 characters of the combined output."""
-        p = self.quiet(cmd, cwd, env)
-        text = (p.stdout + p.stderr).strip()
-        print("%s: exit %d" % (name, p.returncode))
+    @staticmethod
+    def report_step(name, process):
+        """Print the exit status and last 4,000 characters of output. Return True on success."""
+        text = (process.stdout + process.stderr).strip()
+        print("%s: exit %d" % (name, process.returncode))
         if text:
             print(text[-4000:])
-        return p.returncode == 0
+        return process.returncode == 0
+
+    def step(self, name, cmd, cwd=None, env=None):
+        """Run, log and report the command. Return True if its exit status is zero."""
+        return self.report_step(name, self.quiet(cmd, cwd, env))
 
     def compile_game_side(self, sources, folder, suffix, kind=""):
         """{source: object} for game files, or None when one does not compile."""
@@ -230,13 +234,14 @@ def plain_name(name):
 def name_rule(folder, game_side, refers, words):
     """Returns True if no host object refers to a name in GAME_SIDE after linker decorations are removed.
     Writes each host object's references to host-names.txt. REFERS maps source files to linker names.
-    WORDS supplies the labels for the summary."""
+    WORDS gives the object label and the path shown in the summary."""
+    object_label, report_path = words
     clashes = ["%s refers to %s" % (src, name)
                for src, names in refers.items() for name in names if plain_name(name) in game_side]
     with open(os.path.join(folder, "host-names.txt"), "w") as f:
         f.write("".join("%s: %s\n" % (src, " ".join(names)) for src, names in refers.items()))
     print("name rule: the game side defines %d C names; the %s refer to %s of them (%s)" % (
-        len(game_side), words[0], len(clashes) if clashes else "none", words[1]))
+        len(game_side), object_label, len(clashes) if clashes else "none", report_path))
     if clashes:
         print("\n".join(clashes))
     return not clashes
@@ -301,6 +306,18 @@ def pad_test(build, host_cc, env):
     exe = os.path.join(build.out, "menu_pad_test")
     cmd = host_cc + [NATIVE_FLAG, "-pthread", os.path.join(HERE, "menu_pad_test.c"), "-lm", "-o", exe]
     return build.step("build menu_pad_test", cmd) and build.step("run menu_pad_test", [exe], cwd=build.out, env=env)
+
+
+def windows_parts_test(build, host_cc, env):
+    """Build and run the Windows route lookup and child process state tests on this host.
+    Return True if both the build and the test succeed. The test includes both Windows sources.
+    Compile each function into its own section so the linker can discard unused functions
+    that call Windows services."""
+    exe = os.path.join(build.out, "online_windows_parts_test")
+    cmd = host_cc + ["-ffunction-sections", "-Wl,--gc-sections", "-pthread",
+                     os.path.join(HERE, "online_windows_parts_test.c"), "-lm", "-o", exe]
+    return build.step("build online_windows_parts_test", cmd) and \
+        build.step("run online_windows_parts_test", [exe], cwd=build.out, env=env)
 
 
 def cards_runs(start):
@@ -398,7 +415,8 @@ def this_host(build):
         env["LD_LIBRARY_PATH"] = server + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
     good = link_and_run(build, built, env)
     if native and good:
-        good = pad_test(build, host_cc, env) and cards_test(build, built, host_cc, env) and overflow_runs(build, env)
+        good = pad_test(build, host_cc, env) and windows_parts_test(build, host_cc, env) and \
+            cards_test(build, built, host_cc, env) and overflow_runs(build, env)
     return list_names(build, built) and good
 
 

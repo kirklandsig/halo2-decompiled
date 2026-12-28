@@ -24,7 +24,7 @@ class Notes:
         self.events = self.table("events", "second", "utc", "what", "map", "tick", "state", "screens")
         self.stops = self.table(
             "stops", "second", "utc", "lap", "place", "map", "tick", "ticks a second",
-            "buffers heard", "looping", "streams", "held", "buffers", "streams made",
+            "buffers heard", "looping", "streams", "held", "buffers", "total streams",
             "own memory KB", "files", "threads", "mappings", "processor s", "load",
             "settings", "picture", "addresses MB", "largest free piece MB")
         self.rooms = self.table("room", "second", "utc", "addresses MB", "largest free piece MB", "pieces", "load")
@@ -51,16 +51,16 @@ class Notes:
     def measure_room(self):
         """Record address use every ten seconds. Break it down by kind every two minutes,
         or every 30 seconds when the largest free block is below 200 MB."""
-        got = addresses.pieces(getattr(getattr(self.game, "memory", None), "pid", -1))
-        if not got:
+        mappings = addresses.pieces(getattr(getattr(self.game, "memory", None), "pid", -1))
+        if not mappings:
             return
-        taken, free = addresses.room(got)
+        taken, free = addresses.room(mappings)
         self.room_at = self.now
-        self.rooms.write("%.0f\t%s\t%d\t%d\t%d\t%s\n" % (self.now, utc(), taken, free, len(got), load()))
+        self.rooms.write("%.0f\t%s\t%d\t%d\t%d\t%s\n" % (self.now, utc(), taken, free, len(mappings), load()))
         self.rooms.flush()
         if self.now - self.holds_at >= (30 if free < 200 else 120):
             self.holds_at = self.now
-            for (kind, size), (count, total) in sorted(addresses.kinds(got).items(), key=lambda k: -k[1][1]):
+            for (kind, size), (count, total) in sorted(addresses.kinds(mappings).items(), key=lambda k: -k[1][1]):
                 self.holds.write("%.0f\t%s\t%s\t%d\t%.1f\n" % (self.now, kind, size, count, total / 2.0 ** 20))
             self.holds.flush()
 

@@ -1,44 +1,92 @@
 // Exercise the settings page's saved choices on a host with the Android SDK.
 package io.github.kirklandsig.halo2port;
 
-import android.content.SharedPreferences;
-import java.lang.reflect.Proxy;
+import android.view.KeyEvent;
 import java.util.*;
 
 public class SettingsPageTest {
-    // The page uses only integer and Boolean preferences. Let the same object handle edits.
-    private static SharedPreferences preferences(Map<String, Object> values) {
-        Class<?>[] interfaces = {SharedPreferences.class, SharedPreferences.Editor.class};
-        return (SharedPreferences)Proxy.newProxyInstance(SettingsPageTest.class.getClassLoader(), interfaces,
-                (proxy, method, args) -> {
-                    switch (method.getName()) {
-                        case "contains": return values.containsKey(args[0]);
-                        case "getInt":
-                        case "getBoolean": return values.getOrDefault(args[0], args[1]);
-                        case "edit": return proxy;
-                        case "putInt":
-                        case "putBoolean":
-                            values.put((String)args[0], args[1]);
-                            return proxy;
-                        case "apply": return null;
-                        default: throw new AssertionError(method);
-                    }
-                });
+    private static final int ZOOMED = 2, SPEED_2_5_IN_TENTHS = 25;
+
+    // What the page kept in values, as the next start of the app finds it.
+    private static SettingsPage reopened(Map<String, Object> values) {
+        return new SettingsPage(null, Preferences.in(values));
     }
 
-    public static void main(String[] args) {
+    // Check the default tilt settings, save a choice and return the saved preferences for the next tests.
+    // Check that the preference names still match those used by earlier versions of the app.
+    private static Map<String, Object> tilting() {
         Map<String, Object> values = new HashMap<>();
-        SettingsPage page = new SettingsPage(null, preferences(values));
-        assert page.forGame().length == 0;
+        SettingsPage page = reopened(values);
+        assert page.forGame().length == 0 && page.forReport().equals("tilt aiming off");
         TiltChoice choice = new TiltChoice();
-        choice.mode = 2;
-        choice.speed = 25;
+        assert choice.speedText().equals("1.0");
+        choice.mode = ZOOMED;
+        choice.speed = SPEED_2_5_IN_TENTHS;
+        assert choice.speedText().equals("2.5");
         choice.invertVertical = true;
         page.keep(choice);
         assert values.equals(Map.of("tilt", 2, "tilt-speed", 25,
                 "tilt-invert-horizontal", false, "tilt-invert-vertical", true));
-        SettingsPage reopened = new SettingsPage(null, preferences(values));
-        assert Arrays.equals(reopened.forGame(), choice.settings());
-        assert reopened.forReport().equals(choice.words());
+        assert Arrays.equals(reopened(values).forGame(), choice.settings());
+        assert reopened(values).forReport().equals(choice.words());
+        return values;
+    }
+
+    // Check that all four combinations of wide and stretched survive saving without changing the tilt settings.
+    // The default picture is normal and keeps its shape. The last case restores that choice.
+    private static void pictures(Map<String, Object> values) {
+        String[] tilt = reopened(values).forGame();
+        String words = reopened(values).forReport();
+        String[][] choices = {
+            {"1", "any", "\nwide picture"},
+            {"0", "stretch", "\nnormal picture, stretched over the whole screen"},
+            {"1", "stretch", "\nwide picture, stretched over the whole screen"},
+            {"0", "any", ""}
+        };
+        for (String[] expected : choices) {
+            PictureChoice picture = new PictureChoice();
+            assert !picture.wide && !picture.stretched;
+            picture.wide = expected[0].equals("1");
+            picture.stretched = expected[1].equals("stretch");
+            reopened(values).keep(picture);
+            List<String> settings = new ArrayList<>(Arrays.asList(
+                    "HALO2_PORT_WIDESCREEN", expected[0], "HALO2_PORT_WINDOW_FIT", expected[1]));
+            Collections.addAll(settings, tilt);
+            assert Arrays.asList(reopened(values).forGame()).equals(settings);
+            assert reopened(values).forReport().equals(words + expected[2]);
+        }
+    }
+
+    // The buttons go to the game's process and into the report, and not among the game's settings.
+    private static void buttons(Map<String, Object> values) {
+        String[] settings = reopened(values).forGame();
+        String words = reopened(values).forReport();
+        assert reopened(values).buttons().isEmpty();
+        values.put("controller-buttons", "A=97 B=96");
+        assert reopened(values).buttons().equals("A=97 B=96");
+        assert Arrays.equals(reopened(values).forGame(), settings);
+        assert reopened(values).forReport().equals(words + "\ncontroller buttons: A is B, B is A");
+        values.put("controller-buttons", "A=97");
+        assert reopened(values).buttons().isEmpty() && reopened(values).forReport().equals(words);
+    }
+
+    // The buttons have the codes that Android gives them.
+    private static void codes() {
+        int[] android = {KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
+                KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
+                KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR, KeyEvent.KEYCODE_BUTTON_START,
+                KeyEvent.KEYCODE_BUTTON_SELECT};
+        for (ConsoleButton one : ConsoleButton.values())
+            assert one.usual == android[one.ordinal()] : one;
+        assert ButtonChoice.BUTTON_MODE == KeyEvent.KEYCODE_BUTTON_MODE;
+        assert ButtonChoice.BUTTON_1 == KeyEvent.KEYCODE_BUTTON_1 && ButtonChoice.BUTTON_16 == KeyEvent.KEYCODE_BUTTON_16;
+    }
+
+    public static void main(String[] args) {
+        Map<String, Object> values = tilting();
+        pictures(values);
+        buttons(values);
+        codes();
+        System.out.println("PASS tilting, wide and stretched picture and controller buttons: off at first, kept, for the game and in the report");
     }
 }

@@ -84,7 +84,11 @@ struct s_test_widget
 };
 static s_test_widget g_screen, g_dialog, g_list, g_item, g_pool, g_label, g_buttons[3];
 static unsigned g_used;
-enum { WINDOW_SHARED = 0x194, WINDOW_FRONT = 0x404 }; /* menu_windows[4], where the menus are, and priority_dialog_window */
+enum
+{
+	WINDOW_SHARED = offsetof(c_window_manager, menu_windows[4]),
+	WINDOW_FRONT = offsetof(c_window_manager, priority_dialog_window)
+};
 
 /* Sets up a screen in a window and puts the focus on row ROW of a list
    of ROWS records, or on the screen itself if ROW is zero. A screen

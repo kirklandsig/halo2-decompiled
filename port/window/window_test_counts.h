@@ -17,14 +17,10 @@
    The off-screen accelerated renderer accepts the request but never
    displays its buffer, so there is no delay to measure.
    test.py compares the rate printed here with the window's opening line. */
-static void mode_vsync()
+
+/* Present the first frame and check the renderer and display rate. Return the number shown. */
+static int check_vsync_renderer(port_window_status &status, const char *expect, bool waits)
 {
-	enum { FRAMES = 30 };
-	struct port_window_status status;
-	const char *expect = host_getenv("WINDOW_TEST_RENDERER");
-	const char *refresh = host_getenv("WINDOW_TEST_REFRESH");
-	const char *timed = host_getenv("WINDOW_TEST_REFRESH_TIMED");
-	bool waits = refresh && test_same(refresh, "waits");
 	start_input();
 	int shown = present(320, 240, 31);
 	port_window_read_status(&status);
@@ -36,16 +32,21 @@ static void mode_vsync()
 	renderer_matches_setting("vsync", expect, name);
 	TEST_CHECK("vsync", waits ? "the window's drawing waits for the display's refresh" :
 		"the window's drawing does not wait for the display's refresh", status.refresh_wait == (waits ? 1 : 0));
-	/* the rate the library gives for the window's display, asked here
-	   apart from the window's code (0 where it knows none). The tests'
-	   drivers have one display, whose mode nothing changes */
-	library_mode display;
-	test_fill(&display, 0, sizeof(display));
+	/* Ask the library independently. Unlike the size checks, ignore the
+	   result on failure and report an unknown refresh rate as zero. */
+	library_mode display = {};
 	int rate = g_desktop_mode && g_desktop_mode(0, &display) == 0 && display.rate > 0 &&
 		display.rate < 1000 ? display.rate : 0;
 	printf("NOTE vsync: the library gives the window's display a refresh rate of %d Hz (0: none)\n", rate);
 	TEST_CHECK("vsync", "the refresh rate the window tells is the library's for the window's display, and only "
 		"with the wait", status.refresh_hertz == (waits ? rate : 0));
+	return shown;
+}
+
+/* Time the next 30 frames and compare the wait with the window's counters. */
+static void check_vsync_wait(port_window_status &status, int shown, bool waits, bool timed)
+{
+	enum { FRAMES = 30 };
 	unsigned long first_show = status.show_microseconds, first_wait = status.wait_microseconds;
 	double began = host_seconds(HOST_CLOCK_STEADY);
 	for (int i = 0; i < FRAMES; i++)
@@ -60,7 +61,7 @@ static void mode_vsync()
 	{
 		TEST_CHECK("vsync", "the hand-overs' time is counted apart, as a part of the showing's",
 			waited > 0 && waited <= showing && status.wait_microseconds <= status.show_microseconds);
-		if (timed && test_same(timed, "1"))
+		if (timed)
 		{
 			/* at the display's rate (60 Hz when the library knows none), 30
 			   frames span at least about 29 refreshes: a fifth of that is
@@ -73,7 +74,11 @@ static void mode_vsync()
 	}
 	else
 		TEST_CHECK("vsync", "no time counted as waiting", status.wait_microseconds == 0);
-	/* hidden: nothing drawn, so no hand-over and no wait */
+}
+
+/* Check that hiding the window suspends the wait and showing it restores the previous setting. */
+static void check_vsync_visibility(port_window_status &status, bool waits)
+{
 	if (g_hide && g_show)
 	{
 		unsigned long before = status.wait_microseconds, undrawn = status.undrawn;
@@ -85,7 +90,7 @@ static void mode_vsync()
 			status.wait_microseconds == before);
 		g_show(test_window());
 		port_window_library_keep_drawn(1);
-		shown = present(320, 240, 80);
+		int shown = present(320, 240, 80);
 		port_window_read_status(&status);
 		TEST_CHECK("vsync", "shown again: drawn right, and the wait as before", shown == 1 &&
 			status.refresh_wait == (waits ? 1 : 0) && (waits ? status.wait_microseconds > before :
@@ -93,6 +98,19 @@ static void mode_vsync()
 	}
 	else
 		TEST_CHECK("vsync", "the library's calls to hide and show a window are there", false);
+}
+
+/* Check the refresh setting at opening, over successive frames and across a change of visibility. */
+static void mode_vsync()
+{
+	struct port_window_status status;
+	const char *expect = host_getenv("WINDOW_TEST_RENDERER");
+	const char *refresh = host_getenv("WINDOW_TEST_REFRESH");
+	const char *timed = host_getenv("WINDOW_TEST_REFRESH_TIMED");
+	bool waits = refresh && test_same(refresh, "waits");
+	int shown = check_vsync_renderer(status, expect, waits);
+	check_vsync_wait(status, shown, waits, timed && test_same(timed, "1"));
+	check_vsync_visibility(status, waits);
 }
 
 /* Flip one pixel's blue byte in the first row so each frame differs from the last. */
@@ -267,8 +285,9 @@ static double events_sum(const double *parts)
 	return sum;
 }
 
-static unsigned long events_kind(const struct port_window_status &a, const struct port_window_status &b, int source,
-	int kind)
+/* Count messages of one kind at this source between the two snapshots. */
+static unsigned long count_messages_of_kind(const port_window_status &a, const port_window_status &b,
+	int source, int kind)
 {
 	return b.messages[source][kind] - a.messages[source][kind];
 }
@@ -279,7 +298,7 @@ static unsigned long count_event_messages(const struct port_window_status &a, co
 {
 	unsigned long count = 0;
 	for (int kind = 0; kind < PORT_WINDOW_MESSAGE_KINDS; kind++)
-		count += events_kind(a, b, source, kind);
+		count += count_messages_of_kind(a, b, source, kind);
 	return count;
 }
 
@@ -353,14 +372,14 @@ static void events_at_a_read()
 	port_window_read_status(&b);
 	events_parts(a, b, PORT_WINDOW_AT_READ, read_parts);
 	TEST_CHECK("events", "a read takes the waiting events: 4 input, 1 of the window's own, 1 other",
-		events_kind(a, b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_INPUT) == 4 &&
-		events_kind(a, b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_WINDOW) == 1 &&
-		events_kind(a, b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_OTHER) == 1 &&
-		events_kind(a, b, PORT_WINDOW_AT_FRAME, PORT_WINDOW_MESSAGE_INPUT) == 0);
+		count_messages_of_kind(a, b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_INPUT) == 4 &&
+		count_messages_of_kind(a, b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_WINDOW) == 1 &&
+		count_messages_of_kind(a, b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_OTHER) == 1 &&
+		count_messages_of_kind(a, b, PORT_WINDOW_AT_FRAME, PORT_WINDOW_MESSAGE_INPUT) == 0);
 	TEST_CHECK("events", "and the asks that gave them and their handling took time",
 		read_parts[PORT_WINDOW_EVENT_ASK] > 0 && read_parts[PORT_WINDOW_EVENT_HANDLE] > 0);
 	TEST_CHECK("events", "the read gives W, D and the left button as the input mode does: the left stick up and "
-		"right, the right trigger", sticks_are(32767, 32767, g_state.Gamepad.sThumbRX, g_state.Gamepad.sThumbRY) &&
+		"right, the right trigger", g_state.Gamepad.sThumbLX == 32767 && g_state.Gamepad.sThumbLY == 32767 &&
 		g_state.Gamepad.bAnalogButtons[7] == 255);
 }
 
@@ -375,8 +394,8 @@ static void events_at_a_frame()
 	present_test_frame();
 	port_window_read_status(&b);
 	TEST_CHECK("events", "a frame takes the waiting events: 3 input",
-		events_kind(a, b, PORT_WINDOW_AT_FRAME, PORT_WINDOW_MESSAGE_INPUT) == 3 &&
-		events_kind(a, b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_INPUT) == 0);
+		count_messages_of_kind(a, b, PORT_WINDOW_AT_FRAME, PORT_WINDOW_MESSAGE_INPUT) == 3 &&
+		count_messages_of_kind(a, b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_INPUT) == 0);
 	host_usleep(20000);
 	read_pad(g_pad);
 	TEST_CHECK("events", "the next read: nothing held", analog_is(0, 0, 0, 0, 0, 0, 0, 0) &&

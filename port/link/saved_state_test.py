@@ -33,9 +33,15 @@ TABLE_OFFSET = 0x1000
 ELF_PROGRAM_HEADER = struct.Struct("<8I")
 ELF_GLOBAL_FUNCTION = (whole.ELF_GLOBAL << 4) | whole.STT_FUNC
 AGAIN, ONLY_HERE = "firing_position_is_same_key", "made_up_new_one"
-NAMES = {PROGRAM_BASE + 0x10: "?%s@@YG_NJJ@Z" % AGAIN, PROGRAM_BASE + 0x40: "?%s@@YGXXZ" % ONLY_HERE,
-         PROGRAM_BASE + 0x80: "??_7c_game_state_allocator@@6B@", PROGRAM_BASE + 0x100: "?made_up_table@@3PAJA",
-         PROGRAM_BASE + 0x200: "?made_up_part@c_made_up@@QAEXXZ", PROGRAM_BASE + 0x300: "__xmm@00010002000300040005000600070008"}
+AGAIN_ADDRESS = PROGRAM_BASE + 0x10
+ONLY_HERE_ADDRESS = PROGRAM_BASE + 0x40
+ALLOCATOR_TABLE = PROGRAM_BASE + 0x80
+MADE_UP_TABLE = PROGRAM_BASE + 0x100
+MADE_UP_PART = PROGRAM_BASE + 0x200
+COMPILER_CONSTANT = PROGRAM_BASE + 0x300
+NAMES = {AGAIN_ADDRESS: "?%s@@YG_NJJ@Z" % AGAIN, ONLY_HERE_ADDRESS: "?%s@@YGXXZ" % ONLY_HERE,
+         ALLOCATOR_TABLE: "??_7c_game_state_allocator@@6B@", MADE_UP_TABLE: "?made_up_table@@3PAJA",
+         MADE_UP_PART: "?made_up_part@c_made_up@@QAEXXZ", COMPILER_CONSTANT: "__xmm@00010002000300040005000600070008"}
 
 
 def linux_program():
@@ -86,14 +92,14 @@ def state(words, pool=(4, 0x20), records=0x2000):
     struct.pack_into("<I", data, TABLE_OFFSET + saved_state.POOL_SIGNATURE_OFFSET, saved_state.POOL_MARK)
     struct.pack_into("<I", data, TABLE_OFFSET + saved_state.POOL_DATA_OFFSET, BASE + records)
     # The first object in the save points to the allocator's class table in the program.
-    struct.pack_into("<I", data, saved_state.FIRST, PROGRAM_BASE + 0x80)
+    struct.pack_into("<I", data, saved_state.FIRST, ALLOCATOR_TABLE)
     for place, word in words.items():
         struct.pack_into("<I", data, place, word)
     return bytes(data)
 
 
 check = CheckResults()
-KNOWN = {0x500: PROGRAM_BASE + 0x10}       # the save's words whose addresses the list has
+KNOWN = {0x500: AGAIN_ADDRESS}       # the save's words whose addresses the list has
 
 
 class Saves:
@@ -119,14 +125,13 @@ def check_addresses(saves):
         check("%s: only known addresses" % system, got[0] == 0 and "2 addresses of the program, 2 names (0 words" in got[1] and
               "set again  %s, in no table" % AGAIN in got[1] and
               "set again  c_game_state_allocator's table of functions, in no table" in got[1], got)
-        unknown = PROGRAM_BASE + 0x40
-        got = saves.ask(state({**KNOWN, 0x2008: unknown, 0x2028: unknown, 0x600: PROGRAM_BASE + 0x200}), program)
+        got = saves.ask(state({**KNOWN, 0x2008: ONLY_HERE_ADDRESS, 0x2028: ONLY_HERE_ADDRESS, 0x600: MADE_UP_PART}), program)
         check("%s: two that nobody knows, with their place" % system, got[0] == 1 and
               "NEW        %s, made up things +0x8, in 2 records" % ONLY_HERE in got[1] and
               "NEW        c_made_up::made_up_part, in no table" in got[1] and
               "NOT KNOWN: c_made_up::made_up_part, %s." % ONLY_HERE in got[1], got)
-    got = saves.ask(state({0x500: PROGRAM_BASE + 0x104, 0x504: PROGRAM_BASE - 4,
-                           0x508: PROGRAM_BASE + PROGRAM_SIZE, 0x50c: PROGRAM_BASE + 0x300}))
+    got = saves.ask(state({0x500: MADE_UP_TABLE + 4, 0x504: PROGRAM_BASE - 4,
+                           0x508: PROGRAM_BASE + PROGRAM_SIZE, 0x50c: COMPILER_CONSTANT}))
     check("a number that only looks like an address, two outside, and a compiler's constant", got[0] == 0 and
           "1 names (2 words" in got[1], got)
 
@@ -136,20 +141,20 @@ def check_places(saves):
     Check addresses in table headers and ignore record ranges that cannot fit in the save."""
     aligned = 0xf5 * saved_state.MOVED_BY
     misaligned = 0x40
-    moved = {place: word + aligned for place, word in {**KNOWN, saved_state.FIRST: PROGRAM_BASE + 0x80}.items()}
+    moved = {place: word + aligned for place, word in {**KNOWN, saved_state.FIRST: ALLOCATOR_TABLE}.items()}
     got = saves.ask(state(moved), saves.windows)
     check("Windows: the program at another place",
           got[0] == 0 and "2 addresses of the program, 2 names (0 words" in got[1], got)
 
     for what, shift, program in (("Linux: another program's save", aligned, saves.linux),
                                  ("Windows: another program's save", misaligned, saves.windows)):
-        got = saves.ask(state({saved_state.FIRST: PROGRAM_BASE + 0x80 + shift}), program)
+        got = saves.ask(state({saved_state.FIRST: ALLOCATOR_TABLE + shift}), program)
         check(what, got[0] == 2 and "another program wrote this save" in got[1], got)
-    got = saves.ask(state({TABLE_OFFSET + 0x30: PROGRAM_BASE + 0x40}))
+    got = saves.ask(state({TABLE_OFFSET + 0x30: ONLY_HERE_ADDRESS}))
     check("an address in a table's head", got[0] == 1 and "made up things, its head +0x30" in got[1], got)
     for what, more in (("of no size", {"pool": (4, 0)}), ("too long", {"pool": (0x7fffffff, 0x7fffffff)}),
                        ("elsewhere", {"records": -0x100000})):
-        got = saves.ask(state({0x2008: PROGRAM_BASE + 0x40}, **more))
+        got = saves.ask(state({0x2008: ONLY_HERE_ADDRESS}, **more))
         check("a table %s" % what, got[0] == 1 and "%s, in no table" % ONLY_HERE in got[1], got)
 
 

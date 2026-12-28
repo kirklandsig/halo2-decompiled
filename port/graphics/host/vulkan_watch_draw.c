@@ -20,7 +20,7 @@ EXPORT void vkCmdBindPipeline(VkCommandBuffer c, uint32_t point, VkPipeline p)
 		return;
 	}
 	object_use(o);
-	if (point)
+	if (point != VK_PIPELINE_BIND_POINT_GRAPHICS)
 		compute_pipeline = o;
 	else
 	{
@@ -88,6 +88,12 @@ EXPORT void vkCmdSetStencilReference(VkCommandBuffer c, VkFlags f, uint32_t m)
 	real_vkCmdSetStencilReference(c, f, m);
 }
 
+/* Return the exclusive end of the descriptor's byte range, including the rest of the buffer for VK_WHOLE_SIZE. */
+static inline __attribute__((always_inline)) uint64_t descriptor_end(struct slot const *s, struct object const *buffer)
+{
+	return s->range == VK_WHOLE_SIZE ? buffer->size : s->offset + s->range;
+}
+
 /* Check the images, samplers and buffers the bound graphics pipeline reads during a draw. */
 static void check_set_reads(struct object *set, uint32_t bindings)
 {
@@ -131,7 +137,7 @@ static void check_set_reads(struct object *set, uint32_t bindings)
 				report("a draw reads an image that nothing was written to, or whose content a change of layout gave up");
 			object_use(sampler);
 			if (o->layout != s->layout)
-				report("a draw reads a %s in layout %u as %u", resource_name(o), o->layout, s->layout);
+				report("a draw reads a %s in layout %u as %u", resource_description(o), o->layout, s->layout);
 			access_check(o, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
 				input ? VK_ACCESS_INPUT_ATTACHMENT_READ_BIT : VK_ACCESS_SHADER_READ_BIT,
 				0, 0, ~0ull, input ? "a shader reads the target" : "a shader reads it");
@@ -153,7 +159,7 @@ static void check_set_reads(struct object *set, uint32_t bindings)
 			}
 			object_use(o);
 			access_check(o, STAGE_VERTEX_FRAGMENT, VK_ACCESS_SHADER_READ_BIT, 0, s->offset,
-				s->range == VK_WHOLE_SIZE ? o->size : s->offset + s->range, "a shader reads it");
+				descriptor_end(s, o), "a shader reads it");
 		}
 	}
 }
@@ -212,8 +218,7 @@ EXPORT void vkCmdDispatch(VkCommandBuffer c, uint32_t x, uint32_t y, uint32_t z)
 				if (o)
 					access_check(o, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
 						VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, 1, s->offset,
-						s->range == VK_WHOLE_SIZE ? o->size : s->offset + s->range,
-						"a compute shader's reads and writes");
+						descriptor_end(s, o), "a compute shader's reads and writes");
 			}
 	}
 	real_vkCmdDispatch(c, x, y, z);
@@ -229,7 +234,6 @@ EXPORT void vkCmdPushConstants(VkCommandBuffer c, VkPipelineLayout l, VkFlags s,
 }
 
 /* ---- descriptor sets ---- */
-enum { SET_BUFFER_ALIGNMENT = 256 };
 
 EXPORT VkResult vkCreateSampler(VkDevice d, const VkSamplerCreateInfo *i, const void *a, VkSampler *s)
 {
@@ -244,10 +248,11 @@ EXPORT VkResult vkCreateSampler(VkDevice d, const VkSamplerCreateInfo *i, const 
 	r = real_vkCreateSampler(d, i, a, s);
 	if (!r)
 	{
+		uint32_t limit;
 		pthread_mutex_lock(&watch_lock);
 		object_make(SAMPLER, *s)->linear = i->magFilter == VK_FILTER_LINEAR || i->minFilter == VK_FILTER_LINEAR;
-		if (++samplers_live == (own_limits.maxSamplerAllocationCount ? own_limits.maxSamplerAllocationCount : 4000) +
-			1ul)
+		limit = own_limits.maxSamplerAllocationCount;
+		if (++samplers_live == (limit ? limit : LEAST_SAMPLERS) + 1ul)
 			report("more samplers at once than this card makes (%lu)", samplers_live - 1);
 		pthread_mutex_unlock(&watch_lock);
 	}
@@ -525,7 +530,7 @@ EXPORT void vkCmdBindDescriptorSets(VkCommandBuffer c, uint32_t point, VkPipelin
 	if (!o)
 		report("a set bound that is gone");
 	object_use(o);
-	if (point)
+	if (point != VK_PIPELINE_BIND_POINT_GRAPHICS)
 		compute_set = o;
 	else
 	{

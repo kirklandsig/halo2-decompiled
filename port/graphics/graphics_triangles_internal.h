@@ -72,12 +72,12 @@ static inline __attribute__((always_inline)) int port_cull_drops(float x0, float
 	return mode == (clockwise ? D3DCULL_CW : D3DCULL_CCW);
 }
 
-/* 1 for a triangle with two corners at one place, whose area (0 for each of
-   them) covers nothing. The game's strips are stitched together with them: more
-   than two in five of the triangles the cull leaves in a level's frame, each of
-   which would be copied into the queue and looked at for its box */
-static inline __attribute__((always_inline)) int port_cull_no_area(float x0, float y0, float x1, float y1, float x2,
-	float y2)
+/* Return 1 for zero area with two coincident corners. Keep three distinct
+   collinear corners. The game joins strips with repeated corners, accounting
+   for more than two in five triangles left after culling in a level frame.
+   Dropping them here saves a queue copy and a bounding box calculation. */
+static inline __attribute__((always_inline)) int port_cull_coincident_corners(float x0, float y0, float x1,
+	float y1, float x2, float y2)
 {
 	float area = port_triangle_signed_double_area(x0, y0, x1, y1, x2, y2);
 	return area == 0.0f && ((x0 == x1 && y0 == y1) || (x1 == x2 && y1 == y2) || (x2 == x0 && y2 == y0));

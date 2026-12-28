@@ -210,9 +210,9 @@ static void port_pipe_prepare(unsigned long number)
 		port_pipe_hold(q);
 		d->plan = q->pixel_on ? port_pixel_plan_begin_at(&q->pixel, (unsigned)(number % port_pipe_flight)) : NULL;
 		port_pixel_plan_dark(d->plan, &q->pixel, q->mask);
-		port_raster_plan_own(d->plan, &q->target, &q->pixel, q->triangles, q->count);
-		d->list = port_pipe_list_of(d, q->count);
-		d->bands = port_raster_bands_of(&q->target, q->triangles, q->count, q->x0, q->y0, d->x1, d->y1,
+		port_raster_plan_own(d->plan, &q->target, &q->pixel, &q->triangles.band_list);
+		d->list = port_pipe_list_of(d, q->triangles.band_list.count);
+		d->bands = port_raster_bands_of(&q->target, &q->triangles.band_list, q->x0, q->y0, d->x1, d->y1,
 			q->pixel_on ? &q->pixel : NULL, d->plan, port_pipe_band_count, d->list, &d->weighed);
 		__atomic_add_fetch(&port_pixel_counts.perspective, d->weighed, __ATOMIC_RELAXED);
 	}
@@ -346,7 +346,7 @@ static void port_pipe_draw_band(struct port_pipe_draw *d, unsigned band)
 		port_raster_state_take(pixel, &q->pixel);
 		pixel->counts = &d->counts[band].c;
 	}
-	d->written[band] = port_raster_band(&q->target, q->triangles, q->count, q->x0, q->y0, d->x1, d->y1, q->mask, pixel,
+	d->written[band] = port_raster_band(&q->target, &q->triangles.band_list, q->x0, q->y0, d->x1, d->y1, q->mask, pixel,
 		d->plan, band, port_pipe_band_count, d->list);
 	if (from)
 		__atomic_add_fetch(&d->spent, port_thread_ns() - from, __ATOMIC_RELAXED);

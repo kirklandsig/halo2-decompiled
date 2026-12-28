@@ -56,13 +56,13 @@ struct port_lookup
 	BYTE *data;                                /* count slots of limit bytes */
 	DWORD limit;                               /* the data limit when it was made */
 	int count;
-	int sends;                                 /* the probes each target is to get */
-	int sent;                                  /* and those whose time has come */
+	int scheduled_rounds;                      /* one attempt per unfinished target in each round */
+	int rounds_started;                        /* includes rounds in which every send failed */
 	unsigned gap;                              /* milliseconds from one to the next */
 	bool data_only;                            /* no probes were asked for, only the data */
 	DWORD rate;
 	unsigned start;                            /* the host's clock when it began */
-	unsigned times[port_qos_probe_room];       /* the host's clock when each probe went out */
+	unsigned times[port_qos_probe_room];       /* the host's clock at the start of each round */
 	XNADDR to[port_qos_target_room];
 	XNKID kids[port_qos_target_room];          /* the key each target is asked under */
 	bool done[port_qos_target_room];
@@ -258,7 +258,7 @@ static void port_qos_measure(port_lookup *lookup, int target)
 	XNQOSINFO *info = &lookup->qos->axnqosinfo[target];
 	unsigned short trips[port_qos_probe_room];
 	int count = 0;
-	for (int probe = 0; probe < lookup->sent; probe++)
+	for (int probe = 0; probe < lookup->rounds_started; probe++)
 		if (lookup->answered[target][probe])
 			trips[count++] = lookup->trips[target][probe];
 	for (int i = 1; i < count; i++)
@@ -293,7 +293,7 @@ static void port_qos_record(const port_net_frame *frame, const BYTE *body, int s
 {
 	port_lookup *lookup = port_find_lookup(port_read_le32(body));
 	int target = body[4], probe = body[5];
-	if (!lookup || target >= lookup->count || probe >= lookup->sent || lookup->done[target] ||
+	if (!lookup || target >= lookup->count || probe >= lookup->rounds_started || lookup->done[target] ||
 		lookup->answered[target][probe] || memcmp(&lookup->kids[target], frame->kid, sizeof(XNKID)) != 0)
 		return;
 	XNQOSINFO *info = &lookup->qos->axnqosinfo[target];
@@ -329,9 +329,10 @@ static void port_qos_record(const port_net_frame *frame, const BYTE *body, int s
 static void port_qos_send(port_lookup *lookup)
 {
 	unsigned now = port_net_milliseconds();
-	if (lookup->sent == lookup->sends || (lookup->sent && now - lookup->times[lookup->sent - 1] < lookup->gap))
+	if (lookup->rounds_started == lookup->scheduled_rounds ||
+		(lookup->rounds_started && now - lookup->times[lookup->rounds_started - 1] < lookup->gap))
 		return;
-	int probe = lookup->sent++;
+	int probe = lookup->rounds_started++;
 	lookup->times[probe] = now;
 	for (int target = 0; target < lookup->count; target++)
 	{
@@ -439,7 +440,8 @@ void port_probes_run(void)
 			if (lookup->done[target])
 				continue;
 			const XNQOSINFO *info = &lookup->qos->axnqosinfo[target];
-			if ((lookup->sent == lookup->sends && info->cProbesRecv >= info->cProbesXmit) || now - lookup->start >= port_qos_wait)
+			if ((lookup->rounds_started == lookup->scheduled_rounds && info->cProbesRecv >= info->cProbesXmit) ||
+				now - lookup->start >= port_qos_wait)
 				port_qos_finish(lookup, target);
 		}
 		port_qos_send(lookup);
@@ -532,9 +534,9 @@ int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID *
 	if (!lookup)
 		return 1;
 	lookup->data_only = probes == 0;
-	lookup->sends = lookup->data_only ? (int)(port_qos_wait / port_qos_ask_time) :
+	lookup->scheduled_rounds = lookup->data_only ? (int)(port_qos_wait / port_qos_ask_time) :
 		probes > (DWORD)port_qos_probe_room ? port_qos_probe_room : (int)probes;
-	lookup->gap = lookup->data_only ? port_qos_ask_time : port_qos_send_time / (unsigned)lookup->sends;
+	lookup->gap = lookup->data_only ? port_qos_ask_time : port_qos_send_time / (unsigned)lookup->scheduled_rounds;
 	lookup->rate = bits_per_second;
 	for (int target = 0; target < lookup->count; target++)
 	{

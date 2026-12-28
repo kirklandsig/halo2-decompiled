@@ -26,6 +26,8 @@ exit %d
 """
 SETTINGS_FILE = "HALO2_PORT_DRIVE_D = COPY\r\n# HALO2_PORT_WINDOW = 0\r\nHALO2_PORT_LOG_MB = 20\r\nHALO2_PORT_GRAPHICS=vulkan\r\n" \
                 "HALO2_PORT_SOUND_ALSA_DEVICE = desk of zyxolina\r\nPORT_ONLINE_ADDRESS = 192.0.2.7\r\n"
+CURRENT_BUILD = "test build 5"
+OLDER_BUILD = "test build 4"
 VERSION = "Halo 2 (native port)\nSource: 0123456789 of 2026-01-02\n"
 # In "no copy yet", starting the program without a data folder runs play.sh,
 # whose stand-in records the question. Making a report must never prompt.
@@ -90,7 +92,7 @@ class ReportRun:
 
     def put_programs(self):
         """the scripts, the game's program and the stand-ins for the system's"""
-        how, build = self.how, "test build 5"
+        how = self.how
         for name in ("check-pc.sh", "make-report.sh"):
             shutil.copy(SCRIPTS / name, self.own)
         (self.own / "version.txt").write_text(report_cases.long_version(VERSION) if how == "a long log" else VERSION)
@@ -99,9 +101,9 @@ class ReportRun:
             script(self.own / "halo2-port", program)
             (self.own / "play.sh").write_text("#!/bin/sh\nbuild=\n")
         else:
-            script(self.own / "halo2-port",
-                   "# port build: %s\n" % ("test build 4" if how == "another build" else build) + program)
-            (self.own / "play.sh").write_text("#!/bin/sh\nbuild='%s'\n" % build)
+            build = OLDER_BUILD if how == "another build" else CURRENT_BUILD
+            script(self.own / "halo2-port", "# port build: %s\n" % build + program)
+            (self.own / "play.sh").write_text("#!/bin/sh\nbuild='%s'\n" % CURRENT_BUILD)
         script(self.tools / "uname", "case $1 in -n) echo %s ;; *) echo x86_64 ;; esac\n" % report_cases.PC)
         script(self.tools / "getent", "echo '%s:x:1000:1000:%s,room 5,,:%s:/bin/sh'\n" %
                (report_cases.USER, report_cases.PERSON, self.home))
@@ -153,7 +155,7 @@ class ReportRun:
         """[(a part's title, words it must have)]"""
         program = self.own / "halo2-port"
         total = subprocess.run(["cksum", str(program)], capture_output=True, text=True).stdout.split()[0]
-        builds = {"another build": "NOT OF ONE BUILD: the program is test build 4, play.sh is test build 5\n",
+        builds = {"another build": "NOT OF ONE BUILD: the program is %s, play.sh is %s\n" % (OLDER_BUILD, CURRENT_BUILD),
                   "a build with no name": "The build's name: none\n"}
         # The stand-in prints settings even when it exits with 127. In that case the report
         # must use settings.txt and omit private values.
@@ -164,7 +166,8 @@ class ReportRun:
         wants = [("The build",
                   "Source: 0123456789 of 2026-01-02\nThe game's program: halo2-port, %d bytes, checksum %s (cksum)\n" % (
                       program.stat().st_size, total)),
-                 ("The build", builds.get(self.how, "The build's name: test build 5\n")), ("Settings", settings),
+                 ("The build", builds.get(self.how, "The build's name: %s\n" % CURRENT_BUILD)),
+                 ("Settings", settings),
                  ("The game before it", "written by (user)\n"),
                  ("The check of this PC", "What check-pc.sh found on this PC")]
         if self.how == "as it is":

@@ -225,8 +225,16 @@ def summarise_profile_files(copy):
     if not copy.profiles_start and not end:
         return []
     before = dict(copy.profiles_start)
-    changes = ["%s %s" % (n, "is new" if n not in before else "now remembers %s" % a if a else "forgot %s" % before[n])
-               for n, a in end if before.get(n) != a]
+    changes = []
+    for name, account in end:
+        if before.get(name) == account:
+            continue
+        if name not in before:
+            changes.append("%s is new" % name)
+        elif account:
+            changes.append("%s now remembers %s" % (name, account))
+        else:
+            changes.append("%s forgot %s" % (name, before[name]))
     return ["  saved profiles (the game's profile files): at the start %s; at the end %s%s" % (
         describe_accounts(copy.profiles_start), describe_accounts(end), " (%s)" % "; ".join(changes) if changes else ", the same")]
 

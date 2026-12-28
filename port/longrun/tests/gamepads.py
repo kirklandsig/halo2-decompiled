@@ -33,12 +33,17 @@ def gamepads(folder):
         check(again == SAYS and not list(place.glob("event*")), "the same gamepad put back", again)
 
 
+def wait_until(ready):
+    """Poll every 10 ms for up to ten seconds, leaving the result for the caller to check."""
+    end = time.time() + 10
+    while time.time() < end and not ready():
+        time.sleep(0.01)
+
+
 def plugged_and_pulled(hands, asker, env, place):
     """What the program hears of a gamepad from its coming to its end."""
     hands.do("+0 plug")
-    end = time.time() + 10
-    while time.time() < end and not list(place.glob("event*")):
-        time.sleep(0.01)
+    wait_until(lambda: list(place.glob("event*")))
     p = subprocess.Popen([str(asker), str(sorted(place.glob("event*"))[-1])], env=env, stdout=subprocess.PIPE,
                          stderr=subprocess.DEVNULL, text=True)
     lines = [p.stdout.readline().strip()]
@@ -55,14 +60,12 @@ def held():
     bad = 0
     for kind, line in (("tap", "+0 tap dpad-up"), ("press", "+0 press a-button %g" % pads.STEP)):
         hands, made, read = pads.Pads(), [], threading.Event()
-        hands.make = lambda pad, what, made=made, read=read: made.append((what[0], read.is_set()))
+        hands.execute_action = lambda pad, words, made=made, read=read: made.append((words[0], read.is_set()))
         hands.read = lambda pad, button, read=read: read.is_set()
         hands.do(line)
         time.sleep(pads.STEP + 0.5)
         read.set()
-        end = time.time() + 10
-        while time.time() < end and len(made) < 2:
-            time.sleep(0.01)
+        wait_until(lambda: len(made) >= 2)
         bad += check(made == [("down", False), ("up", True)], "a %s is held until the game has read it" % kind, made)
     return bad
 
@@ -111,13 +114,13 @@ def windows_library(folder):
     first_invalid_index = 4
     os.environ["STAND_IN_PADS"] = str(folder / "pads")
     try:
-        hands.make(1, ["plug"])
+        hands.execute_action(1, ["plug"])
         for words in (["plug"], ["down", "a-button"], ["down", "right-trigger"], ["stick", "left", "-1", "0.5"]):
-            hands.make(pad, words)
+            hands.execute_action(pad, words)
         got = [state(number) for number in range(first_invalid_index + 1)]
-        hands.make(pad, ["release"])
+        hands.execute_action(pad, ["release"])
         still = state(pad_index)
-        hands.make(pad, ["unplug"])
+        hands.execute_action(pad, ["unplug"])
         gone = state(pad_index)
     finally:
         del os.environ["STAND_IN_PADS"]

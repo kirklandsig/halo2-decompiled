@@ -30,8 +30,14 @@ file beside the program, which it does not read. It shows the lines in one
 message. It skips this message in a terminal or if the caller set
 `HALO2_PORT_WINDOW`.
 
-Status 137 gets a separate warning, even in a terminal. The system killed the game, possibly for lack of memory.
-The script tries to show the warning in a separate systemd group so it can outlast the game.
+Two things are said even in a terminal, and in place of that message:
+
+- **The pictures had stopped** ([how the log says so](crashes.md#a-game-that-shows-no-new-picture)) when the game was
+  ended by Ctrl+C (130), by a request to end (5) or by force (137). The player is asked to send the report.
+- **The game was ended by force** (137) without that. The player may have done it, or the system for want of memory.
+
+After a game that was ended by force the script tries to show its message in a systemd group of its own, so that the
+message can outlast the game.
 
 ## The log
 
@@ -39,7 +45,8 @@ In `player.c`. Where nobody reads the standard error (the null device, the syste
 which older desktops collect every program's lines), the lines go to `log.txt` in the folder of the saves. The game
 before is in `log-before.txt`, and a second copy that is refused writes `log-second.txt`. A terminal, a pipe or any
 other file has a reader and is left alone; a reader that goes away does not end the game. The `play.sh` of a player's
-folder keeps a terminal run's log too, and links the last two beside itself.
+folder keeps a terminal run's log too, and links the last two beside itself. If the disk with `z:` or `n:` goes away
+and the game has waited until it is back, `log.txt` goes on behind the lines it has.
 
 One of its first lines, on both systems, says which settings the game was started with, and which of them are from
 `settings.txt`; of a folder, a file, an address or any other text, such as a device's name, it says `(given)`

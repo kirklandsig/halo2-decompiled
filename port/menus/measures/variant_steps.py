@@ -77,7 +77,8 @@ def put_setting(probe, at, setting, value):
 def variant_measurement(probe):
     """Record the edited or running variant without pressing buttons. A puts step writes and reads back
     each hexadecimal setting-value pair. A places step watches the map instead."""
-    _, what, name = probe.name.split()[:3]
+    words = probe.name.split()
+    _, what, variant_key = words[:3]
     yield lambda: True
     if what == "places":
         yield from watch_map_places(probe)
@@ -90,14 +91,15 @@ def variant_measurement(probe):
         at = at and at + EDITED_VARIANT
     puts = []
     if what == "puts":
-        for pair in probe.name.split()[2:]:
+        # The first pair doubles as the key for the reading.
+        for pair in words[2:]:
             setting, value = (int(x, 16) for x in pair.split("-"))
             before, after = put_setting(probe, at, setting, value)
             puts.append([setting, value, before, after])
     raw = read_block(probe.mem, at, VARIANT_SIZE)
     census = level_census(probe) if what == "plays" else None
     if raw:
-        probe.results.append({"level": census, "name": probe.name, "tick": probe.tick, "what": what, "variant": name,
-                             "bytes": raw[VARIANT_ENGINE:].hex()})
+        probe.results.append({"level": census, "name": probe.name, "tick": probe.tick, "what": what,
+                              "variant": variant_key, "bytes": raw[VARIANT_ENGINE:].hex()})
         if puts:
             probe.results[-1]["puts"] = puts

@@ -7,7 +7,7 @@ from pathlib import Path
 import struct
 import time
 
-from test_bench import LIBRARY_SETTING, WAVE_HEADER_BYTES
+from test_bench import LIBRARY_SETTING, WAVE_HEADER_BYTES, wave_data
 from test_build import OUT
 from test_lost_hosts import (
     auto_waits_runs, failing_host_runs, late_card_run, lost_device_runs, lost_line, silent_server_run)
@@ -123,6 +123,30 @@ def auto_takes(runs, wanted, **settings):
     runs.check(f"auto takes {wanted}" + (f" with {', '.join(settings.values())}" if settings else ""), problems)
 
 
+def start_follow_tests(bench):
+    """Start each clock test and keep its case with the process for follow_check."""
+    counted = []
+    for case in FOLLOW_CASES:
+        ppm, seconds, mode, change = case
+        arguments = [ppm, seconds, mode]
+        if change:
+            arguments.append(change)
+        counted.append((case, bench.start("follow_test", arguments)))
+    return counted
+
+
+def check_silent_outputs(runs):
+    """Check that disabling output is silent and an unknown output gives a warning."""
+    off = runs.run("off", "burst", "480")
+    off_problems = ["said " + " | ".join(off.stderr)] if off.stderr else []
+    if off.value("ACTIVE") != ["0"]:
+        off_problems.append("an output opened")
+    runs.check("off is silence, and nothing is said of it", off_problems)
+    run = runs.run("nowhere", "burst", "480")
+    warning = "sound: no output named nowhere, using silence. HALO2_PORT_SOUND_OUTPUT takes auto, pulse or alsa"
+    runs.check("an output that does not exist", [] if run.stderr == [warning] else ["said " + " | ".join(run.stderr)])
+
+
 def linux_outputs(bench, check):
     """Start the long Linux runs and perform the short checks.
     Call the returned function to collect and check the clock and output runs that are still in progress.
@@ -142,7 +166,7 @@ def linux_outputs(bench, check):
     runs.later("auto", "pulse", *silent_server_run())
     for arguments, settings, judge, comes in auto_waits_runs():
         runs.later("auto", comes, arguments, settings, judge)
-    counted = [(case, bench.start("follow_test", case[:3] + ((case[3],) if case[3] else ()))) for case in FOLLOW_CASES]
+    counted = start_follow_tests(bench)
 
     for kind in bench.outputs:
         mixer_through(bench, check, kind)
@@ -152,17 +176,7 @@ def linux_outputs(bench, check):
     auto_takes(runs, "alsa", HALO2_PORT_SOUND_PULSE_LIBRARY=NO_LIBRARY)
     auto_takes(runs, "alsa", SOUND_STAND_IN_REFUSE="pulse")
     auto_takes(runs, "silence", HALO2_PORT_SOUND_PULSE_LIBRARY=NO_LIBRARY, HALO2_PORT_SOUND_ALSA_LIBRARY=NO_LIBRARY)
-    off = runs.run("off", "burst", "480")
-    off_said = "said " + " | ".join(off.stderr)
-    off_problems = [off_said] if off.stderr else []
-    if off.value("ACTIVE") != ["0"]:
-        off_problems.append("an output opened")
-    check("off is silence, and nothing is said of it", off_problems)
-    run = runs.run("nowhere", "burst", "480")
-    check("an output that does not exist", [] if run.stderr == [
-        "sound: no output named nowhere, using silence. HALO2_PORT_SOUND_OUTPUT takes auto, pulse or alsa"]
-          else ["said " + " | ".join(run.stderr)])
-    check("the setting \"off\": silence, and nothing to say", [off_said] if off_problems else [])
+    check_silent_outputs(runs)
     for text, ms in QUEUE_SETTINGS:
         check(*queue_setting(runs.run("alsa", "burst", SETTING_FRAMES, HALO2_PORT_SOUND_QUEUE_MS=text,
                                       SOUND_STAND_IN_HOLD="0:300"), "alsa", text, ms))
@@ -189,7 +203,7 @@ def replay_problems(run, kind, wanted):
 def mixer_through(bench, check, kind):
     """The mixer's own spans through an output, held against the wave file's, and the game's capture checked separately"""
     run = bench.start("mixer_test", [], HALO2_PORT_SOUND_OUTPUT=kind).finish()
-    wanted = (OUT / "mix-check.wav").read_bytes()[WAVE_HEADER_BYTES[2]:]
+    wanted = wave_data(OUT / "mix-check.wav")
     problems = reported(run, kind) + ([] if "OUTPUT 0 1" in run.stdout else ["the output is not open"])
     problems += replay_problems(run, kind, wanted)
     check(f"{kind}: the mixer's spans ({len(wanted) // 4} frames)", problems)
@@ -238,7 +252,7 @@ def windows_outputs(bench, check):
     long_runs(runs, "windows")
     for name, pace in WINDOWS_REPLAYS:
         run = runs.run("windows", "replay", f"{bench.drive}{OUT / name}", *pace)
-        wanted = (OUT / name).read_bytes()[WAVE_HEADER_BYTES[2]:]
+        wanted = wave_data(OUT / name)
         problems = reported(run, "windows") + replay_problems(run, "windows", wanted)
         check(f"windows: the mixer's {name} {'at its own pace' if pace else 'at once'} ({len(wanted) // 4} frames)", problems)
     short_runs(runs, "windows")
@@ -262,10 +276,14 @@ def six_on_two_speakers(runs, kind):
     """Six speakers asked for on a device of two: the front pair, with the others as loud as in the stereo mix"""
     run = runs.run(kind, "six", "9600", SOUND_STAND_IN_REFUSE="six", SOUND_STAND_IN_APPEND="1", HALO2_PORT_SOUND_CHANNELS="6")
 
+    # sound_fold_down gives the centre and rear channels about 0.707 and the low channel half.
+    surround_weight, half_weight, denominator = 181, 128, 256
+
     def folded(i):
         front = (i % 7000 if i % 100 else 20000, -(i % 5000))
         rear = 5 * i % 3000 - 1500 if i % 100 else 32000
-        others = int(((3 * i % 4000 + rear) * 181 + 12345 * 128) / 256)
+        centre, low = 3 * i % 4000, 12345
+        others = int(((centre + rear) * surround_weight + low * half_weight) / denominator)
         return [max(-32768, min(32767, side + others)) for side in front]
     wanted = struct.pack("<19200h", *(value for i in range(9600) for value in folded(i)))
     said = f"sound: {kind} output: the device takes no six channels, playing them as two"

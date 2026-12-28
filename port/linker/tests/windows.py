@@ -503,3 +503,15 @@ def check_orphans(link):
         reaped = False
     return verdict("orphans", [] if parent == os.getpid() and reaped else ["the parent is %s (want %d), reaped here %s" % (
         parent, os.getpid(), reaped)], "an orphan came to this process while it was the orphans' parent")
+
+
+def check_work_names(link, out):
+    """Check the diagnostic when none or both of the called spellings have definitions."""
+    calls = [("a", "work"), ("b", "_work@0")]
+    for definitions, reason in ((set(), "none of its names (_work@0, work) is"),
+                                ({"work", "_work@0"}, "2 of its names are")):
+        with link.replaced(coff_undefined=lambda *args: calls, coff_symbols_of=lambda *args: {"port": (definitions, set())}):
+            got = link.windows_work_call(out, None, None, [], [], work="work")
+        if got != ({}, [], "not counted (%s defined by a port object)" % reason):
+            return failed("work names: %s" % (got,))
+    return passed("work names: no matching definition and ambiguous definitions")

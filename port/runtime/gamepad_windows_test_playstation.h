@@ -416,6 +416,7 @@ static void check_second_player()
 	press_report(1, -1, 128);
 	TEST_CHECK("XGetDeviceChanges", "a press of its own puts it into the next port", changes_are(2, 0));
 	HANDLE pad = open_port(1);
+	TEST_CHECK("XInputGetState", "and the game has that press too, though it is over by then", one_press_is_read(pad));
 	set_report(1, 0, 128, 128, 128, 0, 0, 8, 8);
 	reports_pass(1);
 	TEST_CHECK("XInputGetState", "and it plays there", pad && read_state(pad) && buttons_are(0, 3, 0xff) && sticks_are(-32768, -129, 128, -129));

@@ -8,7 +8,7 @@ import os
 import re
 import struct
 
-from driver import geometry, level_changes, saves, watches
+from driver import geometry, level_changes, objects, saves, watches
 from driver.enemies import Actor
 from driver.levels import level2, level3, level4
 from driver.watches import Vitality
@@ -16,7 +16,7 @@ from harness import script_copy
 from linker.scripts import Thread
 from tests.common import (AHEAD, HERE, ORIGIN, a_driver, at_third_level_end, box_reads, check, fighter,
                           framed, in_world, kept_save_reads, load_drive, scratch)
-from tests.worlds import ToyWorld
+from tests.worlds import ToyWorld, read_memory_range
 
 
 @check
@@ -573,11 +573,11 @@ def pause_that_did_not_open():
 
 
 def set_back(n, shield, **more):
-    """A driver just set back for the n-th time to one save at tick 5000, with so much of its shield, and its log."""
-    d, _, logs = a_driver()
-    d.s.update(origin=ORIGIN, start_facing=0.0, facing=AHEAD, vitality=Vitality(1.0, 1.0, 1.0, shield), restored={"tick": 5000, "n": n},
-               **more)
-    return d, logs
+    """Return the driver, commands and log after the nth return to the save at tick 5000."""
+    d, sent, logs = a_driver()
+    d.s.update(origin=ORIGIN, start_facing=0.0, facing=AHEAD, vitality=Vitality(1.0, 1.0, 1.0, shield),
+               restored={"tick": 5000, "n": n}, **more)
+    return d, sent, logs
 
 
 @check
@@ -589,17 +589,17 @@ def set_back_stand():
     for n, shield, stands in ((1, 1.0, {5001: False}), (1, 0.8, {5001: True, 5599: True, 5600: False}),
                               (1, 0.5, {5001: True, 5002: True, 5599: True, 5600: False}),
                               (3, 1.0, {5001: True, 5299: True, 5300: False})):
-        d, _ = set_back(n, shield)
+        d, _, _ = set_back(n, shield)
         for tick, stand in stands.items():
             assert d.restored(1.0, tick, ORIGIN) == stand, (n, shield, tick)
         assert "restored" not in d.s
-    d, logs = set_back(3, 1.0)
+    d, _, logs = set_back(3, 1.0)
     assert d.restored(1.0, 5001, ORIGIN)
     d.s["vitality"] = Vitality(1.0, 1.0, 1.0, 0.6)
     assert not d.restored(1.0, 5050, ORIGIN) and "falling" in logs[-1], logs
     # (a unit that runs for it does not stand there before; with a low shield it does, and its run's time begins after that)
     for shield, stood in ((0.7, 5001), (0.4, 5600)):
-        d, _ = set_back(3, shield, rush=5000)
+        d, _, _ = set_back(3, shield, rush=5000)
         assert next(t for t in range(5001, 5700) if not d.restored(1.0, t, ORIGIN)) == stood and "restored" not in d.s
         assert d.s["rush"] == (stood if shield < 0.6 else 5000), (shield, d.s["rush"])
 
@@ -609,8 +609,8 @@ def set_back_in_somebodys_view():
     """After two quick lives at one save, no minimum stand, and a fight from farther off before the first hit.
     At five quick lives and every fourth thereafter the old rule applies."""
     for quick, old_rule in ((0, True), (1, True), (2, False), (3, False), (4, False), (5, True), (6, False)):
-        d, _ = set_back(9, 1.0, quick=quick, goal=level3.GOALS.index(31), team=1,
-                        actors=[Actor(3, 95, 3, (11.0, 0.0, 0.0), 2, 2.0)])
+        d, _, _ = set_back(9, 1.0, quick=quick, goal=level3.GOALS.index(31), team=1,
+                           actors=[Actor(3, 95, 3, (11.0, 0.0, 0.0), 2, 2.0)])
         assert d.fight(1.0, 5005, ORIGIN, AHEAD) != old_rule, quick
         d.s.pop("fight")
         assert d.restored(1.0, 5010, ORIGIN) == old_rule, quick
@@ -619,7 +619,8 @@ def set_back_in_somebodys_view():
 @check
 def quick_lives_counted():
     """A life counts as a quick one by its length: the highest tick seen less the one it was set back to."""
-    d, _ = set_back(9, 1.0, quick=6, play=0.0, passed=[], goal=0, moved_once=True, start_facing_settled=True, fixed=None)
+    d, _, _ = set_back(9, 1.0, quick=6, play=0.0, passed=[], goal=0, moved_once=True,
+                       start_facing_settled=True, fixed=None)
     for highest, tick, quick in ((9000, 5000, 0), (5300, 5001, 1), (5250, 5000, 2), (5900, 5002, 0), (5100, 5000, 1)):
         d.s["max_tick"] = highest
         d.play(10.0, tick, {}, None, ORIGIN, AHEAD)
@@ -631,9 +632,7 @@ def set_back_turns_the_view():
     """After the second set back to one save the view turns to where the one stood that hit the unit, then the walk goes
     on; the first set back does not wait for it."""
     for n, turns in ((1, False), (2, True)):
-        d, sent, _ = a_driver()
-        d.s.update({"origin": (0.0, 0.0, 0.0), "start_facing": 0.0, "vitality": Vitality(1.0, 1.0, 1.0, 1.0), "facing": AHEAD,
-                     "hit_by": (0.0, 5.0, 0.0), "restored": {"tick": 5000, "n": n}})
+        d, sent, _ = set_back(n, 1.0, hit_by=(0.0, 5.0, 0.0))
         assert d.restored(1.0, 5400, ORIGIN) == turns, (n, sent)
         assert any("stick right -" in l for l in sent) == turns, sent
         d.s["facing"] = (0.0, 1.0, 0.0)
@@ -661,18 +660,31 @@ def actors_are_read():
                                                     (0x8003, 61, 2, (0.0, -2.0, 0.0)))):
         sp = watches.actor_specs(i)
         ra[sp.used], ra[sp.squad], ra[sp.team], ra[sp.place] = salt, 0x40000 | squad, team, struct.pack("<3f", *place)
-    d.actors(300, ra, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+    d.actors(300, ra, ORIGIN, AHEAD)
     got = d.s["actors"]
     assert [(a.record, a.squad, a.team) for a in got] == [(0, 60, 3), (2, 61, 2)] and d.s["team"] == 1, got
     assert "2 read (own team 1; by team 2: 1, 3: 1)" in logs[-1] and "squad 61 team 2 2.0 away at -90 degrees" in \
         logs[-1] and "squad 60 team 3 5.1 away at +37 degrees, +1.0 high" in logs[-1], logs
     assert all(w in watches.WATCHES for i in range(watches.ACTORS_WATCHED) for w in watches.actor_specs(i))
+    # (one that sits in something has its own place counted from there: its middle in the world counts)
+    pool, record, slot, seated = 0x1000, 0x5000, 2, bytearray(0x40)
+    struct.pack_into("<I", seated, objects.PARENT, 0xe2000007)
+    struct.pack_into("<3f", seated, objects.WORLD_MIDDLE, 20.0, 0.0, 2.0)
+    parts = {pool + objects.POOL_HEADER.size * slot: objects.POOL_HEADER.pack(0xe100, 1, 0, 0, record), record: bytes(seated)}
+    d.memory = lambda at, size: read_memory_range(parts.items(), at, size)
+    ra.update({watches.POOL: pool, watches.actor_specs(0).unit: 0xe1000000 | slot})
+    d.actors(300, ra, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+    assert [(a.rides, a.place[:2]) for a in d.s["actors"]] == [(True, (20.0, 0.0)), (False, (0.0, -2.0))], d.s["actors"]
+    rider = d.s["actors"][0]
+    assert 1.5 < rider.place[2] < 2.0 and d.foes((0.0, 0.0, 0.0), 30.0) == [rider], rider
+    assert not d.to_hunt((0.0, 0.0, 0.0), 30.0), "nobody goes on foot to one in a vehicle"
+    del ra[watches.actor_specs(0).unit]
     # (a hit is a drop of more than 0.002 of the shield or body; a rising shield alone is none)
     for k, (body, shield, hit) in enumerate((
             (1.0, 0.25, False), (1.0, 0.24, True), (1.0, 0.0, True), (0.99, 0.0, True),
-                                                (0.99, 0.0, False), (1.0, 0.3, False))):
+            (0.99, 0.0, False), (1.0, 0.3, False))):
         d.s["vitality"] = Vitality(30.0, 70.0, body, shield)
-        d.actors(400 + 10 * k, ra, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+        d.actors(400 + 10 * k, ra, ORIGIN, AHEAD)
         assert (d.s.get("hit_at") == 400 + 10 * k) == hit, k
 
 
@@ -776,7 +788,9 @@ def clock_offset_history():
     d, _, _ = a_driver()
     for i in range(201):
         d.steps_made(2 * i, [(i, i)])
-    assert d.s["clock_offsets"] == list(range(1, 201)) and d.s["clock_offset"] == 11
+    offsets = list(range(1, 201))
+    expected_offset = offsets[10]  # The first 5% of the 200 sorted readings are skipped.
+    assert d.s["clock_offsets"] == offsets and d.s["clock_offset"] == expected_offset
     assert sorted(d.s["made"]) == list(range(141, 201))
     d.steps_made(500, [(200, 400)])
-    assert d.s["made"][200] == 211
+    assert d.s["made"][200] == 200 + expected_offset

@@ -91,11 +91,11 @@ PORT_VK_INLINE float port_vk_over_planes(struct port_vk_plane_edges edges)
 }
 
 /* Computes the four texture coordinate planes together for each stage selected
-   by make. It also fills planes->q with the plane of 1/w. With through_w set,
+   by make. It also fills planes->q with the plane of 1/w. With divide_by_w set,
    divide each corner's coordinates by its w. Otherwise use 1 for w.
    Follow the calculations in graphics_planes.c's port_lod_planes_four.
    Returns 1 if the plane values pass the NaN checks and 0 otherwise. */
-static int port_vk_planes_four(struct port_triangle const *triangle, DWORD make, int through_w,
+static int port_vk_planes_four(struct port_triangle const *triangle, DWORD make, int divide_by_w,
 	struct port_lod_planes *planes)
 {
 	struct port_vk_plane_edges const edges = port_vk_plane_edges_of(triangle);
@@ -111,7 +111,7 @@ static int port_vk_planes_four(struct port_triangle const *triangle, DWORD make,
 	planes->q[1] = planes->q[2] = 0.0f;
 	planes->q[3] = edges.x;
 	planes->q[4] = edges.y;
-	if (through_w)
+	if (divide_by_w)
 	{
 		port_vk_four const w = { triangle->w[0], triangle->w[1], triangle->w[2], 1.0f };
 		float da01, da20;
@@ -174,7 +174,7 @@ struct port_vk_past_stage
 {
 	DWORD stage;
 	float scale[4];               /* the texel scale in u and v, twice (across x, across y) */
-	float from;                   /* past level 0 from this rho on */
+	float from;                   /* first rho past level 0, measured in squared texels per pixel squared */
 };
 struct port_vk_recording
 {
@@ -183,7 +183,7 @@ struct port_vk_recording
 	int wide;                     /* port_vk_record_wide may write its triangles */
 	struct port_vk_record_stages stages;
 	DWORD make;                   /* the stages whose planes a triangle weighed through 1/w takes */
-	float lods[4];                /* such a triangle's levels: -1 on the flat stages on, 0 on the others */
+	float lods[PORT_TEXTURE_STAGES];  /* such a triangle's levels: -1 on the flat stages on, 0 on the others */
 	int past_always;              /* such a triangle reads past level 0 whatever its rho */
 	unsigned past_stages;
 	struct port_vk_past_stage past[PORT_TEXTURE_STAGES];

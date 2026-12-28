@@ -10,7 +10,7 @@ from measures.layout import (
     UNIT_WEAPONS)
 from measures.level_things import WEAPON_SLOTS, object_address, weapon_indices
 from measures.places import PLACES_MOST, STATES_AT, STATE_SIZE, read_places, read_tag_numbers, rules_address
-from measures.variant import VARIANT_AT, VARIANT_SIZE, variant_values
+from measures.variant import VARIANT_AT, VARIANT_SIZE, engine_of, variant_values
 from runner.facts import FINISH_FLAG, GAME_OPTIONS, VARIANT_ENGINE
 from runner.memory import read_block, read_word
 from runner.screens import POOL_DATA
@@ -28,7 +28,7 @@ SCORES, SCORE_SIZE, TEAM_SCORES, TEAM_SCORE_SIZE, WINS, TEAMS_MOST = 0x308, 0x1c
 LEFT_FLAG, PLAYER_LOCAL, PLAYER_TEAM, PLAYER_HANDICAP = 2, 0x28, 0xc0, 0xc1
 PLAYER_WAIT, PLAYER_OWES, PLAYER_LIVES, PLAYER_DIED = 0x164, 0x168, 0x1ac, 0x1b4
 UNIT_PLACE, UNIT_CAMOUFLAGE = 0x30, 0x2b0
-CARRIED_POSITION = 4  # position in the tuple returned by Level.carried
+CARRIED_CAMOUFLAGE, CARRIED_POSITION = 1, 4  # fields in the tuple returned by Level.carried
 # in the rules: how near a player keeps a vehicle from being replaced
 NEAR_RULES, NEAR_BY = 0x534, 0x28
 # Flags, bombs and balls. The count precedes entries of (object, side or ball number, carrier unit, carrier player).
@@ -66,6 +66,13 @@ EXTRAS = 0x7c, 0x84                                      # the rules' grenades, 
 # (s_statborg), so the points of the round are two words into a row
 SCORE_TABLE, SCORE_WORDS = 0x304, 14
 WAIT_SLACK, BACK_SLACK, CLOCK_SLACK = 3, 40, 1.5         # ticks, ticks (a slow frame is many of them) and seconds
+
+
+def read_flag_state(raw, table, side):
+    """Read the state bits and signed countdown in seconds for SIDE's flag or bomb."""
+    state = raw[table + FLAG_STATE + side]
+    seconds, = struct.unpack_from("<h", raw, table + FLAG_SECONDS + 2 * side)
+    return state, seconds
 
 
 def read_game(mem, address):
@@ -106,9 +113,10 @@ def read_game(mem, address):
             "table": struct.unpack_from("<%dh" % SCORE_WORDS, raw, SCORE_TABLE + i * SCORE_SIZE)}
     out["hill"] = struct.unpack_from("<2i", raw, OWN_AT + HILL_AT)
     out["middle"] = struct.unpack_from("<4f", raw, OWN_AT + HILL_MIDDLE)
-    out["flags"] = [(bool(raw[OWN_AT + FLAG_STATE + t] & FLAG_AWAY),
-                     struct.unpack_from("<h", raw, OWN_AT + FLAG_SECONDS + 2 * t)[0])
-                    for t in range(TEAMS_MOST)]
+    out["flags"] = []
+    for side in range(TEAMS_MOST):
+        bits, seconds = read_flag_state(raw, OWN_AT, side)
+        out["flags"].append((bool(bits & FLAG_AWAY), seconds))
     out["juggernauts"] = struct.unpack_from("<H", raw, OWN_AT)[0]
     out["territories"] = struct.unpack_from("<3H", raw, OWN_AT + TERRITORIES_AT)
     count = min(struct.unpack_from("<I", raw, THINGS)[0], THINGS_MOST)
@@ -160,7 +168,9 @@ def start_choices(root):
 def placed(choices, value, named):
     """The listed weapon that replaces NAMED, or -1 for none. Resolve random setting 0x53 before passing VALUE."""
     way = choices.get(value)
-    return named if way is None else way if isinstance(way, int) else way.get(named, named)
+    if way is None:
+        return named
+    return way if isinstance(way, int) else way.get(named, named)
 
 
 class Level:
@@ -224,6 +234,14 @@ class Level:
                 struct.unpack_from("<3f", raw, UNIT_PLACE))
 
 
+def check_camouflage(body, hides):
+    """Return the measured camouflage and whether it matches the expected visibility."""
+    if body is None:
+        return "no player", False
+    amount = body[CARRIED_CAMOUFLAGE]
+    return "%.2f" % amount, amount > 0.5 if hides else amount < 0.05
+
+
 def player_at(probe, pad=None):
     """The player number for local user PAD on this screen, or None."""
     got = read_game(probe.mem, probe.at)
@@ -234,11 +252,6 @@ def player_at(probe, pad=None):
 def carries_something(got, player):
     """Whether a player of the game GOT has its flag, bomb or ball."""
     return any(who == player for _, _, who in got["objectives"])
-
-
-def engine_of(raw):
-    """Return the game type from the full variant bytes."""
-    return struct.unpack_from("<i", raw, VARIANT_ENGINE)[0]
 
 
 def in_hill(got, player):
@@ -264,8 +277,9 @@ def slot_state(probe, side):
     raw = read_block(probe.mem, engine and engine + OWN_AT, CHARGE_AT + 2 * BASES)
     if raw is None or not 0 <= side < BASES:
         return 0, -1, -1
-    return raw[FLAG_STATE + side], struct.unpack_from("<h", raw, FLAG_SECONDS + 2 * side)[0], struct.unpack_from(
-        "<h", raw, CHARGE_AT + 2 * side)[0]
+    state, seconds = read_flag_state(raw, 0, side)
+    charge, = struct.unpack_from("<h", raw, CHARGE_AT + 2 * side)
+    return state, seconds, charge
 
 
 def held_by(got, player):

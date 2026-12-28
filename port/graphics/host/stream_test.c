@@ -228,6 +228,8 @@ static void test_vertices(struct test_inputs *inputs)
 		for (k = 0; k < PORT_VERTEX_REGISTERS; k++)
 			for (i = 0; i < 4; i++)
 				inputs->registers[l][k][i] = test_value();
+	/* test_fill reads the registers by lane. Pointing spare lanes at lane zero,
+	   as program_test.c does for its input pointers, would leave those rows unpadded. */
 	for (l = count; l < lanes; l++)
 		memcpy(inputs->registers[l], inputs->registers[0], sizeof(inputs->registers[l]));
 	for (l = 0; l < lanes; l++)

@@ -197,7 +197,7 @@ class Checkpoint(Rule):
             s.pop("pending", None)
             self.log("%.1f s t%d: the game waits to make a checkpoint, %d ticks more: %d in the way at %s" % (
                 seconds, tick, left, len(foes), self.where(pos)))
-        if held and not k["went"] and goal_now(self) not in self.later_level().get("edges", ()):
+        if held and not k["went"]:
             self.go_back(k, tick, pos, left)
         if not held or s.get("retreat_path"):
             k["free"] = tick

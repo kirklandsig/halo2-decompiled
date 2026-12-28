@@ -19,6 +19,7 @@ from winplay.geometry import box_parts, flat, off, turned_to, volume_inside, wor
 from winplay.player.common import (
     LEVEL_BACK_SAME, LEVEL_CELL, LEVEL_RETREAT_MOST, LEVEL_SHIELD_FULL, LEVEL_VOLUME_TESTS, REVERT_BACK, VOLUME_SETTLED,
     WAY_STILL, WAY_STILL_PART)
+from winplay.player.view import release_sticks
 from winplay.player.volume import VolumeAnswer
 from winplay.player.vitals import Vitals
 from winplay.player.movers import Movers
@@ -40,7 +41,7 @@ from winplay.player.hunts import Hunts
 from winplay.player.switches import Switches
 from winplay.player.riding import Riding
 from winplay.player.blades import Blades
-from winplay.player.searching import LEVEL_FINE_CELL, SEARCH_GAIN, Searching
+from winplay.player.searching import LEVEL_FINE_CELL, SEARCH_MIN_GAIN, Searching, required_gain
 from winplay.player.plans import Plans
 from winplay.player.saves import Saves
 from winplay.player.progress import Progress
@@ -426,11 +427,6 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         self._row(second, "inside volume %d (the unit's centre at %s of %s in its frame)" % (
             self.index, " ".join("%.2f" % x for x in local), " ".join("%.2f" % e for e in self.extents)), r)
 
-    def not_inside(self, r):
-        if self.inside_since is not None:
-            self.inside_seconds += r["second"] - self.inside_since
-            self.inside_since = None
-
     def came_out(self, second, r, local):
         """Out of the box: moved by a set back, carried by the level, or walked."""
         self.not_inside(r)
@@ -494,7 +490,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         elif p.get("step") is None:
             if self.centre is not None:
                 gain = flat(before, self.centre) - flat(after, self.centre)
-                self.no_gain = 0 if gain >= 0.1 else self.no_gain + 1
+                self.no_gain = 0 if gain >= SEARCH_MIN_GAIN else self.no_gain + 1
         elif p["grid"] in (self.search, self.fine):     # (else the search it was a step of has ended)
             self.judge_step(p["step"], p["grid"], before, after, p["reads"])
 
@@ -508,7 +504,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         if free > WAY_STILL:
             still = flat(before, after) < max(WAY_STILL, WAY_STILL_PART * free)
             way["stuck"] = way.get("stuck", 0) + 1 if still else 0
-        if gain >= max(0.1, SEARCH_GAIN * free):
+        if gain >= required_gain(free):
             way["fails"] = 0
             return
         way["fails"] += 1
@@ -569,13 +565,13 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         self.ways_off, self.back_times, self.back_rest = None, [], None
         self.ways_here(self.level_count)
 
-    def set_back(self, view, pad, now, second, gt, saved=None):
+    def set_back(self, view, pad, now, second, gt, nondeath_reason=None):
         """Reset the player for game time GT. The scripts can repeat earlier waits, so forget
         which waits the player passed or skipped.
-        Pass the reason in SAVED for a reset without a death. With SAVED set to None,
-        record a death and schedule a rest at the checkpoint."""
+        Supply NONDEATH_REASON for a level change, the start of play or a reload after saving.
+        Otherwise record a death and schedule a rest at the checkpoint."""
         why = "the level was set back"
-        if saved is None:
+        if nondeath_reason is None:
             self.note_death(second, gt)
             self.backs.append({"run second": round(second, 1), "game time": [self.time_high, gt],
                                "passed": len(self.passed), "left alone": len(self.left),
@@ -583,10 +579,10 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         self.end_retreat_note(why, second)
         self.let_go(view, pad, now, "set back")
         self._row(second, "the game time went from %s back to %d: %s; the %d waits passed and %d left alone are forgotten and "
-                          "read again" % (self.time_high, gt, saved or why, len(self.passed), len(self.left)), None)
+                          "read again" % (
+                              self.time_high, gt, nondeath_reason or why, len(self.passed), len(self.left)), None)
         if self.push is not None or self.state == "walk":
-            view._step(pad, now, [("stick", ["left", "0", "0"]), ("stick", ["right", "0", "0"])],
-                       "the level: set back, the sticks let go")
+            view._step(pad, now, release_sticks(), "the level: set back, the sticks let go")
         self.push = None
         self.end_search(why, second)
         self.close_way(why, second)
@@ -602,7 +598,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         self.forget_moment(gt)
         self.forget_volumes(gt)
         self.forget_rate()
-        if saved is None:
+        if nondeath_reason is None:
             same = self.back_times and abs(gt - self.back_times[-1]) <= LEVEL_BACK_SAME
             self.back_times = (self.back_times if same else []) + [gt]
             self.back_rest = {"from": second, "of": len(self.back_times), "until": second + min(
@@ -634,8 +630,6 @@ class LevelAnswer(*PARTS, VolumeAnswer):
 
     def summary(self):
         """What the report has of the answer: its own part here, the way file's and the unit's below."""
-        inside = self.inside_seconds + (0.0 if self.inside_since is None else
-                                        max(0.0, self.last_second - self.inside_since))
         if self.search is not None:
             self.search_note.update(self.search.summary())
         if self.fine is not None:
@@ -653,8 +647,8 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             "left alone": sorted(list(t) for t in self.left),
             "distances": [[*k, d] for k, d in sorted(self.distances.items())],
             "walks": self.walks, "turns": self.turns, "steps aside": self.steps_aside, "stalls": self.stalls,
-            "seconds inside": round(inside, 1), "row count": len(self.rows), "problem": self.problem, "stands": self.stands,
-            "struck down": list(self.cuts),
+            "seconds inside": self.time_inside(), "row count": len(self.rows), "problem": self.problem,
+            "stands": self.stands, "struck down": list(self.cuts),
             "switches": [dict(volume=n["volume"], place=[round(x, 2) for x in n["place"]], presses=n["note"]["presses"],
                               moved=n["note"]["moved"], **{"run second": n["run second"]}) for n in self.switched],
             "other ways": dict((str(k), n) for k, n in sorted(self.other_ways.items())),

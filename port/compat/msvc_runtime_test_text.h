@@ -105,6 +105,8 @@ static void test_print_floats(void)
 	CHECK(!strcmp(text, "0.10000000000000001000|1152921504606847000"));
 	narrow_print(text, sizeof(text), "%.2e|%.0e|%E|%.3e", 1.125, 2.5, 12345.678, from_bits(1));
 	CHECK(!strcmp(text, "1.13e+000|3e+000|1.234568E+004|4.941e-324"));
+	narrow_print(text, sizeof(text), "%.0e|%.2E|%.0e", 0.0, -0.0, 9.5);
+	CHECK(!strcmp(text, "0e+000|-0.00E+000|1e+001"));
 	narrow_print(text, sizeof(text), "%g|%g|%g|%g|%#g|%g|%G", 0.0, 100000.0, 1000000.0, 0.0001234, 1.0, 1e-5, 2.5e-7);
 	CHECK(!strcmp(text, "0|100000|1e+006|0.0001234|1.00000|1e-005|2.5E-007"));
 	narrow_print(text, sizeof(text), "%+.1f|% .1f|%07.2f|%-7.2f|%#.0f|%5.3f", 1.25, 2.25, -1.125, 0.125, 3.0, 0.0625);

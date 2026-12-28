@@ -31,7 +31,7 @@ int __fastcall our_asked(int x) { return real_asked(x) + 100; }
 def states_options(**given):
     """What states.py's command line comes to, with these options given."""
     options = dict(tag="states", jobs=6, data=None, xbe=None, game_opt="2", flag=[], play=0, levels=0, map=0, tour=0,
-                   difficulty=None, rounded=False, windows=False, split_screen=False, checked=False)
+                   difficulty=None, rounded=False, windows=False, split_screen=False, checked=False, threads=False)
     return argparse.Namespace(**dict(options, **given))
 
 
@@ -196,7 +196,7 @@ def test_wrapped(states):
           all("--wrap=" + n.replace("@", "~") in env["CCC_OVERRIDE_OPTIONS"] for n in states.NAMES),
           "states: the command has the linker put states.cpp's functions before the game's", " ".join(states.NAMES))
     linked = sorted(f.name for f in CHECKS.iterdir() if f.suffix in (".c", ".cpp") and "_test" not in f.name)
-    check(linked == sorted([path.name for path in states.checks.MARKS] + ["promises.c", "undefined.c"]) and
+    check(linked == sorted([path.name for path in states.checks.MARKS] + ["promises.c", "races.c", "undefined.c"]) and
           states.START.endswith("=port/checks/host/states.cpp"),
           "states: states.cpp lies deeper than the files every program is linked from", " ".join(linked))
     several = states_options(play=4, levels=900, split_screen=True, checked=True)
@@ -209,6 +209,13 @@ def test_wrapped(states):
           {"HALO2_PORT_CHECKS_STATES_PLAY=4", "HALO2_PORT_DRAW_FRAMES=10s"} <= set(cmd) and
           any(w.startswith("ASAN_OPTIONS=") and w.endswith("log_path=%s/log" % states.checked_folder(several)) for w in cmd),
           "states: --checked puts the state writer and both checkers into one program, no function of the game's twice")
+    threads = states_options(play=2, levels=900, checked=True, threads=True)
+    cmd, detector = states.checked_command(threads, [])
+    check("-fsanitize=thread" in detector["CCC_OVERRIDE_OPTIONS"] and "-fsanitize=address" not in detector["CCC_OVERRIDE_OPTIONS"] and
+          all("--wrap=" + n.replace("@", "~") in detector["CCC_OVERRIDE_OPTIONS"] for n in states.NAMES) and
+          "RACES_LOG=%s/log" % states.checked_folder(threads) in cmd and
+          states.checked_folder(threads) != states.checked_folder(several),
+          "states: --threads puts the race detector in their place, and its reports into a folder of their own")
 
 
 def test_menus(states):

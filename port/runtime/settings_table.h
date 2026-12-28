@@ -19,7 +19,9 @@
    screen, where the console draws walls more cheaply and leaves some machines
    without their light; aiming with the mouse itself, as the console had no mouse;
    aiming by tilting a phone, for those who play on its screen; and, as an
-   experiment, a campaign for three or four on one screen.
+   experiment, a campaign for three or four on one screen. How the finished
+   picture lies in the window (HALO2_PORT_WINDOW_FIT) is a player's too: windows
+   and displays have every shape, and it changes nothing in the game.
 
    To add one, add its line here, run settings_test.py --write, and read it in
    the code with port_setting (host_settings.h).
@@ -80,6 +82,8 @@ ROW("`1`: full screen from the start; `0`: a window. In the game F11 or Alt+Ente
 SETTING("HALO2_PORT_WINDOW_FULLSCREEN", "0|1", "0")
 ROW("`1`: the wide picture, 16:9, as on a console set to widescreen: a level shows more to the sides, its scenes have no black bars, and two players on one screen sit side by side. The menus, the letters and the films become a third wider. `0`: the normal picture, 4:3")
 SETTING("HALO2_PORT_WIDESCREEN", "0|1", "0")
+ROW("how the picture lies in the window or on the whole screen, `any`: in its own shape and as large as fits, with black bars where there is room left over; `whole`: the same, but only whole multiples of the frame, so that its dots stay even; `stretch`: over all of it, whatever its shape, so that no bars stay around the picture and things look wider or taller. The app for Android has `stretch` on its page Settings")
+SETTING("HALO2_PORT_WINDOW_FIT", "any|whole|stretch", "any")
 ROW("`1`: in split screen walls and surfaces are drawn in full detail far away too, and vehicles and machines have their light in every window, as with one player; costs a little speed (with three players 2 in a hundred more work for the pictures of a canyon in the campaign, and 11 where a great machine stood in all three windows). `0`: as on the console, where walls get flat and paler from some way off, and a machine can be one flat shape in the second window")
 SETTING("HALO2_PORT_SPLIT_SCREEN_DETAIL", "0|1", "0")
 ROW("what draws, `vulkan`: the graphics card, which the start files ask for; `software`: the processor, many times slower")
@@ -145,8 +149,6 @@ SETTING("HALO2_PORT_LOG_MB", "0..2000", "8")
 GROUP_VARIABLES("The window and the picture in it", "window, graphics")
 ROW("the window's size in frames, 1 to 16; `auto`: the largest that fits, which the start files take")
 SETTING("HALO2_PORT_WINDOW_SCALE", "auto|1..16", "1")
-ROW("`whole`: only whole multiples of the frame, `any`: as large as the window holds")
-SETTING("HALO2_PORT_WINDOW_FIT", "any|whole", "any")
 ROW("the picture where it is no whole multiple: `nearest`, `linear` (soft) or `sharp`")
 SETTING("HALO2_PORT_WINDOW_FILTER", "nearest|linear|sharp", "nearest")
 ROW("`1`: each frame waits for the display's refresh, against tearing")

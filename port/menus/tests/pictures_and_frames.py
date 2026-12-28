@@ -8,6 +8,7 @@ import struct
 import subprocess
 import tempfile
 import time
+from typing import NamedTuple
 
 import pictures
 from runner import MENUS
@@ -39,6 +40,13 @@ def draw_picture(path, lines, shift=0, width=160, height=120):
     write_bitmap(path, width, height, data)
 
 
+class PictureComparison(NamedTuple):
+    """The two fractions of missing writing and the verdict in one row of pictures.py's report."""
+    missing_from_second: float
+    missing_from_first: float
+    different: bool
+
+
 @check
 def pictures_of_the_same_screen_are_compared_by_their_writing():
     """Checks that pictures.py compares screens by their writing and ignores a moving backdrop.
@@ -61,12 +69,16 @@ def pictures_of_the_same_screen_are_compared_by_their_writing():
             draw_picture(os.path.join(b, name + ".bmp"), lines, shift=9)
         p = run_menu_script(os.path.join(MENUS, "pictures.py"), (a, b, "--sheets", sheets), timeout=60)
         assert p.returncode == 1, p.stdout + p.stderr
-        rows = dict((line.split()[0], line) for line in p.stdout.splitlines() if line.startswith("0x"))
-        got = dict((k, (float(v.split()[3]), float(v.split()[4]), v.endswith("DIFFERENT"))) for k, v in rows.items())
-        assert got["0x6"] == (0.0, 0.0, False), got
-        assert got["0x13"][0] == 0 and got["0x13"][1] == 1 and got["0x13"][2], got
-        assert got["0xe"][0] == 1 and got["0xe"][1] == 0 and got["0xe"][2], got
-        assert got["0xd"][0] > 0.5 and got["0xd"][1] > 0.5 and got["0xd"][2], got
+        comparisons = {}
+        for line in p.stdout.splitlines():
+            if line.startswith("0x"):
+                screen, _, _, missing, extra, *_ = line.split()
+                comparisons[screen] = PictureComparison(float(missing), float(extra), line.endswith("DIFFERENT"))
+        assert comparisons["0x6"] == PictureComparison(0, 0, False), comparisons
+        assert comparisons["0x13"] == PictureComparison(0, 1, True), comparisons
+        assert comparisons["0xe"] == PictureComparison(1, 0, True), comparisons
+        moved = comparisons["0xd"]
+        assert moved.missing_from_second > 0.5 and moved.missing_from_first > 0.5 and moved.different, comparisons
         assert "only the first run has a picture of: 0x9" in p.stdout, p.stdout
         assert "only the second run has a picture of: 0x7" in p.stdout, p.stdout
         assert "4 screens compared, 4 pairs of pictures, 3 of them different" in p.stdout, p.stdout
@@ -156,6 +168,20 @@ def the_frames_of_a_press_are_counted_to_its_finished_screen():
     text = "\n".join(frame_lines(rows))
     assert "1 presses, median 10 frames" in text and "line 1, one" in text and "80%" in text, text
     assert frame_lines(rows[1:]) == []
+    # A missing or zero press time leaves the next read as the deadline. The last press uses its own final screen.
+    for at in (None, 0.0):
+        following = {**rows[1], "run second": at}
+        pair = [rows[0].copy(), following]
+        timed_presses(pair, [0.51], samples, parts)
+        assert pair[0]["frames"] == rows[0]["frames"], pair
+        following["read"] = {"second": 0.7, "on": 0x13}
+        timed_presses(pair, [0.51], samples, parts)
+        assert pair[0]["frames"] is None, pair
+    last = {**rows[0], "top after": 0x13}
+    timed_presses([last], [0.51], samples, parts)
+    assert last["frames"] == rows[0]["frames"], last
+    summary = "\n".join(frame_lines([rows[0], last]))
+    assert "2 presses" in summary and "wait 80%" in summary, summary
     assert upper_median_or_zero([]) == 0.0
     assert upper_median_or_zero([8, 1, 3, 2]) == 3
     with tempfile.TemporaryDirectory() as d:

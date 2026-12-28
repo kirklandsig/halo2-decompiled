@@ -110,11 +110,6 @@ static void test_memory_before(unsigned d, int dark)
 
 /* ---- the parts of a draw */
 
-enum { TEST_CMP_NEVER = 0x200, TEST_CMP_LESS = 0x201, TEST_ADDRESS_MIRROR = 2 };
-
-/* Flat mode reads a 2D texture. Coordinate mode uses the coordinates themselves as the color. */
-enum { TEST_MODE_FLAT = 1, TEST_MODE_COORDINATES = 4 };
-
 static void test_random_alpha_test(void)
 {
 	test_pixel.alpha_test = 1;
@@ -154,13 +149,8 @@ static struct port_sampler *test_random_sampler(unsigned stage)
 	s->address_v = address[test_next(8)];
 	s->address_w = D3DTADDRESS_WRAP;
 	s->border = test_next(2) ? test_next(0x10000) : test_next(0x10000) * 0x10001u;
-	/* Give both magnification filters equal weight and usually match them for minification. */
-	s->mag_filter = D3DTEXF_POINT + test_next(2);
-	s->min_filter = test_next(4) ? s->mag_filter : D3DTEXF_POINT + D3DTEXF_LINEAR - s->mag_filter;
-	s->mip_reads = s->mip_levels > 1 && test_next(4);
-	s->mip_filter = s->mip_reads ? D3DTEXF_POINT + test_next(2) : D3DTEXF_NONE;
-	s->lod_bias = test_next(3) ? 0.0f : 3.0f * test_part() - 0.5f;
-	test_pixel.texture_modes[stage] = TEST_MODE_FLAT;
+	test_set_filters(s, D3DTEXF_POINT + test_next(2));   /* equal chances for point and linear */
+	test_pixel.texture_modes[stage] = PORT_MODE_FLAT;
 	return s;
 }
 
@@ -266,7 +256,7 @@ static void test_random_program(void)
 	D3DPIXELSHADERDEF *p = &test_pixel.definition;
 	unsigned i, count = 1 + test_next(4), way = test_next(4), k;
 	memset(p, 0, sizeof(*p));
-	p->PSCombinerCount = 0x11000 | count;           /* each stage has constants of its own */
+	p->PSCombinerCount = TEST_SEPARATE_CONSTANTS | count;
 	for (i = 0; i < count; i++)
 	{
 		p->PSRGBInputs[i] = test_inputs(0);
@@ -317,12 +307,6 @@ static void test_random_draw(void)
 	test_random_depth_and_stencil();
 	if (test_next(16))
 	{
-		enum
-		{
-			TEST_BLEND_ZERO = 0, TEST_BLEND_SRCCOLOR = 0x300, TEST_BLEND_INVSRCCOLOR,
-			TEST_BLEND_DESTALPHA = 0x304, TEST_BLEND_INVDESTALPHA, TEST_BLEND_DESTCOLOR, TEST_BLEND_INVDESTCOLOR,
-			TEST_BLEND_MIN = 0x8007, TEST_BLEND_UNUSED = 0x8009
-		};
 		static DWORD const from[] = { D3DBLEND_ONE, D3DBLEND_ONE, D3DBLEND_SRCALPHA, D3DBLEND_SRCALPHA, D3DBLEND_SRCALPHA,
 			TEST_BLEND_INVDESTCOLOR, TEST_BLEND_ZERO, TEST_BLEND_DESTCOLOR, D3DBLEND_CONSTANTCOLOR, TEST_BLEND_DESTALPHA };
 		static DWORD const to[] = { D3DBLEND_ONE, D3DBLEND_ONE, D3DBLEND_ONE, D3DBLEND_INVSRCALPHA, D3DBLEND_INVSRCALPHA,
@@ -346,7 +330,7 @@ static void test_random_draw(void)
 		s->spread = test_next(2) ? 1 + test_next(4) : 0;
 		if (s->spread > 1)
 			s->mag_filter = s->min_filter = D3DTEXF_LINEAR;
-		test_pixel.texture_modes[stage] = test_next(12) ? TEST_MODE_FLAT : TEST_MODE_COORDINATES;
+		test_pixel.texture_modes[stage] = test_next(12) ? PORT_MODE_FLAT : PORT_MODE_COORDINATES;
 	}
 	test_random_triangles(stages, weighed, 1);
 }

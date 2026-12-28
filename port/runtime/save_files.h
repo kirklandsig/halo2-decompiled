@@ -45,6 +45,13 @@ struct port_file
 	off_t copy_length; /* a map's copy: the length the game gives its file; else 0 */
 	off_t promised;  /* that length, where the file itself is shorter (port_length_costs) */
 	int beside;      /* such a file's descriptor for the flushes beside the game, or -1 */
+	char *lasting_path; /* any file but a save's: its name on the host, */
+	int lasting_flags;  /* how to open it anew after its disk was away (lost_files.c), */
+	int returns;     /* and how often a disk had come back when it was opened */
+	uint64_t sum;    /* of what the game wrote to it from its beginning on, */
+	off_t summed;    /* so many bytes; -1: not written in order, or not in whole words of 8 bytes */
+	int in_doubt;    /* it was opened anew, and what was written last may be lost */
+	int flush_failed; /* it is to be opened anew, since its disk took no flush */
 	DWORD behind;    /* under port_flusher_lock: its bytes written since its last flush began, */
 	int owed;        /* the errno of a flush that failed, for the next write to give, */
 	int no_wait;     /* and how many flushes skip the initial wait (PORT_FLUSH_NO_WAIT) */

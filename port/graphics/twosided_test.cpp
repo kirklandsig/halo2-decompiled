@@ -21,10 +21,16 @@ static DWORD const FRONT = 0xff20c040, BACK = 0xffc04020, CLEARED = 0xff101010;
 /* v10 passed on as the back's colour (output 7) */
 static own_move const sides_program[1] = { { 10, 7 } };
 
+/* Set the front and back color inputs for both immediate and indexed draws. */
+static inline __attribute__((always_inline)) void set_side_colors(void)
+{
+	D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, FRONT);
+	D3DDevice_SetVertexDataColor(sides_program[0].from, BACK);
+}
+
 static void vertex(float x, float y, float w)
 {
-	D3DDevice_SetVertexDataColor(9, FRONT);
-	D3DDevice_SetVertexDataColor(10, BACK);
+	set_side_colors();
 	set_window_vertex(x, y, 0.5f * w, w);
 }
 
@@ -77,8 +83,7 @@ static void indexed_drawn(float left, bool turned)
 	streams[0][2] = 0;
 	D3DDevice_SetVertexShaderInputDirect((D3DVERTEXATTRIBUTEFORMAT *)table, 1, (D3DSTREAM_INPUT *)streams);
 	D3DDevice_SetIndices(NULL, 0);
-	D3DDevice_SetVertexDataColor(9, FRONT);
-	D3DDevice_SetVertexDataColor(10, BACK);
+	set_side_colors();
 	D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLELIST, VERTICES_PER_WINDING, indices);
 }
 

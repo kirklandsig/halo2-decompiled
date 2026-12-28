@@ -34,7 +34,7 @@ SEGMENT_VALUES_SHOWN = 4
 # to find the page used for system calls. Without that address, count no ranges as host pages.
 # Count ranges that start at that address or up to 65536 bytes below it. For a 64-bit process,
 # also count a range that starts at the old system call page, HOST_OLD_PAGE.
-TABLE_CALL_PAGE, HOST_PAGES, HOST_OLD_PAGE = 33, 0x10000, 0xffffffffff600000
+TABLE_CALL_PAGE, HOST_PAGE_WINDOW_BYTES, HOST_OLD_PAGE = 33, 0x10000, 0xffffffffff600000
 # Register names follow the host's order in each thread's status note.
 # MACHINES maps a machine number to (register offset, thread ID offset, format, names, IP register, SP register).
 REGS_32 = "ebx ecx edx esi edi ebp eax ds es fs gs orig_eax eip cs eflags esp ss".split()
@@ -78,7 +78,7 @@ def read_fault_file(path):
                 elif what == NOTE_TABLE:
                     page = call_page(elf, data)
                     got["host pages kept"] = sum(n for start, n in kept if page is not None and (
-                        page - HOST_PAGES <= start <= page or elf.wide and start == HOST_OLD_PAGE))
+                        page - HOST_PAGE_WINDOW_BYTES <= start <= page or elf.wide and start == HOST_OLD_PAGE))
                 elif what == NOTE_FILES:
                     got["files"] += file_note(elf, data)
             got["memory kept"] = sum(n for _, n in kept) - got["host pages kept"]
@@ -224,10 +224,12 @@ def register_words(regs, at):
             continue
         if v < SMALL:
             words.append("%s 0x%x" % (n, v))
-        elif at.kind(v)[0] == "none":
+            continue
+        mapped = at.mapped_where(v)
+        if mapped is None:
             words.append("%s no address of the process (not kept)" % n)
         else:
-            words.append("%s 0x%x (%s)" % (n, v, at.where(v)))
+            words.append("%s 0x%x (%s)" % (n, v, mapped))
     return ["its general registers, by where each points: %s" % "; ".join(words)] if words else []
 
 

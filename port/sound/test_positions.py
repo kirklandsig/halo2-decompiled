@@ -5,6 +5,7 @@ or moving_part for changes in gain as a sound moves. GlidingVoice models how the
 import math
 
 from test_reference import single
+from test_runs import wrapped_product_modulo
 from test_speakers import answer_problems
 
 # A 3D voice's bins: 6 front left, 7 front right, 8 rear left, 9 rear right. Once the game has selected its positional
@@ -20,7 +21,7 @@ FACINGS = {"ahead": (0.0, 0.0, 1.0), "turned": (1.0, 0.0, 0.0)}
 
 def known_sound(count):
     """Return the test programs' nonzero samples, alternating in sign and starting positive."""
-    return [(-1 if i % 2 else 1) * (3000 + (i * 7919 & 0xffffffff) % 5000) for i in range(count)]
+    return [(-1 if i % 2 else 1) * (3000 + wrapped_product_modulo(i, 7919, 5000)) for i in range(count)]
 
 
 def position_gains(at, forward, light):
@@ -130,8 +131,9 @@ def positions_part(bench, check):
 # The rooms' bin 10. Where the game places a sound itself it gives this bin the sound's whole power, wherever it is, so the
 # port gives the rooms a placed source at its whole level. Without the selection they take the mean of the pan's two sides.
 # Here the first room is one reflection at full level after ROOM_DELAY_FRAMES, so what the bin took comes back by itself.
+FIRST_ROOM_EFFECT = 9
 ROOM_DELAY_FRAMES = 7200
-ROOM_LINE = f"ROOM 9 {ROOM_DELAY_FRAMES}"
+ROOM_LINE = f"ROOM {FIRST_ROOM_EFFECT} {ROOM_DELAY_FRAMES}"
 
 
 def reflection(left, right, x):

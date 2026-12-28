@@ -379,7 +379,7 @@ static int TEST_SYSTEM_CALL settling_wait(struct test_message *message, void *wi
 	for (;;)
 	{
 		int got;
-		if (asked && !system_peek(message, NULL, 0, 0, 0))
+		if (asked && !system_peek(message, NULL, 0, 0, PORT_SYSTEM_LEAVE))
 		{
 			pthread_mutex_lock(&settle_lock);
 			settles_done = asked;
@@ -564,22 +564,25 @@ static void post_wheel(int amount)
 static void *test_moments(void *unused)
 {
 	uint32_t began = system_ticks();
-	int had = 0, reads = 1, lines = 0, first = 1;
+	/* Treat an initial missing size as a loss. Only the first recovery
+	   after starting without a size needs a line of its own. */
+	int ever_had_size = 0, last_had_size = 1, first = 1;
+	int lines = 0;
 	while (lines < 50)
 	{
 		struct test_rect rect = {0, 0, 0, 0};
 		char text[100];
-		int now = system_window_rect(system_desktop(), &rect) && rect.right > rect.left && rect.bottom > rect.top &&
+		int has_size = system_window_rect(system_desktop(), &rect) && rect.right > rect.left && rect.bottom > rect.top &&
 			system_metric(TEST_DISPLAY_WIDTH) > 0 && system_metric(TEST_DISPLAY_HEIGHT) > 0;
-		if ((had && reads && !now) || (!had && now && !first) || (first && !now))
+		if ((last_had_size && !has_size) || (!last_had_size && !ever_had_size && has_size))
 		{
 			snprintf(text, sizeof(text), "%lu ms: the display read no size%s", (unsigned long)(system_ticks() - began),
-				now ? " until then" : first ? " from the start" : "");
+				has_size ? " until then" : first ? " from the start" : "");
 			test_line("MOMENT", "display", text);
 			lines++;
 		}
-		had |= now;
-		reads = now;
+		ever_had_size |= has_size;
+		last_had_size = has_size;
 		first = 0;
 		test_sleep_by_the_pc(5);
 	}
@@ -592,7 +595,7 @@ static const struct
 	const char *name;
 	void (*run)(void);
 } test_modes[] = {
-	{"frames", mode_frames}, {"input", mode_input}, {"resize", mode_resize}, {"wide", mode_wide},
+	{"frames", mode_frames}, {"input", mode_input}, {"resize", mode_resize}, {"wide", mode_wide}, {"stretch", mode_stretch},
 	{"scale-auto", mode_scale_auto}, {"fullscreen-display", mode_fullscreen_display}, {"display", mode_display},
 	{"close-stuck", mode_close_stuck}, {"answer", mode_answer}, {"no-display", mode_no_display},
 	{"script", mode_script}, {"display-fail", mode_display_fail}, {"display-none", mode_display_none},

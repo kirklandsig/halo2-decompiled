@@ -107,7 +107,7 @@ static int test_rewrite(void)
 {
 	struct port_sampler s;
 	float const over[4] = { 255, 255, 255, 255 };
-	DWORD palette[256] = { 0xff112233, 0xff445566 };
+	DWORD palette[PORT_PALETTE_ENTRIES] = { 0xff112233, 0xff445566 };
 	BYTE indices[4] = { 0, 1, 1, 0 };
 	uint32_t images[3][16], wanted[3][16], texels[4];
 	int i, k;
@@ -144,7 +144,7 @@ static struct
 } sums;
 static float const full[4] = { 255, 255, 255, 255 };
 static BYTE *memory;
-static DWORD palette[256];
+static DWORD palette[PORT_PALETTE_ENTRIES];
 static float *values;
 static uint32_t *bytes;
 
@@ -157,7 +157,7 @@ static void random_texture(struct test_format const *f, struct port_sampler *s)
 	/* some of the memory anew, blocks of two like colours among it */
 	for (k = 0; k < TEST_BYTES / 256; k++)
 		((DWORD *)(void *)memory)[test_next() % (TEST_BYTES / 4)] = test_next() % 8 ? test_next() : 0x84108410u;
-	for (k = 0; k < 256; k++)
+	for (k = 0; k < PORT_PALETTE_ENTRIES; k++)
 		palette[k] = test_next();
 	s->on = 1;
 	s->kind = port_sampler_kind_of(f->format);
@@ -284,31 +284,37 @@ static void random_textures(void)
 		sums.decoded_faces == sums.levels - sums.refused && !sums.different);
 }
 
+static uint32_t const refusal_marker = 0x5a5a5a5au;
+
+/* Return true if both readers refuse the texture and each leaves the first word intact. */
+static int both_readers_refuse(struct port_sampler const *s)
+{
+	bytes[0] = refusal_marker;
+	return !port_sampler_decode_bytes(s, 0, 0, bytes) && bytes[0] == refusal_marker &&
+		!port_sampler_bytes(s, 0, 0, full, (BYTE *)bytes) && bytes[0] == refusal_marker;
+}
+
 /* Which textures each byte reader refuses. The last case, a swizzled level seven
    texels wide, is read by port_sampler_decode_bytes alone. */
 static void byte_reader_limits(void)
 {
-	struct port_sampler s;
-	uint32_t mark = 0x5a5a5a5au;
-	memset(&s, 0, sizeof(s));
+	struct port_sampler s = { 0 };
 	s.kind = port_sampler_kind_of(0x12);
 	s.bytes = 4;
 	s.bits = memory;
 	s.width = 4097;
 	s.height = 1;
-	s.pitch = 4097 * 4;
+	s.pitch = s.width * s.bytes;
 	s.mip_levels = 1;
+	bytes[0] = refusal_marker;
 	test_check("a level wider than 4,096 texels is left to the other way",
-		!port_sampler_decode_bytes(&s, 0, 0, &mark) && mark == 0x5a5a5a5au);
+		!port_sampler_decode_bytes(&s, 0, 0, bytes) && bytes[0] == refusal_marker);
 	s.width = 4;
 	s.volume = 1;
-	bytes[0] = mark;
-	test_check("so is a volume", !port_sampler_decode_bytes(&s, 0, 0, &mark) &&
-		!port_sampler_bytes(&s, 0, 0, full, (BYTE *)bytes) && bytes[0] == mark && mark == 0x5a5a5a5au);
+	test_check("so is a volume", both_readers_refuse(&s));
 	s.volume = 0;
 	s.signs = 1;
-	test_check("and a texture with a part under the colour sign", !port_sampler_decode_bytes(&s, 0, 0, &mark) &&
-		!port_sampler_bytes(&s, 0, 0, full, (BYTE *)bytes) && bytes[0] == mark && mark == 0x5a5a5a5au);
+	test_check("and a texture with a part under the colour sign", both_readers_refuse(&s));
 	s.signs = 0;
 	s.swizzled = 1;
 	s.width = s.mips[0].width = 7;

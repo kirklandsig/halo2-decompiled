@@ -105,8 +105,9 @@ static void port_test(void)
 		result.preferred = path_is_right_corner_preferred(&start, &end, &path.center, &path.previous,
 			&path.current) ? 1.0f : 2.0f;
 		point2f origin = { start.x, 0.0f }, endpoint = { start.y, 0.0f };
-		point2f reflected = { end.x, 0.0f - end.y }, target = { path.center.x, 0.0f };
-		result.mirrored = path_is_right_corner_preferred(&origin, &endpoint, &end, &reflected, &target) ? 1.0f : 2.0f;
+		point2f reflected = { end.x, 0.0f - end.y }, current_on_axis = { path.center.x, 0.0f };
+		result.mirrored = path_is_right_corner_preferred(&origin, &endpoint, &end, &reflected,
+			&current_on_axis) ? 1.0f : 2.0f;
 #ifndef __OPTIMIZE__
 		/* The mirrored ways are equally long. Here both are rounded alike, so the right one is never the shorter. */
 		expected.mirrored = 2.0f;

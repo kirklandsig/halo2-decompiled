@@ -230,7 +230,7 @@ static void save_held_from_reading()
 	TEST_CHECK("CloseHandle", "a save that cannot be read, and then not be written: it stays as it was", good &&
 		campaign_is(g_number) && !left_over());
 	watch();
-	g_untold = "/savename.port";
+	g_refused_status_suffix = "/savename.port";
 	const bool beside_it = save_campaign(++g_number) && g_renames == 2;
 	unwatch();
 	TEST_CHECK("CloseHandle", "a file that may be a save's is written beside the old one", beside_it && campaign_is(g_number));
@@ -279,6 +279,8 @@ static void make_interrupted_save(const BYTE (&older)[CAMPAIGN + MARK])
 	make_file(g_campaign_host, "cut", 3);
 }
 
+static bool is_there(const char *path); /* saves_test_names.h */
+
 /* Check how the runtime recovers a save from its complete .port-whole copy.
    The program can stop between the last steps of a save, or the system can
    remove the old name first. The copy must survive a failed write in place.
@@ -317,7 +319,7 @@ static void ended_between_its_steps()
 	make_file(beside(g_campaign_host, ".port-whole"), older, sizeof(older));
 	DeleteFileA(g_campaign);
 	TEST_CHECK("DeleteFileA", "a file that is deleted does not come back", list() == 1 &&
-		GetFileAttributesA(g_campaign) == 0xFFFFFFFF && !left_over());
+		!is_there(g_campaign) && !left_over());
 	save_campaign(++g_number);
 }
 
@@ -338,6 +340,7 @@ static void left_by_ended_programs()
 static void rights_and_links()
 {
 	char aim[1100], found[1100];
+	/* access checks only whether this caller can write the replacement. */
 	chmod(g_campaign_host, 0640);
 	bool good = save_campaign(++g_number) && campaign_is(g_number);
 	TEST_CHECK("CloseHandle", "the file's rights stay", good && access(g_campaign_host, HOST_WRITE_ACCESS) == 0);
@@ -415,9 +418,20 @@ static void profile()
 	TEST_CHECK("CloseHandle", "a profile is written in the same way", good);
 }
 
+/* Delete the unfinished save and return true if the original profile and campaign reappear together. */
+static bool delete_unfinished_save(DWORD campaign, bool hold_names)
+{
+	const bool renamed = rename_save(g_name, g_other_name, 0, true);
+	g_hold_names = hold_names;
+	XDeleteSaveGame("u:\\", g_other_name);
+	g_hold_names = false;
+	return renamed && list() == 1 && open_save(OPEN_EXISTING) &&
+		read_back(g_profile, PROFILE) == 4 && campaign_is(campaign);
+}
+
 static void new_name_for_a_save()
 {
-	DWORD kept = g_number;
+	const DWORD kept = g_number;
 	bool good = rename_save(g_name, g_other_name, 3) && list() == 1 &&
 		!open_save(OPEN_EXISTING) && open_save(OPEN_EXISTING, g_other_name) &&
 		read_back(g_profile, PROFILE) == 3 && campaign_is(kept);
@@ -435,17 +449,10 @@ static void new_name_for_a_save()
 	TEST_CHECK("XDeleteSaveGame", "the old one stays on the disk until the new one's file is written, but not in the list", good);
 	good = open_save(OPEN_EXISTING) && save_profile(4) && !host_there(old) && read_back(g_profile, PROFILE) == 4;
 	TEST_CHECK("CloseHandle", "and goes then", good && list() == 1);
-	/* the player deletes the new one, which was never written */
-	good = rename_save(g_name, g_other_name, 0, true);
-	XDeleteSaveGame("u:\\", g_other_name);
-	TEST_CHECK("XDeleteSaveGame", "a new name that was never written goes: the old save is back", good && list() == 1 &&
-		open_save(OPEN_EXISTING) && read_back(g_profile, PROFILE) == 4 && campaign_is(kept));
-	good = rename_save(g_name, g_other_name, 0, true);
-	g_hold_names = true;
-	XDeleteSaveGame("u:\\", g_other_name);
-	g_hold_names = false;
-	TEST_CHECK("XDeleteSaveGame", "the old name held for a moment then: it is back at the next search", good && list() == 1 &&
-		open_save(OPEN_EXISTING) && read_back(g_profile, PROFILE) == 4 && campaign_is(kept));
+	TEST_CHECK("XDeleteSaveGame", "a new name that was never written goes: the old save is back",
+		delete_unfinished_save(kept, false));
+	TEST_CHECK("XDeleteSaveGame", "the old name held for a moment then: it is back at the next search",
+		delete_unfinished_save(kept, true));
 }
 
 /* Interrupt a rename while the selected operation is blocked. Return true

@@ -23,6 +23,11 @@ def move_command(way, yaw):
     return "stick left %.3f %.3f" % move_stick(-math.sin(off), math.cos(off))
 
 
+def project_step(pos, way, reach):
+    """Return the endpoint of a horizontal step of length reach in world direction way, in radians."""
+    return pos[0] + reach * math.cos(way), pos[1] + reach * math.sin(way), pos[2]
+
+
 class Steps:
     """One step at a time, in f["step"]: the tick and the place it began at, its way in the world, and what it is
     for."""
@@ -58,22 +63,27 @@ class Steps:
         return [(0, move_command(st["way"], yaw)),
                 (max(1, st["t0"] + duration - tick), "stick left 0 0")]
 
+    def has_trail_footing(self, to):
+        """Return True if the unit has stood near the proposed endpoint at about the same height."""
+        return any(flat(to, p) <= 0.5 and abs(p[2] - to[2]) <= 0.6 for p in self.s.get("trail") or ())
+
     def footing(self, pos, way, reach=STEP_WIDE):
         """Whether a step from pos along way (radians, in the world) has footing where an edge is near. The level's
         floors are checked at reach, the unit's trail usually at STEP_WIDE."""
-        to = pos[0] + reach * math.cos(way), pos[1] + reach * math.sin(way), pos[2]
         if self.level in (6, 7):
-            return self.tower_footing(to)
+            return self.tower_footing(project_step(pos, way, reach))
         if self.s.get("later"):
             return self.later_footing(pos, way, reach)
         if self.goal not in levels.EDGES:
             return True
-        known = self.platform_footing(to, reach) if self.goal == "aboard5" else None
-        if known is not None:
-            return known
-        if self.goal != "aboard5":
-            to = pos[0] + STEP_WIDE * math.cos(way), pos[1] + STEP_WIDE * math.sin(way), pos[2]
-        return any(flat(to, p) <= 0.5 and abs(p[2] - pos[2]) <= 0.6 for p in self.s.get("trail") or ())
+        if self.goal == "aboard5":
+            to = project_step(pos, way, reach)
+            known = self.platform_footing(to, reach)
+            if known is not None:
+                return known
+        else:
+            to = project_step(pos, way, STEP_WIDE)
+        return self.has_trail_footing(to)
 
     def step_back(self, f, place, pos, tick):
         """A step away from an enemy at place, or to one side where the last one met a wall; none where no way

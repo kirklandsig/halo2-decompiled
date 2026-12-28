@@ -27,8 +27,8 @@ static bool takes(long territory)
 	memset(packet, 0, sizeof(packet));
 	stream_set_buffer(&stream, packet, sizeof(packet));
 	stream.mode = _bitstream_mode_writing;
-	stream.bit_position = k_match_update_field_count + HOLDERS_FLAG_BITS;  /* Skip the absent fields. The next bit marks player 0's update as present. */
-	bitstream_write_number(&stream, 1, 1);
+	stream.bit_position = k_match_update_field_count + HOLDERS_FLAG_BITS;  /* Skip the absent fields. */
+	stream_write_bit(&stream, true);  /* Player 0 has an update. */
 	bitstream_write_number(&stream, territory + 1, k_territory_index_bits);
 	start_reading(&stream, packet, sizeof(packet), 0);
 	return definition.read_update(0, &flags, sizeof(update), &update, &stream) &&
@@ -37,13 +37,13 @@ static bool takes(long territory)
 
 static void port_test(void)
 {
-	enum { BYTES = 8 };
+	enum { BYTES = 8, LAST_TERRITORY_INDEX = (1 << k_territory_index_bits) - 2 };
 	s_bitstream stream;
 	dword read = 0;
 
 	limit_check(takes(NONE) && takes(0) && takes(k_maximum_territories - 1), "a player at one of the eight, or at none, is taken");
 	limit_check(!takes(k_maximum_territories), "one at a ninth is refused");
-	limit_check(!takes(14), "one at the last that the bits can name is refused");
+	limit_check(!takes(LAST_TERRITORY_INDEX), "one at the last that the bits can name is refused");
 
 	/* The message ends after two zero bits that say the teams and round state are absent.
 	   The next bit would say whether a flag follows that tells us if the game has finished. */

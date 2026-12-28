@@ -119,6 +119,14 @@ def emitted(symbols):
     return set(name for name, kind, size in symbols if kind in STRONG_TYPES or kind in WEAK_TYPES)
 
 
+def emitted_name(name, names):
+    """Return the emitted symbol, its constructor or destructor variant, or None if neither was emitted."""
+    if name in names:
+        return name
+    variant = other_variant(name)
+    return variant if variant in names else None
+
+
 Try = collections.namedtuple("Try", "number forms plain_inline symbols skipped log text record")
 
 
@@ -166,7 +174,7 @@ class Unit:
         """The names of the entries an object emits. A constructor or destructor counts by its other variant too, to which
         the names bridge can jump when the game's source has no virtual bases."""
         names = emitted(symbols or ())
-        return set(name for name, _, _ in self.entries if name in names or other_variant(name) in names)
+        return {name for name, _, _ in self.entries if emitted_name(name, names) is not None}
 
     def make(self):
         """Compiles the unit and says what became of each function; self.symbols are its object's when it may take the place of
@@ -212,10 +220,13 @@ class Unit:
         self.symbols = best.symbols
         kinds = dict((name, kind) for name, kind, _ in best.symbols)
         for name, plain, _ in self.entries:
-            if name in names or other_variant(name) in names:
-                said = "kept" + FORM_WORDS[best.forms[name]] + \
-                    ("" if name in names else " as its other variant %s (the Linux-names bridge jumps to it)" % other_variant(name)) + \
-                    (", __forceinline as inline" if best.plain_inline else "")
+            actual = emitted_name(name, names)
+            if actual is not None:
+                said = "kept" + FORM_WORDS[best.forms[name]]
+                if actual != name:
+                    said += " as its other variant %s (the Linux-names bridge jumps to it)" % actual
+                if best.plain_inline:
+                    said += ", __forceinline as inline"
             else:
                 local = kinds.get(name, "?") in FILE_LOCAL_TYPES
                 reason = "file-local (static) in its file" if local else "the unit does not emit it"

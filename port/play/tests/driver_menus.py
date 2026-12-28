@@ -80,6 +80,7 @@ def menus_by_their_screens():
 def menus_back_from_a_new_profile():
     """If selecting a saved profile opens the name keyboard, press B to return to the title. On the next
     attempt, wait longer for the profile list to settle."""
+    screen_transition = 9.0  # Seconds from a successful press until Screens shows the next menu.
     kept = (PROFILES, 1, 1, 2, A)
     screens = tuple("screen 0x%x," % screen for screen in (PROFILES, KEYBOARD))
     for way, after in (("saved", [AT_MAIN, GOES_ON]), ("levels:easy", [AT_MAIN, TO_LEVELS, AT_LEVELS])):
@@ -87,14 +88,16 @@ def menus_back_from_a_new_profile():
         assert m.done() and not m.wrong, (m.wrong, m.logs)
         assert m.sent[1:5] == [(PROFILES, A), (KEYBOARD, B), (TITLE, START), (PROFILES, A)], m.sent
         pressed = [float(l.split()[1]) for l in m.logs if any(screen in l for screen in screens)]
-        assert len(pressed) == 3 and pressed[2] - pressed[1] >= 9.0 + menus.MENU_LATE, m.logs
+        assert len(pressed) == 3 and pressed[2] - pressed[1] >= screen_transition + menus.MENU_LATE, m.logs
         assert sum(", back:" in l for l in m.logs) == 1, m.logs
 
 
 @check
 def menus_press_again():
     """A press the game did not take is made again, not sooner than MENU_AGAIN."""
-    m = Screens("new", [(MAIN_MENU, 0, 1, 5, A)]).play(5.0 + menus.MENU_SHOWN + menus.MENU_AGAIN + 1.0)
+    m = Screens("new", [(MAIN_MENU, 0, 1, 5, A)])
+    first_display = m.up
+    m.play(first_display + menus.MENU_SHOWN + menus.MENU_AGAIN + 1.0)
     assert m.presses(MAIN_MENU) == [A, A] and any("again (2)" in l for l in m.logs), m.logs
 
 

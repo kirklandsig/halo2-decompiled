@@ -15,7 +15,7 @@ struct sound { uint8_t *data[8]; int line[8]; uint8_t **planes; int width, heigh
 enum { form_room = 256, block_room = 256, sound_room = 1024, buffer_padding = 64 };
 /* The stand-in gives each channel a separate array from format 5 on,
    even for format numbers the reader does not recognize. */
-enum { format_s16 = 1, format_float = 3, first_planar_format = 5, format_s16_planar = 6, format_float_planar = 8 };
+enum { format_float = 3, first_planar_format = 5, format_float_planar = 8 };
 /* Its errors are the system's numbers below zero: EAGAIN, ENOMEM and EINVAL. */
 enum { no_sound_yet = -11, no_memory = -12, wrong_form = -22 };
 enum { music_kind = 0x161 }; /* the format's number in the music's header */

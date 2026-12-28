@@ -135,6 +135,8 @@ static void run_sent(void)
 	}
 }
 
+enum { WALK_SEND_WAIT_SECONDS = 20 };
+
 /* Return 1 if the window answered in time. The walk allows a busy host
    20 seconds from before it queues the message. The stuck-thread test
    in window_test_system.c starts its caller-dependent timeout under the
@@ -152,7 +154,7 @@ static intptr_t PORT_SYSTEM_CALL my_send(void *window, uint32_t message, uintptr
 		return 1;
 	}
 	clock_gettime(CLOCK_REALTIME, &until);
-	until.tv_sec += 20;
+	until.tv_sec += WALK_SEND_WAIT_SECONDS;
 	one = calloc(1, sizeof(*one));
 	one->message = message;
 	one->wparam = wparam;
@@ -180,7 +182,7 @@ static intptr_t PORT_SYSTEM_CALL my_send(void *window, uint32_t message, uintptr
 static void tell(uint32_t message, uintptr_t wparam, intptr_t lparam)
 {
 	uintptr_t answer;
-	my_send(THE_WINDOW, message, wparam, lparam, 0, 2000, &answer);
+	my_send(THE_WINDOW, message, wparam, lparam, 0, 0, &answer);
 }
 
 /* Return the index of the connected display that contains the most of the rectangle.
@@ -287,6 +289,13 @@ static void on_a_display(rect_t *rect)
 	rect->bottom = height;
 }
 
+/* Apply the restore rectangle on a connected display. The caller holds pc_lock. */
+static void apply_restore_rect(void)
+{
+	on_a_display(&pc.normal);
+	pc.at = pc.normal;
+}
+
 static void maximise(void)
 {
 	const struct display *display;
@@ -307,8 +316,7 @@ static void restore(void)
 {
 	hold();
 	pc.style &= ~MAXIMISED;
-	on_a_display(&pc.normal);
-	pc.at = pc.normal;
+	apply_restore_rect();
 	let();
 	placed(1);
 }
@@ -556,8 +564,7 @@ static int PORT_SYSTEM_CALL my_set_placement(void *window, const struct port_sys
 {
 	hold();
 	pc.normal = placement->normal;
-	on_a_display(&pc.normal);
-	pc.at = pc.normal;
+	apply_restore_rect();
 	let();
 	if (placement->show == SHOWN_MAXIMISED)
 		maximise();
@@ -1004,10 +1011,7 @@ static void show_minimised_window(void)
 	hold();
 	pc.minimised = 0;
 	if (titled() && !(pc.style & MAXIMISED))
-	{
-		on_a_display(&pc.normal);
-		pc.at = pc.normal;
-	}
+		apply_restore_rect();
 	let();
 	placed(1);
 	go(1);

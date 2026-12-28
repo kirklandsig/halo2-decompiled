@@ -1,11 +1,13 @@
-/* port/runtime/log_test.cpp: the limit to the log's length (log_limit.c,
-   port_log_watch), in a program whose lines go to log.txt: on Linux because
-   nobody reads its standard error (test.py starts it on the null device),
-   on Windows as a start file has it, the file beside the program opened so
-   that others may read it and no more.
+/* port/runtime/log_test.cpp tests how port_log_watch (log_limit.c) limits
+   the size of log.txt by cutting lines from the middle. Start at main
+   for the writers and log_file_checks in output_checks.py for the checks
+   on the resulting file.
 
-   HALO2_PORT_TEST_MODE says what it does; what is in the log afterwards
-   output_checks.py looks at (log_file_checks):
+   On Linux test.py directs standard error to the null device so the
+   runtime uses log.txt. On Windows own_log opens the file as the program
+   does at startup, allowing others to read it but not write it.
+
+   HALO2_PORT_TEST_MODE selects the run.
 
    - long: numbered lines past the limit twice, each time until the log is
      short again;
@@ -107,7 +109,7 @@ static long length_now()
 
 /* the limit of 1 MB these runs set: a log that ends right below it is not
    cut any more */
-static const long most = 1 << 20;
+static const long LOG_LIMIT_BYTES = 1 << 20;
 
 /* Writes lines numbered from from through to, including both ends.
    Each line has 100 bytes before any Windows newline conversion.
@@ -134,9 +136,9 @@ static void lines(char who, long from, long to)
 
 static bool short_again()
 {
-	for (int i = 0; i < 400 && length_now() > most; i++)
+	for (int i = 0; i < 400 && length_now() > LOG_LIMIT_BYTES; i++)
 		Sleep(50);
-	return length_now() <= most;
+	return length_now() <= LOG_LIMIT_BYTES;
 }
 
 /* one of two threads that write at once. On a busy PC one may be done long
@@ -161,7 +163,7 @@ static void crash_during_cut(bool can_finish)
 {
 	printf("done ok\n");
 	fflush(NULL);
-	for (int i = 0; i < 5000 && !g_cutting && (!can_finish || length_now() > most); i++)
+	for (int i = 0; i < 5000 && !g_cutting && (!can_finish || length_now() > LOG_LIMIT_BYTES); i++)
 		Sleep(1);
 	*(volatile long *)8 = 1;
 }
@@ -195,7 +197,7 @@ int main()
 		lines('a', 1, 30000);
 		TEST_CHECK("port_log_watch", "the log is short again within seconds", short_again());
 		lines('a', 30001, 30010);
-		TEST_CHECK("port_log_watch", "and the next lines come right after", length_now() <= most + 2000);
+		TEST_CHECK("port_log_watch", "and the next lines come right after", length_now() <= LOG_LIMIT_BYTES + 2000);
 		lines('a', 30011, 60000);
 		if (mode_is("crash"))
 			crash_during_cut(true);

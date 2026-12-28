@@ -427,6 +427,16 @@ void WINAPI port_Direct3D_CreateDevice(UINT adapter, port_d3ddevtype type, void 
 	port_vblank_start();
 }
 
+/* Install the three frame buffers after a reset attempt and select the available drawing targets. */
+static void port_frame_buffers_install(struct port_resource *const buffers[3])
+{
+	port_graphics.back_buffer = buffers[0];
+	port_graphics.front_buffer = buffers[1];
+	port_graphics.depth_buffer = buffers[2];
+	port_graphics.render_target = buffers[0] ? &buffers[0]->header.surface : NULL;
+	port_graphics.depth_target = buffers[2] ? &buffers[2]->header.surface : NULL;
+}
+
 /* D3DDevice_Reset applies new presentation settings to an existing device.
    render_device_configure supplies the size, depth format, swap effect and
    interval. The game keeps its frame buffer surfaces and the views it makes
@@ -449,11 +459,7 @@ void WINAPI port_D3DDevice_Reset(D3DPRESENT_PARAMETERS *parameters)
 	port_graphics.back_buffer = port_graphics.front_buffer = port_graphics.depth_buffer = NULL;
 	if (!port_frame_buffers_create(parameters))
 	{
-		port_graphics.back_buffer = old[0];
-		port_graphics.front_buffer = old[1];
-		port_graphics.depth_buffer = old[2];
-		port_graphics.render_target = old[0] ? &old[0]->header.surface : NULL;
-		port_graphics.depth_target = old[2] ? &old[2]->header.surface : NULL;
+		port_frame_buffers_install(old);
 		return;
 	}
 	port_graphics.parameters = *parameters;
@@ -487,11 +493,7 @@ void WINAPI port_D3DDevice_Reset(D3DPRESENT_PARAMETERS *parameters)
 		else if (old[i])
 			port_resource_free(old[i]);
 	}
-	port_graphics.back_buffer = fresh[0];
-	port_graphics.front_buffer = fresh[1];
-	port_graphics.depth_buffer = fresh[2];
-	port_graphics.render_target = fresh[0] ? &fresh[0]->header.surface : NULL;
-	port_graphics.depth_target = fresh[2] ? &fresh[2]->header.surface : NULL;
+	port_frame_buffers_install(fresh);
 }
 
 /* D3DDevice_Release stops the vertical blank thread, frees the push

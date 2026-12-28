@@ -34,7 +34,7 @@ static long chosen(long looks, long not_random, dword seed)
 
 static void port_test(void)
 {
-	bool right = true, last = false;
+	bool draws_match = true, chose_last = false;
 
 	part.permutations = (s_model_permutation_mapping *)memory_before_a_wall(FAR_MORE * sizeof(s_model_permutation_mapping));
 	model.region_count = 1;
@@ -52,17 +52,19 @@ static void port_test(void)
 
 		while (wanted - FIRST_ELIGIBLE + 1 < draw)
 			wanted++;
-		right = right && look == wanted && seeds.deterministic_seed == port_seed;
-		last = last || look == FIRST_ELIGIBLE + ROOM - 1;
+		draws_match = draws_match && look == wanted && seeds.deterministic_seed == port_seed;
+		chose_last = chose_last || look == FIRST_ELIGIBLE + ROOM - 1;
 	}
-	limit_check(right && last, "each of 32 is chosen by the random number");
+	limit_check(draws_match && chose_last, "each of 32 is chosen by the random number");
 	limit_check(told == 0, "nothing is said");
+
+	bool within_limit = true;
 	for (dword i = 1; i < SEED_LIMIT; i++)
 	{
 		long look = chosen(ROOM + 1, 0, i * SPREAD);
-		right = right && look >= 0 && look < ROOM;
+		within_limit = within_limit && look >= 0 && look < ROOM;
 	}
-	limit_check(right, "the 33rd is never chosen");
+	limit_check(within_limit, "the 33rd is never chosen");
 	limit_check(told > 0, "the limit is told");
 	long look = chosen(FAR_MORE, 0, 1);
 	limit_check(look >= 0 && look < ROOM, "nor is one of many more");

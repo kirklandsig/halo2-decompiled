@@ -61,6 +61,7 @@ KEYS = {
     "other_way": ("last_fight", "(tick, way): until then it goes that way round, past what held it"),
     "ring_at": ("last_fight", "(tick, place, jumps): where it stands on the ring since then, None while it stands to look"),
     "at_floor": ("last_fight", "the unit's place on the round floor, None off it"),
+    "chief_still_since": ("last_fight", "(tick, position) when the last opponent began standing still"),
     "window_open": ("last_fight", "whether the opponent could be hurt, as last told"),
     "floor_told_at": ("last_fight", "the tick the log was last told of both places"),
 }

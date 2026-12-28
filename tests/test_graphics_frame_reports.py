@@ -11,6 +11,9 @@ def reports(monkeypatch, tmp_path):
     monkeypatch.syspath_prepend(str(port))
     monkeypatch.syspath_prepend(str(port / "graphics"))
     import frame_tests
+    import watch_tests
+
+    monkeypatch.setattr(watch_tests, "OUT", tmp_path)
 
     monkeypatch.setattr(frame_tests, "OUT", tmp_path)
     return frame_tests
@@ -125,3 +128,22 @@ def test_writer_reports_what_matched_when_notes_lag(reports):
     assert not test.failed
     assert all("size and checksum of frame 2" in report[i] for i in (0, 2, 3))
     assert "with notes for frame 1" in report[-1]
+
+
+@pytest.mark.parametrize("mode", ["headless-window", "vulkan-window"])
+def test_window_replaces_stale_files_and_captures_the_requested_frame(reports, mode, tmp_path, monkeypatch):
+    host_settings = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "SDL_VIDEO_DRIVER")
+    for setting in host_settings + ("SDL_VIDEODRIVER",):
+        monkeypatch.setenv(setting, "host")
+    runtime = tmp_path / "window-runtime" / ("frame_test-" + mode)
+    runtime.mkdir(parents=True)
+    (runtime / "stale").touch()
+    run = reports.Run("frame_test", mode, number=7)
+    assert not any(runtime.iterdir())
+    assert run.env["XDG_RUNTIME_DIR"] == str(runtime)
+    assert all(setting not in run.env for setting in host_settings)
+    assert run.env["SDL_VIDEODRIVER"] == run.env["HALO2_PORT_WINDOW_DRIVER"] == reports.WINDOW_DRIVER
+    assert run.env["HALO2_PORT_GAMEPADS"] == "0"
+    assert run.env["HALO2_PORT_FRAME_NUMBER"] == "7"
+    assert run.env["HALO2_PORT_WINDOW_FRAME_FILE"] == str(run.frame_file)
+    assert "HALO2_PORT_FRAME_FILE" not in run.env

@@ -50,8 +50,8 @@ RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g",
 # The Windows program's: the host layer, which gives it and the port's other host code C's and POSIX's calls, and the
 # runtime's files for Windows and for both systems.
 WINDOWS_HOST_LAYER = ["host_windows.c", "host_windows_files.c", "host_windows_threads.c"]
-WINDOWS_RUNTIME = ["clock_threads.c", "game_waits.c", "errors.c", "handles.c", "files.c", "file_search.c", "map_copies.c",
-                   "disc_files.c", "disc_image.c", "paths.c", "drives.c", "times.c", "memory.c", "code_memory.c", "console.c",
+WINDOWS_RUNTIME = ["clock_threads.c", "game_waits.c", "errors.c", "handles.c", "files.c", "file_search.c", "lost_files.c",
+                   "map_copies.c", "disc_files.c", "disc_image.c", "paths.c", "drives.c", "times.c", "memory.c", "code_memory.c", "console.c",
                    "map_packs.c", "map_pack_records.c", "saves.c", "save_full_disk.c", "save_folders.c", "save_contents.c",
                    "save_renames.c", "save_names.c", "save_search.c", "save_signatures.c", "input.c", "gamepad_script.c",
                    "gamepad_windows.c", "gamepad_windows_maps.c", "gamepad_reports.c", "gamepad_reports_send.c",
@@ -71,7 +71,7 @@ WINDOWS_TEST_LIBRARIES = {
                                   "port_fake_motor_hook": "port_fake_motor_hook,DATA",
                                   "port_fake_slow_hook": "port_fake_slow_hook,DATA",
                                   "GetRawInputDeviceList": "_port_fake_device_list@12",
-                                  "GetRawInputDeviceInfoA": "_port_fake_device_told@16",
+                                  "GetRawInputDeviceInfoA": "_port_fake_device_info@16",
                                   "joyGetDevCapsA": "_port_fake_joy_caps@12",
                                   "joyGetPosEx": "_port_fake_joy_state@8",
                                   "joyConfigChanged": "_port_fake_joy_anew@4",
@@ -115,6 +115,7 @@ FAMILIES = [
     ("files", "files_test.cpp"),
     ("drive d: as the image of a disc", "disc_files_test.cpp"),
     ("the copies of the maps", "map_copies_test.cpp"),
+    ("a disk that goes away and comes back", "lost_files_test.cpp"),
     ("the drives' folders", "drives_test.cpp"),
     ("saves at the program's end", "finish_test.cpp"),
     ("a save cut off", "saves_test.cpp"),
@@ -205,6 +206,8 @@ LINUX_TEST_WRAPS = {"gamepad_script_test.cpp": CLOCK_WRAPS,
                     "files_test.cpp": ["readdir64", "opendir"],
                     # (the clock's name with 32 and with 64 bits)
                     "map_copies_test.cpp": ["write", "fsync", "ftruncate64", "__clock_gettime64", "clock_gettime"],
+                    # (a file's status with 32 and with 64 bits)
+                    "lost_files_test.cpp": ["open64", "read", "pread64", "write", "fsync", "__stat64_time64", "stat64"],
                     "gamepad_kinds_test.cpp": ["dlopen", "dl_iterate_phdr"], "saves_test.cpp": saves_test.LINUX_WRAPS}
 
 

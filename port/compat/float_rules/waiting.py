@@ -7,7 +7,7 @@ also checks when an update to a field forces the game to read it again from memo
 
 import re
 
-from float_rules.forms import EDGE, EDGES, FIELD, IN_DOUBLE, LIBRARY, LOAD, MATHS, NAME, PLACE, STORE
+from float_rules.forms import EDGE, EDGES, FIELD, IN_DOUBLE, LIBRARY, LOAD, MATHS, NAME, STORE
 
 
 def find_expression_end(f, i):
@@ -273,14 +273,6 @@ def read_back(function, on):
     Return {name: (the line of the store, the line of that use or None)}."""
     f, found = function, {}
 
-    def record(pointer):
-        """the pointer that an address was worked out from"""
-        while True:
-            m = PLACE.match(f.lines[f.defined.get(pointer, 0)])
-            if not m or m.group(1) != pointer:
-                return pointer
-            pointer = m.group(2)
-
     def loads(i):
         """the addresses that the expression of line i reads floats from"""
         for x in f.operands(i):
@@ -297,7 +289,7 @@ def read_back(function, on):
         if i not in on or f.steps[i][0] != "binary" or f.block[i] != f.block[s]:
             continue
         read = list(loads(i))
-        if m.group(2) not in read or all(record(p) == record(m.group(2)) for p in read):
+        if m.group(2) not in read or all(f.base_pointer(p) == f.base_pointer(m.group(2)) for p in read):
             continue
         behind = [u for u in f.uses[m.group(1)] if u > s and f.block[u] == f.block[s]]
         near = behind and not any(f.stores[k] or f.lines[k].startswith("  store ") for k in range(s + 1, behind[0]))

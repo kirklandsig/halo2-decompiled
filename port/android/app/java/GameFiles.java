@@ -29,6 +29,7 @@ final class GameFiles {
 
     enum Fault { TOO_DEEP, PACKED, NO_LIST, NO_MAP }
 
+    private static final int MAX_FOLDER_PATH_LENGTH = 512;
     static final String level = "maps/*.map";
     // The folder of the player's map packs. The game finds a pack at most
     // packDepth folders below it (PACK_DEPTH, port/runtime/map_packs.c). As
@@ -73,7 +74,7 @@ final class GameFiles {
 
     // What a folder holds, by its names in lower case. Of the game folder only the four that the game uses.
     private SortedMap<String, Entry> inside(String folder, String path) throws IOException {
-        if (!folders.add(folder) || path.length() > 512)
+        if (!folders.add(folder) || path.length() > MAX_FOLDER_PATH_LENGTH)
             throw new IOException();
         SortedMap<String, Entry> inside = new TreeMap<>();
         for (Entry item : tree.children(folder)) {

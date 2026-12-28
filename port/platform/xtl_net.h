@@ -162,11 +162,7 @@ struct timeval
 int __stdcall port_fd_isset(long s, fd_set *set);
 #define FD_SET(s, set) \
 	do { \
-		DWORD port_i; \
-		for (port_i = 0; port_i < (set)->port_count; port_i++) \
-			if ((set)->port_sockets[port_i] == (long)(s)) \
-				break; \
-		if (port_i == (set)->port_count && (set)->port_count < PORT_FD_CAPACITY) \
+		if ((set)->port_count < PORT_FD_CAPACITY && !port_fd_isset((long)(s), (set))) \
 			(set)->port_sockets[(set)->port_count++] = (long)(s); \
 	} while (0)
 #define FD_ISSET(s, set) port_fd_isset((long)(s), (set))

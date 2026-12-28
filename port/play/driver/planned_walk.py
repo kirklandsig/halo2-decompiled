@@ -20,6 +20,7 @@ OFF_THE_WAY, UNDER_IT = 2.5, 1.6            # so far beside its line, or under i
 JUMP_AFTER, JUMP_AGAIN_AFTER, ASIDE_AFTER, GIVEN_UP_AFTER = 35, 75, 110, 200
 NO_PLAN_AFTER = 240.0       # seconds after which a question to the planner is asked again
 CARRIED_OFF = 1.0           # and so far from where it was asked, for the answer leads back there
+RIM = 3                     # so many cells of the floor's map a rim is wide at the most, before the fall behind it
 # times a goal sends the unit back to its checkpoint, and ticks a way that was shut counts toward that
 SENT_BACK, SENT_BACK_FOR = 2, 1500
 WayPlace = collections.namedtuple("WayPlace", "x y z how")     # how to come there: "walk", "jump", "drop" or "carried"
@@ -401,7 +402,8 @@ class PlannedWalk:
     def later_footing(self, pos, way, reach):
         """Return True if the unit can try a step in direction way without walking into a fall.
         Check for falls within 0.4 of the line up to 0.5 past its end. A wall across the line stops the
-        check because it blocks the step. Without a current floor map, allow only a step toward a place
+        check because it blocks the step, but a floor's rim is drawn like one: with a fall within RIM cells
+        behind it, it is no wall. Without a current floor map, allow only a step toward a place
         where the unit has stood. On a car, allow only a step straight back toward its centerline.
         The floor map does not show where the car ends."""
         if self.middle_line():
@@ -419,13 +421,13 @@ class PlannedWalk:
             y = pos[1] + along * math.sin(way) + aside * math.cos(way) - g["corner"][1]
             i, j = int(y // size), int(x // size)
             return rows[i][j] if 0 <= i < len(rows) and 0 <= j < len(rows[i]) else "o"
-        k = 1
-        while k * 0.2 <= reach + 0.5:
-            if ground(k * 0.2, 0.0) == "#":
-                return True
-            if "o" in (ground(k * 0.2, 0.0), ground(k * 0.2, 0.4), ground(k * 0.2, -0.4)):
+        cells = 1
+        while cells * size <= reach + 0.5:
+            if ground(cells * size, 0.0) == "#":
+                return not any(ground((cells + n) * size, 0.0) == "o" for n in range(1, RIM + 1))
+            if "o" in (ground(cells * size, aside) for aside in (0.0, 2 * size, -2 * size)):
                 return False
-            k += 1
+            cells += 1
         return True
 
     def later_safe(self, pos, to, reach):

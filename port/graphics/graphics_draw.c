@@ -80,7 +80,8 @@ void port_draw_held_run(void)
 		return;
 	port_draw_held_count = 0;
 	port_time_enter(PORT_TIME_VERTEX);
-	/* (the lanes past n up to the next four repeat lane 0) */
+	/* Immediate vertices occupy the last n consecutive slots. Stream draws can scatter
+	   results by index. Pad the last group of four with copies of lane 0 and discard their output. */
 	for (l = 0; l < lanes; l++)
 	{
 		inputs[l] = (float const (*)[4])port_draw_held[l < n ? l : 0];

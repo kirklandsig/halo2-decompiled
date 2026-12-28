@@ -126,47 +126,92 @@ def frames_checked(lines, missing=2):
     return [0] * missing
 
 
-def picture_check_results(result, test, expected):
-    """Count passes and failures and return the diagnostics to print after the scene summary."""
+def numbered_checksums(lines, name):
+    """Keep the checksums in output order, including repeated frames."""
+    pattern = re.compile(re.escape(name) + r" \d+ ([0-9a-f]{8})")
+    return [match[1] for line in lines if (match := pattern.fullmatch(line))]
+
+
+def picture_checks(result, test):
+    """Return passes, individual failure lines and the reason for an incomplete run, if any.
+
+    Depth prints that reason in its summary. The other tests print it after the individual failures.
+    """
     name = test.removesuffix("_test.cpp")
     checks = result["calls"].get(name, [])
-    problems = ["  FAIL %s: %s" % (name, what) for state, what in checks if state != "PASS"]
-    failed = len(problems)
+    failures = ["  FAIL %s: %s" % (name, what) for state, what in checks if state != "PASS"]
+    stopped = None
     if result["status"] != 0 or not result["done"]:
-        problems.append("%s: stopped early or failed (exit %s)" % (test, result["status"]))
-    elif len(checks) != expected:
-        problems.append("%s: %d checks, not the %d it has" % (test, len(checks), expected))
-    return len(checks) - failed, failed, problems
+        stopped = "stopped early or failed (exit %s)" % result["status"]
+    return len(checks) - len(failures), failures, stopped
 
 
-def run_outside_test(objs, log, report):
-    """outside_test.cpp in each of OUTSIDE_MODES; returns 0 when its checks pass (and with the backend's check
-    every presented frame was compared and none differed)"""
+def picture_check_results(result, test, expected):
+    """Count passes and failures and return the diagnostics to print after the scene summary."""
+    good, problems, stopped = picture_checks(result, test)
+    failed = len(problems)
+    if stopped:
+        problems.append("%s: %s" % (test, stopped))
+    elif good + failed != expected:
+        problems.append("%s: %d checks, not the %d it has" % (test, good + failed, expected))
+    return good, failed, problems
+
+
+def run_scene_test(objs, log, report, test, modes, expected, subject, summary):
+    """Run each available mode and check the scene's results and minimum number of compared frames."""
+    checks, min_frames = expected
     status = 0
-    for mode in OUTSIDE_MODES:
-        env = picture_environment(mode)
-        result = run_test(OUTSIDE_TEST, objs, log, env=env, tag=mode)
+    for mode in modes:
+        result = run_test(test, objs, log, env=picture_environment(mode), tag=mode)
         if result is None:
-            report.append("%s: did not build" % OUTSIDE_TEST)
+            report.append("%s: did not build" % test)
             return 1
         lines = result["output"].splitlines()
-        backend = backend_name(lines)
-        if mode != "headless" and not backend.startswith("vulkan"):
-            report.append("triangles outside the draw's rectangle (%s, %s): NOT RUN: no Vulkan here" % (OUTSIDE_TEST, mode))
+        if mode != "headless" and not backend_name(lines).startswith("vulkan"):
+            report.append("%s (%s, %s): NOT RUN: no Vulkan here" % (subject, test, mode))
             continue
-        good, failed, problems = picture_check_results(result, OUTSIDE_TEST, OUTSIDE_CHECKS)
-        counts = [re.match(r"^outside \d: (\d+) triangles left out, (\d+) draws", line) for line in lines]
-        counts = [(int(m.group(1)), int(m.group(2))) for m in counts if m]
+        good, failed, problems = picture_check_results(result, test, checks)
         compared = frames_checked(lines)
-        held = compared[1] == 0 and (mode != "vulkan-check" or compared[0] >= OUTSIDE_FRAMES)
-        report.append("triangles outside the draw's rectangle left out (%s, %s): %d triangles and %d whole draws; %d checks "
-                      "pass, %d fail%s" % (OUTSIDE_TEST, mode, sum(c[0] for c in counts), sum(c[1] for c in counts), good,
-                                           failed, "; frames compared %d, different %d" % tuple(compared)
-                                           if mode == "vulkan-check" else ""))
+        held = compared[1] == 0 and (mode != "vulkan-check" or compared[0] >= min_frames)
+        line = summary(lines, mode, good, failed)
+        if mode == "vulkan-check":
+            line += "; frames compared %d, different %d" % tuple(compared)
+        report.append(line)
         report.extend(problems)
         if problems or not held:
             status = 1
     return status
+
+
+def outside_summary(lines, mode, good, failed):
+    """Sum the triangles and whole draws discarded across all scenes."""
+    triangles = draws = 0
+    for line in lines:
+        match = re.match(r"outside \d: (\d+) triangles left out, (\d+) draws", line)
+        if match:
+            triangles += int(match[1])
+            draws += int(match[2])
+    return ("triangles outside the draw's rectangle left out (%s, %s): %d triangles and %d whole draws; "
+            "%d checks pass, %d fail" % (OUTSIDE_TEST, mode, triangles, draws, good, failed))
+
+
+def run_outside_test(objs, log, report):
+    """Check the pictures with triangles outside the draw's rectangle discarded."""
+    return run_scene_test(objs, log, report, OUTSIDE_TEST, OUTSIDE_MODES, (OUTSIDE_CHECKS, OUTSIDE_FRAMES),
+                          "triangles outside the draw's rectangle", outside_summary)
+
+
+def stipple_summary(lines, mode, good, failed):
+    """Include the first description of the stipple pattern's holes."""
+    scene = next((line[len("stipple "):] for line in lines if line.startswith("stipple ")), "no scene")
+    return "the stipple's holes (%s, %s): %d checks pass, %d fail; %s" % (STIPPLE_TEST, mode, good, failed, scene)
+
+
+def run_stipple_test(objs, log, report):
+    """Check the holes left by the stipple pattern in each drawing mode."""
+    return run_scene_test(objs, log, report, STIPPLE_TEST, STIPPLE_MODES, (STIPPLE_CHECKS, STIPPLE_FRAMES),
+                          "the stipple's holes", stipple_summary)
+
 
 # the colours of a triangle's front and back (twosided_test.cpp), by each of the vertex stage's ways and on the backend;
 # and the gamma ramp the game sends, in the frame file and in the window's frame (gamma_test.cpp)
@@ -203,15 +248,14 @@ def run_depth_test(objs, log, report):
         if settings is not None and not backend.startswith("vulkan"):
             report.append("equal-depth passes (%s, %s): NOT RUN: no Vulkan here" % (DEPTH_TEST, mode))
             continue
-        checks = result["calls"].get("depth", [])
-        good = sum(1 for state, _ in checks if state == "PASS")
+        good, failures, stopped = picture_checks(result, DEPTH_TEST)
         told = [line[len("depth "):] for line in lines if line.startswith("depth ")]
         if first is None:
             first = told
         compared = frames_checked(lines)
         on_float = any("32-bit float depth" in line for line in lines)
         wrong = []
-        if good != len(checks) or len(checks) != DEPTH_CHECKS:
+        if failures or good != DEPTH_CHECKS:
             wrong.append("%d of %d checks pass" % (good, DEPTH_CHECKS))
         if told != first:
             wrong.append("not the headless run's counts and depth words")
@@ -223,45 +267,15 @@ def run_depth_test(objs, log, report):
             bands = re.findall(r"raster wide check: at the end, (\d+) bands drawn both ways, (\d+) different", result["output"])
             if not bands or int(bands[-1][0]) == 0 or int(bands[-1][1]) != 0:
                 wrong.append("bands drawn both ways and different: %s" % (bands[-1:] or "none counted"))
-        if result["status"] != 0 or not result["done"]:
-            wrong.append("stopped early or failed (exit %s)" % result["status"])
+        if stopped:
+            wrong.append(stopped)
         report.append("equal-depth passes (%s, %s): %d checks pass, %d fail%s" % (
-            DEPTH_TEST, mode, good, len(checks) - good, "; FAIL " + "; ".join(wrong) if wrong else ""))
-        for state, what in checks:
-            if state != "PASS":
-                report.append("  FAIL depth: %s" % what)
+            DEPTH_TEST, mode, good, len(failures), "; FAIL " + "; ".join(wrong) if wrong else ""))
+        report.extend(failures)
         if wrong:
             status = 1
             for line in told:
                 report.append("    " + line)
-    return status
-
-
-def run_stipple_test(objs, log, report):
-    """stipple_test.cpp in each of STIPPLE_MODES; returns 0 when its checks pass (and with the backend's check
-    at least STIPPLE_FRAMES frames are compared and none differ)"""
-    status = 0
-    for mode in STIPPLE_MODES:
-        env = picture_environment(mode)
-        result = run_test(STIPPLE_TEST, objs, log, env=env, tag=mode)
-        if result is None:
-            report.append("%s: did not build" % STIPPLE_TEST)
-            return 1
-        lines = result["output"].splitlines()
-        backend = backend_name(lines)
-        if mode != "headless" and not backend.startswith("vulkan"):
-            report.append("the stipple's holes (%s, %s): NOT RUN: no Vulkan here" % (STIPPLE_TEST, mode))
-            continue
-        good, failed, problems = picture_check_results(result, STIPPLE_TEST, STIPPLE_CHECKS)
-        compared = frames_checked(lines)
-        held = compared[1] == 0 and (mode != "vulkan-check" or compared[0] >= STIPPLE_FRAMES)
-        report.append("the stipple's holes (%s, %s): %d checks pass, %d fail; %s%s" % (
-            STIPPLE_TEST, mode, good, failed,
-            next((line[len("stipple "):] for line in lines if line.startswith("stipple ")), "no scene"),
-            "; frames compared %d, different %d" % tuple(compared) if mode == "vulkan-check" else ""))
-        report.extend(problems)
-        if problems or not held:
-            status = 1
     return status
 
 
@@ -371,7 +385,7 @@ def run_spread_test(objs, log, report):
         if mode.startswith("vulkan") and not backend.startswith("vulkan"):
             report.append("reads along the slant (%s, %s): NOT RUN: no Vulkan here" % (SPREAD_TEST, mode))
             continue
-        pictures[mode] = [line.split()[2] for line in lines if re.match(r"spread \d+ [0-9a-f]{8}$", line)]
+        pictures[mode] = numbered_checksums(lines, "spread")
         counts = frames_checked(lines, missing=4)
         frames = frames_of(mode)
         if not (len(pictures[mode]) == frames and result["status"] == 0 and result["done"]):
@@ -392,12 +406,12 @@ def run_spread_test(objs, log, report):
                 status = 1
                 report.append("  FAIL spread (%s): %s" % (mode, what))
     # The default and single-read runs must differ on every frame or agree on every frame.
-    several = sum(a != b for a, b in zip(pictures["headless"], pictures["one-read"]))
+    differing_frames = sum(a != b for a, b in zip(pictures["headless"], pictures["one-read"]))
     report.append("reads along the slant (%s): %d runs, %d pictures, %s; %s" % (
         SPREAD_TEST, len(results), sum(len(made) for made in pictures.values()), "the same on both paths" if not status else "NOT the same on both paths",
-        "%d of them others than with one read" % several if several else "the software path takes one read here, and so does the "
-        "backend"))
-    if several not in (0, SPREAD_FRAMES):
+        "%d of them others than with one read" % differing_frames if differing_frames else
+        "the software path takes one read here, and so does the backend"))
+    if differing_frames not in (0, SPREAD_FRAMES):
         status = 1
     return status
 
@@ -426,7 +440,7 @@ def run_combine_test(objs, log, report):
         if mode != "headless" and not backend.startswith("vulkan"):
             report.append("random colour programs (%s, %s): NOT RUN: no Vulkan here" % (COMBINE_TEST, mode))
             continue
-        pictures[mode] = [line.split()[2] for line in lines if re.match(r"combine \d+ [0-9a-f]{8}$", line)]
+        pictures[mode] = numbered_checksums(lines, "combine")
         counts = frames_checked(lines, missing=4)
         wrong = []
         if not (len(pictures[mode]) == COMBINE_FRAMES and result["status"] == 0 and result["done"]):
@@ -511,9 +525,8 @@ def run_water_test(objs, log, report):
         if mode != "headless" and not backend.startswith("vulkan"):
             report.append("the water (%s, %s): NOT RUN: no Vulkan here" % (WATER_TEST, mode))
             continue
-        checks = result["calls"].get("water", [])
-        good = sum(1 for state, _ in checks if state == "PASS")
-        pictures[mode] = [line.split()[2] for line in lines if re.match(r"water \d+ [0-9a-f]{8}$", line)]
+        good, failures, stopped = picture_checks(result, WATER_TEST)
+        pictures[mode] = numbered_checksums(lines, "water")
         compared = frames_checked(lines)[:2]
         held = compared == [WATER_FRAMES, 0] if mode == "vulkan-check" else True
         same = len(set(pictures[mode])) == WATER_PICTURES and pictures[mode] == pictures.get("headless")
@@ -522,16 +535,14 @@ def run_water_test(objs, log, report):
         brought = next((int(line.split()[-1]) for line in lines if line.startswith("brought back ")), -1)
         held = held and (brought == 0 or mode == "vulkan-check")
         report.append("the water (%s, %s): %d checks pass, %d fail; %d pictures%s, %d brought back%s" % (
-            WATER_TEST, mode, good, len(checks) - good, len(pictures[mode]), "" if mode == "headless" else
+            WATER_TEST, mode, good, len(failures), len(pictures[mode]), "" if mode == "headless" else
             ", the headless device's" if same else ", NOT the headless device's", brought,
             "; frames compared %d, different %d" % tuple(compared) if mode == "vulkan-check" else ""))
-        for state, what in checks:
-            if state != "PASS":
-                report.append("  FAIL water: %s" % what)
-        if not (good == len(checks) == WATER_CHECKS and held and same and result["status"] == 0 and result["done"]):
+        report.extend(failures)
+        if stopped:
+            report.append("%s: %s" % (WATER_TEST, stopped))
+        if failures or stopped or good != WATER_CHECKS or not held or not same:
             status = 1
-            if result["status"] != 0 or not result["done"]:
-                report.append("%s: stopped early or failed (exit %s)" % (WATER_TEST, result["status"]))
     return status
 
 

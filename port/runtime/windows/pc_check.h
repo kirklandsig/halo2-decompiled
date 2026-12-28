@@ -23,9 +23,9 @@ struct port_version
 PORT_IMPORT int __stdcall PeekNamedPipe(void *pipe, void *data, unsigned long size, unsigned long *got,
 	unsigned long *there, unsigned long *left);
 PORT_IMPORT unsigned long __stdcall GetModuleFileNameW(void *module, port_wide *name, unsigned long size);
-PORT_IMPORT int __stdcall MultiByteToWideChar(unsigned int letters, unsigned long flags, const char *from, int from_size,
+PORT_IMPORT int __stdcall MultiByteToWideChar(unsigned int code_page, unsigned long flags, const char *from, int from_size,
 	port_wide *to, int to_size);
-PORT_IMPORT int __stdcall WideCharToMultiByte(unsigned int letters, unsigned long flags, const port_wide *from,
+PORT_IMPORT int __stdcall WideCharToMultiByte(unsigned int code_page, unsigned long flags, const port_wide *from,
 	int from_size, char *to, int to_size, const char *instead, int *lost);
 PORT_IMPORT int __stdcall TerminateProcess(void *process, unsigned int status);
 PORT_IMPORT void *__stdcall GetCurrentProcess(void);
@@ -35,7 +35,7 @@ PORT_IMPORT int __stdcall GetVolumeInformationW(const port_wide *volume, port_wi
 PORT_IMPORT unsigned int __stdcall GetDriveTypeW(const port_wide *volume);
 PORT_IMPORT unsigned long __stdcall GetFileAttributesW(const port_wide *path);
 PORT_IMPORT unsigned int __stdcall GetACP(void);
-PORT_IMPORT int __stdcall SetConsoleOutputCP(unsigned int letters);
+PORT_IMPORT int __stdcall SetConsoleOutputCP(unsigned int code_page);
 PORT_IMPORT int __stdcall IsWow64Process(void *process, int *answer);
 PORT_IMPORT int __stdcall GetComputerNameW(port_wide *name, unsigned long *size);
 PORT_IMPORT unsigned long __stdcall GetConsoleProcessList(unsigned long *list, unsigned long size);
@@ -52,6 +52,7 @@ struct port_file_times
 };
 int __cdecl _futime64(int file, struct port_file_times *times);
 
+#define UTF_8 65001u
 #define STILL_RUNNING 259
 #define NOT_THERE 0xffffffffu
 /* a new process's console has no window */
@@ -102,8 +103,6 @@ int run_part(const char *name, char *text, size_t size, unsigned long *status, i
 void narrow(char *to, size_t size, const port_wide *from);
 char lower(char c);
 int holds(const char *text, const char *name);
-/* how many letters come before the first of marks */
-size_t up_to(const char *text, const char *marks);
 /* a name as the text file may hold it, or the words for one left out */
 const char *outside_words(char *to, size_t size, const char *from);
 

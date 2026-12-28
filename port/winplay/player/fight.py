@@ -52,6 +52,7 @@ FIGHT_TRACK, FIGHT_SNAP = 15.0, 30.0    # after a longer turn the trigger goes d
 PULL_SNAP = 10.0                # and that for a weapon fired pull by pull
 FIGHT_JUDGED = 1.0              # what a burst did is judged after so many seconds,
 TOLD_LEAST = 0.02               # and has told when the enemy has so much less
+BLOW_MISS_MAX_LOSS = 0.05       # maximum combined loss of body and shield that still counts as a missed blow
 BLOW_JUDGED = 0.5               # seconds before checking damage from a blow
 GRENADE_JUDGED = 2.0            # seconds before checking damage from a grenade
 FIGHT_HOLD = 5                  # ticks a push that only holds the trigger lasts
@@ -216,7 +217,7 @@ class Fight:
                 v["max shield"] <= 0.0 or foes[0]["distance"] <= self.close_most(u) or self.finishing(foes, second):
             return False
         if self.target is None:
-            may = self.stand_for is not None or self.nothing is not None
+            may = self.stand_for is not None or self.without_target_since is not None
         else:
             may = self.state == "walk"
         return may and self.retreat is None and (self.retreat_quiet is None or second >= self.retreat_quiet) and \
@@ -355,9 +356,10 @@ class Fight:
         f["quick"] = pulls and self.triggers.get(hand.get("kind")) in TRIGGER_QUICK
         keep = shield and o["distance"] <= KEEP_OFF and not unarmed and may_have_rounds and self.deck is None and \
             self.footing(r["unit centre"], bearing(o["at"], r["unit centre"]), FOOTING_BACK)
-        # (a small enemy under the view is missed by blow after blow: after one that took nothing the unit fires instead)
-        struck, had = f.pop("struck", None) or (None, None)
-        if struck is not None and any(b["index"] == struck and b["body"] + b["shield"] >= had - 0.05 for b in foes):
+        # Blows can pass over a small enemy below the view. After a miss, prefer firing if possible.
+        struck, strength = f.pop("struck", None) or (None, None)
+        if struck is not None and any(b["index"] == struck and b["body"] + b["shield"] >= strength - BLOW_MISS_MAX_LOSS
+                                      for b in foes):
             f["missed"] = True
         f["note"]["backed"] = f["note"].get("backed", 0) + (1 if keep else 0)
         return types.SimpleNamespace(

@@ -58,6 +58,12 @@ static uint32_t test_vector_word(void)
 	return word;
 }
 
+/* Fold a word or a whole checksum into SUM. XOR here so test_sum's 32-bit word cannot truncate VALUE. */
+static inline __attribute__((always_inline)) uint64_t test_sum_value(uint64_t sum, uint64_t value)
+{
+	return test_sum(sum ^ value, 0);
+}
+
 /* SUM with one answer of a step added, BYTES long. Of FLOATS every NaN
    counts as the same one: its sign differs between processors, and the
    drawing does not look at it */
@@ -70,7 +76,7 @@ static uint64_t test_sum_answer(uint64_t sum, void const *answer, size_t bytes, 
 	{
 		if (floats && (word[i] & 0x7fffffff) > 0x7f800000)
 			word[i] = 0x7fc00000;
-		sum = test_sum(sum, word[i]);
+		sum = test_sum_value(sum, word[i]);
 	}
 	return sum;
 }
@@ -101,8 +107,7 @@ static uint64_t test_sum_answer(uint64_t sum, void const *answer, size_t bytes, 
 		} \
 	} \
 	printf("vector_steps: %-16s %016llx\n", name, (unsigned long long)sum); \
-	/* XOR all 64 bits before test_sum multiplies. Its word argument holds only 32 bits. */ \
-	test_all = test_sum(test_all ^ sum, 0); \
+	test_all = test_sum_value(test_all, sum); \
 	test_sums++; \
 	} while (0)
 

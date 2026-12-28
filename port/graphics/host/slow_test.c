@@ -216,6 +216,10 @@ static void test_frame_counts(void)
 	port_time_frame();
 }
 
+/* Keep the exact tab separators in graphics_time.c's column order. */
+#define COUNT_COLUMNS(waits, draws, triangles, passes, switches, barriers, copies) \
+	"\t" #waits "\t" #draws "\t" #triangles "\t" #passes "\t" #switches "\t" #barriers "\t" #copies "\t"
+
 /* Match the count columns after the frame number, duration and times for each part. */
 static int test_row_counts(char const *text, char const *row, char const *counts)
 {
@@ -283,19 +287,23 @@ static void test_log_burst(void)
 		test_frame(i % 15 ? 33 : 90, 10 + (unsigned long)i / 30);
 }
 
-static void test_slow_from_start(void)
+/* Send 400 frames of 170 ms, counting six pictures per second from the given start. */
+static void test_slow_run(unsigned long start)
 {
 	int i;
 	for (i = 0; i < 400; i++)
-		test_frame(170, (unsigned long)i / 6);
+		test_frame(170, start + (unsigned long)i / 6);
+}
+
+static void test_slow_from_start(void)
+{
+	test_slow_run(0);
 }
 
 static void test_slow_after_steady_run(void)
 {
-	int i;
 	test_steady();
-	for (i = 0; i < 400; i++)
-		test_frame(170, 10 + (unsigned long)i / 6);
+	test_slow_run(10);
 }
 
 /* A frame of ms milliseconds with 21 waits to read pictures back from
@@ -669,9 +677,9 @@ int main(void)
 	test_waits_at_a_checkpoint();
 	said = test_said(test_frame_counts);
 	test_check("each row counts just its own draws, triangles and backend commands",
-		test_row_counts(said, "\n1\t", "\t0\t5\t17\t1\t1\t0\t1\t") &&
-		test_row_counts(said, "\n2\t", "\t0\t1\t4\t2\t1\t1\t0\t") &&
-		test_row_counts(said, "\n3\t", "\t0\t0\t0\t0\t0\t0\t0\t"));
+		test_row_counts(said, "\n1\t", COUNT_COLUMNS(0, 5, 17, 1, 1, 0, 1)) &&
+		test_row_counts(said, "\n2\t", COUNT_COLUMNS(0, 1, 4, 2, 1, 1, 0)) &&
+		test_row_counts(said, "\n3\t", COUNT_COLUMNS(0, 0, 0, 0, 0, 0, 0)));
 	test_check("untimed parts beyond the timing stack unwind to the right caller",
 		strstr(test_said(test_nested_waits), "waits 1 1\n") != NULL);
 	test_rare_parts_separate_work_from_sleep();

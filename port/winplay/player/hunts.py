@@ -139,6 +139,10 @@ class Hunts:
         return h["blocked"] >= HUNT_BLOCKED or h["stale"] >= HUNT_STALE or \
             flat(ahead, h["at"]) > max(LEVEL_HUNT_LEASH, flat(u, h["at"]))
 
+    def hunt_distance_factor(self, second):
+        """Return the multiplier for search radius and route length based on time without contact."""
+        return STAND_FARTHER if self.nobody(second) >= STAND_FAR else 1.0
+
     def plan_hunt(self, second, r):
         """Ask for a way to the nearest eligible enemy on any floor, or collect the pending answer.
         Widen the search after STAND_FAR seconds without contact. Return True while planning or retrying."""
@@ -146,7 +150,7 @@ class Hunts:
             return False
         if self.planned is not None and isinstance(self.planned["key"], int):
             return self.take_plan(second, r) is None
-        far = PLAN_HUNT_FAR * (STAND_FARTHER if self.nobody(second) >= STAND_FAR else 1.0)
+        far = PLAN_HUNT_FAR * self.hunt_distance_factor(second)
         for o in self.others:
             i = o["index"]
             if o["kind"] == OBJECT_BIPED and not o["peace"] and o["body"] >= LEVEL_FIGHT_LEAST and o["distance"] <= far and \

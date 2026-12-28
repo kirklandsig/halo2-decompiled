@@ -430,9 +430,12 @@ static void delete_second()
 	XDeleteSaveGame("v:\\", second_name);
 }
 
+enum { minimum_release_wait_ms = 250, minimum_timeout_ms = 1900, maximum_timeout_ms = 10000 };
+
+/* A wait for the 300 ms release should finish before the two-second timeout. */
 static bool waited(long took)
 {
-	return took >= 250 && took < 1900;
+	return took >= minimum_release_wait_ms && took < minimum_timeout_ms;
 }
 
 /* Checks that creating, listing and deleting saves wait for another copy
@@ -458,7 +461,8 @@ static void saves_of_two_copies()
 	make_second();
 	took = (long)(GetTickCount() - start);
 	other_copy_ends();
-	TEST_CHECK("XCreateSaveGame", "goes on after two seconds beside a copy that has stopped", held && took >= 1900 && took < 10000 &&
+	TEST_CHECK("XCreateSaveGame", "goes on after two seconds beside a copy that has stopped",
+		held && took >= minimum_timeout_ms && took < maximum_timeout_ms &&
 		beside_result == ERROR_SUCCESS && is_there(beside_path));
 	TEST_CHECK("XCreateSaveGame", "finds it again", XCreateSaveGame("v:\\", second_name, OPEN_EXISTING, 0, again, sizeof(again)) ==
 		ERROR_SUCCESS && test_same(again, beside_path));
@@ -875,20 +879,23 @@ static void test_saves_order()
 /* save signatures */
 static void test_signatures()
 {
-	XCALCSIG_SIGNATURE a, b, c, d;
-	test_fill(&a, 0, sizeof(a));
-	test_fill(&b, 1, sizeof(b));
-	test_fill(&c, 2, sizeof(c));
-	test_fill(&d, 3, sizeof(d));
+	XCALCSIG_SIGNATURE whole, split, without_terminator, roamable;
+	test_fill(&whole, 0, sizeof(whole));
+	test_fill(&split, 1, sizeof(split));
+	test_fill(&without_terminator, 2, sizeof(without_terminator));
+	test_fill(&roamable, 3, sizeof(roamable));
 	const char text[] = "preferences data, 0123456789 0123456789 0123456789 0123456789 0123456789";
-	bool done_a = sign(XCALCSIG_FLAG_NON_ROAMABLE, text, sizeof(text), "", 0, &a);
-	bool done_b = sign(XCALCSIG_FLAG_NON_ROAMABLE, text, 20, text + 20, sizeof(text) - 20, &b);
-	bool done_c = sign(XCALCSIG_FLAG_NON_ROAMABLE, text, sizeof(text) - 1, "", 0, &c);
-	bool done_d = sign(0, text, sizeof(text), "", 0, &d);
-	TEST_CHECK("XCalculateSignatureBegin", "gives a handle (saved_preferences.cpp tests INVALID_HANDLE_VALUE)", done_a);
-	TEST_CHECK("XCalculateSignatureUpdate", "data in pieces signs as in one", done_a && done_b && memcmp(&a, &b, sizeof(a)) == 0);
-	TEST_CHECK("XCalculateSignatureEnd", "different data signs differently", done_c && memcmp(&a, &c, sizeof(a)) != 0);
-	TEST_CHECK("XCalculateSignatureBegin", "the non-roamable flag changes the signature", done_d && memcmp(&a, &d, sizeof(a)) != 0);
+	bool whole_ok = sign(XCALCSIG_FLAG_NON_ROAMABLE, text, sizeof(text), "", 0, &whole);
+	bool split_ok = sign(XCALCSIG_FLAG_NON_ROAMABLE, text, 20, text + 20, sizeof(text) - 20, &split);
+	bool without_terminator_ok = sign(XCALCSIG_FLAG_NON_ROAMABLE, text, sizeof(text) - 1, "", 0, &without_terminator);
+	bool roamable_ok = sign(0, text, sizeof(text), "", 0, &roamable);
+	TEST_CHECK("XCalculateSignatureBegin", "gives a handle (saved_preferences.cpp tests INVALID_HANDLE_VALUE)", whole_ok);
+	TEST_CHECK("XCalculateSignatureUpdate", "data in pieces signs as in one",
+		whole_ok && split_ok && memcmp(&whole, &split, sizeof(whole)) == 0);
+	TEST_CHECK("XCalculateSignatureEnd", "different data signs differently",
+		without_terminator_ok && memcmp(&whole, &without_terminator, sizeof(whole)) != 0);
+	TEST_CHECK("XCalculateSignatureBegin", "the non-roamable flag changes the signature",
+		roamable_ok && memcmp(&whole, &roamable, sizeof(whole)) != 0);
 	HANDLE handle = XCalculateSignatureBegin(0);
 	XCalculateSignatureUpdate(handle, (const BYTE *)text, 4);
 	TEST_CHECK("XCalculateSignatureEnd", "NULL abandons a calculation (saved_game_file_tasks.cpp)", XCalculateSignatureEnd(handle, NULL) == ERROR_SUCCESS);

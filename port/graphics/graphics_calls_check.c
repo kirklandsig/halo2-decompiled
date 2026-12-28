@@ -122,15 +122,15 @@ static void port_keep_physical(unsigned long long from, unsigned long long bytes
 
 void port_calls_check_draw(UINT start, UINT count, WORD const *indices)
 {
-	struct port_attribute_entry const *table = port_looked_of[PORT_PIECE_TABLE];
+	struct port_attribute_entry const *table = port_game_piece_addresses[PORT_PIECE_TABLE];
 	unsigned streams = 0, i;
 	UINT first = start, last = start + count - 1;
 	if (port_second_mode() != PORT_SECOND_CHECK)
 		return;
 	for (i = 0; i < PORT_TEXTURE_STAGES; i++)
 	{
-		struct D3DPixelContainer const *texture = port_looked_of[PORT_PIECE_TEXTURE + i];
-		struct D3DPalette const *palette = port_looked_of[PORT_PIECE_PALETTE + i];
+		struct D3DPixelContainer const *texture = port_game_piece_addresses[PORT_PIECE_TEXTURE + i];
+		struct D3DPalette const *palette = port_game_piece_addresses[PORT_PIECE_PALETTE + i];
 		if (texture && texture->Data)
 			port_keep_physical(texture->Data & PORT_PHYSICAL_MASK, port_container_bytes(texture), "a texture");
 		if (palette && palette->Data)
@@ -148,9 +148,9 @@ void port_calls_check_draw(UINT start, UINT count, WORD const *indices)
 			streams |= 1u << table[i].stream;
 	for (i = 0; i < PORT_CALL_STREAMS; i++)
 	{
-		struct D3DResource const *buffer = port_looked_of[PORT_PIECE_STREAM + i];
-		DWORD const stride = port_looked_streams[i][1];
-		DWORD const offset = port_looked_streams[i][2];
+		struct D3DResource const *buffer = port_game_piece_addresses[PORT_PIECE_STREAM + i];
+		DWORD const stride = port_looked_streams[i][PORT_CALL_STREAM_STRIDE];
+		DWORD const offset = port_looked_streams[i][PORT_CALL_STREAM_OFFSET];
 		if (buffer && (streams >> i & 1))
 			port_keep_physical((buffer->Data & PORT_PHYSICAL_MASK) + offset + (unsigned long long)first * stride,
 				(unsigned long long)(last - first + 1) * stride, "a vertex buffer");

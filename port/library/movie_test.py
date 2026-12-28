@@ -37,7 +37,12 @@ COUNT_BIAS = 511
 # types, low colour nibble, pattern, two motion components and run length. Each previous
 # high colour nibble selects one of 16 more tables for the next high nibble.
 CODE_TABLE_BITS = (7 + 16) * 4
-HEADER_BYTES = 44
+# Ten little-endian words follow the four-byte signature and revision.
+HEADER_WORD_COUNT = 10
+HEADER_WORDS = struct.Struct(f"<{HEADER_WORD_COUNT}I")
+(SIZE_AFTER_PREFIX, FRAME_COUNT, LARGEST_FRAME, FRAME_COUNT_COPY, WIDTH, HEIGHT,
+ FRAME_RATE, RATE_DIVISOR, PICTURE_FLAGS, TRACK_COUNT) = range(HEADER_WORD_COUNT)
+HEADER_BYTES = 4 + HEADER_WORDS.size
 TRACK_BYTES = 12        # one word in each of three tables
 INDEX_WORD_BYTES = 4
 KEY_FRAME = 1           # low bit of the frame offset
@@ -45,6 +50,7 @@ SOUND_DCT = 0x5000      # flags for the test's cosine transform tracks
 SOUND_STEREO = 0x2000
 SOUND_RATE = 44100
 BYTES_PER_SAMPLE = 2
+STEREO_FRAME_BYTES = 2 * BYTES_PER_SAMPLE
 MAX_BLOCKS_PER_PACKET = 2
 BAND_COUNT = 25
 TRANSFORM_LENGTH = 2048
@@ -205,10 +211,17 @@ def film(pictures, packets=None, width=64, height=48, rate=RATE, revision=b"i", 
     where = [first]
     for frame in frames:
         where.append(where[-1] + len(frame))
-    numbers = [where[-1] - 8, len(frames), max(map(len, frames)), len(frames), width, height, rate[0], rate[1], 0, tracks]
+    numbers = [0] * HEADER_WORD_COUNT
+    numbers[SIZE_AFTER_PREFIX] = where[-1] - 8  # Exclude the signature and size word.
+    numbers[FRAME_COUNT] = numbers[FRAME_COUNT_COPY] = len(frames)
+    numbers[LARGEST_FRAME] = max(map(len, frames))
+    numbers[WIDTH], numbers[HEIGHT] = width, height
+    numbers[FRAME_RATE], numbers[RATE_DIVISOR] = rate[0], rate[1]
+    numbers[PICTURE_FLAGS] = 0
+    numbers[TRACK_COUNT] = tracks
     for at, value in head:
         numbers[at] = value
-    data = b"BIK" + revision + struct.pack("<10I", *numbers) + (b"\0" * 4 if revision == b"k" else b"")
+    data = b"BIK" + revision + HEADER_WORDS.pack(*numbers) + (b"\0" * 4 if revision == b"k" else b"")
     if tracks:
         flags = SOUND_DCT | (SOUND_STEREO if channels == 2 else 0)
         packet_bytes = BLOCK * channels * BYTES_PER_SAMPLE * MAX_BLOCKS_PER_PACKET
@@ -325,18 +338,16 @@ class Cases:
     def play(self, path, *words, environment=None, show=True, binary=None):
         """Run the fixture on one film and return its status and output as a record.
         measure removes the played= file afterward."""
-        played = None
         for word in words:
             if word.startswith("played="):
-                played = Path(word[7:])
-                self.made.append(played)
+                self.made.append(Path(word[len("played="):]))
         run = subprocess.run([str(binary or self.binary), str(path), *words], cwd=self.out, capture_output=True, text=True,
                              errors="replace", timeout=GUARD, env=dict(test_settings.fresh(), **(environment or {})))
         if show:
             self.log.write("$ movie_film_test %s %s\n%s%s" % (Path(path).name, " ".join(words), run.stdout, run.stderr))
         said = {"status": run.returncode, "errors": run.stderr, "pictures": [], "notes": [],
                 "film_notifications": [], "holds": {}, "done": run.stdout.rstrip().endswith("DONE"),
-                "rounds": [], "played": played}
+                "rounds": []}
         for line in run.stdout.splitlines():
             parts = line.split()
             pairs = dict(word.split("=", 1) for word in parts[1:] if "=" in word)
@@ -383,11 +394,21 @@ def find_playback_problems(said, count, squares=True):
     return problems
 
 
+def picture_timing(pictures, late, sound_until=None):
+    """Return display and sound offsets in seconds. The output delay adds late seconds to each due time.
+    Stop comparing sound when the device runs out of samples."""
+    display, sound = [], []
+    for picture in pictures:
+        due = (int(picture["number"]) - 1) * PERIOD + late
+        display.append(float(picture["at"]) - due)
+        if sound_until is None or due < sound_until:
+            sound.append(float(picture["sound"]) - due)
+    return display, sound
+
+
 def timing(said, late=0.0):
-    """Return two lists of offsets in seconds from each picture's due time, skipping the first picture shown.
-    The first uses the display time, the second the amount of sound played. Add late to each due time."""
-    due_times = [(p, (int(p["number"]) - 1) * PERIOD + late) for p in said["pictures"][1:]]
-    return [float(p["at"]) - due for p, due in due_times], [float(p["sound"]) - due for p, due in due_times]
+    """Measure playback after the first picture, which appears before the clock starts."""
+    return picture_timing(said["pictures"][1:], late)
 
 
 def within(what, values, least, most):
@@ -414,6 +435,17 @@ def tone(samples, rate):
     step = max(abs(b - a) for a, b in zip(middle, middle[1:]))
     hertz = (len(crossings) - 1) * rate / (crossings[-1] - crossings[0]) if len(crossings) > 1 else 0
     return hertz, size, step
+
+
+def amplitude_matches(loud, size):
+    """Return whether the measured amplitude differs from the encoded tone by less than five percent."""
+    expected = size * UNIT
+    return abs(loud - expected) < expected * 0.05
+
+
+def tone_step_fits(step, loud, hertz):
+    """Allow the tone's steepest slope plus 25 percent and two sample units for rounding."""
+    return step <= loud * 2 * math.pi * hertz / SOUND_RATE * 1.25 + 2
 
 
 def channel(path, channels, which):
@@ -512,13 +544,13 @@ def check_channel_plays_its_tone(cases, name, want, hertz):
 # Check the measured amplitude against the size of the encoded tone.
 def check_channel_keeps_its_volume(cases, name, size, loud):
     cases.check("the %s channel is as loud as it was written: %.0f of 32768 (%.0f heard)" % (name, size * UNIT, loud),
-                abs(loud - size * UNIT) < size * UNIT * 0.05)
+                amplitude_matches(loud, size))
 
 
 # Check that the largest step between samples fits a continuous tone.
 def check_packets_join_without_a_break(cases, name, step, loud, want):
     cases.check("the %s channel has no break between its packets" % name,
-                step <= loud * 2 * math.pi * want / SOUND_RATE * 1.25 + 2)
+                tone_step_fits(step, loud, want))
 
 
 # Measure each recorded channel once for the frequency, volume and continuity checks.
@@ -618,14 +650,10 @@ def find_delay_problems(said, later, stays):
     problems += within("the film's length", [float(said["end"]["seconds"])], PLAIN_LENGTH + later[-1][1],
                        PLAIN_LENGTH + later[-1][1] + WAIT)
     for (first_picture, late), last_picture in zip(later, [first for first, _ in later[1:]] + [PLAIN_COUNT + 1]):
-        part = dict(said, pictures=said["pictures"][:1] + [
-            p for p in said["pictures"] if first_picture <= int(p["number"]) < last_picture])
-        problems += within("pictures from %d on behind their time" % first_picture, timing(part, late)[0], 0, WAIT)
-        # Compare only pictures whose sound had time to play before the device ran out of samples.
-        part["pictures"] = [p for i, p in enumerate(part["pictures"])
-                            if not i or (int(p["number"]) - 1) * PERIOD + late < PLAIN_COUNT * BLOCK / SOUND_RATE]
-        problems += within("the sound ahead of the pictures from %d on" % first_picture, timing(part, late)[1],
-                           -PACKET - 0.001, WAIT)
+        group = [p for p in said["pictures"] if first_picture <= int(p["number"]) < last_picture]
+        display, sound = picture_timing(group, late, sound_until=PLAIN_COUNT * BLOCK / SOUND_RATE)
+        problems += within("pictures from %d on behind their time" % first_picture, display, 0, WAIT)
+        problems += within("the sound ahead of the pictures from %d on" % first_picture, sound, -PACKET - 0.001, WAIT)
     at = [float(p["at"]) for p in said["pictures"]]
     up = [b - a - PERIOD for a, b in zip(at, at[1:])]
     uneven = [(i + 1, round(d, 2)) for i, d in enumerate(up) if abs(d) > WAIT]
@@ -904,8 +932,8 @@ def check_alternate_mono_packets_give_a_continuous_tone(cases, sound_file):
                 % (hertz, loud),
                 not find_playback_problems(said, 24, squares=False) and said["device"]["channels"] == "1" and
                 said["device"]["frames"] == str(24 * BLOCK) and abs(hertz - tone_frequency(coefficient)) < 4 and
-                abs(loud - size * UNIT) < size * UNIT * 0.05 and
-                step <= loud * 2 * math.pi * hertz / SOUND_RATE * 1.25 + 2)
+                amplitude_matches(loud, size) and
+                tone_step_fits(step, loud, hertz))
 
 
 # ---- damaged and cut films end the film, never the program ----
@@ -968,11 +996,17 @@ def check_unreadable_films(cases, whole_bytes):
     check_film_is_refused(cases, "a file cut inside its list of pictures", whole_bytes[:index_end - 40], bad_header)
     check_film_is_refused(cases, "a file cut before its first picture", whole_bytes[:index_end + 2],
                           "cut off before its first picture")
-    for label, at, value in (("no pictures", 1, 0), ("too many pictures", 1, 2000000), ("no width", 4, 0),
-                             ("a width past the decoder's", 4, 9000), ("no height", 5, 0), ("no rate", 6, 0),
-                             ("a rate of thousands a second", 6, 4000000), ("no rate's divisor", 7, 0),
-                             ("more sound tracks than a film has", 9, 1000)):
-        check_film_is_refused(cases, "a header with " + label, plain_film(head=((at, value),)), bad_header)
+    for label, field, value in (
+            ("no pictures", FRAME_COUNT, 0),
+            ("too many pictures", FRAME_COUNT, 2000000),
+            ("no width", WIDTH, 0),
+            ("a width past the decoder's", WIDTH, 9000),
+            ("no height", HEIGHT, 0),
+            ("no rate", FRAME_RATE, 0),
+            ("a rate of thousands a second", FRAME_RATE, 4000000),
+            ("no rate's divisor", RATE_DIVISOR, 0),
+            ("more sound tracks than a film has", TRACK_COUNT, 1000)):
+        check_film_is_refused(cases, "a header with " + label, plain_film(head=((field, value),)), bad_header)
 
     check_film_is_refused(cases, "a list of pictures that goes backwards",
                           plain_film(places=lambda where: where[:10] + [where[9] - 4] + where[11:]),
@@ -1007,7 +1041,7 @@ def check_broken_first_picture_leaves_black(cases, said):
 
 # Check the duration and samples of the silence that replaces an undecodable packet.
 def check_refused_packet_plays_as_silence(cases, frames, packets, sound_file):
-    refused_sound = packets[:20] + [struct.pack("<I", BLOCK * 4) + b"\0" * 4] + packets[21:]
+    refused_sound = packets[:20] + [struct.pack("<I", BLOCK * STEREO_FRAME_BYTES) + b"\0" * 4] + packets[21:]
     said = cases.play(cases.write("bad.film", film(frames, refused_sound, channels=2)), "played=%s" % sound_file)
     quiet = channel(sound_file, 2, 0)[20 * BLOCK + 256:21 * BLOCK - 256] if sound_file.exists() else [1]
     cases.check("a sound packet the decoder refuses: the film plays on, with silence as long as the packet says",
@@ -1139,8 +1173,10 @@ def real_films(cases, drive):
     for number, path in enumerate(paths, 1):
         with path.open("rb") as stream:
             head = stream.read(HEADER_BYTES)
-            size, frames = struct.unpack_from("<2I", head, 4)
-            width, height, rate, divisor, _, tracks = struct.unpack_from("<6I", head, 20)
+            words = HEADER_WORDS.unpack_from(head, 4)
+            size, frames, tracks = words[SIZE_AFTER_PREFIX], words[FRAME_COUNT], words[TRACK_COUNT]
+            width, height = words[WIDTH], words[HEIGHT]
+            rate, divisor = words[FRAME_RATE], words[RATE_DIVISOR]
             stream.seek(frame_index_offset(head[3:4], tracks))
             index = stream.read((frames + 1) * INDEX_WORD_BYTES)
             places = [p & ~KEY_FRAME for p in struct.unpack("<%dI" % (frames + 1), index)]
@@ -1152,6 +1188,7 @@ def real_films(cases, drive):
         said = cases.play(path, "quiet=1", show=False)
         end, device = said.get("end", {}), said.get("device", {})
         seconds = frames * divisor / rate
+        sound_frames = sound // STEREO_FRAME_BYTES
         heard = int(device.get("frames", 0)) / SOUND_RATE
         cases.check("film %d plays to its end: all %d pictures of %d by %d, as its header says, and nothing on the standard error"
                     % (number, frames, width, height),
@@ -1160,15 +1197,14 @@ def real_films(cases, drive):
                     end.get("shown") == str(frames) and end.get("finished") == "1" and said["record"]["width"] == str(width) and
                     said["record"]["height"] == str(height) and size + 8 == path.stat().st_size)
         cases.check("film %d: its sound is as long as its packets say (%d frames) and as its pictures (%.3f s and %.3f s)"
-                    % (number, sound // 4, heard, seconds),
-                    tracks == 1 and device.get("frames") == str(sound // 4) and abs(heard - seconds) < BLOCK / SOUND_RATE
+                    % (number, sound_frames, heard, seconds),
+                    tracks == 1 and device.get("frames") == str(sound_frames) and abs(heard - seconds) < BLOCK / SOUND_RATE
                     and device.get("rate") == str(SOUND_RATE) and device.get("channels") == "2")
         reports.append("film %d %d pictures, %.3f s, sound %.3f s, %.2f ms of the processor to decode a picture" % (
             number, frames, seconds, heard, float(end.get("decode_ms", 0))))
     return "; the copy's own films, each to its end: " + "; ".join(reports)
 
 
-# Run the film checks in log order and report any failures together.
 def check_film_in_a_disc_image(cases, plain, sound_file):
     """Play a film out of the image of a disc: the same pictures at the same times and the same sound as from its own file.
     Another file follows it in the image, so that a read past its end would show."""
@@ -1188,6 +1224,7 @@ def check_film_in_a_disc_image(cases, plain, sound_file):
     cases.check("a film that is not in the image is not there", none.get("open") == "no" and "the file is not there" in none["errors"])
 
 
+# Run the film checks in log order and report any failures together.
 def run_cases(cases, drive, mac):
     plain = cases.write("plain.film", plain_film())
     sound_file = cases.films / "played.raw"

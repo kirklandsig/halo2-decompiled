@@ -27,16 +27,18 @@ static void port_net_trace_setup(void)
 }
 
 #define PORT_NET_TRACE_DEPTH 4
+#define PORT_NET_TRACE_ADDRESS_BYTES 16   /* allowance for one return address and its " <- " separator */
+#define PORT_NET_TRACE_FIRST_CALLS 16     /* after these, trace only powers of two */
 #define PORT_NET_TRACE_SPAN 0x10000u   /* how far above a frame the next one may lie */
 
 void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned long count)
 {
 	const unsigned char *link = (const unsigned char *)frame;
-	char chain[PORT_NET_TRACE_DEPTH * 16 + 1];
+	char chain[PORT_NET_TRACE_DEPTH * PORT_NET_TRACE_ADDRESS_BYTES + 1];
 	size_t used = 0;
 	int depth;
 	pthread_once(&port_net_trace_once, port_net_trace_setup);
-	if (!port_net_trace_state || (count > 16 && (count & (count - 1)) != 0))
+	if (!port_net_trace_state || (count > PORT_NET_TRACE_FIRST_CALLS && (count & (count - 1)) != 0))
 		return;
 	chain[0] = 0;
 	/* each frame: the caller's frame pointer, then the return address */

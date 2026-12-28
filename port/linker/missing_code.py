@@ -119,9 +119,12 @@ def callee_pops(mangled, demangled, ms_names, cdecl_default):
         a = a.strip()
         if "*" in a or "&" in a:
             sizes.append((4, False))
-        elif re.sub(r"\bconst\b|\bvolatile\b", "", a).strip() in ARG4_TYPES or a.startswith("enum "):
-            sizes.append((4, re.sub(r"\bconst\b", "", a).strip() == "float"))
-        elif re.sub(r"\bconst\b", "", a).strip() in ARG8_TYPES:
+            continue
+        without_const = re.sub(r"\bconst\b", "", a).strip()
+        # Only the four-byte type test also ignores volatile.
+        if re.sub(r"\bvolatile\b", "", without_const).strip() in ARG4_TYPES or a.startswith("enum "):
+            sizes.append((4, without_const == "float"))
+        elif without_const in ARG8_TYPES:
             sizes.append((8, True))
         else:
             return None, float_result       # the name gives no usable argument size

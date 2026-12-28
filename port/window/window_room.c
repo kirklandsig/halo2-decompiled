@@ -52,8 +52,9 @@ __declspec(dllimport) int __stdcall VirtualFreeEx(void *process, void *address, 
 /* Read the game type (1 campaign, 2 multiplayer, 3 menus) from the
    current game. Set the main loop's quit byte to request a normal quit.
    The game's symbols override these weak definitions. They remain zero
-   in programs linked without the game. See port/runtime/gamepad_script.c
-   for why these are definitions rather than weak references. */
+   in programs linked without the game. See
+   port/runtime/gamepad_script_levels.h for why these are definitions rather
+   than weak references. */
 volatile port_game_address port_room_options __asm__("?g_current_game@@3PAUs_current_game@@A")
 	__attribute__((weak)) = 0;
 unsigned char port_room_requests[0x54] __asm__("?main_globals@@3Us_main_globals@@A") __attribute__((weak)) = {0};
@@ -65,7 +66,7 @@ unsigned char port_room_requests[0x54] __asm__("?main_globals@@3Us_main_globals@
 
 /* The game time record holds the active flag at byte 0, the pause flag
    at byte 1 and the tick count at byte 8. A menu also has a map.
-   Linux merges this weak definition with gamepad_script.c's. Windows
+   Linux merges this weak definition with gamepad_script_levels.h's. Windows
    rejects duplicates, so use the script's definition there. */
 #ifdef _WIN32
 extern volatile port_game_address port_room_level_time __asm__("?g_game_time_globals@@3PAUs_game_time_globals@@A");

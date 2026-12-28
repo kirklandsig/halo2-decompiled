@@ -154,7 +154,9 @@ def main(argv):
     ap.add_argument("--structure", type=int, default=0)
     ap.add_argument("--region", type=lambda t: numbers(t, 6), default=(-1e6, 1e6) * 3,
                     help="x0,x1,y0,y1,z0,z1 in the start's frame")
-    ap.add_argument("--machines", type=lambda t: [int(x) for x in t.split(",")], default=[],
+    # argparse uses the converter's name in errors. Keep "<lambda>" for both options.
+    integer_list = lambda text: [int(x) for x in text.split(",")]
+    ap.add_argument("--machines", type=integer_list, default=[],
                     help="the placed machines whose shapes to add, by number")
     ap.add_argument("--frame", type=lambda t: numbers(t, 4), help="the start in the world, x,y,z,degrees, where it is "
                     "not known")
@@ -162,7 +164,7 @@ def main(argv):
     ap.add_argument("--drop", type=float, default=4.0, help="how far down a way may go over an edge")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--weapons", action="store_true")
-    ap.add_argument("--boxes", type=lambda t: [int(x) for x in t.split(",")], default=[])
+    ap.add_argument("--boxes", type=integer_list, default=[])
     ap.add_argument("places", nargs="*", type=place)
     a = ap.parse_args(argv)
     if not a.data:

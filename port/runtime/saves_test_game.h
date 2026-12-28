@@ -68,6 +68,12 @@ static void name_inside(BYTE *at, const wchar_t *name)
 		((wchar_t *)at)[i] = name[i];
 }
 
+/* Create the empty profile that the game opens again to write the save. */
+static void create_empty_profile()
+{
+	CloseHandle(test_open(g_profile, GENERIC_WRITE, CREATE_ALWAYS, 0));
+}
+
 /* Write a numbered profile in the game's order. Put the open save's name
    in s_player_profile::name. Return true if the file opens and both writes
    succeed. The game ignores the result of close. */
@@ -130,14 +136,11 @@ static void other_drive()
 	XFindFirstSaveGame("w:\\", &data);
 }
 
-/* how many files of the port's are left in the save's folder */
-static int left_over()
+/* Count all matching directory entries, returning zero if the search cannot start. */
+static int count_matches(const char *pattern)
 {
 	WIN32_FIND_DATA data;
-	char pattern[300];
 	int count = 0;
-	test_copy(pattern, g_campaign);
-	test_copy(pattern + test_length(pattern) - test_length("auxilary.bin"), "*.port-*");
 	HANDLE find = FindFirstFileA(pattern, &data);
 	if (find == INVALID_HANDLE_VALUE)
 		return 0;
@@ -146,6 +149,15 @@ static int left_over()
 	while (FindNextFileA(find, &data));
 	CloseHandle(find);
 	return count;
+}
+
+/* Count the port's files left in the open save's folder. */
+static int left_over()
+{
+	char pattern[300];
+	test_copy(pattern, g_campaign);
+	test_copy(pattern + test_length(pattern) - test_length("auxilary.bin"), "*.port-*");
+	return count_matches(pattern);
 }
 
 /* Return the host path with end appended. The next call overwrites the result. */
@@ -180,14 +192,20 @@ static bool open_save(DWORD disposition, const wchar_t *name = g_name)
 		port_host_path(g_profile, g_profile_host, sizeof(g_profile_host)) == 0;
 }
 
+/* Copy the open save's host folder into a buffer as large as g_profile_host. */
+static void copy_save_host_folder(char *folder)
+{
+	test_copy(folder, g_profile_host);
+	folder[test_length(folder) - test_length("/profile")] = 0;
+}
+
 /* Gives the folder of the save that is open the name that Windows gives a copy, and opens the save there. */
 static bool copied_by_windows()
 {
-	char folder[1100];
+	char folder[sizeof(g_profile_host)];
 	if (strstr(g_profile, " - Copy"))
 		return true;
-	test_copy(folder, g_profile_host);
-	folder[test_length(folder) - test_length("/profile")] = 0;
+	copy_save_host_folder(folder);
 	HOST_REMOVE_FOLDER(__real_)(beside(folder, " - Copy")); /* (an empty one: the program ended as it went) */
 	return HOST_RENAME(__real_)(folder, beside(folder, " - Copy")) == 0 && open_save(OPEN_EXISTING, g_open_name) &&
 		strstr(g_profile, " - Copy");
@@ -256,8 +274,8 @@ static void empty_u()
 /* ---- the last save begun and the last one done ---- */
 
 /* Each pair in told.bin records the last save begun and the last one completed. */
-enum { CAMPAIGN_PAIR = 0, PROFILE_PAIR = 2 };
-static DWORD g_told[4];
+enum { CAMPAIGN_BEGUN, CAMPAIGN_DONE, PROFILE_BEGUN, PROFILE_DONE, TOLD_WORDS };
+static DWORD g_told[TOLD_WORDS];
 static HANDLE g_told_file;
 
 static void tell(int which, DWORD number)
@@ -267,8 +285,8 @@ static void tell(int which, DWORD number)
 		put(g_told_file, 0, g_told, sizeof(g_told));
 	else
 	{
-		const int base = which < PROFILE_PAIR ? CAMPAIGN_PAIR : PROFILE_PAIR;
-		recorded(base == CAMPAIGN_PAIR ? "campaign" : "profile", -1, g_told[base], g_told[base + 1]);
+		const int base = which < PROFILE_BEGUN ? CAMPAIGN_BEGUN : PROFILE_BEGUN;
+		recorded(base == CAMPAIGN_BEGUN ? "campaign" : "profile", -1, g_told[base], g_told[base + 1]);
 	}
 }
 
@@ -306,7 +324,7 @@ static bool g_new_folder_unlisted; /* or the disk does not tell what is in the n
 static bool rename_save(const wchar_t *from, const wchar_t *to, DWORD number, bool left_out = false)
 {
 	static BYTE copy[CAMPAIGN + MARK];
-	char old_campaign[300], new_folder[1100];
+	char old_campaign[300], new_folder[sizeof(g_profile_host)];
 	DWORD size = 0, got = 0;
 	HANDLE file, old;
 	bool good;
@@ -315,7 +333,7 @@ static bool rename_save(const wchar_t *from, const wchar_t *to, DWORD number, bo
 	test_copy(old_campaign, g_campaign);
 	if (!open_save(CREATE_NEW, to))
 		return false;
-	CloseHandle(test_open(g_profile, GENERIC_WRITE, CREATE_ALWAYS, 0));
+	create_empty_profile();
 	file = test_open(g_profile, GENERIC_WRITE, OPEN_EXISTING, 0);
 	good = file != INVALID_HANDLE_VALUE && SetFilePointer(file, PROFILE + MARK, NULL, FILE_BEGIN) == PROFILE + MARK && SetEndOfFile(file);
 	if (file != INVALID_HANDLE_VALUE)
@@ -340,8 +358,7 @@ static bool rename_save(const wchar_t *from, const wchar_t *to, DWORD number, bo
 	}
 	g_refuse_name = g_old_name_held;
 	g_held = g_new_file_held ? "/profile" : NULL;
-	test_copy(new_folder, g_profile_host);
-	new_folder[test_length(new_folder) - test_length("/profile")] = 0;
+	copy_save_host_folder(new_folder);
 	g_unlisted = g_new_folder_unlisted ? new_folder : NULL;
 	XDeleteSaveGame("u:\\", from);
 	g_held = g_unlisted = NULL;

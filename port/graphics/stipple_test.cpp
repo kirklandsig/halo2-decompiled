@@ -26,6 +26,7 @@ enum
 	LEFT = 203, TOP = 149, ACROSS = 170, DOWN = 121,   /* the viewport: its corner on no multiple of 32 */
 	TRIANGLES = 14,
 	SCENES = 30,
+	VISIBILITY_SLOTS = 60, INDICES_PER_SLOT = 3,
 	PLAIN = 1000,                                      /* a scene of this number or more has no pixel stage: no depth
 	                                                      test, blend, alpha test or stencil test */
 	INITIAL_STENCIL = 7, INCREMENT_AND_CLAMP = 0x1e02
@@ -42,7 +43,8 @@ static void vertex(float x, float y, float z, float w, DWORD color)
 static UINT scene(DWORD number)
 {
 	bool const plain = number >= PLAIN;
-	DWORD const index = number % 60 * 3;                /* the visibility test's: every third, as a slot has three */
+	/* Use the first of each slot's three indices, including for the high-numbered plain scene. */
+	DWORD const index = number % VISIBILITY_SLOTS * INDICES_PER_SLOT;
 	UINT pixels = 0xffffffffu;
 	ULONGLONG timestamp = 0;
 	seed = 0x9e3779b9u + number * 7919u;

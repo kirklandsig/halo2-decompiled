@@ -64,6 +64,7 @@ enum	/* milliseconds, but for the number of turns */
 	VOICE_TURN = 8000,
 	VOICE_TALK_FROM = 1000,
 	VOICE_TALK_TO = 5000,
+	VOICE_MAP_TALK = VOICE_TALK_TO - VOICE_TALK_FROM,
 	VOICE_TURNS = 24,		/* the turns that are judged, and no later ones */
 	VOICE_RADIO_AROUND = 300	/* the white button goes down this long before a talk, and up after */
 };
@@ -386,7 +387,12 @@ struct s_lobby_heard
 	unsigned int changed, swapped, held;	/* frames */
 };
 
-static const unsigned int VOICE_LOBBY_ENOUGH = VOICE_LOBBY_TALK / PORT_VOICE_FRAME_MILLISECONDS * 9 / 10;	/* frames: nine in ten of a talk's */
+/* True if the count exceeds nine tenths of the voice frames scheduled for this talk. */
+static bool more_than_nine_tenths(unsigned int frames, unsigned int talk_ms)
+{
+	const unsigned int expected = talk_ms / PORT_VOICE_FRAME_MILLISECONDS;
+	return frames > expected * 9 / 10;
+}
 
 static void lobby_heard_from(const s_voice_mark *mark, const s_lobby_talk *talk, long player, s_lobby_heard *all)
 {
@@ -404,7 +410,7 @@ static void lobby_heard_from(const s_voice_mark *mark, const s_lobby_talk *talk,
 	printf("%s  player %ld: the engine held %u frames for an earlier one, dropped %u, gave up %u numbers, in %u runs\n",
 		who, player, order.held, order.late, order.given_up, order.runs);
 	all->others++;
-	all->whole += heard.frames > VOICE_LOBBY_ENOUGH;
+	all->whole += more_than_nine_tenths(heard.frames, VOICE_LOBBY_TALK);
 	all->shown += talk->marked[player] * 2 > talk->frames;
 	all->changed += heard.changed;
 	all->swapped += heard.swapped;
@@ -451,7 +457,8 @@ static void voice_in_the_lobby(const char *directory)
 		check(talk.marked[i] * 2 > talk.frames,
 			"voice: the game takes this copy's own player as talking while its headset talks (voice_player_is_speaking 0x53750)");
 	}
-	check(given > VOICE_LOBBY_ENOUGH, "voice: the engine hands the game this copy's frames (more than nine in ten of a frame every 20 ms)");
+	check(more_than_nine_tenths(given, VOICE_LOBBY_TALK),
+		"voice: the engine hands the game this copy's frames (more than nine in ten of a frame every 20 ms)");
 	if (all.others != members_expected - 1 || all.whole != all.others)
 		printf("%sstop: voice in the lobby: this copy heard %ld of %ld other members\n", who, all.whole, all.others);
 	check(all.others == members_expected - 1 && all.whole == all.others,

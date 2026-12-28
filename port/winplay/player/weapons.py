@@ -9,7 +9,7 @@ counts as its kind, and one with a flag set is no player's, however many rounds 
 import math
 import struct
 
-from winplay.player.common import CUT_BLADE, OBJECT_PARENT
+from winplay.player.common import CUT_BLADE, OBJECT_MACHINE, OBJECT_PARENT
 
 WEAPON_USED = 0x184             # the part used of a weapon's charge
 CHARGE_ROUNDS = 80              # the rounds a whole charge counts as
@@ -20,7 +20,8 @@ TRIGGER_BEHAVIOR = 6            # what a trigger does while it is held
 # A stowed item has no parent but still belongs to the unit: the game hides it and keeps its carried flag set.
 # One may also be taken from a machine and from a crate (src/player_interaction.cpp)
 ITEM_FLAGS, ITEM_KEPT = 0x12c, 1
-ITEM_HOLDERS = (7, 11)
+OBJECT_CRATE = 11
+ITEM_HOLDERS = (OBJECT_MACHINE, OBJECT_CRATE)
 
 
 def definition_field(watcher, kind, offset, form):

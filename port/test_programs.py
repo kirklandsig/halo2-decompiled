@@ -15,6 +15,7 @@ import time
 
 # After a minute, a writer is probably holding the file open for another reason.
 WRITER_TIMEOUT_SECONDS = 60
+WRITER_RETRY_SECONDS = 0.002
 
 
 def ready_to_start(path):
@@ -30,7 +31,7 @@ def ready_to_start(path):
             except BlockingIOError:
                 if time.monotonic() > end:
                     raise
-                time.sleep(0.002)
+                time.sleep(WRITER_RETRY_SECONDS)
 
 
 def write_program(path, text):

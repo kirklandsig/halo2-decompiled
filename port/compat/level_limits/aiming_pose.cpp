@@ -41,7 +41,7 @@ void animation_graph_get_codec_input(s_animation_data *data, s_graph_tag *, c_an
 	data->frame_count = animation.frame_count;
 }
 
-static short other_numbers[NODES];
+static short reversed_node_map[NODES];
 static byte every_node[FLAGS];
 
 /* Tells whether every node comes to lie this share of the way from the first pose to the second. */
@@ -56,7 +56,7 @@ static bool aims(byte type, real share, bool other_body)
 	/* With one frame per radian, the pitch is the share of the second pose. */
 	screen.up_pitch_per_frame = 1.0f;
 	screen.up_frame_count = 1;
-	body.node_map = other_numbers;
+	body.node_map = reversed_node_map;
 	body.node_map_flags = every_node;
 	body.root_z_scale = 1.0f;
 	animation.type = type;
@@ -83,7 +83,7 @@ static void port_test(void)
 	memset(packed + PACKED, 0xff, k_animation_component_count * FLAGS);
 	memset(every_node, 0xff, FLAGS);
 	for (long i = 0; i < NODES; i++)
-		other_numbers[i] = (short)(NODES - 1 - i);
+		reversed_node_map[i] = (short)(NODES - 1 - i);
 	sizes.animated_data_size = PACKED;
 	animation.frame_count = 2;
 	animation.node_count = NODES;

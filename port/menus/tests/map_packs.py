@@ -15,33 +15,45 @@ SOURCES = ["../src/multiplayer_map_packages.cpp", "map_tags_and_load_progress.h"
 PACKAGE, HEADER = "offsetof(s_map_package, %s)", "offsetof(s_cache_header, %s)"
 COPY = "offsetof(s_copy_header_view, %s)"
 
+# Each row gives a source expression and its constant names in made_packs and map_pack_records.c.
+# None leaves the field to the other check alone.
+MAP_PACK_PLACES = [
+    ("sizeof(s_map_package)", "PATCH_BYTES", "PATCH_BYTES"),
+    (PACKAGE % "header.checksum", "SUM_AT", "PATCH_SUM"),
+    (PACKAGE % "kind", "KIND_AT", "PATCH_KIND"),
+    (PACKAGE % "path", "PATH_AT", "PATCH_MAP_PATH"),
+    ("sizeof(((s_map_package *)0)->path)", None, "PATCH_MAP_PATH_BYTES"),
+    (PACKAGE % "map_id", "ID_AT", "PATCH_MAP_ID"),
+    (PACKAGE % "names", "NAMES_AT", None),
+    (PACKAGE % "descriptions", "TEXTS_AT", None),
+    (PACKAGE % "display_order", "ORDER_AT", None),
+    (PACKAGE % "flags", "FLAGS_AT", "PATCH_FLAGS"),
+    (PACKAGE % "maximum_teams", "TEAMS_AT", None),
+    (PACKAGE % "picture", "PICTURE_AT", None),
+    ("sizeof(s_cache_header)", None, "MAP_HEADER_BYTES"),
+    (HEADER % "version", "VERSION_AT", "MAP_VERSION"),
+    (HEADER % "size", "LENGTH_AT", "MAP_LENGTH"),
+    (HEADER % "build_version", "BUILD_AT", "MAP_BUILD"),
+    (HEADER % "type", "TYPE_AT", None),
+    (HEADER % "footer_signature", None, "MAP_FOOTER"),
+    (COPY % "dependencies_required", None, "MAP_NEEDS"),
+    (COPY % "source_time", "MADE_AT", "MAP_MADE"),
+    (COPY % "dependency_times", "NEEDED_AT", "MAP_NEEDED"),
+]
+
 
 @check
 def map_pack_places():
-    hold_places(SOURCES, [
-        ("sizeof(s_map_package)", made.PATCH_BYTES), (PACKAGE % "header.checksum", made.SUM_AT),
-        (PACKAGE % "kind", made.KIND_AT), (PACKAGE % "path", made.PATH_AT), (PACKAGE % "map_id", made.ID_AT),
-        (PACKAGE % "names", made.NAMES_AT), (PACKAGE % "descriptions", made.TEXTS_AT),
-        (PACKAGE % "display_order", made.ORDER_AT), (PACKAGE % "flags", made.FLAGS_AT),
-        (PACKAGE % "maximum_teams", made.TEAMS_AT), (PACKAGE % "picture", made.PICTURE_AT),
-        (HEADER % "version", made.VERSION_AT), (HEADER % "size", made.LENGTH_AT),
-        (HEADER % "build_version", made.BUILD_AT), (HEADER % "type", made.TYPE_AT),
-        (COPY % "source_time", made.MADE_AT), (COPY % "dependency_times", made.NEEDED_AT)])
+    places = [(expression, getattr(made, name)) for expression, name, _ in MAP_PACK_PLACES if name is not None]
+    hold_places(SOURCES, places)
 
 
 @check
 def map_pack_places_in_the_runtime():
     text = read_file(os.path.join(ROOT, "port", "runtime", "map_pack_records.c"))
     number = {name: int(value, 0) for name, value in re.findall(r"^\t((?:PATCH|MAP)_\w+) = (\w+),", text, re.M)}
-    hold_places(SOURCES, [
-        ("sizeof(s_map_package)", number["PATCH_BYTES"]), (PACKAGE % "header.checksum", number["PATCH_SUM"]),
-        (PACKAGE % "kind", number["PATCH_KIND"]), (PACKAGE % "path", number["PATCH_MAP_PATH"]),
-        ("sizeof(((s_map_package *)0)->path)", number["PATCH_MAP_PATH_BYTES"]),
-        (PACKAGE % "map_id", number["PATCH_MAP_ID"]), (PACKAGE % "flags", number["PATCH_FLAGS"]),
-        ("sizeof(s_cache_header)", number["MAP_HEADER_BYTES"]), (HEADER % "version", number["MAP_VERSION"]),
-        (HEADER % "size", number["MAP_LENGTH"]), (HEADER % "build_version", number["MAP_BUILD"]),
-        (HEADER % "footer_signature", number["MAP_FOOTER"]), (COPY % "dependencies_required", number["MAP_NEEDS"]),
-        (COPY % "source_time", number["MAP_MADE"]), (COPY % "dependency_times", number["MAP_NEEDED"])])
+    places = [(expression, number[name]) for expression, _, name in MAP_PACK_PLACES if name is not None]
+    hold_places(SOURCES, places)
 
 
 @check

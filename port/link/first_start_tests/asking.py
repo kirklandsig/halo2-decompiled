@@ -1,0 +1,194 @@
+"""Each way that a player names the copy on Linux: a folder dropped on the start file, the desktop's windows, a terminal."""
+
+import os
+import pty
+import shutil
+import subprocess
+
+from test_discs import game_files, make_folder, make_image, taken
+
+from .common import CHOOSER, COPIED, IN_PLACE, OUT, ended, Place, ran
+
+
+class Copies:
+    """What the player has in the checks that ask: folder, a copy of the game as a folder; iso, one as an image; notes, a file
+    of another kind; bare, a folder without a copy"""
+
+    def __init__(self):
+        base, self.files = OUT / "cases" / "a copy", game_files()
+        self.folder, self.iso, self.notes, self.bare = make_folder(base / "my game", self.files), base / "disc.iso", \
+            base / "notes.txt", base / "bare"
+        self.odd = make_folder(base / "it's \\a \"b\" ", self.files)
+        make_image(self.iso, self.files)
+        self.notes.write_text("words")
+        self.bare.mkdir()
+
+
+def check_asking(check, image):
+    have = Copies()
+    check_given(check, image, have)
+    check_nobody_to_ask(check, image, have)
+    # (the copy's window is zenity's in both: without a stand-in the PC's own would be started, with no display)
+    for program, more in (("zenity", {}), ("kdialog", {"XDG_CURRENT_DESKTOP": "KDE"})):
+        check_desktop(check, image, have, program, more)
+    check_copy_window(check, image, have)
+    check_moved(check, image, have)
+
+
+def reported_folder(got):
+    """Read the folder from the test program's 'main ran [folder]' line, ignoring trailing slashes."""
+    return got[1][len("main ran ["):-len("]\n")].rstrip("/")
+
+
+def check_given(check, image, have):
+    """A folder dropped on the start file, or what lies in it."""
+    whole = have.folder
+    for name, given in (("a folder", whole), ("its maps folder", whole / "maps"), ("its executable", whole / "default.xbe"),
+                        ("one of its maps", whole / "maps" / "a.map"), ("with marks", '"%s" ' % whole),
+                        ("a slash behind it", "%s/" % whole), ("the maps folder with one", "%s/maps/" % whole),
+                        ("an address", "file://%s" % whole)):
+        p = Place("given " + name, image)
+        got = p.start("ask:%s" % given)
+        remembered = p.memory()
+        check("given: " + name, got[0] == 0 and reported_folder(got) == str(whole) and
+              remembered is not None and remembered.rstrip("/\n") == str(whole) and not p.copy(), got, remembered)
+        got = p.start()
+        check("given: %s, and the next start" % name, got[0] == 0 and reported_folder(got) == str(whole), got)
+    p = Place("given an odd name", image)
+    got = p.start("ask:%s" % have.odd)
+    remembered = p.memory()
+    check("given: a name with marks of its own", ran(got, have.odd) and remembered == "%s\n" % have.odd, remembered)
+
+
+def check_nobody_to_ask(check, image, have):
+    got = Place("nobody", image).start()
+    check("nobody to ask", ended(got, "SAY|", "The game needs the files of your own copy of Halo 2",
+                                 "Start it with your copy's name"), got)
+    # the look alone, as the start files use it: asked, copied, looked at, and ended before the game
+    p = Place("look", image)
+    got = p.start("ask:%s" % have.iso, HALO2_PORT_DATA_CHECK="1", **COPIED)
+    check("the look alone", got[0] in (0, 1) and got[1] == "" and p.copy() == taken(have.files) and p.memory(), got)
+    p = Place("look in place", image)
+    got = p.start("ask:%s" % have.iso, HALO2_PORT_DATA_CHECK="1")
+    check("the look alone, at an image", got[0] == 0 and got[1] == "" and not p.copy() and
+          p.memory().startswith("%s\n" % have.iso), got)
+    check("a folder with no maps folder", ended(Place("bare", image).start("ask:%s" % have.bare), "There is no maps folder in"))
+
+
+def check_desktop(check, image, have, program, more):
+    """The windows of one desktop, by the program that shows them."""
+    p = Place("desktop " + program, image)
+    got = p.start(**dict(p.desktop(["0", "0 %s" % have.notes, "0", "0 %s" % have.iso, "0"], program, "zenity"), **more))
+    asked = [x for x in p.asked() if "--progress" not in x]
+    check("%s: a wrong file, then the image" % program, ran(got, p.root / "d") and p.copy() == taken(have.files), got, asked)
+    check("%s: what it is asked" % program, len(asked) == 5 and "Copy the files?" in asked[4] and "Play from the image" in asked[4] and
+          "0.0 GB" in asked[4] and str(p.root / "d") in asked[4] and all(x.startswith(program + "|") for x in asked) and
+          "The game needs the files of your own copy" in asked[0] and str(p.root / "d") in asked[0] and
+          CHOOSER in asked[1] and ".iso" in asked[1] and "default.xbe" in asked[1] and
+          "notes.txt is no image of an Xbox disc" in asked[2] and "no maps folder beside it" in asked[2], asked)
+    got = p.start(**dict(p.desktop([], program, "zenity"), **more))
+    asked = p.asked()
+    check("%s: not asked again" % program, ran(got, p.root / "d") and not asked, got, asked)
+    p = Place("desktop in place " + program, image)
+    got = p.start(**dict(p.desktop(["0", "0 %s" % have.iso, "1"], program, "zenity"), **more))
+    check("%s: the player wants no copy" % program, ran(got, have.iso) and not p.copy() and len(p.asked()) == 3 and
+          IN_PLACE % have.iso in got[2], got, p.asked())
+    got = p.start(**dict(p.desktop([], program, "zenity"), **more))
+    check("%s: and the next start asks nothing" % program, ran(got, have.iso) and not p.asked(), got, p.asked())
+    p = Place("desktop by the setting " + program, image)
+    got = p.start(**dict(p.desktop(["0", "0 %s" % have.iso], program, "zenity"), HALO2_PORT_COPY_IMAGE="0", **more))
+    check("%s: no question where the setting has the answer" % program, ran(got, have.iso) and len(p.asked()) == 2, got, p.asked())
+    p = Place("desktop none " + program, image)
+    got = p.start(**dict(p.desktop([], program, "zenity"), **more))
+    check("%s: the player ends it" % program, ended(got, "no copy of the game was given") and "SAY|" not in got[2], got)
+    got = p.start(**dict(p.desktop(["0"], program, "zenity"), **more))
+    check("%s: no file is chosen" % program, ended(got, "no copy of the game was given"), got)
+
+
+def check_copy_window(check, image, have):
+    """The window that says how far the copy is, and a desktop that can show none."""
+    p = Place("desktop broken", image)
+    got = p.start(**p.desktop(["255"], "zenity"))
+    check("a desktop's program that cannot open its window", ended(got, "Start it with your copy's name"), got)
+    # (the first large write waits for the window: a small game would be copied before it is there)
+    p = Place("progress", image)
+    got = p.start(**dict(p.desktop(["0", "0 %s" % have.iso, "0"]), PORT_TEST_OPENED=str(p.bin / "opened")))
+    shown = [int(x) for x in (p.bin / "progress").read_text().split()]
+    check("the copy's window", ran(got, p.root / "d") and shown == sorted(set(shown)) and shown[-1] == 99 and len(shown) > 3,
+          got, shown)
+    p = Place("progress with an odd name", image)
+    odd = p.base / "A & <b> 100% \\n.iso"
+    shutil.copyfile(have.iso, odd)
+    got = p.start(**dict(p.desktop(["0", "0 %s" % odd, "0"]), PORT_TEST_OPENED=str(p.bin / "opened")))
+    asked = [x for x in p.asked() if "--progress" in x]
+    check("the copy's window: a name with the signs of markup", ran(got, p.root / "d") and len(asked) == 1 and
+          "copied from A &amp; &lt;b> 100% \\\\n.iso to " in asked[0] and "no-markup" not in asked[0], got, asked)
+    p = Place("progress closed", image)
+    env = p.desktop(["0", "0 %s" % have.iso, "0"])
+    (p.bin / "close").write_text(str(shown[1]))
+    # Wait for the window to close once writes of at least 1024 bytes
+    # total more than three quarters of the disc image's size.
+    got = p.start(**dict(env, PORT_TEST_CLOSED="%d %s" % (os.path.getsize(have.iso) * 3 // 4, p.bin / "closed")))
+    asked = [x for x in p.asked() if "--question" in x]
+    check("the copy's window closed: asked again", ended(got, "no copy of the game was given") and len(asked) == 3 and
+          "The copy was stopped" in asked[2] and p.memory() is None, got, asked)
+
+
+def check_moved(check, image, have):
+    """The folder of last time is gone."""
+    p = Place("moved", image)
+    old, new = make_folder(p.base / "old place", have.files), p.base / "new place"
+    p.start("ask:%s" % old)
+    old.rename(new)
+    got = p.start(**p.desktop(["0", "0 %s" % (new / "default.xbe")]))
+    asked = p.asked()
+    check("a folder that was moved", ran(got, new) and p.memory() == "%s\n" % new and
+          "is not where it was last time: there is no maps folder in %s" % old in asked[0], got, asked)
+
+
+def in_terminal(p, typed):
+    """a start in a terminal, with a line typed for each question"""
+    questions = b"nothing to end:", b"nothing to play from the image:"
+    master, slave = pty.openpty()
+    child = subprocess.Popen([str(p.image)], env=p.environment("ask", {}), stdin=slave, stdout=subprocess.PIPE, stderr=slave,
+                             close_fds=True, start_new_session=True, cwd=str(p.base))
+    os.close(slave)
+    said, left = b"", list(typed)
+    while True:
+        try:
+            got = os.read(master, 4096)
+        except OSError:
+            break
+        if not got:
+            break
+        said += got
+        if left and said.rstrip().endswith(questions):
+            os.write(master, left.pop(0).encode() + b"\n")
+            said += b"\n"
+    os.close(master)
+    return child.wait(), child.stdout.read().decode(), said.decode()
+
+
+def check_terminal(check, image):
+    files = game_files()
+    p = Place("terminal", image)
+    whole = make_folder(p.base / "it's my game", files)
+    iso = p.base / "my disc.iso"
+    make_image(iso, files)
+    got = in_terminal(p, ["nothing here", "%s/it\\'s\\ my\\ game" % p.base])
+    check("a terminal: a wrong name, then a folder dropped into it", ran(got, whole) and "There is no file nothing here." in
+          got[2] and got[2].count("nothing to end:") == 2, got)
+    p = Place("terminal near", image)
+    near = make_folder(p.base / "near", files)
+    got = in_terminal(p, ["near/default.xbe"])
+    remembered = p.memory()
+    check("a terminal: a name that starts from its folder", ran(got, near) and remembered == "%s\n" % near, remembered)
+    p = Place("terminal image", image)
+    got = in_terminal(p, ["'%s'" % iso, "copy"])
+    check("a terminal: an image in quotation marks, copied", ran(got, p.root / "d") and p.copy() == taken(files), got)
+    p = Place("terminal image in place", image)
+    got = in_terminal(p, ["'%s'" % iso, ""])
+    check("a terminal: an image that is not copied", ran(got, iso) and not p.copy(), got)
+    p = Place("terminal none", image)
+    got = in_terminal(p, [""])
+    check("a terminal: nothing", ended(got, "no copy of the game was given"), got)

@@ -37,6 +37,9 @@ def sixth_level_ways():
     assert ways[3014][-3:] == ways["lift6"] and ways["lift6"][1:] == ways["west6"][:2]
     assert ways["west6"][-5:] == ways["ride6"][:-1] and ways["ride6"][-2:] == [level6.LIFT_WEST, level6.LIFT]
     assert ways["panel6"][-5:] == ways[3047][4::-1]
+    assert levels.ARMS[3025] == (
+        (((131.9, -3.7, 38.43), (143.16, -5.89, 38.43)), (126.0, 146.0, -9.0, -3.4)),
+        (((130.0, 0.1, 38.5), (132.0, 0.1, 39.23), (132.91, 0.93, 39.41)), (126.0, 150.0, -3.0, 3.0)))
     assert levels.ARMS["lift6"] == ((((126.3, 0.1, 62.93), (127.37, 2.2, 62.93)), (120.0, 131.0, -4.5, 4.6)),)
     last = None
     for g in level6.GOALS:
@@ -301,13 +304,14 @@ def vehicles_for_the_flight():
     d.vehicles = lambda reads, every=False: parked
     wingman = types.SimpleNamespace(own=at, sits=None, refused=[])
     assert not d.wingman_still_boards(0)
-    d.followers = [wingman, types.SimpleNamespace(own=(110.0, 3.0, 26.5), sits=(7, 1, 0xffffffff))]
+    passenger = other_player.Seat(7, 1, other_player.NOBODY)
+    d.followers = [wingman, types.SimpleNamespace(own=(110.0, 3.0, 26.5), sits=passenger)]
     for tick in (1000, 1400):
         car = d.s["other_car"] = d.vehicle_for_wingman(tick, {})
         assert car["handle"] == 9 and car["own"] and "seats" not in car and car["since"] == 1000, car
     assert not d.board(1410, {}, at, AHEAD) and "board" not in d.s
     assert not d.wingman_still_boards(shared_campaign.VEHICLE_WAIT)
-    wingman.sits = other_player.Seat(9, 0, 0xffffffff)
+    wingman.sits = other_player.Seat(9, 0, other_player.NOBODY)
     d.s["other_car"] = d.vehicle_for_wingman(1100, {})
     assert d.s["other_car"]["handle"] == 9 and not d.wingman_still_boards(0)
     wingman.sits, wingman.refused = None, [9]

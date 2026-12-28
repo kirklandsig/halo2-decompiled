@@ -14,7 +14,9 @@ OFFER, TARGET = 0x6c, 0x70                              # action offered for hol
 USE, FREE_SEAT, TURN_OVER = 3, 5, 8                     # use a switch, take an empty seat, right a vehicle
 SCORES = "g_game_engine_local_state"                    # how far the list of scores is open, a byte a player
 
-# ---- the game's things: a table of 12 bytes each, the kind at +3 and the record's address at +8
+# ---- the game's things
+OBJECT_HEADER = struct.Struct("<HxB4xI")    # Identifier, type and address in s_object_header_datum.
+OBJECT_ADDRESS_OFFSET = OBJECT_HEADER.size - 4  # The address is the last 32-bit word.
 OBJECTS, POOL_HIGH_WATER, POOL_DATA = "g_object_headers", 0x38, 0x44
 WEAPON, VEHICLE, SWITCH = 2, 1, 8                       # three of the kinds
 PARENT, PLACE, ROOF, VELOCITY = 0x14, 0x64, 0x7c, 0x88  # carrier, position, up vector and velocity
@@ -27,8 +29,9 @@ TURNS_GROUP = 0x13c                                     # in a switch's: the gro
 GROUPS, GROUP_SIZE = "g_device_groups", 12
 GROUP_FLAGS, GROUP_STATE_SIZE = 2, 6                    # s_device_group flags and value, excluding initial_value
 
-# ---- the kinds' own records: 16 bytes each, the address at +8
+# ---- each kind has a tag, the game's record of its definition
 DEFINITIONS = "g_tag_instances"
+TAG_INSTANCE_SIZE, TAG_DATA_OFFSET = 16, 8  # s_tag_instance in include/globals.h
 KIND_FLAGS, EITHER_HAND = 0x12c, 1 << 22                # a weapon's flags, and the one of a kind for either hand, as
                                                         # unit_get_weapon_pickup_options reads it
 VEHICLE_TYPE, DRIVEN = 0x1f0, (0, 1, 4)                 # a vehicle's type, and the types that go over land
@@ -95,7 +98,10 @@ class Reading:
 def thing(memory, table, handle):
     """Return the object's address or None. The low 16 bits of the handle select a table slot.
     The upper 16 bits identify the occupant and are not checked. A reused slot can give another object's address."""
-    return memory.word(table + (handle & 0xffff) * 12 + 8) if table and handle not in (None, -1) else None
+    if not table or handle in (None, -1):
+        return None
+    header = table + (handle & 0xffff) * OBJECT_HEADER.size
+    return memory.word(header + OBJECT_ADDRESS_OFFSET)
 
 
 def roof(memory, address):
@@ -115,7 +121,9 @@ def switched(memory, address):
 
 def definition(memory, record):
     """Read the definition index from the first two bytes of the object record and return its tag's address."""
-    return memory.word(memory.word(memory.at(DEFINITIONS)) + 16 * struct.unpack_from("<H", record, 0)[0] + 8)
+    table = memory.word(memory.at(DEFINITIONS))
+    index, = struct.unpack_from("<H", record)
+    return memory.word(table + TAG_INSTANCE_SIZE * index + TAG_DATA_OFFSET)
 
 
 def rounds(memory, address):

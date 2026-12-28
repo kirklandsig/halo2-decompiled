@@ -129,7 +129,8 @@ static int broken(const char *rule)
 
 #include "window_test_walk_pad.h"
 
-/* The library walk also keeps the mouse still throughout. */
+/* Return 1 if the controls match and the view has stopped turning
+   after any mouse movement. */
 static int input_rules(void)
 {
 	if (!check_walk_pad(want, left_is_pressed, "the walk key and the stick differ"))

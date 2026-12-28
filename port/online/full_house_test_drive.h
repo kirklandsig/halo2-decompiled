@@ -113,16 +113,9 @@ static bool drive_looks_at(long local, const real *at, long target)
 	real there[3];
 	if (target == NONE || !player_unit_position(target, there))
 		return false;
-	vector3f along;
-	along.i = there[0] - at[0];
-	along.j = there[1] - at[1];
-	along.k = there[2] + FIRE_AIM - at[2] - DRIVE_EYE_HEIGHT;
-	real length = sqrtf(along.i * along.i + along.j * along.j + along.k * along.k);
-	if (length < 0.05f)
+	vector3f along = aim_at_chest(at, there, DRIVE_EYE_HEIGHT);
+	if (!normalize_aim(along))
 		return false;
-	along.i /= length;
-	along.j /= length;
-	along.k /= length;
 	player_control_point_view(local, &along);
 	return true;
 }
@@ -202,7 +195,7 @@ static void drive_pad(long local, s_pad_state *pad)
 	}
 	if (parent != NONE)
 	{
-		drive_rides(local, player & 15, parent, at, now, pad);
+		drive_rides(local, player & (PLAYERS - 1), parent, at, now, pad);
 		return;
 	}
 	drive_local[local].heads = drive_local[local].backs = drive_local[local].out = 0;
@@ -225,7 +218,7 @@ static void drive_pad(long local, s_pad_state *pad)
 	if (vehicle_is_overturned(best))
 		board_turns_over(player, asks, pad);
 	else if (board_vehicle_is_free(best, object))
-		board_takes_seat(local, player, unit, best, board_seat_definition(object, board_seat_of(object, true)), asks, pad, &marker);
+		board_takes_seat(local, player, unit, best, seat_definition(object, board_seat_of(object, true)), asks, pad, &marker);
 	else
 		drive_local[local].asked = 0;
 }

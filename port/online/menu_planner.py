@@ -19,6 +19,7 @@ from menu_screens import (DIALOG_SCREEN, LOBBY_SCREEN, RESULTS_SCREEN, SESSION_I
 
 
 GUEST_STEER_READS = 45
+LOBBY_START_TAPS = 3
 
 
 class Guests(threading.Thread):
@@ -254,9 +255,23 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
                       ", the session's owner state %d since %.1f s" % (state, seen[SESSION_MARK % state])))
             self.index += 1
 
+    def next_step(self):
+        """Return the step after the current one, or None at the end of the plan."""
+        return self.steps[self.index + 1] if self.index + 1 < len(self.steps) else None
+
     def previous_menu_step(self):
         """Return the index of the last main menu choice before this step."""
         return max(i for i in range(self.index) if self.steps[i][0] == "menu")
+
+    def retry_menu_choice(self, t, stop_message):
+        """Count a failed choice and return True if the plan may retry it.
+        The menu and its expected screen share one retry limit across the plan."""
+        self.menu_choice_failures += 1
+        if self.menu_choice_failures <= MENU_CHOICE_RETRIES:
+            return True
+        self.note(t, stop_message)
+        self.halt()
+        return False
 
     def expect_step(self, t, screens, settled, screen, item):
         if not settled:
@@ -267,10 +282,8 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
                 n in screens for n in (SIGN_IN_SCREEN, LOBBY_SCREEN)):
             self.note(t, "%s not shown: the main menu's choice again, from item %d" % (screen, item))
             self.focus = item
-            self.menu_choice_failures += 1
-            if self.menu_choice_failures > MENU_CHOICE_RETRIES:
-                self.give_up(t, "%s not shown after three choices" % screen)
-            else:
+            stop = "%s not shown after three choices: the plan stops at step %d" % (screen, self.index + 1)
+            if self.retry_menu_choice(t, stop):
                 self.index = self.previous_menu_step()
         else:
             self.press(t, "b-button", 2, "%s not shown, back" % screen)
@@ -301,6 +314,19 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
         self.tap(t, button, "step %d, %s: from item %d towards item %d, %s" % (self.index + 1, where, at + 1, target + 1, wanted))
         return [t, 1, at if focus is None else focus, button]
 
+    def play_start_time(self, screens, seen):
+        """Return the later of game start and the last screen closing, or None until both happen."""
+        began = seen.get(SESSION_MARK % SESSION_IN_GAME)
+        if began is None or screens:
+            return None
+        return max(began, self.since)
+
+    def results_time(self, screens, seen):
+        """Return the post-game time only when play has begun and the results are visible."""
+        if self.game_since is not None and RESULTS_SCREEN in screens:
+            return seen.get(SESSION_MARK % SESSION_POST_GAME)
+        return None
+
     def in_game_step(self, t, screens, history, seconds):
         """("in-game", SECONDS): the copy has been in the game
         for SECONDS: its session's owner state is 3 (the in-game state,
@@ -309,18 +335,19 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
         ended by its own rules), the step ends there and a host's end-game
         step after it is left out."""
         seen = history.get(self.copy.name, {})
-        if self.game_since is not None and RESULTS_SCREEN in screens and (SESSION_MARK % SESSION_POST_GAME) in seen:
+        ended = self.results_time(screens, seen)
+        if ended is not None:
             # the game's own end (its score or its time limit) came before SECONDS were over: the
             # host's end-game step, when it is the next one, has nothing left to do
             self.note(t, "the results are shown after %.0f s in the game: the game has ended by itself"
-                      % (seen[SESSION_MARK % SESSION_POST_GAME] - self.game_since))
+                      % (ended - self.game_since))
             self.game_since = None
-            self.index += 2 if self.steps[self.index + 1:self.index + 2] == [("end-game",)] else 1
+            next_step = self.next_step()
+            self.index += 2 if next_step == ("end-game",) else 1
             return
-        began = seen.get(SESSION_MARK % SESSION_IN_GAME)
-        if began is None or screens:
+        began = self.play_start_time(screens, seen)
+        if began is None:
             return
-        began = max(began, self.since)
         if self.game_since != began:
             self.game_since = began
             self.note(t, "in the game since %.1f s (the session's owner state %d, no screen shown)"
@@ -341,18 +368,20 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
         opens a pause screen."""
         seen = history.get(self.copy.name, {})
         fighter = self.copy.fighter
-        if RESULTS_SCREEN in screens and (SESSION_MARK % SESSION_POST_GAME) in seen and self.game_since is not None:
+        ended = self.results_time(screens, seen)
+        if ended is not None:
             fighter.stop(t)
             game = fighter.games[-1]
             self.note(t, "the results are shown after %.0f s in the game: %s" % (
-                seen[SESSION_MARK % SESSION_POST_GAME] - self.game_since, game["ended"] or "its end was not read"))
+                ended - self.game_since, game["ended"] or "its end was not read"))
             self.game_since = None
             self.index += 1
             return
-        if (SESSION_MARK % SESSION_IN_GAME) not in seen or screens:
-            return
         if self.game_since is None:
-            self.game_since = max(seen[SESSION_MARK % SESSION_IN_GAME], self.since)
+            began = self.play_start_time(screens, seen)
+            if began is None:
+                return
+            self.game_since = began
             self.note(t, "in the game since %.1f s (the session's owner state %d, no screen shown): the fight"
                       % (self.game_since, SESSION_IN_GAME))
             fighter.begin(t)
@@ -388,7 +417,7 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
             self.note(t, "this copy leads the session since %.1f s (its memory)" % seen[SESSION_LEADS])
             self.tap(t, "a-button", "step %d, on %s: the lobby's first item, start the game" % (n, ", ".join(screens)))
         elif t - self.starting[0] >= CHANGE_WAIT * 2:
-            if self.starting[1] >= 3:
+            if self.starting[1] >= LOBBY_START_TAPS:
                 self.give_up(t, "no game after %d taps of A on the lobby's first item" % self.starting[1])
                 return
             self.tap(t, "a-button", "step %d: the lobby's first item again" % n)
@@ -437,10 +466,8 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
                 self.menu = None
                 self.index += 1
                 return
-            self.menu_choice_failures += 1
-            if self.menu_choice_failures > MENU_CHOICE_RETRIES:
-                self.note(t, "main menu: item %s chosen in place of %d three times: the plan stops" % (chosen, target))
-                self.halt()
+            stop = "main menu: item %s chosen in place of %d three times: the plan stops" % (chosen, target)
+            if not self.retry_menu_choice(t, stop):
                 return
             self.focus = chosen if chosen is not None else 0
             self.press(t, "b-button", 2, "main menu: item %s chosen in place of %d, back" % (chosen, target))

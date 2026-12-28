@@ -5,6 +5,7 @@
 
 #include "../../../src/simulation_unit_events.cpp"
 #include "limits.h"
+#include <stdint.h>
 
 /* Tells whether the game accepts this breakable surface group number and reads it back unchanged. */
 static bool takes(long group)
@@ -25,6 +26,6 @@ static void port_test(void)
 	long const groups = s_breakable_surface_slot_tables::k_surface_group_count;
 
 	limit_check(takes(0) && takes(groups - 1), "the first group and the last are taken");
-	limit_check(!takes(groups) && !takes(0x7fff), "one after the last is refused");
-	limit_check(!takes(-2) && !takes(-0x8000), "one below zero is refused");
+	limit_check(!takes(groups) && !takes(INT16_MAX), "one after the last is refused");
+	limit_check(!takes(-2) && !takes(INT16_MIN), "less than minus one is refused");
 }

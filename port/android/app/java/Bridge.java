@@ -33,6 +33,10 @@ final class Bridge {
     static native int resume();
     static native int stop();
 
+    // True when the Java heap of this process may have come close to the game's memory: it has grown up to the part that has
+    // to stay empty, or the system does not say (heap_loan.h). Stop the game then.
+    static native boolean heapTooNear();
+
     // True as soon as the game starts stopping. Still call stop() before another start.
     static native boolean stoppingOrEnded();
     // Return true when the running game waits at least two seconds for the first

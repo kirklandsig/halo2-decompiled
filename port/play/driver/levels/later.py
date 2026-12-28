@@ -287,7 +287,8 @@ LEVELS = {
                         ("hold", ("device", 150, 0.96), ("ticks", 1500)),
                         ("fall", (404.6, -172.0, 99.7, 14.0), ("inside", 25))),
             # (the control rides on the lift: from farther off than its foot the game has it still at the top)
-            "lift14": (("stand", (401.7, -92.6, 97.9), ("near", (401.7, -92.6, 97.9), 1.0)),
+            # (or up there already: the game makes a checkpoint on the ride)
+            "lift14": (("stand", (401.7, -92.6, 97.9), ("near", (401.7, -92.6, 97.9), 1.0), ("above", 110.0)),
                        ("use", (162,), (0.0, -0.75), ("device", 158, -1.0, 0.995)),
                        ("hold", ("device", 158, -1.0, 0.01), ("ticks", 1800))),
             # (its door waits for the talk after volume 51)

@@ -50,10 +50,16 @@ def inside_fields(files, compile_cmd, outdir, jobs, reuse=False):
         shutil.rmtree(outdir)
     outdir.mkdir(parents=True)
     texts = dict((f, (ROOT / f).read_text(errors="replace")) for f in files)
-    asked = [f for f in files if inside.field_names(texts[f])]
+    fields = {}
+    for file, text in texts.items():
+        names = inside.field_names(text)
+        if names:
+            fields[file] = names
+    # Keep the input order and any repeated paths in the report and reuse record.
+    asked = [file for file in files if file in fields]
 
     def ask(f):
-        names, refused, through = inside.field_names(texts[f]), [], f
+        names, refused, through = fields[f], [], f
         made = outdir / (re.sub(r"\W", "_", f) + ".cpp")
         obj = made.with_suffix(".o")
         while True:

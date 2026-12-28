@@ -176,9 +176,10 @@ def ready_words(ready):
             ready["most"], "" if len(ready["failed"]) == 1 else "s", ", ".join(str(n) for n in ready["failed"]))
     moves = ready.get("moves")
     if moves:
+        _, _, row, wanted, rows, line = moves[0]
         text += "; the main menu opened on row %d of %d, the choice made last in the kept preferences: %d move%s of " \
                 "the runner's own brought the focus to row %d for line %d" % (
-                    moves[0][2], moves[0][4], len(moves), "" if len(moves) == 1 else "s", moves[0][3], moves[0][5])
+                    row, rows, len(moves), "" if len(moves) == 1 else "s", wanted, line)
     finds = ready.get("finds")
     if finds:
         text += ("; the games list lost its focus to its first entry: %d move%s of the runner's own brought it back "

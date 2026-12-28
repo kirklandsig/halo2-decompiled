@@ -1,7 +1,8 @@
 """{game stands N}: a player walks into the hill and stands there: who has points for it, and whether it hides."""
 import math
 
-from measures.game import HILL_HIDES, Level, has_teams, in_hill, player_at, read_game, settings_of
+from measures.game import (
+    CARRIED_POSITION, HILL_HIDES, Level, check_camouflage, has_teams, in_hill, player_at, read_game, settings_of)
 from measures.layout import PROBE_MOST, TICKS
 from measures.walking import Walker
 
@@ -34,10 +35,11 @@ def walk_into_hill(probe, most):
         if mine is None:
             yield probe.ticks(10)
             continue
+        position = mine[CARRIED_POSITION]
         middle = got["middle"]
-        if in_hill(got, me) and math.dist(mine[4][:2], middle[:2]) < 0.6 * middle[3]:
+        if in_hill(got, me) and math.dist(position[:2], middle[:2]) < 0.6 * middle[3]:
             break
-        walker.step(mine[4], middle[:3], 0.3)
+        walker.step(position, middle[:3], 0.3)
         yield probe.ticks(4)
     walker.stop()
     return me if got and me in got["players"] and in_hill(got, me) else None
@@ -88,5 +90,4 @@ def judge_hiding(got, body):
     values, _ = settings_of(got)
     hides = bool(values[HILL_HIDES] or values[0x15])
     return ("camouflage in the hill", "setting 0x%x %s" % (HILL_HIDES, "on" if values[HILL_HIDES] else "off"),
-            "%.2f" % body[1] if body else "no player",
-            body is not None and (body[1] > 0.5 if hides else body[1] < 0.05))
+            *check_camouflage(body, hides))

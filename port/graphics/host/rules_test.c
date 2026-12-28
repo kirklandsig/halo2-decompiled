@@ -434,6 +434,16 @@ static void to_processor(VkBuffer buffer)
 	vkCmdPipelineBarrier(commands, STAGE_TRANSFER, STAGE_HOST, 0, 0, NULL, 1, &barrier, 0, NULL);
 }
 
+/* Describe a mapped range starting at the first byte of the allocation. */
+static VkMappedMemoryRange make_mapped_range(VkDeviceMemory memory, VkDeviceSize size)
+{
+	VkMappedMemoryRange range = { 0 };
+	range.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
+	range.memory = memory;
+	range.size = size;
+	return range;
+}
+
 /* a buffer's bytes written by the processor and flushed if asked. It stays mapped */
 static void fill(VkDeviceMemory memory, int flush)
 {
@@ -443,11 +453,7 @@ static void fill(VkDeviceMemory memory, int flush)
 	memset(at, 0x5a, BYTES);
 	if (flush)
 	{
-		VkMappedMemoryRange range;
-		memset(&range, 0, sizeof(range));
-		range.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
-		range.memory = memory;
-		range.size = BYTES;
+		VkMappedMemoryRange const range = make_mapped_range(memory, BYTES);
 		if (!flush_ranges || flush_ranges(device, 1, &range) != VK_SUCCESS)
 			stop("the memory was not flushed");
 	}
@@ -456,11 +462,7 @@ static void fill(VkDeviceMemory memory, int flush)
 /* Make the card's writes to the mapped buffer visible to the processor. */
 static void invalidate_buffer_memory(VkDeviceMemory memory)
 {
-	VkMappedMemoryRange range;
-	memset(&range, 0, sizeof(range));
-	range.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
-	range.memory = memory;
-	range.size = BYTES;
+	VkMappedMemoryRange const range = make_mapped_range(memory, BYTES);
 	if (!invalidate_ranges || invalidate_ranges(device, 1, &range) != VK_SUCCESS)
 		stop("the memory was not asked to be seen");
 }
@@ -920,6 +922,20 @@ static void rule_no_memory(int variant)
 	copy_in(buffer, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 }
 
+/* Describe a 2D colour view of the image's only level and layer. */
+static VkImageViewCreateInfo make_colour_view_info(VkImage image, uint32_t format)
+{
+	VkImageViewCreateInfo info = { 0 };
+	info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+	info.image = image;
+	info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+	info.format = format;
+	info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	info.subresourceRange.levelCount = 1;
+	info.subresourceRange.layerCount = 1;
+	return info;
+}
+
 static void rule_view_of_gone(int variant)
 {
 	VkDeviceMemory image_memory = 0;
@@ -928,14 +944,7 @@ static void rule_view_of_gone(int variant)
 	VkImageView view = 0;
 	image = whole_image(VK_FORMAT_R8G8B8A8_UNORM, USE_SAMPLED | USE_INTO, &image_memory);
 	vkDestroyImage(device, image, NULL);
-	memset(&info, 0, sizeof(info));
-	info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-	info.image = image;
-	info.viewType = VK_IMAGE_VIEW_TYPE_2D;
-	info.format = VK_FORMAT_R8G8B8A8_UNORM;
-	info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-	info.subresourceRange.levelCount = 1;
-	info.subresourceRange.layerCount = 1;
+	info = make_colour_view_info(image, VK_FORMAT_R8G8B8A8_UNORM);
 	printf("result %d\n", (int)vkCreateImageView(device, &info, NULL, &view));
 }
 
@@ -1387,10 +1396,7 @@ static void rule_stale_askew(int to_end)
 	(void)whole_buffer(VK_BUFFER_USAGE_TRANSFER_SRC_BIT, SEEN, COHERENT, &memory);
 	if (vkMapMemory(device, memory, 0, to_end ? 100 : BYTES, 0, &at) != VK_SUCCESS)
 		stop("the memory was not mapped");
-	memset(&range, 0, sizeof(range));
-	range.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
-	range.memory = memory;
-	range.size = to_end ? VK_WHOLE_SIZE : 100;
+	range = make_mapped_range(memory, to_end ? VK_WHOLE_SIZE : 100);
 	printf("result %d\n", flush_ranges ? (int)flush_ranges(device, 1, &range) : 1);
 }
 
@@ -1449,14 +1455,7 @@ static void pass_begun(uint32_t across)
 	VkFramebufferCreateInfo info;
 	VkRenderPassBeginInfo begins;
 	drawn.image = whole_image(VK_FORMAT_B8G8R8A8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, &drawn.memory);
-	memset(&view_info, 0, sizeof(view_info));
-	view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-	view_info.image = drawn.image;
-	view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
-	view_info.format = VK_FORMAT_B8G8R8A8_UNORM;
-	view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-	view_info.subresourceRange.levelCount = 1;
-	view_info.subresourceRange.layerCount = 1;
+	view_info = make_colour_view_info(drawn.image, VK_FORMAT_B8G8R8A8_UNORM);
 	if (pass_made(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, ACCESS_COLOUR_WRITE, &drawn.pass) != VK_SUCCESS ||
 		vkCreateImageView(device, &view_info, NULL, &drawn.view) != VK_SUCCESS)
 		stop("no pass");

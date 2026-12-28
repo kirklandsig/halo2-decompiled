@@ -158,10 +158,10 @@ static void exhaustion()
 
 static void placement()
 {
-	struct
-	{
+	enum { expected_allocator_bytes = 0x34 };
+	struct {
 		long before;
-		byte bytes[0x34];
+		byte bytes[expected_allocator_bytes];
 		long after;
 	} storage = {};
 	storage.before = 29;

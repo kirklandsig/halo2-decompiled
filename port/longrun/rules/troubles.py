@@ -42,17 +42,17 @@ def crashes(lines):
     return ["a crash: " + line[:160] for line in lines if CRASH.search(line)][:3]
 
 
-def judge_sleep(place, before, after, seconds, state_before, state_after):
+def judge_sleep(place, tick_on_waking, tick_after_wait, seconds, state_before_sleep, state_after_wait):
     """Check that the game keeps its state and advances at a reasonable pace after waking.
-    BEFORE is the tick on waking and AFTER is the tick SECONDS later. Sleeps.sleep checks ticks during sleep."""
+    SECONDS measures the wait after waking. Sleeps.sleep checks ticks during sleep."""
     faults = []
-    if state_after != state_before:
-        faults.append("the game is in another place after it (%s, was %s)" % (state_after, state_before))
-    elif None in (before, after):
+    if state_after_wait != state_before_sleep:
+        faults.append("the game is in another place after it (%s, was %s)" % (state_after_wait, state_before_sleep))
+    elif None in (tick_on_waking, tick_after_wait):
         faults.append("the game's time cannot be read")
-    elif after - before > (seconds + WAKE_EXTRA_SECONDS) * RATE * (1 + WAKE_RATE_MARGIN) + WAKE_EXTRA_TICKS:
-        faults.append("the game runs ahead: %d ticks in %.1f s" % (after - before, seconds))
-    elif after <= before:
+    elif tick_after_wait - tick_on_waking > (seconds + WAKE_EXTRA_SECONDS) * RATE * (1 + WAKE_RATE_MARGIN) + WAKE_EXTRA_TICKS:
+        faults.append("the game runs ahead: %d ticks in %.1f s" % (tick_after_wait - tick_on_waking, seconds))
+    elif tick_after_wait <= tick_on_waking:
         faults.append("the game stands still")
     return ["%s: %s" % (place, fault) for fault in faults]
 

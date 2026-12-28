@@ -21,6 +21,7 @@ VIEWS_LEAST = 12
 SWEEPS_MOST = 3             # times a sweep is made for them
 RUMBLE_AT = 0x19c                                       # s_input_globals::rumble, two words a gamepad
 VOICE_PORTS, VOICE_READY = 0x130, 0x140
+VOICE_READ_SIZE = 0x14
 # The map's look settings (player_control_read_gamepad) hold the stick response curve's count and address.
 # The yaw and pitch ramps each give the time to reach full speed and the speed multiplier.
 MAP_LOOK, LOOK_CURVE, LOOK_HOLDS = 0xf4, 0x74, (0x4c, 0x54)
@@ -69,7 +70,7 @@ def read_without_hands(probe, got, profile):
     """Add the level contents, voice, subtitles, appearance and variant to GOT without moving the controls."""
     got["level"] = level_census(probe)
     voice, engine = probe.at(VOICE), probe.at(VOICE_ENGINE)
-    raw = read_block(probe.mem, voice and voice + VOICE_PORTS, 0x14)
+    raw = read_block(probe.mem, voice and voice + VOICE_PORTS, VOICE_READ_SIZE)
     got["voice"] = None if raw is None else {
         "output": struct.unpack_from("<i", raw, probe.pad * 4)[0], "ready": bool(raw[VOICE_READY - VOICE_PORTS]),
         "engine": engine is not None}

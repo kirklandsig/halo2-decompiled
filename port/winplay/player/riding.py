@@ -14,6 +14,8 @@ import struct
 from winplay.geometry import bearing, flat, frame_to_world, off, off_leg
 from winplay.memory import OBJECT_UNIT_TYPES, UNIT_CENTRE
 from winplay.player.common import OBJECT_PARENT, PLAYER_UNIT_HANDLE, USE_WAIT, VOLUME_COUNT_SPEC
+from winplay.player.saves import GAME_TICKS_PER_SECOND
+from winplay.player.view import release_sticks
 
 NOTES_KEPT = 40                 # the flights the report keeps
 BOARD_MIN_UP = 0.5              # the vehicle's up vector must have a larger vertical component
@@ -23,12 +25,17 @@ FLY_REACH, FLY_MARK = 0.9, -0.34    # how far from the seat's marker to stand, a
 FLY_SIDES = (180.0, 140.0, -140.0, 110.0, -110.0)   # from these sides in turn, in degrees round from its front
 FLY_HOLD, FLY_TRIES = 12, 10    # the reads the action button is held; the presses at one vehicle at most
 FLY_WALKS, FLY_THERE = 40, 0.3  # the pushes to a seat, and how near its spot they bring the unit
+FLY_DIRECT = 1.6                # approach the seat directly within this distance
 FLY_ROUND, FLY_BESIDE, FLY_ASIDE = 1.0, 2.2, 50.0   # a vehicle this near the straight way is gone round, by a place so far
                                                     # beside it and so many degrees further round
 FLY_NEAR, FLY_LAST = 6.0, 4.0   # a place of the way is reached this near in the air, and the last but one
 FLY_TURN = 70.0                 # the unit flies ahead only with the view within so many degrees of the next place
 FLY_MAX_CORRECTION = 60.0       # degrees per push on either axis
 FLY_MIN_YAW, FLY_MIN_PITCH = 1.0, 2.0   # ignore smaller errors in degrees
+# Seconds to wait after a turn and its input lag. Use a short estimate for unusually slow frames.
+FLY_FRAME_LIMIT, FLY_FALLBACK_FRAME = 0.2, 0.05
+FLY_MIN_DELAY = 1.0 / GAME_TICKS_PER_SECOND
+FLY_MOVED = 0.5                 # distance that restarts the timer for a stalled vehicle
 FLY_STILL, FLY_BACK = 2.0, 1.5  # one that has not moved for so many seconds goes back for so many
 FLY_OUT = 2.0                   # it is got out of this near the way's end
 FLY_EXIT_RADIUS_FACTOR = 1.5    # allow a wider horizontal approach when low enough
@@ -43,6 +50,9 @@ FLY_FAR, FLY_MID = 20.0, 8.0    # at the last two places, full ahead this far of
 
 # Object types and links shared with the vehicle report in vitals.py.
 OBJECT_BIPED, OBJECT_VEHICLE = OBJECT_UNIT_TYPES
+VECTOR3 = struct.Struct("<3f")
+OBJECT_HANDLE = struct.Struct("<i")
+SEAT_INDEX = struct.Struct("<h")
 NEXT_CHILD, FIRST_CHILD = 0x0c, 0x10    # handles in the object record, followed by the parent handle
 CHILD_LIMIT = 16                        # stop even if a chain loops
 UNIT_SEAT, VEHICLE_READ_SIZE = 0x1fc, 0x138
@@ -87,24 +97,27 @@ class Riding:
         if w is None:
             return None
         me = w.object_address(self.watch_value(PLAYER_UNIT_HANDLE))
-        raw = w.read_at(me + OBJECT_PARENT, 4) if me else None
-        parent = struct.unpack("<i", raw)[0] if raw else -1
+        raw = w.read_at(me + OBJECT_PARENT, OBJECT_HANDLE.size) if me else None
+        parent = OBJECT_HANDLE.unpack(raw)[0] if raw else -1
         if parent == -1 or w.object_type(parent) != OBJECT_VEHICLE:
             return None
-        seat, obj = w.read_at(me + UNIT_SEAT, 2), w.object_address(parent)
-        return {"index": parent & 0xffff, "address": obj, "seat": struct.unpack("<h", seat)[0]} if seat and obj else None
+        seat, obj = w.read_at(me + UNIT_SEAT, SEAT_INDEX.size), w.object_address(parent)
+        return {"index": parent & 0xffff, "address": obj, "seat": SEAT_INDEX.unpack(seat)[0]} if seat and obj else None
 
     def driven(self, child):
         """Whether one of the units in a vehicle, from the object CHILD on, sits in its first seat."""
         w = self.watcher
         for _ in range(CHILD_LIMIT):
             inner = w.object_address(child) if child != -1 else None
-            link, seat = (w.read_at(inner + NEXT_CHILD, 4), w.read_at(inner + UNIT_SEAT, 2)) if inner else (None, None)
+            if not inner:
+                return False
+            link = w.read_at(inner + NEXT_CHILD, OBJECT_HANDLE.size)
+            seat = w.read_at(inner + UNIT_SEAT, SEAT_INDEX.size)
             if link is None:
                 return False
-            if w.object_type(child) == OBJECT_BIPED and seat is not None and struct.unpack("<h", seat)[0] == 0:
+            if w.object_type(child) == OBJECT_BIPED and seat is not None and SEAT_INDEX.unpack(seat)[0] == 0:
                 return True
-            child, = struct.unpack("<i", link)
+            child, = OBJECT_HANDLE.unpack(link)
         return False
 
     def free_vehicles(self, near):
@@ -115,7 +128,7 @@ class Riding:
             raw = self.watcher.read_at(obj, VEHICLE_READ_SIZE)
             if raw is None or len(raw) != VEHICLE_READ_SIZE:
                 continue
-            at, facing, up, velocity_vector = (struct.unpack_from("<3f", raw, o) for o in (
+            at, facing, up, velocity_vector = (VECTOR3.unpack_from(raw, o) for o in (
                 UNIT_CENTRE, VEHICLE_FACING, VEHICLE_UP, VEHICLE_VELOCITY))
             child, parent = struct.unpack_from("<2i", raw, FIRST_CHILD)
             if parent != -1 or up[2] <= BOARD_MIN_UP or math.hypot(*velocity_vector) >= BOARD_MAX_SPEED or \
@@ -136,7 +149,7 @@ class Riding:
         the way to the vehicle, after the preceding volume has passed or the onward way has been tried again."""
         for vol, (to, _) in self.rules("onwards").items():
             if to in self.ways["flies"] and to not in self.flown and (u is None or (
-                    vol in [v for _, v in self.passed] or to in self.on_again) and
+                    vol in [v for _, v in self.passed] or to in self.onward_destinations_tried) and
                     self.way_near(to, self.watch_value(VOLUME_COUNT_SPEC), u) is not None):
                 return to
         return None
@@ -197,7 +210,7 @@ class Riding:
         mark = [x + FLY_MARK * math.cos(head), y + FLY_MARK * math.sin(head), v["at"][2]]
         side = head + math.radians(side)
         spot = [mark[0] + FLY_REACH * math.cos(side), mark[1] + FLY_REACH * math.sin(side), u[2]]
-        if off_leg(v["at"], u, spot) < FLY_ROUND and flat(u, spot) > 1.6:
+        if off_leg(v["at"], u, spot) < FLY_ROUND and flat(u, spot) > FLY_DIRECT:
             turn = math.atan2(u[1] - y, u[0] - x)
             turn += math.copysign(math.radians(FLY_ASIDE), off(math.degrees(turn), math.degrees(side)))
             spot = [x + FLY_BESIDE * math.cos(turn), y + FLY_BESIDE * math.sin(turn), u[2]]
@@ -217,16 +230,17 @@ class Riding:
             if self.flight is not None:
                 self.got_out(view, pad, now, second, r)
             return False
-        raw, look, rule = self.watcher.read_at(seat["address"] + UNIT_CENTRE, 12), self.look_now(), self.look_rule(second)
+        raw = self.watcher.read_at(seat["address"] + UNIT_CENTRE, VECTOR3.size)
+        look, rule = self.look_now(), self.look_rule(second)
         if raw is None or look is None:
             return True
-        at = list(struct.unpack("<3f", raw))
+        at = list(VECTOR3.unpack(raw))
         if self.flight is None and not self.begin_flight(seat, at, second, r):
             return False
         self.gained(second)
         f = self.flight
         way, last = f["way"], len(f["way"]) - 1
-        if math.dist(at, f["was"]) >= 0.5:
+        if math.dist(at, f["was"]) >= FLY_MOVED:
             f["was"], f["still"] = at, second
         while f["at"] < last and math.dist(at, way[f["at"]]) < (FLY_NEAR if f["at"] < last - 1 else FLY_LAST):
             f["at"] += 1
@@ -287,8 +301,7 @@ class Riding:
     @staticmethod
     def stop_flight(view, pad, now, more=()):
         """Drop earlier pending steps on this pad and let go of the sticks."""
-        view._step(pad, now, [("drop", []), ("stick", ["left", "0", "0"]), ("stick", ["right", "0", "0"])] + list(more),
-                   "the level: out of the vehicle")
+        view._step(pad, now, [("drop", [])] + release_sticks() + list(more), "the level: out of the vehicle")
 
     def end_flight(self, why, second):
         """Record when and why an active flight ends, then clear both flight and boarding state.
@@ -339,7 +352,8 @@ class Riding:
             steps.append(("stick", ["right", "0", "0"]))
         steps.append(("stick", ["left", "0", "0"], "+2"))       # (should this script be held up)
         view._step(pad, now, steps, "the level: in the air")
-        f["till"] = now + long + self.look_lag + max(view.frame_time if view.frame_time < 0.2 else 0.05, 1.0 / 30.0)
+        frame = view.frame_time if view.frame_time < FLY_FRAME_LIMIT else FLY_FALLBACK_FRAME
+        f["till"] = now + long + self.look_lag + max(frame, FLY_MIN_DELAY)
         if second - f["told"] >= FLY_TOLD:
             f["told"] = second
             self._row(second, "in the air at %s: %.1f to place %d of %d, %+.0f and %+.0f degrees off" % (

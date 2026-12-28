@@ -9,6 +9,12 @@ from tests.worlds import read_memory_range
 
 ENEMY = Actor(3, 60, 3, (5.0, 0.0, 0.0), 2, 2.0)
 RECORD = 0x150                                          # where these creatures' record of the swarm begins
+CREATURE_SALT, ACTOR_SALT = 0xe100, 0xe4a2
+
+
+def pool_handle(salt, slot):
+    """Combine the pool entry's salt (the high half of a handle) with its slot number."""
+    return (salt << 16) | slot
 
 
 class Creatures:
@@ -21,8 +27,8 @@ class Creatures:
         self.parts = {self.POOL: bytearray(header.size * watches.POOL_SIZE)}
         for i, one in enumerate(creatures):
             raw, at = bytearray(swarms.SIZE), 0x400000 + 0x1000 * i
-            header.pack_into(self.parts[self.POOL], header.size * i, 0xe100, one.get("active", 1), swarms.CREATURE,
-                             0, at)
+            header.pack_into(self.parts[self.POOL], header.size * i, CREATURE_SALT, one.get("active", 1),
+                             swarms.CREATURE, 0, at)
             struct.pack_into("<3f", raw, objects.PLACE, *one.get("place", (4.0, 0.0, 0.0)))
             struct.pack_into("<I", raw, objects.PARENT, one.get("on", 0xffffffff))
             struct.pack_into("<f", raw, swarms.LEFT, one.get("left", 1.0))
@@ -30,7 +36,7 @@ class Creatures:
             struct.pack_into("<i", raw, swarms.LEADER, one.get("leader", 0))
             struct.pack_into("<h", raw, swarms.RECORD, RECORD)
             struct.pack_into("<h", raw, swarms.GOING, one.get("going", 0))
-            struct.pack_into("<I", raw, RECORD + swarms.RECORD_ACTOR, 0xe4a20000 + one.get("actor", 7))
+            struct.pack_into("<I", raw, RECORD + swarms.RECORD_ACTOR, pool_handle(ACTOR_SALT, one.get("actor", 7)))
             self.parts[at] = raw
 
     def memory(self, address, size):
@@ -41,12 +47,13 @@ class Creatures:
 def swarm_is_read():
     """Each creature of a swarm, with the sight of its swarm's one actor; none that is dead, bursts, sits on a body, is
     not in play or belongs to a flock."""
-    there = Creatures({}, {"place": (1.0, 2.0, 0.5), "actor": 9}, {"left": 0.0}, {"going": 5}, {"on": 0xe1000001},
+    first, second = pool_handle(CREATURE_SALT, 0), pool_handle(CREATURE_SALT, 1)
+    there = Creatures({}, {"place": (1.0, 2.0, 0.5), "actor": 9}, {"left": 0.0}, {"going": 5}, {"on": second},
                       {"active": 0}, {"leader": 1}, {"place": (math.nan, 0.0, 0.0)})
     d, _, _ = fighter([])
     d.memory = there.memory
     assert d.swarmers({watches.POOL: there.POOL}, {7: 3}) == [
-        (0xe1000000, SWARM, 4, (4.0, 0.0, 0.0), 3, 1.0), (0xe1000001, SWARM, 4, (1.0, 2.0, 0.5), None, 1.0)]
+        Actor(first, SWARM, 4, (4.0, 0.0, 0.0), 3, 1.0), Actor(second, SWARM, 4, (1.0, 2.0, 0.5), None, 1.0)]
     assert not d.swarmers({}, {})
     d.actors(100, {watches.POOL: there.POOL, watches.TEAM: 1}, ORIGIN, (1.0, 0.0, 0.0))
     assert [a.squad for a in d.s["actors"]] == [SWARM, SWARM], d.s["actors"]
@@ -54,7 +61,7 @@ def swarm_is_read():
 
 def swarm(*places):
     """A swarm's creatures in these places, as the driver reads them."""
-    return [Actor(0xe1000000 + i, SWARM, 4, place, 3, 1.0) for i, place in enumerate(places)]
+    return [Actor(pool_handle(CREATURE_SALT, i), SWARM, 4, place, 3, 1.0) for i, place in enumerate(places)]
 
 
 @check

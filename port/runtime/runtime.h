@@ -204,6 +204,12 @@ enum port_drive_use { PORT_DRIVE_READ, PORT_DRIVE_WRITE };
    words on the standard error, once for each, when it is the disk's or the
    folder's (a missing file is none). errno and the last error stay */
 void port_drive_fault(char drive, int e, enum port_drive_use use);
+/* Returns 1 if the drive's folder is gone or errno's number e, of a failed call, means that its disk fails.
+   With 0 for e it only looks for the folder. */
+int port_drive_lost(char drive, int e);
+/* A drive that had gone is there again: tries to lock the folders for this program once more, and tells the player if
+   the player had heard of the loss */
+void port_drive_back(char drive);
 /* the game asks for the console's page for making room for its saves, which
    ends the program: tells the player which folder is full and how much is
    missing, of so many of the game's blocks; 0 blocks: too many saves */
@@ -258,6 +264,10 @@ void port_player_settings(void);
    most, and no other begins, so the report's lines stay. From the fault's
    handler */
 void port_log_settle(void);
+
+/* the disk of the log was away and is back (drives.c): the lines go to the
+   log again, behind those it has. Does nothing on Windows (player.c) */
+void port_player_log_back(void);
 
 #ifndef _WIN32
 /* ---- a start with no terminal (player.c), Linux's alone ---- */

@@ -63,7 +63,10 @@ class ElfFile:
     def notes(self):
         """Yield (name, kind, bytes) for each note. The name and payload each occupy a multiple of four bytes."""
         for kind, _, at, _, filed, _ in self.parts():
-            raw, p = self.read(at, filed) if kind == NOTES else b"", 0
+            if kind != NOTES:
+                continue
+            raw = self.read(at, filed)
+            p = 0
             while p + NOTE_HEADER.size <= len(raw):
                 name_size, size, what = NOTE_HEADER.unpack_from(raw, p)
                 p += NOTE_HEADER.size

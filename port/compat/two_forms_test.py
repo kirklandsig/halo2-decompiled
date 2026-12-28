@@ -48,6 +48,14 @@ def judged(game_build_on, game_build_off, agree):
         "%d of %d are the console's" % (right, len(known)) if known else "the console's are not known")
 
 
+def read_form_results(on, off):
+    """Decode both runs by part, or return the first failure for all parts at this level."""
+    for run in (on, off):
+        if run.returncode:
+            return None, None, "exit %d\n%s" % (run.returncode, run.stderr.decode(errors="replace")[-1500:])
+    return numbers(on.stdout), numbers(off.stdout), None
+
+
 def main():
     compiler = game_tests.Compiler()
     failed = total = 0
@@ -62,15 +70,12 @@ def main():
             for part in game_tests.words_of(test, "part"):
                 letter, form, what = re.fullmatch(r"(\w) (agree|differ): (.*)", part).groups()
                 for level in compiler.levels:
-                    done = [runs[test, level, on].result() for on in (1, 0)]
-                    bad = next((d for d in done if d.returncode), None)
-                    if bad:
-                        good, words = False, "exit %d\n%s" % (
-                            bad.returncode, bad.stderr.decode(errors="replace")[-1500:])
+                    if level not in by_level:
+                        by_level[level] = read_form_results(runs[test, level, 1].result(), runs[test, level, 0].result())
+                    on, off, error = by_level[level]
+                    if error:
+                        good, words = False, error
                     else:
-                        if level not in by_level:
-                            by_level[level] = numbers(done[0].stdout), numbers(done[1].stdout)
-                        on, off = by_level[level]
                         good, words = judged(on.get(letter, []), off.get(letter, []), form == "agree")
                     total += 1
                     failed += not good

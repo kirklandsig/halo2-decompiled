@@ -333,6 +333,8 @@ static void port_raster_plain_parts(struct port_raster_walk const *k, struct por
 	p->waiting = p->lod_per_pixel && k->span;
 }
 
+/* Prepare the edge steps and colour planes before the first row. The wide
+   walk can defer its planes until a pixel passes the early tests. */
 static void port_raster_plain_begin(struct port_raster_walk const *k, struct port_raster_plain *p, int first)
 {
 	struct port_raster_wide const *w = &k->w;
@@ -389,12 +391,15 @@ static int port_raster_plain_row(struct port_raster_walk const *k, struct port_r
 	}
 	for (i = 0; i < 3; i++)
 	{
+		/* Keep the crossing and its extra column within a 32-bit long,
+		   even when the edge meets this row far outside the target. */
+		double const crossing_limit = 1e9;
 		double q;
 		long column;
 		if (p->edge_step[i] == 0)
 			continue;
 		q = (double)(edge[i] - p->edge_step[i]) / (double)p->edge_step[i];
-		q = q > 1e9 ? 1e9 : q < -1e9 ? -1e9 : q;
+		q = q > crossing_limit ? crossing_limit : q < -crossing_limit ? -crossing_limit : q;
 		column = (long)q;
 		if (p->edge_step[i] > 0 && column + 1 < last)
 			last = column + 1;

@@ -97,11 +97,7 @@ int main(int argc, char **argv)
 		test_pattern(pattern);
 		memcpy(m->pattern, pattern, sizeof(m->pattern));
 		for (k = 0; k < TEST_WORDS; k++)
-		{
-			m->before[0][k] = test_state >> 9 & 0xffffffffu;
-			test_next(2);
-			m->before[1][k] = ((DWORD)(k * 2654435761u) & 0xffffff00u) | (k & 0xff);
-		}
+			test_initial_pixel(m->before, k);
 		memcpy(m->whole, m->before, sizeof(m->before));
 		memcpy(m->holed, m->before, sizeof(m->before));
 		/* off: a pattern that is there must do nothing */

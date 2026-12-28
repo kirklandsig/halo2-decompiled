@@ -72,8 +72,16 @@ static inline __attribute__((always_inline)) void send_position(int reg, float x
    Supply z before division by w. */
 static inline __attribute__((always_inline)) void window_vertex(float x, float y, float z, float w)
 {
-	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (x - 320.5f) * w / 320.0f, (y - 240.5f) * w / -240.0f, z, w);
+	set_window_vertex(x, y, z, w);
 }
+
+/* The spread and water tests use a fixed vertex color that stands out if the pixel program is skipped.
+   Its blue byte is even. Every texel in the water test's colors array has an odd blue byte. */
+struct texture_test_corner
+{
+	float x, y, w, sets[4][4];
+	static DWORD const color = 0xff0055aau;
+};
 
 /* Draw four corners with coordinates for each texture stage. The division test's
    corners also record which edges they lie on while it builds the coordinates. */
@@ -86,11 +94,10 @@ static inline __attribute__((always_inline)) void draw_textured_quad(Corner cons
 		Corner const &c = corners[i];
 		for (int stage = 0; stage < 4; stage++)
 		{
-			float const *set = c.sets[stage];
-			D3DDevice_SetVertexData4f(textures_program[stage].from, set[0], set[1], set[2], set[3]);
+			float const *coordinates = c.sets[stage];
+			D3DDevice_SetVertexData4f(textures_program[stage].from, coordinates[0], coordinates[1], coordinates[2], coordinates[3]);
 		}
-		D3DDevice_SetVertexDataColor(9, c.color);
-		window_vertex(c.x, c.y, 0.0f, c.w);
+		set_colored_window_vertex(c.x, c.y, 0.0f, c.w, c.color);
 	}
 	D3DDevice_End();
 }

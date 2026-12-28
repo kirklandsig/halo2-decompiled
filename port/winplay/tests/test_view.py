@@ -160,10 +160,21 @@ def look_rate_bounds():
     assert a.turn_rate == 60.0
 
 
+def check_control_collision():
+    """Allow a step to the control's boundary but block the next step inside, regardless of eye height."""
+    world = DeviceWorld([-0.5, 0.0, 1.6], walk=0.1)
+    world.centre = [0.0, 0.0, 1.0]
+    world.sticks["left"] = (0.0, 1.0)
+    for step in (1, 2):
+        world.read()
+        assert world.eye == [-0.4, 0.0, 1.6], (step, world.eye)
+
+
 @check
 def look_reads():
     """What the look tests are judged by: a script global's slot has other bits above the count, which is its low 16, signed;
     a count set back and counted again is one pass; and a cut of the view to a new place is kept once four reads agree."""
+    check_control_collision()
     assert [stick_response(v) for v in (-0.3, -0.29, 0.0, 0.29, 0.3)] == [-0.3, 0.0, 0.0, 0.0, 0.3]
     for slot, count in ((-0x10000 + 2, 2), (0x40400003, 3), (0xffff, -1), (None, None)):
         assert memory.short16(slot) == count, (slot, memory.short16(slot))
@@ -186,8 +197,8 @@ def read_settings(out):
 def look_options():
     """The counts' watches come with --answer-view, which needs --pad follow."""
     with Stage() as stage:
-        def dry(*options, pad="follow"):
-            return capture(stage.argv("--dry-run", "--no-data", "--pad", pad, "--answer-view", *options), stage.env())
+        def dry(*, pad="follow"):
+            return capture(stage.argv("--dry-run", "--no-data", "--pad", pad, "--answer-view"), stage.env())
 
         status, out, err = dry()
         assert status == 0, err

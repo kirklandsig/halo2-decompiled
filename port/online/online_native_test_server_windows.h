@@ -9,7 +9,8 @@
 #ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_SERVER_WINDOWS_H
 #define PORT_ONLINE_ONLINE_NATIVE_TEST_SERVER_WINDOWS_H
 
-/* the library's own layouts and flags (port/runtime/host_wave.h has the same) */
+/* Keep the stand-in's Windows layouts and values independent so it can
+   catch a mismatch in the caller's declarations in port/runtime/host_wave.h. */
 struct wave_format
 {
 	unsigned short kind, channels;
@@ -27,6 +28,8 @@ struct wave_block
 	uintptr_t unused;
 };
 
+#define WAVE_DEFAULT_DEVICE 0xffffffffu
+#define WAVE_PLAIN 1                   /* uncompressed integer samples */
 #define WAVE_DONE 0x1
 #define WAVE_PREPARED 0x2
 #define WAVE_IN_QUEUE 0x10
@@ -171,7 +174,7 @@ static unsigned int wave_open(void **out, unsigned int which, const struct wave_
 {
 	const char *name;
 	struct wave_device *device;
-	if (!out || which != 0xffffffffu || !format || format->kind != 1 || format->bits != 16 ||
+	if (!out || which != WAVE_DEFAULT_DEVICE || !format || format->kind != WAVE_PLAIN || format->bits != 16 ||
 		format->step != 2 * format->channels || format->bytes_a_second != format->rate * format->step)
 		return 1;
 	if (wave_gone())

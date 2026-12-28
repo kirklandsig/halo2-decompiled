@@ -15,16 +15,17 @@ import whole
 
 def linux_object(*tables):
     """Make a 32-bit ELF object with one global and the requested kinds of symbol tables."""
+    data_section, string_table = 1, 2
     header = bytearray(whole.ELF_HEADER_SIZE)
     header[:7] = b"\x7fELF\x01\x01\x01"
     names = b"\0a\xff\0"
-    symbols = bytes(whole.ELF_SYMBOL.size) + whole.ELF_SYMBOL.pack(1, 0, 4, inside.ELF_GLOBAL_OBJECT, 0, 1)
+    symbols = bytes(whole.ELF_SYMBOL.size) + whole.ELF_SYMBOL.pack(1, 0, 4, inside.ELF_GLOBAL_OBJECT, 0, data_section)
     heads = [(0,) * 10, (0, whole.ELF_NO_BYTES, whole.ELF_IN_PROGRAM | inside.ELF_WRITABLE, 0, 0, 4, 0, 0, 4, 0),
              (0, whole.ELF_STRING_TABLE, 0, 0, len(header), len(names), 0, 0, 1, 0)]
     for kind in tables:
-        heads.append((0, kind, 0, 0, len(header) + len(names), len(symbols), 2, 1, 4, whole.ELF_SYMBOL.size))
+        heads.append((0, kind, 0, 0, len(header) + len(names), len(symbols), string_table, 1, 4, whole.ELF_SYMBOL.size))
     struct.pack_into("<I", header, whole.ELF_SECTION_TABLE_OFFSET, len(header) + len(names) + len(symbols))
-    struct.pack_into("<HHH", header, whole.ELF_SECTION_STRIDE_OFFSET, whole.ELF_SECTION_HEADER.size, len(heads), 2)
+    struct.pack_into("<HHH", header, whole.ELF_SECTION_STRIDE_OFFSET, whole.ELF_SECTION_HEADER.size, len(heads), string_table)
     return header + names + symbols + b"".join(whole.ELF_SECTION_HEADER.pack(*h) for h in heads)
 
 

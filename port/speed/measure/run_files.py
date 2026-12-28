@@ -9,6 +9,7 @@ from measure import folders, symbols
 
 MAGIC = 0x31505053
 HEADER_WORDS = 16
+HEADER = struct.Struct("<%dI" % HEADER_WORDS)
 SAMPLE = struct.Struct("<4I")           # milliseconds, thread id, address, sequence (zero on disk)
 SAMPLES, LOG = "samples.bin", "run.out"
 
@@ -20,10 +21,10 @@ def read_samples(path):
     The header's "taken" counts all ticks, including the "dropped" ticks that found the ring full.
     Ignore an incomplete final record and records with both thread and address zero."""
     with open(path, "rb") as f:
-        head = f.read(HEADER_WORDS * 4)
-        if len(head) < HEADER_WORDS * 4:
+        head = f.read(HEADER.size)
+        if len(head) < HEADER.size:
             raise ValueError("short header")
-        words = struct.unpack("<%dI" % HEADER_WORDS, head)
+        words = HEADER.unpack(head)
         if words[0] != MAGIC:
             raise ValueError("not a sampler file")
         body = f.read()

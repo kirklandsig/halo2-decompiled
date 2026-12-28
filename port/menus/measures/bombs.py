@@ -4,9 +4,10 @@
 {game arms N} waits for the blast and checks that the planter gains N points."""
 import math
 
-from measures.carrying import goals, let_fall, set_out, step_aside, way_home
+from measures.carrying import goals, let_fall, nearest_goal, set_out, step_aside, way_home
 from measures.game import (
-    ARMED, FLAG_AWAY, PLANTED, Level, carries_something, held_by, player_at, read_game, settings_of, slot_state)
+    ARMED, CARRIED_POSITION, FLAG_AWAY, PLANTED, Level, carries_something, held_by, player_at,
+    read_game, settings_of, slot_state)
 from measures.layout import TICKS, WALK_MOST
 from measures.walking import Walker
 
@@ -78,13 +79,14 @@ def charge_bomb(probe, walker, me, side, most):
         if not mine or not places:
             yield probe.ticks(10)
             continue
-        place, reach, down, up = min(places, key=lambda g: math.dist(g[0], mine[4]))
-        near = min(near, math.dist(place, mine[4]))
+        position = mine[CARRIED_POSITION]
+        place, reach, down, up = nearest_goal(places, position)
+        near = min(near, math.dist(place, position))
         step_aside(probe, got, me, place, aside)
-        if math.dist(place[:2], mine[4][:2]) < 0.6 * reach and -down < mine[4][2] - place[2] < up:
+        if math.dist(place[:2], position[:2]) < 0.6 * reach and -down < position[2] - place[2] < up:
             walker.stop()
         else:
-            walker.step(mine[4], walker.via(mine[4], place), 0.2)
+            walker.step(position, walker.via(position, place), 0.2)
         yield probe.ticks(2)
     for one in [walker] + list(aside.values()):
         one.stop()
@@ -128,9 +130,9 @@ def plant_bomb(probe, walker, me, side, first, asks):
         player = got["players"][me]
         mine = level.carried(player["unit"]) if player["unit"] != -1 else None
         if mine and carries_something(got, me):
-            walker.step(mine[4], min((g[0] for g in goals(probe, got, player["team"], False)),
-                                     key=lambda p: math.dist(p, mine[4])),
-                        0.2)
+            position = mine[CARRIED_POSITION]
+            places = goals(probe, got, player["team"], False)
+            walker.step(position, nearest_goal(places, position)[0], 0.2)
         yield probe.ticks(2)
     walker.stop()
     return out, planted

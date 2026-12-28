@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Test the console program reader and comparison helpers with synthetic data on a native Linux host.
+"""Test two parts of the comparison with the console's code (console_code_test.py) on made-up data, on any Linux PC.
 
-check_program builds a small executable and supplies its instruction listing.
-check_inputs runs the C tests for input generation, argument placement, return
-values, memory layout and the scores used to choose a calling convention."""
+    python3 port/compat/console_code_helpers_test.py
+
+check_program tests how the console's program is read (console_code/console_program.py). It writes a small executable
+and gives the reader a listing of its instructions.
+check_inputs runs console_code/input_test.c: how inputs are made up, where arguments and variables lie, what a function
+returns, and the scores by which a calling convention is chosen.
+Needs clang. A check that fails ends the program with its traceback."""
 
 import struct
 import subprocess
@@ -11,13 +15,15 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-import console_code_test as runner
+import console_code_test as comparison
+from registers import Registers, bits
 
 HERE = Path(__file__).resolve().parent
 
 
 def check_program(folder):
-    """Read two sections and two functions, with a jump table at the end of the first function."""
+    """Read a program with two sections and two functions, the first of which ends in a jump table.
+    Then change the second function's code in many ways and look at what the reader finds out about it."""
     program = folder / "sample.exe"
     data = bytearray(512)
     # Lay out a 32-bit Portable Executable independently of the reader.
@@ -31,6 +37,7 @@ def check_program(folder):
     struct.pack_into("<H", data, optional_size, optional_bytes)
     struct.pack_into("<I", data, image_base, 0x100000)
     struct.pack_into("<I", data, image_size, 0x4000)
+    # A section record: the name, the bytes in memory, the address, the bytes in the file, their place in it, and the flags.
     # The first section has file padding. The writable second section has a zero-filled tail.
     sections = optional + optional_bytes
     section = struct.Struct("<8x4I12xI")
@@ -48,11 +55,18 @@ def check_program(folder):
 101048:\tret
 """
     with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, listing)):
-        console = runner.console_program.Console(program, runner.same_code.Names([], []))
+        console = comparison.console_program.Console(program, comparison.same_code.Names([], []))
     assert (console.base, console.size) == (0x100000, 0x4000)
+    # read_function returns the called functions, the variables used, the float instructions and the stack words popped.
     assert console.parts == [(0x101000, 300, 80, 0), (0x102000, 400, 16, 1)]
     assert console.read_function(0x101000) == ({0x101040}, set(), 0, 2)
     assert console.works_on(0x101000) == {0x102000: 31}
+    # A direct call or jump can target address zero. Both scans must follow it.
+    console.code[0] = [(0, "test", "ecx,ecx"), (1, "ret", "")]
+    for word in ("call", "jmp", "jne"):
+        console.code[0x101040] = [(0x101040, word, "0x0"), (0x101041, "ret", "")]
+        assert console.read_function(0x101040) == ({0}, set(), 0, 0)
+        assert Registers(console.code).taken_by(0x101040) == bits("ecx")
     console.code[0x101040] = [(0x101040, "ret", ""), (0x101041, "ret", "0x4")]
     assert console.read_function(0x101040) == (set(), set(), 0, None)
     # Rejection keeps earlier facts and stops before the conflicting return.
@@ -63,7 +77,8 @@ def check_program(folder):
 
 
 def check_inputs(folder):
-    """Compare float arguments and the first and last block words for consecutive input numbers."""
+    """Run the C tests. They print the float argument and the first and the last word of the blocks for the inputs 0 and 1.
+    These must stay as noted here: other inputs could show other differences than those in console_code/known.txt."""
     program = folder / "inputs"
     subprocess.run(["clang", "-O2", "-no-pie", "-Wno-pointer-to-int-cast", "-Wno-int-to-pointer-cast",
                     HERE / "console_code/input_test.c", "-lm", "-o", program], check=True)

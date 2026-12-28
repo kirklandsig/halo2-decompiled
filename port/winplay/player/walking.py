@@ -8,10 +8,10 @@ way_walk.py steers the unit along the chosen way."""
 import math
 
 from winplay.geometry import flat, frame_to_world, off
-from winplay.player.common import DASH_HOLD, PLAN_WAIT, STUCK_DROP, VOLUME_COUNT_SPEC, WAY_HIGH, WAY_HOPS, WAY_JOIN
+from winplay.player.common import DASH_HOLD, STUCK_DROP, VOLUME_COUNT_SPEC, WAY_HIGH, WAY_HOPS, WAY_JOIN
 from winplay.player.plans import HELD_TOLD
 from winplay.player.way_files import way_name
-from winplay.player.way_walk import WAY_REACH, WayWalk, first_file_index
+from winplay.player.way_walk import WAY_REACH, WayWalk, first_file_index, nearest_place, places_at_height
 
 WAYS_KEPT = 60                  # the ways walked that the report keeps
 HURRY = 20.0                    # seconds to avoid distant fights before joining an immediate onward way
@@ -64,8 +64,8 @@ class Walking(WayWalk):
     def begin_again(self):
         """What is kept only until the level is set back."""
         self.chained = None                     # the volume a chain of ways on ended at, no wait gone for since
-        self.nothing = None                     # since when there has been nothing to go for
-        self.on_again = set()                   # the volumes a way on was joined to for that
+        self.without_target_since = None
+        self.onward_destinations_tried = set()
         self.ride, self.rode = None, []         # a moving floor: when and where; the last reads
         self.things = {}                        # what stood on a leg that held the unit: (x, y, radius) by object
         self.detour = None                      # the way to come back to
@@ -187,14 +187,16 @@ class Walking(WayWalk):
         """Try the nearest immediate onward way when no wait gives the unit a target.
         A save or checkpoint can leave the unit past one wait but short of the next. Try each destination once
         per reset and skip goals already passed. Return True if the unit joins a way."""
-        self.nothing = second if self.nothing is None else self.nothing     # Time spent fighting counts too.
-        if not self.goals() or self.kept is not None or self.retreat is not None or second - self.nothing < ONWARD_DELAY:
+        if self.without_target_since is None:
+            self.without_target_since = second   # Time spent fighting counts too.
+        if not self.goals() or self.kept is not None or self.retreat is not None or \
+                second - self.without_target_since < ONWARD_DELAY:
             return False
         near, u = [], r.get("unit centre")
         done = max([self.goal_rank(v) or 0 for _, v in self.passed] or [-1])
         for vol, (to, seconds) in self.rules("onwards").items():
             rank = self.goal_rank(to)
-            if rank is not None and rank <= done or seconds > 0.0 or to in self.on_again or \
+            if rank is not None and rank <= done or seconds > 0.0 or to in self.onward_destinations_tried or \
                     vol in [v for _, v in tests or []]:
                 continue
             count = self.watch_value(VOLUME_COUNT_SPEC)
@@ -206,7 +208,7 @@ class Walking(WayWalk):
         if not near:
             return False
         far, to, vol, count = min(near)
-        self.on_again.add(to)
+        self.onward_destinations_tried.add(to)
         self._row(second, "nothing to go for, and the way on from volume %d to volume %d is %.2f away: walked" % (
             vol, to, far), r)
         return self.go_through(to, count, vol, second, r)
@@ -242,18 +244,19 @@ class Walking(WayWalk):
         return note
 
     def join_at(self, vol, places, own, second, r, on):
-        """Return candidate places as (horizontal distance, index) pairs at the unit's height.
+        """Return the nearest distance and index at the unit's height, or (infinity, None).
         For an onward way with no such place within WAY_REACH, assume a moving floor.
         Try nearby places from index OWN onward regardless of height."""
         u = r["unit centre"]
-        near = [(flat(u, q), j) for j, q in enumerate(places) if abs(u[2] - q[2]) <= WAY_HIGH]
-        if on and (not near or min(near)[0] > WAY_REACH):
-            near = [(flat(u, q), j) for j, q in enumerate(places) if j >= own and flat(u, q) <= WAY_JOIN]
-            if near:
+        away, at = nearest_place(places_at_height(u, places))
+        if on and away > WAY_REACH:
+            candidates = ((flat(u, q), j) for j, q in enumerate(places) if j >= own)
+            away, at = nearest_place(pair for pair in candidates if pair[0] <= WAY_JOIN)
+            if at is not None:
                 self.ride = (second, list(u))
                 self._row(second, "no place of the way to volume %d at the unit's height: a floor that moves, joined by its "
                                   "flat distance" % vol, r)
-        return near
+        return away, at
 
     def begin_way(self, vol, count, second, r, on=False):
         """The way file's way to volume VOL, with those that lead into it, joined at its nearest place or the next.
@@ -266,14 +269,14 @@ class Walking(WayWalk):
         places, linked = self.linked_way(vol, ways)
         places = [frame_to_world(self.frame, q) for q in places]
         # LINKED lists the destination first. Allow the moving-floor fallback on its way and the one just before it.
-        near = self.join_at(vol, places, len(places) - sum(len(ways["ways"][v]) for v in linked[:2]), second, r, on)
+        own = len(places) - sum(len(ways["ways"][v]) for v in linked[:2])
+        away, at = self.join_at(vol, places, own, second, r, on)
         note = self.keep_note(self.way_note(vol, len(places), second))
         if len(linked) > 1:
             note["with the ways to"] = linked[:0:-1]
-        away, at = min(near) if near else (math.inf, None)
         if away > WAY_REACH:
             note["ended"] = "no place of it within %g of the unit (the nearest %s)" % (
-                WAY_REACH, "%.2f away" % away if near else "on another height")
+                WAY_REACH, "%.2f away" % away if at is not None else "on another height")
             self._row(second, "the way file's way to volume %d (%d places): %s; answered as without a way" % (
                 vol, len(places), note["ended"]), r)
             return
@@ -379,11 +382,11 @@ class Walking(WayWalk):
             return False
         asked = d.get("asked")
         if asked is not None:
-            a = self.planner.answer(asked["id"])
-            if a is None and second - asked["at"] < PLAN_WAIT and self.planner.problem is None:
+            a = self.plan_reply(asked["id"], asked["at"], second)
+            if a is None:
                 return True
             d["asked"] = None
-            if a is not None and a.get("way"):
+            if a.get("way"):
                 if self.stale("detour", asked["from"], r):
                     d["tries"] = max(0, d["tries"] - 1)
                 elif a.get("whole"):

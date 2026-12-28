@@ -294,9 +294,7 @@ static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACK
    says that it has played out. More can come at any time (sound_stream_update). */
 static void METHOD discontinuity(LPDIRECTSOUNDSTREAM s)
 {
-    sound_lock_and_mix();
-    s->end_of_segment = 1;
-    sound_unlock();
+    STORE(s->end_of_segment, 1);
 }
 
 /* Gives all packets back before it returns: sound_stream_stop clears its list
@@ -385,9 +383,7 @@ HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, const DSSTREA
 ENTRY(IDirectSoundStream_Pause, 8);
 void WINAPI IDirectSoundStream_Pause(LPDIRECTSOUNDSTREAM s, DWORD pause)
 {
-    sound_lock_and_mix();
-    s->pause = pause;
-    sound_unlock();
+    STORE(s->pause, pause);
 }
 
 /* Schedules a flush that lets the envelope fall while queued packets play.

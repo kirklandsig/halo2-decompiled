@@ -48,12 +48,12 @@ static HANDLE start(unsigned long(__stdcall *routine)(void *), void *parameter)
 	return CreateThread(NULL, 0x4000, routine, parameter, 0, NULL);
 }
 
-/* Wait for each worker to finish before closing its handle. */
-static void wait_and_close_threads(const HANDLE *threads, int count)
+/* Wait up to timeout_ms for each worker and close its handle even on timeout. */
+static void wait_and_close_threads(const HANDLE *threads, int count, DWORD timeout_ms)
 {
 	for (int i = 0; i < count; i++)
 	{
-		WaitForSingleObject(threads[i], INFINITE);
+		WaitForSingleObject(threads[i], timeout_ms);
 		CloseHandle(threads[i]);
 	}
 }
@@ -153,8 +153,7 @@ static void a_read_in_flight(int descriptor)
 	TEST_CHECK("ReadFile", "a read under way when its file is closed ends with its own file's bytes", same);
 	TEST_CHECK("ReadFile", "and leaves the position of a file opened meanwhile alone", SetFilePointer(other, 0, NULL, FROM_CURRENT_POSITION) == 0);
 	CloseHandle(other);
-	WaitForSingleObject(thread, WAIT_LIMIT_MS);
-	CloseHandle(thread);
+	wait_and_close_threads(&thread, 1, WAIT_LIMIT_MS);
 }
 
 /* a write that has filled the pipe when the file is closed and another file is opened: the rest must not go to that
@@ -187,8 +186,7 @@ static void a_write_in_flight(int descriptor)
 	TEST_CHECK("WriteFile", "a write under way when its file is closed goes to its own file whole", same);
 	TEST_CHECK("WriteFile", "and writes nothing into a file opened meanwhile", GetFileSize(other, NULL) == 0);
 	CloseHandle(other);
-	WaitForSingleObject(thread, WAIT_LIMIT_MS);
-	CloseHandle(thread);
+	wait_and_close_threads(&thread, 1, WAIT_LIMIT_MS);
 }
 
 static void closed_in_flight()
@@ -206,6 +204,7 @@ static void closed_in_flight()
 
 /* ---- stale handles, and one handle closed by two threads ---- */
 
+enum { CLOSE_ROUNDS = 2000 };
 static HANDLE g_shared_handle;
 static HANDLE g_round_done; /* counts the attempts to close the handle in a round */
 static volatile long g_go;
@@ -214,7 +213,7 @@ static volatile long g_closed[2];
 static unsigned long __stdcall closing_thread(void *parameter)
 {
 	long self = (long)parameter;
-	for (long round = 1; round <= 2000; round++)
+	for (long round = 1; round <= CLOSE_ROUNDS; round++)
 	{
 		while (g_go < round)
 			SwitchToThread();
@@ -262,7 +261,7 @@ static void stale_handles()
 
 	g_round_done = CreateSemaphoreA(NULL, 0, 2, NULL);
 	HANDLE a = start(closing_thread, (void *)0), b = start(closing_thread, (void *)1);
-	for (long round = 1; round <= 2000; round++)
+	for (long round = 1; round <= CLOSE_ROUNDS; round++)
 	{
 		g_shared_handle = CreateMutexA(NULL, FALSE, NULL);
 		g_go = round;
@@ -271,7 +270,7 @@ static void stale_handles()
 	}
 	WaitForSingleObject(a, INFINITE);
 	WaitForSingleObject(b, INFINITE);
-	TEST_CHECK("CloseHandle", "of two threads that close one handle, one succeeds (2000 times)", g_closed[0] + g_closed[1] == 2000);
+	TEST_CHECK("CloseHandle", "of two threads that close one handle, one succeeds (2000 times)", g_closed[0] + g_closed[1] == CLOSE_ROUNDS);
 	CloseHandle(a);
 	CloseHandle(b);
 	CloseHandle(g_round_done);
@@ -334,8 +333,7 @@ static bool closed_under_wait(HANDLE object, DWORD *close_time)
 	bool closed = CloseHandle(object) != 0;
 	*close_time = GetTickCount() - begin;
 	bool ended = came(&call.done, WAIT_LIMIT_MS);
-	WaitForSingleObject(waiter, WAIT_LIMIT_MS);
-	CloseHandle(waiter);
+	wait_and_close_threads(&waiter, 1, WAIT_LIMIT_MS);
 	return closed && ended && call.waited >= 1990 && call.error == 0;
 }
 
@@ -366,8 +364,7 @@ static void closed_under_waits()
 	TEST_CHECK("CloseHandle", "a running thread's handle another thread waits on closes at once", closed && close_time < 1000);
 	TEST_CHECK("WaitForSingleObject", "a wait on a thread whose handle is closed meanwhile ends with the thread",
 		waiting && ended && call.error == 0);
-	WaitForSingleObject(waiter, WAIT_LIMIT_MS);
-	CloseHandle(waiter);
+	wait_and_close_threads(&waiter, 1, WAIT_LIMIT_MS);
 }
 
 /* ---- waits ---- */
@@ -434,8 +431,7 @@ static void waits_on_a_mutex()
 	bool still = !call.done;
 	ReleaseMutex(mutex);
 	TEST_CHECK("ReleaseMutex", "a mutex taken twice is free after the second release", still && came(&call.done, WAIT_LIMIT_MS));
-	WaitForSingleObject(waiter, INFINITE);
-	CloseHandle(waiter);
+	wait_and_close_threads(&waiter, 1, INFINITE);
 	CloseHandle(mutex);
 }
 
@@ -456,7 +452,7 @@ static void many_releases()
 		if (i % 64 < 7)
 			SwitchToThread();
 	}
-	wait_and_close_threads(takers, TAKERS);
+	wait_and_close_threads(takers, TAKERS, INFINITE);
 	LONG previous = -1;
 	ReleaseSemaphore(g_items, 1, &previous);
 	TEST_CHECK("ReleaseSemaphore", "wakes a waiting thread for each count (four threads, 20000 counts)",
@@ -483,8 +479,7 @@ static void a_threads_end()
 	for (long i = 0; i < 3; i++)
 	{
 		all = came(&calls[i].done, WAIT_LIMIT_MS) && all;
-		WaitForSingleObject(waiters[i], INFINITE);
-		CloseHandle(waiters[i]);
+		wait_and_close_threads(&waiters[i], 1, INFINITE);
 	}
 	TEST_CHECK("WaitForSingleObject", "a thread's end wakes every thread that waits on it", all);
 	WaitForSingleObject(thread, INFINITE);
@@ -816,7 +811,7 @@ static void clocks()
 	HANDLE threads[4];
 	for (long i = 0; i < 4; i++)
 		threads[i] = start(clock_thread, NULL);
-	wait_and_close_threads(threads, 4);
+	wait_and_close_threads(threads, 4, INFINITE);
 	TEST_CHECK("GetTickCount", "never moves back in any of four threads", g_clock_faults == 0);
 
 	/* file times: the parts of a known time, and the local time
@@ -920,7 +915,7 @@ static void memory()
 	HANDLE threads[4];
 	for (long i = 0; i < 4; i++)
 		threads[i] = start(memory_thread, (void *)(i + 1));
-	wait_and_close_threads(threads, 4);
+	wait_and_close_threads(threads, 4, INFINITE);
 	TEST_CHECK("VirtualAlloc", "four threads at once are given no address twice", g_memory_faults == 0);
 }
 

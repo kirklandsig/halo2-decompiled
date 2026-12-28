@@ -166,14 +166,15 @@ static void priorities()
    until the worker frees one. */
 static void more_tasks_than_nodes()
 {
-	static bool volatile flags[400];
+	enum { task_count = 400 };
+	static bool volatile flags[task_count];
 	g_runs = 0;
-	for (long i = 0; i < 400; i++)
+	for (long i = 0; i < task_count; i++)
 		queue(0, count_task, i, 0, &flags[i]);
 	bool all = true;
-	for (long i = 0; i < 400; i++)
+	for (long i = 0; i < task_count; i++)
 		all = wait_done(&flags[i]) && all;
-	TEST_CHECK("async.cpp", "400 tasks through 150 nodes all run once", all && g_runs == 400);
+	TEST_CHECK("async.cpp", "400 tasks through 150 nodes all run once", all && g_runs == task_count);
 }
 
 /* ---- file tasks (async_file_tasks.cpp) ---- */

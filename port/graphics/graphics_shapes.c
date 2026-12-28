@@ -1,6 +1,6 @@
 /* port/graphics/graphics_shapes.c saves the shapes used by earlier runs so the Vulkan backend can
-   build pipelines before their first draw. Each record is a fixed-size block of bytes containing
-   the shader and pipeline keys (struct port_vk_shape_record in vulkan/shapes_ahead.h).
+   build pipelines before their first draw. A shape is the set of draw states that determines the
+   shaders and pipeline. Each fixed-size record contains their keys (struct port_vk_shape_record in vulkan/shapes_ahead.h).
 
    Start with port_shapes_open to see how the list is read and repaired.
    port_shapes_choose selects and orders the records to keep. port_shapes_add appends
@@ -252,17 +252,17 @@ static void port_shapes_write_again(struct port_shapes_place const *places)
 {
 	char beside[sizeof(port_shapes_path) + 8];
 	FILE *file;
-	int put, i;
+	int write_ok, i;
 	snprintf(beside, sizeof(beside), "%s.new", port_shapes_path);
 	file = fopen(beside, "wb");
-	put = file && port_shapes_put_head(file);
-	for (i = 0; i < port_shapes_count && put; i++)
-		put = port_shapes_put(file, places[i].run, port_shapes_records + (size_t)i * port_shapes_size);
+	write_ok = file && port_shapes_put_head(file);
+	for (i = 0; i < port_shapes_count && write_ok; i++)
+		write_ok = port_shapes_put(file, places[i].run, port_shapes_records + (size_t)i * port_shapes_size);
 	if (file && fclose(file) != 0)
-		put = 0;
-	if (put && port_file_replace(beside, port_shapes_path))
+		write_ok = 0;
+	if (write_ok && port_file_replace(beside, port_shapes_path))
 		port_shapes_file = fopen(port_shapes_path, "ab");
-	else if (file && !put)
+	else if (file && !write_ok)
 		remove(beside);
 }
 

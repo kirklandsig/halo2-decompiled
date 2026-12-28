@@ -110,11 +110,11 @@ def newest_kept(run, kind, total):
     return problems
 
 
-def reported(run, kind, dropped="0"):
+def reported(run, kind):
     """Return an empty list if the output reports only underrun counts with zero dropped frames, or says nothing.
     Otherwise return its messages as one problem.
     """
-    return ["said " + " | ".join(run.stderr)] if run.said_more(kind, dropped) else []
+    return ["said " + " | ".join(run.stderr)] if run.has_unexpected_messages(kind) else []
 
 
 def slow_host(run, kind):
@@ -205,7 +205,7 @@ def slow_passes(run, kind, calls):
     spells = run.spells(kind)
     problems = sent_in_order(run, MINUTE_FRAMES) + hold_up_problems(spells) + run.pace_problems() + \
         run.write_problems(a_thousand=True)
-    if run.stderr and not spells or run.said_more(kind):
+    if run.stderr and not spells or run.has_unexpected_messages(kind):
         problems.append("said " + " | ".join(run.stderr))
     if run.plain_calls() != [call.format(MINUTE_FRAMES) for call in calls]:
         problems.append(f"calls {run.plain_calls()}")

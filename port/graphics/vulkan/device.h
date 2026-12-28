@@ -123,24 +123,19 @@ static VkResult port_vk_instance_make(VkInstance *instance, int *version_11)
 /* Chooses lighter or exact shading. HALO2_PORT_VULKAN_LIGHT selects lighter shading with 1 and exact with 0.
    Otherwise a small phone chip gets lighter shading if it has lazily allocated memory, lacks 64-bit shader
    integers and reports a subgroup size below 64 or none. See "The lighter way" in ../docs/shaders.md. */
-static void port_vk_light_choose(void)
+static void port_vk_light_choose(port_vk_physical_device_features const *has)
 {
 	char const *asked = getenv("HALO2_PORT_VULKAN_LIGHT");
-	port_vk_physical_device_features has;
-	VkPhysicalDeviceMemoryProperties memory;
 	VkPhysicalDeviceSubgroupProperties subgroups;
 	int const narrow = !port_vk_subgroups_of(&subgroups) || subgroups.subgroupSize < 64;
 	int tiles = 0;
 	uint32_t k;
-	memset(&has, 0, sizeof(has));
-	vkGetPhysicalDeviceFeatures(port_vk_physical, &has);
-	vkGetPhysicalDeviceMemoryProperties(port_vk_physical, &memory);
-	for (k = 0; k < memory.memoryTypeCount; k++)
-		tiles |= (memory.memoryTypes[k].propertyFlags & VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT) != 0;
+	for (k = 0; k < port_vk_memory.memoryTypeCount; k++)
+		tiles |= (port_vk_memory.memoryTypes[k].propertyFlags & VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT) != 0;
 	port_vk_light = asked && (*asked == '0' || *asked == '1') && !asked[1] ? *asked == '1' :
-		tiles && narrow && !has.words[PORT_VK_FEATURE_SHADER_INT64];
-	port_vk_slants = port_vk_light && has.words[PORT_VK_FEATURE_SAMPLER_ANISOTROPY];
-	port_vk_clamps = port_vk_light && has.words[PORT_VK_FEATURE_DEPTH_CLAMP];
+		tiles && narrow && !has->words[PORT_VK_FEATURE_SHADER_INT64];
+	port_vk_slants = port_vk_light && has->words[PORT_VK_FEATURE_SAMPLER_ANISOTROPY];
+	port_vk_clamps = port_vk_light && has->words[PORT_VK_FEATURE_DEPTH_CLAMP];
 	if (port_vk_light)
 		port_graphics_note(asked ? "graphics: the lighter way of shading, as HALO2_PORT_VULKAN_LIGHT asks" :
 			"graphics: the lighter way of shading, for a phone's small chip (HALO2_PORT_VULKAN_LIGHT=0: the exact one)");
@@ -221,22 +216,30 @@ static char const *port_vk_ordered_ask(VkPhysicalDeviceRasterizationOrderAttachm
 	return port_vk_blend_reads ? name : NULL;
 }
 
+/* Request one queue from the selected family for startup or a recovery probe. */
+static void port_vk_request_queue(uint32_t family, VkDeviceQueueCreateInfo *queue, VkDeviceCreateInfo *info)
+{
+	static float const priority = 1.0f;
+	*queue = (VkDeviceQueueCreateInfo){
+		.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = family,
+		.queueCount = 1, .pQueuePriorities = &priority };
+	*info = (VkDeviceCreateInfo){
+		.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .queueCreateInfoCount = 1, .pQueueCreateInfos = queue };
+}
+
 /* Opens the logical device with the selected features and optional extension.
    Gets its queue and records which memory types the backend can use.
    Returns 1 on success. */
-static int port_vk_device_open(void)
+static int port_vk_device_open(port_vk_physical_device_features const *has)
 {
-	static float const priority = 1.0f;
 	VkPhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT reads;
 	char const *const ordered = port_vk_ordered_ask(&reads);
-	port_vk_physical_device_features has, wanted;
+	port_vk_physical_device_features wanted;
 	VkDeviceQueueCreateInfo queue;
 	VkDeviceCreateInfo info;
 	VkResult opened;
 	uint32_t k;
-	memset(&has, 0, sizeof(has));
-	vkGetPhysicalDeviceFeatures(port_vk_physical, &has);
-	port_vk_query_precise = has.words[PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE] != 0;
+	port_vk_query_precise = has->words[PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE] != 0;
 	memset(&wanted, 0, sizeof(wanted));
 	wanted.words[PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE] = (VkBool32)port_vk_query_precise;
 	wanted.words[PORT_VK_FEATURE_SAMPLER_ANISOTROPY] = (VkBool32)port_vk_slants;
@@ -246,15 +249,7 @@ static int port_vk_device_open(void)
 	   Other builds rely on the range checks before submission to avoid its cost. */
 	wanted.words[PORT_VK_FEATURE_ROBUST_BUFFER_ACCESS] = 1;
 #endif
-	memset(&queue, 0, sizeof(queue));
-	queue.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
-	queue.queueFamilyIndex = port_vk_queue_family;
-	queue.queueCount = 1;
-	queue.pQueuePriorities = &priority;
-	memset(&info, 0, sizeof(info));
-	info.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
-	info.queueCreateInfoCount = 1;
-	info.pQueueCreateInfos = &queue;
+	port_vk_request_queue(port_vk_queue_family, &queue, &info);
 	info.pEnabledFeatures = &wanted;
 	if (ordered)
 	{
@@ -266,7 +261,6 @@ static int port_vk_device_open(void)
 	if (opened != VK_SUCCESS)
 		return port_vulkan_fail(port_vk_refused("the Vulkan device could not be opened", opened));
 	vkGetDeviceQueue(port_vk_device, port_vk_queue_family, 0, &port_vk_queue);
-	vkGetPhysicalDeviceMemoryProperties(port_vk_physical, &port_vk_memory);
 	/* The images outlive their render passes. Exclude transient tile memory and protected memory. */
 	port_vk_kinds_usable = 0;
 	for (k = 0; k < port_vk_memory.memoryTypeCount && k < 32; k++)
@@ -274,6 +268,18 @@ static int port_vk_device_open(void)
 			(VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT | VK_MEMORY_PROPERTY_PROTECTED_BIT)))
 			port_vk_kinds_usable |= 1u << k;
 	return 1;
+}
+
+/* Choose shading and open the device using one set of features and memory types for this card. */
+static int port_vk_prepare_device(void)
+{
+	port_vk_physical_device_features has = { 0 };
+	vkGetPhysicalDeviceFeatures(port_vk_physical, &has);
+	vkGetPhysicalDeviceMemoryProperties(port_vk_physical, &port_vk_memory);
+	port_vk_light_choose(&has);
+	port_vk_depth_choose();
+	port_shader_divider(port_vk_divides);
+	return port_vk_device_open(&has);
 }
 
 /* Creates the command pool, command buffers and fences. Each frame command
@@ -446,10 +452,7 @@ static int port_vulkan_start_one(void)
 		return 0;
 	if (!port_vk_image_fits(VK_FORMAT_B8G8R8A8_UNORM, PORT_VK_COLOUR_USES, &port_vk_largest_target, 1, 1))
 		return port_vulkan_fail("the card draws on no image of the game's pixels, blue first");
-	port_vk_light_choose();
-	port_vk_depth_choose();
-	port_shader_divider(port_vk_divides);
-	if (!port_vk_device_open() || !port_vk_submits_make())
+	if (!port_vk_prepare_device() || !port_vk_submits_make())
 		return 0;
 	port_vk_code_open();
 	if (!port_vk_passes_make())

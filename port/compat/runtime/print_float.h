@@ -287,8 +287,7 @@ static __attribute__((noinline)) void port_format_float(struct port_output *out,
 		p = port_layout_fixed(p, digits, point, precision, alternate);
 	} else if (conversion == 'e' || conversion == 'E') {
 		port_round_digits(&number, precision + 1, digits, &point);
-		p = port_layout_exponent(p, digits, number.digits[0] != '0' ? point - 1 : 0, precision,
-		                         alternate, conversion == 'E');
+		p = port_layout_exponent(p, digits, point - 1, precision, alternate, conversion == 'E');
 	} else {
 		/* For %g the rounded exponent picks the layout. */
 		int exponent;

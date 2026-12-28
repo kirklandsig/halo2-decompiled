@@ -267,6 +267,72 @@ static void look_at_firewall(void)
 /* The second search continues just past the first socket's port. */
 enum { FIRST_TEST_PORT = 41000, LAST_STAYS_PORT = 41099, LAST_LEAVES_PORT = 41199 };
 
+/* Try successive loopback ports. Return zero on success and leave address at the last
+   port tried even on failure. The next search starts one port later. */
+static int bind_loopback_port(int socket, unsigned int *next, unsigned int last, struct port_net_address *address)
+{
+	int bind_status = -1;
+	while (*next <= last && bind_status != 0)
+	{
+		loopback(address, *next);
+		bind_status = port_net_bind(socket, address);
+		++*next;
+	}
+	return bind_status;
+}
+
+/* Check that a second copy cannot take the first copy's port, then close its socket. */
+static void check_competing_bind(int second, const struct port_net_address *here)
+{
+	if (port_net_bind(second, here) == 0)
+		result(FAILED, "Two programs got the same port, so a second copy of the game would take the first one's packets. "
+			"Run one copy of the game at a time.");
+	else
+		result(PASSED, "A second copy of the game on this PC is told when the port is taken.");
+	port_net_host_close(second);
+}
+
+enum { PACKET_ROOM = 16 };
+
+/* Read one packet without waiting. Only the payload matters to this check. */
+static int read_packet(int socket, char data[PACKET_ROOM])
+{
+	struct port_net_address from;
+	struct port_net_frame frame;
+	return port_net_host_read_frame(socket, &frame, data, PACKET_ROOM, &from, 1);
+}
+
+/* Count errors after sending to the departed copy. An empty receive queue is normal. */
+static int errors_after_close(int stays, const struct port_net_frame *frame, const struct port_net_address *there)
+{
+	enum { SENDS_AFTER_CLOSE = 5, ERROR_DELAY_MS = 50, ERROR_READ_LIMIT = 8 };
+	char data[PACKET_ROOM];
+	int i, bad = 0;
+	for (i = 0; i < SENDS_AFTER_CLOSE; i++)
+		port_net_host_send_frame(stays, frame, "gone", 4, there);
+	pause_ms(ERROR_DELAY_MS);
+	for (i = 0; i < ERROR_READ_LIMIT && read_packet(stays, data) < 0; i++)
+		bad += port_net_host_last_reason() != PORT_NET_ERROR_WOULD_BLOCK;
+	return bad;
+}
+
+/* Return true if the reply arrives within the read limit. Other packets can arrive first. */
+static int wait_for_return_packet(int stays)
+{
+	enum { ARRIVAL_ATTEMPTS = 200, POLL_INTERVAL_MS = 10 };
+	char data[PACKET_ROOM];
+	int i;
+	for (i = 0; i < ARRIVAL_ATTEMPTS; i++)
+	{
+		int n = read_packet(stays, data);
+		if (n == 4 && !memcmp(data, "back", 4))
+			return 1;
+		if (n < 0)
+			pause_ms(POLL_INTERVAL_MS);
+	}
+	return 0;
+}
+
 /* Checks that two copies of the game cannot take the same port and that one
    copy can still receive packets after another quits.
    Three sockets play the copies on this PC. STAYS keeps playing, SECOND asks
@@ -274,67 +340,35 @@ enum { FIRST_TEST_PORT = 41000, LAST_STAYS_PORT = 41099, LAST_LEAVES_PORT = 4119
    A new socket then sends a packet to STAYS. */
 static void look_at_packets(void)
 {
-	enum { SENDS_AFTER_CLOSE = 5, ERROR_DELAY_MS = 50, ERROR_READ_LIMIT = 8 };
-	enum { ARRIVAL_ATTEMPTS = 200, POLL_INTERVAL_MS = 10 };
-	struct port_net_address here, there, from;
-	struct port_net_frame frame, got;
-	char data[16];
+	struct port_net_address here, there;
+	struct port_net_frame frame;
+	unsigned int port = FIRST_TEST_PORT;
 	int stays = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM), leaves, second, sender;
-	int port, i, n, bound = -1, bad = 0, arrived = 0;
+	int bind_status, bad;
 	memset(&frame, 0, sizeof(frame));
-	memcpy(frame.magic, "port", 4);
+	memcpy(frame.magic, "port", sizeof(frame.magic));
 	frame.kind = PORT_NET_FRAME_PLAIN;
-	/* a port that no program has */
-	for (port = FIRST_TEST_PORT; port <= LAST_STAYS_PORT && bound; port++)
-	{
-		loopback(&here, (unsigned int)port);
-		bound = port_net_bind(stays, &here);
-	}
+	bind_status = bind_loopback_port(stays, &port, LAST_STAYS_PORT, &here);
 	leaves = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM);
 	second = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM);
-	if (stays < 0 || leaves < 0 || second < 0 || bound)
+	if (stays < 0 || leaves < 0 || second < 0 || bind_status != 0)
 	{
 		result(FAILED, "No port for this PC alone could be had (error %d). "
 			"Restart the PC and try again: until then system link games cannot be played.", port_net_host_last_detail());
 		return;
 	}
-	/* the same port a second time */
-	if (port_net_bind(second, &here) == 0)
-		result(FAILED, "Two programs got the same port, so a second copy of the game would take the first one's packets. "
-			"Run one copy of the game at a time.");
-	else
-		result(PASSED, "A second copy of the game on this PC is told when the port is taken.");
-	port_net_host_close(second);
-	/* another one, for the copy that leaves */
-	for (bound = -1; port <= LAST_LEAVES_PORT && bound; port++)
-	{
-		loopback(&there, (unsigned int)port);
-		bound = port_net_bind(leaves, &there);
-	}
-	/* Close the departing copy's socket and send packets to its last
-	   address. The sender must keep working if Windows reports a refusal.
-	   If no bind succeeds, the destination is the last port tried and
-	   another program may still hold it. */
+	check_competing_bind(second, &here);
+	/* If no bind succeeds, another program may still hold the last port tried.
+	   Send there anyway to check how the remaining socket handles refusals. */
+	bind_loopback_port(leaves, &port, LAST_LEAVES_PORT, &there);
 	port_net_host_close(leaves);
-	for (i = 0; i < SENDS_AFTER_CLOSE; i++)
-		port_net_host_send_frame(stays, &frame, "gone", 4, &there);
-	pause_ms(ERROR_DELAY_MS);
-	for (i = 0; i < ERROR_READ_LIMIT && port_net_host_read_frame(stays, &got, data, sizeof(data), &from, 1) < 0; i++)
-		bad += port_net_host_last_reason() != PORT_NET_ERROR_WOULD_BLOCK;
-	/* a new copy sends to the one that stayed */
+	bad = errors_after_close(stays, &frame, &there);
+
 	sender = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM);
 	loopback(&there, 0);
 	port_net_bind(sender, &there);
 	port_net_host_send_frame(sender, &frame, "back", 4, &here);
-	/* (another program's packet may come first: it is not that one's) */
-	for (i = 0; i < ARRIVAL_ATTEMPTS && !arrived; i++)
-	{
-		n = port_net_host_read_frame(stays, &got, data, sizeof(data), &from, 1);
-		arrived = n == 4 && !memcmp(data, "back", 4);
-		if (n < 0)
-			pause_ms(POLL_INTERVAL_MS);
-	}
-	if (!arrived)
+	if (!wait_for_return_packet(stays))
 		result(FAILED, "Packets do not arrive even inside this PC (error %d): a firewall may stop them. "
 			"Allow the game's program in it.",
 			port_net_host_last_detail());

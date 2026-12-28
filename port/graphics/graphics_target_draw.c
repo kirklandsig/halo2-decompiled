@@ -514,7 +514,7 @@ static struct port_vertex_out const *port_target_corners(struct port_target_vert
    Written out, a triangle takes 348 bytes, and most of its time goes into writing and reading them. So
    port_assemble_named (graphics_triangles_named.c) names each by its three corners' numbers among the
    draw's vertices, its *places*, already cut, culled and stepped. The backend reads the vertices
-   themselves, and the software path writes a triangle out once, into its queue. The draw is the same: the
+   themselves, and the software path copies those that are named into its queue. The draw is the same: the
    same triangles in the same order, the same ones left out beside the rectangle, the same counts.
 
    Every triangle of a draw is written out here where that call gives the draw back, where the draw has a

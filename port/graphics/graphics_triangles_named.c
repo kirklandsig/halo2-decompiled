@@ -24,7 +24,7 @@
      where the draw is cut at the depth range, whose z lies in it;
    - every triangle, up to four at a time for lists and strips: the cull, on the places
      before the step, and the triangles with two corners at one place
-     (port_cull_drops, port_cull_no_area: the same steps, a lane each);
+     (port_cull_drops, port_cull_coincident_corners: the same steps, a lane each);
    - a triangle with a corner a cut may touch: written out, cut at the near plane,
      the depth range or the eye's plane as its depth test asks, culled, cut at the
      guard lines by the calls the device makes for a whole list, which treat each
@@ -303,7 +303,7 @@ static inline __attribute__((always_inline)) int port_corner_one(struct port_cor
 	port_corner_put(draw, a, b, c);
 	if (draw->culls && port_cull_drops(x[a], y[a], x[b], y[b], x[c], y[c], draw->mode))
 		draw->culled++;
-	else if (!port_cull_no_area(x[a], y[a], x[b], y[b], x[c], y[c]))
+	else if (!port_cull_coincident_corners(x[a], y[a], x[b], y[b], x[c], y[c]))
 	{
 		draw->past += all != 0;
 		draw->kept++;
@@ -502,7 +502,7 @@ static void port_corner_inside_list(struct port_corner_draw *draw)
 		float const *c = port_corner_from[order[i + 2]];
 		if (draw->culls && port_cull_drops(a[0], a[1], b[0], b[1], c[0], c[1], draw->mode))
 			culled++;
-		else if (!port_cull_no_area(a[0], a[1], b[0], b[1], c[0], c[1]))
+		else if (!port_cull_coincident_corners(a[0], a[1], b[0], b[1], c[0], c[1]))
 			memcpy(port_corner_left[kept++], order + i, sizeof(*port_corner_left));
 	}
 	draw->culled = culled;

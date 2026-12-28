@@ -179,6 +179,15 @@ static bool buttons_are(unsigned short digital, int analog_index, BYTE analog_va
 	return true;
 }
 
+/* whether the game's next read has a press of A and those after it have none:
+   the press was over before the pad had a port */
+static bool one_press_is_read(HANDLE pad)
+{
+	const bool down = pad && read_state(pad) && buttons_are(0, 0, 0xff);
+	const bool up = down && read_state(pad) && buttons_are(0, -1, 0);
+	return up && read_state(pad) && buttons_are(0, -1, 0);
+}
+
 static void set_buttons(int number, unsigned short buttons)
 {
 	g_fake[number].buttons = buttons;

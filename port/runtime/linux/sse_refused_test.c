@@ -61,7 +61,8 @@ static int moves(void)
 	return memcmp(load, store, MOVE_BYTES) != 0;
 }
 
-static int half_store(void)
+/* The full move must fault without changing the bytes on the writable page. */
+static int store_across_page_boundary(void)
 {
 	static const unsigned char value[MOVE_BYTES] = {9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9};
 	__asm__ volatile("movups (%0), %%xmm2\n\tmovaps %%xmm2, (%1)" : : "r"(value), "r"(store_start) : "xmm2", "memory");
@@ -104,7 +105,7 @@ int main(void)
 			WIFSIGNALED(status) ? " (the program was ended by a fault)" : "");
 		failed |= !good;
 		memset(store_start, 0, HALF_STORE_BYTES);
-		status = in_a_child(half_store, hosts[i].error);
+		status = in_a_child(store_across_page_boundary, hosts[i].error);
 		for (j = 0; j < HALF_STORE_BYTES; j++)
 			changed |= store_start[j];
 		good = WIFSIGNALED(status) && WTERMSIG(status) == SIGSEGV && !changed;

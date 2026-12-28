@@ -95,13 +95,10 @@ static const char g_other_suffix[] = ".port-new-00000abc";
 #include "saves_test_names.h"
 #include "saves_test_unread.h"
 
-/* The four words of told.bin, in the order tell() and look() use in saves_test_game.h. */
-enum { CAMPAIGN_BEGUN, CAMPAIGN_DONE, PROFILE_BEGUN, PROFILE_DONE };
-
 /* Write the first campaign and profile in the open folder and record both as complete. */
 static void write_initial_saves()
 {
-	CloseHandle(CreateFileA(g_profile, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL));
+	create_empty_profile();
 	save_campaign(1);
 	save_profile(1);
 	tell(CAMPAIGN_BEGUN, 1);
@@ -144,20 +141,11 @@ static int new_name(const char *host, int step)
 	}
 	else
 	{
+		const char missing_drive = 'q';
 		if (!open_save(OPEN_EXISTING, from))
-			g_profile[0] = g_campaign[0] = 'q'; /* no save has either name */
+			g_profile[0] = g_campaign[0] = missing_drive; /* no save has either name */
 		report_saves();
-		WIN32_FIND_DATA data;
-		int folders = 0;
-		HANDLE find = FindFirstFileA("u:\\0*", &data);
-		if (find != INVALID_HANDLE_VALUE)
-		{
-			do
-				folders++;
-			while (FindNextFileA(find, &data));
-			CloseHandle(find);
-		}
-		printf("LISTED %d of %d folders\n", listed, folders);
+		printf("LISTED %d of %d folders\n", listed, count_matches("u:\\0*"));
 	}
 	fflush(NULL);
 	if (!end)
@@ -200,7 +188,7 @@ static bool record(const char *path, bool refused, bool held)
 		return false;
 	tell(PROFILE_BEGUN, 1);
 	bool good = open_save(CREATE_NEW);
-	CloseHandle(CreateFileA(g_profile, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL));
+	create_empty_profile();
 	good = good && save_profile(1);
 	tell(PROFILE_DONE, 1);
 	for (DWORD number = 1; number <= 3; number++)
@@ -253,7 +241,7 @@ static void after(DWORD number)
 		found("profile", g_profile, PROFILE);
 	}
 	else if (open_save(CREATE_NEW))
-		CloseHandle(CreateFileA(g_profile, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL));
+		create_empty_profile();
 	const bool good = save_profile(number) && save_campaign(number) && campaign_is(number) && read_back(g_profile, PROFILE) == number;
 	printf("NEXT %s, %d saves, %d files left\n", good ? "whole" : "broken", list(), left_over());
 }
@@ -291,7 +279,7 @@ static int done(bool good)
 static int over_a_save(void (*checks)())
 {
 	HANDLE file;
-	if (!open_save(CREATE_NEW) || (file = CreateFileA(g_profile, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL)) == INVALID_HANDLE_VALUE)
+	if (!open_save(CREATE_NEW) || (file = test_open(g_profile, GENERIC_WRITE, CREATE_ALWAYS, 0)) == INVALID_HANDLE_VALUE)
 		return 2;
 	CloseHandle(file);
 	checks();

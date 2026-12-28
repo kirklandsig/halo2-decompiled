@@ -193,7 +193,12 @@ def build_and_run(kind, level, processor, inputs, every, arm):
     built = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
     if built.returncode:
         return built.returncode, built.stderr.splitlines(), []
-    more = ["sums"] if kind == "vectors" else ["every"] * (every and level == "2" and processor == "pc")
+    if kind == "vectors":
+        more = ["sums"]
+    elif every and level == "2" and processor == "pc":
+        more = ["every"]
+    else:
+        more = []
     ran = subprocess.run((arm if processor == "arm" else []) + [str(program), str(inputs)] + more, capture_output=True, text=True)
     lines = (ran.stdout + ran.stderr).splitlines()
     return ran.returncode, [x for x in lines if not x.startswith("  sum ")], [x for x in lines if x.startswith("  sum ")]
@@ -230,7 +235,8 @@ def main():
     print("names in the source: %s" % ("; ".join(faults) or "may change, an instruction may not"))
     failed = bool(faults)
     names = {"bodies": "every body answers as its block", "vectors": "every vector call as its instruction"}
-    jobs = [(kind, level, processor) for kind in names for level in ("0", "2") for processor in ["pc"] + ["arm"] * args.arm]
+    processors = ["pc", "arm"] if args.arm else ["pc"]
+    jobs = [(kind, level, processor) for kind in names for level in ("0", "2") for processor in processors]
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         ended = dict(zip(jobs, pool.map(lambda job: build_and_run(*job, args.inputs, args.every, arm), jobs)))
     for (kind, level, processor), (code, lines, _) in ended.items():

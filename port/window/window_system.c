@@ -29,6 +29,7 @@
 #include "../runtime/host_faults.h" /* port_host_fault_stack */
 
 /* a system command's number: the menu opened from the keyboard, the screen saver started, the display turned off */
+#define PORT_SYSTEM_COMMAND_MASK 0xfff0u /* Windows reserves the low four bits. */
 #define PORT_SYSTEM_KEY_MENU 0xf100u
 #define PORT_SYSTEM_SCREEN_SAVER 0xf140u
 #define PORT_SYSTEM_DISPLAY_OFF 0xf170u
@@ -41,6 +42,9 @@
 #define PORT_SYSTEM_ACTIVATE_AND_EAT 2 /* the answer to a press on a window that is not active */
 #define PORT_SYSTEM_ROOT_OWNER 3u      /* for owner: past those between them */
 #define PORT_SYSTEM_ARROW ((const char *)(uintptr_t)32512)
+/* Windows identifies a raw input device by two numbers, the device category (usage page) and the device type (usage). */
+#define PORT_SYSTEM_GENERIC_DESKTOP_PAGE 1
+#define PORT_SYSTEM_MOUSE_USAGE 2
 #define PORT_SYSTEM_EACH_DISPLAY ((void *)(intptr_t)-4) /* aware of each display's density, the frame drawn for it */
 #define PORT_SYSTEM_END_POLL_NS 50000000L /* time between queue checks during shutdown */
 /* times, in milliseconds */
@@ -241,12 +245,15 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 		port_system_draw_last();
 		break;
 	case PORT_SYSTEM_COMMAND:
-		/* the menu by a key alone; and what the system does when keyboard and mouse
-		   rest, as a gamepad's player touches neither. (A command's low four bits are the
-		   system's own) */
-		if ((wparam & 0xfff0) == PORT_SYSTEM_KEY_MENU || (wparam & 0xfff0) == PORT_SYSTEM_SCREEN_SAVER ||
-			(wparam & 0xfff0) == PORT_SYSTEM_DISPLAY_OFF)
+		/* Ignore Alt or F10 alone and keep the display on while a gamepad
+		   player leaves the keyboard and mouse idle. */
+		switch (wparam & PORT_SYSTEM_COMMAND_MASK)
+		{
+		case PORT_SYSTEM_KEY_MENU:
+		case PORT_SYSTEM_SCREEN_SAVER:
+		case PORT_SYSTEM_DISPLAY_OFF:
 			return 0;
+		}
 		break;
 	}
 	return port_system.default_answer(window, message, wparam, lparam);
@@ -350,7 +357,8 @@ static int port_system_register_class(void)
    if loaded and return 0. */
 static int port_system_open_here(char *why, size_t room)
 {
-	struct port_system_raw_device mouse = {.usage_page = 1, .usage = 2};
+	struct port_system_raw_device mouse = {
+		.usage_page = PORT_SYSTEM_GENERIC_DESKTOP_PAGE, .usage = PORT_SYSTEM_MOUSE_USAGE};
 	const char *refused = NULL;
 	if (!port_system_take_calls())
 	{

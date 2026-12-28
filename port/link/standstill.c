@@ -7,7 +7,8 @@
    says that the game went on.
 
    On x86 Linux a signal has each thread write its own line. On Windows the start-up holds one thread after the other
-   and writes the lines (port/runtime/windows/start_watch.h). On ARM the log has the first line alone. */
+   and writes the lines (port/runtime/windows/start_watch.h). On ARM the log has the first line alone. A phone's game
+   that is paused is not looked at (data_folder.c's watch_maps). */
 
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -18,8 +19,9 @@
 
 /* Longer than a level's start takes on a busy PC, and shorter than most players wait before they end the program. */
 #define STANDSTILL_SECONDS 10
-/* so many are written of one run: a PC that is too slow for the game would fill its log */
-#define STANDSTILLS_SAID 3
+/* So many are written of one run. A slow PC has one at the start of each level, and the last may be the one that the
+   player asks about; a PC that needs so long for every picture would fill its log. */
+#define STANDSTILLS_SAID 20
 
 /* Write a line to the log. It goes past the C library's stream, whose lock the thread that stands still may hold. */
 static void say(const char *words, int seconds)
@@ -94,7 +96,7 @@ void port_link_pictures(unsigned long drawn)
 	{
 		if (++seconds == STANDSTILL_SECONDS && ++said <= STANDSTILLS_SAID)
 		{
-			say("port link: no new picture for %d s. Where the game's threads are:\n", seconds);
+			say("port link: no new picture for %d s\n", seconds);
 			say_places();
 		}
 		return;

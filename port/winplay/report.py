@@ -11,6 +11,7 @@ from winplay.fault_record import FAULT_SIGNALS
 from winplay.faults import ImageCode, Places, find_stop
 from winplay.follow_pad import FOLLOW_SETTING
 from winplay.image import image_files, image_map_path, names_missing_text
+from winplay.options import frames_requested
 from winplay.pad_notes import first_script_presses, note_presses, presses_of_steps, read_progress, second_down, title_frame
 from winplay.paths import ROOT, refuse
 from winplay.player_report import answer_text
@@ -50,6 +51,11 @@ def then_text(then, delay):
             then["length"], then.get("rounds added", "?")) if then["rounds"] > 1 else "")
 
 
+def hold_text(seconds):
+    """Describe the first script's minimum hold without including numbered pads or the second script."""
+    return "every press held %g s or longer (first script only, no pad number, numeric or omitted hold)" % seconds
+
+
 def settings_text(s):
     """What was run, and how."""
     script = [s["script"] or "none"]
@@ -58,7 +64,7 @@ def settings_text(s):
     if s.get("script_delay_why"):
         script.append(" (%s)" % s["script_delay_why"])
     if s.get("script_hold"):
-        script.append(", every press held %g s or longer" % s["script_hold"])
+        script.append(", " + hold_text(s["script_hold"]))
     data = "yes" if s["data"] else "no"
     if s.get("xbe_beside"):
         data += "; the player's executable beside it (d: is a folder of two links, the data's maps folder and the executable), " \
@@ -94,21 +100,19 @@ def pad_text(settings, summary):
         if fp.get("found at run second") is None:
             what = "the runtime never said it reads the copy"
         else:
-            what = "it read the copy from run second %.1f%s; the harness added %d lines (%d steps%s), and the reader wrote %d " \
-                "notes of steps" % (
-                    fp["found at run second"], ", and said it follows it" if fp.get("followed") else
-                    ", but did NOT say it follows it: the lines added were never read", fp["lines added"], fp["steps added"],
-                    "; %d rounds of the second script" % fp["rounds added"] if fp.get("rounds added") else "", fp["step notes"])
+            # Older reports called action lines steps, even when a press produced two steps.
+            actions = fp["actions added"] if "actions added" in fp else fp["steps added"]
+            followed = ", and said it follows it" if fp.get("followed") else \
+                ", but did NOT say it follows it: the lines added were never read"
+            rounds = "; %d rounds of the second script" % fp["rounds added"] if fp.get("rounds added") else ""
+            what = "it read the copy from run second %.1f%s; the harness added %d %s (%d %s%s), and the reader wrote %d " \
+                "notes of steps" % (fp["found at run second"], followed, fp["lines added"], plural(fp["lines added"], "line"),
+                                    actions, plural(actions, "action"), rounds, fp["step notes"])
         return ["gamepad: port/runtime's script reader on the run's copy, which it follows (%s=1): %s" % (FOLLOW_SETTING, what)]
     return []
 
 
 # ---- what was reached, and where it stopped
-
-def frames_requested(settings):
-    """Return True if the run requested frames by number, interval or time."""
-    return bool(settings.get("frames") or settings.get("every") or settings.get("at"))
-
 
 def title_text(settings, summary):
     """The title screen's time and the first press: the runs started again, then what the last run measured."""
@@ -380,6 +384,8 @@ def report_again(args, play, library, name, tag):
                                 Places(map_file), settings["seconds"], old.get("why"), ImageCode(image), old.get("host record"))
     if "fault record" in old:
         summary["stop"]["fault record"] = old["fault record"]
+    # A live run can use the title time it detected during play. Here we need the saved frame notes
+    # to find it again, and the original report for the watch diagnostics.
     progress, then = read_progress(run_dir), settings.get("then") or {}
     if progress:
         pressed = first_script_presses(presses_of_steps(summary.get("gamepad") or []), then, settings.get("script_lines"))

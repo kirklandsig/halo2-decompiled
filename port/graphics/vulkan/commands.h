@@ -79,6 +79,17 @@ static VkResult port_vk_wait_fence(int at)
 	return port_vk_wait_fences(1, &port_vk_fences[at]);
 }
 
+/* Append pending frame fences in submission slot order and return the new list length.
+   The caller places the separate idle fence before or after them. */
+static uint32_t port_vk_append_pending_fences(VkFence *fences, uint32_t count)
+{
+	int k;
+	for (k = 0; k < PORT_VULKAN_SUBMITS; k++)
+		if (port_vk_pending[k])
+			fences[count++] = port_vk_fences[k];
+	return count;
+}
+
 /* Submits the given number of command buffers and waits for the new submission
    and all pending submissions. The caller may pass zero buffers.
    Even if the card lacks memory for the new submission, wait for earlier work.
@@ -96,7 +107,6 @@ static VkResult port_vk_wait_idle(uint32_t given, VkCommandBuffer const *command
 	VkSubmitInfo submit;
 	VkResult submit_result, wait_result;
 	uint32_t count = 0;
-	int k;
 	if (port_vk_hung || !port_vk_idle_fence)
 		return port_vk_hung ? VK_TIMEOUT : VK_SUCCESS;
 	*what = "a fence could not be reset";
@@ -118,9 +128,7 @@ static VkResult port_vk_wait_idle(uint32_t given, VkCommandBuffer const *command
 		port_vk_idle_out = 1;
 		fences[count++] = port_vk_idle_fence;
 	}
-	for (k = 0; k < PORT_VULKAN_SUBMITS; k++)
-		if (port_vk_pending[k])
-			fences[count++] = port_vk_fences[k];
+	count = port_vk_append_pending_fences(fences, count);
 	if (!count || submit_result == VK_ERROR_DEVICE_LOST)
 		return submit_result;
 	wait_result = port_vk_wait_fences(count, fences);
@@ -178,16 +186,16 @@ static struct
    can wait for them at program exit. */
 static void port_vk_leave_hung(void)
 {
-	int k;
 	port_vk_hung = 1;
 	port_vk_leave_all(1);
 	port_vk_left_at_work.device = port_vk_device;
 	port_vk_left_at_work.count = 0;
-	for (k = 0; port_vk_processor && k < PORT_VULKAN_SUBMITS; k++)
-		if (port_vk_pending[k])
-			port_vk_left_at_work.fences[port_vk_left_at_work.count++] = port_vk_fences[k];
-	if (port_vk_processor && port_vk_idle_out)
-		port_vk_left_at_work.fences[port_vk_left_at_work.count++] = port_vk_idle_fence;
+	if (port_vk_processor)
+	{
+		port_vk_left_at_work.count = port_vk_append_pending_fences(port_vk_left_at_work.fences, 0);
+		if (port_vk_idle_out)
+			port_vk_left_at_work.fences[port_vk_left_at_work.count++] = port_vk_idle_fence;
+	}
 	port_vk_idle_out = 0;
 }
 

@@ -6,21 +6,17 @@
     python3 port/compat/msvc_runtime_test.py --compiler gcc
     python3 port/compat/msvc_runtime_test.py --target msvc --wine  # as Windows programs, one for each C library
 
-Start at main to see which programs the driver builds and runs.
-RUNS pairs each test with the function that checks its output.
-try_prints compares the results of the number formatting tests.
+Start at main to see which programs the driver builds and runs. There are two tests:
 
-Compile msvc_runtime_test.cpp with the game's flags and link it with the runtime.
-Run the ordinary checks and each applicable stop test separately. A second build
-with clang's type and stack checks tests the runtime's diagnostic messages.
+- msvc_runtime_test.cpp is compiled with the game's flags and linked with the runtime. RUNS has its runs, each with the
+  function that checks what it says: all ordinary checks in one, and one for each way in which the runtime ends a program.
+  A second build with clang's checks of types and of the stack tests the runtime's messages about those.
+- print_test.c prints random numbers through the runtime. try_prints compares floats with print_model.py and integers
+  with the Linux C library.
 
-Compare random numbers printed by print_test.c with print_model.py for floats
-and the Linux C library for integers.
-
-Windows builds need lld-link and 32-bit Windows DLLs. The default DLLs are Wine's.
-Running under Wine requires an existing prefix that is up to date or has updates disabled.
-Otherwise the driver only links the Windows programs. Build files and logs go in build/port/msvc-runtime/.
-The exit status is 0 if no check or build step fails."""
+Windows builds need lld-link and 32-bit Windows DLLs, Wine's if no others are named. To run the programs, Wine needs a
+prefix that is up to date or has updates disabled. Without one the driver only links them, and says so.
+Build files and logs go in build/port/msvc-runtime/. The exit status is 0 if no check or build step fails."""
 
 import argparse
 import os
@@ -28,6 +24,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path[:0] = [str(folder) for folder in Path(__file__).resolve().parents[:2]]
 import print_model  # noqa: E402
@@ -39,19 +36,22 @@ TEST = "port/compat/msvc_runtime_test.cpp"
 RUNTIME = "port/compat/msvc_runtime.c"
 PRINTS = "port/compat/print_test.c"
 HOST_CLANG = ["clang", "--target=i686-linux-gnu"]
+ERROR_LETTERS = 3000        # how much of the end of a failed step's output is printed
+LOG_LETTERS = 20000         # how much of it goes into the log
+MOST_WRONG_PRINTS = 10      # how many wrong numbers are named
 
 
-# Each check takes (exit status, stdout, stderr) and returns (failure, summary).
-# An empty failure string means the check passed. The driver prints the summary on success.
+# ---- the checks of the runs: each takes (exit status, stdout, stderr) and returns (failure, summary) ----
+# An empty failure means that the check passed. The driver prints the summary then.
 
-REFUSAL_RE = re.compile(r"port runtime: operator delete of 0x([0-9A-F]{8}), called from 0x([0-9A-F]{8}): operator new did "
+REFUSAL = re.compile(r"port runtime: operator delete of 0x([0-9A-F]{8}), called from 0x([0-9A-F]{8}): operator new did "
                         r"not return this address")
 
 
 def everything_passes(status, output, errors):
     """Every check of the test, and each __assume(0) it reaches reported once while the program goes on."""
     if status:
-        return "exit %d: %s" % (status, output.strip()[-3000:]), ""
+        return "exit %d: %s" % (status, output.strip()[-ERROR_LETTERS:]), ""
     said = re.search(r"__assume\(0\) places reached: (\d+)", output)
     places = [m.groups()[:3] for m in type_reports.ASSUME.finditer(errors) if "goes on with the next" in m.group(4)]
     reports_match = (said and places and len(places) == len(set(places)) == int(said.group(1)) and
@@ -63,6 +63,7 @@ def everything_passes(status, output, errors):
 
 
 def stops_at_assume(status, output, errors):
+    """With the setting for it the runtime ends the program at an __assume(0), and says so."""
     said = type_reports.ASSUME.search(output + "\n" + errors)
     wrong = ""
     if "__assume(0) returned" in output or not status:
@@ -73,8 +74,8 @@ def stops_at_assume(status, output, errors):
 
 
 def refuses_delete(status, output, errors):
-    """Check that the runtime stops an attempt to delete a pool object and reports the address the test printed."""
-    address, said = output.split("\n")[0].strip(), REFUSAL_RE.search(output + "\n" + errors)
+    """The runtime ends a program that deletes an object of a pool, and names the address that the test printed."""
+    address, said = output.split("\n")[0].strip(), REFUSAL.search(output + "\n" + errors)
     wrong = ""
     if "operator delete returned" in output or not status:
         wrong = "the delete returned"
@@ -86,8 +87,8 @@ def refuses_delete(status, output, errors):
 
 
 def reports_types(status, output, errors):
-    """Expect four invalid bool reports, two different targets at one call site and two float conversion reports.
-    Check that the bool reads and the sum of the calls still give the expected results."""
+    """The runtime reports each of these once, and the program goes on with the console's results: four bools that hold
+    neither 0 nor 1, two functions of another type called at one place, and two floats too large for a long."""
     bools = sorted((m.group(3), bool(m.group(4))) for m in type_reports.BOOL.finditer(errors))
     calls = [m.groups()[:3] for m in type_reports.CALL.finditer(errors)]
     floats = sorted(m.group(3, 4, 5, 6) for m in type_reports.FLOAT.finditer(errors))
@@ -102,14 +103,15 @@ def reports_types(status, output, errors):
 
 
 def reports_stack(status, output, errors):
-    """A write inside a function's variables passes, one past them ends the program."""
+    """A write inside a function's variables passes. One past them ends the program with a report."""
     right = status and "stack check: inside 0" in output and "returned" not in output and \
         type_reports.STACK.search(errors)
     return "" if right else "exit %d: %s" % (status, (output + errors).strip()[-200:]), \
         "a write past a function's variables ends the program (exit %d)" % status
 
 
-# what it shows, the build ("test", or "checks" with clang's own checks), the settings, the check
+# The runs of the test: what each shows, the build ("test", or "checks" with clang's own checks), the settings in its
+# environment, and the check of what it says. PORT_RUNTIME_TEST chooses a part of the test in the place of the ordinary checks.
 RUNS = (
     ("the test", "test", {}, everything_passes),
     ("a stop at __assume(0)", "test",
@@ -121,12 +123,15 @@ RUNS = (
 
 
 class BuildError(Exception):
-    """a step of a build that failed: which one, and the tool's own words"""
+    """A step of a build failed. The message says which one, in the tool's own words."""
 
 
 class Build:
-    """The test and the runtime, built in one way. programs(kind) gives (the C library, the program) for each program
-    that can be linked from the objects of a kind; start runs one of them."""
+    """The test and the runtime, built in one way.
+
+    programs(kind) links the test, "test" or "checks" (RUNS), and print_programs the print test. Both return a list with
+    (the name of the C library, the program) for each library that the build knows. start runs one of the programs.
+    front is what stands before a program in a command: nothing, Wine, or None if the programs cannot run here."""
 
     def __init__(self, args):
         self.args, self.log = args, []
@@ -134,29 +139,26 @@ class Build:
         self.out.mkdir(parents=True, exist_ok=True)
 
     def run(self, command, **more):
-        """Run a command from the repository root, log its output and return the CompletedProcess.
-        The probe helpers also use this callback. Pass environment overrides in settings."""
+        """Run a command from the repository's root, log its output and return the CompletedProcess.
+        settings has what to add to the environment, and more goes to subprocess.run. The probe's helpers call this too."""
         done = subprocess.run([str(word) for word in command], cwd=ROOT, capture_output=True,
                               text=True, errors="replace",
                               env=dict(os.environ, LC_ALL="C", LANG="C", **more.pop("settings", {})), **more)
-        self.log.append("$ %s\n%s%s" % (" ".join(map(str, command)), done.stdout[-20000:], done.stderr[-20000:]))
+        self.log.append("$ %s\n%s%s" % (" ".join(map(str, command)), done.stdout[-LOG_LETTERS:], done.stderr[-LOG_LETTERS:]))
         return done
 
     def must(self, what, command):
+        """Run a step of the build, and raise BuildError if it fails. what names the step in the message."""
         done = self.run(command)
         if done.returncode:
-            raise BuildError("%s failed (exit %d)\n%s" % (what, done.returncode, (done.stdout + done.stderr).strip()[-3000:]))
+            raise BuildError("%s failed (exit %d)\n%s" % (what, done.returncode,
+                                                          (done.stdout + done.stderr).strip()[-ERROR_LETTERS:]))
 
     def test_object(self, kind):
         """Compile the test with the game's flags and return the object path.
-        Only the "checks" build enables clang's bool, call, float and stack checks."""
-        before = os.environ.pop("HALO2_PORT_TYPE_CHECKS", None)
-        if kind == "checks":
-            os.environ["HALO2_PORT_TYPE_CHECKS"] = "1,float,stack"
-        command = probe.command(self.args, TEST, self.out)
-        os.environ.pop("HALO2_PORT_TYPE_CHECKS", None)
-        if before is not None:
-            os.environ["HALO2_PORT_TYPE_CHECKS"] = before
+        Only the "checks" build enables clang's bool, call, float and stack checks, whatever the caller's environment says."""
+        with patch.dict(os.environ, {"HALO2_PORT_TYPE_CHECKS": "1,float,stack" if kind == "checks" else ""}):
+            command = probe.command(self.args, TEST, self.out)
         # Remove the probe's final source argument, syntax-only flag and diagnostic limits.
         command = [word for word in command[:-1]
                    if word != "-fsyntax-only" and "-errors" not in word and "-error-limit" not in word]
@@ -165,12 +167,13 @@ class Build:
         return obj
 
     def start(self, program, **more):
-        """(the exit status, the output, the errors)"""
+        """Run a program and return (the exit status, the output, the errors)."""
         done = self.run([*self.front, program], **more)
         return done.returncode, done.stdout.replace("\r", ""), done.stderr.replace("\r", "")
 
 
 class LinuxBuild(Build):
+    """Linux programs with the host's C library, which has no name in what is printed."""
     front = []
 
     def __init__(self, args):
@@ -214,6 +217,7 @@ class WindowsBuild(Build):
         self.system = probe.windows_decorated_libraries(self.tools, dlls, self.out, self.run, self.start_objects.values())[0]
 
     def link(self, name, obj):
+        """Link an object with each C library there is. Return [(the library, the program)]."""
         programs = []
         for library in probe.WINDOWS_C_LIBRARIES:
             if library in self.libraries:
@@ -249,6 +253,8 @@ def runs_of(args):
 
 
 def try_runs(build, say):
+    """Build the test in both ways and check each run. say takes the C library, what a run shows, the failure or "", and the
+    summary."""
     for kind in ("test", "checks"):
         runs = [run for run in runs_of(build.args) if run[1] == kind]
         for library, program in build.programs(kind) if runs else ():
@@ -259,7 +265,8 @@ def try_runs(build, say):
 
 def try_prints(build, host, count, say):
     """Compare each program's printed floats with print_model.py and its integers with the Linux host's C library.
-    Use count random inputs of each kind. Ignore the programs' exit statuses."""
+    host is the Linux build, whose program prints both answers, and count the number of random inputs of each kind.
+    The exit status is not looked at: a program that ends early lacks answers, and these count as wrong."""
     cases = [("f", *case) for case in print_model.random_doubles(count)] + \
             [("i", *case) for case in print_model.random_integers(count)]
     lines = "".join("%s %s %x\n" % (kind, form.replace(" ", "_"), bits) for kind, form, bits in cases)
@@ -284,11 +291,12 @@ def try_prints(build, host, count, say):
             wrong = ["%s of %x: %r, not %r" % (*case[1:], have, want)
                      for case, have, want in zip(cases, got, expected) if case[0] == kind and have != want]
             say(library, "%d random %s" % (count, shows),
-                "%d differ: %s" % (len(wrong), "; ".join(wrong[:10])) if wrong else "",
+                "%d differ: %s" % (len(wrong), "; ".join(wrong[:MOST_WRONG_PRINTS])) if wrong else "",
                 "printed as they have to be")
 
 
 def options():
+    """Read the command line. Return it as settings of port/probe.py, which gives the game's compiler command."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--compiler", choices=("clang", "gcc"), default="clang")
     ap.add_argument("--target", choices=("msvc-elf", "msvc", "linux"), default="msvc-elf",
@@ -304,6 +312,7 @@ def options():
 
 
 def main():
+    """Build and run both tests in the way that the options ask for. Return 1 if anything failed."""
     args, failed = options(), []
 
     def say(library, shows, wrong, seen):

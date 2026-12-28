@@ -75,9 +75,7 @@ __declspec(noinline) static void write_visibility(void)
 		DWORD full_size = D3D::CDevice::m_PushSegmentSize;
 		push = D3D::MakeRequestedSpace(full_size >> 1, full_size);
 	}
-	push[0] = D3DPUSH_ENCODE(PORT_PUSH_REPORT_CLEAR, 2);
-	push[1] = 1;
-	push[2] = 1;
+	write_visibility_commands(push);
 	device->push = PORT_STORE((DWORD *)(push + 3));
 }
 

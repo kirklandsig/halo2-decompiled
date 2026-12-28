@@ -222,10 +222,10 @@ class Planner(Surfaces):
             way, whole = self.search(start, goals, centre, req.get("avoid") or [])
             if whole:
                 got.update(via=k, whole=True, why=None, left=0.0)
-                self.told(got, way, up)
+                self.store_route(got, way, up)
                 return
 
-    def told(self, got, way, up):
+    def store_route(self, got, way, up):
         """Store the full route's horizontal length in GOT, then convert the shortened route's floor cells
         to world coordinates at the unit's centre height."""
         w = self.ways
@@ -255,6 +255,6 @@ class Planner(Surfaces):
             got["why"] = "no floor at the place"
             return
         way, got["whole"] = self.search(start, goals, centre, req.get("avoid") or [])
-        self.told(got, way, up)
+        self.store_route(got, way, up)
         got["left"] = round(flat(w.point(way[-1][0]), centre), 2)
         got["why"] = None if got["whole"] else "no way all the way there" if goals else "no floor at the place"

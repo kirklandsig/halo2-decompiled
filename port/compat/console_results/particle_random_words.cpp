@@ -43,8 +43,8 @@ static void port_test(void)
 		for (int j = 0; j < words_per_particle; j++)
 		{
 			port_draw();
-			int const lower = (word)(port_seed >> k_random_result_shift) - words[j];
-			wrong += lower != 0 && lower != PORT_UNOPTIMIZED(1);
+			int const console_minus_particle = (word)(port_seed >> k_random_result_shift) - words[j];
+			wrong += console_minus_particle != 0 && console_minus_particle != PORT_UNOPTIMIZED(1);
 		}
 	}
 	printf("%d of %d words otherwise than the console's, which are the draws themselves\n",

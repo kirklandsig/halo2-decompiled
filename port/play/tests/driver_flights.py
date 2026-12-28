@@ -8,8 +8,8 @@ import struct
 
 from driver import geometry, later_rides, watches
 from driver.levels import level7
-from tests.common import check, facing, load_drive, walk_of
-from tests.worlds import MADE_UP, made_up_level
+from tests.common import AHEAD, ORIGIN, check, facing, load_drive, walk_of
+from tests.worlds import MADE_UP, made_up_level, move_on_foot
 
 SECOND = watches.other_specs(2)             # what is read of the second player
 VEHICLE_HANDLE_BASE = 0x50000              # add the parked vehicle's script number
@@ -57,9 +57,8 @@ class Flyer:
             self.at[2] = max(self.at[2], 0.5)
             self.vehicle[:] = self.at
             return
-        x, y = math.cos(math.radians(self.yaw)), math.sin(math.radians(self.yaw))
-        self.at = [self.at[0] + 0.26 * (y * self.stick[0] + x * self.stick[1]),
-                   self.at[1] + 0.26 * (-x * self.stick[0] + y * self.stick[1]), 0.0]
+        move_on_foot(self.at, self.yaw, self.stick, 0.26)
+        self.at[2] = 0.0
         self.upon += any(math.dist(self.at[:2], vehicle[:2]) < 0.7 for vehicle in vehicles)
 
 
@@ -204,10 +203,25 @@ def flight_requires_driver_seat():
     for offer in (None, 3, 4, 5, 6, 7, seat_one, seat_zero_high_byte):
         sent = []
         d = load_drive().Driver(sent.extend, lambda: "", lambda text: None)
-        at, fw = (0.0, 0.0, 0.0), (1.0, 0.0, 0.0)
-        d.parked = lambda reads, objects: [{"place": at, "forward": fw}]
-        d.later_take(1.0, 100, {later_rides.OFFER: offer}, at, fw, "air", (5,))
+        d.parked = lambda reads, objects: [{"place": ORIGIN, "forward": AHEAD}]
+        d.later_take(1.0, 100, {later_rides.OFFER: offer}, ORIGIN, AHEAD, "air", (5,))
         assert any("x-button" in line for line in sent) == (offer in (4, 5, 6, seat_zero_high_byte)), (offer, sent)
+
+
+@check
+def flight_reverses_when_stalled():
+    """Reverse after 60 slow ticks with the stick forward. Resume forward motion 45 ticks later."""
+    sent = []
+    d = load_drive().Driver(sent.extend, lambda: "", lambda text: None)
+    d.s["view"] = (0.0, 0.0)
+    d.steer_view = lambda *args: []
+    flight = dict(slow=0, back=-1, said=100, line=LINE, i=1)
+    for tick, ticks, moved, starts, stick in ((159, 59, 0.0, False, "1.00"), (160, 1, 0.0, True, "-1.00"),
+                                             (204, 44, 1.0, False, "-1.00"), (205, 1, 0.02, False, "1.00")):
+        sent.clear()
+        assert d.steer(tick, LINE[0], flight, LINE[-1], 1.0, ticks, moved) == starts
+        assert "+0 stick left 0 " + stick in sent
+    assert flight["slow"] == 0 and flight["back"] == 205
 
 
 @check

@@ -79,7 +79,7 @@ static void compare(char const *name, enum comparison kind)
 	if (!calls[at].name)
 	{
 		calls[at].name = name;
-		call_count = at + 1 > call_count ? at + 1 : call_count;
+		call_count = at + 1;
 	}
 	if (kind == two_doubles)
 		for (i = 0; i < 2; i++)

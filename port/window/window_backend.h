@@ -194,6 +194,11 @@ int port_window_level_ticks(unsigned *ticks);
    pixel. If even the original height does not fit at that shape, the picture
    uses the largest size that fits.
 
+   With HALO2_PORT_WINDOW_FIT=stretch the picture fills the window without bars
+   around it, and changes its shape where the window has another one. A window on
+   a desktop still opens at the picture's shape. On Android the system gives the
+   window its size.
+
    A backend calls port_window_draw or asks the system or graphics card to scale
    the frame to that place. */
 

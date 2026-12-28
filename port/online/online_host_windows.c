@@ -352,6 +352,7 @@ static int ws_to_host(const struct port_net_address *address, union ws_address *
 	return 0;
 }
 
+/* Decode a Windows socket address. Return -1 for an unknown family. */
 static int ws_from_host(const union ws_address *host, struct port_net_address *address)
 {
 	unsigned short family;
@@ -868,7 +869,7 @@ static const unsigned char *ws_interface(const union ws_interface_list *list, in
 int port_net_host_way_to(const unsigned char *to, unsigned char *from)
 {
 	struct port_net_address destination = { .family = PORT_NET_FAMILY_IPV4, .port = { 0, 9 } };  /* any port does */
-	const unsigned short family = PORT_WS_IPV4;
+	struct port_net_address local;
 	union ws_address host;
 	int destination_length, length = (int)sizeof(host.bytes), result = -1;
 	port_ws_socket s;
@@ -880,9 +881,9 @@ int port_net_host_way_to(const unsigned char *to, unsigned char *from)
 	memcpy(destination.address, to, 4);
 	destination_length = ws_to_host(&destination, &host);
 	if (!ws_connect(s, host.bytes, destination_length) && !ws_own_address(s, host.bytes, &length) &&
-		!memcmp(host.bytes, &family, 2))
+		!ws_from_host(&host, &local) && local.family == PORT_NET_FAMILY_IPV4)
 	{
-		memcpy(from, host.bytes + 4, 4);
+		memcpy(from, local.address, 4);
 		result = 0;
 	}
 	ws_close(s);

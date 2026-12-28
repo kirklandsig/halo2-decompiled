@@ -214,17 +214,20 @@ static int port_pipe_sources(struct port_pipe_draw *d, unsigned stage)
 	   (graphics_texel_reads.c's reads multiply it out at level 0, the only level
 	   here); a texture in rows has it in texels */
 	double scale = s->linear ? 1.0 : (double)s->height;
+	unsigned const count = q->triangles.band_list.count;
 	unsigned t;
-	if (!port_pipe_passes() || !q->count || q->count > PORT_PIPE_SOURCE_TRIANGLES ||
+	if (!port_pipe_passes() || !count || count > PORT_PIPE_SOURCE_TRIANGLES ||
 		q->pixel.texture_modes[stage] != 1 || !s->linear == !s->swizzled ||
 		s->cube || s->volume || s->mip_levels != 1 ||
 		s->format == PORT_SHADOW_FORMAT || !s->height || s->height > 8192 || !d->y1 || q->y0 >= d->y1)
 		return 0;
 	memset(sources, 0, sizeof(d->sources[stage]));
-	for (t = 0; t < q->count; t++)
+	for (t = 0; t < count; t++)
 	{
+		struct port_triangle triangle;
 		struct port_pipe_row_plane plane;
-		if (!port_pipe_find_plane(&q->triangles[t], stage, scale, &plane))
+		port_band_triangle(&triangle, &q->triangles.band_list, t);
+		if (!port_pipe_find_plane(&triangle, stage, scale, &plane))
 			return 0;
 		port_pipe_add_source_bands(d, stage, &plane);
 	}

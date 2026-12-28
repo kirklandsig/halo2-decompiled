@@ -33,8 +33,11 @@ def progress_fields(image, out):
     Returns (fields, note), with a (label, address, struct format) tuple for each counter.
     The note lists unreadable device counters."""
     p = subprocess.run([find_tool("nm") or "nm", str(image)], capture_output=True, text=True, errors="replace")
-    objects = dict((l.split()[2], int(l.split()[0], 16)) for l in p.stdout.splitlines()
-                   if len(l.split()) == 3 and l.split()[1] in "BbDdGgSs")
+    objects = {}
+    for line in p.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[1] in "BbDdGgSs":
+            objects[parts[2]] = int(parts[0], 16)
     got, missing = [], []
     hdir = out / "progress"
     for folder in sorted(set(f[1] for f in PROGRESS_FIELDS)):

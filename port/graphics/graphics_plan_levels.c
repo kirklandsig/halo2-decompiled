@@ -334,6 +334,14 @@ static inline __attribute__((always_inline)) float port_size(float a)
 	return __builtin_fabsf(a);
 }
 
+/* For each cube direction component P, take the magnitude of P'Q - Q'P at one edge of the box. */
+static inline __attribute__((always_inline)) __m128 port_cube_change_at(__m128 dp, float q, __m128 dq, __m128 p,
+	__m128 absolute_value_mask)
+{
+	__m128 change = _mm_sub_ps(_mm_mul_ps(dp, _mm_set1_ps(q)), _mm_mul_ps(dq, p));
+	return _mm_and_ps(change, absolute_value_mask);
+}
+
 /* Cube maps use the box edges in pixels relative to the plane origin. */
 struct port_cube_box
 {
@@ -350,22 +358,24 @@ static inline __attribute__((always_inline)) int port_cube_near(float const p[4]
 {
 	float const *x = box->x, *y = box->y;
 	float const half_face_size = 0.5f * port_most(t->numbers[PORT_LOD_U_SCALE], t->numbers[PORT_LOD_V_SCALE]);
-	__m128 const sizes = _mm_castsi128_ps(_mm_setr_epi32(0x7fffffff, 0x7fffffff, 0x7fffffff, 0));
+	__m128 const absolute_value_mask = _mm_castsi128_ps(_mm_setr_epi32(0x7fffffff, 0x7fffffff, 0x7fffffff, 0));
 	__m128 p0 = _mm_setr_ps(p[0][0], p[1][0], p[2][0], 0.0f), p1 = _mm_setr_ps(p[0][1], p[1][1], p[2][1], 0.0f);
 	__m128 p2 = _mm_setr_ps(p[0][2], p[1][2], p[2][2], 0.0f);
 	__m128 overs = _mm_set1_ps(box->over), allowance = _mm_set1_ps(box->allowance);
-	__m128 q1 = _mm_set1_ps(q[1]), q2 = _mm_set1_ps(q[2]), sq1 = _mm_and_ps(q1, sizes), sq2 = _mm_and_ps(q2, sizes);
+	__m128 q1 = _mm_set1_ps(q[1]), q2 = _mm_set1_ps(q[2]);
+	__m128 sq1 = _mm_and_ps(q1, absolute_value_mask), sq2 = _mm_and_ps(q2, absolute_value_mask);
 	__m128 x0 = _mm_mul_ps(p1, _mm_set1_ps(x[0])), x1 = _mm_mul_ps(p1, _mm_set1_ps(x[1]));
 	__m128 at_y0 = _mm_add_ps(p0, _mm_mul_ps(p2, _mm_set1_ps(y[0]))),
 		at_y1 = _mm_add_ps(p0, _mm_mul_ps(p2, _mm_set1_ps(y[1])));
 	__m128 at_x0 = _mm_add_ps(p0, x0), at_x1 = _mm_add_ps(p0, x1);
 	__m128 a = _mm_add_ps(at_y0, x0), b = _mm_add_ps(at_y0, x1), c = _mm_add_ps(at_y1, x0), d = _mm_add_ps(at_y1, x1);
 	__m128 low = _mm_min_ps(_mm_min_ps(a, b), _mm_min_ps(c, d)), high = _mm_max_ps(_mm_max_ps(a, b), _mm_max_ps(c, d));
-	__m128 size1 = _mm_and_ps(p1, sizes), size2 = _mm_and_ps(p2, sizes), far, part, across, down;
+	__m128 size1 = _mm_and_ps(p1, absolute_value_mask), size2 = _mm_and_ps(p2, absolute_value_mask);
+	__m128 far, part, across, down;
 	float __attribute__((aligned(16))) minimum_magnitudes[4], change_bounds[2][4];
 	float least, bound;
 	int i;
-	far = _mm_add_ps(_mm_add_ps(_mm_and_ps(p0, sizes), _mm_mul_ps(size1, _mm_set1_ps(box->far_x))),
+	far = _mm_add_ps(_mm_add_ps(_mm_and_ps(p0, absolute_value_mask), _mm_mul_ps(size1, _mm_set1_ps(box->far_x))),
 		_mm_mul_ps(size2, _mm_set1_ps(box->far_y)));
 	/* each part's least size over w, less what rounding can take */
 	part = _mm_sub_ps(_mm_max_ps(low, _mm_sub_ps(_mm_setzero_ps(), high)), _mm_mul_ps(far, _mm_set1_ps(2e-6f)));
@@ -375,11 +385,11 @@ static inline __attribute__((always_inline)) int port_cube_near(float const p[4]
 		return 0;
 	/* the parts' changes, by the flat stages' steps below */
 	across = _mm_max_ps(
-		_mm_and_ps(_mm_sub_ps(_mm_mul_ps(p1, _mm_set1_ps(q[0] + q[2] * y[0])), _mm_mul_ps(q1, at_y0)), sizes),
-		_mm_and_ps(_mm_sub_ps(_mm_mul_ps(p1, _mm_set1_ps(q[0] + q[2] * y[1])), _mm_mul_ps(q1, at_y1)), sizes));
+		port_cube_change_at(p1, q[0] + q[2] * y[0], q1, at_y0, absolute_value_mask),
+		port_cube_change_at(p1, q[0] + q[2] * y[1], q1, at_y1, absolute_value_mask));
 	down = _mm_max_ps(
-		_mm_and_ps(_mm_sub_ps(_mm_mul_ps(p2, _mm_set1_ps(q[0] + q[1] * x[0])), _mm_mul_ps(q2, at_x0)), sizes),
-		_mm_and_ps(_mm_sub_ps(_mm_mul_ps(p2, _mm_set1_ps(q[0] + q[1] * x[1])), _mm_mul_ps(q2, at_x1)), sizes));
+		port_cube_change_at(p2, q[0] + q[1] * x[0], q2, at_x0, absolute_value_mask),
+		port_cube_change_at(p2, q[0] + q[1] * x[1], q2, at_x1, absolute_value_mask));
 	far = _mm_mul_ps(far, overs);
 	across = _mm_add_ps(_mm_mul_ps(across, overs), _mm_mul_ps(allowance, _mm_add_ps(size1, _mm_mul_ps(far, sq1))));
 	down = _mm_add_ps(_mm_mul_ps(down, overs), _mm_mul_ps(allowance, _mm_add_ps(size2, _mm_mul_ps(far, sq2))));
@@ -411,7 +421,7 @@ struct port_flat_box
 static inline __attribute__((always_inline)) int port_flat_near(float const p[4][3],
 	struct port_plan_texture const *t, struct port_flat_box const *box)
 {
-	__m128 const sizes = _mm_castsi128_ps(_mm_set1_epi32(0x7fffffff));
+	__m128 const absolute_value_mask = _mm_castsi128_ps(_mm_set1_epi32(0x7fffffff));
 	if (!(t->near_most > 0.0f))
 		return 0;
 	/* u's three numbers and v's: at the corner, along the lane's
@@ -420,14 +430,15 @@ static inline __attribute__((always_inline)) int port_flat_near(float const p[4]
 	__m128 low = _mm_unpacklo_ps(u, v), high = _mm_unpackhi_ps(u, v);
 	__m128 p0 = _mm_movelh_ps(low, low), p1 = _mm_shuffle_ps(low, high, _MM_SHUFFLE(1, 0, 3, 2));
 	__m128 p2 = _mm_shuffle_ps(high, low, _MM_SHUFFLE(3, 2, 1, 0)), far_t, change0, change1, change;
-	far_t = _mm_mul_ps(box->overs, _mm_add_ps(_mm_add_ps(_mm_and_ps(p0, sizes),
-		_mm_mul_ps(_mm_and_ps(p1, sizes), box->far1)),
-		_mm_mul_ps(_mm_and_ps(p2, sizes), box->far2)));
+	far_t = _mm_mul_ps(box->overs, _mm_add_ps(_mm_add_ps(_mm_and_ps(p0, absolute_value_mask),
+		_mm_mul_ps(_mm_and_ps(p1, absolute_value_mask), box->far1)),
+		_mm_mul_ps(_mm_and_ps(p2, absolute_value_mask), box->far2)));
 	change0 = _mm_sub_ps(_mm_mul_ps(p1, box->at0), _mm_mul_ps(box->along, _mm_add_ps(p0, _mm_mul_ps(p2, box->d0))));
 	change1 = _mm_sub_ps(_mm_mul_ps(p1, box->at1), _mm_mul_ps(box->along, _mm_add_ps(p0, _mm_mul_ps(p2, box->d1))));
-	change = _mm_mul_ps(_mm_max_ps(_mm_and_ps(change0, sizes), _mm_and_ps(change1, sizes)), box->overs);
-	change = _mm_add_ps(change, _mm_mul_ps(box->allowance, _mm_add_ps(_mm_and_ps(p1, sizes),
-		_mm_mul_ps(far_t, _mm_and_ps(box->along, sizes)))));
+	change = _mm_max_ps(_mm_and_ps(change0, absolute_value_mask), _mm_and_ps(change1, absolute_value_mask));
+	change = _mm_mul_ps(change, box->overs);
+	change = _mm_add_ps(change, _mm_mul_ps(box->allowance, _mm_add_ps(_mm_and_ps(p1, absolute_value_mask),
+		_mm_mul_ps(far_t, _mm_and_ps(box->along, absolute_value_mask)))));
 	change = _mm_mul_ps(_mm_mul_ps(change, box->overs),
 		_mm_setr_ps(t->numbers[PORT_LOD_U_SCALE], t->numbers[PORT_LOD_V_SCALE],
 			t->numbers[PORT_LOD_U_SCALE], t->numbers[PORT_LOD_V_SCALE]));

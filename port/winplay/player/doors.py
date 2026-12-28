@@ -35,7 +35,11 @@ STAY_MOST = 300.0               # seconds a "stay" line keeps the unit back from
 # a unit stands before a shut door on its way, so long at most and this near its middle; the door is one that lies this near
 # the way, at its height
 DOOR_WAIT, DOOR_BESIDE, DOOR_ACROSS, DOOR_HIGH = 25.0, 0.9, 0.8, 1.0
+DOOR_WAIT_FRACTION = 0.7        # wait within this fraction of the opening radius, capped at DOOR_BESIDE
+DOOR_MIN_RADIUS = 0.5           # lower bound on the radius for that calculation
 DOOR_LEAVE_AFTER, DOOR_LEAVES = 4.0, 16     # seconds in a box before the pushes out of an open door's reach; how many
+DOOR_LEAVE_GAIN = 0.1           # minimum progress toward a waypoint when leaving a door
+DOOR_LEAVE_VAIN = 2             # so many pushes in a row without that progress: on to the next waypoint
 DOOR_HUNT_AFTER = 20.0          # seconds in a box before an enemy that holds a door open is gone for,
 DOOR_HUNT_MOST = 90.0           # seconds before the hunt stops seeking enemies or waiting for activity
                                 # A retreat, a walk along a way or a sally can still take the turn.
@@ -43,6 +47,20 @@ DOOR_HUNT_STILL = 6.0           # seconds without a step or a wait for a plan be
 UNIT_DEAD, UNIT_DEAD_BIT = 0x10a, 2         # the word of a unit's flags that says it is dead
 
 Thing = collections.namedtuple("Thing", "type index centre radius")
+
+
+def door_state(open_fraction, moving):
+    """Classify a door by its motion, using the opening fraction only when stationary."""
+    if moving < 0.0:
+        return "shutting"
+    if moving > 0.0:
+        return "opening"
+    if moving == 0.0:
+        if open_fraction <= 0.0:
+            return "shut"
+        if open_fraction >= 1.0:
+            return "open"
+    return "part open"
 
 
 class Doors:
@@ -101,14 +119,14 @@ class Doors:
             self.note_door(door, kind, forward, near, u, second)
 
     def door_from(self, index, kind, raw, u, second):
-        """(A door by its record RAW, seen from the unit at U, its forward vector)"""
+        """Two things of a door from its record RAW: what the rules ask of it, seen from the unit at U, and the door's
+        forward vector"""
         centre, forward = (struct.unpack_from("<3f", raw, MACHINE_AT[k]) for k in ("centre", "forward"))
         radius = kind["radius"] if kind["radius"] >= 0.0001 else struct.unpack_from("<f", raw, MACHINE_AT["radius"])[0]
-        way, moving = struct.unpack_from("<2f", raw, MACHINE_AT["open"])
-        state = "shut" if way <= 0.0 and moving == 0.0 else "open" if way >= 1.0 and moving == 0.0 else \
-            "shutting" if moving < 0.0 else "opening" if moving > 0.0 else "part open"
+        open_fraction, moving = struct.unpack_from("<2f", raw, MACHINE_AT["open"])
+        state = door_state(open_fraction, moving)
         return {"index": index, "second": second, "centre": list(centre), "away": flat(u, centre), "radius": radius,
-                "open": way, "state": state, "flags": struct.unpack_from("<I", raw, MACHINE_AT["flags"])[0],
+                "open": open_fraction, "state": state, "flags": struct.unpack_from("<I", raw, MACHINE_AT["flags"])[0],
                 "front": sum((a - b) * f for a, b, f in zip(u, centre, forward)) > 0.0,
                 "others": sum(1 for o in self.others if o["body"] > 0.0 and math.dist(o["at"], centre) <= radius)}, forward
 
@@ -154,6 +172,7 @@ class Doors:
     # ---- the shut doors on a way
 
     def is_shut(self, index):
+        """Return True for a closed door or one moving shut at the last reading."""
         return self.door_states.get(index) in ("shut", "shutting")
 
     @staticmethod
@@ -167,7 +186,7 @@ class Doors:
         dx, dy = goal[0] - u[0], goal[1] - u[1]
         n, got = math.hypot(dx, dy), []
         for d in self.doors_near.values():
-            if n < 0.01 or d["state"] not in ("shut", "shutting") or abs(d["centre"][2] - u[2]) > DOOR_HIGH:
+            if n < 0.01 or not self.is_shut(d["index"]) or abs(d["centre"][2] - u[2]) > DOOR_HIGH:
                 continue
             t = ((d["centre"][0] - u[0]) * dx + (d["centre"][1] - u[1]) * dy) / n
             if 0.0 < t <= n + DOOR_ACROSS and off_leg(d["centre"], u, goal) <= DOOR_ACROSS:
@@ -268,7 +287,7 @@ class Doors:
         if kept is None or kept["index"] != d["index"] or second - kept["last"] > DOOR_KEPT_MOST:
             kept = {"index": d["index"], "from": second}
         self.door_kept = dict(kept, last=second, others=d["others"])
-        if d["away"] > min(DOOR_BESIDE, 0.7 * max(d["radius"], 0.5)):
+        if d["away"] > min(DOOR_BESIDE, DOOR_WAIT_FRACTION * max(d["radius"], DOOR_MIN_RADIUS)):
             return False
         k["door wait"] = True
         return True
@@ -345,9 +364,9 @@ class Doors:
             return False
         goal = went["by"][went["at"]]
         left, (last, vain) = flat(u, goal), went["last"] or (math.inf, 0)
-        vain = vain + 1 if left > last - 0.1 else 0
+        vain = vain + 1 if left > last - DOOR_LEAVE_GAIN else 0
         went["last"] = (left, vain)
-        if vain >= 2:
+        if vain >= DOOR_LEAVE_VAIN:
             went["at"], went["last"] = went["at"] + 1, None
             return True
         went["pushes"] += 1

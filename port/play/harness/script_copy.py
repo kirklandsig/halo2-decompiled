@@ -119,8 +119,8 @@ def drive_cut(text):
     marks = [i for i, l in enumerate(lines) if l.strip().startswith(("# drive: hand", "# drive: given"))]
     if not marks:
         return text, [], 0
-    begins = [lines[i].strip().startswith(HAND_OVER) for i in marks]
-    if len(marks) % 2 or begins != [k % 2 == 0 for k in range(len(marks))]:
+    if len(marks) % 2 or any(lines[i].strip().startswith(HAND_OVER) != (k % 2 == 0)
+                             for k, i in enumerate(marks)):
         raise ValueError("each hand-over line (%s) followed by its end (%s), in turn" % (HAND_OVER, GIVEN_BACK))
 
     def steps(a, b):

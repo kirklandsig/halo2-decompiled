@@ -6,7 +6,12 @@ inherits both methods and keeps the state they use between calls."""
 from menu_plans import (CHANGE_WAIT, MENU_SETTLE, PRESSES, PROFILE_AGAIN, PROFILE_DIALOGS,
                         PROFILE_NAME, PROFILE_TASK, PROFILE_TITLE)
 from menu_screens import (AccountList, PROFILE_ACCOUNTS, PROFILE_LIST, ProfileList,
-                          create_profile_position, is_cached_profile_index)
+                          create_profile_position, has_focused_item, is_cached_profile_index)
+
+
+def profile_move_limit(item_count):
+    """Allow two moves per item plus two extra moves for profile and account selection."""
+    return 2 * item_count + 2
 
 
 def profile_focus(view):
@@ -26,9 +31,9 @@ class ProfileSteps:
         Otherwise return (None, reason) if the selection is impossible."""
         items, focus = view["items"], view["focus"]
         if self.profile_name is not None:
-            named = [i for i, item in enumerate(items) if item["name"] == self.profile_name]
-            if named:
-                return named[0], None
+            for position, item in enumerate(items):
+                if item["name"] == self.profile_name:
+                    return position, None
             if view["data"] > len(items):
                 return None, "more"      # not shown yet: the list holds more than its items show
             return None, "no item of the list is named %r" % self.profile_name
@@ -54,7 +59,7 @@ class ProfileSteps:
         The caller then stops for --profile-name or presses A on the
         item in focus."""
         view = self.read_list() if self.read_list else None
-        if view is None or not view["items"] or view["focus"] is None:
+        if not has_focused_item(view):
             if self.read_list and not self.list_views:
                 self.note(t, "the list of profiles: not read from the copy's memory%s; A on the item in focus" % (
                     "" if view is None else " (%s)" % ProfileList.describe(view)))
@@ -64,7 +69,7 @@ class ProfileSteps:
             self.list_views.append((t, text))
             self.note(t, "the list of profiles (the copy's memory): " + text)
         target, why = self.profile_target(view)
-        limit = 2 * max(view["data"], len(view["items"])) + 2
+        limit = profile_move_limit(max(view["data"], len(view["items"])))
         if target is None and why != "more":
             self.give_up(t, "the list of profiles: %s" % why)
             return True
@@ -204,7 +209,7 @@ class ProfileSteps:
         Nothing clears g_online_auto_signin_attempted during the run, so
         the game now opens the account list (online_open_account_picker)
         for the next step."""
-        following = self.steps[self.index + 1] if self.index + 1 < len(self.steps) else None
+        following = self.next_step()
         if self.profile_want != "new" and following is not None and following[0] == "accounts" and not self.profile_retaken:
             self.profile_auto_dialog = t
             self.note(t, "the list of profiles: the list gone, the online task screen, then a dialog: the "
@@ -300,7 +305,7 @@ class ProfileSteps:
         if not settled and not self.account_moves or PROFILE_ACCOUNTS not in screens:
             return
         view = self.read_accounts() if self.read_accounts else None
-        if view is None or not view["items"] or view["focus"] is None:
+        if not has_focused_item(view):
             self.note(t, "the list of accounts: not read from the copy's memory")
             if want is None:
                 self.press(t, "a-button", 2, "step %d, the list of accounts: \"Don't sign in\", the first item"
@@ -324,7 +329,7 @@ class ProfileSteps:
                 self.index + 1, view["items"][targets[0]]["name"]))
             self.pressed = (t, screens, 1)
             self.account_moves = 0
-        elif self.account_moves >= 2 * len(view["items"]) + 2:
+        elif self.account_moves >= profile_move_limit(len(view["items"])):
             self.give_up(t, "the list of accounts: %d moves and the focus not on %s" % (self.account_moves, what))
         else:
             self.accounts = self.move_towards(t, view["focus"], targets[0], where, what)

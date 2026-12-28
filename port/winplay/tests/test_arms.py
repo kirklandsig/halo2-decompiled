@@ -36,19 +36,19 @@ def level_arms():
         [p[0] for p in w.passed] == [9, 12], (w.foe_gone, w.deaths, s["arms"], s["fights"], w.passed)
     w2, lv2, s2 = armed_run(rounds=((3, 0), (4, 0)), **hurt)
     charges = sum(f["charges"] for f in s2["fights"])
-    assert w2.foe_gone is not None and w2.blown >= 2 and charges >= 1 and [p[0] for p in w2.passed] == [9, 12], (
-        w2.foe_gone, w2.blown, s2["fights"], w2.passed)
+    assert w2.foe_gone is not None and w2.melee_hits >= 2 and charges >= 1 and [p[0] for p in w2.passed] == [9, 12], (
+        w2.foe_gone, w2.melee_hits, s2["fights"], w2.passed)
     assert any("a blow at an enemy" in r["what"] for r in lv2.rows), "no blow with an empty weapon"
     text = level_report_text(lv2.summary(), lv2.rows)
     assert "the weapons held" in text and "blows" in text, text
     w3, lv3, _ = armed_run(**beside, **hurt)
-    assert w3.foe_gone is not None and w3.blown >= 1 and w3.held_weapons[0][1][0] < 200 and \
-        any("a blow and a burst at an enemy" in r["what"] for r in lv3.rows), (w3.foe_gone, w3.blown, w3.held_weapons)
+    assert w3.foe_gone is not None and w3.melee_hits >= 1 and w3.held_weapons[0][1][0] < 200 and \
+        any("a blow and a burst at an enemy" in r["what"] for r in lv3.rows), (w3.foe_gone, w3.melee_hits, w3.held_weapons)
     w4, _, s4 = armed_run(tells=False, **beside, **hurt)
     fights = s4["fights"]
     assert w4.foe_gone is not None and fights and max(f["blows"] for f in fights) <= 1 and \
-        sum(f["bursts"] for f in fights) >= 2, (w4.foe_gone, w4.blown, fights)
-    return "the enemy gone at %.0f s; no rounds: %d blows after %d pushes up to it" % (w.foe_gone, w2.blown, charges)
+        sum(f["bursts"] for f in fights) >= 2, (w4.foe_gone, w4.melee_hits, fights)
+    return "the enemy gone at %.0f s; no rounds: %d blows after %d pushes up to it" % (w.foe_gone, w2.melee_hits, charges)
 
 
 @check
@@ -286,6 +286,32 @@ def planner_wait():
     lv.planner.answer = lambda number: {"why": "way blocked"}
     lv.planned = dict(pending, id=9)
     assert lv.take_plan(end, {}) is False and note["why"] == "way blocked"
+
+
+@check
+def blade_weapon_switch():
+    """Check that the player switches to the weapon with the fewest rounds before picking up a blade.
+    Check the switch message and the pickup when a switch is too soon or the player has no spare."""
+    lv = still_answer()
+    full = {"slot": 0, "loaded": 7, "spare": 3}
+    low = {"slot": 1, "loaded": 2, "spare": 0}
+    lv.arms = {"slot": 0, "held": [full, low]}
+    lv.cut = {"goes": {}, "note": {"blades": 0}, "walk": None, "asked": None}
+    messages = []
+    lv._push = lambda *args, **kw: messages.append(args[-1])
+    lv.take_up = lambda *args: messages.append("pickup")
+    here = [0.0, 0.0, 0.0]
+    push = (None, None, 0.0, 1.0, {"unit centre": here})
+    blade = ({"object": 3}, [(0.0, 4, here)])
+    assert lv.fetch_blade(*push, *blade)
+    assert messages == ["the level: the other weapon in hand, to give it up for a blade"]
+    assert lv.fetch_blade(*push, *blade) and messages[-1] == "pickup"  # too soon to switch again
+    lv.swapped_at = None
+    assert lv.give_up_least(*push) and messages[-1] == "the level: the other weapon in hand, to give it up (2 rounds)"
+    lv.swapped_at = None
+    lv.arms["held"] = [full]
+    assert lv.fetch_blade(*push, *blade) and messages[-1] == "pickup"
+    assert lv.cut["note"]["blades"] == 2 and lv.swaps == 2
 
 
 @check

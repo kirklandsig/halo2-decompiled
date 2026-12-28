@@ -8,6 +8,8 @@
 /* The frames of one step: 1,500 steps a second for the oscillators, 93.75 for
    the envelope. */
 enum { control_frames = 32, envelope_frames = 512 };
+enum { max_delay_ticks = 65535, max_phase_increment = 1023, phase_units_per_turn = 65536,
+       phase_mask = phase_units_per_turn - 1 };
 /* What a depth of 1 stands for: 32 of the 4,096 pitch steps in an octave, a
    sixteenth of an octave of the filter's corner, a sixteenth of a decibel. */
 enum { pitch_steps = 32, octave_depth = 16, decibel_depth = 16 };
@@ -48,12 +50,12 @@ static double oscillator(const DSLFODESC *lfo, uint64_t elapsed, unsigned *count
     if (*count > until)
         *count = until;
     uint64_t tick = elapsed / control_frames;
-    unsigned delay = lfo->dwDelay < 65535 ? lfo->dwDelay : 65535;
-    unsigned delta = lfo->dwDelta < 1023 ? lfo->dwDelta : 1023;
+    unsigned delay = lfo->dwDelay < max_delay_ticks ? lfo->dwDelay : max_delay_ticks;
+    unsigned delta = lfo->dwDelta < max_phase_increment ? lfo->dwDelta : max_phase_increment;
     if (tick <= delay)
         return 0;
-    unsigned phase = ((tick - delay) * delta) & 65535;
-    return sin(phase * (6.2831853071795864769 / 65536));
+    unsigned phase = ((tick - delay) * delta) & phase_mask;
+    return sin(phase * (6.2831853071795864769 / phase_units_per_turn));
 }
 
 /* Sets the pitch, the filter's corner and the level that the oscillators give

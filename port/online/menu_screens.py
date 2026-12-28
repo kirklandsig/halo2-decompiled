@@ -225,6 +225,11 @@ class Unreadable(Exception):
     """A copy's memory has no whole answer at an address."""
 
 
+def has_focused_item(view):
+    """Return True when the list has visible items and one of them has focus."""
+    return view is not None and bool(view["items"]) and view["focus"] is not None
+
+
 class ScreenReader:
     """What a copy's memory says of the screen of one class (SCREEN). Its list has
     an item widget for each visible item, in order (c_ui_item_list::child, then each
@@ -582,6 +587,7 @@ SLOT_USER_INDEX = 4
 # the map the copy has loaded (g_current_game, the game's options: its name)
 MAP_OPTIONS = "g_current_game"
 MAP_NAME = 0x24                   # its name
+MAP_NAME_BYTES = 0x100
 SESSION_NAMES = {0: "none", 1: "pre-game (the lobby)", 2: "the game's start", 3: "in the game",
                  4: "post-game (the results)", 5: "joining", 6: "matchmaking"}
 SESSION_MARK_PREFIX = "=state "
@@ -667,7 +673,7 @@ class Session:
                     at, = struct.unpack("<I", mem.read(4))
                     if at >= MIN_POINTER:
                         mem.seek(at + MAP_NAME)
-                        name = mem.read(0x100).split(b"\0")[0].decode("latin-1")
+                        name = mem.read(MAP_NAME_BYTES).split(b"\0")[0].decode("latin-1")
                         if name:
                             text += "; the map loaded: %s" % name.replace("/", "\\").split("\\")[-1]
             except (OSError, struct.error, ValueError, OverflowError):
@@ -751,6 +757,7 @@ RESULTS_COUNT = "g_postgame_player_count"
 RESULTS_TYPE = "g_postgame_statistics_game_type"
 RESULTS_ROWS = "g_postgame_players"
 RESULTS_ROW_SIZE = 0x114
+RESULTS_MAX_PLAYERS = 16
 RESULTS_ROW_NAME = 0
 RESULTS_ROW_SCORE = 0x40
 RESULTS_ROW_STANDING = 0x70
@@ -780,7 +787,7 @@ class Results:
                 mem.seek(self.where[RESULTS_TYPE] + moved)
                 kind, = struct.unpack("<i", mem.read(4))
                 rows = []
-                for k in range(max(0, min(count, 16))):
+                for k in range(min(count, RESULTS_MAX_PLAYERS)):
                     mem.seek(self.where[RESULTS_ROWS] + moved + k * RESULTS_ROW_SIZE)
                     raw = mem.read(RESULTS_ROW_SIZE)
                     if len(raw) != RESULTS_ROW_SIZE:

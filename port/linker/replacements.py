@@ -101,7 +101,7 @@ def replaced_in_image(image, rows, tables, port_built, unlink):
             r += ["", "not checked: the image does not hold its bytes"]
             continue
         tname, off = data_at(dsyms, v)
-        own = set(n for n, t, s in tables.get(port_of.get(r[1], ""), ()) if t not in UNDEF_TYPES)
+        own = set(n for n, t, s in tables.get(key, ()) if t not in UNDEF_TYPES)
         where = "%s%s" % (tname, "+%d" % off if off else "") if tname else "0x%08x" % v
         if tname in own:
             kept += 1

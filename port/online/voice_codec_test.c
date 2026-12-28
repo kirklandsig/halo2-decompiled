@@ -28,6 +28,20 @@ static void check_predictor(void)
 		"the predictor uses the old coefficients in reverse order");
 }
 
+/* Every encoded angle must fit its allotted bits, even beyond either end. */
+static void check_angle_indices(void)
+{
+	int i;
+	for (i = 0; i < ORDER; i++)
+	{
+		int most = (1 << angle_bits[i]) - 1;
+		expect(index_from_angle(angle_mean, i, -10.0f) == 0 &&
+			index_from_angle(angle_mean, i, 10.0f) == most &&
+			index_from_angle(angle_mean, i, angle_mean[i]) == (most + 1) / 2,
+			"the angle index clips at both ends and rounds the midpoint up");
+	}
+}
+
 /* The best pitch lies between the two ends of the search. Its products
    must survive the last, worse candidate. */
 static void check_pitch(void)
@@ -69,6 +83,7 @@ static void check_history(void)
 int main(void)
 {
 	check_predictor();
+	check_angle_indices();
 	check_pitch();
 	check_history();
 	puts("voice codec test: pass");

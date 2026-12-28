@@ -79,9 +79,7 @@ static int port_vk_software_said;        /* the log has said that no card can be
 
 static long long port_vk_milliseconds(void)
 {
-	struct timespec now;
-	PORT_VK_CLOCK(CLOCK_MONOTONIC, &now);
-	return now.tv_sec * 1000LL + now.tv_nsec / 1000000;
+	return (long long)(port_vk_nanoseconds() / 1000000u);
 }
 
 /* A call failed: WHAT says which, RESULT how. The log is told, and the backend is
@@ -162,7 +160,7 @@ static int port_vk_broke(VkResult result, char const *what)
    A visibility test still awaiting a count takes the software count or a guess (graphics_visibility.c). */
 static void port_vk_release_commands(void)
 {
-	PORT_VK_GO(vkDestroyCommandPool, port_vk_pool);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyCommandPool, port_vk_pool);
 	memset(port_vk_command_buffers, 0, sizeof(port_vk_command_buffers));
 	memset(port_vk_ahead_buffers, 0, sizeof(port_vk_ahead_buffers));
 	port_vk_commands = NULL;
@@ -195,56 +193,56 @@ static void port_vk_release_images(void)
 	port_vk_block_refused = 0;
 	port_vk_texture_top = 0;
 	memset(port_vk_texture_hints, 0, sizeof(port_vk_texture_hints));
-	for (i = 0; i < PORT_VULKAN_IMAGES; i++)
-		port_vk_image_destroy(&port_vulkan_images[i]);
+	port_vk_destroy_target_images();
 }
 
 /* the shaders, pipelines and sets that draws use, and the rings they are
    written to */
 static void port_vk_release_drawing(void)
 {
+	enum { channel_mask_count = sizeof(port_vk_pipelines) / sizeof(port_vk_pipelines[0]) };
 	int i;
-	for (i = 0; i < 16; i++)
-		PORT_VK_GO(vkDestroyPipeline, port_vk_pipelines[i]);
-	PORT_VK_GO(vkDestroyPipelineLayout, port_vk_pipeline_layout);
-	PORT_VK_GO(vkDestroyShaderModule, port_vk_vertex_shader);
-	PORT_VK_GO(vkDestroyShaderModule, port_vk_fragment_shader);
-	PORT_VK_GO(vkDestroyBuffer, port_vk_vertex_buffer);
-	PORT_VK_GO(vkFreeMemory, port_vk_vertex_memory);
+	for (i = 0; i < channel_mask_count; i++)
+		PORT_VK_DESTROY_AND_CLEAR(vkDestroyPipeline, port_vk_pipelines[i]);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyPipelineLayout, port_vk_pipeline_layout);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyShaderModule, port_vk_vertex_shader);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyShaderModule, port_vk_fragment_shader);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyBuffer, port_vk_vertex_buffer);
+	PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, port_vk_vertex_memory);
 	port_vk_vertex_floats = NULL;
 	port_vk_vertex_used = 0;
 	port_vk_drawing = 0;
 	for (i = 0; i < port_vk_shader_count; i++)
-		PORT_VK_GO(vkDestroyShaderModule, port_vk_shaders[i].module);
+		PORT_VK_DESTROY_AND_CLEAR(vkDestroyShaderModule, port_vk_shaders[i].module);
 	free(port_vk_shaders);
 	port_vk_shaders = NULL;
 	port_vk_shader_count = 0;
 	port_vk_shaders_gone = 0;
 	for (i = 0; i < port_vk_pipeline_count; i++)
 		if (port_vk_pipeline_table[i].made)
-			PORT_VK_GO(vkDestroyPipeline, port_vk_pipeline_table[i].pipeline);
+			PORT_VK_DESTROY_AND_CLEAR(vkDestroyPipeline, port_vk_pipeline_table[i].pipeline);
 	free(port_vk_pipeline_table);
 	port_vk_pipeline_table = NULL;
 	port_vk_pipeline_count = 0;
-	PORT_VK_GO(vkDestroySampler, port_vk_the_sampler);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroySampler, port_vk_the_sampler);
 	for (i = 0; i < port_vk_sampler_count; i++)
-		PORT_VK_GO(vkDestroySampler, port_vk_samplers[i].sampler);
+		PORT_VK_DESTROY_AND_CLEAR(vkDestroySampler, port_vk_samplers[i].sampler);
 	port_vk_sampler_count = 0;
 	/* (the kept sets go with their pools) */
 	for (i = 0; i < PORT_VULKAN_SUBMITS; i++)
-		PORT_VK_GO(vkDestroyDescriptorPool, port_vk_descriptor_pools[i]);
+		PORT_VK_DESTROY_AND_CLEAR(vkDestroyDescriptorPool, port_vk_descriptor_pools[i]);
 	memset(port_vk_slot_sets, 0, sizeof(port_vk_slot_sets));
-	PORT_VK_GO(vkDestroyBuffer, port_vk_uniform_buffer);
-	PORT_VK_GO(vkFreeMemory, port_vk_uniform_memory);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyBuffer, port_vk_uniform_buffer);
+	PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, port_vk_uniform_memory);
 	port_vk_uniform_bytes = NULL;
 	port_vk_uniform_used = 0;
-	PORT_VK_GO(vkDestroyBuffer, port_vk_texture_staging);
-	PORT_VK_GO(vkFreeMemory, port_vk_texture_staging_memory);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyBuffer, port_vk_texture_staging);
+	PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, port_vk_texture_staging_memory);
 	port_vk_texture_staging_bytes = NULL;
 	port_vk_texture_staging_used = 0;
-	PORT_VK_GO(vkDestroyPipelineLayout, port_vk_pixel_layout);
-	PORT_VK_GO(vkDestroyDescriptorSetLayout, port_vk_pixel_set_layout);
-	PORT_VK_GO(vkDestroyShaderModule, port_vk_pixel_vertex);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyPipelineLayout, port_vk_pixel_layout);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyDescriptorSetLayout, port_vk_pixel_set_layout);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyShaderModule, port_vk_pixel_vertex);
 	port_vk_pixel_ready = 0;
 	port_vk_pixel_drawing = 0;
 	/* (how the next device reads its texels is settled again) */
@@ -258,32 +256,32 @@ static void port_vk_release_drawing(void)
 static void port_vk_release_buffers(void)
 {
 	int i;
-	PORT_VK_GO(vkDestroyQueryPool, port_vk_query_pool);
-	PORT_VK_GO(vkDestroyBuffer, port_vk_query_buffer);
-	PORT_VK_GO(vkFreeMemory, port_vk_query_memory);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyQueryPool, port_vk_query_pool);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyBuffer, port_vk_query_buffer);
+	PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, port_vk_query_memory);
 	port_vk_query_bytes = NULL;
 	port_vk_query_state = 0;
-	PORT_VK_GO(vkDestroyPipeline, port_vk_order_pipeline);
-	PORT_VK_GO(vkDestroyShaderModule, port_vk_order_module);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyPipeline, port_vk_order_pipeline);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyShaderModule, port_vk_order_module);
 	port_vk_order_state = 0;
-	PORT_VK_GO(vkDestroyPipeline, port_vk_words_pipeline);
-	PORT_VK_GO(vkDestroyPipelineLayout, port_vk_words_layout);
-	PORT_VK_GO(vkDestroyDescriptorPool, port_vk_words_pool);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyPipeline, port_vk_words_pipeline);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyPipelineLayout, port_vk_words_layout);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyDescriptorPool, port_vk_words_pool);
 	port_vk_words_set = VK_NULL_HANDLE;
-	PORT_VK_GO(vkDestroyDescriptorSetLayout, port_vk_words_set_layout);
-	PORT_VK_GO(vkDestroyShaderModule, port_vk_words_module);
-	PORT_VK_GO(vkDestroyBuffer, port_vk_words_buffer);
-	PORT_VK_GO(vkFreeMemory, port_vk_words_memory);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyDescriptorSetLayout, port_vk_words_set_layout);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyShaderModule, port_vk_words_module);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyBuffer, port_vk_words_buffer);
+	PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, port_vk_words_memory);
 	port_vk_words_size = 0;
 	port_vk_words_state = 0;
-	PORT_VK_GO(vkDestroyBuffer, port_vk_carry);
-	PORT_VK_GO(vkFreeMemory, port_vk_carry_memory);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyBuffer, port_vk_carry);
+	PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, port_vk_carry_memory);
 	port_vk_carry_bytes = NULL;
 	port_vk_carry_state = 0;
 	for (i = 0; i < PORT_VULKAN_WINDOW_COPIES; i++)
 	{
-		PORT_VK_GO(vkDestroyBuffer, port_vk_window_copies[i].buffer);
-		PORT_VK_GO(vkFreeMemory, port_vk_window_copies[i].memory);
+		PORT_VK_DESTROY_AND_CLEAR(vkDestroyBuffer, port_vk_window_copies[i].buffer);
+		PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, port_vk_window_copies[i].memory);
 		memset(&port_vk_window_copies[i], 0, sizeof(port_vk_window_copies[i]));
 	}
 }
@@ -293,14 +291,14 @@ static void port_vk_release_device(void)
 {
 	int i;
 	for (i = 0; i < PORT_VK_STARTS * PORT_VK_STARTS; i++)
-		PORT_VK_GO(vkDestroyRenderPass, port_vk_passes[i / PORT_VK_STARTS][i % PORT_VK_STARTS]);
-	PORT_VK_GO(vkDestroyRenderPass, port_vk_stencil_pass);
+		PORT_VK_DESTROY_AND_CLEAR(vkDestroyRenderPass, port_vk_passes[i / PORT_VK_STARTS][i % PORT_VK_STARTS]);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyRenderPass, port_vk_stencil_pass);
 	port_vk_depth_format = 0;
 	port_vk_depth_float = 0;
 	port_vk_told_by_hand = 0;
 	for (i = 0; i < PORT_VULKAN_SUBMITS; i++)
-		PORT_VK_GO(vkDestroyFence, port_vk_fences[i]);
-	PORT_VK_GO(vkDestroyFence, port_vk_idle_fence);
+		PORT_VK_DESTROY_AND_CLEAR(vkDestroyFence, port_vk_fences[i]);
+	PORT_VK_DESTROY_AND_CLEAR(vkDestroyFence, port_vk_idle_fence);
 	port_vk_idle_out = 0;
 #ifdef PORT_VK_ROOM_WATCH
 	port_window_room_driver(NULL);
@@ -308,7 +306,7 @@ static void port_vk_release_device(void)
 	/* (the program may end while the game's thread has the window's question
 	   with the driver: port_vulkan_room) */
 	pthread_mutex_lock(&port_vk_room_lock);
-	PORT_VK_GO(vkFreeMemory, port_vk_room_held);
+	PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, port_vk_room_held);
 	if (!port_vk_hung)
 		vkDestroyDevice(port_vk_device, NULL);
 	port_vk_device = NULL;
@@ -394,33 +392,26 @@ static struct
 static pthread_mutex_t port_vk_ask_lock = PTHREAD_MUTEX_INITIALIZER;
 static int port_vk_ending;
 
-/* whether a card opens: with a queue that draws, let go at once */
+/* Return 1 if the card opens with any graphics queue, then close it.
+   Only startup (port_vulkan_pick) needs to prefer a queue that also runs compute shaders. */
 static int port_vk_ask_card(VkPhysicalDevice physical)
 {
-	static float const priority = 1.0f;
 	VkQueueFamilyProperties families[16];
+	uint32_t const family_room = sizeof(families) / sizeof(families[0]);
 	VkDeviceQueueCreateInfo queue_info;
 	VkDeviceCreateInfo device_info;
 	VkDevice device = NULL;
 	uint32_t count = 0, family;
 	vkGetPhysicalDeviceQueueFamilyProperties(physical, &count, NULL);
-	if (count > 16)
-		count = 16;
+	if (count > family_room)
+		count = family_room;
 	vkGetPhysicalDeviceQueueFamilyProperties(physical, &count, families);
-	for (family = 0; family < count &&
-		!((families[family].queueFlags & VK_QUEUE_GRAPHICS_BIT) && families[family].queueCount);)
-		family++;
+	for (family = 0; family < count; family++)
+		if ((families[family].queueFlags & VK_QUEUE_GRAPHICS_BIT) && families[family].queueCount)
+			break;
 	if (family == count)
 		return 0;
-	memset(&queue_info, 0, sizeof(queue_info));
-	queue_info.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
-	queue_info.queueFamilyIndex = family;
-	queue_info.queueCount = 1;
-	queue_info.pQueuePriorities = &priority;
-	memset(&device_info, 0, sizeof(device_info));
-	device_info.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
-	device_info.queueCreateInfoCount = 1;
-	device_info.pQueueCreateInfos = &queue_info;
+	port_vk_request_queue(family, &queue_info, &device_info);
 	if (vkCreateDevice(physical, &device_info, NULL, &device) != VK_SUCCESS)
 		return 0;
 	vkDestroyDevice(device, NULL);
@@ -751,7 +742,7 @@ static void port_vulkan_stop(void)
 		return;
 	}
 	while (port_vk_left_at_work.count && vkWaitForFences(port_vk_left_at_work.device, port_vk_left_at_work.count,
-		port_vk_left_at_work.fences, 1, 100000000u) == VK_TIMEOUT)
+		port_vk_left_at_work.fences, 1, PORT_VK_WAIT_PIECE) == VK_TIMEOUT)
 	{
 		clock_gettime(CLOCK_MONOTONIC, &now);
 		if (now.tv_sec > until.tv_sec || (now.tv_sec == until.tv_sec && now.tv_nsec >= until.tv_nsec))

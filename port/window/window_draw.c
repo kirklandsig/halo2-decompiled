@@ -9,6 +9,8 @@
    HALO2_PORT_WINDOW_FIT=whole uses the largest whole multiple of the frame height
    that fits at the chosen shape. The width rounds to the nearest pixel. If no
    whole multiple fits, the picture uses the largest size that fits.
+   HALO2_PORT_WINDOW_FIT=stretch gives the picture the whole inside, whatever its
+   shape, with no bars.
    HALO2_PORT_WINDOW_FILTER chooses how to scale the pixels. Linear filtering
    blends pixels even at a whole enlargement. Sharp filtering repeats pixels
    without blending when both dimensions are whole multiples of the frame's
@@ -19,32 +21,40 @@
 
 #include "window_parts.h"
 
-/* the settings: the wide shape, whole multiples where they fit, and the filter
-   (PORT_WINDOW_NEAREST, _LINEAR or _SHARP) */
+/* the settings: the wide shape, whole multiples where they fit, the picture stretched over
+   the window, and the filter (PORT_WINDOW_NEAREST, _LINEAR or _SHARP) */
 static struct
 {
-	int wide, whole, filter;
+	int wide, whole, stretched, filter;
 } port_window_view;
+
+/* The filter where the player names none: a phone's display is hardly ever a whole multiple of the frame. */
+static const char *port_window_default_filter(void)
+{
+#ifdef __ANDROID__
+	return "sharp";
+#else
+	return "nearest";
+#endif
+}
 
 void port_window_draw_ask(void)
 {
 	const char *value = port_window_setting("HALO2_PORT_WINDOW_FIT");
 	port_window_view.whole = value && strcmp(value, "whole") == 0;
-	if (value && !port_window_view.whole && strcmp(value, "any") != 0)
-		port_window_note("HALO2_PORT_WINDOW_FIT is not any or whole; the picture is as large as the window holds");
+	port_window_view.stretched = value && strcmp(value, "stretch") == 0;
+	if (value && !port_window_view.whole && !port_window_view.stretched && strcmp(value, "any") != 0)
+		port_window_note("HALO2_PORT_WINDOW_FIT is not any, whole or stretch; the picture is as large as the window holds");
 	port_window_view.wide = port_window_setting_is_on("HALO2_PORT_WIDESCREEN", "the normal picture");
 	value = port_window_setting("HALO2_PORT_WINDOW_FILTER");
-#ifdef __ANDROID__
-	/* a phone's display is hardly ever a whole multiple of the frame */
 	if (!value)
-		value = "sharp";
-#endif
+		value = port_window_default_filter();
 	port_window_view.filter = PORT_WINDOW_NEAREST;
-	if (value && strcmp(value, "linear") == 0)
+	if (strcmp(value, "linear") == 0)
 		port_window_view.filter = PORT_WINDOW_LINEAR;
-	else if (value && strcmp(value, "sharp") == 0)
+	else if (strcmp(value, "sharp") == 0)
 		port_window_view.filter = PORT_WINDOW_SHARP;
-	else if (value && strcmp(value, "nearest") != 0)
+	else if (strcmp(value, "nearest") != 0)
 		port_window_note("HALO2_PORT_WINDOW_FILTER is not nearest, linear or sharp; the nearest pixel");
 }
 
@@ -62,7 +72,7 @@ static void port_window_shape(unsigned frame_width, unsigned frame_height, unsig
 static inline __attribute__((always_inline)) unsigned port_window_scaled_length(unsigned length,
 	unsigned numerator, unsigned denominator)
 {
-	return (unsigned)(((unsigned long long)length * numerator * 2 + denominator) / (2ull * denominator));
+	return (unsigned)(((unsigned long long)length * numerator + denominator / 2) / denominator);
 }
 
 void port_window_fit(unsigned frame_width, unsigned frame_height, unsigned area_width, unsigned area_height,
@@ -74,6 +84,12 @@ void port_window_fit(unsigned frame_width, unsigned frame_height, unsigned area_
 	picture->x = picture->y = picture->width = picture->height = 0;
 	if (!frame_width || !frame_height || !area_width || !area_height)
 		return;
+	if (port_window_view.stretched)
+	{
+		picture->width = area_width;
+		picture->height = area_height;
+		return;
+	}
 	port_window_shape(frame_width, frame_height, &across, &down);
 	if (port_window_view.whole)
 	{

@@ -10,7 +10,7 @@ import os
 import re
 
 import test_settings
-from card_tests import build_layer_tests
+from card_tests import build_layer_tests, vulkan_line
 from graphics_tools import OUT, ROOM_256, SOFTWARE_VULKAN_DEVICE, build_test, run, run_built
 
 SECOND_TEST = "second_test.cpp"
@@ -63,7 +63,7 @@ def run_second_test(objs, log, report):
         broken = pool.submit(run, SECOND_MODES["check"], "broken", ("broken",))
         got = dict(zip(SECOND_MODES, pool.map(lambda mode: run(SECOND_MODES[mode], mode), SECOND_MODES)))
         broken = broken.result()
-    if "\nbackend vulkan" not in "\n" + got["off"]["output"]:
+    if not vulkan_line(got["off"]["output"]):
         report.append("a second thread for the drawing (%s): NOT RUN: no Vulkan here" % SECOND_TEST)
         return 0
     status = 0
@@ -118,7 +118,7 @@ def run_race_test(_objs, log, report):
     status = 0
     for test, program in programs.items():
         result = run_built(program, log, env, "race-" + test.split("_")[0])
-        if "\nbackend vulkan" not in "\n" + result["output"]:
+        if not vulkan_line(result["output"]):
             report.append("accesses without order (%s): NOT RUN: no Vulkan here" % test)
             continue
         states = [state for checks in result["calls"].values() for state, _ in checks]

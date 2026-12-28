@@ -172,6 +172,18 @@ def ground(row):
 
 
 @check
+def later_rim_is_no_wall():
+    """No step is made toward a floor's rim, which the floor's map draws like a wall with the fall right behind it.
+    One toward a thick wall, or over a kerb with floor behind it, may be tried."""
+    drive = load_drive()
+    for behind, safe in (("##" + "ooooo", False), ("######" + "oo", True), ("##" + ".....", True)):
+        d = drive.Driver(lambda *a: None, lambda: "", lambda *a: None)
+        d.s.update(later=79, ground=ground("......." + behind))
+        d.middle_line = lambda: None
+        assert d.footing((0.0, 0.0, 0.0), 0.0, 1.15) == safe, behind
+
+
+@check
 def later_column():
     """At the foot of a column that carries upwards the unit stays in place until it is up, and then walks out."""
     w = on_a_way([(0.0, 0.0, 0.0, "walk"), (4.0, 0.0, 0.0, "walk"), (5.0, 0.0, 3.0, "carried"),

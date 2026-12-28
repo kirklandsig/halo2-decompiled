@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""port/compat/plain_waits.py: the game's loops that wait for another thread by reading plain memory.
+"""port/compat/plain_waits.py: finds the game's loops that wait for another thread by reading plain memory.
 
     python3 port/compat/plain_waits.py                       # every game file, a minute
     python3 port/compat/plain_waits.py --files src/FILE.cpp
@@ -8,16 +8,15 @@ Microsoft's compiler reads the memory on every iteration. Clang can move the rea
 so the loop never sees an update. compat/msvc.h marks functions that need these waits with PORT_WAITS
 to keep clang from optimising them.
 
-Start with clang's unoptimised intermediate code. Use LLVM's opt to put local variables in registers
-and inline small functions. Then look for cycles where
-- no call can write memory and no access is volatile or atomic,
-- the exit conditions depend on reads and do not rely on values carried over from the previous iteration,
-- no store can change what those exit conditions read.
+The search takes clang's unoptimized intermediate code. LLVM's opt puts the local variables into registers and small
+functions in their place there. A loop counts as a wait if
+- no call in it can write memory, and no access is volatile or atomic,
+- the conditions that end it depend on reads, and not on values carried over from the iteration before,
+- no store in it can change what those conditions read.
 
-Start with file_waits to see how the script prepares one file for the search.
-Follow Code.waits_in to see how it decides whether a cycle is a wait.
+Start with file_waits to see how a file is prepared for the search. Follow Code.waits_in to see how a loop is judged.
 
-Exit with status 1 if a file cannot be read or a wait has neither PORT_WAITS nor an entry in HARMLESS."""
+The exit status is 1 if a file cannot be read or a wait has neither PORT_WAITS nor an entry in HARMLESS."""
 
 import argparse
 import concurrent.futures
@@ -27,8 +26,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+from components import components
+
 ROOT = Path(__file__).resolve().parents[2]
 
+# Loops that look like a wait and are none: the function, and why clang may do with it what it likes
 HARMLESS = {
     "simulation_world_dispose":
         "an empty last view leaves the count as it is, so the console's loop would not end either",
@@ -36,72 +38,50 @@ HARMLESS = {
                                 "would not end either",
 }
 
-# names in the intermediate code: of a value, a function, a block
+# Names in the intermediate code: of a value, a function, a block
 VALUE = r'%(?:"[^"]+"|[-\w$.]+)'
 FUNCTION = r'@(?:"[^"]+"|[\w$.?@]+)'
 BLOCK = r'"[^"]+"|[-\w$.]+'
+# The address of a global variable, or of a part of one
 GLOBAL_PLACE = re.compile(r'^(?:getelementptr inbounds \(.*)?' + FUNCTION)
 SPECIAL_ACCESS = re.compile(r"\b(?:volatile|atomicrmw|cmpxchg|fence)\b|\b(?:load|store) atomic\b")
 CALL = re.compile(r"\bcall\b[^@]*?(%s)?\(" % FUNCTION)
+# LLVM's own functions that write no memory of the program's
 HARMLESS_CALL = re.compile(r"@llvm\.(?:dbg|lifetime|assume|fabs|sqrt|ctpop|umin|umax|smin|smax|abs)")
-# what makes a cycle's own work visible, and no more
+# opt's passes: just those that show what a loop itself does
 PASSES = "function(sroa,simplifycfg),cgscc(inline,function-attrs),function(sroa,simplifycfg,instsimplify)"
 
 
 def cycles(nodes, following):
-    """Return all groups of mutually reachable nodes.
-    Each group includes every node that can reach its members and that its members can reach.
-    Follow paths only through the given nodes. Keep a group of one only if it has an edge to itself."""
-    index, low, stack, waiting, found = {}, {}, [], set(), []
-
-    def enter(node):
-        index[node] = low[node] = len(index)
-        stack.append(node)
-        waiting.add(node)
-        return node, iter(following[node])
-
-    # work holds unfinished visits. stack holds nodes still waiting for a component.
-    for root in nodes:
-        work = [enter(root)] if root not in index else []
-        while work:
-            node, rest = work[-1]
-            other = next((n for n in rest if n in nodes and (n not in index or n in waiting)), None)
-            if other is None:
-                work.pop()
-                if work:
-                    low[work[-1][0]] = min(low[work[-1][0]], low[node])
-                if low[node] == index[node]:
-                    part = set()
-                    while node not in part:
-                        part.add(stack.pop())
-                    waiting -= part
-                    if len(part) > 1 or node in following[node]:
-                        found.append(part)
-            elif other in index:
-                low[node] = min(low[node], index[other])
-            else:
-                work.append(enter(other))
-    return found
+    """Return the loops among some nodes: groups in which every node can be reached from every other.
+    following has the nodes behind each one. Paths go only through the given nodes. A node alone is a loop if it follows
+    itself."""
+    groups = components(nodes, lambda node: [other for other in following[node] if other in nodes])
+    return [set(group) for group in groups if len(group) > 1 or group[0] in following[group[0]]]
 
 
 class Code:
-    """One function's intermediate code: its blocks, which block follows which, and where each value is made.
-    readers: the functions that write no memory."""
+    """One function's intermediate code.
+
+    blocks has the instructions of each block by its name, and following the blocks to which each one can go on. made has
+    the block and the text that make each value. readers are the functions that write no memory."""
 
     def __init__(self, lines, readers):
-        self.readers, self.blocks, name = readers, {"": []}, ""
+        self.readers, self.blocks, name = readers, {"": []}, ""     # (the first block may have no name)
         for line in lines[1:-1]:
             label = re.match("^(%s):" % BLOCK, line)
             if label:
                 name = label.group(1)
                 self.blocks[name] = []
-            elif self.blocks[name] and self.blocks[name][-1].startswith("switch ") and "]" not in self.blocks[name][-1]:
-                self.blocks[name][-1] += " " + line.strip()
+                continue
+            block = self.blocks[name]
+            if block and block[-1].startswith("switch ") and "]" not in block[-1]:
+                block[-1] += " " + line.strip()                     # (a switch goes over several lines)
             elif line.strip():
-                self.blocks[name].append(line.strip())
+                block.append(line.strip())
         self.following = {block: re.findall("label %%(%s)" % BLOCK, code[-1]) if code else []
                           for block, code in self.blocks.items()}
-        self.made = {}   # a value: (its block, the text that makes it)
+        self.made = {}
         for block, code in self.blocks.items():
             for text in code:
                 m = re.match("(%s) = (.*)" % VALUE, text)
@@ -109,22 +89,23 @@ class Code:
                     self.made[m.group(1)] = block, m.group(2)
 
     def called_reader(self, text):
-        """whether the text calls a function that writes no memory"""
+        """Whether an instruction calls a function that writes no memory."""
         m = CALL.search(text)
         return bool(m) and m.group(1) in self.readers
 
     def rules_out_wait(self, text):
-        """Check for volatile or atomic access or a call that may write memory.
-        Ordinary stores are checked separately against the reads that control the loop."""
+        """Whether an instruction is no part of a wait on plain memory: a volatile or atomic access, or a call that may write
+        memory. may_change_exit_reads looks at ordinary stores."""
         return bool(SPECIAL_ACCESS.search(text)) or \
             bool(CALL.search(text)) and not HARMLESS_CALL.search(text) and not self.called_reader(text)
 
     def waits(self):
-        """Return the instructions that control each wait, grouped by wait."""
+        """Return the waits of the function, each as the list of instructions that read what ends it."""
         return self.waits_in({block for block, code in self.blocks.items()
                               if not any(map(self.rules_out_wait, code))})
 
     def waits_in(self, nodes):
+        """Return the waits among some blocks, in the form of waits. Look into a loop that is none for a smaller one."""
         found = []
         for part in cycles(nodes, self.following):
             # A head is a block that execution can enter from outside the cycle.
@@ -142,8 +123,8 @@ class Code:
         return found
 
     def reads_of_exits(self, part, heads):
-        """Trace exit conditions back to loads and calls that write no memory.
-        Return an empty list if the trace reaches a phi at a cycle head."""
+        """Follow the conditions that end a loop back to the loads and the calls of readers in it, and return these.
+        Return an empty list if a condition depends on a phi at a head: then the loop counts or walks on by itself."""
         exits = [block for block in part if any(other not in part for other in self.following[block])]
         pending = [m.group(1) for m in (re.match(r"(?:br i1|switch i\d+) (%s)" % VALUE, self.blocks[block][-1])
                                         for block in exits) if m]
@@ -162,9 +143,9 @@ class Code:
         return reads
 
     def may_change_exit_reads(self, part, reads):
-        """Return True if a store might change a value read by an exit condition.
-        An exact address match always counts. Otherwise ignore a store to a local allocation.
-        If all reads are global, also ignore a store to a different global address expression."""
+        """Whether a store in a loop might change what the conditions that end it read.
+        A store to the same address always counts. Otherwise one to the function's own variable does not, and if all reads
+        are of global variables, one to another place of a global does not either."""
         places = [re.search(r"ptr (.*?), align", text).group(1) if text.startswith("load") else "" for text in reads]
         all_global = all(map(GLOBAL_PLACE.match, places))
         for text in (text for block in part for text in self.blocks[block] if text.startswith("store")):
@@ -178,16 +159,15 @@ class Code:
 
 
 def attributes_of(text):
-    """each function's attributes"""
+    """Return {function: its attributes as text} for the functions written out in the intermediate code."""
     groups = dict(re.findall(r"^attributes (#\d+) = \{(.*)\}", text, re.M))
     heads = re.findall(r"^define .*?(%s)\(.*?\) .*?(#\d+)" % FUNCTION, text, re.M)
     return {name: groups.get(group, "") for name, group in heads}
 
 
 def file_waits(probe, args, path):
-    """Find loops in one game file that may wait on plain memory.
-    Return an error message or "", a list of (function, line) pairs for the waits,
-    and the set of functions that msvc.h keeps from the optimizer."""
+    """Find the waits on plain memory in one game file. Return an error message or "", a list of (function, line) for the
+    waits, and the set of functions that msvc.h keeps from the optimizer."""
     command = [word for word in probe.command(args, path, ROOT / "build" / "port") if word != "-fsyntax-only"]
     made = subprocess.run(command[:-1] + ["-O1", "-Xclang", "-disable-llvm-passes", "-gline-tables-only",
                                           "-S", "-emit-llvm", command[-1], "-o", "-"],
@@ -215,7 +195,7 @@ def file_waits(probe, args, path):
 
 
 def short_name(name):
-    """a short name from the decorated one, including the class for Microsoft member functions"""
+    """Return the function's name out of the decorated one. Behind a method's stands its class, as Microsoft writes it."""
     name = re.sub(r'^@"?\??|@@.*|"$', "", name)
     m = re.match(r"_Z(\d+)", name)
     return name[m.end():m.end() + int(m.group(1))] if m else name
@@ -236,16 +216,16 @@ def main():
     rows, unexplained = [], 0
     for path, (_, found, kept) in results:
         for name, line in found:
-            why = "kept from the optimiser (msvc.h)" if name in kept else HARMLESS.get(short_name(name))
+            why = "kept from the optimizer (msvc.h)" if name in kept else HARMLESS.get(short_name(name))
             unexplained += why is None
             rows.append("  %s:%d %s: %s" % (path, line, short_name(name), why or
-                                            "NOT LISTED: an optimised build may never leave it"))
+                                            "NOT LISTED: an optimized build may never leave it"))
     waiting = {name for _, (_, found, _) in results for name, _ in found}
     idle = sorted({name for _, (_, _, kept) in results for name in kept} - waiting)
     unread = [(path, error) for path, (error, _, _) in results if error]
     print("loops that wait on plain memory: %d in %d files, %d not listed; %d files not read"
           % (len(rows), len(files), unexplained, len(unread)))
-    for row in rows + ["  kept from the optimiser without such a loop: " + short_name(name) for name in idle] + \
+    for row in rows + ["  kept from the optimizer without such a loop: " + short_name(name) for name in idle] + \
             ["  %s: %s" % one for one in unread]:
         print(row)
     return 1 if unexplained or unread else 0

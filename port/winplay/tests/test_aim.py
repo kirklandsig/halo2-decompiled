@@ -1,5 +1,6 @@
 """port/winplay/tests/test_aim.py: the aim of the level answer's fights: a weapon that climbs, the turn
-of the view, the game's rule for the look stick."""
+of the view, the game's rule for the look stick. Start at level_climb, level_spin and rule_run, which play a fight for
+the checks."""
 
 import math
 import re
@@ -10,7 +11,20 @@ from winplay.player import aim, common, fight, look
 from winplay.tests.support import change, check, put_back
 from winplay.tests.worlds import DeviceWorld, level_report_text
 from winplay.tests.level_worlds import answer_of
-from winplay.tests.fight_worlds import ClimbWorld, FightWatcher, RuleWatcher, RuleWorld, fire_world_run
+from winplay.tests.fight_worlds import ClimbWorld, FightWatcher, FightWorld, RuleWatcher, RuleWorld, fire_world_run
+
+
+@check
+def look_reading_limits():
+    """Ignore invalid view angles and clamp each axis's held time independently."""
+    player = aim.Aim()
+    for value, expected in ((None, [0.0, 0.0]), ([], [0.0, 0.0]), ([math.nan, 2.0], [0.0, 2.0]),
+                            ([-math.inf, math.inf], [0.0, 5.0]), ([-1.0, 5.1], [0.0, 5.0])):
+        player.watch_value = lambda spec: value
+        assert player.look_held() == expected, value
+    for value in ([10.0, 0.0], [0.0, -1.6], [math.nan, 0.0], [0.0, math.nan]):
+        player.watch_value = lambda spec: value
+        assert player.look_now() is None, value
 
 
 @check
@@ -18,6 +32,11 @@ def near_aim():
     """Wrap yaw at the back of the view and use the minimum horizontal distance for pitch."""
     side, up = aim.aim_offsets((0, 0, 0), (-0.1, 0, 0.3), -170.0, 10.0)
     assert side == -10.0 and abs(up - 35.0) < 1e-6, (side, up)
+    # The simulated target uses a closer minimum range than the player's aim calculation.
+    world = FightWorld([0, 0, 0], {}, (), foe=(-0.1, 0, 0.2), yaw=-170.0)
+    world.pitch = 10.0
+    side, up, away = world.aim_off()
+    assert side == -10.0 and abs(up - 35.0) < 1e-6 and away == 0.2, (side, up, away)
 
 
 @check
@@ -66,15 +85,19 @@ class SpunWorld(ClimbWorld):
     Each read counts the horizontal stick setting before it applies new commands. After six consecutive
     readings at full horizontal deflection, either axis at full deflection turns 2.1 times as fast."""
 
+    FULL_DEFLECTION = 0.99
+
     def __init__(self, *args, **world):
         ClimbWorld.__init__(self, *args, climb=0.0, **world)
-        self.over = 0
+        self.full_yaw_reads = 0
 
     def look_part(self, v):
-        return ClimbWorld.look_part(self, v) * (2.1 if abs(v) >= 0.99 and self.over > 5 else 1.0)
+        fast = abs(v) >= self.FULL_DEFLECTION and self.full_yaw_reads >= 6
+        return ClimbWorld.look_part(self, v) * (2.1 if fast else 1.0)
 
     def read(self):
-        self.over = self.over + 1 if abs(self.sticks["right"][0]) >= 0.99 else 0
+        full = abs(self.sticks["right"][0]) >= self.FULL_DEFLECTION
+        self.full_yaw_reads = self.full_yaw_reads + 1 if full else 0
         ClimbWorld.read(self)
 
 

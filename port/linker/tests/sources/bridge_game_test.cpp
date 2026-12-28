@@ -21,6 +21,8 @@ double port_test_bridge_wide = 1.5;
 unsigned long (__stdcall *volatile port_test_bridge_kept)(unsigned long);
 
 enum { first_result_at = 18, status_at = 33 };
+/* Each delete records its own code plus one for a nonnull block. */
+enum { game_delete_result = 0x51, game_array_delete_result = 0x61, second_array_delete_result = 0x71 };
 
 /* Replace "same" with the four letters of the failure, keeping the newline. */
 static void port_test_bridge_status(char *line, const char *status)
@@ -60,15 +62,15 @@ extern "C" int __cdecl port_test_bridge_main(int argc, char **argv)
 	static char block[8];
 	if (keep_link_only_references)
 		operator delete(block);
-	if (PORT_TEST_BRIDGE_CPP && port_test_bridge_release(block) != 0x51)
+	if (PORT_TEST_BRIDGE_CPP && port_test_bridge_release(block) != game_delete_result)
 		port_test_bridge_status(line, "BACK");
 	// the array form, which a second port file defines under its Microsoft name
 	// itself: the first port file's call goes to the game's function, and the
 	// second file's call stays with its own
 	if (keep_link_only_references)
 		operator delete[](block);
-	if (PORT_TEST_BRIDGE_CPP && (port_test_bridge_release_array(block) != 0x61 ||
-	                             port_test_bridge_own_release_array(block) != 0x71))
+	if (PORT_TEST_BRIDGE_CPP && (port_test_bridge_release_array(block) != game_array_delete_result ||
+	                             port_test_bridge_own_release_array(block) != second_array_delete_result))
 		port_test_bridge_status(line, "SIDE");
 	// a global of this file that the port fills by its Microsoft name, and one that
 	// the port takes for a number of another size, which is left alone

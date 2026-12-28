@@ -32,8 +32,10 @@ import kept_objects
 import limits
 import msvc_runtime_test as runtime
 import narrow_parameters
+import replaced_names_test
 import two_forms_test as two_forms
 import type_reports
+import x86_in_c_test
 
 
 class SourceTests(unittest.TestCase):
@@ -101,6 +103,18 @@ mov ebx, esi
         self.assertEqual(rows[1:-1], ["  f.cpp:4 parameter 1 char as short"])
         self.assertIn("1 of 1 files do not compile", rows[-1])
 
+    def test_call_groups(self):
+        # Two pointer types at one site. A repeated line adds nothing to either group.
+        functions = SimpleNamespace(read_names=lambda addresses: None, name=lambda address: "long __cdecl step(long)")
+        call = "port runtime: call at f:4 of 0x00000001 through '%s'\n"
+        log = call % "void (*)(long)" + (call % "long (*)(char)") * 2
+        summary = list(type_reports.report_calls(log, functions, False))
+        listed = list(type_reports.report_calls(log, functions, True))
+        self.assertEqual(listed[:2], summary)
+        self.assertIn("parameter 1 long as char", summary[1])
+        self.assertEqual(listed[3:], ["  f:4 through long (*)(char): long __cdecl step(long)",
+                                      "  f:4 through void (*)(long): long __cdecl step(long)"])
+
     def test_stack_reports(self):
         functions = SimpleNamespace(read_names=lambda addresses: None, around=lambda address: 16, name=lambda start: "step")
         write = ("port runtime: a write past the variables of the function at 0x%08x: "
@@ -153,6 +167,14 @@ class DriverTests(unittest.TestCase):
         command = [sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'\\xff')"]
         self.assertEqual(game_tests.run(command, text=False).stdout, b"\xff")
         self.assertEqual(game_tests.run(command).stdout, b"\xff".decode(locale.getpreferredencoding(False), "replace"))
+
+    def test_replacement_build_failure(self):
+        compiler = SimpleNamespace(command=lambda source, folder: ["clang", source])
+        steps = [subprocess.CompletedProcess([], 0), subprocess.CompletedProcess([], 1, "x" * 600, "error")]
+        with patch.object(game_tests, "Compiler", return_value=compiler), patch.object(subprocess, "run", side_effect=steps), \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(replaced_names_test.main(), 1)
+        self.assertEqual(output.getvalue(), "FAIL: a step of the build: " + "x" * 595 + "error\n")
 
     def test_host_math_order(self):
         # The order within each precision determines the random seed for each function.
@@ -209,6 +231,16 @@ class DriverTests(unittest.TestCase):
             code = subprocess.check_output(["objdump", "-dr", obj], text=True)
             self.assertRegex(code, r"\bcall\b.*\n.*port_fill_stack")
 
+    def run_two_forms(self, run, parts, status):
+        """Run a two-part test at both levels and return the report and number of decoded streams."""
+        compiler = SimpleNamespace(levels={"-O0": ["-O0"], "-O2": ["-O2"]})
+        with patch.multiple(game_tests, Compiler=lambda: compiler, tests_in=lambda folder: [Path("f.cpp")],
+                            words_of=lambda test, mark: parts, build_and_run=run), \
+                patch.object(two_forms, "numbers", wraps=two_forms.numbers) as decode, \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(two_forms.main(), status)
+        return output.getvalue(), decode.call_count
+
     def test_two_forms_decodes_each_run_once(self):
         # Both parts share one output stream per build. Only the second part depends on GAME_BUILD.
         def run(compiler, sources, flags, stem, text):
@@ -216,15 +248,37 @@ class DriverTests(unittest.TestCase):
             data = struct.pack("8I", ord("a"), 1, 4, 4, ord("b"), 1, 1, on)
             return subprocess.CompletedProcess([], 0, data)
 
-        compiler = SimpleNamespace(levels={"-O0": ["-O0"], "-O2": ["-O2"]})
-        parts = ["a agree: first", "b differ: second"]
-        with patch.multiple(two_forms.game_tests, Compiler=lambda: compiler, tests_in=lambda folder: [Path("f.cpp")],
-                            words_of=lambda test, mark: parts, build_and_run=run), \
-                patch.object(two_forms, "numbers", wraps=two_forms.numbers) as decode, \
-                contextlib.redirect_stdout(io.StringIO()) as output:
-            self.assertEqual(two_forms.main(), 0)
-        self.assertEqual(decode.call_count, 4)
-        self.assertIn("two forms: 4 of 4 pass", output.getvalue())
+        output, decoded = self.run_two_forms(run, ["a agree: first", "b differ: second"], 0)
+        self.assertEqual(decoded, 4)
+        self.assertIn("two forms: 4 of 4 pass", output)
+
+    def test_two_forms_failure_order(self):
+        # Both builds fail at the second level. Report the first failure under each part.
+        error = Mock()
+        error.decode.return_value = "first failure"
+
+        def run(compiler, sources, flags, stem, text):
+            if "-O2" in flags:
+                return subprocess.CompletedProcess([], 2, b"", error if flags[-1].endswith("1") else b"second failure")
+            return subprocess.CompletedProcess([], 0, struct.pack("8I", ord("a"), 1, 4, 4, ord("b"), 1, 5, 5))
+
+        output, decoded = self.run_two_forms(run, ["a agree: first", "b agree: second"], 1)
+        self.assertEqual(decoded, 2)
+        error.decode.assert_called_once_with(errors="replace")
+        self.assertEqual([line.split(":")[0] for line in output.splitlines()], [
+            "ok   first, -O0", "FAIL first, -O2", "first failure",
+            "ok   second, -O0", "FAIL second, -O2", "first failure", "two forms"])
+
+    def test_x86_arguments(self):
+        # Only optimised PC bodies get the exhaustive run. Vectors always print checksums.
+        success = subprocess.CompletedProcess([], 0, "", "")
+        for kind, level, processor, every, extra in (
+                ("bodies", "2", "pc", True, ["every"]), ("bodies", "2", "pc", False, []),
+                ("bodies", "0", "pc", True, []), ("bodies", "2", "arm", True, []),
+                ("vectors", "0", "pc", False, ["sums"]), ("vectors", "2", "arm", True, ["sums"])):
+            with patch.object(subprocess, "run", return_value=success) as run:
+                x86_in_c_test.build_and_run(kind, level, processor, 9, every, [])
+            self.assertEqual(run.call_args.args[0][1:], ["9"] + extra)
 
     def test_pattern_arguments(self):
         types = ["float *", "double", "v3 *", "float", "s_fields *", "float const *", "float"]

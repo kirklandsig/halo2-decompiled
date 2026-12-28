@@ -44,9 +44,11 @@ See [Building the app](docs/building.md) for signing and debugging.
 | `app/java/Main.java`, `Copy.java`, `Documents.java`, `GameFiles.java` | the first page: choosing and copying the player's files |
 | `app/java/ImageChoice.java`, `DiscImage.java` | the disc image that the player chose: the right to read it, and what is on it |
 | `app/java/Play.java`, `Bridge.java`, `app/bridge.c` | the game's process: its surface, its life, the calls into the library |
+| `app/heap_loan.c`, `low_map.c` and their headers | the game's fixed addresses on loan from the Java heap, and what the report says of the memory below 4 GB ([how](docs/java_heap.md)) |
 | `app/java/Overlay.java`, `Touch.java`, `Pad.java`, `Pads.java`, `Slots.java` | the touch controls and the gamepads |
+| `app/java/ButtonChoice.java`, `ConsoleButton.java`, `ButtonsPage.java` | which button of a controller stands for which of the console's, and the page where the player chooses |
 | `app/java/Tilt.java`, `host/tilt.c`, `tilt.h` | aiming by tilting the phone: the gyroscope, and the turn on its way into the game ([how](docs/app_calls.md#the-phones-turn)) |
-| `app/java/SettingsPage.java`, `TiltChoice.java` | the app's settings, and how the game gets them |
+| `app/java/SettingsPage.java`, `PictureChoice.java`, `TiltChoice.java` | the app's settings, and how the game gets them |
 | `app/java/Sound.java` | audio focus, headphones pulled out |
 | `app/java/Report.java`, `LastRun.java` | the report of the last run |
 | `app/driver.c`, `host/requirements.h` | the check of the phone's graphics driver |
@@ -63,9 +65,10 @@ Some files that every system uses hold a few lines for Android alone. This lists
 
 ## What is surprising here
 
-- **The game can borrow unused pages from the Java heap.** On many phones the heap covers addresses the game
-  needs below 4 GB. The launcher copies files and shares reports in a separate process. The game's Java runtime
-  can still [allocate those pages later](../compat/not_x86/docs/app_library.md).
+- **The game borrows unused addresses from the Java heap.** On many phones the heap covers addresses the game
+  needs below 4 GB. Two parts of it [may lend](docs/java_heap.md). The launcher copies files and shares reports in a
+  separate process, so that the heap beside the game stays small. If the heap's main space has lent the addresses and
+  still grows close to them, the app ends the game.
 - **Pause waits for the end of a frame.** The game finishes drawing and waits for saves and for sound writes to
   finish. `Play.java` makes the call on a separate thread. The graphics driver and a save get three seconds
   together: Android calls an app dead whose main thread stands for about five.
@@ -80,12 +83,15 @@ and the bridge against a stand-in game. Look for `PASS` lines.
     sh port/android/app/test/run.sh
 
 With `ANDROID_HOME` exported and `platforms/android-35/android.jar` installed,
-the same suite tests pausing with controllers, and aiming by tilting with
-made-up events of the gyroscope. When platform 35 includes
+the same suite tests pausing with controllers, their buttons and triggers as
+the player chose them, and aiming by tilting with made-up events of the
+gyroscope. When platform 35 includes
 `data/api-versions.xml`, it also uses Build Tools 35.0.1 and asks the Java
 compiler to resolve the app's methods and constants. It checks them against
 the manifest minimum and direct SDK version guards, including constants
-that disappear from compiled code.
+that disappear from compiled code. Then it checks what the page Settings
+saves and gives to the game, and uses the page Controller buttons with
+made-up taps, keys and triggers.
 
 After the Android build, keep `NDK` set and use the same PC build in `build/port/link`.
 The comparisons need `qemu-aarch64` and the AArch64 Linux cross libraries
@@ -99,7 +105,9 @@ uses the pictures saved by `family_test.py`.
     python3 port/android/test.py "$NDK"
 
 The last command runs the device stand-ins under AArch64 Linux and checks
-the eleven exports of `libgame.so`. It links a static test with Android's C
+the eleven exports of `libgame.so`. It plays the game's start in addresses on
+loan from a stand-in for the Java heap, which drops its free pages all the time.
+It links a static test with Android's C
 library (Bionic), the game, its import table and the loader. Under
 `qemu-aarch64` it starts with an empty drive and tests a restart with only
 the game and save folders set. For each page size, 4 KB and 16 KB, it
@@ -107,9 +115,10 @@ compares the disc error picture byte for byte with the Linux library's.
 Look for `PASS same BMP sha256` twice. Logs and pictures are in
 `build/port/arm64-android/tests`.
 
-Add `--devices` to the last command to skip the export and Bionic checks.
+Add `--devices` to the last command to skip the checks of the exports, the loan and Bionic.
 The surface test compares
-the swapchain with the CPU filters. It needs `vulkaninfo`, llvmpipe's
+the swapchain with the CPU filters, also with the wide picture and with
+both pictures stretched, on screens of 20:9, 16:9 and 4:3. It needs `vulkaninfo`, llvmpipe's
 headless surface and the 64-bit host development package (`libvulkan-dev`
 on Debian and Ubuntu). It uses Khronos validation when available and
 reports a skip without the driver or `vulkaninfo`.
@@ -128,8 +137,9 @@ backgrounding and sustained level play.
 
 | Page | What it has |
 | --- | --- |
-| [Playing on a phone](docs/playing.md) | playing from a disc image, the files on the phone, map packs, the controls, the report; [Play from a disc image](docs/playing.md#play-from-a-disc-image), [Put the files on the phone](docs/playing.md#put-the-files-on-the-phone), [Add map packs](docs/playing.md#add-map-packs), [Play](docs/playing.md#play) |
+| [Playing on a phone](docs/playing.md) | playing from a disc image, the files on the phone, map packs, the controls, the settings, the report; [Play from a disc image](docs/playing.md#play-from-a-disc-image), [Put the files on the phone](docs/playing.md#put-the-files-on-the-phone), [Add map packs](docs/playing.md#add-map-packs), [Play](docs/playing.md#play), [The wide picture](docs/playing.md#the-wide-picture), [Stretch over the whole screen](docs/playing.md#stretch-over-the-whole-screen), [The controller's buttons](docs/playing.md#the-controllers-buttons) |
 | [Building the app](docs/building.md) | [Build and install the app](docs/building.md#build-and-install-the-app), [Music and films](docs/building.md#music-and-films) |
+| [The Java heap](docs/java_heap.md) | which parts of Android's Java runtime may lend the game its addresses, and what guards a run |
 | [The app's calls](docs/app_calls.md) | what the bridge has to keep to, call by call; the limits the report compares; [Driver checks](docs/app_calls.md#driver-checks) |
 
 The values the app gives to the port's settings are in [Settings](../docs/settings.md#more-on-some-of-them).

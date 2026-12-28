@@ -51,9 +51,11 @@ static void aim_picture()
    Clears both totals whether the comparison passes or fails. */
 static bool aim_turned(double right, double down)
 {
-	double x = g_left / AIM_PIXEL + right, y = g_up / AIM_PIXEL + down;
-	double room = 1e-5 * (1 + (right < 0 ? -right : right) + (down < 0 ? -down : down));
-	bool same = x < room && x > -room && y < room && y > -room;
+	const double horizontal_error = g_left / AIM_PIXEL + right;
+	const double vertical_error = g_up / AIM_PIXEL + down;
+	const double tolerance = 1e-5 * (1 + (right < 0 ? -right : right) + (down < 0 ? -down : down));
+	const bool same = horizontal_error < tolerance && horizontal_error > -tolerance &&
+		vertical_error < tolerance && vertical_error > -tolerance;
 	if (!same)
 		printf("NOTE aim: %.5f right and %.5f down in place of %.5f and %.5f\n", -g_left / AIM_PIXEL,
 			-g_up / AIM_PIXEL, right, down);
@@ -144,7 +146,8 @@ static void aim_not_asked_for()
 	push_motion(30, 15);
 	aim_picture();
 	TEST_CHECK("aim", "not asked for: the mouse is the right stick and turns nothing beside it",
-		aim_turned(0, 0) && g_state.Gamepad.sThumbRX > 9000 && g_state.Gamepad.sThumbRY < -9000);
+		aim_turned(0, 0) && g_state.Gamepad.sThumbRX > STICK_DEAD_ZONE &&
+		g_state.Gamepad.sThumbRY < -STICK_DEAD_ZONE);
 	TEST_CHECK("aim", "not asked for: the scripts have seen no look of the mouse's own", aim_test_seen() == 0);
 	aim_tilting(0);
 	TEST_CHECK("aim", "a player who tilts a phone keeps the help with the aim", !port_mouse_aims(0));

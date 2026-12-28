@@ -8,7 +8,7 @@
    new file in place and port_save_file_end handles the result.
    If a rename fails, the next start can still recover the file.
    port_save_settle checks a folder for both kinds of leftover files, and
-   port_new_is_last says which of two files is the newer save.
+   port_new_is_last decides whether a leftover file should replace the target.
 
    See save_full_disk.c for saves on a disk with no room for a second file.
    save_folders.h lists the files that manage save folders. */
@@ -255,7 +255,7 @@ static int port_same_save(const char *a, const char *b)
 }
 
 /* whether MADE is the later file, or one of the same clock tick */
-static int port_is_later(const struct stat *made, const struct stat *there)
+static int port_is_at_least_as_new(const struct stat *made, const struct stat *there)
 {
 	return made->st_mtim.tv_sec > there->st_mtim.tv_sec ||
 		(made->st_mtim.tv_sec == there->st_mtim.tv_sec && made->st_mtim.tv_nsec >= there->st_mtim.tv_nsec);
@@ -266,7 +266,7 @@ static int port_is_later(const struct stat *made, const struct stat *there)
    If is_whole is set, the second name tells us the file is complete.
    A numbered file must pass the signature check.
    Either can replace a missing target or a regular file that fails the
-   signature check. A signed target takes precedence only if it is newer.
+   signature check. A later timestamp protects a signed target. A tie alone does not.
    Another program may have held a complete side file while a later save
    took its place.
    A numbered file with the same signature as the signed target does not
@@ -288,17 +288,17 @@ static int port_new_is_last(const char *path_of_new_file, const char *host_path,
 	answer = port_save_file_signed(host_path);
 	if (answer <= 0)
 		return answer ? -1 : 1;
-	if (!port_is_later(&made, &there))
+	if (!port_is_at_least_as_new(&made, &there))
 		return 0;
 	answer = is_whole ? 0 : port_same_save(path_of_new_file, host_path);
 	return answer < 0 ? -1 : !answer;
 }
 
-/* Tries to put a newer .port-whole file left by an earlier run in place
-   of the game's file. Return 0 and put the game's path in newest if no
+/* Try to install a .port-whole file left by an earlier run when
+   port_new_is_last allows it. Return 0 and put the game's path in newest if no
    replacement is pending. Return 1 and put the .port-whole path in newest
    if the replacement still waits, as when another program holds a file
-   open. Return -1 if we cannot tell which file is newer. */
+   open. Return -1 if we cannot tell whether to replace the game's file. */
 static int port_file_settle(const char *host_path, char *newest, size_t size)
 {
 	struct stat status;
@@ -314,9 +314,11 @@ static int port_file_settle(const char *host_path, char *newest, size_t size)
 	return last;
 }
 
-/* Puts a numbered file in the place of the game's where it is newer than that and than a whole one that waits too. It
-   claims the name just as a writer does, since even our own side file may be ready now if a scanner held it past close.
-   0, or -1 while it still waits */
+/* Try to install a numbered file if port_new_is_last gives it priority
+   over both the game's file and any waiting .port-whole file.
+   Claim the name as a writer does. Even our own side file may be ready
+   now if a scanner held it past close. Return -1 while it still waits,
+   otherwise 0. */
 static int port_side_settle(const char *side, const char *host_path)
 {
 	char path[PORT_SAVE_PATH_SIZE];

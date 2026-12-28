@@ -63,20 +63,21 @@ class SignIn(Screens):
 
     def __init__(self):
         super().__init__()
-        # Each pending screen in comes holds [looks remaining, window, screen].
-        self.screens, self.rows, self.comes = {"5.4": screens.SIGN_IN}, {"5.4": 0, "3.4": 0}, []
+        self.screens, self.rows = {"5.4": screens.SIGN_IN}, {"5.4": 0, "3.4": 0}
+        self.pending_screens = []  # Each entry holds [looks remaining, window, screen].
 
     def look(self):
         super().look()
-        if self.comes:
-            self.comes[0][0] -= 1
-            if not self.comes[0][0]:
-                window, screen = self.comes.pop(0)[1:]
+        if self.pending_screens:
+            self.pending_screens[0][0] -= 1
+            if not self.pending_screens[0][0]:
+                window, screen = self.pending_screens.pop(0)[1:]
                 self.screens[window] = screen
 
     def tapped(self, button):
         if button == "a-button":
-            self.comes.append([4, "2", screens.KEYBOARD] if "3.4" in self.screens else [4, "3.4", screens.PROFILES])
+            window, screen = ("2", screens.KEYBOARD) if "3.4" in self.screens else ("3.4", screens.PROFILES)
+            self.pending_screens.append([4, window, screen])
         elif button == "start-button" and "2" in self.screens:
             self.screens = {"5.4": screens.EDIT}
         elif button == "b-button" and self.screens["5.4"] == screens.EDIT:
@@ -90,20 +91,22 @@ class Lobby(Screens):
 
     def __init__(self):
         super().__init__()
-        self.screens, self.rows, self.side, self.leaves, self.stands = (
-            {"5.4": screens.LOBBY}, {"5.4": 0, "3.4": 0}, 0, 0, 0)
+        self.screens, self.rows = {"5.4": screens.LOBBY}, {"5.4": 0, "3.4": 0}
+        self.side = 0
+        self.looks_until_map_list_closes = 0
+        self.frozen_looks_left = 0
 
     def top(self):
         return ("3.4", self.screens["3.4"]) if "3.4" in self.screens else ("5.4", self.screens["5.4"])
 
     def look(self):
-        if self.stands:
-            self.stands -= 1
+        if self.frozen_looks_left:
+            self.frozen_looks_left -= 1
         else:
             super().look()
-        if self.leaves:
-            self.leaves -= 1
-            if not self.leaves:
+        if self.looks_until_map_list_closes:
+            self.looks_until_map_list_closes -= 1
+            if not self.looks_until_map_list_closes:
                 del self.screens["3.4"]
 
     def tapped(self, button):
@@ -111,12 +114,12 @@ class Lobby(Screens):
         if front == screens.SQUAD and button == "a-button":
             self.screens["3.4"] = screens.MAPS
         elif front == screens.MAPS and button == "a-button":
-            self.leaves = 12
+            self.looks_until_map_list_closes = 12
         elif front is None and button.startswith("dpad"):
-            self.stands = 5
+            self.frozen_looks_left = 5
             if button in ("dpad-left", "dpad-right"):
                 self.side = int(button == "dpad-right")
-        elif front is None and self.stands:
+        elif front is None and self.frozen_looks_left:
             self.side = 0
         elif front is None and self.side:
             self.screens["3.4"] = screens.SQUAD

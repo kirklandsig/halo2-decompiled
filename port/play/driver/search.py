@@ -126,9 +126,11 @@ class Search:
         goals = set(g for g in self.goal_cells(search, b, pos[2]) if (g, floor) not in search["notgoal"])
         if here in goals and self.over_goal(search, goal, b, goals, here, floor, pos, fw, tick):
             return
-        step, why = self.plan(search, floor, here, goals) if goals else None, "plan"
+        step = self.plan(search, floor, here, goals) if goals else None
+        why = "plan"
         if step is None:
-            step, why = self.plan(search, floor, here, set(), explore_to=centre(b)), "explore"
+            step = self.plan(search, floor, here, set(), explore_to=centre(b))
+            why = "explore"
         if step is None:
             self.no_way(search, goal, pos, tick, seconds)
             return

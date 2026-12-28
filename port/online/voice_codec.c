@@ -54,6 +54,20 @@
 #define SHAPES 128
 #define SHAPE_PULSES 5
 
+/* The second half stores signed changes to the first half's lag and gain index. */
+enum
+{
+	LAG_BITS = 7,
+	PITCH_GAIN_BITS = 3,
+	PITCH_GAINS = 1 << PITCH_GAIN_BITS,
+	SHAPE_AND_SIGN_BITS = 8,
+	SHAPE_GAIN_BITS = 5,
+	SHAPE_GAIN_MAX = (1 << SHAPE_GAIN_BITS) - 1,
+	CHANGE_BITS = 4,
+	CHANGE_BIAS = 1 << (CHANGE_BITS - 1),
+	CHANGE_MAX = CHANGE_BIAS - 1
+};
+
 /* ---- the predictor's code ---- */
 
 /* each reflection coefficient's angle: its bits, its usual value and the
@@ -65,7 +79,7 @@ static const float angle_step[ORDER] = { 0.065f, 0.060f, 0.09f, 0.14f, 0.13f, 0.
 static const float angle_carry = 0.4f;
 static const float angle_most = 1.5f;
 
-static const float pitch_gains[8] = { 0.0f, 0.2f, 0.4f, 0.55f, 0.7f, 0.82f, 0.94f, 1.08f };
+static const float pitch_gains[PITCH_GAINS] = { 0.0f, 0.2f, 0.4f, 0.55f, 0.7f, 0.82f, 0.94f, 1.08f };
 
 /* shape gains: 2.4 decibels a step from 3 */
 static float shape_gain_of(int index)
@@ -309,11 +323,16 @@ static float angle_from_index(const float *last, int i, int index)
 	return value > angle_most ? angle_most : value < -angle_most ? -angle_most : value;
 }
 
+static int within(int value, int least, int most)
+{
+	return value < least ? least : value > most ? most : value;
+}
+
 static int index_from_angle(const float *last, int i, float value)
 {
 	int most = (1 << angle_bits[i]) - 1;
 	int index = (int)floorf((value - expected_angle(last, i)) / angle_step[i] + 0.5f * (float)most + 0.5f);
-	return index < 0 ? 0 : index > most ? most : index;
+	return within(index, 0, most);
 }
 
 /* what the encoder works on for half a frame */
@@ -437,7 +456,7 @@ static void choose_pitch(const struct port_voice_encoder *encoder, struct half_f
 	pitch_part(encoder->excitation, half->lag, half->pitch);
 
 	half->pitch_index = 0;
-	for (i = 1; i < 8; i++)
+	for (i = 1; i < PITCH_GAINS; i++)
 	{
 		if (half->target_pitch > 0.5f * (pitch_gains[i] + pitch_gains[i - 1]) * half->pitch_energy)
 			half->pitch_index = i;
@@ -492,7 +511,7 @@ static void choose_gain(struct half_frame *half, int low, int high)
 	if (low < 0)
 		low = 0;
 	half->gain_index = low;
-	for (i = low; i <= high && i <= 31; i++)
+	for (i = low; i <= high && i <= SHAPE_GAIN_MAX; i++)
 	{
 		float gain = shape_gain_of(i);
 		float distance = gain * gain * energy - 2.0f * gain * (target_shape - pitch_gains[half->pitch_index] * pitch_shape);
@@ -540,35 +559,36 @@ static inline __attribute__((always_inline)) void search_half(struct port_voice_
 void port_voice_encode(struct port_voice_encoder *encoder, const short *samples, unsigned char *frame)
 {
 	struct half_frame halves[2], *first = &halves[0], *second = &halves[1];
-	float open[ORDER], coded[ORDER], between[ORDER];
+	float measured_angles[ORDER], coded[ORDER], between[ORDER];
 	int at = 0, i;
 	memset(frame, 0, PORT_VOICE_CODEC_BYTES);
 	take_speech(encoder->speech, encoder->high_pass, samples);
 
-	analyse(encoder->speech, open);
+	analyse(encoder->speech, measured_angles);
 	for (i = 0; i < ORDER; i++)
 	{
-		int index = index_from_angle(encoder->angles, i, open[i]);
+		int index = index_from_angle(encoder->angles, i, measured_angles[i]);
 		put_bits(frame, &at, (unsigned int)index, angle_bits[i]);
 		coded[i] = angle_from_index(encoder->angles, i, index);
 		between[i] = 0.5f * (encoder->angles[i] + coded[i]);
 	}
 
 	/* the first half's predictor is midway between the last frame's and this one's */
-	const struct search_bounds full = { LAG_MIN, LAG_MAX, 0, 31 };
+	const struct search_bounds full = { LAG_MIN, LAG_MAX, 0, SHAPE_GAIN_MAX };
 	search_half(encoder, first, encoder->speech + PART, between, full);
-	put_bits(frame, &at, (unsigned int)(first->lag - LAG_MIN), 7);
-	put_bits(frame, &at, (unsigned int)first->pitch_index, 3);
-	put_bits(frame, &at, (unsigned int)first->gain_index, 5);
-	put_bits(frame, &at, (unsigned int)(first->shape_index << 1 | first->sign), 8);
+	put_bits(frame, &at, (unsigned int)(first->lag - LAG_MIN), LAG_BITS);
+	put_bits(frame, &at, (unsigned int)first->pitch_index, PITCH_GAIN_BITS);
+	put_bits(frame, &at, (unsigned int)first->gain_index, SHAPE_GAIN_BITS);
+	put_bits(frame, &at, (unsigned int)(first->shape_index << 1 | first->sign), SHAPE_AND_SIGN_BITS);
 
 	/* the second half's period and gain are counted from the first's */
-	const struct search_bounds relative = { first->lag - 8, first->lag + 7, first->gain_index - 8, first->gain_index + 7 };
+	const struct search_bounds relative = { first->lag - CHANGE_BIAS, first->lag + CHANGE_MAX,
+		first->gain_index - CHANGE_BIAS, first->gain_index + CHANGE_MAX };
 	search_half(encoder, second, encoder->speech + 2 * PART, coded, relative);
-	put_bits(frame, &at, (unsigned int)(second->lag - first->lag + 8), 4);
-	put_bits(frame, &at, (unsigned int)second->pitch_index, 3);
-	put_bits(frame, &at, (unsigned int)(second->gain_index - first->gain_index + 8), 4);
-	put_bits(frame, &at, (unsigned int)(second->shape_index << 1 | second->sign), 8);
+	put_bits(frame, &at, (unsigned int)(second->lag - first->lag + CHANGE_BIAS), CHANGE_BITS);
+	put_bits(frame, &at, (unsigned int)second->pitch_index, PITCH_GAIN_BITS);
+	put_bits(frame, &at, (unsigned int)(second->gain_index - first->gain_index + CHANGE_BIAS), CHANGE_BITS);
+	put_bits(frame, &at, (unsigned int)(second->shape_index << 1 | second->sign), SHAPE_AND_SIGN_BITS);
 	memcpy(encoder->angles, coded, sizeof(coded));
 }
 
@@ -751,24 +771,19 @@ static int sound_of(struct port_voice_decoder *decoder, const float *a, const fl
 	return 1;
 }
 
-static int within(int value, int least, int most)
-{
-	return value < least ? least : value > most ? most : value;
-}
-
 /* Reads one half frame and returns its shape index and sign packed in
    one byte. It stores the pitch period and both gains in the decoder
    and writes the shape gain index to *gain_index. The second half gives
    the changes in period and shape gain index from the first half. */
 static int read_half(struct port_voice_decoder *decoder, const unsigned char *frame, int *at, int second, int *gain_index)
 {
-	int lag = (int)get_bits(frame, at, second ? 4 : 7), gain;
-	decoder->lag = within(second ? decoder->lag + lag - 8 : lag + LAG_MIN, LAG_MIN, LAG_MAX);
-	decoder->pitch_gain = pitch_gains[get_bits(frame, at, 3)];
-	gain = (int)get_bits(frame, at, second ? 4 : 5);
-	*gain_index = within(second ? *gain_index + gain - 8 : gain, 0, 31);
+	int lag = (int)get_bits(frame, at, second ? CHANGE_BITS : LAG_BITS), gain;
+	decoder->lag = within(second ? decoder->lag + lag - CHANGE_BIAS : lag + LAG_MIN, LAG_MIN, LAG_MAX);
+	decoder->pitch_gain = pitch_gains[get_bits(frame, at, PITCH_GAIN_BITS)];
+	gain = (int)get_bits(frame, at, second ? CHANGE_BITS : SHAPE_GAIN_BITS);
+	*gain_index = within(second ? *gain_index + gain - CHANGE_BIAS : gain, 0, SHAPE_GAIN_MAX);
 	decoder->shape_gain = shape_gain_of(*gain_index);
-	return (int)get_bits(frame, at, 8);
+	return (int)get_bits(frame, at, SHAPE_AND_SIGN_BITS);
 }
 
 /* Returns a random shape and sign for half of a lost frame.

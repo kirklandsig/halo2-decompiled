@@ -6,8 +6,9 @@ the current structure and the structure the game loads when the player enters th
 Other parts of the player use watch_value() to read game memory and globals_read() to test script flags."""
 
 from winplay.memory import watch_specs
-from winplay.player.common import TEAMS_AT_PEACE, TEAMS_AT_PEACE_AT, VOLUME_NONE
+from winplay.player.common import VOLUME_NONE
 from winplay.player.scripts_read import expr_calls, is_structure_wait, script_global_spec, structure_wanted
+from winplay.player.vitals import peace_mask_spec
 
 LEVEL_EQUAL = 13                                # the script function that compares two values for being the same
 STRUCTURE_NOW = "g_scenario_loaded_structure:u16"
@@ -24,7 +25,7 @@ CHANGES_KEPT, ROWS_TOLD = 40, 24                # the changes the report keeps, 
 def structure_specs():
     """Return watch specifications for the current structure index, the number of rows in the structure table
     and the alliances of team 1."""
-    return [STRUCTURE_NOW, STRUCTURE_COUNT, TEAMS_AT_PEACE % (TEAMS_AT_PEACE_AT + 2)]
+    return [STRUCTURE_NOW, STRUCTURE_COUNT, peace_mask_spec(1)]
 
 
 class Structures:
@@ -57,7 +58,10 @@ class Structures:
     def watch_value(self, spec):
         """One value of the going game by a watch's spec; None when it cannot be read."""
         parsed, _ = watch_specs([spec])
-        return self.program().value(*parsed) if parsed and self.program() else None
+        if not parsed:
+            return None
+        reader = self.program()
+        return reader.value(*parsed) if reader else None
 
     def structure_now(self):
         """The index of the level's current structure, or None."""

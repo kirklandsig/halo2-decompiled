@@ -8,6 +8,7 @@ import csv
 import json
 import math
 import os
+from unittest.mock import Mock
 
 from winplay import follow_pad, options, pad_notes, pad_scripts, paths, session, title_times
 from winplay.tests.support import HERE, capture, check, scratch_folder
@@ -29,8 +30,7 @@ def write_follow_source(folder):
 
 def campaign_script(play):
     """Return the timed campaign script's path, parsed steps and line count."""
-    path = pad_scripts.timed_script(play, play.find_script("campaign"))
-    steps, problems = play.read_script(path)
+    path, steps, problems = pad_scripts.timed_script(play, play.find_script("campaign"))
     assert not problems, problems
     with open(path) as f:
         return path, steps, sum(1 for _ in f)
@@ -66,15 +66,58 @@ def script_copied(text, delay, hold=0.0):
         return got
 
 
+def check_copied_step(original, copy):
+    """Check the parts of a script step that must survive a change in timing."""
+    for field in ("line", "note", "action", "words"):
+        assert copy[field] == original[field], (field, original, copy)
+
+
+@check
+def timed_script_reads():
+    """Read each candidate once, keeping only the selected script's steps and errors."""
+    play = Mock()
+    assert pad_scripts.timed_script(play, None) == (None, [], [])
+    play.read_script.assert_not_called()
+    with scratch_folder() as folder:
+        first = written(folder, "first.txt", "")
+        problems = [(1, "bad action")]
+        play.read_script.return_value = ([], problems)
+        assert pad_scripts.timed_script(play, first) == (first, [], problems)
+        play.read_script.assert_called_once_with(first)
+        play.read_script.return_value = ([{"wait": "screen"}], problems)
+        try:
+            pad_scripts.timed_script(play, first)
+        except SystemExit as error:
+            assert "there is no first-timed.txt" in str(error)
+        else:
+            raise AssertionError("a script with waits needs a timed copy")
+        timed = written(folder, "first-timed.txt", "")
+        play.read_script.reset_mock()
+        steps = [{"time": 0.5}]
+        play.read_script.side_effect = [([{"wait": "screen"}], problems), (steps, [])]
+        assert pad_scripts.timed_script(play, first) == (timed, steps, [])
+        assert [call.args[0] for call in play.read_script.call_args_list] == [first, timed]
+
+
+@check
+def repeat_limits():
+    """Count the round starting exactly at the limit and keep one even when the delay leaves no time."""
+    args = options.parser("").parse_args(["--then", "walk", "--then-at", "2", "--then-repeat"])
+    args.then_steps = [{"time": 3.0, "action": "release"}]
+    for seconds, expected in ((1, 1), (3, 1), (5.9, 1), (6, 2), (10000, pad_scripts.THEN_ROUNDS)):
+        args.seconds = seconds
+        assert pad_scripts.then_plan(args, None, [], 1)["rounds"] == expected
+
+
 @check
 def script_delay():
     """--script-delay: the run reads a copy of port/play's script with every step later, each line under its own number with
     its comment, and the report's notes still fit; port/play's file is not touched."""
     with Stage() as stage:
         steps, later = campaign_run(stage, "late", 1, "--script-delay", "12.5")
-        for a, b in zip(steps, later):
-            assert b["line"] == a["line"] and b["note"] == a["note"] and b["action"] == a["action"] and \
-                b["words"] == a["words"] and abs(b["time"] - a["time"] - 12.5) < 1e-6, (a, b)
+        for step, copy in zip(steps, later):
+            check_copied_step(step, copy)
+            assert abs(copy["time"] - step["time"] - 12.5) < 1e-6, (step, copy)
         report = stage.report("late")
         assert report["settings"]["script_delay"] == 12.5 and "every step 12.5 s later" in stage.text("late")
         pad = [p for p in report["summary"]["gamepad"] if "line" in p]
@@ -89,8 +132,9 @@ def script_delay():
 
 @check
 def script_hold():
-    """--script-hold: every press held that long or longer, the times as they were; a press with no hold of its own gets one, a
-    longer hold stays, other steps are left alone."""
+    """Extend unnumbered presses in the first script with numeric or omitted holds. Keep longer holds and other steps."""
+    for line in ("1 pad 2 press a-button 1", "1 press a-button 3r"):
+        assert pad_scripts.held_longer(line.split(), 8) == line.split()
     got = script_copied("1 press start-button 3 # a\n5 press a-button # b\n9 press a-button 12 # c\n"
                         "30 down x-button # d\n31 up x-button\n", 0, 8)
     assert [g["time"] for g in got] == [1.0, 5.0, 9.0, 30.0, 31.0], got
@@ -103,6 +147,7 @@ def script_hold():
                    for h, s in zip(held, steps) if h["action"] == "press"), held
         assert stage.report("held")["settings"]["script_hold"] == 7.5
         assert "every press held 7.5 s or longer" in stage.text("held")
+        assert "first script only, no pad number, numeric or omitted hold" in stage.text("held")
     return "presses held 8 and 7.5 s or longer"
 
 
@@ -123,9 +168,8 @@ def difficulty_taps():
         copy = os.path.join(stage.out, "easy", "gamepad-script.txt")
         got, problems = play.read_script(copy)
         assert not problems and len(got) == len(steps) + 1, problems
-        for a, b in zip(steps, got):
-            assert (a["line"], a["action"], a["words"], a["note"]) == (b["line"], b["action"], b["words"],
-                                                                      b["note"]), (a, b)
+        for step, copied in zip(steps, got):
+            check_copied_step(step, copied)
         tap = got[-1]
         assert tap["action"] == "tap" and tap["words"] == ["dpad-up"] and \
             abs(tap["time"] - (choose[0]["time"] + 3 - pad_scripts.DIFFICULTY_LEAD)) < 1e-6, tap
@@ -157,7 +201,7 @@ def second_script_copy():
         second, out = written(d, "second.txt", SECOND), os.path.join(d, "copy.txt")
         tsteps, problems = play.read_script(second)
         then = {"path": second, "at": 100.0, "length": 3.0, "rounds": 3}
-        pad_scripts.delayed_script(first, 5, out, 0, then)
+        pad_scripts.delayed_script(first, 5, out, 8, then)
         got, copy_problems = play.read_script(out)
         with open(out) as f:
             assert f.read().count("a test's second script") == 1, "a comment line repeated in every round"

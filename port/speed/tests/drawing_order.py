@@ -24,6 +24,20 @@ def named_corners():
           all(r.code != 0 and r.numbers[:1] == [200000] and r.numbers[-1] for r in runs[1:]), [r.line for r in runs[1:]])
 
 
+def queued_corners():
+    """A queued draw's triangles, each vertex kept once, against the triangles written out."""
+    what = "a queued draw's corners"
+    runs = host_test(what, "queued_corners_test.c", [(6000, n, "as set") for n in (0, 1)], without=["graphics_queue.c"])
+    if not runs:
+        return
+    # draws, joined, triangles, corners, vertices, counted from the start, given back, refused, wrong
+    ok, bad = right(runs, "6000 draws, ", 9)
+    numbers = [r.numbers for r in runs]
+    check(what + ": the same triangles in the same order, each vertex once, and the memory counted right", ok, bad)
+    check(what + ": thousands of draws joined, the count begun again, the memory given back and missing many times",
+          ok and all(n[1] > 10000 and n[4] * 3 < n[3] * 2 and n[5] > 40 and min(n[6:8]) > 3 for n in numbers), numbers)
+
+
 def hidden_blocks():
     """The hidden blocks of a triangle left out before its rows are walked, against the same scenes with the short way off,
     and with its check. One pixel at a time has no short way."""

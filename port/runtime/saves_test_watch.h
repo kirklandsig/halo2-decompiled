@@ -25,12 +25,12 @@ static bool g_refused, g_refuse_open;     /* a rename has been refused, and whet
 static const char *g_held;                /* another program holds the files whose paths end so against every open */
 static bool g_held_from_reading;          /* only against opens that read */
 static bool g_held_fast;                  /* against a rename and a delete too */
-static const char *g_untold;              /* the disk does not tell whether there is anything at the paths that end so */
-static const char *g_unlisted;            /* nor what is in the folders whose paths end so, */
-static int g_lists_left;                  /* once it has told so many times, */
-static int g_list_ends;                   /* or not beyond this many of its names (-1: none at all) */
-static void *g_ending_list;               /* the list being read of such a folder, */
-static int g_names_left;                  /* and how many names it still gives */
+static const char *g_refused_status_suffix; /* refuse status requests for paths ending in this suffix */
+static const char *g_unlisted;            /* folder suffix selected for listing failures */
+static int g_lists_left;                  /* complete listings allowed before a failure */
+static int g_list_ends;                   /* names returned before failure (-1 refuses the whole listing) */
+static void *g_ending_list;               /* listing to interrupt */
+static int g_names_left;                  /* names left before interrupting it */
 static bool g_hold_names;                 /* another program is in the way of each rename to savename.port */
 static int g_let_renames = -1;            /* save rename attempts this limit still lets through to the host (-1 means no limit) */
 static bool g_break_in_place;             /* each write into a save's own file fails in the middle */
@@ -65,7 +65,7 @@ static void unwatch()
 	g_end_in_the_save = false;
 	g_refuse_name = g_refuse_whole = 0;
 	g_refused = g_refuse_open = g_hold_names = g_break_in_place = g_fail_flush = g_empty_write = g_server = g_filled = false;
-	g_held = g_untold = g_unlisted = NULL;
+	g_held = g_refused_status_suffix = g_unlisted = NULL;
 	g_held_from_reading = g_held_fast = false;
 	g_lists_left = 0;
 	g_list_ends = -1;
@@ -174,6 +174,14 @@ static bool is_held_fast(const char *path) { return g_held_fast && g_held && end
 
 static void name_changes(const char *from, const char *to);
 
+/* Track whether a power cut would lose the contents of this open file. */
+static void update_flush_state(int file, bool unflushed)
+{
+	const char *path = g_power ? path_of(file) : NULL;
+	if (path)
+		behind(path, unflushed);
+}
+
 extern "C"
 {
 #ifdef PORT_ARM64_32
@@ -192,12 +200,10 @@ host_write_result __cdecl HOST_WRITE(__wrap_)(int file, const void *bytes, unsig
 				printf("CUT in the save itself\n"); /* this end can cost it */
 			fflush(NULL);
 			HOST_WRITE(__real_)(file, bytes, size / 2);
-			if (g_power && path_of(file))
-				behind(path_of(file), true);
+			update_flush_state(file, true);
 			end_here();
 		}
-		if (g_power && path_of(file))
-			behind(path_of(file), true);
+		update_flush_state(file, true);
 		if (g_watch)
 			g_writes_since_flush++;
 		if (g_empty_write)
@@ -260,8 +266,7 @@ int __cdecl HOST_FLUSH(__wrap_)(int file)
 			return -1;
 		}
 		g_writes_since_flush = 0;
-		if (g_power && path_of(file))
-			behind(path_of(file), false);
+		update_flush_state(file, false);
 	}
 	if (g_folder_file == file + 1)
 		g_name_count = 0;
@@ -440,7 +445,7 @@ int __cdecl HOST_OPEN(__wrap_)(const char *path, int flags, int mode)
 /* Refuse both kinds of status request for paths with the selected suffix. */
 static bool refuse_status(const char *path)
 {
-	if (!g_untold || !ends_so(path, g_untold))
+	if (!g_refused_status_suffix || !ends_so(path, g_refused_status_suffix))
 		return false;
 	host_error(HOST_REFUSED);
 	return true;

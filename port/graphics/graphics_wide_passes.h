@@ -1,0 +1,169 @@
+/* port/graphics/graphics_wide_passes.h: what graphics_pixel_lanes_passes.h
+   keeps of a pass over the screen from one group of pixels to the next, for
+   both forms of eight. A part of graphics_wide.c. */
+
+#define PORT_EVEN_TEXELS 16      /* texels a pass's stages read at a pixel, four a stage */
+#define PORT_EVEN_FAR 4096.0f    /* how far out a place in texels may lie */
+#define PORT_EVEN_COLUMNS 640
+static int port_pixel_even_value = -1;
+
+/* Fills the 25 inputs to PORT_W(span) for eight pixels starting at COLUMN on ROW.
+   The first argument supplies the triangle data for the ordinary raster calculation. */
+typedef void (*port_even_places)(void const *of, long column, long row, void *inputs);
+
+static struct __attribute__((aligned(64))) port_wide_even
+{
+	int texels, stages;
+	int scaled;                      /* some stage steps other than a texel a pixel, or lies off the grid: ROWS, below */
+	int plain;                       /* every stage reads its four parts, none a gray */
+	int moved;                       /* stage 2's place comes from a texel: modes 17 and 9 */
+	int given;                       /* some stage's places are off the grid: from PLACES */
+	port_even_places places;
+	void const *of;
+	long row;                                  /* the row AT is for */
+	struct
+	{
+		uint32_t const *at;                    /* column 0's texel on that row */
+		BYTE const *bits;
+		size_t pitch;
+		int x, y, last;                        /* its place from the pixel's; the last row */
+		int hold;                              /* held at the first and last row, else come round */
+		unsigned parts;                        /* those a stage weighs */
+	} texel[PORT_EVEN_TEXELS];
+	struct
+	{
+		int slot, weighed, own, grey;
+		uint32_t dark;                         /* port_even_dark_bits */
+		int from[4];                           /* its four texels (the first alone when it weighs none) */
+		float a, b;
+	} stage[PORT_TEXTURE_STAGES];
+	/* the rows weighed along themselves, of the thread that walks the band */
+	struct port_even_rows *rows;
+	struct
+	{
+		int top, bottom;                       /* which of its two rows (bottom -1: it weighs one) */
+		float b;
+	} between[PORT_TEXTURE_STAGES];
+} port_wide_evens[PORT_PLAN_BANDS];
+
+/* Each stage caches the texel columns and horizontal weights for a pass,
+   plus two rows of horizontally filtered values scaled by 2^24.
+   Matching across lets the next triangle reuse the columns and weights.
+   Matching both across and down lets it reuse the rows too
+   (PORT_W(even_stage_of)). */
+#define PORT_EVEN_UNITS (PORT_EVEN_COLUMNS / 8 + 1)
+enum { PORT_EVEN_LIT = 1, PORT_EVEN_DARK };    /* eight columns worked out: some texel counts, or all leave a pixel as it is */
+struct port_even_rows
+{
+	struct port_even_stage
+	{
+		struct port_even_across
+		{
+			long from, to;                     /* the columns, FROM a multiple of eight */
+			float x, step;                     /* column 0's place in texels, and the step */
+			float corner, scale;               /* GIVEN: the first corner's coordinate at X, a STEP a column, */
+			int last, wrap, linear, given;     /* and the texels a unit */
+		} across;
+		struct port_even_down
+		{
+			unsigned long draw;                /* the plan's number, new for each draw */
+			BYTE const *bits;
+			size_t pitch;
+			float y, step, corner, scale;
+			int last, wrap, own, given;
+			uint32_t dark;                     /* port_even_dark_bits */
+		} down;
+		long of[2];                            /* the texture's rows held (-1: none) */
+		unsigned char have[2][PORT_EVEN_UNITS];   /* which eight columns of each are worked out (0: not yet) */
+		unsigned char how[PORT_EVEN_UNITS];    /* how eight columns' texels are read (PORT_W(even_fill)) */
+		int __attribute__((aligned(32))) at[2][8 * PORT_EVEN_UNITS];
+		float __attribute__((aligned(32))) a[8 * PORT_EVEN_UNITS];
+		float __attribute__((aligned(32))) number[2][4][8 * PORT_EVEN_UNITS];
+	} stage[PORT_TEXTURE_STAGES];
+};
+static __thread struct port_even_rows *port_even_rows_own;
+
+/* a triangle of a pass, as the raster stage gives it: its first corner's four stages'
+   coordinates, their changes across and down, the corner's place, and the triangle's
+   columns */
+struct port_even_triangle
+{
+	float const (*corner)[4], (*across)[4], (*down)[4];
+	float fx, fy;
+	long left, right;
+};
+
+/* whether passes go by rows at all */
+static int port_even_on(void)
+{
+	if (port_pixel_even_value < 0)
+	{
+		char const *asked = getenv("HALO2_PORT_PIXEL_EVEN");
+		port_pixel_even_value = !(asked && strcmp(asked, "0") == 0);
+	}
+	return port_pixel_even_value;
+}
+
+/* the calling thread's rows, on a cache line, kept to its end; NULL without memory */
+static struct port_even_rows *port_even_rows_ready(void)
+{
+	if (!port_even_rows_own)
+	{
+		char *room = (char *)calloc(1, sizeof(struct port_even_rows) + 64);
+		if (room)
+			port_even_rows_own = (struct port_even_rows *)(void *)(room + (64 - ((size_t)room & 63)));
+	}
+	return port_even_rows_own;
+}
+
+/* The bits of a texel's word of STAGE that are all 0 where the draw leaves the pixel as it was
+   (port_pixel_plan_dark); 0 where the stage's texels alone do not say so. */
+static uint32_t port_even_dark_bits(struct port_pixel_plan const *plan, DWORD stage)
+{
+	return port_wide_bits_of(plan->dark ? plan->dark_parts[stage] : 0);
+}
+
+/* where a stage's texels lie as words in rows: in the texture itself, or in its level
+   kept worked out; 0 when neither is available */
+static int port_even_words(struct port_plan_texture const *t, BYTE const **bits, size_t *pitch)
+{
+	struct port_plan_level const *l = &t->level[0];
+	struct port_kept_level const *kept;
+	if (t->flat == PORT_FLAT_ROWS)
+	{
+		*bits = l->s.bits;
+		*pitch = l->s.pitch;
+		return 1;
+	}
+	kept = port_kept_at(l);
+	if (!kept)
+		return 0;
+	*bits = (BYTE const *)kept->texels;
+	*pitch = (size_t)kept->row * 4;
+	return 1;
+}
+
+/* Returns the index of a texel read shared by stages of this pass.
+   X and Y are offsets from the pixel's position in the texture at BITS.
+   Reuse an entry with the same source, offsets, row stride and vertical
+   addressing rules. Otherwise add one. */
+static int port_even_texel(struct port_wide_even *e, struct port_plan_texture const *t, BYTE const *bits, size_t pitch,
+	int x, int y)
+{
+	struct port_plan_level const *l = &t->level[0];
+	int const hold = l->wrap_v == ~(DWORD)0, last = l->limits_and_wrap_w[1];
+	int j;
+	for (j = 0; j < e->texels; j++)
+		if (e->texel[j].bits == bits && e->texel[j].x == x && e->texel[j].y == y && e->texel[j].pitch == pitch &&
+			e->texel[j].last == last && e->texel[j].hold == hold)
+			return j;
+	e->texel[j].bits = bits;
+	e->texel[j].pitch = pitch;
+	e->texel[j].x = x;
+	e->texel[j].y = y;
+	e->texel[j].last = last;
+	e->texel[j].hold = hold;
+	e->texel[j].parts = 0;
+	e->texels++;
+	return j;
+}

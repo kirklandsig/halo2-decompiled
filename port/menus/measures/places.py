@@ -6,7 +6,7 @@ import struct
 from measures.layout import (
     ENGINE, MAP_GLOBALS, OBJECTS, RULES_DATA, RULES_OBJECTS, RULES_TAG, SCENARIO, TICKS)
 from measures.level_things import level_census, object_address
-from measures.variant import VARIANT_AT, VARIANT_SIZE
+from measures.variant import FIELDS, VARIANT_AT, VARIANT_SIZE
 from runner.facts import GAME_OPTIONS, VARIANT_ENGINE
 from runner.memory import read_block, read_word
 from runner.screens import POOL_DATA
@@ -16,7 +16,8 @@ from runner.screens import POOL_DATA
 # globals' vehicles and weapon stations (c_engine_equipment::choose)
 PLACES, PLACE_SIZE, STATES_AT, STATE_SIZE = 0x120, 0x90, 0x7dc, 8
 PLACE_SECONDS, PLACE_KIND, PLACE_GROUP = 0xe, 0x14, 0x58
-RESPAWN_AT, CHOICES_AT = 0xcc, 0xcd                     # in the variant: setting 0x4b, and 0x4c and on by kind of place
+# Vehicle respawn and the first of seven consecutive choices by placement kind.
+RESPAWN_AT, CHOICES_AT = FIELDS[0x4b][1], FIELDS[0x4c][1]
 RULES_OBJECT_COUNT = 12
 # A tag reference holds a four-byte group followed by a handle whose low 16 bits are the tag number.
 REFERENCE_FORMAT = struct.Struct("<4xH2x")
@@ -26,10 +27,13 @@ COLLECTIONS = b"cmti", b"chev"                          # the tags that name sev
 # one place: its number and kind, the SECONDS the map gives until the next thing, the tags of the things it NAMES, the
 # tag of what STANDS there or None, and the seconds still to WAIT
 MapPlace = collections.namedtuple("MapPlace", "index kind seconds names stands wait")
+# The saved table omits the list of tags the map names.
+SavedPlace = collections.namedtuple("SavedPlace", "index kind seconds stands wait")
 # Watch a full countdown if it fits PLACES_WATCH game seconds with slack. Allow PLACES_SLOW real seconds.
 PLACES_WATCH, PLACES_SLOW = 150.0, 220.0
 # how far from its time a wait may run out: the count is in whole seconds
 CAME_SLACK = 3.0
+COUNTDOWN_TOLERANCE_SECONDS = 2
 # CHOICES maps each placement kind and setting value to an index in the multiplayer rules' object list.
 # NOTHING leaves the place empty. ANY allows any numbered choice for that kind.
 # A setting value missing from the table keeps the map's choice.
@@ -64,12 +68,17 @@ def wait_right(asks, seen, tick):
     or the time left at TICK if the countdown started with the level."""
     if asks < 0:
         return seen < 0
-    return seen == asks - 1 or abs(asks - 1 - (tick or 0) // TICKS - seen) <= 2
+    return seen == asks - 1 or abs(asks - 1 - (tick or 0) // TICKS - seen) <= COUNTDOWN_TOLERANCE_SECONDS
 
 
 def came_right(asks, tick):
     """Whether a wait that ran out at the level's TICK was one of ASKS seconds, which the level began with."""
     return asks >= 0 and abs(tick / TICKS - asks) <= CAME_SLACK
+
+
+def read_saved_places(rows):
+    """Give the fields of the rows that a table has kept as JSON their names again (map_places)."""
+    return [SavedPlace(*row) for row in rows]
 
 
 def judge_map_places(got):
@@ -79,9 +88,10 @@ def judge_map_places(got):
     out, objects = [], got["objects"]
     if not got["places"] or len(objects) != RULES_OBJECT_COUNT:
         return [("vehicles", "a map with places for them", "none", False)]
+    places = read_saved_places(got["places"])
     others = got.get("others", [])
     for kind in sorted(CHOICES):
-        those = [p for p in got["places"] if p[1] == kind and p[0] not in others]
+        those = [p for p in places if p.kind == kind and p.index not in others]
         value = got["choices"][kind - 1]
         asked = CHOICES[kind].get(value)
         if not those:
@@ -95,12 +105,12 @@ def judge_map_places(got):
             choice = "one of several"
         else:
             allowed, choice = [objects[asked]], "number %d of the rules' list" % asked
-        wrong = sum(allowed is not None and p[3] not in allowed for p in those)
-        empty = sum(p[3] is None for p in those)
+        wrong = sum(allowed is not None and p.stands not in allowed for p in those)
+        empty = sum(p.stands is None for p in those)
         out.append(("places %d" % kind,
                     "setting 0x%x at %d: %s at %d places" % (0x4b + kind, value, choice, len(those)),
                     "%d empty, %s" % (empty, "as asked" if not wrong else "%d not as asked" % wrong), not wrong))
-    seconds = dict((p[0], p[2]) for p in got["places"])
+    seconds = {p.index: p.seconds for p in places}
     waits = [(respawn_seconds(seconds[place], got["respawn"]), wait) for place, wait in got["waits"]]
     ended = {what: [(respawn_seconds(seconds[place], got["respawn"]), tick) for place, tick in got.get(what, [])]
              for what in ("came", "again")}
@@ -162,9 +172,8 @@ def read_places(probe, kinds):
 
 
 def map_places(probe):
-    """The map's places for vehicles and weapon stations, as the table keeps them: [place, kind, seconds, the tag of
-    what stands there or None, the seconds until the next]."""
-    return [[p.index, p.kind, p.seconds, p.stands, p.wait] for p in read_places(probe, CHOICES)]
+    """The map's places for vehicles and weapon stations, as the table keeps them."""
+    return [SavedPlace(p.index, p.kind, p.seconds, p.stands, p.wait) for p in read_places(probe, CHOICES)]
 
 
 def watch_map_places(probe):
@@ -177,13 +186,14 @@ def watch_map_places(probe):
     data = rules_address(probe)
     listed = read_word(probe.mem, data and data + RULES_OBJECTS)
     objects = read_tag_numbers(probe.mem, listed, RULES_OBJECT_COUNT)
-    first = map_places(probe)
-    got = {"name": probe.name, "tick": probe.tick, "what": "places", "level": level_census(probe), "places": first,
+    places = map_places(probe)
+    got = {"name": probe.name, "tick": probe.tick, "what": "places", "level": level_census(probe), "places": places,
            "bytes": raw[VARIANT_ENGINE:].hex() if raw else "", "respawn": raw[RESPAWN_AT] if raw else 0,
            "choices": list(raw[CHOICES_AT:CHOICES_AT + len(CHOICES)]) if raw else [],
            "objects": objects}
-    waits, came, again = dict((p[0], {p[4]}) for p in first if p[3] is None), {}, {}
-    last = dict((p[0], p[4]) for p in first)
+    waits = {p.index: {p.wait} for p in places if p.stands is None}
+    last = {p.index: p.wait for p in places}
+    came, again = {}, {}
 
     def see():
         for place, _, _, stands, wait in map_places(probe):
@@ -195,7 +205,8 @@ def watch_map_places(probe):
                     again.setdefault(place, probe.tick)
                 last[place] = wait
     if waits:
-        longest = max(max(respawn_seconds(p[2], got["respawn"]) for p in first if p[0] in waits) * 1.1 + 5, 20.0)
+        delays = (respawn_seconds(p.seconds, got["respawn"]) for p in places if p.index in waits)
+        longest = max(max(delays) * 1.1 + 5, 20.0)
         # For longer countdowns, sample for PLACES_WATCH real seconds and judge the remaining time.
         if longest <= PLACES_WATCH:
             whole, limit = probe.ticks(longest * TICKS), PLACES_SLOW

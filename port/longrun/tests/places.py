@@ -84,6 +84,8 @@ def game_names():
     gone = [name for name in names if not there(name)]
     bad = check(not gone, "the game's records still have the names the scripts look for", ", ".join(gone))
 
+    # Compare counts only. The true counts must match, with two false assignments in
+    # cutscene_begin and one in SCENE_BEGINS. This cannot tell which fields were set.
     # cutscene_begin also clears g_cutscene_object_shadows_enabled, which SCENE_BEGINS leaves alone.
     begins = re.search(r"\nvoid cutscene_begin\(void\)\n.*?\n}\n", text, re.S).group(0)
     sets = [what for _, _, what in SCENE_BEGINS]

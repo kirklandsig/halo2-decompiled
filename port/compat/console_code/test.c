@@ -47,10 +47,10 @@ static void tell_shape(struct function const *f)
 			printf("%s ", best.way.where[i] == STACK_ARGUMENT ? "stack" :
 				best.way.where[i] == LEFT_OUT ? "nowhere" : places[best.way.where[i]]);
 	printf("(%d of %d tries far off)%s\n", best.far, TRIES, best.way.from_unit ? ", back on the float unit" : "");
-	for (i = 0; i < shape.blocks * NUMBERS; i++)
+	for (i = 0; i < shape.blocks * WORDS_PER_BLOCK; i++)
 		if (shape.kind[i] != NUMBER || shape.truths[i])
 		{
-			printf("# block %d, +0x%x: ", i / NUMBERS + 1, i % NUMBERS * 4);
+			tell_block_position(i);
 			printf(shape.kind[i] == POINTER ? "points to block %d\n" : shape.kind[i] == WHOLE ? "a small number\n" :
 				"has truths\n", shape.to[i] + 1);
 		}
@@ -62,7 +62,7 @@ static void tell_causes(struct function const *f, struct trial *input)
 	const unsigned sign_and_two_fraction_bits = 0x80400040u;
 	int i;
 	show = 0;
-	for (i = 0; i < shape.blocks * NUMBERS; i++)
+	for (i = 0; i < shape.blocks * WORDS_PER_BLOCK; i++)
 	{
 		const unsigned word = input->words[i];
 		if (shape.kind[i] == POINTER)
@@ -70,7 +70,7 @@ static void tell_causes(struct function const *f, struct trial *input)
 		input->words[i] = shape.kind[i] == WHOLE ? !word : word ^ sign_and_two_fraction_bits;
 		if (compare_with_best_way(f, input) == SAME)
 			printf("#     by block %d, +0x%x: %08x (%.9g)\n",
-				i / NUMBERS + 1, i % NUMBERS * 4, word, *(float const *)&word);
+				i / WORDS_PER_BLOCK + 1, i % WORDS_PER_BLOCK * 4, word, *(float const *)&word);
 		input->words[i] = word;
 	}
 }
@@ -92,7 +92,8 @@ static int difference_of(struct function const *f, unsigned number, struct trial
 /* Whether the way found may be wrong: another fits as well, or nearly as well where this one has answers far off. */
 static int is_doubtful(void)
 {
-	return best.next == best.score || (best.far && best.next * 20 >= best.score * 19);
+	enum { DOUBTFUL_RUNNER_UP_PERCENT = 95 };
+	return best.next == best.score || (best.far && best.next * 100 >= best.score * DOUBTFUL_RUNNER_UP_PERCENT);
 }
 
 /* Counts fresh inputs on which the port and console functions differ after learning the layout and calling convention.

@@ -26,6 +26,7 @@
 #include "online_bytes.h"
 #include "online_host.h"   /* the headset's push to talk and what was heard */
 #include "test_checks.h"
+#include "voice_speakers_test.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -56,22 +57,6 @@ int __attribute__((cdecl)) port_test_pitch(const char *name, int skip);
 void __attribute__((cdecl)) port_test_remove(const char *name);
 int __attribute__((cdecl)) port_test_thread_stacks(const char *name, unsigned long *recording, unsigned long *playing);
 int __attribute__((cdecl)) port_test_overflow_run(void);
-/* the tests' stand-in for the sound device's voice source
-   (voice_speakers_test_stand_in.c): what the host side asked
-   of the speakers */
-struct port_test_speakers
-{
-	unsigned int routes;
-	unsigned int route_talker;
-	const void *route_bins;
-	unsigned int enables;
-	int on[20];
-	unsigned int fed[20];       /* samples fed to each talker while it was on */
-	unsigned int feeds;
-	unsigned int last_count;
-};
-void PORT_NET_CALL port_test_speakers_reset(void);
-const port_test_speakers *PORT_NET_CALL port_test_speakers_get(void);
 }
 
 /* the game's socket address (network_socket.cpp's s_socket_address) */
@@ -242,14 +227,20 @@ static XNetStartupParams test_parameters(void)
 	return parameters;
 }
 
+/* the secure layer started anew, so that the settings are read again */
+static void restart_xnet(void)
+{
+	XNetStartupParams parameters = test_parameters();
+	XNetStartup(&parameters);
+}
+
 /* starts the network with this port base; an open QoS socket keeps its old port */
 static void set_base(unsigned base)
 {
 	char text[16];
 	sprintf(text, "%u", base);
 	port_test_setenv("PORT_ONLINE_PORT_BASE", text);
-	XNetStartupParams parameters = test_parameters();
-	XNetStartup(&parameters);
+	restart_xnet();
 }
 
 /* the console address the port gives a machine with a set host address (online_machines.cpp,
@@ -258,20 +249,19 @@ static void set_base(unsigned base)
 static XNADDR test_console_address(DWORD host, unsigned base)
 {
 	XNADDR address;
-	BYTE *bytes = (BYTE *)&address;
 	memset(&address, 0, sizeof(address));
 	const BYTE parts[6] = { (BYTE)(host >> 24), (BYTE)(host >> 16), (BYTE)(host >> 8), (BYTE)host,
 		(BYTE)(base >> 8), (BYTE)base };
-	memcpy(bytes, parts, 4);
-	memcpy(bytes + 8, parts + 4, 2);
-	memcpy(bytes + 0xa, parts, 6);
+	memcpy(&address.ina, parts, sizeof(address.ina));
+	memcpy(&address.wPortOnline, parts + sizeof(address.ina), sizeof(address.wPortOnline));
+	memcpy(address.abEnet, parts, sizeof(address.abEnet));
 	return address;
 }
 
 /* the game's byte swap (transport_title_address_update, transport_address_to_secure_xnet_ip) */
 static DWORD byte_swap(DWORD v)
 {
-	return (((v & 0xff0000) | (v >> 16)) >> 8) | (((v << 16) | (v & 0xff00)) << 8);
+	return __builtin_bswap32(v);
 }
 
 /* transport_address_to_secure_xnet_ip 0x7aec0's test of a secure address, as
@@ -376,7 +366,7 @@ static void addresses(void)
 	XNADDR own;
 	memset(&own, 0xcc, sizeof(own));
 	DWORD flags = XNetGetTitleXnAddr(&own);
-	check(flags != XNET_GET_XNADDR_PENDING && flags != XNET_GET_XNADDR_NONE && (flags & 0x1c) != 0,
+	check(flags != XNET_GET_XNADDR_PENDING && flags != XNET_GET_XNADDR_NONE && (flags & XNET_GET_XNADDR_STATIC) != 0,
 		"title address: there, with the bits transport_title_address_update tests");
 	check(byte_swap(own.ina.s_addr) == test_loopback, "its host address is the one set, byte-swapped as the game keeps it");
 	XNADDR expected = test_console_address(test_loopback, 0);
@@ -391,7 +381,7 @@ static void addresses(void)
 
 	/* transport_security_get_address 0x7adf0 */
 	IN_ADDR in;
-	check(XNetXnAddrToInAddr(&own, &kid, &in) == 0 && byte_swap(in.s_addr) == 0x7f000001UL,
+	check(XNetXnAddrToInAddr(&own, &kid, &in) == 0 && byte_swap(in.s_addr) == test_loopback,
 		"the machine's own console address: 127.0.0.1 (network_session_join joins nothing there)");
 	XNKID stranger;
 	memset(&stranger, 0x77, sizeof(stranger));
@@ -445,8 +435,7 @@ static void addresses(void)
 		"its peers go with it");
 	check(XNetRegisterKey(&kid, &key) == 0 && XNetCleanup() == 0 && XNetUnregisterKey(&kid) != 0,
 		"XNetCleanup drops every key");
-	XNetStartupParams parameters = test_parameters();
-	XNetStartup(&parameters);
+	restart_xnet();
 }
 
 #include "online_native_test_probes.h"
@@ -695,11 +684,11 @@ static bool free_link_base(unsigned *base)
    an unsigned 32-bit number. Anyone who can predict the next search
    number can send it first. The copy then drops its own search as a
    duplicate. */
-static void numbers_tell_nothing(long s, long reader)
+static void check_broadcast_number_spacing(long s, long reader)
 {
 	const test_socket_address everyone = test_ipv4(0xffffffffUL, 1001);
 	DWORD last = 0;
-	bool told = false;
+	bool too_close = false;
 	int count = 0;
 	for (; count < 16; count++)
 	{
@@ -710,10 +699,10 @@ static void numbers_tell_nothing(long s, long reader)
 		if (!wait_readable(reader, 2000) || port_net_receive_frame((int)reader, &frame, buffer, sizeof(buffer), &from) != 1 || !frame.again)
 			break;
 		DWORD number = port_read_le32(frame.number);
-		told = told || (count && number - last + 256 < 512);
+		too_close = too_close || (count && number - last + 256 < 512);
 		last = number;
 	}
-	check(count == 16 && !told, "broadcasts: the number of one says nothing of the next one's");
+	check(count == 16 && !too_close, "broadcasts: the number of one says nothing of the next one's");
 }
 
 static const char session_query[] = "session query";
@@ -772,7 +761,7 @@ static void broadcasts(void)
 		"this copy's own base gets it too, as a console hears its own broadcast");
 	check(!wait_readable(s_listed, 50), "the listed base gets it once (a base listed twice is sent once)");
 	check(!wait_readable(s_unlisted, 300), "a base not listed does not get it");
-	numbers_tell_nothing(s_own, s_listed);
+	check_broadcast_number_spacing(s_own, s_listed);
 	read_out(s_own);
 
 	/* PORT_ONLINE_BROADCAST names the address; one that does not read is
@@ -820,13 +809,12 @@ static void link_down(void)
 {
 	XNADDR address;
 	port_test_setenv("PORT_ONLINE_ADDRESS", "off");
-	XNetStartupParams parameters = test_parameters();
-	XNetStartup(&parameters);
+	restart_xnet();
 	check(XNetGetEthernetLinkStatus() == 0, "PORT_ONLINE_ADDRESS=off: the link is down (the game stays offline)");
 	memset(&address, 0xff, sizeof(address));
 	check(XNetGetTitleXnAddr(&address) == XNET_GET_XNADDR_NONE && all_zero(&address, sizeof(address)), "and there is no title address");
 	port_test_setenv("PORT_ONLINE_ADDRESS", NULL);
-	XNetStartup(&parameters);
+	restart_xnet();
 	bool up = (XNetGetEthernetLinkStatus() & XNET_ETHERNET_LINK_ACTIVE) != 0;
 	DWORD flags = XNetGetTitleXnAddr(&address);
 	check(up == (flags != XNET_GET_XNADDR_NONE), "from the host's interfaces: the link is up exactly when there is a title address");
@@ -842,7 +830,7 @@ static void voice_overflow(void)
 {
 	static const char spoken[] = "voice-overflow-spoken.wav", played[] = "voice-overflow-played.raw";
 	XUID five = test_talker(5);
-	port_test_speech(spoken, 8000);
+	port_test_speech(spoken, PORT_VOICE_CODEC_RATE);
 	port_test_setenv("PORT_TEST_SERVER_SPOKEN", spoken);
 	port_test_setenv("PORT_TEST_SERVER_HEARD", played);
 	sound_settings(NULL, "host", "host");
@@ -868,14 +856,20 @@ static void by_the_tests_clock(void (*part)(void))
 	port_test_clock(0);
 }
 
+/* Start the test on this machine's loopback address with no port offset. */
+static void start_on_loopback(void)
+{
+	port_test_setenv("PORT_ONLINE_ADDRESS", "127.0.0.1");
+	port_test_setenv("PORT_ONLINE_PORT_BASE", "0");
+	startup();
+}
+
 int __cdecl main(void)
 {
 	test_second second;
 	if (port_test_overflow_run())
 	{
-		port_test_setenv("PORT_ONLINE_ADDRESS", "127.0.0.1");
-		port_test_setenv("PORT_ONLINE_PORT_BASE", "0");
-		startup();
+		start_on_loopback();
 		voice_overflow();
 		return 2;
 	}
@@ -888,9 +882,7 @@ int __cdecl main(void)
 		startup();
 		client(&second.host, &second.kid, &second.key, second.base);
 	}
-	port_test_setenv("PORT_ONLINE_ADDRESS", "127.0.0.1");
-	port_test_setenv("PORT_ONLINE_PORT_BASE", "0");
-	startup();
+	start_on_loopback();
 	by_the_tests_clock(accounts);
 	datagrams();
 	streams();

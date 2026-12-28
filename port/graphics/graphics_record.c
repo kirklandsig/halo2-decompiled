@@ -77,7 +77,6 @@ static void port_record_at_exit(void)
    Later push buffers share the first recording's file and counts. */
 void port_record_open(void)
 {
-	static int registered;
 	char const *path = getenv("HALO2_PORT_PUSH_RECORD");
 	if (!path || !*path || strlen(path) >= sizeof port_record.path)
 		return;
@@ -86,10 +85,6 @@ void port_record_open(void)
 		memset(&port_record, 0, sizeof port_record);
 		strcpy(port_record.path, path);
 		port_record.active = 1;
-	}
-	if (!registered)
-	{
-		registered = 1;
 		atexit(port_record_at_exit);
 	}
 }

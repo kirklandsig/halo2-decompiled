@@ -157,16 +157,21 @@ static const struct
 
 /* ---- the maps ---- */
 
+/* Combine the maker and product numbers in the order used by the device list. */
+static unsigned long port_joy_combine_ids(unsigned short maker, unsigned short product)
+{
+	return (unsigned long)maker << 16 | product;
+}
+
 /* the fields of a player's line for the model; NULL when the line is for
    another pad, another system or another way to read pads */
 static const char *port_joy_line(const char *line, const char *end, unsigned long model)
 {
-	unsigned char guid[16];
-	const size_t guid_field_length = 2 * sizeof(guid) + 1; /* two hex digits per byte, then the comma */
+	unsigned char guid[PORT_GUID_BYTES];
 	if (port_map_line(&line, end, "Windows", guid) != PORT_MAP_GOOD ||
-		((unsigned long)(guid[4] | guid[5] << 8) << 16 | (unsigned long)(guid[8] | guid[9] << 8)) != model)
+		port_joy_combine_ids(port_guid_read(guid, PORT_GUID_VENDOR), port_guid_read(guid, PORT_GUID_PRODUCT)) != model)
 		return NULL;
-	return line + guid_field_length;
+	return line + PORT_GUID_FIELD_LENGTH;
 }
 
 /* Returns the fields after the GUID in the last applicable Windows map line for the model,
@@ -222,41 +227,41 @@ static const char *port_joy_own_map(unsigned long model);
 static const char port_joy_form_of_4[] = PORT_JOY_PLAYSTATION_4, port_joy_form_of_3[] = PORT_JOY_PLAYSTATION_3;
 
 /* Cache the port's map file and SDL's. port_joy_find reads SDL's on demand. */
-static const char *port_joy_file, *port_joy_other_file;
+static const char *port_joy_player_file, *port_joy_sdl_file;
 
 /* Read the port's file once and check both of the port's map settings. */
 static void port_joy_load_player_maps(void)
 {
 	const char *lines = port_setting("HALO2_PORT_GAMEPAD_MAP");
-	if (port_joy_file)
+	if (port_joy_player_file)
 		return;
-	port_joy_file = port_joy_file_text("HALO2_PORT_GAMEPAD_MAP_FILE");
+	port_joy_player_file = port_joy_file_text("HALO2_PORT_GAMEPAD_MAP_FILE");
 	if (lines)
 		port_map_tell("HALO2_PORT_GAMEPAD_MAP", lines, strlen(lines), "Windows");
-	if (*port_joy_file)
-		port_map_tell("HALO2_PORT_GAMEPAD_MAP_FILE", port_joy_file, strlen(port_joy_file), "Windows");
+	if (*port_joy_player_file)
+		port_map_tell("HALO2_PORT_GAMEPAD_MAP_FILE", port_joy_player_file, strlen(port_joy_player_file), "Windows");
 }
 
 /* Return the model's map fields from the first source that supplies them,
-   or NULL if none does. Set *CHOSEN to 1 if the port's own settings
+   or NULL if none does. Set *SKIP_REPORTS to 1 if the port's own settings
    supply the map and to 0 otherwise. A launcher can set SDL's two
    settings even for pads that need no map. */
-static const char *port_joy_find(unsigned long model, size_t *length, int *chosen)
+static const char *port_joy_find(unsigned long model, size_t *length, int *skip_reports)
 {
 	const char *fields = port_joy_text_map(port_setting("HALO2_PORT_GAMEPAD_MAP"), model, length);
 	if (!fields)
-		fields = port_joy_text_map(port_joy_file, model, length);
-	*chosen = fields != NULL;
+		fields = port_joy_text_map(port_joy_player_file, model, length);
+	*skip_reports = fields != NULL;
 	/* A pad with its own reader needs only the player's choice. Probing
 	   its shape here would load the system joystick calls too soon. */
-	if (*chosen || port_host_report_pad(model))
+	if (*skip_reports || port_host_report_pad(model))
 		return fields;
 	fields = port_joy_text_map(port_setting("SDL_GAMECONTROLLERCONFIG"), model, length);
 	if (!fields)
 	{
-		if (!port_joy_other_file)
-			port_joy_other_file = port_joy_file_text("SDL_GAMECONTROLLERCONFIG_FILE");
-		fields = port_joy_text_map(port_joy_other_file, model, length);
+		if (!port_joy_sdl_file)
+			port_joy_sdl_file = port_joy_file_text("SDL_GAMECONTROLLERCONFIG_FILE");
+		fields = port_joy_text_map(port_joy_sdl_file, model, length);
 	}
 	if (!fields && (fields = port_joy_own_map(model)) != NULL)
 		*length = strlen(fields);
@@ -264,15 +269,15 @@ static const char *port_joy_find(unsigned long model, size_t *length, int *chose
 }
 
 /* Return the model's map fields or NULL if there is no map for the game.
-   Set *CHOSEN to 1 if the report reader must skip this model. Either the
+   Set *SKIP_REPORTS to 1 if the report reader must skip this model. Either the
    port's own settings supply a map or a launcher's list keeps the pad
-   from the game. Otherwise set *CHOSEN to 0. */
-static const char *port_joy_map(unsigned long model, size_t *length, int *chosen)
+   from the game. Otherwise set *SKIP_REPORTS to 0. */
+static const char *port_joy_map(unsigned long model, size_t *length, int *skip_reports)
 {
 	/* what was found for the last few models, since the search asks for the
 	   same ones every second */
 	enum { KEPT = 8 };
-	static struct { unsigned long model; const char *fields; size_t length; int chosen; } kept[KEPT];
+	static struct { unsigned long model; const char *fields; size_t length; int skip_reports; } kept[KEPT];
 	static int count, next;
 	static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 	const char *fields = NULL;
@@ -284,16 +289,16 @@ static const char *port_joy_map(unsigned long model, size_t *length, int *chosen
 	{
 		fields = kept[k].fields;
 		*length = kept[k].length;
-		*chosen = kept[k].chosen;
+		*skip_reports = kept[k].skip_reports;
 	}
 	else
 	{
 		*length = 0;
-		*chosen = 1;
+		*skip_reports = 1;
 		port_joy_load_player_maps();
 		if (!port_joy_kept_elsewhere(model))
 		{
-			fields = port_joy_find(model, length, chosen);
+			fields = port_joy_find(model, length, skip_reports);
 			/* Leave an unrecognised model out of the cache. A later search
 			   may identify its layout once the player lets go. */
 			known = fields != NULL || port_host_report_pad(model);
@@ -304,7 +309,7 @@ static const char *port_joy_map(unsigned long model, size_t *length, int *chosen
 			kept[k].model = model;
 			kept[k].fields = fields;
 			kept[k].length = *length;
-			kept[k].chosen = *chosen;
+			kept[k].skip_reports = *skip_reports;
 		}
 	}
 	pthread_mutex_unlock(&lock);
@@ -314,23 +319,23 @@ static const char *port_joy_map(unsigned long model, size_t *length, int *chosen
 int port_joypad_mapped(unsigned long model)
 {
 	size_t length;
-	int chosen;
-	return port_joy_map(model, &length, &chosen) != NULL;
+	int skip_reports;
+	return port_joy_map(model, &length, &skip_reports) != NULL;
 }
 
-int port_joypad_chosen(unsigned long model)
+int port_joypad_skip_reports(unsigned long model)
 {
 	size_t length;
-	int chosen;
-	port_joy_map(model, &length, &chosen);
-	return chosen;
+	int skip_reports;
+	port_joy_map(model, &length, &skip_reports);
+	return skip_reports;
 }
 
 int port_joypad_guessed(unsigned long model)
 {
 	size_t length;
-	int chosen;
-	const char *fields = port_joy_map(model, &length, &chosen);
+	int skip_reports;
+	const char *fields = port_joy_map(model, &length, &skip_reports);
 	return fields == port_joy_form_of_4 || fields == port_joy_form_of_3;
 }
 
@@ -502,6 +507,21 @@ static int port_joy_look_at_rest(struct port_joypad *pad)
 	return 1;
 }
 
+/* Return 1 if Windows supplied the joystick's capabilities. */
+static int port_joy_read_caps(unsigned id, struct port_joy_caps *caps)
+{
+	memset(caps, 0, sizeof(*caps));
+	return port_joy_caps_of(id, caps, sizeof(*caps)) == 0;
+}
+
+/* Set the pad's identity and clear its axes and bindings before applying a map. */
+static void port_joy_init_pad(struct port_joypad *pad, unsigned id, unsigned long model)
+{
+	memset(pad, 0, sizeof(*pad));
+	pad->id = id;
+	pad->model = model;
+}
+
 /* the port's own map for a model that no line is for, or NULL: by the model,
    or by the form of such a pad that is there and at rest (a wheel may have as
    many buttons and axes, and rests otherwise) */
@@ -518,12 +538,10 @@ static const char *port_joy_own_map(unsigned long model)
 	{
 		struct port_joy_caps caps;
 		struct port_joypad pad;
-		memset(&caps, 0, sizeof(caps));
-		if (port_joy_caps_of(id, &caps, sizeof(caps)) != 0 || ((unsigned long)caps.maker << 16 | caps.model) != model ||
+		if (!port_joy_read_caps(id, &caps) || port_joy_combine_ids(caps.maker, caps.model) != model ||
 			!port_joy_playstation_form(&caps))
 			continue;
-		memset(&pad, 0, sizeof(pad));
-		pad.id = id;
+		port_joy_init_pad(&pad, id, model);
 		port_joy_axes(&pad, &caps);
 		if (pad.axes == PORT_JOYPAD_AXES && port_joy_look_at_rest(&pad))
 			return port_joy_form_of_4;
@@ -539,16 +557,13 @@ int port_joypad_open(void *library, unsigned id, const unsigned long *models, in
 	struct port_joy_caps caps;
 	const char *fields, *end;
 	size_t length;
-	int i, chosen;
-	memset(&caps, 0, sizeof(caps));
-	if (!port_joy_calls(library) || port_joy_caps_of(id, &caps, sizeof(caps)) != 0)
+	int i, skip_reports;
+	if (!port_joy_calls(library) || !port_joy_read_caps(id, &caps))
 		return 0;
-	memset(pad, 0, sizeof(*pad));
-	pad->id = id;
-	pad->model = (unsigned long)caps.maker << 16 | caps.model;
+	port_joy_init_pad(pad, id, port_joy_combine_ids(caps.maker, caps.model));
 	for (i = 0; i < count && models[i] != pad->model; i++)
 		;
-	if (i == count || (fields = port_joy_map(pad->model, &length, &chosen)) == NULL)
+	if (i == count || (fields = port_joy_map(pad->model, &length, &skip_reports)) == NULL)
 		return 0;
 	port_joy_axes(pad, &caps);
 	if (pad->axes == PORT_JOYPAD_AXES && (caps.maker == PORT_JOY_SONY || port_joy_playstation_form(&caps)))
@@ -636,7 +651,7 @@ int port_joypad_read(const struct port_joypad *pad, struct port_winpad_state *st
 		{
 			if (!port_joy_axis(pad, bind, &now, &value))
 				continue;
-			down = value > (bind->half ? 16383 : 0);
+			down = value > (bind->half ? 32767 / 2 : 0);
 		}
 		else
 			down = bind->from == 'b' ? now.buttons >> bind->number & 1 : (port_joy_hat(now.direction) & bind->number) != 0;

@@ -22,6 +22,7 @@ enum {
 	film_most_width = 7680,
 	film_most_height = 4800,
 	film_most_rate = 1000, /* pictures a second */
+	film_most_whole_seconds_per_picture = 1, /* Integer division accepts periods under two seconds. */
 	film_most_tracks = 256,
 	film_most_frame_bytes = 64 * 1024 * 1024
 };
@@ -117,7 +118,8 @@ static int film_read_header(struct film_file *file, const char **why)
 	extra = revision == 'k' ? 4 : 0;
 	if (!file->frames || file->frames > film_most_frames || !file->width || file->width > film_most_width ||
 		!file->height || file->height > film_most_height || !file->rate || !file->rate_divisor ||
-		file->rate / file->rate_divisor > film_most_rate || file->rate_divisor / file->rate > 1 ||
+		file->rate / file->rate_divisor > film_most_rate ||
+		file->rate_divisor / file->rate > film_most_whole_seconds_per_picture ||
 		file->tracks > film_most_tracks)
 		return 0;
 	table_bytes = file->tracks * film_track_entry_bytes;

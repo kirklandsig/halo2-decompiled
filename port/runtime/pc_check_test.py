@@ -75,6 +75,9 @@ CASE_SECONDS = 400
 
 # the first of the seven ports the game uses, and how far it lies above the setting that moves them
 FIRST_PORT, PORT_STEP = 31000, 1000
+# Leave three unused ports between the seven-port ranges of concurrent cases.
+PORTS_PER_CASE = 7
+FIRST_ALTERNATE_PORT, PORT_RANGE_SPACING = 20000, 10
 # how long the cases that need the game's own ports wait for another program that has them
 PORTS_SECONDS = 600
 
@@ -299,6 +302,13 @@ def results(text):
     return [tuple(r) for r in found] + [("spared", m.group(1) if m else "")]
 
 
+def write_batch(path, settings, command):
+    """Write a Windows batch file that sets the environment and returns the command's exit status."""
+    lines = ['@set "%s=%s"' % pair for pair in settings]
+    lines.extend(["@" + command, "@exit /b %errorlevel%"])
+    path.write_bytes(("\r\n".join(lines) + "\r\n").encode())
+
+
 class CaseRun:
     """one case of pc_check_cases.py. Runs side by side take ports of their own (first_port), as each tries its seven
     in turn. problems: what was wrong, once run() has come back"""
@@ -370,8 +380,7 @@ class CaseRun:
             places = [("LOCALAPPDATA", "%PORT_PC_CHECK_LOCAL%")]
             if self.changes.get("temp"):
                 places.insert(0, ("TEMP", windows_path(self.temporary)))
-            start.write_bytes(("%s@\"%s\"%s\r\n@exit /b %%errorlevel%%\r\n" % (
-                "".join("@set \"%s=%s\"\r\n" % place for place in places), program, given)).encode())
+            write_batch(start, places, '"%s"%s' % (program, given))
             return [wine, "cmd", "/c", windows_path(start)]
         return [wine, str(self.made.own / PROGRAM)] + ([windows_path(data)] if data else [])
 
@@ -456,7 +465,7 @@ class CaseRun:
                 self.problems.append("no line \"%s: %s\"" % (label, words))
         for key, words in GOOD.items():
             if key == "free":
-                words %= (self.first_port, self.first_port + 6)
+                words %= (self.first_port, self.first_port + PORTS_PER_CASE - 1)
             there = any(words in w and label == "passed" for label, w in found)
             slow = key == "files" and any("200 small files were written, but" in w for _, w in found)
             if there == (key in self.unwanted) and not slow:
@@ -564,8 +573,7 @@ class ReportRun:
         pairs = (("TEMP", windows_path(self.temporary)), ("USERNAME", report_cases.USER), ("USERPROFILE", self.home),
                  ("USERDOMAIN", report_cases.PC), ("COMPUTERNAME", report_cases.PC))
         start = self.folder / "start.cmd"
-        start.write_bytes(("".join("@set \"%s=%s\"\r\n" % pair for pair in pairs) +
-                           "@call \"%s\"\r\n@exit /b %%errorlevel%%\r\n" % windows_path(self.made.own / MAKE_REPORT)).encode())
+        write_batch(start, pairs, 'call "%s"' % windows_path(self.made.own / MAKE_REPORT))
         return start
 
     def check(self, status, screen, of_the_game):
@@ -648,7 +656,7 @@ def text_problems():
 def ports_free(first):
     """whether no program of this host holds one of the seven ports a run takes, from first on"""
     try:
-        for port in range(first, first + 7):
+        for port in range(first, first + PORTS_PER_CASE):
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as one:
                 one.bind(("0.0.0.0", port))
     except OSError:
@@ -675,7 +683,7 @@ def wait_for_ports(end):
     not of its case. Whether they are free before the time END"""
     if not ports_free(FIRST_PORT) and time.time() < end:
         print("waiting, %.0f seconds at most: another program on this PC has the game's own ports, %d to %d" % (
-            end - time.time(), FIRST_PORT, FIRST_PORT + 6), flush=True)
+            end - time.time(), FIRST_PORT, FIRST_PORT + PORTS_PER_CASE - 1), flush=True)
     while not ports_free(FIRST_PORT):
         if time.time() > end:
             return False
@@ -716,7 +724,8 @@ class Suite:
 
     def __init__(self, built, wine, jobs):
         self.built, self.wine, self.jobs = built, wine, jobs
-        self.free, self.taking, self.claims = iter(range(20000, 31000, 10)), threading.Lock(), []
+        self.free = iter(range(FIRST_ALTERNATE_PORT, FIRST_PORT, PORT_RANGE_SPACING))
+        self.taking, self.claims = threading.Lock(), []
         self.began, self.unchecked = time.time(), []
 
     def own_ports(self):
@@ -813,7 +822,7 @@ def main():
             print("    " + problem)
     for name in suite.unchecked:
         print("%s: NOT CHECKED: another program on this PC, a game most likely, has the game's own ports, %d to %d. End it, and "
-              "start this case again (--case)" % (name, FIRST_PORT, FIRST_PORT + 6))
+              "start this case again (--case)" % (name, FIRST_PORT, FIRST_PORT + PORTS_PER_CASE - 1))
     good, total = sum(1 for run in ran if not run.problems), len(ran) + len(suite.unchecked)
     print("%d of %d runs pass, %d not checked, %d cases with %s (load %.0f)" % (
         good, total, len(suite.unchecked), total // len(libraries), " and ".join(libraries), os.getloadavg()[0]))

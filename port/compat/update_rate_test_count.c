@@ -40,8 +40,10 @@ static char file[PATH_MAX], work[PATH_MAX];
 static unsigned long number(char const *name, int part)
 {
 	char *text = getenv(name), *end;
-	unsigned long value = text ? strtoul(text, &end, 0) : 0;
-	return !text ? 0 : part ? strtoul(end, NULL, 0) : value;
+	if (!text)
+		return 0;
+	unsigned long value = strtoul(text, &end, 0);
+	return part ? strtoul(end, NULL, 0) : value;
 }
 
 __attribute__((constructor)) static void begin(void)

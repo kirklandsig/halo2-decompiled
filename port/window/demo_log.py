@@ -6,6 +6,7 @@ The summaries cover window and sound messages, stretches of black,
 repeated or changing pictures, and the reason the run ended.
 HALO2_PORT_WINDOW_COUNTS sets the sampling interval in frames."""
 
+from collections import namedtuple
 import pathlib
 import re
 import signal
@@ -120,6 +121,9 @@ def run_lines(text):
     return window, sound
 
 
+FrameRow = namedtuple("FrameRow", "number seconds rate width height lit checksum")
+
+
 def frame_rows(text):
     """Return one row per frame line in log order.
     Each row holds (frame number, seconds since opening, frames per second,
@@ -134,19 +138,29 @@ def frame_rows(text):
         frame = FRAME_RE.match(line)
         if frame:
             number = int(frame.group(1))
-            rows.append((number, float(frame.group(2)), rates.get(number), int(frame.group(3)), int(frame.group(4)),
-                         int(frame.group(5)), frame.group(7)))
+            rows.append(FrameRow(number, float(frame.group(2)), rates.get(number), int(frame.group(3)),
+                                 int(frame.group(4)), int(frame.group(5)), frame.group(7)))
     return rows
 
 
 def row_kind(row, before):
     """what a row of the frames' table shows: black (no pixel lit), the
     same picture as the row before (its checksum), or a changing picture"""
-    if row[5] == 0:
+    if row.lit == 0:
         return STRETCH_BLACK
-    if before is not None and before[6] == row[6]:
+    if before is not None and before.checksum == row.checksum:
         return STRETCH_SAME
     return STRETCH_CHANGING
+
+
+def classified_frames(rows):
+    """Yield each frame and its kind relative to the preceding frame in log order."""
+    before = None
+    for row in rows:
+        if not isinstance(row, FrameRow):
+            row = FrameRow(*row)
+        yield row, row_kind(row, before)
+        before = row
 
 
 def shorten_table(lines, first, last, unit):
@@ -174,16 +188,13 @@ def frame_table(rows, whole=False):
     if not rows:
         return []
     lines = ["%7s  %9s  %9s  %-17s  %s" % ("frame", "seconds", "a second", "not black", "checksum")]
-    before = None
     made = []
     notes = {STRETCH_BLACK: "  black", STRETCH_SAME: "  the same picture as the row before", STRETCH_CHANGING: ""}
-    for row in rows:
+    for row, kind in classified_frames(rows):
         number, seconds, rate, width, height, lit, checksum = format_frame_fields(row, "-")
-        note = notes[row_kind(row, before)]
         made.append("%7d  %9s  %9s  %-17s  %s%s" % (
             number, seconds, rate, "%d of %d" % (lit, width * height),
-            checksum, note))
-        before = row
+            checksum, notes[kind]))
     if not whole:
         made = shorten_table(made, FRAME_ROWS_FIRST, FRAME_ROWS_LAST, "rows")
     return lines + made
@@ -191,33 +202,41 @@ def frame_table(rows, whole=False):
 
 def row_share(row):
     """a row's share of pixels not black, in percent"""
-    return 100.0 * row[5] / (row[3] * row[4]) if row[3] * row[4] else 0.0
+    pixels = row.width * row.height
+    return 100.0 * row.lit / pixels if pixels else 0.0
+
+
+def group_frames(rows):
+    """Group consecutive rows of the same kind. Split changing pictures
+    when the non-black share changes by more than STRETCH_SHARE_STEP
+    percentage points between samples."""
+    group = []
+    previous_kind = None
+    for row, kind in classified_frames(rows):
+        if group and (kind != previous_kind or
+                      kind == STRETCH_CHANGING and abs(row_share(row) - row_share(group[-1])) > STRETCH_SHARE_STEP):
+            yield previous_kind, group
+            group = []
+        group.append(row)
+        previous_kind = kind
+    if group:
+        yield previous_kind, group
 
 
 def frame_stretches(rows):
-    """Group consecutive rows of the same kind. Split changing pictures
-    when the non-black share changes by more than STRETCH_SHARE_STEP
-    percentage points between samples.
-
-    Return (kind, first row, last row, row count, frames per second,
+    """Return (kind, first row, last row, row count, frames per second,
     minimum non-black percentage, maximum non-black percentage) per group.
     Measure the rate from the preceding row to the last row, starting at
     frame 0 and time 0 for the first group. Use None for a nonpositive span."""
-    runs = []
-    for i, row in enumerate(rows):
-        kind = row_kind(row, rows[i - 1] if i else None)
-        if runs and runs[-1][0] == kind and not (
-                kind == STRETCH_CHANGING and abs(row_share(row) - row_share(rows[i - 1])) > STRETCH_SHARE_STEP):
-            runs[-1][2] = i
-        else:
-            runs.append([kind, i, i])
     stretches = []
-    for kind, first, last in runs:
-        frame, seconds = (rows[first - 1][0], rows[first - 1][1]) if first else (0, 0.0)
-        span = rows[last][1] - seconds
-        rate = (rows[last][0] - frame) / span if span > 0 else None
-        shares = [row_share(row) for row in rows[first:last + 1]]
-        stretches.append((kind, rows[first], rows[last], last - first + 1, rate, min(shares), max(shares)))
+    start_frame, start_seconds = 0, 0.0
+    for kind, group in group_frames(rows):
+        first, last = group[0], group[-1]
+        span = last.seconds - start_seconds
+        rate = (last.number - start_frame) / span if span > 0 else None
+        shares = [row_share(row) for row in group]
+        stretches.append((kind, first, last, len(group), rate, min(shares), max(shares)))
+        start_frame, start_seconds = last.number, last.seconds
     return stretches
 
 
@@ -238,8 +257,8 @@ def stretch_table(rows):
     lines = ["%-19s  %-21s  %5s  %8s  %-16s  %s" % ("frames", "seconds", "rows", "a second", "not black", "what")]
     made = []
     for kind, first, last, count, rate, least, most in stretches:
-        frames = "%d" % first[0] if count == 1 else "%d to %d" % (first[0], last[0])
-        seconds = "%.2f" % first[1] if count == 1 else "%.2f to %.2f" % (first[1], last[1])
+        frames = "%d" % first.number if count == 1 else "%d to %d" % (first.number, last.number)
+        seconds = "%.2f" % first.seconds if count == 1 else "%.2f to %.2f" % (first.seconds, last.seconds)
         low, high = share_text(least), share_text(most)
         share = "%s %%" % low if low == high else "%s to %s %%" % (low, high)
         made.append("%-19s  %-21s  %5d  %8s  %-16s  %s" % (frames, seconds, count,
@@ -252,9 +271,8 @@ def frames_file_text(rows):
     and a final column for row_kind. Leaves the rate blank for a frame
     without a matching counts line."""
     lines = ["frame\tseconds\ta second\twidth\theight\tnot black\tchecksum\twhat"]
-    for i, row in enumerate(rows):
+    for row, kind in classified_frames(rows):
         fields = format_frame_fields(row, "")
-        kind = row_kind(row, rows[i - 1] if i else None)
         lines.append("%d\t%s\t%s\t%d\t%d\t%d\t%s\t%s" % (*fields, kind))
     return "\n".join(lines) + "\n"
 

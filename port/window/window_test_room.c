@@ -32,7 +32,7 @@ __declspec(dllimport) int __stdcall VirtualFreeEx(void *process, void *address, 
 /* Offsets in the simulated game records read by window_room.c. */
 enum
 {
-	COOPERATIVE_OFFSET = 0x134,
+	COOPERATIVE_OFFSET = 0x134, SESSION_INITIALIZED_OFFSET = 0,
 	SESSION_A_OFFSET = 0x34, SESSION_B_OFFSET = 0x3c, SESSION_STATE_OFFSET = 0x741c
 };
 
@@ -51,8 +51,8 @@ volatile port_game_address test_level_time __asm__("?g_game_time_globals@@3PAUs_
    the session and machine count after leave_takes seconds. */
 unsigned char test_sessions[0x4000] __asm__("?g_session_lifecycle_state@@3Us_session_states@@A");
 static struct { unsigned char rest[SESSION_STATE_OFFSET]; int state; } session_a, session_b;
-static int machines, left, left_at_once;
-static double leave_takes = 1.0, left_at;
+static int machines, leave_requests, immediate_leave_requests;
+static double leave_takes = 1.0, leave_requested_at;
 int __attribute__((fastcall)) test_machines(void) __asm__("?session_party_machine_count@@Y" PORT_CC("I") "JXZ");
 int __attribute__((fastcall)) test_machines(void) { return machines; }
 void __attribute__((fastcall)) test_leave(_Bool at_once) __asm__("?session_lobby_leave_both@@Y" PORT_CC("I") "X_N@Z");
@@ -78,16 +78,16 @@ void PORT_WINDOW_CALL port_player_say_end(const char *prefix, const char *text)
 
 void __attribute__((fastcall)) test_leave(_Bool at_once)
 {
-	left++;
-	left_at_once += at_once;
-	left_at = now;
+	leave_requests++;
+	immediate_leave_requests += at_once;
+	leave_requested_at = now;
 }
 
 /* the session the player is in, with so many machines */
 static void join(int state, int count)
 {
 	port_game_address a = PORT_STORE((unsigned char *)&session_a), b = PORT_STORE((unsigned char *)&session_b);
-	test_sessions[0] = 1;
+	test_sessions[SESSION_INITIALIZED_OFFSET] = 1;
 	memcpy(test_sessions + SESSION_A_OFFSET, &a, sizeof(a));
 	memcpy(test_sessions + SESSION_B_OFFSET, &b, sizeof(b));
 	session_a.state = state;
@@ -131,7 +131,7 @@ static void frames(double seconds)
 	for (i = 0; i < n; i++)
 	{
 		port_window_room_step(now += 0.1);
-		if (left && session_a.state && now - left_at >= leave_takes)
+		if (leave_requests && session_a.state && now - leave_requested_at >= leave_takes)
 			session_a.state = machines = 0;
 	}
 }
@@ -192,8 +192,10 @@ static void case_bad(void)
 
 static void case_campaign(void)
 {
+	/* Exhaust the 48 MB blocks and check how many fit initially. */
+	enum { MIN_INITIAL_BLOCKS = 21 };
 	check(port_window_room() == PORT_WINDOW_ROOM_ENOUGH && !QUIT && !says, "with room left nothing happens");
-	check(eat(DEFAULT_CHECK_MB) > 20, "the addresses are taken to the last piece of 48 MB");
+	check(eat(DEFAULT_CHECK_MB) >= MIN_INITIAL_BLOCKS, "the addresses are taken to the last piece of 48 MB");
 	frames(2);
 	check(port_window_room() == PORT_WINDOW_ROOM_SHORT && QUIT == 1,
 		"the game is asked to leave the level as its quit does");
@@ -413,14 +415,15 @@ static void case_close_others(void)
 	check(port_window_close_waits(now) == 1 && port_window_closing() == PORT_WINDOW_CLOSING_ASKED,
 		"closed in a game with other machines: the close waits");
 	frames(0.1);
-	check(left == 1 && !left_at_once && port_window_closing() == PORT_WINDOW_CLOSING_SESSION && !QUIT,
+	check(leave_requests == 1 && !immediate_leave_requests &&
+		port_window_closing() == PORT_WINDOW_CLOSING_SESSION && !QUIT,
 		"the session is left as the pause screen's quit leaves it, with the others told");
 	frames(0.8);
 	check(!closes, "the program waits while they are");
 	frames(0.5);
 	check(!closes, "and a moment more: the last message is on its way");
 	frames(0.5);
-	check(closes >= 1 && left == 1 && !says, "then it ends, with nothing more to say");
+	check(closes >= 1 && leave_requests == 1 && !says, "then it ends, with nothing more to say");
 }
 
 static void case_close_lobby(void)
@@ -429,7 +432,7 @@ static void case_close_lobby(void)
 	join(SESSION_HOSTING, 2);
 	check(port_window_close_waits(now) == 1, "closed in a lobby with another machine: the close waits");
 	frames(0.1);
-	check(left == 1 && !left_at_once, "and the session is left");
+	check(leave_requests == 1 && !immediate_leave_requests, "and the session is left");
 	check(port_window_close_waits(now + 1) == 0, "a second close ends the game at once");
 }
 
@@ -443,7 +446,7 @@ static void case_close_alone(void)
 	join(SESSION_NONE, 2);
 	check(port_window_close_waits(now) == 0, "and with no session at all");
 	frames(1);
-	check(!left && !closes, "nothing is asked of the game for it");
+	check(!leave_requests && !closes, "nothing is asked of the game for it");
 }
 
 static void case_close_deaf(void)
@@ -453,7 +456,7 @@ static void case_close_deaf(void)
 	leave_takes = 1e9;
 	port_window_close_waits(now);
 	frames(10);
-	check(left == 1 && !closes, "a session that does not end is waited for");
+	check(leave_requests == 1 && !closes, "a session that does not end is waited for");
 	now += 8 * 3600;
 	frames(0.5);
 	check(!closes, "a night's sleep is not counted");
@@ -467,14 +470,15 @@ static void case_others_room(void)
 	join(SESSION_HOSTING, 2);
 	eat(DEFAULT_CHECK_MB);
 	frames(2);
-	check(!left && !closes, "with the piece held back given to the driver a game with other machines goes on");
+	check(!leave_requests && !closes, "with the piece held back given to the driver a game with other machines goes on");
 	eat(SESSION_BLOCK_MB);
 	frames(1.5);
-	check(left == 1 && !closes && !says, "the addresses used up in a game with other machines: they are told first");
+	check(leave_requests == 1 && !closes && !says,
+		"the addresses used up in a game with other machines: they are told first");
 	frames(2);
 	check(closes == 1 && says == 1 && strstr(said, "before it could"), "then the player, and the game is closed");
 	frames(5);
-	check(closes == 1 && says == 1 && left == 1, "once");
+	check(closes == 1 && says == 1 && leave_requests == 1, "once");
 }
 
 static const struct

@@ -2,7 +2,8 @@
    Start at main for the tests in order. They cover minimum push buffer capacity,
    queue counter wraparound, where a vertex ends, which texture levels fit and
    when a queued draw must copy its inputs. They also check triangle strip winding,
-   nonfinite vertex coordinates and visibility counts. */
+   nonfinite vertex coordinates, visibility counts, depth blocks, final
+   combiner inputs and the shader's constant tables. */
 #define _GNU_SOURCE
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +13,8 @@
 #include "../graphics_queue.h"
 #include "../graphics_visibility.h"
 #include "../graphics_frames.h"
+#include "../graphics_raster_internal.h"
+#include "../graphics_shader_internal.h"
 
 #define TEST_NAME "boundaries"
 #include "host_test.h"
@@ -52,6 +55,7 @@ static void push_vertices(void)
 	};
 	DWORD array[words] = { D3DPUSH_ENCODE(D3DPUSH_INLINE_ARRAY, words - 1) | D3DPUSH_NOINCREMENT_FLAG };
 	DWORD const last[] = { D3DPUSH_ENCODE(D3DPUSH_INLINE_ARRAY, 1), 0x3f800000 };
+	DWORD const end[] = { D3DPUSH_ENCODE(D3DPUSH_SET_BEGIN_END, 1), 0 };
 	unsigned long before = port_graphics.vertices;
 	unsigned i;
 	port_push_words(registers, sizeof(registers) / sizeof(registers[0]));
@@ -67,6 +71,12 @@ static void push_vertices(void)
 	port_push_words(last, 2);
 	test_check("the last word completes the vertex", port_graphics.vertices == before + 4 &&
 		port_graphics.vertex_registers[PORT_VERTEX_REGISTERS - 1][3] == 1.0f);
+	port_push_words(array, words);
+	port_push_words(end, 2);
+	port_push_words(last, 2);
+	test_check("ending the draw discards an incomplete vertex", port_graphics.vertices == before + 4);
+	port_push_words(array, words);
+	test_check("a new vertex starts with the first word after the end", port_graphics.vertices == before + 5);
 	port_attributes = NULL;
 }
 
@@ -103,6 +113,13 @@ static void packed_levels(void)
 	test_check("all three packed levels fit", s.on && s.mip_levels == 3 && s.mips[1].offset == 64 &&
 		s.mips[2].offset == 80 && s.mips[2].size == 4);
 	test_check("the sampler keeps the header format", s.format == D3DFMT_A8R8G8B8);
+	port_sampler_setup(0, &s, PORT_LIGHT_CUBE);
+	test_check("a cube read repeats the flat image on all six faces",
+		s.on && s.cube && !s.face_bytes && s.mip_levels == 3);
+	texture.Format |= PORT_FORMAT_CUBEMAP;
+	port_sampler_setup(0, &s, PORT_LIGHT_CUBE);
+	test_check("one image cannot hold six separate faces", !s.on);
+	texture.Format &= ~PORT_FORMAT_CUBEMAP;
 	texture.Data++;
 	port_sampler_setup(0, &s, 0);
 	test_check("the last level falls short by one byte", s.on && s.mip_levels == 2 && !s.mips[2].size);
@@ -273,6 +290,114 @@ static void visibility_results(void)
 	port_frame_left_out = 0;
 }
 
+/* A negative slope can rule out level zero just as a positive one can. */
+static void level_magnitudes(void)
+{
+	static struct port_pixel_plan plan;
+	struct port_lod_planes planes = {0};
+	int axis, sign, good = 1;
+	planes.q[0] = 1.0f;
+	planes.stages = 1;
+	planes.needs = plan.cube_lods = 2;
+	planes.p[1][2][0] = 1.0f;
+	plan.textures[0].near_most = plan.textures[1].near_most = 1.0f;
+	plan.textures[0].numbers[PORT_LOD_U_SCALE] = 1.0f;
+	plan.textures[1].numbers[PORT_LOD_U_SCALE] = 2.0f;
+	for (axis = 1; axis <= 2; axis++)
+		for (sign = -1; sign <= 1; sign += 2)
+		{
+			planes.p[0][0][axis] = planes.p[1][0][axis] = sign * 0.25f;
+			good &= port_pixel_plan_near(&plan, &planes, 0, 1, 0, 1) == (1u | (2u << PORT_LOD_NEAR_CUBES));
+			planes.p[0][0][axis] = planes.p[1][0][axis] = sign * 2.0f;
+			good &= !port_pixel_plan_near(&plan, &planes, 0, 1, 0, 1);
+			planes.p[0][0][axis] = planes.p[1][0][axis] = 0.0f;
+		}
+	test_check("flat and cube level bounds use the magnitude on both axes", good);
+}
+
+/* A depth at the sign bit must win in either half of an eight-pixel row. */
+static void depth_blocks(void)
+{
+	DWORD depth[2][8];
+	struct port_pixel_state pixel = {0};
+	float const plane[5] = { 1.0f / 0x800000 };
+	int i, good = 1;
+	pixel.depth_bits = (BYTE *)depth;
+	pixel.depth_pitch = sizeof(depth[0]);
+	pixel.depth_width = 8;
+	pixel.depth_height = 2;
+	for (i = -1; i < 16; i++)
+	{
+		long box[4] = { 0, 7, 0, 1 };
+		memset(depth, 0x7f, sizeof(depth));
+		if (i >= 0)
+			depth[i / 8][i % 8] = 0x80000000u;
+		port_raster_coarse_begin(0);
+		good &= port_raster_coarse_box(&pixel, 0, 1, plane, box, 1) == (i >= 0);
+	}
+	test_check("the farthest depth in any lane keeps a block visible", good);
+}
+
+/* Select V1 + R0 with the inverted zero alpha of E times F. The sum's own alpha adds zero. */
+static void final_sum(void)
+{
+	static struct port_pixel_plan plan;
+	struct port_pixel_state state = {0};
+	port_vec pixel[PORT_PLAN_SLOTS] = {0}, span[PORT_PLAN_SLOTS][4] = {0}, out[4];
+	float colour[4];
+	unsigned flags;
+	int good = 1;
+	state.definition.PSFinalCombinerInputsABCD = 0x3f0e001eu;
+	pixel[PORT_REG_V1] = span[PORT_REG_V1][0] = port_vsplat(0.75f);
+	pixel[PORT_REG_R0] = span[PORT_REG_R0][0] = port_vsplat(0.375f);
+	for (flags = 0; flags <= 0xe0; flags += 0x20)
+	{
+		float expected = (flags & 0x40 ? 0.25f : 0.75f) + (flags & 0x20 ? 0.625f : 0.375f);
+		state.definition.PSFinalCombinerInputsEFG = flags;
+		port_plan_program_of(&plan, &state);
+		port_plan_combine(&plan, pixel, colour);
+		port_span_combine(&plan, span, out);
+		good &= plan.final_known[2] && plan.final_known[5] && plan.needs_sum &&
+			colour[0] == (expected > 1 ? 1 : expected) && out[0][0] == colour[0];
+	}
+	test_check("both layouts invert each source before adding and precompute the two zero alphas", good);
+}
+
+/* At capacity a repeated constant must still succeed. Only a new value fails the module. */
+static void shader_constants(void)
+{
+	struct port_spirv s;
+	uint32_t positive, negative, integer, index, *words;
+	size_t count = 0;
+	int i;
+	port_spirv_start(&s);
+	positive = port_const_f(&s, 0.0f);
+	negative = port_const_f(&s, -0.0f);
+	integer = port_const_i(&s, 0);
+	test_check("the two floating zeros and integer zero have separate IDs",
+		positive && negative && integer && positive != negative && positive != integer && negative != integer);
+	for (i = 2; i < PORT_SHADER_FLOATS; i++)
+		port_const_f(&s, (float)i);
+	test_check("the last free float slot was used and negative zero still matches",
+		!s.failed && s.constants == PORT_SHADER_FLOATS && port_const_f(&s, -0.0f) == negative);
+	test_check("one more float fails", !port_const_f(&s, 1.0f) && s.failed);
+	words = port_spirv_finish(&s, &count);
+	test_check("no partial module after float overflow", !words && !count);
+	free(words);
+
+	port_spirv_start(&s);
+	index = port_const_index(&s, -1);
+	for (i = 1; i < PORT_SHADER_INTS; i++)
+		port_const_i(&s, i);
+	test_check("a negative index reuses its ID in the full integer table",
+		!s.failed && s.ints == PORT_SHADER_INTS && index && port_const_i(&s, ~0u) == index);
+	test_check("direct indices still fit when the integer table is full", port_const_index(&s, 0) && !s.failed);
+	test_check("one more ordinary integer fails", !port_const_i(&s, 0) && s.failed);
+	words = port_spirv_finish(&s, &count);
+	test_check("no partial module after integer overflow", !words && !count);
+	free(words);
+}
+
 int main(void)
 {
 	setenv("HALO2_PORT_RASTER_THREADS", "2", 1);
@@ -286,6 +411,10 @@ int main(void)
 	queued_inputs();
 	strip_corners();
 	visibility_results();
+	level_magnitudes();
+	depth_blocks();
+	final_sum();
+	shader_constants();
 	printf("boundaries checked %d\n", test_checks);
 	return test_done();
 }

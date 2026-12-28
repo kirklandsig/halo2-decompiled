@@ -68,8 +68,7 @@ static void answer_when_due(void)
 		"messages (a key and a button)", first == 1 && status.events >= events + 2 && status.reads == reads &&
 		status.answers == 1);
 	read_pad();
-	test_check("answer", "the game's next read: W and the left button held", test_pad.left_y == 32767 &&
-		test_pad.analog[PAD_RIGHT_TRIGGER] == 255);
+	test_check("answer", "the game's next read: W and the left button held", w_and_left_held());
 	for (i = 0; i < 100; i++)
 		quick += port_window_answer();
 	snprintf(text, sizeof(text), "of 100 calls back to back, %d took the events", quick);
@@ -136,8 +135,7 @@ static void answer_early_taps(void)
 		wheel[i] = test_pad.analog[PAD_Y] == 255;
 		if (i == 0)
 			test_check("answer", "a key of a stick, a key of a button and a mouse button tapped early in a frame of 1.2 s: "
-				"all three at the game's next read", test_pad.left_y == 32767 && test_pad.analog[PAD_B] == 255 &&
-				test_pad.analog[PAD_RIGHT_TRIGGER] == 255);
+				"all three at the game's next read", w_and_left_held() && test_pad.analog[PAD_B] == 255);
 		else if (i == 1)
 			test_check("answer", "the read after that has the three let go", test_pad.left_y == 0 &&
 				test_pad.analog[PAD_B] == 0 && test_pad.analog[PAD_RIGHT_TRIGGER] == 0);
@@ -493,7 +491,9 @@ static void events_at_a_read(void)
 		events_taken(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_INPUT),
 		events_taken(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_WINDOW), other);
 	test_line("NOTE", "events", text);
-	test_check("events", "a read takes the waiting messages: 3 input, 1 of the window's own (the repaint), 1 other",
+	test_check("events", settles ?
+		"by the read the window thread takes 3 input messages, 1 repaint and at least 2 others (application and timer)" :
+		"a read takes the waiting messages: 3 input, 1 of the window's own (the repaint), 1 other",
 		events_taken(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_INPUT) == 3 &&
 		events_taken(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_WINDOW) == 1 && (settles ? other > 1 : other == 1) &&
 		events_kind(&a, &b, PORT_WINDOW_AT_FRAME, PORT_WINDOW_MESSAGE_INPUT) == 0);
@@ -502,7 +502,7 @@ static void events_at_a_read(void)
 			read_parts[PORT_WINDOW_EVENT_ASK] > 0 && read_parts[PORT_WINDOW_EVENT_HANDLE] > 0);
 	test_check("events", "the read gives W, D and the left button as the input mode does: the left stick up and "
 		"right, the right trigger",
-		test_pad.left_x == 32767 && test_pad.left_y == 32767 && test_pad.analog[PAD_RIGHT_TRIGGER] == 255);
+		test_pad.left_x == 32767 && w_and_left_held());
 }
 
 /* Check that the releases reach the window by the next frame and

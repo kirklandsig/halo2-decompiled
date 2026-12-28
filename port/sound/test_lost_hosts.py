@@ -86,6 +86,11 @@ class Steps:
             self.problems.append(f"{len(self.numbers)} frames, from {self.numbers[:1]} to {self.numbers[-1:]} of {past_last}, "
                                  f"steps {sorted(set(self.steps))[:4]}")
 
+    def plays_through_second_write(self, whole=False):
+        """Check playback through the second write, allowing up to one second of earlier frames."""
+        first, past_last, _ = self.wrote[1]
+        self.plays_to(past_last, first=first - BEFORE_SECOND_WRITE_FRAMES, whole=whole)
+
 
 def last_sound_hangs(s):
     s.expect("said", s.said, [left_behind(s.kind)])
@@ -125,7 +130,7 @@ def opens_late_and_is_lost(s):
 def answers_late_with_nothing(s):
     s.expect("said", s.said, [UNANSWERED_YET, found_line(s.kind)])
     s.expect_active_writes()
-    s.plays_to(s.wrote[1][1], first=s.wrote[1][0] - BEFORE_SECOND_WRITE_FRAMES)
+    s.plays_through_second_write()
     return "no answer to the open, then that the host has nothing now: waited for, and played on when it has"
 
 
@@ -133,14 +138,14 @@ def nothing_then_a_card(s):
     s.expect("said", s.said, [UNANSWERED_YET, found_line("alsa")])
     s.expect("the card's opens", [call for call in s.run.calls if call.startswith("open ")], ["open default 0 1"])
     s.expect_active_writes()
-    s.plays_to(s.wrote[1][1], first=s.wrote[1][0] - BEFORE_SECOND_WRITE_FRAMES, whole=True)
+    s.plays_through_second_write(whole=True)
     return "auto, no answer to the server's open, then nothing there, then a card: played on it, no frame left out"
 
 
 def answers_at_last(s):
     s.expect("said", s.said, [SERVER_SILENT, "sound: auto output: pulse", lost_line("pulse"), found_line("pulse")])
     s.expect("the server's opens", len([call for call in s.run.calls if call.startswith("play ")]), 1)
-    s.plays_to(s.wrote[1][1], first=s.wrote[1][0] - BEFORE_SECOND_WRITE_FRAMES)
+    s.plays_through_second_write()
     return "auto, a server that says nothing, and no card: opened once it answers, and not before"
 
 
@@ -174,7 +179,8 @@ def replaced_before_the_answer(s):
 def write_held_up(s, then_plays=True):
     """The thread is still in the library, so a device made meanwhile is silent, and one made after it came back plays"""
     s.expect("said", s.said, [left_behind(s.kind), UNANSWERED])
-    s.expect_opens(True, False, *[True] * then_plays)
+    expected_opens = (True, False, True) if then_plays else (True, False)
+    s.expect_opens(*expected_opens)
     s.within("the first close", s.closes[0], HOST_GRACE_MS, HOST_GRACE_MS + 300)
     s.within("the second open", s.opens[1][1], 0, 0)
     label = f"a write held up through the close ({s.closes[0]} ms): a device made then is silent, "

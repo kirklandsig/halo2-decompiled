@@ -54,19 +54,19 @@ static struct surface
 	VkCommandPool pool;
 	VkSwapchainKHR chain;
 	VkExtent2D extent;
-	uint32_t count;
+	uint32_t count;  /* Zero until both arrays below are allocated and the images are known. */
 	VkImage *images;
 	VkSemaphore *ready;
 	struct frame_slot slots[FRAME_SLOT_COUNT];  /* Alternate uploads while the previous frame is in flight. */
 	unsigned next;
 } view;
 
-static int failed(const char *call, VkResult code)
+/* Report failures that require the app to stop the game. Always return
+   zero so the caller can return it as its failure result.
+   Rotation or detachment can invalidate the swapchain. In those two
+   cases, let the next frame reopen it without reporting an error. */
+static int log_failed_call(const char *call, VkResult code)
 {
-	/* Report failures that require the app to stop the game. Always return
-	   zero so the caller can return it as its failure result.
-	   Rotation or detachment can invalidate the swapchain. In those two
-	   cases, let the next frame reopen it without reporting an error. */
 	if (code != VK_ERROR_OUT_OF_DATE_KHR && code != VK_ERROR_SURFACE_LOST_KHR)
 	{
 		__android_log_print(ANDROID_LOG_WARN, "halo2-port", "window: %s (%d)", call, code);
@@ -77,7 +77,7 @@ static int failed(const char *call, VkResult code)
 #define TRY(call) do { \
 	VkResult result = (call); \
 	if (result != VK_SUCCESS) \
-		return failed(#call, result); \
+		return log_failed_call(#call, result); \
 } while (0)
 
 static int open_device(VkPhysicalDevice gpu, uint32_t family)
@@ -105,7 +105,7 @@ static int device_for_window(void)
 	uint32_t count = 0;
 	TRY(vkEnumeratePhysicalDevices(view.instance, &count, NULL));
 	if (!count)
-		return failed("no Vulkan device", 0);
+		return log_failed_call("no Vulkan device", 0);
 	VkPhysicalDevice devices[count];
 	TRY(vkEnumeratePhysicalDevices(view.instance, &count, devices));
 	for (uint32_t i = 0; i < count; i++)
@@ -130,7 +130,7 @@ static int device_for_window(void)
 			return 1;
 		}
 	}
-	return failed("no graphics queue with VK_KHR_swapchain for this surface", 0);
+	return log_failed_call("no graphics queue with VK_KHR_swapchain for this surface", 0);
 }
 
 static int surface_format(VkSurfaceFormatKHR *chosen)
@@ -140,12 +140,12 @@ static int surface_format(VkSurfaceFormatKHR *chosen)
 		VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
 	vkGetPhysicalDeviceFormatProperties(view.gpu, VK_FORMAT_B8G8R8A8_UNORM, &properties);
 	if ((properties.optimalTilingFeatures & source) != source)
-		return failed("no filtered BGRA blit source", 0);
+		return log_failed_call("no filtered BGRA blit source", 0);
 
 	uint32_t count = 0;
 	TRY(vkGetPhysicalDeviceSurfaceFormatsKHR(view.gpu, view.surface, &count, NULL));
 	if (!count)
-		return failed("no surface formats", 0);
+		return log_failed_call("no surface formats", 0);
 	VkSurfaceFormatKHR formats[count];
 	TRY(vkGetPhysicalDeviceSurfaceFormatsKHR(view.gpu, view.surface, &count, formats));
 	for (uint32_t i = 0; i < count; i++)
@@ -162,7 +162,7 @@ static int surface_format(VkSurfaceFormatKHR *chosen)
 			return 1;
 		}
 	}
-	return failed("no RGBA or BGRA blit destination", 0);
+	return log_failed_call("no RGBA or BGRA blit destination", 0);
 }
 
 /* window_draw.c relies on this bound for 32-bit pixel offsets. */
@@ -173,9 +173,9 @@ static int open_swapchain(ANativeWindow *window)
 	VkSurfaceCapabilitiesKHR caps;
 	TRY(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(view.gpu, view.surface, &caps));
 	if (!caps.supportedCompositeAlpha || !caps.maxImageArrayLayers)
-		return failed("no opaque or composited surface layer", 0);
+		return log_failed_call("no opaque or composited surface layer", 0);
 	if (!(caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT))
-		return failed("surface does not accept transfers", 0);
+		return log_failed_call("surface does not accept transfers", 0);
 	view.extent = caps.currentExtent;
 	/* UINT32_MAX leaves the choice of size to us. Use the native window's size. */
 	if (view.extent.width == UINT32_MAX)
@@ -190,7 +190,7 @@ static int open_swapchain(ANativeWindow *window)
 	if (view.extent.width > max_picture_dimension || view.extent.height > max_picture_dimension ||
 		view.extent.width < caps.minImageExtent.width || view.extent.height < caps.minImageExtent.height ||
 		view.extent.width > caps.maxImageExtent.width || view.extent.height > caps.maxImageExtent.height)
-		return failed("unsupported surface size", 0);
+		return log_failed_call("unsupported surface size", 0);
 
 	VkSurfaceFormatKHR chosen;
 	if (!surface_format(&chosen))
@@ -214,7 +214,7 @@ static int open_swapchain(ANativeWindow *window)
 	view.images = calloc(count, sizeof(*view.images));
 	view.ready = calloc(count, sizeof(*view.ready));
 	if (!count || !view.images || !view.ready)
-		return failed("no swapchain images", 0);
+		return log_failed_call("no swapchain images", 0);
 	TRY(vkGetSwapchainImagesKHR(view.device, view.chain, &count, view.images));
 	view.count = count;
 	return 1;
@@ -287,7 +287,7 @@ static int allocate(VkMemoryRequirements need, VkMemoryPropertyFlags wanted, VkD
 			*coherent = flags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
 		return 1;
 	}
-	return failed("no memory for frame upload", 0);
+	return log_failed_call("no memory for frame upload", 0);
 }
 
 static void free_image(struct image *i)
@@ -307,7 +307,7 @@ static int size_image(struct image *i, unsigned width, unsigned height)
 	TRY(vkGetPhysicalDeviceImageFormatProperties(view.gpu, VK_FORMAT_B8G8R8A8_UNORM,
 		VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL, usage, 0, &limits));
 	if (width > limits.maxExtent.width || height > limits.maxExtent.height)
-		return failed("frame exceeds the BGRA image limit", 0);
+		return log_failed_call("frame exceeds the BGRA image limit", 0);
 
 	VkImageCreateInfo image = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
 		.imageType = VK_IMAGE_TYPE_2D, .format = VK_FORMAT_B8G8R8A8_UNORM, .extent = {width, height, 1},
@@ -486,7 +486,7 @@ static int present(ANativeWindow *window, const struct port_frame *frame)
 	if (acquired == VK_TIMEOUT || acquired == VK_NOT_READY)
 		return SKIPPED;
 	if (acquired != VK_SUBOPTIMAL_KHR && acquired != VK_SUCCESS)
-		return failed("acquire", acquired);
+		return log_failed_call("acquire", acquired);
 	unsigned across, down;
 	int smoothing = frame->fit(frame, view.extent.width, view.extent.height, &across, &down);
 	if (smoothing == PORT_WINDOW_SHARP &&
@@ -509,7 +509,7 @@ static int present(ANativeWindow *window, const struct port_frame *frame)
 	/* A sideways phone can report suboptimal on every frame. The app
 	   reattaches the window when the size changes. */
 	VkResult shown = vkQueuePresentKHR(view.queue, &show);
-	return shown == VK_SUCCESS || shown == VK_SUBOPTIMAL_KHR ? PRESENTED : failed("present", shown);
+	return shown == VK_SUCCESS || shown == VK_SUBOPTIMAL_KHR ? PRESENTED : log_failed_call("present", shown);
 }
 
 int port_surface_present(ANativeWindow *window, const struct port_frame *frame)
@@ -546,9 +546,8 @@ void port_surface_close(void)
 			vkDestroySemaphore(device, slot->acquired, NULL);
 			vkDestroyFence(device, slot->done, NULL);
 		}
-		if (view.ready)
-			for (uint32_t i = 0; i < view.count; i++)
-				vkDestroySemaphore(device, view.ready[i], NULL);
+		for (uint32_t i = 0; i < view.count; i++)
+			vkDestroySemaphore(device, view.ready[i], NULL);
 		vkDestroyCommandPool(device, view.pool, NULL);
 		vkDestroySwapchainKHR(device, view.chain, NULL);
 		vkDestroyDevice(device, NULL);

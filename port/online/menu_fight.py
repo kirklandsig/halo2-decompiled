@@ -41,6 +41,8 @@ MAX_INSTANCES = 4096
 MESH_PLANES, MESH_FACES, MESH_EDGES, MESH_VERTICES = 0x08, 0x28, 0x30, 0x38
 MESH_RECORD_LIMIT = 200000  # reject a whole block at or above this count
 MAX_FACE_EDGES = 64
+PLANE_INDEX_MASK = 0x7fff
+PLANE_REVERSE_NORMAL = 0x8000
 # the data arrays (include/data_array.h), a player (include/player_datum.h)
 # and an object (include/object_datum.h)
 POOL_HIGH_WATER, POOL_DATA = 0x38, 0x44
@@ -81,6 +83,9 @@ SLOPE = 0.7             # a floor's normal points up at least this much
 RANGE = 7.0             # an enemy this near, with a clear line, is fought
 FAR = 14.0              # one in sight this near is fired at on the way to it
 MELEE = 1.0             # and this near is struck
+MELEE_YAW_LIMIT = 0.5   # radians
+MELEE_INTERVAL_TICKS = 20
+STOP_WALKING_DISTANCE = 0.8
 EYE = 0.62              # the view's point above the feet, when the camera is not read
 AIM_UP = 0.05           # aimed this far above the target's centre
 # Two players chasing each other can keep swapping places. Fighter.waits
@@ -89,6 +94,8 @@ AIM_UP = 0.05           # aimed this far above the target's centre
 WALK_FIRST, HOLD = 300, 600
 FEW_ROUNDS = 30         # with no more than these left, the player walks over the place its last enemy fell at
                         # (the game takes a weapon's rounds when a player with the same one walks over it)
+AMMO_PICKUP_DISTANCE = 0.4
+AMMO_SEARCH_TICKS = 300
 
 NEAREST_POINTS = 25     # route points to check, starting at the last one reached
 LOOKAHEAD_LIMIT = 14    # stop before this many steps ahead
@@ -106,6 +113,7 @@ def mesh_layer_number(height, origin):
 
 
 def flat(a, b):
+    """Return the horizontal distance between two points."""
     return math.hypot(a[0] - b[0], a[1] - b[1])
 
 
@@ -167,7 +175,6 @@ class Mesh:
         self.surfaces = self.instances = 0
         if memory is None:
             return
-        self.key = self.where(memory)
         structure = memory.pointer("g_loaded_level_section")
         surface_groups = [(self.polygons(memory, memory.pointer("g_structure_collision_bsp")), None)]
         count, data = memory.get(structure + INSTANCES, "<iI") or (0, 0)
@@ -234,8 +241,8 @@ class Mesh:
         points = [v[:3] for v in struct.iter_unpack("<4f", blocks["vertices"])]
         out = []
         for index, (plane, first, _, _, _) in enumerate(faces):
-            up = planes[plane & 0x7fff]
-            normal = [-n for n in up[:3]] if plane & 0x8000 else list(up[:3])
+            up = planes[plane & PLANE_INDEX_MASK]
+            normal = [-n for n in up[:3]] if plane & PLANE_REVERSE_NORMAL else list(up[:3])
             corners, edge = [], first
             for _ in range(MAX_FACE_EDGES):
                 a, b, next_a, next_b, face_a, face_b = edges[edge]
@@ -449,11 +456,11 @@ class Ways:
         """[(place, how it is reached)] from START to GOAL, or None."""
         if start is None or goal is None:
             return None
-        gx, gy, gz = self.point(goal)
+        goal_point = self.point(goal)
 
         def left(p):
-            q = self.point(p)
-            return math.hypot(q[0] - gx, q[1] - gy)
+            return flat(self.point(p), goal_point)
+
         came = {start: (None, None)}
         cost = {start: 0.0}
         heap = [(left(start), start)]
@@ -805,8 +812,8 @@ class Fighter:
         mine = self.players[self.me]
         if self.target is not None and not any(p.unit == self.target[0] for p in foes):
             self.fell, self.target = (self.target[1], self.tick), None
-        if self.fell is not None and (distance(self.fell[0], mine.at) < 0.4 or self.tick - self.fell[1] > 300 or
-                                      self.rounds > FEW_ROUNDS):
+        if self.fell is not None and (distance(self.fell[0], mine.at) < AMMO_PICKUP_DISTANCE or
+                                      self.tick - self.fell[1] > AMMO_SEARCH_TICKS or self.rounds > FEW_ROUNDS):
             self.fell = None
         return self.fell is not None and not (
             foes and self.sees(foes[0]) and distance(foes[0].at, mine.at) <= MELEE * 3)
@@ -883,15 +890,16 @@ class Fighter:
         if not stay or on:
             self.target = (foe.unit, foe.at)
         buttons = []
-        if self.fires and away <= MELEE and abs(turn(yaw - self.yaw)) < 0.5 and self.tick >= self.strike_after:
+        if (self.fires and away <= MELEE and abs(turn(yaw - self.yaw)) < MELEE_YAW_LIMIT
+                and self.tick >= self.strike_after):
             buttons.append("b-button")
             self.melee_lines += 1
-            self.strike_after = self.tick + 20
+            self.strike_after = self.tick + MELEE_INTERVAL_TICKS
         elif on:
             buttons.append("right-trigger")
             self.trigger_lines += 1
         left = (0.0, 0.0)
-        if away > 0.8 and not stay:
+        if away > STOP_WALKING_DISTANCE and not stay:
             left = self.walk(math.atan2(foe.at[1] - mine.at[1], foe.at[0] - mine.at[0]))
         self.steer(3, buttons, left, self.look(yaw, pitch))
 

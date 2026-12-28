@@ -47,7 +47,8 @@ static void datagrams_on_ipv6(void)
 	closesocket(v6);
 }
 
-static const char test_words[] = "system link";      /* 11 bytes */
+static const char test_words[] = "system link";
+static const int test_words_length = sizeof(test_words) - 1;
 
 /* a read with nothing to read: "try again", with either call */
 static bool nothing_there(long s)
@@ -81,12 +82,14 @@ static void datagram_read(long a, long b, unsigned short port_b, const test_sock
 	char buffer[64];
 	test_socket_address from;
 	int from_length = sizeof(from);
-	check(sendto(b, test_words, 11, 0, (const sockaddr *)to_a, test_ipv4_size) == 11, "sendto: all 11 bytes");
+	check(sendto(b, test_words, test_words_length, 0, (const sockaddr *)to_a, test_ipv4_size) == test_words_length,
+		"sendto: the whole datagram");
 	check(wait_readable(a, 2000), "select: the datagram is there");
 	memset(buffer, 0, sizeof(buffer));
 	memset(&from, 0xcc, sizeof(from));
 	int read = recvfrom(a, buffer, room, 0, (sockaddr *)&from, &from_length);
-	check(read == (room < 11 ? room : 11) && memcmp(buffer, test_words, read) == 0 && buffer[read] == 0, what);
+	int expected = room < test_words_length ? room : test_words_length;
+	check(read == expected && memcmp(buffer, test_words, read) == 0 && buffer[read] == 0, what);
 	check(from_length == test_ipv4_size && from.family == AF_INET && from.port == htons(port_b) &&
 		from.ipv4_address == htonl(test_loopback), "recvfrom: the sender, as the console writes it");
 	check(nothing_there(a), "recv: nothing more");
@@ -105,8 +108,9 @@ static void datagram_to_nobody(long a, long b, unsigned short port_a, unsigned s
 	port_test_sleep(50);
 	check(nothing_there(a), "the next read finds nothing, and fails no other way");
 	char buffer[64];
-	check(sendto(b, test_words, 11, 0, (const sockaddr *)&to_a, test_ipv4_size) == 11 && wait_readable(a, 2000) &&
-		recvfrom(a, buffer, sizeof(buffer), 0, NULL, NULL) == 11, "and the next datagram arrives");
+	check(sendto(b, test_words, test_words_length, 0, (const sockaddr *)&to_a, test_ipv4_size) == test_words_length &&
+		wait_readable(a, 2000) && recvfrom(a, buffer, sizeof(buffer), 0, NULL, NULL) == test_words_length,
+		"and the next datagram arrives");
 }
 
 static void datagrams(void)
@@ -130,7 +134,7 @@ static void datagrams(void)
 	check(nothing_there(a), "recvfrom with nothing there: WSAEWOULDBLOCK");
 	/* transport_endpoint_send_to 0xb5110 sends; transport_endpoint_receive_from reads and keeps the sender */
 	datagram_read(a, b, port_b, &to_a, 64, "recvfrom: the datagram");
-	datagram_read(a, b, port_b, &to_a, 4, "recvfrom of 11 bytes into a room of 4: the first 4, and no more written");
+	datagram_read(a, b, port_b, &to_a, 4, "recvfrom of a longer datagram into a room of 4 bytes: the first 4, and no more written");
 
 	/* the other way, from the socket bound to any address */
 	char buffer[64];

@@ -105,6 +105,49 @@ can only be skipped once the menu has loaded.
   or hold it to use something or get in a vehicle. Hold **Crouch** or tap
   **Zoom**. Labels assume the game's default controls.
 
+The app's first page has a button **Settings** with four choices: the wide picture, the picture stretched over the whole
+screen, the buttons of a controller, and aiming by tilting the phone. All are off or as usual until you change them, and
+a change counts from the next start of the game.
+
+### The wide picture
+
+The console could be set to a wide television, and the game then drew for 16:9 in place of 4:3. Tick **Wide picture**
+and tap **OK** for the same on your phone. A level shows more to the sides, its scenes have no black bars above and
+below, and two players on one screen sit side by side. The menus, the letters and the films become a third wider, as on
+the console.
+
+The picture is always whole. On a phone that is longer than 16:9 narrow bars stay at the sides, since the game never
+drew anything wider. The touch buttons lie over the edges of the wide picture and leave its middle free.
+
+### Stretch over the whole screen
+
+Tick **Stretch over the whole screen** and tap **OK** when you would rather have no black bars around the picture. The
+finished picture is then drawn as wide and as high as your screen. The bars that the game itself draws above and below a
+story scene stay in the normal picture. **Wide picture** has none. The game shows no more than before, so on a long phone everything looks
+wider than it is. On a screen of 20:9 a level is two thirds wider with the normal picture and only a quarter with **Wide
+picture**, so the two go well together. On a tablet of 4:3 the wide picture looks taller instead.
+
+The touch buttons stay where they are, over the edges of the picture. Beside the phone's camera a narrow strip stays
+black, so that nothing of the game is hidden behind it.
+
+### The controller's buttons
+
+**Controller buttons** on the page Settings lists the buttons of the console's controller, each with the button of yours
+that stands for it.
+
+1. Tap a line, or go there with the controller and press **A**.
+2. Press the button that you want for it, or pull the trigger at least half way. A trigger that you hold already has to
+   be let go first.
+
+If that button stood for another one, the two change places, so every line always has a button. Each change is kept at
+once. **Restore default buttons** puts all of them back, and your phone's own Back leaves the page at any time. The choice holds for
+every controller. The directions, the way the sticks move and the touch buttons stay as they are.
+
+The console's controller had a white and a black button, and today's controllers have neither. The left shoulder button
+(L1 or LB) stands for white, which is the light, and the right one (R1 or RB) for black, the next kind of grenade. A
+controller whose buttons Android does not know shows them as Button 1, Button 2 and so on, and you can give it all
+twelve here.
+
 ### Aim by tilting the phone
 
 You can turn the view by turning the phone, beside your thumb or a gamepad. It is off until you ask for it:
@@ -144,8 +187,10 @@ volume and tap **Resume** when asked.
 On the first page, tap **Share report** before starting another game.
 The app opens Android's share sheet with the build, phone model, Android
 version, page size, graphics details and filtered diagnostics from the
-last run. A memory placement failure can include low address ranges
-without file names. Nothing is sent automatically.
+last run. It says what lay on the two places in memory that the game
+needs, and after a start without room for the game it lists the ranges in
+use below 4 GB. File names of yours are left out. Please send the whole
+text: some programs cut a long one. Nothing is sent automatically.
 
 The app asks for no network access and collects no analytics. Its only
 declared permission is vibration for gamepads. The picker gives it read

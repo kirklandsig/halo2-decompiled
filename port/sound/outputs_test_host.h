@@ -319,10 +319,16 @@ static void lose_setting(void)
     lose_ms = *end == ':' ? strtoul(end + 1, &end, 10) : 0;
     if (*end != ':')
         return;
-    lose_taken = !strcmp(end + 1, "taken");
-    lose_halfway = !strcmp(end + 1, "halfway");
-    lose_shape = !strcmp(end + 1, "shape");
-    lose_how = !strcmp(end + 1, "write") || lose_shape ? lose_write : !strcmp(end + 1, "stuck") ? lose_stuck : lose_absent;
+    const char *how = end + 1;
+    lose_taken = !strcmp(how, "taken");
+    lose_halfway = !strcmp(how, "halfway");
+    lose_shape = !strcmp(how, "shape");
+    if (!strcmp(how, "write") || lose_shape)
+        lose_how = lose_write;
+    else if (!strcmp(how, "stuck"))
+        lose_how = lose_stuck;
+    else
+        lose_how = lose_absent;
     if (lose_how == lose_absent && !gone) {
         gone = 1;
         save_loss_deadline();

@@ -6,7 +6,7 @@ import math
 from test_positions import (
     REST, ROOM_DELAY_FRAMES, ROOM_LINE, FACINGS, GlidingVoice, blocks, direct_path, first_wrong, glide_problems, glide_text,
     known_sound, on_front, on_two_speakers, placed_frame, played_gains, position_gains, reflection, route_paths, side_gains)
-from test_speakers import answer_problems
+from test_speakers import answer_problems, first_nonzero
 
 # Each PACE entry gives the work interval in ms and the row to apply before it. Zero keeps the current row.
 # "voice" starts on bins 0, 1, 4 and 5. Row 7 changes only the voice's volume, so it reuses row 6's levels.
@@ -64,7 +64,7 @@ def stream_routes(row):
 
 def first_audible_frame(recording):
     """Return the first frame with a nonzero sample, or the recording length for silence."""
-    return next((i for i in range(len(recording)) if any(recording.frame(i))), len(recording))
+    return first_nonzero(recording.samples) // recording.width
 
 
 def level_problems(recording, light, mode):
@@ -158,22 +158,28 @@ def impulse_problems(recording):
 
 
 def restart_problems(recording, light):
-    length, starts = RESTART_WORK + RESTART_CUT, said_starts(recording)
-    first = starts[0][1] - length if starts else 0
-    if starts != [(number, first + number * length, 0) for number in range(1, len(RESTART_PACKETS))]:
+    """Check that only a packet continuing the same sound inherits the unfinished glide."""
+    packet_spacing = RESTART_WORK + RESTART_CUT
+    starts = said_starts(recording)
+    first = starts[0][1] - packet_spacing if starts else 0
+    if starts != [(number, first + number * packet_spacing, 0) for number in range(1, len(RESTART_PACKETS))]:
         return [f"the starts are {starts}"]
     rows = [tuple(map(level_gain, row)) for row in RESTART_LEVELS]
     problems = []
     for number, (row, goes_on) in enumerate(RESTART_PACKETS):
-        begun = rows[RESTART_PACKETS[number - 1][0]] if goes_on else rows[row]
-        before = 0 if goes_on else RESTART_WORK
-        played = RESTART_CUT if goes_on else 0
-        state = begun, rows[1], RESTART_WORK if light else 0, played
-        frames = RESTART_WORK if goes_on else length
-        sides = [[begun[side]] * before + side_gains(state, side, frames - before) for side in (0, 1)]
+        if goes_on:
+            previous_row, _ = RESTART_PACKETS[number - 1]
+            start_gains = rows[previous_row]
+            steady_frames, glide_elapsed, packet_frames = 0, RESTART_CUT, RESTART_WORK
+        else:
+            start_gains = rows[row]
+            steady_frames, glide_elapsed, packet_frames = RESTART_WORK, 0, packet_spacing
+        state = start_gains, rows[1], RESTART_WORK if light else 0, glide_elapsed
+        sides = [[start_gains[side]] * steady_frames + side_gains(state, side, packet_frames - steady_frames)
+                 for side in (0, 1)]
         wanted = ((round(left * x), round(right * x)) + (0,) * (recording.width - 2)
-                  for left, right, x in zip(*sides, known_sound(frames)))
-        problems += first_wrong(recording, first + number * length, wanted, f"packet {number}")
+                  for left, right, x in zip(*sides, known_sound(packet_frames)))
+        problems += first_wrong(recording, first + number * packet_spacing, wanted, f"packet {number}")
     return problems
 
 

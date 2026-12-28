@@ -38,6 +38,7 @@
 #include "monotonic.h"
 #include "save_files.h"
 #include "map_copies.h"
+#include "lost_files.h"
 
 const struct port_map_copy port_map_copies[PORT_MAP_COPIES] = {
 	{'z', "cache000.map", 0xb400000ul},
@@ -281,7 +282,8 @@ static pthread_mutex_t port_flusher_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t port_flusher_asked = PTHREAD_COND_INITIALIZER, port_flusher_done = PTHREAD_COND_INITIALIZER;
 static struct port_file *port_flusher_file; /* the file it flushes, held by its handle, or NULL */
 static HANDLE port_flusher_handle;
-static int port_flusher_discard; /* a write of this copy already failed */
+static int port_flusher_discard; /* its failure is not the next copy's: a write of this one failed before, or the file has a new opening */
+static int port_flusher_closes = -1; /* the opening it flushes, once the file has another one (port_behind_move) */
 static int port_flusher_state; /* 0 not begun, 1 runs, -1 the host gave no thread */
 
 /* Reports a flush failure to the drive and saves the error for the next
@@ -295,7 +297,10 @@ static void port_flush_failed(struct port_file *file, int e, int background_flus
 {
 	pthread_mutex_lock(&port_flusher_lock);
 	if (!background_flush || !port_flusher_discard)
+	{
 		file->owed = e;
+		port_file_flush_failed(file, e);
+	}
 	pthread_mutex_unlock(&port_flusher_lock);
 	port_drive_fault(file->drive, e, PORT_DRIVE_WRITE);
 }
@@ -309,23 +314,43 @@ static void *port_flusher(void *unused)
 	{
 		struct port_file *file;
 		HANDLE handle;
-		int e;
+		int e, beside;
 		while (!port_flusher_file)
 			pthread_cond_wait(&port_flusher_asked, &port_flusher_lock);
 		file = port_flusher_file;
 		handle = port_flusher_handle;
+		beside = file->beside;
 		pthread_mutex_unlock(&port_flusher_lock);
-		e = port_file_flush(file->beside);
+		e = port_file_flush(beside);
 		if (e)
 			port_flush_failed(file, e, 1);
 		/* first, so that a file closed after the wait for this is closed at
 		   once: Windows deletes no open one */
 		port_handle_drop(handle);
 		pthread_mutex_lock(&port_flusher_lock);
+		if (port_flusher_closes >= 0)
+			close(port_flusher_closes);
+		port_flusher_closes = -1;
 		port_flusher_file = NULL;
 		pthread_cond_broadcast(&port_flusher_done);
 	}
 	return NULL;
+}
+
+/* Returns the descriptor by which an unbuffered file is flushed beside the game. */
+int port_behind_open(const char *host_path, int descriptor)
+{
+#ifdef _WIN32
+	/* Open the file again for background flushes. Windows handles one call
+	   at a time on an open file, so a write would otherwise wait for the
+	   flush. If this open fails, the writer handles flushes itself when
+	   enough bytes accumulate (port_behind_add). */
+	(void)descriptor;
+	return open(host_path, O_RDWR | O_CLOEXEC);
+#else
+	(void)host_path;
+	return descriptor;
+#endif
 }
 
 /* Returns 1 if the background flush thread is running.
@@ -406,6 +431,32 @@ void port_behind_add(HANDLE handle, struct port_file *file, DWORD size)
 		if (e)
 			port_flush_failed(file, e, 0);
 	}
+}
+
+/* Gives the file its new opening and closes the old one, or leaves that to the thread that still flushes it. */
+void port_behind_move(struct port_file *file, int descriptor)
+{
+	const int before = file->descriptor, beside = file->beside;
+	int flusher_closes_it;
+	pthread_mutex_lock(&port_flusher_lock);
+	/* a flush of the old opening may take long: its thread closes that one. If the flush fails, the player hears of it,
+	   and the new opening does not count it as its own (port_flush_failed) */
+	flusher_closes_it = port_flusher_file == file && port_flusher_closes < 0;
+	if (flusher_closes_it)
+	{
+		port_flusher_closes = beside;
+		port_flusher_discard = 1;
+	}
+	file->descriptor = descriptor;
+	if (beside >= 0)
+		file->beside = port_behind_open(file->lasting_path, descriptor);
+	file->behind = 0;
+	file->owed = 0;
+	pthread_mutex_unlock(&port_flusher_lock);
+	if (beside >= 0 && beside != before && !flusher_closes_it)
+		close(beside);
+	if (beside != before || !flusher_closes_it)
+		close(before);
 }
 
 int port_behind_flush(struct port_file *file)

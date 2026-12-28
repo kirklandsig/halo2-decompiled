@@ -37,8 +37,6 @@
 #include "new_process.h"
 #include "report.h"
 
-#define UTF_8 65001u
-
 /* ---- the list of parts ---- */
 
 struct part
@@ -243,22 +241,22 @@ static void add(char *to, size_t size, size_t *used, const char *text)
 	to[*used] = 0;
 }
 
-/* words in lines of at most 96 letters, the ones after the first under the
-   first's text */
+enum { REPORT_WIDTH = 96 };
+
+/* Align continuation lines with the first line's text. Split long words to fit the report.
+   add_aloud keeps long paths together in the window. */
 static void add_wrapped(char *to, size_t size, size_t *used, const char *label, const char *text)
 {
-	const size_t indent = 17, width = 96;
+	const size_t indent = 17;
 	char line[128];
 	size_t at;
 	at = (size_t)snprintf(line, sizeof(line), "  %-15s", label);
 	while (*text)
 	{
-		size_t word = 0;
-		while (text[word] && text[word] != ' ')
-			word++;
-		if (word > width - indent)
-			word = width - indent;
-		if (at > indent && at + 1 + word > width)
+		size_t word = strcspn(text, " ");
+		if (word > REPORT_WIDTH - indent)
+			word = REPORT_WIDTH - indent;
+		if (at > indent && at + 1 + word > REPORT_WIDTH)
 		{
 			line[at] = 0;
 			add(to, size, used, line);
@@ -288,13 +286,15 @@ static void add_aloud(const char *text)
 	for (; *text; text += word)
 	{
 		char part[2400];
+		int new_line;
 		while (*text == ' ')
 			text++;
 		word = strcspn(text, " ");
 		if (word >= sizeof(part))
 			word = sizeof(part) - 1;
-		snprintf(part, sizeof(part), "%s%.*s", !at ? "  " : at + 1 + word > 96 ? "\n  " : " ", (int)word, text);
-		at = !at || at + 1 + word > 96 ? 2 + word : at + 1 + word;
+		new_line = at + 1 + word > REPORT_WIDTH;
+		snprintf(part, sizeof(part), "%s%.*s", !at ? "  " : new_line ? "\n  " : " ", (int)word, text);
+		at = !at || new_line ? 2 + word : at + 1 + word;
 		add(aloud, sizeof(aloud), &aloud_used, part);
 	}
 	add(aloud, sizeof(aloud), &aloud_used, "\n");
@@ -618,9 +618,9 @@ static int write_and_say_where(const char *name, int whole)
    wrong with the player's copy of the game */
 static void say_what_comes_next(void)
 {
-	char folder[PATH_ROOM], path[PATH_ROOM + 300];
+	char path[PATH_ROOM + 300];
 	printf("What only a person can see is listed in by-hand.txt, a line for each.\n");
-	if (own_folder(folder, sizeof(folder)) == 0 && find_image(path, sizeof(path)) > 0)
+	if (find_image(path, sizeof(path)) > 0)
 		printf("\n%s\ndouble-click halo2-port.exe, beside this program. The first time it asks for your copy of the game.\n%s",
 			counts[COUNT_FAILED] ? "To play, first put right what did not pass, where you can. Then" : "To play,",
 			"At the game's title press Escape (the gamepad's start button). Then the arrow keys move,\n"

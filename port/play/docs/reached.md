@@ -1,0 +1,129 @@
+# How far play has got
+
+What the driver has reached in the campaign, what was tried by the gamepad beside its ways, and
+what is still open. For the levels' goals see [the campaign, level by level](levels.md).
+
+## How far each level was played
+
+These are the furthest points reached with `--script tutorial --drive` and
+runs from kept saves, on easy, with no window.
+
+| Level | Played to | How surely |
+| --- | --- | --- |
+| first, second | their ends | every run |
+| third | its end | once with no life lost; in other runs most lives go at volumes 31 and 26, and at the group round the last lift's foot |
+| fourth | its end | at best with one life lost, in the vehicle; else some four, most there or on the way to it |
+| fifth | its end | both crews of the walking platform beaten in the first life on board; before that a life or two in the yard before volume 24 and on the bridge |
+| sixth | its end | at best without a life lost, else two |
+| seventh | its end | in one run from its start with six lives lost: in the hall under the ledge, twice round the core, at its north door, on the last ramp and in the last fight |
+
+**Every level of the campaign has been played.** The eighth to the fifteenth were gone
+through goal by goal from their starts, with test settings that are not part of the
+driver: nothing harmed the unit, the enemies near it were weak, and in a few places the
+unit was put on past a long way or back after a fall. All else came by the levels' own
+scripts, including the end of each level and the start of the next. Without
+those settings the driver alone dies too often in all eight. For runs with
+the extra rules for weapons, checkpoints and boarding see
+[the Windows results](../../winplay/docs/reached.md).
+
+**One level after another in one program.** All fifteen start from the level
+list on Linux and Windows. With software drawing, the graphics driver can
+hold more address space after each level. Restarting the program frees it.
+See [What holds the addresses](../../longrun/docs/addresses.md).
+
+**The campaign for two on one copy** begins on all thirteen levels that two can choose.
+Without any aid a pair has played the third level to its end. With the test settings
+above pairs have played all the others: the sixth in good part, the tenth to its last
+fight, the other ten from start to end, in the Linux or the Windows program; the end of
+a level led into the next one with both there. Three, with the same settings, have gone
+through the sixth and the seventh level from start to end, and four through the third as
+far as its volume 29. Two copies on one computer play the first ticks of a match over
+the system link; split screen starts a match on one copy.
+
+**What stopped these runs.** The unit died or fell, or the driver waited for
+a condition it did not understand. No game fault ended these runs.
+
+## What a player's hands do
+
+Tried once each at the start of the fourth, fifth and sixth level on Linux, by the gamepad
+alone, and read in the unit's record:
+
+| Done | What came of it |
+| --- | --- |
+| the light | lights the wall ahead; off again by the same button, or by itself after 4 s where the level's script has not switched the lights on |
+| crouch, jump, a grenade | as deep as it goes and back; 1.08 up; one fewer |
+| zoom | the rifle's one level, and off again |
+| a second weapon in the left hand | taken by the held button; each trigger fires its own; one press loads both; a blow lets the left one fall |
+| the other side's camouflage | on for 7 s, ready again after 10 more; firing ends it |
+| a trade with a friend | the two weapons change hands, for one of a kind that the unit does not carry, face to face within a step |
+| two friends shot | the others open fire on the player |
+| in a vehicle | friends get into its other seats by themselves |
+| weapons of levels 4 and 6, vehicles of level 5 | 11 and 12 kinds taken, fired, loaded and struck with, enemies' own among them; five kinds driven, four of which fired |
+
+## The hidden modifiers
+
+The campaign has fifteen modifiers. A level script turns each one on with a white
+flash. All but one also show a message (`src/hud_messages.cpp`). Each modifier
+stays on until the program ends.
+
+Picking up a hidden object activates one of fourteen modifiers. Each level from
+the second through the fifteenth has one such object. On the second, third,
+fifth and last three levels it appears only on the hardest difficulty. Elsewhere
+it appears on every difficulty.
+
+The remaining modifier comes from seven waves of one squad on the fourth level.
+In single-player play on the hardest difficulty, the waves have one chance in
+seven of appearing.
+
+All fifteen modifiers activate in tests on the hardest difficulty. The tests
+place the unit beside each hidden object, or move the object beside the unit
+if the unit slides off a ledge. They start the relevant script if the level has
+yet to reach it. For the seven waves, the test sets the flag that the script
+uses to record their defeat.
+
+The gamepad handles each pickup. An empty hand takes the object immediately.
+Otherwise the player holds the action button. The trigger drops the object.
+The table gives the effects visible in the units' records or in pictures.
+
+| Modifier | What it did |
+| --- | --- |
+| camouflage for players | the light's button hides the unit |
+| hidden enemies | all enemies wear camouflage, friends do not |
+| no HUD | the display and the weapon in the hand are gone |
+| double vitality | body and shield of every enemy that comes are twice as much |
+| force substitution | only the strongest kind of each squad comes |
+| half ammunition | the fallen's weapons hold half of what they did |
+| triple impulse | the fallen fly at some three times the speed |
+| double fire rate | nearly three times as many shots were counted |
+| shields by melee | the shield does not fill by itself; an enemy killed by a blow gives a whole one |
+| no cooperative respawn | a partner's fall sets both players back to the checkpoint, as on the hardest difficulty without it |
+
+Not looked at: grenades on lethal hits and without pause, rare sounds, no hard reactions and
+the same noise for every unit.
+
+## Open places
+
+- **The third level before volumes 31 and 26.** The game may make its checkpoint in view
+  of two that shoot from 11 away; set back there again and again, the driver fights
+  before the first hit (`early`, `restored`).
+- **The fifth level's platform.** Both crews have to be beaten on one life, and it takes long:
+  some 14,000 ticks on board.
+- **Bad saves on the seventh level.** At the lift and in the hall under the
+  ledge the game can make a checkpoint in a fight with few rounds or a low shield. One on
+  the lift with three rounds left took the unit's life again and again.
+- **The plate of the core's lift.** The driver avoids fighting on the way there.
+  Enemies from squads 60 to 63 can reach the plate first.
+- **The top floor of the seventh level's core** (`cut7`) has no cover in which
+  to wait for the shield. It was won five times, three of them in the first life there.
+- **From volume 63 to 76** of the seventh level the unit passes between two
+  sides fighting along a corridor and a narrow ramp.
+- **The eighth to the fifteenth level by an ordinary unit**, without `port/winplay`'s
+  rules: the driver knows no cover and no weapons there.
+- **Harder settings.** The driver's rules were made on easy. On normal it played the
+  third level to its end with eight lives lost and the fourth with 18, most of them
+  between volumes 17 and 29. On the fifth it came to the wait behind volume 29. There a
+  vehicle with a crew of three sees into the niche in which the unit waits. It lost seven
+  lives before volume 11 of the sixth. The heroic runs used the test settings above.
+- **Two copies past the first seconds of a match**: no driver plays it.
+- **A busy machine.** Under some 10 frames a second a push of the look stick is rough
+  and fights go worse ("held still by the sampler" in the report).

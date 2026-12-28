@@ -24,6 +24,7 @@ def write_if_changed(path, text):
 # shorter holds at their original duration before rounding. Round times and holds to two decimal places.
 # PACE_ROOM reserves time at every pace for the game's own waits (a countdown, a level's load, the finish countdown).
 PACE_LEAST, PACE_HOLD, PACE_ROOM = 0.05, 2.0, 45.0
+DEFAULT_HOLD_SECONDS = 0.5  # PORT_SCRIPT_DEFAULT_HOLD in port/runtime/gamepad_script_lines.h
 PACE_STEP_RE = re.compile(r"^(?P<at>\s*\+?)(?P<time>[0-9.]+)\s+(?P<pad>pad\s+\d+\s+)?"
                           r"(?P<action>[a-z]+)(?P<words>[^#\n]*?)[ \t]*(?P<note>#.*)?$")
 GAME_READING_RE = re.compile(r"\s*\+?[0-9][^#]*#.*\{game ")
@@ -38,7 +39,7 @@ def pace_line(line, pace):
         return line
     words = m.group("words").split()
     if m.group("action") == "press" and words:
-        hold = float(words[1]) if len(words) > 1 else 0.5
+        hold = float(words[1]) if len(words) > 1 else DEFAULT_HOLD_SECONDS
         words[1:] = ["%g" % round(min(hold, max(PACE_HOLD, hold * pace)), 2)]
     at = "%s%g" % (m.group("at"), round(float(m.group("time")) * pace, 2))
     pad = (m.group("pad") or "").split()

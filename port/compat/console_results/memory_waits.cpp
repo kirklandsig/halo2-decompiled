@@ -9,11 +9,11 @@
 /* Give the cache one page and make every request for memory fail. */
 static s_page_cache_allocator port_cache;
 s_page_cache_allocator *g_texture_cache_physical_memory = &port_cache;
-static int port_asked, port_updates;
+static int port_request_count, port_updates;
 
 long __stdcall texture_cache_borrow_memory(long, long, long, long)
 {
-	port_asked++;
+	port_request_count++;
 	return 0;
 }
 void texture_cache_update_frame(void) { port_updates++; }
@@ -29,10 +29,11 @@ static double port_seconds(void)
 
 static void port_test(void)
 {
+	long const port_requested_bytes = 64 * 1024;
 	double const retry_tolerance_seconds = 0.001;
 	double const counter_tolerance_seconds = 1.0e-6;
 	/* After this many cache updates, retries check the time elapsed since the first request. */
-	static struct { long maximum_updates; real seconds; } const waits[] = {
+	static struct { long updates_before_time_check; real seconds; } const waits[] = {
 		{ k_texture_loan_short_updates, k_texture_loan_short_seconds },
 		{ k_texture_cache_borrow_maximum_updates, k_texture_cache_borrow_timeout_seconds }
 	};
@@ -40,14 +41,15 @@ static void port_test(void)
 	port_cache.page_count = 1;
 	for (int i = 0; i < NUMBEROF(waits); i++)
 	{
-		port_asked = port_updates = 0;
+		port_request_count = port_updates = 0;
 		double const start = port_seconds();
-		long const memory = texture_cache_borrow_with_timeout(0x10000, 0, 0, 0,
-			waits[i].maximum_updates, waits[i].seconds);
+		long const memory = texture_cache_borrow_with_timeout(port_requested_bytes, 0, 0, 0,
+			waits[i].updates_before_time_check, waits[i].seconds);
 		double const length = port_seconds() - start;
 		printf("a wait of up to %g seconds is given up after %.3f, having asked %s than %ld times\n",
-			waits[i].seconds, length, port_asked > waits[i].maximum_updates ? "more" : "no more", waits[i].maximum_updates);
-		port_check(!memory && port_updates == waits[i].maximum_updates,
+			waits[i].seconds, length, port_request_count > waits[i].updates_before_time_check ? "more" : "no more",
+			waits[i].updates_before_time_check);
+		port_check(!memory && port_updates == waits[i].updates_before_time_check,
 			"the cache is asked to let go of old pictures first");
 		port_check(length >= waits[i].seconds - retry_tolerance_seconds, "the wait is not given up too soon");
 	}

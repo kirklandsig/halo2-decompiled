@@ -127,7 +127,7 @@ class Field:
             self.TABLE + 16 * kind + 8: struct.pack("<I", at),
             magazine + objects.LOADED: struct.pack("<h", magazine_capacity),
             trigger + objects.BEHAVIOR: struct.pack("<2h", trigger_behavior, barrel),
-            barrels + objects.BARREL * barrel + objects.RECOVERY: struct.pack("<f", recovers),
+            barrels + objects.BARREL_SIZE * barrel + objects.RECOVERY: struct.pack("<f", recovers),
             at + objects.PARTS: struct.pack("<iIiIiI", 1 if magazine_capacity else 0, magazine,
                                            triggers, trigger, 2 * triggers, barrels)})
 

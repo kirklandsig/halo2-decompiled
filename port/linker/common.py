@@ -100,12 +100,15 @@ def gnu_ld():
     return shutil.which("ld.bfd") or (ld if ld and not os.path.realpath(ld).endswith("lld") else None)
 
 
+LLVM_NEWEST, LLVM_OLDEST = 30, 11
+
+
 def find_tool(name):
     """A tool by name, or its newest versioned LLVM name (name-18 and so on)."""
     path = shutil.which(name)
     if path:
         return path
-    for version in range(30, 10, -1):
+    for version in range(LLVM_NEWEST, LLVM_OLDEST - 1, -1):
         path = shutil.which("%s-%d" % (name, version))
         if path:
             return path

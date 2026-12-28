@@ -22,12 +22,13 @@ class EndedGame:
         self.game, self.rounds = game, game["rounds"]
         self.values, self.engine = values_of_game(game)
         self.teams = has_teams(self.values, self.engine)
-        self.whole = [r for r in self.rounds if r["ended"] is not None]     # (the pause screen cuts the last one short)
-        self.whys = [why_ended(r, self.values, self.teams, game["players"]) for r in self.whole]
+        # The pause screen can cut the last round short.
+        self.completed_rounds = [r for r in self.rounds if r["ended"] is not None]
+        self.end_reasons = [why_ended(r, self.values, self.teams, game["players"]) for r in self.completed_rounds]
 
     def ended_by(self, why):
         """The rounds that ended for that reason."""
-        return [r for r, reason in zip(self.whole, self.whys) if reason == why]
+        return [r for r, reason in zip(self.completed_rounds, self.end_reasons) if reason == why]
 
 
 def judge_end(game, asked):
@@ -64,7 +65,7 @@ def why_ended(entry, values, teams, players):
 def judge_reason(ended, asked):
     """Why the game's last round ended."""
     game, values = ended.game, ended.values
-    seen = ended.whys[-1] if ended.whys and ended.rounds[-1]["ended"] is not None else "menu"
+    seen = ended.end_reasons[-1] if ended.end_reasons and ended.rounds[-1]["ended"] is not None else "menu"
     words = {"score": "the score, %s to win" % (limit_of(values) or "none"),
              "time": "the time, %d s a round" % values[0xa], "left": "too few left", "menu": "the pause screen"}
     return [("the end", words.get(asked, asked), "%s, at tick %s of the game, %d player%s, engine %d" % (

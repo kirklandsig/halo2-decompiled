@@ -56,7 +56,7 @@ static const struct decoder_methods methods = {NULL, release, NULL, NULL, proces
    the same 44,100 Hz, 16-bit stereo PCM that sound_driver_get_stream_format
    sets for the downstream channel. */
 ENTRY(WmaCreateInMemoryDecoder, 20);
-void WINAPI WmaCreateInMemoryDecoder(port_wma_read_callback read, void *context, DWORD value,
+void WINAPI WmaCreateInMemoryDecoder(port_wma_read_callback read, void *context, DWORD decoder_option,
                                      WAVEFORMATEX *format, PORT_ADDRESS(struct XMediaObject *) *out)
 {
     if (!out)

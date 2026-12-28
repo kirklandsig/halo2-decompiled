@@ -80,7 +80,8 @@ class Plan:
             args.link_arg = args.link_arg + ([] if "--online-native" in args.link_arg else ["--online-native"])
             args.env = loopback_env(self.loopback) + args.env               # (a later --env of the same name wins)
         self.opens_on = folders.remembered_difficulty(args)
-        self.script, self.copy, self.drive, self.film = find_script(args.script), None, None, False
+        self.script, self.copy, self.drive = find_script(args.script), None, None
+        self.film_taps_added = False
         self.steps = []
         if self.script:
             with open(self.script) as f:
@@ -95,11 +96,17 @@ class Plan:
         """The path of a file in the run's folder."""
         return os.path.join(self.run_dir, name)
 
+    def with_film_taps(self, text):
+        """Record whether the taps were inserted. Scripts that wait for the title screen stay unchanged."""
+        changed = script_copy.with_film(text)
+        self.film_taps_added = changed != text
+        return changed
+
     def change_script(self, text):
         """The run's own copy of the script, where anything in it is to be changed: the kept one is never written."""
         args, kept = self.args, text
         # Add film taps only to scripts in port/play/scripts. port/menus can append to its own scripts during a run.
-        self.film = os.path.dirname(self.script) == os.path.abspath(SCRIPTS) and script_copy.film_files(args.data)
+        add_film_taps = os.path.dirname(self.script) == os.path.abspath(SCRIPTS) and script_copy.film_files(args.data)
         try:
             if args.difficulty:
                 text = script_copy.with_difficulty(text, args.difficulty, self.opens_on)
@@ -107,15 +114,15 @@ class Plan:
             raise SystemExit("run.py: --difficulty: %s" % e)
         if args.drive:
             try:
-                text = self.with_driver(text)
+                text = self.with_driver(text, add_film_taps)
             except ValueError as e:
                 raise SystemExit("run.py: --drive: %s" % e)
-        elif self.film:
-            text = script_copy.with_film(text)
+        elif add_film_taps:
+            text = self.with_film_taps(text)
         if text != kept or args.drive or args.difficulty:
             self.copy, self.steps = text, script_steps(text.split("\n"))[0]
 
-    def with_driver(self, text):
+    def with_driver(self, text, add_film_taps):
         """The script's text up to the driver's part, with the driver's files and options settled."""
         args, options, mod = self.args, list(self.args.drive_opt), drive_module()
         players = mod.parse_opts(options)["players"]
@@ -123,12 +130,11 @@ class Plan:
             args.env = args.env + ["HALO2_PORT_CAMPAIGN_PLAYERS=%d" % players]
         way = script_copy.MENU_SCRIPTS.get(os.path.splitext(os.path.basename(self.script))[0])
         if way and args.menus == "screens" and not any(o.startswith("menus=") for o in options):
-            text, _ = menu_cut(text)
-            self.film = False               # (the driver ends a film by itself)
+            text, _ = menu_cut(text)  # The driver ends the film itself.
             way += "-kept" if way == "shared" and args.saves_from else ""   # (two players who are there already)
             options.append("menus=" + way + (":" + args.difficulty if args.difficulty else ""))
-        if self.film:
-            text = script_copy.with_film(text)
+        elif add_film_taps:
+            text = self.with_film_taps(text)
         first, held, replaced = drive_cut(text)
         if args.keep_saves and not any(o.startswith("save_at=") for o in options):
             options.append("save_at=" + mod.SAVE_GOALS)
@@ -157,7 +163,7 @@ class Plan:
                 "link_args": args.link_arg, "online_loopback": self.loopback, "steps": len(self.steps),
                 "cache": args.cache, "saves_from": args.saves_from, "xbe": bool(args.xbe),
                 "difficulty": args.difficulty or "normal", "difficulty_asked": args.difficulty,
-                "difficulty_opens": self.opens_on, "sample": args.sample, "film_taps_added": self.film}
+                "difficulty_opens": self.opens_on, "sample": args.sample, "film_taps_added": self.film_taps_added}
         if self.drive:
             told["drive"] = {"opts": self.drive["opts"], "held": len(self.drive["held_lines"]),
                              "replaced": self.drive["replaced"]}

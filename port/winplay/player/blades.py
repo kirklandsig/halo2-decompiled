@@ -160,10 +160,7 @@ class Blades:
         _, index, place = lying[0]
         if self.cut_walk(*push, index, place, LEVEL_ARMS_AT, "a blade"):
             return True
-        # Only switch with a spare weapon. The swap message names the blade instead of counting rounds.
-        held, hand = self.held_arms(), self.in_hand()
-        if len(held) > 1 and hand is not None and hand is not self.least_held() and self.may_change(second):
-            self.change_weapon(*push, "the level: the other weapon in hand, to give it up for a blade")
+        if self.give_up_least(*push, "the level: the other weapon in hand, to give it up for a blade"):
             return True
         c["goes"].setdefault(index, {"plans": 0, "pushes": 0})["pushes"] += CUT_PICKUP_PUSHES
         c["note"]["blades"] += 1

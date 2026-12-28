@@ -1,7 +1,8 @@
 /* port: what the full house test's own planning does, without the game: whom the
    host puts where (full_house_test_board.h, _looks.h), what a driver does with its
    gamepad (_drive.h), which copies hear of a meeting (_hits.h) and whom a copy
-   holds for near enough to be heard (_voice_map.h). The files run here in a made-up
+   holds for near enough to be heard (_voice_map.h). It also checks the ground
+   under a crate (_world.h). The files run here in a made-up
    world with a clock and files of its own, so nothing waits.
    Start at main for the checks in order. The code above the full_house_test
    includes supplies the world and the calls those headers need.
@@ -93,12 +94,18 @@ static byte thing_tags[2][sizeof(s_pickup_equipment_tag)];	/* the power-up's and
 static s_tag_instance tag_instances[2];
 s_tag_instance *g_tag_instances = tag_instances;
 
+/* Look up a simulated object by its table reference or its fixed test number. */
 static byte *object_data(long object)
 {
 	if (object != NONE && object >> 16 == THING_IDENTIFIER)
 		return thing_bytes[object & 0xffff];
-	return object >= UNITS && object < UNITS + TEST_PLAYER_COUNT ? unit_bytes[object - UNITS] : object == WEAPON ? weapon_bytes :
-		object >= VEHICLES && object < VEHICLES + CARS ? car_bytes[object - VEHICLES] : NULL;
+	if (object >= UNITS && object < UNITS + TEST_PLAYER_COUNT)
+		return unit_bytes[object - UNITS];
+	if (object == WEAPON)
+		return weapon_bytes;
+	if (object >= VEHICLES && object < VEHICLES + CARS)
+		return car_bytes[object - VEHICLES];
+	return NULL;
 }
 
 /* Place the object and centre its bounding sphere a little above the ground. */
@@ -342,12 +349,27 @@ static void tell(const char *, const char *) {}
 static const char *client_file(const char *name) { return name; }
 static void wait_for_files(const char *, const char *, long, long, unsigned int) {}
 
+/* The switch has no part in the ground checks. */
+enum { SEARCH_DIRECTIONS = 1 };
+static const double SEARCH_ANGLE = 0.0;
+static void objective_put_somebody(const real *, bool (*)(long, long), long) {}
+
+/* Put a hole under one of the five points and count how far the test looks. */
+static long ground_checks, hole;
+static bool ground_below(long thing, real x, real y, real z, real depth)
+{
+	static const real points[][2] = {{2, 3}, {2.4f, 3}, {1.6f, 3}, {2, 3.4f}, {2, 2.6f}};
+	long i = ground_checks++;
+	return i < 5 && thing == 7 && x == points[i][0] && y == points[i][1] && z == 4 && depth == 1 && i != hole;
+}
+
 #include "full_house_test_board.h"
 #include "full_house_test_looks.h"
 #include "full_house_test_hits.h"
 #include "full_house_test_drive.h"
 #include "full_house_test_voice.h"
 #include "full_house_test_voice_map.h"
+#include "full_house_test_world.h"
 
 /* ---- the checks ---- */
 
@@ -536,6 +558,19 @@ static void a_copy_knows_who_was_near(void)
 	check(far_talk_of_a_minute(2000, 2900) > 0, "but not who has been far away for longer");
 }
 
+/* Check the centre and four sides in order, stopping at the first gap. */
+static void check_crate_ground(void)
+{
+	const real at[] = {2, 3, 4};
+	for (hole = 0; hole < 5; hole++)
+	{
+		ground_checks = 0;
+		check(!world_on_ground(7, at) && ground_checks == hole + 1, "a gap under the crate stops the ground check");
+	}
+	ground_checks = 0;
+	check(world_on_ground(7, at) && ground_checks == 5, "ground under the centre and all four sides supports the crate");
+}
+
 int __cdecl main(void)
 {
 	session()->player_count = TEST_PLAYER_COUNT;
@@ -554,6 +589,7 @@ int __cdecl main(void)
 	players_find_things();
 	every_copy_hears_of_a_meeting();
 	a_copy_knows_who_was_near();
+	check_crate_ground();
 	printf("%d of %d checks pass\n", checks - failures, checks);
 	return failures != 0;
 }

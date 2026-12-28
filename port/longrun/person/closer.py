@@ -64,8 +64,7 @@ class Closer:
         old = self.words_of(self.game.slots[0])
         kept.settings = old, (yield from self.new_look_speed())         # (either is whole)
         if start_saving:
-            yield from self.press("b-button", screens.EDIT)
-            self.tap("b-button")                                        # (this one writes the profile)
+            yield from self.start_profile_save()
 
     def to_shared(self, place, kept):
         """The sign-in, the lobby and a split screen game of two."""
@@ -76,6 +75,7 @@ class Closer:
         yield from self.to_lobby(2)
         kept.second = True
         if place == "maps":
+            # Leave the list open for the close request. pick() would confirm a map and return to the lobby.
             yield from self.sideways("dpad-right")
             yield from self.press("a-button", screens.SQUAD)
             yield from self.choose(0, screens.MAPS)

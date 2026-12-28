@@ -64,14 +64,15 @@ static void design_low_pass(struct sound_biquad *s, const DWORD *pair, double sh
 }
 
 /* Sets the coefficients of the peaking filter from the Audio EQ Cookbook
-   linked in docs/mixing.md. The gain helper encodes peak amplitude.
-   Divide the coefficients by a0 so the leading denominator coefficient is 1. */
-static void design_peak(struct sound_biquad *s, const DWORD *pair, DWORD quality)
+   linked in docs/mixing.md: GAIN, an amplitude, at HZ, and the wider the
+   lower QUALITY is. Divide the coefficients by a0 so the leading
+   denominator coefficient is 1. */
+void sound_peak_set(struct sound_biquad *s, double hz, double gain, double quality)
 {
-    double angle = 2 * pi * frequency(pair[0]) / sound_output_rate;
+    double angle = 2 * pi * hz / sound_output_rate;
     double cosine = cos(angle);
-    double alpha = 0.5 * sin(angle) / (1 + (quality < 7 ? quality : 7));
-    double a = sqrt(peak_gain(pair[1]));
+    double alpha = 0.5 * sin(angle) / quality;
+    double a = sqrt(gain);
     double a0 = 1 + alpha / a;
     s->a1 = -2 * cosine / a0;
     s->a2 = (1 - alpha / a) / a0;
@@ -83,16 +84,6 @@ static void design_peak(struct sound_biquad *s, const DWORD *pair, DWORD quality
 static int open_low_pass(const struct sound_biquad *s)
 {
     return s->b0 == 1 && s->b1 == 0 && s->b2 == 0 && s->a1 == 0 && s->a2 == 0;
-}
-
-static double evaluate(struct sound_biquad *s, double x)
-{
-    double y = s->b0 * x + s->b1 * s->x1 + s->b2 * s->x2 - s->a1 * s->y1 - s->a2 * s->y2;
-    s->x2 = s->x1;
-    s->x1 = x;
-    s->y2 = s->y1;
-    s->y1 = y;
-    return y;
 }
 
 /* Configures filter F from D and returns whether the samples need filtering.
@@ -115,14 +106,15 @@ static int prepare(struct sound_filter *f, const DSFILTERDESC *d, unsigned chann
         f->applied = *d;
         f->channels = channels;
         f->shift = shift;
+        double quality = 1 + (d->dwQCoefficient < 7 ? d->dwQCoefficient : 7);
         for (unsigned ch = 0; ch < 2; ++ch) {
             const DWORD *pair = d->adwCoefficients + (channels == 2 ? ch * 2 : 0);
             if (d->dwMode == DSFILTER_MODE_PARAMEQ)
-                design_peak(&f->section[ch][0], pair, d->dwQCoefficient);
+                sound_peak_set(&f->section[ch][0], frequency(pair[0]), peak_gain(pair[1]), quality);
             else
                 design_low_pass(&f->section[ch][0], pair, shift);
             if (combined)
-                design_peak(&f->section[ch][1], pair + 2, d->dwQCoefficient);
+                sound_peak_set(&f->section[ch][1], frequency(pair[2]), peak_gain(pair[3]), quality);
         }
         f->stages = combined ? 2 : !open_low_pass(&f->section[0][0]) || !open_low_pass(&f->section[1][0]);
     }
@@ -144,24 +136,25 @@ static void pass(struct sound_filter *f, const struct sound_pair *samples, unsig
     }
 }
 
-static void settle(struct sound_filter *f)
+/* Sets what a filter keeps of its output to zero where it is too small for
+   a normal float, once per block (sound_settle). */
+void sound_biquad_settle(struct sound_biquad *s)
 {
-    for (unsigned ch = 0; ch < 2; ++ch)
-        for (unsigned stage = 0; stage < f->stages; ++stage) {
-            sound_settle(&f->section[ch][stage].y1);
-            sound_settle(&f->section[ch][stage].y2);
-        }
+    sound_settle(&s->y1);
+    sound_settle(&s->y2);
 }
 
+/* Runs the samples through every stage of the filter. */
 static void run(struct sound_filter *f, struct sound_pair *samples, unsigned frames)
 {
     for (unsigned stage = 0; stage < f->stages; ++stage) {
         for (unsigned i = 0; i < frames; ++i) {
-            samples[i].left = evaluate(&f->section[0][stage], samples[i].left);
-            samples[i].right = evaluate(&f->section[1][stage], samples[i].right);
+            samples[i].left = sound_biquad_step(&f->section[0][stage], samples[i].left);
+            samples[i].right = sound_biquad_step(&f->section[1][stage], samples[i].right);
         }
+        sound_biquad_settle(&f->section[0][stage]);
+        sound_biquad_settle(&f->section[1][stage]);
     }
-    settle(f);
 }
 
 void sound_filter_apply(struct sound_filter *f, const DSFILTERDESC *d, unsigned channels,
@@ -176,14 +169,18 @@ void sound_filter_apply(struct sound_filter *f, const DSFILTERDESC *d, unsigned 
 /* A filter stops at or below this residual level, also used in environment.c. */
 const double sound_filter_tail_threshold = 0.000001;
 
+/* Returns 1 while one stage has sound to play after the source ends. */
+int sound_biquad_rings(const struct sound_biquad *s)
+{
+    return fabs(s->x1) + fabs(s->x2) + fabs(s->y1) + fabs(s->y2) > sound_filter_tail_threshold;
+}
+
 /* Returns 1 while any stage has sound to play after the source ends. */
 int sound_filter_tail(const struct sound_filter *filter)
 {
     for (unsigned ch = 0; ch < 2; ++ch)
-        for (unsigned j = 0; j < filter->stages; ++j) {
-            const struct sound_biquad *s = &filter->section[ch][j];
-            if (fabs(s->x1) + fabs(s->x2) + fabs(s->y1) + fabs(s->y2) > sound_filter_tail_threshold)
+        for (unsigned stage = 0; stage < filter->stages; ++stage)
+            if (sound_biquad_rings(&filter->section[ch][stage]))
                 return 1;
-        }
     return 0;
 }

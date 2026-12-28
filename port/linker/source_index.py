@@ -428,6 +428,7 @@ class SourceIndex:
             del retail_marks[:k + 1]
 
     def statement(self, rel, line, st, is_header):
+        """Index a top-level statement, including any variables declared after a type's closing brace."""
         s = collapse_braces(ATTR_RE.sub(" ", st))
         s = re.sub(r"\s+", " ", s).strip()
         if not s or s.startswith(("template", "using", "friend", "return", "#")):
@@ -445,13 +446,10 @@ class SourceIndex:
             m = re.match(r"(?:struct|class|union|enum)\s+(\w+)", s)
             if m:
                 self.note_decl(rel, line, m.group(1), "type")
-            if "{}" not in s:
-                return        # a type name without a body
-            rest = s.split("{}", 1)[1].strip()
-            if not rest:
-                return
-            spec = s.split("{}", 1)[0] + "{}"
-            self.declarators(rel, line, spec, rest, is_header, extern=False)
+            head, braces, rest = s.partition("{}")
+            rest = rest.strip()
+            if rest:
+                self.declarators(rel, line, head + braces, rest, is_header, extern=False)
             return
         extern = bool(re.match(r"extern\b(?!\s*\"\s*\"\s*\{)", s))
         s2 = re.sub(r"^extern\s*(\"\s*\"\s*)?", "", s)
@@ -459,6 +457,7 @@ class SourceIndex:
         self.declarators(rel, line, None, s2, is_header, extern)
 
     def declarators(self, rel, line, spec, s, is_header, extern):
+        """Record a function declaration or the variables that share a type in a comma-separated list."""
         parts = split_top(s)
         first = parts[0]
         # a function declaration: the first declarator's name is followed by '('
@@ -476,24 +475,23 @@ class SourceIndex:
                 ident = re.sub(r"\s+", "", m.group(1)).split("::")[-1]
                 self.note_decl(rel, line, ident, "function declaration")
             return
+        decls = [part.partition("=")[0] for part in parts]
         if spec is None:
-            head = re.sub(r"=.*$", "", first).strip()
+            head = decls[0].strip()
             m = DECLARATOR_NAME_RE.search(head)
             if not m:
                 return
             spec = head[:m.start()].rstrip(" *&")
-            decls = [head[len(spec):]] + [re.sub(r"=.*$", "", p) for p in parts[1:]]
-        else:
-            decls = [re.sub(r"=.*$", "", p) for p in parts]
+            decls[0] = head[len(spec):]
         words = set(re.findall(r"\b\w+\b", spec))
         if not words - set(STORAGE_WORDS) - {"const", "volatile"}:
             return     # no type: not a declaration this scanner understands
-        for d, part in zip(decls, parts):
-            m = DECLARATOR_NAME_RE.search(d.strip())
+        for decl, part in zip(decls, parts):
+            dtext = decl.strip()
+            m = DECLARATOR_NAME_RE.search(dtext)
             if not m or m.group(1) in ("const", "volatile"):
                 continue
             name = m.group(1)
-            dtext = d.strip()
             self.variable(rel, line, name, spec, is_header, extern or "extern" in words,
                           spec + " " + dtext, words, dtext, init="=" in part)
 

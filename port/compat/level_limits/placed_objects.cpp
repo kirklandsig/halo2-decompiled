@@ -2,9 +2,9 @@
 // more. The collection routine returns the full count but has room to store only the first 2,000 object indices.
 
 #include "../../../src/path_node_bindings.cpp"
-#include "../network_limits/limits.h"
+#include "record_pool_test.h"
 
-enum { ROOM = 2000, LIFT = 1, FAR_MORE = 30000 };
+enum { ROOM = k_path_placed_object_limit, LIFT = 1, FAR_MORE = 30000 };
 
 s_record_pool *g_object_headers;
 s_loaded_scenario *g_scenario;
@@ -33,7 +33,6 @@ static bool finds(long place, long count)
 
 static void port_test(void)
 {
-	static s_record_pool objects;
 	static s_object_header_datum headers[2];
 	static s_loaded_scenario scenario;
 	static s_path_object_sectors way;
@@ -44,8 +43,7 @@ static void port_test(void)
 
 	lift->type = _object_kind_machine;
 	headers[LIFT].object = (s_object_common_datum *)lift;
-	objects.data = (byte *)headers;
-	g_object_headers = &objects;
+	g_object_headers = pool_of(headers);
 	way.has_node_bindings = true;
 	way.node_count = 1;
 	way.nodes = &node;

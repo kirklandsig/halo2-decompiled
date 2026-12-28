@@ -250,14 +250,18 @@ def compare_loops(old_file, rows):
     """What became of an earlier run's waits and endless loops (its loops.tsv): one summary line and its details, by file and
     function."""
     try:
-        old_rows = list(csv.reader(open(old_file), delimiter="\t", quoting=csv.QUOTE_NONE))[1:]
+        with open(old_file) as stream:
+            old_rows = list(csv.reader(stream, delimiter="\t", quoting=csv.QUOTE_NONE))[1:]
     except OSError:
         return None, []
-    def kinds_of(rs, f, s):
+
+    def kinds_of(rows, file_column, symbol_column):
+        """Group loop kinds by file and mangled name."""
         out = collections.defaultdict(set)
-        for r in rs:
-            out[(r[f], r[s])].add(r[0])
+        for row in rows:
+            out[(row[file_column], row[symbol_column])].add(row[0])
         return out
+
     # loops.tsv: kind, file, function, name, ...; rows: kind, file, name, ...
     was, now = kinds_of(old_rows, 1, 3), kinds_of(rows, 1, 2)
     folded = sorted(k for k in now if "endless" in now[k] and "endless" not in was.get(k, ()) and "wait" in was.get(k, ()))

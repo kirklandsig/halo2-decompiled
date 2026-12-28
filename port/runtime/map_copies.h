@@ -40,6 +40,10 @@ DWORD port_promised_read(struct port_file *file, char *buffer, DWORD size);
 
 /* ---- its way to the disk ---- */
 
+/* the descriptor for the flushes beside the game, of an unbuffered file that is open for writing; -1 without one */
+int port_behind_open(const char *host_path, int descriptor);
+/* puts a new opening of the file in the place of the one it has, whose disk was away (lost_files.c) */
+void port_behind_move(struct port_file *file, int descriptor);
 /* Count SIZE more bytes written to an unbuffered file and request a flush
    when enough bytes accumulate. The caller holds the file by HANDLE.
    This call may wait for a flush or flush the file itself. */

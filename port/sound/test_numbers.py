@@ -137,6 +137,9 @@ HIGHS = (-18, -73, -141, -616, -889, -1200, -2634)
 # Room level, highs, decay (ms), high-frequency decay ratio (thousandths), early level and delay,
 # late level and delay, diffusion, density, reference frequency (Hz).
 ROOM = (-1200, 0, 1490, 590, -10000, 7, 441, 11, 100, 100, 5000)
+# numbers_test.c radio arguments: level (thousandths), then for each equalizer its frequency, gain (dB) and quality
+# (thousandths). The first two are what the levels' radio lines ask for, the third is the effect's own default.
+RADIOS = ((250, 120, -30, 500, 80, -30, 500), (200, 120, -30, 500, 80, -30, 500), (358, 4500, 0, 1000, 4500, 0, 1000))
 IN_PARTS = ("Hz", "s")          # units whose error counts as a part of the value
 
 
@@ -184,6 +187,26 @@ def loop_level(word, inverse, hz):
     return 20 * math.log10(abs(step * step / (1 - (2 - step * inverse - step * step) * z + (1 - step * inverse) * z * z)))
 
 
+def peak_gain(hz, middle, db, quality):
+    """Return the gain at HZ of the cookbook's peaking filter as a complex number."""
+    turn, height = 2 * math.pi * middle / 48000, 10 ** (db / 40)
+    alpha, z = math.sin(turn) / (2 * quality), cmath.exp(-2j * math.pi * hz / 48000)
+    around = 1 - 2 * math.cos(turn) * z + z * z
+    return (around + alpha * height * (1 - z * z)) / (around + alpha / height * (1 - z * z))
+
+
+def radio_tone(settings, size, hz, harmonic):
+    """The size of a harmonic (1: the tone itself) of a tone of HZ that went through the radio's distortion"""
+    level, before, after = settings[0] / 1000, settings[1:4], settings[4:]
+    size *= abs(peak_gain(hz, before[0], before[1], before[2] / 1000)) / 32768
+    samples_per_cycle = 4800
+    wave = [size * math.sin(2 * math.pi * i / samples_per_cycle) for i in range(samples_per_cycle)]
+    bent = [x / math.sqrt(abs(x) + 1 / 256) for x in wave]
+    part = sum(x * math.sin(2 * math.pi * harmonic * i / samples_per_cycle)
+               for i, x in enumerate(bent)) / (samples_per_cycle / 2)
+    return 32768 * level * part * abs(peak_gain(hz * harmonic, after[0], after[1], after[2] / 1000))
+
+
 def tone_db(level, beside):
     return 20 * math.log10(max(abs(level), 1e-9) / abs(beside))
 
@@ -222,6 +245,7 @@ def numbers_part(bench, check):
     filters(numbers)
     source_highs(numbers)
     room(numbers)
+    radio(numbers)
     rows = []
     for release in (9, 23):
         heard = numbers.heard("envelope", 48000, 1000, 0, release, 100, ms=600)
@@ -325,3 +349,17 @@ def room(numbers):
         for hz, part in ((0, 1), (reference, ratio / 1000)):
             rows.append((f"{decay} ms, highs {ratio / 1000:g} of it, at {hz} Hz", decay / 1000 * part, decay_time(heard, hz)))
     numbers.compare("a room's decay time", "s", WITHIN_DECAY, rows)
+
+
+def radio(numbers):
+    """Speech by radio: a tone through the distortion, with the overtones it gets there"""
+    rows = []
+    for settings in RADIOS:
+        for hz in (300, 1000):
+            heard = numbers.heard("radio", 48000, hz, *settings)
+            rows += [(f"{settings[0]} at {hz} Hz, harmonic {harmonic}", tone_db(radio_tone(settings, 8000, hz, harmonic), 8000),
+                      tone_db(tone_level(heard, hz * harmonic), 8000)) for harmonic in (1, 3, 5)]
+    numbers.compare("the radio's distortion", "dB", WITHIN_DB, rows)
+    plain, unset = (numbers.heard(what, 48000, 1000, *more) for what, *more in (("volume", 0), ("radio",)))
+    numbers.check("the radio's bin before the game has set its distortion leaves every sample as it is",
+                  [] if plain == unset else ["it does not"])

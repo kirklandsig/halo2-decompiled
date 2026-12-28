@@ -97,6 +97,16 @@ def write_object_list(link):
     return "@" + from_root(path)
 
 
+def run_logged_link(command, log, assembly=None):
+    """Run the link and log its command, standard output and diagnostics, even on failure.
+    The assembly command comes first in run-link.log. The tests in port/online use its second
+    line to link a program of their own."""
+    result = run(command)
+    prefix = " ".join(assembly) + "\n" if assembly is not None else ""
+    log.write_text(prefix + " ".join(command) + "\n" + result.stdout + result.stderr)
+    return result
+
+
 def link_plain(link):
     """image.elf: the objects alone, every missing name left unresolved. What a name's definition is in the program, and what
     the linker itself defines, is read from it."""
@@ -108,8 +118,7 @@ def link_plain(link):
     command = [linker] + (["--error-limit=0"] if os.path.basename(linker) == "ld.lld" else []) + \
         ["-m", "elf_i386", "--unresolved-symbols=ignore-all", "--allow-multiple-definition", "--noinhibit-exec",
          "-o", from_root(image), objects]
-    p = run(command)
-    (link.out / "link.log").write_text(" ".join(command) + "\n" + p.stdout + p.stderr)
+    p = run_logged_link(command, link.out / "link.log")
     link.linked = p.returncode == 0 and image.exists()
     said = collections.Counter(re.sub(r"^\S+: (error|warning): ([^:]*?)(:.*)?$", r"\2", line)
                                for line in p.stderr.splitlines() if re.search(r"\b(error|warning)\b", line))
@@ -143,8 +152,7 @@ def link_with_libraries(link):
     image = link.out / "image-host.elf"
     image.unlink(missing_ok=True)
     command = host_link_command(link, image)
-    p = run(command)
-    (link.out / "host-link.log").write_text(" ".join(command) + "\n" + p.stdout + p.stderr)
+    p = run_logged_link(command, link.out / "host-link.log")
     link.host_missing = host_unresolved(p.stderr, link.unlink)
     no_main = "main" in link.host_missing               # the PC's start-up code calls it
     link.host_missing.discard("main")
@@ -256,10 +264,7 @@ def link_program(link):
         link.run_note = "the stand-ins do not assemble (stand-ins.s)"
         return
     command = host_link_command(link, image, [from_root(stand_ins)])
-    p = run(command)
-    # its second line is the command that port/online's tests link a program of their own with
-    (link.out / "run-link.log").write_text("%s\n%s\n" % (" ".join(assemble_command(link, source)), " ".join(command)) +
-                                           p.stdout + p.stderr)
+    p = run_logged_link(command, link.out / "run-link.log", assemble_command(link, source))
     link.unanswered = host_unresolved(p.stderr, link.unlink)
     link.debug_note = split_debug(image) if image.exists() else ""
     returning = sum(1 for f in link.functions if f[3] is not None)

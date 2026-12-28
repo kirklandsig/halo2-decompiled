@@ -7,7 +7,7 @@ import math
 import os
 import struct
 
-from winplay import image, memory, pad_scripts, plan, room, watched
+from winplay import carriers, image, memory, options, pad_scripts, plan, room, watched
 from winplay.tests.support import capture, check, scratch_folder
 from winplay.tests.stage import Stage
 from winplay.tests.worlds import ScriptMemory
@@ -62,6 +62,24 @@ def watch_spec_forms():
 
 
 @check
+def watch_syntax():
+    """The help and refusal list every step the parser accepts, including mixed decimal and hex offsets."""
+    syntax = "NAME[+OFFSET|->OFFSET|@OFFSET|#OFFSET|%OFFSET|!OFFSET...][:KIND]"
+    parser = options.parser("")
+    assert syntax + "|camera|player|sound-work" in parser.format_help()
+    args = parser.parse_args(["--watch", "g_x$0"])
+    try:
+        options.check_watch(args)
+    except SystemExit as error:
+        assert syntax in str(error)
+    else:
+        raise AssertionError("unknown operator accepted")
+    specs, bad = memory.watch_specs(["g_x+0->0xB@2#3%4!5", "g_x!", "g_x+0x", "g_x->-1"])
+    assert bad == ["g_x!", "g_x+0x", "g_x->-1"]
+    assert specs[0][2] == [("+", 0), ("->", 11), ("@", 2), ("#", 3), ("%", 4), ("!", 5)]
+
+
+@check
 def watch_unit_centre():
     """The first player's unit is read as its centre: its handle from the players' data, the unit through the object headers;
     none for no unit or an object that is not there."""
@@ -106,6 +124,9 @@ def watch_record_steps():
     mem.word(0x410030 + d, 0x670000)            # the tag table (no pool)
     mem.word(0x670000 + TAG_SIZE * 2 + TAG_DATA_OFFSET, 0x680000)   # tag 2's data
     mem.put(0x680000 + 0xc8, struct.pack("<f", 1.25))
+    reader = carriers.Reader(w)
+    for handle, expected in ((0x00340002, 0x680000), (-1, None), (None, None), (3, None)):
+        assert reader.definition(0x670000, handle) == w.record("!", handle) == expected
     assert [w.value(g) for g in got] == [0.75, 0.0, 3, 1.25, 2], [w.value(g) for g in got]
     mem.word(0x640000 + 0x13c, 0xffffffff)      # no group
     assert w.value(got[1]) is None and w.value(got[0]) == 0.75
@@ -213,6 +234,17 @@ def movement_and_look(summary):
     return steps, steps[1]["per spec"], steps[3]["per spec"]
 
 
+def watch_totals(summary):
+    """Collect step counts, missing names and process location for comparison with a rebuilt report."""
+    steps = []
+    for entry in summary["second script steps"]:
+        counts = []
+        for name, values in sorted(entry["per spec"].items()):
+            counts.append((name, values.get("moved"), values.get("up"), values["spans read"]))
+        steps.append((entry["step"], entry["line"], entry["spans"], counts))
+    return [steps, summary["missing"], summary["where"]]
+
+
 @check
 def watch_values_by_step():
     """What a run's values did in each step's span: a point's path inside it, a direction's turn, the idle reads apart and a
@@ -234,6 +266,9 @@ def watch_values_by_step():
     assert look["p:f32x3"]["moved"] == 0 and look["d:f32x3"]["up"] == 2 and \
         abs(look["d:f32x3"]["up-down change, median"] - 15.0) < 0.1, look
     assert steps[1]["line"] == "stick left 0 1 # forward", steps
+    totals, missing, where = watch_totals(dict(w, missing=["absent"]))
+    assert totals[0] == (1, steps[1]["line"], 2, [("d:f32x3", None, 0, 2), ("p:f32x3", 2, None, 2)]), totals
+    assert missing == ["absent"] and where == {"image base": "0x400000"}, (missing, where)
     text = "\n".join(watched.watch_text(w))
     assert "| 1 | `stick left 0 1 # forward` | 2 | moved in 2 of 2" in text and "1 jumps left out" in text, text
     assert "(10 of them idle" in text, text
@@ -285,15 +320,9 @@ def watched_run():
                          "g_no_such_global"] and len(samples) >= 8, (specs, len(samples))
         status, o, err = capture(stage.argv("--no-data", "--report-only", "--name", "watched"), stage.env())
         assert status == 0, err + o
-        again = stage.report("watched")["summary"]["watch"]
-        def counts(steps):
-            return [(e["step"], e["line"], e["spans"], sorted((k, c.get("moved"), c.get("up"), c["spans read"])
-                                                              for k, c in e["per spec"].items())) for e in steps]
-        assert counts(again["second script steps"]) == counts(w["second script steps"]) and \
-            again["missing"] == w["missing"] and again["where"] == w["where"], \
-            "--report-only sums the reads up otherwise: %r against the run's %r" % (
-                [counts(again["second script steps"]), again["missing"], again["where"]],
-                [counts(w["second script steps"]), w["missing"], w["where"]])
+        original = watch_totals(w)
+        rebuilt = watch_totals(stage.report("watched")["summary"]["watch"])
+        assert rebuilt == original, "--report-only sums the reads up otherwise: %r against the run's %r" % (rebuilt, original)
     return "%d reads, the forward step moved %.2f, the view-up step turned %+.1f degrees" % (
         len(samples), fwd["g_render_view_storage:f32x3"]["median"],
         look["g_render_view_storage+0xc:f32x3"]["up-down change, median"])

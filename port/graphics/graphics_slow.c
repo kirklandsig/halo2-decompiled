@@ -33,6 +33,7 @@
 #include "graphics_time.h"
 
 #define PORT_SLOW_MS 60                  /* a frame's milliseconds, unset */
+#define PORT_SLOW_SMOOTHING 32           /* divisor for the new frame's share of the average */
 #define PORT_SLOW_LINES 24               /* lines at once */
 #define PORT_SLOW_EVERY 4                /* seconds until there is one more */
 #define PORT_SLOW_LEAST 1500000u         /* Minimum time in nanoseconds to name a cause or wait reason.
@@ -262,8 +263,10 @@ static void port_slow_words(char *out, size_t room, struct port_slow_frame const
 			port_slow_add(out, room, ")");
 		break;
 	case SLOW_WORK:
-		port_slow_add(out, room, "the game worked and drew (%lu draw%s, %lu triangle%s)", f->draws, f->draws == 1 ? "" : "s",
-			f->triangles, f->triangles == 1 ? "" : "s");
+	case SLOW_SECOND:
+		port_slow_add(out, room, "%s (%lu draw%s, %lu triangle%s)",
+			cause == SLOW_WORK ? "the game worked and drew" : "the game waited for the second thread, which drew",
+			f->draws, f->draws == 1 ? "" : "s", f->triangles, f->triangles == 1 ? "" : "s");
 		break;
 	case SLOW_WAITED:
 		port_slow_waits(out, room, f);
@@ -274,10 +277,6 @@ static void port_slow_words(char *out, size_t room, struct port_slow_frame const
 		else
 			port_slow_add(out, room, "the game held %lu picture%s back, as the console does at a return to a checkpoint, a cut "
 				"or a new place, until the textures there are read", f->held, f->held == 1 ? "" : "s");
-		break;
-	case SLOW_SECOND:
-		port_slow_add(out, room, "the game waited for the second thread, which drew (%lu draw%s, %lu triangle%s)", f->draws,
-			f->draws == 1 ? "" : "s", f->triangles, f->triangles == 1 ? "" : "s");
 		break;
 	case SLOW_STILL:
 		port_slow_add(out, room, "the game's thread stood still (it read the disk, or other programs had the processors)");
@@ -363,7 +362,7 @@ int port_slow_judge(uint64_t *usual, uint64_t frame_ns, uint64_t limit)
 {
 	int const slow = *usual && frame_ns > limit && frame_ns > *usual + *usual / 2;
 	uint64_t const counted = *usual && frame_ns > 2 * *usual ? 2 * *usual : frame_ns;
-	*usual = *usual ? (*usual * 31 + counted) / 32 : frame_ns;
+	*usual = *usual ? (*usual * (PORT_SLOW_SMOOTHING - 1) + counted) / PORT_SLOW_SMOOTHING : frame_ns;
 	return slow;
 }
 

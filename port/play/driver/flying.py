@@ -7,8 +7,18 @@ from driver.levels import level6, level7
 from driver.look import LET_GO
 
 LEAD = 9.0                  # how far ahead on the line the view is
-STANDS_FOR, BACK_FOR = 60, 45               # ticks after which one that something holds goes back, and for how long
+MIN_FLIGHT_SPEED = 0.02     # world units per tick while pushing forward
+STANDS_FOR, BACK_FOR = 60, 45               # slow ticks before reversing and ticks in reverse
 OUT_AGAIN = 60              # ticks from one press to get out to the next
+
+
+def reverse_if_stalled(flight, tick, ticks, moved, ahead):
+    """Count slow ticks under forward thrust and return True when the aircraft starts reversing."""
+    flight["slow"] = flight["slow"] + ticks if moved < MIN_FLIGHT_SPEED * ticks and ahead else 0
+    if flight["slow"] >= STANDS_FOR:
+        flight["slow"], flight["back"] = 0, tick + BACK_FOR
+        return True
+    return False
 
 
 class Flying:
@@ -59,16 +69,14 @@ class Flying:
             self.press_seat_action()
 
     def steer(self, tick, pos, r, to, speed, ticks, moved):
-        """The sticks for a sample: the view toward a place, and the move stick at speed ahead once the way is before
-        it. True when it has just been found to stand, and goes back."""
+        """Turn toward the next point and push forward once it is in view. Return True on the sample
+        that starts a reversal after a stall."""
         yaw, pitch = self.s.get("view") or self.view(self.s["facing"])
         side = half_turn(bearing(pos, to) - yaw)
         up = math.degrees(math.atan2(to[2] - pos[2], max(flat(to, pos), 0.5))) - pitch
         ahead = 0.0 if abs(side) > 70.0 else speed
-        r["slow"] = r["slow"] + ticks if moved < 0.02 * ticks and ahead else 0
-        stands = r["slow"] >= STANDS_FOR
+        stands = reverse_if_stalled(r, tick, ticks, moved, ahead)
         if stands:
-            r["slow"], r["back"] = 0, tick + BACK_FOR
             self.log("t%d it stands at %s, %+.0f and %+.0f degrees to turn: back" % (tick, self.where(pos), side, up))
         lines = [(0, "stick left 0 %.2f" % (-1.0 if r["back"] > tick else ahead)), (50, "stick left 0 0")]
         self.send_timed(lines + self.steer_view(*(max(-60.0, min(60.0, e)) for e in (side, up)), ticks, 2.0),

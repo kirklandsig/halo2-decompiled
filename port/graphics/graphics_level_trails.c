@@ -26,7 +26,8 @@ enum
 	TRAIL_BLEND_MODE = 0x66,
 	TRAIL_SAMPLER_FLAGS = 0x6a,
 	TRAIL_BYTES = 0xf0,
-	TRAIL_TEXTURED = 1
+	TRAIL_TEXTURED = 1,
+	TRAIL_BRIGHT_CORE = 2
 };
 
 /* Source factor, destination factor and operation in render_state_set_blend_mode order. */
@@ -64,7 +65,7 @@ void port_level_trail_keep(DWORD data)
 		return;
 	memset(&one, 0, sizeof(one));
 	one.blend = (unsigned char)blend;
-	one.twice = (t[TRAIL_COMBINER_FLAGS] & 2) != 0;
+	one.twice = (t[TRAIL_COMBINER_FLAGS] & TRAIL_BRIGHT_CORE) != 0;
 	one.clamped = t[TRAIL_SAMPLER_FLAGS] >> 1 & 3;
 	one.nearest = t[TRAIL_SAMPLER_FLAGS] & 1;
 
@@ -107,18 +108,22 @@ enum
 	TRAIL_SUM_TO_R0 = PORT_REG_R0 << 8
 };
 
+/* The final combiner takes both colour and alpha from R0, through inputs D and G. */
+enum { TRAIL_FINAL_ALPHA_R0 = (PORT_INPUT_ALPHA | PORT_REG_R0) << PORT_FINAL_G_SHIFT };
+
 /* Build the trail's colour and alpha stages, then fade them by vertex alpha. */
 static void port_level_trail_program(struct port_level_trail const *one, D3DPIXELSHADERDEF *p)
 {
 	/* The bright core takes three colour stages. A plain trail takes one. */
-	int const fade_stage = one->twice ? 3 : 1;
+	int const bright_core = one->twice;
+	int const fade_stage = bright_core ? 3 : 1;
 	memset(p, 0, sizeof(*p));
 	p->PSTextureModes = 1;
 	p->PSAlphaInputs[0] = TRAIL_BITMAP_AND_TINT_ALPHA;
 	p->PSAlphaOutputs[0] = TRAIL_AB_TO_R0_CD_TO_V0;
-	p->PSRGBInputs[0] = one->twice ? TRAIL_SQUARE_BITMAP : TRAIL_BITMAP_TIMES_TINT;
+	p->PSRGBInputs[0] = bright_core ? TRAIL_SQUARE_BITMAP : TRAIL_BITMAP_TIMES_TINT;
 	p->PSRGBOutputs[0] = TRAIL_AB_TO_R0;
-	if (one->twice)
+	if (bright_core)
 	{
 		p->PSRGBInputs[1] = TRAIL_SQUARE_RESULT;
 		p->PSRGBOutputs[1] = TRAIL_AB_TO_R0;
@@ -152,8 +157,8 @@ static void port_level_trail_program(struct port_level_trail const *one, D3DPIXE
 		break;
 	}
 	p->PSCombinerCount = (DWORD)fade_stage + 1;
-	p->PSFinalCombinerInputsABCD = 0xc;
-	p->PSFinalCombinerInputsEFG = 0x1c00;
+	p->PSFinalCombinerInputsABCD = PORT_REG_R0;
+	p->PSFinalCombinerInputsEFG = TRAIL_FINAL_ALPHA_R0;
 }
 
 /* the trail's bitmap alone on stage 0, and how it is filtered. A shape needs its header alone, no texels */

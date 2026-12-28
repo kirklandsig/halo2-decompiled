@@ -204,6 +204,15 @@ class Ways:
         yield said("port_player_keep", "logs marked against writing, as from a backup, make way like any other",
                    run.lines() == lines_of_play("fourth") and run.lines("log-before.txt") == lines_of_play("third"), run)
 
+    def log_back(self):
+        """The log's disk is away for one line: the lines after it go on in the same log, and nowhere else."""
+        run = self.new("log-back").start("log-back").end()
+        yield said("port_player_log_back", "a log whose disk was away gets the lines from its return on, behind those before",
+                   run.status == 0 and run.lines() == ["a run: " + line for line in (
+                       "a line before the game", "before the log's disk went", "once it was back")], run)
+        run = self.new("log-back-read").start("log-back", "pipe").end()
+        yield said("port_player_log_back", "where somebody reads the lines there is none, and none is made", run.logs() == [], run)
+
     def closed(self):
         run = self.new("closed").start("play", "closed").end()
         yield said("port_player_start", "with the three streams closed no line is in a saved game, and all are in the log",
@@ -439,7 +448,7 @@ class Ways:
 def checks(exe, data, env):
     """player_test.cpp started in each of the Ways, eight at a time: (the checks, the runs' outputs)"""
     ways = Ways(exe, data, env)
-    calls = [ways.root, ways.null_device, ways.closed, ways.early, ways.journal, ways.desktop_file,
+    calls = [ways.root, ways.null_device, ways.log_back, ways.closed, ways.early, ways.journal, ways.desktop_file,
              ways.readers, ways.broken_pipe, ways.again, ways.programs, ways.quiet, ways.notes,
              ways.no_window, ways.turned_off, ways.no_place, ways.no_older_log, ways.two_copies, ways.named, ways.reported,
              ways.stopped]

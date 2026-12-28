@@ -83,6 +83,18 @@ static int test_depth_differs(void)
 	return memcmp(test_depth_first, test_depth, sizeof(test_depth_first)) != 0;
 }
 
+enum { TEST_ADDRESS_MIRROR = 2 };
+
+/* Set the magnification filter, usually match it for minification, then choose level filtering and bias. */
+static inline __attribute__((always_inline)) void test_set_filters(struct port_sampler *s, DWORD magnification)
+{
+	s->mag_filter = magnification;
+	s->min_filter = test_next(4) ? s->mag_filter : D3DTEXF_POINT + D3DTEXF_LINEAR - s->mag_filter;
+	s->mip_reads = s->mip_levels > 1 && test_next(4);
+	s->mip_filter = s->mip_reads ? D3DTEXF_POINT + test_next(2) : D3DTEXF_NONE;
+	s->lod_bias = test_next(3) ? 0.0f : 3.0f * test_part() - 0.5f;
+}
+
 /* Build one of four color programs. Way 0 combines the four texels,
    the first color and constants for both color and alpha. Way 1 uses
    no texel alpha. Way 2 returns the first texel's color with alpha 1.
@@ -104,7 +116,7 @@ static void test_weighing_program(unsigned way)
 	D3DPIXELSHADERDEF *p = &test_pixel.definition;
 	unsigned i;
 	memset(p, 0, sizeof(*p));
-	p->PSCombinerCount = 0x11003;
+	p->PSCombinerCount = TEST_SEPARATE_CONSTANTS | 3;
 	p->PSRGBInputs[0] = 0x08010902;
 	p->PSAlphaInputs[0] = way == 1 ? 0x14111512 : 0x18111912;
 	p->PSRGBInputs[1] = 0x0a010b04;
@@ -122,7 +134,7 @@ static void test_weighing_program(unsigned way)
 	p->PSFinalCombinerInputsABCD = way == 2 ? 0x8 : 0xc;
 	p->PSFinalCombinerInputsEFG = way == 2 ? 0x3000 : 0x1c00;
 	if (way == 2)
-		p->PSCombinerCount = 0x11001;
+		p->PSCombinerCount = TEST_SEPARATE_CONSTANTS | 1;
 	if (way == 3)
 	{
 		p->PSRGBInputs[0] = 0x05011902;

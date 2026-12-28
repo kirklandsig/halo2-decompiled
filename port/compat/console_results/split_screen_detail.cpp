@@ -28,11 +28,23 @@ extern "C" long __cdecl port_split_screen_full_detail(void)
 	return setting;
 }
 
-/* the console's scale of a wall's size, and the height of a window, for one to four players */
-static struct { real scale; short height; } const g_windows[] = {
-	{ 0.85f, 480 }, { 0.3f, 240 }, { 0.3f, 240 }, { 0.25f, 240 } };
+/* The console's settings for one to four players, in order. */
+static struct s_port_window
+{
+	real wall_scale;
+	short height;
+	real object_scale;
+	long object_detail_limit;
+} const g_windows[] =
+{
+	{ 0.85f, 480, 1.0f, 4 },
+	{ 0.3f,  240, 0.8f, 3 },
+	{ 0.3f,  240, 0.8f, 3 },
+	{ 0.25f, 240, 0.7f, 2 }
+};
 
 enum { k_wall = 0, k_template = 1, k_wall_forms = 3 };
+enum { k_detail_by_window_height = 0, k_wall_size_step = 4 };
 static s_shader_stage_group g_forms[k_wall_forms];
 
 /* Link the wall to its template and the three detail passes selected by screen size. */
@@ -67,39 +79,43 @@ static long expected_form(real size, real height)
 /* Return true if the game selects the expected wall detail for all 256 sizes.
    Each step adds four pixels before scaling. The game uses g_render_detail_scale.
    We use scale and the player's window height to calculate the expected detail. */
-static bool forms_follow_scale(long players, real scale)
+static bool forms_follow_scale(real height, real scale)
 {
 	bool right = true;
 	for (long weight = 0; weight < 256; weight++)
 	{
 		long form;
-		material_choose_detail_pass(0, k_wall, weight * g_render_detail_scale * 4.0f, &form);
-		right &= form == expected_form(weight * scale * 4.0f, g_windows[players - 1].height);
+		material_choose_detail_pass(k_detail_by_window_height, k_wall,
+			weight * g_render_detail_scale * k_wall_size_step, &form);
+		right &= form == expected_form(weight * scale * k_wall_size_step, height);
 	}
 	return right;
 }
 
 static void test_setting(bool on)
 {
-	bool forms = true, others = true, full_detail_flag_correct = true;
+	bool forms = true, full_detail_flag_correct = true;
+	bool shadows_glow_and_objects_unchanged = true;
 	setting = on;
 	times_asked = 0;
 	g_split_screen_full_detail = NONE;
 	for (long picture = 0; picture < 3; picture++)
 		for (long players = 1; players <= NUMBEROF(g_windows); players++)
 		{
-			g_render_view_storage.camera.bottom = g_windows[players - 1].height;
+			s_port_window const &window = g_windows[players - 1];
+			g_render_view_storage.camera.bottom = window.height;
 			material_detail_update_scales();
 			render_set_split_screen_detail(players);
 			full_detail_flag_correct &= split_screen_has_full_detail() == (on && players > 1);
-			forms &= forms_follow_scale(players, on ? g_windows[0].scale : g_windows[players - 1].scale);
-			others &= g_render_shadows_enabled == (players == 1) && g_render_glow_pass_enabled == (players == 1) &&
-				g_render_object_screen_size_scale == (players == 1 ? 1.0f : players == 4 ? 0.7f : 0.8f) &&
-				g_render_object_detail_level_limit == (players == 1 ? 4 : players == 4 ? 2 : 3);
+			forms &= forms_follow_scale(window.height, on ? g_windows[0].wall_scale : window.wall_scale);
+			shadows_glow_and_objects_unchanged &= g_render_shadows_enabled == (players == 1) &&
+				g_render_glow_pass_enabled == (players == 1) &&
+				g_render_object_screen_size_scale == window.object_scale &&
+				g_render_object_detail_level_limit == window.object_detail_limit;
 		}
 	port_check(forms, on ? "on: with two to four players each wall gets the form that one player's scale gives"
 		: "off: with one to four players each wall gets the console's form");
-	port_check(others, "shadows, glow and objects are the console's");
+	port_check(shadows_glow_and_objects_unchanged, "shadows, glow and objects are the console's");
 	port_check(full_detail_flag_correct, on ? "a split screen has one player's detail, one player's picture is no split screen"
 		: "no split screen has one player's detail");
 	port_check(times_asked == 1, "the setting is read once, not in each picture");

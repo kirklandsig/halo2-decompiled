@@ -1,0 +1,7 @@
+# What the race detector does not look at (races.c), in the compiler's own form: files by their paths. The mutexes and
+# atomic calls in them still count as places where threads meet.
+#
+# The drawing on the processor is nearly all of a frame's work and would make a run several times longer. port/graphics has
+# a test of its own for its threads, under the compiler's checker (port/graphics/second_tests.py).
+src:*port/graphics/*
+src:*port/speed/*

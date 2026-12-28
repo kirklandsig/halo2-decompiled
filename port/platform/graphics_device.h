@@ -175,11 +175,10 @@ typedef enum port_d3dprimitivetype
 /* a resource: the common word +0, the data address +4 (the game reads a
    palette's +4 as its colours, lightmap_palette_select) and the lock word +8; a
    palette is a bare resource, 0xc bytes (the palette array's stride) */
+#define PORT_D3DRESOURCE_WORDS DWORD Common; DWORD Data; DWORD Lock;
 struct D3DResource
 {
-	DWORD Common;
-	DWORD Data;
-	DWORD Lock;
+	PORT_D3DRESOURCE_WORDS
 
 #ifdef __cplusplus
 	/* the game also asks a resource itself (resource->IsBusy() > 0).
@@ -234,17 +233,18 @@ struct D3DPalette : D3DResource
 
 /* C (the port's own device code, port/graphics): the same headers with
    the base's words spelled out, at the same offsets */
-#define PORT_D3DPIXELCONTAINER_WORDS DWORD Common; DWORD Data; DWORD Lock; DWORD Format; DWORD Size;
+#define PORT_D3DPIXELCONTAINER_WORDS PORT_D3DRESOURCE_WORDS DWORD Format; DWORD Size;
 struct D3DPixelContainer { PORT_D3DPIXELCONTAINER_WORDS };
 struct D3DBaseTexture { PORT_D3DPIXELCONTAINER_WORDS };
 struct D3DTexture { PORT_D3DPIXELCONTAINER_WORDS };
 struct D3DCubeTexture { PORT_D3DPIXELCONTAINER_WORDS };
 struct D3DVolumeTexture { PORT_D3DPIXELCONTAINER_WORDS };
 struct D3DSurface { PORT_D3DPIXELCONTAINER_WORDS PORT_ADDRESS(void *) Parent; };
-struct D3DPalette { DWORD Common; DWORD Data; DWORD Lock; };
+struct D3DPalette { PORT_D3DRESOURCE_WORDS };
 #undef PORT_D3DPIXELCONTAINER_WORDS
 
 #endif
+#undef PORT_D3DRESOURCE_WORDS
 
 /* the game passes D3DPalette and D3DBaseTexture where these are taken */
 typedef struct D3DPalette IDirect3DPalette8;

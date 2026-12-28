@@ -740,17 +740,29 @@ static int mode_play_line(void)
 	return 0;
 }
 
-/* one whose pictures had stopped once, came again and stopped once more, and that the player then ended in the system's list
-   of programs */
+/* what the environment says that the game ends with (windows_start_tests.py's PLAY_RUNS) */
+static unsigned int port_play_status(void)
+{
+	const char *status = getenv("HALO2_PORT_TEST_STATUS");
+	return status ? (unsigned int)atoi(status) : 0;
+}
+
+/* the system ends the program */
+static int mode_play_status(void)
+{
+	if (!getenv("HALO2_PORT_DATA_CHECK"))
+		TerminateProcess((void *)-1, port_play_status());
+	return 0;
+}
+
+/* one whose pictures had stopped once, came again and stopped once more, and that the player then ended */
 static int mode_play_standstill(void)
 {
-	static const char lines[] = "port link: no new picture for 10 s. Where the game's threads are:\n"
+	static const char lines[] = "port link: no new picture for 10 s\n"
 		"port link: a new picture again, after 12 s\n"
-		"port link: no new picture for 10 s. Where the game's threads are:\n";
+		"port link: no new picture for 10 s\n";
 	port_play_lines(lines, sizeof(lines) - 1);
-	if (!getenv("HALO2_PORT_DATA_CHECK"))
-		TerminateProcess((void *)-1, 1);
-	return 0;
+	return mode_play_status();
 }
 
 /* one that was running out of memory addresses and closed itself, by the way of its window's close */
@@ -766,15 +778,6 @@ static int mode_play_addresses(void)
 static int mode_play_crash(void)
 {
 	return getenv("HALO2_PORT_DATA_CHECK") ? 0 : port_crash();
-}
-
-/* the system ends the program */
-static int mode_play_status(void)
-{
-	const char *status = getenv("HALO2_PORT_TEST_STATUS");
-	if (!getenv("HALO2_PORT_DATA_CHECK") && status)
-		TerminateProcess((void *)-1, (unsigned int)atoi(status));
-	return 0;
 }
 
 static int mode_play_refused(void)

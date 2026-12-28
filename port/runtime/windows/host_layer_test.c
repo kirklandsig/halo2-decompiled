@@ -1145,7 +1145,9 @@ static void test_many_threads(void)
 		TEST_CHECK("clock_gettime", "and goes on failing when its memory is used again", have && failed && errno == EINVAL);
 		for (i = 0; i < 200; i++)
 			free(blocks[i]);
+		pthread_mutex_lock(&g_clock_guard);
 		g_idle_read = 0; /* for the next thread that sleeps a while */
+		pthread_mutex_unlock(&g_clock_guard);
 	}
 }
 

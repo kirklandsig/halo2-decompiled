@@ -8,16 +8,13 @@
 #define PORT_GRAPHICS_PIXEL_TEST_RANDOM_H
 
 #include "pixel_test_stages.h"    /* sample_address_modes */
-
-/* the next random number after one, the same in every run */
-#define RANDOM_AFTER(number) ((number) * 1664525u + 1013904223u)
+#include "test_scenes.h"    /* next_scene_seed and use_game_program */
 
 /* a cleared frame, drawn on through the game's own vertex program with every test and the blend off */
 static void begin_plain_frame(void)
 {
 	clear(0xff000000);
-	D3DDevice_LoadVertexShaderProgram(game_program, 0);
-	D3DDevice_SelectVertexShaderDirect(NULL, 0);
+	use_game_program(game_program);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
@@ -51,7 +48,7 @@ static void draw_large_triangles(void)
 	D3DDevice_SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
 	D3DDevice_SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
 	stencil_mode(0);
-	plain_program(0, SHOW_VERTEX_COLOR);
+	plain_program(0, VERTEX_COLOR_REGISTER);
 	enum { MARGIN = 2600 };
 	DWORD seed = 20261213u;
 	for (int i = 0; i < 300; i++)
@@ -59,12 +56,9 @@ static void draw_large_triangles(void)
 		float place[3][3];
 		for (int k = 0; k < 3; k++)
 		{
-			seed = RANDOM_AFTER(seed);
-			place[k][0] = (float)((seed >> 8) % ((g_width + 2 * MARGIN) * 16u)) / 16.0f - MARGIN;
-			seed = RANDOM_AFTER(seed);
-			place[k][1] = (float)((seed >> 8) % ((g_height + 2 * MARGIN) * 16u)) / 16.0f - MARGIN;
-			seed = RANDOM_AFTER(seed);
-			place[k][2] = 500.0f + (float)((seed >> 8) % 3500u);
+			place[k][0] = (float)(next_24_bits(seed) % ((g_width + 2 * MARGIN) * 16u)) / 16.0f - MARGIN;
+			place[k][1] = (float)(next_24_bits(seed) % ((g_height + 2 * MARGIN) * 16u)) / 16.0f - MARGIN;
+			place[k][2] = 500.0f + (float)(next_24_bits(seed) % 3500u);
 		}
 		D3DDevice_Begin(D3DPT_TRIANGLELIST);
 		for (int k = 0; k < 3; k++)
@@ -93,7 +87,7 @@ static void fill_random(D3DTexture *texture, UINT level, DWORD size, DWORD pitch
 	for (DWORD y = 0; y < size; y++)
 		for (DWORD x = 0; x < size; x++)
 		{
-			*seed = RANDOM_AFTER(*seed);
+			*seed = next_scene_seed(*seed);
 			((DWORD *)((BYTE *)locked.pBits + y * pitch))[x] = *seed;
 		}
 	D3DTexture_UnlockRect(texture, level);
@@ -180,7 +174,7 @@ static void draw_filtered_texels(void)
 	D3DTexture *levels = D3DDevice_CreateTexture2(16, 16, 1, 5, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
 	D3DTexture *linear = D3DDevice_CreateTexture2(16, 16, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 	fill_filter_textures(levels, linear);
-	plain_program(1, SHOW_TEXEL);
+	plain_program(MODE_FLAT, FIRST_TEXTURE_REGISTER);
 	for (int row = 0; row < 6; row++)
 		draw_filtered_row(row, levels, linear);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
@@ -236,7 +230,7 @@ static void draw_blends(void)
 	DWORD seed = 20261215u;
 	D3DTexture *random = D3DDevice_CreateTexture2(16, 16, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 	fill_random(random, 0, 16, 0, &seed);
-	plain_program(1, SHOW_TEXEL);
+	plain_program(MODE_FLAT, FIRST_TEXTURE_REGISTER);
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)random);
 	/* the ground: four pixels a texel each way */
 	sampler_states(0, D3DTEXF_POINT, D3DTADDRESS_WRAP);
@@ -301,93 +295,116 @@ static bool texels_four_pixels_wide(int quad)
 	return differ;
 }
 
-/* Every device format the game's bitmaps are made in (g_texture_hardware_format_table) but the pairs of bytes, which
-   water_test.cpp has, each as a 16 x 16 texture of
-   random bytes. Each is drawn twice, wrapped: through the point filter, four pixels a texel, so that each channel is
-   read alone; and through the linear filter off the texel grid, so that it is weighed.
-
-   With HALO2_PORT_VULKAN_TEXTURE_BYTES=1 the backend keeps these as images of bytes, and its shaders divide each
-   channel by its own divisor (255, 63, 31 or 15) */
-static void draw_texture_formats(void)
+/* Device format codes from g_texture_hardware_format_table. Y is grey, AY8 uses it for alpha too. */
+enum
 {
-	/* Device format codes from g_texture_hardware_format_table. Y is grey, AY8 uses it for alpha too. */
-	enum
-	{
-		SWIZZLED_A8 = 0x19, SWIZZLED_Y8 = 0x00, SWIZZLED_AY8 = 0x01, SWIZZLED_A8Y8 = 0x1a,
-		SWIZZLED_RGB565 = 0x05, SWIZZLED_ARGB1555 = 0x02, SWIZZLED_ARGB4444 = 0x04, SWIZZLED_XRGB8888 = 0x07,
-		FORMAT_DXT3 = 0x0e, FORMAT_DXT5 = 0x0f,
-		LINEAR_A8 = 0x1f, LINEAR_Y8 = 0x13, LINEAR_AY8 = 0x1b, LINEAR_A8Y8 = 0x20,
-		LINEAR_RGB565 = 0x11, LINEAR_ARGB1555 = 0x10, LINEAR_XRGB8888 = 0x1e
-	};
-	static DWORD const formats[] = {
-		SWIZZLED_A8, SWIZZLED_Y8, SWIZZLED_AY8, SWIZZLED_A8Y8,
-		SWIZZLED_RGB565, SWIZZLED_ARGB1555, SWIZZLED_ARGB4444, SWIZZLED_XRGB8888, D3DFMT_A8R8G8B8,
-		FORMAT_DXT1, FORMAT_DXT3, FORMAT_DXT5, FORMAT_P8,
-		/* The first nine again in rows. */
-		LINEAR_A8, LINEAR_Y8, LINEAR_AY8, LINEAR_A8Y8,
-		LINEAR_RGB565, LINEAR_ARGB1555, LINEAR_A4R4G4B4, LINEAR_XRGB8888, LINEAR_ARGB
-	};
-	enum
-	{
-		SWIZZLED_FORMATS = 13, FORMATS = sizeof(formats) / sizeof(formats[0]),
-		QUADS = 2 * FORMATS, MIN_AVERAGE_LIT_PER_QUAD = 64 * 60
-	};
-	begin_plain_frame();
-	DWORD seed = 20261216u;
+	SWIZZLED_A8 = 0x19, SWIZZLED_Y8 = 0x00, SWIZZLED_AY8 = 0x01, SWIZZLED_A8Y8 = 0x1a,
+	SWIZZLED_RGB565 = 0x05, SWIZZLED_ARGB1555 = 0x02, SWIZZLED_ARGB4444 = 0x04, SWIZZLED_XRGB8888 = 0x07,
+	FORMAT_DXT3 = 0x0e, FORMAT_DXT5 = 0x0f,
+	LINEAR_A8 = 0x1f, LINEAR_Y8 = 0x13, LINEAR_AY8 = 0x1b, LINEAR_A8Y8 = 0x20,
+	LINEAR_RGB565 = 0x11, LINEAR_ARGB1555 = 0x10, LINEAR_XRGB8888 = 0x1e
+};
+static DWORD const random_formats[] = {
+	SWIZZLED_A8, SWIZZLED_Y8, SWIZZLED_AY8, SWIZZLED_A8Y8,
+	SWIZZLED_RGB565, SWIZZLED_ARGB1555, SWIZZLED_ARGB4444, SWIZZLED_XRGB8888, D3DFMT_A8R8G8B8,
+	FORMAT_DXT1, FORMAT_DXT3, FORMAT_DXT5, FORMAT_P8,
+	/* The first nine again in rows. */
+	LINEAR_A8, LINEAR_Y8, LINEAR_AY8, LINEAR_A8Y8,
+	LINEAR_RGB565, LINEAR_ARGB1555, LINEAR_A4R4G4B4, LINEAR_XRGB8888, LINEAR_ARGB
+};
+enum
+{
+	SWIZZLED_FORMATS = 13, FORMAT_COUNT = sizeof(random_formats) / sizeof(random_formats[0]),
+	FORMAT_QUADS = 2 * FORMAT_COUNT, MIN_AVERAGE_LIT_PER_QUAD = 64 * 60
+};
+
+/* Fill the palette first so the textures continue the same random sequence. */
+static D3DPalette *make_random_palette(DWORD &seed)
+{
 	D3DPalette *palette = D3DDevice_CreatePalette2(D3DPALETTE_256);
 	D3DCOLOR *colors = D3DPalette_Lock2(palette, 0);
-	for (DWORD i = 0; i < 256; i++)
+	for (DWORD i = 0; i < PORT_PALETTE_ENTRIES; i++)
 	{
-		seed = RANDOM_AFTER(seed);
+		seed = next_scene_seed(seed);
 		colors[i] = seed;
 	}
 	D3DPalette_Unlock(palette);
-	plain_program(1, SHOW_TEXEL);
-	for (int n = 0; n < FORMATS; n++)
+	return palette;
+}
+
+/* Fill every byte of a 16 x 16 texture, including row padding. Each compressed row holds four rows of texels. */
+static inline __attribute__((always_inline)) D3DTexture *fill_random_format_texture(DWORD format, DWORD &seed)
+{
+	bool const block = format == FORMAT_DXT1 || format == FORMAT_DXT3 || format == FORMAT_DXT5;
+	D3DTexture *texture = D3DDevice_CreateTexture2(16, 16, 1, 1, 0, (D3DFORMAT)format, D3DRTYPE_TEXTURE);
+	D3DLOCKED_RECT locked;
+	D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
+	for (DWORD at = 0; at < (DWORD)locked.Pitch * (block ? 4u : 16u); at++)
 	{
-		DWORD format = formats[n];
-		bool const use_texel_scale = n >= SWIZZLED_FORMATS;
-		bool const block = format == FORMAT_DXT1 || format == FORMAT_DXT3 || format == FORMAT_DXT5;
-		D3DTexture *texture = D3DDevice_CreateTexture2(16, 16, 1, 1, 0, (D3DFORMAT)format, D3DRTYPE_TEXTURE);
-		D3DLOCKED_RECT locked;
-		D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
-		for (DWORD at = 0; at < (DWORD)locked.Pitch * (block ? 4u : 16u); at++)
-		{
-			seed = RANDOM_AFTER(seed);
-			((BYTE *)locked.pBits)[at] = (BYTE)(seed >> 24);
-		}
-		D3DTexture_UnlockRect(texture, 0);
-		D3DDevice_SetTexture(0, (D3DBaseTexture *)texture);
-		D3DDevice_SetPalette(0, format == FORMAT_P8 ? palette : NULL);
-		/* a linear texture's coordinates are in texels, a swizzled one's in fractions of its size */
-		float scale = use_texel_scale ? 1.0f : 1.0f / 16.0f;
-		sampler_states(0, D3DTEXF_POINT, D3DTADDRESS_WRAP);
-		set_text_registers(0.25f * scale, 0.25f * scale);
-		glyph(grid_quad_x(2 * n), grid_quad_y(2 * n), 64.0f, 64.0f, 0.0f, 0.0f, 0xffffffff);
-		sampler_states(0, D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
-		set_text_registers(37.0f / 64.0f * scale, 29.0f / 64.0f * scale);
-		glyph(grid_quad_x(2 * n + 1), grid_quad_y(2 * n + 1), 64.0f, 64.0f, (float)(5 * n), (float)(3 * n), 0xffffffff);
-		D3DDevice_SetTexture(0, NULL);
-		D3DDevice_SetPalette(0, NULL);
-		D3DResource_Release(texture);
+		seed = next_scene_seed(seed);
+		((BYTE *)locked.pBits)[at] = (BYTE)(seed >> 24);
 	}
-	sampler_states(0, D3DTEXF_POINT);
-	read_frame();
+	D3DTexture_UnlockRect(texture, 0);
+	return texture;
+}
+
+/* Draw the format through the point filter and then the linear filter in adjacent grid cells. */
+static inline __attribute__((always_inline)) void draw_format_pair(int n, D3DPalette *palette, DWORD &seed)
+{
+	DWORD const format = random_formats[n];
+	D3DTexture *texture = fill_random_format_texture(format, seed);
+	D3DDevice_SetTexture(0, (D3DBaseTexture *)texture);
+	D3DDevice_SetPalette(0, format == FORMAT_P8 ? palette : NULL);
+	/* a linear texture's coordinates are in texels, a swizzled one's in fractions of its size */
+	float const scale = n >= SWIZZLED_FORMATS ? 1.0f : 1.0f / 16.0f;
+	sampler_states(0, D3DTEXF_POINT, D3DTADDRESS_WRAP);
+	set_text_registers(0.25f * scale, 0.25f * scale);
+	glyph(grid_quad_x(2 * n), grid_quad_y(2 * n), 64.0f, 64.0f, 0.0f, 0.0f, 0xffffffff);
+	sampler_states(0, D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
+	set_text_registers(37.0f / 64.0f * scale, 29.0f / 64.0f * scale);
+	glyph(grid_quad_x(2 * n + 1), grid_quad_y(2 * n + 1), 64.0f, 64.0f, (float)(5 * n), (float)(3 * n), 0xffffffff);
+	D3DDevice_SetTexture(0, NULL);
+	D3DDevice_SetPalette(0, NULL);
+	D3DResource_Release(texture);
+}
+
+/* Compare the frame with memory and check the size of every point-filtered texel. */
+static void check_format_frame(void)
+{
 	int most;
 	unsigned long apart = frame_apart(&most), lit = count_lit_pixels();
 	TEST_CHECK("pixel", "random texels in each of the game's texture formats but the pairs of bytes (swizzled and linear, the "
 		"blocks and the palette among them) through the point and the linear filter: the quads are drawn, and the frame the "
 		"backend drew is the software path's pixel for pixel",
-		apart == 0 && lit > QUADS * MIN_AVERAGE_LIT_PER_QUAD);
+		apart == 0 && lit > FORMAT_QUADS * MIN_AVERAGE_LIT_PER_QUAD);
 	bool wide = true;
-	for (int n = 0; n < FORMATS; n++)
+	for (int n = 0; n < FORMAT_COUNT; n++)
 		if (!texels_four_pixels_wide(2 * n))
 		{
-			printf("note format 0x%02lx: a texel of its first quad is not four pixels wide\n", (unsigned long)formats[n]);
+			printf("note format 0x%02lx: a texel of its first quad is not four pixels wide\n", (unsigned long)random_formats[n]);
 			wide = false;
 		}
 	TEST_CHECK("pixel", "in each of the game's texture formats a texel read through the point filter covers four pixels "
 		"each way, its coordinates in fractions of the size (swizzled) or in texels (linear)", wide);
+}
+
+/* Draw a 16 x 16 texture of random bytes in each bitmap format except the byte pairs tested in water_test.cpp.
+   Both draws wrap the texture. Point filtering at four pixels per texel isolates each texel. Linear filtering
+   off the texel grid checks how neighboring texels are weighted.
+
+   With HALO2_PORT_VULKAN_TEXTURE_BYTES=1 the backend keeps these as images of bytes, and its shaders divide each
+   channel by its own divisor (255, 63, 31 or 15) */
+static void draw_texture_formats(void)
+{
+	begin_plain_frame();
+	DWORD seed = 20261216u;
+	D3DPalette *palette = make_random_palette(seed);
+	plain_program(MODE_FLAT, FIRST_TEXTURE_REGISTER);
+	for (int n = 0; n < FORMAT_COUNT; n++)
+		draw_format_pair(n, palette, seed);
+	sampler_states(0, D3DTEXF_POINT);
+	read_frame();
+	check_format_frame();
 	memcpy(g_expected, g_read, g_width * g_height * 4);
 	D3DResource_Release(palette);
 	present();

@@ -3,22 +3,24 @@
 #include "../../../src/network_voice.cpp"
 #include "limits.h"
 
+static s_voice_channels channels;
+
+/* Check that the reader returns without crossing the guard page after the packet.
+   A return does not tell us how many bytes it read. */
+static void check_talkers(byte *packet, byte count, char const *what)
+{
+	((s_voice_wire_header *)packet)->channel_count = count;
+	voice_channels_read_packet(&channels, packet, k_smallest_voice_packet_size);
+	limit_check(true, what);
+}
+
 static void port_test(void)
 {
-	long const size = k_voice_header_size + k_voice_channel_header_size + k_voice_entry_size;
-	byte *packet = memory_before_a_wall(size);
-	static s_voice_channels channels;
+	byte *packet = memory_before_a_wall(k_smallest_voice_packet_size);
 
-	/* A return proves the reader did not cross the guard page. It does not tell us how many bytes it read. */
 	channels.initialized = true;
-	((s_voice_wire_header *)packet)->channel_count = 1;
 	packet[k_voice_header_size + offsetof(s_voice_channel_header, entry_count)] = 1;
-	voice_channels_read_packet(&channels, packet, size);
-	limit_check(true, "a packet with one talker is read to its end");
-	((s_voice_wire_header *)packet)->channel_count = 2;
-	voice_channels_read_packet(&channels, packet, size);
-	limit_check(true, "one that promises a second talker is not read on past its end");
-	((s_voice_wire_header *)packet)->channel_count = 15;
-	voice_channels_read_packet(&channels, packet, size);
-	limit_check(true, "nor one that promises 15");
+	check_talkers(packet, 1, "a packet with one talker is read to its end");
+	check_talkers(packet, 2, "one that promises a second talker is not read on past its end");
+	check_talkers(packet, k_voice_player_slots - 1, "nor one that promises 15");
 }

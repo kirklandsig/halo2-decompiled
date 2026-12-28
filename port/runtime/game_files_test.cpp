@@ -11,6 +11,7 @@
 #include "files.h"
 #include "file_search.h"
 
+enum { truncated_bytes = 50 };
 static s_file_location g_directory;
 static s_file_location g_file;
 static s_file_location g_second_bin;
@@ -47,9 +48,9 @@ static void writes_and_reads_back()
 	TEST_CHECK("files.cpp", "file_ref_read past the end fails with ERROR_HANDLE_EOF",
 		!file_ref_read(&g_file, 100, back, true) && GetLastError() == ERROR_HANDLE_EOF && g_file.position == 100);
 	TEST_CHECK("files.cpp", "file_ref_write_at writes at a position", file_ref_write_at(&g_file, 0, 4, "ABCD") && g_file.position == 4);
-	TEST_CHECK("files.cpp", "file_ref_truncate ends the file", file_ref_truncate(&g_file, 50));
+	TEST_CHECK("files.cpp", "file_ref_truncate ends the file", file_ref_truncate(&g_file, truncated_bytes));
 	TEST_CHECK("files.cpp", "file_ref_close closes", file_ref_close(&g_file) && g_file.handle == 0);
-	TEST_CHECK("files.cpp", "file_ref_size gives the size", file_ref_size(&g_file, &size) && size == 50);
+	TEST_CHECK("files.cpp", "file_ref_size gives the size", file_ref_size(&g_file, &size) && size == truncated_bytes);
 	FILETIME written, now;
 	file_ref_clock_time(&now);
 	TEST_CHECK("files.cpp", "file_ref_modified_time gives a time at or before now",
@@ -62,7 +63,7 @@ static void opens_and_says_why_not()
 	s_file_location missing;
 	dword error = 99;
 	TEST_CHECK("files.cpp", "file_ref_open with append starts at the end",
-		file_ref_open(&g_file, _file_open_flag_write | _file_open_flag_append, &error) && g_file.position == 50);
+		file_ref_open(&g_file, _file_open_flag_write | _file_open_flag_append, &error) && g_file.position == truncated_bytes);
 	file_ref_close(&g_file);
 	file_ref_create(&missing, false, "z:\\saves\\missing.bin");
 	TEST_CHECK("files.cpp", "file_ref_open: a missing file is _file_open_error_file_not_found",

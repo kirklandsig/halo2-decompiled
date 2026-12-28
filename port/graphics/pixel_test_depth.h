@@ -18,7 +18,7 @@ static void set_depth_states(void)
 	expect_rectangle(0, 0, g_width, g_height, 0xffffffffu, 0xff000000);
 	set_text_registers(1.0f, 1.0f);
 	load_own_program(NULL, 0);
-	plain_program(0, SHOW_VERTEX_COLOR);
+	plain_program(0, VERTEX_COLOR_REGISTER);
 	D3DDevice_SetTexture(0, NULL);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
@@ -320,17 +320,18 @@ static bool words_are(long x0, long y0, long x1, long y1, DWORD word)
 
 /* the depth buffer as a color target over its own memory, with its own depth test, and blue alone written: how the
    game takes it for its fog's coverage (_render_target_depth_as_color, k_color_write_blue) */
-static void draw_into_stencils(D3DSurface *colour)
+static void select_stencil_target(D3DSurface *colour)
 {
 	memcpy(colour, g_depth, sizeof(*colour));
 	colour->Format = COLOR_SURFACE;
 	D3DDevice_SetRenderTarget(colour, g_depth);
 	set_viewport(0, 0, g_width, g_height);
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_BLUE);
 	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
 }
 
-static void draw_into_colours(void)
+/* Restore the back buffer and enable all four color channels. */
+static void select_color_target(void)
 {
 	D3DDevice_SetRenderTarget(g_back, g_depth);
 	set_viewport(0, 0, g_width, g_height);
@@ -353,7 +354,7 @@ static void test_stencils_drawn_as_colours(void)
 	expect_rectangle(100, 100, 300, 200, 0xffffffffu, 0xff305070);
 	port_backend_counts(before);
 	/* behind the wall at w 3000: the coverage goes round it */
-	draw_into_stencils(&colour);
+	select_stencil_target(&colour);
 	quad(50, 50, 400, 300, 5000, 5000, 0xffffff80);
 	/* at the wall's own depth: over its right half as it is, then over a part of that times what is there */
 	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_EQUAL);
@@ -365,7 +366,7 @@ static void test_stencils_drawn_as_colours(void)
 	quad(250, 100, 300, 200, 3000, 3000, 0xffffff33);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	/* the stencil test on the picture, where those bytes are 0x80 and not 0 */
-	draw_into_colours();
+	select_color_target();
 	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_ALWAYS);
 	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 1);
 	D3DDevice_SetRenderState(D3DRS_STENCILFUNC, D3DCMP_EQUAL);
@@ -379,14 +380,14 @@ static void test_stencils_drawn_as_colours(void)
 	expect_rectangle(50, 50, 400, 80, 0xffffffffu, 0xff60c060);
 	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
 	/* a clear of some stencils, with the bytes drawn into before it and after */
-	draw_into_stencils(&colour);
+	select_stencil_target(&colour);
 	quad(420, 50, 520, 150, 1000, 1000, 0xff000011);
-	draw_into_colours();
+	select_color_target();
 	set_viewport(440, 70, 60, 60);
 	D3DDevice_Clear(0, NULL, CLEAR_STENCIL, 0, 1.0f, 0x22);
-	draw_into_stencils(&colour);
+	select_stencil_target(&colour);
 	quad(460, 90, 480, 110, 1000, 1000, 0xff000033);
-	draw_into_colours();
+	select_color_target();
 	port_backend_counts(after);
 	bool words = port_backend_read_depth_buffer((unsigned char *)g_depth_words, bytes) == bytes;
 	DWORD const wall = 3000u << 8;

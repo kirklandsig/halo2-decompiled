@@ -6,9 +6,9 @@
    window_system.h declares the calls shared with the other Windows files.
 
    A key comes by its scan code, its place on the keyboard, and is given on as
-   the USB HID usage that a map uses. The mouse's motion is the system's raw
-   input, which the pointer's speed settings do not touch. While the game has
-   the mouse, the pointer is hidden and held inside the window.
+   a USB key number (HID usage) in the gamepad map. The mouse's motion is
+   the system's raw input, which the pointer's speed settings do not touch.
+   While the game has the mouse, the pointer is hidden and held inside the window.
 
    What Windows does beside that, and what is done about it here: docs/desktops.md,
    "What a real Windows PC does". */
@@ -143,12 +143,12 @@ static unsigned port_system_extended_key(unsigned code)
 	switch (code)
 	{
 	case 0x1c: return 88;  /* keypad enter */
-	case 0x1d: return 228; /* right control */
+	case PORT_SYSTEM_CONTROL_SCAN: return PORT_SYSTEM_KEY_RIGHT_CONTROL;
 	case 0x35: return 84;  /* keypad divide */
-	case 0x36: return 229; /* right shift, as some layouts send it */
+	case 0x36: return PORT_SYSTEM_KEY_RIGHT_SHIFT; /* on some layouts */
 	case 0x37: return 70;  /* print screen */
 	case 0x38: return 230; /* right alt */
-	case 0x45: return 83;  /* num lock (its plain code is pause's) */
+	case PORT_SYSTEM_PAUSE_SCAN: return 83;  /* num lock (its plain code is pause's) */
 	case 0x46: return 72;  /* pause with control */
 	case 0x47: return 74;  /* home */
 	case 0x48: return 82;  /* up */
@@ -294,7 +294,8 @@ enum { PORT_SYSTEM_HELP_COUNT = sizeof(port_system_help_kinds) / sizeof(port_sys
 static struct port_system_help port_system_help_before[PORT_SYSTEM_HELP_COUNT];
 static int port_system_help_changed[PORT_SYSTEM_HELP_COUNT];
 
-static void port_system_put_helps_back(void)
+/* Restore each saved setting once, even if focus loss and exit coincide. */
+static void port_system_restore_shortcuts(void)
 {
 	int i;
 	for (i = 0; i < PORT_SYSTEM_HELP_COUNT; i++)
@@ -303,7 +304,8 @@ static void port_system_put_helps_back(void)
 				&port_system_help_before[i], 0);
 }
 
-static void port_system_put_helps_away(void)
+/* Save and disable active shortcuts only for features the player has turned off. */
+static void port_system_disable_unused_shortcuts(void)
 {
 	static int at_exit;
 	int i;
@@ -321,7 +323,7 @@ static void port_system_put_helps_away(void)
 			__atomic_store_n(&port_system_help_changed[i], 1, __ATOMIC_RELEASE);
 	}
 	if (!at_exit)
-		at_exit = atexit(port_system_put_helps_back) == 0;
+		at_exit = atexit(port_system_restore_shortcuts) == 0;
 }
 
 /* Infers from focus loss with Ctrl held whether Windows took Escape for its Start menu.
@@ -336,6 +338,16 @@ static int port_system_start_kept(void)
 }
 
 /* ---- the mouse ---- */
+
+/* Count and pass on one event only when the mouse moved. */
+static void port_system_report_motion(int dx, int dy)
+{
+	if (dx || dy)
+	{
+		port_window_on_event();
+		port_window_on_motion(dx, dy);
+	}
+}
 
 /* A mouse whose reports are places (a remote desktop, a virtual machine, a
    tablet): the motion is the way from the last place to this one, in the
@@ -363,11 +375,7 @@ static void port_system_absolute(const struct port_system_raw_input *input)
 		port_system_input.place_known = 1;
 		port_system_input.place_desktop = desktop;
 	}
-	if (dx || dy)
-	{
-		port_window_on_event();
-		port_window_on_motion(dx, dy);
-	}
+	port_system_report_motion(dx, dy);
 }
 
 /* the mouse's motion as raw input */
@@ -381,12 +389,18 @@ static void port_system_motion_came(void *handle)
 		return;
 	if (input.flags & PORT_SYSTEM_ABSOLUTE)
 		port_system_absolute(&input);
-	else if (input.dx || input.dy)
-	{
-		port_window_on_event();
-		port_window_on_motion(input.dx, input.dy);
-	}
+	else
+		port_system_report_motion(input.dx, input.dy);
 }
+
+/* Windows numbers the side buttons separately. The gamepad map numbers
+   all mouse buttons together, as in window_backend.h. */
+#define PORT_SYSTEM_SECOND_SIDE_BUTTON 2
+enum
+{
+	PORT_SYSTEM_MAP_LEFT = 1, PORT_SYSTEM_MAP_MIDDLE, PORT_SYSTEM_MAP_RIGHT,
+	PORT_SYSTEM_MAP_FIRST_SIDE, PORT_SYSTEM_MAP_SECOND_SIDE
+};
 
 /* A button of the mouse: while any is held the mouse's messages stay the
    window's wherever the pointer goes, so a release outside it is not lost
@@ -543,12 +557,12 @@ void port_system_focus_came(int gained)
 	if (gained)
 	{
 		port_system_shifts_now();
-		port_system_put_helps_away();
+		port_system_disable_unused_shortcuts();
 	}
 	else
 	{
 		port_system_let_input_go();
-		port_system_put_helps_back();
+		port_system_restore_shortcuts();
 	}
 	port_window_on_focus(gained);
 	port_system_input.controls[0] = port_system_input.controls[1] = 0;
@@ -601,19 +615,20 @@ int port_system_input_came(uint32_t message, uintptr_t wparam, intptr_t lparam, 
 		return 0;
 	case PORT_SYSTEM_LEFT_DOWN:
 	case PORT_SYSTEM_LEFT_UP:
-		port_system_button(1, message == PORT_SYSTEM_LEFT_DOWN);
+		port_system_button(PORT_SYSTEM_MAP_LEFT, message == PORT_SYSTEM_LEFT_DOWN);
 		return 1;
 	case PORT_SYSTEM_MIDDLE_DOWN:
 	case PORT_SYSTEM_MIDDLE_UP:
-		port_system_button(2, message == PORT_SYSTEM_MIDDLE_DOWN);
+		port_system_button(PORT_SYSTEM_MAP_MIDDLE, message == PORT_SYSTEM_MIDDLE_DOWN);
 		return 1;
 	case PORT_SYSTEM_RIGHT_DOWN:
 	case PORT_SYSTEM_RIGHT_UP:
-		port_system_button(3, message == PORT_SYSTEM_RIGHT_DOWN);
+		port_system_button(PORT_SYSTEM_MAP_RIGHT, message == PORT_SYSTEM_RIGHT_DOWN);
 		return 1;
 	case PORT_SYSTEM_SIDE_DOWN:
 	case PORT_SYSTEM_SIDE_UP:
-		port_system_button(((wparam >> 16) & 0xffff) == 2 ? 5 : 4, message == PORT_SYSTEM_SIDE_DOWN);
+		port_system_button(((wparam >> 16) & 0xffff) == PORT_SYSTEM_SECOND_SIDE_BUTTON ?
+			PORT_SYSTEM_MAP_SECOND_SIDE : PORT_SYSTEM_MAP_FIRST_SIDE, message == PORT_SYSTEM_SIDE_DOWN);
 		*answer = 1; /* (what the system asks for these two) */
 		return 1;
 	case PORT_SYSTEM_WHEEL:

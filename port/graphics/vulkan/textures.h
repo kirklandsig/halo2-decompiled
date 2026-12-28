@@ -32,10 +32,11 @@ PORT_VK_INLINE int port_vk_sampler_kind(struct port_sampler const *s)
 	return s->kind | (int)(s->signs << 8);
 }
 
-/* what the sampler says of the texture, kept with it. texel_bytes: 4 an image of bytes, PORT_VK_FOURS one of
-   fours, both with their channels' divisors (port_vk_texture_divisors); 16 one of four floats */
-static void port_vk_texture_told(struct port_vulkan_texture *texture, struct port_sampler const *s, DWORD texel_bytes,
-	float const divisors[4])
+/* Clear a texture entry and record the sampler and texel encoding.
+   Four bytes or four packed neighbors (PORT_VK_FOURS) need a divisor per channel.
+   Four floats (16 bytes) need none. */
+static void port_vk_texture_init_from_sampler(struct port_vulkan_texture *texture, struct port_sampler const *s,
+	DWORD texel_bytes, float const divisors[4])
 {
 	memset(texture, 0, sizeof(*texture));
 	texture->used = 1;
@@ -64,21 +65,10 @@ static void port_vk_texture_told(struct port_vulkan_texture *texture, struct por
 /* the texture's image, without memory yet; 0 when the card does not take it */
 static int port_vk_texture_image(struct port_vulkan_texture *texture, struct port_sampler const *s, uint32_t format)
 {
-	VkImageCreateInfo info;
-	memset(&info, 0, sizeof(info));
-	info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-	info.imageType = VK_IMAGE_TYPE_2D;
-	info.format = format;
-	info.extent.width = s->width;
-	info.extent.height = s->height;
-	info.extent.depth = 1;
+	VkImageCreateInfo info = port_vk_describe_image(format, s->width, s->height,
+		VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
 	info.mipLevels = texture->levels;
 	info.arrayLayers = texture->layers;
-	info.samples = VK_SAMPLE_COUNT_1_BIT;
-	info.tiling = VK_IMAGE_TILING_OPTIMAL;
-	info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-	info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-	info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 	/* the lighter way's cube maps and volumes are the card's own kinds, for
 	   its filter */
 	if (port_vk_light && s->volume)
@@ -116,65 +106,51 @@ static inline __attribute__((always_inline)) int port_vk_texture_bind(struct por
 static inline __attribute__((always_inline)) int port_vk_texture_view(struct port_vulkan_texture *texture,
 	uint32_t format)
 {
-	VkImageViewCreateInfo view_info;
-	memset(&view_info, 0, sizeof(view_info));
-	view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-	view_info.image = texture->image;
-	if (!texture->cube && !texture->volume)
-		view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
-	else if (!port_vk_light)
-		view_info.viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
-	else
-		view_info.viewType = texture->volume ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_CUBE;
-	view_info.format = format;
-	view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	VkImageViewCreateInfo view_info = port_vk_describe_view(texture->image, format, VK_IMAGE_ASPECT_COLOR_BIT);
+	if (texture->cube || texture->volume)
+		view_info.viewType = !port_vk_light ? VK_IMAGE_VIEW_TYPE_2D_ARRAY :
+			texture->volume ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_CUBE;
 	view_info.subresourceRange.levelCount = texture->levels;
 	view_info.subresourceRange.layerCount = texture->layers;
 	return port_vk_create_view(&view_info, &texture->view) == VK_SUCCESS;
 }
 
-/* the image and its view, with nothing in it yet; 0 when the card does not take
-   it (the caller destroys what was made). texel_bytes and divisors: as port_vk_texture_told has them */
+/* Create an empty texture image and its view using the encoding from port_vk_texture_init_from_sampler.
+   Return 0 on failure. The caller destroys any resources already created. */
 static int port_vk_texture_create(struct port_vulkan_texture *texture, struct port_sampler const *s,
 	DWORD texel_bytes, float const divisors[4])
 {
 	uint32_t const format = texel_bytes == 4 ? VK_FORMAT_R8G8B8A8_UNORM : texel_bytes == PORT_VK_FOURS ?
 		VK_FORMAT_R32G32B32A32_SINT : VK_FORMAT_R32G32B32A32_SFLOAT;
-	port_vk_texture_told(texture, s, texel_bytes, divisors);
+	port_vk_texture_init_from_sampler(texture, s, texel_bytes, divisors);
 	return port_vk_texture_image(texture, s, format) && port_vk_texture_bind(texture) &&
 		port_vk_texture_view(texture, format);
 }
 
-/* a texture image to the layout the next command needs, in the commands that
-   one goes into: written by a copy, or read by the fragment shaders */
+/* Give the stage and access mask for the two ways a command uses a texture. */
+PORT_VK_INLINE VkFlags port_vk_texture_stage(uint32_t layout, VkFlags *access)
+{
+	if (layout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
+	{
+		*access = VK_ACCESS_TRANSFER_WRITE_BIT;
+		return VK_PIPELINE_STAGE_TRANSFER_BIT;
+	}
+	*access = VK_ACCESS_SHADER_READ_BIT;
+	return VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+}
+
+/* Prepare the texture for a copy into it or a read by a fragment shader. */
 static void port_vk_texture_layout(VkCommandBuffer commands, struct port_vulkan_texture *texture, uint32_t layout)
 {
 	VkImageMemoryBarrier barrier;
-	VkFlags source_stage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, source_access = 0, target_stage, target_access;
-	if (texture->layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
-	{
-		source_stage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-		source_access = VK_ACCESS_SHADER_READ_BIT;
-	}
-	else if (texture->layout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
-	{
-		source_stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
-		source_access = VK_ACCESS_TRANSFER_WRITE_BIT;
-	}
-	if (layout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
-	{
-		target_stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
-		target_access = VK_ACCESS_TRANSFER_WRITE_BIT;
-	}
-	else
-	{
-		target_stage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-		target_access = VK_ACCESS_SHADER_READ_BIT;
-	}
+	VkFlags source_stage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, target_stage;
 	memset(&barrier, 0, sizeof(barrier));
 	barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-	barrier.srcAccessMask = source_access;
-	barrier.dstAccessMask = target_access;
+	/* Only the old layout can be undefined. A new texture has no earlier access to wait for. */
+	if (texture->layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ||
+		texture->layout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
+		source_stage = port_vk_texture_stage(texture->layout, &barrier.srcAccessMask);
+	target_stage = port_vk_texture_stage(layout, &barrier.dstAccessMask);
 	barrier.oldLayout = texture->layout;
 	barrier.newLayout = layout;
 	barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;

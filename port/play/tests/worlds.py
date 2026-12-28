@@ -391,7 +391,8 @@ class ToyAim:
 class ToyRide:
     """Test how the driver finds, boards and drives a vehicle. The script works as in ToyAim.
     Hold the action button beside a seat to board. The look stick turns the view at a fraction
-    of its speed on foot. The vehicle turns towards the view and the move stick drives it.
+    of its speed on foot. The vehicle turns towards the view and the move stick drives it; the
+    fifth level's goes where the stick points, counted from the view.
 
     wall((x, y)) blocks a move. other is another vehicle's (kind, position).
     rock is an ((x, y), radius) pair. Driving into it tips the vehicle."""
@@ -402,6 +403,9 @@ class ToyRide:
     # the allowed angle of approach and how far the unit may look away from the marker, in degrees.
     SEATS = {0: (((0.07, 0.26), 80.0, 70.0, 70.0),), 2: (((0.18, 0.0), 180.0, 110.0, 60.0),)}
     TICK = 1.0 / 30.0
+    # The speeds of the fourth level's vehicle and of the fifth's with the stick at full, in distance a tick. The fifth's
+    # goes backward when the stick points at least REVERSES_FROM degrees away from its front.
+    FASTEST, FIFTH_FASTEST, REVERSES_FROM = 0.25, 0.16, 110.0
     # (the fifth level's: two doors)
     SEATS5 = {0: (((-0.03, 0.18), 90.0, 80.0, 70.0), ((-0.03, -0.18), -90.0, 80.0, 70.0))}
 
@@ -547,11 +551,18 @@ class ToyRide:
             self.seat = 1
 
     def drive(self):
-        """A tick in the seat: the vehicle turns to the view, tips over on the rock (over on its side the game puts the
+        """A tick in the seat: the vehicle turns to its way, tips over on the rock (over on its side the game puts the
         unit out), stands at the wall, and else goes on along the road's height."""
-        off = geometry.half_turn(self.yaw - self.head)
+        way, push = self.yaw, self.feet[1]
+        if self.fifth and any(self.feet):       # (it goes where the stick points, counted from the view; backward too)
+            way, push = self.yaw - math.degrees(math.atan2(*self.feet)), math.hypot(*self.feet)
+            if abs(geometry.half_turn(way - self.head)) >= self.REVERSES_FROM:
+                way, push = way + 180.0, -push
+        elif self.fifth:
+            way = self.head
+        off = geometry.half_turn(way - self.head)
         self.head += max(-4.0, min(4.0, off)) * (1.0 if self.spot else min(1.0, abs(self.speed) / 0.1))
-        self.speed += max(-0.01, min(0.01, 0.25 * self.feet[1] - self.speed))
+        self.speed += max(-0.01, min(0.01, (self.FIFTH_FASTEST if self.fifth else self.FASTEST) * push - self.speed))
         h = math.radians(self.head)
         to = (self.at[0] + self.speed * math.cos(h), self.at[1] + self.speed * math.sin(h))
         on_rock = self.rock and self.feet[1] > 0.0 and math.dist(to, self.rock[0]) < min(

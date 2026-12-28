@@ -223,8 +223,7 @@ void WINAPI port_D3DResource_Register(struct D3DResource *resource, void *data)
 PORT_GFX_CALL(D3DTexture_Register);
 void WINAPI port_D3DTexture_Register(struct D3DTexture *texture, void *data)
 {
-	if (texture)
-		texture->Data = port_video_physical(data);
+	port_D3DResource_Register((struct D3DResource *)texture, data);
 }
 
 /* ---- references ---- */
@@ -245,6 +244,13 @@ static int port_is_set(void const *header)
 			(void const *)port_graphics.palettes[stage] == header)
 			return 1;
 	return 0;
+}
+
+/* At zero references, free only device resources that no frame buffer or stage retains.
+   Test the bound header itself because a queued draw can use a copy of the resource header. */
+static inline __attribute__((always_inline)) int port_resource_can_free(struct port_resource const *r, void const *header)
+{
+	return !port_is_frame_buffer(r) && !port_is_set(header);
 }
 
 /* D3DResource_Release drops one reference if any remain. At zero references it frees
@@ -274,7 +280,7 @@ void WINAPI port_D3DResource_Release(struct D3DResource *resource)
 	if (count > 1)
 		return;
 	r = port_resource_lookup(resource);
-	if (!r || port_is_frame_buffer(r) || port_is_set(resource))
+	if (!r || !port_resource_can_free(r, resource))
 		return;
 	if (r->parent)
 		port_D3DResource_Release((struct D3DResource *)r->parent);
@@ -286,7 +292,7 @@ void WINAPI port_D3DResource_Release(struct D3DResource *resource)
 void port_resource_unset(void *header)
 {
 	struct port_resource *r = header ? port_resource_lookup(header) : NULL;
-	if (r && !(r->header.resource.Common & PORT_COMMON_REFCOUNT_MASK) && !port_is_frame_buffer(r) && !port_is_set(header))
+	if (r && !(r->header.resource.Common & PORT_COMMON_REFCOUNT_MASK) && port_resource_can_free(r, header))
 		port_resource_free(r);
 }
 

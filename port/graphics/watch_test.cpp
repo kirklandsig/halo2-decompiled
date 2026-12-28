@@ -55,10 +55,13 @@
              with a card's kinds of memory. The watch checks command order
              and looks for slow memory reads. */
 #include "test_drawing.h"
+#include "graphics_shader_internal.h"
 
 enum
 {
-	WIDTH = 640, HEIGHT = 480
+	WIDTH = 640, HEIGHT = 480,
+	ALPHA_KILL_ENABLED = 4,
+	TWO_PROJECTED_TEXTURES = PROJECT_2D | (PROJECT_2D << TEXTURE_MODE_BITS)
 };
 
 static D3DSurface *back, *depth;
@@ -156,8 +159,6 @@ static void fill(D3DSurface *s, DWORD size, DWORD color)
 static DWORD read_at(D3DTexture *t, DWORD mode, float u, float v, float w, DWORD mip)
 {
 	float const xs[4] = { 0, 64, 64, 0 }, ys[4] = { 0, 0, 64, 64 };
-	D3DLOCKED_RECT r;
-	DWORD got;
 	fill(&out, 64, 0xff000000);
 	D3DDevice_SetTexture(0, t);
 	stage_states(D3DTEXF_POINT, D3DTADDRESS_CLAMP);
@@ -172,17 +173,14 @@ static DWORD read_at(D3DTexture *t, DWORD mode, float u, float v, float w, DWORD
 	for (int i = 0; i < 4; i++)
 	{
 		float a = i == 1 || i == 2 ? 1.0f : 0.0f, b = i >= 2 ? 1.0f : 0.0f;
-		if (mode == 3)
-			D3DDevice_SetVertexData4f(2, u, v + a * 0.1f, w + b * 0.1f, 1.0f);
+		if (mode == CUBE_MAP)
+			D3DDevice_SetVertexData4f(TWO_TEXTURES_FIRST_INPUT, u, v + a * 0.1f, w + b * 0.1f, 1.0f);
 		else
-			D3DDevice_SetVertexData4f(2, a * u, b * v, 0.0f, 1.0f);
+			D3DDevice_SetVertexData4f(TWO_TEXTURES_FIRST_INPUT, a * u, b * v, 0.0f, 1.0f);
 		screen_vertex(xs[i], ys[i], 0.5f);
 	}
 	D3DDevice_End();
-	D3DSurface_LockRect(&out, &r, NULL, 0);
-	got = ((DWORD *)r.pBits)[48 * 64 + 32] & 0xffffff;
-	D3DSurface_UnlockRect(&out);
-	return got;
+	return surface_word_at(&out, 32, 48) & 0xffffff;
 }
 
 static void inside_part(void)
@@ -198,21 +196,21 @@ static void inside_part(void)
 	swizzled_header(&target, base + 16 * K, 64, 64, 1, 0, SURFACE_ONE_REFERENCE);
 	fill(&target, 64, 0xff112233);
 	swizzled_header(&t, base, 64, 64, 1, PORT_FORMAT_CUBEMAP, TEXTURE_ONE_REFERENCE);
-	face = read_at(&t, 3, -1.0f, 0.0f, 0.0f, 0);
+	face = read_at(&t, CUBE_MAP, -1.0f, 0.0f, 0.0f, 0);
 	/* a chain of 64 and 32, its second level drawn, read at 2 texels a pixel */
 	memset(block, 0, 192 * K);
 	swizzled_header(&target, base + 16 * K, 32, 32, 1, 0, SURFACE_ONE_REFERENCE);
 	fill(&target, 32, 0xff445566);
 	swizzled_header(&t, base, 64, 64, 2, 0, TEXTURE_ONE_REFERENCE);
-	level = read_at(&t, 1, 2.0f, 2.0f, 0.0f, 1);
+	level = read_at(&t, PROJECT_2D, 2.0f, 2.0f, 0.0f, 1);
 	/* rows of 64 x 128, the lower half drawn; then drawn again, with
 	   nothing written to the memory since the texture was read */
 	rows_header(&target, LINEAR_ARGB, base + 16 * K, 64, 64, SURFACE_ONE_REFERENCE);
 	fill(&target, 64, 0xff778899);
 	rows_header(&t, LINEAR_ARGB, base, 64, 128, TEXTURE_ONE_REFERENCE);
-	half = read_at(&t, 1, 64.0f, 128.0f, 0.0f, 0);
+	half = read_at(&t, PROJECT_2D, 64.0f, 128.0f, 0.0f, 0);
 	fill(&target, 64, 0xff99aabb);
-	again = read_at(&t, 1, 64.0f, 128.0f, 0.0f, 0);
+	again = read_at(&t, PROJECT_2D, 64.0f, 128.0f, 0.0f, 0);
 	fill(&target, 64, 0xffaabbcc);
 	D3DTexture_LockRect(&t, 0, &r, NULL, 0x10);
 	locked = ((DWORD *)r.pBits)[96 * 64 + 32] & 0xffffff;
@@ -272,23 +270,24 @@ static inline __attribute__((always_inline)) void set_point_clamp(DWORD stage)
 
 static void two_part(void)
 {
+	enum { SIDE = 128, BYTES_PER_SURFACE = SIDE * SIDE * sizeof(DWORD) };
 	static D3DSurface deep[2], colour;
 	static D3DTexture words[2];
-	BYTE *block = (BYTE *)port_video_alloc(3 * 65536, 4096);
+	BYTE *block = (BYTE *)port_video_alloc(3 * BYTES_PER_SURFACE, 4096);
 	DWORD base = port_video_physical(block);
-	memset(block, 0, 3 * 65536);
-	rows_header(&colour, LINEAR_ARGB, base + 2 * 65536, 128, 128, SURFACE_ONE_REFERENCE);
+	memset(block, 0, 3 * BYTES_PER_SURFACE);
+	rows_header(&colour, LINEAR_ARGB, base + 2 * BYTES_PER_SURFACE, SIDE, SIDE, SURFACE_ONE_REFERENCE);
 	for (int i = 0; i < 2; i++)
 	{
-		rows_header(&deep[i], D3DFMT_D24S8, base + i * 65536, 128, 128, SURFACE_ONE_REFERENCE);
-		rows_header(&words[i], LINEAR_ARGB, base + i * 65536, 128, 128, TEXTURE_ONE_REFERENCE);
+		rows_header(&deep[i], D3DFMT_D24S8, base + i * BYTES_PER_SURFACE, SIDE, SIDE, SURFACE_ONE_REFERENCE);
+		rows_header(&words[i], LINEAR_ARGB, base + i * BYTES_PER_SURFACE, SIDE, SIDE, TEXTURE_ONE_REFERENCE);
 		D3DDevice_SetRenderTarget(&colour, &deep[i]);
-		set_viewport(0, 0, 128, 128);
+		set_viewport(0, 0, SIDE, SIDE);
 		/* a word's bytes: the stencil is the blue, the depth the rest */
 		D3DDevice_Clear(0, NULL, CLEAR_DEPTH | CLEAR_STENCIL, 0, i ? 0.25f : 0.75f, i ? 0x40 : 0xc0);
 	}
 	D3DDevice_SetRenderTarget(&colour, NULL);
-	set_viewport(0, 0, 128, 128);
+	set_viewport(0, 0, SIDE, SIDE);
 	D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0, 1.0f, 0);
 	for (int s = 0; s < 2; s++)
 	{
@@ -296,20 +295,20 @@ static void two_part(void)
 		set_point_clamp(s);
 	}
 	memset(&g_def, 0, sizeof(g_def));
-	g_def.PSTextureModes = 1 | 1 << 5;
+	g_def.PSTextureModes = TWO_PROJECTED_TEXTURES;
 	g_def.PSCombinerCount = FINAL_COMBINER_ONLY;
 	/* The vertex color selects the first texture where 1 and the second where 0. */
 	g_def.PSFinalCombinerInputsABCD = (VERTEX_COLOR_REGISTER << 24) | (FIRST_TEXTURE_REGISTER << 16) |
 		(SECOND_TEXTURE_REGISTER << 8);
 	g_def.PSFinalCombinerInputsEFG = (ALPHA_INPUT | VERTEX_COLOR_REGISTER) << 8;
 	D3DDevice_SetPixelShaderProgram(&g_def);
-	float const xs[4] = { 0, 128, 128, 0 }, ys[4] = { 0, 0, 128, 128 };
+	float const xs[4] = { 0, SIDE, SIDE, 0 }, ys[4] = { 0, 0, SIDE, SIDE };
 	D3DDevice_Begin(D3DPT_QUADLIST);
 	for (int i = 0; i < 4; i++)
 	{
 		for (int s = 0; s < 2; s++)
-			D3DDevice_SetVertexData4f(2 + s, xs[i], ys[i], 0.0f, 1.0f);
-		D3DDevice_SetVertexDataColor(9, 0xffff0000);
+			D3DDevice_SetVertexData4f(TWO_TEXTURES_FIRST_INPUT + s, xs[i], ys[i], 0.0f, 1.0f);
+		D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, 0xffff0000);
 		screen_vertex(xs[i], ys[i], 0.5f);
 	}
 	D3DDevice_End();
@@ -346,7 +345,7 @@ static inline __attribute__((always_inline)) void draw_texture_square(float x, f
 	for (int k = 0; k < 4; k++)
 	{
 		bool const right = k == 1 || k == 2, bottom = k >= 2;
-		D3DDevice_SetVertexData4f(2, right ? TILE : 0, bottom ? TILE : 0, 0.0f, 1.0f);
+		D3DDevice_SetVertexData4f(TWO_TEXTURES_FIRST_INPUT, right ? TILE : 0, bottom ? TILE : 0, 0.0f, 1.0f);
 		screen_vertex(right ? x + side : x, bottom ? y + side : y, 0.5f);
 	}
 	D3DDevice_End();
@@ -362,7 +361,7 @@ static void hours_part(void)
 		t[i] = make_square_texture(0xff000000 | (i * 7919), 1, 3);
 	clear_all(0xff000000);
 	stage_states(D3DTEXF_POINT, D3DTADDRESS_CLAMP);
-	show_register(&g_def, 1, FIRST_TEXTURE_REGISTER);
+	show_register(&g_def, PROJECT_2D, FIRST_TEXTURE_REGISTER);
 	int seen_x = 0, seen_y = 0;
 	DWORD seen_want = 0;
 	for (int n = 0; n < OLD + NEW * 20; n++)
@@ -395,7 +394,7 @@ static void room_part(void)
 	for (int i = 0; i < TEXTURES; i++)
 		t[i] = make_square_texture(0xff000000 | (i * 7919));
 	stage_states(D3DTEXF_POINT, D3DTADDRESS_CLAMP);
-	show_register(&g_def, 1, FIRST_TEXTURE_REGISTER);
+	show_register(&g_def, PROJECT_2D, FIRST_TEXTURE_REGISTER);
 	port_vulkan_texture_room_counts(before);
 	for (int frame = 0; frame < FRAMES; frame++)
 	{
@@ -436,7 +435,7 @@ static void fresh_part(void)
 	D3DTexture *t[FRAMES];
 	long wrong = 0;
 	stage_states(D3DTEXF_POINT, D3DTADDRESS_CLAMP);
-	show_register(&g_def, 1, FIRST_TEXTURE_REGISTER);
+	show_register(&g_def, PROJECT_2D, FIRST_TEXTURE_REGISTER);
 	for (int frame = 0; frame < FRAMES; frame++)
 	{
 		if (frame)
@@ -465,8 +464,8 @@ static void draw_alpha_test_quad(float z)
 	D3DDevice_Begin(D3DPT_QUADLIST);
 	for (int i = 0; i < 4; i++)
 	{
-		D3DDevice_SetVertexData4f(2, xs[i] - 100, ys[i] - 100, 0.0f, 1.0f);
-		D3DDevice_SetVertexData4f(3, ys[i] - 100, xs[i] - 100, 0.0f, 1.0f);   /* (a second stage: the upper half) */
+		D3DDevice_SetVertexData4f(TWO_TEXTURES_FIRST_INPUT, xs[i] - 100, ys[i] - 100, 0.0f, 1.0f);
+		D3DDevice_SetVertexData4f(TWO_TEXTURES_FIRST_INPUT + 1, ys[i] - 100, xs[i] - 100, 0.0f, 1.0f);   /* (a second stage: the upper half) */
 		screen_vertex(xs[i], ys[i], z);
 	}
 	D3DDevice_End();
@@ -483,14 +482,15 @@ static void kill_part(void)
 			((DWORD *)((BYTE *)r.pBits + y * r.Pitch))[x] = x >= 32 ? 0xff00ff00u : y < 8 ? 0x01ff0000u : 0x00ff0000u;
 	D3DTexture_UnlockRect(t, 0);
 	D3DDevice_SetTexture(0, t);
-	show_register(&g_def, 1, FIRST_TEXTURE_REGISTER);
+	show_register(&g_def, PROJECT_2D, FIRST_TEXTURE_REGISTER);
 	for (int on = 0; on < 2; on++)
 	{
 		clear_all(0xff102030);
 		stage_states(D3DTEXF_POINT, D3DTADDRESS_CLAMP);
-		D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, on ? 4 : 0);
+		D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, on ? ALPHA_KILL_ENABLED : 0);
 		draw_alpha_test_quad(0.5f);
 		read_back();
+		/* The log uses normalized alpha. Its 1 is byte 255, while least samples byte 1. */
 		seen[on][0] = g_pixels[130 * WIDTH + 110];
 		seen[on][1] = g_pixels[130 * WIDTH + 150];
 		least = g_pixels[104 * WIDTH + 110];
@@ -499,7 +499,7 @@ static void kill_part(void)
 		clear_all(0xff102030);
 		D3DDevice_SetRenderState(D3DRS_ZENABLE, 1);
 		D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
-		D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x201);
+		D3DDevice_SetRenderState(D3DRS_ZFUNC, PORT_SHADER_COMPARE_LESS);
 		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0);
 		draw_alpha_test_quad(0.25f);
 		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
@@ -517,9 +517,9 @@ static void kill_part(void)
 	for (int s = 0; s < 2; s++)
 	{
 		set_point_clamp(s);
-		D3DDevice_SetTextureStageState(s, D3DTSS_ALPHAKILL, 4);
+		D3DDevice_SetTextureStageState(s, D3DTSS_ALPHAKILL, ALPHA_KILL_ENABLED);
 	}
-	show_register(&g_def, 1 | 1 << 5, FIRST_TEXTURE_REGISTER);
+	show_register(&g_def, TWO_PROJECTED_TEXTURES, FIRST_TEXTURE_REGISTER);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 1);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0);
 	draw_alpha_test_quad(0.25f);
@@ -527,7 +527,7 @@ static void kill_part(void)
 	D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
 	D3DDevice_SetTextureStageState(1, D3DTSS_ALPHAKILL, 0);
 	D3DDevice_SetTexture(1, NULL);
-	show_register(&g_def, 1, FIRST_TEXTURE_REGISTER);
+	show_register(&g_def, PROJECT_2D, FIRST_TEXTURE_REGISTER);
 	draw_alpha_test_quad(0.5f);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	read_back();
@@ -570,7 +570,7 @@ static void full_part(void)
 		D3DTexture_UnlockRect(t[i], 0);
 	}
 	stage_states(D3DTEXF_POINT, D3DTADDRESS_CLAMP);
-	show_register(&g_def, 1, FIRST_TEXTURE_REGISTER);
+	show_register(&g_def, PROJECT_2D, FIRST_TEXTURE_REGISTER);
 	for (int n = 0; n < TARGETS; n++)
 	{
 		rows_header(&targets[n], LINEAR_ARGB, base + n * SIDE * SIDE * 4, SIDE, SIDE, SURFACE_ONE_REFERENCE);
@@ -585,7 +585,7 @@ static void full_part(void)
 			D3DDevice_Begin(D3DPT_QUADLIST);
 			for (int k = 0; k < 4; k++)
 			{
-				D3DDevice_SetVertexData4f(2, xs[k], ys[k], 0.0f, 1.0f);
+				D3DDevice_SetVertexData4f(TWO_TEXTURES_FIRST_INPUT, xs[k], ys[k], 0.0f, 1.0f);
 				screen_vertex(xs[k], ys[k], 0.5f);
 			}
 			D3DDevice_End();
@@ -700,13 +700,13 @@ static void again_draw(D3DTexture *t, float u, float v, DWORD color, float x, fl
 	D3DDevice_SetTexture(0, t);
 	if (t)
 		stage_states(D3DTEXF_POINT, D3DTADDRESS_CLAMP);
-	show_register(&g_def, t ? 1 : 0, t ? FIRST_TEXTURE_REGISTER : VERTEX_COLOR_REGISTER);
+	show_register(&g_def, t ? PROJECT_2D : 0, t ? FIRST_TEXTURE_REGISTER : VERTEX_COLOR_REGISTER);
 	D3DDevice_Begin(D3DPT_QUADLIST);
 	for (int i = 0; i < 4; i++)
 	{
 		if (t)
-			D3DDevice_SetVertexData4f(2, i == 1 || i == 2 ? u : 0.0f, i >= 2 ? v : 0.0f, 0.0f, 1.0f);
-		D3DDevice_SetVertexDataColor(9, color);
+			D3DDevice_SetVertexData4f(TWO_TEXTURES_FIRST_INPUT, i == 1 || i == 2 ? u : 0.0f, i >= 2 ? v : 0.0f, 0.0f, 1.0f);
+		D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, color);
 		screen_vertex(xs[i], ys[i], z);
 	}
 	D3DDevice_End();
@@ -828,10 +828,14 @@ static void again_part(int losses, int opened, int on, int rest)
 			continue;
 		looked++;
 		software += !port_vulkan_on();
-		if (!again_right(n, once) && !wrong++)
-			printf("note frame %d: %06lx %06lx %06lx %06lx %06lx %06lx %06lx %06lx\n", n, again_pixel(40, 30), again_pixel(40, 50),
-				again_pixel(100, 40), again_pixel(150, 40), again_pixel(170, 40), again_pixel(190, 40), again_pixel(300, 300),
-				again_pixel(260, 40));
+		if (!again_right(n, once))
+		{
+			wrong++;
+			if (wrong == 1)
+				printf("note frame %d: %06lx %06lx %06lx %06lx %06lx %06lx %06lx %06lx\n", n,
+					again_pixel(40, 30), again_pixel(40, 50), again_pixel(100, 40), again_pixel(150, 40),
+					again_pixel(170, 40), again_pixel(190, 40), again_pixel(300, 300), again_pixel(260, 40));
+		}
 		/* the test ends once the device is there again: a few frames more */
 		if (opened && (int)counts[1] >= opened && ++late > 12 && n < frames - 1 && losses == (int)counts[0])
 			n = frames - 2;
@@ -867,7 +871,7 @@ static void stop_draw(DWORD color, DWORD other)
 	D3DDevice_Begin(D3DPT_QUADLIST);
 	for (int k = 0; k < 4; k++)
 	{
-		D3DDevice_SetVertexDataColor(9, color);
+		D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, color);
 		screen_vertex(xs[k], ys[k], 0.5f);
 	}
 	D3DDevice_End();
@@ -1053,7 +1057,7 @@ static void days_part(long before)
 			D3DDevice_Begin(D3DPT_QUADLIST);
 			for (int k = 0; k < 4; k++)
 			{
-				D3DDevice_SetVertexDataColor(9, 0xff000000 + layer);
+				D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, 0xff000000 + layer);
 				screen_vertex(xs[k], ys[k], 0.5f);
 			}
 			D3DDevice_End();
@@ -1065,7 +1069,8 @@ static void days_part(long before)
 		if (D3DDevice_GetVisibilityTestResult(i % TESTS, &pixels, &timestamp) != S_OK
 			|| pixels != (UINT)(64 * (1 + i % 7) * 480 * LAYERS))
 		{
-			if (!wrong++)
+			wrong++;
+			if (wrong == 1)
 			{
 				first_wrong = pixels;
 				at = i;
@@ -1137,21 +1142,21 @@ static void make_work(void)
 			t->kind == DEPTH_ROWS ? D3DFMT_D24S8 : PORT_SHADOW_FORMAT;
 		rows_header(&surfaces[i], format, base + t->at, t->w, t->h, SURFACE_ONE_REFERENCE);
 		rows_header(&words[i], next() >> 8 & 1 ? LINEAR_ARGB : LINEAR_XRGB, base + t->at, t->w, t->h, TEXTURE_ONE_REFERENCE);
-		add_read(&words[i], t->at, bytes_of(i), 1, (float)t->w, (float)t->h, 0);
+		add_read(&words[i], t->at, bytes_of(i), PROJECT_2D, (float)t->w, (float)t->h, 0);
 		if (t->kind != COLOR_ROWS)
 		{
 			rows_header(&shadows[i - COLOURS], PORT_SHADOW_FORMAT, base + t->at, t->w, t->h, TEXTURE_ONE_REFERENCE);
-			add_read(&shadows[i - COLOURS], t->at, bytes_of(i), 2, (float)t->w, (float)t->h, 1);
+			add_read(&shadows[i - COLOURS], t->at, bytes_of(i), PROJECT_3D, (float)t->w, (float)t->h, 1);
 		}
 	}
 	rows_header(&tall, LINEAR_ARGB, base, 128, 192, TEXTURE_ONE_REFERENCE);
 	rows_header(&part, LINEAR_ARGB, base + 16 * K, 128, 32, TEXTURE_ONE_REFERENCE);
 	swizzled_header(&chain, base + 128 * K, 64, 64, 4, 0, TEXTURE_ONE_REFERENCE);
 	swizzled_header(&cube, base + 160 * K, 64, 64, 1, PORT_FORMAT_CUBEMAP, TEXTURE_ONE_REFERENCE);
-	add_read(&tall, 0, 96 * K, 1, 128, 192, 0);
-	add_read(&part, 16 * K, 16 * K, 1, 128, 32, 0);
-	add_read(&chain, 128 * K, 22 * K, 1, 1, 1, 0);
-	add_read(&cube, 160 * K, 96 * K, 3, 1, 1, 0);
+	add_read(&tall, 0, 96 * K, PROJECT_2D, 128, 192, 0);
+	add_read(&part, 16 * K, 16 * K, PROJECT_2D, 128, 32, 0);
+	add_read(&chain, 128 * K, 22 * K, PROJECT_2D, 1, 1, 0);
+	add_read(&cube, 160 * K, 96 * K, CUBE_MAP, 1, 1, 0);
 }
 
 /* the targets set now: a colour target's number, and a depth buffer's, -1 for none */
@@ -1212,7 +1217,11 @@ static void work_program(int const read[2])
 		int r = read[s];
 		D3DDevice_SetTexture(s, r < 0 ? NULL : reads[r].texture);
 		if (r >= 0)
-			modes |= (reads[r].mode == 2 && s == 0 ? 1 : reads[r].mode) << (5 * s);
+		{
+			/* Exercise both projected modes for shadows, 2D on stage 0 and 3D on stage 1. */
+			DWORD const mode = reads[r].mode;
+			modes |= (mode == PROJECT_3D && s == 0 ? PROJECT_2D : mode) << (TEXTURE_MODE_BITS * s);
+		}
 		DWORD const filter = D3DTEXF_POINT + (next() >> 9 & 1);
 		DWORD const mip = r >= 0 && reads[r].texture == &chain ? D3DTEXF_POINT + (next() >> 9 & 1) : D3DTEXF_NONE;
 		set_sampler_filters(s, filter, mip, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
@@ -1231,20 +1240,25 @@ static void work_program(int const read[2])
 static void work_states(void)
 {
 	enum { WRITE_RGB_CHANNELS = 0x00010101, WRITE_ALPHA_CHANNEL = 0x01000000 };
-	static DWORD const factors[] = { 0, 1, 1, 0x300, 0x302, 0x303, 0x304, 0x306, 0x307, 0x8001 };
-	D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, 0x201 + (next() >> 9) % 6);
+	/* Give ONE twice the weight of each other blend factor. */
+	static DWORD const factors[] = {
+		PORT_BLEND_ZERO, D3DBLEND_ONE, D3DBLEND_ONE, PORT_BLEND_SRC_COLOR, D3DBLEND_SRCALPHA,
+		D3DBLEND_INVSRCALPHA, PORT_BLEND_DEST_ALPHA, PORT_BLEND_DEST_COLOR, PORT_BLEND_INV_DEST_COLOR, D3DBLEND_CONSTANTCOLOR
+	};
+	enum { FACTOR_COUNT = sizeof(factors) / sizeof(factors[0]) };
+	D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, PORT_SHADER_COMPARE_LESS + (next() >> 9) % 6);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, next() >> 9 & 1);
-	D3DDevice_SetRenderState(D3DRS_SRCBLEND, factors[(next() >> 9) % 10]);
-	D3DDevice_SetRenderState(D3DRS_DESTBLEND, factors[(next() >> 9) % 10]);
+	D3DDevice_SetRenderState(D3DRS_SRCBLEND, factors[(next() >> 9) % FACTOR_COUNT]);
+	D3DDevice_SetRenderState(D3DRS_DESTBLEND, factors[(next() >> 9) % FACTOR_COUNT]);
 	D3DDevice_SetRenderState(D3DRS_BLENDCOLOR, next());
 	DWORD const channels = (next() >> 9 & 3) ? WRITE_ALL :
 		(next() >> 9 & 1) ? WRITE_RGB_CHANNELS : WRITE_ALPHA_CHANNEL;
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, channels);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, next() >> 9 & 1);
-	D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x201 + (next() >> 9) % 7);
+	D3DDevice_SetRenderState(D3DRS_ZFUNC, PORT_SHADER_COMPARE_LESS + (next() >> 9) % 7);
 	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, next() >> 9 & 1);
 	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, !(next() >> 9 & 3));
-	D3DDevice_SetRenderState(D3DRS_STENCILFUNC, 0x201 + (next() >> 9) % 7);
+	D3DDevice_SetRenderState(D3DRS_STENCILFUNC, PORT_SHADER_COMPARE_LESS + (next() >> 9) % 7);
 	D3DDevice_SetRenderState(D3DRS_STENCILREF, next() >> 9 & 255);
 	D3DDevice_SetRenderState(D3DRS_STENCILPASS, next() >> 9 & 1 ? D3DSTENCILOP_REPLACE : D3DSTENCILOP_KEEP);
 }
@@ -1266,12 +1280,12 @@ static void work_quad(int const read[2], int turn)
 		for (int s = 0; s < 2; s++)
 		{
 			int r = read[s];
-			if (r >= 0 && reads[r].mode == 3)
-				D3DDevice_SetVertexData4f(2 + s, u * 2 - 1, v * 2 - 1, (float)(turn % 3 - 1), 1.0f);
+			if (r >= 0 && reads[r].mode == CUBE_MAP)
+				D3DDevice_SetVertexData4f(TWO_TEXTURES_FIRST_INPUT + s, u * 2 - 1, v * 2 - 1, (float)(turn % 3 - 1), 1.0f);
 			else if (r >= 0)
-				D3DDevice_SetVertexData4f(2 + s, u * reads[r].u, v * reads[r].v, reads[r].shadow ? compare : 0.0f, 1.0f);
+				D3DDevice_SetVertexData4f(TWO_TEXTURES_FIRST_INPUT + s, u * reads[r].u, v * reads[r].v, reads[r].shadow ? compare : 0.0f, 1.0f);
 		}
-		D3DDevice_SetVertexDataColor(9, color);
+		D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, color);
 		screen_vertex(xs[i], ys[i], z);
 	}
 	D3DDevice_End();

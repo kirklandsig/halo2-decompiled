@@ -1,5 +1,6 @@
 /* port/graphics/graphics_shader_internal.h defines the shared tools that graphics_shader_*.c uses
-   to build SPIR-V shaders.
+   to build SPIR-V shaders. The software renderer also uses the combiner words
+   and the indices of the level-of-detail settings.
 
    Start with struct port_spirv for the words, types and constants of a module. The operation codes
    and helpers below it describe individual instructions. A helper that computes a value writes its
@@ -37,7 +38,7 @@ struct port_spirv
 	/* constants: their bits and ids */
 	uint32_t constant_bits[PORT_SHADER_FLOATS], constant_ids[PORT_SHADER_FLOATS];
 	int constants;
-	int reciprocal;                /* the host device's quotients made a step off at times (port_card_inverse; a test's) */
+	int simulate_rounding_error;   /* tests perturb division and square root when the input's low bit is set */
 	int steps;                     /* port_inverse and port_root take the steps to correct the card's results */
 	uint32_t int_ids[PORT_U_VECTORS_ROOM];
 	/* other integer constants: their values and ids */
@@ -335,7 +336,12 @@ uint32_t port_to_whole_far(struct port_spirv *s, uint32_t x);
    11-22    Planes of each texture coordinate divided by w for all four stages, in port_lod_planes order.
    23       Window z plane for depth on z, the first three numbers from port_triangle_z_plane. */
 #define PORT_CORNER_VECTORS 24
+/* The 1/w plane occupies three components. Its origin follows across the row boundary. */
+#define PORT_SHADER_W_INPUT 7
+#define PORT_SHADER_ORIGIN_Y_INPUT 8
 #define PORT_SHADER_FOG_INPUT 9
+#define PORT_SHADER_LOD_INPUT 10
+#define PORT_SHADER_Z_INPUT 22
 #define PORT_FLAT_ROW(r) (((r) >= 7 && (r) <= 9) || (r) >= 11)
 /* what the fragment shader takes of them: all but the place */
 #define PORT_FRAGMENT_INPUTS (PORT_CORNER_VECTORS - 1)
@@ -407,6 +413,17 @@ struct port_fragment
 	uint32_t loaded[PORT_FRAGMENT_INPUTS][4];
 };
 
+/* Read the current pixel from a colour or depth input attachment at offset (0, 0). */
+static inline __attribute__((always_inline)) uint32_t port_shader_attachment_pixel(struct port_fragment *f,
+	uint32_t attachment)
+{
+	struct port_spirv *s = &f->s;
+	uint32_t image = port_load(s, f->t_subpass, attachment), pixel = port_new_id(s), origin = port_new_id(s);
+	PORT_OP(s, &s->globals, OP_CONSTANT_COMPOSITE, f->t_ivec2, origin, port_const_index(s, 0), port_const_index(s, 0));
+	PORT_OP(s, &s->code, OP_IMAGE_READ, s->t_vec4, pixel, image, origin);
+	return pixel;
+}
+
 /* a where the condition holds, else b, for four parts (version 1.0 wants
    a condition for each part) */
 static inline uint32_t port_texel_select(struct port_fragment *f, uint32_t condition, uint32_t a, uint32_t b)
@@ -452,6 +469,7 @@ void port_light_shadow(struct port_fragment *f, DWORD stage, uint32_t u, uint32_
 uint32_t port_shader_weigh(struct port_fragment *f, uint32_t loaded[PORT_FRAGMENT_INPUTS][4], uint32_t frag_coord);
 
 /* graphics_shader_lod.c (RHO: the squared change across a pixel in texels, adjusted for reads along a slant) */
+uint32_t port_shader_dot3(struct port_spirv *s, uint32_t const a[3], uint32_t const b[3]);
 uint32_t port_shader_lod_of(struct port_fragment *f, DWORD stage, uint32_t rho);
 void port_shader_cube_place(struct port_spirv *s, uint32_t const direction[3], uint32_t place[3], uint32_t *valid);
 uint32_t port_shader_lookup_lod(struct port_fragment *f, DWORD stage, DWORD mode,
@@ -466,6 +484,27 @@ void port_shader_sample_flat(struct port_fragment *f, DWORD stage, uint32_t u, u
 void port_shader_sample_shadow(struct port_fragment *f, DWORD stage, uint32_t const coord[4], uint32_t over,
 	uint32_t out[4]);
 void port_shader_sample_cube(struct port_fragment *f, DWORD stage, uint32_t const direction[3], uint32_t out[4]);
+
+/* The console's combiner words, shared by both software paths and the shader builder. */
+#define PORT_AB_BLUE_TO_ALPHA 0x80000u
+#define PORT_CD_BLUE_TO_ALPHA 0x40000u
+
+/* Low byte of PSFinalCombinerInputsEFG. */
+#define PORT_FINAL_INVERT_V1 0x40u
+#define PORT_FINAL_INVERT_R0 0x20u
+#define PORT_FINAL_CLAMP_SUM 0x80u
+
+struct port_plan_outputs
+{
+	unsigned ab, cd, sum;
+};
+
+/* Decode the destinations of AB, CD and their sum or choice. Register zero discards the result. */
+static inline __attribute__((always_inline)) struct port_plan_outputs port_plan_outputs_of(DWORD word)
+{
+	struct port_plan_outputs const out = { (word >> 4) & 15, word & 15, (word >> 8) & 15 };
+	return out;
+}
 
 /* graphics_shader_combine.c */
 

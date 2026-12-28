@@ -33,7 +33,7 @@ struct test_moment
 extern "C" int __cdecl TEST_CLOCK_CALL(__real_)(int clock, test_moment *now);
 extern "C" int __cdecl TEST_CLOCK_SLEEP(__real_)(const test_moment *wait, test_moment *left);
 
-enum { TEST_CLOCK_STEADY = 1, TEST_CLOCK_THREADS = 4, TEST_CLOCK_STEP = 5, TEST_CLOCK_FOR_EVER = 1000000000 };
+enum { TEST_CLOCK_STEADY = 1, TEST_CLOCK_THREADS = 4, TEST_CLOCK_STEP_MS = 5, TEST_CLOCK_MAX_WAIT_MS = 1000000000 };
 
 /* The test clock starts one millisecond past the host time saved in
    g_test_clock_from. Zero means the host still controls the clock.
@@ -48,10 +48,12 @@ static int g_test_clock_threads;
 
 static long test_clock_now() { return __sync_fetch_and_add(&g_test_clock, 0); }
 
-/* a moment of the PC's own, for a thread that waits for the clock */
+enum { TEST_CLOCK_REST_NS = 300000, TEST_CLOCK_SETTLE_ATTEMPTS = 200000 };
+
+/* Sleep on the host clock while waiting for another thread. */
 static void test_clock_rest()
 {
-	const test_moment rest = {0, 300000, 0};
+	const test_moment rest = {0, TEST_CLOCK_REST_NS, 0};
 	TEST_CLOCK_SLEEP(__real_)(&rest, NULL);
 }
 
@@ -77,11 +79,11 @@ static int test_clock_sleepers()
 }
 
 /* Wait for all the expected threads to sleep past the current test time.
-   After 200000 attempts, about a minute of requested sleep on the real
-   clock, record a failure and skip this wait for all subsequent steps. */
+   After about a minute of requested sleep on the real clock, record a
+   failure and skip this wait for all subsequent steps. */
 static void test_clock_settle()
 {
-	for (int i = 0; i < 200000 && test_clock_sleepers() < g_test_clock_threads; i++)
+	for (int i = 0; i < TEST_CLOCK_SETTLE_ATTEMPTS && test_clock_sleepers() < g_test_clock_threads; i++)
 		test_clock_rest();
 	if (test_clock_sleepers() < g_test_clock_threads)
 	{
@@ -96,7 +98,7 @@ extern "C" int __cdecl TEST_CLOCK_SLEEP(__wrap_)(const test_moment *wait, test_m
 	if (!now)
 		return TEST_CLOCK_SLEEP(__real_)(wait, left);
 	/* (a whole millisecond at least: a thread that is a rounding error early asks for no time at all, and again) */
-	const long asked = wait->seconds >= 1000000 ? TEST_CLOCK_FOR_EVER :
+	const long asked = wait->seconds >= TEST_CLOCK_MAX_WAIT_MS / 1000 ? TEST_CLOCK_MAX_WAIT_MS :
 		(long)wait->seconds * 1000 + (wait->nanoseconds + 999999) / 1000000;
 	const long until = now + (asked ? asked : 1);
 	if (GetCurrentThreadId() == g_test_clock_owner)
@@ -105,7 +107,7 @@ extern "C" int __cdecl TEST_CLOCK_SLEEP(__wrap_)(const test_moment *wait, test_m
 		while (test_clock_now() < until)
 		{
 			const long to = until - test_clock_now();
-			__sync_fetch_and_add(&g_test_clock, to < TEST_CLOCK_STEP ? to : TEST_CLOCK_STEP);
+			__sync_fetch_and_add(&g_test_clock, to < TEST_CLOCK_STEP_MS ? to : TEST_CLOCK_STEP_MS);
 			test_clock_settle();
 		}
 		return 0;

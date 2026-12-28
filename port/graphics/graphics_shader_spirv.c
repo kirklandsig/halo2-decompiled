@@ -66,24 +66,33 @@ void port_spirv_start(struct port_spirv *s)
 	PORT_OP(s, &s->globals, OP_POINTER, s->p_uniform_vec4, STORAGE_UNIFORM, s->t_vec4);
 }
 
-/* a float constant (made once) */
-uint32_t port_const_f(struct port_spirv *s, float value)
+/* Reuse a constant with identical bits or declare it once. A full table still permits hits. */
+static inline __attribute__((always_inline)) uint32_t port_shader_constant(struct port_spirv *s, uint32_t type,
+	uint32_t bits, uint32_t values[], uint32_t ids[], int *count, int capacity)
 {
-	uint32_t bits;
 	int i;
-	memcpy(&bits, &value, sizeof(bits));
-	for (i = 0; i < s->constants; i++)
-		if (s->constant_bits[i] == bits)
-			return s->constant_ids[i];
-	if (s->constants == PORT_SHADER_FLOATS)
+	for (i = 0; i < *count; i++)
+		if (values[i] == bits)
+			return ids[i];
+	if (i == capacity)
 	{
 		s->failed = 1;
 		return 0;
 	}
-	s->constant_bits[s->constants] = bits;
-	s->constant_ids[s->constants] = port_new_id(s);
-	PORT_OP(s, &s->globals, OP_CONSTANT, s->t_float, s->constant_ids[s->constants], bits);
-	return s->constant_ids[s->constants++];
+	values[i] = bits;
+	ids[i] = port_new_id(s);
+	PORT_OP(s, &s->globals, OP_CONSTANT, type, ids[i], bits);
+	(*count)++;
+	return ids[i];
+}
+
+/* Compare bit patterns so positive and negative zero have distinct IDs. */
+uint32_t port_const_f(struct port_spirv *s, float value)
+{
+	uint32_t bits;
+	memcpy(&bits, &value, sizeof(bits));
+	return port_shader_constant(s, s->t_float, bits, s->constant_bits, s->constant_ids,
+		&s->constants, PORT_SHADER_FLOATS);
 }
 
 /* a 32-bit signed integer constant (made once); those from 0 to PORT_U_VECTORS_ROOM - 1, the uniform block's vectors
@@ -103,19 +112,7 @@ uint32_t port_const_index(struct port_spirv *s, int value)
 /* a 32-bit integer constant (made once here, apart from port_const_index's table) */
 uint32_t port_const_i(struct port_spirv *s, uint32_t value)
 {
-	int i;
-	for (i = 0; i < s->ints; i++)
-		if (s->int_values[i] == value)
-			return s->int_value_ids[i];
-	if (s->ints == PORT_SHADER_INTS)
-	{
-		s->failed = 1;
-		return 0;
-	}
-	s->int_values[s->ints] = value;
-	s->int_value_ids[s->ints] = port_new_id(s);
-	PORT_OP(s, &s->globals, OP_CONSTANT, s->t_int, s->int_value_ids[s->ints], value);
-	return s->int_value_ids[s->ints++];
+	return port_shader_constant(s, s->t_int, value, s->int_values, s->int_value_ids, &s->ints, PORT_SHADER_INTS);
 }
 
 /* Assemble the module and free the four temporary buffers, even on failure.
@@ -220,7 +217,7 @@ void port_shader_division_of(struct port_shader_key const *key, struct port_spir
 			!strcmp(v, "reciprocal-some") ? PORT_DIVISION_RECIPROCAL_SOME : !strcmp(v, "card") ? PORT_DIVISION_CARD :
 			PORT_DIVISION_NEEDED;
 	}
-	s->reciprocal = port_division == PORT_DIVISION_RECIPROCAL ||
+	s->simulate_rounding_error = port_division == PORT_DIVISION_RECIPROCAL ||
 		(port_division == PORT_DIVISION_RECIPROCAL_SOME && key->alpha_function != 0);
 	s->steps = port_division != PORT_DIVISION_NEEDED || !port_shader_divides;
 }
@@ -229,7 +226,7 @@ void port_shader_division_of(struct port_shader_key const *key, struct port_spir
 static uint32_t port_shader_test_error(struct port_spirv *s, uint32_t input, uint32_t result)
 {
 	uint32_t bits, low;
-	if (!s->reciprocal)
+	if (!s->simulate_rounding_error)
 		return result;
 	bits = port_unary(s, OP_BITCAST, s->t_int, result);
 	low = port_binary_int(s, OP_BITWISE_AND, port_unary(s, OP_BITCAST, s->t_int, input), port_const_index(s, 1));
@@ -311,8 +308,8 @@ uint32_t port_inverse(struct port_spirv *s, uint32_t b)
 	return s->steps ? port_nearest_inverse(s, b) : port_card_inverse(s, b);
 }
 
-/* a square root, by the card's own steps; the interface asks for no more than one over the inverse root. With
-   s->reciprocal it is made a step too large for the numbers whose lowest bit is set, as in port_card_inverse */
+/* Emit the card's square root. The interface permits the reciprocal of the inverse root.
+   As in port_card_inverse, tests can add a step when the input's lowest bit is set. */
 static uint32_t port_card_root(struct port_spirv *s, uint32_t x)
 {
 	uint32_t root = port_glsl1(s, GLSL_SQRT, x);
@@ -391,7 +388,7 @@ enum
    Magnitudes below 1 give zero. Magnitudes of 2^31 or more give 0x80000000. */
 uint32_t port_to_whole(struct port_spirv *s, uint32_t x)
 {
-	uint32_t bits, e, m, up, down, size, sized, out_of_range, unshifted;
+	uint32_t bits, e, m, up, down, magnitude, signed_value, out_of_range, unshifted;
 	bits = port_unary(s, OP_BITCAST, s->t_int, x);
 	e = port_binary_int(s, OP_BITWISE_AND, port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, bits, port_const_index(s, 23)),
 		port_const_i(s, 0xff));
@@ -404,12 +401,13 @@ uint32_t port_to_whole(struct port_spirv *s, uint32_t x)
 	down = port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, m,
 		port_binary_int(s, OP_BITWISE_AND, port_binary_int(s, OP_ISUB, unshifted, e),
 		port_const_index(s, 31)));
-	size = port_select_int(s, port_relation(s, OP_SGREATEREQUAL, e, unshifted), up, down);
-	size = port_select_int(s, port_relation(s, OP_SLESS, e, port_const_i(s, PORT_FLOAT_EXPONENT_BIAS)), port_const_index(s, 0), size);
-	sized = port_select_int(s, port_relation(s, OP_SLESS, bits, port_const_index(s, 0)),
-		port_binary_int(s, OP_ISUB, port_const_index(s, 0), size), size);
+	magnitude = port_select_int(s, port_relation(s, OP_SGREATEREQUAL, e, unshifted), up, down);
+	magnitude = port_select_int(s, port_relation(s, OP_SLESS, e, port_const_i(s, PORT_FLOAT_EXPONENT_BIAS)),
+		port_const_index(s, 0), magnitude);
+	signed_value = port_select_int(s, port_relation(s, OP_SLESS, bits, port_const_index(s, 0)),
+		port_binary_int(s, OP_ISUB, port_const_index(s, 0), magnitude), magnitude);
 	out_of_range = port_relation(s, OP_SGREATEREQUAL, e, port_const_i(s, PORT_SIGN_EXPONENT));
-	return port_select_int(s, out_of_range, port_const_i(s, 0x80000000u), sized);
+	return port_select_int(s, out_of_range, port_const_i(s, 0x80000000u), signed_value);
 }
 
 /* Converts a whole float from 0 up to but excluding 2^23 to an integer in fewer steps than port_to_whole.

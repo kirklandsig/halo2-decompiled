@@ -11,9 +11,12 @@ from driver.levels.level7_top import HANGS_BY, TOP_MIDDLE
 from driver.objects import POOL_HEADER, POSITION_SIZE
 from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, Waits, a_driver, check
+from tests.driver_level7 import CORE_LIFT_DEVICE
 from tests.driver_levels import level_reads
 from tests.worlds import read_memory_range
 
+# Level script globals used by cut7.
+FLOOR_SWINGING, PARTS_VULNERABLE, ALL_PARTS_CUT = 36, 30, 3
 NORTH = (0.0, 1.0, 0.0)
 SOUTH_END, EAST_PART = (-0.6, -13.4, 93.65), (13.0, 7.3, 93.65)
 AFTER_TWO = geometry.Axes((0.989, 0.003, 0.150), (-0.016, 0.996, 0.086), (-0.150, -0.087, 0.985), HANGS_BY)     # how the floor hangs
@@ -95,7 +98,8 @@ def parts_are_cut_from_outside():
     must be within 60 degrees of straight out toward the wall, so the throw sends the unit outward."""
     d = Waits("cut7").d
     for part, (x, y) in ((378, (0.0, -14.95)), (379, (-12.95, 7.48)), (380, (12.95, 7.48))):
-        out, jumped = math.atan2(y, x), (x * (1 - 0.9 / math.hypot(x, y)), y * (1 - 0.9 / math.hypot(x, y)))
+        scale = 1 - 0.9 / math.hypot(x, y)
+        out, jumped = math.atan2(y, x), (x * scale, y * scale)
         for stand in level7_top.STANDS[part]:
             assert 0.8 < geometry.flat(stand, (x, y)) < 1.1 and level7_top.top_floor(*stand[:2]), stand
             assert math.cos(geometry.heading(jumped, stand) - out) > 0.5, stand
@@ -171,35 +175,42 @@ def blade_is_fetched_and_a_part_is_struck():
     It stops striking a cut part. Global 3 tells it that all three cuts are complete."""
     objects, mark = Objects((93, 0x100, 0), (378, 0x101, 1)), (0.0, -15.0, 94.5)
     objects.set(0, 93, mark, 0.0)
-    w = Top("cut7", objects, globals={3: 0, 30: 0, 36: 0}, devices={372: 0.5})
+    flags = {ALL_PARTS_CUT: 0, PARTS_VULNERABLE: 0, FLOOR_SWINGING: 0}
+    w = Top("cut7", objects, globals=flags, devices={CORE_LIFT_DEVICE: 0.5})
     d, reads = w.d, w.reads
     d.cut7(1.0, 600, reads, (0.0, 0.5, 60.0), NORTH)
     assert w.rested.pop() and not w.walked
-    d.s["devices"] = {372: 1.0}
+    d.s["devices"] = {CORE_LIFT_DEVICE: 1.0}
     for n in range(8):
         d.cut7(1.0, 700 + 20 * n, reads, TOP_MIDDLE, NORTH)
     assert set(w.walked) == {"a blade"} and not w.lines_sent, (w.walked, w.lines_sent)
     d.cut7(1.0, 900, reads, d.s["blade7"], NORTH)
     assert w.presses("press x-button") == 1, w.lines_sent
 
-    def cut(tick, at=level7_top.STANDS[378][0], **values):
+    def cut(tick, at=level7_top.STANDS[378][0]):
+        """Return the controls pressed in one sample at the part's stand or the given position."""
         w.lines_sent.clear()
         w.walked.clear()
-        d.s["globals"].update((int(n[1:]), v) for n, v in values.items())
         d.cut7(1.0, tick, reads, at, NORTH)
         return [l.split()[2] for l in w.lines_sent]
     d.s.update(blades=[0x50003], weapon=0x40002)
     assert cut(1000) == ["y-button"] and w.walked == ["part 378"]               # (another weapon is in hand)
     d.s["weapon"] = 0x50003
     assert [cut(tick) for tick in (1100, 1120, 1145)] == [["right-trigger"], [], ["b-button"]]
+    blows = [line for line in w.logs if "a blow at part" in line]
+    assert len(blows) == 2 and "with the trigger," in blows[0] and "with the button," in blows[1], blows
     assert w.looks[-1] == mark
     assert cut(1200, (1.1, -15.6, 93.65)) == ["left", "left"]                   # (too far off: a step nearer first)
-    assert not cut(1300, g36=1) and w.rested.pop()
+    flags[FLOOR_SWINGING] = 1
+    assert not cut(1300) and w.rested.pop()
     objects.set(1, 378, (8.0, 8.0, 95.0), 1.0, proof=True)
-    assert not cut(1350, g30=1, g36=0) and w.rested.pop()
+    flags[PARTS_VULNERABLE], flags[FLOOR_SWINGING] = 1, 0
+    assert not cut(1350) and w.rested.pop()
     objects.set(1, 378, (8.0, 8.0, 95.0), 0.0)
-    assert not cut(1400, g36=1) and w.rested.pop() and not w.passed             # (and no other one is there)
-    assert not cut(1410, g3=1) and w.passed.pop()
+    flags[FLOOR_SWINGING] = 1
+    assert not cut(1400) and w.rested.pop() and not w.passed             # (and no other one is there)
+    flags[ALL_PARTS_CUT] = 1
+    assert not cut(1410) and w.passed.pop()
 
 
 @check
@@ -278,7 +289,7 @@ def down_from_the_top_floor():
     The floor hangs lower after the third cut, which does not count as a descent. The unit strikes nearby enemies
     first and waits for the others at the last stand."""
     objects = Objects((93, 0x100, 0), (378, 0x101, 1), (5, 0x102, 1))
-    w = Top("down7", objects, globals={3: 1}, devices={372: 1.0})
+    w = Top("down7", objects, globals={ALL_PARTS_CUT: 1}, devices={CORE_LIFT_DEVICE: 1.0})
     plate = level7.CORE_LIFT[:2]
     w.d.down7(1.0, 1500, w.reads, (8.0, 6.0, 93.65), NORTH)
     assert w.walked[-1] == "the plate" and not w.lines_sent

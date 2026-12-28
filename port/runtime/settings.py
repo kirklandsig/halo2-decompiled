@@ -17,6 +17,7 @@ import sys
 TABLE = pathlib.Path(__file__).resolve().parent / "settings_table.h"
 FILE_SETTING, FIRST_SETTING, FILE_NAME = "HALO2_PORT_SETTINGS_FILE", "HALO2_PORT_FILE_FIRST", "settings.txt"
 MOST = 1024 * 1024      # the longest settings file read() accepts, in bytes
+ADDRESS_LIMIT = 16
 DRIVE = re.compile(r"HALO2_PORT_DRIVE_[A-Z]")
 CALL = re.compile(r"^(GROUP|GROUP_VARIABLES|GROUP_OUTSIDE|ROW|SETTING)\((.*)\)$", re.M)
 
@@ -93,7 +94,7 @@ def takes(forms, value):
             good = is_address(value)
         elif form == "addresses":
             named = [part.strip(" \t") for part in value.split(",")]
-            good = len(named) <= 16 and all(map(is_address, named))
+            good = len(named) <= ADDRESS_LIMIT and all(map(is_address, named))
         elif ".." not in form:
             good = form == value
         else:
@@ -149,6 +150,7 @@ def parse(data, path, names=None, home=None):
                 value = (home or os.path.expanduser("~")) + value[1:]
             elif not (value.startswith("/") or (os.name == "nt" and re.match(r"\\|.:", value))):
                 value = os.path.join(os.path.dirname(path), value)
+        # Keep the first occurrence's position if a later line sets a cleared name again.
         values[name] = value if good else None
     return {name: value for name, value in values.items() if value is not None}, wrong
 

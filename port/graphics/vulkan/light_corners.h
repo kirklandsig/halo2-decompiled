@@ -9,15 +9,14 @@
 enum { PORT_VK_WITHIN, PORT_VK_OUTSIDE, PORT_VK_CROSSES, PORT_VK_FARTHEST };
 static inline int port_vk_light_end(struct port_pixel_state const *pixel, __m128 w)
 {
-	int const past = _mm_movemask_ps(_mm_cmpgt_ps(w, _mm_set1_ps(pixel->depth_far))) & 7;
+	int const past = _mm_movemask_ps(_mm_cmpgt_ps(w, _mm_set1_ps(pixel->depth_far))) & PORT_VK_ALL_CORNERS;
 	if (pixel->depth != PORT_VK_DEPTH_W)
 		return PORT_VK_WITHIN;
-	if (past == 7 || (_mm_movemask_ps(_mm_cmplt_ps(w, _mm_set1_ps(pixel->depth_near_test))) & 7) == 7)
+	if (past == PORT_VK_ALL_CORNERS || port_vk_all_corners(_mm_cmplt_ps(w, _mm_set1_ps(pixel->depth_near_test))))
 		return PORT_VK_OUTSIDE;
 	if (past)
 		return PORT_VK_CROSSES;
-	return (_mm_movemask_ps(_mm_cmpge_ps(w, _mm_set1_ps((float)PORT_DEPTH_MAX))) & 7) == 7 ? PORT_VK_FARTHEST :
-		PORT_VK_WITHIN;
+	return port_vk_all_corners(_mm_cmpge_ps(w, _mm_set1_ps((float)PORT_DEPTH_MAX))) ? PORT_VK_FARTHEST : PORT_VK_WITHIN;
 }
 
 static inline __m128 port_vk_light_depth_w(struct port_pixel_state const *pixel, __m128 w)
@@ -59,7 +58,7 @@ static inline __m128 port_vk_light_depths(struct port_pixel_state const *pixel, 
 static inline __m128 port_vk_light_places(__m128 at)
 {
 	__m128 const half = _mm_set1_ps(0.5f), size = _mm_castsi128_ps(_mm_set1_epi32(0x7fffffff));
-	__m128 const near = _mm_cmplt_ps(_mm_and_ps(at, size), _mm_set1_ps(32768.0f));
+	__m128 const near = _mm_cmplt_ps(_mm_and_ps(at, size), _mm_set1_ps(PORT_VK_SNAP_LIMIT));
 	__m128i const step = _mm_cvtps_epi32(_mm_mul_ps(_mm_sub_ps(at, half), _mm_set1_ps((float)PORT_RASTER_STEP)));
 	__m128 const on = _mm_add_ps(_mm_mul_ps(_mm_cvtepi32_ps(step), _mm_set1_ps(1.0f / (float)PORT_RASTER_STEP)), half);
 	return _mm_mul_ps(_mm_or_ps(_mm_and_ps(near, on), _mm_andnot_ps(near, at)),
@@ -106,11 +105,11 @@ PORT_VK_WIDE int port_vk_light_within(struct port_pixel_state const *pixel, stru
 	}
 	else if (pixel->depth)
 		return 0;
-	if ((_mm_movemask_ps(inside) & 7) != 7)
+	if (!port_vk_all_corners(inside))
 		return 0;
 	if (pixel->depth == PORT_VK_DEPTH_W)
 		z = port_vk_light_depth_w(pixel, w);
-	clip_w = (_mm_movemask_ps(_mm_cmpeq_ps(w, _mm_shuffle_ps(w, w, _MM_SHUFFLE(0, 0, 0, 0)))) & 7) == 7 ? one : w;
+	clip_w = port_vk_all_corners(_mm_cmpeq_ps(w, PORT_VK_SPLAT(w, 0))) ? one : w;
 	port_vk_light_store(from, _mm_mul_ps(from->x, scale), _mm_mul_ps(from->y, scale), z, clip_w, out);
 	return 1;
 }
@@ -118,15 +117,14 @@ PORT_VK_WIDE int port_vk_light_within(struct port_pixel_state const *pixel, stru
 /* Writes one triangle and returns its depth classification from port_vk_light_end.
    Each corner holds its position multiplied by w for the card to divide,
    followed by its colors, texture coordinates and fog factor.
-   As in the exact path, all three corners use 1 in place of w if the three
-   values are equal or any value is not positive. In that case a triangle
-   that crosses the far plane returns PORT_VK_WITHIN. The caller cannot
-   clip it because the recorded corners lack the original w values. */
+   If all w values are equal or any is nonpositive, lighter shading uses
+   1 for all three, even with depth on w. A triangle that crosses the far
+   plane then returns PORT_VK_WITHIN because the caller needs the original
+   w values to clip it. */
 static inline int port_vk_record_light(struct port_pixel_state const *pixel, struct port_vk_corners const *from, float *out)
 {
-	__m128 const w = from->w, turned = _mm_shuffle_ps(w, w, _MM_SHUFFLE(3, 0, 2, 1));
-	int const through_w = (_mm_movemask_ps(_mm_cmpgt_ps(w, _mm_setzero_ps())) & 7) == 7 &&
-		(_mm_movemask_ps(_mm_cmpeq_ps(w, turned)) & 3) != 3;
+	__m128 const w = from->w;
+	int const through_w = port_vk_all_corners(_mm_cmpgt_ps(w, _mm_setzero_ps())) && !port_vk_equal_w(w);
 	int const end = port_vk_light_end(pixel, w);
 	/* (what is not drawn: its three corners to one line beside the window) */
 	__m128 x = end == PORT_VK_OUTSIDE ? _mm_set1_ps(-4.0f) : port_vk_light_places(from->x), y = port_vk_light_places(from->y);

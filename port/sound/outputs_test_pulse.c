@@ -48,7 +48,7 @@ static struct {
    comes for "never"; the output's always comes, and its stream says whether
    there is a device. */
 
-static void context_step(const char *text)
+static void log_speaker_query_step(const char *text)
 {
     if (context.asks)
         asked(text);
@@ -109,23 +109,23 @@ static int connect_step(void)
 void pa_context_disconnect(void *c)
 {
     (void)c;
-    context_step("disconnect");
+    log_speaker_query_step("disconnect");
 }
 
 void pa_context_unref(void *c)
 {
     (void)c;
-    context_step("context unref");
+    log_speaker_query_step("context unref");
 }
 
 void pa_mainloop_free(void *loop)
 {
-    context_step(loop == &loop_token ? "loop free" : "loop free (not ours)");
+    log_speaker_query_step(loop == &loop_token ? "loop free" : "loop free (not ours)");
 }
 
 void pa_operation_unref(void *operation)
 {
-    context_step(operation == &operation_token ? "operation unref" : "operation unref (not ours)");
+    log_speaker_query_step(operation == &operation_token ? "operation unref" : "operation unref (not ours)");
 }
 
 /* ---- The question for the speakers: the default sink is described on the
@@ -136,7 +136,7 @@ void *pa_context_get_sink_info_by_name(void *c, const char *name, stand_in_descr
     char line[96];
     (void)c;
     snprintf(line, sizeof(line), "sink %s", name);
-    context_step(line);
+    log_speaker_query_step(line);
     context.answer = answer;
     context.data = data;
     return &operation_token;

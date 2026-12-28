@@ -58,8 +58,7 @@ def time_per_frame():
     assert frame_time.frame_time(samples, progress, 50.0) is None, "a window with no sample gives nothing"
 
     # Only the notes for frames 100 and 104 fall in the time window. Divide each counter's change by four frames.
-    work = tempfile.mkdtemp(prefix="notes-", dir=scratch())
-    try:
+    with tempfile.TemporaryDirectory(prefix="notes-", dir=scratch()) as work:
         notes = []
         for second, frame, draws, copies in ((5.0, 90, 100, 3), (12.0, 100, 600, 3), (20.0, 104, 2600, 7),
                                              (30.0, 110, 9000, 9)):
@@ -74,8 +73,6 @@ def time_per_frame():
         assert (w["from frame"], w["to frame"], w["frames"]) == (100, 104, 4), w
         assert w["counters"] == [{"name": "draws", "per frame": 500.0}, {"name": "copies", "per frame": 1.0}], w
         assert frame_time.work_per_frame(notes, 25.0, 40.0) is None, "one note gives no difference"
-    finally:
-        shutil.rmtree(work)
 
 
 @check
@@ -174,8 +171,7 @@ def held_frames_and_pace():
 
 @check
 def frames_counts_and_png():
-    work = tempfile.mkdtemp(prefix="frames-", dir=scratch())
-    try:
+    with tempfile.TemporaryDirectory(prefix="frames-", dir=scratch()) as work:
         path = os.path.join(work, "f.bmp")
         write_bmp(path, 4, 3, lambda x, y: (255, 0, 0) if (x, y) == (0, 0) else (0, 0, 0))
         n = pictures.frame_numbers(path)
@@ -209,14 +205,11 @@ def frames_counts_and_png():
             raise AssertionError("a file that is no picture was read")
         except ValueError:
             pass
-    finally:
-        shutil.rmtree(work)
 
 
 @check
 def map_letters_text():
-    work = tempfile.mkdtemp(prefix="letters-", dir=scratch())
-    try:
+    with tempfile.TemporaryDirectory(prefix="letters-", dir=scratch()) as work:
         letters = map_letters.MapLetters(os.path.join(work, "k.tsv"))
         assert letters.letter("maps/one.map") == "map A"
         assert letters.text("read two.map and ONE.MAP") == "read [map B] and [map A]"
@@ -231,8 +224,6 @@ def map_letters_text():
         assert [map_letters.letter_label(n) for n in (0, 25, 26, 31, 701, 702)] == ["A", "Z", "AA", "AF", "ZZ", "AAA"]
         assert all(map_letters.label_index(map_letters.letter_label(n)) == n for n in range(800))
         assert map_letters.label_index("a") == map_letters.label_index("") == map_letters.label_index("A1") == -1
-    finally:
-        shutil.rmtree(work)
 
 
 LETTERS_CHILD = r"""
@@ -255,8 +246,7 @@ def map_letters_side_by_side():
     """Checks that concurrent runs agree on a shared key with each map and letter listed once, even when the runs
     request letters in different orders. A duplicate name keeps its first letter, but both letters remain reserved.
     A stale lock can be reclaimed."""
-    work = tempfile.mkdtemp(prefix="letters2-", dir=scratch())
-    try:
+    with tempfile.TemporaryDirectory(prefix="letters2-", dir=scratch()) as work:
         key = os.path.join(work, "k.tsv")
         go = os.path.join(work, "go")
         count = 40
@@ -291,8 +281,6 @@ def map_letters_side_by_side():
         os.utime(old + ".lock", (past, past))
         assert map_letters.MapLetters(old).letter("four.map") == "map E"
         assert not os.path.exists(old + ".lock")
-    finally:
-        shutil.rmtree(work)
 
 
 @check

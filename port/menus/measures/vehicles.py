@@ -14,6 +14,7 @@ from measures.profile import INTERACT, angle_between
 from measures.walking import Walker, button_for
 from runner.memory import read_block, read_word
 
+OBJECT_KIND_AT = 3  # Byte offset of the kind in level_things.OBJECT_HEADER.
 OBJECT_CARRIER, PLACE_LEFT, PLACE_AT = 0x14, 0x10, 0x40    # what carries an object; a place's rules and its middle
 # a vehicle's: the unit that drives it, and the one that fires its weapon
 SEATS = (0x248, "driver"), (0x24c, "gunner")
@@ -38,7 +39,7 @@ class Vehicle:
 
     def is_vehicle(self):
         """Whether it is a vehicle, by its kind of object."""
-        raw = (read_block(self.mem, self.objects + header_offset(self.first) + 3, 1) if self.first != -1
+        raw = (read_block(self.mem, self.objects + header_offset(self.first) + OBJECT_KIND_AT, 1) if self.first != -1
                else None)
         return raw is not None and raw[0] == VEHICLE
 
@@ -103,6 +104,8 @@ NO_NEARER = 25.0          # seconds
 # Add FLOORS_APART per unit of height difference when choosing a vehicle.
 # A blocked approach counts as reaching it only within LEVEL_WITH vertically.
 FLOORS_APART, LEVEL_WITH = 10.0, 1.8
+BLOCKED_HORIZONTAL_LIMIT = 3.2
+BLOCKED_TICK_LIMIT = 12
 SIDES = tuple(math.radians(angle) for angle in range(0, 360, 45))
 
 
@@ -200,7 +203,8 @@ class Boarding:
             if far < self.closest[0] - 0.05 or askew is None or abs(askew) > 15:
                 self.closest = far, probe.tick
             steers = offered(probe, self.level) == (self.vehicle.first, True)
-            stopped = far < 3.2 and abs(there[2] - mine[2]) < LEVEL_WITH and probe.tick - self.closest[1] > 12
+            stopped = (far < BLOCKED_HORIZONTAL_LIMIT and abs(there[2] - mine[2]) < LEVEL_WITH
+                       and probe.tick - self.closest[1] > BLOCKED_TICK_LIMIT)
             if steers or stopped:           # (up to it, and it stands in the way)
                 yield from self.try_seat(steers)
             elif probe.now - self.near[1] > NO_NEARER:

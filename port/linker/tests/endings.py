@@ -93,7 +93,7 @@ def check_exit(case, out):
                    "object's destructor does not run (a plain main runs it)" % EXIT_STATUS)
 
 
-def check_link_killed(link, out):
+def check_link_killed(out):
     """A run without a window ends when link.py is killed: a program that starts a waiting one as link.py starts a game is
     killed, and the waiting one has to be gone within ten seconds. In a game with a window it stays for at least a second
     (the control, which the check ends)."""

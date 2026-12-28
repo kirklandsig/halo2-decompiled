@@ -142,32 +142,35 @@ int port_vulkan_clear(struct port_target const *target, DWORD x, DWORD y, DWORD 
 	return done;
 }
 
+/* The game's aspect bits differ from Vulkan's image aspect bits. */
+enum { PORT_VK_CLEAR_DEPTH = 1, PORT_VK_CLEAR_STENCIL = 2 };
+
 int port_vulkan_clear_depth(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height,
 	DWORD aspects, DWORD word)
 {
+	int const depth = aspects & PORT_VK_CLEAR_DEPTH, stencil = aspects & PORT_VK_CLEAR_STENCIL;
 	struct port_vulkan_image *image;
 	int done = 0;
 	pthread_mutex_lock(&port_vulkan_lock);
 	image = port_vulkan_state > 0 && port_vk_depth_format && target->depth ?
-		port_vk_clear_image(target, x, y, width, height, (aspects & 3) == 3) : NULL;
-	if (image && (!(aspects & 2) || port_vk_clear_stencils(image, x, y, width, height)))
+		port_vk_clear_image(target, x, y, width, height, depth && stencil) : NULL;
+	if (image && (!stencil || port_vk_clear_stencils(image, x, y, width, height)))
 	{
-		if (width && height && (aspects & 3))
+		if (width && height && (depth || stencil))
 		{
-			/* Bit 0 of aspects selects depth and bit 1 selects stencil.
-			   Convert the upper 24 bits of word to the image's depth format
+			/* Convert the upper 24 bits of word to the image's depth format
 			   (a fraction or reciprocal). The low byte holds the stencil. */
 			VkClearAttachment attachment;
 			memset(&attachment, 0, sizeof(attachment));
-			attachment.aspectMask = ((aspects & 1) ? VK_IMAGE_ASPECT_DEPTH_BIT : 0) |
-				((aspects & 2) ? VK_IMAGE_ASPECT_STENCIL_BIT : 0);
+			attachment.aspectMask = (depth ? VK_IMAGE_ASPECT_DEPTH_BIT : 0) |
+				(stencil ? VK_IMAGE_ASPECT_STENCIL_BIT : 0);
 			attachment.clearValue.depthStencil.depth = port_vk_depth_held(image, word >> 8);
 			attachment.clearValue.depthStencil.stencil = word & 0xffu;
 			port_vk_clear_rectangle(image, &attachment, x, y, width, height);
 			image->clear_depth = word >> 8;
 			if (image->shadow)
 				port_vk_shadow_clear(image, x, y, width, height,
-					((aspects & 1) ? 0xffffff00u : 0) | ((aspects & 2) ? 0xffu : 0), word);
+					(depth ? 0xffffff00u : 0) | (stencil ? 0xffu : 0), word);
 		}
 		done = image->shadow ? 2 : 1;
 	}

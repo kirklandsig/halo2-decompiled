@@ -44,7 +44,7 @@ static int player_started;
 static int token;
 
 /* the wave calls' answers, and the blocks a stuck device kept */
-enum { answer_no_device = 2, answer_allocated = 4, answer_no_driver = 6, answer_bad_format = 32 };
+enum { answer_error = 1, answer_no_device = 2, answer_allocated = 4, answer_no_driver = 6, answer_bad_format = 32 };
 static struct stand_in_block *kept[max_blocks], kept_as[max_blocks];
 static unsigned kept_count;
 static uint64_t kept_until;
@@ -132,7 +132,7 @@ unsigned __stdcall stand_in_open(void **device, unsigned which, const struct sta
     stall("open");
     if (refused("wave")) {
         finish("refused");
-        return 1;
+        return answer_error;
     }
     if (refused("six") && shape->channels > 2) {
         finish("refused");
@@ -148,7 +148,7 @@ unsigned __stdcall stand_in_open(void **device, unsigned which, const struct sta
         player_started = 1;
     }
     if (!player_started)
-        return 1;
+        return answer_error;
     pthread_mutex_lock(&lock);
     held_count = 0;
     paused = 0;
@@ -189,7 +189,7 @@ unsigned __stdcall stand_in_write(void *device, struct stand_in_block *block, un
         return answer_unprepared;
     held_up();
     if (failing())
-        return 1;
+        return answer_error;
     if (lost_now() && !stuck)
         return answer_no_driver;
     pthread_mutex_lock(&lock);
@@ -460,7 +460,7 @@ static void fill_table(void **calls, size_t count)
 {
     calls[0] = (void *)object_question;
     calls[1] = (void *)object_more;
-    calls[2] = (void *)object_less;
+    calls[call_release] = (void *)object_less;
     for (size_t i = 3; i < count; ++i)
         calls[i] = (void *)not_asked;
 }
@@ -501,7 +501,6 @@ long __stdcall stand_in_make(const struct stand_in_id *kind_of, void *outer, uns
     id_text(second, sizeof(second), wanted);
     snprintf(line, sizeof(line), "make %s %s %lu %s", first, second, places, outer ? "outer" : "-");
     asked(line);
-    stand_in_tables();
     if (setting && !strcmp(setting, "fail")) {
         *out = NULL;
         return com_failed;

@@ -122,11 +122,11 @@ static void test_begin(struct port_pixel_state *p)
 	test_program(p);
 	p->counts = &test_counts;
 	test_blend_by_alpha(p);
-	p->texture_modes[0] = 1;
+	p->texture_modes[0] = PORT_MODE_FLAT;
 	test_near_and_far(p);
 	p->samplers[0].on = 1;
 	p->samplers[0].kind = PORT_TEXEL_ARGB8888;
-	p->samplers[0].format = 0x12;
+	p->samplers[0].format = TEST_LINEAR_ARGB8888;
 	p->samplers[0].linear = 1;
 	p->samplers[0].address_u = p->samplers[0].address_v = D3DTADDRESS_WRAP;
 	p->samplers[0].mag_filter = p->samplers[0].min_filter = D3DTEXF_LINEAR;
@@ -233,7 +233,7 @@ static void test_change(struct test_common *c, enum test_event what, DWORD numbe
 		break;
 	case TEST_BLEND: p->blend = !p->blend; break;
 	case TEST_DEPTH:
-		p->depth = p->depth ? 0 : D3DZB_USEW;
+		p->depth = p->depth ? TEST_DEPTH_OFF : D3DZB_USEW;
 		p->depth_function = D3DCMP_LESSEQUAL;
 		p->writes_depth = number & 1;
 		break;

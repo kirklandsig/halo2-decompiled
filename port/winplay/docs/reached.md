@@ -18,8 +18,8 @@ in play or a crash or hang in these runs.
 | seventh | its start to the core's top | whole, by itself with each C library, with `ucrtbase` in one sitting | the lift of volume 17, which has no rail; the hall under the ledge; the gaps at the core's top; for the driver the last fight |
 | eighth | | whole | the terrace of volumes 48 to 53, where one group comes after another and the game makes no checkpoint |
 | ninth | | whole | volume 82, the first ship, the last hall |
-| tenth | | whole | volume 35's checkpoint, volumes 39 and 40 |
-| eleventh | | whole | volume 42 |
+| tenth | | whole | volume 35's checkpoint, volumes 39 and 40, the way to volume 51 for a unit with few rounds |
+| eleventh | | whole | the curved floor from volume 66 to 72 for a unit that fights there, volume 42 |
 | twelfth | | whole, in three parts | its round room, its last hall for a unit that stands and fights |
 | thirteenth | | whole | volume 20, and the slope behind volume 33 for a unit that fights there |
 | fourteenth | | whole | the bridge to its first room, the ring behind its first door |
@@ -29,9 +29,10 @@ in play or a crash or hang in these runs.
 once. Such a run shows what the program does there, and not that the driver can win.
 
 **More than one player on one screen,** by the driver, nobody helped. Two have won the third, fourth and fifth level in
-one sitting. Three and four have gone into the third. The others only walk after the first one and never fire. A player
-who falls comes back beside another while no enemy is near that one, and with nobody to do something about the enemies
-that is what ends a sitting.
+one sitting, and in another went on from the fifth to the vehicle in the sixth's last hall. Three and four have gone
+into the third. The others only walk after the first one and never fire. A player who falls comes back beside another
+one when no enemy threatens that one. If the first player is down for ten seconds, the follower walks back over the last
+80 points of its trail. If the enemies can still see it there, both fall or the sitting ends there.
 
 **Games of two people.** Both split screen and network play were tried. In one sitting a game ended by
 its score, one by its time limit and one from the pause screen. In the network runs both programs showed

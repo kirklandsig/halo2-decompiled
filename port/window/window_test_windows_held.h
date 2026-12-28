@@ -17,6 +17,8 @@
    It also waits for the window's own thread to finish its work.
    These waits let a busy PC take longer to run the same test. */
 
+enum { HELD_WAIT_MS = 60000, HELD_POLL_MS = 10, HELD_POLL_ATTEMPTS = HELD_WAIT_MS / HELD_POLL_MS };
+
 /* What happens halfway through a hold. */
 enum held_action
 {
@@ -145,8 +147,8 @@ static void *held_player(void *unused)
 	system_post(test_window, MESSAGE_COMMAND, held.menu ? TEST_OPEN_SYSTEM_MENU : TEST_MOVE_BY_TITLE,
 		TEST_CLICK_POSITION);
 	/* the hold lasts from when the system's loop has the thread */
-	for (i = 0; i < 6000 && !held_loop_runs(); i++)
-		test_sleep(10);
+	for (i = 0; i < HELD_POLL_ATTEMPTS && !held_loop_runs(); i++)
+		test_sleep(HELD_POLL_MS);
 	held.from = system_ticks();
 	held.begun = 1;
 	test_sleep(held.milliseconds / 2);
@@ -175,8 +177,8 @@ static void *held_player(void *unused)
 		to.right -= to.left, to.bottom -= to.top, to.left = to.top = 0;
 		system_send(test_window, MESSAGE_DENSITY_CHANGE, 144u << 16 | 144u, (intptr_t)&to);
 		system_send(test_window, MESSAGE_DISPLAY_CHANGE, TEST_BITS_PER_PIXEL, 768 << 16 | 1024);
-		for (i = 0; i < 6000 && !client_is(640, 480); i++)
-			test_sleep(10);
+		for (i = 0; i < HELD_POLL_ATTEMPTS && !client_is(640, 480); i++)
+			test_sleep(HELD_POLL_MS);
 		held.check_errors = !client_is(640, 480);
 	}
 	else if (held.work == HELD_REPAINT)
@@ -196,8 +198,8 @@ static void *held_player(void *unused)
 		system_post(test_window, MESSAGE_CLOSE, 0, 0);
 	held.half = 1;
 	/* (the game's frame of another size comes in the hold) */
-	for (i = 0; held.work == HELD_FRAME_CHANGE && i < 12000 && !held_resized; i++)
-		test_sleep(10);
+	for (i = 0; held.work == HELD_FRAME_CHANGE && i < 2 * HELD_POLL_ATTEMPTS && !held_resized; i++)
+		test_sleep(HELD_POLL_MS);
 	test_sleep(held.milliseconds - held.milliseconds / 2);
 	if (held.menu)
 	{
@@ -253,7 +255,7 @@ static int held_looping(void)
 	do \
 	{ \
 		uint32_t since = system_ticks(); \
-		while (!(what) && system_ticks() - since < 60000) \
+		while (!(what) && system_ticks() - since < HELD_WAIT_MS) \
 			held_turn(); \
 	} while (0)
 
@@ -278,8 +280,9 @@ static void held_run(int menu, unsigned milliseconds, enum held_action work, uns
 		if (pause && held.begun && system_ticks() - held.from > 500)
 		{
 			test_sleep(pause);
-			for (i = 0; i < 6000 && !held.half; i++) /* Wait for held_player to finish the repaint checks. */
-				test_sleep(10);
+			/* Wait for held_player to finish the repaint checks. */
+			for (i = 0; i < HELD_POLL_ATTEMPTS && !held.half; i++)
+				test_sleep(HELD_POLL_MS);
 			held_last_shown = 0; /* the game's own pause, not the window's */
 			pause = 0;
 		}
@@ -448,9 +451,8 @@ static void held_by_title(int pc, int own)
 	int i;
 	post_key(SCAN_W, 1, 0);
 	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
-	HELD_TURNS_UNTIL(test_pad.left_y == 32767 && test_pad.analog[PAD_RIGHT_TRIGGER] == 255);
-	test_check("held", "before the hold: W and the left button held", test_pad.left_y == 32767 &&
-		test_pad.analog[PAD_RIGHT_TRIGGER] == 255);
+	HELD_TURNS_UNTIL(w_and_left_held());
+	test_check("held", "before the hold: W and the left button held", w_and_left_held());
 	held_run(0, 3000, HELD_INPUT, 0);
 	held_note("the title bar");
 	port_window_read_status(&status);
@@ -570,9 +572,9 @@ static void held_switches(int own)
 		   read; else at the frames after it */
 		if (own)
 		{
-			for (turn = 0, status.fullscreen = i; turn < 6000 && status.fullscreen == i; turn++)
+			for (turn = 0, status.fullscreen = i; turn < HELD_POLL_ATTEMPTS && status.fullscreen == i; turn++)
 			{
-				test_sleep(10);
+				test_sleep(HELD_POLL_MS);
 				port_window_read_status(&status);
 			}
 		}

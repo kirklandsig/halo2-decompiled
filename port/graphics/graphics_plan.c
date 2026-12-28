@@ -205,7 +205,7 @@ static int port_pixel_signs(struct port_pixel_state const *state)
    and less than PORT_ALPHA_KILLED. The span marks that lane and continues
    with the others. The mark replaces the pixel's alpha with PORT_PIXEL_LEFT_OUT,
    a NaN whose top fraction bit is 0. No sum, product or bound produces that
-   kind of NaN, so graphics_raster_lanes.h recognizes it by its bits alone
+   kind of NaN, so graphics_raster_lanes_finish.h recognizes it by its bits alone
    when it finishes the span.
 
    HALO2_PORT_PIXEL_KILL allows this test when unset or 1. Set it to 0 to
@@ -330,7 +330,7 @@ struct port_pixel_plan *port_pixel_plan_begin_at(struct port_pixel_state const *
 void port_pixel_plan_band(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state)
 {
 	struct port_plan_band *b = &port_plan_bands[band];
-	port_wide_band_begin(plan, band);
+	port_wide_band_begin(plan, band, state);
 	/* the draw's constants in the band's slots, and in the span's slots,
 	   each part in every pixel's lane */
 	if (plan->program)

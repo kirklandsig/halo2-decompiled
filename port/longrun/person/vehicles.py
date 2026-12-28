@@ -20,16 +20,17 @@ BODIES, BODY, BODY_SIZE = "g_havok_components", 0xb4, 0xa0
 PARTS, PART_BODY, MOTION = 0x70, 0x40, 0x3c
 LINEAR_VELOCITY, ANGULAR_VELOCITY = 0x40, 0x50
 THROW, SPINS = 4.0, (2.0, 2.5, 1.6, 3.0)        # Upward speed and the spin rates to try in order.
+OVERTURNED_UP_LIMIT = -0.3
 
 
-def seat_drives(at, near):
+def seat_drives(at, candidates):
     """Return whether the offer is for seat zero of one of the candidate vehicles."""
-    return at.seat == 0 and target_handle(at) in (handle for _, handle, _ in near)
+    return at.seat == 0 and target_handle(at) in (handle for _, handle, _ in candidates)
 
 
-def find_armed_vehicles(near, guns):
+def find_armed_vehicles(candidates, guns):
     """Keep the vehicles that carry a mounted gun, nearest first."""
-    return [vehicle for vehicle in near if vehicle[1] in guns.values()]
+    return [vehicle for vehicle in candidates if vehicle[1] in guns.values()]
 
 
 class Vehicles:
@@ -41,30 +42,37 @@ class Vehicles:
 
         def driven(address, raw):
             return m.word(definition(m, raw) + VEHICLE_TYPE, "<h") in DRIVEN
-        near = self.about(VEHICLE, driven, max_height_difference=6)[:4]
-        carriers = {handle for _, handle, _ in near}
+        candidates = self.about(VEHICLE, driven, max_height_difference=6)[:4]
+        carriers = {handle for _, handle, _ in candidates}
         guns = {}
         for handle, _, raw in self.things(VEHICLE):
             carrier, = struct.unpack_from("<I", raw, PARENT)
             if carrier in carriers:
                 guns[handle] = carrier
-        return near, guns
+        return candidates, guns
 
-    def approach_vehicle(self, place, near, seconds, offered):
+    def approach_vehicle(self, place, stopping_distance, seconds, offered):
         """Try a direct walk, then follow the floors if still too far away and the offer has not appeared."""
-        if not (yield from self.go_to(place, near, seconds, until=offered)) and not offered():
+        if not (yield from self.go_to(place, stopping_distance, seconds, until=offered)) and not offered():
             yield from self.by_the_floors(place, until=offered)
 
-    def sit(self, near, wanted, presses):
-        """Run PRESSES at the first free seat offered by a vehicle in NEAR for which WANTED(reading) is true.
-        The offer depends on position and view. Try eight points around each vehicle, then the gaps between them.
-        Return whether the player gets a steady offer and tries the presses."""
+    def offer_checks(self, code, wanted=lambda at: True):
+        """Return checks for the requested offer on a supplied reading and on a fresh reading."""
         def offers(at):
-            return at.there and at.offer == FREE_SEAT and wanted(at)
+            return at.there and at.offer == code and wanted(at)
 
         def offered():
             return offers(Reading(self.game))
-        for _, _, place in near:
+
+        return offers, offered
+
+    def sit(self, candidates, wanted, presses):
+        """Run PRESSES at the first free seat offered by a vehicle in CANDIDATES
+        for which WANTED(reading) is true.
+        The offer depends on position and view. Try eight points around each vehicle, then the gaps between them.
+        Return whether the player gets a steady offer and tries the presses."""
+        offers, offered = self.offer_checks(FREE_SEAT, wanted)
+        for _, _, place in candidates:
             yield from self.approach_vehicle(place, 1.5, 15, offered)
             for side in [*range(8), *(i + 0.5 for i in range(8))]:
                 x, y = 1.2 * math.cos(side * math.pi / 4), 1.2 * math.sin(side * math.pi / 4)
@@ -79,25 +87,25 @@ class Vehicles:
     def ride(self):
         """Test each seat, then an overturned vehicle. Find vehicles afresh after each test as one may have moved."""
         for name, wanted, presses in (
-                ("driver's seat", lambda at: seat_drives(at, near), DRIVES),
+                ("driver's seat", lambda at: seat_drives(at, candidates), DRIVES),
                 ("seat beside the driver", lambda at: at.seat > 0 and target_handle(at) in guns.values(), SITS_BESIDE),
                 ("gun", lambda at: target_handle(at) in guns, AT_THE_GUN)):
-            near, guns = self.vehicles()
+            candidates, guns = self.vehicles()
             if presses is not DRIVES:
-                near = find_armed_vehicles(near, guns)
-            if not (yield from self.sit(near, wanted, presses)):
+                candidates = find_armed_vehicles(candidates, guns)
+            if not (yield from self.sit(candidates, wanted, presses)):
                 self.fault("no vehicle near by offered its %s (%d tried): e held at one was not tried" %
-                           (name, len(near)))
+                           (name, len(candidates)))
         yield from self.lies_on_its_back()
 
     def lies_on_its_back(self):
         """Overturn a vehicle and test whether the player can set it upright.
         The push is tuned for vehicles with mounted guns. The driver may need to get out after landing."""
-        near, guns = self.vehicles()
-        near = find_armed_vehicles(near, guns)
-        if not (yield from self.sit(near, lambda at: seat_drives(at, near), (GETS_IN,))):
+        candidates, guns = self.vehicles()
+        candidates = find_armed_vehicles(candidates, guns)
+        if not (yield from self.sit(candidates, lambda at: seat_drives(at, candidates), (GETS_IN,))):
             self.fault("no vehicle near by offered its driver's seat again (%d tried): none was turned over" %
-                       len(near))
+                       len(candidates))
             return
         at = Reading(self.game)
         vehicle, self.game.watched = thing(self.game.memory, at.objects, at.rides), at.rides
@@ -130,7 +138,7 @@ class Vehicles:
             ahead = VECTOR.unpack(m.bytes(vehicle + FORWARD, VECTOR.size))
             m.poke(velocity + HORIZONTAL_VELOCITY.size, struct.pack("<f", THROW))       # up off the ground
             m.poke(motion + ANGULAR_VELOCITY, VECTOR.pack(*(spin * a for a in ahead)))           # and round the way it looks
-            if (yield from self.steadily(lambda at: roof(m, vehicle) < -0.3, 1.5, 4)):
+            if (yield from self.steadily(lambda at: roof(m, vehicle) < OVERTURNED_UP_LIMIT, 1.5, 4)):
                 self.note("PUSHED %d times: its upper side points %.2f up" % (push, roof(m, vehicle)))
                 return True
         return False
@@ -139,11 +147,7 @@ class Vehicles:
         """Approach the overturned vehicle and wait for a steady offer to flip it.
         Try up to three times. Read the vehicle's position again on each try because it may land on the player
         and kill them."""
-        def offers(at):
-            return at.there and at.offer == TURN_OVER
-
-        def offered():
-            return offers(Reading(self.game))
+        offers, offered = self.offer_checks(TURN_OVER)
         for _ in range(3):
             place = VECTOR.unpack(self.game.memory.bytes(vehicle + PLACE, VECTOR.size))
             yield from self.approach_vehicle(place, 1.0, 20, offered)

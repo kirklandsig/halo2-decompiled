@@ -24,6 +24,8 @@
 #include "online_host_system.h"
 
 #define PORT_NET_LAG_ROOM 4096
+#define PORT_NET_LAG_MAX_MS 10000     /* applies separately to delay and jitter */
+#define PORT_NET_LAG_DATAGRAM_BYTES 0x10000  /* read a whole datagram before applying the caller's limit */
 #define PORT_NET_LAG_LOSS_SCALE 1000   /* loss is measured in parts per thousand */
 
 struct port_net_lag_item
@@ -59,7 +61,7 @@ static void port_net_lag_unlock(void)
    A malformed or out-of-range value turns all three off. */
 void port_net_lag_read_settings(void)
 {
-	static const unsigned int most[3] = { 10000, 10000, PORT_NET_LAG_LOSS_SCALE };
+	static const unsigned int most[3] = { PORT_NET_LAG_MAX_MS, PORT_NET_LAG_MAX_MS, PORT_NET_LAG_LOSS_SCALE };
 	const char *text = port_setting("PORT_ONLINE_LAG");
 	unsigned int value[3] = { 0, 0, 0 };
 	int i = 0;
@@ -102,7 +104,7 @@ static unsigned int port_net_lag_random(unsigned int range)
 /* everything the host has for a socket is kept, or dropped, until the list is full */
 static void port_net_lag_take(int s, unsigned int now)
 {
-	static unsigned char data[0x10000];
+	static unsigned char data[PORT_NET_LAG_DATAGRAM_BYTES];
 	struct port_net_frame frame;
 	struct port_net_address from;
 	for (;;)

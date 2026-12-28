@@ -23,7 +23,7 @@ static void check_initial_size()
 		window_is(width, height));
 	TEST_CHECK("resize", "the window is one the player can resize",
 		(g_window_flags(test_window()) & LIBRARY_RESIZABLE) != 0);
-	TEST_CHECK("resize", "the picture fills it (or keeps the shape asked for, with bars)",
+	TEST_CHECK("resize", "the picture lies in it as the fit asks",
 		compare_fitted(320, 240, 320 * 4) == 0);
 	present(400, 300, 2);
 	natural_size(400, 300, 2, &width, &height);
@@ -31,7 +31,7 @@ static void check_initial_size()
 		window_is(width, height) && compare_fitted(400, 300, 400 * 4) == 0);
 }
 
-/* Check that the player's wide window keeps its size and the bars are repainted. */
+/* Check that the player's wide window keeps its size and that what the picture leaves free is black again. */
 static void check_wide_window()
 {
 	struct port_window_status status;
@@ -40,16 +40,16 @@ static void check_wide_window()
 	port_window_read_status(&status);
 	printf("NOTE resize: the player's 1000 x 500, picture %u x %u at %u, %u\n", status.picture_width,
 		status.picture_height, status.picture_x, status.picture_y);
-	TEST_CHECK("resize", "the player's size (1000 x 500): the picture keeps its shape, centred, black bars at the "
-		"sides", window_is(1000, 500) && compare_fitted(400, 300, 400 * 4) == 0);
+	TEST_CHECK("resize", "the player's size (1000 x 500): the picture lies in it as the fit asks, all else black",
+		window_is(1000, 500) && compare_fitted(400, 300, 400 * 4) == 0);
 	present(640, 400, 4);
 	TEST_CHECK("resize", "a frame of another shape (640 x 400) in the player's window: the window keeps its size, the "
 		"picture is fitted again", window_is(1000, 500) && compare_fitted(640, 400, 640 * 4) == 0);
-	/* The 400 x 200 picture extends farther to each side than the
-	   400 x 300 picture. The next frame must clear those pixels to black. */
+	/* Unless it is stretched, the 400 x 200 picture extends farther to each side
+	   than the 400 x 300 one. The next frame must clear those pixels to black. */
 	present(400, 200, 13);
 	present(400, 300, 14);
-	TEST_CHECK("resize", "bars where the frame before had its picture are black again",
+	TEST_CHECK("resize", "nothing of the frame before stays beside the picture",
 		window_is(1000, 500) && compare_fitted(400, 300, 400 * 4) == 0);
 }
 
@@ -78,7 +78,7 @@ static void check_player_sizes()
 	present(640, 400, 4);
 	g_set_size(test_window(), 400, 700);
 	present(640, 400, 5);
-	TEST_CHECK("resize", "a tall narrow window (400 x 700): the bars above and below",
+	TEST_CHECK("resize", "a tall narrow window (400 x 700): the picture lies in it as the fit asks, all else black",
 		window_is(400, 700) && compare_fitted(640, 400, 640 * 4) == 0);
 	g_set_size(test_window(), 200, 150);
 	present(640, 400, 6);
@@ -123,7 +123,8 @@ static void check_automatic_resize()
 /* Use the library's size call to simulate a player resizing the window.
    The window follows changes in frame size while it has the previous
    frame's natural size. test.py runs these checks with the default fit,
-   HALO2_PORT_WINDOW_FIT=whole and HALO2_PORT_WIDESCREEN=1 separately. */
+   HALO2_PORT_WINDOW_FIT=whole, HALO2_PORT_WIDESCREEN=1 and
+   HALO2_PORT_WINDOW_FIT=stretch separately. compare_fitted knows each. */
 static void mode_resize()
 {
 	start_input();
@@ -142,14 +143,19 @@ static void push_key_tap(int position)
 	push_key(position, false);
 }
 
+/* Read the size and refresh rate of the test driver's only display. */
+static library_mode desktop_mode()
+{
+	library_mode mode = {};
+	g_desktop_mode(0, &mode);
+	return mode;
+}
+
 /* Check F11, a change of frame size in full screen and the return to a window. */
 static void check_fullscreen_f11()
 {
 	struct port_window_status status;
-	library_mode mode;
-	/* the display's size, once the library has started */
-	test_fill(&mode, 0, sizeof(mode));
-	g_desktop_mode(0, &mode);
+	const library_mode mode = desktop_mode();
 	printf("NOTE fullscreen: the driver's display is %d x %d\n", mode.width, mode.height);
 	present(320, 200, 1);
 	TEST_CHECK("fullscreen", "a window of the frame's size times the scale (640 x 400), not full screen",
@@ -176,16 +182,25 @@ static void check_fullscreen_f11()
 		status.fullscreen == 0 && status.switches == 2 && window_is(640, 400) && compare_fitted(320, 200, 320 * 4) == 0);
 }
 
+/* Read the number of full-screen switches before trying a sequence of keys. */
+static unsigned long switch_count()
+{
+	struct port_window_status status;
+	port_window_read_status(&status);
+	return status.switches;
+}
+
 /* Check both Alt+Enter combinations and Enter alone, which maps to A. */
 static void check_alt_enter()
 {
+	const unsigned long before = switch_count();
 	struct port_window_status status;
 	push_key(KEY_LALT, true);
 	push_key(KEY_ENTER, true);
 	TEST_CHECK("fullscreen", "Alt+Enter: Enter does not reach the game as A", read_pad(g_pad) && nothing_held());
 	present(320, 200, 5);
 	port_window_read_status(&status);
-	TEST_CHECK("fullscreen", "Alt+Enter: full screen", status.fullscreen == 1 && status.switches == 3 &&
+	TEST_CHECK("fullscreen", "Alt+Enter: full screen", status.fullscreen == 1 && status.switches == before + 1 &&
 		compare_fitted(320, 200, 320 * 4) == 0);
 	push_key(KEY_ENTER, false);
 	push_key(KEY_LALT, false);
@@ -196,7 +211,7 @@ static void check_alt_enter()
 	present(320, 200, 6);
 	port_window_read_status(&status);
 	TEST_CHECK("fullscreen", "the right Alt with the keypad's Enter: a window again", status.fullscreen == 0 &&
-		status.switches == 4 && window_is(640, 400));
+		status.switches == before + 2 && window_is(640, 400));
 	push_key(KEY_ENTER, true);
 	TEST_CHECK("fullscreen", "Enter without Alt is A again", read_pad(g_pad) && analog_is(255, 0, 0, 0, 0, 0, 0, 0));
 	push_key(KEY_ENTER, false);
@@ -205,18 +220,20 @@ static void check_alt_enter()
 /* Check that two F11 taps before one frame cancel each other. */
 static void check_double_f11()
 {
+	const unsigned long before = switch_count();
 	struct port_window_status status;
 	push_key_tap(KEY_F11);
 	push_key_tap(KEY_F11);
 	present(320, 200, 7);
 	port_window_read_status(&status);
 	TEST_CHECK("fullscreen", "F11 twice between two frames: the window as it was", status.fullscreen == 0 &&
-		status.switches == 4);
+		status.switches == before);
 }
 
 /* Check that F11 and Enter work again after their releases went to another window. */
 static void check_fullscreen_focus()
 {
+	const unsigned long before = switch_count();
 	struct port_window_status status;
 	push_key(KEY_F11, true);
 	push_window(LIBRARY_FOCUS_LOST);
@@ -225,7 +242,7 @@ static void check_fullscreen_focus()
 	push_key(KEY_F11, true);
 	present(320, 200, 9);
 	port_window_read_status(&status);
-	TEST_CHECK("fullscreen", "after the focus was lost with F11 down, F11 switches again", status.switches == 6 &&
+	TEST_CHECK("fullscreen", "after the focus was lost with F11 down, F11 switches again", status.switches == before + 2 &&
 		status.fullscreen == 0);
 	push_key(KEY_F11, false);
 	/* Alt+Enter, and the focus lost before Enter comes up (its release
@@ -311,11 +328,9 @@ static void mode_scale_auto(const char *width_text, const char *height_text)
 static void mode_fullscreen_start()
 {
 	struct port_window_status status;
-	library_mode mode;
 	start_input();
 	TEST_CHECK("fullscreen", "HALO2_PORT_WINDOW_FULLSCREEN=1: the first frame is shown", present(320, 200, 1) == 1);
-	test_fill(&mode, 0, sizeof(mode));
-	g_desktop_mode(0, &mode);
+	const library_mode mode = desktop_mode();
 	port_window_read_status(&status);
 	TEST_CHECK("fullscreen", "HALO2_PORT_WINDOW_FULLSCREEN=1: full screen from the first frame, the picture fitted",
 		status.fullscreen == 1 && window_is((unsigned int)mode.width, (unsigned int)mode.height) &&
