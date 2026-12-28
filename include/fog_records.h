@@ -162,9 +162,9 @@ struct s_fog_accumulator
 	real remaining;
 };
 
-/* Weighted sums of the sheet settings from both sky tags and scenario fog entries. remainder shrinks
+/* Weighted sums of the fog sheet settings from both sky tags and scenario fog entries. remaining shrinks
    like s_fog_accumulator::remaining. Nothing reads it. */
-struct s_weighted_accumulator
+struct s_fog_sheet_accumulator
 {
 	color3f color;
 	color3f secondary_color;
@@ -173,8 +173,8 @@ struct s_weighted_accumulator
 	real start_distance;
 	real end_distance;
 	real weight;
-	real remainder;
+	real remaining;
 };
-CHECK_SIZE(s_weighted_accumulator, 0x30);
+CHECK_SIZE(s_fog_sheet_accumulator, 0x30);
 
 #endif

@@ -1,23 +1,24 @@
 // @flags /O2 /GL-
-// A shape list stores each child with its collision filter. Its description
-// keeps the shapes and filters in separate arrays with matching indices.
+// Moves the children of a shape list between the list and its description, the record from which a list is created.
+// The list stores each child with its collision filter. The description keeps the shapes and the filters in
+// separate arrays with matching indices.
 
 #include "physics_shape_list.h"
 
-// Splits the entries into separate arrays of shapes and collision filters with matching indices.
-// The exported description also carries the user value of the list itself.
+// Fills the description from the list. Each entry is split into a shape and a collision filter at the same index of
+// the two arrays. The description also gets the list's user value.
 // @retail 0x2fc200
-void c_havok_shape_list_storage::havok_shape_list_export_entries(s_havok_shape_list_info *lists) const
+void c_havok_shape_list_storage::havok_shape_list_export_entries(s_havok_shape_list_info *description) const
 {
-	havok_shape_get_user_value(&lists->user_value);
-	lists->child_shapes.size = 0;
+	havok_shape_get_user_value(&description->user_value);
+	description->child_shapes.size = 0;
 	long count = pairs.size;
-	lists->child_shapes.resize(count);
-	lists->child_filters.resize(count);
+	description->child_shapes.resize(count);
+	description->child_filters.resize(count);
 	for (long i = 0; i < count; i++)
 	{
-		lists->child_shapes.data[i] = pairs.data[i].retained_object;
-		lists->child_filters.data[i] = pairs.data[i].collision_filter;
+		description->child_shapes.data[i] = pairs.data[i].retained_object;
+		description->child_filters.data[i] = pairs.data[i].collision_filter;
 	}
 }
 

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Lets scripts find a child at a marker, move children between markers and fix an object's rigid bodies in place.
-// A marker is a named place on a model. A child is an object attached to one of the parent's nodes.
+// A node is a joint of a model, and a marker is a named point on a node. A child is an object attached to one
+// of its parent's nodes. The attaching and detaching itself is in object_attachment.cpp.
 
 #include "object_search_marks.h"
 #include "base_definitions.h"
@@ -11,9 +12,11 @@
 #include "object_attachment.h"
 #include "game_havok_world.h"
 
-#define OBJECT_ATTACHMENT_GET(index) (((s_object_attachment_header *)g_object_headers->data)[(index) & k_record_pool_index_mask].object)
+// Gives the data of an object, seen as an s_object_attachment_view.
+#define OBJECT_VIEW_GET(object_index) \
+	(((s_object_attachment_header *)g_object_headers->data)[(object_index) & k_record_pool_index_mask].object)
 
-/* object_find_child_at_marker measures this distance in the parent node's coordinates. */
+/* How near to the marker object_find_child_at_marker looks for a child, in the parent node's coordinates. */
 #define k_child_marker_distance 1.0f
 
 // Moves the children on the source marker's node to another marker of the same object. Reattaching changes the
@@ -26,12 +29,12 @@ void object_children_reattach(
 	s_object_marker marker;
 	if (object_index != NONE && object_find_markers(object_index, source_marker_name, &marker, 1, false) == 1)
 	{
-		long child_index = OBJECT_ATTACHMENT_GET(object_index)->first_child_index;
+		long child_index = OBJECT_VIEW_GET(object_index)->first_child_index;
 		g_object_search_marks.stamp++;
 		g_object_search_marks.active = true;
 		while (child_index != NONE)
 		{
-			s_object_attachment_view *child = OBJECT_ATTACHMENT_GET(child_index);
+			s_object_attachment_view *child = OBJECT_VIEW_GET(child_index);
 			long next_index = child->next_sibling_index;
 			if (g_object_search_marks.marks[child_index & k_record_pool_index_mask] != g_object_search_marks.stamp)
 			{
@@ -48,14 +51,15 @@ void object_children_reattach(
 	}
 }
 
-/* Fixes the object's rigid bodies in place or lets them move again. Script function 63 calls this.
+/* Fixes the object's rigid bodies in place or lets them move again. Script function 63
+   (hs_evaluate_object_physics) calls this.
    A change rebuilds the object's physics component so its bodies take the new setting. */
 // @retail 0x10ad40
 void object_set_fixed_motion(long object_index, bool fixed_motion)
 {
 	if (object_index != NONE)
 	{
-		s_object_attachment_view *object = OBJECT_ATTACHMENT_GET(object_index);
+		s_object_attachment_view *object = OBJECT_VIEW_GET(object_index);
 		bool was_fixed = TEST_FIELD_BIT(object->has_fixed_motion_byte);
 
 		if (fixed_motion)
@@ -69,19 +73,19 @@ void object_set_fixed_motion(long object_index, bool fixed_motion)
 
 /* Returns the index of the first child on the marker's node less than one unit from the marker
    in node coordinates, or NONE. A missing marker still tests the origin of node zero.
-   Script function 75 calls this. */
+   Script function 75 (hs_evaluate_marker_child) calls this. */
 // @retail 0x10ae60
 long object_find_child_at_marker(long object_index, long marker_name)
 {
 	if (object_index != NONE)
 	{
-		long child_index = OBJECT_ATTACHMENT_GET(object_index)->first_child_index;
+		long child_index = OBJECT_VIEW_GET(object_index)->first_child_index;
 		s_object_marker marker;
 
 		object_find_markers(object_index, marker_name, &marker, 1, false);
 		while (child_index != NONE)
 		{
-			s_object_attachment_view *child = OBJECT_ATTACHMENT_GET(child_index);
+			s_object_attachment_view *child = OBJECT_VIEW_GET(child_index);
 
 			if (child->attached_node_index == marker.node_index)
 			{
@@ -89,6 +93,7 @@ long object_find_child_at_marker(long object_index, long marker_name)
 				real dy = child->position.y - marker.node_matrix.position.y;
 				real dz = child->position.z - marker.node_matrix.position.z;
 
+				// The order of the sum is the original's.
 				real length_squared = dx * dx + dz * dz;
 				length_squared += dy * dy;
 				if (k_child_marker_distance > sqrt(length_squared))

@@ -1,4 +1,6 @@
-/* A HUD marker shares one screen position and scale across its pointer, icons and border.
+/* A HUD marker is the sign on the screen that shows where a player, an objective or a scripted waypoint is.
+   This file has its placement, its artwork in the HUD globals and the function that draws its icons.
+   The pointer, icons and border share one screen position and scale.
    The marker list selects a label for the pointer and border and an image for each icon.
    Bitmap and shader references follow the layout of s_tag_reference, a group code and an index. */
 

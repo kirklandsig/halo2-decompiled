@@ -22,15 +22,15 @@ CHECK_OFFSET(s_fallen_biped, grounded_ticks, 0x3f8);
 CHECK_OFFSET(s_fallen_biped, contact_ticks, 0x3f9);
 CHECK_SIZE(s_fallen_biped, 0x3fc);
 
-// Switches the biped to fallen-body physics. Even if already in that mode, biped_ragdoll_reset clears
-// the ground and contact counters and the saved hit. An airborne biped clears the counters again
-// after the mode change and any physics rebuild.
+// Switches the biped to fallen-body physics. character_physics_set_mode calls biped_ragdoll_reset, which
+// clears the ground and contact counters and the saved hit, even if the biped is already in that mode.
+// An airborne biped clears the counters again after the mode change and any physics rebuild.
 // @retail 0xe5790
 void biped_set_death_physics(long object_index)
 {
 	s_fallen_biped *biped = (s_fallen_biped *)OBJECT_DATUM_AT(object_index);
 
-	character_physics_set_mode(&biped->physics_mode, _biped_physics_ragdoll);
+	character_physics_set_mode(&biped->physics_mode, _biped_physics_fallen);
 	if (biped_is_airborne(object_index))
 	{
 		biped->contact_ticks = 0;

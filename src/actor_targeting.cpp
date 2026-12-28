@@ -401,7 +401,7 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
 								if (vector3f_normalize_get_length(&direction) != 0.0f)
 								{
 									real angle = vector3f_angle_between(&marker.matrix.forward, &direction);
-									if (angle < k_half_pi && angle < entry->maximum_angle)
+									if (angle < k_half_pi && angle < entry->maximum_facing_angle)
 									{
 										// Before the bonus, facing the firing origin scores one and a right angle would
 										// score zero.
@@ -457,7 +457,7 @@ bool __stdcall actor_adjust_throw_at_release(long actor_index, point3f const *or
 		real flight_time;
 		bool is_linear;
 		if (projectile_solve_launch_trajectory(definition_index, NULL, origin, &target_point, NULL, NULL,
-			&actor->throw_speed, actor->uses_alternate_throw_arc,
+			&actor->throw_speed, actor->uses_high_throw_arc,
 			&direction, &speed, &flight_time, NULL, &is_linear))
 		{
 			// Only the throw's horizontal direction is normalized here. A flying actor can face up or down.

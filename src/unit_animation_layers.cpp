@@ -147,17 +147,17 @@ bool unit_animation_periodic_layer_update(long object_index)
 		{
 			if (control->periodic_layer.layer_weight != 0.0f)
 			{
-				control->countdown = k_periodic_hold_ticks;
+				control->periodic_frame_countdown = k_periodic_hold_ticks;
 			}
-			else if (!control->countdown)
+			else if (!control->periodic_frame_countdown)
 			{
 				g_random_seeds->local_seed = g_random_seeds->local_seed * k_object_random_multiplier + k_object_random_increment;
-				control->countdown = (byte)(((g_random_seeds->local_seed >> k_object_random_shift) *
+				control->periodic_frame_countdown = (byte)(((g_random_seeds->local_seed >> k_object_random_shift) *
 					k_periodic_delay_choices >> k_object_random_shift) + k_periodic_minimum_ticks);
 			}
 			else
 			{
-				control->countdown--;
+				control->periodic_frame_countdown--;
 			}
 		}
 	}
@@ -537,12 +537,12 @@ struct s_unit_overlay_reset
 	long weapon_type;
 	c_animation_channel channels[k_unit_overlay_channel_count];
 	c_animation_in_graph cached_animations[k_cached_pose_count];
-	c_animation_in_graph overlays[k_unit_ride_overlay_count];
+	c_animation_in_graph ride_overlays[k_unit_ride_overlay_count];
 };
 CHECK_OFFSET(s_unit_overlay_reset, weapon_class, 0x94);
 CHECK_OFFSET(s_unit_overlay_reset, channels, 0x9c);
 CHECK_OFFSET(s_unit_overlay_reset, cached_animations, 0xfc);
-CHECK_OFFSET(s_unit_overlay_reset, overlays, 0x118);
+CHECK_OFFSET(s_unit_overlay_reset, ride_overlays, 0x118);
 CHECK_SIZE(s_unit_overlay_reset, 0x124);
 
 /* Forgets the channel's clip. */
@@ -591,8 +591,8 @@ void unit_animation_overlay_channels_reset(long object_index)
 		animation->index = NONE;
 		animation++;
 	}
-	animation = &state->overlays[0];
-	long count = (long)NUMBEROF(state->overlays);
+	animation = &state->ride_overlays[0];
+	long count = (long)NUMBEROF(state->ride_overlays);
 	do
 	{
 		animation->graph_index = NONE;

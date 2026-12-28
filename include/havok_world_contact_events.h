@@ -1,6 +1,8 @@
 /* The world registers contact and destruction listeners and allows contact listeners to unregister.
    It reports new contacts and world destruction in reverse registration order, skips cleared slots
-   and closes the gaps after each event. */
+   and closes the gaps after each event.
+   The classes below that hold a listener list are partial views of the world, c_havok_world in havok_world.h.
+   havok_simple_contact_manager.h declares the reports for contacts that end and for processed pairs. */
 
 #ifndef HAVOK_WORLD_CONTACT_EVENTS_H
 #define HAVOK_WORLD_CONTACT_EVENTS_H
@@ -22,8 +24,8 @@ void __cdecl havok_world_notify_destruction(s_havok_contact_event_world *world);
 
 HAVOK_GROWABLE_ARRAY(s_havok_world_pointer_list, void *);
 
-/* The listener shared by the six boundary volumes and the speed limiter both detach
-   when the world is destroyed. */
+/* The world as code that adds a destruction listener sees it. The listener shared by the six
+   boundary volumes and the speed limiter both detach when the world is destroyed. */
 class c_havok_boundary_world_view
 {
 public:
@@ -33,7 +35,8 @@ public:
 	void havok_world_add_destruction_listener(void *destruction_listener);
 };
 
-/* Registration appends a listener. Removal clears its slot until the world finishes the event. */
+/* The world as code that adds a contact listener sees it. Registration appends a listener.
+   Removal clears its slot until the world finishes the event. */
 class c_havok_world_contact_subscription
 {
 public:

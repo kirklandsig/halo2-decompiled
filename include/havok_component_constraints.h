@@ -21,6 +21,7 @@ struct s_component_frame_pair
 
 struct s_shape_block_table;
 
+/* A view of s_physics_node_matrices that reaches the bodies and nodes of the physics model. */
 struct s_component_frame_owner
 {
 	byte unknown00[0x48];
@@ -37,6 +38,8 @@ struct s_component_joint_override
 	real strength;
 };
 
+/* A link of the physics model, which connects two nodes or a node and the world. Its entries name the
+   joints of the link, each with a strength. */
 struct s_component_joint_override_group
 {
 	byte unknown00[8];
@@ -45,16 +48,16 @@ struct s_component_joint_override_group
 	byte unknown10[8];
 };
 
-/* Angles are in degrees, and strength is the friction of the joint. */
-struct s_component_joint_hinge
+/* The settings of a limited hinge. Angles are in degrees, and strength is the friction of the joint. */
+struct s_component_joint_limited_hinge
 {
 	byte unknown00[0x78];
 	real strength;
 	real minimum, maximum;
 };
 
-/* Angles are in degrees. */
-struct s_component_joint_angles
+/* The settings of a ragdoll joint. Angles are in degrees, and strength is the friction of the joint. */
+struct s_component_joint_ragdoll
 {
 	byte unknown00[0x78];
 	real twist_minimum, twist_maximum;

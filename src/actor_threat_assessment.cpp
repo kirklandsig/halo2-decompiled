@@ -105,8 +105,6 @@ enum
 	_sound_70_percent_hearing = 3,
 	_sound_20_percent_hearing = 4,
 	k_unrestricted_posture_flag = 1,
-	k_first_range_override = 1,
-	k_second_range_override = 2,
 	k_line_near = 1,
 	k_line_direct = 2,
 	k_wait_request_ticks = 2,
@@ -300,7 +298,7 @@ real __stdcall actor_score_target(long actor_index, long prop_ref_index)
 	else if (!actor_can_fire(*actor_reference))
 	{
 		real attack_distance = 0.0f;
-		// The character settings and style lookups below return untyped addresses.
+		// The character settings lookups below return untyped addresses.
 		s_character_melee_settings *settings = (s_character_melee_settings *)actor_get_character_melee_settings(actor_index);
 		if (settings)
 			attack_distance = settings->initiation_range;
@@ -322,15 +320,15 @@ real __stdcall actor_score_target(long actor_index, long prop_ref_index)
 		else if (settings)
 		{
 			real maximum_range = WEAPON_RANGE(settings, default_maximum_range);
-			s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+			s_ai_style *style = actor_get_style(actor_index);
 			if (style)
 			{
 				switch (ai_style_weapon_range_index(style))
 				{
-				case k_first_range_override:
+				case _weapon_range_first_override:
 					maximum_range = WEAPON_RANGE(settings, first_override_maximum_range);
 					break;
-				case k_second_range_override:
+				case _weapon_range_second_override:
 					maximum_range = WEAPON_RANGE(settings, second_override_maximum_range);
 					break;
 				}
@@ -782,7 +780,7 @@ void actor_update_alert_state(long actor_index)
 				desired = definition->minimum_alertness - 1;
 			else
 			{
-				s_ai_style *style = (s_ai_style *)actor_get_style(*actor_reference);
+				s_ai_style *style = actor_get_style(*actor_reference);
 				if (style)
 				{
 					short level = g_actor_style_minimum_alertness_table[style->minimum_alertness_index];
@@ -1192,7 +1190,7 @@ bool prop_get_firing_direction(long actor_index, long prop_ref_index, vector3f *
 					s_iterator iterator;
 					actor_prop_iterator_begin(actor_index, &iterator);
 					s_prop_datum *other;
-					while ((other = actor_advance_contact_walk(&iterator)) != NULL)
+					while ((other = actor_prop_iterator_step(&iterator)) != NULL)
 					{
 						if (other->state >= _prop_perceived && prop_get(other->prop_index)->is_hostile)
 						{
@@ -1349,7 +1347,7 @@ void actor_update_threat_and_friendly_fire(long actor_index)
 			s_iterator iterator;
 			actor_prop_iterator_begin(actor_index, &iterator);
 			s_prop_datum *node;
-			while ((node = actor_advance_contact_walk(&iterator)) != NULL)
+			while ((node = actor_prop_iterator_step(&iterator)) != NULL)
 			{
 				s_actor_object_observation *state = prop_state_get_from_ref(node);
 				if (!prop_get(node->prop_index)->is_hostile && !prop_state_get_from_ref(node)->has_depleted_body &&
@@ -1758,19 +1756,19 @@ static inline long rounded_wait_in_ticks(real seconds)
 // Returns whether the actor is watching a player. The slot indexes the AI's player records.
 static inline bool any_slot_chosen(s_actor_view const *actor)
 {
-	return actor->attention_player_index != NONE;
+	return actor->attention_player_slot != NONE;
 }
 
 // Return true for the selected slot, including NONE when no player is selected.
 static inline bool slot_chosen(s_actor_view const *actor, short slot)
 {
-	return actor->attention_player_index == slot;
+	return actor->attention_player_slot == slot;
 }
 
 // Return true if another slot is selected. For NONE, any selected player counts.
 static __forceinline bool other_slot_chosen(s_actor_view const *actor, short slot)
 {
-	return any_slot_chosen(actor) && actor->attention_player_index != slot;
+	return any_slot_chosen(actor) && actor->attention_player_slot != slot;
 }
 
 // Restarts both attention timers without changing the selected player.
@@ -1784,7 +1782,7 @@ static inline void clear_player_counters(s_actor_view *actor)
 static inline void reset_choice(s_actor_view *actor)
 {
 	clear_player_counters(actor);
-	actor->attention_player_index = NONE;
+	actor->attention_player_slot = NONE;
 }
 
 // Returns true after normalizing velocity and writing its projection along direction.
@@ -1817,7 +1815,7 @@ void actor_assess_combat_situation(long actor_index)
 	s_iterator iterator;
 	actor_prop_iterator_begin(actor_index, &iterator);
 	s_prop_datum *entry;
-	while ((entry = actor_advance_contact_walk(&iterator)) != NULL)
+	while ((entry = actor_prop_iterator_step(&iterator)) != NULL)
 	{
 		s_prop_datum *node = entry;
 		long index = iterator.index;
@@ -2026,7 +2024,7 @@ void actor_assess_combat_situation(long actor_index)
 						clear_player_counters(actor);
 					else if (ASSESSMENT_FIELD(actor_bytes, short, player_attention_loss_ticks) > 0)
 						ASSESSMENT_FIELD(actor_bytes, short, player_attention_loss_ticks) -= k_attention_loss_recovery_ticks;
-					actor->attention_player_index = player_slot;
+					actor->attention_player_slot = player_slot;
 				}
 				else
 				{
@@ -2051,7 +2049,7 @@ void actor_assess_combat_situation(long actor_index)
 		}
 		if (slot_chosen(actor, player_slot))
 		{
-			actor->attention_player_index = NONE;
+			actor->attention_player_slot = NONE;
 			clear_player_counters(actor);
 		}
 	}

@@ -1,4 +1,5 @@
 /* A contact can change the masses the solver sees or add a surface velocity to friction.
+   havok_contact_set_mass_scales and havok_contact_set_velocity in havok_contact_modifiers.cpp install a modifier.
    The first modifier installed on a contact stays in effect. */
 
 #ifndef HAVOK_CONTACT_MODIFIERS_H
@@ -6,8 +7,9 @@
 
 #include "havok_constraint_builders.h"
 
-/* The contact starts at offset 0x10 in the manager. Its owner reserves space for extra solver
-   operations before the modifier replaces the contact's virtual table. */
+/* The fields of a contact constraint that installing a modifier reads or changes. The contact starts at
+   offset 0x10 in the manager. Its owner reserves space for extra solver operations before the modifier
+   replaces the contact's virtual table. */
 struct s_havok_contact_modifier_view
 {
 	void *table;
@@ -41,13 +43,14 @@ struct s_havok_contact_velocity_bias
 };
 
 /* A solver accumulator holds a body's velocity and mass data for the current step.
-   The mass callbacks need only the beginning of this record. */
+   The mass callbacks need only the beginning of the record, s_havok_solver_velocity_accumulator in
+   havok_solver_dispatch.h. */
 struct s_havok_accumulator_prefix
 {
 	enum { k_accumulator_prefix_float_count = 12 };
 
 	float state[k_accumulator_prefix_float_count];
-	float inverse_mass[k_havok_contact_vector_lanes]; // Three inverse inertia terms, then inverse mass
+	float inverse_inertia_and_mass[k_havok_contact_vector_lanes]; // Three inverse inertia terms, then inverse mass
 };
 
 /* The builder writes two records. The callback before the contact reads the scales. The callback
@@ -62,7 +65,8 @@ struct s_havok_mass_restore
 	s_havok_accumulator_prefix *b;
 };
 
-/* The current table identifies which modifier, if any, the contact already has. */
+/* The virtual tables of the plain contact and its two modified forms. The one a contact currently holds
+   identifies which modifier, if any, it already has. havok_contact_constraint_build.cpp sets these at startup. */
 extern void *g_havok_unmodified_contact_table;
 extern void *g_havok_mass_scaled_contact_table;
 extern void *g_havok_velocity_bias_contact_table;

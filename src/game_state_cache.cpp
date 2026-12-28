@@ -70,6 +70,7 @@ void game_state_cache_files_open(void)
 	g_game_state_cache.files_open_attempted = true;
 }
 
+// Closes both checkpoint files.
 // Waits for each file to close before requesting the next close, yielding while it waits.
 // @retail 0x2150f0
 void game_state_cache_files_close(void)

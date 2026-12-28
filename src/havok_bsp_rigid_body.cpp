@@ -6,6 +6,7 @@
 #include "physics_allocator.h"
 #include "havok_bsp_shape_owner.h"
 #include "havok_bsp_rigid_body.h"
+#include "havok_entity_registry.h"
 #include "havok_rigid_body_factory.h"
 #include <new>
 #include "game_state_module_callbacks.h"
@@ -69,35 +70,35 @@ void havok_bsp_create_fixed_body()
 	// Some fields are set before construction to match the original's code.
 	c_havok_level_surface_collection *collection = (c_havok_level_surface_collection *)
 		((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(
-			sizeof(c_havok_level_surface_collection), _havok_memory_tag_shape);
+			sizeof(c_havok_level_surface_collection), k_havok_shape_memory_tag);
 	collection->size_and_flags = sizeof(c_havok_level_surface_collection);
 	collection = new (collection) c_havok_level_surface_collection;
-	c_havok_level_tree_shape *shape_owner = havok_bsp_create_shape_owner((c_havok_reference_counted *)collection);
+	c_havok_level_tree_shape *tree_shape = havok_bsp_create_level_tree_shape((c_havok_reference_counted *)collection);
 	// The marker is written as a volatile 32-bit unsigned value to match the original's code.
-	*(volatile dword *)&shape_owner->user_value = k_havok_bsp_shape_marker;
+	*(volatile dword *)&tree_shape->user_value = k_havok_bsp_shape_marker;
 	c_havok_child_shape_wrapper *wrapper = NULL;
 	if (g_havok_bsp_wrap_shape_enabled)
 	{
 		c_havok_child_shape_wrapper *new_wrapper = (c_havok_child_shape_wrapper *)
 			((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(
-				sizeof(c_havok_child_shape_wrapper), _havok_memory_tag_shape);
+				sizeof(c_havok_child_shape_wrapper), k_havok_shape_memory_tag);
 		new_wrapper->user_value = 0;
 		new_wrapper->size_and_flags = sizeof(c_havok_child_shape_wrapper);
 		new_wrapper->reference_count = 1;
 		new_wrapper = new (new_wrapper) c_havok_child_shape_wrapper;
-		new_wrapper->wrapped_shape = (c_havok_reference_counted *)shape_owner;
-		++shape_owner->reference_count;
+		new_wrapper->wrapped_shape = (c_havok_reference_counted *)tree_shape;
+		++tree_shape->reference_count;
 		wrapper = new_wrapper;
 		new_wrapper->user_value = k_havok_bsp_shape_marker;
 	}
 
 	s_havok_body_description description;
-	description.collision_shape = (s_havok_shape_wrapper *)(g_havok_bsp_wrap_shape_enabled ? (void *)wrapper : (void *)shape_owner);
+	description.collision_shape = (s_havok_shape_wrapper *)(g_havok_bsp_wrap_shape_enabled ? (void *)wrapper : (void *)tree_shape);
 	description.collision_filter = _havok_collision_layer_fixed;
 	description.dynamics_kind = _havok_motion_kind_fixed;
 	c_havok_rigid_body *body = (c_havok_rigid_body *)
 		((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(
-			sizeof(c_havok_rigid_body), _havok_memory_tag_entity);
+			sizeof(c_havok_rigid_body), k_havok_entity_allocation_tag);
 	body->allocation_size = sizeof(c_havok_rigid_body);
 	body = new (body) c_havok_rigid_body(&description);
 	g_havok_bsp_rigid_body = (s_havok_body_observer_list *)body;
@@ -105,7 +106,7 @@ void havok_bsp_create_fixed_body()
 
 	// Drop the construction references. The body retains its shape, the wrapper retains its child
 	// and the tree shape retains the collection.
-	havok_reference_remove((c_havok_reference_counted *)shape_owner);
+	havok_reference_remove((c_havok_reference_counted *)tree_shape);
 	havok_reference_remove((c_havok_reference_counted *)collection);
 	if (g_havok_bsp_wrap_shape_enabled)
 	{

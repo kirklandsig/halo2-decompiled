@@ -1,9 +1,11 @@
 // @flags /O2 /GL-
-// A query volume tests its shape against the bodies overlapping its bounds, starting with
-// the last body in the list. The two shape kinds select the handler for each pair.
+// Finds the closest points or the penetrations between a query volume, a region of the world with a shape, and the
+// bodies that overlap its bounds. Both queries start with the last body in the list. The two shape kinds select
+// the handler for each pair in the tables of the collision dispatcher.
 #include "havok_transform_query_volume.h"
 #include "havok_agent_table.h"
 
+// The virtual functions of a shape. Only kind is called here.
 class c_havok_volume_query_shape
 {
 public:
@@ -15,6 +17,7 @@ public:
 	virtual long kind() const { return 0; }
 };
 
+// The start of a body's collidable, its record for collision tests.
 struct s_havok_volume_query_body
 {
 	c_havok_volume_query_shape *shape;
@@ -25,6 +28,8 @@ struct s_havok_volume_query_input;
 typedef void (__cdecl *s_havok_volume_query_callback)(s_havok_volume_query_body const *first, s_havok_volume_query_body const *second,
 	s_havok_volume_query_input const *input, long collector);
 
+// This view of s_havok_collision_dispatcher names two of its handler tables. The bytes before them hold
+// its header, the contact factories, the type masks and the table of functions that create agents.
 struct s_havok_volume_query_dispatcher
 {
 	char unknown0[0x118c];
@@ -34,18 +39,21 @@ struct s_havok_volume_query_dispatcher
 		[s_havok_collision_dispatcher::k_havok_shape_type_count];
 };
 
+// The start of s_havok_collision_input_fields in havok_world.h.
 struct s_havok_volume_query_input
 {
 	s_havok_volume_query_dispatcher *dispatcher;
 };
 
+// This view of c_havok_world has only collision_input, the settings that every collision query takes.
 struct s_havok_volume_query_world
 {
 	char unknown0[0xcc];
 	s_havok_volume_query_input *input;
 };
 
-// This view exposes the volume body at the start of its collidable and the pointers in its overlap list.
+// This view of c_contact_query_transform_volume names what a pair query needs: the volume's own body
+// at the start of its collidable, the kind of its shape and the pointers in its overlap list.
 class c_havok_volume_pair_query
 {
 public:
@@ -63,7 +71,8 @@ public:
 };
 
 // Finds the closest points between the volume's shape and each body in its overlap list.
-// The handlers in the second table send all results to the same collector.
+// The handlers in closest_point_handlers send all results to the same collector, the object that
+// receives the hits. The argument holds its address.
 // @retail 0x30b940
 void c_havok_volume_pair_query::havok_volume_query_closest_points(long collector)
 {
@@ -78,7 +87,8 @@ void c_havok_volume_pair_query::havok_volume_query_closest_points(long collector
 }
 
 // Tests each body in the overlap list for penetration of the volume's shape.
-// The handlers in the first table report penetrating pairs to the collector.
+// The handlers in penetration_handlers report penetrating pairs to the collector.
+// The argument holds the collector's address.
 // @retail 0x30b9b0
 void c_havok_volume_pair_query::havok_volume_query_penetrations(long collector)
 {
@@ -92,6 +102,7 @@ void c_havok_volume_pair_query::havok_volume_query_penetrations(long collector)
 	}
 }
 
+// The volume's virtual methods hand the two queries on.
 void c_contact_query_transform_volume::query_closest_points(long collector)
 {
 	((c_havok_volume_pair_query *)this)->havok_volume_query_closest_points(collector);

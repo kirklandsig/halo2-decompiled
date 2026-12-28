@@ -100,7 +100,8 @@ inline void havok_broadphase_sort_pairs(s_havok_overlap_pair *pairs, long count,
 		havok_broadphase_sort_pair_range(pairs, 0, count - 1, less);
 }
 
-// Puts the endpoint with the smaller key first in each pair, then sorts the pairs by both keys.
+// Puts the endpoint with the smaller object ID first in each pair, then sorts the pairs by the first ID and
+// then the second.
 // havok_broadphase_dispatch_pair_changes needs this order when merging two lists.
 // @retail 0x372b50
 void __cdecl havok_broadphase_prepare_pair_list(s_havok_overlap_pair *pairs, long count)

@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // The sphere pair agent keeps one contact ID while the gap stays below the tolerance.
-// It returns the ID to the owner as soon as the gap reaches that limit.
+// It returns the ID to the owner as soon as the gap reaches that limit. The owner is the contact manager
+// of the pair, which gives out the IDs.
 #include "havok_shuffle_orders.h"
 #include "havok_shape_type_names.h"
 #include "sphere_pair_agent.h"

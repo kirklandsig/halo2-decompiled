@@ -15,6 +15,10 @@ enum
 	k_havok_motion_row_count = 7
 };
 
+/* The component of an accumulated torque that is not zero while torque waits to be applied. Sphere and diagonal
+   motions set it. Only diagonal motion tests it. */
+enum { k_havok_pending_torque_lane = 3 };
+
 /* These axes turn world vectors into body coordinates. The solver uses them for constraint axes too. */
 struct s_havok_solver_axes
 {
@@ -58,7 +62,7 @@ CHECK_SIZE(s_havok_solver_motion_result, 0x80);
 struct s_havok_motion_output
 {
 	unsigned char kind;
-	unsigned char metadata[11];
+	unsigned char unknown01[11];
 
 	/* A set byte lets the solver use a constraint axis without rotating it. Keyframed and spherical
 	   bodies set it. Diagonal inertia bodies clear it and supply the transposed body axes. */

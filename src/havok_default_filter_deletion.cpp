@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
 // The default collision filter releases its base objects and optionally returns its storage to the allocator.
+// In the PC version, havok_filter_methods.h at the end adds the filter's name and type methods.
 #include "havok_default_filter.h"
 #include "pair_filter_class.h"
 #include "havok_collision_filter_destruction.h"
@@ -7,7 +8,7 @@
 #define k_destroy_release_storage_flag 1
 
 // Destroy just the collection interface base and return its original address.
-// Each of the two interfaces has its own entry. Bit zero of flags requests storage release.
+// The function after this one does the same for the ray child interface. Bit zero of flags requests storage release.
 c_havok_default_collision_filter *c_havok_collection_collision_filter::havok_default_filter_destroy(unsigned int flags)
 {
 	pair_collection_filter *part = (pair_collection_filter *)this;

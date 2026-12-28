@@ -47,7 +47,7 @@
 #include "globals.h"
 #include "lightmap_object_lookup.h"
 #include "visible_geometry_entries.h"
-#include "depth_groups_storage.h"
+#include "depth_groups_layout_checks.h"
 #include "physical_memory.h"
 #include <string.h>
 #include <xtl.h>
@@ -359,8 +359,8 @@ long visible_geometry_get_lightmap_kind(long object_index, long tag, long instan
 			{
 				// Baked vertex colors only fit the model they came from. Any other model gets no lighting.
 				s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[tag & k_tag_index_mask].bytes;
-				s_bsp_location_entry *objects = lightmap->objects;
-				if (model->checksum == TABLE_ENTRY(s_bsp_location_entry, objects, instance)->model_checksum)
+				s_lightmap_object_entry *objects = lightmap->objects;
+				if (model->checksum == TABLE_ENTRY(s_lightmap_object_entry, objects, instance)->model_checksum)
 				{
 					s_lightmap_vertex_run *runs = lightmap->object_runs;
 					long resource_index = TABLE_ENTRY(s_lightmap_vertex_run, runs, instance)->resource_index;
@@ -496,7 +496,7 @@ long shader_external_index_get(long switch_index, dword stage_mask)
 	case 2: return g_shader_input_state.light_definition->shader_switch_2;
 	case 3: return g_shader_input_state.light_definition->shader_switch_3;
 	case 4: return g_shader_input_state.secondary_color_mode;
-	case 5: return g_shader_input_state.material_switch;
+	case 5: return g_shader_input_state.shader_switch_5;
 	case 6:
 		if (!(g_shader_input_state.light_definition->flags_low & k_light_without_second_color_flag) &&
 			(bool)((g_render_view_storage.flags >> _view_light_has_second_color_bit) & 1) && (stage_mask & RENDER_MODE_FLAG(_render_mode_light_second_color)))

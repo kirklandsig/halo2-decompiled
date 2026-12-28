@@ -30,7 +30,9 @@ void c_havok_penetration_hull::clear_face_marks_and_horizon_edges()
 
 // Collects horizon edges from surviving neighbors and returns zero on success.
 // The search follows faces where the new point's signed distance exceeds the current lower bound.
-// It returns the faces being replaced to the free list, even if an empty interval ends the search with result 2.
+// low and high bound the distance threshold that separates those faces from the faces that stay.
+// If low reaches or exceeds high, the interval is empty and the search ends with result 2.
+// It returns the faces being replaced to the free list even then.
 // The last edge found starts the fan of new triangles.
 // @retail 0x30a880
 int c_havok_penetration_hull::havok_hull_collect_horizon_edges(int *count, s_havok_hull_half_edge const **found, s_havok_penetration_hull_face *face, __m128 const *point)

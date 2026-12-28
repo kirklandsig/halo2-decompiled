@@ -2013,7 +2013,7 @@ void __stdcall player_initialize_from_record(long player_index, bool initial_spa
 	}
 }
 
-/* The two flags of a weapon's tag that player_perform_action_requests reads. s_weapon_definition names only the first.
+/* The two flags of a weapon's tag that player_perform_action_requests reads, by their names in s_weapon_definition.
    A weapon that cannot be stowed stays in the hand until it is dropped. */
 struct s_weapon_definition_flags_view
 {
@@ -2527,7 +2527,6 @@ enum
 {
 	k_maximum_outside_ticks = 254,
 	k_world_check_interval_ticks = 16,
-	_object_outside_bsp_bit = 18,
 	k_bsp_switch_timeout_ticks = 12,
 	_event_teleporter_blocked = 0x2e
 };
@@ -2578,14 +2577,14 @@ struct s_teleporter_damage_event_view
 	short material_index;
 	short shot_identifier;
 	void const *material_response;
-	// The port uses a byte so copies preserve all bits of the category.
-	t_whole_byte attack_category; /* The low six bits give the damage kind and the high two select a modifier. See damage.h. */
-	byte unused_after_attack_category[3];
+	// The port uses a byte so copies preserve all bits of the damage kind.
+	t_whole_byte damage_kind; /* The low six bits give the damage kind and the high two select a modifier. See damage.h. */
+	byte unused_after_damage_kind[3];
 };
 #undef s_teleporter_damage_event_view
 CHECK_SIZE(s_damage_event, 0x88);
 CHECK_OFFSET(s_damage_event, material_index, 0x7c);
-CHECK_OFFSET(s_damage_event, attack_category, 0x84);
+CHECK_OFFSET(s_damage_event, damage_kind, 0x84);
 
 /* A walk over the player pool with the current record beside the cursor to match the original's code. */
 struct s_player_update_iterator
@@ -2681,8 +2680,8 @@ void players_late_update(void)
 							damage.material_index = NONE;
 							// A blocked teleporter uses the fatal fall effect from the globals tag.
 							damage_event_initialize(&damage, ((s_falling_damage_settings *)g_globals_tag->falling_damage)->fatal_fall_damage_index);
-							// The console declares the category as bool. A byte store preserves the damage kind.
-							*(byte *)&damage.attack_category = _damage_unannounced;
+							// The console declares damage_kind as bool. A byte store preserves its value.
+							*(byte *)&damage.damage_kind = _damage_unannounced;
 							damage.flags |= (long)k_damage_kill_outright;
 							object_get_damage_owner(player->unit_index, &damage.owner);
 							damage_apply_to_object(&damage, player->unit_index, NONE, NONE, NONE, NULL);
@@ -2701,7 +2700,7 @@ void players_late_update(void)
 		{
 			if (game_engine_get())
 			{
-				long player_entity_index = game_engine_multiplayer_state()->slots[(short)index];
+				long player_entity_index = game_engine_multiplayer_state()->player_entity_indices[(short)index];
 				if (player_entity_index != NONE)
 					simulation_entity_mark_changed(player_entity_index, k_player_update_teleporter_warning_flag);
 			}
@@ -2726,7 +2725,7 @@ void players_late_update(void)
 				player->flags_high &= ~(long)k_vehicle_ban_high;
 				if (game_engine_get())
 				{
-					long player_entity_index = game_engine_multiplayer_state()->slots[(short)index];
+					long player_entity_index = game_engine_multiplayer_state()->player_entity_indices[(short)index];
 					if (player_entity_index != NONE)
 						simulation_entity_mark_changed(player_entity_index, k_player_update_vehicle_ban_flag);
 				}
@@ -2741,7 +2740,7 @@ void players_late_update(void)
 			long root_index = unit_index;
 			for (long current = unit_index; current != NONE; current = object_get_unchecked(current)->parent_index)
 				root_index = current;
-			if (!(bool)((object_get_unchecked(root_index)->object_flags >> (long)_object_outside_bsp_bit) & 1))
+			if (!(bool)((object_get_unchecked(root_index)->object_flags >> (long)_object_outside_structure_bit) & 1))
 			{
 				s_loaded_scenario *scenario = g_scenario;
 				for (short trigger = 0; trigger < scenario->relocation_count; ++trigger)

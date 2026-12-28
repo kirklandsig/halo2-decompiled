@@ -85,7 +85,8 @@ struct s_havok_connectivity_constraint;
 struct s_havok_island_overlap_link;
 struct s_havok_body_connection_list;
 
-/* Actions, constraints and overlapping pairs link movable bodies in the same island. */
+/* This view of c_havok_simulation_island has the three lists that link its movable bodies: actions,
+   constraints and overlapping pairs. links holds the overlapping pairs, which the whole island calls agents. */
 class c_havok_island_connectivity
 {
 public:

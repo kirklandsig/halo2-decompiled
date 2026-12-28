@@ -32,11 +32,12 @@ public:
 };
 
 // Moves the sweep's origin and writes the actual change in world units to applied.
-// The endpoint shifter rounds the reversed offset to grid steps and clears the low bit of each
+// The endpoint shifter rounds the reversed offset to quantized steps, not to cells of the grid on x.
+// One step is 1 / scale world units. The shifter also clears the low bit of each
 // step count. The origin moves by the opposite amount, an even number of steps on each axis.
 // The upper corner's offset stays one step above the lower one on each axis.
 // Endpoints at 0 or 1 and those at or above 0xfffc stay fixed. The shifter clamps any other
-// endpoint that would leave the sweep. Each clamp appends an entry to clamped.
+// endpoint that would leave the sweep. Each clamp appends an entry to clamped, an s_havok_clamped_owner_array.
 // An even entry points to the box index. An odd entry identifies a grid cell.
 // Clear its low bit to get the byte offset into the sweep's cells array.
 // @retail 0x2e0120
@@ -48,7 +49,7 @@ void c_havok_sweep_origin_view::havok_sweep_move_origin(__m128 const *offset, __
 	// This writes the rounded displacement in world units to response.
 	shift_endpoints(&reversed, &response, clamped);
 	_mm_store_ps(lower_offset.m128_f32, _mm_add_ps(lower_offset, response));
-	// Each reciprocal is one grid step in world units. The fourth lane has no axis.
+	// Each reciprocal is one quantized step in world units. The fourth lane has no axis.
 	__m128 reciprocal;
 	reciprocal.m128_f32[0] = 1.0f / scale[0];
 	reciprocal.m128_f32[1] = 1.0f / scale[1];
@@ -61,7 +62,7 @@ void c_havok_sweep_origin_view::havok_sweep_move_origin(__m128 const *offset, __
 // Moves the sweep origin and reports the applied displacement and the owner of each clamped endpoint.
 // An owner with its low bit set gives a byte offset into cells once that bit is cleared.
 // The same owner can appear more than once.
-// The sweep view exposes the three grid scales separately.
+// c_havok_sweep_origin_view reads the scales of the three axes separately.
 void c_havok_axis_sweep::shift_origin(__m128 const *offset, __m128 *applied, void *clamped)
 {
 	((c_havok_sweep_origin_view *)this)->havok_sweep_move_origin(offset, applied, clamped);

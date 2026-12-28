@@ -60,6 +60,8 @@ PRIVATE __forceinline void actor_flight_rotate_direction(vector3f *direction, ve
 
 // Checks clearance ahead and returns true if the actor has room to continue or the lookahead is disabled.
 // The object's vehicle settings determine the push, speed scale and turn urgency.
+// Turn urgency rises from 0 to 0.9 as the nearest obstacle gets closer. In forward flight the callers
+// use it as the lowest turn scale, so a near obstacle allows a quicker turn.
 // Only uses_object_axes lets hits turn direction. Both modes give the push in object space.
 // Too little clearance returns false with no turn or push so actor_update_flight_movement can switch to hovering.
 // @retail 0x2922b0

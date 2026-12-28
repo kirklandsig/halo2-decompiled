@@ -14,7 +14,7 @@
 struct s_havok_bounds_volume_body;
 HAVOK_GROWABLE_ARRAY(s_havok_overlaps, s_havok_bounds_volume_body *);
 
-/* The volume keeps the bodies admitted by its listeners and releases owned list storage. */
+/* The list of bodies that the volume's listeners admitted. Its destructor frees the storage if the list owns it. */
 struct c_query_body_list : public s_havok_overlaps
 {
 	c_query_body_list()
@@ -39,10 +39,10 @@ struct c_query_body_list : public s_havok_overlaps
 class c_contact_query_bounds_volume : public c_havok_observed_query_volume
 {
 public:
-	enum { _havok_memory_tag_volume = 0x2c, _havok_query_volume_box = 0, k_havok_bounds_corner_count = 2 };
+	enum { _havok_query_volume_box = 0, k_havok_bounds_corner_count = 2 };
 
 	c_contact_query_bounds_volume(c_contact_query_bounds_info const *info);
-	HAVOK_REFERENCED_NEW(_havok_memory_tag_volume)
+	HAVOK_REFERENCED_NEW(k_havok_volume_allocation_tag)
 	virtual ~c_contact_query_bounds_volume();
 
 	/* copy_name copies the registered name into the buffer and returns its full length.
@@ -69,8 +69,9 @@ public:
 	/* Remove the first matching body by putting the last body in its place.
 	   Notify listeners before removal, even if the body is absent. */
 	virtual void remove_body(void *body);
-	/* Box and transform volumes leave this shared callback empty. Its purpose is unknown. */
-	virtual void empty_overlap_callback() {}
+	/* The world can call this between the removals and the additions when it rechecks overlaps after a filter change.
+	   No volume in the game does anything here. */
+	virtual void overlaps_changed() {}
 
 	union
 	{

@@ -46,7 +46,7 @@ static bool finds_leaf(unsigned char const *values, long size, long axis)
 	plane3f plane;
 	s_visibility_plane_query view = { 1, &plane };
 	__m128 sphere = _mm_set_ps(reach, 0.0f, 0.0f, 0.0f);
-	s_havok_tree_leaf_offsets single, whole;
+	s_havok_tree_leaf_indices single, whole;
 	long const expected = TREE_KEY_BASE + 3;
 	bool found = true;
 

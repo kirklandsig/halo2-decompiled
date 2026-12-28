@@ -18,29 +18,33 @@ void __cdecl havok_mopp_query_penetrations_swapped(void const *mopp_body, void c
 	havok_tree_query_penetrations(other_body, mopp_body, input, &reversed_collector);
 }
 
-void c_havok_transform_agent_swapped::get_penetrations(void const *other_body, void const *wrapped_body, void const *input, void *collector)
+// The methods from here on belong to the transform agent for pairs with the transform shape second.
+// Each one only forwards to the function that does the work. Each cast of this selects the view class
+// that declares that function. All these views find the child agent at the same offset.
+// cleanup calls the same function as the ordinary agent. is_swapped writes true.
+void c_havok_transform_agent_swapped::get_penetrations(void const *other_body, void const *transform_body, void const *input, void *collector)
 {
 	((c_havok_transform_overlap_view *)this)->havok_transform_agent_penetrations_swapped(
-		other_body, wrapped_body, input, collector);
+		other_body, transform_body, input, collector);
 }
 
-void c_havok_transform_agent_swapped::get_closest_points(void const *other_body, void const *wrapped_body, void const *input, void *collector)
+void c_havok_transform_agent_swapped::get_closest_points(void const *other_body, void const *transform_body, void const *input, void *collector)
 {
 	((c_havok_transform_distance_view *)this)->havok_transform_agent_closest_points_swapped(
-		other_body, wrapped_body, input, collector);
+		other_body, transform_body, input, collector);
 }
 
-void c_havok_transform_agent_swapped::cast_pair(void const *other_body, void const *wrapped_body, void const *input, void *collector, void *start_collector)
+void c_havok_transform_agent_swapped::cast_pair(void const *other_body, void const *transform_body, void const *input, void *collector, void *start_collector)
 {
 	((c_havok_transform_agent_swapped_view *)this)->havok_transform_agent_linear_cast_swapped(
-		(c_havok_typed_shape_view **)other_body, (s_havok_transform_query_side const *)wrapped_body,
+		(c_havok_typed_shape_view **)other_body, (s_havok_transform_query_side const *)transform_body,
 		(s_havok_swapped_cast_query const *)input, collector, start_collector);
 }
 
-void c_havok_transform_agent_swapped::process_contacts(void const *other_body, void const *wrapped_body, void const *input, void *hits)
+void c_havok_transform_agent_swapped::process_contacts(void const *other_body, void const *transform_body, void const *input, void *hits)
 {
 	((c_havok_transform_agent_view *)this)->havok_transform_agent_collect_contacts_swapped(
-		(long)other_body, (s_havok_transform_query_side const *)wrapped_body,
+		(long)other_body, (s_havok_transform_query_side const *)transform_body,
 		(long)input, (s_havok_transform_contact_array **)hits);
 }
 
@@ -54,7 +58,7 @@ void c_havok_transform_agent_swapped::is_swapped(bool *result)
 	c_havok_pair_order_query::havok_pair_agent_is_swapped(result);
 }
 
-void c_havok_transform_agent_swapped::update_filter(void const *other_body, void const *wrapped_body, void *input)
+void c_havok_transform_agent_swapped::update_filter(void const *other_body, void const *transform_body, void *input)
 {
-	((c_havok_transform_filter_view *)this)->havok_transform_agent_update_filter_swapped(other_body, wrapped_body, input);
+	((c_havok_transform_filter_view *)this)->havok_transform_agent_update_filter_swapped(other_body, transform_body, input);
 }

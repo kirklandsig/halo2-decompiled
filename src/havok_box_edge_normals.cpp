@@ -8,18 +8,20 @@
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
 // The axis (0 to 2) that the edge of each box runs along, and the direction found for them: normal in the
-// first box's frame, local_normal in the second box's.
+// first box's frame, local_normal in the second box's. This is a view of s_havok_box_contact_candidate. The two
+// directions go into its first_point and second_point. Its own normal, face_sign and separation stay unchanged.
 struct s_havok_edge_axis_pair
 {
 	__m128 normal;
 	__m128 local_normal;
-	char unknown20[0x18];
+	char contact_normal_sign_and_separation[0x18];
 	unsigned short first_axis_index;
 	unsigned short second_axis_index;
 };
 
 // Takes the cross product of the two edges' axes, turns it toward the second box, and gives it in the frames
-// of both boxes. The result is not brought to unit length.
+// of both boxes. The result is not brought to unit length. The offset from the first box's center to the second's
+// decides the sign.
 // @retail 0x306e70
 void c_havok_box_edge_normals::havok_box_orient_edge_normal(s_havok_edge_axis_pair *edge_pair) const
 {
@@ -29,7 +31,7 @@ void c_havok_box_edge_normals::havok_box_orient_edge_normal(s_havok_edge_axis_pa
 	__m128 normal = _mm_sub_ps(
 		_mm_mul_ps(_mm_shuffle_ps(first_axis, first_axis, k_shuffle_yzx), _mm_shuffle_ps(second_axis, second_axis, k_shuffle_zxy)),
 		_mm_mul_ps(_mm_shuffle_ps(first_axis, first_axis, k_shuffle_zxy), _mm_shuffle_ps(second_axis, second_axis, k_shuffle_yzx)));
-	__m128 const product = _mm_mul_ps(normal, direction);
+	__m128 const product = _mm_mul_ps(normal, first_frame_center_offset);
 	float dot;
 	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_z),
 		_mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_y), product)));

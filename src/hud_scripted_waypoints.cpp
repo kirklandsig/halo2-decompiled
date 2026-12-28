@@ -21,6 +21,8 @@
 #include "map_marker_lists.h"
 #include "cutscene_points.h"
 
+/* The art of a waypoint's marker in the HUD globals. The label index selects the pointer and border from labels.
+   The icon index selects the icon from images. */
 enum
 {
 	k_waypoint_label_index = 1,
@@ -37,7 +39,8 @@ void hud_nav_points_initialize()
 		k_hud_user_count * sizeof(s_nav_points));
 }
 
-// Adds or updates a scripted waypoint for a local player. The target type and index identify its slot,
+// Adds or updates a scripted waypoint for a local player. navpoint_index is the waypoint type that the script passes.
+// The slot stores it, but all types are drawn alike. The target type and index identify the slot,
 // so changing the navpoint index or vertical offset keeps that slot. A new target takes the last free slot, if any.
 // @retail 0x24d6d7
 void hud_nav_set_player_waypoint(long player_index, short navpoint_index, short target_type, long target_index,

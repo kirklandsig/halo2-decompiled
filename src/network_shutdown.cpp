@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
 /* Network shutdown cancels online work and closes sessions before releasing their channels.
-   The message handlers and the packet link stay in place until the sessions are closed. */
+   The dispatcher, the gateway and the packet link stay in place until the sessions are closed. The dispatcher passes
+   received messages on. The gateway (g_network_out_of_band_sender) exchanges messages with machines outside
+   connections. */
 
 #include "transport_and_bandwidth.h"
 #include "base_definitions.h"
@@ -26,19 +28,20 @@
 #include "online_result_cache.h"
 #include "online_round_state.h"
 
-/* The dispatcher and the gateway share the same message registry. */
+/* The table of message types and the dispatcher. The gateway uses the same table. */
 c_network_message_type_table *g_network_message_registry;
 c_session_message_dispatcher *g_session_message_dispatcher;
 
-// Cancels the online work, closes the sessions and their channels, and takes the message handlers and the packet
-// link apart. Does nothing unless g_network_subsystems_running is set. Startup sets it last, so the call that
+// Cancels the online work, closes the sessions and their channels, and takes the dispatcher, the gateway and the
+// packet link apart. Does nothing unless g_network_subsystems_running is set. Startup sets it last, so the call that
 // startup makes after a failure cleans nothing up.
 // @retail 0x8dd70
 void network_shut_down_subsystems(void)
 {
 	if (g_network_subsystems_running)
 	{
-		// Each transfer's task closes before the cancellation report.
+		// Cancel the pending file transfers to and from online storage. Each transfer's task closes before its
+		// request hears of the cancellation.
 		for (long index = 0; index < k_maximum_pending_messages; index++)
 			pending_message_finish(index, _pending_message_result_canceled);
 		pending_messages_reset();
@@ -82,19 +85,19 @@ void network_shut_down_subsystems(void)
 
 		// The dispatcher detaches from the gateway before the gateway detaches from the link.
 		/* The reads through the addresses of the global pointers match the original's code. */
-		c_session_message_dispatcher *handler =
+		c_session_message_dispatcher *dispatcher =
 			*(c_session_message_dispatcher *const *)&g_session_message_dispatcher;
 		if (g_session_message_dispatcher->initialized)
 		{
 			if (g_session_message_dispatcher->gateway)
 			{
-				g_session_message_dispatcher->gateway->handler = 0;
-				handler->gateway = 0;
+				g_session_message_dispatcher->gateway->dispatcher = 0;
+				dispatcher->gateway = 0;
 			}
-			handler->session_list = 0;
-			handler->messages = 0;
-			handler->packet_link = 0;
-			handler->initialized = false;
+			dispatcher->session_list = 0;
+			dispatcher->messages = 0;
+			dispatcher->packet_link = 0;
+			dispatcher->initialized = false;
 		}
 		s_network_message_gateway *gateway = *(s_network_message_gateway *const *)&g_network_out_of_band_sender;
 		if (g_network_out_of_band_sender->is_initialized[0])
@@ -104,7 +107,7 @@ void network_shut_down_subsystems(void)
 				g_network_out_of_band_sender->link->m_out_of_band_consumer = 0;
 				gateway->link = 0;
 			}
-			gateway->handler = 0;
+			gateway->dispatcher = 0;
 			gateway->codec_table = 0;
 			gateway->is_initialized[0] = false;
 		}

@@ -52,10 +52,9 @@ public:
 // Adds a query volume to the world, reports its initial overlaps and returns the volume.
 // The world assigns an ID before ordering pairs and takes a reference after overlap callbacks,
 // before insertion listeners run.
-// In both add and remove, the resulting handle points to object->handle.
-// The cast starts at the shape pointer. Conversion to the second base of
-// s_havok_volume_collidable skips the shape header and gives the same address
-// as &object->handle.
+// Both add and remove pass the broad phase the address of object->handle. They reach it by a cast of
+// &object->body.shape to s_havok_volume_collidable. Conversion to the second base of that record skips
+// the shape header and gives the same address as &object->handle.
 // @retail 0x30e4b0
 void *c_contact_query_world::add(void *volume)
 {

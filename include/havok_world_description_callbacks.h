@@ -1,4 +1,5 @@
-/* The Havok world descriptor uses these callbacks to read and apply simulation settings. */
+/* These callbacks read the settings of a Havok world and apply new ones. They belong to the world's type
+   descriptor, the record that Havok uses to create objects from descriptions and write them back. */
 
 #ifndef HAVOK_WORLD_DESCRIPTION_CALLBACKS_H
 #define HAVOK_WORLD_DESCRIPTION_CALLBACKS_H
@@ -85,7 +86,8 @@ CHECK_OFFSET(c_havok_world_settings_writer, contact_coupling_scale, 0x1a8);
 CHECK_OFFSET(c_havok_world_settings_writer, contact_iteration_fraction, 0x1ac);
 CHECK_SIZE(c_havok_world_settings_writer, 0x1b0);
 
-/* Copy the world's gravity, broad phase bounds, solver settings and collision options into the snapshot.
+/* Copy the world's gravity, broad phase bounds, sleep test intervals, solver settings and collision options
+   into the snapshot.
    The broad phase searches for bodies whose bounding boxes overlap.
    The penetration limit must be nonzero. The snapshot stores the penetration increment as a fraction
    of that limit. The destination's weld alignment limit stays unchanged. */
@@ -93,6 +95,7 @@ void __cdecl havok_world_export_settings(
 	c_havok_world_settings_reader const *object, s_havok_world_settings_snapshot *out);
 
 /* Apply gravity, sleep test intervals and solver settings from the record to the world.
+   The record is a world description with the layout of s_havok_world_settings.
    The solver iteration count must be nonzero. The world recalculates the step factors.
    Broad phase bounds and collision options stay unchanged. */
 void __cdecl havok_world_apply_settings(c_havok_world_settings_writer *object, void const *record);

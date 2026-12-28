@@ -25,7 +25,7 @@ const XONLINE_ATTRIBUTE_SPEC g_online_match_attribute_spec_table[k_online_match_
 
 
 /* Copies the low 32 bits of each attribute into the seven properties of a found session.
-   The order follows s_property_input in online_attributes.h. The properties are the playlist,
+   The order follows s_online_match_properties in online_attributes.h. The properties are the playlist,
    average level, available slots, adjusted minimum level, maximum level, session age and party size mask. */
 // @retail 0xb4a40
 void online_match_properties_from_attributes(s_online_match_property_values *properties, const __int64 *attributes)
@@ -52,7 +52,7 @@ enum { k_largest_flagged_party_size = k_online_match_size_flag_count };
    more). Only a positive party size with has_party_size set selects a size flag. Unused bounds and size flags get the
    null type. */
 // @retail 0xb4a90
-long online_match_search_build_parameters(s_online_search_parameter *parameters, const s_range_input *input)
+long online_match_search_build_parameters(s_online_search_parameter *parameters, const s_online_match_search_input *input)
 {
 	long i;
 
@@ -123,7 +123,7 @@ long online_match_search_build_parameters(s_online_search_parameter *parameters,
    Clears count entries but always writes k_online_match_attribute_count attributes. */
 // @retail 0xb4b80
 long online_match_session_build_attributes(long count, s_online_session_attribute *attributes,
-	const s_property_input *properties)
+	const s_online_match_properties *properties)
 {
 	memset(attributes, 0, count * sizeof(s_online_session_attribute));
 

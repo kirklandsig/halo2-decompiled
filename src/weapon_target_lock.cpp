@@ -58,7 +58,7 @@ bool unit_get_lock_on_target(long unit_index, long *out_object_index, byte *out_
 				s_model_tag_view *model = (s_model_tag_view *)TAG_DATA(definition->model_tag_index);
 
 				if (aim->target_marker_index >= 0 && aim->target_marker_index < model->target_count &&
-					(model->targets[aim->target_marker_index].lock_on_flags & k_marker_allows_lock))
+					(model->targets[aim->target_marker_index].lock_on_flags & k_model_target_allows_lock_flag))
 				{
 					*out_object_index = target_index;
 					result = true;
@@ -128,8 +128,8 @@ bool weapon_charged_shot_can_track(s_weapon_target_reference *target)
 				{
 					s_model_target *marker = &model->targets[target->target_marker_index];
 
-					if (((marker->lock_on_flags & k_marker_tracks_with_shield) && shielded) ||
-						(marker->lock_on_flags & k_marker_tracks_always))
+					if (((marker->lock_on_flags & k_model_target_tracks_with_shield_flag) && shielded) ||
+						(marker->lock_on_flags & k_model_target_tracks_always_flag))
 						result = true;
 				}
 			}

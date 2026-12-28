@@ -26,7 +26,9 @@ void c_havok_placed_query_shape::havok_query_shape_apply_description(s_havok_pla
 
 #include "observed_query_volume.h"
 
-// The disposer calls the destructor generated for the base in havok_transform_query_volume.h.
+// c_havok_transform_volume_disposer is empty and no other code uses it. It is here for its deleting
+// destructor, which the compiler generates and the mark below names. That function calls the destructor
+// generated for the base in havok_transform_query_volume.h, then frees the memory if asked to.
 // This view of c_havok_transform_volume_base declares the destructor explicitly to match the original's code.
 #define c_havok_transform_volume_base_view c_havok_transform_volume_base
 class c_havok_transform_volume_base_view : public c_havok_observed_query_volume

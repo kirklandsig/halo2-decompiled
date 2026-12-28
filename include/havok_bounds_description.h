@@ -1,5 +1,5 @@
 /* A box volume is a query volume, a region that keeps a list of the bodies overlapping it, in the shape of an
-   axis-aligned box. c_contact_query_bounds_info describes one to build and c_havok_bounds_volume_snapshot writes
+   axis-aligned box. c_contact_query_bounds_info describes one to build and c_havok_bounds_volume_export_view writes
    such a description from an existing volume. */
 
 #ifndef HAVOK_BOUNDS_DESCRIPTION_H
@@ -37,8 +37,8 @@ struct c_contact_query_bounds_info : s_havok_query_volume_description
 CHECK_OFFSET(c_contact_query_bounds_info, bounds, 0x20);
 CHECK_SIZE(c_contact_query_bounds_info, 0x40);
 
-/* The part of a box volume that goes into its description. */
-class c_havok_bounds_volume_snapshot : public c_havok_object_property_view
+/* A view of a box volume with the parts that go into its description. */
+class c_havok_bounds_volume_export_view : public c_havok_object_property_view
 {
 public:
 	char unknown3c[0x60 - 0x3c];
@@ -49,7 +49,7 @@ public:
 	   property list because the properties are appended to it. */
 	void havok_bounds_volume_get_description(c_contact_query_bounds_info *description) const;
 };
-CHECK_OFFSET(c_havok_bounds_volume_snapshot, minimum, 0x60);
-CHECK_OFFSET(c_havok_bounds_volume_snapshot, maximum, 0x70);
+CHECK_OFFSET(c_havok_bounds_volume_export_view, minimum, 0x60);
+CHECK_OFFSET(c_havok_bounds_volume_export_view, maximum, 0x70);
 
 #endif

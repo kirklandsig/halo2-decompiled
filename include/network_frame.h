@@ -1,5 +1,6 @@
-/* The game updates network services and sends pending messages each frame, including during loading.
-   Transport callbacks open and close the packet link as connectivity changes. */
+/* The network's work for one frame: it updates the network services and sends pending messages, during loading too.
+   The transport, which runs the console's network libraries while the network cable is connected, calls two more
+   functions here. They open and close the packet link as the connection comes and goes. */
 
 #ifndef NETWORK_FRAME_H
 #define NETWORK_FRAME_H
@@ -9,17 +10,18 @@ struct s_network_observer;
 struct s_network_message_gateway;
 class c_network_game_session;
 
-extern c_packet_link *g_network_packet_transport;
-extern s_network_observer *g_network_channel_monitor;
-extern s_network_message_gateway *g_network_out_of_band_sender;
-extern c_network_game_session *g_network_game_sessions;
+/* The parts of the network. network_create_subsystems sets the pointers. */
+extern c_packet_link *g_network_packet_transport;               /* the packet link: sends and receives the packets */
+extern s_network_observer *g_network_channel_monitor;           /* the observer: keeps a channel to each other machine */
+extern s_network_message_gateway *g_network_out_of_band_sender; /* the message gateway: messages outside a connection */
+extern c_network_game_session *g_network_game_sessions;         /* an array of three, by e_network_session_slot */
 
 /* Reopen the packet link if the network is running and the link exists. */
 void __stdcall network_link_on_transport_startup(long unused);
 
 /* Close the packet link and turn off the observer's bandwidth control. Do nothing if the network is stopped.
    Connections close before the link's endpoints. The link drops all its routes, but some connections can stay
-   open. */
+   open because the loop that closes them can skip some (see network_link_close_connections). */
 void __stdcall network_link_on_transport_shutdown(long unused);
 
 /* Run the three sessions and the observer and send their traffic at the same timestamp.

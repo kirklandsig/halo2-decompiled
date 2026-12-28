@@ -13,7 +13,8 @@ enum e_looping_sound_ending
 	_looping_sound_stop_fast_fade	/* ten milliseconds */
 };
 
-/* Clears the first active mark for this tag. Sets a new one only if the supplied index is not NONE and the
+/* Makes a loop the active instance of its tag, the one that scripts control by naming the tag.
+   Clears the first active mark for this tag. Sets a new one only if the supplied index is not NONE and the
    replacement has the same tag. */
 void __fastcall looping_sound_set_active_instance(long tag_index, long looping_sound_index);
 

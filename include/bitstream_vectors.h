@@ -17,7 +17,7 @@
 #define k_two_pi 6.28318530717958647692f
 #define k_debug_marker 0x64656267 /* 'debg': a stream that starts with it is refused */
 #define k_direction_bits 17
-#define k_direction_limit 0x20000
+#define k_direction_limit 0x20000 /* one more than the highest index that fits into k_direction_bits */
 
 #define k_roll_angle_bits 8
 
@@ -95,11 +95,13 @@ void __fastcall bitstream_write_forward_and_up(
 void __fastcall bitstream_read_direction_and_length(
 	s_bitstream *stream, vector3f *out, real lo, real hi, long length_bits);
 
-/* Tells whether two vectors agree within the precision of bitstream_write_direction_and_length.
-   Two lengths below lo always match. Otherwise quantized_equal accepts identical direction indices
-   or unpacked directions less than about 13 degrees apart. The lengths before clamping to hi must
+/* Tells whether two vectors are close enough for the simulation to take them as the same. The bounds
+   and the number of bits are those of bitstream_write_direction_and_length.
+   Two lengths below lo always match. Otherwise the directions must pass quantized_equal, which accepts
+   identical direction indices or unpacked directions less than about 13 degrees apart. That is much
+   wider than one step of the direction grid. The lengths before clamping to hi must
    also differ by less than one logarithmic step. A length just below lo can match one just above it. */
-bool __fastcall vectors_match_when_encoded(
+bool __fastcall direction_and_length_match(
 	vector3f const *first, vector3f const *second, real lo, real hi, long length_bits);
 
 #endif

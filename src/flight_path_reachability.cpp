@@ -1,6 +1,10 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Tests straight flight paths for obstacles. A blocked firing position also counts as reachable
-   if the actor can reach a cached point in a flight group linked to its area. */
+   if the actor can reach a cached point in a flight group linked to its area.
+   A flight point is a waypoint in the air. A flight group is an ordered list of them.
+   The cached points are in an s_flight_point_list. path_collect_area_flight_points fills it, and
+   path_get_flight_point_access keeps the result of each test there.
+   Start with firing_position_has_flight_access at the end. */
 
 #include "collision_flags.h"
 #include "base_definitions.h"
@@ -49,9 +53,9 @@ bool path_is_flight_segment_clear(point3f const *origin, point3f const *target, 
 // Returns whether the path to a cached flight point is clear or blocked. Only the first request tests the line,
 // even if the origin or ignored object changes later. Without a flight group table it records the point as blocked.
 // @retail 0x29de20
-short path_get_flight_point_access(short cached_index, point3f const *origin, s_flight_point_list *reachability, long ignored_object_index)
+short path_get_flight_point_access(short cached_index, point3f const *origin, s_flight_point_list *flight_point_cache, long ignored_object_index)
 {
-	s_flight_point_candidate *cached_point = &reachability->points[cached_index];
+	s_flight_point_candidate *cached_point = &flight_point_cache->points[cached_index];
 	short access = cached_point->access_state;
 	if (access == _flight_point_access_untested)
 	{
@@ -76,25 +80,25 @@ short path_get_flight_point_access(short cached_index, point3f const *origin, s_
 // Tells whether any flight point of a group is clear. It looks for a point already known to be clear before
 // it tests new ones. A group that is not in the cache counts as out of reach.
 // @retail 0x29de90
-bool __stdcall path_group_has_reachable_point(long group, point3f const *origin, long ignored_object_index, s_flight_point_list *reachability)
+bool __stdcall path_group_has_reachable_point(long group_index, point3f const *origin, long ignored_object_index, s_flight_point_list *flight_point_cache)
 {
-	(void)&group; // Keep the address of the parameter, to match the original's code.
+	(void)&group_index; // Keep the address of the parameter, to match the original's code.
 	bool is_reachable = false;
 	bool is_group_cached = false;
-	for (short cached_index = 0; cached_index < reachability->point_count; ++cached_index)
+	for (short cached_index = 0; cached_index < flight_point_cache->point_count; ++cached_index)
 	{
-		if (reachability->points[cached_index].group_index == group)
+		if (flight_point_cache->points[cached_index].group_index == group_index)
 		{
 			is_group_cached = true;
-			if (reachability->points[cached_index].access_state == _flight_point_access_clear)
+			if (flight_point_cache->points[cached_index].access_state == _flight_point_access_clear)
 				is_reachable = true;
 		}
 	}
 	if (!is_reachable && is_group_cached)
 	{
-		for (short tested_index = 0; tested_index < reachability->point_count; ++tested_index)
-			if (reachability->points[tested_index].group_index == group &&
-				path_get_flight_point_access(tested_index, origin, reachability, ignored_object_index) == _flight_point_access_clear)
+		for (short tested_index = 0; tested_index < flight_point_cache->point_count; ++tested_index)
+			if (flight_point_cache->points[tested_index].group_index == group_index &&
+				path_get_flight_point_access(tested_index, origin, flight_point_cache, ignored_object_index) == _flight_point_access_clear)
 			{
 				is_reachable = true;
 				break;
@@ -108,7 +112,7 @@ bool __stdcall path_group_has_reachable_point(long group, point3f const *origin,
 // Each link names a particular point, but any cached point in its group will do.
 // tested_groups has a bit for each of 64 groups, so that no group is tested twice.
 // @retail 0x29df30
-bool __stdcall firing_position_has_reachable_waypoint(point3f const *origin, long ignored_object_index, s_reference firing_position, s_flight_point_list *reachability)
+bool __stdcall firing_position_has_reachable_waypoint(point3f const *origin, long ignored_object_index, s_reference firing_position, s_flight_point_list *flight_point_cache)
 {
 	bool is_reachable = false;
 	short zone_index = firing_position.block_or_type;
@@ -133,7 +137,7 @@ bool __stdcall firing_position_has_reachable_waypoint(point3f const *origin, lon
 						if (!bit_vector_test(tested_groups, link->group_index))
 						{
 							bit_vector_set(tested_groups, link->group_index, true);
-							if (path_group_has_reachable_point(link->group_index, origin, ignored_object_index, reachability))
+							if (path_group_has_reachable_point(link->group_index, origin, ignored_object_index, flight_point_cache))
 							{
 								is_reachable = true;
 								break;
@@ -155,27 +159,25 @@ PRIVATE __forceinline long firing_position_reference_value(s_reference reference
 
 // Returns true if the actor can fly straight to the firing position or reach a cached point
 // in a flight group linked to its area.
-// origin points to a point3f. binding_index identifies the path node used to convert the position
-// to world coordinates. NONE means the point is already in world coordinates. If conversion fails,
-// the test uses the stored point as it stands.
+// binding_index identifies the path node used to convert the position to world coordinates.
+// NONE means the point is already in world coordinates. If conversion fails, the test uses
+// the stored point as it stands.
 // A blocked direct path requires a valid zone reference and a cache for the second test.
-// The scorer passes the flight point list by the address of its first four bytes.
 // Any reachable cached point in a linked group suffices. The rest of the route is not tested.
 // @retail 0x29e050
-bool firing_position_has_flight_access(byte *origin, long ignored_object_index, s_firing_position_source_record *position_record,
-	s_reference reference, long *reachability)
+bool firing_position_has_flight_access(point3f const *origin, long ignored_object_index, s_firing_position_source_record *position_record,
+	s_reference reference, s_flight_point_list *flight_point_cache)
 {
 	bool has_access = false;
 	point3f target_position;
 	if (position_record->binding_index == NONE ||
 		!path_node_point_to_world(position_record->binding_index, &position_record->position, &target_position))
 		target_position = position_record->position;
-	bool is_blocked = !path_is_flight_segment_clear((point3f *)origin, &target_position, ignored_object_index, NONE);
-	if (is_blocked && reachability &&
+	bool is_blocked = !path_is_flight_segment_clear(origin, &target_position, ignored_object_index, NONE);
+	if (is_blocked && flight_point_cache &&
 		firing_position_reference_value(reference) != firing_position_reference_value(g_firing_position_none) &&
 		!(reference.block_or_type & k_dynamic_firing_position_flag))
-		is_blocked = !firing_position_has_reachable_waypoint((point3f *)origin, ignored_object_index, reference,
-			(s_flight_point_list *)reachability);
+		is_blocked = !firing_position_has_reachable_waypoint(origin, ignored_object_index, reference, flight_point_cache);
 	if (!is_blocked)
 		has_access = true;
 	return has_access;

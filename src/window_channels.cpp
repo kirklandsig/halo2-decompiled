@@ -2,7 +2,7 @@
 // Each menu window (c_window_channel) opens and closes screens in a shared or per-controller slot.
 // Widgets are screens and their controls. Outside opening and closing animations, input goes to
 // the focused widget or the first parent that accepts the controller.
-// Derived classes add the background, menu history, priority dialog and online notices.
+// Derived classes add the background, menu history, priority dialog, online menu prompt and notices.
 // Rendering draws widgets back to front and takes the drawing rectangle's address as a long named window.
 // Start at c_window_channel::update and c_window_channel::render.
 
@@ -37,6 +37,7 @@ CONSOLE_ONLY(real g_window_manager_reference_depth;)
 CONSOLE_ONLY(real g_window_manager_far_depth;)
 CHECK_WINDOW_MANAGER_VARIABLES
 
+// noinline keeps the blur a function of its own, as in the original.
 __declspec(noinline) void window_channel_blur_background(real fade);
 void window_channel_load_menu_background(c_window_channel *channel);
 void window_channel_draw_screen(c_ui_screen *screen, long window);
@@ -48,7 +49,7 @@ enum
 {
 	k_screen_no_flags = 0,
 	k_screen_no_users = 0,
-	k_empty_focus_byte = 0xff
+	k_empty_focus_byte = 0xff // Filling a saved focus with this byte sets its fields to NONE.
 };
 
 // Makes an empty window with the shared index. window_manager_initialize assigns controller indices
@@ -132,6 +133,7 @@ void c_window_channel::update()
 		{
 			if (previous)
 				window_manager_remove_screen(previous);
+			// go_back_by can leave the current screen in previous too. Removing it then clears both.
 			if (current)
 			{
 				previous = current;
@@ -157,13 +159,16 @@ void c_window_channel::update()
 
 enum
 {
-	k_untinted_screen_id = 0xd4, // No entry in e_screen_id has this number.
+	// During play the current screen with this ID tints the view only when another window lies behind.
+	// No entry in e_screen_id has this number.
+	k_screen_id_untinted_when_alone = 0xd4,
 	k_default_tint_rgb = 0xf
 };
 #define k_default_tint_alpha 191.25
 
 // Draws the window's screens back to front. Their combined fade controls the tint and blur.
-// Screen transitions hide the widgets but keep these effects. Campaign and multiplayer omit blur.
+// The animated picture of the campaign loading screen hides the widgets but keeps these effects.
+// Campaign and multiplayer omit blur.
 // @retail 0x234f8c
 void c_window_channel::render(long window)
 {
@@ -199,7 +204,7 @@ void c_window_channel::render(long window)
 		if (!tint && current)
 		{
 			fade += screen_get_fade(current);
-			tint = current->screen_id != k_untinted_screen_id;
+			tint = current->screen_id != k_screen_id_untinted_when_alone;
 		}
 		blur = false;
 	}
@@ -262,7 +267,7 @@ void c_window_channel::set_next(c_ui_screen *screen, s_screen_parameters *new_re
 		next = 0;
 	}
 	next = screen;
-	// Both this copy and the history stack copy use the base screen parameters.
+	// s_screen_request adds no fields of its own, so copying the base record copies the whole request.
 	(s_screen_parameters &)request = *new_request;
 }
 
@@ -293,6 +298,7 @@ void c_window_channel::remove(c_ui_screen *screen)
 }
 
 // Frees the screens after saving a reload request for the current one, if any.
+// Nothing in src/ calls this method or reload_screen.
 // @retail 0x2352d3
 void c_window_channel::unload_screens()
 {
@@ -328,7 +334,8 @@ void c_window_channel::reload_screen()
 // Input and focus
 
 /* Returns the first widget up the parent chain that accepts this controller, or NULL.
-   The starting widget must be nonnull and is checked first. */
+   The starting widget must be nonnull and is checked first. The mask is read as signed, which makes no
+   difference for the low four bits, one per controller. */
 static __forceinline c_ui_widget *widget_parent_for_user(c_ui_widget *widget, long controller_index)
 {
 	long user_bit = 1 << controller_index;
@@ -342,9 +349,9 @@ static __forceinline c_ui_widget *widget_parent_for_user(c_ui_widget *widget, lo
 	return widget;
 }
 
-// Returns true if the window cannot accept input or a widget handles the event.
-// When the window accepts input, it sends the event to the focused widget or the nearest ancestor
-// that accepts this user's input. If neither accepts it, the function returns false.
+// Sends an event to the focused widget or the nearest ancestor that accepts this controller's input.
+// Returns true if a widget handles it, or false if none accepts the controller or handles the event.
+// A window that cannot accept input sends nothing and returns true.
 // @retail 0x23515d
 bool window_channel_dispatch_event(c_window_channel *channel, s_widget_event *event)
 {
@@ -410,6 +417,8 @@ void window_channel_close_current_screen(c_window_channel *channel)
 	if (screen && !ANIMATION_FLAG(screen->animation, _animation_closing_bit))
 		screen->widget_start_animation(_widget_animation_close);
 }
+
+// Menu background
 
 // What the background does behind the screen in front (c_menu_background_channel::state).
 enum
@@ -585,8 +594,8 @@ void window_channel_load_menu_background(c_window_channel *channel)
 
 // Screen history
 
-// Makes a window with an empty history. Going back from its last screen does nothing until
-// closes_when_history_empty is set.
+// Makes a window with an empty history. Going back from its last screen does nothing,
+// since nothing in the game sets closes_when_history_empty.
 // @retail 0x23546b
 c_screen_history_channel::c_screen_history_channel()
 {
@@ -719,6 +728,7 @@ void c_screen_history_channel::go_back_by(short count)
 		}
 		if (current)
 		{
+			// Nothing replaces the closing screen, so it is both current and previous until it is freed.
 			previous = current;
 			current->widget_start_animation(_widget_animation_close_on_return);
 		}
@@ -773,6 +783,8 @@ void c_priority_dialog_channel::update()
 	c_window_channel::update();
 }
 
+// The background's fade keys and the dialog window
+
 // Returns the keyframes of the main menu background fade and gives its duration, direction and frame count.
 // Any animation index except NONE plays the opacity keys forward. NONE gives no keyframes.
 // @retail 0x234d9e
@@ -804,6 +816,7 @@ c_dialog_window_channel::c_dialog_window_channel()
 }
 
 // Online prompt and notices
+// The prompt shows that the online menu is available. A notice names the sender of a new message.
 
 enum
 {
@@ -811,7 +824,7 @@ enum
 	k_notification_show_milliseconds = 5000
 };
 
-/* The frame that the notice shows for each e_channel_message_type. */
+/* The frame of the notice's icon for each e_channel_message_type. Types not listed here show the message frame. */
 enum
 {
 	_notification_frame_friend_request = 1,
@@ -986,8 +999,8 @@ void window_channel_show_online_prompt(c_online_notification_channel *channel)
 }
 
 // Shows and updates the online menu prompt while logged on and hides it otherwise.
-// A current or queued screen in this channel, a transition, player registration or match startup
-// also hides it. A previous screen still closing does not hide it by itself.
+// A current or queued screen in this channel, the campaign loading picture, player registration
+// or match startup also hides it. A previous screen still closing does not hide it by itself.
 // @retail 0x23586f
 void window_channel_update_online_prompt(c_online_notification_channel *channel)
 {
@@ -1021,7 +1034,7 @@ void window_channel_poll_notifications(c_online_notification_channel *channel)
 		{
 			long index = 0;
 
-			// Drain at most one notice per online controller on each poll, skipping guests.
+			// Each poll takes at most one message per online controller. Guests receive none.
 			do
 			{
 				if (TEST_FIELD_BIT(g_player_slots[index].live))
@@ -1135,7 +1148,8 @@ int __cdecl screen_compare_widget_depth(void const *first, void const *second)
 	return result;
 }
 
-// Draws visible widgets back to front except during screen transitions.
+// Draws the screen's visible widgets back to front, or nothing while the animated picture of the
+// campaign loading screen runs (g_screen_transition).
 // Collects at most 256 before clipping to the inclusive near and far limits relative to the reference depth.
 // @retail 0x2353a5
 void window_channel_draw_screen(c_ui_screen *screen, long window)

@@ -208,10 +208,10 @@ struct s_light_projection_definition
 	};
 	short kind;  /* e_light_kind */
 	byte unknown06[2];
-	/* The light's radii and distances are scaled by initial_radius_scale while its fraction is 0 and by
-	   radius_scale when it is 1, with a blend of both in between. */
-	real initial_radius_scale;
-	real radius_scale;
+	/* The light's radii and distances are scaled by first_radius_scale while its fraction is 0 and by
+	   second_radius_scale when it is 1, with a blend of both in between. */
+	real first_radius_scale;
+	real second_radius_scale;
 	real shadow_size_bias;  /* a higher value makes the shadow map larger, up to its limit */
 	short shadow_filter_mode;  /* 0 also gives the shadow map a border, k_shadow_filter_mode_none turns filtering off */
 	byte unknown16[2];

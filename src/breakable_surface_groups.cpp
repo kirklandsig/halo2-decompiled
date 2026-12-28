@@ -3,8 +3,8 @@
    The game reads the bits of the whole surfaces through breakable_surface_is_intact. For a network game
    breakable_surface_build_groups, at the end, gives the surfaces of a structure bsp (one section of the level) up
    to 256 slots, in eight groups of 32. Each group is one simulation entity, a record that the host keeps alike on
-   all machines, and sends the state of its surfaces to them. An instance is one placed copy of a piece
-   of scenery. Each copy has its own intact bits. */
+   all machines, and sends the state of its surfaces to them. An instance is one placed copy of geometry that
+   the level repeats. Each copy has its own intact bits. */
 
 #include "game_loop.h"
 #include "structure_geometry.h"
@@ -14,6 +14,7 @@
 #include "simulation_entity_create.h"
 #include "simulation_objects.h"
 #include "bit_vector.h"
+#include "collision_flags.h"
 #include "breakable_surface_places.h"
 #include "port_differences.h"
 
@@ -22,13 +23,8 @@
 
 enum
 {
-	k_breakable_group_count = NUMBEROF(g_breakable_surface_slot_tables.slot_identifiers),
-	k_breakable_surface_slot_count = NUMBEROF(g_breakable_surface_slot_tables.slot_pairs),
-	k_breakable_surface_slot_none = 0xff
+	k_breakable_surface_slot_none = 0xff /* In the byte maps of the slots, a surface without a slot. */
 };
-
-#define k_collision_surface_breakable_flag 8
-#define k_breakable_surfaces_per_group 32
 
 s_bsp3d *g_structure_collision_bsp;
 
@@ -38,23 +34,23 @@ static inline byte *bsp_bit_vector(long instance_index)
 {
 	if (instance_index == NONE)
 	{
-		return ((s_breakable_surface_state *)g_breakable_surface_state)->structure_bits[g_scenario_loaded_structure];
+		return g_breakable_surface_state->structure_bits[g_scenario_loaded_structure];
 	}
-	return &((s_breakable_surface_state *)g_breakable_surface_state)->instance_bits[g_scenario_loaded_structure][instance_index];
+	return &g_breakable_surface_state->instance_bits[g_scenario_loaded_structure][instance_index];
 }
 
 // Deletes the entities of the groups, except on a client, and forgets them.
 // @retail 0x185a30
 void breakable_surface_release_groups(void)
 {
-	for (long i = 0; i < NUMBEROF(g_breakable_surface_slot_tables.slot_identifiers); i++)
+	for (long i = 0; i < NUMBEROF(g_breakable_surface_slot_tables.group_identifiers); i++)
 	{
-		if (g_breakable_surface_slot_tables.slot_identifiers[i] != NONE &&
+		if (g_breakable_surface_slot_tables.group_identifiers[i] != NONE &&
 			g_current_game->simulation_mode != _simulation_distributed_client)
 		{
-			simulation_entity_delete(g_breakable_surface_slot_tables.slot_identifiers[i], i);
+			simulation_entity_delete(g_breakable_surface_slot_tables.group_identifiers[i], i);
 		}
-		g_breakable_surface_slot_tables.slot_identifiers[i] = NONE;
+		g_breakable_surface_slot_tables.group_identifiers[i] = NONE;
 	}
 	g_breakable_surface_slot_tables.active_group_count = 0;
 }
@@ -63,18 +59,19 @@ void breakable_surface_release_groups(void)
 // @retail 0x185a70
 void breakable_surface_clear_mappings(void)
 {
-	for (long i = 0; i < k_breakable_surface_slot_count; i++)
+	for (long i = 0; i < s_breakable_surface_slot_tables::k_surface_slot_count; i++)
 	{
 		g_breakable_surface_slot_tables.slot_pairs[i].breakable_index = NONE;
 		g_breakable_surface_slot_tables.slot_pairs[i].instance_index = NONE;
 	}
-	memset(g_breakable_surface_slot_tables.entry_slots, k_breakable_surface_slot_none,
-		sizeof(g_breakable_surface_slot_tables.entry_slots));
-	memset(g_breakable_surface_slot_tables.owner_entry_slots, k_breakable_surface_slot_none,
-		sizeof(g_breakable_surface_slot_tables.owner_entry_slots));
+	memset(g_breakable_surface_slot_tables.structure_slots, k_breakable_surface_slot_none,
+		sizeof(g_breakable_surface_slot_tables.structure_slots));
+	memset(g_breakable_surface_slot_tables.instance_slots, k_breakable_surface_slot_none,
+		sizeof(g_breakable_surface_slot_tables.instance_slots));
 }
 
-// Builds the groups again for a new structure bsp. Only distributed games need them.
+// Builds the groups again for a new structure bsp. Only distributed games need them. There the host sends
+// changes to the clients. In a synchronous game every machine runs the same ticks.
 // @retail 0x183ee0
 void breakable_surface_initialize_for_bsp(void)
 {
@@ -100,13 +97,14 @@ void breakable_surface_dispose_from_bsp(void)
 void breakable_surface_forget_groups(void)
 {
 	g_breakable_surface_slot_tables.active_group_count = 0;
-	for (long i = 0; i < NUMBEROF(g_breakable_surface_slot_tables.slot_identifiers); i++)
+	for (long i = 0; i < NUMBEROF(g_breakable_surface_slot_tables.group_identifiers); i++)
 	{
-		g_breakable_surface_slot_tables.slot_identifiers[i] = NONE;
+		g_breakable_surface_slot_tables.group_identifiers[i] = NONE;
 	}
 }
 
-// Tells whether a collision face exists, is breakable and has the given breakable number. An instance of NONE
+// Tells whether a collision face exists, is breakable and has the given breakable number. That number is the
+// surface's bit among the intact bits, called bit in breakable_surface_is_intact. An instance of NONE
 // selects the structure itself.
 // @retail 0x183f50
 bool breakable_surface_matches_index(long instance_index, long surface_index, long breakable_index)
@@ -134,7 +132,7 @@ bool breakable_surface_matches_index(long instance_index, long surface_index, lo
 	if (collision_bsp && surface_index >= 0 && surface_index < collision_bsp->surface_count)
 	{
 		s_collision_bsp_surface_view *surface = &collision_bsp->surfaces[surface_index];
-		if ((surface->flags & k_collision_surface_breakable_flag) && surface->breakable_index == breakable_index)
+		if ((surface->flags & (int)k_surface_breakable_flag) && surface->breakable_index == breakable_index)
 		{
 			result = true;
 		}
@@ -181,16 +179,17 @@ long breakable_surface_get_group_entity(long breakable_index, long instance_inde
 	{
 		if (instance_index == NONE)
 		{
-			slot_index = g_breakable_surface_slot_tables.entry_slots[breakable_index];
+			slot_index = g_breakable_surface_slot_tables.structure_slots[breakable_index];
 		}
 		else PORT_IF(breakable_surface_has_place(instance_index, breakable_index))
 		{
-			slot_index = g_breakable_surface_slot_tables.owner_entry_slots[instance_index][breakable_index];
+			slot_index = g_breakable_surface_slot_tables.instance_slots[instance_index][breakable_index];
 		}
 	}
 	if (slot_index != NONE)
 	{
-		result = g_breakable_surface_slot_tables.slot_identifiers[slot_index >> k_bit_vector_dword_shift];
+		// 32 slots make a group, so the bits above the low five number the group.
+		result = g_breakable_surface_slot_tables.group_identifiers[slot_index >> k_bit_vector_dword_shift];
 	}
 	return result;
 }
@@ -209,33 +208,36 @@ PRIVATE inline long group_entity_for_surface_inline(long breakable_index, long i
 	{
 		if (instance_index == NONE)
 		{
-			slot_index = g_breakable_surface_slot_tables.entry_slots[breakable_index];
+			slot_index = g_breakable_surface_slot_tables.structure_slots[breakable_index];
 		}
 		else PORT_IF(breakable_surface_has_place(instance_index, breakable_index))
 		{
-			slot_index = g_breakable_surface_slot_tables.owner_entry_slots[instance_index][breakable_index];
+			slot_index = g_breakable_surface_slot_tables.instance_slots[instance_index][breakable_index];
 		}
 	}
 	if (slot_index != NONE)
 	{
-		result = g_breakable_surface_slot_tables.slot_identifiers[slot_index >> k_bit_vector_dword_shift];
+		// 32 slots make a group, so the bits above the low five number the group.
+		result = g_breakable_surface_slot_tables.group_identifiers[slot_index >> k_bit_vector_dword_shift];
 	}
 	return result;
 }
 
-/* Records the network slot in both tables. The flags track which groups have received a surface,
-   even if the host could not create an entity. Clients temporarily use group numbers as identifiers. */
+/* Gives a surface its network slot and records it in both tables. The first surface of a group also counts
+   the group as active and asks for its entity, which only the host creates. The flags in group_used track
+   which groups have received a surface, even if the host could not create an entity. Clients temporarily use
+   group numbers as identifiers, so that the builder can tell which surfaces already have a slot. */
 __forceinline void slot_assign(long instance_index, long breakable_index, long slot_index, bool *group_used)
 {
-	long group_index = slot_index / k_breakable_surfaces_per_group;
+	long group_index = slot_index / (long)s_breakable_surface_slot_tables::k_surface_group_size;
 
 	if (instance_index == NONE)
 	{
-		g_breakable_surface_slot_tables.entry_slots[breakable_index] = (byte)slot_index;
+		g_breakable_surface_slot_tables.structure_slots[breakable_index] = (byte)slot_index;
 	}
 	else
 	{
-		g_breakable_surface_slot_tables.owner_entry_slots[instance_index][breakable_index] = (byte)slot_index;
+		g_breakable_surface_slot_tables.instance_slots[instance_index][breakable_index] = (byte)slot_index;
 	}
 	// Network updates use the slot to find the breakable surface and its instance.
 	g_breakable_surface_slot_tables.slot_pairs[slot_index].breakable_index = breakable_index;
@@ -246,16 +248,16 @@ __forceinline void slot_assign(long instance_index, long breakable_index, long s
 		g_breakable_surface_slot_tables.active_group_count++;
 		group_used[group_index] = true;
 		if (g_current_game->simulation_mode == _simulation_distributed_client &&
-			group_index >= 0 && group_index < k_breakable_group_count)
+			group_index >= 0 && group_index < s_breakable_surface_slot_tables::k_surface_group_count)
 		{
-			g_breakable_surface_slot_tables.slot_identifiers[group_index] = group_index;
+			g_breakable_surface_slot_tables.group_identifiers[group_index] = group_index;
 		}
 	}
 }
 
 // Numbers the structure's breakable surfaces first, then those of its instances by cluster.
 // A cluster is a region of the level. An instance can belong to several clusters, so the walk
-// skips surfaces whose group already has an identifier.
+// skips surfaces that already have a slot. The sign of that is an identifier for the slot's group.
 // The host requests one entity per group of 32. Clients keep the mappings but clear the temporary
 // identifiers and active group count at the end.
 // @retail 0x185630
@@ -264,16 +266,19 @@ void breakable_surface_build_groups()
 	s_structure_bsp_tag *structure_bsp = g_loaded_level_section;
 	s_bsp3d *collision_bsp = g_structure_collision_bsp;
 	long slot_count = 0;
-	bool group_used[k_breakable_group_count] = { false };
+	bool group_used[s_breakable_surface_slot_tables::k_surface_group_count] = { false };
 
-	// As in the original, once group 7 has an identifier, slot 0xff makes unmapped surfaces look assigned.
+	// An unmapped surface has slot 0xff, so the lookup gives it the identifier of group 7. Once group 7 has one,
+	// normally with the 225th surface, all unmapped surfaces look assigned and get no slot. The original does
+	// the same.
 	// Reserve the first slots for the structure itself.
 	for (long i = 0; i < collision_bsp->surface_count; ++i)
 	{
 		s_collision_bsp_surface_view *surface = &collision_bsp->surfaces[i];
-		if ((surface->flags & k_collision_surface_breakable_flag) &&
+		if ((surface->flags & (int)k_surface_breakable_flag) &&
 			group_entity_for_surface_inline(surface->breakable_index, NONE) == NONE
-			PORT_AND(breakable_surface_can_have_slot(NONE, surface->breakable_index, slot_count, k_breakable_surface_slot_count))
+			PORT_AND(breakable_surface_can_have_slot(NONE, surface->breakable_index, slot_count,
+				s_breakable_surface_slot_tables::k_surface_slot_count))
 			)
 		{
 			slot_assign(NONE, surface->breakable_index, slot_count, group_used);
@@ -282,6 +287,7 @@ void breakable_surface_build_groups()
 	}
 
 	// Instances can occur in several clusters. Skip surfaces whose group already has an identifier.
+	// The second pointer to the level section stands to match the original's code.
 	s_structure_bsp_tag *clusters_view = structure_bsp;
 	for (long cluster_index = 0; cluster_index < clusters_view->cluster_count; ++cluster_index)
 	{
@@ -295,10 +301,10 @@ void breakable_surface_build_groups()
 			for (long j = 0; j < definition->bsp.surface_count; ++j)
 			{
 				s_collision_bsp_surface_view *surface = &definition->bsp.surfaces[j];
-				if ((surface->flags & k_collision_surface_breakable_flag) &&
+				if ((surface->flags & (int)k_surface_breakable_flag) &&
 					group_entity_for_surface_inline(surface->breakable_index, instance_index) == NONE
 					PORT_AND(breakable_surface_can_have_slot(instance_index, surface->breakable_index, slot_count,
-						k_breakable_surface_slot_count))
+						s_breakable_surface_slot_tables::k_surface_slot_count))
 					)
 				{
 					slot_assign(instance_index, surface->breakable_index, slot_count, group_used);
@@ -312,10 +318,10 @@ void breakable_surface_build_groups()
 	if (g_current_game->simulation_mode == _simulation_distributed_client)
 	{
 		g_breakable_surface_slot_tables.active_group_count = 0;
-		for (long i = 0; i < k_breakable_group_count; ++i)
+		for (long i = 0; i < s_breakable_surface_slot_tables::k_surface_group_count; ++i)
 		{
-			g_breakable_surface_slot_tables.slot_identifiers[i] = NONE;
+			g_breakable_surface_slot_tables.group_identifiers[i] = NONE;
 		}
 	}
-	g_breakable_surface_slot_tables.assigned_entry_count = slot_count;
+	g_breakable_surface_slot_tables.assigned_slot_count = slot_count;
 }

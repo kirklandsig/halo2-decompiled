@@ -1,5 +1,7 @@
 // @flags /O2 /GL-
-// Visibility queries test tree node boxes against a sphere or a volume bounded by planes.
+// Finds the pieces of a geometry that a sphere or a volume bounded by planes may touch, for the renderer.
+// The geometry's visibility tree gives the answer. A leaf stands for one piece, a part or a subpart.
+// The queries test the boxes of the tree's branches.
 // Start with havok_tree_collect_in_planes or havok_tree_collect_in_sphere. Each prepares the box test
 // for a walk of the tree in havok_bounds_tree_volume_queries.cpp.
 // One list receives individual leaf indices. The other receives pairs of first and last
@@ -18,10 +20,12 @@ enum
 	k_havok_planes_per_group = 4
 };
 
+// The box of the whole tree spans 2^24 grid units along each axis.
 #define k_havok_tree_root_span 16777216.0f
 
 // This view of s_visibility_sphere_query in visible_geometry_parts.cpp reads its point and radius as one vector to
-// match the original's code.
+// match the original's code. The #define gives the view the record's real name, so the code below writes
+// s_visibility_sphere_query. The other views in this file work the same way.
 #define s_visibility_sphere_vector_view s_visibility_sphere_query
 struct s_visibility_sphere_vector_view
 {
@@ -38,7 +42,8 @@ struct s_havok_tree_header
 	char root[1];
 };
 
-// Each branch has a base leaf index and a grid corner. At the root, the walk shifts each
+// The state of a walk at the root of the tree. Each branch has a base leaf index (offset), a grid corner
+// and the values that commands of the tree store for it. At the root, the walk shifts each
 // coordinate byte left by 16 bits to place it on the fixed-point grid.
 // This view of s_havok_tree_walk_state in havok_bounds_tree_volume_queries.cpp starts at the root.
 #define s_havok_tree_root_state_view s_havok_tree_walk_state
@@ -83,12 +88,12 @@ public:
 	char space_after_scale[0xc];
 	s_visibility_query_list *enclosed_ranges;
 	char space_after_ranges[0xc];
-	s_havok_sphere_walk_center centre;
+	s_havok_sphere_walk_center center;
 	float diameter;
 	__m128 root_lower;
 	__m128 root_upper;
 
-	void havok_tree_collect_touching_sphere(s_havok_tree_walk_state *pending, void const *root, __m128 const *root_box);
+	void havok_tree_collect_touching_sphere(s_havok_tree_walk_state *position, void const *root, __m128 const *root_box);
 };
 #undef c_havok_tree_sphere_setup_view
 
@@ -156,8 +161,8 @@ public:
 			magnitude->y = _mm_and_ps(group->y, *(__m128 const *)normal_magnitude_mask);
 			magnitude->z = _mm_and_ps(group->z, *(__m128 const *)normal_magnitude_mask);
 			magnitude->d = _mm_setzero_ps();
-			// The shuffle masks 0x00, 0x55 and 0xaa repeat the origin's x, y and z coordinates,
-			// respectively, across all four planes.
+			// The shuffles with k_havok_splat_x, k_havok_splat_y and k_havok_splat_z repeat that coordinate of
+			// the origin for all four planes.
 			__m128 const origin = tree->origin;
 			_mm_store_ps(group->d.m128_f32, _mm_add_ps(group->d, _mm_add_ps(_mm_add_ps(
 				_mm_mul_ps(group->x, _mm_shuffle_ps(origin, origin, k_havok_splat_x)),
@@ -167,7 +172,7 @@ public:
 			group->d = _mm_add_ps(distance, group->d);
 		}
 	}
-	void havok_tree_collect_within_planes(s_havok_tree_walk_state *pending, void const *root, s_havok_bounds const *root_box);
+	void havok_tree_collect_within_planes(s_havok_tree_walk_state *position, void const *root, s_havok_bounds const *root_box);
 };
 #undef c_havok_tree_plane_setup_view
 
@@ -182,13 +187,13 @@ void __cdecl havok_tree_collect_in_planes(void *tree_data, s_visibility_plane_qu
 	walk.scale = 1.0f / tree->origin.m128_f32[3];
 	void const *root = tree->root;
 	walk.leaf_indices = leaf_indices;
-	s_havok_tree_walk_state pending;
+	s_havok_tree_walk_state root_state;
 	s_havok_bounds root_box;
 	root_box.lower = _mm_setzero_ps();
 	long const count = query->count;
 	s_havok_plane_quad *group = walk.groups;
 	walk.group_count = 0;
-	// The root box spans 2^24 fixed-point units along each axis.
+	// The root box goes from the tree's origin to the far corner of the grid, in world units.
 	root_box.upper = _mm_set_ps1(walk.scale * k_havok_tree_root_span);
 	long planes_packed = 0;
 	plane3f const *plane = query->planes;
@@ -216,7 +221,7 @@ void __cdecl havok_tree_collect_in_planes(void *tree_data, s_visibility_plane_qu
 	}
 	walk.finish_groups(group, tree);
 	walk.enclosed_ranges = enclosed_ranges;
-	walk.havok_tree_collect_within_planes(&pending, root, &root_box);
+	walk.havok_tree_collect_within_planes(&root_state, root, &root_box);
 }
 
 // Collects the leaves that a sphere may touch. The box test adds opposite corners to get twice the box
@@ -231,15 +236,15 @@ void __cdecl havok_tree_collect_in_sphere(void *visibility_tree, s_visibility_sp
 	walk.scale = 1.0f / tree->origin.m128_f32[3];
 	walk.root_lower = _mm_setzero_ps();
 	walk.leaf_indices = leaf_indices;
-	char const *const &root = tree->root;
+	char const *const &root = tree->root; // The address of the tree's first command.
 	walk.root_upper = _mm_set_ps1(walk.scale * k_havok_tree_root_span);
-	s_havok_tree_walk_state pending;
+	s_havok_tree_walk_state root_state;
 	__m128 const relative = _mm_sub_ps(query->center, tree->origin);
 	__m128 doubled = _mm_add_ps(relative, relative);
-	walk.centre.x = doubled.m128_f32[0];
-	walk.centre.y = doubled.m128_f32[1];
-	walk.centre.z = doubled.m128_f32[2];
+	walk.center.x = doubled.m128_f32[0];
+	walk.center.y = doubled.m128_f32[1];
+	walk.center.z = doubled.m128_f32[2];
 	walk.diameter = query->center.m128_f32[3] + query->center.m128_f32[3];
 	walk.enclosed_ranges = enclosed_ranges;
-	walk.havok_tree_collect_touching_sphere(&pending, root, &walk.root_lower);
+	walk.havok_tree_collect_touching_sphere(&root_state, root, &walk.root_lower);
 }

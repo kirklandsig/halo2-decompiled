@@ -13,5 +13,5 @@
 // @retail 0x2d90e0
 c_havok_text_stream::c_havok_text_stream(char *buffer, long size, s_havok_boolean_flag zero)
 {
-	stream = (c_havok_referenced_object *)new c_havok_buffered_writer(buffer, size, zero.value);
+	destination = (c_havok_referenced_object *)new c_havok_buffered_writer(buffer, size, zero.value);
 }

@@ -169,7 +169,8 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 				networked = true;
 			}
 
-			/* Cutscenes still obey the five-second local limit or the network's tick allowance. */
+			/* Find the most ticks that this frame may run. A local game allows five seconds of ticks. A networked
+			   game allows what the simulation has available. Cutscenes obey this limit too. */
 			if (!networked)
 			{
 				maximum_ticks = globals->ticks_per_second * k_local_tick_limit_seconds;

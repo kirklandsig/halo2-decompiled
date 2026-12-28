@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Loads the game's fonts and decodes character pixels for the font cache. Start at fonts_initialize in
-   font_table_startup.cpp. A change in the font table's timestamp or the selected table's language calls for
-   a fresh copy from disc to the utility drive (z:, room on the hard disk for copies). Background reads load the
+   font_table_startup.cpp. The font table is a text file on the disc that names the font file of each text style.
+   A change in its timestamp or in the selected table's language calls for a fresh copy of the table and the fonts
+   from disc to the utility drive (z:, room on the hard disk for copies). Background reads load the
    font headers and their kerning pairs (how far to move the second of two characters). */
 
 #include "font_loading_storage.h"
@@ -26,22 +27,20 @@
 enum
 {
 	k_file_search_files_only = 0,
-	_async_callback_continue = 0,
-	_async_callback_complete = 1,
 	k_line_spacing_without_font = 10,
 	k_last_character_with_kerning = 0xff,
 	k_kerning_word_shift = 5,
 	k_kerning_bit_mask = 31
 };
 
-extern long g_font_active_locale;
+extern long g_language_of_font_table;
 char const *g_font_maps_directory;
 
 long g_font_index_table[k_font_table_slot_count];
 bool g_font_table_load_attempted;
 
 // Copies a name and terminates it even if it fills the buffer.
-static inline void csstrncpy(char *destination, char const *source, long size)
+static inline void string_copy_bounded(char *destination, char const *source, long size)
 {
 	strncpy(destination, source, size);
 	destination[size - 1] = 0;
@@ -76,34 +75,34 @@ char *font_table_get_name(char *buffer, long buffer_size)
 
 	name[0] = 0;
 	language = language_get_code(get_current_language());
-	if (g_font_active_locale != _language_english)
+	if (g_language_of_font_table != _language_english)
 	{
-		csstrncpy(name, "font_table", sizeof(name));
+		string_copy_bounded(name, "font_table", sizeof(name));
 		if (*language)
 		{
 			string_append_suffix(name, "_");
 			string_append_suffix(name, language);
 		}
 		string_append_suffix(name, ".txt");
-		if (g_font_active_locale == NONE)
+		if (g_language_of_font_table == NONE)
 		{
 			path[0] = 0;
-			csstrncpy(path, g_font_disc_directory, sizeof(path));
+			string_copy_bounded(path, g_font_disc_directory, sizeof(path));
 			string_append_suffix(path, name);
 			file_ref_clear(&reference);
 			file_ref_set_name(&reference, path);
 			if (file_ref_exists(&reference))
-				g_font_active_locale = get_current_language();
+				g_language_of_font_table = get_current_language();
 			else
-				g_font_active_locale = _language_english;
+				g_language_of_font_table = _language_english;
 		}
 	}
-	if (g_font_active_locale == _language_english)
+	if (g_language_of_font_table == _language_english)
 	{
-		csstrncpy(name, "font_table", sizeof(name));
+		string_copy_bounded(name, "font_table", sizeof(name));
 		string_append_suffix(name, ".txt");
 	}
-	csstrncpy(buffer, name, buffer_size);
+	string_copy_bounded(buffer, name, buffer_size);
 	return buffer;
 }
 
@@ -217,9 +216,10 @@ bool file_read_string(s_file_location const *reference, long size, char *buffer)
 	return result;
 }
 
-/* Counts up to k_font_table_slot_count distinct names and writes at most maximum_count file references.
-   The first name keeps its case. Later names are lowercased before comparison. The original table text
-   stays intact for the copy to the utility drive. */
+/* Splits the text of a font table into file names and makes a reference in directory for each distinct name.
+   Returns the number of distinct names, at most k_font_table_slot_count. Writes at most maximum_count
+   references to files. The first name keeps its case. Later names are lowercased before comparison.
+   The original table text stays intact for the copy to the utility drive. */
 // @retail 0x121790
 long font_table_parse(char const *text, s_file_location const *directory, s_file_location *files, long maximum_count)
 {
@@ -277,17 +277,17 @@ static inline void font_copy_wait(bool volatile *done)
 // The first call checks the disc.
 static __forceinline long font_table_get_language(void)
 {
-	if (g_font_active_locale == NONE)
+	if (g_language_of_font_table == NONE)
 	{
 		char name[k_file_path_capacity];
 		font_table_get_name(name, sizeof(name));
 	}
-	return g_font_active_locale;
+	return g_language_of_font_table;
 }
 
-// Returns true if the disc table's time and language match the saved preferences or if every
-// font copy reports success. A match skips the copy without checking the files on the utility drive.
-// When either value changes, copies the table and its fonts anew. First deletes up to 11 files
+// Copies the font table and its fonts from the disc to the utility drive if the table's time or language
+// differs from the saved preferences. A match skips the copy without checking the files on the utility drive.
+// Returns true on a match or if every font copy reports success. A fresh copy first deletes up to 11 files
 // from the cache directory, regardless of name. Clearing the saved language makes an interrupted
 // copy retry at startup. Failure to read the table's time or text or to open a font returns false.
 // A reported font copy failure also returns false. A short write can count as a successful copy.
@@ -348,7 +348,8 @@ bool fonts_copy_to_utility_drive(void)
 			long count = font_table_parse(text, &source, source_files, k_font_table_slot_count);
 			font_table_parse(text, &destination, destination_files, k_font_table_slot_count);
 
-			// Both the table and the fonts are opened with _async_file_only_if_absent.
+			// Delete old files or create the directory. The copies of the table and the fonts are opened
+			// with _async_file_only_if_absent, which fails if the file exists.
 			if (file_ref_exists(&destination))
 			{
 				s_file_location old_files[k_font_table_slot_count];
@@ -365,7 +366,7 @@ bool fonts_copy_to_utility_drive(void)
 			{
 				char name[k_file_path_capacity];
 				font_table_get_name(name, sizeof(name));
-				csstrncpy(path, g_font_cache_directory, sizeof(path));
+				string_copy_bounded(path, g_font_cache_directory, sizeof(path));
 				string_append_suffix(path, name);
 			}
 			file_ref_clear(&output);
@@ -467,7 +468,7 @@ void font_header_load(long file_index, char const *name, bool wait)
 	// A failed open clears it. Reading the header leaves it set.
 	*(volatile bool *)&entry->is_requested = true;
 	memset(&task, 0, sizeof(task));
-	csstrncpy(task.font_header_load.name, name, sizeof(task.font_header_load.name));
+	string_copy_bounded(task.font_header_load.name, name, sizeof(task.font_header_load.name));
 	task.font_header_load.font_index = file_index;
 	entry->file.handle = INVALID_HANDLE_VALUE;
 	entry->task = async_task_submit(wait ? k_font_waited_read_priority : k_font_read_priority, &task,
@@ -559,6 +560,7 @@ short font_get_kerning(s_font_header const *header, dword first_character, dword
 	return result;
 }
 
+// The pixels of a character are stored as a series of one-byte codes.
 // Each code uses two bits for the format and six for a run length or two three-bit fields.
 enum
 {

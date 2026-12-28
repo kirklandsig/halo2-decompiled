@@ -63,7 +63,7 @@
 #include "object_function_lookup.h"
 #include "color_interpolation.h"
 #include "object_attachment.h"
-#include "object_default_placement.h"
+#include "object_placement_flags.h"
 #include "object_base_type.h"
 #include "game_engine_shared_rules.h"
 
@@ -515,14 +515,13 @@ void light_animation_apply(s_light_animation const *animation, long seed, real r
 		time = (((seed * k_light_animation_seed_multiplier) & k_light_animation_time_mask) %
 			(k_seconds_per_minute * g_game_time_globals->ticks_per_second) +
 			g_game_time_globals->game_time) * g_game_time_globals->seconds_per_tick;
-	// Each byte pointer addresses a curve block. The intensity curve also needs its scalar bounds.
 	// Texture offsets require consecutive U and V records even when the count is one.
 	if (animation->intensity_count > 0)
 	{
-		byte *function = animation->intensity;
+		s_function_data *function = animation->intensity;
 		real value = tag_function_evaluate_fraction(function, time, range_blend);
 		// A function that gives a number maps it to its range.
-		s_function_header *header = ((s_function_data *)function)->header;
+		s_function_header *header = function->header;
 		if (!(header->flags & k_function_output_kind_mask))
 		{
 			real low = header->minimum;
@@ -545,9 +544,9 @@ void light_animation_apply(s_light_animation const *animation, long seed, real r
 	}
 	if (animation->texture_offset_count > 0)
 	{
-		byte *function = animation->texture_offsets;
+		s_function_data *function = animation->texture_offsets;
 		texture_offsets[0] = tag_function_evaluate((s_tag_data *)function, time, range_blend);
-		texture_offsets[1] = tag_function_evaluate((s_tag_data *)(function + sizeof(s_function_data)), time, range_blend);
+		texture_offsets[1] = tag_function_evaluate((s_tag_data *)(function + 1), time, range_blend);
 	}
 }
 #pragma inline_depth()
@@ -907,7 +906,7 @@ void light_compute_bounding_sphere(long light_index)
 		real radius = (definition->flags & k_light_without_second_color_flag) ? shape.sphere.primary_color_radius :
 			(shape.sphere.primary_color_radius > shape.sphere.secondary_color_radius ?
 				shape.sphere.primary_color_radius : shape.sphere.secondary_color_radius);
-		radius *= definition->radius_scale;
+		radius *= definition->second_radius_scale;
 		radius = radius > definition->minimum_radius ? radius : definition->minimum_radius;
 		if (light->frame.clip_distance > 0.0f)
 		{
@@ -941,7 +940,7 @@ void light_compute_bounding_sphere(long light_index)
 		corner.z = g_real_math_origin3d->z + unit.k * shape.cone.far_distance;
 		light_offset_point(&corner, &shape.right, side_sign * width * 0.5f, &corner);
 		light_offset_point(&corner, &light->frame.up, up_sign * height * 0.5f, &corner);
-		real radius = (real)(sqrt(corner.z * corner.z + corner.y * corner.y + corner.x * corner.x) * definition->radius_scale);
+		real radius = (real)(sqrt(corner.z * corner.z + corner.y * corner.y + corner.x * corner.x) * definition->second_radius_scale);
 		radius = radius > definition->minimum_radius ? radius : definition->minimum_radius;
 		if (light->frame.clip_distance > 0.0f)
 		{
@@ -1488,8 +1487,8 @@ void __stdcall light_update_color_and_intensity(long light_index)
 	light->secondary_color.blue = PIN(light->secondary_color.blue, 0.0f, 1.0f);
 	real intensity = light->intensity * k_light_intensity_multiplier;
 	light->intensity = PIN(intensity, 0.0f, k_light_maximum_intensity);
-	light->frame.radius_scale = (1.0f - light->fraction) * definition->initial_radius_scale +
-		definition->radius_scale * light->fraction;
+	light->frame.radius_scale = (1.0f - light->fraction) * definition->first_radius_scale +
+		definition->second_radius_scale * light->fraction;
 	if ((light->flags & k_light_datum_enabled_flag) && light->frame.radius_scale > 0.0f &&
 		(light->primary_color.red != 0.0f || light->primary_color.green != 0.0f || light->primary_color.blue != 0.0f ||
 			light->secondary_color.red != 0.0f || light->secondary_color.green != 0.0f || light->secondary_color.blue != 0.0f))

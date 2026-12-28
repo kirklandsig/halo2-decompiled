@@ -46,8 +46,8 @@ void game_state_profile_read(long profile_index, void *state, long size)
 }
 
 // Writes a game state to a profile, waits and returns true if the write or reservation succeeds.
-// A NULL state reserves space for the state and its signature. A file that is already large enough
-// stays unchanged.
+// A NULL state only reserves space for the state and its signature. In that case a file that is already
+// large enough stays unchanged. A state that is not NULL is written whatever the size of the file.
 // @retail 0x124840
 bool game_state_profile_write(long profile_index, void const *state, long header_size, long total_size)
 {

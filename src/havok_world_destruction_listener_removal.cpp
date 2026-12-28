@@ -7,7 +7,7 @@
 // Clears the destruction listener's slot. The callback must be registered.
 // A failed lookup returns -1, so the write would clear the pointer just before the array.
 // @retail 0x30c470
-void c_havok_world_listener_list::detach(void *callback)
+void c_havok_world_destruction_listener_list::detach(void *callback)
 {
 	entries[find(callback)] = 0;
 }

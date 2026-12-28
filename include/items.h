@@ -6,13 +6,13 @@
 #define ITEMS_H
 
 /* Flags in an item's flags word (s_item_data in items.cpp). Pickup and drop change the low byte.
-   The campaign cleanup bit allows a player's dropped weapon to be cleaned up even with ammunition left.
-   The last two constants test the same bit in the word and high byte. */
+   The cleanup bit lets the campaign clean up a player's dropped weapon even with ammunition left.
+   Its second constant is the same bit in the high byte of the word. */
 enum
 {
 	k_item_carried_flag = 1,
-	k_item_campaign_cleanup = 0x100,
-	k_item_allow_cleanup_high = k_item_campaign_cleanup >> 8
+	k_item_campaign_cleanup_flag = 0x100,
+	k_item_campaign_cleanup_high_flag = k_item_campaign_cleanup_flag >> 8
 };
 
 union point3f;
@@ -24,9 +24,9 @@ extern s_item_type_definition g_object_type_item;
 /* True if a unit carries the item and has not stowed it. A hidden weapon still counts as held in hand. */
 bool __fastcall item_is_held_in_hand(long item_index);
 
-/* Gives the place where the marker of an objective belongs: at the carrier's head while the item is
-   carried and at the item itself when it is loose. */
-void __fastcall item_get_carried_position(long item_index, point3f *position);
+/* Writes the world position of a loose item or, for a carried one, of its carrier's head. The markers over flags,
+   bombs and balls stand there, and the test for items that fell out of the level uses it too. */
+void __fastcall item_get_position_or_carrier_head(long item_index, point3f *position);
 
 /* Returns true and writes the first active item with a running countdown. On failure leaves the index alone. */
 bool __stdcall items_find_detonating(long *item_index);

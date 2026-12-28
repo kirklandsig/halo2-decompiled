@@ -2,7 +2,8 @@
    A region is a named part. A permutation is one choice for that part.
    A variant determines which choices can appear together across regions.
    Objects supply names as string handles. Each lookup returns an index in the
-   corresponding list, or NONE if the lookup fails. */
+   corresponding list, or NONE if the lookup fails. model_index is the tag index of the model, as in
+   s_object_definition::model_tag_index. NONE is allowed and fails the lookup. */
 
 #ifndef MODEL_NAME_LOOKUP_H
 #define MODEL_NAME_LOOKUP_H

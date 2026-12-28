@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
-// Removing an action preserves the order of the island's remaining actions, clears the action's
-// owner and marks the island for a split check.
+// Takes an action out of its simulation island. An action updates one or more bodies each step and
+// links them, so that they stay in one island. The island's remaining actions keep their order.
+// The removal clears the action's owner and marks the island for a split check. That check
+// splits the island if its bodies now form separate groups.
 #include "havok_simulation_island.h"
 
 struct s_havok_detachable_island_action

@@ -1,6 +1,7 @@
-/* Behavior slot layouts, flags and joint constants for collecting an ally into a vehicle,
+/* Behavior slot layouts, flags and invitation settings for collecting an ally into a vehicle,
    entering a vehicle and flipping an overturned vehicle. A driver can offer a seat to an ally,
-   and an actor seeking a seat can ask for a flip first. */
+   and an actor seeking a seat can ask for a flip first. A joint is the record shared by the
+   actors that take part in one behavior together. */
 
 #ifndef ACTOR_VEHICLE_SLOTS_H
 #define ACTOR_VEHICLE_SLOTS_H
@@ -10,11 +11,7 @@
 enum
 {
 	k_vehicle_invitation_priority = 3,
-	k_vehicle_minimum_participants = 1,
-	k_vehicle_joint_behavior = 1,
-	_vehicle_joint_inviting = 0,
-	_vehicle_joint_active = 1,
-	_vehicle_joint_ending = 2
+	k_vehicle_minimum_participants = 1
 };
 
 /* Scripted entry skips the far radius, speed and minimum vitality checks when joining.
@@ -28,25 +25,29 @@ enum
 	_entry_may_switch_bit = 3,
 	_entry_scripted_bit = 6,
 	k_entry_check_range_flag = 1,
-	k_entry_hold_position_flag = 2,
-	k_entry_near_seat_flag = 1 << _entry_near_seat_bit,
-	k_entry_may_switch_flag = 1 << _entry_may_switch_bit,
-	k_entry_has_vehicle_flag = 0x20,
+	k_entry_hold_position_flag = 2, /* The actor stays where it is instead of walking to the seat. */
+	k_entry_near_seat_flag = 1 << _entry_near_seat_bit, /* The actor is close enough to turn the way it will enter. */
+	k_entry_may_switch_flag = 1 << _entry_may_switch_bit, /* It may look for another seat if it loses its choice. */
+	k_entry_has_vehicle_flag = 0x20, /* object_index holds a vehicle. An actor without one takes the leader's. */
 	k_entry_scripted_flag = 1 << _entry_scripted_bit
 };
 
 #define k_invited_vehicle_near_radius 11.0f
 #define k_invited_vehicle_far_radius 14.0f
 
+/* How far one actor has come in a flip. Has push position means that it has a place to walk to.
+   In place means that it has arrived there. Was in place stays set after the arrival, so coming near
+   the position again counts as arrival. Ready means that it has also faced the push direction.
+   k_flip_has_push_position_flag is the bit has_push_position in s_vehicle_flip_place. */
 enum
 {
 	k_flip_has_vehicle_flag = 1,
 	k_flip_in_place_flag = 2,
 	k_flip_ready_flag = 4,
 	k_flip_was_in_place_flag = 8,
-	k_flip_has_position_flag = 0x10,
+	k_flip_has_push_position_flag = 0x10,
 	k_flip_arrival_flags = k_flip_in_place_flag | k_flip_was_in_place_flag,
-	k_flip_progress_flags = k_flip_arrival_flags | k_flip_ready_flag | k_flip_has_position_flag
+	k_flip_progress_flags = k_flip_arrival_flags | k_flip_ready_flag | k_flip_has_push_position_flag
 };
 
 /* A driver keeps the ally it is fetching in the collection behavior's slot. */
@@ -66,7 +67,8 @@ CHECK_SIZE(s_vehicle_collect_slot, sizeof(s_slot));
 CHECK_OFFSET(s_vehicle_collect_slot, ally_index, 0x10);
 CHECK_OFFSET(s_vehicle_collect_slot, has_started_approach, 0x17);
 
-/* The actor can choose a seat on an attached unit. The far radius applies when joining,
+/* The seat an actor means to enter and the limits on its approach. The actor can choose
+   a seat on an attached unit. The far radius applies when joining,
    the near radius while walking to the seat. Both are in world units. */
 struct s_seat_selection
 {
@@ -85,8 +87,10 @@ struct s_seat_selection
 CHECK_OFFSET(s_seat_selection, approach_ticks, 0x14);
 CHECK_OFFSET(s_seat_selection, entry_direction, 0x18);
 
-/* Each participant keeps its own seat choice. s_vehicle_enter_slot in ai_script_commands.cpp sets
-   individual bits. The enter_vehicle order in command_scripts.cpp sets them in selection.flags. */
+/* The slot of an actor that enters a vehicle. Each participant keeps its own seat choice.
+   s_vehicle_enter_slot in ai_script_commands.cpp is a second view of this slot. It names the bits
+   of selection.flags one by one. The enter_vehicle order in command_scripts.cpp sets them
+   in selection.flags. */
 struct s_vehicle_entry_slot
 {
 	s_joint_behavior_state joint;
@@ -95,7 +99,8 @@ struct s_vehicle_entry_slot
 CHECK_SIZE(s_vehicle_entry_slot, sizeof(s_slot));
 CHECK_OFFSET(s_vehicle_entry_slot, selection, 0x1c);
 
-/* The entry trigger sets the vehicle. The flip behavior fills in the actor's place beside it.
+/* The vehicle an actor helps to flip and the place where it stands to push. The entry trigger
+   sets the vehicle. The flip behavior fills in the actor's place beside it.
    The union keeps the original compiler's bitfield writes separate from the short flag updates. */
 struct s_vehicle_flip_place
 {

@@ -8,9 +8,11 @@
 void __cdecl havok_box_sphere_closest_points(
 	void const *box_body, void const *sphere_body, void const *input, void *collector);
 
-/* Casts the box along the input path against the sphere. Internally it casts the sphere along the
+/* Casts the box along the input path against the sphere. The collector receives the hit, with the
+   fraction of the path in the fourth component of its point. Internally it casts the sphere along the
    reversed path and restores box-first results. The optional start collector receives the starting
-   contact if its separation is below tolerance, even on a miss. */
+   contact if its separation is below tolerance, even on a miss. The point of that contact is shifted
+   by the path times the signed separation. */
 void __cdecl havok_box_sphere_linear_cast(
 	void const *box_body, void const *sphere_body, void const *input, void *collector, void *start_collector);
 

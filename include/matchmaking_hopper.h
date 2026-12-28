@@ -71,7 +71,7 @@ struct s_matchmaking_hopper_teams
 	byte unknown605[3];
 	long party_team_minimum;
 	long party_team_maximum;
-	long party_team_spread; /* limit on the last qualifying party's size minus the first one's */
+	long party_team_spread; /* the last such party in roster order can have at most this many players more than the first */
 };
 
 /* One playlist in the loaded list. The game keeps these settings in memory and reads the
@@ -91,7 +91,7 @@ struct s_matchmaking_hopper
 	char highest_matched_level[k_matchmaking_hopper_level_count];
 
 	/* Only a new high in player count restarts both the gather timeout and the start delay. */
-	long gather_time_limit_milliseconds; /* The host can extend the wait for more players. */
+	long gather_time_limit_milliseconds; /* The host adds a random adjustment that can lengthen or shorten the wait. */
 	long maximum_start_delay_milliseconds; /* Built-in playlists scale the delays below from this value. */
 	/* Milliseconds by player count minus one. A full game starts at once.
 	   k_matchmaking_hopper_no_start marks counts outside the allowed range. */

@@ -1,4 +1,6 @@
-/* Casualties and sightings govern when actors call out an assault. */
+/* The group assault, one state shared by the whole map. Casualties start it. Its time limit or losing
+   sight of the targets ends it. While it is active, actors with a target can run the behavior in
+   actor_behavior_group_assault.cpp. Actors call out its start and its end. */
 
 #ifndef AI_ASSAULT_H
 #define AI_ASSAULT_H

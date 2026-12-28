@@ -21,7 +21,7 @@ void clump_actor_iterator_begin(long clump_index, s_iterator *iterator)
 
 // Returns the next actor of the clump and keeps its index in the iterator, or returns null at the end.
 // @retail 0x26bdd0
-s_actor_view *clump_advance_member_walk(s_iterator *iterator)
+s_actor_view *clump_actor_iterator_step(s_iterator *iterator)
 {
 	s_actor_view *actor = NULL;
 	long index = iterator->next;
@@ -36,7 +36,8 @@ s_actor_view *clump_advance_member_walk(s_iterator *iterator)
 	return actor;
 }
 
-// Starts the contact walk at the first prop reference on this actor's list.
+// Starts a walk over the actor's prop references at the first one on its list.
+// actor_prop_iterator_step gives them one by one.
 // @retail 0x26be00
 void actor_prop_iterator_begin(long actor_index, s_iterator *iterator)
 {
@@ -46,17 +47,17 @@ void actor_prop_iterator_begin(long actor_index, s_iterator *iterator)
 
 // Returns the actor's next prop reference and keeps its index in the iterator, or returns null at the end.
 // @retail 0x26be30
-s_prop_datum *actor_advance_contact_walk(s_iterator *iterator)
+s_prop_datum *actor_prop_iterator_step(s_iterator *iterator)
 {
-	s_prop_datum *node = NULL;
+	s_prop_datum *prop_ref = NULL;
 	long index = iterator->next;
 
 	if (index != NONE)
 	{
-		node = (s_prop_datum *)(g_prop_references->data + (index & k_record_pool_index_mask) * sizeof(s_prop_datum));
+		prop_ref = (s_prop_datum *)(g_prop_references->data + (index & k_record_pool_index_mask) * sizeof(s_prop_datum));
 		iterator->index = index;
-		iterator->next = node->next_index;
+		iterator->next = prop_ref->next_index;
 	}
 
-	return node;
+	return prop_ref;
 }

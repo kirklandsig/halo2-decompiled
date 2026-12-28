@@ -1,6 +1,9 @@
-/* When a fixed body enters or leaves the world, the pair recorder skips other fixed bodies.
-   It queues each remaining pair change on the other body's island and lists each affected island once.
-   An island groups bodies that the solver processes together. */
+/* Records for queuing pair changes on islands when a fixed body enters or leaves the world.
+   A pair is two collidables whose bounding boxes overlap. A change adds or removes a pair.
+   A collidable is the part of a body that holds its collision shape and pair link.
+   An island groups bodies that the solver processes together.
+   The recorder itself is c_havok_pair_island_recorder in pair_island_recorder.h. It skips other fixed bodies.
+   It queues each remaining pair change on the other body's island and lists each affected island once. */
 
 #ifndef HAVOK_PAIR_RECORDER_H
 #define HAVOK_PAIR_RECORDER_H
@@ -9,7 +12,8 @@
 #include "layout_checks.h"
 #include "havok_growable_array.h"
 
-/* Both additions and removals use links embedded in the two collidables. */
+/* Two collidables whose bounding boxes start or stop overlapping.
+   Both additions and removals use links embedded in the two collidables. */
 struct s_havok_broadphase_collision_pair
 {
 	struct s_havok_broadphase_pair_link *first;
@@ -18,13 +22,14 @@ struct s_havok_broadphase_collision_pair
 
 HAVOK_GROWABLE_ARRAY(s_havok_removed_pair_array, s_havok_broadphase_collision_pair);
 
-/* Append a copy of the pair to the island's pending removals. */
+/* An island seen through its queue of pairs that stop overlapping. */
 class c_havok_island_pair_removals
 {
 public:
-	char unknown0[0x8c];
+	char island_fields_before_pairs[0x8c];
 	s_havok_removed_pair_array pairs;
 
+	/* Appends a copy of the pair to the queue. */
 	void havok_island_queue_pair_removal(s_havok_broadphase_collision_pair const *pair);
 };
 
@@ -32,21 +37,23 @@ CHECK_OFFSET(c_havok_island_pair_removals, pairs, 0x8c);
 
 HAVOK_GROWABLE_ARRAY(island_pair_additions, s_havok_broadphase_collision_pair);
 
-/* The recorder keeps this island pointer for both queues. Insertion drains the additions at
+/* An island seen through its queue of added pairs.
+   The recorder keeps this island pointer for both queues. Insertion drains the additions at
    0x80 through pairs and removal uses s_havok_island_pending_removals at 0x8c. */
 struct s_havok_island_pair_queue
 {
-	char unknown0[0x80];
+	char island_fields_before_pairs[0x80];
 	island_pair_additions pairs;
 };
 
-/* The recorder skips fixed owners and queues other changes on the owner's island. */
+/* The body that owns a collidable. The recorder skips fixed owners and queues other changes on the owner's
+   island. */
 struct s_havok_pair_owner_entity
 {
-	char unknown0[0x40];
+	char entity_fields_before_fixed[0x40];
 	bool fixed;
-	char unknown41[3];
-	s_havok_island_pair_queue *group;
+	char padding_after_fixed[3];
+	s_havok_island_pair_queue *island;
 };
 
 /* A pair points here, inside its collidable. The recorder uses only the address. */
@@ -55,7 +62,8 @@ struct s_havok_broadphase_pair_link
 	long sweep_box_index;
 };
 
-/* The pair filter steps back by this header to reach the collidable from its endpoint. */
+/* The part of a collidable that precedes its pair link. The dispatcher steps back by this header
+   to reach the collidable from its endpoint before it calls the pair filter. */
 struct s_havok_collidable_shape_header
 {
 	s_havok_collidable_body body;
@@ -81,12 +89,12 @@ struct s_havok_affected_island_list
 	HAVOK_GROWABLE_ARRAY_MEMBERS(s_havok_island_pair_queue *)
 
 	/* Return the first matching index or NONE. */
-	__forceinline long index_of(s_havok_island_pair_queue *group) const
+	__forceinline long index_of(s_havok_island_pair_queue *island) const
 	{
 		long const &count = size;
 		for (long i = 0; i < count; i++)
 		{
-			if (data[i] == group)
+			if (data[i] == island)
 			{
 				return i;
 			}
@@ -95,11 +103,11 @@ struct s_havok_affected_island_list
 	}
 
 	/* Adds each island's queue only once. */
-	__forceinline void add(s_havok_island_pair_queue *group)
+	__forceinline void add(s_havok_island_pair_queue *island)
 	{
-		if (index_of(group) == NONE)
+		if (index_of(island) == NONE)
 		{
-			append_copy(group);
+			append_copy(island);
 		}
 	}
 };
@@ -111,7 +119,7 @@ class c_havok_pair_recorder_view
 public:
 	long listener_vtable;
 	s_havok_pair_collidable *body;
-	s_havok_affected_island_list groups;
+	s_havok_affected_island_list islands;
 
 	/* Return the collidable paired with the tracked body.
 	   The tracked body can occupy either position in the pair. */

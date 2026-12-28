@@ -81,7 +81,7 @@ PRIVATE __forceinline void scripted_vector_scale(vector3f const *vector, real sc
 }
 
 /* Sets an object's linear velocity from speeds along its forward, left and up axes. A squared speed
-   above 0.0001 also wakes the object and its parents and requests a late update. */
+   above 0.0001 also wakes the object and its parents and requests a late update, the one after physics. */
 // @retail 0x10b010
 void object_set_velocity_along_axes(long object_index, real forward_speed, real left_speed, real up_speed)
 {

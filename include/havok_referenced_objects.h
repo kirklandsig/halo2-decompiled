@@ -6,6 +6,9 @@
 
 #include "globals.h"
 
+/* The numbers called memory class or tag mark what a block is for. The two words mean the same.
+   Release a raw block with the size and the number it was allocated with.
+   The masks and flags among them serve the scratch stack and the arrays. */
 #define k_havok_reference_memory_class 0x10
 #define k_havok_pair_agent_memory_class 0x1a
 #define k_havok_contact_manager_memory_class 0x1d

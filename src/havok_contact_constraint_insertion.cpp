@@ -82,7 +82,8 @@ long s_havok_contact_constraint_prefix::add(s_havok_solver_contact_point **point
 	sizes.operation_bytes = 0;
 	sizes.result_count = 0;
 	// The island needs the peak for the whole constraint after insertion. The other three
-	// fields count only the extra space. The 0xb0 includes the new point's 0x30 bytes.
+	// fields count only the extra space. The 0xb0 is 0x30 bytes for the new point,
+	// 0x60 for the two sliding friction rows and 0x20 for the turning friction row.
 	sizes.maximum_term_bytes = property_count * k_contact_linear_row_term_bytes + k_added_contact_base_maximum_term_bytes;
 	// Each point needs a row along its contact normal. The second also reserves a row for turning friction.
 	if (property_count == 1)
@@ -100,7 +101,8 @@ long s_havok_contact_constraint_prefix::add(s_havok_solver_contact_point **point
 	solver_data.flags |= k_solver_flags_point_added;
 	long index = points.size;
 	s_havok_solver_contact_point *added_point = havok_constraint_append_contact_point(points);
-	// The update view splits the array into three fields. The owning constraint names the whole array.
+	// s_havok_contact_constraint_prefix splits the property array into three fields.
+	// c_havok_contact_constraint names the same memory as one array.
 	s_havok_contact_property *added_property = havok_contact_properties_insert_space(
 		&((c_havok_contact_constraint *)this)->properties, index, 1);
 	added_property->impulse = 0;

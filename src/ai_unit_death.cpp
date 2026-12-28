@@ -12,17 +12,16 @@
 #include "vocalization_queue.h"
 #include "ai_event_dispatch.h"
 #include "ai_clumps.h"
+#include "damage.h"
 
 enum
 {
-	_damage_category_single_incident_outside_combat = 3,
-	_damage_category_triple_incident_outside_combat = 4,
-	_damage_category_driver_credit = 9,
 	_dialogue_unit_death = 0
 };
 
 // Clears the dead unit's queued speech, requests a death line and notifies the dead actor's clump.
-// The death line carries any team incident. A notified clump passes it to the allegiance system
+// If an allied team killed an actor, the death line can carry a team incident. The allegiance system counts
+// incidents, and enough of them can break the alliance. A notified clump passes the incident to that system
 // without testing whether any individual actor can hear the line.
 // @retail 0x1c95d0
 void ai_on_unit_killed(long unit_index, long attacker_index, short damage_category, real amount)
@@ -46,6 +45,7 @@ void ai_on_unit_killed(long unit_index, long attacker_index, short damage_catego
 				{
 					// Keep both pool lookups written out for the original compiler.
 					// The low word of each handle selects the clump or prop record.
+					// counts_as_triple_incident first holds whether the victim's clump is outside combat.
 					// Categories 3, 4 and 9 require a clump outside combat. An incident normally
 					// counts three times outside combat and once otherwise. Category 3 counts once if it qualifies.
 					bool counts_as_triple_incident = false;
@@ -72,6 +72,7 @@ void ai_on_unit_killed(long unit_index, long attacker_index, short damage_catego
 						incident_payload.stalk_prop_ref_index = NONE;
 						incident_payload.attacker_team = killer->team;
 						incident_payload.victim_team = unit->team;
+						// This gives _incident_triple or _incident_single.
 						incident_payload.incident_type = counts_as_triple_incident != 0;
 						has_incident = true;
 					}

@@ -5,14 +5,17 @@
 #define HAVOK_BODY_MOTION_ENTITY_H
 
 #include "layout_checks.h"
-#include "havok_tagged_objects.h"
+#include "havok_physics_entity.h"
 #include "havok_world_object_descriptions.h"
 #include "havok_entity_lifetime_events.h"
 
 class c_havok_body_motion;
 class c_havok_body_motion_type;
 
-/* The body owns its current motion. A fixed or keyframed motion can retain the dynamic one it replaced. */
+/* The body owns its current motion. A fixed or keyframed motion can retain the dynamic one it replaced.
+   c_havok_entity_configuration in havok_world_object_descriptions.h shows the same fields up to
+   contact_report_delay. That header explains the parent, the broad phase types, the material kinds
+   and the unit of the delay. */
 class c_havok_rigid_body : public c_havok_physics_entity
 {
 public:
@@ -40,7 +43,7 @@ public:
 		c_havok_body_motion *motion;
 		c_havok_body_motion_type *active_motion_object;
 	};
-	/* Motion changes set this for fixed bodies. */
+	/* True for a fixed body. The constructor and every motion change set it. */
 	bool is_immovable;
 	char unknown41[3];
 	/* The island groups the bodies that sleep and wake together. Null outside an island. */
@@ -76,18 +79,20 @@ CHECK_SIZE(c_havok_rigid_body, 0xa0);
 class c_havok_shape_bounds_source;
 struct s_havok_motion_sphere;
 
-/* The sweep radius encloses the shape about the body's centre of mass. */
+/* A view of a rigid body with only its shape and its motion. havok_motion_compute_bounding_radius sets the
+   motion's sweep radius: the radius of a sphere around the center of mass that encloses the shape. The motion
+   uses it to estimate travel due to rotation. */
 class c_havok_motion_radius_calculator
 {
 public:
-	char unknown0[0xc];
+	char body_before_shape[0xc];
 	c_havok_shape_bounds_source *shape;
-	char unknown10[0x2c];
-	s_havok_motion_sphere *bound;
+	char body_before_motion[0x2c];
+	s_havok_motion_sphere *motion;
 
 	void havok_motion_compute_bounding_radius();
 };
 CHECK_OFFSET(c_havok_motion_radius_calculator, shape, 0xc);
-CHECK_OFFSET(c_havok_motion_radius_calculator, bound, 0x3c);
+CHECK_OFFSET(c_havok_motion_radius_calculator, motion, 0x3c);
 
 #endif

@@ -39,7 +39,7 @@
 
 #include "matrix_products.h"
 #include "simulation_entity_create.h"
-#include "object_default_placement.h"
+#include "object_placement_flags.h"
 #include "object_cluster_walk.h"
 #include "havok_component_removal.h"
 #include "havok_component_insertion.h"

@@ -25,7 +25,8 @@ static __forceinline c_havok_keyframed_motion *havok_simple_contact_get_motion(s
 	return motion;
 }
 
-// Project the velocity of B relative to A onto the contact normal at the contact point.
+// Returns how fast the two bodies approach each other at the contact point. This is the velocity of B relative to A,
+// projected onto the contact normal. It is positive while they approach if the normal points from B to A.
 // Keeping both velocities local to this helper isolates them from the event callbacks.
 static __forceinline float havok_contact_get_closing_speed(s_havok_contact_entity const *entity_a,
 	s_havok_contact_entity const *entity_b, s_havok_contact_point_plane const *point)

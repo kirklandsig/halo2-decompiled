@@ -16,8 +16,11 @@
 #include "online_session_search.h"
 #include "session_search_results.h"
 
-// Advances the search and returns true to request another update after a selection, a reported error
-// or a return to the choice of hosting or searching. A selection counts even if joining fails.
+// Starts the party host's search, joins the session that it selects and publishes the progress.
+// The queries and probes advance in session_search_update, which c_session_state_matchmaking::update
+// calls before this step while the search is active.
+// Returns true to request another update after a selection, a reported error or a return to the choice
+// of hosting or searching. A selection counts even if joining fails.
 // The party host asks the first qualifying session to reserve places.
 // Every machine leaves the previous match before joining another. The host can search while
 // that match closes. It waits to select a result until the match state is zero
@@ -80,6 +83,7 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 					details.search_time = (long)time(NULL) - state->search_epoch_time;
 					memcpy(details.common_group_id, setup->common_group_id, sizeof(details.common_group_id));
 					s_session_id party_id = *network_session_get_id(party);
+					// The arguments true and NONE reserve places for the listed players with no time limit.
 					if (network_session_join(match, _network_session_type_online, destination.uses_local_addresses,
 						(const XNKID *)destination.session_id, (const XNKEY *)destination.session_key,
 						(const s_session_member_identity *)destination.host_address,

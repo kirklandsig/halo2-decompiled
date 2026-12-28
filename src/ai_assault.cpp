@@ -1,5 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-// The AI's group assault and its callouts. Start at ai_assault_update.
+// Starts and ends the AI's group assault and has actors call out both. Start at ai_assault_update.
+// The whole map shares one assault. While it is active, actors with a target can run the behavior in
+// actor_behavior_group_assault.cpp, which also reports their sightings in was_target_seen.
+// actor_release_and_unlink counts the casualties that start it.
 
 #include "ai_assault.h"
 #include "character_tag_accessors.h"
@@ -22,8 +25,8 @@ enum
 	k_assault_casualty_threshold = 3,
 	k_unassigned_speaker_byte = 0xff,
 	k_assault_dialogue_priority = 0xe,
-	_dialogue_assault_waiting = 0x10,
-	_dialogue_assault_active = 0x11,
+	k_assault_end_fallback_line = 0x10, /* indices in the global dialogue table */
+	k_assault_start_fallback_line = 0x11,
 	_assault_limit_on_sighting = 0,
 	_assault_limit_unseen = 1,
 	_assault_limit_duration = 2
@@ -100,10 +103,10 @@ void ai_assault_update()
 				if (actor->unit_index != NONE)
 				{
 					if (ASSAULT_STATE->phase == _assault_waiting)
-						unit_dialogue_submit_fallback_then_entry(_dialogue_assault_waiting, NONE,
+						unit_dialogue_submit_fallback_then_entry(k_assault_end_fallback_line, NONE,
 							actor->unit_index, k_assault_dialogue_priority, NULL);
 					else
-						unit_dialogue_submit_fallback_then_entry(_dialogue_assault_active, NONE,
+						unit_dialogue_submit_fallback_then_entry(k_assault_start_fallback_line, NONE,
 							actor->unit_index, k_assault_dialogue_priority, NULL);
 				}
 			}
@@ -154,7 +157,8 @@ reset:
 
 #undef ASSAULT_STATE
 
-// The character's assault bit controls both casualty counting and eligibility to speak.
+// The flags of the character's general settings (s_actor_creation_definition), with the assault bit
+// as a field of its own. The bit controls both casualty counting and eligibility to speak.
 struct s_ai_assault_flags
 {
 	dword other0 : _character_assault_bit;

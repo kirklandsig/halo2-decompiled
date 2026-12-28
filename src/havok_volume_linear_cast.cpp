@@ -1,11 +1,13 @@
 // @flags /O2 /GL-
-// A linear cast tests a query shape along a straight path. The broad phase finds bodies whose bounds
-// overlap the swept box. The world selects a cast function for each pair of shape kinds.
+// A linear cast tests a query volume along a straight path and reports what it hits. The volume is a collision
+// shape placed in the world that keeps a list of the bodies overlapping it. The broad phase finds bodies whose
+// bounds overlap the swept box. The world's dispatcher has a cast function for each pair of shape kinds.
 #include "havok_linear_cast_path.h"
 #include "placed_query_shape.h"
 #include "havok_dispatcher_views.h"
 #include "layout_checks.h"
 
+// What the caller asks of a cast: where it ends, the least approach that counts and the tolerance.
 // The caller supplies the start separately. The destination is a world position.
 // The pair test reads minimum_approach as a float and rejects motion that closes the gap by too little.
 struct s_havok_volume_cast_request
@@ -115,7 +117,8 @@ void c_havok_linear_cast_volume::havok_transform_volume_linear_cast(__m128 const
 	}
 }
 
-// Tests the volume along the path and sends the resulting contacts to the caller.
+// Tests the volume along the path from start. Sends hits along the path to collector and contacts at the
+// start to the optional start_collector.
 void c_contact_query_transform_volume::cast_bodies(__m128 const *start, s_havok_volume_cast_request const *cast,
 	void *collector, void *start_collector)
 {

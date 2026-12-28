@@ -32,7 +32,8 @@ public:
 
 /* The recorder saves the labels and timing marks for one simulation step.
    It copies first_header_data_word and second_header_data_word unchanged into each block header.
-   The save routine does not interpret either word. */
+   The save routine does not interpret either word. The header also holds the addresses of first_label
+   and second_label. The save keeps a copy of both labels in the store. */
 class c_havok_timing_recorder : public c_havok_timing_label_store
 {
 public:

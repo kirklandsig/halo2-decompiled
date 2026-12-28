@@ -3,7 +3,7 @@
 
 #ifndef HAVOK_JOINT_TYPES_H
 #define HAVOK_JOINT_TYPES_H
-#include "havok_constraint_dependencies.h"
+#include "havok_contact_row_builder.h"
 
 enum
 {
@@ -16,8 +16,9 @@ enum
 	k_havok_prismatic_results = 7
 };
 
-/* A spring description starts with zero pivots and zero rest length. s_havok_spring_anchors
-   uses typed body pointers to measure the distance between the pivots. */
+/* A spring description starts with zero pivots and zero rest length. s_havok_spring_anchors in
+   havok_constraint_builders.h is a view of the same record with typed body pointers. It sets
+   rest_length to the distance between the pivots in world space. */
 struct s_havok_spring_description : s_havok_rigid_constraint_description
 {
 	__m128 pivot_a;
@@ -50,7 +51,8 @@ struct s_havok_prismatic_description : s_havok_rigid_constraint_description
 	s_havok_prismatic_description();
 };
 
-/* Each joint reserves one result per solver row. The ball and socket joint always passes its
+/* A ball and socket joint holds the two pivots together and leaves the bodies free to turn.
+   Like the other joints, it reserves one result per solver row. It always passes its
    validity check, regardless of the pivot positions. */
 class c_havok_ball_socket : public c_havok_rigid_constraint
 {

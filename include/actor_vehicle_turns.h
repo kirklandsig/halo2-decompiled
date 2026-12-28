@@ -12,8 +12,11 @@ enum
 	k_first_steering_pass = 0
 };
 
-#define k_turn_default_gain 4.02f
-#define k_turn_default_full_throttle_speed 6.0f
+/* Throttle correction for vehicle settings without a positive full_throttle_speed, in turns and in strafing
+   (actor_vehicle_strafing.cpp). The gain scales the response to the difference between the requested and the
+   measured speed. */
+#define k_default_throttle_correction_gain 4.02f
+#define k_default_full_throttle_speed 6.0f
 
 /* The driver scores candidate arcs and keeps the chosen turn in the actor.
    exit_direction is the planned final facing. A clearance test can shorten the arc without changing it.
@@ -60,7 +63,8 @@ bool __fastcall actor_vehicle_is_turn_clear(
    Test the highest scoring arc first. Accept it if it counts as clear.
    A blocked arc can still win if it ranks first again after the clearance penalty.
    Between path updates, keep the turn until the vehicle nearly faces or passes its exit.
-   Pass zero saves the previous throttle. Throttle ranges from -1 to 1.
+   The pass argument counts the steering passes within one tick. The first, number zero, saves
+   the previous throttle. Throttle ranges from -1 to 1.
    Reverse arcs request full reverse speed. Speed correction can also give a forward arc
    negative throttle when the vehicle travels too fast.
    With no positive score, set is_blocked_out and leave facing and throttle unchanged.

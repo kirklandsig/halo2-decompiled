@@ -583,9 +583,6 @@ void visibility_window_queue_push(s_visibility_window_queue *buffer, short windo
 
 /* ---- the local players ---- */
 
-/* how camera_observer_is_near_point measures: 0 leaves the distance as it is */
-enum { _camera_distance_with_zoom = 1 };
-
 /* Returns the next assigned local user index after index, or NONE if none remains.
    Pass NONE to start with the first assigned user.
    This file keeps its own loop to match the original's code. */

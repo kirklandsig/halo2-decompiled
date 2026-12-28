@@ -31,7 +31,10 @@ inline __m128 havok_box_face_transform_point(c_query_transform const *transform,
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
+// The corner found, in the frames of both boxes, and the face that it faces. This is a view of
+// s_havok_box_contact_candidate.
 // Axes zero through two name faces on the first box and three through five on the second.
+// face_sign is 1 or -1, the sign of the offset from the first center to the second along the face axis.
 struct s_havok_box_face_candidate
 {
 	__m128 first_point;

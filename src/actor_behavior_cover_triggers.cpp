@@ -138,7 +138,7 @@ bool __stdcall actor_search_choose_next_point(long actor_index, long prop_ref_in
 			}
 		}
 
-		// A dynamic position has no scenario area to remember.
+		// Only points within this travel distance of the actor qualify.
 		s_firing_position_candidate_view entry;
 		request.maximum_distance = k_search_maximum_distance;
 		bool has_reusable_path_data;
@@ -149,6 +149,7 @@ bool __stdcall actor_search_choose_next_point(long actor_index, long prop_ref_in
 			&entry, (long *)&reference, scratch, &has_reusable_path_data);
 		if (!REFERENCE_EQUAL(reference, g_firing_position_none) && !(reference.block_or_type & k_dynamic_firing_position_flag))
 		{
+			// A dynamic position has no scenario area to remember, so the test above excludes it.
 			// A permanent path point starts a definition that also names its cluster and sector.
 			s_firing_position_source_record const *definition = (s_firing_position_source_record const *)entry.path_position;
 			view->search_mode = _search_investigation_point;
@@ -175,6 +176,8 @@ bool __stdcall actor_search_choose_next_point(long actor_index, long prop_ref_in
 }
 
 // Returns continue until the actor can update its path, then searches once for a point and returns NONE.
+// The point goes into the tracking record. This behavior does not move the actor.
+// The search group then tries inspect and track_target, which do.
 // It waits only while the actor remembers the target or is regaining contact.
 // A missing target or tracking record ends the behavior immediately.
 // @retail 0x1b6c90
@@ -539,6 +542,7 @@ s_slot_trigger_handler g_actor_behavior_cover_outmatched =
 	_behavior_cover_outmatched, _slot_trigger, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0, actor_behavior_cover_outmatched_trigger
 };
 
+// As a mask, NONE sets every bit. This trigger is allowed in every alert state, on foot or in any seat.
 s_slot_trigger_handler g_actor_behavior_cover_unreachable =
 {
 	_behavior_cover_unreachable, _slot_trigger, NONE, k_initial_decision_stamp, 0, actor_behavior_cover_unreachable_trigger
@@ -592,7 +596,7 @@ static c_slot_mask_initializer actor_cover_rear_initialize_mask(g_actor_behavior
 
 s_slot_child g_actor_behavior_cover_group_child_table[] =
 {
-	{_behavior_take_vehicle, k_child_can_interrupt_flag, _vehicle_board_timer, {0}, k_board_retry_seconds, 0, 0},
+	{_behavior_boarding_vehicle, k_child_can_interrupt_flag, _vehicle_board_timer, {0}, k_board_retry_seconds, 0, 0},
 	{_behavior_cover_melee, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
 	{_behavior_vehicle_grenade, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
 	{_behavior_crouch_trigger, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},

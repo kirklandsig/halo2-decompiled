@@ -66,8 +66,8 @@ void hkWorld::havok_world_deactivate_island(c_havok_body_group *island)
 }
 
 // Wakes an island by moving it to the active list and resets both sleep timers before world and body
-// listeners run. After the callbacks, another island finding a pair with this one must queue the pair
-// here until this island can accept pairs directly again.
+// listeners run. After the callbacks it clears can_add_pairs_directly. Until this island's next broad phase
+// sweep, the search for overlapping boxes, other islands must put their new pairs with it in its queue.
 // @retail 0x30ccd0
 void hkWorld::havok_world_activate_island(c_havok_body_group *island)
 {

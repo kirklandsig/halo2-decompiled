@@ -75,7 +75,9 @@ public:
 	c_havok_collision_body_pair_collector *collector;
 };
 
-/* Move the point along the normal to the other body, reverse the normal and copy back the caller's limit. */
+/* Swap the two bodies of a closest point back before forwarding it. The reported point lies on body B of
+   the swapped query. Move it along the normal to the other body, reverse the normal and copy back the
+   caller's limit. */
 class c_havok_flip_point_collector : public c_havok_collision_point_collector
 {
 public:
@@ -89,8 +91,10 @@ public:
 	c_havok_collision_point_collector *collector;
 };
 
-/* Add the original cast displacement times the fourth position component, reverse the normal
-   and copy back the limit. Even the starting contact uses this calculation with its signed separation. */
+/* Swap the two bodies of a cast hit back before forwarding it. The swapped query moves the other body
+   along the reversed path. To undo that, add the original cast displacement times the fourth position
+   component, reverse the normal and copy back the limit. Even the starting contact uses this calculation
+   with its signed separation. */
 class c_havok_flip_cast_collector : public c_havok_collision_point_collector
 {
 public:

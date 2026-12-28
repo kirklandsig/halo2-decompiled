@@ -203,19 +203,19 @@ void actor_neutralize_unit_controls(long unit_index)
 }
 
 // Returns the common object fields, including the parent link used to find the root.
-PRIVATE inline s_object_common_datum *actor_query_object(long index)
+PRIVATE inline s_object_common_datum *object_get_common(long object_index)
 {
-	return (s_object_common_datum *)ai_object_get(index);
+	return (s_object_common_datum *)ai_object_get(object_index);
 }
 
 /* Follow attachments to the outermost parent. An unattached object's index or NONE stays unchanged. */
-PRIVATE inline long actor_query_root(long index)
+PRIVATE inline long object_get_root_inlined(long object_index)
 {
 	long result = NONE;
-	while (index != NONE)
+	while (object_index != NONE)
 	{
-		result = index;
-		index = actor_query_object(index)->parent_index;
+		result = object_index;
+		object_index = object_get_common(object_index)->parent_index;
 	}
 	return result;
 }
@@ -230,7 +230,7 @@ void actor_sample_object_motion(long object_index, s_actor_perception_origin *sa
 	// The sample pointer stays on the stack to match the original's code.
 	s_actor_perception_origin *const *sample_reference = &sample;
 	point3f *point_output = &(*sample_reference)->sight_point;
-	s_object_common_datum *object = actor_query_object(object_index);
+	s_object_common_datum *object = object_get_common(object_index);
 	object_get_world_position(object_index, &(*sample_reference)->position);
 	(*sample_reference)->object_forward = object->forward;
 	if ((1 << object->object_type) & k_object_unit_mask)
@@ -242,7 +242,7 @@ void actor_sample_object_motion(long object_index, s_actor_perception_origin *sa
 	else
 		memcpy(point_output, &point_output[1], sizeof(point3f)); /* Copy sample->position, which follows the sight point. */
 	object_root_read_velocities(object_index, &(*sample_reference)->velocity, NULL);
-	s_object_common_datum *root = actor_query_object(actor_query_root(object_index));
+	s_object_common_datum *root = object_get_common(object_get_root_inlined(object_index));
 	(*sample_reference)->location = root->location;
 }
 
@@ -468,7 +468,7 @@ void actor_clear_bsp_locations(long actor_index)
 	s_iterator iterator;
 	actor_prop_iterator_begin(actor_index, &iterator);
 	s_prop_datum *prop_ref;
-	while ((prop_ref = actor_advance_contact_walk(&iterator)) != NULL)
+	while ((prop_ref = actor_prop_iterator_step(&iterator)) != NULL)
 	{
 		// Props updated every tick and references without tracking use the shared observation.
 		// All other references use the actor's private observation.
@@ -614,7 +614,7 @@ void __stdcall actor_release_and_unlink(long actor_index, bool count_casualty)
 	// Free prop references and any private tracking records.
 	s_iterator prop_walk;
 	actor_prop_iterator_begin(actor_index, &prop_walk);
-	while (actor_advance_contact_walk(&prop_walk))
+	while (actor_prop_iterator_step(&prop_walk))
 	{
 		actor_on_prop_reference_removed(actor_index, prop_walk.index);
 		s_prop_node_view *node = prop_node_get(prop_walk.index);

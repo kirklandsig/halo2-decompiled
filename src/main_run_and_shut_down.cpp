@@ -47,6 +47,8 @@ PRIVATE void main_loop_unused_noop(void)
 {
 }
 
+// A row of g_game_subsystem_callback_table as the shutdown loop sees it. It runs from one dispose callback
+// to the next.
 // The compiler needs the reverse walk to start at the callback itself and step by whole rows.
 struct s_subsystem_dispose_view
 {

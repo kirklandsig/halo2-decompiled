@@ -1,4 +1,7 @@
-/* A tree collision agent caches its last search box and keeps one agent per candidate child.
+/* The collision agent for a pair of bodies whose second shape is a tree. An agent is the object that answers
+   the collision queries of one pair and finds its contacts. A tree is a shape with many child shapes, which
+   it finds by searching a box. Start at c_havok_bounded_pair_agent.
+   The agent caches its last search box and keeps one agent per candidate child.
    Children rejected by the collision filter share an empty agent.
    Each key identifies a child shape in the tree. Queries report hits to collectors.
    Collision updates append contacts to a shared list. */
@@ -39,7 +42,8 @@ struct s_havok_child_agent_array
 	}
 };
 
-/* The array returns its initial stack block on destruction, even if it has grown into another block. */
+/* A temporary array on the allocator's stack, in which an update builds the new list of child agents.
+   The array returns its initial stack block on destruction, even if it has grown into another block. */
 struct s_havok_stack_child_agents : s_havok_child_agent_array
 {
 	s_havok_child_agent_entry *stack_block;
@@ -49,7 +53,8 @@ struct s_havok_stack_child_agents : s_havok_child_agent_array
 	~s_havok_stack_child_agents();
 };
 
-/* Selects ascending unsigned key order for the tree search. */
+/* An empty argument of the key sort below. The sort only passes it on and always puts the unsigned keys in
+   ascending order. The merge of the new keys with the old agents needs that order. */
 struct s_havok_child_key_order
 {
 };
@@ -57,12 +62,14 @@ struct s_havok_child_key_order
 /* Sorts keys[low] to keys[high], both included, in ascending order. */
 void __cdecl havok_child_keys_sort_range(unsigned long *keys, int low, int high, s_havok_child_key_order order);
 
-/* The part of the agent that is destroyed after the child array is freed. It is a class of its own to match
-   the original's code. The constructor does not set the reference count. */
-class c_havok_tree_agent_base : public c_sized_reference_base
+/* The base of the tree agent and of the capsule pair agent. It holds the reference header and the pair's contact
+   manager, as c_havok_pair_agent_with_contact_manager in pair_agent_base.h does for other agents. It is a class of
+   its own to match the original's code. In the tree agent it is destroyed after the child array is freed. The
+   constructor does not set the reference count. */
+class c_havok_agent_with_contact_manager : public c_sized_reference_base
 {
 public:
-	c_havok_tree_agent_base(long manager)
+	c_havok_agent_with_contact_manager(long manager)
 		: c_sized_reference_base(c_havok_referenced_object::preserve_reference()), contact_manager(manager) {}
 
 	/* Each child agent receives the pair's contact manager. */
@@ -74,7 +81,7 @@ struct s_havok_tree_body_view;
 struct s_havok_tree_filter_context;
 
 /* The pair owns the child agents and remembers the search bounds in the tree frame. */
-class c_havok_bounded_pair_agent : public c_havok_tree_agent_base
+class c_havok_bounded_pair_agent : public c_havok_agent_with_contact_manager
 {
 public:
 	HAVOK_REFERENCED_NEW(k_havok_pair_agent_memory_class)

@@ -5,31 +5,34 @@
 
 #include "base_definitions.h"
 #include "layout_checks.h"
+#include "structure_geometry.h"
 
-#define k_collision_model_bsp_entry_size 0x44
-#define k_collision_model_bsp_data_offset 4
+struct s_bsp_shape_storage;
 
-/* The node moves this collision tree (BSP) with the object. The BSP and physics tree arrays run in parallel. */
+/* A collision tree (BSP) of the model and the node that moves it with the object. A BSP divides space with planes,
+   and its leaves lead to the surfaces to collide with. */
 struct s_collision_model_bsp_entry
 {
 	signed char node_index;
 	byte unknown01[3];
-	byte data[0x40];
+	s_bsp3d bsp;
 };
-CHECK_SIZE(s_collision_model_bsp_entry, k_collision_model_bsp_entry_size);
-CHECK_OFFSET(s_collision_model_bsp_entry, data, k_collision_model_bsp_data_offset);
+CHECK_SIZE(s_collision_model_bsp_entry, 0x44);
+CHECK_OFFSET(s_collision_model_bsp_entry, bsp, 0x4);
 
-/* Each region has one or more versions, called permutations. Each has its own collision trees. */
+/* One version of a region of the model, called a permutation, with the collision trees of its own. Entry i of
+   bsp_trees has the room and the search code for the physics shapes of entry i of bsps. */
 struct s_permutation_physics_shapes
 {
 	long unknown00;
 	long bsp_count;
 	s_collision_model_bsp_entry *bsps;
 	long bsp_tree_count;
-	byte *bsp_trees;
+	s_bsp_shape_storage *bsp_trees; /* level_collision_shape.h */
 };
 CHECK_SIZE(s_permutation_physics_shapes, 0x14);
 
+/* A part of the model. The object chooses one permutation for each region. */
 struct s_collision_model_region
 {
 	long name;
@@ -38,6 +41,7 @@ struct s_collision_model_region
 };
 CHECK_SIZE(s_collision_model_region, 0xc);
 
+/* The start of a collision model tag, up to its regions. */
 struct s_collision_model_regions_view
 {
 	byte unknown00[0x1c];

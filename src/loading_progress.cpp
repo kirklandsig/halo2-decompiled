@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Tells the callbacks that are set which stage of a long loading begins and which one ends. */
+/* Tells the callbacks that are set which stage of a long loading begins and which one ends.
+   No function in src/ sets a callback, so nothing shows these stages.
+   The percentage on the loading screen is a separate subject, in loading_progress_text.cpp. */
 
 #include "base_definitions.h"
 #include "globals.h"

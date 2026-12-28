@@ -84,8 +84,6 @@ enum
 	_animation_dive_back = 0x9000011,
 	_animation_dive_left = 0x9000012,
 	_animation_dive_right = 0xa000013,
-	_impulse_blend_short = 1,
-	_impulse_blend_long = 2,
 	_perch_variant_2 = 2,
 	_unit_mode_ignores_facing = 0x6000084,
 	_animation_mode_retreat = 0x4000089
@@ -569,7 +567,7 @@ bool actor_approach_perch(long actor_index, vector3f *facing, short *movement_ax
 		{
 			*facing = direction;
 			*movement_axis = _movement_axis_forward;
-			actor->can_look_freely = false;
+			actor->can_turn_freely = false;
 		}
 
 		if (heading_distance3d(&actor->position, &target) < k_perch_request_distance)
@@ -1003,7 +1001,7 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
 	vector3f movement;
 	vector3f facing = actor->forward;
 	movement = *g_real_math_zero_vector3d;
-	actor->can_look_freely_byte = false;
+	actor->can_turn_freely_byte = false;
 
 	// Distance uses the actor's horizontal position and, when available, the height of the unit's root node.
 	point3f position = actor->position;
@@ -1354,7 +1352,7 @@ bool __stdcall actor_try_obstacle_transition(long actor_index, short obstacle_ac
 				*movement_axis_out = _movement_axis_forward;
 				*movement_out = *g_real_math_zero_vector3d;
 				actor->requires_precise_facing = true;
-				actor->can_look_freely = false;
+				actor->can_turn_freely = false;
 				actor->is_moving = false;
 			}
 

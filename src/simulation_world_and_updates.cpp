@@ -210,7 +210,7 @@ void simulation_controller_initialize(s_simulation_controller *controller, c_sim
 bool simulation_view_get_connection_statistics(c_simulation_view *view,
 	long *delay, long *rate, long *received_rate, long *loss_percent)
 {
-	s_network_observer *observer = g_simulation_session_tracker->channel_monitor;
+	s_network_observer *observer = g_simulation_session_tracker->observer;
 	bool result = false;
 	long measured_delay;
 	real assigned_rate;
@@ -2298,7 +2298,7 @@ void simulation_begin_map(void)
 		s_simulation_world_owner *watcher = g_simulation_session_tracker;
 		watcher->world = SIMULATION_WORLD;
 		watcher->session = 0;
-		watcher->channel_monitor = 0;
+		watcher->observer = 0;
 		simulation_watcher_reset(watcher);
 		simulation_watcher_initialize_machines(g_simulation_session_tracker);
 		game_results_start();

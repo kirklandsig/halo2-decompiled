@@ -25,7 +25,7 @@ plane3f *__fastcall bsp3d_get_plane(s_bsp3d const *, long, plane3f *plane)
 }
 void __fastcall decal_flatten_point(real const *, short, bool, point2f *) { corners_seen++; }
 
-static s_bsp_part level_bsp;
+static s_collision_mesh_view level_bsp;
 static s_collision_surface surfaces[SURFACES];
 static s_collision_edge edges[SURFACES * CORNERS];
 

@@ -6,6 +6,8 @@
 
 class c_havok_wrapped_ray_target;
 
+// The query body for the wrapped child. A query body names the shape under test, its key, its placement
+// and the query body of its parent.
 // The child inherits the wrapper's key and placement. Its parent points back to the wrapper's query body.
 class c_havok_wrapper_ray_body
 {
@@ -53,7 +55,8 @@ c_havok_ray_test_result c_havok_child_shape_wrapper::cast_ray(s_havok_shape_ray_
 	return target->cast_ray(ray, hit);
 }
 
-// Passes the ray to the child with a new query body. Its parent points to the wrapper's
+// Tests the ray against the wrapped child, which reports its hits to the collector.
+// The child gets a new query body. Its parent points to the wrapper's
 // query body, so a hit identifies the child as part of the wrapper.
 // @retail 0x2fc0a0
 void c_havok_child_shape_wrapper::collect_hit(void const *ray, const s_shape_query_body *body, void *collector) const

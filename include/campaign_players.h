@@ -71,7 +71,9 @@ s_campaign_respawn __fastcall campaign_respawn_begin();
 bool __fastcall campaign_respawn_must_wait(s_campaign_respawn const *respawn, long player_index, bool *failed);
 
 /* Keeps the unit of a player for a respawn and returns true if the campaign has extra players: two of them can need their
-   units back at the same time. The unit follows its player through a change of slots and a checkpoint. */
+   units back at the same time. The unit follows its player through a change of slots and a checkpoint.
+   target_index is the object given as the target of the placement, or NONE. If it is NONE after the first spawn,
+   the function also requests another placement (campaign_retry_placement). */
 bool __fastcall campaign_keep_unit(long player_index, long unit_index, long target_index);
 
 /* Prepends the available units and returns true for a campaign with extra players, even if no units

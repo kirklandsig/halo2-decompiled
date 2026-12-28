@@ -91,12 +91,12 @@ void character_physics_set_mode(void *state, long mode)
 		case _biped_physics_flying:
 			break;
 
-		case _biped_physics_ragdoll:
+		case _biped_physics_fallen:
 			break;
 
 		case _biped_physics_animation:
 		case _biped_physics_vertical_animation:
-			character_physics_end_animation_tracking(physics_state->header.object_index, (s_tracked_point *)&physics_state->mode_state);
+			character_physics_end_animation_tracking(physics_state->header.object_index, (s_animation_tracking_state *)&physics_state->mode_state);
 			break;
 
 		case _biped_physics_lunge:
@@ -122,7 +122,7 @@ void character_physics_set_mode(void *state, long mode)
 		physics_state->mode_state.recovery_angular_velocity = *g_real_math_zero_vector3d;
 		break;
 
-	case _biped_physics_ragdoll:
+	case _biped_physics_fallen:
 		biped_ragdoll_reset(&physics_state->mode_state.ragdoll);
 		break;
 
@@ -135,7 +135,7 @@ void character_physics_set_mode(void *state, long mode)
 	{
 		point3f point;
 		object_get_world_position(physics_state->header.object_index, &point);
-		character_physics_begin_animation_tracking((s_tracked_point *)&physics_state->mode_state, &point,
+		character_physics_begin_animation_tracking((s_animation_tracking_state *)&physics_state->mode_state, &point,
 			new_mode_byte == _biped_physics_vertical_animation);
 		break;
 	}
@@ -148,7 +148,7 @@ void character_physics_set_mode(void *state, long mode)
 	byte current_mode = physics_state->header.mode;
 
 	if (old_mode != current_mode &&
-		(old_mode == _biped_physics_ragdoll || current_mode == _biped_physics_ragdoll ||
+		(old_mode == _biped_physics_fallen || current_mode == _biped_physics_fallen ||
 		old_mode == _biped_physics_animation || old_mode == _biped_physics_vertical_animation ||
 		current_mode == _biped_physics_animation || current_mode == _biped_physics_vertical_animation))
 	{
@@ -176,7 +176,7 @@ void character_physics_update_contacts(void *physics, s_biped_physics_result *re
 		break;
 	case _biped_physics_flying:
 		break;
-	case _biped_physics_ragdoll:
+	case _biped_physics_fallen:
 		biped_ragdoll_update_support(&state->mode_state.ragdoll, (dword *)result, (byte const *)input);
 		break;
 	case _biped_physics_animation:
@@ -299,19 +299,19 @@ void character_physics_select_animation_direction(const byte *state, s_biped_phy
 		case _biped_physics_flying:
 			character_physics_select_flight_direction((s_biped_movement_input const *)movement_input, output);
 			break;
-		case _biped_physics_ragdoll:
+		case _biped_physics_fallen:
 			break;
 		case _biped_physics_lunge:
 			biped_lunge_set_step_direction((s_biped_movement_input *)movement_input, output);
 			break;
 		case _biped_physics_animation:
 			character_physics_choose_vertical_direction(output,
-				(s_tracked_point const *)&((s_character_physics_component const *)state)->mode_state,
+				(s_animation_tracking_state const *)&((s_character_physics_component const *)state)->mode_state,
 				(s_biped_movement_input const *)movement_input);
 			break;
 		case _biped_physics_vertical_animation:
 			character_physics_choose_vertical_direction(output,
-				(s_tracked_point const *)&((s_character_physics_component const *)state)->mode_state,
+				(s_animation_tracking_state const *)&((s_character_physics_component const *)state)->mode_state,
 				(s_biped_movement_input const *)movement_input);
 			break;
 		default:
@@ -617,10 +617,10 @@ void character_physics_update_orientation(void *physics, vector3f const *forward
 			(vector3f *)up, (vector3f *)forward, movement_input);
 		break;
 	case _biped_physics_flying:
-		character_physics_orient_flyer((vector3f *)forward, (vector3f *)up, (byte *)movement_input,
-			&((s_character_physics_component *)physics)->mode_state.flight_recovery_ticks);
+		character_physics_orient_flyer((vector3f *)forward, (vector3f *)up, movement_input,
+			(s_character_flight_recovery *)&((s_character_physics_component *)physics)->mode_state.flight_recovery_ticks);
 		break;
-	case _biped_physics_ragdoll:
+	case _biped_physics_fallen:
 		biped_ragdoll_align_to_ground((vector3f *)forward, (vector3f *)up, movement_input);
 		break;
 	case _biped_physics_animation:

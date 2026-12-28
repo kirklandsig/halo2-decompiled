@@ -1,5 +1,5 @@
-/* The value that a function of the script language returns, for the PC version. Some of the console's functions set only
-   the low byte or the low word and leave the rest to chance. */
+/* Fills the unused upper bytes of the value that a built-in script function returns, for the PC version. Some of the
+   console's functions set only the low byte or the low word and leave the rest to chance. */
 
 #ifndef HS_RETURNED_VALUE_H
 #define HS_RETURNED_VALUE_H

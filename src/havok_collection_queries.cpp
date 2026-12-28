@@ -1,9 +1,12 @@
 // @flags /O2 /GL- /GX
-// Havok, the physics library, tests a shape collection against another shape.
-// havok_collection_agent_closest_points calls the agents stored for this pair.
-// havok_collection_query_closest_points filters children by key and selects a test by the
-// two shape types on each call. The collectors at the end restore the caller's order when
-// the collection comes second. Each query records start and end marks when the timing buffer has room.
+// Havok, the physics library, tests a shape collection against another shape: for contacts, closest points,
+// penetrations and hits along a straight path (a linear cast).
+// There are two ways to do it. Functions named havok_collection_agent_ call the child agents stored for this pair,
+// starting with havok_collection_agent_collect_contacts. Functions named havok_collection_query_ need no agent.
+// They filter the children by key and select a test by the two shape types on each call, as in
+// havok_collection_query_closest_points.
+// The collectors at the end restore the caller's order when the collection comes second.
+// Each query records start and end marks when the timing buffer has room.
 // havok_collection_agent_cleanup releases the child agents and destroys their owner.
 // Collection and multisphere agents share this function because their child arrays have the same layout.
 
@@ -108,7 +111,8 @@ struct s_havok_early_out_collector
 	bool early_out;
 };
 
-// This view of c_havok_list_child_agent in havok_shape_list_agent_queries.cpp has the collection's signatures for the
+// The #define gives the class below the name c_havok_list_child_agent, the type of the stored child agents.
+// This view of the class in havok_shape_list_agent_queries.cpp has the collection's signatures for the
 // same slots to match the original's code.
 #define c_havok_collection_child_agent_view c_havok_list_child_agent
 class c_havok_collection_child_agent_view
@@ -206,8 +210,9 @@ void __cdecl havok_collection_query_closest_points(s_havok_collection_query_side
 	havok_timer_try_append("Et");
 }
 
-// Tests whether the first stored child hits the other body as it moves along a straight path.
-// This test runs once per stored entry. As in the original, the entry pointer never advances.
+// Casts the collection against the other body along a straight path, but tests only its first stored child.
+// This test runs once per stored entry. As in the original, the entry pointer never advances,
+// so the other children are never tested.
 // The optional start_collector receives closest points at the start of the path.
 // @retail 0x2ebf50
 void c_havok_collection_agent::havok_collection_agent_linear_cast(s_havok_collection_query_side const *body, s_havok_collection_query_side const *other, s_havok_collection_cast_query const *query, void *collector, void *start_collector)
@@ -331,18 +336,19 @@ public:
 	s_havok_early_out_collector *target;
 };
 
-// The hit limit starts at the largest finite float and follows the target collector's limit after each hit.
-class c_havok_nearest_hit_collector
+// The base of the collector below. hit_limit is the largest distance that still counts as a hit.
+// It starts at the largest finite float and follows the target collector's limit after each hit.
+class c_havok_hit_limit_collector
 {
 public:
-	c_havok_nearest_hit_collector() : distance(k_havok_collection_maximum_hit_distance) {}
-	virtual ~c_havok_nearest_hit_collector() {}
+	c_havok_hit_limit_collector() : hit_limit(k_havok_collection_maximum_hit_distance) {}
+	virtual ~c_havok_hit_limit_collector() {}
 
-	float distance;
+	float hit_limit;
 };
 
 // The collector swaps the bodies, moves the point along the normal and reverses the normal.
-class c_havok_hit_flip_collector : public c_havok_nearest_hit_collector
+class c_havok_hit_flip_collector : public c_havok_hit_limit_collector
 {
 public:
 	c_havok_hit_flip_collector(void *target) : target(target) {}

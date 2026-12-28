@@ -85,11 +85,7 @@ enum
 #define k_multiplayer_bit_territories 5
 #define k_multiplayer_bit_assault 6
 
-/* Flag in s_object_placement_data::flags that starts the object's physics at rest. */
-#define k_placement_data_physics_at_rest_flag 8
-
-/* Flag masks in s_placement_object::flag_bits. */
-#define k_object_placement_hidden_flag 0x80
+/* Flag in s_placement_object::flag_bits for an object that a BSP switch took out of the world. */
 #define k_object_hidden_by_bsp_flag 0x8000000
 
 /* The scenario's trigger volumes for crossing between BSPs, an array of s_bsp_transition_volume_reference. */
@@ -100,7 +96,7 @@ struct s_scenario_transition_volumes_view
 };
 CHECK_OFFSET(s_scenario_transition_volumes_view, bsp_transition_volumes, 0x380);
 
-// The fields of a live object that placement uses. placement_hidden is independent of the hidden bit used by
+// The fields of a live object that placement uses. is_removed_from_world is independent of the hidden bit used by
 // object_or_parent_hidden.
 struct s_placement_object
 {
@@ -110,7 +106,7 @@ struct s_placement_object
 		struct
 		{
 			dword unknown0 : 7;
-			dword placement_hidden : 1;
+			dword is_removed_from_world : 1;
 			dword is_in_clusters : 1;
 			dword unknown9 : 18;
 			dword hidden_by_bsp : 1;
@@ -521,13 +517,13 @@ bool object_placement_can_stay(long object_index, s_scenario_object_placement co
 	return result;
 }
 
-// Clears the flag that hides the object from placement.
+// Clears the flag that keeps the object out of the world.
 // If a structure is loaded and the object is outside the clusters, adds it to the clusters.
 __forceinline void object_placement_unhide(long object_index)
 {
 	s_placement_object *object = PLACEMENT_OBJECT(object_index);
 
-	object->flags.placement_hidden = false;
+	object->flags.is_removed_from_world = false;
 	if (!TEST_FIELD_BIT(object->flags.is_in_clusters) && g_object_globals && g_object_globals->structure_loaded)
 		object_add_to_clusters(object_index, 0);
 }
@@ -550,7 +546,7 @@ void object_placement_hide_or_delete(long object_index)
 		if (TEST_FIELD_BIT(current->flags.is_in_clusters))
 			object_remove_from_clusters(object_index);
 		dword *flags = &current->flag_bits;
-		*flags |= k_object_placement_hidden_flag;
+		*flags |= (long)k_object_removed_from_world_flag;
 		current->flag_bits |= k_object_hidden_by_bsp_flag;
 	}
 	else
@@ -575,7 +571,7 @@ void object_placement_restore_hidden(long object_index)
 {
 	s_placement_object *object = PLACEMENT_OBJECT(object_index);
 
-	if (TEST_FIELD_BIT(object->flags.placement_hidden) && TEST_FIELD_BIT(object->flags.hidden_by_bsp))
+	if (TEST_FIELD_BIT(object->flags.is_removed_from_world) && TEST_FIELD_BIT(object->flags.hidden_by_bsp))
 	{
 		object_placement_unhide(object_index);
 		object->flags.hidden_by_bsp = false;
@@ -590,8 +586,8 @@ struct s_placement_object_iterator
 };
 
 /* Keeps, hides, deletes or restores objects before a BSP change. The walk skips children and
-   objects without a placement source. Objects tied to players stay. Restoration clears only
-   placement hiding from a previous switch. */
+   objects without a placement source. Objects tied to players stay. Restoration brings back
+   only what a previous switch took out of the world. */
 // @retail 0xd4e60
 void __stdcall object_placement_on_bsp_change(short bsp_index)
 {
@@ -612,7 +608,7 @@ void __stdcall object_placement_on_bsp_change(short bsp_index)
 			s_scenario_object_placement *record =
 				((1 << iteration.object->placement_source) & k_scenario_placement_source_mask) ?
 					scenario_lookup_spawn_record(iteration.object->type, iteration.object->placement_index) : NULL;
-			bool hidden = TEST_FIELD_BIT(iteration.object->flags.placement_hidden);
+			bool hidden = TEST_FIELD_BIT(iteration.object->flags.is_removed_from_world);
 			bool hidden_by_switch = TEST_FIELD_BIT(iteration.object->flags.hidden_by_bsp);
 			long object_index = iteration.iterator.object_index;
 			bool stays = object_placement_can_stay(object_index, record, bsp_index, previous_bsp_index);
@@ -722,11 +718,11 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 
 		// The scenario can put any object at rest. The caller can request it for selected types.
 		if (start_at_rest && ((1 << record->type) & k_object_units_machines_crates_creatures_mask))
-			placement->flags |= k_placement_data_physics_at_rest_flag;
+			placement->flags |= (long)k_placement_at_rest_flag;
 		else if (((byte)(record->flags >> k_scenario_placement_physics_at_rest_bit) & 1))
-			placement->flags |= k_placement_data_physics_at_rest_flag;
+			placement->flags |= (long)k_placement_at_rest_flag;
 		else
-			placement->flags &= ~k_placement_data_physics_at_rest_flag;
+			placement->flags &= ~(long)k_placement_at_rest_flag;
 		placement->scenario_placement_index = placement_index;
 	}
 	return result;

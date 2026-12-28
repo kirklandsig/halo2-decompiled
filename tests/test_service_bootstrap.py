@@ -147,9 +147,9 @@ def test_service_bootstrap(solver_images, real_streams):
                     (factory, 3, 0x2d79c0, 'c_havok_file_stream_factory::open_writer', [HEAP + 0x8000]),
                 ]
                 for slot in (6,):
-                    dispatches.append((handler, slot, 0x2d8640, 'c_havok_default_error_handler::count_location', [HEAP + 0x8000, seed]))
+                    dispatches.append((handler, slot, 0x2d8640, 'c_havok_default_error_handler::silence_location', [HEAP + 0x8000, seed]))
                 for slot in (9,):
-                    dispatches.append((handler, slot, 0x2d86a0, 'c_havok_default_error_handler::uncount_location', [HEAP + 0x8000, seed]))
+                    dispatches.append((handler, slot, 0x2d86a0, 'c_havok_default_error_handler::unsilence_location', [HEAP + 0x8000, seed]))
                 dispatches.extend([
                     (handler, 13, 0x2d7f70, 'c_havok_default_error_handler::file_name', [HEAP + 0x8000]),
                 ])

@@ -24,6 +24,7 @@ struct s_havok_box_box_contact
 };
 CHECK_SIZE(s_havok_box_box_contact, 0x30);
 
+// Whether havok_box_find_contact found a contact, 1 or 0.
 class c_havok_box_contact_found
 {
 public:
@@ -36,8 +37,12 @@ struct s_havok_box_contact_candidate;
 class c_havok_box_contact_owner;
 struct s_havok_box_contact_output;
 
+// The state of one query about two boxes. The seven long fields are addresses: the two bodies, the collision
+// input, the contact manager, the contact output and the two world transforms. Only the update of saved
+// contacts needs the input, the manager and the output. The other queries pass 0 for them.
 // The half extents already include each box's rounding radius. The overlap test compares
-// separation against contact_tolerance. The expanded bounds serve the corner tests.
+// separation against contact_tolerance. first_bounds and second_bounds are the half extents plus
+// contact_tolerance. They serve the corner tests.
 class c_havok_box_box_query
 {
 public:
@@ -79,6 +84,7 @@ struct s_havok_box_pose
 	__m128 columns[k_havok_box_pose_column_count];
 };
 
+// A vector in the frame of one of the two boxes.
 struct s_havok_box_frame_vector
 {
 	__m128 value;
@@ -106,10 +112,10 @@ struct s_havok_box_frame_vector
 class c_havok_box_pair_transform
 {
 public:
-	char unknown0[0x14];
+	char query_before_transforms[0x14];
 	s_havok_box_pose const *first_transform;
 	s_havok_box_pose const *second_transform;
-	char unknown1c[0x54];
+	char extents_bounds_and_limits[0x54];
 	s_havok_box_frame_vector relative[k_havok_box_pose_column_count];
 	s_havok_box_frame_vector first_frame_center_offset;
 	s_havok_box_frame_vector second_frame_center_offset;
@@ -135,13 +141,13 @@ public:
 class c_havok_box_box_overlap_view
 {
 public:
-	char unknown0[0x20];
+	char query_before_first_extents[0x20];
 	__m128 first_extents;
 	__m128 second_extents;
-	char unknown40[0x20];
+	char bounds_before_tolerance[0x20];
 	float contact_tolerance;
 	float minimum_length;
-	char unknown68[8];
+	char padding_before_axes[8];
 	// These axes describe the second box in the first box's frame.
 	__m128 axes[k_havok_box_pair_axis_count];
 	__m128 position;
@@ -163,24 +169,27 @@ public:
 class c_havok_edge_axis_projection
 {
 public:
-	char unknown0[0x70];
-	__m128 axes[3];
+	char query_before_relative_transform[0x70];
+	__m128 axes[k_havok_box_pair_axis_count];
 	__m128 position;
 	float first_frame_center_offset[4];
 
 	void havok_box_project_center_offset(__m128 *out, long other_axis_0, long other_axis_1) const;
 };
 
+// Rebuilds the contacts saved in a manifold. Those that still hold go to the output. The others leave the
+// manifold, and their IDs go back to the contact manager.
 // A corner stays in contact while it lies inside the other box's half extents plus the contact tolerance.
+// A pair of edges must pass havok_box_find_edge_contact again.
 class c_havok_box_contact_validator
 {
 public:
 	long first_body;
 	long second_body;
 	long collision_input;
-	c_havok_box_contact_owner *owner;
-	s_havok_box_contact_output *results;
-	char unknown14[0x20 - 0x14];
+	c_havok_box_contact_owner *contact_manager;
+	s_havok_box_contact_output *contact_output;
+	char transforms_before_extents[0x20 - 0x14];
 	__m128 first_extents;
 	__m128 second_extents;
 	__m128 first_bounds;
@@ -197,7 +206,8 @@ struct s_havok_first_face_contact
 	unsigned short id;
 };
 
-// The caller says whether the contact is new, but this choice of normal is the same either way.
+// Tells havok_box_set_manifold_normal whether the contact is new. The function ignores the flag and chooses the
+// same normal either way.
 struct s_havok_new_contact_flag
 {
 	s_havok_new_contact_flag(bool value_) : value(value_) {}
@@ -206,12 +216,15 @@ struct s_havok_new_contact_flag
 	bool value;
 };
 
-// The second box's axes in the first box's frame start at +0x70 in the query.
+// Sets the shared normal of a manifold, in the first box's frame, from the feature that the search found.
+// A face gives its signed axis. A pair of edges gives feature->normal.
+// The second box's axes in the first box's frame start at +0x70 in the query. axes_by_face starts earlier so
+// that the number of a face can index it.
 // The first three slots span the expanded bounds and tolerances. Only indices 3 to 5 are axes.
 class c_havok_box_normal_builder
 {
 public:
-	char pad_0[0x40];
+	char query_before_bounds[0x40];
 	__m128 axes_by_face[k_havok_box_second_face_axis_last + 1];
 
 	void havok_box_set_manifold_normal(__m128 *out, unsigned short const *index, s_havok_box_contact_candidate const *feature, s_havok_new_contact_flag is_new_contact) const;

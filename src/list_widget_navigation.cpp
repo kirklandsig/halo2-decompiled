@@ -4,7 +4,9 @@
    A row keeps the datum of its record: the slot in the list's pool in the low 16 bits and above it the salt, which
    tells the successive records of a slot apart.
    Start at list_move_selection for scrolling or list_layout_items for row placement.
-   The widget helpers count children and find a child by its position in the list. */
+   The widget helpers count children and find a child by its position in the list.
+   Functions that take a c_widget expect a menu list and cast it to c_ui_item_list. c_widget is a second view of
+   such a list (ui_widget_base.h). */
 
 #include "base_definitions.h"
 #include "data_array.h"
@@ -22,7 +24,7 @@ enum
 {
 	k_list_default_skin_index = 0,
 	k_list_focus_wraps_flag = 1 << 0,    /* s_list_definition::flags */
-	k_arrow_flash_updates = 5
+	k_arrow_flash_updates = 5    /* A scroll arrow stays opaque this long after a move in its direction. */
 };
 
 typedef long (__stdcall *datum_step_proc)(s_record_pool *pool, long datum_index);
@@ -650,6 +652,8 @@ void list_layout_items(c_ui_item_list *list, bool remove_extra)
 	{
 		short width = 0;
 		short height = 0;
+		// The skin is one record with two types. s_sprite_placement names its first part, the arrows and row animations.
+		// s_widget_group_definition names the rest, the contents of a row.
 		s_widget_group_definition *skin = (s_widget_group_definition *)ui_definition_get_skin(definition->skin_index);
 		short_point2d point;
 		s_widget_bounds bounds;

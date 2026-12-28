@@ -54,18 +54,6 @@
 
 enum
 {
-	_firing_position_search_combat = 0,
-	_firing_position_search_retreat = 1,
-	_firing_position_search_cover = 2,
-	_firing_position_search_inspection = 3,
-	_firing_position_search_squad_area = 4,
-	_firing_position_search_avoid_hazard = 6,
-	_firing_position_search_reposition = 7,
-	_firing_position_search_after_search = 8
-};
-
-enum
-{
 	_aim_origin_standing = 1,
 	k_alert_firing_line_minimum = 5
 };
@@ -493,7 +481,7 @@ bool squad_has_nearby_firing_position(long actor_index, s_path_node_position con
 							point3f raised;
 							path_point_get_world_position(point, &raised);
 							raised.z += k_flight_access_probe_height;
-							if (firing_position_has_flight_access((byte *)&raised, actor->unit_index,
+							if (firing_position_has_flight_access(&raised, actor->unit_index,
 								(s_firing_position_source_record *)candidate, g_firing_position_none, NULL))
 							{
 								result = true;
@@ -780,7 +768,7 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 			s_character_vitality_settings *definition = (s_character_vitality_settings *)character_vitality_settings_get(actor->character_index);
 			context->character_minimum_range = 0.0f;
 			if (definition)
-				context->character_minimum_range = definition->minimum_range;
+				context->character_minimum_range = definition->unit_hazard_radius;
 			if (node->state >= _prop_remembered && !context->has_preferred_direction)
 			{
 				context->has_preferred_direction = true;
@@ -878,7 +866,7 @@ weapon_done:
 			s_prop_datum *node;
 			actor_prop_iterator_begin(actor_index, &iterator);
 			while (context->line_count < s_firing_position_search_context::k_maximum_firing_lines &&
-				(node = actor_advance_contact_walk(&iterator)) != NULL)
+				(node = actor_prop_iterator_step(&iterator)) != NULL)
 			{
 				s_actor_object_observation *state = prop_state_get_from_ref(node);
 				s_ai_prop *prop = prop_get(node->prop_index);

@@ -1,4 +1,6 @@
-/* Tells the callbacks that are set which stage of a long loading begins and which one ends. */
+/* Tells the callbacks that are set which stage of a long loading begins and which one ends.
+   loading_progress.cpp keeps an ordinary and an override callback for each of the two events.
+   No function in src/ sets one. */
 
 #ifndef LOADING_PROGRESS_H
 #define LOADING_PROGRESS_H

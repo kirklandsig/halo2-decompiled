@@ -29,14 +29,7 @@
 #include "bit_vector.h"
 #include "vector_products.h"
 
-enum
-{
-	k_character_root_rigid_body_index = 0,
-	_character_apply_velocity_bit = 5
-};
-
 #define k_lunge_countdown_seconds 0.3f
-#define k_capsule_clearance 0.001f
 
 // A physics shape of any kind, of which this file needs only the kind (e_havok_shape_type). That is the sixth
 // virtual function, after five that are not called here.
@@ -60,7 +53,7 @@ public:
 void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *physics,
 	s_biped_movement_input *movement_input)
 {
-	/* Several modes take the same move and input as byte pointers. */
+	/* Some modes take the move and the input as byte pointers. The others cast them back to the records. */
 	byte *output = (byte *)move;
 	s_character_motion_header *state = (s_character_motion_header *)physics;
 	byte const *input = (byte const *)movement_input;
@@ -78,22 +71,23 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	move->placement = *g_real_math_origin3d;
 	move->ground_velocity = *zero;
 
-	// A lunge refreshes the countdown. While it runs, the biped skips impacts when the opposing
-	// component index differs from NONE. The countdown continues after the mode changes.
+	// Counts down the ticks in which a lunge protects the biped from impacts. The lunge case below refreshes the
+	// count, and the countdown continues after the mode changes. While it runs, havok_contact_try_record_impact
+	// ignores the biped's impacts against any body whose physics component index differs from NONE.
 	if (state->lunge_countdown > 0)
 		--state->lunge_countdown;
 
-	// Each mode computes velocity from its own part of the input.
+	// Each mode computes velocity from its own part of the input and from its state behind the header.
 	switch (state->mode)
 	{
 	case _biped_physics_walking:
 		character_physics_step_walker(MODE_STATE(s_walker_state), output, (s_biped_movement_input const *)input);
 		break;
 	case _biped_physics_flying:
-		character_physics_compute_flight_velocity(MODE_STATE(long), (s_biped_physics_move *)output,
+		character_physics_compute_flight_velocity(MODE_STATE(s_character_flight_recovery), (s_biped_physics_move *)output,
 			(s_biped_movement_input const *)input);
 		break;
-	case _biped_physics_ragdoll:
+	case _biped_physics_fallen:
 		biped_ragdoll_update_motion(input, MODE_STATE(s_biped_ragdoll_state), output);
 		break;
 	case _biped_physics_lunge:
@@ -107,7 +101,7 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	}
 	case _biped_physics_animation:
 	case _biped_physics_vertical_animation:
-		character_physics_track_animation_motion(MODE_STATE(s_tracked_point), (s_biped_physics_move *)output,
+		character_physics_track_animation_motion(MODE_STATE(s_animation_tracking_state), (s_biped_physics_move *)output,
 			(s_character_physics_motion_input const *)input);
 		break;
 	default:
@@ -138,7 +132,7 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 			real margin = g_havok_contact_margin + k_capsule_clearance;
 			real radius = g_havok_contact_margin > ((c_physics_capsule_shape *)shape)->radius - margin ?
 				g_havok_contact_margin : ((c_physics_capsule_shape *)shape)->radius - margin;
-			/* Byte offsets keep the register order for the two endpoint addresses. */
+			/* The byte offsets stand to match the original's register order for the two endpoint addresses. */
 			c_havok_temporary_capsule capsule((byte *)shape + (long)offsetof(c_physics_capsule_shape, endpoint_a),
 				(byte *)shape + (long)offsetof(c_physics_capsule_shape, endpoint_b), radius);
 			transform4x3f matrix;
@@ -160,8 +154,9 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 			move->flags &= ~k_move_can_stand;
 	}
 
-	// Some definitions also move the object immediately by one tick of velocity.
-	if (bit_vector_test((dword const *)&movement_input->definition->flags, _character_apply_velocity_bit))
+	// Some definitions also move the object immediately by one tick of velocity. Of the four flags of
+	// object_set_placement only physics is set, so the bodies follow but nodes and bounds are not refreshed.
+	if (bit_vector_test((dword const *)&movement_input->definition->flags, _biped_movement_apply_velocity_bit))
 	{
 		long object_index = state->object_index;
 		object_change_velocities_and_wake(object_index, &velocity, NULL);

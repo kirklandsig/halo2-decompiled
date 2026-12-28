@@ -9,7 +9,7 @@ struct s_cluster_partition;
 union point3f;
 struct s_location;
 
-/* Links an item to up to 256 clusters, with a link in each direction. A mask selects the clusters directly.
+/* Links the item data_index to up to 256 clusters, with a link in each direction. A mask selects the clusters directly.
    Without one, starts at the location's cluster and follows portals for positive radii. A starting cluster of NONE
    then gives no links.
    *overflow says whether more than 256 clusters were found. The two link pools can run out

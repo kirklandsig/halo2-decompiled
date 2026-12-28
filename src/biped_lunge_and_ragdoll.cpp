@@ -31,7 +31,7 @@
 #include "matrix4x3.h"
 #include "matrix_products.h"
 #include "impacts.h"
-#include "object_default_placement.h"
+#include "object_placement_flags.h"
 #include "object_queries.h"
 #include "physics_globals.h"
 #include "vector_magnitudes.h"

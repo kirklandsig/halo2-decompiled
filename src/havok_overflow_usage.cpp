@@ -1,5 +1,7 @@
 // @flags /O2 /Gr
 /* Counts the bytes physics uses for overflow allocations in the scratch and physical memory pools.
+   An allocation overflows when the runtime page pool cannot serve it. It then tries the scratch pool first
+   and the physical pool last.
    Also defines the pointer to the physical overflow pool. */
 
 #include "base_definitions.h"
@@ -14,7 +16,7 @@ c_havok_fixed_memory *g_havok_physical_pool;
 
 /* Adds up the sizes of the pool's live blocks. The table of entries grows backward from the end of the buffer.
    entry_size steps from the size in one entry to the size in the one before it. */
-static long list_total(c_havok_fixed_memory *pool)
+static long fixed_pool_live_bytes(c_havok_fixed_memory *pool)
 {
 	long total = 0;
 	long count = pool->m_count;
@@ -40,7 +42,7 @@ long havok_overflow_bytes_used(void)
 	long scratch_bytes = 0;
 
 	if (g_havok_scratch_pool)
-		scratch_bytes = list_total(g_havok_scratch_pool);
+		scratch_bytes = fixed_pool_live_bytes(g_havok_scratch_pool);
 
-	return (g_havok_physical_pool ? list_total(g_havok_physical_pool) : 0) + scratch_bytes;
+	return (g_havok_physical_pool ? fixed_pool_live_bytes(g_havok_physical_pool) : 0) + scratch_bytes;
 }

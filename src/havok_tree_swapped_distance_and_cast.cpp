@@ -28,10 +28,10 @@ void __cdecl havok_tree_query_linear_cast_swapped(void const *tree_body, void co
 	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
 	s_havok_swapped_cast_query swapped;
 	havok_pair_reverse_cast_query(&swapped, query);
-	c_havok_reversed_cast_collector first(query->direction, collector);
+	c_havok_flip_cast_collector first(query->displacement, collector);
 	if (start_collector)
 	{
-		c_havok_reversed_cast_collector second(query->direction, start_collector);
+		c_havok_flip_cast_collector second(query->displacement, start_collector);
 		havok_tree_query_linear_cast(other_body, tree_body, &swapped, &first, &second);
 	}
 	else
@@ -50,10 +50,10 @@ void c_havok_reversed_bounded_agent::linear_cast(
 	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
 	s_havok_swapped_cast_query swapped;
 	havok_pair_reverse_cast_query(&swapped, query);
-	c_havok_reversed_cast_collector first(query->direction, collector);
+	c_havok_flip_cast_collector first(query->displacement, collector);
 	if (start_collector)
 	{
-		c_havok_reversed_cast_collector second(query->direction, start_collector);
+		c_havok_flip_cast_collector second(query->displacement, start_collector);
 		havok_tree_agent_linear_cast(other_body, tree_body, &swapped, &first, &second);
 	}
 	else

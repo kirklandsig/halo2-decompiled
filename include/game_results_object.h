@@ -1,5 +1,7 @@
-/* The recorder keeps the rules, roster, scores and last thousand events of a multiplayer match.
-   The upload starts at valid. The host sends changes to the roster, scores and times to the other machines. */
+/* The record of a multiplayer match (s_game_results, kept in g_game_results): the rules, roster, scores,
+   statistics, machines and last thousand events. The fields before valid are the recorder's own state.
+   The block that is uploaded starts at the field valid. The host sends changes to the roster, scores,
+   statistics and times to the other machines. */
 
 #ifndef GAME_RESULTS_OBJECT_H
 #define GAME_RESULTS_OBJECT_H
@@ -17,12 +19,13 @@ enum
 	k_results_player_view_offset = offsetof(s_game_results_player_record, active)
 };
 
+// One entry in the log of the match: a kill, an objective held or a flag score.
 // A kill stores both positions. An objective event uses the second position for objective_index
 // (team slot, 8 for neutral, ball slot, or NONE for a hill) and objective_type (1 flag, 2 bomb,
 // 3 ball, 4 hill). Time is in seconds since the match began.
 struct s_result_event
 {
-	byte type;
+	byte type;  /* 1 a kill, 2 an objective held, 3 a flag score (_result_event_* in game_results_recording.cpp) */
 	union
 	{
 		struct

@@ -1,9 +1,9 @@
-/* The world adds entities to simulation islands and removes them again. An island is a group of bodies
-   solved together. An entity with a shape also enters the broad phase, which finds overlapping bounding
-   boxes. An entity without a shape stays out of that search.
+/* Two views of the physics world. c_havok_entity_remover takes an entity out of its simulation island and the
+   broad phase. c_havok_entity_inserter puts one in. An island is a group of bodies solved together. The broad
+   phase finds overlapping bounding boxes. An entity without a shape stays out of that search.
    When a body changes between fixed and movable motion, the world removes it and puts it back.
-   When the caller changes the collision filter and requests a refresh, the world rebuilds
-   the collision pairs for bodies in active and inactive islands. It marks those islands
+   When the caller changes the collision filter and requests a refresh, havok_world_refresh_pairs.cpp uses both
+   views to rebuild the collision pairs for bodies in active and inactive islands. It marks those islands
    for a split check and checks every query volume against the new filter.
    The fixed island skips the pair rebuild. */
 
@@ -39,6 +39,8 @@ public:
 struct s_havok_world_entity;
 struct s_havok_entity_constraints;
 
+/* Puts an entity into an island and into the broad phase. havok_world_reinsert_entity does both.
+   The comment above c_havok_entity_remover explains the two reinsertion methods. */
 class c_havok_entity_inserter
 {
 public:

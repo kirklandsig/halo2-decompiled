@@ -21,7 +21,7 @@ struct c_shape_counted_base : c_havok_object_base
 	c_shape_counted_base() { reference_count = 1; }
 };
 
-/* The level also keeps a reference count on the collection of bounded shapes. */
+/* The level's surface collection also starts with one reference. A single local box bounds the whole collection. */
 struct referenced_bounds_collection : bounded_shape_collection
 {
 	referenced_bounds_collection() { reference_count = 1; }
@@ -106,8 +106,9 @@ public:
 CHECK_SIZE(c_havok_child_shape_wrapper, 0x10);
 CHECK_OFFSET(c_havok_child_shape_wrapper, wrapped_shape, 0xc);
 
-/* Creates the level's fixed body from the level tree and its optional wrapper. The body
-   keeps its shape and has no object component. */
+/* Creates the level's fixed body from the level tree and its optional wrapper and stores it in
+   g_havok_bsp_rigid_body. It does not add the body to the world. The body keeps its shape and has no
+   object component. */
 void __fastcall havok_bsp_create_fixed_body();
 
 #endif

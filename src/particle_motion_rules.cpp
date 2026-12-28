@@ -306,7 +306,7 @@ void particle_apply_wind(s_particle_motion_rule const *definition, s_particle_sy
 			if (cluster != NONE)
 				weather_index = g_loaded_level_section->clusters[cluster].weather_index;
 			vector3f wind;
-			// The sampler tests only bits 0 and 1. Both are clear here, so noise replaces part of the
+			// Neither k_wind_keep_direction_flag nor k_wind_apply_damping_flag is set here, so noise replaces part of the
 			// source direction and there is no damping.
 			level_wind_sample_cell(weather_index, particle->position.n, k_particle_wind_sample_flags, &wind);
 			// The same gust drives both spin and drift.

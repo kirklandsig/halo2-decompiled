@@ -44,7 +44,9 @@ struct s_hill_polygon
 	real perimeter; /* Sum of the horizontal edge lengths in world units. */
 };
 
-/* hill_and_territories.cpp copies the signed update mask and point3f colors.
+/* The whole state of King of the Hill. After the polygon come the team timers, the hill index,
+   the time until the next move, the occupant mask and the colors.
+   hill_and_territories.cpp defines it with point3f colors and a signed mask, as in the update for clients.
    hill_game_engine.cpp reads the same state as s_hill_move_state for unsigned player bits. */
 struct s_hill_state;
 

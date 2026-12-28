@@ -26,8 +26,9 @@
 byte *g_havok_component_listener;
 
 // Adds the component's query volumes, bodies and joints to the physics world. Insertion can evict other objects.
-// Each body gets a listener for wake and sleep notifications. Copying the object's velocities to nonfixed bodies
-// leaves queued sleep requests intact and skips angular velocity when rotation is locked.
+// Each body gets a listener for wake and sleep notifications. An object at rest asks for its bodies to start
+// asleep. The object's velocities are copied to the nonfixed bodies afterward. That wakes a sleeping body but
+// leaves a queued sleep request in place. The copy skips angular velocity when rotation is locked.
 // @retail 0x1d1540
 void havok_component_add_to_world(s_havok_component *component)
 {
@@ -40,7 +41,7 @@ void havok_component_add_to_world(s_havok_component *component)
  for (long body_index = 0; body_index < component->rigid_bodies.size; ++body_index)
  {
   __declspec(align(16)) hkRigidBody *body = component->rigid_bodies.data[body_index].rigid_body;
-  ((s_havok_body_activation_listeners *)body)->havok_body_add_activation_listener(g_havok_component_listener);
+  ((s_havok_body_activation_registration_view *)body)->havok_body_add_activation_listener(g_havok_component_listener);
   // Fixed and keyframed bodies skip contact reports.
   // A zero delay reports every step.
   if (TEST_FIELD_BIT(component->tracks_contacts) && !body->m_fixed && body->m_motion->kind_code() != _havok_motion_kind_keyframed)

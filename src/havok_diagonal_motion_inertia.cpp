@@ -1,8 +1,10 @@
 // @flags /O2 /GL-
 // These methods set inverse mass and inertia, compute both inertia matrices in world coordinates
 // and accumulate force and torque separately for the next velocity update.
-// A body's diagonal stores the three inverse principal moments of inertia and the inverse mass.
-// Rotating a diagonal tensor D into world space gives R * D * R^T, where R is the body's rotation.
+// A moment of inertia is the resistance to turning about an axis. The principal moments are those about the
+// body's own axes. A body's diagonal stores the inverses of these three moments and the inverse mass.
+// An inertia tensor is the 3x3 matrix that holds the moments. In body coordinates it is a diagonal matrix D.
+// In world coordinates it is R * D * R^T, where R is the body's rotation.
 // Forces and torques add up here until the next update. A force beside the center of mass also gives a torque.
 #include "havok_diagonal_motion.h"
 #include "havok_shuffle_orders.h"

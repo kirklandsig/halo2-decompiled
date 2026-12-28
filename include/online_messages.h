@@ -1,5 +1,6 @@
 /* Reads the Xbox Live inbox and downloads message text and recordings. Sends drafts as messages,
-   friend requests or invitations. */
+   friend requests or invitations. A draft is an s_online_message_block (online_message_entries.h).
+   online_message_block_initialize sets it up (online_message_entry.h). */
 
 #ifndef ONLINE_MESSAGES_H
 #define ONLINE_MESSAGES_H
@@ -45,8 +46,9 @@ long __fastcall online_message_details(DWORD controller_index, const s_online_me
 bool __fastcall online_message_details_get_property(
 	long task_index, long property, void *buffer, DWORD size, bool *stored_apart, DWORD *stored_size);
 
-/* Starts downloading a property that is stored apart from the message, such as its voice recording, once
-   the details task succeeds. Returns the task, or NONE. */
+/* Starts downloading a property that is stored apart from the message, such as its voice recording. The
+   details task must already have finished successfully. This function does not wait for it. Returns the task,
+   or NONE if no download starts. */
 long __fastcall online_message_download_attachment(
 	long details_task_index, long property, void *buffer, DWORD size);
 

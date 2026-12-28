@@ -146,7 +146,7 @@ long simulation_world_get_controlled_unit(void *world, long index)
 }
 
 // Takes an event out of the queue and frees it. The caller releases any entity holds first.
-// A hold adds one to an entity's pending_event_count. The game delays sending the entity's
+// A hold adds one to an entity's deletion_hold_count. The game delays sending the entity's
 // deletion until that count reaches zero.
 // @retail 0x89e70
 void replication_node_remove(s_replication_event_queue *owner, s_replication_event_node *node)
@@ -283,7 +283,7 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 						if (entities[i] != NONE)
 						{
 							s_simulation_entity *entity = &distribution->entities->entries[entities[i] & k_entity_index_mask];
-							entity->pending_event_count++;
+							entity->deletion_hold_count++;
 						}
 					}
 				}

@@ -55,11 +55,11 @@ static inline void transform4x3f_apply_vector(transform4x3f const *matrix, vecto
 // Returns true if the world-space segment from point to point + segment_offset hits the object's collision model.
 // Records the nearest hit. Each BSP belongs to a model node whose transform places it in the world.
 // The hit plane uses that model node's local coordinates. A miss leaves the fraction at FLT_MAX.
-// Bit 4 of the flags from collision_flags_to_test_flags skips breakable surfaces. Otherwise they count
+// Bit 4 of test_flags, which collision_flags_to_test_flags makes, skips breakable surfaces. Otherwise they count
 // as intact. The leaf list describes the last BSP tested, even if an earlier BSP supplied the hit.
 // If the walk selects no BSP, the leaf count and list stay untouched.
 // @retail 0x1eff40
-bool collision_model_trace_segment(s_collision_model_lookup *lookup, long flags, const point3f *point,
+bool collision_model_trace_segment(s_collision_model_lookup *lookup, long test_flags, const point3f *point,
 	const vector3f *segment_offset, s_lookup_ray_result *result)
 {
 	s_bsp_trace_result *hit = &result->hit;
@@ -68,13 +68,13 @@ bool collision_model_trace_segment(s_collision_model_lookup *lookup, long flags,
 	hit->fraction = FLT_MAX;
 	// The s_collision_walk_start view lets the initializer copy all region choices at once.
 	collision_model_bsp_iterator_initialize((dword)lookup->collision_model_definition, (s_collision_walk_start *)&iterator,
-		(s_model_collision_mappings *)lookup->model_tag_data, (signed char *)lookup->region_permutations);
+		(s_model_collision_mappings *)lookup->model_tag_data, lookup->region_permutations);
 	while (iterator.advance())
 	{
 		dword bsp_key = iterator.bsp_key;
 		long node = iterator.bsp_key & k_bsp_key_node_mask;
 		transform4x3f inverse;
-		matrix4x3_invert((const transform4x3f *)lookup->matrices_by_node + node, &inverse);
+		matrix4x3_invert(lookup->matrices_by_node + node, &inverse);
 		point3f local_point;
 		transform4x3f_apply_point(&inverse, point, &local_point);
 		vector3f local_segment_offset;
@@ -82,7 +82,7 @@ bool collision_model_trace_segment(s_collision_model_lookup *lookup, long flags,
 
 		// The same fraction along the segment applies in every node's local coordinates.
 		s_bsp_trace_context query;
-		query.flags = flags;
+		query.flags = test_flags;
 		query.geometry = (s_bsp_collision_tree const *)iterator.current_bsp;
 		query.breakable_surface_count = 0;
 		query.breakable_surface_mask = NULL;

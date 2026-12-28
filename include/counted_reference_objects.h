@@ -14,7 +14,8 @@ enum
 	k_havok_reference_memory_tag = 0x10
 };
 
-/* The physics allocator records the block size in bytes. Each new object starts with one reference.
+/* The base of the reference counted objects in this file.
+   The physics allocator records the block size in bytes. Each new object starts with one reference.
    c_havok_counted_object_base in havok_object_base.h has the same fields but leaves the count to the caller. */
 class c_sized_reference
 {
@@ -31,7 +32,8 @@ public:
 	}
 };
 
-/* The destructor removes the name if bit 15 marks a registered object.
+/* A reference counted object that can have a registered name.
+   The destructor removes the name if bit 15 of size_and_flags marks a registered object.
    The name methods forward to c_havok_object_base, which defines its destructor inline. */
 class c_reference_object : public c_sized_reference
 {
@@ -55,7 +57,8 @@ public:
 	long user_value;
 };
 
-/* The temporary capsule owns no extra storage. Its base destructor removes any registered name. */
+/* A capsule made on the stack for one contact test, for example whether a crouching biped has room to stand.
+   The temporary capsule owns no extra storage. Its base destructor removes any registered name. */
 class __declspec(align(16)) c_havok_temporary_capsule : public c_valued_reference
 {
 public:

@@ -251,10 +251,10 @@ byte *network_session_interface_get_leader_editing_flags(void)
 // @retail 0x645d0
 void network_session_interface_set_local_name(const wchar_t *machine_name, const wchar_t *session_name)
 {
-	wcsncpy(g_network_session_interface_globals.machine_name, machine_name, k_member_name_length - 1);
-	g_network_session_interface_globals.machine_name[k_member_name_length - 1] = 0;
-	wcsncpy(g_network_session_interface_globals.session_name, session_name, k_member_description_length - 1);
-	g_network_session_interface_globals.session_name[k_member_description_length - 1] = 0;
+	wcsncpy(g_network_session_interface_globals.machine_name, machine_name, k_machine_name_length - 1);
+	g_network_session_interface_globals.machine_name[k_machine_name_length - 1] = 0;
+	wcsncpy(g_network_session_interface_globals.session_name, session_name, k_session_name_length - 1);
+	g_network_session_interface_globals.session_name[k_session_name_length - 1] = 0;
 }
 
 // Frees a local slot. Roster updates then request removal of its player.
@@ -847,7 +847,7 @@ bool network_session_get_membership(c_network_game_session *session, long *membe
 	s_session_member **members, long *player_count, dword *player_mask, s_network_session_player **players)
 {
 	bool result = false;
-	if (network_session_is_established(session))
+	if (network_session_is_live(session))
 	{
 		long local;
 		long host;
@@ -1190,9 +1190,9 @@ static inline bool observer_channel_get_qos(s_network_observer *observer, long c
 	bool result = false;
 	s_network_observer_channel *channel = &observer->channels[channel_index];
 	if (channel->state == _network_observer_channel_state_established &&
-		(channel->flags & _network_observer_channel_probe_valid_flag))
+		(channel->flags & _network_observer_channel_qos_valid_flag))
 	{
-		*qos = channel->probe_metrics;
+		*qos = channel->qos_result;
 		result = true;
 	}
 	return result;
@@ -1224,7 +1224,7 @@ void network_session_get_member_latency(c_network_game_session *session, s_sessi
 	long minimum = k_highest_signed_long;
 	long medians[MAXIMUM_PLAYERS_PER_SESSION];
 	if (g_session_lifecycle_state.initialized)
-		observer = (s_network_observer *)g_session_lifecycle_state.channel_monitor;
+		observer = (s_network_observer *)g_session_lifecycle_state.observer;
 	long local_member_index = session->local_member_index;
 	memset(latency, 0, sizeof(*latency));
 	for (long member_index = 0; member_index < session->member_count; member_index++)
@@ -1294,10 +1294,10 @@ static void network_session_interface_update_local_properties(c_network_game_ses
 	if (session_interface_time_get() - last_update_time >= g_network_configuration.member_properties_update_time)
 	{
 		s_session_member_properties properties;
-		wcsncpy(properties.name, g_network_session_interface_globals.machine_name, k_member_name_length - 1);
-		properties.name[k_member_name_length - 1] = 0;
-		wcsncpy(properties.description, g_network_session_interface_globals.session_name, k_member_description_length - 1);
-		properties.description[k_member_description_length - 1] = 0;
+		wcsncpy(properties.machine_name, g_network_session_interface_globals.machine_name, k_machine_name_length - 1);
+		properties.machine_name[k_machine_name_length - 1] = 0;
+		wcsncpy(properties.session_name, g_network_session_interface_globals.session_name, k_session_name_length - 1);
+		properties.session_name[k_session_name_length - 1] = 0;
 
 		// Use the current bandwidth estimate even if the connection probe has not returned.
 		properties.downstream_bandwidth = 0;

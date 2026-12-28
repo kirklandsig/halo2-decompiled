@@ -1,4 +1,6 @@
-/* The window manager tracks whether the focused screen wants music and whether it plays.
+/* The looping music of the main menu and the silence that follows it. The window manager tracks whether the
+   focused screen wants music and whether it plays. It calls main_menu_music_update each frame.
+   The music also stops before the attract movie, which plays when the menu is left idle.
    The campaign loading screen uses the time since the stop request to measure progress. */
 
 #ifndef MAIN_MENU_MUSIC_H
@@ -12,7 +14,9 @@
 CHECK_OFFSET(s_ui_globals_definition, main_menu_music.tag_index, 0x1bc);
 CHECK_OFFSET(s_ui_globals_definition, main_menu_music_silence_time, 0x1c0);
 
-/* The music state starts at g_window_manager.main_menu_music. The stop tick follows s_window_manager_music. */
+/* The state of the menu music: what the screen wants, what was last applied, the loop and the time of the last stop.
+   It starts at g_window_manager.main_menu_music. That field is an s_window_manager_music, which ends before the
+   stop tick, so callers cast its address to this record. */
 struct s_main_menu_music
 {
 	/* The last request applied, even if starting the loop failed. Can lag behind wanted. */

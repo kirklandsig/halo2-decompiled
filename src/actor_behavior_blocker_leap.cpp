@@ -2,8 +2,8 @@
 // Makes an actor leap onto the object blocking its view of the target.
 // Start at actor_behavior_blocker_leap_priority for the jump test.
 // actor_behavior_blocker_leap_control requests the jump and actor_behavior_blocker_leap_evaluate
-// decides when landing recovery is over. Its slot holds the leap state. The evaluator ignores
-// the low byte of the proposed replacement slot's address.
+// decides when landing recovery is over. s_blocker_leap_slot is the state that the behavior keeps
+// in its slot on the actor's stack of running behaviors.
 #include "object_kinds.h"
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -93,6 +93,7 @@ done:
 // Decides whether to continue the leap through landing recovery. The actor needs a target and a saved blocker,
 // which must stay nearly still until the jump request succeeds and hide the target until the actor is seen
 // airborne. After recovery the actor requests a flinch facing the target if possible and the behavior ends.
+// candidate_slot_byte is the low byte of the address of the slot for a replacement behavior. It is ignored here.
 // @retail 0x1be6e0
 short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
@@ -174,7 +175,8 @@ bool __stdcall actor_behavior_blocker_leap_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Clear the actor's blindness even if the behavior ends before it lands.
+// Lets the actor see again when the behavior ends, even if it has not landed.
+// The control callback makes the actor blind when its jump request succeeds.
 // @retail 0x1be6b0
 void __stdcall actor_behavior_blocker_leap_stop(long actor_index, s_slot *slot)
 {

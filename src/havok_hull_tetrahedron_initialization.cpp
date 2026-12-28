@@ -1,6 +1,8 @@
 // @flags /O2 /GL- /GX
 // The penetration hull starts as a tetrahedron whose corners are the four input points.
-// The builder has room for 100 face pointers, 100 faces and 55 vertices before it needs more storage.
+// The physics grows this hull to find how deeply two shapes overlap. havok_penetration_hull.h describes it.
+// The hull has room for 100 face pointers, 100 faces and 55 vertices. The search stops if a new point
+// needs more vertices or faces than that.
 #include <xmmintrin.h>
 #include "havok_referenced_objects.h"
 
@@ -60,6 +62,8 @@ HAVOK_EMBEDDED_ARRAY(s_havok_hull_builder_vertices, s_havok_hull_seed_vertex,
 	k_havok_hull_embedded_vertex_count, k_havok_array_block_tag)
 
 // This view of c_havok_penetration_hull has arrays with constructors to match the original's code.
+// The seed vertex and the seed face stand for s_havok_hull_fan_vertex and s_havok_penetration_hull_face
+// in havok_penetration_hull.h. The unknown bytes of the face hold its distance, edges and mark.
 #define c_havok_penetration_hull_construction_view c_havok_penetration_hull
 class c_havok_penetration_hull_construction_view
 {

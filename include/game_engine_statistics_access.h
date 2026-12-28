@@ -1,4 +1,6 @@
-/* Teams that have taken part in the multiplayer match, including teams now empty. */
+/* Tells whether a team has taken part in the multiplayer match, including teams now empty.
+   game_engine_statistics_access.cpp also holds game_engine_get_statborg, which returns the scores of the players
+   and teams. That function is declared in game_engine_shared_rules.h. */
 
 #ifndef GAME_ENGINE_STATISTICS_ACCESS_H
 #define GAME_ENGINE_STATISTICS_ACCESS_H

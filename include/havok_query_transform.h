@@ -44,6 +44,7 @@ struct c_query_transform
 struct s_havok_turned_direction
 {
 	__m128 value;
+	/* Stores the direction after turning it by the matrix. */
 	void rotate(const c_query_transform *matrix, const __m128 *direction);
 	/* Stores the dot product of the direction with each of the three matrix columns.
 	   For an inverse rotation, the axes must be orthonormal. The transpose then gives
@@ -57,10 +58,11 @@ struct s_havok_turned_direction
 struct c_transformed_point
 {
 	__m128 value;
+	/* Rotates the point and adds the translation. matrix points to a c_query_transform. */
 	void transform(void const *matrix, __m128 const *point);
 };
 
-/* A point moves from world space to local space. */
+/* Holds a point after its move from world space to local space. */
 struct c_query_point
 {
 	__m128 value;
@@ -70,12 +72,13 @@ struct c_query_point
 	void inverse_transform(const c_query_transform *matrix, const __m128 *point);
 };
 
-/* Each body's motion supplies two world centers and its current transform. A placed query keeps its
-   bounds in place of the centers. */
+/* Each body's motion supplies its previous and current centers of mass in world space and its current
+   transform. The position in the transform is the body's origin, not its center of mass.
+   A placed query keeps its bounds in place of the centers. */
 struct s_havok_query_placement
 {
-	__m128 previous_position; // Fourth lane holds the distance swept by rotation.
-	__m128 current_position; // Fourth lane holds the sweep fraction.
+	__m128 previous_center; // Fourth lane holds the distance swept by rotation.
+	__m128 current_center; // Fourth lane holds the sweep fraction, the part of the step completed.
 	c_query_transform transform;
 };
 CHECK_OFFSET(s_havok_query_placement, transform, 0x20);
@@ -98,8 +101,8 @@ struct s_havok_segment
 /* The settings of a query. A contact counts while its separation is below the tolerance. */
 struct s_havok_contact_query_input
 {
-	void *dispatcher;
-	void *filter;
+	void *dispatcher; /* The collision dispatcher, which picks a query by the two shape types. */
+	void *filter; /* The filter that decides which shapes can meet. */
 	float tolerance;
 };
 

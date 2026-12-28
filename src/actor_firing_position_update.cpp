@@ -44,8 +44,9 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 		bool should_reposition = false;
 		dword *crouch_settings = (dword *)actor_get_character_crouch_settings(actor_index);
 
-		// These character flags allow a new search with less than one unit of path left or no path.
-		// Remember the current claim without marking it.
+		// Two flags in the crouch settings allow a new search with less than one unit of path left or no path.
+		// The second applies only in flight and while the movement goal is not _goal_firing_position.
+		// Record the claimed position in the actor's history as an unmarked entry.
 		if (crouch_settings && ((*crouch_settings & k_reposition_near_goal_flag) ||
 			actor->is_flying && (*crouch_settings & k_reposition_in_flight_flag) && actor->goal_type != _goal_firing_position) &&
 			(!actor_is_following_path(actor_index) || k_reposition_path_length > actor_get_remaining_path_length(actor_index)))
@@ -114,7 +115,8 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 						actor_update_path_location(actor_index);
 						prop_update_path_location(actor->prop_ref_index);
 						s_actor_object_observation *updated_state = prop_state_get_from_ref((s_prop_datum *)prop);
-						/* Different path node bindings trigger a search even if only one point moves with
+						/* A path node binding ties a point to a moving part of an object, such as a lift.
+						   Search again if the actor and the target have different bindings, even if only one moves with
 						   an object. */
 						should_reposition = actor->path_location.point.binding_index != updated_state->binding_index;
 					}

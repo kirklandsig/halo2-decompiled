@@ -85,7 +85,9 @@ s_havok_convex_ray_result c_triangle_shape::cast_ray(s_havok_convex_ray_input co
 		if (fraction < output->fraction)
 		{
 			float const length_squared = havok_vector_dot3(normal, normal);
-			// Each corner contributes a weight to the hit point. A weight as low as -0.0001
+			// Each corner contributes a weight to the hit point. The three tests below compute the weights, each
+			// multiplied by length_squared. The offsets to two corners give the weight of the third corner.
+			// A weight as low as -0.0001
 			// allows a hit just beyond the opposite edge.
 			float const tolerance = length_squared * k_havok_triangle_ray_minimum_weight;
 			__m128 const f = _mm_set1_ps(fraction);

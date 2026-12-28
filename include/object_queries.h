@@ -18,7 +18,8 @@ struct s_location
 	short bsp_index;  /* position queries retain the loaded BSP even when the point is outside it */
 };
 
-/* Returns a pointer into the live node array. The caller supplies a valid node index. */
+/* Returns the world transform of a node, as a pointer into the live node array. The caller supplies
+   a valid node index. */
 transform4x3f *object_node_transform(long object_index, short node_index);
 
 /* Returns true if this object or any ancestor is hidden or pending deletion. */
@@ -48,7 +49,7 @@ bool __fastcall object_get_tint_color(long object_index, long tint_index, point3
 
 /* Returns the live object if its index is valid and its type is in the mask.
    Returns NULL for a stale or missing index or an excluded type. A mask of NONE accepts all types,
-   and zero accepts none. */
+   and zero accepts none. s_object is a partial view of s_object_common_datum, shared through object_regions.h. */
 s_object *__fastcall object_try_get(long object_index, dword type_mask);
 
 /* Gives the same result as object_try_get. The extra lower bound test always passes because the

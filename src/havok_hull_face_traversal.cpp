@@ -124,7 +124,8 @@ s_havok_penetration_hull_face *c_havok_penetration_hull::havok_hull_walk_to_proj
 
 // Finds the horizon around the faces to replace and returns zero on success.
 // On success, count gives the number of horizon edges and found points to a starting edge of the loop.
-// The new point must lie beyond the starting face's plane margin. Each plane test can narrow the interval
+// The new point must lie beyond the starting face's plane margin. low and high bound the distance threshold
+// that separates the faces to replace from those that stay. Each plane test can narrow this interval
 // for later tests. The search can discard faces even on failure.
 // @retail 0x30abe0
 int c_havok_penetration_hull::havok_hull_find_horizon(int *count, s_havok_hull_half_edge const **found, s_havok_penetration_hull_face *face, __m128 const *point)

@@ -1,4 +1,6 @@
-/* The script interpreter uses type numbers to read values and convert arguments and results.
+/* The types, values and function signatures of the script interpreter. The prefix hs marks the names
+   of this script system. Its threads and expression nodes are in hs_scheduler.h.
+   The interpreter uses type numbers to read values and convert arguments and results.
    Each built-in function has a signature that identifies its evaluator, the routine that runs it. */
 
 #ifndef HS_H
@@ -93,7 +95,10 @@ union script_value
 	char const *string;
 };
 
-/* The interpreter sets initialize on the first visit to a call and clears it when the call resumes. */
+/* An evaluator runs one call of a built-in function. It can return before it has a result, for example
+   while an argument still needs evaluation. The interpreter then visits it again later.
+   When the result is ready, the evaluator passes it to hs_thread_return_value, which ends the call.
+   The interpreter sets initialize on the first visit to a call and clears it when the call resumes. */
 typedef void (__stdcall *hs_evaluate_proc)(short function_index, long thread_index, bool initialize);
 
 /* Each entry in the function table points to a signature. Only parameter_count types belong to
@@ -103,7 +108,7 @@ typedef void (__stdcall *hs_evaluate_proc)(short function_index, long thread_ind
 struct s_hs_builtin_signature
 {
 	short return_type; /* A passthrough result goes to the caller without a cast. */
-	word flags;
+	word flags; /* k_hs_signature_with_usage, k_hs_yields_to_command_script_flag (hs_game_evaluators.cpp) or zero. */
 	hs_evaluate_proc evaluate;
 	void const *usage_string; /* Argument syntax for k_hs_signature_with_usage, otherwise NULL. */
 	short parameter_count;

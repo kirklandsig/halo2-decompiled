@@ -23,17 +23,18 @@ enum e_online_logon_users_status
 {
 	_online_logon_users_fine,
 	_online_logon_users_have_message,
-	_online_logon_users_need_management    /* Stored directly as _online_logon_account_needs_attention. */
+	_online_logon_users_need_management    /* Also copied into the task's result. There the same number is
+	                                          _online_logon_account_needs_attention (e_online_logon_status). */
 };
 
 struct s_online_operation_record;
 
-/* A service that the logon asks for. connect is set when the service was found. */
+/* A service that the logon asks for. */
 struct s_online_service
 {
 	DWORD service_id;
 	long is_required;               /* the logon fails without it */
-	bool connect;
+	bool is_available;              /* set by online_logon_finish if the service was found */
 };
 
 extern s_online_service g_online_logon_service_table[k_online_service_count];

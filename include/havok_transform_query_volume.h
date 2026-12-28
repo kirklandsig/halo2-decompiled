@@ -11,7 +11,8 @@
 
 struct c_contact_query_transform_info;
 
-/* The implicit destructor releases listeners. The disposer in havok_query_shape_description.cpp
+/* The common base of the two views below. It adds only an implicit destructor to the query volume.
+   The implicit destructor releases listeners. The disposer in havok_query_shape_description.cpp
    calls it through an explicit declaration. */
 class c_havok_transform_volume_base : public c_havok_observed_query_volume
 {
@@ -20,7 +21,9 @@ class c_havok_transform_volume_base : public c_havok_observed_query_volume
 struct hkTransform;
 
 /* This view of c_havok_placed_query_shape in placed_query_shape.h has the listeners as its base to match the
-   original's code. The component moves the shape without reading its pose. */
+   original's code. The component moves the shape without reading its pose.
+   The #define gives the class its real name, so callers write c_havok_placed_query_shape.
+   The second view below works the same way. */
 #define c_havok_placed_query_shape_pose_view c_havok_placed_query_shape
 class c_havok_placed_query_shape_pose_view : public c_havok_transform_volume_base
 {

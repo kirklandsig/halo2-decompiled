@@ -26,16 +26,14 @@
 
 enum
 {
-	k_actor_lower_weapon_request = 0x08000000,
-	_creature_controller_swarm = 0,
-	_object_placement_hidden_bit = 7,
-	_object_outside_structure_bit = 18,
+	/* s_scenario_order::flags */
 	_order_camouflage_bit = 6,
 	_order_close_approach_bit = 7,
 	_order_avoid_vehicles_bit = 8
 };
 
-// Counts down the actor's timers, clears expired vehicle and transition memories and counts ticks without combat.
+// Counts down the actor's timers and counts ticks without combat. When their timers expire, clears the memory of
+// the last vehicle and seat and of the last obstacle the actor tried to cross (transition_object_index).
 // The inactivity counter stops at the largest signed short.
 // @retail 0x1e36d0
 void actor_update_timers(long actor_index)
@@ -73,9 +71,9 @@ inline void actor_set_weapon_lowered(long actor_index, bool enabled)
 	s_actor_view *actor = actor_get(actor_index);
 	actor->weapon_lowered = enabled;
 	if (enabled)
-		actor->unit_action_requests |= k_actor_lower_weapon_request;
+		actor->unit_action_requests |= k_unit_lower_weapon_button;
 	else
-		actor->unit_action_requests &= ~k_actor_lower_weapon_request;
+		actor->unit_action_requests &= ~k_unit_lower_weapon_button;
 }
 
 // Requests a jump through the unit controls for this tick.
@@ -144,6 +142,7 @@ void actor_set_alert_state(long actor_index, short alert_state)
 	}
 }
 
+// Sends the unit a request that needs nothing but its type and returns whether the unit accepts it.
 static __forceinline bool unit_request_simple(long type, long unit_index)
 {
 	s_unit_request request;
@@ -187,37 +186,39 @@ void actor_on_actor_removed(long actor_index, long removed_actor_index)
 }
 
 // Controller type 0 selects a swarm. Its AI block holds the link to the next creature.
-CHECK_OFFSET(s_handler_object_view, unit_flags, 0x134);
-CHECK_OFFSET(s_handler_object_view, ai_offset, 0x13a);
+CHECK_OFFSET(s_object_controller_view, unit_flags, 0x134);
+CHECK_OFFSET(s_object_controller_view, ai_offset, 0x13a);
 CHECK_OFFSET(s_object_ai_data, next_creature_index, 0xc);
 
 // Return the common object record with its parent link, placement flags and cluster index.
-PRIVATE inline s_object_common_datum *actor_query_object(long index)
+PRIVATE inline s_object_common_datum *object_get_common(long object_index)
 {
-	return (s_object_common_datum *)ai_object_get(index);
+	return (s_object_common_datum *)ai_object_get(object_index);
 }
 
-// Follow parent links to the object that determines the cluster for the whole group.
-PRIVATE inline long actor_query_root(long index)
+// Returns the outermost parent, the root, whose cluster counts for everything attached to it.
+// The same as object_get_root, written out here to match the original's code.
+PRIVATE inline long object_get_root_inlined(long object_index)
 {
 	long result = NONE;
-	while (index != NONE)
+	while (object_index != NONE)
 	{
-		result = index;
-		index = actor_query_object(index)->parent_index;
+		result = object_index;
+		object_index = object_get_common(object_index)->parent_index;
 	}
 	return result;
 }
 
-// Return true if the object is inside the structure and its placement is not hidden.
-PRIVATE inline bool actor_query_enabled(long index)
+// Return true if the object is inside the structure and has not been removed from the world.
+PRIVATE inline bool object_is_placed_in_structure(long object_index)
 {
-	s_object_common_datum *object = actor_query_object(index);
+	s_object_common_datum *object = object_get_common(object_index);
 	return !((bool)((object->object_flags >> (long)_object_outside_structure_bit) & 1)) &&
-		!((bool)((object->object_flags >> (long)_object_placement_hidden_bit) & 1));
+		!((bool)((object->object_flags >> (long)_object_removed_from_world_bit) & 1));
 }
 
-// Checks whether the unit or at least one swarm member has an enabled root object.
+// Returns true if the unit or at least one swarm member has a root object inside the structure
+// whose placement is not hidden.
 // @retail 0x1e13f0
 bool actor_can_activate(long actor_index)
 {
@@ -225,7 +226,7 @@ bool actor_can_activate(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	if (actor->unit_index != NONE)
 	{
-		if (actor_query_enabled(object_get_root(actor->unit_index)))
+		if (object_is_placed_in_structure(object_get_root(actor->unit_index)))
 			result = true;
 	}
 	else
@@ -236,12 +237,12 @@ bool actor_can_activate(long actor_index)
 			long object_index = swarm_get(swarm_index)->first_creature_index;
 			while (!result && object_index != NONE)
 			{
-				s_handler_object_view *object = (s_handler_object_view *)actor_query_object(object_index);
+				s_object_controller_view *object = (s_object_controller_view *)object_get_common(object_index);
 				long creature_index = object_index;
 				s_object_ai_data *links = object->controller_type == _creature_controller_swarm ?
 					(s_object_ai_data *)((byte *)object + object->ai_offset) : NULL;
 				object_index = links ? links->next_creature_index : NONE;
-				if (actor_query_enabled(actor_query_root(creature_index)))
+				if (object_is_placed_in_structure(object_get_root_inlined(creature_index)))
 					result = true;
 			}
 		}
@@ -301,12 +302,12 @@ bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
 				long object_index = swarm_get(swarm_index)->first_creature_index;
 				while (object_index != NONE)
 				{
-					s_handler_object_view *object = (s_handler_object_view *)actor_query_object(object_index);
+					s_object_controller_view *object = (s_object_controller_view *)object_get_common(object_index);
 					long creature_index = object_index;
 					s_object_ai_data *links = object->controller_type == _creature_controller_swarm ?
 						(s_object_ai_data *)((byte *)object + object->ai_offset) : NULL;
 					object_index = links ? links->next_creature_index : NONE;
-					long cluster = actor_query_object(actor_query_root(creature_index))->location.cluster_index;
+					long cluster = object_get_common(object_get_root_inlined(creature_index))->location.cluster_index;
 					if (cluster == NONE)
 						continue;
 					result = (clusters[cluster >> (long)k_cluster_word_shift] &
@@ -319,7 +320,7 @@ bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
 		}
 		else
 		{
-			long cluster = actor_query_object(object_get_root(actor->unit_index))->location.cluster_index;
+			long cluster = object_get_common(object_get_root(actor->unit_index))->location.cluster_index;
 			if (cluster != NONE)
 				result = (clusters[cluster >> (long)k_cluster_word_shift] &
 					(1 << (cluster & (long)k_cluster_bit_mask))) != 0;

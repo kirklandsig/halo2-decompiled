@@ -30,7 +30,7 @@ void s_havok_agent_reset_view::reset()
 	{
 		for (int j = 0; j < k_dispatch_shape_count; j++)
 		{
-			create[i][j] = default_entry;
+			create[i][j] = default_agent_factory;
 			penetration[i][j] = default_penetration_handler;
 			closest[i][j] = default_closest_points_handler;
 			linear_cast[i][j] = default_linear_cast_handler;

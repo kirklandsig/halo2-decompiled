@@ -10,7 +10,7 @@
 #include "visibility_query_record.h"
 #include "globals.h"
 #include "visible_geometry_entries.h"
-#include "depth_groups_storage.h"
+#include "depth_groups_layout_checks.h"
 #include "render_view_records.h"
 #include "floor_to_long.h"
 #include "visible_geometry_add.h"

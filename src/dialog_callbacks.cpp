@@ -1,6 +1,7 @@
 // @flags /O1 /Gr
-// A dialog can send the player to the dashboard, the main menu or local sign-in.
-// Returning true closes the dialog. Calls to xbox_open_system_menu never return.
+// What happens when a player answers a dialog: the callbacks here go to the main menu, to local sign-in or to a page of
+// the dashboard (the console's own menu), or start an update of the game. Each returns true, which closes the dialog.
+// xbox_open_system_menu starts the dashboard in place of the game, so that call never returns.
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -17,9 +18,10 @@
 #include "window_manager.h"
 #include "xbox_image_launch.h"
 
-// Ask the dashboard to free blocks on the user data drive.
+// The drive with the user's data, on which the memory page of the dashboard is asked to free blocks.
 #define k_dashboard_memory_drive 'u'
 
+// Requests the main menu. Everybody stays signed in.
 // @retail 0x23690b
 bool __stdcall dialog_callback_return_to_main_menu(long controller)
 {
@@ -27,6 +29,7 @@ bool __stdcall dialog_callback_return_to_main_menu(long controller)
 	return true;
 }
 
+// Opens the network settings of the dashboard.
 // @retail 0x236917
 bool __stdcall dialog_callback_dashboard_network_configuration(long controller)
 {
@@ -41,10 +44,11 @@ bool __stdcall dialog_callback_dashboard_network_configuration(long controller)
 bool __stdcall dialog_callback_update_title(long controller)
 {
 	XOnlineTitleUpdate(0);
-	dialog_callback_leave_sessions_to_main_menu();
+	leave_sessions_and_request_main_menu();
 	return true;
 }
 
+// Opens the online page of the dashboard.
 // @retail 0x236937
 bool __stdcall dialog_callback_dashboard_online_menu(long controller)
 {
@@ -52,14 +56,16 @@ bool __stdcall dialog_callback_dashboard_online_menu(long controller)
 	return true;
 }
 
-/* Ends the online logon as well as leaving both sessions before requesting the main menu. */
+/* Leaves the party and the match, the two network sessions, then ends the online logon and requests the
+   main menu. */
 // @retail 0x236946
-void dialog_callback_leave_sessions_to_main_menu()
+void leave_sessions_and_request_main_menu()
 {
 	window_manager_sign_out();
 	main_menu_request(_menu_open_reason_none);
 }
 
+// Signs every player out and requests the main menu.
 // @retail 0x236953
 bool __stdcall dialog_callback_sign_out_to_main_menu(long controller)
 {
@@ -68,6 +74,7 @@ bool __stdcall dialog_callback_sign_out_to_main_menu(long controller)
 	return true;
 }
 
+// Opens the memory page of the dashboard, which shows the saved games.
 // @retail 0x236964
 bool __stdcall dialog_callback_dashboard_memory(long controller)
 {
@@ -75,6 +82,7 @@ bool __stdcall dialog_callback_dashboard_memory(long controller)
 	return true;
 }
 
+// Opens the memory page to free the blocks that a profile needs.
 // @retail 0x236973
 bool __stdcall dialog_callback_dashboard_memory_for_profile(long controller)
 {
@@ -83,6 +91,7 @@ bool __stdcall dialog_callback_dashboard_memory_for_profile(long controller)
 	return true;
 }
 
+// Opens the memory page to free the blocks that a game variant needs.
 // @retail 0x236989
 bool __stdcall dialog_callback_dashboard_memory_for_game_variant(long controller)
 {
@@ -91,6 +100,7 @@ bool __stdcall dialog_callback_dashboard_memory_for_game_variant(long controller
 	return true;
 }
 
+// Opens the memory page to free the blocks that a profile, a game variant and a saved film need together.
 // @retail 0x23699f
 bool __stdcall dialog_callback_dashboard_memory_for_minimum_storage(long controller)
 {
@@ -98,8 +108,8 @@ bool __stdcall dialog_callback_dashboard_memory_for_minimum_storage(long control
 	return true;
 }
 
-// Ends online logon, opens the next screen and returns true to close the dialog.
-// Queues split-screen sign-in if a player is active. Otherwise opens the initial screen.
+// Goes on without the online service to split-screen play: ends the online logon and opens split-screen sign-in, or the
+// initial screen if nobody is signed in.
 // @retail 0x236877
 bool __stdcall dialog_callback_split_screen_sign_in(long controller)
 {
@@ -120,8 +130,8 @@ bool __stdcall dialog_callback_split_screen_sign_in(long controller)
 	return true;
 }
 
-// Ends online logon, opens the next screen and returns true to close the dialog.
-// Queues system link sign-in if a player is active. Otherwise opens the initial screen.
+// Goes on without the online service to system link play: ends the online logon and opens system link sign-in, or the
+// initial screen if nobody is signed in.
 // @retail 0x2368c1
 bool __stdcall dialog_callback_system_link_sign_in(long controller)
 {

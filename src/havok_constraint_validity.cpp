@@ -83,12 +83,12 @@ s_havok_bool_result c_havok_hinge::valid() const
 
 // Returns true if the axes pass the length and perpendicularity checks and the maximum angle
 // is at most one turn above the minimum. A negative range passes.
-// Both axles, perp_a and reference_a must have unit length. perp_a must be perpendicular
+// Both axles, perpendicular_a and reference_a must have unit length. perpendicular_a must be perpendicular
 // to reference_a. reference_b must be perpendicular to axle_b but its length is unchecked.
 // @retail 0x3135f0
 s_havok_bool_result c_havok_limited_hinge::valid() const
 {
-	if (!(fabs(fabs(havok_dot3(perp_a, reference_a))) < k_axis_tolerance))
+	if (!(fabs(fabs(havok_dot3(perpendicular_a, reference_a))) < k_axis_tolerance))
 	{
 		return false;
 	}
@@ -96,7 +96,7 @@ s_havok_bool_result c_havok_limited_hinge::valid() const
 	{
 		return false;
 	}
-	if (!(fabs(havok_dot3(perp_a, perp_a) - 1.0f) < k_axis_tolerance))
+	if (!(fabs(havok_dot3(perpendicular_a, perpendicular_a) - 1.0f) < k_axis_tolerance))
 	{
 		return false;
 	}

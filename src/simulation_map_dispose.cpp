@@ -23,11 +23,11 @@ void simulation_leave_map(void)
 	if (!g_main_map_restart_in_progress)
 	{
 		s_simulation_world_owner *watcher = g_simulation_session_tracker;
-		s_network_observer **monitor = &g_simulation_session_tracker->channel_monitor;
-		if (*monitor)
+		s_network_observer **observer = &g_simulation_session_tracker->observer;
+		if (*observer)
 		{
-			(*monitor)->owners[_simulation_channel_owner].active = 0;
-			*monitor = 0;
+			(*observer)->owners[_simulation_channel_owner].active = 0;
+			*observer = 0;
 		}
 		watcher->session = 0;
 		watcher->world = 0;

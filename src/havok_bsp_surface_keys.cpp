@@ -65,7 +65,7 @@ struct c_havok_empty_shape : c_shape_user_base
 	virtual ~c_havok_empty_shape();
 	static void __cdecl operator delete(void *block)
 	{
-		g_havok_memory_allocator->release_block((long)block, sizeof(c_havok_empty_shape), _havok_memory_tag_shape);
+		g_havok_memory_allocator->release_block((long)block, sizeof(c_havok_empty_shape), k_havok_shape_memory_tag);
 	}
 	virtual void *get_type_descriptor() { return ((c_havok_shape_user_value *)this)->havok_shape_get_base_type(); }
 	virtual long shape_kind();
@@ -127,8 +127,9 @@ bool s_collision_model_lookup::initialize(long object_handle)
 			s_collision_model_regions_view *collision_model =
 				(s_collision_model_regions_view *)tags[model->collision_model_index & k_tag_index_mask].bytes;
 
-			void *permutations = (byte *)object + *(short volatile const *)&object->region_permutations_offset;
-			void *node_matrices = (byte *)object + object->node_matrices_offset;
+			signed char *permutations =
+				(signed char *)((byte *)object + *(short volatile const *)&object->region_permutations_offset);
+			transform4x3f *node_matrices = (transform4x3f *)((byte *)object + object->node_matrices_offset);
 
 			region_permutations = permutations;
 			object_index = object_handle;
@@ -145,13 +146,13 @@ bool s_collision_model_lookup::initialize(long object_handle)
 // Returns the collision BSP selected by the region, permutation and BSP bytes of the key
 // from s_collision_model_walk. The low byte selects the node transform and is unused here.
 // @retail 0x1efd80
-void *collision_model_object_resolve_bsp_key(s_collision_model_lookup *lookup, dword bsp_key)
+s_bsp3d *collision_model_object_resolve_bsp_key(s_collision_model_lookup *lookup, dword bsp_key)
 {
 	s_collision_model_region *region = &lookup->collision_model_definition->regions[bsp_key >> k_collision_bsp_key_region_shift];
 	s_permutation_physics_shapes *permutation =
 		&region->permutations[(bsp_key >> k_collision_bsp_key_permutation_shift) & k_collision_bsp_key_field_mask];
 
-	return permutation->bsps[(bsp_key >> k_collision_bsp_key_bsp_shift) & k_collision_bsp_key_field_mask].data;
+	return &permutation->bsps[(bsp_key >> k_collision_bsp_key_bsp_shift) & k_collision_bsp_key_field_mask].bsp;
 }
 
 // Advances to the next collision BSP and returns true if current_bsp points to one.
@@ -231,7 +232,7 @@ bool s_collision_model_walk::advance()
 			(current_region << k_collision_bsp_key_field_bits)) << k_collision_bsp_key_field_bits) |
 			(next_bsp_index & k_collision_bsp_key_field_mask)) << k_collision_bsp_key_field_bits) |
 			(bsp_entry->node_index & k_collision_bsp_key_field_mask));
-		current_bsp = bsp_entry->data;
+		current_bsp = &bsp_entry->bsp;
 	}
 
 	return current_bsp != NULL;
@@ -376,7 +377,7 @@ bool havok_surface_key_is_active(void const *owner, dword key)
 				// The unsigned byte promotes to 0 through 255, so the original NONE check always passes.
 				long bit = surface->breakable_index;
 				if (bit != NONE &&
-					!(((dword *)((s_breakable_surface_state *)g_breakable_surface_state)->structure_bits)[
+					!(((dword *)g_breakable_surface_state->structure_bits)[
 						g_scenario_loaded_structure * k_breakable_surface_structure_dwords + (bit >> k_bit_vector_dword_shift)] &
 						(1 << (bit & k_bit_vector_dword_mask))))
 				{
@@ -479,7 +480,7 @@ long havok_scenery_next_collision_permutation(long object_index, long position)
 		s_physics_node_matrices transforms;
 		object_model_bind_transforms(&transforms, object_index);
 		s_model_tag_view *model = transforms.model;
-		s_shape_block_table *physics_model = (s_shape_block_table *)transforms.physics_model_data;
+		s_shape_block_table *physics_model = transforms.physics_model_data;
 		for (; result == NONE && region_index < model->region_count; ++region_index)
 		{
 			s_model_region_mapping *region = &model->region_mappings[region_index];

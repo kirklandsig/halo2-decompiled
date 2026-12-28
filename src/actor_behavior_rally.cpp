@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* Actors waiting after a retreat can rally in response to a target's range or attention, or rally
-   with their clump, a group of nearby teammates.
+/* Actors waiting after a retreat can rally, which means that they stop retreating and return to the fight.
+   They rally in response to a target's range or attention, when the wait runs out, or together with their
+   clump, a group of nearby teammates. The rally group at the end of the file lasts until the next decision.
+   Then the actor chooses again.
    Also holds the triggers for moving to a squad area, crouching and throwing grenades at targets on foot or in
-   vehicles. These grenade and crouch triggers issue requests without choosing another behavior.
+   vehicles. The grenade and crouch triggers issue requests without choosing another behavior.
    actor_behavior_priority_high supplies a fixed priority to several groups and actions.
    Start at actor_behavior_retreat_wait_choose, near the end. */
 
@@ -33,9 +35,9 @@
 enum
 {
 	k_minimum_rally_participants = 2,
-	_rally_retry_timer = 11,
+	_rally_retry_timer = 11, /* index in s_actor_view::times */
 	k_move_while_crouched_flag = 1,
-	_grenade_chance_modifier = 0x17,
+	_grenade_chance_modifier = 0x17, /* These two are rows of the difficulty table (game_difficulty_table.h). */
 	_grenade_cooldown_modifier = 0x18,
 	_dialogue_vehicle_grenade = 0x1c,
 	k_retreat_wait_fallback_line = 0xd
@@ -48,14 +50,15 @@ enum
 #define k_vehicle_grenade_lead_seconds 1.5f
 #define k_minimum_wait_callout_seconds 2.0f
 
+/* What an actor remembers while it waits after a retreat. */
 struct s_actor_retreat_wait_state
 {
-	short initial_delay_ticks;
-	short rally_timeout_ticks;
-	short dialogue_delay_ticks;
+	short initial_delay_ticks; /* Postpones the choice among the group's children. Another retreat can still start. */
+	short rally_timeout_ticks; /* The actor rallies when it runs out. */
+	short dialogue_delay_ticks; /* Until the next line spoken while waiting. */
 	bool has_watch_point;
 	byte unknown07;
-	s_path_node_position watch_point;
+	s_path_node_position watch_point; /* Where the threat is likely to appear. */
 };
 CHECK_SIZE(s_actor_retreat_wait_state, 0x18);
 CHECK_OFFSET(s_actor_retreat_wait_state, watch_point, 8);
@@ -69,7 +72,8 @@ struct s_retreat_wait_slot
 CHECK_SIZE(s_retreat_wait_slot, 0x24);
 CHECK_OFFSET(s_retreat_wait_slot, wait, offsetof(s_slot, local_variables));
 
-// The initiator signals the other participants through the joint, the behavior they share.
+// The fields of a joint that a rally uses. A joint is the record of a behavior that several actors share.
+// The initiator sets is_ready_to_rally to signal the other participants.
 struct s_rally_joint
 {
 	byte unknown00[2];
@@ -85,6 +89,7 @@ struct s_rally_joint
 CHECK_SIZE(s_rally_joint, 0xbc);
 CHECK_OFFSET(s_rally_joint, is_ready_to_rally, 0x80);
 
+// The character's limits on smoothed threat. Above the first the actor crouches, below the second it stands.
 struct s_character_crouch_thresholds
 {
 	byte unknown00[4];
@@ -168,7 +173,8 @@ short __stdcall actor_behavior_priority_high(long actor_index)
 
 // Decides whether to rally, keep waiting or give up.
 // Once the joint behavior is running, the initiator signals a rally if another participant remains.
-// If alone, it gives up. Other participants wait for the rally or abort signal.
+// If alone, it gives up. Other participants wait for the rally signal or for should_abort, which nothing
+// in this file sets.
 // @retail 0x1adce0
 short __stdcall actor_behavior_joint_rally_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
@@ -178,7 +184,7 @@ short __stdcall actor_behavior_joint_rally_evaluate(long actor_index, s_slot *sl
 
 	if (state->is_initiator)
 	{
-		if (joint->state == _joint_running)
+		if (joint->state == _joint_active)
 		{
 			if (joint->participant_count < k_minimum_rally_participants)
 			{
@@ -202,7 +208,8 @@ short __stdcall actor_behavior_joint_rally_evaluate(long actor_index, s_slot *sl
 	return result;
 }
 
-// Returns the index of the rally group (the joint) the actor joins or starts, or NONE on failure.
+// Returns the index of the joint the actor joins or starts, or NONE on failure. The joint is the shared
+// record of the actors who rally together.
 // The actor tries invitations first and saves the joint index in its slot.
 // @retail 0x1add50
 long __stdcall actor_behavior_joint_rally_join(long actor_index, s_slot *slot)
@@ -443,8 +450,9 @@ static c_slot_mask_initializer actor_crouch_trigger_initialize_mask(
 	g_actor_behavior_crouch_trigger.mask, g_actor_behavior_crouch_trigger_mask);
 
 // Tries to plan a grenade throw at a target outside a vehicle after the cooldown and chance checks.
-// Scales the chance before converting it to a per-tick probability.
-// The campaign modifier for grenades without a pause skips the cooldown
+// The difficulty scales the cooldown and the chance. It scales the chance before the conversion to a
+// per-tick probability.
+// The skull for grenades without a pause (campaign_modifier_is_active) skips the cooldown
 // and sets the chance to one half each tick.
 // @retail 0x1ae680
 short __stdcall actor_behavior_infantry_grenade_trigger(long actor_index, s_slot *slot)
@@ -476,9 +484,10 @@ short __stdcall actor_behavior_infantry_grenade_trigger(long actor_index, s_slot
 						if (throw_chance > random_draw_fraction(&g_random_seeds->deterministic_seed) &&
 							actor->clump_index != NONE)
 						{
-							// Track the target again when releasing the grenade.
 							prop_update_path_location(actor->prop_ref_index);
-							actor_plan_grenade_throw(actor_index, &prop_node_state(node)->path_position, actor->prop_ref_index, true);
+							// tracks_target updates the aim from the target's position at release.
+							actor_plan_grenade_throw(actor_index, &prop_node_state(node)->path_position, actor->prop_ref_index,
+								true /* tracks_target */);
 						}
 					}
 				}
@@ -499,8 +508,9 @@ static c_slot_mask_initializer actor_infantry_grenade_initialize_mask(
 
 // Plans a grenade throw ahead of a target in a vehicle and requests a callout if the plan succeeds.
 // The trigger returns NONE even when it plans a throw.
-// The campaign modifier scales the chance after conversion to a per-tick probability.
-// The campaign modifier for grenades without a pause skips the cooldown
+// The difficulty scales the cooldown and the chance. It scales the chance after the conversion to a
+// per-tick probability.
+// The skull for grenades without a pause (campaign_modifier_is_active) skips the cooldown
 // and sets the chance to one. The chance test still fails if the draw is exactly one.
 // @retail 0x1ae440
 short __stdcall actor_behavior_vehicle_grenade_trigger(long actor_index, s_slot *slot)
@@ -544,7 +554,8 @@ short __stdcall actor_behavior_vehicle_grenade_trigger(long actor_index, s_slot 
 							predicted_location.point.x += path_velocity.i * k_vehicle_grenade_lead_seconds;
 							predicted_location.point.y += path_velocity.j * k_vehicle_grenade_lead_seconds;
 							predicted_location.point.z += path_velocity.k * k_vehicle_grenade_lead_seconds;
-							if (actor_plan_grenade_throw(actor_index, &predicted_location, actor->prop_ref_index, false))
+							if (actor_plan_grenade_throw(actor_index, &predicted_location, actor->prop_ref_index,
+								false /* tracks_target */))
 								ai_dialogue_request_actor_line(_dialogue_vehicle_grenade, actor_index,
 									NULL, node->object_index, NONE);
 						}
@@ -621,7 +632,8 @@ short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level
 		source.start_sector_index = threat_state->sector_index;
 		source.ignored_object_index = actor->unit_index;
 
-		// Use the actor's current sector as the destination.
+		// The actor's current place is the destination. path_set_destination makes the same stores, which the
+		// original has inline here.
 		byte *scratch = ai_scratch_buffer_get();
 		path_search_initialize((s_path_search_state *)scratch, NULL, &settings, &source, 0);
 		actor_update_path_location(actor_index);

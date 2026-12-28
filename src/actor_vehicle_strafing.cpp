@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Actors driving vehicles that can strafe steer and control throttle separately.
+/* Steers vehicles that can strafe (move sideways) for the actors that drive them.
+   Facing and throttle are set separately, so a vehicle can face one way and travel another.
    Start at actor_update_strafing_vehicle to see how the driver chooses between forward travel
    and strafing. On the first pass, the driver saves the previous yaw and forward throttle.
    steering_yaw holds the limited yaw. forward_throttle holds the last nonnegative forward
@@ -161,7 +162,7 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 	bool has_next_direction = false;
 	bool is_last_waypoint = true;
 	vector3f direction;
-	actor->can_look_freely = false;
+	actor->can_turn_freely = false;
 
 	// Limit the change in yaw and throttle from the start of this tick.
 	if (pass == k_first_steering_pass)
@@ -358,8 +359,8 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 					correction_gain = settings->correction_gain;
 				else
 				{
-					correction_gain = k_turn_default_gain;
-					full_throttle_speed = k_turn_default_full_throttle_speed;
+					correction_gain = k_default_throttle_correction_gain;
+					full_throttle_speed = k_default_full_throttle_speed;
 				}
 				throttle_scale = (speed_scale - facing_speed / full_throttle_speed) * correction_gain + speed_scale;
 

@@ -1,5 +1,7 @@
-/* Actors read their unit's equipment and movement through its object header.
-   The allowed behavior bits tell them whether they may peek from cover or ram a target. */
+/* The AI's view of an object: its tag, bounds, velocity and, for a unit, its weapons and grenade type.
+   ai_object_get finds any object by index, such as a unit, a weapon or a vehicle.
+   A separate view names two of the allowed behavior bits. They tell actors whether they may
+   peek from cover or ram a target. */
 
 #ifndef AI_ACTOR_H
 #define AI_ACTOR_H
@@ -16,7 +18,7 @@ struct s_ai_object
 {
 	long definition_index;
 	byte unknown004[0x19 - 0x4];
-	byte ai_combat_flags; /* Damage can restrict melee with bit 0 and block firing with bit 1. */
+	byte ai_combat_flags; /* The k_combat_restriction_ flags in damage.h. Damage and scripts can restrict melee with bit 0 and block firing with bit 1. */
 	byte unknown01a[0x30 - 0x1a];
 	point3f bounds_center; /* Center of the object's bounding sphere. */
 	byte unknown03c[0x88 - 0x3c];

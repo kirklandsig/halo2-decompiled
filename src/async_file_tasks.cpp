@@ -1,8 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
 /* Runs file operations through the asynchronous task queue in async.cpp. Start with async_read_queue_task
-   and its worker callback async_read_task_step. Long positioned reads, writes and copies go in steps
-   to leave room for more urgent tasks. There are also whole-file loads and copies, opens, resizes,
-   size requests, flushes and closes. async_task_should_run_before orders reads within a priority. */
+   and its worker callback async_read_task_step. Each operation has such a pair: the function that ends in
+   _queue_task puts it into the queue, and the callback above it does the work on the worker's thread.
+   Long reads, writes and copies of a part of a file go in steps to leave room for more urgent tasks. There
+   are also whole-file loads and copies, opens, resizes, size requests, flushes and closes.
+   async_copy_file and the functions that end in _blocking wait for the worker.
+   async_task_should_run_before orders reads within a priority. */
 
 #include "base_definitions.h"
 #include "async.h"
@@ -16,11 +19,7 @@
 enum
 {
 	k_async_file_default_step_bytes = 0x40000,
-	k_async_copy_buffer_size = 0x10000,
-
-	// What a callback returns. The worker calls it again, one step at a time, until the task is complete.
-	_async_callback_continue = 0,
-	_async_callback_complete = 1
+	k_async_copy_buffer_size = 0x10000
 };
 
 // The steps of async_copy_file_callback
@@ -33,24 +32,27 @@ enum
 	_async_copy_done = 4
 };
 
-/* These limits apply to each step of a positioned read, write or copy. */
+/* The most bytes that async_read_task_step and async_write_task_step move in one step. async_copy_range_task_step
+   keeps to both limits. */
 dword g_async_file_max_read_bytes = k_async_file_default_step_bytes;
 dword g_async_file_max_write_bytes = k_async_file_default_step_bytes;
 
-static inline void csstrncpy(char *destination, char const *source, long size)
+// Copies a string like strncpy, but always ends the copy with a zero.
+static inline void string_copy_bounded(char *destination, char const *source, long size)
 {
 	strncpy(destination, source, size);
 	destination[size - 1] = 0;
 }
 
-// Moves the file position to an offset from the start and returns whether that worked, which is all that
-// positioned copies need. Keep this test inline.
+// Moves the file position to an offset from the start and returns whether that worked. async_copy_range_task_step
+// uses this inline form and not file_seek_from_start, to match the original's code.
 static inline bool file_set_position_inline(HANDLE file, long offset, LONG high)
 {
 	return SetFilePointer(file, offset, &high, FILE_BEGIN) != INVALID_SET_FILE_POINTER;
 }
 
-// Split the path in place, skipping repeated separators. Save the remainder for the next call.
+// Cuts the next token off a string and returns it, or NULL if none is left. Skips repeated delimiters, ends the
+// token with a zero in place and gives the rest of the string in next for the following call.
 static inline char *string_next_token(char *string, char const *delimiters, char **next)
 {
 	char *end = string;
@@ -100,9 +102,9 @@ long __stdcall async_open_task_run(s_async_task *task)
 
 		// Look ahead one component so the file name never becomes a directory.
 		directory[0] = 0;
-		csstrncpy(path, create->path, sizeof(path));
+		string_copy_bounded(path, create->path, sizeof(path));
 		token = string_next_token(path, "\\", &next);
-		csstrncpy(directory, "", sizeof(directory));
+		string_copy_bounded(directory, "", sizeof(directory));
 		while (token)
 		{
 			string_append_suffix(directory, token);
@@ -400,14 +402,14 @@ long async_write_queue_task(
 	return async_task_submit(priority, &task, category, async_write_task_step, done);
 }
 
-/* Copies a range between two file offsets one read or write at a time and returns 1 when the task ends.
+/* Performs one read or one write of a copy between two file offsets and returns 1 when the task ends.
    Reads and writes alternate. A short read ends the copy without writing that part of the buffer.
    A short write counts the bytes written and ends the copy. */
 // @retail 0x1a1100
-long __stdcall async_copy_position_callback(s_async_task *task)
+long __stdcall async_copy_range_task_step(s_async_task *task)
 {
 	long finished = false;
-	s_copy_position_task *copy = &task->copy_position;
+	s_copy_range_task *copy = &task->copy_range;
 	dword step_bytes = g_async_file_max_read_bytes;
 
 	// Both turns of a copy must agree on how many bytes belong to this step.
@@ -450,10 +452,10 @@ long __stdcall async_copy_position_callback(s_async_task *task)
 	return finished;
 }
 
-/* Queues a task that copies a number of bytes from a position in one file to a position in another through
-   a buffer that holds all of them. */
+/* Queues a task that copies size bytes from an offset in one file to an offset in another through a buffer
+   that holds all of them. */
 // @retail 0x1a1210
-long async_copy_position(
+long async_copy_range_queue_task(
 	s_file_handle source,
 	s_file_handle destination,
 	void *buffer,
@@ -471,14 +473,14 @@ long async_copy_position(
 
 	memset(&task, 0, sizeof(task));
 
-	task.copy_position.source.handle = source.handle;
-	task.copy_position.destination.handle = destination.handle;
-	task.copy_position.buffer = buffer;
-	task.copy_position.size = size;
-	task.copy_position.source_offset = source_offset;
-	task.copy_position.destination_offset = destination_offset;
-	task.copy_position.bytes_copied_out = bytes_copied;
-	return async_task_submit(priority, &task, category, async_copy_position_callback, done);
+	task.copy_range.source.handle = source.handle;
+	task.copy_range.destination.handle = destination.handle;
+	task.copy_range.buffer = buffer;
+	task.copy_range.size = size;
+	task.copy_range.source_offset = source_offset;
+	task.copy_range.destination_offset = destination_offset;
+	task.copy_range.bytes_copied_out = bytes_copied;
+	return async_task_submit(priority, &task, category, async_copy_range_task_step, done);
 }
 
 // Sets the size of the task's file by moving to that position and ending the file there.
@@ -586,6 +588,7 @@ long async_load_whole_queue_task(
 	return async_task_submit(priority, &task, category, async_read_entire_file_callback, done);
 }
 
+// Closes the task's file.
 // @retail 0x1a1530
 long __stdcall async_close_file_callback(s_async_task *task)
 {
@@ -593,6 +596,7 @@ long __stdcall async_close_file_callback(s_async_task *task)
 	return _async_callback_complete;
 }
 
+// Queues a task that closes the file.
 // @retail 0x1a1550
 long async_close_queue_task(s_file_handle file, long category, long priority, bool volatile *done)
 {
@@ -604,6 +608,7 @@ long async_close_queue_task(s_file_handle file, long category, long priority, bo
 	return async_task_submit(priority, &task, category, async_close_file_callback, done);
 }
 
+// Stores the size of the task's file in bytes, or NONE on failure.
 // @retail 0x1a15d0
 long __stdcall async_get_file_size_callback(s_async_task *task)
 {
@@ -624,6 +629,7 @@ long async_size_queue_task(s_file_handle file, long category, long priority, dwo
 	return async_task_submit(priority, &task, category, async_get_file_size_callback, done);
 }
 
+// Writes what is still buffered for the task's file to disk.
 // @retail 0x1a1680
 long __stdcall async_flush_file_callback(s_async_task *task)
 {
@@ -633,7 +639,7 @@ long __stdcall async_flush_file_callback(s_async_task *task)
 
 // Queues a task that writes what is still buffered for a file to disk.
 // @retail 0x1a16a0
-long async_flush_file(s_file_handle file, long category, long priority, bool volatile *done)
+long async_flush_queue_task(s_file_handle file, long category, long priority, bool volatile *done)
 {
 	s_async_task task;
 
@@ -643,18 +649,20 @@ long async_flush_file(s_file_handle file, long category, long priority, bool vol
 	return async_task_submit(priority, &task, category, async_flush_file_callback, done);
 }
 
+// Writes what is still buffered for a file to disk and waits until the worker has done it.
 // @retail 0x1a0af0
 void async_flush_file_blocking(s_file_handle file, long category)
 {
 	bool volatile done = false;
 
-	async_flush_file(file, category, k_async_priority_waited_for, &done);
+	async_flush_queue_task(file, category, k_async_priority_waited_for, &done);
 	async_wait_until_done(&done, false);
 }
 
 /* Decides whether a new task goes ahead of a queued task. Higher priority wins, with positioned reads
    first on a tie. Between tied reads, the existing one wins unless an earlier read was compared.
-   In that case, unsigned differences in handle, then offset, from the last read compared decide the order. */
+   In that case the read with the smaller distance from the last read compared goes first, by file handle and
+   then by offset. The distance is an unsigned difference, so a read behind the last one counts as far away. */
 // @retail 0x1a1720
 bool async_task_should_run_before(
 	s_async_insert_state *state,

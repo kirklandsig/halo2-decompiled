@@ -438,7 +438,7 @@ static void ground_and_shots(void)
 
 	s_kill_volume_globals switches = {};
 	g_kill_volume_globals = &switches;
-	switches.bits[0] = 1;
+	switches.disabled_bits[0] = 1;
 	short volumes[] = {0, -1, 2, 1, 0};
 	s_kill_volume_list list = {5, volumes, 2};
 	long index = NONE;

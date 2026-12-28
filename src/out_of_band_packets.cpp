@@ -180,8 +180,8 @@ bool s_network_message_gateway::read_packet(const s_network_address_and_port *ad
 			result = decoded;
 			if (!result)
 				break;
-			if (handler)
-				handler->dispatch_message_from_address(address, type, decoded_message);
+			if (dispatcher)
+				dispatcher->dispatch_message_from_address(address, type, decoded_message);
 		}
 		if (result)
 			stream->mode = _bitstream_mode_read;

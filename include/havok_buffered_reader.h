@@ -34,13 +34,15 @@ public:
 	virtual s_havok_stream_status status();
 
 	/* Returns the number of bytes copied, possibly short if a refill fails. A valid mark at zero
-	   can keep a full buffer in place and leave read looping. */
+	   can keep a full buffer in place and leave read looping. A valid mark above zero can do the same,
+	   because a refill pads the saved bytes to a multiple of 512 and they can then fill the buffer. */
 	virtual int read(void *destination, int count);
 
 	/* Skips up to count bytes and returns the number counted as skipped, which is short only if a refill
 	   fails. Before a refill the rest of the buffer counts without advancing position, so a failed refill
 	   can leave those bytes readable. A positive mark can leave them out of the saved data. With a valid
-	   mark at zero, skip can count them again or overwrite unread bytes. */
+	   mark at zero, skip can count them again or overwrite unread bytes. If the saved bytes fill the
+	   buffer and none are unread, skip loops forever like read. */
 	virtual long skip(long count);
 
 	/* Reports support for marks when capacity is nonzero. */
@@ -68,8 +70,5 @@ public:
 	   A short read succeeds if it supplies any bytes. An empty read returns 1. */
 	int havok_buffered_reader_refill();
 };
-
-#include "havok_stream_services.h"
-typedef c_havok_file_stream_factory c_havok_file_reader_factory;
 
 #endif

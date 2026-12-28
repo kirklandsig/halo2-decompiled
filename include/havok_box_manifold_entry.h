@@ -1,7 +1,8 @@
 /* A box manifold holds the contacts saved for a pair of boxes. Each contact takes three
    words. Two identify the features that touch and the third holds the contact ID.
    Lookup, insertion and the test for a complete manifold use different views of these
-   same entries. */
+   same entries. The whole record is c_havok_box_contact_manifold in havok_box_manifold.h.
+   Its first 0x20 bytes are the two saved normals, which the views here skip. */
 
 #ifndef HAVOK_BOX_MANIFOLD_ENTRY_H
 #define HAVOK_BOX_MANIFOLD_ENTRY_H
@@ -18,18 +19,21 @@ enum
 };
 
 #define k_havok_box_second_face_axis_base 3
+/* The parts of the two feature words of s_havok_box_manifold_entry. A corner's bits, left where they are, give the
+   offset in bytes of its row in g_havok_box_contact_sign_table (havok_box_corners.h). */
 #define k_havok_box_edge_axis_mask 0xf
 #define k_havok_box_corner_bit_shift 4
 #define k_havok_box_corner_row_offset_mask 0xf0
 
-/* For a corner touching a face, first gives the face axis (0 to 2 on the first box, 3 to 5 on the
-   second). Bits 4 to 6 of second select the other box's corner. Bit 11 is set when the offset from
-   the first center to the second is negative along the face axis. For two edges, first has 0x4000
-   set. Each word gives its box's edge axis in bits 0 to 3 and a corner in bits 4 to 6. */
+/* For a corner touching a face, face_axis_or_first_edge gives the face axis (0 to 2 on the first box, 3 to 5
+   on the second). Bits 4 to 6 of corner_or_edge select the other box's corner. Bit 11 is set when the offset
+   from the first center to the second is negative along the face axis. For two edges, bit 14 (0x4000) of
+   face_axis_or_first_edge is set. Each word then gives its box's edge axis in bits 0 to 3 and the corner where
+   the edge starts in bits 4 to 6. */
 struct s_havok_box_manifold_entry
 {
-	unsigned short first;
-	unsigned short second;
+	unsigned short face_axis_or_first_edge;
+	unsigned short corner_or_edge;
 	unsigned short contact_id;
 };
 
@@ -43,14 +47,14 @@ enum e_havok_box_axis
 // A lookup compares only the two features. Insertion copies all three words of the key.
 struct s_havok_box_feature_pair
 {
-	unsigned short first;
-	unsigned short second;
+	unsigned short face_axis_or_first_edge;
+	unsigned short corner_or_edge;
 };
 
 struct s_havok_box_feature_entry
 {
-	unsigned short first;
-	unsigned short second;
+	unsigned short face_axis_or_first_edge;
+	unsigned short corner_or_edge;
 	unsigned short contact_id;
 };
 
@@ -58,6 +62,7 @@ CHECK_SIZE(s_havok_box_feature_pair, 0x4);
 CHECK_SIZE(s_havok_box_feature_entry, 0x6);
 CHECK_OFFSET(s_havok_box_feature_entry, contact_id, 0x4);
 
+// The answer of contains below and of havok_box_find_edge_contact in havok_box_contact_candidate.h.
 struct s_havok_box_feature_result
 {
 	bool value;
@@ -72,10 +77,12 @@ struct s_havok_box_feature_result
 
 CHECK_SIZE(s_havok_box_feature_result, 0x1);
 
+// Looks up and adds pairs of features. havok_box_insert_feature_pair returns the index of the new entry, or -1
+// for a duplicate or a full manifold. The caller updates face_contact_count for a face contact.
 class c_havok_box_feature_set
 {
 public:
-	char unknown0[0x20];
+	char saved_normals[0x20];
 	s_havok_box_feature_entry entries[k_havok_box_manifold_capacity];
 	long face_contact_count;
 	int count;
@@ -89,8 +96,7 @@ CHECK_OFFSET(c_havok_box_feature_set, face_contact_count, 0x50);
 CHECK_OFFSET(c_havok_box_feature_set, count, 0x54);
 CHECK_SIZE(c_havok_box_feature_set, 0x58);
 
-// A face axis goes with the opposite corner and the face sign in corner_or_edge.
-// For an edge pair, bit 14 of the first word is set and each word identifies one edge.
+// The key of a contact that the search builds, with the two feature words of s_havok_box_manifold_entry.
 // The contact manager supplies id when it accepts the contact.
 struct s_havok_box_feature_key
 {
@@ -110,7 +116,7 @@ CHECK_OFFSET(s_havok_box_feature_key, id, 0x4);
 class c_havok_box_feature_table
 {
 public:
-	char unknown0[0x20];
+	char saved_normals[0x20];
 	s_havok_box_feature_key keys[k_havok_box_manifold_capacity];
 	long face_contact_count;
 	int count;

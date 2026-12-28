@@ -52,7 +52,8 @@ CHECK_OFFSET(s_matchmaking_ratings, average, 0x0);
 CHECK_OFFSET(s_matchmaking_ratings, add_mask, 0x35c);
 CHECK_OFFSET(s_matchmaking_ratings, group_mask, 0x360);
 
-/* The host sends this description in its reply to a matchmaking probe. */
+/* The host of a match sends this description in its reply to a matchmaking probe.
+   The session browser uses another record for a party, s_session_description. */
 struct s_session_description_payload
 {
 	short version;

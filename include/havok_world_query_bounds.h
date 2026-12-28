@@ -1,5 +1,6 @@
-/* The world tests boxes of its own: one around an object whose neighbors should wake and six outside the
-   level's bounds. */
+/* The description from which the game builds a box query volume, a region that tracks the bodies overlapping it.
+   havok_object_wake_neighbors builds one box around an object whose neighbors should wake.
+   c_havok_overlap_listener builds six boxes outside the bounds of the physics world. */
 
 #ifndef HAVOK_WORLD_QUERY_BOUNDS_H
 #define HAVOK_WORLD_QUERY_BOUNDS_H

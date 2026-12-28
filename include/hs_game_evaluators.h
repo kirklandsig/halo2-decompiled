@@ -65,7 +65,10 @@ extern long const g_sound_source_default_gain;
 extern s_bloom_overrides *g_bloom_overrides;
 extern byte g_vehicle_ground_spray_enabled;
 extern s_light_globals *g_light_globals;
-/* The first long holds the camera object's index, or NONE when cleared. */
+/* The settings of the object camera, which sits at a marker on an object of the level, kept as plain longs.
+   s_object_camera in object_camera.cpp is the record. The long at k_object_camera_index_slot is the object's index,
+   or NONE while the camera is off. */
+enum { k_object_camera_index_slot = 0 };
 extern long g_object_camera[k_object_camera_long_count];
 extern byte g_object_camera_replaces_view;
 extern byte g_cutscene_object_shadows_enabled;

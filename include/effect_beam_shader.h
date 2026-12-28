@@ -1,4 +1,5 @@
-/* Beam shaders can vary the appearance of a beam over the life of its event. */
+/* The callback that gives a beam's shader its input values. Only the system age has a value. For a beam it is
+   the elapsed fraction of the effect event, so a shader can change the beam over the life of its event. */
 
 #ifndef EFFECT_BEAM_SHADER_H
 #define EFFECT_BEAM_SHADER_H

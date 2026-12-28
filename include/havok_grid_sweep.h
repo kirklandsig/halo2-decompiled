@@ -17,9 +17,10 @@ struct s_havok_mopp_cast_input;
 class c_havok_swept_shape_type;
 struct s_havok_sweep_grid_holder;
 
-/* Setup reads the shape pointers at the start of each body. Traversal uses s_havok_tree_cast_input
-   to read the filter and target body too. The endpoints trace the box center and the half extents
-   include padding. */
+/* Describes one sweep: the path, the size of the box, the cast settings and the two bodies.
+   The endpoints trace the box center and the half extents include padding.
+   Setup reads the shape pointers at the start of each body. Traversal uses s_havok_tree_cast_input
+   to read the filter and target body too. */
 struct s_havok_grid_sweep_input
 {
 	__m128 start;
@@ -59,16 +60,18 @@ struct s_havok_sweep_vector
 	}
 };
 
+// Holds the state of the walk in one branch of the tree.
 // Scale and offset convert positions relative to the grid origin to local coordinates.
 // Each branch tracks the box reach along axes and diagonals, the leaf key base and the values stored by commands.
-// Three-axis splits start with three times the sum of the unscaled half extents.
+// diagonal_reach serves only the splits on a sum or difference of all three coordinates.
+// It starts as three times the sum of the unscaled half extents.
 // The command values are only stored and copied. The sweep never uses them.
 struct s_havok_grid_sweep_state
 {
 	s_havok_sweep_vector offset;
 	s_havok_sweep_vector half_extents;
 	float diagonal_reach;
-	long precision_bits; /* Each subdivision adds the number of bits in its shift. */
+	long precision_bits; /* Each rescale command adds its shift count, 1 to 4. The sweep only carries the sum. */
 	float scale; /* Current cell units per world unit. */
 	long key_base;
 	long values[HAVOK_TREE_VALUE_SLOTS];

@@ -1,4 +1,5 @@
-/* The physics world's collision group filter also checks the material of a child shape against the level. */
+/* The collision filter of the physics world, which decides whether two bodies may touch. It adds one rule to the
+   group filter (pair_filter_class.h): a material can keep a convex shape out of contact with the level's fixed body. */
 
 #ifndef CONTACT_RULE_FILTER_H
 #define CONTACT_RULE_FILTER_H
@@ -15,8 +16,8 @@ public:
 	/* Returns true if the first body may collide with the selected shape of the second body.
 	   key selects a child of container, or NONE for the second body's own shape.
 	   If the first body's root is the fixed body for the level's collision geometry (BSP),
-	   material flag bit 0 on a convex shape of the second body forbids contact.
-	   Otherwise the two root filter keys decide. query is unused. */
+	   a convex shape of the second body may not touch it if its material has k_havok_material_excludes_bsp_flag
+	   (contact_shape.h). Otherwise the two root filter keys decide. query is unused. */
 	virtual hkBool havok_mask_filter_test_child(
 		s_havok_collision_dispatcher const *const *query, s_havok_filtered_shape_chain const *first_body,
 		long second_body_address, c_havok_filtered_collection const *container, long key);

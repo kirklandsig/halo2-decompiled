@@ -26,17 +26,17 @@ enum e_control_trigger
 
 enum
 {
-	_tag_code_control = 'ctrl',
-	k_scenario_controls_block_offset = 0xb8,
-	k_scenario_control_palette_offset = 0xc0
+	_tag_code_control = 'ctrl'
 };
 
 #define k_scenario_control_usable_from_both_sides_flag 1
 // Placement bit 4 becomes bit 1 on the live control. Its later effect is unknown.
 #define k_scenario_control_copied_to_live_flag 0x10
 #define k_control_copied_from_placement_flag 2
+// A group value above this counts as on.
 #define k_control_on_threshold 0.5f
 
+/* The object of a control: the common device data (s_device in devices.cpp), then its own flags and text override. */
 struct s_control_object_view
 {
 	long definition_index;
@@ -44,22 +44,24 @@ struct s_control_object_view
 	long position_group_index;
 	byte unknown140[0x1cc - 0x140];
 	dword flags;
-	short hud_override_index;
+	short hud_override_index; /* the text override, counted from 0, or NONE */
 };
 CHECK_OFFSET(s_control_object_view, position_group_index, 0x13c);
 
+/* The placement of a control in the scenario. */
 struct s_scenario_control_view
 {
 	byte unknown00[0x3c];
 	dword flags;
-	short hud_override_string_list_index;
+	short hud_override_string_list_index; /* the text override, counted from 1, or 0 for none */
 };
 
+/* The control's tag. The value is what a call button asks for. The effects can also be sounds. */
 struct s_control_definition_view
 {
 	byte unknown000[0x11c];
-	short type;
-	short trigger;
+	short type; /* e_control_type */
+	short trigger; /* e_control_trigger */
 	real call_value;
 	long prompt_string_id;
 	byte unknown128[4];
@@ -148,7 +150,9 @@ PRIVATE void control_activate(long control_index)
 	}
 }
 
-// Controls inherit the other callbacks from the base object and device.
+// What the object system knows of controls: their data size, their place in the scenario and their callbacks. This is
+// s_object_type_definition (object_dispatch.h) with a typed place callback. The other callbacks named there are null
+// here, since those of the base object and of the device also run for a control. type_hierarchy lists these types.
 struct s_control_type_definition_view
 {
 	char const *name;
@@ -157,17 +161,21 @@ struct s_control_type_definition_view
 	short scenario_datums_offset;
 	short scenario_palette_offset;
 	short scenario_datum_size;
-	void *unknown10[8];
+	void *callbacks_before_place[8];
 	void (__stdcall *place)(long, s_scenario_control_view *);
-	void *unknown34[20];
-	void *types[3];
-	byte unknown90[0xc8 - 0x90];
+	void *callbacks_after_place[20];
+	void *type_hierarchy[3];
+	byte remaining_hierarchy_and_next[0xc8 - 0x90];  /* 13 empty places of type_hierarchy, then next */
 };
+CHECK_SIZE(s_control_type_definition_view, 0xc8);
+CHECK_OFFSET(s_control_type_definition_view, place, 0x30);
+CHECK_OFFSET(s_control_type_definition_view, type_hierarchy, 0x84);
 
 s_control_type_definition_view g_object_type_control =
 {
 	"control", _tag_code_control, sizeof(s_control_object_view),
-	k_scenario_controls_block_offset, k_scenario_control_palette_offset, sizeof(s_scenario_control_view),
+	offsetof(s_loaded_scenario, control_placement_count), offsetof(s_loaded_scenario, control_palette_count),
+	sizeof(s_scenario_control_view),
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL },
 	control_place_from_scenario,
 	{ NULL },

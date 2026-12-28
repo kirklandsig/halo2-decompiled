@@ -1,5 +1,7 @@
-/* A Havok type descriptor links an object's creation record to the callbacks that read and write it. Each
-   descriptor is reference counted and points to its parent for inherited fields. */
+/* A Havok type descriptor describes one type of physics object: its name, parent type, fields and callbacks.
+   The callbacks create an object from a description, a plain record of its settings, and write an object back
+   into one. The comments here also call that record the creation record. Each descriptor is reference counted
+   and points to its parent for inherited fields. */
 
 #ifndef HAVOK_TYPE_DESCRIPTOR_H
 #define HAVOK_TYPE_DESCRIPTOR_H
@@ -9,6 +11,10 @@
 
 enum { k_havok_type_descriptor_tag = 0x19 };
 
+/* The six callbacks of a type, in this order: create an object from a description, set a description to its
+   defaults, release what a description holds, fill a description from an object, set an object from a
+   description, and list the objects that an object refers to. Only the world has the last one. Each callback
+   has its own signature, so the tables store them all as descriptor_callback. */
 enum { k_havok_descriptor_callback_count = 6 };
 
 typedef void (__cdecl *descriptor_callback)();
@@ -27,7 +33,9 @@ struct s_havok_type_descriptor_settings
 	long member_count;
 };
 
-/* Member types in s_havok_type_member. These two are certain from what they describe. */
+/* Values of type and element_type in s_havok_type_member. The list has gaps. These two are certain from what they
+   describe. havok_class_descriptors.cpp names two more, the 32-bit word (8) and the transform (16).
+   havok_tree_shape_type.cpp uses 18, whose meaning is open. */
 enum e_havok_type_member_type
 {
 	_havok_type_member_vector = 12,
@@ -35,7 +43,8 @@ enum e_havok_type_member_type
 };
 
 /* A descriptor keeps one entry per field it describes. The offset counts bytes from the start
-   of the creation record. For an array, element_type describes each element. */
+   of the creation record. For an array, element_type describes each element. type_info is null in every
+   entry of this source. The meaning of flags is unknown. Only havok_tree_shape_type.cpp sets it, to 2. */
 struct s_havok_type_member
 {
 	char const *name;
@@ -54,7 +63,9 @@ struct s_havok_block_header;
 /* Releases the block to the allocator if construction fails. The allocator uses the recorded block size. */
 void __cdecl havok_type_descriptor_free_block(s_havok_block_header *object);
 
-/* The descriptor shares its lists with the settings record. Each list holds only this type's own
+/* The live descriptor of one type. Its members are the fields of the description. The meaning of its items
+   is unknown, because every static descriptor in this source declares none.
+   The descriptor shares its lists with the settings record. Each list holds only this type's own
    declarations. Items and members have separate indices. Lookup numbers inherited entries first,
    starting at the root, then numbers this type's own entries. */
 class c_havok_type_descriptor : public c_havok_typed_reference_base
@@ -81,9 +92,9 @@ public:
 	virtual long item_at(int index);
 	virtual int get_item_count();
 
-	/* Returns the member at a zero-based index below get_entry_count(). */
-	virtual s_havok_type_member *get_entry(int index);
-	virtual int get_entry_count();
+	/* Returns the member at a zero-based index below get_member_count(). */
+	virtual s_havok_type_member *get_member(int index);
+	virtual int get_member_count();
 
 	unsigned int havok_type_descriptor_copy_name(char *buffer, unsigned int size) const;
 
@@ -112,7 +123,7 @@ public:
 	union
 	{
 		long members;
-		s_havok_type_member *entries;
+		s_havok_type_member *declared_members;
 	};
 	long member_count;
 

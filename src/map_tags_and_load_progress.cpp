@@ -1,8 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* The map loader reads the tag index from the cache and uses it to find tags by group.
+/* Loads the tags of a map from the map cache, the copies of maps on the hard disk, and finds tags by group.
    A tag holds game data such as a weapon definition. Its group says what kind of data it holds.
-   It updates the index when it loads a structure BSP, a section of the level, and its optional lightmap.
-   Copy progress includes the shared maps a level needs.
+   The tag index is the table of all tags of the map. A variable named tag_index is the number of one tag,
+   with its place in that table in the low 16 bits.
+   The loader updates the table when it loads a structure BSP, a section of the level, and its optional lightmap.
+   The end of the file estimates how much of a map has been copied from the disc to the hard disk. The estimate
+   includes the shared maps a level needs.
    Start at cache_files_load_map for tags or map_load_get_progress near the end for copy progress. */
 
 #include "base_definitions.h"

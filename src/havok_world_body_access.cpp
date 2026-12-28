@@ -37,7 +37,8 @@ long s_havok_saved_motion_slot::havok_get_saved_dynamic_motion() const
 }
 
 // Returns the filter that selects pairs for a search for the time of first contact.
-// When an island wakes, its listener uses collision_input and filter_object separately to build collision pairs.
+// When an island wakes, its listener asks this filter about pairs whose collision agents it has rebuilt.
+// The world's separate collision filter decides first whether a pair gets an agent at all.
 // @retail 0x30c190
 c_havok_body_pair_filter *c_havok_collision_world_view::first_contact_filter()
 {

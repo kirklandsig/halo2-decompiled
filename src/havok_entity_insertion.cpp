@@ -17,12 +17,12 @@ extern hkWorld *g_physics_simulation_world;
 void havok_recover_pending_islands();
 void havok_enforce_entity_limit(long component_index);
 
-// Adds an entity to the simulation world, evicting objects if necessary to make room.
-// Eviction spares the incoming object's physics component. Only the matching build retries indefinitely if no
-// candidate qualifies. A sleep request is queued only for a body alone in an active, non-fixed simulation island, the
-// group of bodies solved together.
-// Finally, the game checks islands marked for recovery after a change in overflow memory use.
-// Recovery can give selected client copies fixed motion or request deletion of other objects.
+// Adds an entity to the simulation world. If the world has 850 entities or more, it first evicts objects to make room.
+// Eviction spares the incoming object's physics component. If no candidate qualifies, the console's code retries
+// indefinitely and the PC version stops. A sleep request is queued only for a body alone in an active, non-fixed
+// simulation island, the group of bodies solved together. Finally, the game checks islands marked for recovery after a
+// change in overflow memory use. Recovery can give selected client copies fixed motion or request deletion of other
+// objects. Client copies are a client's copies of objects that the host controls.
 // @retail 0x1c39c0
 void __stdcall havok_world_add_entity(void *entity, bool starts_asleep)
 {

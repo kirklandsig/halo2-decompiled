@@ -8,7 +8,7 @@
 #include "curve_tables.h"
 #include <math.h>
 
-#define k_periodic_samples_per_unit 36.57143f
+#define k_periodic_samples_per_unit 36.57143f /* k_curve_sample_count / 28 */
 #define k_curve_sample_mask 0x3ff
 #define k_curve_sample_maximum 255.0f
 #define k_periodic_ramp_curve_mask ((1 << _periodic_curve_ramp) | (1 << _periodic_curve_ramp_variable))
@@ -23,7 +23,8 @@ enum
 	k_curve_last_sample_index = k_curve_sample_count - 1
 };
 
-/* The periodic curves (e_periodic_curve). A table spans 28 units of input. */
+/* The periodic curves (e_periodic_curve). A table spans 28 units of input, so one unit takes 1024 / 28 samples
+   (k_periodic_samples_per_unit). */
 byte g_curve_periodic_sample_table[k_periodic_curve_count][k_curve_sample_count] =
 {
 	// _periodic_curve_one
@@ -702,8 +703,7 @@ byte g_curve_transition_sample_table[k_transition_curve_count][k_curve_sample_co
 	},
 };
 
-// Returns the value of a repeating curve at the given input.
-// Keep the periodic lookup out of line for the original compiler.
+// The body follows. This declaration keeps the calls out of line, as in the original.
 __declspec(noinline) real curve_evaluate_periodic(short curve, real input);
 
 // Evaluates a periodic curve by interpolating between samples in its repeating table.
@@ -740,7 +740,8 @@ real curve_evaluate_periodic(short curve, real input)
 }
 
 // Evaluates a transition curve after clamping the input to [0, 1]. The linear curve returns the clamped value.
-// For fractions above 0.6, interpolation starts one sample ahead but uses the original fraction.
+// The index loses a bias of 0.1 and is then rounded, not truncated. So for fractions above 0.6,
+// interpolation starts one sample ahead but uses the original fraction.
 // At the last index the final sample is used alone.
 // @retail 0x17ca10
 real curve_evaluate_transition(real value, short curve)

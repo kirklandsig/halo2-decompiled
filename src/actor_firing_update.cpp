@@ -58,15 +58,11 @@
 enum
 {
 	_weapon_overheated_bit = 1,
-	_actor_weapon_overheated_bit = 0,
 	_seat_interrupt_fire_on_acceleration_bit = 12,
 	_unit_acceleration_above_limit_bit = 25,
 	k_raise_weapon_alertness = 6,
 	_dialogue_seat_acceleration = 0x38,
 	_dialogue_throw_grenade = 0x1c,
-	_special_trigger_none = 0,
-	_special_trigger_hold_primary = 1,
-	_special_trigger_second_barrel = 2,
 	k_gunner_charge_count = 3,
 	k_special_fire_row = 0x12,
 	k_hold_primary_row = 0x11,
@@ -144,9 +140,9 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 	bool has_aim_position = false;
 	point3f origin;
 	point3f aim_position;
-	s_combat_blend_values pattern;
+	s_firing_pattern pattern;
 
-	// Refresh the weapon status. Movement invalidates the count of short impacts.
+	// Refresh the weapon status. Movement resets the count of shots that hit short of the target.
 	if (actor->unit_index != NONE)
 		unit = combat_unit_get(actor->unit_index);
 	actor->weapon_status_flags = 0;
@@ -175,7 +171,8 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 	else
 		actor_set_weapon_lowered(actor_index, actor->alert_state < k_raise_weapon_alertness);
 
-	// The range test uses the first readiness result. After the timers advance,
+	// Check now whether the weapon and the unit permit firing. If they do not, the range tests below
+	// pass at any distance. After the timers advance,
 	// the actor checks again for gunfire if no grenade attempt or firing ban intervenes.
 	bool could_fire_before_timer_update = actor_can_fire(actor_index);
 
@@ -297,7 +294,8 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 					actor->special_cooldown_ticks = (short)game_time_seconds_to_ticks(delay);
 					if (settings->special_chance > roll && actor_can_commit_special_fire(actor_index, settings->special_type))
 					{
-						// Each vehicle charge start with a gunner special weapon counts down one charge.
+						// After a gunner special attack, the actor must start three vehicle charges with such a weapon
+						// before the next special attack. Each start counts down one charge.
 						if (settings->special_type == _special_fire_gunner)
 							actor->remaining_vehicle_charge_attempts = k_gunner_charge_count;
 						switch (settings->special_mode)
@@ -468,7 +466,9 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 	if (settings)
 	{
-		// Build up the blend across bursts and recovery periods against the same target.
+		// The blend mixes the weapon's first two firing patterns, from the first at 0 to the second at 1.
+		// It changes across bursts and recovery periods against the same target. Otherwise it starts again
+		// at the initial value for the difficulty.
 		short difficulty = g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty : _game_difficulty_normal;
 		s_combat_ramp *ramp;
 
@@ -500,7 +500,6 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 	}
 
 	// A skipped initial delay can start the burst on the same tick.
-	// actor_prepare_burst_aim takes the pattern and weapon settings as byte pointers.
 	if (next_state != NONE)
 	{
 		switch (next_state)
@@ -509,11 +508,11 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			if (!actor_start_initial_fire_delay(actor_index, settings) && !aim_off_target_or_linear)
 			{
 				next_state = _actor_firing_burst;
-				actor_prepare_burst_aim(actor_index, (byte const *)&pattern, (byte const *)settings);
+				actor_prepare_burst_aim(actor_index, &pattern, settings);
 			}
 			break;
 		case _actor_firing_burst:
-			actor_prepare_burst_aim(actor_index, (byte const *)&pattern, (byte const *)settings);
+			actor_prepare_burst_aim(actor_index, &pattern, settings);
 			break;
 		case _actor_firing_burst_delay:
 			actor_set_recovery_time(actor_index, &pattern);
@@ -576,7 +575,8 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 				}
 			}
 
-			// Apply the burst sweep before checking minimum range. The vector sum treats both points
+			// A burst sweeps its aim with an offset that changes a little each tick. Add the offset to the
+			// aim point before checking minimum range. The vector sum treats both points
 			// as offsets from the world origin.
 			vector3f_add(&actor->aim_offset_step, &actor->aim_offset, &actor->aim_offset);
 			vector3f_add((vector3f *)&actor->aim_point_base, &actor->aim_offset, (vector3f *)&actor->aim_point);

@@ -59,7 +59,7 @@ public:
 	havok_child_pairs pairs;
 
 	/* Copies the list's user value and writes one shape and filter per child. */
-	void havok_shape_list_export_entries(s_havok_shape_list_info *lists) const;
+	void havok_shape_list_export_entries(s_havok_shape_list_info *description) const;
 
 	/* Builds the list by pairing each nonnull shape with the filter at the same index.
 	   The list retains each nonnull shape. A missing filter array gives it a null filter.

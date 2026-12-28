@@ -4,6 +4,8 @@
 #define AI_SQUAD_RELOCATION_H
 
 /* Detach each disabled unit from its parent and move it to the nearest unused squad start.
+   A unit is disabled if its actor cannot activate, because the unit's root (the outermost parent,
+   or the unit itself) is hidden or outside the level structure.
    Select a squad or group and include unassigned actors waiting to join a selected squad.
    Reuse starts once all are taken. Actors that can activate after the move stay or rejoin.
    While AI is active the others wait on the unassigned list.

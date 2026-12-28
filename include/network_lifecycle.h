@@ -19,7 +19,8 @@ enum { k_simulation_definition_capacity = 32 }; /* slots in each of the two tabl
 
 class c_session_message_dispatcher;
 
-/* At shutdown the shared link drops its routes, closes the endpoints and detaches the gateway. */
+/* The packet link, which sends and receives all packets of the game. When the program ends it drops its routes,
+   closes the endpoints and detaches the gateway. */
 class c_lifecycle_link : public c_packet_link
 {
 public:
@@ -32,19 +33,20 @@ public:
 	}
 };
 
-/* The link's gateway collects messages for one address in each outgoing packet.
-   It can exchange messages with a machine before a connection exists. */
+/* The message gateway exchanges messages with a machine before a connection exists. It collects the messages for
+   one address in each outgoing packet. */
 struct s_network_message_gateway
 {
-	/* Read the packet and return true if no debug marker or decoding failure is detected.
-	   Pass each decoded message and its sender's address to the handler if present.
+	/* Read the messages in a packet and return true if no error is detected. A packet that starts
+	   with k_debug_marker (the letters 'debg') or has a detected decoding failure returns false.
+	   Pass each decoded message and its sender's address to the dispatcher if present.
 	   Earlier messages still take effect if a later message fails. */
 	virtual bool read_packet(const s_network_address_and_port *address, s_bitstream *stream);
 
 	byte is_initialized[4]; /* Startup sets the first byte when it attaches the link. */
 	c_packet_link *link;
 	c_network_message_type_table *codec_table;
-	c_session_message_dispatcher *handler;
+	c_session_message_dispatcher *dispatcher;
 	bool outgoing_packet_pending;
 	/* The last three bytes align the following address and are outside the stream. */
 	byte outgoing_packet_storage[k_packet_payload_buffer_bytes + 3];
@@ -65,7 +67,8 @@ static __forceinline void network_gateway_initialize_bitstream(s_bitstream *stre
 	stream->data = packet_storage;
 }
 
-/* Prepare the outgoing stream before startup. Detach an initialized gateway on shutdown. */
+/* The gateway with its construction and destruction. The constructor prepares the outgoing stream before network
+   startup, and the destructor detaches a gateway that is still in use. */
 class c_lifecycle_gateway : public s_network_message_gateway
 {
 public:
@@ -74,7 +77,7 @@ public:
 		network_gateway_initialize_bitstream(&outgoing_packet, outgoing_packet_storage);
 		link = 0;
 		codec_table = 0;
-		handler = 0;
+		dispatcher = 0;
 		is_initialized[0] = false;
 	}
 
@@ -87,7 +90,7 @@ public:
 				link->m_out_of_band_consumer = 0;
 				link = 0;
 			}
-			handler = 0;
+			dispatcher = 0;
 			codec_table = 0;
 			is_initialized[0] = false;
 		}
@@ -101,8 +104,8 @@ struct s_network_session_list
 	c_network_game_session *sessions[k_network_session_count];
 };
 
-/* This is the startup and shutdown view of c_session_message_dispatcher in session_message_dispatch.cpp.
-   Its constructor marks the dispatcher inactive until the gateway and link are ready. */
+/* The message dispatcher, with the fields of c_session_message_dispatcher in session_message_dispatch.h.
+   The constructor marks it inactive until the gateway and link are ready. */
 struct s_network_dispatch_context
 {
 	s_network_dispatch_context() : initialized(false) {}
@@ -116,7 +119,7 @@ struct s_network_dispatch_context
 	s_network_session_list *session_list;
 };
 
-/* Each slot starts without a session kind or key. Network startup assigns its role and sender. */
+/* One of the three sessions. It starts without a session kind or key. Network startup assigns its role and sender. */
 class c_lifecycle_session : public c_network_game_session
 {
 public:
@@ -132,7 +135,8 @@ public:
 	~c_lifecycle_session() {}
 };
 
-/* The simulation reads the watcher as s_simulation_world_owner to track players and machines.
+/* The watcher follows the machines and players of a session for the simulation, which reads it as
+   s_simulation_world_owner.
    It registers the watcher with the observer as a c_network_channel_owner. */
 class c_lifecycle_watcher
 {
@@ -157,18 +161,19 @@ public:
 	{
 		world = 0;
 		session = 0;
-		channel_monitor = 0;
+		observer = 0;
 	}
 	~c_lifecycle_watcher() {}
 
 	c_simulation_world_state *world;
-	void *channel_monitor; /* The watcher takes the session's observer when it sets up machines. */
+	s_network_observer *observer; /* set when the watcher starts to follow a session */
 	c_network_game_session *session;
 	byte machine_and_player_state[sizeof(s_simulation_world_owner) -
 		offsetof(s_simulation_world_owner, machine_update_number)];
 };
 
-/* simulation_initialize calls simulation_definitions_register to fill both tables.
+/* The code for each type of entity and event that the simulation sends to other machines, a definition for each.
+   simulation_initialize calls simulation_definitions_register to fill both tables.
    The counts stay at NONE until registration finishes. */
 struct s_simulation_definition_registry
 {
@@ -186,8 +191,8 @@ struct s_simulation_definition_registry
 	void *events[k_simulation_definition_capacity];   /* indexed by e_simulation_event */
 };
 
-/* The game constructs g_network_runtime_objects once. Network and simulation startup give
-   the subsystems pointers to its members. */
+/* All objects of the network and of the simulation that it carries. The game constructs one,
+   g_network_runtime_objects. Network and simulation startup give the subsystems pointers to its members. */
 class c_lifecycle_network
 {
 public:
@@ -195,9 +200,9 @@ public:
 	~c_lifecycle_network();
 
 	c_lifecycle_link link;
-	c_network_message_type_table collection;
+	c_network_message_type_table known_message_types; /* how to write and read every kind of network message */
 	c_lifecycle_gateway gateway;
-	s_network_dispatch_context handler;
+	s_network_dispatch_context dispatcher;  /* passes incoming messages on, see session_message_dispatch.h */
 	s_network_observer observer;
 	s_network_session_list session_list;
 	byte unknown60f4[4];
@@ -208,13 +213,13 @@ public:
 };
 
 CHECK_SIZE(c_lifecycle_watcher, sizeof(s_simulation_world_owner));
-CHECK_OFFSET(c_lifecycle_watcher, channel_monitor, offsetof(s_simulation_world_owner, channel_monitor));
+CHECK_OFFSET(c_lifecycle_watcher, observer, offsetof(s_simulation_world_owner, observer));
 CHECK_SIZE(c_lifecycle_link, 0x588);
 CHECK_SIZE(c_network_message_type_table, 0x5a0);
 CHECK_SIZE(c_lifecycle_gateway, 0x660);
 CHECK_SIZE(s_network_dispatch_context, 0x18);
 CHECK_OFFSET(c_lifecycle_network, gateway, 0xb28);
-CHECK_OFFSET(c_lifecycle_network, handler, 0x1188);
+CHECK_OFFSET(c_lifecycle_network, dispatcher, 0x1188);
 CHECK_OFFSET(c_lifecycle_network, observer, 0x11a0);
 CHECK_OFFSET(c_lifecycle_network, session_list, 0x60e8);
 CHECK_OFFSET(c_lifecycle_network, sessions, 0x60f8);

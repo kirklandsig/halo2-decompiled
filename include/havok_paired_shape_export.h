@@ -7,20 +7,23 @@
 
 #include "shape_user_value.h"
 
+/* The record that a paired shape is built from. */
 struct s_havok_paired_shape_description
 {
-	long user_value;
-	long bounding_shape;
-	long ray_target;
+	long user_value; /* A number for the game's own use (shape_user_value.h). */
+	long bounding_shape; /* Address of the first child, which supplies the bounds. */
+	long child; /* Address of the second child, which takes the contacts, casts and rays. */
 };
 
+/* The live shape, c_pair_shape in paired_shape.h, as the export reads it. */
 class c_havok_paired_shape_source
 {
 public:
 	c_havok_shape_user_value shape_header; // Reference header followed by the user value.
 	long bounding_shape;
-	long ray_target;
+	long child;
 
+	/* Copies the user value and both child addresses into the description. */
 	void havok_paired_shape_export_description(s_havok_paired_shape_description *out) const;
 };
 

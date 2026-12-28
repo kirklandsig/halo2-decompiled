@@ -15,7 +15,8 @@
 #include "ai_dialogue_playback.h"
 #include "sound_impulse_playback.h"
 
-// A line can have a different sound and playback label for each voice.
+// A line can have a different sound and playback label for each voice. dialogue_name names the voice,
+// as it does in the unit's dialogue tag (s_dialogue_definition_sounds).
 // The label selects the filters, oscillators and effects the sound device applies.
 struct s_vocalization_variant
 {
@@ -25,6 +26,7 @@ struct s_vocalization_variant
 	long playback_label;
 };
 
+// A line that scripts ask for by name, with a variant for each voice that has recorded it.
 struct s_vocalization
 {
 	long line_name;
@@ -33,6 +35,7 @@ struct s_vocalization
 	long default_playback_label;
 };
 
+// The scenario's dialogue tag, which lists the lines.
 struct s_ai_dialogue_globals
 {
 	long vocalization_count;

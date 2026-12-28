@@ -6,7 +6,8 @@
 
 #include "real_math_types.h"
 
-/* Directions take only the rotation, so a unit direction keeps its length. */
+/* Rotates a local direction into the other coordinate system. It ignores the scale and position of the transform,
+   so a unit direction keeps its length. */
 inline void matrix_transform_vector(transform4x3f const *matrix, vector3f const *vector, vector3f *result)
 {
 	real i = vector->i;

@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /Gr /GL-
-// Releases collision shapes, the sweep that finds overlapping boxes and collision filters.
+// Releases the memory of collision shapes and of c_havok_axis_sweep, the sweep that finds overlapping boxes.
+// Also destroys the base classes of a collision filter without freeing its storage.
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_object_base.h"
@@ -7,7 +8,7 @@
 #include "havok_collision_cleanup.h"
 #include "child_transform.h"
 
-// Frees a shape that places another shape by a transform.
+// Releases the fixed-size block of a shape that places another shape by a transform, if construction fails.
 // @retail 0x1c2480
 void __cdecl havok_child_transform_free(void *block)
 {
@@ -69,7 +70,8 @@ void havok_filter_destroy_bases(c_havok_collision_filter_base *filter)
 	static_cast<c_havok_object_base *>(filter)->c_havok_object_base::~c_havok_object_base();
 }
 
-// Destroys the mask filter without freeing its storage.
+// Destroys the mask filter without freeing its storage. The mask filter is c_havok_collision_group_filter,
+// which keeps a mask of allowed groups for each group. Only its base classes need work here.
 void havok_mask_filter_destroy(c_havok_collision_filter_base *filter)
 {
 	havok_filter_destroy_bases(filter);

@@ -9,7 +9,7 @@ s_havok_box_feature_result c_havok_box_feature_set::contains(const s_havok_box_f
 {
 	for (int i = count - 1; i >= 0; i--)
 	{
-		if (entries[i].first == pair->first && entries[i].second == pair->second)
+		if (entries[i].face_axis_or_first_edge == pair->face_axis_or_first_edge && entries[i].corner_or_edge == pair->corner_or_edge)
 		{
 			return s_havok_box_feature_result(true);
 		}

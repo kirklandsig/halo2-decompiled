@@ -287,8 +287,11 @@ void havok_component_apply_collision_damage(long component_index)
 				object_impulse += component->recent_impact_speed;
 			}
 
-			/* Speed damage uses the strongest contact overall. The transfer call gets
-			   the strongest contact with the selected movable object. */
+			/* This object can take two kinds of damage. Transferred damage comes from the selected
+			   movable object and depends on the speed of that striker. Speed damage follows from the
+			   larger of the two impulses and needs a high speed of this object or a recent impact.
+			   Speed damage uses the strongest contact overall. The transfer call gets the strongest
+			   contact with the selected movable object. */
 			for (i = 0; i < component->contacts.size; i++)
 			{
 				s_havok_component_contact *contact = &component->contacts.data[i];

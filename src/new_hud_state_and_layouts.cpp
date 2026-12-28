@@ -108,7 +108,7 @@ enum e_hud_warning_sound_flags
 };
 
 /* The numbers and colors for the shaders and texts of the HUD, and each local player's HUD opacity. */
-s_shader_player_values g_interface_draw_inputs;
+s_interface_draw_inputs g_interface_draw_inputs;
 
 /* The last complete status of each local player, drawn while a newer one waits for images or characters. */
 s_hud_player_status g_new_hud_drawn_statuses[k_hud_user_count];
@@ -119,7 +119,7 @@ void new_hud_set_opacity(long user_index, real opacity)
 {
 	if (user_index >= 0 && user_index < k_hud_user_count)
 	{
-		g_interface_draw_inputs.user_values[user_index] = opacity;
+		g_interface_draw_inputs.hud_opacity[user_index] = opacity;
 	}
 }
 
@@ -129,7 +129,7 @@ real new_hud_get_opacity(long user_index)
 {
 	if (user_index >= 0 && user_index < k_hud_user_count)
 	{
-		return g_interface_draw_inputs.user_values[user_index];
+		return g_interface_draw_inputs.hud_opacity[user_index];
 	}
 	return 1.0f;
 }

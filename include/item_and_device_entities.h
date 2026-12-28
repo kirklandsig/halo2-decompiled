@@ -147,8 +147,8 @@ public:
 
 	/* Writes a line of text to buffer, which holds size bytes. The line gives the relevance of the creation,
 	   a score from 0 to 1 for how much the item matters to the players of the receiving machine. If the
-	   network settings give items a fixed creation weight above zero, it says -1, though the creation is
-	   then sent with that weight as its priority. Nothing in the game's source asks for the line. */
+	   network settings give items a fixed creation priority above zero, it says -1, though the creation is
+	   then sent with that priority. Nothing in the game's source asks for the line. */
 	virtual void describe_creation(s_entity_relevance_request *request, long observers, long size, char *buffer);
 
 	/* Writes the estimated size in bits of the smallest pending update to bits_address.

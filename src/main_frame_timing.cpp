@@ -40,7 +40,8 @@ union u_tick_count
 
 u_tick_count g_main_time_last_tick_count;
 
-/* The ring holds the last 15 intervals between buffer swaps, measured in vertical blanks. */
+/* The ring holds the last 15 intervals between buffer swaps, measured in vertical blanks.
+   The game never reads them back. */
 struct s_vblank_history
 {
 	short next;
@@ -85,8 +86,9 @@ void main_frame_timing_reset(void)
 	memset(g_frame_timing.history.counts, 0, sizeof(g_frame_timing.history.counts));
 }
 
-/* The display updates the live count while the main loop waits, so every read goes to memory.
-   Network timers use the last frame's scheduled end, which can still be ahead of the display. */
+/* The live count of vertical blanks. The display updates it while the main loop waits, so every read goes
+   to memory. g_main_time_last_frame_vblank_count holds the last frame's scheduled end in the same count,
+   which can still be ahead of the display. Network timers use it too. link_connection.cpp defines it. */
 #define VBLANK_COUNT (*(__int64 volatile *)&g_vertical_blank_counts.current.value)
 
 __int64 g_main_time_wait_begin_vblank_count;
@@ -94,7 +96,8 @@ __int64 g_main_time_wait_end_vblank_count;
 
 /* Waits for the last frame's scheduled end and records whether the frame is on time.
    The wait ends one blank before the target so the buffers can swap on the next blank.
-   Both samples include that next blank. A late frame leaves frame_due clear. */
+   Both samples include that next blank. A late frame leaves frame_due clear.
+   The game only writes frame_due and g_main_time_wait_begin_vblank_count and never reads them. */
 // @retail 0x12b2e0
 void main_time_wait_for_vblank(void)
 {

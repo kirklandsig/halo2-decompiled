@@ -43,7 +43,7 @@ void s_havok_quaternion::havok_quaternion_get_difference(
 
 // Extracts the unit axis of the shorter rotation. The vector part must have nonzero length.
 // Its inverse length scales all four components, and a negative scalar reverses all four signs.
-// The body drive skips this call for a negligible turn.
+// havok_body_set_velocities_to_reach skips this call for turns below 0.001 radians.
 // @retail 0x2db6f0
 void s_havok_quaternion::havok_quaternion_get_axis(s_havok_quaternion &out) const
 {

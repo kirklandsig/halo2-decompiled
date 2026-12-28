@@ -1,4 +1,5 @@
-/* Each object links its antennas, cloth and liquids in one list. Each type keeps its own pool. */
+/* Creates, updates, draws and deletes widgets, the antennas, cloth and liquids attached to objects.
+   Each object links its widgets in one list. Each type keeps its own pool. */
 
 #ifndef OBJECT_WIDGETS_H
 #define OBJECT_WIDGETS_H
@@ -17,15 +18,15 @@ struct s_widget_type
 	void (*initialize)(void);
 	void (*activate)(void);
 	void (*deactivate)(void);
-	void *dispose_type;
+	void *dispose_type; /* Address of the routine that gives up the type's pool. objects_system_shut_down calls it. */
 	long (__stdcall *create)(long tag_index, long object_index); /* Handle in this type's pool, or NONE on failure. */
 	void (__stdcall *dispose)(long handle);
 	void (__stdcall *advance_simulation)(long elapsed_seconds_bits);
-	long catch_up; /* Antennas can catch up after a pause. */
+	long catch_up; /* Lets antennas catch up after a pause, but nothing calls it. */
 	long draw_pass_function; /* Cloth supplies a pass for the render queue. */
-	void (__stdcall *callback)(void *context); /* Draws transparent cloth layers. */
+	void (__stdcall *draw_transparent_layers)(void *submission); /* Only cloth has one. The transparent queue calls it. */
 	long (__stdcall *get_material)(long handle);
-	void (__stdcall *draw)(short group, long handle);
+	void (__stdcall *draw)(short group, long handle); /* group is a _render_queue_*. */
 };
 CHECK_SIZE(s_widget_type, 0x38);
 CHECK_OFFSET(s_widget_type, dispose_type, 0x14);
@@ -56,7 +57,8 @@ void __fastcall object_widgets_delete(long object_index);
 void __fastcall object_widget_delete(long object_index, long handle);
 
 /* Queues cloth surfaces and, in the view group only, antennas for transparent drawing. Liquids skip
-   this path. The object's visibility flags gate the lighting and shadow queues. */
+   this path. group is a _render_queue_*. In the lighting and shadow queues, flags has to hold the
+   k_visible_item_*_flag that puts the listed object there. */
 void __stdcall object_widgets_submit_for_draw(long object_index, short group, dword flags);
 
 #endif

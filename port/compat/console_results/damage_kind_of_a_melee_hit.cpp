@@ -21,7 +21,7 @@ short object_find_markers(long, long, s_object_marker *markers, short, bool)
 }
 void breakable_surface_try_shatter(long, long, s_damage_event *data, long)
 {
-	port_captured_kind = data->attack_category;
+	port_captured_kind = data->damage_kind;
 }
 
 static void port_test(void)

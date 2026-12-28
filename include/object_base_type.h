@@ -1,7 +1,8 @@
 /* Every object type shares the scenario name table, cleanup list and script settings. The base type
    chooses each object's colors and supplies function values. A function value is a named number that
    drives effects, colors or sounds. The cluster records and the iterator below let collision tests
-   visit the objects in a cluster, a region of the map. */
+   visit the objects in a cluster, a region of the map. Such a walk starts with
+   cluster_first_collidable_object in object_transforms.h. */
 
 #ifndef OBJECT_BASE_TYPE_H
 #define OBJECT_BASE_TYPE_H
@@ -53,7 +54,7 @@ struct s_object_cluster_iterator
    The garbage count includes only active list members. */
 struct s_object_globals
 {
-	byte structure_loaded;  /* objects can enter the current BSP */
+	byte structure_loaded;  /* a BSP (one section of the level) is loaded and objects can enter its clusters */
 	byte garbage_collection_requested;
 	byte force_garbage_collection;
 	byte updating;  /* set during each object update pass */
@@ -65,7 +66,9 @@ struct s_object_globals
 	long unknown10;
 	long last_loud_shot_time;  /* game tick, zero at map start */
 	long last_identifier;  /* incremented for each new runtime placement ID */
-	point3f ambient_color;  /* start of the shared scripted s_lighting_record */
+	/* These two fields are one s_lighting_record, the shared lighting that scripts set.
+	   SCRIPTED_LIGHTING_GET in object_drawing_state.h gives the whole record. */
+	point3f ambient_color;
 	byte scripted_lighting_tail[0x70 - 0x28];
 	real function_values[k_object_global_function_count];  /* scripts set each value in [0, 1] */
 	bool holds_final_pose;  /* holds the last pose of a scripted animation */

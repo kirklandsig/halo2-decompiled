@@ -16,6 +16,8 @@ enum
 	k_shuffle_broadcast_z = 0xaa
 };
 
+// The virtual tables of the plain contact and its two modified forms. Storing one in a contact changes
+// which functions the solver calls for it. havok_contact_constraint_build.cpp sets all three at startup.
 void *g_havok_unmodified_contact_table;
 void *g_havok_mass_scaled_contact_table;
 void *g_havok_velocity_bias_contact_table;

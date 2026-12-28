@@ -6,7 +6,7 @@
 // This view of c_contact_query_bounds_volume exposes the removal listeners.
 // After the rest of the volume header and the box bounds, overlapping_bodies and count
 // are the data and size of the same c_query_body_list. Each body pointer occupies one long.
-class c_havok_bounds_volume_overlap_list : public c_havok_volume_overlap_list
+class c_havok_bounds_volume_overlap_list : public c_havok_volume_removal_listeners
 {
 public:
 	char unknown44[0x80 - 0x44];

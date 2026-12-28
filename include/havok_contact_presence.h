@@ -1,4 +1,5 @@
-/* A query volume reports the bodies it finds to a callback. The simplest one only notes that there was one. */
+/* A query volume tests a shape for overlaps and reports the bodies it finds to a callback. c_contact_presence is
+   the simplest callback. It only records whether any body counted as a hit. */
 
 #ifndef HAVOK_CONTACT_PRESENCE_H
 #define HAVOK_CONTACT_PRESENCE_H

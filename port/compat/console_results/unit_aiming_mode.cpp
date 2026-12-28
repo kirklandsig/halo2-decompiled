@@ -69,7 +69,7 @@ static void port_test(void)
 	body.m_fixed = true;
 	definition.biped.flags = 1 << _biped_definition_spread_speed_bit;
 	biped.control_flags = k_control_crouch;
-	biped.physics_mode = _biped_physics_ragdoll;
+	biped.physics_mode = _biped_physics_fallen;
 
 	/* A speed scale of 1 means the spread has no effect. */
 	for (int mode = 0; mode < 256; mode++)

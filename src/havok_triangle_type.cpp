@@ -5,17 +5,25 @@
 #include "triangle_shape.h"
 #include "havok_rounded_shape_types.h"
 
-extern descriptor_callback const g_havok_triangle_callback_table[6];
+enum
+{
+	k_triangle_description_size = 0x40
+};
+
+extern descriptor_callback const g_havok_triangle_callback_table[k_havok_descriptor_callback_count];
 
 struct s_havok_triangle_type
 {
 	c_havok_type_descriptor fields;
 };
 
+// The type has no name and declares no items or members of its own.
 s_havok_triangle_type g_havok_triangle_type = {
-	c_havok_type_descriptor(0, (long)&g_havok_rounded_shape_type, g_havok_triangle_callback_table, 0x40, 0, 0, 0, 0)
+	c_havok_type_descriptor(0, (long)&g_havok_rounded_shape_type, g_havok_triangle_callback_table,
+		k_triangle_description_size, 0, 0, 0, 0)
 };
 
+// Returns the type descriptor that all triangle shapes share.
 // @retail 0x2fca70
 void *c_triangle_shape::get_type_descriptor()
 {

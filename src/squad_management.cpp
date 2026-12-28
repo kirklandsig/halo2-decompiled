@@ -148,10 +148,6 @@ enum
 	// the flags of squad_begin_area_search
 	k_all_area_types = 15,
 
-	// the mode of squad_begin_area_search. Zero asks for areas for troops on foot.
-	k_vehicle_areas = 1,
-	k_foot_and_vehicle_areas = 2,
-
 	// s_firing_area::flags
 	k_vehicle_area_flag = 1
 };
@@ -1466,7 +1462,7 @@ void squad_suspend_members(long squad_index)
 /* The chances in the character tag that a substitute spawns in the character's place, one per difficulty in each set.
    The squad's substitution_mode selects the set. k_substitution_if_chance_positive only tests the mode two set, and
    k_substitution_disabled uses none. Nothing here reads unknown00. */
-struct s_squad_difficulty_values
+struct s_character_substitution_chances
 {
 	long unknown00;
 	real mode_one_substitution_chances[k_game_difficulty_count];
@@ -1482,7 +1478,7 @@ struct s_squad_difficulty_values
 // @retail 0x2036c0
 void squad_get_character_substitution_chance(long character_tag_index, short mode, bool *enabled, bool *forced, real *probability)
 {
-	s_squad_difficulty_values *chances = (s_squad_difficulty_values *)character_get_difficulty_values(character_tag_index);
+	s_character_substitution_chances *chances = (s_character_substitution_chances *)character_get_substitution_chances(character_tag_index);
 	if (chances)
 	{
 		short difficulty = g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty : _game_difficulty_normal;
@@ -1639,7 +1635,7 @@ long actor_find_nearby_squad(long actor_index, short mode)
 		real distance = squad_get_nearest_area_distance(squad_index, actor_index, mode);
 		if (distance < k_area_distance_limit)
 		{
-			if (squad_index == actor->reassignment_squad_index)
+			if (squad_index == actor->return_squad_index)
 				weight *= k_reassignment_squad_weight;
 			distance *= weight;
 			if (distance < best)
@@ -2303,7 +2299,7 @@ void __stdcall squad_set_orders(long squad_index, short order_index, long is_own
 	struct s_style_mask
 	{
 		byte unknown00[0x38];
-		s_flag_bits enabled_types;
+		s_behavior_type_set enabled_types;
 	};
 	long current_time = g_game_time_globals->game_time;
 	s_squad_datum *squad = squad_get(squad_index);
@@ -2348,7 +2344,7 @@ void __stdcall squad_set_orders(long squad_index, short order_index, long is_own
 				s_tag_reference const *const &style = (s_tag_reference const *)g_scenario->styles + style_index;
 				long style_tag_index = style->tag_index;
 				if (style_tag_index != NONE)
-					SQUAD_FIELD(squad, s_flag_bits, enabled_types) = ((s_style_mask const *)g_tag_instances[style_tag_index & k_tag_index_mask].bytes)->enabled_types;
+					SQUAD_FIELD(squad, s_behavior_type_set, enabled_types) = ((s_style_mask const *)g_tag_instances[style_tag_index & k_tag_index_mask].bytes)->enabled_types;
 			}
 
 			// Reset each clump, a group of nearby teammates, and recheck its alertness from its members' threat levels.
@@ -2372,7 +2368,7 @@ void __stdcall squad_set_orders(long squad_index, short order_index, long is_own
 			}
 		}
 		else
-			SQUAD_FIELD(squad, s_flag_bits, enabled_types) = g_actor_behavior_default_types;
+			SQUAD_FIELD(squad, s_behavior_type_set, enabled_types) = g_actor_behavior_default_types;
 	}
 }
 
@@ -2866,7 +2862,7 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
 					s_unit_request request;
 					request.type = _unit_request_squad_spawn;
 					request.squad_spawn.squad_index_bits = (word)squad_index;
-					request.squad_spawn.signed_placement_index = chosen_location;
+					request.squad_spawn.signed_starting_location_index = chosen_location;
 
 					// Once a vehicle accepts the request, all remaining attempts skip direct spawning
 					// and this call skips squad initialization.

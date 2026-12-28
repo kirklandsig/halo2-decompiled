@@ -236,8 +236,8 @@ c_ui_screen *__stdcall settings_screen_load(s_screen_parameters *parameters)
 	return screen;
 }
 
-// Sets up the settings menu. Opening it from the main menu saves the edited variant, if writable, and clears the
-// matchmaking playlist (hopper) selected in the menus.
+// Sets up the settings menu. It tries to save the variant being edited, unless that is built in, and clears the
+// matchmaking playlist (hopper) selected in the menus. This also happens when menu history reopens the screen.
 // @retail 0x2306cf
 c_settings_screen::c_settings_screen(long channel, long window_slot, word user_flags) :
 	c_screen_with_menu(_screen_options_menu, channel, window_slot, user_flags, &list),
@@ -389,7 +389,8 @@ bool __stdcall xbox_live_menu_download_confirmed(long controller_index)
 
 // Carries out the chosen row. The first hosts a session on the player's last playlist and requests its countdown.
 // The second opens the playlist selection screen, the third hosts a custom game and the fourth asks before leaving
-// for the downloads. The menu remembers all choices except downloads.
+// for the downloads. The menu remembers all choices except downloads. Without a list of playlists the first two rows
+// open nothing. They only ask whether the list is downloading and ignore the answer.
 // @retail 0x230f92
 void c_xbox_live_menu_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -926,8 +927,8 @@ void c_pause_game_list::bind_item_row(c_ui_widget *widget, long unused)
 	}
 }
 
-/* The text of each objective begins at the same place, right of its box: 30 pixels from the left edge. The two bytes make
-   one of the short tab stops of a text. */
+/* The text of each objective begins at the same place, right of its box: 30 pixels from the left edge. The two bytes
+   are one 16-bit entry of c_ui_text_base::tab_stops, low byte first. */
 struct s_objective_tab_stops
 {
 	byte x_low;

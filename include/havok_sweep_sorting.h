@@ -1,21 +1,23 @@
 /* The sweep sorts endpoint slots for batch removal. A separate operation reorders boxes by
-   their lower x coordinates. */
+   their lower x coordinates. The sort of endpoints by coordinate is in havok_sweep_search.h. */
 
 #ifndef HAVOK_SWEEP_SORTING_H
 #define HAVOK_SWEEP_SORTING_H
 
+/* The empty order object of havok_sweep_sort_slots. */
 struct s_havok_slot_order
 {
 };
 struct s_havok_sweep_sort_entry;
 struct s_havok_endpoint_order;
 
-/* Sorts slot numbers in ascending order, including both boundary indices. */
+/* Sorts the slot numbers entries[low] through entries[high], both included, in ascending order.
+   The order object is empty. The sort only passes it through its recursive calls. */
 void __cdecl havok_sweep_sort_slots(unsigned short *entries, int low, int high, s_havok_slot_order order);
 
-/* Sorts box indices by the lower x coordinate of each box, including both boundary indices.
+/* Sorts the box indices in entries[low] through entries[high], both included, by the lower x coordinate of each box.
    The caller uses the sorted indices to move the boxes. */
 void __cdecl havok_sweep_sort_box_order(
-	s_havok_sweep_sort_entry *entries, int low, int high, s_havok_endpoint_order context);
+	s_havok_sweep_sort_entry *entries, int low, int high, s_havok_endpoint_order order);
 
 #endif

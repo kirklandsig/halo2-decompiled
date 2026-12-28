@@ -1,7 +1,9 @@
 /* Marks where the original rounds a result to float precision and where it keeps extra precision.
    The floating-point unit can keep extra precision until the code stores the result as a float.
    Another compiler can round at different steps and change how bodies, vehicles and players move.
-   In the matching build these names leave the original expressions and types in place or expand to nothing. */
+   GAME_BUILD is defined for the whole-game build and the port. The matching build, which compares
+   functions with the original, leaves it undefined. In the matching build these names leave the
+   original expressions and types in place or expand to nothing. */
 
 #ifndef FLOAT_ROUNDING_H
 #define FLOAT_ROUNDING_H

@@ -585,7 +585,7 @@ void session_property_value_set_waiting_for_members(s_session_property_value *va
 // The listings that advertise the party and match start inactive.
 // Only the states of a match keep the match session open when they begin.
 // @retail 0x58ee0
-bool network_session_manager_initialize(long out_of_band_sender, long channel_monitor, void *session_list,
+bool network_session_manager_initialize(long out_of_band_sender, long observer, void *session_list,
 	c_network_game_session *party_session, c_network_game_session *joining_session, c_network_game_session *match_session)
 {
 	g_session_lifecycle_state.client.session = match_session;
@@ -593,7 +593,7 @@ bool network_session_manager_initialize(long out_of_band_sender, long channel_mo
 	g_session_lifecycle_state.client.request_count = 0;
 	g_session_lifecycle_state.client.mode = _session_client_mode_refuse;
 	match_session->listener = (c_network_session_listener *)&g_session_lifecycle_state.client;
-	SESSION_OWNER->session_owner_initialize(out_of_band_sender, channel_monitor, session_list, party_session, joining_session,
+	SESSION_OWNER->session_owner_initialize(out_of_band_sender, observer, session_list, party_session, joining_session,
 		match_session, &g_session_lifecycle_state.client);
 	s_session_owner_view *owner = (s_session_owner_view *)SESSION_OWNER;
 

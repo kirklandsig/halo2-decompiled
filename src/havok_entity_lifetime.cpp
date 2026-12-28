@@ -37,6 +37,7 @@ struct s_havok_entity_pointer_array
 	}
 };
 
+// The observers are the entity's contact listeners.
 // The first observer fits inside the entity, so a single observer needs no separate allocation.
 struct s_havok_inline_entity_observers
 {
@@ -72,7 +73,7 @@ struct s_havok_entity_material
 };
 
 // The rigid body view in havok_body_motion_entity.h leaves list construction and cleanup to this base.
-// The deleting destructor uses the shorter allocation view in havok_tagged_objects.h.
+// The deleting destructor uses the shorter allocation view in havok_physics_entity.h.
 // This view of c_havok_physics_entity constructs the shape owner and listener arrays to match the original's code.
 #define c_havok_physics_entity_view c_havok_physics_entity
 class c_havok_physics_entity_view : public c_havok_world_shape_owner
@@ -101,7 +102,8 @@ public:
 
 // Sets up an entity from its description. It starts outside any simulation island, a group of bodies solved together.
 // The description supplies the material kind and the number of contact processing calls to skip between
-// reports. Friction and restitution keep their defaults.
+// reports. The material kind is the body's collision response type (havok_contact_response.h). Friction and restitution
+// keep their defaults.
 // @retail 0x30beb0
 c_havok_physics_entity::c_havok_physics_entity(s_havok_body_description const *description)
 	: c_havok_world_shape_owner(description)

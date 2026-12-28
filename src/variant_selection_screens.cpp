@@ -820,7 +820,7 @@ void c_saved_variant_menu::fill()
 
 	saved_game_list_by_type(get_controller_index(), game_type, &count, indices, true);
 	record_pool_release_all(data);
-	memset(variants, 0xff, sizeof(variants)); // NONE in every slot
+	memset(variant_datum_indices, 0xff, sizeof(variant_datum_indices)); // NONE in every slot
 	if (is_edit_mode)
 	{
 		long index = record_pool_allocate(data);
@@ -852,7 +852,7 @@ void c_saved_variant_menu::fill()
 				item->string_handle = string_get_number_handle(preset_text_index);
 			}
 		}
-		variants[i] = index;
+		variant_datum_indices[i] = index;
 	}
 	list_assign_initial_records((c_widget *)this);
 }

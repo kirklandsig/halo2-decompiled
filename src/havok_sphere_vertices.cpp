@@ -1,8 +1,9 @@
 // @flags /O2 /GL-
-// These queries give a sphere's support vertex and world bounds.
-// The support vertex, the furthest vertex in a given direction, is always the local origin.
-// Support queries return zero in all four components. The separate vertex query
-// havok_sphere_get_vertices puts the radius in the fourth component.
+// These queries give a sphere's vertex layout, support vertex and world bounds.
+// The sphere counts as a single vertex at its center. The convex pair tests subtract its radius from the distance
+// later. So the support vertex, the farthest vertex in a given direction, is always the local origin. Support queries
+// return zero in all four components. The separate vertex query havok_sphere_get_vertices puts the radius in the fourth
+// component.
 #include <xmmintrin.h>
 #include "havok_shape_vertex_layout.h"
 #include "havok_query_transform.h"
@@ -15,7 +16,7 @@ struct s_havok_sphere_placement
 };
 CHECK_OFFSET(s_havok_sphere_placement, centre, 0x30);
 
-// Describes one vertex in the caller's buffer.
+// Returns the layout of the sphere's vertices: one vector, written into the caller's buffer.
 // @retail 0x2decd0
 s_havok_shape_vertex_layout c_havok_centered_sphere::get_descriptor() const
 {

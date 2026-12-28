@@ -192,31 +192,31 @@ real simulation_entity_get_update_relevance(real *relevance_out, s_entity_releva
 	if (period_out)
 		*period_out = NONE;
 	short type = request->entity_type;
-	s_update_weight const *weight = (s_update_weight const *)g_network_configuration.creation_weights[type].update;
-	if (weight->fixed_update_priority > 0.0f)
-		return weight->fixed_update_priority;
+	s_update_settings const *settings = (s_update_settings const *)g_network_configuration.creation_settings[type].update;
+	if (settings->fixed_update_priority > 0.0f)
+		return settings->fixed_update_priority;
 
 	// Check for a unit with a special priority before calculating the interval.
 	bool exact = false;
 	dword flags = state->flags;
-	real relevance = simulation_entities_get_relevance(1, &request->entity_index, weight->update_maximum_distance,
+	real relevance = simulation_entities_get_relevance(1, &request->entity_index, settings->update_maximum_distance,
 		state->observers, &exact);
 	if (relevance_out)
 		*relevance_out = relevance;
 	if (type == _simulation_entity_unit)
 	{
 		if (exact)
-			return weight->observer_unit_priority;
+			return settings->observer_unit_priority;
 		if (flags & k_object_dead_flag)
-			return weight->death_update_priority;
+			return settings->death_update_priority;
 	}
 
 	// High relevance uses update_times[0], the shortest period. Low relevance uses update_times[1].
 	// Interpolate between the two thresholds.
-	real relevance_hi = weight->relevance_thresholds[1];
-	long max_period = weight->update_times[1];
-	long period = weight->update_times[0];
-	real relevance_lo = weight->relevance_thresholds[0];
+	real relevance_hi = settings->relevance_thresholds[1];
+	long max_period = settings->update_times[1];
+	long period = settings->update_times[0];
+	real relevance_lo = settings->relevance_thresholds[0];
 	if (!(relevance >= relevance_hi))
 	{
 		if (relevance_lo >= relevance)
@@ -231,20 +231,20 @@ real simulation_entity_get_update_relevance(real *relevance_out, s_entity_releva
 	long elapsed = network_clock_elapsed(state->time);
 	real result;
 	if (elapsed < period)
-		result = (weight->early_priority[1] - weight->early_priority[0]) * relevance +
-			weight->early_priority[0];
-	else if (elapsed < weight->stale_update_time)
-		result = (weight->due_priority[1] - weight->due_priority[0]) * relevance +
-			weight->due_priority[0];
+		result = (settings->early_priority[1] - settings->early_priority[0]) * relevance +
+			settings->early_priority[0];
+	else if (elapsed < settings->stale_update_time)
+		result = (settings->due_priority[1] - settings->due_priority[0]) * relevance +
+			settings->due_priority[0];
 	else
-		result = weight->stale_update_priority;
+		result = settings->stale_update_priority;
 
 	// A vehicle with a driver gets a bonus even when its update is stale.
 	if (type == _simulation_entity_vehicle && request->object_index != NONE)
 	{
 		s_unit_record *vehicle = (s_unit_record *)OBJECT_DATUM_AT(request->object_index);
 		if (vehicle->driver_index != NONE)
-			result = weight->driven_vehicle_bonus + result;
+			result = settings->driven_vehicle_bonus + result;
 	}
 	return result;
 }

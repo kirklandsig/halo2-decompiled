@@ -3,7 +3,8 @@
 #ifndef NETWORK_PLAYER_LIMITS_H
 #define NETWORK_PLAYER_LIMITS_H
 
-/* A session holds up to 16 machines and 16 players. One machine brings up to four of them. */
+/* A session holds up to 16 machines and 16 players. MAXIMUM_PLAYERS_PER_SESSION is the limit for both, so it also
+   sizes the lists of machines. One machine brings up to four players. */
 #define MAXIMUM_PLAYERS_PER_SESSION 16
 #define MAXIMUM_PLAYERS_PER_MACHINE 4
 

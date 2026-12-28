@@ -11,14 +11,14 @@
 #include "network_qos.h"
 #include <string.h>
 
-/* Allocation writes this value to the handle. Target status comes from the probe results. */
+/* A new lookup gets this value in its state field. Nothing reads it. Target status comes from the probe results. */
 enum { k_qos_initial_state = 1 };
 
 /* The probe count per target and the default bandwidth in bits per second of each kind of lookup. */
 static const long g_qos_lookup_probe_counts[k_qos_lookup_kind_count] = { 8, 0 };
 static const long g_qos_lookup_bits_per_second[k_qos_lookup_kind_count] = { 16384, 4096 };
 
-// Returns the address of the transport's lookup pool pointer.
+// Returns the address of the transport's lookup pool pointer. Nothing calls it.
 PRIVATE s_record_pool **qos_handle_array(void)
 {
 	return &g_transport_and_bandwidth_globals.qos_attempts;
@@ -27,14 +27,14 @@ PRIVATE s_record_pool **qos_handle_array(void)
 // Find the lookup for a handle or return null if the handle is stale. The caller has already rejected NONE.
 // The salt in the high 16 bits identifies the current use of the slot. A different salt means
 // the handle refers to an earlier use of that slot.
-static __forceinline s_qos_handle *qos_handle_get(long handle)
+static __forceinline s_qos_lookup *qos_lookup_get(long handle)
 {
 	s_record_pool *pool = g_transport_and_bandwidth_globals.qos_attempts;
 	long index = handle & k_record_pool_index_mask;
 
 	if (index < pool->high_water_index)
 	{
-		s_qos_handle *lookup = (s_qos_handle *)(pool->data + pool->size * index);
+		s_qos_lookup *lookup = (s_qos_lookup *)(pool->data + pool->size * index);
 
 		if (lookup->salt && lookup->salt == (handle >> k_record_pool_salt_shift))
 		{
@@ -85,8 +85,8 @@ long qos_lookup(long kind, long target_count, long bits_per_second, s_qos_target
 			if (handle != NONE)
 			{
 				// The original reads the pool pointer again after record_pool_allocate assigns a handle.
-				s_qos_handle *lookup =
-					&((s_qos_handle *)g_transport_and_bandwidth_globals.qos_attempts->data)[handle & k_record_pool_index_mask];
+				s_qos_lookup *lookup =
+					&((s_qos_lookup *)g_transport_and_bandwidth_globals.qos_attempts->data)[handle & k_record_pool_index_mask];
 
 				lookup->state = k_qos_initial_state;
 				lookup->qos = qos;
@@ -118,8 +118,8 @@ long qos_service_lookup(void)
 			if (handle != NONE)
 			{
 				// The original reads the pool pointer again after record_pool_allocate assigns a handle.
-				s_qos_handle *lookup =
-					&((s_qos_handle *)g_transport_and_bandwidth_globals.qos_attempts->data)[handle & k_record_pool_index_mask];
+				s_qos_lookup *lookup =
+					&((s_qos_lookup *)g_transport_and_bandwidth_globals.qos_attempts->data)[handle & k_record_pool_index_mask];
 
 				lookup->state = k_qos_initial_state;
 				lookup->qos = qos;
@@ -141,7 +141,7 @@ void qos_release(long handle)
 {
 	if (g_transport_and_bandwidth_globals.are_qos_attempts_available && handle != NONE)
 	{
-		s_qos_handle *lookup = qos_handle_get(handle);
+		s_qos_lookup *lookup = qos_lookup_get(handle);
 
 		if (lookup)
 		{
@@ -164,7 +164,7 @@ inline bool qos_is_complete(long handle)
 
 	if (g_transport_and_bandwidth_globals.are_qos_attempts_available && handle != NONE)
 	{
-		s_qos_handle *lookup = qos_handle_get(handle);
+		s_qos_lookup *lookup = qos_lookup_get(handle);
 
 		if (lookup)
 		{
@@ -183,7 +183,7 @@ long qos_target_status(long handle, long target_index)
 
 	if (g_transport_and_bandwidth_globals.are_qos_attempts_available && handle != NONE)
 	{
-		s_qos_handle *lookup = qos_handle_get(handle);
+		s_qos_lookup *lookup = qos_lookup_get(handle);
 
 		if (lookup)
 		{
@@ -226,7 +226,7 @@ bool qos_target_result(long handle, long target_index, s_qos_result *result)
 
 	if (g_transport_and_bandwidth_globals.are_qos_attempts_available && handle != NONE)
 	{
-		s_qos_handle *lookup = qos_handle_get(handle);
+		s_qos_lookup *lookup = qos_lookup_get(handle);
 
 		if (lookup)
 		{

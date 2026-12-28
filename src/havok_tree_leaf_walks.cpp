@@ -1,8 +1,11 @@
 // @flags /O2 /GL-
-// These walks find the first and last leaf offsets of a branch in the visibility tree.
-// A query that encloses the whole branch records the two offsets as an inclusive range.
+// Two walks find the first and the last leaf of a branch in a visibility tree. The renderer searches this tree for
+// the pieces of a geometry that a view may touch. Each leaf stands for one piece and has an index.
+// A query that encloses the whole branch records the two indices as an inclusive range.
 // Start with havok_tree_append_last_leaf. havok_tree_append_first_leaf follows the other side
 // of each split.
+// A command can also store a value in one of four slots that a walk carries down the branch. These two walks
+// keep the values but take no result from them.
 // The console declares only slot zero in s_havok_tree_position. The PC version has all four slots.
 // Both walks write a value into the local copy before asking for a writable position.
 // On the first such request, copying the incoming position can overwrite that value.
@@ -30,6 +33,9 @@ __forceinline s_havok_tree_position *havok_tree_get_writable_position(s_havok_tr
 // Each command starts with a one-byte opcode. A jump counts from the end of its operands.
 // A short split stores one or two limits and a jump to the second branch. The first follows
 // the command directly. A wide split has two limits and a two-byte jump for each branch.
+// A name that ends in bytes gives the length of a whole command. The two names that end in jump
+// give the positions of the jumps within a wide split. A bare 2, 3, 4 or 5 in the walks is the length of a
+// command too: one byte for the opcode and the bytes of the operand read beside it.
 enum
 {
 	k_havok_split_bytes = 4,
@@ -47,8 +53,9 @@ enum
 #define HAVOK_LEAF_READ_THREE_BYTES(p) (((((p)[0] << 8) + (p)[1]) << 8) + (p)[2])
 #define HAVOK_LEAF_READ_FOUR_BYTES(p) (((((((p)[0] << 8) + (p)[1]) << 8) + (p)[2]) << 8) + (p)[3])
 
-// Appends the last leaf's offset to the list if the walk reaches a leaf.
-// The walk follows the last branch at each split and adds the leaf's own offset to the running offset.
+// Appends the index of the branch's last leaf to the list if the walk reaches a leaf.
+// The walk follows the last branch at each split. The index is the leaf's own offset plus the base in position,
+// which commands on the way can change.
 // A stop command ends the walk without adding anything to the list.
 // @retail 0x2ff210
 void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_position const *position, unsigned char const *commands)
@@ -106,7 +113,7 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 		case _havok_tree_command_rescale_4:
 			commands = p + k_havok_rescale_bytes;
 			continue;
-		// Each branch carries its own base for leaf offsets.
+		// Each branch carries its own base, to which its leaves add their offsets.
 		case _havok_tree_command_add_key_base_8:
 		{
 			long const delta = p[1];
@@ -171,7 +178,7 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 			goto found;
 		case _havok_tree_command_leaf_dword:
 		{
-			long &sum = offset;
+			long &sum = offset; // Another name for offset.
 			sum = HAVOK_LEAF_READ_TWO_BYTES(p + 1) << 16;
 			sum += HAVOK_LEAF_READ_TWO_BYTES(p + 3);
 			goto found;
@@ -195,14 +202,15 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 		havok_tree_get_writable_position(position, copy)->values[0] = slot_zero_value;
 	}
 found:
-	offsets->append(position->offset + offset);
+	indices->append(position->offset + offset);
 }
 
-// Appends the first leaf's offset to the list if the walk reaches a leaf.
-// The walk follows the first branch at each split and adds the leaf's own offset to the running offset.
+// Appends the index of the branch's first leaf to the list if the walk reaches a leaf.
+// The walk follows the first branch at each split. The index is the leaf's own offset plus the base in position,
+// which commands on the way can change.
 // A stop command ends the walk without adding anything to the list.
-// Only the split commands 0x10 through 0x1c and 0x20 through 0x25 can select different offsets
-// from those used for the last leaf.
+// The code differs from havok_tree_append_last_leaf only in the split commands, the first three
+// groups of cases. Every other command does the same in both walks.
 // @retail 0x2ff570
 void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_position const *position, unsigned char const *commands)
 {
@@ -259,7 +267,7 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 		case _havok_tree_command_rescale_4:
 			commands = p + k_havok_rescale_bytes;
 			continue;
-		// Each branch carries its own base for leaf offsets.
+		// Each branch carries its own base, to which its leaves add their offsets.
 		case _havok_tree_command_add_key_base_8:
 		{
 			long const delta = p[1];
@@ -324,7 +332,7 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 			goto found;
 		case _havok_tree_command_leaf_dword:
 		{
-			long &sum = offset;
+			long &sum = offset; // Another name for offset.
 			sum = HAVOK_LEAF_READ_TWO_BYTES(p + 1) << 16;
 			sum += HAVOK_LEAF_READ_TWO_BYTES(p + 3);
 			goto found;
@@ -348,5 +356,5 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 		havok_tree_get_writable_position(position, copy)->values[0] = slot_zero_value;
 	}
 found:
-	offsets->append(position->offset + offset);
+	indices->append(position->offset + offset);
 }

@@ -102,8 +102,9 @@ public:
 
 	c_havok_default_error_handler();
 
-	s_havok_silenced_locations counts;
-	s_havok_silenced_report_ids silenced;
+	/* A report is held back if its place or its ID is in one of these lists. */
+	s_havok_silenced_locations silenced_locations;
+	s_havok_silenced_report_ids silenced_ids;
 
 	/* Report a message unless its ID or source location is silenced.
 	   The three methods call show at levels 2, 0 and 3 respectively.
@@ -120,20 +121,20 @@ public:
 	/* Return true if the ID is absent from the disabled ID list. This test ignores source locations. */
 	virtual s_havok_boolean_flag havok_error_handler_is_report_enabled(long id);
 
-	/* Increment the suppression count for a source location. All three levels share the count.
+	/* Silence the reports from a source location by adding one to its count. All three levels share the count.
 	   A new location starts at one. Virtual table slots 6 through 8 share this operation.
 	   The suffixes identify the slots. */
-	virtual void count_location(char const *file, long line);
-	virtual void count_location_7(char const *file, long line);
-	virtual void count_location_8(char const *file, long line);
+	virtual void silence_location(char const *file, long line);
+	virtual void silence_location_7(char const *file, long line);
+	virtual void silence_location_8(char const *file, long line);
 
-	/* Decrement the shared suppression count for a source location.
+	/* Take back one call that silenced a source location by subtracting one from its shared count.
 	   An absent location is ignored. A location stays silenced at zero.
 	   Only a decrement that starts at zero removes the entry.
 	   Virtual table slots 9 through 11 share this operation. */
-	virtual void uncount_location(char const *file, long line);
-	virtual void uncount_location_10(char const *file, long line);
-	virtual void uncount_location_11(char const *file, long line);
+	virtual void unsilence_location(char const *file, long line);
+	virtual void unsilence_location_10(char const *file, long line);
+	virtual void unsilence_location_11(char const *file, long line);
 
 	/* Write the text to the error stream and flush it immediately. */
 	virtual void havok_error_handler_write_text(char const *text) const;

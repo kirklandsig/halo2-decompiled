@@ -2,7 +2,6 @@
 /* Applies hits and blasts to objects, from armor and shields through body vitality and damage to riders.
    A damage region takes damage in stages. A model region is a visible part of the object.
    A stage can change which version of a model region is visible (its permutation).
-   The damage settings also call each stage a permutation (s_damage_info_permutation).
    A model variant can attach other objects, called variant children, to the parent.
    A model target names a marker (a point and orientation on the model).
    It can also name a damage region to hit.
@@ -70,7 +69,7 @@
 #include "game_loop.h"
 #include "physics_model_body_assembly.h"
 #include "physics_model_body_groups.h"
-#include "havok_node_states.h"
+#include "havok_body_states.h"
 #include "physics_constraint_iterator.h"
 #include "unit_accessors.h"
 #include "object_script_values.h"
@@ -440,12 +439,12 @@ void damage_apply_default_kill(long object_index, s_damage_owner const *owner, b
 	bool team_change_kill);
 void __stdcall damage_destroy_region(s_damage_info *info, long object_index, s_damage_owner const *owner, long region_index,
 	s_damage_region_accumulator *accumulator);
-void __stdcall damage_destroy_region_permutation(long permutation_index, s_damage_info *info, long object_index,
+void __stdcall damage_destroy_region_stage(long stage_index, s_damage_info *info, long object_index,
 	s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator);
-void damage_start_permutation_effect(long object_index, long marker_name, long effect_index, s_damage_owner const *owner,
+void damage_start_stage_effect(long object_index, long marker_name, long effect_index, s_damage_owner const *owner,
 	bool is_unattached);
-void simulation_event_send_section_damage(long object_index, long region_index, long permutation_index, long delay_effect_only);
+void simulation_event_send_section_damage(long object_index, long region_index, long stage_index, long delay_effect_only);
 void __stdcall biped_spawn_characters_on_death(long object_index);
 long effect_start_at_object_position(long object_index, s_effect_owner const *owner, real scale_a, long tag_index,
 	real scale_b, point3f const *tint_color, vector3f const *direction);
@@ -588,7 +587,7 @@ void damage_event_initialize(s_damage_event *event, long definition_index)
 	event->feedback_scale = 1.0f;
 	event->damage_multiplier = 1.0f;
 	event->shot_identifier = NONE;
-	event->attack_category = false;
+	event->damage_kind = false;
 }
 
 // Heals a damaged body completely, unless it is depleted, and returns whether it did.
@@ -1297,7 +1296,7 @@ short *object_lookup_model_material(long object_index, long model_material_index
 }
 
 // Selects every unmasked constraint in the named group.
-// In both selectors, stage points to an s_damage_info_permutation. Its constraint_name names the group.
+// In both selectors, stage points to an s_damage_info_stage. Its constraint_name names the group.
 // Both selectors need the byte address of constraint_name when the compiler inlines them.
 // @retail 0xdaa50
 void damage_select_constraint_group(s_damage_info const *info, byte const *stage, word excluded, word *selected)
@@ -1307,7 +1306,7 @@ void damage_select_constraint_group(s_damage_info const *info, byte const *stage
 		s_damage_constraint const *entry =
 			TABLE_ENTRY_BY(byte const, s_damage_constraint const, info->constraints, i);
 
-		if (entry->group_name == *(long const *)(stage + offsetof(s_damage_info_permutation, constraint_name)) &&
+		if (entry->group_name == *(long const *)(stage + offsetof(s_damage_info_stage, constraint_name)) &&
 			!(excluded & (1 << i)))
 			*selected |= (word)(1 << i);
 	}
@@ -1401,7 +1400,7 @@ bool damage_decay_recent_amounts(bool reset, real *recent_damage, real *lingerin
 
 /* Randomly selects up to one unmasked constraint from the named group by weight.
    A zero draw picks the first eligible constraint even at zero weight. The seed advances even if none qualify.
-   stage points to the whole s_damage_info_permutation.
+   stage points to the whole s_damage_info_stage.
    Both passes use the byte offset of constraint_name to match the inlined code. */
 // @retail 0xda860
 void damage_choose_weighted_constraint(s_damage_info const *info, byte const *stage, word excluded, word *selected)
@@ -1413,7 +1412,7 @@ void damage_choose_weighted_constraint(s_damage_info const *info, byte const *st
 		s_damage_constraint const *entry =
 			TABLE_ENTRY_BY(byte const, s_damage_constraint const, info->constraints, i);
 
-		if (!(excluded & (1 << i)) && entry->group_name == *(long const *)(stage + offsetof(s_damage_info_permutation,
+		if (!(excluded & (1 << i)) && entry->group_name == *(long const *)(stage + offsetof(s_damage_info_stage,
 			constraint_name)))
 			total = entry->weight + total;
 	}
@@ -1428,7 +1427,7 @@ void damage_choose_weighted_constraint(s_damage_info const *info, byte const *st
 		s_damage_constraint const *entry =
 			TABLE_ENTRY_BY(byte const, s_damage_constraint const, info->constraints, i);
 
-		if (!(excluded & (1 << i)) && entry->group_name == *(long const *)(stage + offsetof(s_damage_info_permutation,
+		if (!(excluded & (1 << i)) && entry->group_name == *(long const *)(stage + offsetof(s_damage_info_stage,
 			constraint_name)))
 		{
 			sum += entry->weight;
@@ -1600,40 +1599,40 @@ void __stdcall damage_destroy_region(s_damage_info *info, long object_index, s_d
 	s_object_region_state *state = (s_object_region_state *)((byte *)object + object->region_states_offset) + region_index;
 
 	// Test zero-vitality stages with a hit worth the region's full vitality (1.0).
-	for (long i = 0; i < region->permutation_count; i++)
+	for (long i = 0; i < region->stage_count; i++)
 	{
 		if (state->spent_stages & (1 << i))
 			continue;
 
-		s_damage_info_permutation *permutation = &region->permutations[i];
+		s_damage_info_stage *stage = &region->stages[i];
 
-		if (permutation->vitality_threshold != 0.0f)
+		if (stage->vitality_threshold != 0.0f)
 			continue;
 
-		if (permutation->skip_chance != 0.0f &&
-			permutation->skip_chance > (real)random_next(&g_random_seeds->deterministic_seed) * (1.f / k_random_word_maximum_real))
+		if (stage->skip_chance != 0.0f &&
+			stage->skip_chance > (real)random_next(&g_random_seeds->deterministic_seed) * (1.f / k_random_word_maximum_real))
 			continue;
 		// Equality passes either test here. For ordinary damage it passes only the at-most test.
-		if (1.0f > permutation->damage_threshold && (permutation->flags & k_damage_stage_at_most_threshold))
+		if (1.0f > stage->damage_threshold && (stage->flags & k_damage_stage_at_most_threshold))
 			continue;
-		if (permutation->damage_threshold > 1.0f && !(permutation->flags & k_damage_stage_at_most_threshold))
+		if (stage->damage_threshold > 1.0f && !(stage->flags & k_damage_stage_at_most_threshold))
 			continue;
 
-		if ((accumulator->flags & k_damage_result_stage_selected) && (permutation->flags & k_damage_stage_excludes_selection))
+		if ((accumulator->flags & k_damage_result_stage_selected) && (stage->flags & k_damage_stage_excludes_selection))
 			continue;
-		if (!(accumulator->flags & k_damage_result_stage_selected) && (permutation->flags & k_damage_stage_requires_selection))
+		if (!(accumulator->flags & k_damage_result_stage_selected) && (stage->flags & k_damage_stage_requires_selection))
 			continue;
 
 		// Finish a different pending stage before starting another delay.
-		if (permutation->delay > 0.0f)
+		if (stage->delay > 0.0f)
 		{
 			if ((state->pending & k_pending_ticks_mask) && (state->pending & k_pending_stage_mask) != i)
-				damage_destroy_region_permutation(state->pending & k_pending_stage_mask, info, object_index, owner,
+				damage_destroy_region_stage(state->pending & k_pending_stage_mask, info, object_index, owner,
 					region_index, accumulator);
 
 			state->pending = (state->pending & k_pending_ticks_mask) | (i & k_pending_stage_mask);
 
-			real unrounded_ticks = g_game_time_globals->ticks_per_second * permutation->delay;
+			real unrounded_ticks = g_game_time_globals->ticks_per_second * stage->delay;
 			long ticks;
 
 			__asm
@@ -1643,16 +1642,16 @@ void __stdcall damage_destroy_region(s_damage_info *info, long object_index, s_d
 			}
 			state->pending = (word)((state->pending & k_pending_stage_mask) | (ticks << k_pending_ticks_shift));
 
-			if (permutation->effect_index != NONE)
+			if (stage->effect_index != NONE)
 			{
-				damage_start_permutation_effect(object_index, permutation->delay_effect_marker, permutation->effect_index, owner,
-					(permutation->flags >> _damage_stage_unattached_effect_bit) & 1);
+				damage_start_stage_effect(object_index, stage->delay_effect_marker, stage->effect_index, owner,
+					(stage->flags >> _damage_stage_unattached_effect_bit) & 1);
 				simulation_event_send_section_damage(object_index, region_index, i, true);
 			}
 		}
 		else
 		{
-			damage_destroy_region_permutation(i, info, object_index, owner, region_index, accumulator);
+			damage_destroy_region_stage(i, info, object_index, owner, region_index, accumulator);
 		}
 	}
 	state->damage_level = k_full_damage_level;
@@ -1661,9 +1660,9 @@ void __stdcall damage_destroy_region(s_damage_info *info, long object_index, s_d
 /* Returns true if the stage has no valid model region or requests a state above its current state.
    This test does not check whether the model offers a permutation for the requested state. */
 // @retail 0xd9f70
-bool damage_permutation_can_advance_state(long region_index, long permutation_index, s_damage_info *info, long object_index)
+bool damage_stage_can_advance_state(long region_index, long stage_index, s_damage_info *info, long object_index)
 {
-	s_damage_info_permutation *permutation = &info->regions[region_index].permutations[permutation_index];
+	s_damage_info_stage *stage = &info->regions[region_index].stages[stage_index];
 	byte *current_permutations;
 	long region_count;
 	long saved_permutations;
@@ -1671,11 +1670,11 @@ bool damage_permutation_can_advance_state(long region_index, long permutation_in
 	bool result = true;
 
 	object_get_region_arrays(object_index, &region_count, &current_permutations, &saved_permutations, &region_choices);
-	if (permutation->affected_part_index >= 0 && permutation->affected_part_index < region_count)
+	if (stage->affected_part_index >= 0 && stage->affected_part_index < region_count)
 	{
 		// The damage view reads the model's state byte as signed.
-		if ((short)((s_damage_region_choice *)region_choices)[permutation->affected_part_index].damage_state >=
-			permutation->damage_state)
+		if ((short)((s_damage_region_choice *)region_choices)[stage->affected_part_index].damage_state >=
+			stage->damage_state)
 			result = false;
 	}
 	return result;
@@ -1814,19 +1813,19 @@ void damage_advance_region_level(s_damage_info *info, long object_index, s_damag
 		real previous_threshold = 1.0f;
 		real next_threshold = 0.0f;
 		long i;
-		s_damage_info_permutation *permutation;
+		s_damage_info_stage *stage;
 
 		// Find the gap between the last spent threshold and the next available one.
-		for (i = 0; i < region->permutation_count; i++)
+		for (i = 0; i < region->stage_count; i++)
 		{
-			permutation = &region->permutations[i];
+			stage = &region->stages[i];
 
 			if (!(state->spent_stages & (1 << i)))
 			{
-				next_threshold = permutation->vitality_threshold;
+				next_threshold = stage->vitality_threshold;
 				break;
 			}
-			previous_threshold = permutation->vitality_threshold;
+			previous_threshold = stage->vitality_threshold;
 		}
 
 		bool final_threshold = next_threshold == 0.0f;
@@ -1859,21 +1858,21 @@ void damage_advance_region_level(s_damage_info *info, long object_index, s_damag
 			bool have_threshold = false;
 			real threshold = 0.0f;
 
-			for (i = 0; i < region->permutation_count; i++)
+			for (i = 0; i < region->stage_count; i++)
 			{
 				if (state->spent_stages & (1 << i))
 					continue;
 
-				permutation = &region->permutations[i];
+				stage = &region->stages[i];
 
 				bool blocked = false;
 
 				if (!have_threshold)
 				{
 					have_threshold = true;
-					threshold = permutation->vitality_threshold;
+					threshold = stage->vitality_threshold;
 				}
-				else if (permutation->vitality_threshold != threshold)
+				else if (stage->vitality_threshold != threshold)
 				{
 					break;
 				}
@@ -1884,53 +1883,53 @@ void damage_advance_region_level(s_damage_info *info, long object_index, s_damag
 				if (final_threshold && (region->flags & k_damage_region_wait_for_riders) &&
 					damage_object_has_riders(object_index, false, false))
 					destroy = false;
-				if (!damage_permutation_can_advance_state(region_index, i, info, object_index))
+				if (!damage_stage_can_advance_state(region_index, i, info, object_index))
 				{
 					destroy = false;
 					blocked = true;
 				}
-				if (damage > permutation->damage_threshold)
+				if (damage > stage->damage_threshold)
 				{
-					if (permutation->flags & k_damage_stage_at_most_threshold)
+					if (stage->flags & k_damage_stage_at_most_threshold)
 					{
 						destroy = false;
 						blocked = true;
 					}
 				}
-				else if (!(permutation->flags & k_damage_stage_at_most_threshold))
+				else if (!(stage->flags & k_damage_stage_at_most_threshold))
 				{
 					destroy = false;
 					blocked = true;
 				}
 				if (accumulator->flags & k_damage_result_stage_selected)
 				{
-					if (permutation->flags & k_damage_stage_excludes_selection)
+					if (stage->flags & k_damage_stage_excludes_selection)
 					{
 						destroy = false;
 						blocked = true;
 					}
 				}
-				else if (permutation->flags & k_damage_stage_requires_selection)
+				else if (stage->flags & k_damage_stage_requires_selection)
 				{
 					destroy = false;
 					blocked = true;
 				}
 
-				if (!(permutation->skip_chance != 0.0f &&
-					permutation->skip_chance > (real)random_next(&g_random_seeds->deterministic_seed) * (1.f / k_random_word_maximum_real)))
+				if (!(stage->skip_chance != 0.0f &&
+					stage->skip_chance > (real)random_next(&g_random_seeds->deterministic_seed) * (1.f / k_random_word_maximum_real)))
 				{
 					if (destroy)
 					{
 						// A delayed stage can play a warning effect before the timer runs out.
-						if (permutation->delay > 0.0f)
+						if (stage->delay > 0.0f)
 						{
 							if (state->pending_ticks && state->pending_stage_index != i)
-								damage_destroy_region_permutation(state->pending_stage_index, info, object_index, owner,
+								damage_destroy_region_stage(state->pending_stage_index, info, object_index, owner,
 									region_index, accumulator);
 
 							state->pending_stage_index = i;
 
-							real unrounded_ticks = g_game_time_globals->ticks_per_second * permutation->delay;
+							real unrounded_ticks = g_game_time_globals->ticks_per_second * stage->delay;
 							long ticks;
 
 							__asm
@@ -1940,17 +1939,17 @@ void damage_advance_region_level(s_damage_info *info, long object_index, s_damag
 							}
 							state->pending_ticks = ticks;
 
-							if (permutation->effect_index != NONE)
+							if (stage->effect_index != NONE)
 							{
-								damage_start_permutation_effect(object_index, permutation->delay_effect_marker,
-									permutation->effect_index, owner,
-									(permutation->flags >> _damage_stage_unattached_effect_bit) & 1);
+								damage_start_stage_effect(object_index, stage->delay_effect_marker,
+									stage->effect_index, owner,
+									(stage->flags >> _damage_stage_unattached_effect_bit) & 1);
 								simulation_event_send_section_damage(object_index, region_index, i, true);
 							}
 						}
 						else
 						{
-							damage_destroy_region_permutation(i, info, object_index, owner, region_index, accumulator);
+							damage_destroy_region_stage(i, info, object_index, owner, region_index, accumulator);
 						}
 						continue;
 					}
@@ -2021,7 +2020,7 @@ void damage_apply_to_body(long object_index, s_damage_effect_definition const *d
 				if (g_current_game->game_type != _game_state_campaign || object->type != _object_kind_biped ||
 					DAMAGE_OBJECT(object_index)->player_index == NONE)
 				{
-					event->attack_category = (event->attack_category & k_damage_reporting_mask) | k_damage_lethal_region;
+					event->damage_kind = (event->damage_kind & k_damage_reporting_mask) | k_damage_lethal_region;
 					object->body_vitality = 0.0f;
 					accumulator->flags |= (k_damage_result_killed_outright | k_damage_result_lethal_region | k_damage_result_force_reaction);
 				}
@@ -2123,7 +2122,7 @@ void effect_markers_set_vertical(point3f const *point, s_effect_marker *markers)
    The effect stays attached unless is_unattached is set, when it inherits the root's velocity
    and uses _marker_effect_node_zero_fallback for an empty name. Parameter order matches the original. */
 // @retail 0xd9d60
-void damage_start_permutation_effect(long object_index, long marker_name, long effect_index, s_damage_owner const *owner,
+void damage_start_stage_effect(long object_index, long marker_name, long effect_index, s_damage_owner const *owner,
 	bool is_unattached)
 {
 	if (!is_unattached)
@@ -2168,7 +2167,7 @@ void damage_apply_area_at_marker(long object_index, s_damage_owner const *owner,
 
 		damage_event_initialize(&event, definition_index);
 		event.owner = *owner;
-		event.attack_category = damage_kind;
+		event.damage_kind = damage_kind;
 		event.scale = 1.0f;
 		object_get_root_location(object_index, &event.location);
 		event.origin = marker.matrix.position;
@@ -2253,31 +2252,31 @@ s_unit_event_handler *g_unit_request_exit_immediate_slot = (s_unit_event_handler
    Requests exit from the named seat and records constraint changes in the accumulator.
    Distributed clients hide objects marked for deletion until the host removes them. */
 // @retail 0xda110
-void __stdcall damage_destroy_region_permutation(long permutation_index, s_damage_info *info, long object_index,
+void __stdcall damage_destroy_region_stage(long stage_index, s_damage_info *info, long object_index,
 	s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	s_damage_info_region *region = &info->regions[region_index];
-	s_damage_info_permutation *permutation = &region->permutations[permutation_index];
+	s_damage_info_stage *stage = &region->stages[stage_index];
 
 	// The host reports stages it owns. All machines mark the stage spent before further damage.
 	if (g_current_game->simulation_mode != _simulation_distributed_client)
 	{
-		simulation_event_send_section_damage(object_index, region_index, permutation_index, false);
+		simulation_event_send_section_damage(object_index, region_index, stage_index, false);
 		simulation_object_mark_changed(object_index, k_object_regions_flag);
 		simulation_object_mark_changed(object_index, k_object_constraints_flag);
 	}
 
 	s_object_region_state *region_states = (s_object_region_state *)((byte *)object + object->region_states_offset);
-	word_flags_set(&region_states[region_index].spent_stages, permutation_index, true);
+	word_flags_set(&region_states[region_index].spent_stages, stage_index, true);
 
 	// Changing the visible part can uncover a seated rider.
-	if (permutation->affected_part_index != NONE && permutation->damage_state != NONE)
+	if (stage->affected_part_index != NONE && stage->damage_state != NONE)
 	{
 		object_set_physics_at_rest(object_index, false);
-		object_region_change_damage_state(object_index, permutation->affected_part_index, permutation->damage_state, false);
-		if (((1 << object->type) & k_object_unit_mask) && permutation->damage_state >= k_reveal_occupant_damage_state)
+		object_region_change_damage_state(object_index, stage->affected_part_index, stage->damage_state, false);
+		if (((1 << object->type) & k_object_unit_mask) && stage->damage_state >= k_reveal_occupant_damage_state)
 		{
 			s_unit_definition *definition =
 				(s_unit_definition *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes;
@@ -2293,7 +2292,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 
 					bool reveal_occupant = bit_vector_test(&seat->flag_bits, _seat_reveal_occupant_bit);
 
-					if (reveal_occupant && seat->affected_part_index == permutation->affected_part_index)
+					if (reveal_occupant && seat->affected_part_index == stage->affected_part_index)
 						object_hide_or_show(iterator.unit_index, false);
 				}
 			}
@@ -2301,39 +2300,39 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 	}
 
 	// The destruction effect and the secondary blast have separate markers.
-	if (permutation->destruction_effect_index != NONE)
+	if (stage->destruction_effect_index != NONE)
 	{
-		bool is_unattached = bit_vector_test(&permutation->flags, _damage_stage_unattached_effect_bit);
+		bool is_unattached = bit_vector_test(&stage->flags, _damage_stage_unattached_effect_bit);
 
-		damage_start_permutation_effect(object_index, permutation->effect_marker_name,
-			permutation->destruction_effect_index, owner, is_unattached);
+		damage_start_stage_effect(object_index, stage->effect_marker_name,
+			stage->destruction_effect_index, owner, is_unattached);
 	}
-	if (g_current_game->simulation_mode != _simulation_distributed_client && permutation->area_damage_index != NONE)
+	if (g_current_game->simulation_mode != _simulation_distributed_client && stage->area_damage_index != NONE)
 	{
 		byte damage_source = info->damage_source & k_damage_reporting_mask;
 
-		damage_apply_area_at_marker(object_index, owner, permutation->area_damage_index, permutation->damage_marker_name,
+		damage_apply_area_at_marker(object_index, owner, stage->area_damage_index, stage->damage_marker_name,
 			damage_source);
 	}
 
 	// Copy the combat restrictions. Stage flag 0x8 sets bit 2 of ai_combat_flags.
 	// Its effect is unknown. A stage with k_damage_stage_select sets a flag in the accumulator.
 	// Later stages can require that flag or be excluded by it.
-	if (permutation->flags & k_damage_stage_restrict_melee)
+	if (stage->flags & k_damage_stage_restrict_melee)
 		byte_flags_set(&object->ai_combat_flags, _unit_restrict_melee_bit, true);
-	if (permutation->flags & k_damage_stage_block_firing)
+	if (stage->flags & k_damage_stage_block_firing)
 		byte_flags_set(&object->ai_combat_flags, _unit_forbids_fire_bit, true);
-	if (permutation->flags & k_damage_stage_combat_restriction_2)
+	if (stage->flags & k_damage_stage_combat_restriction_2)
 		byte_flags_set(&object->ai_combat_flags, _combat_restriction_2_bit, true);
-	if (permutation->flags & k_damage_stage_drop_both_weapons)
+	if (stage->flags & k_damage_stage_drop_both_weapons)
 		byte_flags_set(&object->ai_combat_flags, _drop_both_weapons_bit, true);
-	if (permutation->flags & k_damage_stage_select)
+	if (stage->flags & k_damage_stage_select)
 		bit_vector_set(&accumulator->flags, _damage_result_stage_selected_bit, true);
 
 	// For a unit, apply barrel damage to the weapon in its current slot.
-	if (permutation->flags & (k_damage_stage_disable_first_barrel | k_damage_stage_disable_second_barrel))
+	if (stage->flags & (k_damage_stage_disable_first_barrel | k_damage_stage_disable_second_barrel))
 	{
-		long barrel_index = !((permutation->flags >> _damage_stage_disable_first_barrel_bit) & 1);
+		long barrel_index = !((stage->flags >> _damage_stage_disable_first_barrel_bit) & 1);
 
 		if (DAMAGE_OBJECT_TYPE_FLAG(object_index) & k_object_unit_mask)
 		{
@@ -2348,9 +2347,9 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 			weapon_barrel_disable(object_index, barrel_index);
 		}
 	}
-	if (permutation->flags & (k_damage_stage_damage_first_barrel | k_damage_stage_damage_second_barrel))
+	if (stage->flags & (k_damage_stage_damage_first_barrel | k_damage_stage_damage_second_barrel))
 	{
-		long barrel_index = !((permutation->flags >> _damage_stage_damage_first_barrel_bit) & 1);
+		long barrel_index = !((stage->flags >> _damage_stage_damage_first_barrel_bit) & 1);
 
 		if (DAMAGE_OBJECT_TYPE_FLAG(object_index) & k_object_unit_mask)
 		{
@@ -2367,7 +2366,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 	}
 
 	// Start the item's detonation timer if idle or detonate a live projectile immediately.
-	if (permutation->flags & k_damage_stage_detonate)
+	if (stage->flags & k_damage_stage_detonate)
 	{
 		if (DAMAGE_OBJECT_TYPE_FLAG(object_index) & k_object_item_mask)
 			item_start_detonation(object_index);
@@ -2381,24 +2380,24 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 	{
 		s_vehicle_record *vehicle = (s_vehicle_record *)DAMAGE_OBJECT(object_index);
 
-		if (permutation->flags & k_damage_stage_vehicle_bit_0)
+		if (stage->flags & k_damage_stage_vehicle_bit_0)
 			word_flags_set(&vehicle->damage_flags, _vehicle_damage_0_bit, true);
-		if (permutation->flags & k_damage_stage_vehicle_bit_1)
+		if (stage->flags & k_damage_stage_vehicle_bit_1)
 			word_flags_set(&vehicle->damage_flags, _vehicle_damage_1_bit, true);
-		if (permutation->flags & k_damage_stage_vehicle_bit_2)
+		if (stage->flags & k_damage_stage_vehicle_bit_2)
 			word_flags_set(&vehicle->damage_flags, _vehicle_damage_2_bit, true);
-		if (permutation->flags & k_damage_stage_vehicle_bit_3)
+		if (stage->flags & k_damage_stage_vehicle_bit_3)
 			word_flags_set(&vehicle->damage_flags, _vehicle_damage_3_bit, true);
-		if (permutation->flags & k_damage_stage_reduce_acceleration)
+		if (stage->flags & k_damage_stage_reduce_acceleration)
 			word_flags_set(&vehicle->damage_flags, _vehicle_reduce_acceleration_bit, true);
-		if (permutation->flags & k_damage_stage_halve_acceleration)
+		if (stage->flags & k_damage_stage_halve_acceleration)
 			word_flags_set(&vehicle->damage_flags, _vehicle_halve_acceleration_bit, true);
 	}
 
 	// Some stages spare the body while riders remain.
 	bool body_depleted_by_stage = false;
 
-	if (permutation->flags & k_damage_stage_deplete_if_empty)
+	if (stage->flags & k_damage_stage_deplete_if_empty)
 	{
 		if (damage_object_has_riders(object_index, false, false))
 		{
@@ -2411,7 +2410,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 			body_depleted_by_stage = true;
 		}
 	}
-	else if (permutation->flags & k_damage_stage_spare_body_with_campaign_player)
+	else if (stage->flags & k_damage_stage_spare_body_with_campaign_player)
 	{
 		if (g_current_game->game_type == _game_state_campaign && damage_object_has_riders(object_index, true, false))
 		{
@@ -2428,7 +2427,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 		bit_vector_set(&accumulator->flags, _damage_result_body_depleted_bit, true);
 
 	// The client hides the object until the host confirms deletion.
-	if (permutation->flags & k_damage_stage_delete_object)
+	if (stage->flags & k_damage_stage_delete_object)
 	{
 		if (g_current_game->simulation_mode == _simulation_distributed_client)
 		{
@@ -2451,7 +2450,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 	}
 
 	// Deplete the variant children attached to this object.
-	if (permutation->flags & k_damage_stage_deplete_variant_children)
+	if (stage->flags & k_damage_stage_deplete_variant_children)
 	{
 		for (long child_index = object->first_child_object_index; child_index != NONE; )
 		{
@@ -2466,7 +2465,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 	}
 
 	// A single named joint takes precedence over a group with the same name.
-	long constraint_name = permutation->constraint_name;
+	long constraint_name = stage->constraint_name;
 
 	if (constraint_name && constraint_name != NONE)
 	{
@@ -2482,7 +2481,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 		}
 		if (constraint_index != NONE)
 		{
-			long action = permutation->constraint_action;
+			long action = stage->constraint_action;
 
 			if (action)
 			{
@@ -2495,24 +2494,24 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 		else
 		{
 			// Select all eligible joints or pick one by weight.
-			switch (permutation->constraint_action)
+			switch (stage->constraint_action)
 			{
 			case _constraint_action_none:
 				break;
 			case _constraint_break_group:
-				damage_select_constraint_group(info, (byte const *)permutation,
+				damage_select_constraint_group(info, (byte const *)stage,
 					object->broken_constraint_mask, (word *)&accumulator->constraints_to_break);
 				break;
 			case _constraint_loosen_group:
-				damage_select_constraint_group(info, (byte const *)permutation,
+				damage_select_constraint_group(info, (byte const *)stage,
 					object->loosened_constraint_mask, (word *)&accumulator->constraints_to_loosen);
 				break;
 			case _constraint_break_one:
-				damage_choose_weighted_constraint(info, (byte const *)permutation,
+				damage_choose_weighted_constraint(info, (byte const *)stage,
 					object->broken_constraint_mask, (word *)&accumulator->constraints_to_break);
 				break;
 			case _constraint_loosen_one:
-				damage_choose_weighted_constraint(info, (byte const *)permutation,
+				damage_choose_weighted_constraint(info, (byte const *)stage,
 					object->loosened_constraint_mask, (word *)&accumulator->constraints_to_loosen);
 				break;
 			default:
@@ -2522,7 +2521,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 	}
 
 	// Request an immediate exit for the occupant of the named seat.
-	long seat_name = permutation->seat_name;
+	long seat_name = stage->seat_name;
 
 	if (seat_name && seat_name != NONE && ((1 << object->type) & k_object_unit_mask))
 	{
@@ -2556,7 +2555,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 	}
 
 	// Destroy every variant child whose tag appears at this marker in any variant, wherever the child is attached.
-	long parent_marker_name = permutation->child_attachment_marker;
+	long parent_marker_name = stage->child_attachment_marker;
 
 	if (parent_marker_name != NONE && parent_marker_name)
 		damage_destroy_variant_children(object_index, parent_marker_name);
@@ -2655,7 +2654,7 @@ real damage_calculate_base_amount(s_damage_event *event, byte const *definition_
 	return damage;
 }
 
-void unit_set_reaction_to_damage(long unit_index, dword flags, s_damage_event const *event, s_damage_report *report);
+void unit_set_reaction_to_damage(long unit_index, dword damage_result_flags, s_damage_event const *event, s_damage_report *report);
 void creature_controller_on_death(long object_index, word damage_type, long attacker_index);
 
 /* The pragma is there to match the original's code. */
@@ -2723,7 +2722,7 @@ void damage_build_object_report(s_damage_event const *event, s_damage_region_acc
 		report->direction = event->node_direction;
 	else
 		report->direction = event->direction;
-	report->damage_kind = event->attack_category;
+	report->damage_kind = event->damage_kind;
 
 	// Combine the event flags and the outcome for this object. The network sends only some of these flags.
 	if (accumulator->flags & k_damage_result_body_depleted)
@@ -3009,7 +3008,7 @@ void __stdcall damage_distribute_across_markers(s_damage_event *event, real forw
 				if (!(distance > 0.0f))
 					distance = 0.0f;
 				if (damage_tag->maximum_radius >= distance &&
-					entry->maximum_angle > acos(marker.matrix.forward.k * direction.k +
+					entry->maximum_facing_angle > acos(marker.matrix.forward.k * direction.k +
 						marker.matrix.forward.j * direction.j + marker.matrix.forward.i * direction.i))
 				{
 					real range = damage_tag->maximum_radius - damage_tag->minimum_radius;
@@ -3258,7 +3257,7 @@ void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, 
 						game_is_team_hostile(event->owner.team, DAMAGE_OBJECT(current_index)->team))
 					{
 						kill = true;
-						event->attack_category = (event->attack_category & k_damage_reporting_mask) | k_damage_from_behind_or_attachment;
+						event->damage_kind = (event->damage_kind & k_damage_reporting_mask) | k_damage_from_behind_or_attachment;
 					}
 				}
 
@@ -3805,7 +3804,7 @@ void damage_on_vehicle_exit(long object_index, long vehicle_index)
 /* Replays the host's warning effect or runs the damage stage. A stage can disable
    a weapon barrel even when it leaves the model's appearance unchanged. */
 // @retail 0xdb760
-void damage_apply_remote_permutation(long region_index, long object_index, long permutation_index, long mode)
+void damage_apply_remote_stage(long region_index, long object_index, long stage_index, long mode)
 {
 	s_damage_info *info = (s_damage_info *)object_get_damage_info(object_index);
 
@@ -3818,16 +3817,16 @@ void damage_apply_remote_permutation(long region_index, long object_index, long 
 		owner.team = NONE;
 		if (mode == _damage_section_delay_effect)
 		{
-			s_damage_info_permutation *permutation = &info->regions[region_index].permutations[permutation_index];
+			s_damage_info_stage *stage = &info->regions[region_index].stages[stage_index];
 
-			damage_start_permutation_effect(object_index, permutation->delay_effect_marker, permutation->effect_index, &owner,
-				(permutation->flags >> _damage_stage_unattached_effect_bit) & 1);
+			damage_start_stage_effect(object_index, stage->delay_effect_marker, stage->effect_index, &owner,
+				(stage->flags >> _damage_stage_unattached_effect_bit) & 1);
 		}
 		else
 		{
 			s_damage_region_accumulator accumulator = { 0 };
 
-			damage_destroy_region_permutation(permutation_index, info, object_index, &owner, region_index, &accumulator);
+			damage_destroy_region_stage(stage_index, info, object_index, &owner, region_index, &accumulator);
 		}
 	}
 }
@@ -3879,12 +3878,12 @@ bool object_advance_timers(long object_index)
 						owner.player_index = current->owner_player_index;
 						owner.team = current->owner_team;
 
-						if (damage_permutation_can_advance_state(i, pending & k_pending_stage_mask, info, object_index))
+						if (damage_stage_can_advance_state(i, pending & k_pending_stage_mask, info, object_index))
 						{
 							s_damage_region_accumulator accumulator;
 
 							memset(&accumulator, 0, sizeof(accumulator));
-							damage_destroy_region_permutation(pending & k_pending_stage_mask, info, object_index, &owner, i,
+							damage_destroy_region_stage(pending & k_pending_stage_mask, info, object_index, &owner, i,
 								&accumulator);
 							if (accumulator.constraints_to_break || accumulator.constraints_to_loosen)
 								damage_apply_constraint_changes(object_index, accumulator.constraints_to_break,
@@ -4142,7 +4141,7 @@ bool object_advance_timers(long object_index)
 			(char *)&object->body_damage_ticks, settings);
 		if (TEST_FIELD_BIT(object->damage_flags.overrides_shield_damage_decay))
 		{
-			// During a scripted fade, lingering_shield_damage holds the change per tick set by object_fade_start.
+			// During a scripted fade, lingering_shield_damage holds the change per tick set by object_recent_shield_damage_fade_start.
 			if ((char)object->shield_damage_ticks > 0)
 			{
 				object->shield_damage_ticks--;
@@ -4395,7 +4394,7 @@ struct s_damage_object_creation
 	vector3f linear_velocity;
 	vector3f angular_velocity;
 	byte unknown58[0xac - 0x58];
-	dword permutation_mask;
+	dword hidden_region_mask;
 	word broken_constraint_mask;
 	word loosened_constraint_mask;
 	byte unknownb4[4];
@@ -4405,7 +4404,7 @@ struct s_damage_object_creation
 	long cluster_and_bsp_indices;
 };
 CHECK_SIZE(s_damage_object_creation, 0xc4);
-CHECK_OFFSET(s_damage_object_creation, permutation_mask, 0xac);
+CHECK_OFFSET(s_damage_object_creation, hidden_region_mask, 0xac);
 CHECK_OFFSET(s_damage_object_creation, broken_constraint_mask, 0xb0);
 CHECK_OFFSET(s_damage_object_creation, loosened_constraint_mask, 0xb2);
 CHECK_OFFSET(s_damage_object_creation, has_location, 0xb8);
@@ -4441,11 +4440,11 @@ void __stdcall damage_apply_constraint_changes(long object_index, short break_ma
 	{
 		s_havok_component *component = (s_havok_component *)(g_havok_components->data +
 			(object->havok_component_index & k_record_pool_index_mask) * (long)sizeof(s_havok_component));
-		s_havok_node_states states;
+		s_havok_body_states states;
 
 		// Save poses and velocities so detached pieces and the rebuilt object can restore bodies by their first model
 		// body index.
-		havok_component_node_states_get(component, &states);
+		havok_component_body_states_get(component, &states);
 		if (break_mask)
 		{
 			char *current_permutations;
@@ -4507,7 +4506,7 @@ void __stdcall damage_apply_constraint_changes(long object_index, short break_ma
 					creation.up = ((s_object_common_datum *)object)->up;
 					creation.forward = ((s_object_common_datum *)object)->forward;
 					object_root_read_velocities(object_index, &creation.linear_velocity, &creation.angular_velocity);
-					creation.permutation_mask = ~piece_regions;
+					creation.hidden_region_mask = ~piece_regions;
 					creation.broken_constraint_mask = object->broken_constraint_mask;
 					creation.loosened_constraint_mask = object->loosened_constraint_mask;
 
@@ -4519,7 +4518,7 @@ void __stdcall damage_apply_constraint_changes(long object_index, short break_ma
 
 						if (piece->havok_component_index != NONE)
 						{
-							havok_component_node_states_set(
+							havok_component_body_states_set(
 								(s_havok_component *)(g_havok_components->data + (piece->havok_component_index & k_record_pool_index_mask) *
 									(long)sizeof(s_havok_component)), &states);
 						}
@@ -4530,6 +4529,6 @@ void __stdcall damage_apply_constraint_changes(long object_index, short break_ma
 
 		// Rebuild the original object's physics and restore matching bodies.
 		havok_object_rebuild_component(object_index, 0);
-		havok_component_node_states_set(component, &states);
+		havok_component_body_states_set(component, &states);
 	}
 }

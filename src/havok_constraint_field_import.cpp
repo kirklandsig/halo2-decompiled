@@ -12,7 +12,7 @@ void c_havok_limited_hinge::import_fields(s_havok_limited_hinge_description cons
 	friction = description->friction;
 	pivot_a = description->pivot_a;
 	axle_a = description->axle_a;
-	perp_a = description->perp_a;
+	perpendicular_a = description->perpendicular_a;
 	reference_a = description->reference_a;
 	pivot_b = description->pivot_b;
 	axle_b = description->axle_b;

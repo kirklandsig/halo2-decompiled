@@ -18,10 +18,10 @@ enum e_segment_triangle_result
 
 /* The segment and triangle test computes the triangle's plane when value is true. Otherwise it reuses the saved
    normal and the first endpoint's edge tests. Callers construct the wrapper in place to match the original's code. */
-struct s_havok_triangle_plane_priority
+struct s_havok_recompute_plane_flag
 {
-	s_havok_triangle_plane_priority(bool recompute_plane) : value(recompute_plane) {}
-	s_havok_triangle_plane_priority(s_havok_triangle_plane_priority const &other) : value(other.value) {}
+	s_havok_recompute_plane_flag(bool recompute_plane) : value(recompute_plane) {}
+	s_havok_recompute_plane_flag(s_havok_recompute_plane_flag const &other) : value(other.value) {}
 	bool value;
 };
 
@@ -40,23 +40,24 @@ struct s_havok_triangle_with_sources;
    of the second. source_b keeps the vertices of b in the second shape's own frame, with their IDs in the fourth
    lane. Each moves together with its vertex in b.
    This is a partial view of s_havok_convex_search_features in havok_convex_search.h.
-   Reduction reads the counts as longs and needs at most three corners of either feature. */
+   Reduction reads the counts as longs and needs at most three corners of either feature. It reaches source_a
+   only through the segment or triangle that starts at a. */
 class c_havok_convex_feature_reducer
 {
 public:
 	long first_vertex_count;
 	long second_vertex_count;
-	char unknown08[8];
+	char previous_b_and_options[8];
 	long restricted_side; /* 1 stops additions to the first feature, -1 to the second, 0 allows both */
 	char unknown14[0x20 - 0x14];
 	__m128 a[k_havok_triangle_corner_count];
-	char unknown50[0xa0 - 0x50];
+	char fourth_vertex_a_and_source_a[0xa0 - 0x50];
 	__m128 b[k_havok_triangle_corner_count];
-	__m128 fourth_vertex_b; /* Reduction leaves this one alone too. */
+	__m128 fourth_vertex_b; /* Reduction leaves the fourth vertices alone. */
 	__m128 source_b[k_havok_triangle_corner_count];
-	char unknown110[0x10];
+	__m128 fourth_source_b;
 	__m128 normal;
-	char unknown130[0x160 - 0x130];
+	char closest_points[0x160 - 0x130];
 	union
 	{
 		__m128 edge_dots;
@@ -76,7 +77,7 @@ public:
 	   restricted_side when the reused tests keep only the second endpoint. */
 	int havok_convex_reduce_segment_triangle(s_havok_search_segment *segment,
 		s_havok_triangle_with_sources *triangle, int *endpoint_count, int *triangle_corner_count,
-		s_havok_triangle_plane_priority recompute_plane, long segment_side);
+		s_havok_recompute_plane_flag recompute_plane, long segment_side);
 
 	/* Keeps a vertex and the opposite face when possible, otherwise the closest two edges. */
 	void havok_convex_reduce_feature_pair();

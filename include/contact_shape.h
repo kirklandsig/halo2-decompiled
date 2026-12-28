@@ -9,10 +9,10 @@
 #include "havok_shape_type_names.h"
 #include "havok_bsp_surface_shapes.h"
 
-struct s_lookup_source;
+struct s_surface_material_view;
 
-/* A physics model shape points back to the tag element that supplies its material and contact
-   properties. A contact_exclusion_code of 0xff stands for no exclusion. */
+/* The material and contact properties of a shape in a physics model. The shape points back to this element of
+   the tag. A contact_exclusion_code of 0xff (k_no_contact_exclusion below) stands for no exclusion. */
 struct s_shape_material
 {
 	byte unknown00[4];
@@ -23,11 +23,16 @@ struct s_shape_material
 	real restitution;
 	byte unknown14[0x1e - 0x14];
 	byte contact_exclusion_code;
-	byte flags; /* bit 0 excludes a convex child from contact with the fixed BSP body */
+	byte flags; /* k_havok_material_excludes_bsp_flag */
 };
 
-/* A collision surface (_havok_shape_type_surface) carries zero or a packed surface key. Other shapes carry
-   zero, a small number (1 to 16) or a pointer to their material. */
+/* Keeps a convex shape out of contact with the level's fixed body. */
+enum { k_havok_material_excludes_bsp_flag = 1 };
+
+/* What a shape says about itself in its one word of user data. A collision surface (_havok_shape_type_surface)
+   carries zero or a packed surface key. Other shapes carry zero, a shape number (1 to 16) or a pointer to their
+   material. In the ground queries of vehicles, the number on a multisphere can select the group of eight results
+   for its spheres. See c_query_batch_collector::collect in havok_contact_queries.cpp. */
 union u_shape_user_data
 {
 	long value;
@@ -36,7 +41,8 @@ union u_shape_user_data
 	{
 		dword index : 16; /* structure surface or geometry instance */
 		dword part : 13;  /* surface within the instance */
-		dword kind : 3;   /* 1 for a structure surface, 5 for a surface of a geometry instance */
+		dword kind : 3;   /* _level_key_kind_structure_surface or _level_key_kind_instance_surface
+		                     (havok_bsp_surface_keys.h) */
 	} surface;
 };
 
@@ -69,8 +75,8 @@ public:
 	real radius;
 };
 
-/* Contact callbacks walk from the child shape up to the root body. Only the root supplies the
-   sweep box, object ID, body type, filter key and entity. Type 1 identifies a rigid body. */
+/* One link of the chain from a child shape up to the body that owns it. Contact callbacks walk it to the root.
+   Only the root supplies the sweep box, object ID, body type, filter key and entity. */
 struct s_contact_body_view
 {
 	c_contact_shape_view *get_shape() const { return shape; }
@@ -80,7 +86,7 @@ struct s_contact_body_view
 	s_contact_body_view const *parent; /* null at the root */
 	long sweep_box_index; /* Start of s_havok_broadphase_filter_info on the root body. */
 	long object_id;
-	long type;
+	long type; /* _havok_collidable_kind_rigid_body (boundary_overlap_listener.h) for a rigid body */
 	long filter_key;
 	hkEntity *entity;
 };
@@ -92,7 +98,7 @@ struct s_contact_body_view
 static inline short contact_index_of_material(c_contact_shape_view const *shape)
 {
 	short index;
-	return *havok_surface_get_material_index((s_lookup_source const *)shape, &index);
+	return *havok_surface_get_material_index((s_surface_material_view const *)shape, &index);
 }
 
 /* Returns the shape's user data as the same word that user_data returns.
@@ -102,14 +108,16 @@ static __forceinline u_shape_user_data contact_shape_word_get(c_contact_shape_vi
 	return shape->m_user_data;
 }
 
-/* Returns true for a material pointer with a contact_exclusion_code other than 0xff. Position tests
-   skip these shapes. Structure shapes and values from 0 through 16 have no material pointer. */
+/* Returns true if the body's shape has a material with a contact_exclusion_code other than 0xff. Position
+   tests and the ground queries of vehicles skip these shapes. Structure shapes and values from 0 through 16
+   have no material pointer and give false. */
 static __forceinline bool contact_shape_has_contact_exclusion(s_contact_body_view const *body)
 {
 	if (body->get_shape()->type() == _havok_shape_type_surface)
 		return false;
 	if (!body->get_shape()->user_data().value)
 		return false;
+	// Clamp the value to the range of the shape numbers. If it stays the same, it is a number and no pointer.
 	if ((body->get_shape()->user_data().value < c_contact_shape_view::k_shape_user_data_minimum_number ?
 		c_contact_shape_view::k_shape_user_data_minimum_number :
 		body->get_shape()->user_data().value > c_contact_shape_view::k_shape_user_data_maximum_number ?

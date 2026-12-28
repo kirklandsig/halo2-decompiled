@@ -37,8 +37,9 @@ PRIVATE inline s_actor_datum *ai_squad_actor_next(s_squad_actor_iterator *iterat
 
 // Removes a squad's actors, or all actors when squad_index is NONE, while AI is active. With
 // free_immediately set, units are freed immediately. Otherwise they are marked for deletion. Swarms
-// are deleted in either case. Each actor's clump (a group of nearby teammates) and, for eligible
-// actors, the group assault count the loss.
+// are deleted in either case. Each actor's clump (a group of nearby teammates) counts the loss.
+// If the actor's character has the assault bit set, the loss also adds to the casualty count
+// that can start an assault.
 // @retail 0x1c84a0
 void ai_remove_squad_actors(long squad_index, bool free_immediately)
 {
@@ -61,7 +62,8 @@ void ai_remove_squad_actors(long squad_index, bool free_immediately)
 	}
 }
 
-// Removes the next entry for g_object_garbage_collection_table. Returns 1 for an actor, the stored
+// Removes the next actor or squad on the importance list in buffer. The garbage collector calls this
+// through g_object_garbage_collection_table. Returns 1 for an actor, the stored
 // unit count for a squad or 0 for an empty queue. Sets again if more entries remain.
 // @retail 0x1c88c0
 long __stdcall garbage_remove_next_ai_entry(long level, void *buffer, long size, bool *again,

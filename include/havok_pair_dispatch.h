@@ -1,5 +1,7 @@
 /* This table selects the listener for each ordered pair of collidable kinds.
    A collidable represents a physics body or a query volume in collision detection.
+   A rigid body has kind 1 (_havok_collidable_kind_rigid_body) and a query volume has kind 2
+   (k_havok_broadphase_volume_kind).
    The broad phase reports when the objects' bounding boxes start or stop overlapping.
    All 64 slots initially point to the same listener, which ignores both events. */
 
@@ -26,13 +28,18 @@ struct s_havok_null_pair_listener : c_havok_broadphase_pair_listener
 	virtual void pair_removed(void const *) {}
 };
 
-/* The world selects a listener by the kinds of the first and second endpoints, in that order. */
+/* The world selects a listener by the kinds of the first and second endpoints, the two collidables of a pair, in
+   that order.
+   c_havok_overlap_dispatcher in havok_overlap_dispatcher.h is a view of this table. Its function
+   havok_broadphase_dispatch_pair_changes calls the listeners. */
 class c_havok_pair_dispatch_table
 {
 public:
+	/* The listener for each first and second kind, a c_havok_broadphase_pair_listener. */
 	void *slots[k_havok_broadphase_kind_count][k_havok_broadphase_kind_count];
-	s_havok_null_pair_listener empty;
+	s_havok_null_pair_listener default_listener; /* Every slot points here until the world sets another. */
 
+	/* The number that marks the table's block for the physics allocator. */
 	enum { block_category = 0x22 };
 	static void *operator new(unsigned int size)
 	{
@@ -55,6 +62,5 @@ public:
 };
 
 CHECK_SIZE(c_havok_pair_dispatch_table, 0x104);
-typedef c_havok_pair_dispatch_table c_havok_pair_listener_table;
 
 #endif

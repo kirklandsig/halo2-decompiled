@@ -1,5 +1,6 @@
-/* Stores the last two motion samples for objects that carry riders, such as moving platforms.
-   Some ticks skip sampling. carrier_point_velocity computes the velocity of a point on a carrier. */
+/* The list of the objects that carry riders, such as moving platforms. Each slot also stores the last two
+   motion samples. platform_update_motion in moving_platforms.cpp takes them. Some ticks skip sampling.
+   carrier_point_velocity computes the velocity of a point on a carrier. */
 
 #ifndef OBJECT_CARRIER_LIST_H
 #define OBJECT_CARRIER_LIST_H
@@ -40,7 +41,7 @@ struct s_object_carrier_list_state
 	s_object_carrier_list_entry entries[k_object_carrier_capacity];
 	long object_indices[k_object_carrier_capacity];
 	long object_count;
-	bool locked;  /* set at map start and cleared at map end */
+	bool locked;  /* set at map start and cleared at map end, never read */
 };
 
 extern s_object_carrier_list_state *g_object_carrier_list;
@@ -76,7 +77,7 @@ void object_carrier_list_dispose(void);
 /* Empties the list for a new map. */
 void object_carrier_list_initialize_for_new_map(void);
 
-/* Clears the map lock. The next map clears the entries. */
+/* Clears the locked flag when a map ends. The next map clears the entries. */
 void object_carrier_list_dispose_from_old_map(void);
 
 /* Adds an object to the list if its definition says that it carries others and there is room. */

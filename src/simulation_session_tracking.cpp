@@ -95,11 +95,11 @@ void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher)
 			membership = (s_network_session_membership *)&watcher->session->membership_version;
 		}
 		if (g_session_lifecycle_state.initialized)
-			observer = (s_network_observer *)g_session_lifecycle_state.channel_monitor;
-		watcher->channel_monitor = observer;
+			observer = (s_network_observer *)g_session_lifecycle_state.observer;
+		watcher->observer = observer;
 		observer->owners[_simulation_channel_owner].active = (c_network_channel_owner *)watcher;
 		observer->owners[_simulation_channel_owner].key_index = NONE;
-		observer->owners[_simulation_channel_owner].local = NONE;
+		observer->owners[_simulation_channel_owner].uses_local_addresses = NONE;
 
 		// The session packs members into consecutive slots.
 		dword mask = (1 << membership->member_count) - 1;
@@ -563,7 +563,7 @@ bool simulation_watcher_create_view(long channel_index, s_simulation_world_owner
 	if (world->view_creation_enabled && channel_index != NONE &&
 		network_session_channel_has_member(watcher->session, channel_index))
 	{
-		s_network_observer_channel *channel = &(watcher->channel_monitor)->channels[channel_index];
+		s_network_observer_channel *channel = &(watcher->observer)->channels[channel_index];
 		if (channel->state == _network_observer_channel_state_established)
 		{
 			// The link_connection_get lookup is written out to match the original's code.
@@ -601,7 +601,7 @@ bool simulation_watcher_create_view(long channel_index, s_simulation_world_owner
 					view = simulation_world_get_authority_view(world);
 				if (view)
 				{
-					simulation_view_open_channel(view, watcher->channel_monitor, address, channel_index);
+					simulation_view_open_channel(view, watcher->observer, address, channel_index);
 					result = true;
 				}
 			}
@@ -1071,7 +1071,7 @@ bool simulation_watcher_update(s_simulation_world_owner *watcher)
 		if (session->is_session_host())
 			can_update_views = session->state == _network_session_state_hosting;
 		else
-			can_update_views = network_session_is_established(session);
+			can_update_views = network_session_is_live(session);
 		if (can_update_views)
 		{
 			// Until the view update, result holds the session's host role and authority the world's old role.

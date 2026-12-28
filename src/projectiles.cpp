@@ -1806,7 +1806,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 			s_damage_event damage;
 
 			damage_event_initialize(&damage, damage_index);
-			damage.attack_category =
+			damage.damage_kind =
 				(definition->damage_reporting_type & k_damage_reporting_mask) | k_damage_from_behind_or_attachment;
 			damage.scale = damage_scale;
 			damage.flags |= k_damage_to_projectile_host | k_damage_scale_for_actor;
@@ -1921,7 +1921,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 		{
 			s_damage_event damage;
 			damage_event_initialize(&damage, area_index);
-			damage.attack_category = definition->damage_reporting_type & k_damage_reporting_mask;
+			damage.damage_kind = definition->damage_reporting_type & k_damage_reporting_mask;
 
 			s_projectile *object = PROJECTILE_GET(projectile_index);
 
@@ -2442,7 +2442,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 
 			damage_event_initialize(&damage, definition->projectile.damage_effect_index);
 			bit_vector_set(&damage.flags, _damage_scale_for_actor_bit, true);
-			damage.attack_category = definition->projectile.damage_reporting_type & k_damage_reporting_mask;
+			damage.damage_kind = definition->projectile.damage_reporting_type & k_damage_reporting_mask;
 			damage.scale = damage_scale;
 			damage.shot_identifier = projectile->projectile.shot_id;
 			object_get_owner(projectile_index, &damage.owner);
@@ -2542,7 +2542,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		damage.position = collision->point;
 		damage.direction = *velocity;
 		vector3f_normalize_get_length(&damage.direction);
-		damage.attack_category = definition->projectile.damage_reporting_type & k_damage_reporting_mask;
+		damage.damage_kind = definition->projectile.damage_reporting_type & k_damage_reporting_mask;
 		// The cast uses the material number in place to match the original's code.
 		damage.material_index = *(c_surface_material_index const *)&collision->material_type;
 		s_projectile_material_response *damage_response = projectile_get_material_response(definition,

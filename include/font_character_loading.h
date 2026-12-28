@@ -1,4 +1,6 @@
-/* Loading character headers and pixels on demand and predicting which characters text will need. */
+/* Loads the headers and pixels of font characters on demand, or ahead of time for text that will need them.
+   font_slot is a slot of the font table. g_font_index_table (font_loading.h) gives the file_index of its
+   font file. Several slots can share one file. */
 
 #ifndef FONT_CHARACTER_LOADING_H
 #define FONT_CHARACTER_LOADING_H
@@ -30,8 +32,10 @@ long __fastcall font_cache_get_character(long font_slot, long character, s_font_
    unavailable pixels. */
 bool __fastcall font_cache_character_load_pixels(long datum_index, s_font_cache_flags flags);
 
-/* Returns the checked character header once the pixel read finishes, or NULL until then.
-   A short pixel read also counts as finished. */
+/* Looks up a character and loads what is missing of its header and pixels. Returns the checked header
+   once the pixel read finishes, or NULL until then. A short pixel read also counts as finished.
+   With wait set, the call waits for the reads. NULL then means that the character is missing and create
+   is not set, or that the cache has no room. */
 s_font_character_header *__fastcall font_cache_get_character_header(
 	long font_slot, long character, s_font_cache_flags flags);
 
@@ -51,7 +55,8 @@ void __fastcall font_cache_dispose(void);
 /* Returns an existing cache index by file and character code, or NONE. Starts no reads. */
 long __fastcall font_cache_find_character(long file_index, long character);
 
-/* Allocates the compressed pixel buffer, its page allocator and the records for pending reads. */
+/* Allocates the compressed pixel buffer, its page allocator and a pool with one record for each block of
+   pixels in the buffer. */
 void __fastcall font_cache_pixels_initialize(void);
 
 /* Frees the allocator and the records. The buffer itself stays allocated. */

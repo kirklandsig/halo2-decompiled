@@ -1,7 +1,9 @@
 // @flags /O2 /Gr
-/* The level lists use separate pools of campaign and multiplayer handles.
-   Before it builds the lists for the main menu, the game reads patch.lvl from each content directory
-   to add or replace multiplayer maps in the catalog. */
+/* Adds downloaded multiplayer maps to the catalog, the map entries in the globals tag, or replaces maps there.
+   The file patch.lvl in a content directory holds the names, descriptions, team limits and picture of one map.
+   Start at level_load_map_patch, at the end. The game calls it for each content directory before it builds the
+   level lists for the main menu.
+   The file also allocates the two pools of level handles, the records of the campaign and multiplayer lists. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -21,7 +23,8 @@
 #define k_map_package_crc_seed 0xffffffff
 
 // Allocate the campaign and multiplayer level handle pools.
-// Entry 13 of g_game_subsystem_callback_table manages both pools across map loads.
+// g_game_subsystem_callback_table calls this at the start of the program and level_handle_tables_dispose at its
+// end. For each map, level_lists_rebuild and level_lists_invalidate use the same pools again.
 // @retail 0x19bcd0
 void level_handle_tables_initialize(void)
 {
@@ -49,18 +52,19 @@ void level_handle_tables_dispose(void)
 	}
 }
 
-struct s_map_file_header
+// The first bytes of patch.lvl.
+struct s_map_package_header
 {
-	long type;
+	long type; // k_map_package_type
 	dword checksum;
 };
 
 enum
 {
 	k_map_package_type = 2,
-	_map_package_multiplayer_map = 1,
+	_map_package_multiplayer_map = 1, // the only kind that the game installs
 
-	/* the picture of the map, in rows of pixels */
+	/* the picture of the map: the number of rows, and the size of a row in bytes */
 	k_map_picture_row_count = 207,
 	k_map_picture_row_size = 0x370
 };
@@ -68,9 +72,9 @@ enum
 // The on-disk layout of patch.lvl.
 struct s_map_package
 {
-	s_map_file_header header;
-	long kind;
-	char path[k_level_path_length];
+	s_map_package_header header;
+	long kind; // _map_package_multiplayer_map
+	char path[k_level_path_length]; // of the map file, of which only the file name counts
 	long map_id;
 	long unknown110;
 	wchar_t names[k_language_count][k_level_name_length];
@@ -83,15 +87,14 @@ struct s_map_package
 };
 CHECK_SIZE(s_map_package, 0x2d3fc);
 
-// Return true if the package has the expected type and its checksum matches.
-// Keep the checksum call out of line in the original compiler.
-__declspec(noinline) bool map_file_checksum_valid(s_map_file_header *header);
+// The declaration keeps the original compiler from inlining the function.
+__declspec(noinline) bool map_package_checksum_valid(s_map_package_header *header);
 
 // Return true if the package has the expected type and its checksum matches.
 // The caller must supply the complete package. The checksum covers the entire package,
 // including the header with its checksum field temporarily set to zero.
 // @retail 0x19bdc0
-bool map_file_checksum_valid(s_map_file_header *header)
+bool map_package_checksum_valid(s_map_package_header *header)
 {
 	if (header->type != k_map_package_type)
 		return false;
@@ -117,7 +120,7 @@ bool __stdcall level_apply_map_package(s_content_item *item, s_map_package *pack
 	bool result = false;
 	if (package->kind == _map_package_multiplayer_map)
 	{
-		result = map_file_checksum_valid(&package->header);
+		result = map_package_checksum_valid(&package->header);
 		if (result)
 		{
 			s_multiplayer_level_entry *entry = level_find_multiplayer_map(package->map_id);

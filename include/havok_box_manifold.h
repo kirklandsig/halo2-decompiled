@@ -13,7 +13,8 @@
 
 /* The shared normal points from the second box toward the first. The agent saves it in the first
    box's frame and can also keep it in the second's while at least two contacts remain.
-   The temporary manifold ends at the last flag without padding to match the original's code. */
+   havok_box_compute_contact keeps a temporary manifold on the stack for one search. It ends at
+   the last flag without padding to match the original's code. */
 #pragma pack(push, 1)
 class c_havok_box_contact_manifold
 {
@@ -59,7 +60,8 @@ CHECK_SIZE(s_havok_normal_refresh_result, 4);
 
 struct s_havok_box_normal_cache;
 
-/* Tests whether the pair needs a new shared normal. The transform places the second
+/* Tests whether the pair needs a new shared normal. This is a view of c_havok_box_box_query
+   in havok_box_pair_query.h. relative_transform places the second
    box in the first box's frame. The test returns true and clears has_second_normal
    if fewer than two contacts remain. Otherwise it saves the normal in the second
    box's frame if needed and turns it back into the first box's frame. It returns
@@ -67,34 +69,45 @@ struct s_havok_box_normal_cache;
 class c_havok_box_normal_test
 {
 public:
-	char unknown0[0x70];
-	c_query_transform transform;
+	char query_before_relative_transform[0x70];
+	c_query_transform relative_transform;
 
 	s_havok_normal_refresh_result havok_box_is_normal_stale(s_havok_box_normal_cache *normal_cache);
 };
 
-class c_havok_box_contact_listener;
+/* The contact manager gives each contact an ID and takes the ID back when the contact ends. The box routines
+   that use this view call only release_id. The two methods before it hold the places of the destructor and of
+   add_contact, without their signatures. */
+class c_havok_box_contact_owner
+{
+public:
+	virtual void destructor_slot() {}
+	virtual void add_contact_slot() {}
+	virtual void release_id(unsigned short id) {}
+};
+
 struct s_havok_box_contact_buffer;
 
-/* transform places the first box in the world. second_transform places the second box
-   in the first box's frame. */
+/* Drops the contacts whose normals disagree with the manifold's normal. This is a view of
+   c_havok_box_box_query in havok_box_pair_query.h. first_transform places the first box in the
+   world. relative_transform places the second box in the first box's frame. */
 class c_havok_box_manifold_refresher
 {
 public:
-	long pair_first;
-	long pair_second;
+	long first_body;
+	long second_body;
 	long collision_input;
-	c_havok_box_contact_listener *listener;
-	s_havok_box_contact_buffer **points;
-	c_query_transform const *transform;
-	char unknown18[0x58];
-	c_query_transform second_transform;
+	c_havok_box_contact_owner *contact_manager;
+	s_havok_box_contact_buffer **contact_output;
+	c_query_transform const *first_transform;
+	char second_transform_extents_and_limits[0x58];
+	c_query_transform relative_transform;
 
-	void havok_box_prune_misaligned_contacts(c_havok_box_contact_manifold *contacts);
+	void havok_box_prune_misaligned_contacts(c_havok_box_contact_manifold *manifold);
 };
 
-CHECK_OFFSET(c_havok_box_normal_test, transform, 0x70);
-CHECK_OFFSET(c_havok_box_manifold_refresher, second_transform, 0x70);
+CHECK_OFFSET(c_havok_box_normal_test, relative_transform, 0x70);
+CHECK_OFFSET(c_havok_box_manifold_refresher, relative_transform, 0x70);
 
 /* The query supplies the largest gap that still counts as touching. */
 struct s_havok_box_pair_input

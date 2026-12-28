@@ -17,14 +17,15 @@
 enum
 {
 	_tag_code_crate = 'bloc',
-	k_scenario_crates_block_offset = 0x328,
-	k_scenario_crates_palette_offset = 0x330,
 	k_crate_tint_color_count = 4
 };
 
+// Damage traces pass by a crate with the second flag, in crate_flags. The first, in creation_flags of the
+// crate's definition, asks for it.
 #define k_crate_definition_skip_damage_collision_flag 1
 #define k_crate_skip_damage_collision_flag 2
 
+// The fields of a crate that this file uses. Up to crate_flags they are those of s_object_common_datum (object_datum.h).
 struct s_crate_object_view
 {
 	byte unknown000[0xb4];
@@ -52,6 +53,7 @@ struct s_scenario_crate_view
 };
 CHECK_SIZE(s_scenario_crate_view, 0x4c);
 
+// The two fields of a crate's tag that creation reads.
 struct s_crate_definition_view
 {
 	byte unknown00[0x38];
@@ -60,7 +62,7 @@ struct s_crate_definition_view
 	dword creation_flags;
 };
 
-// Only the physics_model_data pointer of s_physics_node_matrices is needed here, typed for the body count.
+// s_physics_node_matrices with only the pointer to the physics model named, which is all that is needed here.
 struct s_crate_model_info_view
 {
 	byte unknown00[0x48];
@@ -72,8 +74,9 @@ CHECK_SIZE(s_crate_model_info_view, 0x54);
 
 #define CRATE_TAG_GET(type, index) ((type *)g_tag_instances[(index) & k_tag_index_mask].bytes)
 
-// Sets up the crate and returns true if it binds the model transforms and finds at least one physics body.
+// Sets up a new crate and returns true if it binds the model transforms and finds at least one physics body.
 // Damage traces skip the crate if its tag requests it or every rigid body has level 1 or 2.
+// failure_flag_address goes unused.
 // @retail 0x11bbf0
 bool __stdcall crate_create(long object_index, s_object_placement_data const *placement, long failure_flag_address)
 {
@@ -96,7 +99,8 @@ bool __stdcall crate_create(long object_index, s_object_placement_data const *pl
 				s_shape_block_table const *physics_model =
 					CRATE_TAG_GET(s_shape_block_table, model->physics_model_index);
 				// The physics tag gives each body a level. The highest one selects the collision layer in
-				// havok_component_select_collision_layer, but it is not the number of a layer. Only a crate whose
+				// havok_component_select_collision_layer, but it is not the number of a layer. Levels up to 1 select
+				// the low crate layer, 2 through 4 the middle one and 5 or more the high one. Only a crate whose
 				// bodies all have level 1 or 2 qualifies for this exclusion.
 				bool has_other_body_level = false;
 				for (long i = 0; i < physics_model->body_count; i++)
@@ -116,10 +120,11 @@ bool __stdcall crate_create(long object_index, s_object_placement_data const *pl
 	return result;
 }
 
-// Updates the crate and returns true if it needs another tick.
-// Applies forces when the crate has a physics component and has phantoms or replacement bodies.
-// Phantoms are volumes that act on the bodies inside them. Records the current game tick while
-// the crate is moving. Either applying forces or being out of rest keeps the crate awake.
+// Updates the crate for one tick and returns true if it needs another. A crate that is not at rest does, and so
+// does one that applies forces.
+// It applies forces if it has a physics component and phantoms or replacement bodies. Phantoms are volumes that act
+// on the bodies inside them. A replacement body stands in when phantoms turn off.
+// While the crate is moving, it records the current game tick.
 // @retail 0x11bce0
 bool __stdcall crate_update(long object_index)
 {
@@ -138,8 +143,9 @@ bool __stdcall crate_update(long object_index)
 	return result;
 }
 
-/* The crate type record lists the base object before the crate. Crates share the function query
-   callback with machines. */
+/* The record that makes crates known to the object system, laid out as s_object_type_definition in object_dispatch.h,
+   which names the callbacks that crates leave empty. The type hierarchy lists the base object before the crate.
+   Crates share the function query callback with machines. */
 struct s_crate_type_definition_view
 {
 	char const *name;
@@ -148,22 +154,23 @@ struct s_crate_type_definition_view
 	short scenario_datums_offset;
 	short scenario_palette_offset;
 	short scenario_datum_size;
-	void *unknown10[7];
+	void *callbacks_before_create[7];
 	bool (__stdcall *create)(long, s_object_placement_data const *, long);
-	void *unknown30[4];
+	void *callbacks_before_update[4];
 	bool (__stdcall *update)(long);
 	void *late_update;
 	void *test_cluster_visibility;
 	bool (__stdcall *query_function_value)(long, long, long, long);
-	void *unknown50[13];
-	void *types[2];
-	byte unknown8c[0xc8 - 0x8c];
+	void *callbacks_after_query[13];
+	void *type_hierarchy[2]; /* the first two of its 16 places */
+	byte remaining_hierarchy_and_next[0xc8 - 0x8c];
 };
 
 s_crate_type_definition_view g_object_type_crate =
 {
 	"crate", _tag_code_crate, sizeof(s_crate_object_view),
-	k_scenario_crates_block_offset, k_scenario_crates_palette_offset, sizeof(s_scenario_crate_view),
+	offsetof(s_loaded_scenario, crate_placement_count), offsetof(s_loaded_scenario, crate_palette_count),
+	sizeof(s_scenario_crate_view),
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL },
 	crate_create,
 	{ NULL, NULL, NULL, NULL },

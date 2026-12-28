@@ -1,4 +1,5 @@
-/* Reading and writing the signed game state in a player profile. Sizes are in bytes.
+/* Reading and writing the signed game state in a player profile. profile_index is the file index of the
+   profile (saved_game_storage.h), not a player slot. Sizes are in bytes.
    total_size includes the header and body, excluding the signature that follows them. */
 
 #ifndef GAME_STATE_PROFILE_FILE_H
@@ -24,8 +25,8 @@ bool __fastcall game_state_profile_read_header(
 void __fastcall game_state_profile_read(long profile_index, void *state, long size);
 
 /* Writes a game state to a profile, waits and returns true if the write or reservation succeeds.
-   A NULL state reserves space for the state and its signature. A file that is already large enough
-   stays unchanged. */
+   A NULL state only reserves space for the state and its signature. In that case a file that is already
+   large enough stays unchanged. A state that is not NULL is written whatever the size of the file. */
 bool __fastcall game_state_profile_write(
 	long profile_index, void const *state, long header_size, long total_size);
 

@@ -1,5 +1,7 @@
 // @flags /O2 /GL- /GX
-// When the transform shape comes second, Havok reverses the cast direction to query the child first.
+// This file casts with the stored child agent when the transform shape comes second.
+// havok_transform_swapped_cast.cpp does the same without a stored agent.
+// Havok reverses the cast direction to query the child first.
 // Both collectors shift the point along the original displacement. The sweep collector scales it
 // by the hit fraction and the optional start collector by the signed separation.
 // Neither collector inherits the caller's initial limit.
@@ -15,10 +17,10 @@ void c_havok_transform_agent_swapped_view::havok_transform_agent_linear_cast_swa
 	// The child query takes body, query and collector addresses as words.
 	s_havok_swapped_cast_query swapped;
 	havok_pair_reverse_cast_query(&swapped, query);
-	c_havok_reversed_cast_collector sweep_collector(query->direction, collector);
+	c_havok_flip_cast_collector sweep_collector(query->displacement, collector);
 	if (start_collector)
 	{
-		c_havok_reversed_cast_collector initial_contact_collector(query->direction, start_collector);
+		c_havok_flip_cast_collector initial_contact_collector(query->displacement, start_collector);
 		havok_transform_agent_linear_cast(transform_body, (long)other, (long)&swapped,
 			(long)&sweep_collector, (long)&initial_contact_collector);
 	}

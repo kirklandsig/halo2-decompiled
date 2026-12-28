@@ -1,5 +1,6 @@
 /* The PC version reads a saved game into a separate buffer. It replaces the running game only
-   after reading the entire game state. A checkpoint file reserves more space than the state uses.
+   after reading the entire game state. That is less than a whole checkpoint file, which reserves
+   more space than the state uses.
    On the console a failed read can leave parts of both games in memory.
    game_state_memory.cpp includes this header where it needs it, once in the program. */
 

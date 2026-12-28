@@ -40,8 +40,8 @@ struct s_session_interface_globals
 {
 	bool initialized;
 	byte unknown01;
-	wchar_t machine_name[k_member_name_length];
-	wchar_t session_name[k_member_description_length];
+	wchar_t machine_name[k_machine_name_length];
+	wchar_t session_name[k_session_name_length];
 	bool has_qos_result;
 	byte unknown63;
 	s_qos_result connection_probe;  /* The other machines learn its downstream rate. */

@@ -22,7 +22,7 @@ c_havok_multisphere_triangle_agent *__cdecl havok_multisphere_triangle_agent_cre
 // Creates the agent for a pair with the triangle first.
 // @retail 0x2f7bb0
 c_havok_triangle_multisphere_agent *__cdecl havok_triangle_multisphere_agent_create(
-	s_havok_multisphere_triangle_corners const **triangle_body, c_havok_transform_type_view **multisphere_body,
+	s_havok_multisphere_triangle_corners const **triangle_body, c_havok_shape_type_view **multisphere_body,
 	s_havok_transform_factory_table **dispatcher, long manager)
 {
 	return new c_havok_triangle_multisphere_agent(triangle_body, manager);

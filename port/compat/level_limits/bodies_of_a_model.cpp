@@ -16,7 +16,7 @@ static long built, added, last_added, notes;
 void port_game_note(char const *) { notes++; }
 bool __fastcall object_model_bind_transforms(s_physics_node_matrices *matrices, long)
 {
-	matrices->physics_model_data = (byte *)&model;
+	matrices->physics_model_data = &model;
 	return true;
 }
 s_physics_node_body_lists *__fastcall physics_model_build_node_body_lists(s_physics_node_body_lists *lists, long, bool)

@@ -889,7 +889,7 @@ void __stdcall object_relink_attached_lights(long object_index, long remove, lon
 			if (hidden)
 				return;
 		}
-		if (TEST_FIELD_BIT(object->has_light_attachments))
+		if (TEST_FIELD_BIT(object->has_attached_light))
 		{
 			long count = (dword)(long)object->attachments_size / sizeof(s_object_attachment_slot);
 			s_object_attachment_slot *links = (s_object_attachment_slot *)((byte *)object + object->attachments_offset);

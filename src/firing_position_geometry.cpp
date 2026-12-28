@@ -15,11 +15,10 @@
 #include "path_node_bindings.h"
 
 // The end of the edge where the cover corner lies. The normal of the edge points away from the actor in cover, who has
-// the first vertex on the right and the second on the left. e_cover_side in firing_position_scoring.cpp has the same
+// the first vertex on the right and the second on the left. e_cover_side in firing_position_approaches.h has the same
 // values under those names.
 enum
 {
-	_cover_side_none = 0,
 	_cover_side_start = 1,
 	_cover_side_end = 2
 };
@@ -62,7 +61,8 @@ PRIVATE __forceinline s_pathfinding_edge const *pathfinding_get_edge(s_pathfindi
 }
 
 // Writes the edge's horizontal unit normal and returns true if the edge's horizontal length is at least
-// k_real_epsilon. Seen from above, the normal points a quarter turn clockwise from the direction
+// 0.0001 units, the limit of vector3f_normalize_get_length.
+// Seen from above, the normal points a quarter turn clockwise from the direction
 // from the first vertex to the second. A shorter horizontal length gives false.
 // @retail 0x29d740
 bool pathfinding_get_edge_normal(s_pathfinding_data const *pathfinding, long edge_index, vector3f *normal)

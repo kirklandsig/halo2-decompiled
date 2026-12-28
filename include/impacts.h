@@ -151,6 +151,10 @@ struct s_impact_component_iterator;
 
 extern long g_impact_lowest_sorted_position; /* Last slot to check, or NONE. */
 extern real g_havok_contact_margin; /* Distance along the normal in world units. */
+
+/* A test whether a character's capsule fits takes the contact margin and this extra clearance off its radius,
+   in world units. The radius never drops below the margin within which bodies count as touching. */
+#define k_capsule_clearance 0.001f
 /* Resumes assigning contacts across updates. */
 extern s_impact_component_iterator g_impact_component_iterator;
 

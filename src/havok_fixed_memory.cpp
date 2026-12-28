@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* An allocator for a buffer of fixed size, and the reports on the three pools that use it: the physical overflow
    pool, the scratch pool and the startup pool. It packs blocks from the start of the buffer and their offset and
-   size entries from the end. All allocations go through allocate_aligned, which looks for a gap between live
+   size entries from the end. Counted from the end of the buffer, entry i is at [-1 - i] and the last entry is
+   at [-m_count]. All allocations go through allocate_aligned, which looks for a gap between live
    blocks before it takes unused space. The allocator's virtual table is at 0x4576a4. */
 
 #include <string.h>

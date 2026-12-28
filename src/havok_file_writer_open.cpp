@@ -13,7 +13,8 @@ enum
 
 // Opens a binary file writer for name, wraps it in a 4 KB buffered writer and returns the buffered writer.
 // Drops this factory's reference to the file stream because the buffered writer retains it.
-// A file stream in the loaded map's tag data keeps one reference.
+// The release takes the same steps as havok_reference_remove in havok_reference.h, which leaves one reference
+// to an object in the loaded map's tag data and deletes any other object.
 // A failed open still returns a writer. Check its status before writing.
 // @retail 0x2d79c0
 c_havok_stream_writer *c_havok_file_stream_factory::open_writer(const char *name)

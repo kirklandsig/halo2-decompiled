@@ -42,8 +42,6 @@
 enum
 {
 	_placement_source_unset = 0xff,
-	_placement_mirrored_bit = 0,
-	_placement_at_rest_bit = 3,
 
 	_object_animation_initialized_bit = 11,
 	_object_has_lightmap_models_bit = 31,
@@ -77,8 +75,10 @@ CHECK_SIZE(color3f, 0xc);
 
 #define OBJECT_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & k_object_pool_index_mask])
 
-// Byte addresses keep the counter reload and the two placement stores separate.
-// Reading the tag through its aligned type widens the count and type loads.
+// These macros reach fields through byte addresses to keep each load and store as the original has it.
+// LAST_OBJECT_IDENTIFIER is read again after it is raised. OBJECT_SHORT keeps the two placement stores separate.
+// The DEFINITION macros load only the low word of a count and the low byte of the type.
+// Reading the tag through its aligned type widens those loads.
 #define LAST_OBJECT_IDENTIFIER (*(long *)((byte *)g_object_globals + (long)offsetof(s_object_globals, last_identifier)))
 #define OBJECT_SHORT(object, field) (*(short *)((byte *)(object) + (long)offsetof(s_object_common_datum, field)))
 #define DEFINITION_COUNT_LOW(definition, block) (*(word *)((byte *)(definition) + (long)offsetof(s_object_definition, block.count)))
@@ -106,7 +106,7 @@ long __stdcall object_new_from_placement(void *creation)
 	bool out_of_memory = false;
 
 	// Give the type a chance to change or cancel the placement before allocating anything.
-	if (!(placement->flags & k_placement_skip_adjustment) && placement->tag_index != NONE)
+	if (!(placement->flags & k_placement_skip_adjustment_flag) && placement->tag_index != NONE)
 		object_dispatch_adjust_placement((long *)placement);
 	if (placement->tag_index != NONE)
 	{
@@ -152,8 +152,8 @@ long __stdcall object_new_from_placement(void *creation)
 			}
 			else
 			{
-				object->identifier = placement->unique_id;
-				object->identifier_info = placement->origin_bsp_type_source;
+				object->unique_id = placement->unique_id;
+				object->origin_bsp_type_source = placement->origin_bsp_type_source;
 				OBJECT_SHORT(object, scenario_placement_index) = placement->scenario_placement_index_low;
 				object->bsp_index = (byte)OBJECT_SHORT(object, origin_bsp_index);
 			}
@@ -297,12 +297,12 @@ long __stdcall object_new_from_placement(void *creation)
 				{
 					// Let the object enter the clusters before enforcing the placement's deletion policy.
 					bool delete_on_deactivation = TEST_BIT(object->object_flags, _object_delete_on_deactivation_bit);
-					if ((placement->flags & k_placement_prevent_inactive_deletion) || (placement->flags & k_placement_allow_no_cluster))
+					if ((placement->flags & k_placement_prevent_inactive_deletion_flag) || (placement->flags & k_placement_allow_no_cluster_flag))
 						flags_set_bit(&object->object_flags, _object_delete_on_deactivation_bit, false);
 
 					// Choose the appearance and vitality before computing the initial bounds.
 					object_set_variant(result, (string_handle)placement->model_variant_override);
-					object_choose_permutations(result, placement->permutation_mask);
+					object_choose_permutations(result, placement->hidden_region_mask);
 					object_choose_tint_colors(result, placement->tint_mask, placement->tint_colors);
 					object_set_vitality_limits(result, NULL, NULL);
 					object_update_tint_colors(result);
@@ -338,8 +338,8 @@ long __stdcall object_new_from_placement(void *creation)
 					// The no-cluster exception ends as soon as the object has a cluster.
 					if (TEST_BIT(object->object_flags, _object_delete_on_deactivation_bit) &&
 						!(header->flags & k_object_header_active) && (byte)objects_are_connected_to_map() &&
-						!(placement->flags & k_placement_prevent_inactive_deletion) &&
-						(!(placement->flags & k_placement_allow_no_cluster) || object->location.cluster_index != NONE))
+						!(placement->flags & k_placement_prevent_inactive_deletion_flag) &&
+						(!(placement->flags & k_placement_allow_no_cluster_flag) || object->location.cluster_index != NONE))
 						object_request_deletion(result);
 					goto done;
 				}

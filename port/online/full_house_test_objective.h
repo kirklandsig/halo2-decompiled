@@ -159,8 +159,8 @@ static bool objective_carries_things(void)
 /* the game's list of its balls, flags or bombs: how many there are */
 static long objective_things(s_game_engine_object_entry **things)
 {
-	*things = game_engine_multiplayer_state()->objects;
-	long count = game_engine_multiplayer_state()->object_count;
+	*things = game_engine_multiplayer_state()->objectives;
+	long count = game_engine_multiplayer_state()->objective_count;
 	return count < 0 ? 0 : count > k_objective_item_limit ? k_objective_item_limit : count;
 }
 

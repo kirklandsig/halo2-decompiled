@@ -11,6 +11,8 @@
 #include "localized_string_tables.h"
 #include "record_pool.h"
 
+/* The labels of a dialog by their index among the screen's labels. Label 1 is the subtitle, and label 2 is the
+   first text of the pane. */
 enum
 {
 	_dialog_title_label = 0,
@@ -40,6 +42,7 @@ enum
 	_text_dialog_cancel = 0x13000147
 };
 
+/* The two choices of a dialog as a list, with the callback of each. */
 class c_dialog_choice_list : public c_ui_item_list
 {
 public:
@@ -60,6 +63,7 @@ public:
 	c_list_item_handler handler;
 };
 
+/* The dialog with an "ok" button. chosen is called when a player presses it. */
 class c_dialog_ok_screen : public c_dialog_screen
 {
 public:
@@ -76,6 +80,7 @@ public:
 	dialog_choice_callback chosen;
 };
 
+/* The dialog with two choices. */
 class c_dialog_choice_screen : public c_dialog_screen
 {
 public:
@@ -92,18 +97,21 @@ public:
 c_ui_screen *__stdcall dialog_ok_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall dialog_choice_screen_load(s_screen_parameters *parameters);
 
+/* Returns the function that makes this screen. The screen history keeps it to open the screen again. */
 // @retail 0x19b510
 screen_load_proc c_dialog_ok_screen::get_load_proc()
 {
 	return dialog_ok_screen_load;
 }
 
+/* Returns the number of choices. */
 // @retail 0x19b51d
 long c_dialog_choice_list::get_item_count()
 {
 	return NUMBEROF(items);
 }
 
+/* Returns the function that makes this screen, for the screen history. */
 // @retail 0x19b521
 screen_load_proc c_dialog_choice_screen::get_load_proc()
 {
@@ -137,7 +145,7 @@ void dialog_ok_show(long channel, long dialog_id, long window_slot, short user_f
 /* Opens a two-choice dialog with a callback for the first choice only.
    The second choice closes the dialog. OK and Cancel fill in for missing labels. */
 // @retail 0x19b590
-void dialog_choice_show_default(long channel, long window_slot, short user_flags, dialog_choice_callback first_chosen,
+void dialog_confirm_show(long channel, long window_slot, short user_flags, dialog_choice_callback first_chosen,
 	long dialog_id)
 {
 	dialog_choice_show(channel, dialog_id, window_slot, user_flags, first_chosen, 0, 0);
@@ -170,6 +178,7 @@ void dialog_choice_show(long channel, long dialog_id, long window_slot, short us
 	}
 }
 
+/* Sets up a dialog screen with empty texts, no update callback and no default choice. */
 // @retail 0x19b62e abstract
 c_dialog_screen::c_dialog_screen(long screen_id, long channel, long window_slot, word user_flags) :
 	c_ui_screen(screen_id, channel, window_slot, user_flags),
@@ -209,7 +218,8 @@ void c_dialog_screen::update_tree()
 		start_animation(_widget_animation_close);
 }
 
-/* Returns true for B, Y and Back to handle them without making a choice.
+/* Makes B, Y and Back do nothing. Returns true for them, as if they were handled, and false for any other event.
+   This replaces c_ui_screen::handle_event, where B and Back ask the window to go back.
    The derived screen can handle these buttons first. */
 // @retail 0x19b70b
 bool c_dialog_screen::handle_event(s_widget_event *event)
@@ -265,6 +275,8 @@ void c_dialog_screen::set_dialog(long dialog_id, bool unused)
 	default_choice = definition.default_choice;
 }
 
+/* Makes an "ok" dialog and queues it in the window that the parameters name. Returns the screen, or
+   NULL if there is no memory for it. */
 // @retail 0x19b7f8
 c_ui_screen *__stdcall dialog_ok_screen_load(s_screen_parameters *parameters)
 {
@@ -279,6 +291,7 @@ c_ui_screen *__stdcall dialog_ok_screen_load(s_screen_parameters *parameters)
 	return screen;
 }
 
+/* Sets up the dialog with its button and no callback. load puts the button on the screen. */
 // @retail 0x19b83c
 c_dialog_ok_screen::c_dialog_ok_screen(long channel, long window_slot, word user_flags) :
 	c_dialog_screen(k_ok_dialog_screen_id, channel, window_slot, user_flags),
@@ -304,7 +317,7 @@ void c_dialog_ok_screen::load(void *parameters)
 		0,
 		1,
 		{
-			{ 1, (c_ui_widget **)&widget, 0, 0 }
+			{ 1, (c_ui_widget **)&widget, 0, 0 } // one pane with one button and no list
 		}
 	};
 
@@ -334,12 +347,14 @@ void c_dialog_ok_screen::handle_button(s_controller_reference **controller, long
 		start_animation(_widget_animation_close);
 }
 
+/* Handles an event as every dialog does: B, Y and Back do nothing. */
 // @retail 0x19b9a7
 bool c_dialog_ok_screen::handle_event(s_widget_event *event)
 {
 	return c_dialog_screen::handle_event(event);
 }
 
+/* Makes a list of two records, one for each choice, and has handle_item called when a player picks one. */
 // @retail 0x19b9ac
 c_dialog_choice_list::c_dialog_choice_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -415,6 +430,8 @@ void c_dialog_choice_list::handle_item(s_controller_reference **controller, long
 	}
 }
 
+/* Makes a two-choice dialog and queues it in the window that the parameters name. Returns the screen, or
+   NULL if there is no memory for it. */
 // @retail 0x19bb66
 c_ui_screen *__stdcall dialog_choice_screen_load(s_screen_parameters *parameters)
 {
@@ -429,6 +446,7 @@ c_ui_screen *__stdcall dialog_choice_screen_load(s_screen_parameters *parameters
 	return screen;
 }
 
+/* Sets up the dialog with its list of choices. load puts the list on the screen. */
 // @retail 0x19bba8
 c_dialog_choice_screen::c_dialog_choice_screen(long channel, long window_slot, word user_flags) :
 	c_dialog_screen(k_choice_dialog_screen_id, channel, window_slot, user_flags),
@@ -450,7 +468,7 @@ void c_dialog_choice_screen::load(void *parameters)
 		0,
 		1,
 		{
-			{ 0, 0, &list, 0 }
+			{ 0, 0, &list, 0 } // one pane with a list and no buttons
 		}
 	};
 

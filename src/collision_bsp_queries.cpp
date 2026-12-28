@@ -22,13 +22,6 @@
 
 #define k_bsp_leaf_two_sided_flag 1
 
-#define k_bsp_trace_entering_solid_flag 1
-#define k_bsp_trace_leaving_solid_flag 2
-#define k_bsp_trace_skip_two_sided_flag 4
-/* Shot and sight traces skip surfaces with bit 1 set. Decals cannot attach to them. */
-#define k_bsp_trace_skip_surface_bit_1_flag 8
-#define k_bsp_trace_skip_breakable_flag 0x10
-
 #define k_bsp_plane_flipped_signed_flag 0xffff8000
 
 enum e_projection_axis
@@ -225,8 +218,8 @@ PRIVATE __forceinline real vector3f_dot_product(vector3f const *a, vector3f cons
 
 // Traces the segment interval near side first and returns true at the first accepted hit.
 // Bits 0 and 1 test entry into and exit from solid space (child index NONE). Bit 2 skips crossings
-// between two leaves marked for two-sided surfaces. Bits 3 and 4 skip surfaces with bit 1 set and breakable surfaces,
-// respectively.
+// between two leaves marked for two-sided surfaces. Bit 3 skips surfaces with
+// k_surface_shot_pass_through_flag and bit 4 breakable surfaces.
 // @retail 0x1de6d0
 bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *context, long node_index, real start_fraction, real end_fraction)
 {
@@ -299,7 +292,7 @@ bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *context, long node_
 		if (hit_surface_index != NONE)
 		{
 			s_bsp_collision_surface const *surface = &context->geometry->surfaces[hit_surface_index];
-			if (!((surface->flags & (int)k_surface_bit_1_flag) && (test_flags & k_bsp_trace_skip_surface_bit_1_flag)) &&
+			if (!((surface->flags & (int)k_surface_shot_pass_through_flag) && (test_flags & k_bsp_trace_skip_shot_pass_through_flag)) &&
 				!((surface->flags & (int)k_surface_breakable_flag) && (test_flags & k_bsp_trace_skip_breakable_flag)))
 			{
 				context->hit_output->fraction = start_fraction;

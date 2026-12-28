@@ -1,7 +1,8 @@
 // @flags /O2 /GL- /GX
 // These closest point queries and linear casts handle a wrapped collection followed by a sphere.
-// The sphere welder is the agent that filters out duplicate contacts between neighboring shapes.
-// These queries test the collection's child tree with the sphere first.
+// They work without an agent and test the collection's child tree with the sphere first.
+// The sphere welder is the agent for this pair. It filters out duplicate contacts between neighboring shapes.
+// Its own cast is in havok_sphere_welder_agent_cast.cpp.
 #include "havok_wrapped_shape_queries.h"
 #include "havok_reversed_cast.h"
 #include "havok_flip_collectors.h"
@@ -21,8 +22,9 @@ void __cdecl havok_sphere_welder_reverse_proximity(s_havok_child_query_body cons
 }
 
 // Casts the sphere against the wrapped collection's child tree in the opposite direction.
-// To report hits in the caller's frame, the hit collector scales the original displacement by the hit fraction.
-// The optional start collector uses the signed gap instead.
+// To report hits in the caller's frame, the hit collector moves each point by the original displacement times
+// the hit fraction. It also reverses the normal and swaps the bodies back.
+// The optional start collector does the same with the signed gap in place of the fraction.
 // @retail 0x2fad70
 void __cdecl havok_sphere_welder_reverse_cast(void const *wrapped_body, void const *sphere_body, void const *input, void *collector, void *start_collector)
 {
@@ -30,11 +32,11 @@ void __cdecl havok_sphere_welder_reverse_cast(void const *wrapped_body, void con
 	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
 	s_havok_swapped_cast_query swapped;
 	havok_pair_reverse_cast_query(&swapped, query);
-	c_havok_reversed_cast_collector hit_collector(query->direction, collector);
+	c_havok_flip_cast_collector hit_collector(query->displacement, collector);
 	s_havok_child_query_body const *side = (s_havok_child_query_body const *)wrapped_body;
 	if (start_collector)
 	{
-		c_havok_reversed_cast_collector start_contact_collector(query->direction, start_collector);
+		c_havok_flip_cast_collector start_contact_collector(query->displacement, start_collector);
 		s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
 		havok_tree_query_linear_cast(sphere_body, &child, &swapped, &hit_collector, &start_contact_collector);
 	}

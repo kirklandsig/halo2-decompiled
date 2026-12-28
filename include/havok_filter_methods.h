@@ -1,6 +1,9 @@
-/* The name and type of the world's default collision filter, for the PC version (HAVOK_FILTER_METHODS). The methods are
-   those of every named object, and the type's description is built when the program starts. It has no callbacks: the
-   world makes the filter itself. havok_default_filter_deletion.cpp includes this header, once in the program. */
+/* Defines the name and type methods of the world's default collision filter, and the description of its type.
+   HAVOK_FILTER_METHODS in havok_virtual_methods.h declares the methods. Only the PC version has them.
+   They are those of every named object. The type's description is built when the program starts. It has no
+   callbacks: the world makes the filter itself. It also has no type name and no items or members of its own.
+   This header defines functions and a global variable, so it is included once in the program, by
+   havok_default_filter_deletion.cpp. */
 
 #ifndef HAVOK_FILTER_METHODS_H
 #define HAVOK_FILTER_METHODS_H

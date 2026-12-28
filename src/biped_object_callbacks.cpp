@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* These callbacks in g_object_type_biped adjust a biped's placement and orientation, report its state
-   to object functions, clear references when objects or scenery disappear and drop removed bodies
+   to object functions (named values that drive effects, tints and sounds), clear references when
+   objects or scenery disappear and drop removed bodies
    from the count of active ragdolls (bodies moved by physics). The object slot holds the
    biped's current state. Its tag supplies the shared settings for that kind of biped. */
 
@@ -25,7 +26,8 @@ enum
 
 CHECK_OFFSET(s_biped_definition, biped.physics.flying_physics.max_velocity, 0x2dc);
 
-// Forgets the last ground probe and the ground it found, because the structure is about to be unloaded.
+// Forgets the last ground probe and the ground it found, because the structure BSP is about to be unloaded.
+// The BSP is the loaded part of the level, whose surfaces the biped remembers by their indices.
 // @retail 0xdc450
 void __stdcall biped_on_bsp_unload(long biped_index)
 {
@@ -133,7 +135,8 @@ store_outputs:
 }
 
 // Keeps a moved biped upright by leveling its forward axis and setting its up axis to vertical.
-// Either axis may be omitted. Attached bipeds, surface followers and ragdolls may tilt.
+// Either axis may be omitted. Attached bipeds, surface followers and fallen bodies (_biped_physics_fallen)
+// may tilt. A fallen body may tilt even before its ragdoll starts.
 // @retail 0xdffa0
 void __stdcall biped_stay_upright_on_move(long biped_index, long position_address, vector3f *forward, vector3f *up)
 {
@@ -144,7 +147,7 @@ void __stdcall biped_stay_upright_on_move(long biped_index, long position_addres
 		s_biped_definition *definition = (s_biped_definition *)g_tag_instances[biped->definition_index & k_tag_index_mask].bytes;
 
 		if (!TEST_FIELD_BIT((definition->biped.physics.flags >> _biped_align_to_surface_bit) & 1) &&
-			biped->physics_mode != _biped_physics_ragdoll)
+			biped->physics_mode != _biped_physics_fallen)
 		{
 			if (up)
 			{

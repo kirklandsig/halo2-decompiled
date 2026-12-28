@@ -226,7 +226,7 @@ void havok_world_create()
 		// Passing true registers a listener that flags new contacts for rejection
 		// when signed separation falls below the threshold set by the search.
 		((c_havok_world *)g_physics_simulation_world)->havok_world_set_pair_filter(
-			(byte *)&((c_havok_component_listener *)g_havok_component_listener)->pair_filter);
+			(c_havok_world_pair_filter *)&((c_havok_component_listener *)g_havok_component_listener)->pair_filter);
 		((c_havok_world *)g_physics_simulation_world)->havok_world_enable_contact_threshold(s_havok_world_option(true));
 	}
 	else

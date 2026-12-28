@@ -62,10 +62,11 @@ static __forceinline void havok_vector_distance3(hkVector4 const &first, hkVecto
 	_mm_store_ss(length, sum);
 }
 
-/* Records an impact on the moving component and returns true if the speed exceeds limit
+/* Records the impact speed on the moving component and returns true if the speed exceeds limit
    and the biped checks allow the hit. Otherwise returns false.
    Against a fixed body only absolute speed counts. Otherwise the lower of absolute
-   and relative speed counts. The recorder receives the excess over target_speed.
+   and relative speed counts. The recorder receives the excess over target_speed,
+   the speed to which the caller then slows the body.
    During its lunge countdown a biped ignores hits if the opposing component index
    differs from NONE. Outside ragdoll mode a biped also needs closing_speed above
    limit for a face-on hit. A pair without a surface counts as face-on. */

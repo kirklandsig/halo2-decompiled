@@ -16,7 +16,8 @@
 #include "game_loop.h"
 #include "campaign_players.h"
 
-// The session writes the game ID on an eight-byte boundary.
+// Keeps the game options on an eight-byte boundary. network_session_start_game writes the game ID into them
+// as one 64-bit value.
 union s_game_options_storage
 {
 	s_game_options options;
@@ -182,7 +183,7 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
 			settings->local_machine_valid = true;
 			settings->local_machine = machine;
 
-			// Network time advances during loading. The session takes a fresh timestamp afterwards.
+			// Network time advances during loading. Afterwards the network clock is fixed at the current time.
 			g_network_time_is_fixed = false;
 			g_network_time_fixed_value = GetTickCount();
 			if (session_options_are_valid(settings) && main_change_map(settings))
@@ -195,6 +196,7 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
 }
 
 // Tries to start the party's game and saves its ID so that leaving the in-game state can halt only that game.
+// Only c_session_state_in_game may call this, because the ID goes into the fields of that state.
 // If the launch fails on this machine, it sets the session to lobby mode if hosting or asks to leave otherwise.
 // @retail 0x6ec10
 void c_session_state::session_state_launch_game(c_network_game_session *session)

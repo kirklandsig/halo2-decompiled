@@ -25,8 +25,8 @@ struct s_havok_transform_shape_values
 	__m128 translation;
 };
 
-/* The bounds query uses the child slot of c_havok_transform_shape and passes the rotation
-   columns and translation together as an s_extent_transform. */
+/* This view of c_havok_transform_shape declares its description and bounds queries. The bounds query
+   calls the child and passes the rotation columns and translation together as an s_extent_transform. */
 class c_havok_transform_shape_view
 {
 public:
@@ -47,6 +47,8 @@ CHECK_OFFSET(s_havok_transform_shape_values, child, 4);
 CHECK_OFFSET(s_havok_transform_shape_values, rotation_x, 0x10);
 CHECK_SIZE(s_havok_transform_shape_values, 0x50);
 
+/* Fills out with the shape's description through havok_transform_shape_get_description.
+   The type descriptor uses this callback to turn a shape back into its description. */
 void __cdecl havok_transform_type_get_description(
 	c_havok_transform_shape_view const *object, s_havok_transform_shape_values *out);
 

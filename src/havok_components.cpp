@@ -4,7 +4,7 @@
 // The rest of the file, by subject:
 // - Moving and pushing a component's bodies: the havok_component_rigid_body_ functions. Each tick
 //   havok_component_step_velocities limits the speeds and applies gravity.
-// - Rebuilding: havok_component_node_states_get and _set keep the bodies' motion across a rebuild.
+// - Rebuilding: havok_component_body_states_get and _set keep the bodies' motion across a rebuild.
 //   havok_component_refresh_phantom_bodies rebuilds when phantoms turn on or off. A phantom is a
 //   volume that tracks other bodies and can push them.
 // - Phantoms: havok_phantom_can_accept_object, the counts of overlaps, and the push or turn for one tick
@@ -34,7 +34,7 @@
 #include "data_array.h"
 #include "havok_body_mass.h"
 #include "havok_components.h"
-#include "havok_node_states.h"
+#include "havok_body_states.h"
 #include "physics_model_body_groups.h"
 #include "havok_transform_query_volume.h"
 #include <string.h>
@@ -111,12 +111,7 @@ enum
 	// String IDs of the settings that havok_component_query_phantom_activity returns
 	_phantom_function_active = 0xa000693,
 	_phantom_function_speed_ratio = 0xd000691,
-	_phantom_function_activity = 0xd000692,
-
-	// s_havok_component_rigid_body::surface_velocity_mode
-	_surface_velocity_none = 0,
-	_surface_velocity_direct = 1,
-	_surface_velocity_supported = 2
+	_phantom_function_activity = 0xd000692
 };
 
 #define k_havok_small_bytes_initial_capacity_and_flags (k_havok_array_unowned_flag | k_havok_model_body_inline_count)
@@ -1122,12 +1117,12 @@ void havok_component_rigid_body_point_impulse_apply(long rigid_body_index, s_hav
 	}
 }
 
-// Saves each body's world matrix and velocities so that havok_component_node_states_set can restore them
+// Saves each body's world matrix and velocities so that havok_component_body_states_set can restore them
 // after a rebuild. The first model body index of a body selects its slot. A body with an index outside
 // 0 through 63 is left out, as is a character's single body with its index of -1.
 // Fixed bodies save zero velocities.
 // @retail 0x1d1a20
-void havok_component_node_states_get(s_havok_component *component, s_havok_node_states *states)
+void havok_component_body_states_get(s_havok_component *component, s_havok_body_states *states)
 {
 	long rigid_body_index;
 
@@ -1138,7 +1133,7 @@ void havok_component_node_states_get(s_havok_component *component, s_havok_node_
 		{
 			long model_body_index = component->rigid_bodies.data[rigid_body_index].model_body_indices[0];
 
-			if (model_body_index >= 0 && model_body_index < k_maximum_saved_nodes)
+			if (model_body_index >= 0 && model_body_index < k_maximum_saved_bodies)
 			{
 				states->valid[model_body_index >> k_bit_vector_dword_shift] |= 1 << (model_body_index & k_bit_vector_dword_mask);
 				component->rigid_body_matrix_get(rigid_body_index, &states->matrices[model_body_index]);
@@ -1149,14 +1144,14 @@ void havok_component_node_states_get(s_havok_component *component, s_havok_node_
 	}
 }
 
-// Gives the bodies the poses and velocities saved by havok_component_node_states_get. A body takes the
+// Gives the bodies the poses and velocities saved by havok_component_body_states_get. A body takes the
 // state of its first model body index, also if the component was rebuilt in between.
 // Fixed bodies move but take no velocities.
 // Restoring a fixed body in the world reinserts the component unless removal is deferred.
 // Reinsertion copies the object's velocities to nonfixed bodies, even those already restored.
 // A rotation lock prevents angular velocity changes.
 // @retail 0x1d1b60
-void havok_component_node_states_set(s_havok_component *component, s_havok_node_states const *states)
+void havok_component_body_states_set(s_havok_component *component, s_havok_body_states const *states)
 {
 	long rigid_body_index;
 	s_havok_component_rigid_body *bodies;
@@ -1169,7 +1164,7 @@ void havok_component_node_states_set(s_havok_component *component, s_havok_node_
 		{
 			long model_body_index = component->rigid_bodies.data[rigid_body_index].model_body_indices[0];
 
-			if (model_body_index >= 0 && model_body_index < k_maximum_saved_nodes &&
+			if (model_body_index >= 0 && model_body_index < k_maximum_saved_bodies &&
 				(states->valid[model_body_index >> k_bit_vector_dword_shift] & (1 << (model_body_index & k_bit_vector_dword_mask))))
 			{
 				havok_component_rigid_body_matrix_set(rigid_body_index, component, &states->matrices[model_body_index]);
@@ -1820,9 +1815,9 @@ struct s_component_joint_model
 	long override_count;
 	s_component_joint_override_group *overrides;
 	byte unknown38[0xbc - 0x38];
-	s_component_joint_angles *angles;
+	s_component_joint_ragdoll *ragdolls;
 	byte unknownc0[0xec - 0xc0];
-	s_component_joint_hinge *hinges;
+	s_component_joint_limited_hinge *limited_hinges;
 };
 
 // Scales the angle limits and friction of a ragdoll or limited hinge joint, starting from the values in the model.
@@ -1859,7 +1854,7 @@ void havok_component_scale_joint_limits(s_havok_component *component, long const
 	{
 	case _physics_joint_ragdoll:
 		{
-			s_component_joint_angles *angles = &physics->angles[component_joint->definition_index];
+			s_component_joint_ragdoll *angles = &physics->ragdolls[component_joint->definition_index];
 			c_havok_ragdoll *joint = (c_havok_ragdoll *)component_joint->constraint;
 			joint->twist_low = (angles->twist_minimum > angles->twist_maximum ? angles->twist_maximum : angles->twist_minimum) * scale * k_radians_per_degree;
 			joint->twist_high = (angles->twist_minimum > angles->twist_maximum ? angles->twist_minimum : angles->twist_maximum) * scale * k_radians_per_degree;
@@ -1872,7 +1867,7 @@ void havok_component_scale_joint_limits(s_havok_component *component, long const
 		break;
 	case _physics_joint_limited_hinge:
 		{
-			s_component_joint_hinge *hinge = &physics->hinges[component_joint->definition_index];
+			s_component_joint_limited_hinge *hinge = &physics->limited_hinges[component_joint->definition_index];
 			c_havok_limited_hinge *joint = (c_havok_limited_hinge *)component_joint->constraint;
 			real strength = override_strength;
 			if (strength == 0.0f)
@@ -2843,9 +2838,9 @@ void havok_component_update_contact(s_havok_component_contact *contact, c_havok_
 				__m128 speed_along_push = _mm_set_ss(speed);
 				push_impulse.m_quad = _mm_sub_ps(push_impulse.m_quad,
 					_mm_mul_ps(_mm_shuffle_ps(speed_along_push, speed_along_push, k_havok_splat_x), push_direction));
-				// The push calls s_mass_owner::get_body_mass through this body view.
+				// The push calls s_body_mass_view::get_body_mass through this body view.
 				// It returns zero for zero inverse mass, without the minimum of one used above.
-				real impulse_scale = ((s_mass_owner *)pushed_body)->get_body_mass() * k_conveyor_push_impulse_fraction;
+				real impulse_scale = ((s_body_mass_view *)pushed_body)->get_body_mass() * k_conveyor_push_impulse_fraction;
 				__m128 impulse_factor = _mm_set_ss(impulse_scale);
 				push_impulse.m_quad =
 					_mm_mul_ps(_mm_shuffle_ps(impulse_factor, impulse_factor, k_havok_splat_x), push_impulse.m_quad);
@@ -2933,7 +2928,7 @@ void havok_component_build_creature_body(s_havok_component *component)
 	havok_component_add_character_body(component,
 		&((s_creature_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes)->physics,
 		object->physics, _collision_layer_creature, _collision_layer_creature, false,
-		(byte)object->mode == _biped_physics_ragdoll);
+		(byte)object->mode == _biped_physics_fallen);
 }
 
 /* The directions in which the search for a clear position steps away from the target, as the bits of

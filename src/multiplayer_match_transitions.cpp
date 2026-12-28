@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-// Multiplayer rules run before physics each tick, in game_engine_tick_gameplay. After physics the host
-// applies round changes and records the final standings when the match ends, in
-// game_engine_update_round_transitions.
+// Runs a multiplayer match tick by tick, from its first round to the final standings.
+// Each tick has two halves. Before physics, game_engine_tick_gameplay advances the round clock, the players and
+// the rules of the game type. After physics, game_engine_update_round_transitions moves the host from one round to
+// the next. When the match ends, it records the standings with game_engine_record_final_scores.
 
 #include "data_array.h"
 #include "base_definitions.h"
@@ -39,11 +40,7 @@ enum
 	k_small_match_player_limit = 8,
 	k_large_match_flag = 1,
 	k_inactive_fade_delay_seconds = 4,
-	k_round_results_seconds = 5,
-	k_last_round_index = 31,
-	_match_event_game_over = 0x13,
-	_game_statistic_games_completed = 3,
-	_game_statistic_games_won = 4
+	k_round_results_seconds = 5
 };
 
 #define k_fade_to_black_per_second 1.0f
@@ -156,8 +153,10 @@ void game_engine_tick_gameplay()
 				}
 				else
 				{
-					// Wait a full round second before clearing the fade for a player out of play.
-					if ((!(globals->fade_flags & (1 << local)) && player->unit_index != NONE) ||
+					// Clear the fade once the player has a unit and the view no longer waits for geometry.
+					// For a player without a unit who is out of play, clear it once the round is more than a second old.
+					// No view clears in the first 1.5 seconds of game time.
+					if ((!(globals->geometry_wait_flags & (1 << local)) && player->unit_index != NONE) ||
 						(player->unit_index == NONE && !game_engine_player_is_in_play(index) &&
 						(g_game_time_globals->game_time - globals->round_start_time < 0 ? 0 :
 						g_game_time_globals->game_time - globals->round_start_time) >
@@ -317,7 +316,9 @@ void game_engine_update_round_transitions()
 }
 
 // Returns the match's score table or NULL if no game engine is active.
-// The rules view exposes the full table in the same match record as the player slot, without another lookup.
+// s_game_engine_globals, the rules' view of the match state, has the full table as its field statborg, so a cast
+// reaches it without another lookup. In s_multiplayer_match_state the same bytes are score_view, which names only
+// the round scores.
 PRIVATE __forceinline s_statborg *transition_statistics(s_multiplayer_match_state *globals)
 {
 	s_statborg *result = NULL;

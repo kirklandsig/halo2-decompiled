@@ -29,8 +29,11 @@ extern s_font_directories const g_font_disc_and_cache_directories = { "d:\\maps\
 
 char const *g_font_cache_directory = g_font_disc_and_cache_directories.cache;
 char const *g_font_disc_directory = g_font_disc_and_cache_directories.disc;
-/* The table language is NONE until font_table_get_name checks the disc. Zero selects the default table. */
-long g_font_active_locale = NONE;
+
+/* The language of the font table in use (e_language), or NONE until font_table_get_name checks the disc.
+   _language_english selects the default table, font_table.txt. It stands in for the table of the
+   game's language if the disc has none. */
+long g_language_of_font_table = NONE;
 
 /* Gets the next token of a string and ends it in place, or NULL if there is none. next is set to the text
    after it. */
@@ -139,7 +142,7 @@ void fonts_initialize(void)
 		}
 		else
 		{
-			/* Written this way to match the original's code. */
+			/* This branch does nothing. It stands to match the original's code. */
 			do {} while (false);
 		}
 		g_font_table_load_attempted = true;

@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
 // This file frees the memory of shape pair agents and holds the empty callback that several classes share.
+// Havok keeps such an agent for each pair of shapes that may touch.
 // A shape pair agent keeps its allocation size at byte offset 4 so the allocator can reclaim its block.
 
 #include "physics_allocator.h"

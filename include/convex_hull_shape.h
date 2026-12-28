@@ -1,4 +1,5 @@
-/* A convex hull uses its points to find the farthest vertex in a direction and its planes to test ray hits. */
+/* The convex hull shape of the physics models, c_model_hull_shape: a solid without dents, given by its points and
+   its faces. The points give the farthest vertex in a direction, and the planes of the faces test ray hits. */
 
 #ifndef CONVEX_HULL_SHAPE_H
 #define CONVEX_HULL_SHAPE_H
@@ -19,8 +20,8 @@ struct s_havok_hull_vertex_layout;
 struct s_havok_first_shape_vertex;
 struct s_havok_hull_coordinate_rows;
 
-/* Reads vertex zero from the first coordinate block of c_shape_array_members.
-   source occupies the same place as blocks.data. get clears the fourth component,
+/* Reads vertex zero from the first coordinate block of c_model_hull_shape.
+   source occupies the same place as blocks.data. get clears the fourth component (lane) of the vector,
    while gather puts the encoded vertex index there. For vertex zero that gives the bits of 0.5. */
 class c_havok_hull_first_vertex
 {
@@ -41,7 +42,7 @@ public:
 	char value;
 };
 
-/* The model stores four points per block. Loading replaces the pointer and preserves the saved counts. */
+/* The points of a hull, four to a block. Loading replaces the pointer and preserves the saved counts. */
 struct s_shape_vertex_storage
 {
 	void *data;
@@ -51,7 +52,7 @@ struct s_shape_vertex_storage
 	s_shape_vertex_storage(void *storage) : data(storage) {}
 };
 
-/* The model supplies one plane equation per face. Loading preserves the plane count. */
+/* The planes of a hull, one for each face. Loading replaces the pointer and preserves the count. */
 struct s_shape_plane_storage
 {
 	void *data;
@@ -60,12 +61,12 @@ struct s_shape_plane_storage
 	s_shape_plane_storage(void *storage) : data(storage) {}
 };
 
-/* Each block has one row for x, one for y and one for z. Three blocks fit in the shape itself.
+/* A convex hull stored in a physics model, with its points in blocks of four and its planes.
+   Each block has one row for x, one for y and one for z. Three blocks fit in the shape itself.
    The descriptor reads the point count through the data member of the union.
    The heap shape c_shape_arrays in allocated_hull_shape.h owns its arrays and uses these queries. */
-struct c_shape_array_members : c_model_shape
+struct c_model_hull_shape : c_model_shape
 {
-
 	float radius;
 	__m128 half_extents; /* half the local bounding box size */
 	__m128 centre;
@@ -79,8 +80,8 @@ struct c_shape_array_members : c_model_shape
 	};
 	s_shape_plane_storage planes;
 
-	c_shape_array_members() {}
-	c_shape_array_members(void *owner, void *vertex_blocks, void *face_planes)
+	c_model_hull_shape() {}
+	c_model_hull_shape(void *owner, void *vertex_blocks, void *face_planes)
 		: c_model_shape(owner), blocks(vertex_blocks), planes(face_planes) {}
 
 	virtual void *get_type_descriptor();
@@ -114,11 +115,11 @@ struct c_shape_array_members : c_model_shape
 	virtual long vertex_limit() const { return NONE; }
 };
 
-CHECK_OFFSET(c_shape_array_members, half_extents, 0x10);
-CHECK_OFFSET(c_shape_array_members, blocks, 0x30);
-CHECK_OFFSET(c_shape_array_members, inline_vertices, 0x40);
-CHECK_OFFSET(c_shape_array_members, point_count, 0xd0);
-CHECK_OFFSET(c_shape_array_members, planes, 0xd4);
-CHECK_SIZE(c_shape_array_members, 0xe0);
+CHECK_OFFSET(c_model_hull_shape, half_extents, 0x10);
+CHECK_OFFSET(c_model_hull_shape, blocks, 0x30);
+CHECK_OFFSET(c_model_hull_shape, inline_vertices, 0x40);
+CHECK_OFFSET(c_model_hull_shape, point_count, 0xd0);
+CHECK_OFFSET(c_model_hull_shape, planes, 0xd4);
+CHECK_SIZE(c_model_hull_shape, 0xe0);
 
 #endif

@@ -6,6 +6,7 @@
    Direct goals use the flight route test without a sector, even for ground actors.
    For type 2, a ground actor needs a path sector (a patch of walkable ground). A flyer can omit it.
    Repeating a point or firing position goal only triggers a new path search when one is due.
+   Passing g_firing_position_none to actor_claim_firing_position releases the position the actor holds.
    actor_estimate_braking_travel estimates how far the actor travels if it brakes now or first
    accelerates to top speed and then brakes. */
 
@@ -39,16 +40,8 @@
 #include "ai_path_locations.h"
 #include "actor_threat_assessment.h"
 
-enum
-{
-	_cover_pose_right = 1,
-	_cover_pose_left = 2,
-	_cover_pose_center = 3,
-	_flight_steering_reset = 0
-};
-
 #define k_goal_point_tolerance 0.1f
-#define k_cover_forward_alignment_minimum 0.99f
+#define k_cover_facing_cosine 0.99f
 #define k_default_braking_maximum_speed 2.5f
 #define k_default_braking_acceleration 15.0f
 #define k_default_braking_deceleration 24.0f
@@ -57,11 +50,11 @@ CHECK_OFFSET(s_path_search_state, location, 0x70);
 CHECK_SIZE(s_path_location, 0x1c);
 
 // Return true if the actor sets a goal for the start of a cover or peek animation and claims the position.
-// Bit 0x8000 in block_or_type selects a dynamic cover marker instead of a scenario position.
+// The bit k_dynamic_firing_position_flag in block_or_type selects a dynamic cover marker instead of a scenario position.
 // Initialize available_out to false. A usable pose sets available_out before path planning.
 // Only success supplies the pose point, world direction and cover side.
 // @retail 0x1f4a20
-bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, long actor_index, s_reference reference,
+bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *candidate, long actor_index, s_reference reference,
 	s_object_marker const *markers, bool peek, s_path_node_position *pose_point_out, vector3f *direction_out,
 	signed char *cover_side_out, bool *available_out)
 {
@@ -75,18 +68,19 @@ bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, lon
 	long sector;
 	signed char cover_side;
 
-	// Scenario poses already have a point and facing in the path node frame.
+	// Scenario poses already have a point and facing. Both are relative to the object node that
+	// binding_index selects, or in world space if it is NONE.
 	if (!(reference.block_or_type & k_dynamic_firing_position_flag))
 	{
-		if (!pose->cover_side)
+		if (!candidate->cover_side)
 			goto done;
 		if (!firing_position_find_cover_start(actor_index, &target->point, target->sector_index,
-			pose->cover_side, peek, &pose->cover_point, &pose->cover_normal, &approach_point, &sector))
+			candidate->cover_side, peek, &candidate->cover_point, &candidate->cover_normal, &approach_point, &sector))
 			goto done;
-		pose_point.point = pose->cover_point;
+		pose_point.point = candidate->cover_point;
 		pose_point.binding_index = target->binding_index;
-		cover_side = (signed char)pose->cover_side;
-		if (!path_node_vector_to_world(target->binding_index, &pose->cover_normal, &direction))
+		cover_side = (signed char)candidate->cover_side;
+		if (!path_node_vector_to_world(target->binding_index, &candidate->cover_normal, &direction))
 			goto done;
 	}
 	else
@@ -101,10 +95,10 @@ bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, lon
 		point3f const *point = &markers[reference.entry_index].matrix.position;
 		path_node_point_from_world(record->point.binding_index, point, &pose_point.point);
 		pose_point.binding_index = record->point.binding_index;
-		if (pose->cover_side != _cover_pose_right && pose->cover_side != _cover_pose_left &&
-			pose->cover_side != _cover_pose_center)
+		if (candidate->cover_side != _cover_side_right && candidate->cover_side != _cover_side_left &&
+			candidate->cover_side != _cover_side_center)
 			goto done;
-		cover_side = (signed char)pose->cover_side;
+		cover_side = (signed char)candidate->cover_side;
 		direction.i = -1.0f * markers[reference.entry_index].matrix.up.i;
 		direction.j = -1.0f * markers[reference.entry_index].matrix.up.j;
 		direction.k = 0.0f;
@@ -115,13 +109,13 @@ bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, lon
 		long mode = NONE;
 		switch (cover_side)
 		{
-		case _cover_pose_right:
+		case _cover_side_right:
 			mode = peek ? _animation_peek_1 : _animation_cover_1;
 			break;
-		case _cover_pose_left:
+		case _cover_side_left:
 			mode = peek ? _animation_peek_2 : _animation_cover_2;
 			break;
-		case _cover_pose_center:
+		case _cover_side_center:
 			mode = peek ? _animation_peek_3 : _animation_cover_3;
 			break;
 		}
@@ -180,7 +174,7 @@ bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, lon
 			real y = world.y - position.y;
 			real z = world.z - position.z;
 			if (k_goal_point_tolerance * k_goal_point_tolerance > z * z + y * y + x * x &&
-				(forward.j * direction.j + forward.i * direction.i) + forward.k * direction.k > k_cover_forward_alignment_minimum)
+				(forward.j * direction.j + forward.i * direction.i) + forward.k * direction.k > k_cover_facing_cosine)
 				approach_point = actor->path_location.point;
 		}
 	}
@@ -202,7 +196,7 @@ done:
 // Clear the goal type and its movement options.
 // The goal record starts at goal_type in the actor.
 // actor_reset_movement_goal clears the route and saved link exclusions.
-inline void actor_movement_goal_reset(s_actor_movement_goal *goal)
+inline void actor_movement_goal_clear_record(s_actor_movement_goal *goal)
 {
 	goal->goal_type = _goal_none;
 	goal->can_pass_through = false;
@@ -262,7 +256,7 @@ bool actor_set_point_goal(long actor_index, s_path_node_position const *point, l
 		else
 		{
 			actor_reset_movement_goal(actor_index);
-			actor_movement_goal_reset((s_actor_movement_goal *)&actor->goal_type);
+			actor_movement_goal_clear_record((s_actor_movement_goal *)&actor->goal_type);
 			actor->goal_type = _goal_point;
 			actor->can_pass_through = can_pass_through;
 			actor->goal_target = *point;
@@ -294,7 +288,7 @@ bool actor_set_direct_point_goal(long actor_index, s_path_node_position const *p
 	else
 	{
 		actor_reset_movement_goal(actor_index);
-		actor_movement_goal_reset((s_actor_movement_goal *)&actor->goal_type);
+		actor_movement_goal_clear_record((s_actor_movement_goal *)&actor->goal_type);
 		actor->goal_type = _goal_direct_point;
 		actor->can_pass_through = can_pass_through;
 		actor->goal_target = *point;
@@ -307,13 +301,13 @@ bool actor_set_direct_point_goal(long actor_index, s_path_node_position const *p
 }
 
 // Return true if the actor accepts a firing position or perch as its goal.
-// Pass the s_path_search_state buffer from the search that found the position,
-// or NULL for a new route.
+// Pass the search that found the position, or NULL for a new route.
 // Repeating the goal succeeds without a search unless a path update is due and the actor
 // has yet to try one this tick. On that update, ignore search if path_exclusion_mask is positive.
 // Its bits can exclude saved links or change how the route handles destructible obstacles.
 // @retail 0x1f46f0
-bool __stdcall actor_set_firing_position_goal(long actor_index, short goal_type, s_reference reference, byte *search, bool can_pass_through)
+bool __stdcall actor_set_firing_position_goal(long actor_index, short goal_type, s_reference reference,
+	s_path_search_state *search, bool can_pass_through)
 {
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
@@ -331,8 +325,8 @@ bool __stdcall actor_set_firing_position_goal(long actor_index, short goal_type,
 		actor_reset_movement_goal(actor_index);
 		// The exclusion mask, link count and saved links form one s_path_location.
 		if (search)
-			memcpy(&actor->path_exclusion_mask, &((s_path_search_state *)search)->location, sizeof(s_path_location));
-		actor_movement_goal_reset((s_actor_movement_goal *)&actor->goal_type);
+			memcpy(&actor->path_exclusion_mask, &search->location, sizeof(s_path_location));
+		actor_movement_goal_clear_record((s_actor_movement_goal *)&actor->goal_type);
 		actor->goal_type = goal_type;
 		actor->firing_position_reference = reference;
 		actor->is_final_perch_approach = false;
@@ -407,7 +401,8 @@ void actor_estimate_braking_travel(long actor_index, real *stopping_distance, re
 
 // Set a prop as the actor's movement goal and return true if path planning succeeds.
 // If the actor tracks the prop, mark it unreachable on failure and clear that mark on success.
-// Rebuild the goal when the prop moves beyond the goal radius. Flyers measure to the torso.
+// Rebuild the goal when the prop is farther than goal_radius from the point where the current route leads.
+// Flyers measure to the torso.
 // Ground actors also reset on a sector or path node change.
 // A reset clears the requested pass-through flag.
 // @retail 0x1f4810
@@ -450,7 +445,7 @@ bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real g
 		s_prop_node_view *node = prop_node_get(prop_ref_index);
 		s_prop_state_view *state = prop_node_state(node);
 		actor_reset_movement_goal(actor_index);
-		actor_movement_goal_reset((s_actor_movement_goal *)&actor->goal_type);
+		actor_movement_goal_clear_record((s_actor_movement_goal *)&actor->goal_type);
 		actor->goal_type = _goal_prop;
 		actor->goal_prop_ref_index = prop_ref_index;
 		actor->prop_radius = goal_radius;

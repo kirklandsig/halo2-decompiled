@@ -50,7 +50,7 @@ void cutscene_draw_subtitle(void)
 		g_text_draw_state.flags = k_text_wraps_flag;
 		if (scenario && scenario->subtitle_strings_index != NONE)
 		{
-			s_display_text *subtitle = &g_cutscene_globals->subtitle;
+			s_cutscene_subtitle *subtitle = &g_cutscene_globals->subtitle;
 			short_rectangle2d bounds;
 			short_rectangle2d top_bar;
 			short_rectangle2d bottom_bar;
@@ -97,7 +97,7 @@ void cutscene_draw_subtitle(void)
 			{
 				text[0] = 0;
 				color4f color;
-				color.alpha = display_text_get_alpha(subtitle);
+				color.alpha = cutscene_subtitle_get_opacity(subtitle);
 				localized_text_copy(scenario->subtitle_strings_index, string_handle, text);
 				// The shadow falls below and to the right.
 				short_rectangle2d shadow_bounds;
@@ -130,8 +130,8 @@ void cutscene_draw_subtitle(void)
 #define k_letterbox_alpha_scale 255.0f
 enum { k_letterbox_alpha_max = 255, k_letterbox_alpha_shift = 24 };
 
-// Draws the bars, fading titles and subtitle. A current or pending window screen suppresses the bars.
-// Titles waiting to appear have negative ticks and are transparent.
+// Draws the letterbox bars, fading titles and subtitle. An open or queued screen of the window manager, such as
+// a menu or a dialog, hides the bars. Titles waiting to appear have negative ticks and are transparent.
 // @retail 0x13c780
 void cutscene_draw_overlay(void)
 {

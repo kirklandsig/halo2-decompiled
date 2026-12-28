@@ -1,4 +1,5 @@
-/* Havok keeps box indices and endpoint slots in arrays of 16-bit values during a sweep. */
+/* Temporary arrays of 16-bit values for the broad phase sweep of Havok, the physics library. The removal of
+   a batch of boxes (havok_sweep_remove_box_batch) keeps endpoint slots and new box indices in them. */
 
 #ifndef HAVOK_SWEEP_INDEX_ARRAYS_H
 #define HAVOK_SWEEP_INDEX_ARRAYS_H

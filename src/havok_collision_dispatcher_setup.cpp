@@ -1,13 +1,9 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): creating the collision dispatcher, which picks the routines for a pair
-// of shapes by their two types.
+// of shapes by their two types. An agent tests one pair for contacts. The dispatcher also picks a contact
+// factory, which makes the contact manager for two bodies, by their collision response types. A response type
+// says whether contacts keep the bodies apart, are only reported or are ignored.
 #include "havok_dispatcher_views.h"
-
-enum
-{
-	k_havok_response_type_count = 8,
-	k_havok_shape_type_count = 32
-};
 
 // Sets the fallback agent factory and installs the initial contact factory for every pair of
 // response types, adding one reference per slot. Each shape type matches only itself at first.
@@ -21,7 +17,7 @@ s_havok_collision_dispatcher::s_havok_collision_dispatcher(void *default_agent_f
 	{
 		for (int second_response_type = 0; second_response_type < k_havok_response_type_count; second_response_type++)
 		{
-			shared[first_response_type][second_response_type] = default_contact_factory;
+			contact_factories[first_response_type][second_response_type] = default_contact_factory;
 			if (default_contact_factory)
 			{
 				default_contact_factory->reference_count++;

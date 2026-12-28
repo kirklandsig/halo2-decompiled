@@ -15,7 +15,8 @@
 
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_sphere_triangle_kept_contacts, s_havok_agent_contact_point);
 
-// Insertion needs the capacity as well as the pointer and count in havok_collision_output.h.
+// The collision output with its list of contacts as a growable array. Insertion needs the capacity
+// as well as the pointer and count in havok_collision_output.h.
 struct s_havok_sphere_triangle_results
 {
 	s_havok_sphere_triangle_kept_contacts *points;
@@ -38,6 +39,7 @@ struct s_havok_sphere_triangle_update_point
 
 // Updates the pair's contact, reserving a slot before testing the gap.
 // A miss removes the slot and releases any ID held from the previous update.
+// The owner is the contact manager of the pair, which gives out the IDs.
 // If the owner returns 0xffff instead of a new ID, the agent removes the slot too.
 // @retail 0x2f1080
 void c_havok_sphere_triangle_agent::process_contacts(void const *sphere_body, void const *triangle_body, void const *query, s_havok_collision_output *output)

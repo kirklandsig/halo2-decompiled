@@ -1,4 +1,5 @@
-/* A reference-counted owner manages the shared buffer where Havok records timing marks. */
+/* A reference-counted owner manages the shared buffer where Havok records timing marks.
+   A mark is the address of a label with a time stamp. havok_timer_marks.h describes and writes the marks. */
 
 #ifndef HAVOK_TIMING_BUFFER_H
 #define HAVOK_TIMING_BUFFER_H
@@ -12,14 +13,15 @@ enum
 	k_havok_timing_buffer_bytes = 2000000
 };
 
-/* The inline constructor resets these pointers before the first allocation. */
+/* The start of the buffer and the place where the next mark goes.
+   The inline constructor resets all four pointers before the first allocation. */
 extern char *g_havok_timing_buffer_start;
 extern char *g_havok_timing_buffer_cursor;
 /* A mark can start only while the cursor is below this limit, 16 bytes before the end. */
 extern char *g_havok_timing_buffer_limit;
 extern char *g_havok_timing_buffer_end;
 
-/* The timing service frees the shared buffer and clears all four pointers on destruction. */
+/* The owner frees the shared buffer and clears all four pointers on destruction. */
 class c_havok_timing_buffer_owner : public c_havok_referenced_object
 {
 public:

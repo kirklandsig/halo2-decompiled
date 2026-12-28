@@ -1,5 +1,6 @@
 /* Defines the fixed-size record pools used for players, actors and object headers.
    Start with s_record_pool for the layout and s_record_pool_iterator for a walk over occupied slots.
+   record_pool.h declares the calls that create a pool and allocate, look up and free its records.
    A datum index holds the slot number in the low 16 bits and a value called the salt in the high 16.
    A changed salt makes an old index fail lookup after the slot is reused.
    The second half of this file gives inline versions of operations from record_pool.cpp. */
@@ -47,7 +48,8 @@ struct s_record_pool
 	long free_search_start; /* the slot at this index can be occupied */
 	long high_water_index; /* one past the last occupied slot, zero when empty */
 	long actual_count; /* occupied slots */
-	short next_salt; /* first two name bytes with the high bit set, wraps from 0xfffe to 0x8000 */
+	short next_salt; /* salt for the next new record. Starts as the first two name bytes with the high bit set,
+	                    goes up by one for each record and wraps from 0xfffe to 0x8000. */
 	word unknown42;
 	byte *data;
 	dword *bitmap; /* one set bit per occupied slot */

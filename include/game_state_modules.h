@@ -27,7 +27,8 @@ enum
 	_save_keep_camera_clusters_bit = 4, /* leave the saved BSP and camera clusters unchanged */
 	_load_keep_sounds_bit = 5,
 	_load_keep_cinematic_music_bit = 6,
-	/* Music can continue. Other loops qualify if their sound class uses the split mix,
+	/* With the first flag some sounds play on through a load. Music does, but cinematic music needs
+	   both flags. Other loops qualify if their sound class uses the split mix,
 	   with separate effect levels for the front and rear speakers. */
 	k_load_keep_sounds_flag = 1 << _load_keep_sounds_bit,
 	k_load_keep_cinematic_music_flag = 1 << _load_keep_cinematic_music_bit, /* cinematic music needs both flags */

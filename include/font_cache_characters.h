@@ -55,7 +55,9 @@ struct s_font_character
 	long task;
 	long header_offset; /* In 16-byte units from 0x40400, initially NONE. */
 	s_font_character_header header;
-	long pixels_index; /* NONE before allocation and again after the block is evicted. */
+	/* Datum index of the pixel record and of its block in the pixel buffer (font_character_loading.cpp).
+	   NONE before allocation and again after the block is evicted. */
+	long pixels_index;
 	long last_used_frame; /* Frame of the last request through font_cache_get_character, even if the header was still loading. */
 	long render_index; /* NONE when absent from the bitmap. */
 };

@@ -1,5 +1,7 @@
-/* Medals, damage statistics and objective events are recorded only while recording is enabled and unlocked.
-   The postgame report reads each player's team, appearance and level from the final results. */
+/* Records medals, damage statistics and objective events of a multiplayer match in g_game_results.
+   This happens only while recording is enabled and unlocked (g_game_results.enabled and locked).
+   The first three functions read instead: they give the postgame report each player's team, appearance and
+   level from the final results. */
 
 #ifndef GAME_RESULTS_RECORDING_H
 #define GAME_RESULTS_RECORDING_H
@@ -18,12 +20,13 @@ long __fastcall game_results_get_player_team(long index);
 /* Copies the model, colors and emblem of a player from the final results, or clears them. */
 void __fastcall game_results_get_player_appearance(long index, s_game_results_appearance *appearance);
 
-/* Returns the player's adjusted skill level.
-   In s_game_results_player_record, hopper_skill_level follows adjusted_skill_level.
-   It holds the player's skill level for the matchmaking playlist (the hopper). */
+/* Returns the player's adjusted skill level, the level at which matchmaking matched the player, or NONE.
+   It can be higher than hopper_skill_level, the player's own level in the matchmaking playlist (the hopper),
+   to suit the highest level in the party. */
 long __fastcall game_results_get_player_level(long index);
 
-/* Adds delta to one damage counter, clamped to its range. Statistics run from kills (0) to headshots (6).
+/* Adds delta to one damage counter, clamped to its range. statistic_index is an e_game_category_statistic,
+   from kills (0) to headshots (6).
    This function and game_results_add_medal take a player slot from 0 through 15, without the high bits of the
    player index. The two functions that record events also accept a full player index. */
 void __fastcall game_results_add_category_statistic(
@@ -44,7 +47,8 @@ enum e_result_objective_type
 	_result_objective_hill = 4
 };
 
-/* Records the scoring position if the current or previous unit can be found.
+/* Records that the player scored with a flag, and the player's position. The position comes from the player's
+   current or previous unit. If neither can be found, nothing is recorded.
    A flag has the type _result_objective_flag and objective_index equal to its team slot or 8 for neutral. */
 void __fastcall game_results_record_flag_score(long player_index, long objective_type, long objective_index);
 

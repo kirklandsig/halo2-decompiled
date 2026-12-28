@@ -21,6 +21,7 @@ enum
 	k_contrail_ribbon_limit = 4,  /* one for each marker with the attachment's name */
 };
 
+/* In flags of s_contrail_point_datum */
 enum
 {
 	k_contrail_point_is_new_flag = 1,  /* and has not moved yet */
@@ -28,6 +29,7 @@ enum
 	k_contrail_point_is_over_flag = 4,  /* last state ended, an expired tail can still finish a segment */
 };
 
+/* In s_contrail_shader, by the field that holds them */
 enum
 {
 	k_contrail_has_bright_core_flag = 2,  /* in combiner_flags: white where the bitmap is bright */
@@ -38,22 +40,23 @@ enum
 	k_contrail_clamps_v_flag = 4,
 };
 
-/* Which parts of a ribbon fade out by the angle they are seen at */
+/* Which parts of a ribbon fade out by the angle they are seen at: angle_fade_mode of s_contrail_shader */
 enum
 {
 	_contrail_fades_edge_on = 1,
 	_contrail_fades_face_on = 2,
 };
 
+/* In render_flags of s_contrail_definition */
 enum
 {
 	k_contrail_newest_point_is_visible_flag = 1,  /* otherwise clear its alpha on ribbons longer than two points */
 	k_contrail_oldest_point_is_visible_flag = 2,  /* otherwise clear its alpha even on a two-point ribbon */
-	k_contrail_bends_angle_fade_flag = 0x40,  /* along a curve */
+	k_contrail_bends_angle_fade_flag = 0x40,  /* along _transition_curve_fourth_root (curve_tables.h) */
 	k_contrail_without_object_tint_flag = 0x80,
 };
 
-/* The values that the scale of the contrail multiplies */
+/* The values that the scale of the contrail multiplies: scale_flags and scroll_scale_flags of s_contrail_definition */
 enum
 {
 	_contrail_scales_velocity_bit = 1,  /* the lowest velocity, and the next bit for the range */
@@ -79,7 +82,8 @@ enum e_contrail_mode
 	_contrail_faces_camera = 4,
 };
 
-/* What the scale of the point changes in a state. For the two durations the next bit is for the width of the range. */
+/* What the scale of the point changes in a state: flags of s_contrail_point_state. For the two durations the next
+   bit is for the width of the range. */
 enum
 {
 	_contrail_state_scales_duration_bit = 0,
@@ -150,7 +154,7 @@ CHECK_SIZE(s_contrail_point_datum, 0x38);
 /* The object supplies one s_attachment_definition per attachment. Contrails read the tint as a signed index. */
 struct s_contrail_attachment
 {
-	dword group;
+	dword group;  /* the kind of tag that tag_index names */
 	long tag_index;
 	long marker_name;
 	short tint_index; /* selects the object's current tint, NONE or an invalid index leaves RGB unchanged */
@@ -171,8 +175,8 @@ struct s_contrail_shader
 	byte unknown26[2];
 	byte combiner_flags;
 	byte unknown29;
-	short blend_mode;
-	short angle_fade_mode;  /* zero disables angle fading */
+	short blend_mode;  /* e_render_blend_mode in render_pass_states.h */
+	short angle_fade_mode;  /* _contrail_fades_edge_on or _contrail_fades_face_on, zero for no fading */
 	byte sampler_flags;
 	byte unknown2f;
 };
@@ -186,7 +190,7 @@ CHECK_OFFSET(s_contrail_shader, sampler_flags, 0x2e);
 /* The contrail tag. The widths and steps of u and v are in texture coordinates. */
 struct s_contrail_definition
 {
-	word render_flags;
+	word render_flags;  /* k_contrail_newest_point_is_visible_flag and the flags listed with it */
 	union
 	{
 		word flags;  /* k_contrail_scales_ */
@@ -222,7 +226,8 @@ CHECK_OFFSET(s_contrail_definition, bitmap_index, 0x34);
 CHECK_OFFSET(s_contrail_definition, shader, 0x3c);
 CHECK_OFFSET(s_contrail_definition, states, 0xec);
 
-/* Each point draws the duration of this state and the transition to the next from two ranges in seconds. */
+/* A state that each point passes through as it ages. The point picks a random duration for this state and
+   another for the transition to the next, each from its own range in seconds. */
 struct s_contrail_point_state
 {
 	real duration_lower;
@@ -234,7 +239,7 @@ struct s_contrail_point_state
 	real width; /* full width in world units */
 	color4f lower;
 	color4f upper;
-	dword flags;
+	dword flags;  /* k_contrail_state_scales_ */
 };
 CHECK_SIZE(s_contrail_point_state, 0x40);
 
@@ -271,8 +276,9 @@ void __fastcall contrail_update(long contrail_index, bool detach, real dt);
 
 /* Advances all contrails by one frame of dt seconds. Adds points, ages and moves them, and scrolls and
    animates the bitmap. When the object's function switches a contrail on or off, it requests one point
-   per marker at scale zero. A full pool can leave the point out. If emitted, it tapers the ribbon
-   only where width scales with the point. During a blend each state applies its own width flag.
+   per marker at scale zero. That point tapers the ribbon, but only in states that have
+   k_contrail_state_scales_width_flag. During a blend each state applies its own width flag.
+   A full pool can leave the point out.
    Detaching adds no such point. Emission and the aging of existing points use the full dt.
    New points enter their first state at time zero and stay in place for this update.
    Scrolling and bitmap animation need a positive scroll rate and use only the time left after

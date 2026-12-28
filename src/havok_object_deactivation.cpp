@@ -11,8 +11,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
 // End ragdoll mode when needed and rebuild any physics component last built while the object was active.
-// A biped with an active ragdoll that uses ragdoll physics first leaves ragdoll mode without a placement
-// request. That rebuild refreshes the active-at-build bit in the same component slot.
+// A biped with an active ragdoll that uses ragdoll physics first leaves ragdoll mode. The false argument
+// tells biped_exit_ragdoll not to look for a clear spot. biped_exit_ragdoll also rebuilds the component in
+// the same slot, and that refreshes the active-at-build bit.
 // The game rebuilds the bodies again only if the bit is still set.
 // @retail 0x1c38a0
 void __stdcall havok_object_on_deactivation(long object_index)
@@ -25,11 +26,11 @@ void __stdcall havok_object_on_deactivation(long object_index)
 	if ((1 << header->type) & k_object_biped_flag)
 	{
 		s_biped_record *biped = (s_biped_record *)((s_object_header_datum *)g_object_headers->data)[slot].object;
-		if (biped->ragdoll_mode == _ragdoll_active && biped->physics_mode == _biped_physics_ragdoll)
+		if (biped->ragdoll_mode == _ragdoll_active && biped->physics_mode == _biped_physics_fallen)
 			biped_exit_ragdoll(*index_address, false);
 	}
 	long component_index = object->havok_component_index;
 	if (component_index != NONE &&
 		(bool)((havok_component_get(component_index)->flags >> k_havok_component_was_active_at_build_bit) & 1))
-		havok_object_rebuild_component(*index_address, 0);
+		havok_object_rebuild_component(*index_address, 0); // The rebuild starts with all component flags clear.
 }

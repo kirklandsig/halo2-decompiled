@@ -17,12 +17,14 @@
 enum
 {
 	k_region_permutation_none = 0xff,  /* in either array, for a region that shows nothing */
-	k_region_permutation_array_count = 2,
+	k_region_permutation_array_count = 2,  /* the two byte arrays, which come before the choices */
+	/* what one region takes in all three arrays */
 	k_region_permutation_bytes = k_region_permutation_array_count + (long)sizeof(s_region_permutation_choice)
 };
 
 /* View of s_object_common_datum for parent, function and tint lookups. It tests the variant
-   child bit directly. object_base_type.cpp and object_surface_lighting.cpp use other fields. */
+   child bit directly. object_base_type.cpp and weapon_holder.cpp each declare an s_object of their own
+   with other fields. */
 struct s_object
 {
 	long definition_index;
@@ -83,9 +85,9 @@ void __fastcall object_set_variant(long object_index, string_handle name);
 void __fastcall object_cancel_pose_blend(long object_index);
 
 /* Picks and saves each region's first permutation, at random by weight from what the variant offers, and updates
-   effects and physics. With a model, regions marked in fixed_region_mask get NONE. Without a model, every region
+   effects and physics. With a model, regions marked in hidden_region_mask get NONE. Without a model, every region
    gets permutation zero. */
-void __stdcall object_choose_permutations(long object_index, dword fixed_region_mask);
+void __stdcall object_choose_permutations(long object_index, dword hidden_region_mask);
 
 /* True for the ancestor itself or any object attached below it. Either index being NONE returns false. */
 bool __fastcall object_is_descendant_of(long ancestor_index, long object_index);

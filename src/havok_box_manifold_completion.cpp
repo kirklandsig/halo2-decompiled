@@ -34,6 +34,8 @@ public:
 	operator bool() const { return value != 0; }
 };
 
+// The view of c_havok_box_contact_manifold that the completion test uses. The first 0x20 bytes are the two
+// saved normals, which the test does not read. done is the manifold's is_full flag.
 class c_havok_box_coverage_manifold
 {
 public:

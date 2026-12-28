@@ -1,4 +1,5 @@
-/* Default settings for a rigid body before it gets a shape and motion. */
+/* Fills a rigid body description with its default settings. The source file of the same name also holds
+   the destructor of c_havok_rigid_body, which havok_body_motion_entity.h declares. */
 
 #ifndef HAVOK_BODY_DESCRIPTION_AND_DESTRUCTION_H
 #define HAVOK_BODY_DESCRIPTION_AND_DESTRUCTION_H

@@ -1,6 +1,7 @@
 /* Looks up the named object values that drive tints, sounds and effects.
-   A script can override a value for one object. The same calculation gives each object
-   a fixed random value and an offset for periodic functions. */
+   A script can override a value for one object. The k_object_random_ constants turn an object index
+   into a number that stays the same for that object. It serves as a random value and as the time
+   offset of periodic functions. */
 
 #ifndef OBJECT_FUNCTION_LOOKUP_H
 #define OBJECT_FUNCTION_LOOKUP_H
@@ -9,9 +10,13 @@
 
 enum
 {
+	/* The string handles of "one" and "zero", the two names that stand for a constant. The high byte of a handle is
+	   the length of its name (string_handles.h). */
 	_object_function_one = 0x030005a6,
 	_object_function_zero = 0x040005a7,
+
 	_object_may_have_interpolated_values_bit = 9,  /* in rigid_body_flags, set while the object may have script blends */
+
 	k_object_random_multiplier = 0x19660d,
 	k_object_random_increment = 0x3c6ef35f,
 	k_object_random_shift = 16

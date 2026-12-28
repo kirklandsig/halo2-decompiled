@@ -194,8 +194,9 @@ __forceinline FILETIME cache_file_current_time(void)
 __declspec(noinline) bool cache_file_slot_is_worse_than(long current_best, long candidate);
 
 // Tells whether the candidate is a better slot to overwrite than the best one so far. It is if its map was copied
-// earlier, if its size limit is higher or if its timestamp lies in the future. A future timestamp on the best slot
-// overrides all three tests. Without a best slot (NONE) the result is always true, even for a candidate of NONE.
+// earlier, if its size limit is higher or if its timestamp lies in the future. A best slot whose own timestamp
+// lies in the future stays the best, whatever the three tests say. Without a best slot (NONE) the result is always
+// true, even for a candidate of NONE.
 // @retail 0x214ac0
 bool cache_file_slot_is_worse_than(long current_best, long candidate)
 {

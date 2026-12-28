@@ -14,14 +14,6 @@
 #include "path_sector_traces.h"
 #include "pathfinding_surfaces.h"
 
-// The side of its cover that an actor uses. The caller passes on e_cover_side (firing_position_scoring.cpp).
-enum
-{
-	_cover_pose_right = 1,
-	_cover_pose_left = 2,
-	_cover_pose_center = 3
-};
-
 // Finds where the actor must stand to begin the animation into cover, or the one that peeks out of it, and tests the
 // horizontal path from origin to that place. Returns true if the place can be reached. Then the optional outputs give
 // the place, at the height of cover_point, and the sector (area of walkable ground) where the path ends.
@@ -35,13 +27,13 @@ bool __stdcall firing_position_find_cover_start(long actor_index, s_path_node_po
 	long animation_mode;
 	switch (pose_type)
 	{
-	case _cover_pose_right:
+	case _cover_side_right:
 		animation_mode = peek ? _animation_peek_1 : _animation_cover_1;
 		break;
-	case _cover_pose_left:
+	case _cover_side_left:
 		animation_mode = peek ? _animation_peek_2 : _animation_cover_2;
 		break;
-	case _cover_pose_center:
+	case _cover_side_center:
 		animation_mode = peek ? _animation_peek_3 : _animation_cover_3;
 		break;
 	default:

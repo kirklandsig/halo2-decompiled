@@ -72,7 +72,7 @@ def test_contact_manager_construction(solver_images, factory):
     retail, compiled, symbols = solver_images
     target = address(symbols, 'c_havok_contact_constraint_factory::create') if factory else member(
         symbols, '??0c_havok_contact_constraint_manager@@QAE@PAVc_havok_world_constraint_removal_view@@')
-    register = address(symbols, 'c_havok_entity_listener_list::havok_entity_add_constraint_listener')
+    register = address(symbols, 'c_havok_entity_constraint_list::havok_entity_add_constraint_listener')
     for seed in range(96):
         data = bytearray(random.Random(seed + 1000).randbytes(65536))
         first, second = [(0, 0), (A, 0), (0, B), (A, B), (A, A), (B, A)][seed % 6]
@@ -225,7 +225,7 @@ def test_construct_destroy_roundtrip(solver_images):
                 clobber(machine)
                 return_from_hook(machine, 4)
 
-            hooks = [(0x30bdc0 if original else address(symbols, 'c_havok_entity_listener_list::havok_entity_add_constraint_listener'), registration),
+            hooks = [(0x30bdc0 if original else address(symbols, 'c_havok_entity_constraint_list::havok_entity_add_constraint_listener'), registration),
                      (0x30bcc0 if original else address(symbols, 'c_havok_constraint_entity_view::havok_entity_remove_constraint_listener'), removal)]
             constructed = execute(uc, 0x319110 if original else constructor, data,
                                   [WORLD, first, second], OBJECT, hooks)

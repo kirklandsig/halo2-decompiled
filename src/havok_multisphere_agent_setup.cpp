@@ -33,8 +33,8 @@ c_havok_multisphere_agent::c_havok_multisphere_agent(s_havok_transform_agent_sid
 		child.key = i;
 		s_havok_dispatch *table = *input;
 		// Both shapes use the same virtual type query to select the factory.
-		long sphere_type = ((c_havok_transform_type_view *)child.shape)->type();
-		long other_type = ((c_havok_transform_type_view *)other_body->shape)->type();
+		long sphere_type = ((c_havok_shape_type_view *)child.shape)->type();
+		long other_type = ((c_havok_shape_type_view *)other_body->shape)->type();
 		havok_create_handler_proc handler = table->create[sphere_type][other_type];
 		c_havok_child_agent *agent = handler(&child, other_body, input, manager);
 		if (agent)

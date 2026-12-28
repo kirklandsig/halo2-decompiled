@@ -116,7 +116,7 @@ bool game_engine_is_blackout_held(long user_index)
 
 	if (game_engine_get())
 	{
-		result = (g_multiplayer_match_state->fade_flags & (1 << user_index)) != 0;
+		result = (g_multiplayer_match_state->geometry_wait_flags & (1 << user_index)) != 0;
 	}
 	return result;
 }

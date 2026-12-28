@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
 
-/* Builds a collision BSP's surface collection, search tree and wrapper in the tag's own storage.
+/* Builds the shapes through which the physics library tests the surfaces of a collision BSP (binary space
+   partition tree): a collection of the surfaces, a search tree over it and a wrapper that makes the tree a
+   single child. All three lie in the tag's own storage.
    Collision models and instances of level geometry use the same construction. */
 
 #include "structure_geometry.h"
@@ -13,20 +15,19 @@
 #include <new>
 #include "level_collision_shape.h"
 
-enum
-{
-	k_tag_shape_reference_count = 0x80
-};
-
-// The collection and the tree start with the tag's reference count. The wrapper adds one reference to the tree.
+// The search tree over the surfaces. It has the same class as the trees of physics models.
 typedef c_physics_model_shape_tree c_bsp_shape_tree;
 
+// The tree as the single child of another shape. The wrapper adds one reference to the tree.
+// The tag owns all three shapes, so nothing may delete them. They start with 128 references
+// (k_tag_shape_reference_count), and a release does not bring that to zero, where havok_reference_remove resets or
+// deletes a shape.
 class c_collision_bsp_tree_wrapper : public c_havok_child_shape_wrapper
 {
 public:
 	c_collision_bsp_tree_wrapper(c_bsp_shape_tree *child) : c_havok_child_shape_wrapper((c_havok_reference_counted *)child)
 	{
-		reference_count = k_tag_shape_reference_count;
+		reference_count = c_bsp_surface_collection::k_tag_shape_reference_count;
 	}
 };
 

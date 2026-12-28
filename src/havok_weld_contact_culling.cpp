@@ -1,7 +1,9 @@
 // @flags /O2 /GL-
-// The convex welder checks candidates against nearer contacts and points already in each
-// part's contact manifold, the set of points kept between steps. Hidden candidates move
-// to the end of the array so the welder can still refresh every part's manifold.
+// Moves contacts hidden by another contact to the end of the convex welder's array.
+// Each entry is a candidate: one convex part of a shape with the contact found there, if any.
+// The welder checks candidates against nearer contacts and points already in each part's contact
+// manifold, the set of points kept between steps. Hidden candidates stay in the array so the
+// welder can still refresh every part's manifold.
 // havok_weld_cull_hidden_contacts tests one contact against the remaining candidates.
 #include "havok_weld_entry.h"
 
@@ -41,9 +43,9 @@ struct s_havok_weld_candidate_view
 	long agent;
 	long child_geometry;
 	long shape_key;
-	// The welder sets is_weldable to 1 for a vertex or edge contact on the child part.
-	// Other contacts can hide those candidates but cannot themselves be culled.
-	char is_weldable;
+	// The welder sets can_be_hidden to 1 for a vertex or edge contact on the child part.
+	// Other contacts can hide those candidates but always stay in view themselves.
+	char can_be_hidden;
 	char has_contact;
 };
 
@@ -51,7 +53,8 @@ CHECK_SIZE(s_havok_weld_surface_view, sizeof(s_havok_weld_surface));
 CHECK_OFFSET(s_havok_weld_candidate_view, surface, 0x50);
 CHECK_SIZE(s_havok_weld_candidate_view, sizeof(s_havok_weld_candidate));
 
-// Moves weldable candidates hidden by one contact's ray to the end of the range and returns the new end.
+// Moves candidates hidden by one contact's ray to the end of the range and returns the new end.
+// Only candidates with can_be_hidden set, the vertex and edge contacts, are tested.
 // The ray starts at the contact and follows its surface normal.
 // The range includes first and excludes end. Hidden entries stay in the array
 // at and beyond the returned end index.
@@ -62,7 +65,7 @@ int c_havok_contact_welding_test::havok_weld_cull_hidden_contacts(s_havok_weldin
 	for (int i = first; i < end;)
 	{
 		s_havok_weld_candidate_view *data = (s_havok_weld_candidate_view *)entries->data;
-		if (data[i].is_weldable == 1 && !havok_weld_contact_is_visible(ray, &entries->data[i].surface, limits).value)
+		if (data[i].can_be_hidden == 1 && !havok_weld_contact_is_visible(ray, &entries->data[i].surface, limits).value)
 		{
 			s_havok_weld_candidate_view &last = data[end - 1];
 			s_havok_weld_candidate_view &current = data[i];

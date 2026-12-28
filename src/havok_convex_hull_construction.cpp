@@ -1,15 +1,17 @@
 // @flags /O2 /GL- /GX
-// A convex hull stores its planes and packs its vertices in groups of four, with each coordinate
-// in a separate vector. The centre and half extents describe the box around the vertices.
+// Builds a heap-allocated convex hull, the class c_shape_arrays, from a description.
+// The hull stores its planes and packs its vertices in groups of four, with each coordinate
+// in a separate vector. The center and half extents describe the box around the vertices.
 // After construction, the allocated shapes forward queries to c_convex_shape and
-// c_shape_array_members, which read the same fields in shapes stored in physics models.
+// c_model_hull_shape, which read the same fields in shapes stored in physics models.
 #include "allocated_hull_shape.h"
 #include "havok_point_array_bounds.h"
 #include "havok_rounded_shape_types.h"
 
 #define k_hull_vertices_per_block 4
 
-// Construction reads s_havok_convex_hull_description only through the plane count.
+// The start of s_havok_convex_hull_description in havok_hull_description_export.cpp, up to the plane count.
+// Construction reads nothing after that count.
 struct s_havok_hull_creation_info
 {
 	long user_value;
@@ -67,6 +69,8 @@ c_shape_arrays::c_shape_arrays(void const *description) :
 
 struct s_havok_rounded_shape_type;
 
+// The virtual functions of c_allocated_convex_shape and c_shape_arrays. Each calls the function that answers
+// the same question for the shapes stored in physics models.
 void *c_allocated_convex_shape::get_type_descriptor()
 {
 	return ((c_havok_shape_descriptor_provider *)this)->havok_radius_shape_get_type();
@@ -85,38 +89,38 @@ void c_allocated_convex_shape::collect_hit(void const *ray, s_shape_query_body c
 
 void *c_shape_arrays::get_type_descriptor()
 {
-	return ((c_shape_array_members *)this)->c_shape_array_members::get_type_descriptor();
+	return ((c_model_hull_shape *)this)->c_model_hull_shape::get_type_descriptor();
 }
 
 void c_shape_arrays::get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const
 {
-	((c_shape_array_members const *)this)->c_shape_array_members::get_bounds((__m128 const *)transform, tolerance, (__m128 *)out);
+	((c_model_hull_shape const *)this)->c_model_hull_shape::get_bounds((__m128 const *)transform, tolerance, (__m128 *)out);
 }
 
 c_havok_ray_test_result c_shape_arrays::cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const
 {
 	c_havok_ray_test_result result;
-	result.value = ((c_shape_array_members const *)this)->c_shape_array_members::cast_ray(
+	result.value = ((c_model_hull_shape const *)this)->c_model_hull_shape::cast_ray(
 		(s_havok_hull_ray const *)ray, hit).value;
 	return result;
 }
 
 __m128 *c_shape_arrays::get_vertices(__m128 *out) const
 {
-	return ((c_shape_array_members const *)this)->c_shape_array_members::get_vertices(out);
+	return ((c_model_hull_shape const *)this)->c_model_hull_shape::get_vertices(out);
 }
 
 void c_shape_arrays::get_support(__m128 const *direction, __m128 *out) const
 {
-	((c_shape_array_members const *)this)->c_shape_array_members::get_support(direction, out);
+	((c_model_hull_shape const *)this)->c_model_hull_shape::get_support(direction, out);
 }
 
 void c_shape_arrays::gather(unsigned short const *indices, int count, __m128 *out) const
 {
-	((c_shape_array_members const *)this)->c_shape_array_members::gather(indices, count, out);
+	((c_model_hull_shape const *)this)->c_model_hull_shape::gather(indices, count, out);
 }
 
 void c_shape_arrays::get_first_vertex(s_havok_first_shape_vertex *out) const
 {
-	((c_shape_array_members const *)this)->c_shape_array_members::get_first_vertex(out);
+	((c_model_hull_shape const *)this)->c_model_hull_shape::get_first_vertex(out);
 }

@@ -4,7 +4,8 @@
 // The box half extents widen each cell along the path. At each eligible leaf (a cell with a shape key),
 // the moving shape and the leaf shape select the collision test.
 // Nearly all of the file is one function, havok_grid_walk_sweep_cells, a loop over the commands. Its cases meet at
-// four labels: split chooses between two children, bounds clips the path to a cell, record_value
+// five labels: split_with_byte_offset reads the distance to the second child and runs on into split,
+// split follows one child or visits both, bounds clips the path to a cell, record_value
 // stores a value and reached tests a leaf.
 #include <xmmintrin.h>
 #include "havok_shuffle_orders.h"
@@ -206,6 +207,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 		{
 		// Diagonal splits project both endpoints onto a sum or difference of coordinates.
 		// Multiply each limit by the number of axes, then subtract 255 for each negative term.
+		// For two axes, the reach of the box is the sum of its half extents on them, doubled like the limits.
 		case _havok_tree_command_split_y_plus_z:
 			reach = walk->half_extents.value.m128_f32[2] + walk->half_extents.value.m128_f32[1];
 			reach += reach;

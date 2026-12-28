@@ -1,4 +1,5 @@
 // @flags /O2 /GL-
+// Copies a convex hull into a hull description, from which a hull can be constructed again.
 // A convex hull is the smallest convex shape enclosing its vertices.
 // A hull description stores the user value, radius and face planes alongside one vector per vertex.
 
@@ -14,7 +15,8 @@
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_hull_export_array, __m128);
 
 // Export resizes both arrays. s_havok_default_hull_info initializes their storage and
-// c_havok_hull_description_storage releases it. Construction reads only through planes.size.
+// c_havok_hull_description_storage releases it. The constructor of c_shape_arrays in
+// havok_convex_hull_construction.cpp builds a hull from a description. It reads no field after planes.size.
 struct s_havok_convex_hull_description : s_havok_shape_export_values
 {
 	s_havok_hull_export_array vertices;

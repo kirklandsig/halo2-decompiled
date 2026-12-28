@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 // The group assault lets actors with a target attack in melee, evade, take cover or hold position
-// while the shared assault is active.
+// while the shared assault is active. ai_assault_update in ai_assault.cpp starts and ends that assault.
 
 #include "actor_behavior_group_assault.h"
 #include "actor_behavior.h"
@@ -8,13 +8,17 @@
 #include "ai_assault.h"
 #include "props.h"
 
+// What the group assault returns to end and to continue. The names also mention a release because the behavior that
+// releases a creature (actor_behavior_release_creature_spawn.cpp) returns the same two variables.
 short g_actor_assault_and_release_done = NONE;
 short g_actor_assault_and_release_continue = k_actor_result_continue;
 
 short __stdcall actor_behavior_group_assault_priority(long actor_index);
-short __stdcall actor_behavior_group_assault_evaluate(long actor_index, s_slot *slot, bool active);
+short __stdcall actor_behavior_group_assault_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte);
 short __stdcall actor_behavior_group_assault_choose(long actor_index, short level, t_slot_choice_argument candidate_slot);
 
+// The first two children are triggers. _behavior_cover_melee selects _behavior_melee.
+// _behavior_evade_trigger requests the dodge itself.
 s_slot_child g_actor_behavior_group_assault_children_table[] =
 {
 	{_behavior_cover_melee, k_child_can_interrupt_flag, NONE, {0}, 0.f, 0, 0},
@@ -50,7 +54,7 @@ short __stdcall actor_behavior_group_assault_priority(long actor_index)
 
 // Continues the group assault while the shared assault is active and the actor has a target.
 // @retail 0x2570b0
-short __stdcall actor_behavior_group_assault_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_group_assault_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	short result = g_actor_assault_and_release_done;
 

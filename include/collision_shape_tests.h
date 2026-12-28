@@ -25,7 +25,7 @@ struct s_shape_header
 	long object_index;
 	long bsp_key;
 	long surface_index;
-	byte surface_flags;
+	byte surface_flags; /* k_surface_breakable_flag and the other surface flags in collision_flags.h */
 	byte breakable_index;
 	short material_index;
 };
@@ -68,7 +68,7 @@ struct s_prism_shape
 };
 
 /* The shapes near a query, listed by kind. The builders use the named counts and the tests index the same
-   counts by shape type. */
+   counts by shape type (e_collision_shape_type in collision_queries.h). */
 struct s_collision_shape_collection
 {
 	union

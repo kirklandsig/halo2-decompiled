@@ -9,7 +9,7 @@
    setting. The renderer clamps the other values except the pass count to [0, 1]. */
 struct s_bloom_overrides
 {
-	bool is_enabled;
+	bool is_enabled; /* While clear, the bloom pass ignores the values below. */
 	bool reset_requested; /* The next cutscene bloom pass clears all overrides. */
 	byte unknown02[2];
 	real blur_pass_count; /* A fraction narrows the last pass. Negative counts other than -1 become zero. */
@@ -21,7 +21,7 @@ struct s_bloom_overrides
 	bool discards_destination; /* Replaces the view with the glow. */
 	bool unused_script_flag; /* Built-in script function 898 (hs_bloom_set_unused_flag) sets it. The bloom pass never reads it and clears it only on reset. */
 	byte unknown1b;
-	real composite_alpha; /* Scales the glow mask. Defaults to 1. */
+	real composite_alpha; /* Scales the glow of the mask in the view's alpha, as strength scales that of the colors. Defaults to 1. */
 	real blur_alpha_boost; /* Each blur pass multiplies mean alpha by 1 + blur_alpha_boost. Defaults to 0.4. */
 };
 

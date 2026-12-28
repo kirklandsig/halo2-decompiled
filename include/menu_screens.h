@@ -1,7 +1,9 @@
 /* The loaders of the campaign, multiplayer, settings and Xbox Live screens. Except for screen_load_none, each creates
    its screen, queues it in the window that the parameters name and returns it. The window must fit the channel (the
    screen layer in e_window_channel, such as menus, submenus or dialogs): if the window manager finds none, it frees
-   the screen, and the pointer that the loader still returns leads nowhere. */
+   the screen, and the pointer that the loader still returns leads nowhere.
+   Most of the loaders are in menu_screens.cpp. session_lobby_screen_load is in session_lobby_screen.cpp. The loaders
+   for sending a message are in xbox_live_message_send_screen.cpp. */
 
 #ifndef MENU_SCREENS_H
 #define MENU_SCREENS_H
@@ -53,8 +55,8 @@ c_ui_screen *__stdcall profile_edit_screen_load_new(s_screen_parameters *paramet
 /* Creates and queues the editor for an existing profile. */
 c_ui_screen *__stdcall profile_edit_screen_load_existing(s_screen_parameters *parameters);
 
-/* Returns null without opening a screen. The postgame report builds its own tabs and cannot reopen them
-   separately. */
+/* Opens nothing and returns null. A screen that cannot reopen by itself returns this function from get_load_proc.
+   The tabs of the postgame report and of the Y menu do so, because the screen around them creates them. */
 c_ui_screen *__stdcall screen_load_none(s_screen_parameters *request);
 
 /* Creates and queues the lobby screen where a party gathers before a game. */

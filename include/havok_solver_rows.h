@@ -23,7 +23,7 @@
 struct s_havok_jacobian_body_input
 {
 	unsigned char kind;
-	unsigned char metadata[11]; /* No motion writes these bytes, and no builder reads them. */
+	unsigned char unknown01[11]; /* No motion writes these bytes, and no builder reads them. */
 	unsigned char uses_world_angular_axes; /* Set if a world axis can be used without turning it by the axes. */
 	unsigned char padding_before_velocities[3];
 	__m128 linear_velocity;

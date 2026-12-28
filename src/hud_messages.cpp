@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* A script enables a campaign modifier by requesting its one-time HUD message. */
+/* Enables the campaign modifiers, listed as skulls in docs/README.md. A script enables one by requesting its one-time
+   HUD message. The message queue itself is in hud_message_display.cpp. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -33,7 +34,8 @@ long const g_hud_message_string_ids[k_campaign_modifier_message_count] =
 	0 /* same noise has no message text */
 };
 
-/* The globals tag supplies a single sound for all the messages. */
+/* The player information block of the globals tag, as far as this file reads it: a single sound for all the
+   messages. */
 struct s_hud_message_sounds
 {
 	byte unknown000[0x118];

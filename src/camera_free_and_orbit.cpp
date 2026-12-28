@@ -82,7 +82,8 @@ void __stdcall camera_orbit_on_update(void *state, void *input, void *output)
 	camera_command_make_valid(command);
 }
 
-// User zero shares the position at the start of the director state with the free camera.
+// Points to the position at the start of user zero's director state, or is NULL before camera_director_initialize
+// sets it. The free camera keeps its position there, and camera_free_set_reference_object reads it.
 point3f *g_camera_director_primary_state;
 
 /* The object that the free camera moves along with (NONE for none) and the camera's position in the space of that

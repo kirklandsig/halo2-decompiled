@@ -70,7 +70,7 @@ public:
 // @retail 0x2da9f0
 void c_havok_contact_speed_limiter::havok_on_world_destroyed(void *world_)
 {
-	((c_havok_world_listener_list *)world)->detach(static_cast<c_havok_world_removal_listener *>(this));
+	((c_havok_world_destruction_listener_list *)world)->detach(static_cast<c_havok_world_removal_listener *>(this));
 	((c_havok_world_contact_unsubscription *)world)->havok_world_remove_contact_listener(
 		(c_havok_world_contact_listener *)static_cast<c_havok_contact_event_listener *>(this));
 	world = 0;
@@ -118,7 +118,7 @@ c_havok_contact_speed_limiter::~c_havok_contact_speed_limiter()
 {
 	if (world)
 	{
-		((c_havok_world_listener_list *)world)->detach(static_cast<c_havok_world_removal_listener *>(this));
+		((c_havok_world_destruction_listener_list *)world)->detach(static_cast<c_havok_world_removal_listener *>(this));
 		((c_havok_world_contact_unsubscription *)world)->havok_world_remove_contact_listener(
 			(c_havok_world_contact_listener *)static_cast<c_havok_contact_event_listener *>(this));
 	}

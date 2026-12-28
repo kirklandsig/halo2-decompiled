@@ -9,9 +9,9 @@ extern float g_havok_default_convex_radius;
 
 // @retail 0x2dbfc0
 c_havok_swept_shape::c_havok_swept_shape(long wrapped_shape, void *owner, float initial_speed_threshold)
-	: c_havok_sweep_radius_base(g_havok_default_convex_radius), child((c_havok_sweep_radius_base *)wrapped_shape)
+	: c_havok_typed_rounded_shape_base(g_havok_default_convex_radius), child((c_havok_typed_rounded_shape_base *)wrapped_shape)
 {
-	c_havok_sweep_radius_base *child_ = (c_havok_sweep_radius_base *)wrapped_shape;
+	c_havok_typed_rounded_shape_base *child_ = (c_havok_typed_rounded_shape_base *)wrapped_shape;
 	sweep_offset = _mm_setzero_ps();
 	child_->reference_count++;
 	owner_body = (long)owner;

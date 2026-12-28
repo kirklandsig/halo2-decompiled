@@ -6,6 +6,6 @@
 // @retail 0x2d9090
 c_havok_text_stream::c_havok_text_stream(c_havok_referenced_object *object)
 {
-	stream = object;
+	destination = object;
 	object->reference_count++;
 }

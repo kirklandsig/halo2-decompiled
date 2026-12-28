@@ -28,9 +28,19 @@ struct s_slot
 	byte local_variables[k_slot_local_bytes];
 };
 
+/* Where among its group's children a requested behavior is tried. */
+enum e_insertion_mode
+{
+	_insertion_first = 0,
+	_insertion_before = 1,
+	_insertion_replace = 2,
+	_insertion_after = 3,
+	_insertion_last = 4
+};
+
 /* A request to run a behavior. actor_behavior_queue_request offers it as an extra child of group_type.
-   insertion_mode puts it first (0), before (1), in place of (2), after (3) or last (4).
-   Modes 1 to 3 refer to the child of type reference_behavior_type. */
+   insertion_mode (e_insertion_mode) puts it first, before, in place of, after or last.
+   Before, in place of and after refer to the child of type reference_behavior_type. */
 struct s_slot_entry
 {
 	short type; /* NONE for an empty request */

@@ -1,4 +1,4 @@
-/* The dispatcher uses these callbacks for pairs of convex shapes. */
+/* Registers the callbacks that the collision dispatcher uses for pairs of convex shapes. */
 
 #ifndef HAVOK_CONVEX_AGENT_REGISTRATION_H
 #define HAVOK_CONVEX_AGENT_REGISTRATION_H

@@ -358,10 +358,10 @@ static inline void permutation_choice_add_default(s_permutation_choice *choice, 
 
 // Chooses a look for each region of a new object, at random by weight, from what the variant offers or else from
 // the permutations that allow random selection. If there are none, uses the first one.
-// Regions in fixed_region_mask get no look.
+// Regions in hidden_region_mask get no look.
 // @retail 0x16d280
 void render_model_choose_permutations(long model_index, long variant_index, char *permutation_indices,
-	s_region_permutation_choice *region_choices, dword fixed_region_mask)
+	s_region_permutation_choice *region_choices, dword hidden_region_mask)
 {
 	s_model_tag_view *definition = (s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 	long region_index;
@@ -430,7 +430,7 @@ void render_model_choose_permutations(long model_index, long variant_index, char
 		}
 
 		// Fixed regions keep the empty selection.
-		if (!(fixed_region_mask & (1 << region_index)))
+		if (!(hidden_region_mask & (1 << region_index)))
 		{
 			long choice_index = permutation_choice_pick_weighted(count, choices);
 

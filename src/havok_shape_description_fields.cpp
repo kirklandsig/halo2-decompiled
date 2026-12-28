@@ -1,8 +1,9 @@
 // @flags /O2 /GL-
-// Many shape descriptions start with the user value followed by the radius or the child shape.
-// This file copies these two fields from a shape and starts an empty description for a wrapper.
+// Many shape descriptions, the records from which shapes are created, start with a user value, a number for the
+// game's own use, followed by a radius or a child shape. This file copies these two fields from a shape and
+// clears them at the start of a tree shape's description.
 
-#include "havok_sweep_settings.h"
+#include "havok_shape_descriptions.h"
 #include "havok_shape_export.h"
 #include "shape_user_value.h"
 
@@ -15,10 +16,10 @@ void c_havok_shape_export_view::havok_shape_export_common_fields(s_havok_shape_e
 	out->radius_or_child = radius_or_child;
 }
 
-// Initializes a wrapper description with a zero user value and no child shape.
-// The base s_havok_shape_description constructor sets the user value to zero.
+// Starts the description of a shape that refers to one child, such as a tree shape, with no child.
+// The constructor of the base, s_havok_shape_description, sets the user value to zero.
 // @retail 0x2fc500
-s_havok_empty_shape_pair::s_havok_empty_shape_pair()
+s_havok_shape_reference_description::s_havok_shape_reference_description()
 {
 	child = 0;
 }

@@ -134,7 +134,7 @@ static void port_test(void)
 	port_check(menus == port_map_pieces + 1 + port_other_steps, "one piece for each picture of the menus");
 
 	port_copy_begins();
-	port_check(map_request_and_wait("", _map_request_wait_required), "the loading screen waits for the map");
+	port_check(map_copy_request_by_mode("", _map_request_wait_required), "the loading screen waits for the map");
 	printf("%lu milliseconds and %ld pictures of the loading screen\n", port_now, port_pictures);
 	port_check(port_now < 2 * port_map_pieces * port_disk_milliseconds + port_other_steps * port_picture_milliseconds,
 		"most of the wait is the disk's");

@@ -23,7 +23,8 @@ union vector3f;
    Rebuilds the body on a change into or out of ragdoll or either animation mode. */
 void __fastcall character_physics_set_mode(void *state, long mode);
 
-/* Finds support for walkers and ragdolls. The carrier is the object that the character stands on.
+/* Finds support for walkers and ragdolls. The current carrier is an object that may support the character.
+   The settled carrier is the last one that contact confirmed (s_character_motion_header).
    When no carrier is settled, a matching walking contact confirms the current carrier.
    A change to another carrier leaves the settled index in place. Losing the carrier clears it.
    Animation tracking saves the body position. All modes except walking and ragdoll report no ground
@@ -33,9 +34,10 @@ void __fastcall character_physics_update_contacts(
 
 /* Fills in the input for walking: the support's last transform, the ground normal, the fraction of stun
    recovery remaining and the speeds.
-   With player speeds outside scripted animation, crouch runs from 0 standing to 1 crouching.
-   The air uses standing speeds. In this branch limited allows only positive forward input. bipeds.cpp sets
-   it while the biped is in _animation_mode_after_script. */
+   If the movement definition asks for player speeds and no scripted animation is active, the speeds come from
+   the globals tag. Only then do crouch and limited count. crouch blends the speeds from 0 standing to
+   1 crouching, but the air uses standing speeds. limited allows only positive forward input, at a speed of its
+   own. bipeds.cpp sets it while the biped is in _animation_mode_after_script. */
 void __fastcall character_physics_set_walking_input(
 	s_biped_movement_input *movement_input, void *physics, bool scripted_animation, bool limited,
 	bool has_external_force, real stun_fraction, real crouch);

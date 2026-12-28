@@ -71,6 +71,7 @@ enum
 	k_any_alert_on_foot_or_driver_mask = 0xfff,
 	k_target_search_states = 0xffc, /* Alert states 2 through 9 on foot or driving. */
 	k_any_alert_driver_mask = 0xbff,
+	k_alert_driver_mask = 0xbfe, /* Alert states 1 through 9 driving. */
 	k_any_alert_on_foot_mask = 0x7ff,
 	k_alert_states_2_to_9 = 0x1ffc, /* On foot, driving or riding as a passenger. */
 	k_behavior_alert_states = 0x1ff8, /* Alert states 3 through 9 in any movement mode. */
@@ -157,7 +158,7 @@ enum
 	_behavior_player_vehicle = 0x4d,
 	_behavior_vehicle_reentry = 0x4e,
 	_behavior_vehicle_seek = 0x4f,
-	_behavior_take_vehicle = 0x50,
+	_behavior_boarding_vehicle = 0x50,
 	_behavior_vehicle_combat = 0x51,
 	_behavior_vehicle_charging = 0x52,
 	_behavior_vehicle_ram = 0x53,
@@ -212,8 +213,7 @@ enum
 enum
 {
 	k_joint_invitation_priority = 3,
-	k_joint_pair_size = 2,
-	_joint_running = 1
+	k_joint_pair_size = 2
 };
 
 /* Default score for equally preferred guests. Excess guests with the lowest scores
@@ -270,16 +270,16 @@ CHECK_OFFSET(s_retreat_group_slot, threat_prop_ref_index, 0x10);
 CHECK_OFFSET(s_retreat_group_slot, callout_type, 0x14);
 
 /* The requesting behavior can supply a threat actor and minimum duration. Otherwise retreat
-   requires a current threat and sets no minimum. A successful start clears search_flag_byte,
-   also named search_flag. With a current threat reference, the firing position search copies
-   this byte as retreat_search_flag. Otherwise it uses the remembered actor's position. */
+   requires a current threat and sets no minimum. A successful start clears unused_search_flag.
+   No code sets it, and no code reads the copy in the request for a firing position. With a current threat reference
+   that search runs from the threat, otherwise from the remembered actor's position. */
 struct s_actor_retreat_route
 {
 	short forced_retreat_ticks;
 	union
 	{
-		byte search_flag_byte;
-		bool search_flag;
+		byte unused_search_flag_byte;
+		bool unused_search_flag;
 	};
 	bool needs_new_position;
 	s_reference destination_reference; /* g_firing_position_none if no destination is set. */

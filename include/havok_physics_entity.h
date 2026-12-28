@@ -1,8 +1,8 @@
-/* A rigid body starts as a physics entity with a material, a contact delay and an optional name in the object
-   registry. */
+/* The physics entity, the base class of a rigid body. An entity has a material, a delay between its contact
+   reports and an optional name in the object registry. */
 
-#ifndef HAVOK_TAGGED_OBJECTS_H
-#define HAVOK_TAGGED_OBJECTS_H
+#ifndef HAVOK_PHYSICS_ENTITY_H
+#define HAVOK_PHYSICS_ENTITY_H
 
 #include "havok_entity_registry.h"
 #include "havok_referenced_objects.h"

@@ -6,7 +6,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
-#include "object_default_placement.h"
+#include "object_placement_flags.h"
 #include "object_tag_definitions.h"
 #include "creature_datum.h"
 #include "scenario_flocks.h"
@@ -30,7 +30,7 @@
 // Adds axis times scale to direction. scenario_flocks.cpp has the body.
 inline void flock_add_direction(vector3f const *axis, real scale, vector3f *direction);
 
-// Clears each stored wander direction that opposes the correction.
+// Clears each stored wander direction that points against direction, the push from the boundary or a threat.
 // The creature gradually turns from its previous random direction toward its current one.
 // Clearing either direction affects later ticks. This tick's wander is already in the heading.
 PRIVATE __forceinline void flock_cancel_opposing_wander(s_flock_member *member, vector3f const *direction)
@@ -65,7 +65,8 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 
 // Sets a flock member's requested heading and speed. After wander, boundary steering and threat avoidance, the
 // remaining steering strength goes to separation, alignment, the neighbors' center and the destination, in that order.
-// Can reposition the member or mark it for deletion.
+// Can reposition the member or mark it for deletion. A creature that is attached to another object or has no flock
+// controller keeps its request.
 // @retail 0x294380
 void flock_member_update_steering(long flock_index, long member_object_index)
 {
@@ -269,6 +270,7 @@ void flock_member_update_steering(long flock_index, long member_object_index)
 	}
 
 	// A fleeing creature takes the faster of the two speeds.
+	// movement is relative to the creature, so i is its speed forward.
 	if (!(speed > avoidance_speed))
 		speed = avoidance_speed;
 	movement.i = speed;

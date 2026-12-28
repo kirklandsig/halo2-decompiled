@@ -7,7 +7,7 @@
 #include "vector_products.h"
 #include "globals.h"
 #include "slot_handler.h"
-#include "object_default_placement.h"
+#include "object_placement_flags.h"
 #include "swarm_body_attachment.h"
 #include "vector_magnitudes.h"
 #include "object_attachment.h"
@@ -17,7 +17,6 @@
 
 enum
 {
-	_creature_controller_swarm = 0,
 	_animation_body_takeover = 0x60005b6
 };
 

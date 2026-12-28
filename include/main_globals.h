@@ -30,10 +30,10 @@ struct s_main_globals
 	byte revert_pending;  /* Asks for the last checkpoint to be restored. */
 	byte save_map;  /* Write the next checkpoint. */
 	byte quit_game;  /* Save and return to the menus. The main loop keeps running. */
-	byte player_revert_pending;  /* The cutscene must allow this before it becomes revert_pending. */
+	byte player_revert_pending;  /* A player asks for the last checkpoint. The cutscene must allow this before it becomes revert_pending. */
 	byte switch_structure_bsp;  /* Asks for the section of the map in requested_bsp_index. */
 	byte preserves_revert_sounds;  /* Keeps music across a checkpoint restore, and loops whose sound
-	                                  class has the send mode _sound_class_send_split. */
+	                                  class uses separate front and rear effect levels (_sound_class_send_split). */
 	byte preserves_cinematic_music;  /* Cinematic music needs both flags to keep playing. */
 	byte profile_save_pending;
 	byte unknown77;

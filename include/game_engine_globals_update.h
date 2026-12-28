@@ -1,4 +1,6 @@
-/* Defines the five groups of match settings that start every multiplayer game type's network update.
+/* The state of a match that the host sends to clients in every multiplayer game type. It has five groups: the
+   teams and their bases, the round state, the finish flag, the round number and the round clock. They start
+   the network update of each game type. The comments call them the match settings or shared settings.
    The host can send each group independently. Juggernaut adds a mask of the players who are juggernauts. */
 
 #ifndef GAME_ENGINE_GLOBALS_UPDATE_H
@@ -26,11 +28,13 @@ enum
 
 class c_game_engine_entity_definition;
 
-/* The packet carries unsigned round values. The reader stores them in signed fields.
+/* The match settings as the packet writer and reader use them.
+   The packet carries unsigned round values. The reader stores them in signed fields.
    It subtracts one from the clock, so zero in the packet means NONE.
    The enclosing mode update supplies the two bytes after this record.
-   The host assigns map bases to teams. Only teams in play can be selectable, only selectable teams
-   can have participated and only participating teams can still have players. */
+   The host assigns map bases to teams. teams_in_play has the teams chosen for the match, selectable_teams
+   those that received a base, participating_teams those that have had players and playing_teams those that
+   still have players. In this order, each mask can only have teams of the one before it. */
 struct s_game_engine_globals_update
 {
 	word teams_in_play;
@@ -47,7 +51,8 @@ struct s_game_engine_globals_update
 
 CHECK_SIZE(s_game_engine_globals_update, 0x22);
 
-/* The engine stores the same fields as s_game_engine_globals_update with unsigned round
+/* The match settings as the game engines fill and apply them, in build_shared_settings and
+   apply_shared_settings. The fields are the same as in s_game_engine_globals_update with unsigned round
    values. Initialization clears the two trailing bytes. Later updates leave them alone. */
 struct s_engine_settings
 {

@@ -1,12 +1,16 @@
 // @flags /O2 /GL-
-// Contact queries and linear casts first update the agents for children that might touch
-// the other shape. Timing marks separate this tree search from the narrow phase, where
-// each agent tests its child.
+// Two tests of another shape against a tree shape, which finds its many child shapes with a search tree.
+// havok_tree_agent_collect_contacts collects the contacts. havok_tree_agent_linear_cast tests a movement along a
+// straight path for hits. The agent of the pair keeps one more agent, an object that tests two shapes, for each
+// child near the other shape. Both functions first update this list and then let each child's agent test its child.
+// Timing marks separate the search of the tree ("LtBvTree") from these tests ("StNarrowPhase") and end the
+// list ("lt"). havok_timer_marks.h explains the labels.
 #include "havok_agent_queries.h"
 #include "havok_timer_marks.h"
 #include "havok_tree_commands.h"
 
-// Only the child lookup is called through this view of the collection.
+// The virtual functions of a shape. This view serves the tree shape, its collection and the child shapes alike.
+// Only part, the child lookup of the collection, is called through it.
 class c_havok_part_container
 {
 public:
@@ -36,6 +40,7 @@ public:
 	c_havok_part_container const *container;
 };
 
+// One side of a tested pair: a shape, its key in the parent, where it lies, and the parent.
 struct s_havok_part_container_side
 {
 	c_havok_part_container const *shape;
@@ -85,8 +90,8 @@ void c_havok_tree_contact_view::havok_tree_agent_collect_contacts(
 	havok_timer_try_append("lt");
 }
 
-// Casts the moving shape against each candidate child and reports path hits to the first collector.
-// The swept bounds cover the whole path. The optional second collector receives contacts
+// Casts the moving shape against each candidate child and reports the hits along the path to collector.
+// The candidates come from bounds that cover the whole path. The optional start_collector receives contacts
 // whose distance at the starting position is less than the query tolerance.
 // @retail 0x2ea530
 void c_havok_tree_linear_cast::havok_tree_agent_linear_cast(

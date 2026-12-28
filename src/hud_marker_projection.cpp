@@ -53,8 +53,8 @@ static __forceinline long marker_viewer_root(void)
 #define k_marker_scale_per_pixel 0.03125f
 #define k_marker_scale_per_world_unit 0.1f
 
-// Draws a marker's pointer and icons. Inside the view, the icons sit above the pointer
-// and can have a border. At the edge, they sit behind the outward pointer without a border.
+// Draws one marker, which list describes: its pointer and up to two icons. Inside the view, the icons sit above the
+// pointer and can have a border. At the edge, they sit behind the outward pointer without a border.
 // @retail 0x24e59f
 void __stdcall hud_marker_draw_list(s_marker_list *list)
 {
@@ -84,7 +84,8 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 
 	/* The point on the screen, as an offset from the center of the view in halves of its size. */
 	// The camera starts with the world-to-camera transform. In camera space the point
-	// gives a direction from the eye, which the projection takes as a unit vector.
+	// gives a direction from the eye. The projection divides by the depth, so the unit length does not change its
+	// result.
 	vector3f transformed;
 	transform4x3f_apply_point((transform4x3f const *)&g_render_view_storage.projection.camera, &point, &transformed.xyz);
 	vector3f_normalize_get_length(&transformed);
@@ -106,7 +107,8 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	}
 	else
 	{
-		// When projection fails, the camera axes still give the direction to the edge.
+		// The projection returns false for every point outside the view, beside it or behind the eye.
+		// The camera axes still give the direction to the edge.
 		normalized.x = transformed.i;
 		normalized.y = 0.0f - transformed.j;
 		projected_inside_view = false;
@@ -120,8 +122,9 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	real ex = half_height * normalized.x;
 	real ey = half_width * normalized.y;
 
-	// The ellipse test uses normalized offsets but radii in pixels. A failed projection
-	// always takes this path, which scales the direction out to the ellipse.
+	// A failed projection always takes this path, which scales the direction out to the ellipse.
+	// The ellipse test compares normalized offsets, at most about 1 inside the view, with radii in pixels.
+	// A target inside the view therefore never meets it, even near a corner.
 	if (!projected_inside_view || half_extent_product * half_extent_product <= ey * ey + ex * ex)
 	{
 		placement.extra_width_fraction = 1.0f;

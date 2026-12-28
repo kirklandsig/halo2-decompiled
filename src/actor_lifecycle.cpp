@@ -494,10 +494,6 @@ enum
 {
 	k_character_swarm_flag = 1,
 	k_character_try_offhand_flag = 4,
-	k_vehicle_aim_along_facing_bit = 8,
-	k_vehicle_actor_steering_bit = 11,
-	k_vehicle_flight_bit = 12,
-	k_vehicle_strafe_bit = 13,
 	k_boarding_seat_bit = 11,
 	k_arc_unidentified_drive = 2 /* The drive type is unidentified. */
 };
@@ -742,9 +738,9 @@ void __stdcall actor_on_damage(long actor_index, word damage_type, long attacker
 					if (player_index != NONE)
 					{
 						short ai_player_slot = ai_player_index_get(player_index);
-						if (ai_player_slot == actor->attention_player_index || ai_player_slot == NONE)
+						if (ai_player_slot == actor->attention_player_slot || ai_player_slot == NONE)
 						{
-							actor->attention_player_index = ai_player_slot;
+							actor->attention_player_slot = ai_player_slot;
 							actor->player_attention_ticks += (short)real_to_long((real)g_game_time_globals->ticks_per_second * k_nonhostile_hit_attention_seconds);
 						}
 					}
@@ -812,7 +808,7 @@ void __stdcall actor_on_damage(long actor_index, word damage_type, long attacker
 			// Insertion mode 0 asks the chooser to try fleeing first in the top group.
 			if (count >= limit)
 				actor_behavior_queue_request(actor_index, _behavior_flee_projectile, k_flee_request_ticks,
-					k_flee_request_priority, _behavior_top, NONE, 0 /* _insertion_first */);
+					k_flee_request_priority, _behavior_top, NONE, _insertion_first);
 		}
 	}
 }

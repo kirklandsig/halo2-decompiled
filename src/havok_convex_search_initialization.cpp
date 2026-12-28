@@ -99,16 +99,16 @@ void s_havok_convex_search_state::start(c_havok_pair_support_shape const *first,
 	__m128 direction = _mm_sub_ps(second_reference_in_first.value, first_reference_vertex);
 	s_havok_tagged_support_vertex first_vertex;
 	first->support(&direction, &first_vertex);
-	first_id = first_vertex.vertex.id;
+	vertex_id_0 = first_vertex.vertex.id;
 	direction = _mm_sub_ps(second_reference_in_first.value, first_vertex.point);
 	s_havok_turned_direction local_direction;
 	local_direction.inverse_rotate(transform, &direction);
 	local_direction.value = _mm_xor_ps(local_direction.value, *(__m128 const *)direction_sign_mask);
 	s_havok_tagged_support_vertex second_vertex;
 	second->support(&local_direction.value, &second_vertex);
-	second_id = second_vertex.vertex.id;
-	third_id = k_havok_unused_vertex_id;
-	fourth_id = k_havok_unused_vertex_id;
+	vertex_id_1 = second_vertex.vertex.id;
+	vertex_id_2 = k_havok_unused_vertex_id;
+	vertex_id_3 = k_havok_unused_vertex_id;
 	first_count = 1;
 	second_count = 1;
 	first_vertex_limit = first->vertex_limit();
@@ -117,13 +117,15 @@ void s_havok_convex_search_state::start(c_havok_pair_support_shape const *first,
 
 // Starts the closest-point search with the triangle's corners and one support vertex from the first shape.
 // The search turns the triangle normal toward that shape's first vertex and queries support along it.
+// This gives the vertex farthest out on that side of the triangle, not the one nearest the triangle.
+// start differs here. It queries the first shape along the direction toward the other shape.
 // Corner IDs are byte offsets.
 // @retail 0x2ff0c0
 void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pair_support_shape const *first, s_havok_pair_search_triangle const *triangle, c_query_transform const *transform)
 {
-	second_id = 0;
-	third_id = sizeof(__m128);
-	fourth_id = 2 * sizeof(__m128);
+	vertex_id_1 = 0;
+	vertex_id_2 = sizeof(__m128);
+	vertex_id_3 = 2 * sizeof(__m128);
 	s_havok_transformed_triangle_corner corners[k_havok_triangle_corner_count];
 	__m128 const *corner = triangle->corners;
 	s_havok_transformed_triangle_corner *placed = corners;
@@ -149,7 +151,7 @@ void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pai
 	}
 	s_havok_tagged_support_vertex vertex;
 	first->support(&normal, &vertex);
-	first_id = vertex.vertex.id;
+	vertex_id_0 = vertex.vertex.id;
 	first_count = 1;
 	second_count = k_havok_triangle_corner_count;
 	first_vertex_limit = first->vertex_limit();

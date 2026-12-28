@@ -20,7 +20,7 @@ enum
 	_console_language_portuguese = 9
 };
 
-// Turns the console's language setting into a value of e_language (language.h). Portuguese and unknown
+// Turns the console's language setting into a value of e_language (languages.h). Portuguese and unknown
 // settings give English.
 // @retail 0x11ca80
 long language_from_console_setting(long console_language)
@@ -49,14 +49,6 @@ long language_from_console_setting(long console_language)
 		return _language_english;
 	}
 }
-
-enum e_console_region
-{
-	_console_region_north_america = 0,
-	_console_region_japan = 1,
-	_console_region_rest_of_world = 2,
-	_console_region_manufacturing = 3
-};
 
 /* The cached region is NONE until the first query. */
 long g_console_cached_region = NONE;
@@ -98,8 +90,7 @@ char const *language_get_code(
 	return name;
 }
 
-// Returns the game's region number for the console. The first call saves it for later calls.
-// North America is 0, Japan is 1, the rest of the world is 2 and manufacturing is 3.
+// Returns the console's region as an e_console_region. The first call saves it for later calls.
 // An unknown region counts as North America.
 // @retail 0x11cbb0
 long console_get_region()

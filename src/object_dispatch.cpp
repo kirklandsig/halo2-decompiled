@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
 /* Calls each type in the object's hierarchy, base first, for movement, animation, sound,
-   physics detachment and destruction of the parent. Keep the separate index and entry
+   physics detachment and destruction of the parent. The calls for creation, updates, removal, queries
+   and network entities are in object_dispatch_sse.cpp, which is built with /arch:SSE. Those for
+   placement and map structures are in object_type_linking.cpp. Keep the separate index and entry
    pointer in the loops that use both to match the original's code. */
 
 #include "object_dispatch.h"

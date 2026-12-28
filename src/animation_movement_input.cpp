@@ -23,9 +23,12 @@ PRIVATE __forceinline void animation_get_average_motion(s_animation_motion_data 
 	animation_compute_average_movement(data, movement, turn);
 }
 
-// Returns true if animation_blend_by_speed sets the slow clip's weight and the fast clip's playback rate
-// from the control strength. The slow clip's weight can still be zero.
-// While awake_ticks is positive or a transition waits for its event, the blend stays and the result is false.
+// Blends the fast and slow movement clips by how far the control is pushed. The length of control, capped
+// at one, scales the fast clip's average movement to a velocity. animation_blend_by_speed blends by it.
+// Returns true if animation_blend_by_speed sets the slow clip's weight and the fast clip's playback rate.
+// The slow clip's weight can still be zero.
+// awake_ticks is a short countdown after the object is created. While it is positive or a transition waits
+// for its event, the blend stays and the result is false.
 // Otherwise, zero input or a failed blend sets the slow animation's weight to zero and returns false.
 // @retail 0x1cdb00
 bool __stdcall animation_blend_by_input(s_animation_state *state, long object_index, vector3f const *control)
@@ -40,6 +43,7 @@ bool __stdcall animation_blend_by_input(s_animation_state *state, long object_in
 		c_animation_channel *primary = &state->channels[_animation_channel_base];
 		c_animation_channel *secondary;
 		s_animation *animation;
+		// The fast clip has to store its movement and the slow one needs at least one frame.
 		if (g_animation_movement_blend_enabled && primary->graph_tag_index != NONE && primary->animation_id.index != NONE &&
 			(animation = primary->animation_channel_get_clip()) != NULL && animation->frame_info_type &&
 			animation_channel_has_animation((secondary = &state->channels[_animation_channel_slow_movement])) &&

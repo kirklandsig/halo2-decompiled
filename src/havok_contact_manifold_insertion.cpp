@@ -155,8 +155,8 @@ int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **point
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
-// The world header only declares s_havok_collision_step_settings. Its definition in
-// havok_world_construction.cpp starts with the cache switch and the point matching distance.
+// The start of s_havok_collision_step_settings, which havok_world_construction.cpp defines. The world header
+// only declares that record. contact_merge_distance is how close a new contact must be to update a saved point.
 struct s_havok_contact_merge_tolerance
 {
 	bool can_cache_separation;

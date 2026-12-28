@@ -37,7 +37,7 @@ static void port_test(void)
 		  { 0x3ece8824, 0xbe07dbf9, 0xbdbc56c6 }, 2 }
 	};
 	enum { count = sizeof(facets) / sizeof(facets[0]) };
-	s_havok_triangle_plane_priority const reuse_saved_plane(false);
+	s_havok_recompute_plane_flag const reuse_saved_plane(false);
 	long const segment_on_first_shape = 1;
 	int wrong = 0;
 

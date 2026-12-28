@@ -20,7 +20,7 @@ c_havok_convex_pair_agent::c_havok_convex_pair_agent(s_havok_transform_agent_sid
 	transform.inverse_product((c_query_transform const *)&first->placement->transform,
 		(c_query_transform const *)&second->placement->transform);
 	// The pair receives shape pointers through the wrapper interface. The search needs their type and support vertices.
-	if (((c_havok_transform_type_view *)second_shape)->type() == _havok_shape_type_triangle)
+	if (((c_havok_shape_type_view *)second_shape)->type() == _havok_shape_type_triangle)
 	{
 		state.havok_convex_start_triangle_search((c_havok_pair_support_shape const *)first_shape,
 			(s_havok_pair_search_triangle const *)second_shape, &transform);

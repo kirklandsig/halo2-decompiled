@@ -102,9 +102,21 @@ enum
 enum
 {
 	_damage_side_effect_kill_from_behind = 2,
-	_damage_side_effect_drain_shield = 3,
+	_damage_side_effect_drain_shield = 3
+};
+
+/* The categories of damage (s_damage_definition::category) that some code tests. Each is named for what it decides,
+   since nothing here tells what the damage itself is. An incident is a kill of an ally that counts toward the end
+   of the alliance. Categories 3, 4 and 9 cause one only outside combat, and all three choose the same death cry. */
+enum
+{
 	/* Body and shield hits use unadjusted capacities. Campaign enemy damage still scales. */
-	_damage_category_ignore_capacity_difficulty = 1
+	_damage_category_ignore_capacity_difficulty = 1,
+	_damage_category_single_incident_outside_combat = 3, /* counts once */
+	_damage_category_triple_incident_outside_combat = 4, /* counts three times, as category 9 does */
+	_damage_category_surprise_death_cry = 6, /* low alert or, without an actor, little prior body damage */
+	_damage_category_special_death_cry = 7, /* the same cry as _special_death_cry_bit in the damage tag */
+	_damage_category_driver_credit = 9 /* credits the attacking vehicle's driver, never its gunner */
 };
 
 /* Stores the state of one damage region of an object (8 bytes, from the region damage block).
@@ -117,7 +129,7 @@ enum
    it skips unless riders alone postpone it. Forced destruction leaves skipped stages available. */
 struct s_object_region_state
 {
-	word spent_stages; /* bit i corresponds to permutations[i] in s_damage_info_region */
+	word spent_stages; /* bit i corresponds to stages[i] in s_damage_info_region */
 	byte damage_level;
 	byte unknown03;
 	union
@@ -426,8 +438,8 @@ void __fastcall damage_on_vehicle_exit(long object_index, long vehicle_index);
 /* Replays a damage stage reported by the host. _damage_section_delay_effect (simulation_unit_events.h)
    plays only the warning effect during the delay. _damage_section_destroy runs the stage's
    actions, which can include a change in appearance. */
-void __fastcall damage_apply_remote_permutation(
-	long region_index, long object_index, long permutation_index, long mode);
+void __fastcall damage_apply_remote_stage(
+	long region_index, long object_index, long stage_index, long mode);
 
 /* Advances damage by one tick and returns true if the object should stay awake for more updates.
    Processes delayed stages, kill requests, recharge and damage decay. */

@@ -28,7 +28,8 @@ struct s_havok_tree_type_view
 	virtual long type() { return 0; }
 };
 
-/* The tree asks its collection to resolve a child key during a filter update. */
+/* The collection that holds a tree's children. The tree agent asks it for the shape of a child key when it
+   creates an agent for the child and when the filter changes. */
 struct s_havok_tree_child_collection
 {
 	virtual void unused_destructor_slot() {}
@@ -50,7 +51,8 @@ struct s_havok_tree_child_collection
 };
 
 /* This view serves two levels of wrapping. In a tree, inner points to the child collection.
-   In the outer wrapper, inner points to the tree itself. Its agent filters contacts between neighboring children. */
+   In a wrapper around a tree (_havok_shape_type_child_wrapper), inner points to the tree itself.
+   The agent for such a wrapper, the welder, filters contacts between neighboring children. */
 struct s_havok_tree_collection_wrapper
 {
 	char shape_base[0xc]; // Reference header and user value.
@@ -106,7 +108,8 @@ struct s_havok_tree_child_filter
 		s_havok_tree_child_collection const *collection, long key) = 0;
 };
 
-/* The pair supplies the same context for filtering and agent creation. */
+/* The first two fields of the query input, as in s_havok_contact_query_input in havok_query_transform.h.
+   The pair supplies the same context for filtering and agent creation. */
 struct s_havok_tree_filter_context
 {
 	s_havok_tree_agent_dispatcher *dispatcher;

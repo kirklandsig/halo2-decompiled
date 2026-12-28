@@ -14,9 +14,10 @@
 #define MAXIMUM_FIRST_PERSON_WEAPONS 2
 #define MAXIMUM_FIRST_PERSON_NODES 64
 
+/* The orientation buffer has two poses for each weapon slot of each user, aligned to 16 bytes. */
 enum
 {
-	k_first_person_poses_per_weapon = 2,
+	k_first_person_poses_per_weapon = 2, /* the current one, then the saved one */
 	k_first_person_pose_bytes = MAXIMUM_FIRST_PERSON_NODES * (long)sizeof(s_animation_node_orientation),
 	k_first_person_orientation_bytes = k_first_person_poses_per_weapon * k_first_person_pose_bytes,
 	k_first_person_orientation_alignment_bits = 4
@@ -30,7 +31,9 @@ enum
 	_first_person_weapon_has_arms_node_map_bit
 };
 
-/* Both hands share the previous view angles and the camera adjustment. */
+/* These bits tell which parts of the state shared by both hands are usable: the previous view angles,
+   the poses and the camera adjustment. Building a pose for either hand sets the pose bit.
+   Rebuilding either slot clears it. Without it no pose is saved or blended. */
 enum
 {
 	_first_person_user_has_last_angles_bit = 0,
@@ -38,11 +41,13 @@ enum
 	_first_person_user_has_adjustment_bit
 };
 
-/* Each weapon slot keeps graph and animation indices for aiming, sway and the ammunition display.
-   A graph index of NONE selects the weapon's own graph. Other graph indices select inherited graphs.
-   An animation index of NONE skips that overlay. Movement and charge have their own channels.
+/* The overlays of one weapon slot, which are animations played on top of its pose: aiming, sway, the
+   ammunition display and recoil. A graph index of NONE selects the weapon's own animation graph. Other
+   graph indices select inherited graphs. An animation index of NONE skips that overlay. Movement and
+   charge have their own channels in s_first_person_weapon.
+   Recoil has no animation of its own. It plays a frame of the sway animation at recoil_weight.
    Primary fire adds to recoil velocity. The weight returns toward zero between shots. */
-struct s_first_person_indices
+struct s_first_person_overlays
 {
 	short aiming_graph_index;
 	short aiming_animation_index;
@@ -64,7 +69,7 @@ struct s_first_person_weapon
 	s_animation_state animation;
 	c_animation_channel movement_overlay;
 	c_animation_channel charged_overlay;
-	s_first_person_indices indices;
+	s_first_person_overlays overlays;
 	short idle_ticks;
 	short idle_delay_ticks; /* Zero picks a new random delay on the next idle check. */
 	short resource_request_ticks; /* Counts down to the next request for predicted resources. */
@@ -134,6 +139,7 @@ CHECK_LAYOUT(k_first_person_pose_bytes == 0x800);
 extern void *g_first_person_users;
 extern void *g_first_person_orientation_memory;
 
+/* The state of each local user, by user index, and the orientation buffer as bytes. */
 #define first_person_users ((s_first_person_user *)g_first_person_users)
 #define first_person_orientations ((byte *)g_first_person_orientation_memory)
 

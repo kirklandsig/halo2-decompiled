@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
 /* Havok builds its startup and runtime allocators in one block of virtual memory.
    havok_memory_pools_initialize shows how they share it. When the runtime pool runs short, Havok can
-   borrow the AI visibility buffer and physical memory from the texture cache. Under high pressure
-   havok_memory_relieve_pressure removes objects from the simulation or rebuilds it. */
+   borrow physical memory from the texture cache and the buffer of the visibility queries. AI searches
+   borrow that buffer too, so the comments here call it the AI scratch buffer. havok_memory_get_pressure rates
+   how short memory is. Under high pressure havok_memory_relieve_pressure removes objects from the simulation
+   or rebuilds it. havok_get_memory_allocator at the end returns the allocator that all Havok code uses. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -25,6 +27,7 @@
 #include <xtl.h>
 #include <new.h>
 
+// The whole visibility query buffer: two s_visible_cluster_collection records of 0x22974 bytes.
 #define HAVOK_SCRATCH_MEMORY_SIZE 0x452e8
 
 enum e_havok_memory_pressure
@@ -95,7 +98,7 @@ bool g_havok_cleanup_in_progress;
 
 // Builds the startup and runtime allocators in the shared block and selects the startup phase.
 // The startup buffer begins immediately after its allocator in the shared block.
-// Only this construction writes the abstract allocator's table pointer, as in the original.
+// Only this construction writes the abstract allocator's virtual table pointer, as in the original.
 // @retail 0x146a20
 void havok_memory_pools_initialize(void)
 {
@@ -206,6 +209,7 @@ void havok_memory_relieve_pressure(void)
 			for (pass = 0; pass < k_eviction_pass_count && level >= _havok_memory_pressure_high; pass++)
 			{
 				bool search_active_islands = pass == _eviction_pass_active_islands;
+				// The first two passes make the same search.
 				// The final pass also admits objects whose header active flag is clear.
 				bool include_inactive_objects = pass > 1;
 				long tries = 0;
@@ -307,6 +311,7 @@ c_havok_abstract_allocator *havok_physical_pool_get(void)
 		}
 		while (!block && ((size >>= 1) >= k_physical_pool_minimum_size));
 
+		// The padding only shortens the pool. Its start stays at the block itself, as in the original.
 		long padding = (((long)block + k_havok_pool_alignment_mask) & ~k_havok_pool_alignment_mask) - (long)block;
 		g_havok_physical_pool = new ((byte *)g_havok_memory_block + k_havok_physical_pool_offset)
 			c_havok_fixed_memory(block, size - padding);
@@ -367,7 +372,8 @@ long havok_memory_get_pressure(void)
 	return MAX(scratch_level, MAX(pool_level, physical_level));
 }
 
-// Returns the allocator that releases Havok blocks.
+// Returns the allocator that havok_set_memory_allocator installed for all Havok blocks.
+// The type declares only release_block with its arguments, so a caller casts it to reach the rest.
 // @retail 0x46220
 c_havok_block_release_view *havok_get_memory_allocator(void)
 {

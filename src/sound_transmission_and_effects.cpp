@@ -52,7 +52,6 @@ enum
 	k_effect_source_function_flag = 1,
 	k_effect_source_index_shift = 1,
 
-	k_bsp_trace_entering_solid_flag = 1,
 	k_structure_intact_mask_bits = k_breakable_surfaces_state_size * CHAR_BIT,
 	k_door_side_count = 2,
 
@@ -719,7 +718,7 @@ void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, 
 			vector3f ray;
 			vector3f reverse_ray;
 			byte const *intact_surface_mask =
-				((s_breakable_surface_state *)g_breakable_surface_state)->structure_bits[g_scenario_loaded_structure];
+				g_breakable_surface_state->structure_bits[g_scenario_loaded_structure];
 			vector3d_from_points3d(&camera->position, &test->position, &ray);
 			if (collision_bsp_trace_segment(k_bsp_trace_entering_solid_flag, g_structure_collision_bsp, &forward_result,
 				1.0f, k_structure_intact_mask_bits, intact_surface_mask, &camera->position, &ray))

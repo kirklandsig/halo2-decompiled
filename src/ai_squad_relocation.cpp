@@ -1,6 +1,8 @@
 // @flags /O2 /Gr /arch:SSE
-/* The relocation script moves units whose actors cannot activate to squad starting locations.
-   It includes unassigned actors waiting to join a selected squad. */
+/* A script command moves units whose actors cannot activate to squad starting locations.
+   An actor cannot activate while its unit's root (the outermost parent, or the unit itself) is hidden
+   or outside the level structure.
+   The command includes unassigned actors waiting to join a selected squad. */
 
 #include "squads.h"
 #include "actor_datum.h"
@@ -153,9 +155,9 @@ void ai_relocate_disabled_units(long ai_index)
 						point3f nearest_start;
 						squad_start_get_world_position(&squad->entries[start_index].position, &nearest_start);
 
-						// The handler view omits the parent link in the common object record.
+						// The controller view omits the parent link in the common object record.
 						// The unit must leave its parent before it can move independently.
-						s_object_common_datum *unit = (s_object_common_datum *)handler_object_get(actor->unit_index);
+						s_object_common_datum *unit = (s_object_common_datum *)object_controller_view_get(actor->unit_index);
 						if (unit->parent_index != NONE)
 						{
 							if ((1UL << unit->object_type) & k_object_unit_mask)
@@ -180,7 +182,7 @@ void ai_relocate_disabled_units(long ai_index)
 							squad_remove_actor(actor_index, false);
 							if (g_ai_shared_state->active)
 							{
-								// Only the wider view names last_active_cluster_time.
+								// This is the same record as actor, looked up again.
 								s_actor_view *unassigned_actor = (s_actor_view *)actor_datum_get(actor_index);
 								unassigned_actor->next_actor_index = g_ai_shared_state->first_unassigned_actor_index;
 								g_ai_shared_state->first_unassigned_actor_index = actor_index;

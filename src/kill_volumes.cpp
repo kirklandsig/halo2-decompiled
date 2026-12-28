@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The volumes of a map that kill what is inside: their switches, and the test of an object against them. */
+/* The volumes of a map that kill what is inside: their switches, and the test of an object against them.
+   The callers of the test do the killing: biped_late_update and creature_late_update. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -15,10 +16,11 @@ enum
 	k_no_trigger_volume = 0xffff
 };
 
-/* Each set bit in bits disables the corresponding kill volume. */
+/* The switches of the current map's kill volumes. A set bit in disabled_bits switches one off. */
 s_kill_volume_globals *g_kill_volume_globals;
 
-// Reserves the state in the game state memory. The containment test ignores the map's enabled flag.
+// Reserves the state in the game state memory, with no map active yet. Nothing reads the enabled flag:
+// the containment test checks only the disable bits.
 // @retail 0x1ec420
 void kill_volumes_initialize(void)
 {
@@ -40,7 +42,7 @@ void kill_volumes_dispose(void)
 void kill_volumes_begin_map(void)
 {
 	s_kill_volume_globals *globals = g_kill_volume_globals;
-	memset(globals->bits, 0, sizeof(globals->bits));
+	memset(globals->disabled_bits, 0, sizeof(globals->disabled_bits));
 	globals->enabled = true;
 }
 
@@ -52,6 +54,7 @@ void kill_volumes_end_map(void)
 }
 
 // Switches on the kill volume that belongs to a trigger volume, for hs_evaluate_kill_volume_enable.
+// hs_evaluate_kill_volume_disable sets the disable bit itself.
 // @retail 0x1ec4c0
 void kill_volume_clear_disable_flag(long trigger_volume_index)
 {
@@ -60,7 +63,7 @@ void kill_volume_clear_disable_flag(long trigger_volume_index)
 		s_scenario_trigger_volume *entry = g_scenario->trigger_volume_entries + trigger_volume_index;
 		if (entry->kill_volume_index != NONE)
 		{
-			g_kill_volume_globals->bits[entry->kill_volume_index >> k_kill_volume_word_shift] &=
+			g_kill_volume_globals->disabled_bits[entry->kill_volume_index >> k_kill_volume_word_shift] &=
 				~(1 << (entry->kill_volume_index & k_kill_volume_bit_mask));
 		}
 	}
@@ -77,7 +80,7 @@ bool kill_volume_is_object_inside(long object_index)
 	if (scenario->kill_volume_count > 0)
 	{
 		long index = (g_game_time_globals->game_time + (object_index & k_record_pool_index_mask)) % scenario->kill_volume_count;
-		if (!(g_kill_volume_globals->bits[index >> k_kill_volume_word_shift] & (1 << (index & k_kill_volume_bit_mask))))
+		if (!(g_kill_volume_globals->disabled_bits[index >> k_kill_volume_word_shift] & (1 << (index & k_kill_volume_bit_mask))))
 		{
 			// Written this way to match the original's code. The trigger index is read unsigned, so NONE becomes
 			// 0xffff.

@@ -1,5 +1,7 @@
 // @flags /O2 /GL-
-// Both motion types read the same solver records and use only the diagonal entries of inertia matrices.
+// The constructor of the mean velocity motion, and four virtual methods that pass solver results and inertia
+// matrices on to the functions that do the work. Diagonal inertia motion and mean velocity motion
+// read the same solver records and use only the diagonal entries of inertia matrices.
 // Both advance the pose at the mean velocities. Diagonal inertia motion then takes the solver's
 // final velocities for the next step. Mean velocity motion keeps the means.
 #include "havok_diagonal_motion.h"

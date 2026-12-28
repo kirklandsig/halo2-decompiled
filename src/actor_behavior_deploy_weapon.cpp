@@ -29,7 +29,7 @@ enum
 
 #define k_deployment_maximum_range 25.0f
 #define k_deployment_invalid_cost k_real_max
-#define k_deployment_unreachable_distance 3.4028235e38f
+#define k_deployment_unreachable_distance 3.4028235e38f // What path_estimate_distance gives for a point out of reach.
 #define k_deployment_facing_threshold 0.9f
 #define k_deployment_base_cost_scale 2.0f
 
@@ -38,8 +38,8 @@ __forceinline s_scenario_script_point *scenario_script_point_get(long reference)
 
 real g_actor_behavior_deploy_max_range = k_deployment_maximum_range;
 
-/* Write the target's world position. A binding_index other than NONE means the point
-   uses the coordinates of a node on a moving object.
+/* Write the world position of a deployment point. Here target is the place to go, not the enemy.
+   A binding_index other than NONE means the point uses the coordinates of a node on a moving object.
    If conversion fails, copy the stored coordinates unchanged. */
 PRIVATE inline void actor_point_target_position(s_actor_point_target const *target, point3f *position)
 {
@@ -52,6 +52,8 @@ PRIVATE inline void actor_point_target_position(s_actor_point_target const *targ
 // Choose a reachable deployment point and return true if its position, sector and reference are written.
 // The point must be in the loaded section with the target in front of it.
 // Score the walk plus the range to the target, with a penalty for facing away from a direct shot.
+// The lowest score wins. excluded_positions lists the points to skip, as references of the kind
+// that reference_out receives.
 // @retail 0x1c0b80
 bool actor_choose_deployment_position(long actor_index, long const *excluded_positions, short excluded_count,
 	s_actor_point_target *destination_out, long *sector_index_out, long *reference_out)
@@ -256,12 +258,11 @@ bool __stdcall actor_behavior_deploy_weapon_start(long actor_index, s_slot *slot
 	return true;
 }
 
-// Request deployment on arrival and continue until the actor no longer carries
-// the weapon and is free to act again. Wait for the required facing before asking
-// the unit to plant the weapon. Try the first gunner seat and finish even if
-// someone occupies it.
+// Requests deployment on arrival. Returns continue until the actor no longer carries the weapon and is free to act
+// again, then NONE. The actor must have the required facing before the unit is asked to plant the weapon.
+// It tries the first gunner seat and finishes even if someone occupies it.
 // @retail 0x1c1160
-short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	short result = g_actor_behavior_result_continue;
 	s_weapon_deployment_state *state = &((s_deploy_weapon_slot_state *)slot)->deployment;
@@ -305,13 +306,14 @@ short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *
 			if (!unit_animation_blocks_new_action(unit_index))
 			{
 				// actor_behavior_record_deployed_weapon stores the placed weapon here.
-				long vehicle_index = state->deployed_weapon_index;
+				// The weapon has seats, so the actor enters it like a vehicle.
+				long deployed_weapon_index = state->deployed_weapon_index;
 
 				result = g_actor_behavior_result_none;
-				if (vehicle_index != NONE)
+				if (deployed_weapon_index != NONE)
 				{
 					s_unit_definition *tag =
-						(s_unit_definition *)g_tag_instances[object_get(vehicle_index)->tag_index & k_tag_index_mask].bytes;
+						(s_unit_definition *)g_tag_instances[object_get(deployed_weapon_index)->tag_index & k_tag_index_mask].bytes;
 					short seat_index;
 
 					// Only the first seat that controls the weapon is eligible.
@@ -322,12 +324,12 @@ short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *
 
 						if (TEST_FIELD_BIT(seat->flags.controls_weapon))
 						{
-							if (seat_index != NONE && unit_seat_find_seated_child(vehicle_index, seat_index) == NONE)
+							if (seat_index != NONE && unit_seat_find_seated_child(deployed_weapon_index, seat_index) == NONE)
 							{
 								long entering_unit_index = actor->unit_index;
 								s_unit_request action;
 
-								action.vehicle_entry.object_index = vehicle_index;
+								action.vehicle_entry.object_index = deployed_weapon_index;
 								action.type = _unit_request_vehicle_entry;
 								action.vehicle_entry.seat_index = seat_index;
 								action.vehicle_entry.skips_entry_animation = false;
@@ -410,7 +412,7 @@ done:
 	return result;
 }
 
-// Turns the actor to face the chosen direction once it reaches the firing position.
+// Turns the actor to the facing of the deployment point once it arrives there.
 // @retail 0x1c14b0
 void __stdcall actor_behavior_deploy_weapon_control(long actor_index, s_slot *slot)
 {
@@ -426,7 +428,9 @@ void __stdcall actor_behavior_deploy_weapon_control(long actor_index, s_slot *sl
 	}
 }
 
-// Clears a matching index at slot +0x10, such as a deployed weapon or an ally to collect.
+// Forgets an actor, prop reference or object that was removed. Sets the saved index to NONE if it matches.
+// Several behaviors share this callback because each keeps its index at slot offset 0x10.
+// deployed_weapon_index can therefore stand for another index here, such as an ally to collect.
 // @retail 0x1c1520
 void __stdcall actor_behavior_clear_matching_slot_index(long actor_index, s_slot *slot, long index)
 {

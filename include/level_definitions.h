@@ -1,5 +1,6 @@
-/* The globals tag supplies pictures and localized text for the campaign and multiplayer menus.
-   A downloaded package can fill a free multiplayer slot or update an existing map. */
+/* Describes the game's maps to the menus. The globals tag has an entry with a picture and localized texts for each
+   campaign level and each multiplayer map. A downloaded package can fill a free multiplayer slot or update an
+   existing map. level_catalog.h has the functions that look the entries up. */
 
 #ifndef LEVEL_DEFINITIONS_H
 #define LEVEL_DEFINITIONS_H
@@ -19,7 +20,8 @@ enum
 
 enum { k_multiplayer_level_is_downloaded_flag = 1 << 0 };
 
-/* The campaign menu looks up this entry by map ID. The scenario path lives in the campaign path table. */
+/* The campaign menu looks up this entry by map ID. The path of the map file is in
+   s_campaign_path_entry (level_catalog.h). */
 struct s_campaign_level_entry
 {
 	long unknown00;
@@ -57,7 +59,7 @@ CHECK_OFFSET(s_multiplayer_level_entry, flags, 0xc50);
    profile has reached the last campaign level on any difficulty, or when the campaign has no levels. */
 struct s_level_datum
 {
-	short identifier; /* Record pool salt, zero when the slot is free. */
+	short salt; /* Tells one use of the pool slot from the next (data_array.h). Zero when the slot is free. */
 	bool is_downloaded; /* Copied from the multiplayer map flags when the list is built. */
 	byte unknown03;
 	long map_id;

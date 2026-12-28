@@ -7,7 +7,7 @@
 static void walk_to_ends(void)
 {
 	static s_havok_tree_position const start = { 0, { 0 } };
-	s_havok_tree_leaf_offsets list;
+	s_havok_tree_leaf_indices list;
 	c_havok_tree_node_collector collector = { &list };
 	unsigned char const *commands = tree + TREE_HEADER_SIZE;
 

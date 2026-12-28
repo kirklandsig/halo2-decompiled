@@ -27,7 +27,8 @@ enum
 	/* The cast table has one row and one column for each value of e_hs_type. */
 	k_hs_type_count = 0x3e,
 
-	/* hs_thread_wake cancels a condition wait by index alone. A call to scenario script 21 also matches. */
+	/* Index in g_hs_functions_table of the function that waits for a condition. hs_thread_wake cancels
+	   such a wait by index alone. A call to scenario script 21 also matches. */
 	k_hs_function_sleep_until_condition = 21
 };
 
@@ -52,6 +53,8 @@ enum e_hs_command_result
 
 enum
 {
+	/* hs_evaluate_random_sequence marks each used argument with one bit in 32-bit words. The shift turns
+	   the argument's number into the index of its word. The mask gives the bit within that word. */
 	k_hs_word_shift = 5,
 	k_hs_word_bit_mask = 31
 };
@@ -64,6 +67,7 @@ enum
 	k_hs_run_immediately = 0,
 	k_hs_thread_finished = NONE,
 	k_hs_thread_sleep_dormant = -2,
+	/* A command script handed control to the AI, for example after a move order. */
 	k_hs_thread_sleep_command_script = -3
 };
 
@@ -73,8 +77,9 @@ enum e_hs_thread_kind
 {
 	_hs_thread_kind_script = 0,
 	_hs_thread_kind_global_initialize,
-	_hs_thread_kind_runtime_evaluate,		/* An external expression can sleep between ticks. */
-	_hs_thread_kind_expression_evaluate,	/* The caller runs the expression immediately. */
+	_hs_thread_kind_runtime_evaluate,		/* Started by hs_start_expression_thread. The expression can sleep between ticks. */
+	_hs_thread_kind_expression_evaluate,	/* Started by hs_evaluate_expression_immediately, which runs the expression at once
+											   and releases the thread even if the expression sleeps. */
 	_hs_thread_kind_command_script			/* The AI runs command scripts on demand. */
 };
 
@@ -181,7 +186,8 @@ extern s_record_pool *g_hs_expression_nodes;
 extern bool g_hs_scheduler_active;	/* This flag enables the per-tick thread update. */
 
 /* Runs an AI command thread if due and returns its status as an e_hs_command_result.
-   The AI can resume a command wait immediately. Timed sleeps still have to expire. */
+   The AI can immediately resume a thread in k_hs_thread_sleep_command_script. Timed sleeps still
+   have to expire. */
 short __fastcall hs_thread_run_if_due(long thread_index);
 
 /* Runs the threads due on this tick if the scheduler is active. The scheduler checks every

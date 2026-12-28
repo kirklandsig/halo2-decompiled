@@ -25,7 +25,7 @@ class c_havok_tree_box_query_storage
 public:
 	__m128 storage[4];
 
-	void havok_tree_query_transformed_box(void const *tree, const c_query_transform *matrix, const __m128 *extent, float tolerance, s_surface_key_array *keys);
+	void havok_tree_query_transformed_box(void const *tree, const c_query_transform *matrix, const __m128 *half_extents, float tolerance, s_surface_key_array *keys);
 };
 #undef c_havok_tree_box_query_storage
 
@@ -43,7 +43,7 @@ public:
 // Appends the keys of children that may touch a sphere. The first three components give the
 // sphere's center and the fourth gives its radius.
 // @retail 0x2df5e0
-void c_surface_query_library::query_sphere(const __m128 *sphere, s_surface_key_array *keys)
+void c_havok_tree_shape_query_view::query_sphere(const __m128 *sphere, s_surface_key_array *keys)
 {
 	c_havok_tree_sphere_query query;
 	query.havok_tree_query_sphere(tree, sphere, keys);
@@ -52,7 +52,7 @@ void c_surface_query_library::query_sphere(const __m128 *sphere, s_surface_key_a
 // Appends the keys of children that may touch a transformed box. The search uses the box's
 // axis-aligned bounds, expanded on each side by the tolerance.
 // @retail 0x2df610
-void c_surface_query_library::query_box(const c_query_transform *matrix, const __m128 *half_extents, float tolerance, s_surface_key_array *keys)
+void c_havok_tree_shape_query_view::query_box(const c_query_transform *matrix, const __m128 *half_extents, float tolerance, s_surface_key_array *keys)
 {
 	c_havok_tree_box_query query;
 	query.havok_tree_query_transformed_box(tree, matrix, half_extents, tolerance, keys);
@@ -61,7 +61,7 @@ void c_surface_query_library::query_box(const c_query_transform *matrix, const _
 // Appends the keys of children that may touch an axis-aligned box in tree coordinates.
 // The search converts the two corners directly to the tree's fixed-point grid.
 // @retail 0x2df640
-void c_surface_query_library::query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys)
+void c_havok_tree_shape_query_view::query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys)
 {
 	c_havok_tree_bounds_query query;
 	query.havok_tree_query_bounds(tree, bounds, keys);

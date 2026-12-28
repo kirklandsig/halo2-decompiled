@@ -20,6 +20,7 @@ struct s_havok_contact_transform
 	__m128 axes[3];
 	__m128 position;
 
+	// Moves a point from the body's own frame into world space.
 	__m128 apply(__m128 const &point) const
 	{
 		__m128 z = _mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(point, point, k_shuffle_splat_z)), position);
@@ -32,8 +33,8 @@ struct s_havok_contact_transform
 // The same record as s_havok_query_placement in havok_query_transform.h. The refresh reads only the transform.
 struct s_havok_contact_placement
 {
-	__m128 previous_position;
-	__m128 current_position;
+	__m128 previous_center;
+	__m128 current_center;
 	s_havok_contact_transform transform;
 };
 
@@ -88,12 +89,15 @@ inline __m128 havok_manifold_broadcast_distance(float value)
 }
 
 // Appends the weighted world point for each contact strictly inside the separation and slide limits.
+// Takes the others out of the manifold, lowers count and returns their IDs to the owner.
+// The input's contact margin is the upper separation limit and minimum_distance is the lower one. The callers
+// pass the latest separation found for the pair less 0.001, so saved points at that depth or deeper are dropped.
 // The fourth lane of local_point_a supplies the weight. Zero selects B's point and one selects A's.
 // The slide test measures the displacement left after removing motion along the normal.
 // @retail 0x302eb0
 void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *body_a, s_havok_manifold_body const *body_b,
 	s_havok_manifold_refresh_input const *input, float minimum_distance,
-	s_havok_contact_manifold_point *contacts, int *count, s_havok_world_contact_list **out_list, c_havok_manifold_contact_owner *ids)
+	s_havok_contact_manifold_point *contacts, int *count, s_havok_world_contact_list **out_list, c_havok_manifold_contact_owner *owner)
 {
 	float const slide = input->values->contact_slide_limit;
 	float const slide_squared = slide * slide;
@@ -131,7 +135,7 @@ void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *body_a,
 		}
 		else
 		{
-			ids->release_id(contact->id);
+			owner->release_id(contact->id);
 			(*count)--;
 			s_havok_contact_manifold_point const &last_contact = contacts[*count];
 			contact->local_point_a = last_contact.local_point_a;

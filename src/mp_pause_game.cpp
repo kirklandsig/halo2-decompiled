@@ -247,7 +247,7 @@ void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_controller_reference 
 			dialog_id = _dialog_quit_online_game_alone;
 		}
 	}
-	// Offline, only party size and leadership affect the prompt.
+	// Outside Xbox Live, also over System Link, only party size and leadership affect the prompt.
 	else if (single_player_in_party)
 	{
 		dialog_id = _dialog_quit_network_game_alone;
@@ -256,7 +256,7 @@ void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_controller_reference 
 	{
 		dialog_id = is_party_leader ? _dialog_quit_network_game_as_leader : _dialog_quit_network_game_as_member;
 	}
-	dialog_choice_show_default(screen->get_channel(), screen->get_window_slot(), 1 << (*controller)->controller_index, mp_pause_game_quit_confirmed, dialog_id);
+	dialog_confirm_show(screen->get_channel(), screen->get_window_slot(), 1 << (*controller)->controller_index, mp_pause_game_quit_confirmed, dialog_id);
 	screen->start_animation(_widget_animation_close);
 }
 
@@ -385,7 +385,7 @@ void mp_pause_game_list_choose_end_game(c_ui_screen *screen, s_controller_refere
 
 	if (network_session_manager_is_leader() && mode != _lobby_mode_matchmaking)
 	{
-		dialog_choice_show_default(screen->get_channel(), screen->get_window_slot(), 1 << (*controller)->controller_index, mp_pause_game_end_game_confirmed, _dialog_end_game);
+		dialog_confirm_show(screen->get_channel(), screen->get_window_slot(), 1 << (*controller)->controller_index, mp_pause_game_end_game_confirmed, _dialog_end_game);
 		screen->start_animation(_widget_animation_close);
 	}
 }

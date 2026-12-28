@@ -16,6 +16,6 @@ public:
 // @retail 0x2d8ef0
 c_havok_text_stream *c_havok_text_stream::append_character(char value)
 {
-	((c_havok_character_sink *)stream)->write(&value, 1);
+	((c_havok_character_sink *)destination)->write(&value, 1);
 	return this;
 }

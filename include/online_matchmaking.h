@@ -8,7 +8,7 @@
 #include <stddef.h>
 
 struct s_online_match_session_info;
-struct s_range_input;
+struct s_online_match_search_input;
 
 /* The cached and downloaded playlist files share a name. Descriptions use a separate path. */
 extern char const g_matchmaking_hopper_cache_filename[];
@@ -21,8 +21,9 @@ extern wchar_t const g_matchmaking_hopper_download_filename[];
 void __fastcall online_match_search_get_results(long task_index, s_online_match_session_info *output, word *capacity);
 
 /* Starts a search for up to k_maximum_match_search_results games. Returns its task index or NONE.
-   The search, create and update task limits never apply because online_task_exists returns at most one. */
-long __fastcall online_match_search(const s_range_input *input);
+   This call, online_match_session_create and online_match_session_update refuse to start while more than two
+   tasks of their kind exist. That test never succeeds because online_task_exists returns at most one. */
+long __fastcall online_match_search(const s_online_match_search_input *input);
 
 /* Starts listing a session with the online service and returns the task, or NONE.
    online_match_session_get_info reads the key and id that the service gives it. */

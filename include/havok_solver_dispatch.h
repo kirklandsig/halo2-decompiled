@@ -22,7 +22,9 @@ struct s_havok_solver_step
 	float friction_scale; /* Stands in for error_scale in the rows of friction. The world sets half of error_scale. */
 	float substep_time; /* The seconds that one iteration stands for. */
 	float inverse_substep_time;
-	float coupling_scale; /* Used by the builder of contacts, which has a copy. */
+	float coupling_scale; /* Multiplies the coupling of two contact normals that are solved together: how much an
+	                         impulse along one changes the velocity along the other. The world sets it to 0.99.
+	                         Used by the builder of contacts, which has a copy. */
 	long iteration_count;
 	float inverse_iteration_count;
 };
@@ -35,11 +37,11 @@ struct s_havok_solver_step
 struct s_havok_solver_velocity_accumulator
 {
 	signed char kind;
-	unsigned char metadata[11];
+	unsigned char unknown01[11]; /* No motion writes these bytes, and the solver never reads them. */
 	/* A set flag lets the row builders use a constraint axis without rotating it. */
 	unsigned char uses_world_angular_axes;
 	unsigned char padding_before_velocities[3];
-	__m128 linear; /* The velocity of the centre, in the world's coordinates. */
+	__m128 linear; /* The velocity of the center, in the world's coordinates. */
 	__m128 angular; /* Angular velocity in body coordinates for diagonal inertia or world coordinates for a sphere. */
 	__m128 inverse_inertia; /* The fourth component is the inverse mass. */
 	__m128 accumulated_linear; /* The sums over the iterations so far. The motion divides them by their number. */

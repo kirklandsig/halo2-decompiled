@@ -11,7 +11,7 @@
 // falls asleep and tries to rebuild them when it wakes.
 // c_havok_overlap_listener clears a component's mark when a body leaves one of the volumes around the world.
 // The rest stands alone:
-// havok_can_apply_shape_velocity stops the sweep test, which covers the space a body crosses during a step,
+// havok_entity_can_sweep stops the sweep test, which covers the space a body crosses during a step,
 // for riders of moving platforms.
 // havok_contact_is_face_on compares a contact's direction with that of a level surface.
 // The tracking functions mark islands that change the use of overflow memory, which physics borrows
@@ -206,11 +206,11 @@ void c_havok_component_listener::on_entity_deactivated(hkEntity *entity)
 	}
 }
 
-// Returns true if the shape may test the space the body crosses in one physics step.
+// Returns true if the body may sweep, that is, test the space it crosses in one physics step.
 // The answer is false only for an object that rides a moving platform. The object must be marked as carried in this
 // tick or in the last one, and the platform it names must still be in g_object_carrier_list.
 // @retail 0x279670
-bool __cdecl havok_can_apply_shape_velocity(hkEntity *entity)
+bool __cdecl havok_entity_can_sweep(hkEntity *entity)
 {
 	long component_index = havok_entity_property_get(entity, HAVOK_PROPERTY_COMPONENT_INDEX);
 	bool result = true;
@@ -368,7 +368,7 @@ void c_havok_island_listener::on_island_deactivated(s_havok_island_collision_vie
 	for (long i = 0; i < island->body_count; i++)
 	{
 		if (island->bodies[i]->deactivator_for_kind_query->type() == k_havok_motion_deactivator_kind)
-			island->bodies[i]->update(c_havok_shared_deactivator::_havok_deactivator_kind_shared);
+			island->bodies[i]->select_deactivator(c_havok_shared_deactivator::_havok_deactivator_kind_shared);
 	}
 }
 
@@ -575,7 +575,7 @@ void c_havok_island_listener::on_island_activated(s_havok_island_collision_view 
 	for (long i = 0; i < island->body_count; i++)
 	{
 		if (island->bodies[i]->deactivator_for_kind_query->type() == c_havok_shared_deactivator::_havok_deactivator_kind_shared)
-			island->bodies[i]->update(k_havok_motion_deactivator_kind);
+			island->bodies[i]->select_deactivator(k_havok_motion_deactivator_kind);
 	}
 }
 
@@ -643,48 +643,48 @@ void __cdecl havok_island_merge_end_tracking(s_havok_island_overflow_state *isla
 bool havok_island_entity_iterator_next(s_havok_island_entity_iterator *iterator)
 {
 	bool result = false;
-	if (iterator->group == NONE)
+	if (iterator->island_index == NONE)
 	{
-		iterator->group = 0;
-		iterator->index = 0;
+		iterator->island_index = 0;
+		iterator->body_index = 0;
 		if (iterator->mode == _havok_island_walk_inactive)
 			iterator->visiting_inactive_islands = true;
 	}
 	else
-		iterator->index++;
+		iterator->body_index++;
 	if (!iterator->visiting_inactive_islands)
 	{
-		s_havok_world_islands *groups = iterator->groups;
-		while (iterator->group < iterator->groups->active_island_count)
+		s_havok_world_islands *world = iterator->world;
+		while (iterator->island_index < iterator->world->active_island_count)
 		{
-			if (iterator->index < groups->active_islands[iterator->group]->count)
+			if (iterator->body_index < world->active_islands[iterator->island_index]->count)
 			{
 				result = true;
 				break;
 			}
-			iterator->group++;
-			iterator->index = 0;
+			iterator->island_index++;
+			iterator->body_index = 0;
 		}
 		if (!result)
 		{
 			iterator->visiting_inactive_islands = true;
-			iterator->group = 0;
-			iterator->index = 0;
+			iterator->island_index = 0;
+			iterator->body_index = 0;
 		}
 	}
 	if (iterator->visiting_inactive_islands &&
 		(iterator->mode == _havok_island_walk_all || iterator->mode == _havok_island_walk_inactive))
 	{
-		s_havok_world_islands *groups = iterator->groups;
-		while (iterator->group < iterator->groups->inactive_island_count)
+		s_havok_world_islands *world = iterator->world;
+		while (iterator->island_index < iterator->world->inactive_island_count)
 		{
-			if (iterator->index < groups->inactive_islands[iterator->group]->count)
+			if (iterator->body_index < world->inactive_islands[iterator->island_index]->count)
 			{
 				result = true;
 				break;
 			}
-			iterator->group++;
-			iterator->index = 0;
+			iterator->island_index++;
+			iterator->body_index = 0;
 		}
 	}
 	return result;
@@ -787,10 +787,10 @@ void c_havok_component_listener::on_contact_added(void *event)
 				((hkRigidBody *)first_body)->m_motion->kind_code() != _havok_motion_kind_fixed &&
 				((hkRigidBody *)second_body)->m_motion->kind_code() != _havok_motion_kind_keyframed &&
 				((hkRigidBody *)second_body)->m_motion->kind_code() != _havok_motion_kind_fixed &&
-				havok_mass_ratio_is_extreme(((s_mass_owner *)first_body)->get_body_mass(),
-					((s_mass_owner *)second_body)->get_body_mass()))
+				havok_mass_ratio_is_extreme(((s_body_mass_view *)first_body)->get_body_mass(),
+					((s_body_mass_view *)second_body)->get_body_mass()))
 			{
-				havok_contact_compute_mass_scales((s_mass_owner *)first_body, (s_mass_owner *)second_body, &first_scale, &second_scale);
+				havok_contact_compute_mass_scales((s_body_mass_view *)first_body, (s_body_mass_view *)second_body, &first_scale, &second_scale);
 				havok_contact_set_mass_scales(added->contact_manager, first_body, second_body, first_scale, second_scale);
 			}
 

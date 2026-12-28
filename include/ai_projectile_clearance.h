@@ -8,11 +8,12 @@
 
 enum { k_maximum_friendly_fire_capsules = 32 };
 
-/* The thrower tests capsules around up to 32 bipeds on foot. First it includes other members
-   of its clump (actors that share targets), then nonhostile bipeds it perceives with body
-   vitality left.
+/* A capsule around a friendly biped that an actor's shot or grenade must not hit.
+   ai_collect_friendly_fire_capsules collects up to 32 bipeds on foot. First it includes other members
+   of the actor's clump (actors that share targets), then nonhostile bipeds the actor perceives with
+   body vitality left.
    If the player team is nonhostile, the collector also adds player bipeds outside
-   the thrower's vehicle, even beyond that limit.
+   the actor's vehicle, even beyond that limit.
    Each capsule's axis runs straight up from center. An axis of length zero makes a sphere. */
 struct s_ai_capsule_view
 {

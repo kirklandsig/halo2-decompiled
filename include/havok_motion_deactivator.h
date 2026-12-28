@@ -2,12 +2,15 @@
    The body can use a shared deactivator that keeps it awake or its own motion deactivator.
    The motion tests allow sleep when position and rotation stay close to a reference pose.
    The strict and relaxed tests keep separate poses and update them only on failure.
+   An island is a group of bodies that sleep together. It sleeps after six rounds in which all its bodies
+   pass the strict test, or after one such round of the relaxed test. By default the strict test has
+   tighter limits and runs every 0.2 seconds. The relaxed test runs every 10 seconds.
    Game objects can override either test to keep a body awake. */
 
 #ifndef HAVOK_MOTION_DEACTIVATOR_H
 #define HAVOK_MOTION_DEACTIVATOR_H
 
-#include "havok_constraint_dependencies.h"
+#include "havok_contact_row_builder.h"
 #include "havok_named_reference.h"
 #include "layout_checks.h"
 #include "havok_deactivator_description.h"
@@ -121,11 +124,14 @@ struct s_havok_body_deactivator_slot
 };
 CHECK_OFFSET(s_havok_body_deactivator_slot, deactivator, 0x54);
 
-/* The body selects a shared or per-body deactivator by kind. */
+/* A rigid body that chooses its deactivator. */
 class c_havok_entity_deactivator_view : public s_havok_body_deactivator_slot
 {
 public:
-	void update(long deactivator_kind);
+	/* Selects the body's deactivator by kind. c_havok_shared_deactivator::_havok_deactivator_kind_shared gives the
+	   shared one, which keeps the body awake, and k_havok_motion_deactivator_kind a new one of the body's own.
+	   A deactivator whose kind already matches stays. Any other kind changes nothing. */
+	void select_deactivator(long deactivator_kind);
 };
 
 #endif

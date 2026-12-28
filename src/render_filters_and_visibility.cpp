@@ -928,7 +928,7 @@ PRIVATE __forceinline void copy_light_sample(s_structure_light_sample const *sam
    Animated lighting copies the one sample that all points share, always nine coefficients per color. A level
    without samples gets green light from above. Both leave direction unchanged. */
 // @retail 0x22cf0
-void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
+void __stdcall light_samples_evaluate_at_point(s_light_sample_list const *source, real *red, real *green, real *blue, byte order,
 	vector3f *direction, point3f const *position)
 {
 	// Callers pass &lightmap->samples. The count is read through the lightmap, the entries through source.

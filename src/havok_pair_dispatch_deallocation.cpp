@@ -6,7 +6,8 @@
 #include "havok_pair_dispatch.h"
 #include "havok_simulation_island.h"
 
-// The listener's deleting destructor releases the four-byte base object under tag 0x1c.
+// The listener's deleting destructor releases the four-byte base object under tag 0x1c (k_pair_listener_tag).
+// The compiler generates it from c_havok_broadphase_pair_listener in pair_island_recorder.h.
 // @retail 0x30c0e0 deleting c_havok_broadphase_pair_listener
 
 // Release the simulation island's block to the allocator.

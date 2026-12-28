@@ -22,7 +22,7 @@ struct s_session_listing_properties
 	long private_open_count;
 	union
 	{
-		s_property_input properties;
+		s_online_match_properties properties;
 		s_online_match_property_values received_properties;
 	};
 };

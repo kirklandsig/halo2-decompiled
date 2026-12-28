@@ -35,7 +35,7 @@
 #include "unit_requests.h"
 #include "units.h"
 #include "object_iterator.h"
-#include "object_default_placement.h"
+#include "object_placement_flags.h"
 #include "object_attachment.h"
 #include "object_memory_and_update.h"
 #include "animation_blend_counter.h"
@@ -769,10 +769,10 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 				object_change_velocities_and_wake(unit_index, g_real_math_zero_vector3d, g_real_math_zero_vector3d);
 				object_wake_with_parents(unit_index);
 
-				// Clear the hidden placement flag and add the unit to the map's clusters if needed.
+				// Clear the flag that keeps the unit out of the world and add the unit to the map's clusters if needed.
 				// The separate visibility flag stays unchanged.
-				s_object_default_placement_view *placed = object_default_placement_get(unit_index);
-				placed->is_placement_hidden = false;
+				s_object_placement_flags_view *placed = object_placement_flags_get(unit_index);
+				placed->is_removed_from_world = false;
 				if (!TEST_FIELD_BIT(placed->is_in_clusters) && g_object_globals && g_object_globals->structure_loaded)
 					object_add_to_clusters(unit_index, 0);
 				object_make_active(unit_index);

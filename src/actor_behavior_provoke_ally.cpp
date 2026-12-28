@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // A Grunt approaches a nearby Elite and requests a retreat when the Elite faces it and flinches.
 // The pair share a behavior (a joint) and their group (the clump) shares a cooldown.
+// In the names below, leader and initiator mean the Grunt, and partner_index means the Elite it chose.
 // Start at actor_behavior_provoke_ally_create_joint for partner selection and
 // actor_behavior_provoke_ally_evaluate for the flinch and retreat.
 
@@ -78,7 +79,7 @@ PRIVATE __forceinline s_actor_view *actor_record_get_inlined(long actor_index)
 	return (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 }
 
-PRIVATE __forceinline s_clump *clump_get_joint_view(long clump_index)
+PRIVATE __forceinline s_clump *clump_record_get_inlined(long clump_index)
 {
 	return (s_clump *)(g_clumps->data + (clump_index & k_record_pool_index_mask) * sizeof(s_clump));
 }
@@ -93,7 +94,7 @@ short __stdcall actor_behavior_provoke_ally_priority(long actor_index)
 
 	if (actor->clump_index != NONE)
 	{
-		s_clump *clump = clump_get_joint_view(actor->clump_index);
+		s_clump *clump = clump_record_get_inlined(actor->clump_index);
 
 		if (actor->behavior_class == _behavior_class_grunt)
 		{
@@ -175,13 +176,15 @@ done:
 	return result;
 }
 
-// Walk the clump to find a partner. The loop forces the advance inline and keeps the next index in a local.
+// A walk over the members of the clump while the Grunt looks for a partner. index is the last actor found.
 struct s_joint_partner_iterator
 {
 	long index;
 	long next;
 };
 
+// Returns the next member of the clump, or NULL at the end. The advance is forced inline and keeps the index in a
+// local, unlike clump_next_member in slot_handler.h.
 static __forceinline s_actor_view *actor_provoke_next_member(s_joint_partner_iterator *iterator)
 {
 	s_actor_view *result = NULL;
@@ -276,7 +279,7 @@ long __stdcall actor_behavior_provoke_ally_create_joint(long actor_index, s_slot
 	return result;
 }
 
-// Each departing participant restarts its clump's cooldown.
+// Restarts the clump's cooldown when an actor leaves the encounter.
 // @retail 0x257a40
 void __stdcall actor_behavior_provoke_ally_leave_joint(long actor_index, s_slot *slot, long joint_address)
 {
@@ -332,7 +335,8 @@ bool __stdcall actor_behavior_provoke_ally_update_joint(long actor_index, s_slot
 }
 
 // Aims along the direction from the actor's head to its partner's head.
-// The controls callback takes a participant list. The joint view names the two partners.
+// shared_joint is the pair's joint record. The callback type declares it as a participant list, so the code
+// casts it to s_actor_joint_state, which holds the indices of the two actors.
 // @retail 0x257b60
 void __stdcall actor_behavior_provoke_ally_face_partner(long actor_index, s_slot *slot, s_joint_control_view *shared_joint)
 {

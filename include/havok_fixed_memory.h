@@ -1,4 +1,6 @@
-/* Fixed pool reports count live blocks and their bytes, excluding gaps and the entry table.
+/* Reports on the three fixed pools of physics memory: the startup pool and the physical and scratch overflow pools.
+   Each pool is a c_havok_fixed_memory, an allocator for a buffer of fixed size. Its class is in
+   havok_memory_pools.h. The reports count live blocks and their bytes, excluding gaps and the entry table.
    The startup pool includes its buffer in the total. For both overflow pools the reported total is
    just the allocator header size in bytes. */
 
@@ -10,7 +12,8 @@ class c_havok_abstract_allocator;
 
 /* Both overflow reports count live blocks and their bytes, excluding gaps and the entry table.
    The physical pool uses the 20-byte record and the scratch pool uses the 16-byte record.
-   The game displays header_size as the pool total, although both report only the allocator's size. */
+   havok_report_statistics uses header_size as the pool total, although both report only the allocator's size.
+   The game formats that text without displaying it. */
 struct s_fixed_memory_statistics
 {
 	long header_size;

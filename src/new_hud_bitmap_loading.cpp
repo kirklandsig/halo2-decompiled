@@ -1,5 +1,6 @@
 // @flags /O1 /arch:SSE /Gr
-// Requests the image for a HUD widget before the player switches layouts.
+// Requests the image of a HUD bitmap widget and tells whether it is loaded. The HUD asks this before it draws
+// a new status. Until everything is loaded it draws the last status that was.
 
 #include "hud_widgets.h"
 #include "base_definitions.h"

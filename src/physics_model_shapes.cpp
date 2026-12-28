@@ -87,11 +87,11 @@ c_physics_model_triangle::~c_physics_model_triangle()
 }
 
 // a convex hull: its vertices in blocks of four and its planes
-struct c_physics_model_convex_hull : c_shape_array_members
+struct c_physics_model_convex_hull : c_model_hull_shape
 {
 	c_physics_model_convex_hull() { reference_count = c_part::k_tag_shape_reference_count; }
 	c_physics_model_convex_hull(void *owner, void *vertices, void *planes)
-		: c_shape_array_members(owner, vertices, planes)
+		: c_model_hull_shape(owner, vertices, planes)
 	{
 		reference_count = c_part::k_tag_shape_reference_count;
 	}
@@ -155,18 +155,18 @@ float c_havok_tree_shape::reach(__m128 const &direction) const
 
 void c_havok_tree_shape::query_sphere(const __m128 *sphere, s_surface_key_array *keys)
 {
-	((c_surface_query_library *)this)->query_sphere(sphere, keys);
+	((c_havok_tree_shape_query_view *)this)->query_sphere(sphere, keys);
 }
 
 void c_havok_tree_shape::query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance,
 	s_surface_key_array *keys)
 {
-	((c_surface_query_library *)this)->query_box(matrix, extent, tolerance, keys);
+	((c_havok_tree_shape_query_view *)this)->query_box(matrix, extent, tolerance, keys);
 }
 
 void c_havok_tree_shape::query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys)
 {
-	((c_surface_query_library *)this)->query_bounds(bounds, keys);
+	((c_havok_tree_shape_query_view *)this)->query_bounds(bounds, keys);
 }
 
 // a phantom: the shape that gives its bounds and the listener that is told of what touches it

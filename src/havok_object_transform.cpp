@@ -9,7 +9,8 @@
 
 // Moves the rigid bodies to the object's current placement, rebuilding them if constrained to the world.
 // Machines require force. Point tracking lets animation control the body and always blocks the move.
-// Locked rotation also blocks the move when position_omitted is true. A rejected position leaves it false.
+// Locked rotation also blocks the move when position_omitted is true. object_set_placement passes
+// position_omitted as false for any position it was given, even one that it rejected.
 // The repeated test for blocked matches the original code.
 // The casts to bool and byte keep the tests of the flags one byte wide, as in the original code.
 // @retail 0x1c4a80

@@ -1,4 +1,5 @@
-/* A linear cast uses the closest contact at each position to decide how far it can advance. */
+/* Declares c_havok_closest_hit_collector, which keeps the closest point that a query reports.
+   A linear cast uses the closest contact at each position to decide how far it can advance. */
 
 #ifndef HAVOK_CLOSEST_HIT_COLLECTOR_H
 #define HAVOK_CLOSEST_HIT_COLLECTOR_H

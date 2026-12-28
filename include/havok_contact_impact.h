@@ -15,7 +15,8 @@ class hkEntity;
    While its lunge countdown runs, a biped skips hits with an opposing component index other
    than NONE. Its second biped type check reads the moving object again, so the opposing object
    need not be a biped.
-   The impact recorder receives speed minus target_speed. */
+   The impact recorder receives speed minus target_speed, the speed to which the caller then
+   slows the body. */
 bool __cdecl havok_contact_try_record_impact(
 	s_component_contact_pair const *pair, hkEntity *moving, hkEntity *opposing, real limit, real target_speed,
 	real closing_speed);

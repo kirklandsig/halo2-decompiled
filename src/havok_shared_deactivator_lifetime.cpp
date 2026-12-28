@@ -1,4 +1,5 @@
 // @flags /O2 /GL- /Ob1
+// Makes and destroys the deactivators that keep bodies from sleeping.
 // The shared deactivator and individually allocated instances both start
 // with one reference and use the same cleanup when destroyed.
 

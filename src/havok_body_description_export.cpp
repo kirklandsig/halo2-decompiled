@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Exports a rigid body's settings and pose. The description must start with an empty property list
-// because export appends the body's properties. havok_body_set_description skips the pose.
+// because export appends the body's properties. havok_body_set_description works the other way:
+// it applies a description to a body, but leaves the pose alone.
 // This file also identifies the destructor that returns the body's storage to the allocator.
 // Havok is a third-party physics library.
 #include "havok_body_motion_entity.h"
@@ -11,7 +12,8 @@ enum
 	_havok_deactivator_type_shared = 1
 };
 
-// Gives the body's block back to the allocator with the tag 0x28.
+// Destroys the body, then gives its block back to the allocator with the tag 0x28
+// (k_havok_entity_allocation_tag). The destructor itself is in havok_body_description_and_destruction.cpp.
 // @retail 0x311570 deleting c_havok_rigid_body
 
 // Fills the description with the body's entity settings, pose and motion settings.

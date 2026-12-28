@@ -20,7 +20,7 @@ public:
 // @retail 0x2d8f10
 c_havok_text_stream *c_havok_text_stream::havok_text_stream_write_string(char const *text)
 {
-	c_havok_text_sink *writer = (c_havok_text_sink *)stream;
+	c_havok_text_sink *writer = (c_havok_text_sink *)destination;
 	if (text)
 	{
 		writer->write(text, havok_string_get_length(text));
@@ -37,7 +37,7 @@ c_havok_text_stream *c_havok_text_stream::havok_text_stream_write_integer(int va
 {
 	char buffer[k_havok_text_format_bytes];
 	havok_string_format_with_limit(buffer, sizeof(buffer), "%i", value);
-	c_havok_text_sink *writer = (c_havok_text_sink *)stream;
+	c_havok_text_sink *writer = (c_havok_text_sink *)destination;
 	writer->write(buffer, havok_string_get_length(buffer));
 	return this;
 }
@@ -47,7 +47,7 @@ c_havok_text_stream *c_havok_text_stream::havok_text_stream_write_unsigned(unsig
 {
 	char buffer[k_havok_text_format_bytes];
 	havok_string_format_with_limit(buffer, sizeof(buffer), "%u", value);
-	c_havok_text_sink *writer = (c_havok_text_sink *)stream;
+	c_havok_text_sink *writer = (c_havok_text_sink *)destination;
 	writer->write(buffer, havok_string_get_length(buffer));
 	return this;
 }
@@ -60,6 +60,6 @@ void c_havok_text_stream::havok_text_stream_write_formatted(char const *format, 
 	va_list arguments;
 	va_start(arguments, format);
 	havok_string_format_argument_list(buffer, sizeof(buffer), format, arguments);
-	c_havok_text_sink *writer = (c_havok_text_sink *)stream;
+	c_havok_text_sink *writer = (c_havok_text_sink *)destination;
 	writer->write(buffer, havok_string_get_length(buffer));
 }

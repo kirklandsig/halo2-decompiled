@@ -1,6 +1,9 @@
 // @flags /O2 /Ob1 /Gr /GL-
-// The game collision filter has three destruction paths, through its reference-counted
-// base and through the two collection interfaces.
+// Destroys the physics world's collision filter, c_havok_bsp_collision_filter in contact_rule_filter.h.
+// The filter has three destruction paths, through its reference-counted base and through the two
+// collection interfaces. Each of these three has a virtual destructor.
+// This file writes the destruction out on views of the filter. No other file calls that function.
+// The marks at the end name the functions that the compiler generates for the real class.
 #include "base_definitions.h"
 #include "globals.h"
 #include "contact_rule_filter.h"
@@ -8,8 +11,11 @@
 
 class c_havok_game_filter_view;
 
-/* These views show only the destruction entries. The two secondary entries adjust
-   pointers at offsets 0xc and 0x10 back to the start of the filter. */
+/* These views stand for the three bases of the filter that have a destructor. They show only the destruction
+   entries. c_havok_filter_storage is the reference-counted base at the start of the filter.
+   c_havok_collection_filter_view is pair_collection_filter at offset 0xc. c_havok_ray_filter_view is
+   pair_ray_collection_filter at offset 0x10. The two secondary entries adjust pointers at offsets
+   0xc and 0x10 back to the start of the filter. */
 class c_havok_filter_storage
 {
 public:

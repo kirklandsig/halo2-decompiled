@@ -8,7 +8,8 @@
    a copy of the world's pair query settings in the first four words, then the displacement
    and its length. Setting the path replaces the contact margin in the copy with the requested
    tolerance. The pair query reads tolerance and minimum_approach as floats and adds the length to the
-   initial search tolerance. Reversing the cast copies both limits as words. */
+   initial search tolerance. Reversing the cast copies tolerance,
+   minimum_approach and extra_tolerance as words. */
 class c_havok_linear_cast_path
 {
 public:

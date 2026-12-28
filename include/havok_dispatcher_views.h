@@ -19,7 +19,7 @@ enum
 struct s_havok_agent_reset_view
 {
 	char reference_header[k_dispatch_reference_bytes];
-	void *default_entry; /* Creates the default agent. */
+	void *default_agent_factory; /* Creates the default agent. */
 	char factories_and_masks[k_dispatch_handler_offset - k_dispatch_base_bytes];
 	void *create[k_dispatch_shape_count][k_dispatch_shape_count];
 	s_havok_agent_callback penetration[k_dispatch_shape_count][k_dispatch_shape_count];

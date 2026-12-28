@@ -32,14 +32,14 @@ inline __m128 havok_quaternion_broadcast_scalar(float value)
 void c_havok_rotation_quaternion::havok_quaternion_multiply(c_havok_rotation_quaternion const &left, c_havok_rotation_quaternion const &right)
 {
 	int const scalar_lane = k_havok_matrix_lane_count - 1;
-	vector = havok_quaternion_vector_cross(left.vector, right.vector);
-	vector = _mm_add_ps(vector, _mm_mul_ps(havok_quaternion_broadcast_scalar(left.vector.m128_f32[scalar_lane]), right.vector));
-	vector = _mm_add_ps(vector, _mm_mul_ps(havok_quaternion_broadcast_scalar(right.vector.m128_f32[scalar_lane]), left.vector));
-	__m128 products = _mm_mul_ps(left.vector, right.vector);
+	components = havok_quaternion_vector_cross(left.components, right.components);
+	components = _mm_add_ps(components, _mm_mul_ps(havok_quaternion_broadcast_scalar(left.components.m128_f32[scalar_lane]), right.components));
+	components = _mm_add_ps(components, _mm_mul_ps(havok_quaternion_broadcast_scalar(right.components.m128_f32[scalar_lane]), left.components));
+	__m128 products = _mm_mul_ps(left.components, right.components);
 	float dot;
 	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(products, products, k_havok_splat_z),
 		_mm_add_ss(_mm_shuffle_ps(products, products, k_havok_splat_y), products)));
 	// One rounding, as in the original, where the difference is stored.
-	vector.m128_f32[scalar_lane] =
-		PORT_UNROUNDED(left.vector.m128_f32[scalar_lane]) * right.vector.m128_f32[scalar_lane] - dot;
+	components.m128_f32[scalar_lane] =
+		PORT_UNROUNDED(left.components.m128_f32[scalar_lane]) * right.components.m128_f32[scalar_lane] - dot;
 }

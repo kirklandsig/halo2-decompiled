@@ -17,19 +17,22 @@ enum e_transport_endpoint_protocol
 	_transport_endpoint_tcp
 };
 
-enum { _transport_endpoint_may_wait_bit = 4 };
+enum { _transport_endpoint_may_wait_bit = 4 };  /* in s_transport_endpoint::flags */
 
+/* What is known of an endpoint's socket (s_transport_endpoint::flags). The bit fields connected and blocking are the
+   bits of the same names here. */
 enum e_transport_endpoint_flags
 {
 	_transport_endpoint_has_connection_flag = 0x1,
-	_transport_endpoint_may_wait_flag = 1 << _transport_endpoint_may_wait_bit,
+	_transport_endpoint_may_wait_flag = 1 << _transport_endpoint_may_wait_bit, /* a read or send can wait */
 	_transport_endpoint_unprotected_flag = 0x40, /* asks for no encryption. No caller sets it */
 
-	/* Connection sets bits 0 and 5. A zero-byte read clears bits 0, 2 and 5. Only bit 0 is tested. */
+	/* Connection sets bits 0 and 5. A zero-byte read clears bits 0, 2 and 5. Of these, only bit 0 is tested. */
 	k_transport_endpoint_set_at_connection_flags = 0x20 | _transport_endpoint_has_connection_flag,
 	k_transport_endpoint_cleared_at_end_flags = 0x24 | _transport_endpoint_has_connection_flag
 };
 
+/* The settings of an endpoint's socket that transport_endpoint_set_option can change. */
 enum e_transport_endpoint_option
 {
 	_transport_endpoint_option_reuse_address,
@@ -59,7 +62,7 @@ struct s_transport_endpoint
 		{
 			word connected : 1;
 			word unidentified_flags : 3;  /* A zero-byte read clears bit 2 of flags. */
-			word blocking : 1;  /* set for a nonzero receive buffer, cleared on switching to nonblocking */
+			word blocking : 1;  /* Set for a nonzero receive buffer, cleared on switching to nonblocking. */
 		};
 	};
 	short type;                     /* an e_transport_endpoint_protocol */

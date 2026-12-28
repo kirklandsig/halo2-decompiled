@@ -2,7 +2,7 @@
 // Havok (third-party physics library): the default description of the shape that wraps one other shape. It is
 // one of the callbacks in g_havok_child_wrapper_callback_table.
 #include <new>
-#include "havok_sweep_settings.h"
+#include "havok_shape_descriptions.h"
 #include "havok_child_wrapper_defaults.h"
 
 struct s_havok_empty_wrapper_info : s_havok_shape_description

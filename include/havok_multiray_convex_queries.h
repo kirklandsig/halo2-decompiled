@@ -1,4 +1,6 @@
-/* These queries cast a multiray shape against a convex shape without keeping an agent. */
+/* Collision queries between a multiray shape (a set of line segments) and a convex shape, without keeping
+   an agent. The closest point queries test each ray where it stands. The linear cast moves the convex
+   body along a path. */
 
 #ifndef HAVOK_MULTIRAY_CONVEX_QUERIES_H
 #define HAVOK_MULTIRAY_CONVEX_QUERIES_H

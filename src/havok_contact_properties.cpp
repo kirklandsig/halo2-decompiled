@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-// Contact calculations use the motion of a point on a component's main body
-// and the material properties of the shape or entity it touches. A swept shape
-// covers the space its child crosses during a physics step.
+// Two separate lookups. A component holds the rigid bodies of one game object.
+// havok_component_sample_point_motion gives the velocity of a point that moves with a component's main body.
+// The walking code uses it for the object that carries a character.
+// havok_get_contact_material gives the material index, friction and restitution for one side of a contact.
+// A swept shape covers the space its child crosses during a physics step.
 
 #include "object_kinds.h"
 #include "havok_shape_type_names.h"
@@ -129,7 +131,7 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 		/* Repeat the surface lookup for the returned index. The lookup writes the second of two shorts to match the
 		   original's code. */
 		short material_indices[2];
-		*material = *havok_surface_get_material_index((s_lookup_source *)shape, &material_indices[1]);
+		*material = *havok_surface_get_material_index((s_surface_material_view *)shape, &material_indices[1]);
 		// An invalid material index leaves properties null for both reads, as in the original.
 		*friction = properties->friction;
 		*restitution = properties->restitution;

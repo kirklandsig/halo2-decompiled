@@ -100,7 +100,9 @@ void bandwidth_estimate_begin_measurement(void)
 	}
 }
 
-// Keeps the rate at which a probe says this machine can send. A full list loses its oldest rate.
+// Adds the upload rate from a probe to the saved history and works out the estimate again. A full list loses its
+// oldest rate. A probe that beats a measured estimate by more than the configured margin also adds to a count
+// that lets bandwidth_estimate_recalculate raise the rate.
 // @retail 0x7f0d0
 void __stdcall bandwidth_estimate_add_probe_result(const s_qos_result *result)
 {
@@ -225,9 +227,9 @@ void bandwidth_estimate_update(void)
 		bandwidth_estimate_end_measurement();
 }
 
-/* The observer limits the rate to a range from its configured minimum to k_maximum_bandwidth_estimate.
-   Without an estimate it treats the maximum as reliable. Each update resets the measurements
-   and adjusts the number of players voice can reach. */
+/* Gives the observer the estimated upload rate, limited to the range from its configured minimum to
+   k_maximum_bandwidth_estimate. Without an estimate (NONE) it gets the maximum, marked as reliable.
+   Each call resets the observer's bandwidth measurements and adjusts the number of players voice can reach. */
 static inline void observer_pin_rate(s_network_observer *observer, long bandwidth, bool reliable)
 {
 	if (bandwidth == NONE)
@@ -247,8 +249,9 @@ static inline void observer_pin_rate(s_network_observer *observer, long bandwidt
 }
 
 // Works out the upload rate of this machine and the largest number of players it can host.
-// With enough hosting measurements the rate starts at the lower of the average peak and the average smoothed
-// rate less a reserve. Without them the average rate of the probes supplies it.
+// With enough hosting measurements the rate starts at the average peak or at the average smoothed rate less a
+// reserve, whichever is lower. The reserve comes off the smoothed rate only. Without enough measurements the
+// average rate of the probes supplies it. In both cases the rate is at least the configured minimum.
 // Probes can also raise a measured rate. bandwidth_estimate_add_probe_result counts each probe that beats the
 // estimate by more than the configured margin. The first few, up to the configured grace count, leave the rate
 // alone. Each one after that adds a step, but never past the average rate of the probes. A new hosting

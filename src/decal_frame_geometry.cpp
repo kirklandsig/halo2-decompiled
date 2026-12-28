@@ -13,7 +13,7 @@
 // With height scaling, the sprite's height divided by its width is the square of the bitmap's ratio.
 // @retail 0x17cb00
 bool decal_compute_frame_rectangles(s_decal_tag_settings const *definition, short sequence_index, short frame_index,
-	real scale, box2f *texture_bounds, box2f *position_bounds)
+	real radius, box2f *texture_bounds, box2f *position_bounds)
 {
 	if (definition->bitmap_index != NONE)
 	{
@@ -39,7 +39,7 @@ bool decal_compute_frame_rectangles(s_decal_tag_settings const *definition, shor
 						height_scale *= (real)bitmap->height / (real)bitmap->width;
 					}
 
-					real units_per_pixel = scale / definition->pixels_per_unit;
+					real units_per_pixel = radius / definition->pixels_per_unit;
 					real width = (real)bitmap->width * units_per_pixel;
 					real height = (real)bitmap->height * units_per_pixel * height_scale;
 

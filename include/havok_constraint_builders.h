@@ -1,6 +1,9 @@
 /* Joints and contacts write rows for the physics solver, one per direction of force or torque.
    s_havok_rotation_matrix multiplies rotations and expresses an inertia tensor in a new frame.
    The joint frames, starting at s_havok_hinge_frames, give the pivots and axes in each body.
+   Each is a view of the start of a joint description in havok_constraint_types.h or
+   havok_joint_types.h, and its initialize function fills in that part. The hinge keeps two
+   directions perpendicular to A's axle instead of the axle.
    A joint header identifies the two bodies, the first row and the space for the results.
    Contact modifiers can also schedule callbacks. */
 
@@ -42,7 +45,9 @@ struct s_havok_constraint_body_view : hkRigidBody
 void __cdecl havok_solver_set_spring_error(float length_error, __m128 const *solver_input,
 	s_havok_joint_operation_cursors const *output, long rows_back);
 
-/* Starts an operation for both bodies with no result destination. */
+/* Starts a contact modifier, such as one that changes the masses of the bodies for their contacts.
+   Writes a joint header with both bodies and the next row but no result destination, and moves
+   the operation cursor past it. */
 void __cdecl havok_solver_begin_contact_modifier(s_havok_contact_modifier_pair const *pair,
 	s_havok_contact_operation_cursors *output);
 
@@ -57,7 +62,8 @@ static __forceinline c_query_transform const *havok_constraint_get_body_transfor
 	return ((s_havok_constraint_body_view const *)body)->transform();
 }
 
-
+/* The start of s_havok_hinge_description. B keeps its axle. For A, two directions perpendicular to its axle
+   stand in its place. */
 struct s_havok_hinge_frames
 {
 	hkRigidBody *body_a;
@@ -72,6 +78,8 @@ struct s_havok_hinge_frames
 		__m128 const *pivot_a, __m128 const *pivot_b, __m128 const *axle_a, __m128 const *axle_b);
 };
 
+/* The start of s_havok_limited_hinge_description. It keeps both axles. The angle of the hinge, which has limits,
+   is measured between the reference directions. perpendicular_a is at right angles to A's axle and reference. */
 struct s_havok_limited_hinge_frames
 {
 	hkRigidBody *body_a;
@@ -89,6 +97,8 @@ struct s_havok_limited_hinge_frames
 		__m128 const *axle_b, __m128 const *reference_a, __m128 const *reference_b);
 };
 
+/* The start of s_havok_ragdoll_description. The angle between the twist axes is the swing of the joint, and the
+   turn between the plane axes is its twist. */
 struct s_havok_ragdoll_frames
 {
 	hkRigidBody *body_a;
@@ -105,6 +115,9 @@ struct s_havok_ragdoll_frames
 		__m128 const *plane_axis_b, __m128 const *twist_axis_a, __m128 const *twist_axis_b);
 };
 
+/* The start of s_havok_prismatic_description, a slider. axis_a and axis_b are its direction of travel in each
+   body. Together with a second direction in each body, perpendicular to the first, they give relative_rotation,
+   the orientation of B relative to A that the slider holds. */
 struct s_havok_prismatic_frames
 {
 	hkRigidBody *body_a;

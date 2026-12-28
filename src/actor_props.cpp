@@ -85,9 +85,7 @@ enum
 enum
 {
 	k_reaction_ticks = 1,
-	k_reaction_priority = 3,
-	_insertion_first = 0,
-	_insertion_after = 3
+	k_reaction_priority = 3
 };
 
 enum
@@ -1139,7 +1137,7 @@ long actor_find_known_prop(long actor_index, long object_index)
 	s_prop_datum *datum;
 
 	actor_prop_iterator_begin(actor_index, &iterator);
-	while ((datum = actor_advance_contact_walk(&iterator)) != NULL)
+	while ((datum = actor_prop_iterator_step(&iterator)) != NULL)
 	{
 		s_ai_prop *prop = prop_get(datum->prop_index);
 
@@ -1177,7 +1175,7 @@ long actor_resolve_object_prop(long object_index, long actor_index, bool create)
 			s_prop_datum *datum;
 
 			actor_prop_iterator_begin(actor_index, &iterator);
-			while ((datum = actor_advance_contact_walk(&iterator)) != NULL)
+			while ((datum = actor_prop_iterator_step(&iterator)) != NULL)
 			{
 				s_ai_prop *prop = prop_get(datum->prop_index);
 

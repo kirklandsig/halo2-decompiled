@@ -40,15 +40,15 @@ short g_firing_position_candidate_count;
 // An empty list or random fallback clears the actor's position history.
 // @retail 0x260670
 s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_firing_position_request *request,
-	s_firing_position_candidate_view *entries_argument, short count, s_firing_position_candidate_view *reported_entry,
+	s_firing_position_candidate_view *candidates, short count, s_firing_position_candidate_view *reported_entry,
 	long *reported_owner, byte *scratch, bool *has_reusable_path_data)
 {
 	// Scoring uses the same request and entries through views that expose the scoring fields.
-	// entries[i].definition and entries_argument[i].path_position point to the same address.
+	// entries[i].definition and candidates[i].path_position point to the same address.
 	// The distance estimates read the path point at the start of the definition.
 	// The path points and the reported entry are read through entries, with casts, to match the original's code.
 	s_firing_position_search_context *context = (s_firing_position_search_context *)request;
-	s_firing_position_candidate *entries = (s_firing_position_candidate *)entries_argument;
+	s_firing_position_candidate *entries = (s_firing_position_candidate *)candidates;
 	s_actor_view *actor = actor_get(actor_index);
 	s_reference result = g_firing_position_none;
 	bool has_candidate_in_range = false;
@@ -72,13 +72,14 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		return g_firing_position_none;
 	}
 
-	// Measure routes outward from the target. Flying candidates use straight lines.
+	// Measure routes outward from the target. A search with flight paths uses straight lines. A ground search
+	// also uses them for perches and for positions without the standing flag, if the actor can fly there.
 	if (request->has_point && request->needs_target_path)
 	{
 		if (request->uses_flight_paths)
 		{
 			for (short i = 0; i < count; i++)
-				firing_position_measure_target_offset(&entries_argument[i], request);
+				firing_position_measure_target_offset(&candidates[i], request);
 		}
 		else if (request->target_sector_index != NONE)
 		{
@@ -101,7 +102,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 				s_firing_position_candidate *entry = &entries[i];
 				if ((entry->is_perch && request->checks_perch_flight) ||
 					(entry->skips_landing && request->can_fly_without_landing))
-					firing_position_measure_target_offset(&entries_argument[i], request);
+					firing_position_measure_target_offset(&candidates[i], request);
 				else
 					path_estimate_distance((byte *)target_path, entry->definition->sector_index,
 						(s_actor_point_target const *)entry->definition, &entry->target_path_distance, 0,
@@ -161,7 +162,9 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 	}
 
 	// Only measure approaches inside the straight-line limit. Others keep their initial FLT_MAX.
-	// A measured route at or beyond the limit still counts against isolation.
+	// Where the actor flies, the approach is a straight line and path_clearance is its distance from the target.
+	// A measured route at or beyond the limit still shows that the actor is not isolated. See
+	// isolated_search_count below.
 	short index = 0;
 	while (index < count)
 	{
@@ -230,7 +233,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		for (short i = 0; i < k_firing_position_history_count; i++, history++)
 			history->reference = g_firing_position_none;
 		if (!firing_position_evaluate_fallback(actor_index, (s_firing_position_search *)request,
-			&entries_argument[best_index]))
+			&candidates[best_index]))
 			best_index = NONE;
 	}
 	else

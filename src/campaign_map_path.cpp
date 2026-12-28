@@ -1,4 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
+/* Finds the map file of the next campaign level. loading.cpp copies that map to the hard disk during play. */
 
 #include "base_definitions.h"
 #include "globals.h"

@@ -1,4 +1,5 @@
-/* The closest points of two convex shapes can lie on vertices, edges or faces. The search keeps a feature
+/* One step of the search for the closest points of two convex shapes, and the vector functions that it and
+   its caller use. The closest points can lie on vertices, edges or faces. The search keeps a feature
    of each shape. A feature is a point, an edge, a triangle or a tetrahedron made of the shape's vertices.
    Start at search_reduce_features at the end of this file. It discards vertices until the features give
    a separating direction or show an overlap. Its caller in havok_convex_feature_search.cpp looks for
@@ -25,7 +26,8 @@ enum
 	k_triangle_all_edges_mask = k_triangle_edge_mask_count - 1
 };
 
-/* The low three bits hold the second shape's vertex count. */
+/* The vertex counts of the two features, packed into one number for the switch in search_reduce_features.
+   The low three bits hold the second shape's count, the bits above them the first shape's. */
 enum e_search_feature_pair
 {
 	_search_point_point = (1 << k_search_count_shift) | 1,
@@ -47,7 +49,7 @@ extern __m128 g_havok_zero_vector;
    and -1 for one on the second. The definition precedes this header in havok_convex_feature_search.cpp. */
 int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point, __m128 const *vertices, float orientation);
 
-/* Adds x, y and z and puts the sum in the first lane. */
+/* Adds x, y and z and puts the sum in the first component (lane). */
 inline __m128 search_sum(__m128 vector)
 {
 	return _mm_add_ss(_mm_shuffle_ps(vector, vector, k_shuffle_splat_z),
@@ -100,6 +102,7 @@ inline __m128 search_magnitude_mask()
 	return mask;
 }
 
+/* Returns the vector with the sign of each component reversed. */
 inline __m128 search_negate(__m128 vector)
 {
 	return _mm_xor_ps(vector, search_sign_mask());
@@ -139,9 +142,9 @@ __forceinline __m128 search_inverse_direction(c_query_transform const *transform
 	return search_negate(_mm_add_ps(_mm_add_ps(r0, r1), r2));
 }
 
-/* Transforms a point from the second shape's coordinates into the first shape's coordinates.
-   Uses the same sums as search_transform but takes the point by pointer. */
-inline __m128 search_transform_ordered(c_query_transform const *transform, __m128 const *point)
+/* Transforms a point from the second shape into the first shape's frame, like search_transform, but takes the
+   point by pointer. */
+inline __m128 search_transform_by_pointer(c_query_transform const *transform, __m128 const *point)
 {
 	__m128 const p = *point;
 	__m128 const x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(p, p, k_shuffle_splat_x));
@@ -156,7 +159,7 @@ __forceinline void search_transform_points(c_query_transform const *transform, _
 {
 	for (int i = count - 1; i >= 0; --i)
 	{
-		*target = search_transform_ordered(transform, source);
+		*target = search_transform_by_pointer(transform, source);
 		++source;
 		++target;
 	}
@@ -184,7 +187,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 			switch (helper->havok_convex_reduce_segment_triangle(
 				(s_havok_search_segment *)features.a, (s_havok_triangle_with_sources *)features.b,
 				&features.first_vertex_count, &features.second_vertex_count,
-				s_havok_triangle_plane_priority(features.previous_b == (int)k_segment_endpoint_count), _restricted_side_first))
+				s_havok_recompute_plane_flag(features.previous_b == (int)k_segment_endpoint_count), _restricted_side_first))
 			{
 			case _segment_triangle_result_crossing: return 1;
 			case _segment_triangle_result_dropped_corner: break;
@@ -198,7 +201,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 					(s_havok_search_segment *)features.b,
 					(s_havok_triangle_with_sources *)features.a,
 					&features.second_vertex_count, &features.first_vertex_count,
-					s_havok_triangle_plane_priority(features.previous_b == (int)k_segment_endpoint_count), _restricted_side_second))
+					s_havok_recompute_plane_flag(features.previous_b == (int)k_segment_endpoint_count), _restricted_side_second))
 				{
 				case _segment_triangle_result_crossing: return 1;
 				case _segment_triangle_result_dropped_corner: break;
@@ -279,7 +282,9 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 				features.second_vertex_count = 2;
 				if (behind)
 				{
-					// The previous corner goes. If the point is behind along both edges, only this corner is left.
+					// The previous corner goes, and the last vertex takes its slot. If the point is behind along
+					// both edges, the next corner goes too and only this corner is left. If the next corner was
+					// the last vertex, it now sits in the slot of the previous one.
 					features.b[previous] = features.b[2];
 					features.source_b[previous] = features.source_b[2];
 					if (search_negative_dot(delta, after))

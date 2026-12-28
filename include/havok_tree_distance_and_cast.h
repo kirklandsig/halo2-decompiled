@@ -8,7 +8,9 @@ struct s_havok_distance_query_input;
 
 /* Casts the first shape against the tree's children and reports hits to collector.
    The search box covers the entire path in the tree's frame. Only children that pass the filter
-   take part in the cast. The optional start_collector receives initial contacts. */
+   take part in the cast. The optional start_collector receives initial contacts.
+   Both bodies are s_havok_child_query_body records (havok_wrapped_shape_queries.h). cast_input starts as
+   s_havok_distance_query_input and goes on with the path of the cast. */
 void __cdecl havok_tree_query_linear_cast(
 	void const *other_body, void const *tree_body, void const *cast_input, void *collector, void *start_collector);
 

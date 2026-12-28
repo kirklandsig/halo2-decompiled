@@ -1,4 +1,5 @@
-/* The main loop measures frame time in vertical blanks and converts it to seconds. */
+/* The main loop measures frame time in vertical blanks, the pauses between two refreshes of the display,
+   and converts it to seconds. */
 
 #ifndef MAIN_FRAME_TIMING_H
 #define MAIN_FRAME_TIMING_H
@@ -14,7 +15,8 @@ extern short g_video_refresh_rate;
 void __fastcall main_frame_timing_reset(void);
 
 /* Wait until one blank before the target so the buffers can swap on the next blank.
-   A frame already at or past its target skips the wait and leaves frame_due clear. */
+   A frame already at or past its target skips the wait and leaves frame_due clear. That field of
+   g_frame_timing in main_frame_timing.cpp marks a frame that is on time. */
 void __fastcall main_time_wait_for_vblank(void);
 
 /* Returns true if frames should follow the display's vertical blanks.

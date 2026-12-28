@@ -119,6 +119,15 @@ enum e_vehicle_physics_type
 	_vehicle_no_drive = 6  /* no driver controls, such as a fixed gun */
 };
 
+/* Bits of s_vehicle_tag_definition::flags. The last three choose how an actor steers the vehicle. */
+enum
+{
+	k_vehicle_aim_along_facing_bit = 8, /* A gunner's weapon points where the vehicle faces. */
+	k_vehicle_actor_steering_bit = 11,
+	k_vehicle_flight_bit = 12,
+	k_vehicle_strafe_bit = 13
+};
+
 /* All vehicle physics types share this layout. maximum_steering_angle is in degrees, maximum_turn_rate in degrees
    per second and unmanned_pitch in radians. lift scales both gravity in vehicle_scale_gravity and the
    lift that opposes it in flight.

@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
 // The penetration hull releases its arrays of face pointers, triangular faces and vertices.
+// The physics grows this hull to find how deeply two shapes overlap. havok_penetration_hull.h describes it.
 // Their entries occupy 4, 80 and 32 bytes respectively. A set high bit in the capacity marks
 // storage that the array must leave in place.
 #include "havok_referenced_objects.h"

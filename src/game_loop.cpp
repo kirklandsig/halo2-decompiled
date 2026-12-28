@@ -142,8 +142,8 @@ void game_loop_run_ticks(long tick_count, real *elapsed_seconds)
 }
 
 // The player mask and facing angles in a tick's controls (s_simulation_tick_controls), for stirring the seed.
-// Each stride starts at facing_yaw, four bytes past the start of a player action.
-// The compiler walks the facing angles differently from the start of the action.
+// This view is used in place of the actions array because a walk from the start of each action compiles
+// differently. Each stride starts at facing_yaw, four bytes past the start of a player action.
 struct s_game_input_view
 {
 	byte tick_header_bytes[offsetof(s_simulation_tick_controls, player_mask)];
@@ -542,7 +542,8 @@ void game_launch_file_wake_script(void)
 	}
 }
 
-// Each visibility row occupies a whole number of 32-bit dwords.
+// The number of 32-bit words in a mask with one bit for each of count clusters, rounded up.
+// Each row of the level section's cluster_visibility table has this size.
 #define CLUSTER_MASK_WORDS(count) (((count) + (int)k_cluster_bit_mask) >> (int)k_cluster_word_shift)
 
 // The pragma disables inlining from here on to match the original's code.

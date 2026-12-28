@@ -5,7 +5,7 @@
 
 void __cdecl havok_ball_socket_description_initialize(void *storage);
 
-/* Set the strict and relaxed sleep limits. A squared shape radius of -1.0f means unset. */
+/* Set the default strict and relaxed sleep limits. Leave the squared shape radius unset, as -1.0f. */
 void __cdecl havok_deactivator_settings_initialize(void *storage);
 
 /* Initialize a spring description with a rest length of zero.

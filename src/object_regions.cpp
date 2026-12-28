@@ -83,6 +83,7 @@ void __stdcall object_set_permutation_by_name(long object_index, long region_nam
 		char *regions = (char *)object + object->region_permutations_offset;
 		long count = object->region_permutations_size / k_region_permutation_bytes;
 		memcpy(previous, regions, count);
+		// Wake the bodies near scenery of the scenario before its look changes, as it can supply collision surfaces.
 		// The low byte tells whether scenery_unregister has taken this object out of the surface lookup.
 		if (header->type == _object_kind_scenery && object->scenario_placement_index != NONE &&
 			!(*(byte const *)&((s_scenery_object_datum *)object)->flags & k_scenery_unregistered_flag))
@@ -130,6 +131,7 @@ void __stdcall object_region_change_damage_state(long object_index, long region_
 		s_region_permutation_choice *choices =
 			(s_region_permutation_choice *)(regions + count * k_region_permutation_array_count);
 		memcpy(previous, regions, count);
+		// Wake the bodies near scenery of the scenario before its look changes, as it can supply collision surfaces.
 		// The low byte tells whether scenery_unregister has taken this object out of the surface lookup.
 		if (header->type == _object_kind_scenery && object->scenario_placement_index != NONE &&
 			!(*(byte const *)&((s_scenery_object_datum *)object)->flags & k_scenery_unregistered_flag))
@@ -177,10 +179,10 @@ void object_get_region_arrays(long object_index, long *region_count, byte **curr
 
 // Picks and saves each region's first permutation and updates effects and physics. The model draws by weight from
 // what the variant offers. If that is nothing, all permutations allowed for random selection have equal chances,
-// and the first one stands in if there are none. Regions marked in fixed_region_mask get NONE.
+// and the first one stands in if there are none. Regions marked in hidden_region_mask get NONE.
 // Without a model, every region gets permutation zero.
 // @retail 0xba590
-void __stdcall object_choose_permutations(long object_index, dword fixed_region_mask)
+void __stdcall object_choose_permutations(long object_index, dword hidden_region_mask)
 {
 	byte *permutations;
 	long count;
@@ -194,7 +196,7 @@ void __stdcall object_choose_permutations(long object_index, dword fixed_region_
 	memcpy(previous, permutations, count);
 	if (definition->model_tag_index != NONE)
 		render_model_choose_permutations(definition->model_tag_index, object->variant_index,
-			(char *)permutations, (s_region_permutation_choice *)choices, fixed_region_mask);
+			(char *)permutations, (s_region_permutation_choice *)choices, hidden_region_mask);
 	else
 	{
 		for (long i = 0; i < count; ++i)
@@ -254,7 +256,8 @@ bool object_change_color_store(long object_index, long tint_index, point3f const
 }
 
 // Requests a new permutation for one region or, for NONE, all regions. Each region's bit in bit_mask
-// gives the requested value of state flag bit_index. If no choice matches, it tries again with all flags clear.
+// gives the requested value of state flag bit_index. A bit_mask of NONE asks for the flag in every region and
+// zero asks for it in none. If no choice matches, it tries again with all flags clear.
 // NONE for the damage state preserves the current damage. The
 // volatile read matches the original's code.
 // @retail 0xba7f0

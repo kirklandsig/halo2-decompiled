@@ -1,5 +1,7 @@
 // @flags /O2 /GL-
-// A multisphere exports its user value and sphere geometry into a shape description.
+// A multisphere, one shape made of up to eight spheres, exports its user value and sphere geometry into a shape
+// description, the record that a shape can be built from.
+// The callback in havok_multisphere_description_export.cpp calls the export here.
 
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
@@ -7,7 +9,9 @@
 
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_sphere_vector_array, __m128);
 
-// Export appends vectors. The release callback sees the same array as c_havok_multisphere_array_owner.
+// The description of a multisphere: its user value and an array of sphere centers, each with the radius in the
+// fourth component. Export appends vectors. The release callback sees the same record as
+// c_havok_multisphere_array_owner.
 struct s_havok_multisphere_description
 {
 	long user_value;

@@ -16,7 +16,6 @@
 enum
 {
 	k_squad_area_types = 5, // Default and preferred areas, bits 0 and 2 in the squad's area filter.
-	_firing_position_search_squad_area = 4,
 	k_foot_path_exclusion_limit = 4
 };
 

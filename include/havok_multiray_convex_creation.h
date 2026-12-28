@@ -7,11 +7,11 @@
 
 class c_havok_multiray_convex_agent;
 struct s_havok_multiray_body;
-class c_havok_transform_type_view;
+class c_havok_shape_type_view;
 struct s_havok_transform_factory_table;
 
 c_havok_multiray_convex_agent *__cdecl havok_multiray_convex_agent_create(
-	s_havok_multiray_body const *multiray_body, c_havok_transform_type_view **convex_body,
+	s_havok_multiray_body const *multiray_body, c_havok_shape_type_view **convex_body,
 	s_havok_transform_factory_table **collision_input, long contact_manager);
 
 #endif

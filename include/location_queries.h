@@ -1,4 +1,5 @@
-/* Finding named scenario objects, raising points into the map and testing the conditions in a cluster. */
+/* Finding named scenario objects, raising points into the map and testing the conditions in a cluster.
+   A cluster is a group of leaves of the level's BSP tree, about the size of a room. */
 
 #ifndef LOCATION_QUERIES_H
 #define LOCATION_QUERIES_H
@@ -11,7 +12,8 @@ struct s_location;
 
 /* Raises the point in place if necessary and returns 1 only if it was already inside the structure.
    Otherwise it returns 0, even if raising the point succeeds. It tries up to 150 steps of 0.05 world
-   units to find a leaf, a piece of the space inside the structure. The object index is unused. */
+   units to find a leaf, a piece of the space inside the structure. If no step finds one, the point stays
+   7.5 units above its old place. The object index is unused. */
 long __fastcall point_raise_into_structure(long object_index, point3f *point);
 
 /* Returns true if the cluster's background sound loop marks poor visibility. The cluster index must be valid.

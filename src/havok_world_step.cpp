@@ -77,18 +77,18 @@ void havok_world_step()
 		s_havok_step_body_queue *queue = (s_havok_step_body_queue *)g_havok_component_listener;
 		queue->is_collecting_deactivations = false;
 		s_havok_island_entity_iterator walk;
-		walk.groups = (s_havok_world_islands *)g_physics_simulation_world;
+		walk.world = (s_havok_world_islands *)g_physics_simulation_world;
 		walk.mode = _havok_island_walk_active;
 		walk.visiting_inactive_islands = false;
-		walk.group = NONE;
-		walk.index = NONE;
+		walk.island_index = NONE;
+		walk.body_index = NONE;
 		walk.unused_walk_flag = true;
 		++g_havok_entity_iteration_depth;
 		while (havok_island_entity_iterator_next(&walk))
 		{
 			havok_entity_request_late_update(!walk.visiting_inactive_islands
-				? walk.groups->active_islands[walk.group]->entities[walk.index]
-				: walk.groups->inactive_islands[walk.group]->entities[walk.index]);
+				? walk.world->active_islands[walk.island_index]->entities[walk.body_index]
+				: walk.world->inactive_islands[walk.island_index]->entities[walk.body_index]);
 		}
 		--g_havok_entity_iteration_depth;
 

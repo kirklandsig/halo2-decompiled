@@ -1,5 +1,9 @@
-/* The map cache loads the tag index once and switches structures and lightmaps as the player moves. The loading
-   screen counts the map and its shared files when estimating copy progress. */
+/* Loads the tags of a map from the map cache, finds tags by group and estimates the progress of a map copy.
+   The map cache holds copies of maps on the hard disk. s_cache_header is the header of a map file.
+   cache_file_globals describes the loaded map. Its tag index, the table of its tags, is loaded once.
+   A structure BSP is a section of the level, also called a structure or a section here. The game switches
+   structure BSPs and their lightmaps, the baked lighting, as the player moves.
+   The loading screen counts the map and its shared files when estimating copy progress. */
 
 #ifndef MAP_TAGS_AND_LOAD_PROGRESS_H
 #define MAP_TAGS_AND_LOAD_PROGRESS_H
@@ -63,7 +67,8 @@ struct s_cache_map_fields
 	byte dependency_times[k_map_dependency_count][k_cache_file_time_size];
 };
 
-/* The game copies the identifier and full map name into the saved game header. */
+/* The part of a map header with the map's identifier, times, dependencies and names.
+   The game copies the identifier and full map name into the saved game header. */
 struct s_current_map
 {
 	dword map_identifier;
@@ -133,7 +138,7 @@ struct s_cache_tags_header
 	long signature;
 };
 
-/* The start of the block loaded for one section. Its addresses become the tag addresses on a valid read. */
+/* The start of the block loaded for one structure BSP. Its addresses become the tag addresses on a valid read. */
 struct s_structure_bsp_header
 {
 	dword unknown00;
@@ -152,7 +157,8 @@ struct s_cache_file_location
 /* The loaded map's tag memory starts here. s_cache_header::tag_memory_size gives its length. */
 #define k_cache_tag_memory_base_address 0x80061000
 
-/* The header is a copy. The tag and BSP pointers refer to data in the map's memory stage.
+/* Describes the loaded map: its file header, its tags and its current structure BSP.
+   The header is a copy. The tag and BSP pointers refer to data in the map's memory stage.
    A stage is a range of physical memory whose allocations are released together.
    Releasing the stage invalidates pointers into it. */
 struct s_cache_file_globals

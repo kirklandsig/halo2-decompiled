@@ -1,5 +1,8 @@
 // @flags /O2 /GL-
-// A sphere scales angular impulses by its inverse inertia. The motion solver accumulates forces for the next step.
+// Two ways to push a body that turns equally easily about any axis. An angular impulse, scaled by the inverse
+// inertia, changes its spin at once. A force is added up for the next step.
+// c_motion_solver_view is a view of c_havok_sphere_motion with the force as a plain vector. The add_force of
+// c_havok_sphere_motion calls the one here.
 #include "havok_matrix_compare.h"
 #include "sphere_motion.h"
 #include <xmmintrin.h>

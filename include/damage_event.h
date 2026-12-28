@@ -7,8 +7,12 @@
 #include "impacts.h"
 #include "object_queries.h"
 
-/* A blast searches around position and measures distance from origin. The scale interpolates from the
-   minimum at 0 to the rolled amount at 1. damage_multiplier scales that result. The product of scale and
+/* One hit or one blast: which damage, who is behind it, where it comes from and how strong it is.
+   damage_event_initialize sets the defaults. damage_apply_to_object takes a hit and updates the event.
+   damage_apply_in_radius takes a blast and gives each object a copy.
+   A blast searches around position and measures distance from origin. The scale interpolates from the
+   tag's minimum damage at 0 to a random amount between the tag's two bounds at 1.
+   damage_multiplier scales that result. The product of scale and
    damage_multiplier also sets the strength of the screen flash. feedback_scale sets that of the controller's
    rumble and of the kick and shake of the view. Inside the bypass radius the body can take the full hit
    through a shield.
@@ -20,15 +24,15 @@
    striking vehicle while owner.object_index identifies its driver.
    Effects supply this event in a larger s_effect_damage_data buffer and set the location as one s_location.
    s_surface_shatter_event stops at scale. s_collision_damage_entry appends the surface to shatter.
-   s_collision_damage_entry and s_collision_damage_event store the material as a short and the category
-   as a byte so physics can copy the contact values directly. */
+   s_collision_damage_entry and s_collision_damage_event store the material as a short and the damage
+   kind as a byte so physics can copy the contact values directly. */
 struct s_damage_event
 {
-	long definition_index;
+	long definition_index; /* damage tag (s_damage_definition) */
 	union
 	{
 		byte flag_bytes[4];
-		dword flags;
+		dword flags; /* k_damage_blast and the others in damage.h */
 	};
 	s_damage_owner owner;
 	long owner_object_index;
@@ -45,22 +49,23 @@ struct s_damage_event
 	};
 	point3f position;
 	point3f origin;
-	vector3f direction;
-	vector3f node_direction;
+	vector3f direction; /* for a blast, from origin to the surface of the object */
+	vector3f node_direction; /* for a blast, direction blended with the direction to the object's center */
 	real scale;
 	real feedback_scale;
 	real damage_multiplier;
-	real distance;
-	real distance_scale;
+	real distance; /* for a blast, from origin to the surface of the object */
+	real distance_scale; /* falloff of a blast with distance, 0 outside its radius or cone */
 	bool in_shield_bypass_radius;
 	byte unused_after_shield_bypass[3];
-	vector3f cone_direction;
+	vector3f cone_direction; /* axis of a blast's cone. Falloff by angle needs a normalized vector here. */
 	real remaining_vitality;
 	c_surface_material_index material_index; /* This type starts at NONE to match the original. */
-	short shot_identifier;
-	void const *material_response;
-	byte attack_category; /* Six bits for the damage kind and two for its modifier. */
-	byte unused_after_attack_category[3];
+	short shot_identifier; /* for the player's shot log. Becomes NONE once a hit on a player is credited. */
+	void const *material_response; /* an s_projectile_material_response if a shot hits a breakable surface */
+	byte damage_kind; /* The low six bits hold the kind of damage (e_damage_reporting_kind in damage.h), the
+	                     top two its modifier. s_damage_report::damage_kind is a copy. */
+	byte unused_after_damage_kind[3];
 };
 CHECK_SIZE(s_damage_event, 0x88);
 CHECK_OFFSET(s_damage_event, ignored_object_index, 0x18);
@@ -70,6 +75,6 @@ CHECK_OFFSET(s_damage_event, in_shield_bypass_radius, 0x68);
 CHECK_OFFSET(s_damage_event, material_index, 0x7c);
 CHECK_OFFSET(s_damage_event, shot_identifier, 0x7e);
 CHECK_OFFSET(s_damage_event, material_response, 0x80);
-CHECK_OFFSET(s_damage_event, attack_category, 0x84);
+CHECK_OFFSET(s_damage_event, damage_kind, 0x84);
 
 #endif

@@ -13,13 +13,13 @@
 #include "object_function_lookup.h"
 #include "tag_function_data.h"
 
-/* s_object_function_definition::flags */
+/* s_object_function_definition::flags. The second is the number of its bit, the others are masks. */
 enum
 {
-	k_function_invert_input = 1,
+	k_function_invert_input = 1 << 0,
 	_function_require_enabled_input_bit = 1,
-	k_function_force_enabled = 4,
-	k_function_offset_by_object = 8
+	k_function_force_enabled = 1 << 2,
+	k_function_offset_by_object = 1 << 3
 };
 
 // The compiler expands no call inside the function below, to match the original's code.
@@ -34,7 +34,7 @@ bool object_function_evaluate(s_object_function_definition const *function, long
 	bool implicit_enable = !(bool)((function->flags >> _function_require_enabled_input_bit) & 1);
 	bool enabled = false;
 	real value = 0.0f;
-	bool periodic = function->curve.address[0] == _function_periodic;
+	bool periodic = ((s_function_data const *)&function->curve)->header->type == _function_periodic;
 	long input_name = function->input_name;
 	s_object *object = ((s_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 	if ((bool)(((dword)object->rigid_body_flags >> _object_may_have_interpolated_values_bit) & 1))
@@ -44,7 +44,8 @@ bool object_function_evaluate(s_object_function_definition const *function, long
 			return true;
 	}
 	object_dispatch_query_function_value(object_index, function->input_name, &value, &enabled);
-	// With implicit enable, the curve can turn a disabled input on.
+	// Without the flag (implicit_enable), the input's own on/off state does not count. The output decides:
+	// on above zero, off otherwise.
 	if ((enabled || implicit_enable) && !periodic)
 	{
 		if (function->flags & k_function_invert_input)

@@ -23,7 +23,8 @@
 // object) for the object. The flag stays when the prop goes.
 enum { k_object_had_prop_flag = 2 };
 
-// The unit count and list lie inside s_ai_globals::unit_list_storage.
+// A list of units with room for eight. The count and list lie inside s_ai_globals::unit_list_storage.
+// Map startup clears the count. No other code in src/ names the list, so its purpose is unknown.
 struct s_ai_unit_list
 {
 	byte unknown000[0x342];

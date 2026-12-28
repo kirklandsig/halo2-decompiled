@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Local players start with a common gamepad layout and can invert pitch separately for flight.
-   Connecting or removing a gamepad can also end a movie after a short grace period. */
+/* Sets a gamepad's default preferences and tells whether its player steers a hover or flight vehicle,
+   for which pitch can be inverted separately. The file also ends a movie when a gamepad is connected
+   or removed, once a short grace period is over. */
 
 #include "base_definitions.h"
 #include "unit_record.h"
@@ -26,7 +27,8 @@
 /* A gamepad that comes or goes does not end a movie before this time. */
 enum { k_gamepad_change_grace_milliseconds = 2000 };
 
-/* The mask accepts bits 12 through 23. input_update_device_changes sets only 12 through 15. */
+/* The bits of device_changes that stand for an inserted gamepad. The mask accepts bits 12 through 23.
+   input_update_device_changes sets only 12 through 15, one for each port. */
 enum { k_gamepad_insertions_mask = 0xfff000 };
 
 /* Sets the default look speeds, button assignments and stick layout with both inversion settings off.
@@ -58,7 +60,9 @@ void input_preferences_set_defaults(s_gamepad_preferences *preferences)
 	preferences->is_flight_look_inverted = false;
 }
 
-/* The PC version keeps the grace timer in g_input_gamepad_globals so clearing the record resets it. */
+/* The grace timer holds the GetTickCount time at which the current grace period began.
+   input_gamepad_state_initialize, main_play_intro_movie and the wait for a map copy in loading.cpp restart it.
+   The PC version keeps the grace timer in g_input_gamepad_globals so clearing the record resets it. */
 CONSOLE_ONLY(dword g_input_gamepad_change_grace_start_time;)
 dword g_input_gamepad_first_insertion_time;
 

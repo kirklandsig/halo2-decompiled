@@ -76,8 +76,10 @@ struct s_loop_allocator
 	bool debug_headers;
 };
 
-/* Request size bytes plus overhead from source, or from virtual memory if source is NULL.
-   Return NULL if the allocation fails. */
+/* Creates an empty pool with size bytes for blocks and returns it, or NULL if the allocation fails.
+   The memory for the pool and its overhead comes from source, or from virtual memory if source is NULL.
+   A new pool allows compaction and does not reuse gaps. To change that, set disables_compaction and
+   reuses_gaps after this call or after loop_allocator_initialize. */
 s_loop_allocator *loop_allocator_create(long size, c_memory_source *source, const char *name);
 
 /* Set up a pool in caller-supplied storage of at least size + k_loop_allocator_overhead bytes. */

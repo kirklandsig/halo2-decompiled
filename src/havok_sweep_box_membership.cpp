@@ -1,9 +1,14 @@
 // @flags /O2 /GL- /GX
-// The three-axis sweep tracks overlaps as boxes enter and leave the scene.
+// Adds one box to the three-axis sweep, the physics library's search for overlapping boxes, or removes one,
+// and reports the overlaps that begin or end.
 // Start with havok_sweep_add_box or havok_sweep_remove_box. Both call
 // havok_sweep_mark_x_overlaps to find candidates before testing y and z.
 // Each ordinary box stores its owner's address. A grid box stores a byte offset into cells with its low bit set.
 // The sweep reports pairs of owners for ordinary boxes and keeps a separate list of boxes in each grid cell.
+// A grid cell marks one boundary between intervals on x, not the interval itself. Its box is one quantized
+// step wide, and its list holds the boxes that overlap that box.
+// A slot is an endpoint's position in the sorted list of its axis.
+
 #include "havok_sweep_search.h"
 #include "sweep_index_updater.h"
 
@@ -14,12 +19,13 @@ enum
 	k_havok_sweep_byte_mask = (1 << k_havok_sweep_boxes_per_byte) - 1
 };
 
+// Returns the number of boxes in the sweep. This includes the boxes of the grid cells and the sentinel.
 inline long havok_sweep_get_box_count(c_havok_axis_sweep const &sweep)
 {
 	return sweep.elements.size;
 }
 
-// Returns the position of the box in the cell, or -1 if the box is absent.
+// Returns the position of the box in the cell's list, or -1 if the box is absent.
 __forceinline long havok_sweep_find_cell_member(s_havok_sweep_grid_cell const *cell, unsigned short box_index)
 {
 	long const count = cell->boxes.size;
@@ -43,12 +49,13 @@ __forceinline void havok_sweep_mark_x_overlaps(c_havok_axis_sweep *sweep, int co
 	s_havok_sweep_endpoint *endpoint = data + 1;
 	if (sweep->boundary_count)
 	{
-		// Reconstruct the overlaps at the preceding cell's lower endpoint.
-		// The scan will pick up boxes that start inside the cell when it reaches them.
-		int const slot = low_value >> (k_havok_sweep_coordinate_bits - sweep->cell_shift);
-		if (slot > 0)
+		// Start at the last grid boundary at or below low_value. Mark its cell's box and the boxes on the
+		// cell's list. Clear the marks of boxes that start between the two endpoints of the cell's box.
+		// The scan starts just after the lower endpoint and marks those boxes when it reaches them.
+		int const boundary = low_value >> (k_havok_sweep_coordinate_bits - sweep->cell_shift);
+		if (boundary > 0)
 		{
-			s_havok_sweep_grid_cell *cell = &sweep->cells[slot - 1];
+			s_havok_sweep_grid_cell *cell = &sweep->cells[boundary - 1];
 			havok_sweep_toggle_box_bit(bits, cell->box);
 			unsigned short *held = cell->boxes.data;
 			int remaining = cell->boxes.size;
@@ -191,6 +198,8 @@ __forceinline void havok_sweep_report_ended_overlaps(c_havok_axis_sweep *sweep, 
 	}
 }
 
+// Adds a box with the given world bounds and appends the overlaps that begin to pairs. An overlap with
+// a grid cell goes to the cell's list instead.
 // Inserts the six quantized endpoints and writes the new box index back to its owner.
 // The sweep keeps the owner's address for later index changes.
 // @retail 0x2e24b0
@@ -221,7 +230,8 @@ void c_havok_axis_sweep::havok_sweep_add_box(long *owner, s_havok_bounds const *
 	}
 }
 
-// Closes both gaps on each axis and adjusts the stored indices of the remaining endpoints.
+// Removes the box's two endpoints from each axis and closes the gaps. Then updates the endpoint slots that
+// the boxes store, since the endpoints after each gap have moved.
 __forceinline void havok_sweep_remove_box_endpoints(c_havok_axis_sweep *sweep, s_havok_sweep_box *data, unsigned long count, s_havok_sweep_box &box)
 {
 	// Removal moves each coordinate and box index together as a single word.
@@ -234,7 +244,8 @@ __forceinline void havok_sweep_remove_box_endpoints(c_havok_axis_sweep *sweep, s
 	((c_havok_sweep_index_updater *)sweep)->havok_sweep_shift_slots_down((s_havok_sweep_box_slots *)data, count, box.slots);
 }
 
-// Reports the pairs that end before removing the endpoints. The last box fills the vacant slot,
+// Removes the owner's box and appends the overlaps that end to pairs. A grid cell that held the box loses it
+// from its list instead. Finds these overlaps before removing the endpoints. The last box fills the gap in elements,
 // so its owner and endpoints must all refer to its new index.
 // The departing owner's index stays unchanged.
 // @retail 0x2e29b0

@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
-// An island is a group of bodies simulated together. Actions update their bodies once per step.
-// The island records bodies, constraints and actions but takes a reference only to constraints.
-// Only bodies and constraints contribute to its solver storage totals. An overlap with another island can wait here
-// until this island runs its broad phase, the sweep for overlapping bounding boxes.
+// Adds bodies, constraints, actions and waiting overlaps to an island, a group of bodies simulated together.
+// Actions update their bodies once per step. The island takes a reference only to constraints.
+// Only bodies and constraints contribute to its solver storage totals. An overlap with another island can wait
+// in this island's queue until it runs its broad phase, the sweep for overlapping bounding boxes.
 #include "havok_simulation_island.h"
 
 class c_havok_member_size_source

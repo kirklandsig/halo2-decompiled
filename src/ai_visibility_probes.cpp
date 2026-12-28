@@ -170,9 +170,10 @@ short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *sourc
 	}
 
 finish:
-	// Report a blocker only if the center trace requested the nearest hit. A side probe can
-	// supply the blocker even though it accepts any hit. The saved fraction scales the center
-	// line length, so the 4-unit test measures from the source for a reversed probe.
+	// Report the object that was hit if less than 4 units of the line remain beyond the hit.
+	// The line ends at the target, but a reversed probe ends at the source. The saved fraction
+	// always scales the length of the center line. Report a blocker only if the center trace
+	// requested the nearest hit. A side probe can supply the blocker even though it accepts any hit.
 	if (blocker_index && !accepts_any_hit && category >= _sight_partial)
 	{
 		vector3f line;

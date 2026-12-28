@@ -1,7 +1,8 @@
 // @flags /O2 /GL-
-// The sweep radius encloses the shape's local bounding box even when the centre
-// of mass lies away from the centre of the box. The sphere motion initialized below
-// has the same inertia about every axis.
+// Computes a motion's sweep radius, the distance from the center of mass used to estimate how far
+// a rotation carries the body. The radius encloses the shape's local bounding box even when the center
+// of mass lies away from the center of the box.
+// The constructor of the sphere motion is here too. That motion has the same inertia about every axis.
 #include <xmmintrin.h>
 #include "sphere_motion.h"
 #include "havok_body_motion_entity.h"
@@ -68,7 +69,7 @@ void c_havok_motion_radius_calculator::havok_motion_compute_bounding_radius()
 	s_havok_local_shape_bounds box;
 	// The identity transform gives the box in the shape's own coordinates.
 	shape->bounds((s_havok_shape_bounds_transform const *)g_havok_identity_transform, 0.0f, &box);
-	s_havok_motion_sphere *sphere = bound;
+	s_havok_motion_sphere *sphere = motion;
 	float const diagonal = havok_vector_xyz_length(_mm_sub_ps(box.maximum, box.minimum));
 	__m128 const box_centre = _mm_mul_ps(havok_vector_broadcast_scalar(0.5f), _mm_add_ps(box.minimum, box.maximum));
 	sphere->radius = diagonal * 0.5f + havok_vector_xyz_length(_mm_sub_ps(box_centre, sphere->centre));

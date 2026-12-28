@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* The inspect behavior (type 0x23) sends an actor to a position overlooking its lost target's
+/* The inspect behavior (_behavior_inspect) sends an actor to a position overlooking its lost target's
    suspected location or to a corner from which it can peek. Start at actor_behavior_inspect_move
    for the position search and actor_behavior_inspect_tick for what happens on arrival.
    A prop reference records what the actor knows about the target. */
@@ -25,10 +25,7 @@ enum
 {
 	k_tracking_half_throttle_flag = 2,
 	k_allow_perches_flag = 1,
-	_firing_position_search_inspect = 3,
-	k_default_inspection_distance = 100,
-	_cover_pose_none = 0,
-	_cover_side_none = 0
+	k_default_inspection_distance = 100
 };
 
 #define k_inspection_look_ahead_distance 2.0f
@@ -39,14 +36,15 @@ struct s_inspection_state
 	bool is_finished;
 	bool has_move_goal;
 	short look_ahead_delay_ticks;
-	real maximum_distance;
+	real maximum_distance; /* Travel limit for the position search. This file only reads it. Zero selects the search's own limit. */
 	byte unknown08[0x0f - 0x08];
 	bool has_cover_goal;
 	bool has_requested_pose;
 	char cover_pose_type;
 	byte unknown12[2];
-	s_path_node_position point;
-	vector3f facing;
+	/* Where the actor peeks and its facing there. Valid only while has_cover_goal is set. */
+	s_path_node_position peek_point;
+	vector3f peek_facing;
 	byte unknown30[sizeof(s_slot) - sizeof(s_slot_header) - 0x30];
 };
 
@@ -59,7 +57,7 @@ struct s_inspection_slot
 	s_inspection_state inspection;
 };
 CHECK_SIZE(s_inspection_slot, sizeof(s_slot));
-CHECK_OFFSET(s_inspection_slot, inspection.point, 0x20);
+CHECK_OFFSET(s_inspection_slot, inspection.peek_point, 0x20);
 
 bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot);
 
@@ -132,7 +130,7 @@ void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot)
 			if (!state->has_cover_goal || !state->cover_pose_type || state->has_requested_pose)
 				return;
 
-			actor_request_cover_pose(actor_index, state->cover_pose_type, &state->point, true, &state->facing);
+			actor_request_cover_pose(actor_index, state->cover_pose_type, &state->peek_point, true, &state->peek_facing);
 			state->has_requested_pose = true;
 			state->is_finished = false;
 		}
@@ -257,7 +255,7 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 			crouch_flags = (byte *)actor_get_character_crouch_settings(actor_index);
 			state->has_cover_goal = false;
 			state->has_requested_pose = false;
-			state->cover_pose_type = _cover_pose_none;
+			state->cover_pose_type = _cover_side_none;
 			has_markers = false;
 			if (!actor->is_awaiting_squad && actor->has_reached_firing_position)
 			{
@@ -268,7 +266,7 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 
 			// An attached point keeps its sector, but its world position determines its current cluster.
 			memset(&request, 0, sizeof(request));
-			request.type = _firing_position_search_inspect;
+			request.type = _firing_position_search_inspection;
 			if (view && view->search_mode == _search_investigation_point)
 			{
 				path_point_get_world_position(&view->investigation_destination, &request.explicit_point);
@@ -283,7 +281,7 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 			}
 			else
 			{
-				request.retreat_search_flag = false;
+				request.unused_search_flag = false;
 				distance = node->distance;
 			}
 		}
@@ -349,10 +347,10 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 				// rules out the position altogether.
 				if (entry.cover_side != _cover_side_none &&
 					location->sector_index != NONE &&
-					location->sector_index != k_invalid_sector_index)
+					location->sector_index != k_pathfinding_invalid_index)
 				{
 					has_pose_goal = actor_set_cover_pose_goal(&entry, actor_index, reference,
-						request_markers, true, &state->point, &state->facing,
+						request_markers, true, &state->peek_point, &state->peek_facing,
 						(signed char *)&state->cover_pose_type, &pose_available);
 					if (has_pose_goal)
 					{

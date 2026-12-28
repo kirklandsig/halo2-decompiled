@@ -108,7 +108,6 @@ enum
 #define k_vehicle_opens_automatic_doors_bit 20
 #define k_unit_vitality_body_depleted_bit 2
 #define k_unit_excludes_automatic_doors_bit 14
-#define k_machine_portal_scale_maximum 65535.0f
 #define k_device_moved_bit 2
 #define k_device_moved_flag 4
 
@@ -228,7 +227,7 @@ CHECK_OFFSET(s_machine_path_table, objects, 0x34);
 #define MACHINE_GET(index) ((s_machine *)OBJECT_DATUM_AT(index))
 #define OBJECT_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & k_object_pool_index_mask])
 #define MACHINE_DEFINITION_GET(index) ((s_machine_definition *)g_tag_instances[(index) & k_tag_index_mask].bytes)
-#define MACHINE_PORTAL_SCALES (g_object_looping_sound_globals->scales)
+#define MACHINE_PORTAL_OBSTRUCTIONS (g_object_looping_sound_globals->portal_obstructions)
 // The mask stores bytes, but the door updates a full word of 32 portal bits at a time.
 #define MACHINE_PORTAL_BITS ((dword *)g_machine_portal_open_bits->open_bits)
 
@@ -396,14 +395,14 @@ void __stdcall machine_open_portals(long machine_index)
 
 		if (i < machine->first_portal_reference + machine->portal_reference_count)
 		{
-			real scale = 0.0f;
+			real obstruction = 0.0f;
 
 			do
 			{
 				short portal_index = g_loaded_level_section->portal_references->portal_indices[(word)i];
 
 				MACHINE_PORTAL_BITS[portal_index >> k_bit_vector_dword_shift] |= 1 << (portal_index & k_bit_vector_dword_mask);
-				MACHINE_PORTAL_SCALES[i] = machine_round(scale);
+				MACHINE_PORTAL_OBSTRUCTIONS[i] = machine_round(obstruction);
 			} while (++i < machine->first_portal_reference + machine->portal_reference_count);
 		}
 	}
@@ -571,8 +570,8 @@ bool __stdcall machine_tick(long machine_index)
 				machine->position != 0.0f;
 		}
 
-		// The open bit belongs to the portal. Each reference has its own sound obstruction
-		// scale, with the range 0 to 1 stored as 0 to 65535.
+		// The open bit belongs to the portal. Each reference has its own sound obstruction,
+		// with the range 0 to 1 stored as 0 to 65535.
 		for (long i = machine->first_portal_reference; i < machine->first_portal_reference + machine->portal_reference_count; i++)
 		{
 			long portal_index = g_loaded_level_section->portal_references->portal_indices[(word)i];
@@ -584,7 +583,7 @@ bool __stdcall machine_tick(long machine_index)
 				MACHINE_PORTAL_BITS[portal_index >> k_bit_vector_dword_shift] |= 1 << (portal_index & k_bit_vector_dword_mask);
 			else
 				MACHINE_PORTAL_BITS[portal_index >> k_bit_vector_dword_shift] &= ~(1 << (portal_index & k_bit_vector_dword_mask));
-			MACHINE_PORTAL_SCALES[i] = machine_round(PIN(obstruction, 0.0f, 1.0f) * k_machine_portal_scale_maximum);
+			MACHINE_PORTAL_OBSTRUCTIONS[i] = machine_round(PIN(obstruction, 0.0f, 1.0f) * k_portal_obstruction_range);
 		}
 
 		// The close timer runs only while fully open, even with automatic opening off.
@@ -690,7 +689,7 @@ PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool snap_immedia
 		if (havok_component_rigid_body_get(i, component)->m_motion->kind_code() == _havok_motion_kind_keyframed &&
 			component->rigid_bodies[i].model_body_count > 0)
 		{
-			byte *physics = matrices.physics_model_data;
+			byte *physics = (byte *)matrices.physics_model_data;
 			// The component can combine several model bodies. The first supplies the driving node.
 			// This reads rigid_bodies[model_body_indices[0]].node_index from the physics model's
 			// s_shape_block_table. Byte offsets preserve the load order to match the original's code.

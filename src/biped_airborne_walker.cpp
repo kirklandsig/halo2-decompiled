@@ -8,7 +8,7 @@
 #include "unit_record.h"
 
 // Tests whether the biped is in walking physics mode and airborne. biped_is_airborne alone also accepts
-// fallen bodies (_biped_physics_ragdoll).
+// fallen bodies (_biped_physics_fallen).
 // @retail 0xe5240
 bool biped_walker_is_airborne(long object_index)
 {

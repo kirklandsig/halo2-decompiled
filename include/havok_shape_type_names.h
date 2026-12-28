@@ -1,12 +1,14 @@
-/* The shape kind selects a collision test and a name for diagnostics. Sphere and triangle tests
-   share limits for local geometry and contacts. */
+/* The types of collision shapes. The type selects a collision test and a name for diagnostics.
+   A second enum has the sizes that the capsule, triangle and multisphere tests share, and the unused contact ID. */
 
 #ifndef HAVOK_SHAPE_TYPE_NAMES_H
 #define HAVOK_SHAPE_TYPE_NAMES_H
 
 /* The dispatcher selects handlers by the two shape types. The dimension and ray queries visit the children
    of collections, lists and triangle collections. A MOPP stores a collision tree as a sequence of commands.
-   The dispatcher can use the general tree handlers for a MOPP. */
+   The dispatcher can use the general tree handlers for a MOPP. A multiray is a set of line segments.
+   A contact listener reports when a rigid body enters or leaves a phantom.
+   A child wrapper holds a collision tree for the welding agents. */
 enum e_havok_shape_type
 {
 	_havok_shape_type_all = -1,

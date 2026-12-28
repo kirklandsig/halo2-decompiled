@@ -36,7 +36,8 @@ void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect co
 	s_widget_bitmap_corner vertices[k_quad_corner_count];
 	s_bitmap_tag *tag = g_tag_instances[bitmap_tag_index & k_tag_index_mask].bitmap;
 	s_bitmap_element *bitmap = &tag->bitmaps[bitmap_index];
-	// Texture prediction takes the bitmap element through its opaque data type.
+	// Request the texture and draw nothing until it is loaded. The request takes the bitmap element
+	// through its opaque data type.
 	if (bitmap_predict_texture((s_bitmap_data *)bitmap))
 	{
 		// The prediction view reads the same flags as bitmap->flags. It keeps the compiler
@@ -75,6 +76,7 @@ void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect co
 		g_interface_draw_inputs.bitmap_index = bitmap_index;
 		shader_inputs_mark_light_changed();
 		// Clearing the context forces a refresh even if the previous widget used the same HUD context.
+		// The zeros given to shader_pass_set select the first stage group, the first pass and the first variant.
 		shader_inputs_set_context(0);
 		shader_inputs_set_context(&g_new_hud_function_context);
 		shader_pass_set(shader_tag_index, 0, k_widget_shader_stage, 0, 0, k_widget_shader_scale);

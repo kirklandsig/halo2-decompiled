@@ -11,7 +11,7 @@
 
 // Creates the agent for a convex body paired with a multiray body, in that order.
 // @retail 0x2f9660
-c_havok_multiray_convex_agent *__cdecl havok_convex_multiray_agent_create(c_havok_transform_type_view **convex_body, s_havok_multiray_body const *multiray_body, s_havok_transform_factory_table **dispatcher, long contact_manager)
+c_havok_multiray_convex_agent *__cdecl havok_convex_multiray_agent_create(c_havok_shape_type_view **convex_body, s_havok_multiray_body const *multiray_body, s_havok_transform_factory_table **dispatcher, long contact_manager)
 {
 	return new c_havok_convex_multiray_agent(convex_body, multiray_body, dispatcher, contact_manager);
 }

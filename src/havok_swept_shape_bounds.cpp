@@ -51,7 +51,7 @@ void c_havok_swept_shape::get_bounds(void *transform, float tolerance, s_havok_s
 	if (owner && owner->world)
 	{
 		__m128 scalar = _mm_set_ss(owner->world->time_step);
-		sweep = _mm_mul_ps(_mm_shuffle_ps(scalar, scalar, k_havok_swept_repeat_x), owner->motion->velocity);
+		sweep = _mm_mul_ps(_mm_shuffle_ps(scalar, scalar, k_havok_splat_x), owner->motion->velocity);
 	}
 	else
 	{

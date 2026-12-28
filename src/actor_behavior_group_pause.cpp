@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Actors in a group (clump) pause together once enough members of their class have joined the search.
+// Actors in a clump (a group of nearby teammates) pause together once enough members of their class have
+// joined the joint search. The class (behavior_class) is the kind of character, such as elite or grunt.
+// No child table and no queued request in the source names this behavior.
 
 #include "base_definitions.h"
 #include "actor_behavior.h"
@@ -22,9 +24,10 @@ short g_actor_behavior_group_pause_continue = k_actor_result_continue;
 short g_actor_behavior_group_pause_abort = k_actor_result_abort;
 
 short __stdcall actor_behavior_group_pause_priority(long actor_index);
-short __stdcall actor_behavior_group_pause_evaluate(long actor_index, s_slot *slot, bool candidate_slot);
+short __stdcall actor_behavior_group_pause_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte);
 bool __stdcall actor_behavior_group_pause_start(long actor_index, s_slot *slot);
 
+// The last three fields are empty. While it runs, the behavior chooses no movement and sets no controls.
 s_slot_action_handler g_actor_behavior_group_pause =
 {
 	{
@@ -43,14 +46,15 @@ PRIVATE __forceinline s_actor_view *actor_get_unchecked(long actor_index)
 	return (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 }
 
-// This iterator keeps next_index first. The shared clump iterator stores index first.
-struct s_clump_readiness_iterator
+// A walk over the members of a clump. index is the last actor found.
+// This iterator keeps next_index first. The shared s_clump_member_iterator stores index first.
+struct s_group_pause_member_iterator
 {
 	long next_index;
 	long index;
 };
 
-static inline s_actor_view *actor_group_pause_next_member(s_clump_readiness_iterator *iterator);
+static inline s_actor_view *actor_group_pause_next_member(s_group_pause_member_iterator *iterator);
 
 // Gives the group pause high priority once enough members of the actor's behavior class in the clump
 // have joint search on their behavior stack. The count includes the actor itself.
@@ -64,7 +68,7 @@ short __stdcall actor_behavior_group_pause_priority(long actor_index)
 	{
 		short class_count = 0;
 		short searching_count = 0;
-		s_clump_readiness_iterator iterator;
+		s_group_pause_member_iterator iterator;
 		s_actor_view *member;
 		iterator.next_index = clump_get_by_index(actor->clump_index)->first_actor_index;
 		iterator.index = NONE;
@@ -87,8 +91,8 @@ short __stdcall actor_behavior_group_pause_priority(long actor_index)
 	return result;
 }
 
-/* The next actor of a group, or NULL at the end. */
-static inline s_actor_view *actor_group_pause_next_member(s_clump_readiness_iterator *iterator)
+// Returns the next member of the clump, or NULL at the end.
+static inline s_actor_view *actor_group_pause_next_member(s_group_pause_member_iterator *iterator)
 {
 	s_actor_view *member = 0;
 
@@ -115,7 +119,7 @@ bool __stdcall actor_behavior_group_pause_start(long actor_index, s_slot *slot)
 	{
 		state->elapsed_ticks = 0;
 
-		s_clump_readiness_iterator iterator;
+		s_group_pause_member_iterator iterator;
 		s_actor_view *member;
 		iterator.next_index = clump_get_by_index(actor->clump_index)->first_actor_index;
 		iterator.index = NONE;
@@ -143,7 +147,7 @@ bool __stdcall actor_behavior_group_pause_start(long actor_index, s_slot *slot)
 
 // Ends the pause when its timer runs out. The abort result also ends the group behavior above it.
 // @retail 0x256210
-short __stdcall actor_behavior_group_pause_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_group_pause_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_group_pause_slot *state = (s_group_pause_slot *)slot;
 	short result = g_actor_behavior_group_pause_continue;

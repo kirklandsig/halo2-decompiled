@@ -20,7 +20,6 @@ enum
 	_unit_overlay_offhand = 1,
 	_unit_overlay_flinch_or_default = 2,
 	k_unit_overlay_channel_count = 3,
-	k_unit_ride_overlay_count = 3,
 	k_unit_animation_blend_channel_count = 13,
 	k_lipsync_sample_count = 12,
 	k_periodic_frame_countdown_limit = 7
@@ -52,8 +51,8 @@ struct s_animated_unit_header
 };
 
 /* The sound layer moves a unit's lips with its speech. A sound adds the first frame of triggered_animation and
-   up to twelve frames of periodic_animation to the pose. At zero weight, countdown values 6 through 1 briefly
-   show frame 17 of periodic_animation if it exists. In unit_animation_layer_sampling.cpp,
+   up to twelve frames of periodic_animation to the pose. At zero weight, periodic_frame_countdown values 6 through 1
+   briefly show frame 17 of periodic_animation if it exists. In unit_animation_layer_sampling.cpp,
    s_sound_animation_view splits out the index and tag, and s_sound_animation_sample_tables starts at frames
    and reads both arrays as char. */
 struct s_unit_animation_periodic_layer
@@ -101,7 +100,7 @@ struct s_unit_animation_control
 	word is_playing_hit_reaction : 1;
 	word releases_on_end : 1;
 	word : 7;
-	byte countdown; /* held at 255 during fade-out, then counts down and restarts at 30 to 254 ticks */
+	byte periodic_frame_countdown; /* held at 255 during fade-out, then counts down and restarts at 30 to 254 ticks */
 	char stance_request_delay; /* This counts requests that still return the current mode. */
 	real aim_angle_limits[k_aim_limit_count];
 	real look_angle_limits[k_aim_limit_count];
@@ -123,7 +122,7 @@ struct s_unit_animation_control
 	c_animation_in_graph primary_grip_animation;
 	c_animation_in_graph secondary_grip_animation;
 	c_animation_in_graph look_animation;
-	c_animation_in_graph overlays[k_unit_ride_overlay_count];
+	c_animation_in_graph ride_overlays[k_unit_ride_overlay_count]; /* one for each axis of the ride's acceleration */
 };
 CHECK_OFFSET(s_unit_animation_control, aim_angle_limits, 0x4);
 CHECK_OFFSET(s_unit_animation_control, look_angle_limits, 0x14);
@@ -135,7 +134,7 @@ CHECK_OFFSET(s_unit_animation_control, slots, 0x80);
 CHECK_OFFSET(s_unit_animation_control, weapon_class, 0x94);
 CHECK_OFFSET(s_unit_animation_control, channels, 0x9c);
 CHECK_OFFSET(s_unit_animation_control, raised_aim_animation, 0xfc);
-CHECK_OFFSET(s_unit_animation_control, overlays, 0x118);
+CHECK_OFFSET(s_unit_animation_control, ride_overlays, 0x118);
 CHECK_SIZE(s_unit_animation_control, 0x124);
 
 /* The unit at an object index, its two animation blocks, and the graph at a tag index. */

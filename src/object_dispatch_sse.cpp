@@ -3,7 +3,8 @@
    Start at object_dispatch_create to see how the walk skips missing callbacks.
    See object_dispatch_test_cluster_visibility for a query that stops at the first answer.
    Keep the separate index and entry pointer in the loops that use both to match the original's code.
-   See also object_dispatch.cpp and object_type_linking.cpp. */
+   The sse in the file name is the /arch:SSE flag above. object_dispatch.cpp is built without it and has the calls
+   for movement, animation, sound and physics. object_type_linking.cpp has those for placement and map structures. */
 
 #include "object_dispatch.h"
 #include "object_dispatch_sse.h"
@@ -50,6 +51,7 @@ void object_dispatch_place(long object_index, long scenario_datum)
 	}
 }
 
+// Lets each of the object's types finish setting up the new object after it enters the physics world.
 // @retail 0x108b80
 void object_dispatch_finish_creation(long object_index)
 {
@@ -181,6 +183,8 @@ bool object_dispatch_query_function_value(long object_index, long name, real *va
 	return found;
 }
 
+// Tells each of the object's types that the object got a network entity, the record that shares its state with the
+// other machines.
 // @retail 0x108e10
 void object_dispatch_attach_simulation_entity(long object_index)
 {
@@ -199,6 +203,7 @@ void object_dispatch_attach_simulation_entity(long object_index)
 	}
 }
 
+// Tells each of the object's types that the object loses its network entity.
 // @retail 0x108e80
 void object_dispatch_detach_simulation_entity(long object_index)
 {
@@ -217,6 +222,7 @@ void object_dispatch_detach_simulation_entity(long object_index)
 	}
 }
 
+// Tells each of the object's types that another object is being removed, so that it can drop its references to it.
 // @retail 0x108ef0
 void object_dispatch_object_removed(long object_index, long deleted_object_index)
 {
@@ -235,6 +241,7 @@ void object_dispatch_object_removed(long object_index, long deleted_object_index
 	}
 }
 
+// Tells each of the object's types that a player is being removed, so that it can drop its references to the player.
 // @retail 0x108f60
 void object_dispatch_player_removed(long object_index, long player_index)
 {

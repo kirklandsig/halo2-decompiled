@@ -20,7 +20,11 @@ enum
 	k_wind_sample_mask = k_wind_rows_per_band * k_wind_samples_per_row - 1
 };
 
-/* The wind field keeps one cell per weather palette entry. Each update takes a random step in
+/* How a sample mixes the wind of a source with the noise. */
+#define k_wind_keep_direction_flag 1 /* The direction keeps its full strength under the noise. */
+#define k_wind_apply_damping_flag 2 /* The damping of the wind tag weakens the sum. */
+
+/* The changing state of one wind source, an entry of the level's weather palette. Each update takes a random step in
    strength and direction for active cells. */
 struct s_wind_cell
 {
@@ -60,17 +64,19 @@ CHECK_SIZE(s_level_wind_state, 0xd0c);
 
 extern s_level_wind_state g_level_wind;
 
-/* Mix the source direction with noise at position. Bit 0 of flags keeps the direction at full strength
-   under the noise. Bit 1 applies the tag's damping. An inactive source gives zero. */
+/* Gives the wind of one source at a position: its direction mixed with noise, by the k_wind_..._flag flags above.
+   cell_index is the source's place in the weather palette. An inactive source or an index outside the palette gives
+   zero. */
 void __fastcall level_wind_sample_cell(short cell_index, real const *position, byte flags, vector3f *out);
 
 /* Gives the wind at a position from the source of its cluster. location points to an s_location, and the weather
    index of its cluster selects the source. The flags are those of level_wind_sample_cell.
-   A cluster of NONE or an invalid or inactive source gives zero wind. Always returns false. */
+   A cluster of NONE or an invalid or inactive source gives zero wind. Always returns false, which
+   physics_move_point takes to mean that the point is not in water. */
 bool __fastcall level_wind_sample_location(
 	byte const *location, real const *position, byte flags, vector3f *out);
 
-/* Advance the noise and vary each source's strength, yaw and pitch by a small random step within
+/* Advances the noise and varies each source's strength, yaw and pitch by a small random step within
    the limits of its tag. */
 void __fastcall level_wind_update(void);
 

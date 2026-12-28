@@ -31,7 +31,9 @@ enum { k_capsule_triangle_contact_count = 3 };
 
 class c_havok_three_contact_owner;
 
-/* This view of the capsule pair and capsule-triangle agents deletes through slot zero to match the original's code. */
+/* The cleanup that the capsule pair and capsule-triangle agents share. It releases the contact IDs still in use
+   and deletes the agent. This view of both agents deletes through slot zero of the virtual table to match the
+   original's code. */
 class c_havok_three_contact_view
 {
 public:

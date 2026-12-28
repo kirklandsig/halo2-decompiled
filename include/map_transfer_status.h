@@ -1,4 +1,5 @@
-/* The loading screen tracks the current copy from disc to the map cache. */
+/* Tells whether the game is copying a map from disc to the map cache on the hard disk, and how far the copy has
+   come. The loading screen shows the fraction. */
 
 #ifndef MAP_TRANSFER_STATUS_H
 #define MAP_TRANSFER_STATUS_H

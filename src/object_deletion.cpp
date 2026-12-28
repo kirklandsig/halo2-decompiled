@@ -28,9 +28,10 @@ static inline void object_identifier_clear(s_placement_identifier *identifier)
 	identifier->unique_id = NONE;
 }
 
-// Marks the object for deletion and hides it. Only a visible object whose root is in the clusters
-// needs its lights unlinked here. It leaves the garbage and carrier lists and releases its scenario
-// name, identifier, map item, network entity and blended values.
+// Marks the object for deletion. The mark also hides it, because object_or_parent_hidden tests for it.
+// The object leaves the garbage and carrier lists and gives up its scenario name, identifier, map item, network entity
+// and blended values. Its attached lights are unlinked first if it is visible and its root is in the clusters, the
+// regions of the loaded map.
 // @retail 0xb8540
 void __stdcall object_request_deletion(long object_index)
 {
@@ -45,8 +46,7 @@ void __stdcall object_request_deletion(long object_index)
 	if ((1 << header->type) & k_object_scenery_flag)
 		scenery_unregister(object_index);
 	object_release_scenario_name(object_index);
-	// The original passes the address of the unique ID. The origin, type and source follow it.
-	object_identifier_clear((s_placement_identifier *)&object->identifier);
+	object_identifier_clear(&object->placement_identifier);
 	if (object->map_item_index != NONE)
 		game_engine_release_map_item(object_index, object->map_item_index);
 	object_carrier_list_erase(object_index);

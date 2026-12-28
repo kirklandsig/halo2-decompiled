@@ -456,7 +456,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
             long entries = *body_count;
             array.data = (s_physics_mass_entry *)allocator->allocate_block(entries * (long)sizeof(s_physics_mass_entry), k_havok_array_block_tag);
             array.size = entries;
-            array.capacity = entries;
+            array.capacity_and_flags = entries;
             s_physics_mass aggregate;
             aggregate.volume = 0;
             aggregate.mass = 0;
@@ -526,9 +526,9 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
             result = (c_havok_reference_counted *)new (storage) c_physics_shape_list(shapes, *body_count);
             for (long i = 0; i < *body_count; i++)
                 havok_reference_remove(shapes[i]);
-            if (!(array.capacity & k_havok_array_unowned_flag))
+            if (!(array.capacity_and_flags & k_havok_array_unowned_flag))
                 ((c_physics_allocation_view *)g_havok_memory_allocator)->release_block(
-                    array.data, (array.capacity & k_havok_array_capacity_mask) * (long)sizeof(s_physics_mass_entry), k_havok_array_block_tag);
+                    array.data, (array.capacity_and_flags & k_havok_array_capacity_mask) * (long)sizeof(s_physics_mass_entry), k_havok_array_block_tag);
         }
         // The group can record impacts if any body lacks k_rigid_body_without_impacts_bit.
         *can_record_impacts = bodies_without_impacts != *body_count;

@@ -10,6 +10,7 @@
 #include "pathfinding_surfaces.h"
 #include "slot_handler.h"
 #include "breakable_surface_groups.h"
+#include "collision_flags.h"
 #include "structure_cluster_portals.h"
 #include "vector_dominant_axis.h"
 #include "polygon_clip_and_projection.h"
@@ -17,8 +18,6 @@
 
 #define k_tree2d_node_flag 0x80000000
 #define k_tree2d_index_mask 0x7fffffff
-
-#define k_collision_surface_breakable_flag 8
 
 enum
 {
@@ -152,7 +151,7 @@ bool pathfinding_sector_has_broken_surface(s_pathfinding_data const *pathfinding
 		{
 			s_collision_bsp_surface_view *surface = &g_loaded_level_section->bsp->surfaces[record->index];
 
-			if (surface->flags & k_collision_surface_breakable_flag)
+			if (surface->flags & (int)k_surface_breakable_flag)
 			{
 				dword bit = surface->breakable_index;
 				// The mask is stored as bytes and tested one 32-bit word at a time.

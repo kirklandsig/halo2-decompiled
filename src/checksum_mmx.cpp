@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* An exclusive-or checksum of a buffer, written in assembly to work on 8 bytes at a time. */
+/* An exclusive-or checksum of a buffer, written in assembly to work on 8 bytes at a time.
+   cache_copy_advance uses it to check a map that it copies to the hard disk. */
 
 #include "base_definitions.h"
 #include "checksum_mmx.h"
@@ -41,7 +42,7 @@ dword __stdcall checksum_buffer_mmx(void const *buffer, dword buffer_size)
 		test ecx, ecx
 		je done
 	next:
-		// 256 bytes ahead of the word that is read next
+		// The loop runs from the last word to the first. Prefetch 256 bytes below the word that is read next.
 		prefetchnta byte ptr [ebx + ecx * 8 - 0x108]
 		pxor mm2, qword ptr [ebx + ecx * 8 - 8]
 		dec ecx

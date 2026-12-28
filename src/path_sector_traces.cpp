@@ -602,7 +602,7 @@ long path_probe_ground_along_axis(vector3f const *up, point3f const *point, s_pa
 		// The BSP key identifies the part of the collision model hit. The sector lookup needs
 		// the whole key. Only the binding lookup takes its low byte.
 		sector_index = pathfinding_find_contact_sector(hit->geometry_instance_index,
-			hit->bsp_surface_reference[_bsp_link_to_surface], hit->struck_object_index, hit->bsp_key, &start);
+			hit->surface_index, hit->struck_object_index, hit->bsp_key, &start);
 		if (output)
 		{
 			if (hit->struck_object_index == NONE)

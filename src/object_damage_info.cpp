@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The damage settings in the model of an object. The function has a file of its own for its flags: with the /Ob1 of
-   damage.cpp its callers do not take it in line where the original does. */
+/* Finds the damage settings in the model of an object. The function has a file of its own because it needs other
+   compiler flags than damage.cpp. With the /Ob1 of that file, some callers call it where the original has it inlined. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -10,7 +10,8 @@
 #include "model_tag.h"
 #include "tag_links.h"
 
-// Gets the address of the damage info in the model of an object, or 0 when it has none.
+// Returns the address of the s_damage_info in the model of an object, as a long.
+// Returns 0 for an index of NONE, an object without a model or a model without damage info.
 // @retail 0xd5b60
 long object_get_damage_info(long object_index)
 {

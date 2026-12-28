@@ -1,4 +1,4 @@
-/* Each frame starts with pending game requests and background work. */
+/* One frame of the main loop, from pending game requests and background work to the picture and the sound. */
 
 #ifndef MAIN_LOOP_FRAME_H
 #define MAIN_LOOP_FRAME_H

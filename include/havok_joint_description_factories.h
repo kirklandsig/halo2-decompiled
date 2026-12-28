@@ -1,4 +1,5 @@
-/* The registry initializes hinge and ragdoll descriptions in place and creates joints from them.
+/* These functions set hinge and ragdoll descriptions to their defaults in place and create joints from them.
+   The callback tables in havok_class_descriptors.cpp list them for each joint type.
    The axes start at zero. The caller must supply directions before the joint can pass validation. */
 
 #ifndef HAVOK_JOINT_DESCRIPTION_FACTORIES_H

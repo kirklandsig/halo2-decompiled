@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
 // The physics world accepts rigid bodies, query volumes, constraints, actions and collision
 // filters through one entry point. The object's type determines how it joins the world.
+// A constraint joins two bodies. An action is an object that works on one or more bodies. Its island,
+// a group of bodies simulated together, calls it in every step before the bodies move.
 #include "havok_world.h"
 #include "havok_world_object_descriptions.h"
 #include "havok_constraint_types.h"

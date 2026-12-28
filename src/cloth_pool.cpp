@@ -81,6 +81,7 @@ long __stdcall cloth_get_material(long cloth_index)
 	return ((s_cloth_tag_data *)g_tag_instances[element->tag_index & k_tag_index_mask].bytes)->material_index;
 }
 
+// Does nothing, and nothing calls it. The widget table uses widget_null_callback in object_widgets.cpp.
 PRIVATE void __stdcall surface_callback_empty(long, long)
 {
 }

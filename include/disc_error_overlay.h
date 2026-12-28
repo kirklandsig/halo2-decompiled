@@ -6,6 +6,8 @@
 
 #include "base_definitions.h"
 
+/* True once copying the fonts or a map has failed. fonts_initialize and main_load_from_options set it.
+   Nothing clears it. */
 extern bool g_disc_error_active;
 
 /* Centers the disc error image on the 640 by 480 screen or clears the overlay if there is no image.
@@ -14,8 +16,10 @@ extern bool g_disc_error_active;
 void __fastcall disc_error_set_overlay(void);
 
 /* Unpacks the disc error image if needed and checks for A or Start to open the dashboard.
+   Does not return after opening the dashboard.
    Does nothing when the error is inactive. Keeps the language from the first active update.
-   If the image is missing from the cache, retries memory requests until one succeeds.
+   The unpacked image is in memory borrowed from the texture cache, which can reclaim it between updates.
+   If there is no unpacked image, retries memory requests until one succeeds.
    A failed unpack waits until the next update.
    The player can still open the dashboard without an image. */
 void __fastcall disc_error_update(void);

@@ -235,8 +235,8 @@ static void resized_and_closed(s_file_handle file)
 		resize_done && success && wait_done(&done) && size == resized_bytes);
 
 	done = false;
-	async_flush_file(file, 0, 0, &done);
-	TEST_CHECK("async_file_tasks.cpp", "async_flush_file", wait_done(&done));
+	async_flush_queue_task(file, 0, 0, &done);
+	TEST_CHECK("async_file_tasks.cpp", "async_flush_queue_task", wait_done(&done));
 	done = false;
 	async_close_queue_task(file, 0, 0, &done);
 	TEST_CHECK("async_file_tasks.cpp", "async_close_queue_task closes the file",

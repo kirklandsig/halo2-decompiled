@@ -196,7 +196,7 @@ void creature_choose_move_animation(long object_index, long direction, s_creatur
 	{
 		s_creature_datum *object = CREATURE_GET(object_index);
 		if (TEST_FIELD_BIT(object->flags.is_airborne) &&
-			(object->mode == _biped_physics_walking || object->mode == _biped_physics_ragdoll) &&
+			(object->mode == _biped_physics_walking || object->mode == _biped_physics_fallen) &&
 			object->parent_index == NONE)
 		{
 			if (object->linear_velocity.k > 0.0f)
@@ -255,7 +255,7 @@ void creature_update_facing(long object_index)
 	if ((bool)((definition->physics.flags >> k_creature_physics_flying_bit) & 1))
 	{
 		character_physics_steer_flight(object_index, &definition->physics.flying_physics, &object->request.forward,
-			&object->request.throttle, k_creature_flight_turn_threshold, &object->turn);
+			&object->request.throttle, k_creature_flight_turn_threshold, &object->bank_angle);
 	}
 	else
 	{
@@ -447,8 +447,8 @@ void creature_get_head_position(long object_index, point3f *point)
 		*point = CREATURE_GET(object_index)->bounds_center;
 }
 
-// This view of s_damage_event in damage_event.h has a plain material index and the category as
-// a bool to match the original's code. Strikes and bites leave the category to damage_event_initialize.
+// This view of s_damage_event in damage_event.h has a plain material index and the damage
+// kind as a bool to match the original's code. Strikes and bites leave the kind to damage_event_initialize.
 #define s_creature_damage_event_view s_damage_event
 struct s_creature_damage_event_view
 {
@@ -474,8 +474,8 @@ struct s_creature_damage_event_view
 	short material_index;
 	short shot_identifier;
 	void const *material_response;
-	bool attack_category;
-	byte unused_after_attack_category[3];
+	bool damage_kind;
+	byte unused_after_damage_kind[3];
 };
 #undef s_creature_damage_event_view
 CHECK_SIZE(s_damage_event, 0x88);
@@ -484,10 +484,10 @@ CHECK_OFFSET(s_damage_event, location, 0x1c);
 CHECK_OFFSET(s_damage_event, position, 0x24);
 CHECK_OFFSET(s_damage_event, origin, 0x30);
 CHECK_OFFSET(s_damage_event, material_index, 0x7c);
-CHECK_OFFSET(s_damage_event, attack_category, 0x84);
+CHECK_OFFSET(s_damage_event, damage_kind, 0x84);
 
 // Damages the object the creature clings to with the creature's usual strike effect.
-// A live shield selects the alternate effect if available. A selected effect of NONE skips the hit.
+// Against a live shield the definition can give another effect. A selected effect of NONE skips the hit.
 // @retail 0x11a140
 void creature_damage_parent(long object_index)
 {
@@ -496,9 +496,9 @@ void creature_damage_parent(long object_index)
 	s_creature_definition *definition =
 		(s_creature_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	s_object_common_datum *parent = headers[object->parent_index & k_object_pool_index_mask].object;
-	long effect_index = definition->effect_index;
-	if (parent->shield_vitality > 0.0f && definition->alternate_effect_index != NONE)
-		effect_index = definition->alternate_effect_index;
+	long effect_index = definition->damage_effect_index;
+	if (parent->shield_vitality > 0.0f && definition->shield_damage_effect_index != NONE)
+		effect_index = definition->shield_damage_effect_index;
 	if (effect_index != NONE)
 	{
 		s_damage_event damage;
@@ -667,7 +667,7 @@ bool __stdcall creature_create(long object_index, s_object_placement_data const 
 	creature->team = NONE;
 	CREATURE_FIELD(byte, airborne_ticks) = 0;
 	creature->ground_ticks = 0;
-	creature->turn = 0.0f;
+	creature->bank_angle = 0.0f;
 
 	// The physics header shares the creature's mode, object_index, carrier_object_index
 	// and settled_carrier_index fields. Walkers start airborne until ground contact settles.
@@ -916,14 +916,14 @@ long creature_strike_enemy_in_path(long creature_index)
 		{
 			s_creature_definition *definition =
 				(s_creature_definition *)g_tag_instances[creature->definition_index & k_tag_index_mask].bytes;
-			long effect_index = definition->effect_index;
+			long effect_index = definition->damage_effect_index;
 			s_object_common_datum *target = OBJECT_DATUM_AT(target_index);
 			bool dies_on_shield = false;
 			if (target->shield_vitality > 0.0f)
 			{
 				dies_on_shield = (bool)((definition->flags >> _creature_dies_on_shield_bit) & 1);
-				if (definition->alternate_effect_index != NONE)
-					effect_index = definition->alternate_effect_index;
+				if (definition->shield_damage_effect_index != NONE)
+					effect_index = definition->shield_damage_effect_index;
 			}
 
 			// Credit the creature's damage owner for the hit at the struck node.
@@ -1044,7 +1044,7 @@ bool __stdcall creature_update(long object_index)
 		// Stun is zero. A push counts as an external force and disables ground adhesion for this move.
 		if ((bool)((physics_definition->flags >> k_creature_physics_flying_bit) & 1))
 		{
-			character_physics_set_flight_input(&move_input, creature->turn, object_index, 0.0f);
+			character_physics_set_flight_input(&move_input, creature->bank_angle, object_index, 0.0f);
 			character_physics_update_orientation(physics, &creature->forward, &creature->up, &move_input);
 		}
 		else

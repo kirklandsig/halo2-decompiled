@@ -44,7 +44,8 @@ enum
 	_animation_state_has_fixed_seed_bit = 1,  /* pick variants with the deterministic random seed */
 	k_animation_state_has_fixed_seed_flag = 1 << _animation_state_has_fixed_seed_bit,
 	/* The old base forbids blending out or the new base or transition forbids blending in. */
-	k_animation_state_blend_forbidden_flag = 0x10,
+	_animation_state_blend_forbidden_bit = 4,
+	k_animation_state_blend_forbidden_flag = 1 << _animation_state_blend_forbidden_bit,
 	k_animation_state_second_leads_flag = 0x20,  /* the events come from _animation_channel_slow_movement */
 };
 

@@ -37,10 +37,6 @@
 
 enum
 {
-	_cover_pose_none = 0,
-	_cover_pose_right = 1,
-	_cover_pose_left = 2,
-	_cover_pose_center = 3,
 	_marker_cover_left = 0x100006c0,
 	_marker_cover_right = 0x110006c1,
 	_marker_cover_center = 0x0b0006c2,
@@ -220,17 +216,17 @@ bool dynamic_firing_points_project_marker(long record_index, s_object_marker con
 			real x, y, z;
 			switch (pose)
 			{
-			case _cover_pose_right:
+			case _cover_side_right:
 				x = direction.i * k_cover_marker_side_offset + marker->matrix.position.x;
 				y = direction.j * k_cover_marker_side_offset + marker->matrix.position.y;
 				z = direction.k * k_cover_marker_side_offset + marker->matrix.position.z;
 				break;
-			case _cover_pose_left:
+			case _cover_side_left:
 				x = marker->matrix.position.x - direction.i * k_cover_marker_side_offset;
 				y = marker->matrix.position.y - direction.j * k_cover_marker_side_offset;
 				z = marker->matrix.position.z - direction.k * k_cover_marker_side_offset;
 				break;
-			case _cover_pose_center:
+			case _cover_side_center:
 				point = marker->matrix.position;
 				x = point.x;
 				y = point.y;
@@ -422,7 +418,7 @@ bool dynamic_firing_points_add_marker(long record_index, s_path_node_position co
 			entry->flags |= k_firing_position_standing_flag;
 			long pose_index = pose;
 			dword flags = entry->flags;
-			if (pose_index > _cover_pose_none && pose_index <= _cover_pose_center)
+			if (pose_index > _cover_side_none && pose_index <= _cover_side_center)
 				entry->flags = (word)(flags | k_firing_position_cover_flag | k_firing_position_faces_up_flag);
 			record->marker_types[entry_index] = pose;
 		}
@@ -442,7 +438,7 @@ short __stdcall dynamic_firing_points_collect_markers(long object_index, s_objec
 	if (types)
 	{
 		for (short i = 0; i < count; ++i)
-			types[i] = _cover_pose_left;
+			types[i] = _cover_side_left;
 	}
 	if (count < capacity)
 	{
@@ -450,7 +446,7 @@ short __stdcall dynamic_firing_points_collect_markers(long object_index, s_objec
 		if (types)
 		{
 			for (short i = count; i < count + added; ++i)
-				types[i] = _cover_pose_right;
+				types[i] = _cover_side_right;
 		}
 		count += added;
 		if (count < capacity)
@@ -459,7 +455,7 @@ short __stdcall dynamic_firing_points_collect_markers(long object_index, s_objec
 			if (types)
 			{
 				for (short i = count; i < count + added; ++i)
-					types[i] = _cover_pose_center;
+					types[i] = _cover_side_center;
 			}
 			count += added;
 		}
@@ -545,7 +541,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 						entry->facing_angles.i = 0.0f;
 						entry->facing_angles.j = k_half_pi;
 						entry->area_index = NONE;
-						record->marker_types[record->count] = _cover_pose_none;
+						record->marker_types[record->count] = _cover_side_none;
 						location_entry_activate(record->active, record->count);
 						if (++record->count == k_dynamic_firing_point_limit)
 							break;

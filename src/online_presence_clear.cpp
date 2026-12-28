@@ -39,6 +39,7 @@ void online_presence_clear(XONLINE_USER *users)
 				source.lobby_privacy = _friend_lobby_none;
 				source.multiplayer_mode = _friend_not_in_multiplayer;
 				online_presence_build(&presence, &source);
+				// The zero leaves out every XONLINE_FRIENDSTATE_FLAG_: online, playing, joinable and voice.
 				if (online_logon_connected())
 					XOnlineNotificationSetState(controller_index, 0, session_id, sizeof(presence), (BYTE *)&presence);
 			}

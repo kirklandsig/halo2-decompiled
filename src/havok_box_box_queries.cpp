@@ -1,7 +1,10 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): collision between two boxes. An agent keeps a manifold, a set of up to eight
-// saved contacts for the pair. The queries can also run without one. Each query first grows the half extents of
-// both boxes by the boxes' radii.
+// Havok (third-party physics library): collision between two boxes. An agent is the object kept for one pair of
+// shapes. The box agent keeps a manifold, a set of up to eight saved contacts for the pair. The queries can also
+// run without an agent. Each query first grows the half extents of both boxes by the boxes' radii.
+// A side is one body of the pair: its shape, the key of that shape and its placement in the world. The record comes
+// from the transform agent, so the functions here cast its shape pointer to a box.
+// The timing mark TtBoxBox starts a timer and Et ends it.
 #include "havok_box_pair_query.h"
 #include "havok_transform_agent.h"
 #include "havok_timer_marks.h"
@@ -9,6 +12,7 @@
 #include "havok_box_box_queries.h"
 #include "havok_convex_pair_queries.h"
 
+// Just under two. It turns the smallest half extent into nearly the full thickness of the box.
 #define k_havok_box_minimum_width_scale 1.999f
 
 // The query calls add with the first contact it finds. Both collector views below are borrowed,
@@ -20,10 +24,11 @@ public:
 	virtual void add(s_havok_box_box_contact const *contact) {}
 };
 
-// The fourth component holds the smallest half extent before the radius is added.
+// The part of a box shape that the queries read, as in s_havok_rounded_box_geometry (sphere_box_contact.h). The
+// fourth component of half_extents holds the smallest half extent before the radius is added.
 struct s_havok_box_box_shape
 {
-	char unknown0[0xc];
+	char model_shape[0xc]; // Reference header and user value.
 	float radius;
 	__m128 half_extents;
 };
@@ -126,7 +131,7 @@ public:
 	virtual void add(s_havok_transform_agent_side const *first_side, s_havok_transform_agent_side const *second_side) {}
 };
 
-// Passes the pair on when the two boxes overlap or are within the tolerance.
+// Reports the pair to the collector if its boxes overlap or are within the tolerance.
 // @retail 0x2ef6e0
 void c_havok_box_pair_agent::havok_box_box_agent_penetrations(s_havok_transform_agent_side const *first_side, s_havok_transform_agent_side const *second_side, s_havok_box_pair_input const *input, c_havok_box_overlap_collector *collector)
 {

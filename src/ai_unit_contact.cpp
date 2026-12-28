@@ -13,6 +13,7 @@
 // Reports contact to each unit's actor. An actor reacts only if it already has a link
 // to its group's record of the other unit. This link is called a prop reference.
 // When the contacted unit has a driver, both reports use the driver.
+// havok_object_get finds any object by its index, with or without a physics body.
 // @retail 0x1c9c00
 void ai_on_unit_contact(long object_index, long biped_index)
 {

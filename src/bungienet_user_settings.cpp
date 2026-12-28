@@ -15,13 +15,6 @@
 #include "pending_message_requests.h"
 #include "online_storage.h"
 
-/* The access level in a player slot is 0 until a setting is known. */
-enum
-{
-	k_unknown_access_level = 0,
-	k_default_access_level = 1
-};
-
 enum { k_bungienet_user_file_version = 1 };
 
 extern s_pending_request g_bungienet_user_settings_request;
@@ -41,7 +34,8 @@ static inline s_player_slot_view *access_level_slot_get(long controller_index)
 }
 
 // Restores the default access level after failure and returns true to tell the request code to accept
-// the default and skip the usual retry. Sends a session record only if the level changes.
+// the default and skip the usual retry. Sends a session record only if the level changes. The record gives the
+// network session the details of the player slot, with the access level among them.
 // @retail 0x8c5b0
 bool __stdcall bungienet_user_access_level_reset(s_pending_request *request)
 {
@@ -57,7 +51,8 @@ bool __stdcall bungienet_user_access_level_reset(s_pending_request *request)
 	return true;
 }
 
-/* Returns true if the settings request has a kind other than NONE and its data flag is set.
+/* Tells whether the request has settings to read. Its kind must not be _pending_request_kind_none and its data
+   flag must be set.
    The flag can also mark default data after a failed download. */
 static inline bool bungienet_block_available(void)
 {
@@ -147,7 +142,8 @@ static __forceinline long user_settings_next_controller(long index)
 	return result;
 }
 
-/* requests the settings of a user, unless a request is under way */
+/* Requests the settings of a user, unless a request is under way. Clears the data flag first, because the
+   request code skips the download while the flag marks an earlier downloaded file. */
 static __forceinline void user_settings_request(long controller_index, XUID *identity)
 {
 	if (identity && g_bungienet_user_settings_request.state == _pending_request_state_idle)

@@ -1,4 +1,5 @@
-/* A pair of capsules can keep three contacts. The same search tests a capsule against a thick segment. */
+/* Creates the agent that keeps up to three contacts between two capsules from one physics step to the next.
+   Also finds the contacts between a capsule and a segment with a radius, such as the edge of a triangle. */
 
 #ifndef HAVOK_CAPSULE_CAPSULE_CONTACTS_H
 #define HAVOK_CAPSULE_CAPSULE_CONTACTS_H

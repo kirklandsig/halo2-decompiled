@@ -25,10 +25,12 @@ enum e_game_category_statistic
 	_game_category_statistic_headshots
 };
 
-/* The statistics of a player or team that the match report shows, and the betrayals, which it leaves out.
-   The results keep more than these. */
+/* The statistics of a player or team that the match report shows. It leaves out the games completed and won and
+   the betrayals. The results keep more than these. */
 enum e_game_statistic
 {
+	_game_statistic_games_completed = 3,
+	_game_statistic_games_won = 4,
 	_game_statistic_kills = 7,
 	_game_statistic_assists = 8,
 	_game_statistic_deaths = 9,
@@ -62,12 +64,12 @@ enum e_game_medal
 	_medal_chain_7,
 
 	/* Medals for particular kinds of kills and for boarding a vehicle. */
-	_medal_sniper_kill,                    /* damage reporting code 0xd or 0xe */
+	_medal_sniper_kill,                    /* _damage_sniper_medal_first or _damage_sniper_medal_second (damage.h) */
 	_medal_collision,
 	_medal_melee,
-	_medal_stealth,
+	_medal_stealth,                        /* a melee kill from behind */
 	_medal_boarding = 11,                  /* for boarding a vehicle, without a kill */
-	_medal_stuck,
+	_medal_stuck,                          /* a kill with a grenade that stuck to the victim */
 
 	/* so many kills without a death */
 	_medal_streak_5,
@@ -93,13 +95,14 @@ enum e_game_medal
 
 /* Return a player's count for a damage category, a medal or an opponent.
    All three functions return NONE until the results are valid and final. They do not check indices.
-   Use e_game_category_statistic and a damage category from 0 through 44. The damage code conversion
-   produces categories 0 through 40. Medal indices run from 0 through k_game_medal_count - 1. */
+   Use e_game_category_statistic and a damage category from 0 through 44. Of these,
+   game_results_category_from_damage_type (game_results_recording.h) produces only 0 through 40.
+   Medal indices (e_game_medal) run from 0 through k_game_medal_count - 1. */
 long __fastcall game_results_get_player_category_statistic(long player, long statistic, long category);
 long __fastcall game_results_get_player_medal_count(long player, long medal);
 
-/* Returns the player's kills against this opponent (statistic 0) or deaths at this opponent's hands
-   (statistic 1). */
+/* Returns the player's kills against this opponent (_versus_kills) or deaths at this opponent's hands
+   (_versus_deaths). */
 long __fastcall game_results_get_player_versus_statistic(long player, long opponent, long statistic);
 
 /* Returns the match engine, or the inactive engine until the results are valid and final. */

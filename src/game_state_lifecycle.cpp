@@ -12,11 +12,12 @@
 
 enum { k_quick_reverts_before_switch = 5 };
 #define k_quick_revert_seconds 8.0f
+/* The save header (s_arena_header). It stands at the start of the game state and is saved with it. */
 #define ARENA (g_game_state_globals.arena)
 
 extern char const g_game_state_build_version[];
 
-PRIVATE void csstrncpy(char *destination, char const *source, long size)
+PRIVATE void string_copy_bounded(char *destination, char const *source, long size)
 {
 	strncpy(destination, source, size);
 	destination[size - 1] = 0;
@@ -46,8 +47,8 @@ void game_state_map_begin(void)
 	memset(ARENA, 0, (long)sizeof(*ARENA));
 	ARENA->checksum = g_game_state_globals.allocation_size_checksum;
 	ARENA->base_address = (long)g_game_state_globals.base_address;
-	csstrncpy(ARENA->map_name, cache_file_globals.header.current_map.map_name, sizeof(ARENA->map_name));
-	csstrncpy(ARENA->version, g_game_state_build_version, sizeof(ARENA->version));
+	string_copy_bounded(ARENA->map_name, cache_file_globals.header.current_map.map_name, sizeof(ARENA->map_name));
+	string_copy_bounded(ARENA->version, g_game_state_build_version, sizeof(ARENA->version));
 	ARENA->map_identifier = cache_file_globals.header.current_map.map_identifier;
 	memcpy(ARENA->session_options, &g_current_game->game_type, sizeof(ARENA->session_options));
 	g_game_state_globals.was_loaded_from_profile = false;
@@ -60,9 +61,11 @@ void game_state_bsp_begin(void)
 	ARENA->loaded_level_part = g_scenario_loaded_structure;
 }
 
-/* Counts revert countdowns that start less than 8 seconds of game time after the last save while both
-   slots have been selected, even if a write failed. The fifth selects the older save. Starting a countdown
-   at 8 seconds or later or without a previous save resets the count. */
+/* Switches to the older checkpoint after five quick reverts in a row. Runs when the countdown to a return to
+   the last checkpoint starts (game_revert_countdown_set). Counts the countdowns that start less than 8 seconds
+   of game time after the last save while both slots have been selected, even if a write failed. The fifth
+   selects the older save. Starting a countdown at 8 seconds or later or without a previous save resets the
+   count. */
 // @retail 0x123ed0
 void game_state_count_quick_reverts(void)
 {

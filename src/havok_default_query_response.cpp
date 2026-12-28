@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// The base stream writer reports that it does not support seeking.
+// The default answer to a virtual yes or no question is no. With it the base stream writer reports that it does not
+// support seeking.
 // The transform and shape list agents share this false answer for is_swapped to report that they keep the original body
 // order.
 #include "havok_buffered_writer.h"

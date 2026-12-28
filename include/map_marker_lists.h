@@ -16,7 +16,8 @@ enum
 	k_hud_marker_style_limit = 2
 };
 
-/* The two sets of marker colors in g_hud_marker_style_colors. */
+/* The HUD style of the local player who sees the marker. It selects a color in g_hud_marker_style_colors.
+   Player models 1 and 3 have the alternate style (new_hud_is_alternate_style). */
 enum e_hud_marker_style
 {
 	_hud_marker_style_default = 0,
@@ -25,7 +26,8 @@ enum e_hud_marker_style
 
 #define k_marker_default_maximum_lift 0.1f
 
-/* The marker list copies the bits of the red, green and blue components together. */
+/* The RGB color of a marker or an icon, without alpha.
+   The marker list copies the bits of the red, green and blue components together. */
 struct s_color_bits
 {
 	color3f rgb;
@@ -44,7 +46,8 @@ struct s_marker_icon
 	long player_index;
 };
 
-/* player_marker_build and ctf_build_goal_marker fill this 0x90-byte list for hud_marker_draw_list.
+/* One HUD marker: its place in the world, its colors and up to two icons. The record takes 0x90 bytes.
+   Functions such as player_marker_build and ctf_build_goal_marker fill it for hud_marker_draw_list.
    ctf_marker_add_item_icon can add a flag or bomb with its return or fuse timer.
    hud_marker_draw_pointer reads the color bits as real components when drawing the pointer. */
 struct s_marker_list

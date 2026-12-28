@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* Each network message in a packet starts with its type and its size.
-   The gateway checks how many bytes the decoded message needs before it reads the body. */
+/* Writes and checks the header of a network message: its type and the size in bytes of its decoded data.
+   The message gateway (out_of_band_packets.cpp) and the message streams (network_streams.cpp) write it before the
+   body. On arrival both call network_message_read_header before they decode the body. */
 
 #include "base_definitions.h"
 #include "bitstream.h"

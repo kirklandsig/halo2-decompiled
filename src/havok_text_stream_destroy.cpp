@@ -5,11 +5,12 @@
 #include "havok_reference.h"
 
 // Releases the text stream's reference to its destination.
-// A cached destination keeps one reference even after the last writer releases it.
+// The last release deletes the destination. A destination stored in the loaded map's tag data is not
+// deleted and keeps one reference even after the last writer releases it.
 // @retail 0x2d8e70
 c_havok_text_stream::~c_havok_text_stream()
 {
-	c_havok_referenced_object *object = stream;
+	c_havok_referenced_object *object = destination;
 	if (object)
 	{
 		object->reference_count--;

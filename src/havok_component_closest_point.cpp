@@ -17,7 +17,6 @@
 #include "layout_checks.h"
 
 #define k_inline_contact_count 8
-#define k_sse_exception_status_mask 0x3f
 #define k_closest_point_query_radius 0.05f
 
 // This view of s_query_collector_entries uses sizeof in its destructor to match the original's code.
@@ -137,6 +136,7 @@ struct s_havok_distance_collector
 };
 
 // Returns true when it finds a contact on a nonfixed body and writes its point and normal.
+// The point lies on the body. The normal points from the body to the query sphere.
 // The search centers a sphere of radius 0.05 on query_point and takes the smallest signed separation.
 // Among overlapping contacts, the deepest overlap wins.
 // Returns false without changing either output if the component is outside the world or no contact qualifies.

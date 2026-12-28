@@ -18,7 +18,9 @@
 #include "collision_instance_markers.h"
 #include "structure_geometry.h"
 
-// The tree starts with the full line and uses the callback's fraction when continuing into a far child.
+// Receives each candidate that the tree walk reaches and tests the line against its geometry instance.
+// The tree starts with the full line and uses the callback's fraction when continuing into a far child,
+// the one of two children that the line enters second.
 class c_collision_instance_query : public c_query_callback
 {
 public:
@@ -65,15 +67,20 @@ struct s_havok_shape_ray
 	dword filter;
 };
 
+// The same reset value as k_query_bounds_fourth_lane in havok_bounds_description.h.
+// Nothing in this trace reads the two centers.
 #define k_initial_position_fourth_lane 1e30f
 
+// Where the ray's shape lies: here at the world's origin, without a turn.
 struct s_havok_body_placement
 {
-	hkVector4 previous_position;
-	hkVector4 current_position;
+	hkVector4 previous_center;
+	hkVector4 current_center;
 	hkTransform transform;
 };
 
+// The shape that the ray runs against, here the cluster's tree, with its placement. The trace sets the other fields to
+// zero or NONE, since the tree belongs to no body of the physics world.
 struct s_havok_ray_body
 {
 	c_havok_tree_shape *shape;
@@ -119,10 +126,10 @@ bool collision_trace_cluster_instances(long cluster_index, point3f const *point,
 		body.shape = &tree_shape;
 		body.placement = &placement;
 		c_collision_instance_query callback;
-		placement.previous_position.m_quad = _mm_setzero_ps();
-		placement.previous_position.m_quad.m128_f32[3] = k_initial_position_fourth_lane;
-		placement.current_position.m_quad = _mm_setzero_ps();
-		placement.current_position.m_quad.m128_f32[3] = k_initial_position_fourth_lane;
+		placement.previous_center.m_quad = _mm_setzero_ps();
+		placement.previous_center.m_quad.m128_f32[3] = k_initial_position_fourth_lane;
+		placement.current_center.m_quad = _mm_setzero_ps();
+		placement.current_center.m_quad.m128_f32[3] = k_initial_position_fourth_lane;
 		placement.transform.m_rotation.m_col0.m_quad = _mm_setzero_ps();
 		placement.transform.m_rotation.m_col1.m_quad = _mm_setzero_ps();
 		placement.transform.m_rotation.m_col2.m_quad = _mm_setzero_ps();
@@ -141,6 +148,7 @@ bool collision_trace_cluster_instances(long cluster_index, point3f const *point,
 		end.x = point->x + segment_offset->i;
 		end.y = point->y + segment_offset->j;
 		end.z = point->z + segment_offset->k;
+		// Both shapes live on the stack, so they have no allocation size and no registered name.
 		cluster_instances.size_and_flags = 0;
 		tree_shape.size_and_flags = 0;
 		ray.from.m_quad.m128_f32[0] = point->x;

@@ -25,11 +25,11 @@ __forceinline void c_havok_sphere_motion::havok_sphere_motion_replay_velocities(
 	c_havok_rotation_quaternion change;
 	{
 		c_havok_rotation_quaternion spin;
-		havok_motion_as_vector(spin.vector).set_mul(havok_motion_broadcast_scalar(0.5f), saved_angular);
-		spin.vector = _mm_and_ps(spin.vector, *(__m128 const *)g_havok_motion_xyz_mask);
+		havok_motion_as_vector(spin.components).set_mul(havok_motion_broadcast_scalar(0.5f), saved_angular);
+		spin.components = _mm_and_ps(spin.components, *(__m128 const *)g_havok_motion_xyz_mask);
 		change.havok_quaternion_multiply(spin, *(c_havok_rotation_quaternion const *)&rotation);
 	}
-	rotation = _mm_add_ps(rotation, _mm_mul_ps(havok_motion_broadcast_scalar(signed_time), change.vector));
+	rotation = _mm_add_ps(rotation, _mm_mul_ps(havok_motion_broadcast_scalar(signed_time), change.components));
 	((s_havok_rotation_quaternion *)&rotation)->havok_quaternion_normalize();
 	transform_rotation.havok_rotation_from_quaternion(&rotation);
 	{

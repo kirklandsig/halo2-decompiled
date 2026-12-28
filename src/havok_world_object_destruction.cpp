@@ -70,7 +70,8 @@ c_havok_world_shape_owner::~c_havok_world_shape_owner()
 	}
 }
 
-// Destroys the query volume. The destructor in havok_query_volume_destruction.cpp
+// Destroys the query volume and frees its storage on request. The compiler generates this deleting
+// destructor, so no source stands below the mark. The destructor in havok_query_volume_destruction.cpp
 // notifies the remaining destruction listeners before the base releases the shape.
 // @retail 0x30b450 deleting c_havok_observed_query_volume
 
@@ -80,7 +81,7 @@ c_havok_world_shape_owner::~c_havok_world_shape_owner()
 CHECK_SIZE(c_havok_world_object, sizeof(c_havok_world_shape_owner));
 CHECK_LAYOUT(offsetof(c_havok_world_object, body) == offsetof(c_havok_world_shape_owner, collidable));
 CHECK_LAYOUT(offsetof(c_havok_world_object, list) + offsetof(s_havok_world_object_properties, elements) ==
-	offsetof(c_havok_world_shape_owner, elements));
+	offsetof(c_havok_world_shape_owner, properties));
 
 // Return the class descriptor for the common base of entities and query volumes.
 // Both views return the same descriptor.

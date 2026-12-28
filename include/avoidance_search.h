@@ -6,9 +6,10 @@
 struct s_path_search_state;
 struct s_actor_point_entry;
 
-/* Append detours and unchanged links to steps_out and return true unless a detour search fails.
-   Advance step_count_out up to four steps in all. On entry, complete says whether the route reaches
-   its goal. Truncation clears it but still returns true. If the last input step fails, is_goal_blocked_out
+/* Builds a route in steps_out from the given path steps, with detours around obstacles, and returns true
+   unless a detour search fails. Copies unobstructed steps and link steps unchanged. A link step is one whose
+   type is not NONE, such as a jump or a climb. Appends after the first *step_count_out steps and advances
+   the count, up to four steps in all. On entry, complete says whether the route reaches its goal. Truncation clears it but still returns true. If the last input step fails, is_goal_blocked_out
    can report an overlapping obstacle even for an incomplete route. Forced avoidance can retry through
    destructible objects. When blocking_object_out is supplied, it receives the first blocker or NONE.
    For that blocker obstacle_action_out receives the first action that can deal with it, such as smash,

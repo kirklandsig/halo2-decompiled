@@ -70,7 +70,7 @@ void swarm_creature_initialize(s_object_ai_data *creature)
 void swarm_creature_reset_position(long object_index, s_object_ai_data *creature)
 {
 	// The swarm view exposes the object's parent.
-	s_swarm_object *object = (s_swarm_object *)handler_object_get(object_index);
+	s_swarm_object *object = (s_swarm_object *)object_controller_view_get(object_index);
 	object_get_world_position(object_index, &creature->position);
 	creature->bsp_location_index = NONE;
 	if (object->parent_index != NONE)
@@ -80,7 +80,7 @@ void swarm_creature_reset_position(long object_index, s_object_ai_data *creature
 }
 
 /* Returns the creature's AI data at its stored byte offset, or NULL without swarm control. */
-inline s_object_ai_data *object_ai_data(s_handler_object_view *object)
+inline s_object_ai_data *object_ai_data(s_object_controller_view *object)
 {
 	return object->controller_type ? NULL : (s_object_ai_data *)((byte *)object + object->ai_offset);
 }
@@ -88,12 +88,12 @@ inline s_object_ai_data *object_ai_data(s_handler_object_view *object)
 // Returns the next creature or NULL at the end. Saves the next link before the caller makes changes.
 // An object without swarm data ends the walk after it is returned.
 // Inlines swarm_creature_iterator_next to match the original's code.
-__forceinline s_handler_object_view *swarm_creature_iterator_step(s_ai_object_iterator *iterator)
+__forceinline s_object_controller_view *swarm_creature_iterator_step(s_swarm_creature_iterator *iterator)
 {
-	s_handler_object_view *object = NULL;
+	s_object_controller_view *object = NULL;
 	if (iterator->next_index != NONE)
 	{
-		object = handler_object_get(iterator->next_index);
+		object = object_controller_view_get(iterator->next_index);
 		iterator->index = iterator->next_index;
 		s_object_ai_data *creature;
 		if (!object->controller_type && (creature = (s_object_ai_data *)((byte *)object + object->ai_offset)) != NULL)
@@ -112,7 +112,7 @@ void swarm_creatures_clear_bsp_locations(long swarm_handle)
 	long object_index = swarm_get(swarm_handle)->first_creature_index;
 	while (object_index != NONE)
 	{
-		s_object_ai_data *creature = object_ai_data(handler_object_get(object_index));
+		s_object_ai_data *creature = object_ai_data(object_controller_view_get(object_index));
 		if (!creature)
 			break;
 		object_index = creature->next_creature_index;
@@ -127,7 +127,7 @@ void swarm_set_team(long swarm_handle, short team)
 	long object_index = swarm_get(swarm_handle)->first_creature_index;
 	while (object_index != NONE)
 	{
-		s_handler_object_view *object = handler_object_get(object_index);
+		s_object_controller_view *object = object_controller_view_get(object_index);
 		s_object_ai_data *creature = object_ai_data(object);
 		if (!creature)
 			break;
@@ -144,7 +144,7 @@ void swarm_forget_prop(long swarm_handle, long prop_ref_index)
 	long object_index = swarm_get(swarm_handle)->first_creature_index;
 	while (object_index != NONE)
 	{
-		s_object_ai_data *creature = object_ai_data(handler_object_get(object_index));
+		s_object_ai_data *creature = object_ai_data(object_controller_view_get(object_index));
 		if (!creature)
 			break;
 		if (creature->prop_ref_index == prop_ref_index)
@@ -162,7 +162,7 @@ void swarm_request_creature_deaths(long swarm_handle, bool silent)
 	long object_index = swarm_get(swarm_handle)->first_creature_index;
 	while (object_index != NONE)
 	{
-		s_handler_object_view *object = handler_object_get(object_index);
+		s_object_controller_view *object = object_controller_view_get(object_index);
 		s_object_ai_data *creature = object_ai_data(object);
 		if (!creature)
 			break;
@@ -181,7 +181,7 @@ void swarm_request_creature_deaths(long swarm_handle, bool silent)
 bool swarm_creature_get_pending_velocity(long object_index, point3f *velocity)
 {
 	bool result = false;
-	s_handler_object_view *object = handler_object_get(object_index);
+	s_object_controller_view *object = object_controller_view_get(object_index);
 	s_object_ai_data *creature = object_ai_data_checked(object);
 	if (creature && creature->velocity_pending)
 	{
@@ -237,15 +237,15 @@ bool __stdcall swarm_remove_creature(long swarm_handle, long object_index, bool 
 	long *link = &swarm->first_creature_index;
 	while (*link != NONE)
 	{
-		s_object_ai_data *creature = object_ai_data_checked(handler_object_get(*link));
+		s_object_ai_data *creature = object_ai_data_checked(object_controller_view_get(*link));
 		if (!creature)
 			break;
 		if (*link == object_index)
 		{
 			*link = creature->next_creature_index;
-			((s_swarm_object *)handler_object_get(object_index))->is_controlled = false;
+			((s_swarm_object *)object_controller_view_get(object_index))->is_controlled = false;
 			removed = true;
-			creature = object_ai_data_checked(handler_object_get(object_index));
+			creature = object_ai_data_checked(object_controller_view_get(object_index));
 			if (remove_from_world)
 			{
 				clump_on_object_deleted(object_index);
@@ -313,10 +313,10 @@ void swarm_leader_detach(long actor_index)
 		long swarm_handle = actor->swarm_index;
 		actor->swarm_index = NONE;
 		swarm->actor_index = NONE;
-		s_ai_object_iterator iterator;
+		s_swarm_creature_iterator iterator;
 		iterator.next_index = swarm_get(swarm_handle)->first_creature_index;
 
-		s_handler_object_view *object;
+		s_object_controller_view *object;
 		while ((object = swarm_creature_iterator_step(&iterator)) != NULL)
 		{
 			s_object_ai_data *creature = object_ai_data_checked(object);
@@ -341,9 +341,9 @@ void __stdcall swarm_leader_attach(long actor_index, long swarm_handle)
 			swarm_leader_detach(old_actor_index);
 		actor->swarm_index = swarm_handle;
 		swarm->actor_index = actor_index;
-		s_ai_object_iterator iterator;
+		s_swarm_creature_iterator iterator;
 		iterator.next_index = swarm_get(swarm_handle)->first_creature_index;
-		s_handler_object_view *object;
+		s_object_controller_view *object;
 		while ((object = swarm_creature_iterator_step(&iterator)) != NULL)
 		{
 			s_object_ai_data *creature = object_ai_data_checked(object);
@@ -369,13 +369,13 @@ void swarm_creature_update_countdown(long object_index, s_object_ai_data *creatu
 /* Returns the next creature and saves its index, or returns NULL at the end.
    An object without swarm data ends the walk after it is returned. */
 // @retail 0x290c80
-s_handler_object_view *swarm_creature_iterator_next(s_ai_object_iterator *iterator)
+s_object_controller_view *swarm_creature_iterator_next(s_swarm_creature_iterator *iterator)
 {
-	s_handler_object_view *object = NULL;
+	s_object_controller_view *object = NULL;
 
 	if (iterator->next_index != NONE)
 	{
-		object = handler_object_get(iterator->next_index);
+		object = object_controller_view_get(iterator->next_index);
 		iterator->index = iterator->next_index;
 
 		s_object_ai_data *creature = object_ai_data_checked(object);
@@ -398,8 +398,8 @@ void swarm_unlink_all_creatures(void)
 	iterator.flags = 0;
 	iterator.index = 0;
 	iterator.object_index = NONE;
-	s_handler_object_view *object;
-	while ((object = (s_handler_object_view *)object_advance_walk(&iterator)) != NULL)
+	s_object_controller_view *object;
+	while ((object = (s_object_controller_view *)object_advance_walk(&iterator)) != NULL)
 	{
 		s_object_ai_data *creature = object_ai_data_checked(object);
 		if (creature)
@@ -433,7 +433,7 @@ void swarm_creature_reset_orientation(long object_index)
 // @retail 0x290040
 void swarm_reset_orientations(long swarm_handle)
 {
-	s_ai_object_iterator iterator;
+	s_swarm_creature_iterator iterator;
 	iterator.next_index = swarm_get(swarm_handle)->first_creature_index;
 	while (swarm_creature_iterator_step(&iterator))
 		swarm_creature_reset_orientation(iterator.index);
@@ -455,7 +455,7 @@ bool swarm_target_get_location(long target_index, short target_type, long *objec
 		case _swarm_target_type_object:
 		{
 			// The swarm view gives the bounds center as a vector and keeps the handler lookup.
-			s_swarm_object *object = (s_swarm_object *)handler_object_get(target_index);
+			s_swarm_object *object = (s_swarm_object *)object_controller_view_get(target_index);
 			*object_index = target_index;
 			object_get_world_position(target_index, position);
 			*aim_point = object->bounds_center;
@@ -497,7 +497,7 @@ void swarm_apply_impulse(long swarm_handle, vector3f const *impulse)
 	long object_index = swarm_get(swarm_handle)->first_creature_index;
 	while (object_index != NONE)
 	{
-		s_object_ai_data *creature = object_ai_data_checked(handler_object_get(object_index));
+		s_object_ai_data *creature = object_ai_data_checked(object_controller_view_get(object_index));
 		creature_apply_impulse(object_index, impulse);
 		if (!creature)
 			break;
@@ -510,7 +510,7 @@ void swarm_apply_impulse(long swarm_handle, vector3f const *impulse)
 // @retail 0x28fd00
 void swarm_creature_dispose(long object_index)
 {
-	s_handler_object_view *object = handler_object_get(object_index);
+	s_object_controller_view *object = object_controller_view_get(object_index);
 	if (object->type == _object_kind_creature)
 	{
 		s_object_ai_data *creature = object_ai_data_checked(object);
@@ -531,7 +531,7 @@ void swarm_creature_dispose(long object_index)
 // @retail 0x28f600
 void swarm_creature_apply_orientation(long object_index)
 {
-	s_handler_object_view *object = handler_object_get(object_index);
+	s_object_controller_view *object = object_controller_view_get(object_index);
 	if (!object->controller_type)
 	{
 		s_object_ai_data *creature = (s_object_ai_data *)((byte *)object + object->ai_offset);

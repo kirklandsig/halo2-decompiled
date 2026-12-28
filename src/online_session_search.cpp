@@ -209,11 +209,12 @@ bool online_match_get_found_session(long task_index, s_online_match_session_info
 static inline void session_search_set_minimum_score(s_session_search *search)
 {
 	if (search->rating_expansion != NONE && search->maximum_rating_expansion > 0)
-		search->minimum_score = (long)((real)g_network_configuration.initial_search_score +
+		search->minimum_score = (long)((real)g_network_configuration.initial_minimum_search_score +
 			((real)search->rating_expansion / (real)search->maximum_rating_expansion) *
-			((real)g_network_configuration.final_search_score - (real)g_network_configuration.initial_search_score));
+			((real)g_network_configuration.final_minimum_search_score -
+				(real)g_network_configuration.initial_minimum_search_score));
 	else
-		search->minimum_score = g_network_configuration.final_search_score;
+		search->minimum_score = g_network_configuration.final_minimum_search_score;
 }
 
 // The compiler moves no memory access across this barrier, which emits no code. session_search_start uses it.
@@ -241,7 +242,7 @@ void session_search_start_query(s_session_search *search)
 		SEARCH_FLAG(search, has_maximum_level) = false;
 	}
 	session_search_set_minimum_score(search);
-	s_range_input input;
+	s_online_match_search_input input;
 	memset(&input, 0, sizeof(input));
 	input.hopper_index = SEARCH_LONG(search, hopper_index);
 	input.average_level = SEARCH_LONG(search, average_level);

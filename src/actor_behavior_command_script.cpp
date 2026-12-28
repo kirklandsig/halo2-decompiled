@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
 /* Runs command scripts, directs fire during path recovery and finds a running behavior on the actor's
-   stack. These functions are built without SSE, unlike the functions in actor_behavior.cpp. */
+   stack. A command script gives an actor one order at a time (command_scripts.h). Start at
+   actor_behavior_command_script_choose, which turns the script's order into a behavior.
+   These functions are built without SSE, unlike the functions in actor_behavior.cpp. */
 
 #include "base_definitions.h"
 #include "ai_clumps.h"
@@ -46,6 +48,8 @@ short actor_behavior_find_level(long actor_index, short type)
 /* Returns continue for an eligible running child that asks to continue, or the behavior the script
    chooses next. The script makes that choice even if the child proposes a replacement.
    A finished script or one without a thread selects the at-rest behavior.
+   candidate_slot_address is the address of the slot for the behavior that starts next. The script
+   writes that behavior's parameters there.
    The volatile read of result matches the original's code. */
 // @retail 0x1b2e80
 short __stdcall actor_behavior_command_script_choose(long actor_index, short level, long candidate_slot_address)

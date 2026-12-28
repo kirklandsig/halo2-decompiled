@@ -31,19 +31,30 @@
 #define k_flight_maximum_right_bank_scale 1.5f
 #define k_flight_bank_target_threshold 0.001f /* radians */
 
-// Scales the requested flight velocity and converts it to world space. The velocity changes by at most
-// the acceleration times the tick duration. Each call also counts down one tick of flight recovery.
+/* What a flyer keeps between ticks: the time left of its recovery from a fall and the velocity of its turn upright.
+   It follows the header of the character's physics state in flying mode. */
+struct s_character_flight_recovery
+{
+	long ticks; /* zero in normal flight */
+	vector3f angular_velocity; /* the axis of the turn, its length in radians per second */
+};
+
+// Computes a flyer's velocity for this tick in world space and writes it to out. The body's velocity moves toward
+// the requested velocity times the scale, by at most the acceleration times the tick duration.
+// character_physics_set_flight_input has already multiplied the requested velocity by the same scale once.
+// Each call also counts the recovery down by one tick and stops at zero.
 // @retail 0x1fa810
-void __stdcall character_physics_compute_flight_velocity(long *ticks, s_biped_physics_move *out, s_biped_movement_input const *state)
+void __stdcall character_physics_compute_flight_velocity(s_character_flight_recovery *recovery, s_biped_physics_move *out,
+	s_biped_movement_input const *input)
 {
 	vector3f left;
 	vector3f up;
 	vector3f forward;
-	axes_from_forward_and_up(&state->forward, g_real_math_up3d, &forward, &left, &up);
+	axes_from_forward_and_up(&input->forward, g_real_math_up3d, &forward, &left, &up);
 	vector3f target;
-	vector3f_scale(&state->velocity, state->scale, &target);
+	vector3f_scale(&input->velocity, input->scale, &target);
 	vector3f desired;
-	vector3f_scale(&state->forward, target.i, &desired);
+	vector3f_scale(&input->forward, target.i, &desired);
 	desired.i += target.j * left.i;
 	desired.j += target.j * left.j;
 	desired.k += target.j * left.k;
@@ -51,19 +62,19 @@ void __stdcall character_physics_compute_flight_velocity(long *ticks, s_biped_ph
 	desired.j += target.k * up.j;
 	desired.k += target.k * up.k;
 	vector3f offset;
-	offset.i = desired.i - state->body_velocity.i;
-	offset.j = desired.j - state->body_velocity.j;
-	offset.k = desired.k - state->body_velocity.k;
+	offset.i = desired.i - input->body_velocity.i;
+	offset.j = desired.j - input->body_velocity.j;
+	offset.k = desired.k - input->body_velocity.k;
 	vector3f normalized = offset;
 	real length = normalize3d(&normalized);
-	real step = g_game_time_globals->seconds_per_tick * state->acceleration;
+	real step = g_game_time_globals->seconds_per_tick * input->acceleration;
 	vector3f motion;
 	if (length > step)
 		vector3f_scale(&normalized, step, &motion);
 	else
 		motion = offset;
-	vector3f_add(&motion, &state->body_velocity, &out->velocity);
-	*ticks = *ticks - 1 < 0 ? 0 : *ticks - 1;
+	vector3f_add(&motion, &input->body_velocity, &out->velocity);
+	recovery->ticks = recovery->ticks - 1 < 0 ? 0 : recovery->ticks - 1;
 }
 
 // Chooses the direction of the flight animation from the stronger of the two horizontal controls.
@@ -88,25 +99,18 @@ void character_physics_select_flight_direction(s_biped_movement_input const *inp
 	}
 }
 
-/* the recovery of a flying character: the ticks left, and the angular velocity of its turn upright */
-struct s_character_flight_recovery
-{
-	long ticks;
-	vector3f angular_velocity; /* the axis of the turn, its length in radians per second */
-};
-
 // Gives a flying character 1.5 seconds to right itself after a fall, starting without angular velocity.
 // @retail 0x1faf30
-void character_physics_start_flight_recovery(s_character_flight_recovery *timer)
+void character_physics_start_flight_recovery(s_character_flight_recovery *recovery)
 {
-	timer->ticks = real_to_long((real)g_game_time_globals->ticks_per_second * k_flight_recovery_seconds);
-	timer->angular_velocity = *g_real_math_zero_vector3d;
+	recovery->ticks = real_to_long((real)g_game_time_globals->ticks_per_second * k_flight_recovery_seconds);
+	recovery->angular_velocity = *g_real_math_zero_vector3d;
 }
 
 // The angular velocity limit for the flight rest test: 2 degrees a second, in radians.
 real g_character_physics_flight_rest_turn_rate = g_character_flight_rest_threshold;
 
-/* Steers a flying biped or creature, updates its bank angle and always returns true.
+/* Turns a flying biped or creature toward facing, updates its bank angle and always returns true.
    Vertical input adjusts the requested facing. At near rest with negligible input, the flyer
    targets its current heading if the facing dot product exceeds threshold.
    Forward input banks the flyer into the requested turn. Sidestepping also banks it.
@@ -173,6 +177,7 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
 	if (bank_duration_ticks > 0.0f)
 		target = (target - *bank_angle) / bank_duration_ticks + *bank_angle;
 	*bank_angle = target;
+	/* The lowest and highest yaw, then the lowest and highest pitch, in radians. */
 	real limits[4] = { -k_pi, k_pi, -k_half_pi, k_half_pi };
 	/* Zero angular acceleration makes the turn immediate. */
 	if (settings->angular_acceleration_maximum == 0.0f)
@@ -185,20 +190,23 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
 }
 
 // Sets the flyer's orientation from its bank angle or turns it upright during recovery.
-// During recovery, ticks points to an s_character_flight_recovery. Recovery ends when the rotation
-// for this tick is zero.
+// Recovery ends when the rotation for this tick is zero, or when character_physics_compute_flight_velocity
+// has counted the ticks down to zero.
 // @retail 0x1faa20
-void character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const *state, long *ticks)
+void character_physics_orient_flyer(vector3f *forward, vector3f *up, s_biped_movement_input const *input,
+	s_character_flight_recovery *recovery)
 {
-	if (*ticks > 0)
+	if (recovery->ticks > 0)
 	{
-		// Recovery turns the flyer's up direction toward world up.
-		*up = ((s_biped_movement_input const *)state)->up;
-		*forward = ((s_biped_movement_input const *)state)->forward;
+		// Recovery turns the flyer's up direction toward world up. unit_turn_direction_within_limits turns it for
+		// this tick and updates the angular velocity. rotate_direction then turns it by one more tick at that velocity.
+		*up = input->up;
+		*forward = input->forward;
 		vector3f const *global_up = g_real_math_up3d;
-		s_biped_movement const *settings = ((s_biped_movement_input const *)state)->definition;
+		s_biped_movement const *settings = input->definition;
+		// The turn upright has no limits: a full circle of yaw and of pitch.
 		real limits[4] = { -k_pi, k_pi, -k_pi, k_pi };
-		vector3f *velocity = &((s_character_flight_recovery *)ticks)->angular_velocity;
+		vector3f *velocity = &recovery->angular_velocity;
 		unit_turn_direction_within_limits(NULL, up, global_up, g_game_time_globals->seconds_per_tick, velocity, limits,
 			settings->flying_physics.angular_velocity_maximum, settings->flying_physics.angular_acceleration_maximum);
 		vector3f axis = *velocity;
@@ -219,7 +227,7 @@ void character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const 
 			*forward = *g_real_math_forward3d;
 		}
 		if (angle == 0.0f)
-			*ticks = 0;
+			recovery->ticks = 0;
 	}
 	else
 	{
@@ -233,8 +241,8 @@ void character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const 
 			base = *g_real_math_forward3d;
 			axis = *g_real_math_left3d;
 		}
-		real cosine = (real)cos(((s_biped_movement_input const *)state)->bank_angle);
-		real sine = (real)sin(((s_biped_movement_input const *)state)->bank_angle);
+		real cosine = (real)cos(input->bank_angle);
+		real sine = (real)sin(input->bank_angle);
 		vector3f_scale(&base, cosine, &base);
 		vector3f_normalize_get_length(&axis);
 		up->i = axis.i * sine + base.i;

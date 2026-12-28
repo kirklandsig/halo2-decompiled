@@ -1,4 +1,5 @@
-/* A physics shape places its child by a rotation and a translation. Ray tests run in the child's frame. */
+/* The physics shape that wraps one other shape, its child, and places it by a rotation and a translation. Ray tests
+   run in the child's frame. s_havok_child_transform is the placement alone and c_child_transform the shape. */
 
 #ifndef CHILD_TRANSFORM_H
 #define CHILD_TRANSFORM_H
@@ -19,7 +20,7 @@ enum
 	k_child_transform_floats_per_column = 4
 };
 
-/* The parent shape keeps three axes and a position, each in a four-float column. */
+/* The placement of the child: three axes and a position, each in a four-float column. */
 struct s_havok_child_transform
 {
 	__m128 columns[k_child_transform_column_count];
@@ -43,10 +44,12 @@ struct s_havok_child_transform
 	}
 };
 
-/* Starts with the child at the parent's origin and aligned with its axes.
+/* A transform shape: it wraps one child shape and places it by a rotation and a translation.
+   Starts with the child at the parent's origin and aligned with its axes.
    Holds a reference to the child until the transform shape is destroyed.
-   Body assembly and sweeps use hkTransform in child_transform_placement.h. Scenery uses
-   c_query_transform to copy the axes. The factory builds c_havok_transform_shape from a description. */
+   Other declarations describe the same layout. Body assembly and sweeps use the one with an hkTransform in
+   child_transform_placement.h. Scenery uses the one with a c_query_transform in havok_bsp_surface_shapes.cpp
+   to copy the axes. The factory builds c_havok_transform_shape from a description. */
 class c_child_transform : public c_valued_reference
 {
 public:
@@ -110,7 +113,7 @@ public:
 	   The collector sees the parent's placement combined with this transform. A shape key identifies
 	   a child within its parent shape. The child inherits the transform shape's key. */
 	void havok_transform_shape_collect_hits(
-		s_havok_child_ray const *ray, s_havok_child_collidable const *description, void *collector) const;
+		s_havok_child_ray const *ray, s_havok_child_collidable const *body, void *collector) const;
 };
 
 CHECK_OFFSET(c_child_transform, child, 0xc);

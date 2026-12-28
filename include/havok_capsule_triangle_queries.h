@@ -1,5 +1,6 @@
-/* A capsule can touch either face of a rounded triangle. These queries compute the triangle
-   measures for each call without keeping an agent. */
+/* The closest point and overlap queries for a capsule and a rounded triangle, in that order.
+   They compute the triangle measures for each call without keeping an agent.
+   The capsule can touch either face of the triangle. */
 
 #ifndef HAVOK_CAPSULE_TRIANGLE_QUERIES_H
 #define HAVOK_CAPSULE_TRIANGLE_QUERIES_H

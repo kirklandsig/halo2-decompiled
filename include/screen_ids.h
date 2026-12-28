@@ -43,7 +43,7 @@ enum e_screen_id
 	_screen_player_color = 0x32,
 	_screen_player_model = 0x34,
 	_screen_choose_voice = 0x36,
-	_screen_voice_on_tv = 0x37,
+	_screen_voice_output = 0x37,
 	_screen_showing_offline_choice = 0x3a,
 	_screen_variant_engines = 0x3c,
 	_screen_virtual_keyboard = 0xa7,

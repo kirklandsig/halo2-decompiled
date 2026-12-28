@@ -5,7 +5,7 @@
 #include "../../compat/not_x86/app_internal.h"
 
 /* main_map_activate_caches sets the state to 2. The old map can still
-   be active while map_request_and_wait draws copy progress. Only test
+   be active while map_copy_request_by_mode draws copy progress. Only test
    whether the request is present, never read its name. */
 extern volatile int port_map_state __asm__("?g_main_map_state@@3JA");
 extern volatile uint32_t port_map_request __asm__("?g_loading_awaited_map_name@@3PBDB");

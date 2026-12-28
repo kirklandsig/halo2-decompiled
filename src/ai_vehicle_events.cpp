@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Seat reservations, squad membership and control of mounted units when riders change.
+// Updates the AI when a rider enters or leaves a vehicle and when the driver changes.
+// A seat reservation keeps the seat that a player left free for a while. An actor that gets out can change
+// squads. Mounted turrets get or lose the actors that control them.
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -22,10 +24,9 @@
 
 enum
 {
-	_vocalization_player_entered_vehicle = 0x66,
-	_vocalization_actor_leaving_vehicle = 0x69,
+	_dialogue_player_entered_vehicle = 0x66,
+	_dialogue_actor_leaving_vehicle = 0x69,
 	k_return_to_squad_on_exit_flag = 1,
-	k_foot_areas = 0,
 	k_squad_reassignment_delay_seconds = 10,
 	k_vehicle_memory_seconds = 15
 };
@@ -46,7 +47,7 @@ void ai_actor_vehicle_exit_started(long actor_index)
 		s_actor_view *actor = actor_get(actor_index);
 
 		if (actor->unit_index != NONE)
-			vocalization_request(_vocalization_actor_leaving_vehicle, actor->unit_index,
+			vocalization_request(_dialogue_actor_leaving_vehicle, actor->unit_index,
 				actor_get(actor_index)->vehicle_index, NONE, NONE, NULL);
 	}
 }
@@ -79,13 +80,15 @@ void ai_player_vehicle_entered(long player_index, long vehicle_index)
 				(s_unit_definition *)g_tag_instances[object_get(vehicle_index)->tag_index & k_tag_index_mask].bytes;
 
 			if (!TEST_FIELD_BIT(((s_unit_seat_definition *)definition->unit.seats.address)[seat_index].flags.is_boarding_seat))
-				vocalization_request(_vocalization_player_entered_vehicle, unit_index, vehicle_index, NONE, NONE, NULL);
+				vocalization_request(_dialogue_player_entered_vehicle, unit_index, vehicle_index, NONE, NONE, NULL);
 		}
 	}
 }
 
-// Reserve the seat for ten seconds. The countdown pauses within three units of the vehicle's
-// bounding sphere. Riders start with two seconds of attention to the player already accumulated.
+// Reserves the seat that the player left for ten seconds. Actors on a team that is not hostile to the player
+// team do not take a reserved seat. The countdown pauses within three units of the vehicle's bounding sphere.
+// Riders start with two seconds of attention to the player already accumulated. Once a driver on such a team
+// has more than two seconds, halting for the player gets high priority.
 // @retail 0x1bbcc0
 void ai_player_vehicle_exited(long player_index, long vehicle_index, long seat_index)
 {
@@ -117,13 +120,13 @@ void ai_player_vehicle_exited(long player_index, long vehicle_index, long seat_i
 			unit_rider_iterator_begin(&iterator, vehicle_index);
 			while (unit_rider_iterator_next(&iterator))
 			{
-				s_slot_object_view *child = object_get(iterator.child_index);
+				s_slot_object_view *rider = object_get(iterator.child_index);
 
-				if (child->actor_index != NONE)
+				if (rider->actor_index != NONE)
 				{
-					s_actor_view *actor = actor_get(child->actor_index);
+					s_actor_view *actor = actor_get(rider->actor_index);
 
-					actor->attention_player_index = (short)player_slot;
+					actor->attention_player_slot = (short)player_slot;
 					duration_ticks = (real)g_game_time_globals->ticks_per_second * k_exiting_player_attention_seconds;
 					ticks = real_to_long(duration_ticks);
 					actor->player_attention_ticks = (short)ticks;
@@ -137,8 +140,10 @@ void ai_player_vehicle_exited(long player_index, long vehicle_index, long seat_i
 // Remembers the seat and vehicle when an actor gets out and checks whether to change squads.
 // Skips the squad check for an unattached vehicle of the type without driver controls.
 // Tries to return the actor to its former squad if the character requires it or the squad has
-// a nearby area for troops on foot. Otherwise the actor stays in its current squad if the
+// a nearby area for troops on foot. The former squad (return_squad_index) is the one from before the
+// actor entered the vehicle. Otherwise the actor stays in its current squad if the
 // vehicle's squad has such an area nearby. If neither applies, schedule a squad search.
+// While the actor waits for the search, it can use firing points in rings around the vehicle.
 // @retail 0x1bba70
 void ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_index)
 {
@@ -152,16 +157,16 @@ void ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_ind
 		if (definition->type != _vehicle_no_drive || vehicle->parent_index != NONE)
 		{
 			s_character_vehicle_entry *entry = actor_get_character_vehicle_entry(actor_index, tag_index);
-			if (entry && (entry->flags_low & k_return_to_squad_on_exit_flag) && actor->reassignment_squad_index != NONE)
-				actor_reassign_squad_membership(actor_index, (short)actor->reassignment_squad_index);
+			if (entry && (entry->flags_low & k_return_to_squad_on_exit_flag) && actor->return_squad_index != NONE)
+				actor_reassign_squad_membership(actor_index, (short)actor->return_squad_index);
 			else
 			{
 				real former_squad_distance = k_no_squad_area_distance;
-				if (actor->reassignment_squad_index != NONE)
+				if (actor->return_squad_index != NONE)
 					former_squad_distance = squad_get_nearest_area_distance(
-						actor->reassignment_squad_index, actor_index, k_foot_areas);
-				if (actor->reassignment_squad_index != NONE && former_squad_distance < k_nearby_squad_area_distance)
-					actor_reassign_squad_membership(actor_index, (short)actor->reassignment_squad_index);
+						actor->return_squad_index, actor_index, k_foot_areas);
+				if (actor->return_squad_index != NONE && former_squad_distance < k_nearby_squad_area_distance)
+					actor_reassign_squad_membership(actor_index, (short)actor->return_squad_index);
 				else
 				{
 					long squad_index = vehicle->squad_index;
@@ -176,7 +181,7 @@ void ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_ind
 			}
 		}
 		if (!actor->awaiting_squad_flag)
-			actor->reassignment_squad_index = NONE;
+			actor->return_squad_index = NONE;
 		actor->last_seat_index = (short)seat_index;
 		actor->last_vehicle_index = vehicle_index;
 		actor->vehicle_memory_ticks = g_game_time_globals->ticks_per_second * k_vehicle_memory_seconds;

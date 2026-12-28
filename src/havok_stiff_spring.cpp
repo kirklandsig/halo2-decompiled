@@ -1,5 +1,6 @@
-// The component joint builder sets a stiff spring's anchors on two rigid bodies.
-// It stores their initial distance in world space in the description before substituting the model's rest length.
+// Fills in the description of a stiff spring, a joint that holds two anchors on two rigid bodies a rest length apart.
+// The rest length starts as the distance between the anchors in world space. The component joint builder
+// (havok_component_constraints.cpp) calls this function and then substitutes the model's rest length.
 #include "havok_shuffle_orders.h"
 #include "base_definitions.h"
 #include "havok_components.h"

@@ -1,7 +1,10 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* path_build_flight_route first tries a straight flight to the destination or to the start
+/* Plans the route of a flying actor to its goal, at most four points long.
+   Begin at path_build_flight_route. It first tries a straight flight to the destination or to the start
    of a perch or landing animation. If the way is blocked, path_find_firing_position_detour
    looks for a route through flight points linked to the firing area.
+   A firing area is a group of firing positions, the places from which actors fight. Flight points are
+   places in the air, kept in ordered groups, by which a flying actor can reach the area.
    A node binding ties a point to a moving object. Unbound points use world coordinates. */
 
 #include "string_handles.h"
@@ -36,8 +39,9 @@ enum
 
 #define k_perch_approach_distance 1.5f
 
-// Flight writes the start point and its node binding separately. s_path_result_view writes the whole node.
+// The route as path_build_flight_route writes it into the actor.
 // Like s_actor_move_request, this view starts at s_actor_view::has_valid_path.
+// Flight writes the start point and its node binding separately. s_path_result_view writes the whole node.
 struct s_flight_path_result
 {
 	bool has_valid_path;
@@ -95,14 +99,16 @@ PRIVATE __forceinline real path_waypoint_distance(point3f const *to, point3f con
 	return (real)sqrt(offset_z * offset_z + offset_y * offset_y + offset_x * offset_x);
 }
 
-// Return true if the search finds a detour to a fixed firing position, even if only part of it fits.
+// Return true if the search finds a detour to a fixed firing position, even if only part of it fits
+// into the four steps of the route. A fixed position belongs to a scenario zone, not to a dynamic set.
+// flight_point_cache lists the flight points and records whether the straight way to each one is clear.
 // The search uses groups of flight points linked to the firing position's area.
 // It walks both ways from each group's nearest linked point. It favors the shortest sum
 // of straight distances from the start to an entry the cache rates as reachable, then to the exit
 // and on to the firing position.
 // @retail 0x29e0f0
 bool __stdcall path_find_firing_position_detour(point3f const *start_position, long ignored_object_index, s_reference firing_position,
-	s_flight_point_list *reachability, s_flight_path_result *route_out)
+	s_flight_point_list *flight_point_cache, s_flight_path_result *route_out)
 {
 	short best_group = NONE;
 	short best_entry_point = NONE;
@@ -174,8 +180,8 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 						/* The cache lists each group's points consecutively from point zero.
 						   If the group is missing, NONE + current_point can still index another
 						   group's entry. The bounds check below tests only the resulting index. */
-						for (short cached_index = 0; cached_index < reachability->point_count; ++cached_index)
-							if (reachability->points[cached_index].group_index == group)
+						for (short cached_index = 0; cached_index < flight_point_cache->point_count; ++cached_index)
+							if (flight_point_cache->points[cached_index].group_index == group)
 							{
 								first_cached_index = cached_index;
 								break;
@@ -213,8 +219,8 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 								}
 
 								// Test the segment from the start to this entry point only if the three legs beat the best distance so far.
-								if (current_cached_index >= 0 && current_cached_index < reachability->point_count &&
-									reachability->points[current_cached_index].access_state != _flight_point_access_blocked)
+								if (current_cached_index >= 0 && current_cached_index < flight_point_cache->point_count &&
+									flight_point_cache->points[current_cached_index].access_state != _flight_point_access_blocked)
 								{
 									point3f *current_position = &flight_group->points[current_point];
 									/* Score the straight entry-to-exit distance even when the route
@@ -227,7 +233,7 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 										(real)sqrt(to_exit.j * to_exit.j + to_exit.k * to_exit.k + to_exit.i * to_exit.i) +
 										exit_distance;
 									if (best_distance > route_length &&
-										path_get_flight_point_access(current_cached_index, start_position, reachability,
+										path_get_flight_point_access(current_cached_index, start_position, flight_point_cache,
 											ignored_object_index) == _flight_point_access_clear)
 									{
 										best_distance = route_length;
@@ -283,6 +289,8 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 	return is_found;
 }
 
+// The movement goal inside the actor, starting at s_actor_view::goal_type.
+// The unknown bytes hold goal fields that the flight planner does not use.
 struct s_actor_flight_request
 {
 	short goal_type;
@@ -303,7 +311,7 @@ CHECK_OFFSET(s_actor_flight_request, goal_facing, 0x2c);
 // @retail 0x29e730
 bool __stdcall path_build_flight_route(s_actor_flight_request *request, long actor_index, point3f const *start_position,
 	s_path_node_position const *requested_point, s_reference detour_firing_position,
-	s_flight_point_list *reachability, long ignored_target_index, s_flight_path_result *route)
+	s_flight_point_list *flight_point_cache, long ignored_target_index, s_flight_path_result *route)
 {
 	bool has_approach_point = false;
 	// Both actor lookups, including the one on failure, are written out to match the original's code.
@@ -348,7 +356,9 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
 		approach_position.x = animation_position.x + facing.i * k_perch_approach_distance;
 		approach_position.y = animation_position.y + facing.j * k_perch_approach_distance;
 		approach_position.z = animation_position.z + facing.k * k_perch_approach_distance;
-		/* The final approach uses the animation's world facing even after the node conversion. */
+		/* actor_update_flight_movement sets is_final_perch_approach when the actor reaches a waypoint
+		   before the last one. The next route then needs no approach point.
+		   The final approach uses the animation's world facing even after the node conversion. */
 		if (request->is_final_perch_approach)
 		{
 			request->has_facing_override = true;
@@ -430,18 +440,18 @@ plan_route:
 		else
 		{
 			// Reuse the search cache, or collect the flight points linked to this area.
-			s_flight_point_list local_reachability;
-			if (!reachability)
+			s_flight_point_list local_flight_points;
+			if (!flight_point_cache)
 			{
 				s_firing_position_definition_view *position_definition =
 					firing_position_resolve_reference(detour_firing_position);
-				reachability = &local_reachability;
-				local_reachability.point_count = 0;
-				path_collect_area_flight_points(&local_reachability,
+				flight_point_cache = &local_flight_points;
+				local_flight_points.point_count = 0;
+				path_collect_area_flight_points(&local_flight_points,
 					detour_firing_position.block_or_type, position_definition->area_index);
 			}
 			is_found = path_find_firing_position_detour(start_position, own_root_index,
-				detour_firing_position, reachability, route);
+				detour_firing_position, flight_point_cache, route);
 
 			// Replace the firing marker with the chosen destination point when the route reaches it.
 			if (is_found && route->is_path_complete && route->path_count > 0)
@@ -475,7 +485,9 @@ plan_route:
 	route->has_valid_path = is_found;
 	if (!is_found)
 	{
+		// Some behaviors drop a firing position when this mask reaches a limit.
 		// Clearing the route clears this mask too, so each failed flight leaves it at one as in the original.
+		// Failed flights alone never reach a limit above one.
 		short *path_exclusion_mask = &((s_actor_view *)(g_actors->data +
 			(actor_index & k_record_pool_index_mask) * (long)sizeof(s_actor_view)))->path_exclusion_mask;
 		if (++*path_exclusion_mask > k_last_path_exclusion_mask)

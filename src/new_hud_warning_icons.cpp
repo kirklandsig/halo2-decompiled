@@ -25,8 +25,9 @@
 #define k_warning_icon_row_offset 50.0f
 
 // Draws the warning icons of a local player that flash or fade out, in a centered row below the center of the
-// view. An icon fades at full size before its space in the row closes. The shader gets the time left in
-// half seconds. The first flash can start above or below 1.
+// view. An icon fades at full size before its space in the row closes. The shader gets the time left of the
+// current flash in units of half a second, the normal length of a flash. The first flash can be longer or
+// shorter (new_hud_flash_warning_icon), so its time can start above or below 1.
 // @retail 0x200462
 void new_hud_warning_icons_draw(long user_index)
 {
@@ -40,10 +41,10 @@ void new_hud_warning_icons_draw(long user_index)
 	{
 		s_interface_pulse *pulse = user_state->pulses + entry_index;
 		s_hud_warning_icon_definition *icon = &g_hud_tag_settings->warning_icons[entry_index];
-		if (icon->bitmap_index == NONE || icon->shader_index == NONE ||
+		if (icon->bitmap_tag_index == NONE || icon->shader_tag_index == NONE ||
 			(!pulse->flash_ticks && !pulse->fade_ticks))
 			continue;
-		s_bitmap_tag *bitmap_tag = g_tag_instances[icon->bitmap_index & k_tag_index_mask].bitmap;
+		s_bitmap_tag *bitmap_tag = g_tag_instances[icon->bitmap_tag_index & k_tag_index_mask].bitmap;
 		long icon_bitmap_index = NONE;
 		real width_fraction = 1.0f;
 		if (icon->sequence_index >= 0 && icon->sequence_index < bitmap_tag->sequence_count)
@@ -61,9 +62,9 @@ void new_hud_warning_icons_draw(long user_index)
 		if (icon_bitmap_index != NONE)
 		{
 			shown_icons |= 1 << entry_index;
-			real icon_scale = new_hud_icon_pulse_scale(pulse, true);
+			real row_space_fraction = new_hud_icon_pulse_scale(pulse, true);
 			s_bitmap_element *bitmap = &bitmap_tag->bitmaps[icon_bitmap_index];
-			total_width += icon_scale * ((real)bitmap->width * width_fraction);
+			total_width += row_space_fraction * ((real)bitmap->width * width_fraction);
 		}
 	}
 
@@ -78,7 +79,7 @@ void new_hud_warning_icons_draw(long user_index)
 		if (!(shown_icons & (1 << entry_index)))
 			continue;
 		// The first sprite sets the visible part of the bitmap.
-		s_bitmap_tag *shown_bitmap_tag = g_tag_instances[shown_icon->bitmap_index & k_tag_index_mask].bitmap;
+		s_bitmap_tag *shown_bitmap_tag = g_tag_instances[shown_icon->bitmap_tag_index & k_tag_index_mask].bitmap;
 		short sequence_index = shown_icon->sequence_index;
 		long bitmap_index = NONE;
 		s_float_rect texture_bounds = {0.0f, 1.0f, 0.0f, 1.0f};
@@ -100,10 +101,10 @@ void new_hud_warning_icons_draw(long user_index)
 		s_bitmap_element *shown_bitmap = &shown_bitmap_tag->bitmaps[bitmap_index];
 		// The icon stays centered as its space shrinks.
 		s_interface_pulse *shown_pulse = user_state->pulses + entry_index;
-		real row_scale = new_hud_icon_pulse_scale(shown_pulse, true);
+		real row_space_fraction = new_hud_icon_pulse_scale(shown_pulse, true);
 		real half_width = (texture_bounds.x1 - texture_bounds.x0) * (real)shown_bitmap->width * 0.5f;
 		real half_height = (texture_bounds.y1 - texture_bounds.y0) * (real)shown_bitmap->height * 0.5f;
-		position.x += half_width * row_scale;
+		position.x += half_width * row_space_fraction;
 		s_widget_quad quad;
 		quad.corners[_quad_top_left].x = position.x - half_width;
 		quad.corners[_quad_top_left].y = position.y - half_height;
@@ -113,17 +114,18 @@ void new_hud_warning_icons_draw(long user_index)
 		quad.corners[_quad_bottom_right].y = position.y + half_height;
 		quad.corners[_quad_bottom_left].x = position.x - half_width;
 		quad.corners[_quad_bottom_left].y = position.y + half_height;
-		// The icon fades along with the rest of the HUD.
+		// These are inputs of the icon's shader. hud_opacity is that of the local player's
+		// whole HUD, so the icon fades along with it.
 		g_interface_draw_inputs.marker_color =
 			player_get_marker_color(g_render_view_storage.view_context.local_user)->rgb;
-		g_interface_draw_inputs.secondary_marker_color = *g_color_rgb_green;
+		g_interface_draw_inputs.secondary_marker_color = *(color3f const *)g_color_rgb_green;
 		g_interface_draw_inputs.marker_input = 0.0f;
 		g_interface_draw_inputs.icon_timer_fraction =
 			(real)shown_pulse->flash_ticks * g_game_time_globals->seconds_per_tick * g_hud_warning_flash_timer_scale;
 		g_interface_draw_inputs.marker_opacity = new_hud_icon_pulse_fraction(shown_pulse,
-			false) * g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user];
+			false) * g_interface_draw_inputs.hud_opacity[g_render_view_storage.view_context.local_user];
 		interface_render_textured_widget(&quad, &texture_bounds,
-			shown_icon->bitmap_index, bitmap_index, shown_icon->shader_index);
-		position.x += half_width * row_scale;
+			shown_icon->bitmap_tag_index, bitmap_index, shown_icon->shader_tag_index);
+		position.x += half_width * row_space_fraction;
 	}
 }

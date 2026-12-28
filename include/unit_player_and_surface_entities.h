@@ -28,7 +28,7 @@ struct s_entity_slot
 	long id; /* Low 10 bits identify the entry. The top four bits distinguish successive uses. */
 	short handler_index; /* Entity type in the simulation's registry, or NONE for a free slot. */
 	byte has_game_entity;
-	signed char pending_event_count;
+	signed char deletion_hold_count; /* Queued events that still need the entity. Its deletion waits for zero. */
 	long slot; /* Surface group number, or NONE after removal. The group table covers 0 to 7.
 	   The original can store numbers outside that range. */
 };
@@ -51,13 +51,17 @@ CHECK_OFFSET(s_unit_entity_state, appearance, 0x10);
 CHECK_OFFSET(s_unit_entity_state, team_index, 0x20);
 
 /* The simulation calls these definitions through c_simulation_entity_definition in simulation_entity_table.h.
-   Sizes are in bytes. Each presence bit tells the receiver whether a field follows.
+   Sizes are in bytes. The longs called entity, info, state, observers and output_stream hold the addresses of records.
+   describe_creation writes text to the caller's buffer: the relevance, which says how much the entity matters to the
+   receiving players, or -1 for a type with a fixed priority.
+   Each presence bit tells the receiver whether a field follows.
    For players and surface groups, write_update writes the requested fields that fit and returns
    true if there is room for all presence bits and the caller's reserved_bits.
    All three writers add the fields they write to the mask at written_flags.
    A writer can succeed even when no requested field fits. */
 
-/* The common object handlers call these methods for unit-specific work. */
+/* How a unit is created and kept up to date on other machines. The common object handlers call these methods for
+   unit-specific work. */
 class c_unit_type : public c_object_type_definition
 {
 public:

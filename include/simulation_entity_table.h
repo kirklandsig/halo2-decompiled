@@ -62,7 +62,7 @@ public:
 
 	/* Estimate the bits for creation data and the smallest pending update.
 	   If allowed, an initial update adds its estimate and a presence bit to creation.
-	   describe_creation writes the unscaled relevance score, sometimes -1 for a fixed weight. */
+	   describe_creation writes the unscaled relevance score, sometimes -1 for a fixed priority. */
 	virtual void estimate_creation_bits(s_simulation_entity *entry,
 		s_replication_observer_set const *observers, long *bits) {}
 	virtual void describe_creation(s_simulation_entity *entry, long observers, long buffer_size, long buffer) {}
@@ -119,7 +119,7 @@ struct s_simulation_entity
 	dword identifier;               /* Slot index and salt, or NONE when free. */
 	short handler_index;            /* Entity type in the definition registry, or NONE when free. */
 	byte has_game_entity;           /* Set by local capture or successful creation in the receiving game. */
-	signed char pending_event_count; /* Only queued events that delay deletion count. */
+	signed char deletion_hold_count; /* Queued events that still need the entity. Its deletion waits for zero. */
 	long object_index;              /* Also used for a surface group. NONE for game globals or a detached object. */
 	long dirty_fields;           /* Marks fields for the host to compare with the game at the next flush. */
 	long creation_data_size;        /* Bytes, zero if this type needs no creation data. */
@@ -188,7 +188,7 @@ struct c_simulation_entity_database
 		real *relevance, long *bits);
 
 	/* Ask the entity type to describe its creation relevance in the supplied text buffer.
-	   A type with a positive fixed weight can report -1 here. */
+	   A type with a positive fixed priority can report -1 here. */
 	virtual void describe_creation(dword identifier, long observers, long buffer_size, long buffer);
 
 	/* Write the requested fields that fit and return true if the write succeeds for at least one field.

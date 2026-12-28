@@ -277,7 +277,8 @@ void render_player_view(s_render_frame_view *view, bool is_object_camera)
 	byte sky_has_render_model = cluster_get_sky(location.cluster, &sky_index, &sky_and_clip_bounds.color,
 		&sky_has_clear_color);
 	byte fog_state[sizeof(s_fog_state)];
-	fog_state_compute_for_view(location.cluster, fog_state, &view->camera.position, &view->camera.forward, sky_has_render_model, true);
+	fog_state_compute_for_view(location.cluster, (s_fog_state *)fog_state, &view->camera.position, &view->camera.forward,
+		sky_has_render_model, true);
 	if (sky_has_clear_color)
 		*(vector3f *)&((s_fog_state *)fog_state)->background_color = sky_and_clip_bounds.color;
 	if (((s_fog_state *)fog_state)->has_far_clip)

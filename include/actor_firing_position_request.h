@@ -8,10 +8,23 @@
 #include "actor_datum.h"
 #include "firing_position_approaches.h"
 
-/* A lost target and a squad leader use the same search. The scoring context's
+/* What a search looks for (s_firing_position_request::type). It selects the scoring rules.
+   A lost target and a squad leader use the same search. The scoring context's
    is_following_leader flag selects the rules for staying near the leader. */
-enum { _firing_position_search_target_or_leader = 5 };
+enum e_firing_position_search_type
+{
+	_firing_position_search_combat = 0,
+	_firing_position_search_retreat = 1,
+	_firing_position_search_cover = 2,
+	_firing_position_search_inspection = 3,
+	_firing_position_search_squad_area = 4,
+	_firing_position_search_target_or_leader = 5,
+	_firing_position_search_avoid_hazard = 6,
+	_firing_position_search_reposition = 7,
+	_firing_position_search_after_search = 8
+};
 
+/* The usage flags that a position can have and still earn the bonus after a target search (preferred_flags). */
 enum { k_after_search_preferred_flags = 1 };
 enum { k_maximum_firing_position_candidates = 0x200 };
 
@@ -62,7 +75,7 @@ struct s_firing_position_candidate_view
 	bool skips_landing;
 	bool has_on_foot_bonus;
 	bool is_in_search_area;
-	short cover_side; /* 0 for no cover, 1 for right, 2 for left, 3 for center. */
+	short cover_side; /* e_cover_side */
 	byte unknown5e[2];
 	point3f cover_point;
 	vector3f cover_normal;
@@ -77,12 +90,14 @@ CHECK_OFFSET(s_firing_position_candidate_view, cover_side, 0x5c);
 CHECK_OFFSET(s_firing_position_candidate_view, cover_point, 0x60);
 CHECK_OFFSET(s_firing_position_candidate_view, cover_normal, 0x6c);
 
-/* The behavior supplies the search rules through s_firing_position_search.
-   Preparation adds the target and route data in place. s_firing_position_search_context
-   sees the low byte of type. Cover scoring tests the full short for combat or inspection. */
+/* Holds the rules and the working data of one search for a firing position. The behavior sets the rules
+   here or through s_firing_position_search (actor_shared_records.h), a view of the same bytes.
+   Preparation adds the target and route data in place. Scoring uses a third view of these bytes,
+   s_firing_position_search_context (firing_position_scoring.h), which sees the low byte of type.
+   Cover scoring tests the full short for combat or inspection. */
 struct s_firing_position_request
 {
-	short type; /* Selects the scoring rules, from combat through the return after a search. */
+	short type; /* e_firing_position_search_type */
 	byte unknown002[2];
 	bool checks_visited_areas;
 	byte unknown005[3];
@@ -138,7 +153,7 @@ struct s_firing_position_request
 	real repeller_radius;
 	bool allows_traversing_repeller;
 	bool checks_hazard_clearance;
-	bool retreat_search_flag;
+	bool unused_search_flag; /* A retreat copies its own unused_search_flag here, always false. Nothing reads it. */
 	bool needs_target_path;
 	bool needs_target_path_direction;
 	bool needs_direct_target_direction;
@@ -201,7 +216,7 @@ CHECK_OFFSET(s_firing_position_request, last_detection_time, 0xc);
 CHECK_OFFSET(s_firing_position_request, allows_visible_points, 0x10);
 CHECK_OFFSET(s_firing_position_request, maximum_distance, 0x1c);
 CHECK_OFFSET(s_firing_position_request, explicit_point, 0x24);
-CHECK_OFFSET(s_firing_position_request, retreat_search_flag, 0x52);
+CHECK_OFFSET(s_firing_position_request, unused_search_flag, 0x52);
 CHECK_OFFSET(s_firing_position_request, explicit_location, 0x30);
 CHECK_OFFSET(s_firing_position_request, explicit_location.sector_index, 0x40);
 CHECK_OFFSET(s_firing_position_request, explicit_cluster_index, 0x44);
@@ -222,8 +237,10 @@ CHECK_OFFSET(s_firing_position_request, restricts_default_areas, 0x69c);
 CHECK_OFFSET(s_firing_position_request, area_type_mask, 0x69e);
 CHECK_OFFSET(s_firing_position_request, flight_point_cache.point_count, 0x754);
 
-/* Starts a fresh request with a bonus for matching usage flags and a random fallback if nothing is in range. */
-inline void request_initialize(s_firing_position_request *request)
+/* Starts the request for the move that follows a target search, with a bonus for matching usage flags and a
+   random fallback if nothing is in range. Only actor_behavior_after_search_move calls this. It sets type
+   afterward. */
+inline void after_search_request_initialize(s_firing_position_request *request)
 {
 	memset(request, 0, sizeof(*request));
 	request->allows_random_fallback = true;

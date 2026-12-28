@@ -1,5 +1,6 @@
-/* The physics world reports changes in membership and contacts and notifies listeners when it is destroyed.
-   Each body also has its own contact listeners. */
+/* The interface of the listeners that the physics world and its bodies call, and the lists that hold them.
+   The world reports contacts, changes in its membership and its own destruction. Its members are the entities,
+   actions, query volumes and constraints that join or leave it. Each body also has its own contact listeners. */
 
 #ifndef HAVOK_EVENT_LISTENERS_H
 #define HAVOK_EVENT_LISTENERS_H
@@ -46,7 +47,8 @@ struct s_havok_event_listener_groups
 	s_havok_event_listener_array constraint_or_contact_listeners;
 };
 
-/* Dispatch runs from last to first. Listeners can remove themselves by clearing their slots.
+/* Calls the method named by slot on every listener in the array and passes it the event.
+   Dispatch runs from last to first. Listeners can remove themselves by clearing their entries in the array.
    The second pass closes the gaps without changing the order of the remaining listeners. */
 #define HAVOK_NOTIFY_EVENT_LISTENERS(array, slot, event) \
 	{ \

@@ -17,19 +17,20 @@ bool __fastcall path_is_flight_segment_clear(
 	point3f const *origin, point3f const *target, long ignored_object_index,
 	long second_ignored_object_index);
 
-/* Returns 1 for clear or 2 for blocked. Tests the line only on the first request for this cache
-   slot, even if later calls change the origin or ignored object. A missing flight group table
-   counts as blocked. */
+/* Tells whether the straight path from origin to a flight point, a waypoint in the air, is clear.
+   Returns _flight_point_access_clear or _flight_point_access_blocked (firing_position_approaches.h).
+   cached_index is the place of the point in flight_point_cache, which keeps the result.
+   Tests the line only on the first request for this place, even if later calls change the origin or
+   ignored object. A missing flight group table counts as blocked. */
 short __fastcall path_get_flight_point_access(
-	short cached_index, point3f const *origin, s_flight_point_list *reachability,
+	short cached_index, point3f const *origin, s_flight_point_list *flight_point_cache,
 	long ignored_object_index);
 
 /* Returns true if the actor can fly straight to the firing position or reach a cached point
-   in a flight group linked to the scenario position's area. The remaining leg is not tested.
-   origin points to a point3f. Pass the flight point list in reachability, or NULL for the
-   direct test alone. */
+   in a flight group (an ordered list of flight points) linked to the scenario position's area.
+   The remaining leg is not tested. With NULL for flight_point_cache only the direct path counts. */
 bool __fastcall firing_position_has_flight_access(
-	byte *origin, long ignored_object_index, s_firing_position_source_record *position_record,
-	s_reference reference, long *reachability);
+	point3f const *origin, long ignored_object_index, s_firing_position_source_record *position_record,
+	s_reference reference, s_flight_point_list *flight_point_cache);
 
 #endif

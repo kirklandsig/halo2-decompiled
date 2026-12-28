@@ -2,8 +2,8 @@
 // Builds the rigid bodies of a physics component from the physics model of its object, and picks the main
 // one. havok_component_build_from_model groups the bodies and havok_component_select_main_body
 // chooses the one that supplies the object pose and builds the joints.
-// A node is a moving part of the model. The pose record stores physics_model_data as bytes.
-// Body assembly reads those bytes as an s_shape_block_table through its view of s_physics_model_owner.
+// A node is a moving part of the model. The pose record s_physics_node_matrices points to the physics model.
+// Body assembly reads the same record as an s_physics_model_owner.
 #include "object_kinds.h"
 #include "base_definitions.h"
 #include "havok_components.h"
@@ -80,12 +80,12 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
 		/* The tables here end at 64 bodies and 256 nodes, and the console writes past them. An object with more than that is
 		   treated like one without a physics model. */
 		PORT_RETURN_WITH_NOTE_IF(
-			((s_shape_block_table *)context.physics_model_data)->body_count > k_maximum_model_rigid_bodies ||
-			((s_shape_block_table *)context.physics_model_data)->node_count > k_maximum_physics_model_nodes, highest_level,
+			context.physics_model_data->body_count > k_maximum_model_rigid_bodies ||
+			context.physics_model_data->node_count > k_maximum_physics_model_nodes, highest_level,
 			"this level has an object with more than 64 solid parts or 256 bones: all of its solid parts are left out");
 		// The list builder writes unsigned indices. Body assembly reads them as signed bytes.
 		havok_component_list_active_model_bodies((s_physics_node_body_lists *)&body_groups, component->object_index);
-		s_shape_block_table *tables = (s_shape_block_table *)context.physics_model_data;
+		s_shape_block_table *tables = context.physics_model_data;
 		memset(visited_nodes, 0, sizeof(visited_nodes));
 		for (long definition_index = 0; definition_index < tables->body_count; ++definition_index)
 		{
@@ -122,7 +122,7 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
 			built_count = 1;
 		if (body_level >= 0)
 			highest_level = body_level;
-		for (long current_node = 0; current_node < ((s_shape_block_table *)context.physics_model_data)->node_count; ++current_node)
+		for (long current_node = 0; current_node < context.physics_model_data->node_count; ++current_node)
 		{
 			if (!bit_vector_test(visited_nodes, current_node))
 			{
@@ -156,7 +156,8 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
 	return highest_level;
 }
 
-/* Uses the first model body in each group to pick the main body. A group without a node wins,
+/* Picks the main body, which supplies the object pose, and then builds the component's joints.
+   The first model body in each group decides for the group. A group without a node wins,
    otherwise the lowest node index wins. A lone body without a node sets is_single_root_body.
    Building the joints can clear the choice if the first world joint holds the chosen body. */
 // @retail 0x1d6ad0
@@ -175,7 +176,7 @@ void havok_component_select_main_body(s_havok_component *component, s_physics_no
 		{
 			// The first model body's node is the candidate.
 			s_physics_rigid_body *model_body =
-				&((s_shape_block_table *)matrices->physics_model_data)->rigid_bodies[body->model_body_indices[0]];
+				&matrices->physics_model_data->rigid_bodies[body->model_body_indices[0]];
 			if (model_body->node_index == NONE)
 			{
 				component->main_rigid_body_index = (char)body_index;

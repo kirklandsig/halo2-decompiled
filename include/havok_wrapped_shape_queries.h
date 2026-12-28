@@ -9,15 +9,17 @@
 
 struct s_havok_distance_query_input;
 
-/* This view reads the shape at offset 0xc. For a single-child wrapper it is the child.
-   For a bounding volume it is the outer test shape. */
+/* A shape that holds another shape. This view has only the first shape pointer, at offset 0xc.
+   For a single-child wrapper it is the child. For a bounding volume it is the outer test shape,
+   not the shape inside the volume. */
 struct s_havok_child_shape_wrapper
 {
 	char shape_base[0xc];
 	void const *child;
 };
 
-/* A tree query can replace the shape and key together while keeping the same placement and parent. */
+/* A child shape and the key that identifies it inside its parent. A tree query can replace the shape and key
+   together while keeping the same placement and parent. */
 struct s_havok_child_shape_key
 {
 	void const *shape;
@@ -27,7 +29,7 @@ struct s_havok_child_shape_key
 /* The query keeps a link to the parent so that a hit can be traced back to the original body. */
 struct s_havok_child_query_body : s_havok_child_shape_key
 {
-	void const *placement; /* An s_havok_query_placement. Its world transform starts at offset 0x20. */
+	void const *placement; /* An s_havok_query_placement (havok_query_transform.h). Its transform field is the world transform. */
 	s_havok_child_query_body const *parent;
 
 	s_havok_child_query_body() {}
@@ -45,7 +47,8 @@ struct s_havok_child_query_body : s_havok_child_shape_key
 	}
 };
 
-/* The largest finite float represents a search that has yet to find a point. */
+/* Holds the distance to the nearest point of a search. It starts at the largest finite float, which
+   represents a search that has yet to find a point. */
 class c_havok_nearest_point_collector
 {
 public:

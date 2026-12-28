@@ -19,14 +19,15 @@ class c_havok_pair_support_shape;
 struct c_query_transform;
 struct s_havok_pair_search_triangle;
 
-/* The pair stores vertex IDs from the first shape followed by those from the second. Unused IDs
-   start at 0xffff. The search reads and writes both counts as bytes. */
+/* The pair stores vertex IDs from the first shape followed by those from the second, in four slots.
+   first_count and second_count give each shape's share of the slots.
+   Unused IDs start at k_havok_unused_vertex_id (0xffff). The search reads and writes both counts as bytes. */
 struct s_havok_convex_search_state
 {
-	unsigned short first_id;
-	unsigned short second_id;
-	unsigned short third_id;
-	unsigned short fourth_id;
+	unsigned short vertex_id_0;
+	unsigned short vertex_id_1;
+	unsigned short vertex_id_2;
+	unsigned short vertex_id_3;
 	signed char first_count;
 	signed char second_count;
 
@@ -58,8 +59,9 @@ union s_havok_tagged_support_vertex
 	} vertex;
 };
 
-/* The first three lanes hold the unit normal in the first shape's frame. The fourth holds
-   the signed distance in world units before subtracting either shape's radius. */
+/* The first three lanes hold the unit normal in the first shape's frame. For separate shapes it points
+   from the first shape toward the second. The fourth holds the signed distance in world units before
+   subtracting either shape's radius. */
 struct s_havok_convex_search_result
 {
 	__m128 normal_and_distance;
@@ -89,7 +91,8 @@ struct s_havok_convex_search_features
 	__m128 edge_dots; /* triangle edge tests */
 };
 
-/* The caller sets the search option before asking for the closest features. */
+/* Searches for the closest features of two convex shapes in the workspace that it inherits.
+   The caller sets skips_penetration_search before asking for the closest features. */
 class __declspec(align(16)) c_havok_convex_feature_search : public s_havok_convex_search_features
 {
 public:

@@ -1,5 +1,6 @@
-/* Havok computes dot products in three dimensions. The sum ends up in the first lane,
-   where the triangle tests can check its sign without storing it. */
+/* Dot products of the x, y and z components of two vectors. Both functions store the sum as a float.
+   The convex search and the triangle tests also make sums of their own. They keep those in the first lane of a vector
+   and check the sign there with k_first_lane_sign_mask, without storing the sum. */
 
 #ifndef HAVOK_DOT_PRODUCTS_H
 #define HAVOK_DOT_PRODUCTS_H

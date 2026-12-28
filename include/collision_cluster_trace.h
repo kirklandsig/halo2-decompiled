@@ -15,7 +15,8 @@ struct s_collision_test_result;
    All clusters in that trace share the stamp so each instance is tested at most once.
    flags holds the query flags and test_flags holds their conversion for each instance's BSP.
    With the any-hit flag, a hit sets the instance tree's cutoff to zero. The result keeps the hit fraction.
-   The instance tree still tests whether the other child is reachable at that cutoff. */
+   This narrows the walk through the tree but does not end it at once, so the walk can still test
+   further instances. */
 bool __fastcall collision_trace_cluster_instances(
 	long cluster_index, point3f const *point, vector3f const *segment_offset, dword flags, dword test_flags,
 	s_collision_test_result *result);

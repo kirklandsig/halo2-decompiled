@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 /* These messages keep the session roster in sync. Peers report their machine and local players,
-   and the host sends membership changes to the session. Other messages pass leadership or boot a machine.
+   and the host sends membership changes to the session. The leader is the member that chooses what to play.
+   It need not be the host. Other messages let it pass leadership to another member or boot a machine.
    Start at network_message_types_register_session_membership, at the end. It pairs each message's encoder,
    which writes the message to a bit stream, with its decoder. A decoder returns false if the stream ends early
    or a value it checks is out of range. */
@@ -17,15 +18,15 @@
 #include "matchmaking_hopper.h"
 #include "online_round_state.h"
 
-/* The properties in s_network_message_peer_properties are the peer's s_session_member_properties.
-   The codec uses unsigned bandwidths. A hopper is a matchmaking playlist. The stream reads
-   and writes all sixteen playlist statuses as one list starting at row zero. The decoder
-   checks the same entries in four rows of four. */
+/* What a peer reports of its machine, field by field. The sender and the receiver see the same bytes as
+   s_network_message_peer_properties, which holds an s_session_member_properties. The bandwidths are unsigned here.
+   A hopper is a matchmaking playlist. The stream reads and writes all sixteen playlist statuses as one list
+   starting at row zero. The decoder checks the same entries in four rows of four. */
 struct s_message_peer_properties
 {
 	s_message_header session_id;
-	word name[k_member_name_length];
-	word description[k_member_description_length];
+	word machine_name[k_machine_name_length];
+	word session_name[k_session_name_length];
 	long map_load_status;
 	long map_load_percent;
 	dword downstream_bandwidth;
@@ -83,19 +84,19 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 		{
 			stream_write_bit(stream, TEST_FIELD_BIT(member_change->has_valid_properties_byte));
 			// The machine and session names always travel together.
-			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.name_changed));
-			if (member_change->properties.name_changed)
+			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.names_changed));
+			if (member_change->properties.names_changed)
 			{
 				long j;
 				word *words;
-				for (j = 0, words = member_change->properties.name_words; j < k_member_name_length; j++, words++)
+				for (j = 0, words = member_change->properties.machine_name_words; j < k_machine_name_length; j++, words++)
 				{
 					word value = *words;
 					bitstream_write_number(stream, value, k_stream_word_bits);
 					if (value == 0)
 						break;
 				}
-				for (j = 0, words = member_change->properties.description_words; j < k_member_description_length; j++, words++)
+				for (j = 0, words = member_change->properties.session_name_words; j < k_session_name_length; j++, words++)
 				{
 					word value = *words;
 					bitstream_write_number(stream, value, k_stream_word_bits);
@@ -220,11 +221,11 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 			{
 				member_change->has_valid_properties_byte = bitstream_read_flag(stream);
 				// All property groups for a new machine, otherwise only the changed groups.
-				member_change->properties.name_changed = bitstream_read_flag(stream);
-				if (member_change->properties.name_changed)
+				member_change->properties.names_changed = bitstream_read_flag(stream);
+				if (member_change->properties.names_changed)
 				{
-					bitstream_read_wide_string(stream, member_change->properties.name_words, k_member_name_length);
-					bitstream_read_wide_string(stream, member_change->properties.description_words, k_member_description_length);
+					bitstream_read_wide_string(stream, member_change->properties.machine_name_words, k_machine_name_length);
+					bitstream_read_wide_string(stream, member_change->properties.session_name_words, k_session_name_length);
 				}
 				member_change->properties.map_status_changed = bitstream_read_flag(stream);
 				if (member_change->properties.map_status_changed)
@@ -352,14 +353,14 @@ void __stdcall message_peer_properties_encode(s_bitstream *stream, long size, s_
 	long i;
 	bitstream_write_buffer(stream, message, k_session_id_bits);
 	word *words;
-	for (i = 0, words = message->name; i < k_member_name_length; i++, words++)
+	for (i = 0, words = message->machine_name; i < k_machine_name_length; i++, words++)
 	{
 		word wide_char_unit = *words;
 		bitstream_write_number(stream, wide_char_unit, k_stream_word_bits);
 		if (wide_char_unit == 0)
 			break;
 	}
-	for (i = 0, words = message->description; i < k_member_description_length; i++, words++)
+	for (i = 0, words = message->session_name; i < k_session_name_length; i++, words++)
 	{
 		word wide_char_unit = *words;
 		bitstream_write_number(stream, wide_char_unit, k_stream_word_bits);
@@ -389,8 +390,8 @@ bool __stdcall message_peer_properties_decode(s_bitstream *stream, long size, s_
 {
 	long i;
 	bitstream_read_buffer(stream, message, k_session_id_bits);
-	read_word_string(stream, message->name, k_member_name_length);
-	read_word_string(stream, message->description, k_member_description_length);
+	read_word_string(stream, message->machine_name, k_machine_name_length);
+	read_word_string(stream, message->session_name, k_session_name_length);
 	message->map_load_status = bitstream_read_number(stream, k_map_load_status_bits);
 	message->map_load_percent = bitstream_read_number(stream, k_map_load_percent_bits);
 	bitstream_read_buffer(stream, &message->downstream_bandwidth, k_long_bits);
@@ -433,6 +434,7 @@ void __stdcall message_delegate_leadership_encode(s_bitstream *stream, long size
 	bitstream_write_buffer(stream, &message->identity, k_member_identity_bits);
 }
 
+// Reads the machine named by a leadership or boot message and returns true if the message is complete.
 // @retail 0xaf220
 bool __stdcall message_delegate_leadership_decode(s_bitstream *stream, long size, s_network_message_peer_identity *message)
 {
@@ -456,6 +458,7 @@ void __stdcall message_player_add_encode(s_bitstream *stream, long size, s_netwo
 	bitstream_write_number(stream, message->voice_flags, k_long_bits);
 }
 
+// Reads a request to add a player and returns true if it is complete and the settings, slot and controller are valid.
 // @retail 0xaf320
 bool __stdcall message_player_add_decode(s_bitstream *stream, long size, s_network_message_player_add *message)
 {
@@ -481,6 +484,7 @@ void __stdcall message_player_refuse_encode(s_bitstream *stream, long size, s_ne
 	bitstream_write_buffer(stream, message->identity, k_user_id_bits);
 }
 
+// Reads the refusal of a player and returns true if it is complete and the slot is in range.
 // @retail 0xaf430
 bool __stdcall message_player_refuse_decode(s_bitstream *stream, long size, s_network_message_player_refuse *message)
 {
@@ -501,6 +505,7 @@ void __stdcall message_player_remove_encode(s_bitstream *stream, long size, s_ne
 	stream_write_checked(stream, message->slot, k_machine_player_slot_bits);
 }
 
+// Reads a request to remove a player and returns true if it is complete and the slot is in range.
 // @retail 0xaf4f0
 bool __stdcall message_player_remove_decode(s_bitstream *stream, long size, s_network_message_player_remove *message)
 {
@@ -523,6 +528,7 @@ void __stdcall message_player_properties_encode(s_bitstream *stream, long size, 
 	bitstream_write_number(stream, message->voice_flags, k_long_bits);
 }
 
+// Reads a player's new settings and returns true if they are complete and the settings, slot and controller are valid.
 // @retail 0xaf5f0
 bool __stdcall message_player_properties_decode(s_bitstream *stream, long size, s_network_message_player_properties *message)
 {
@@ -537,6 +543,7 @@ bool __stdcall message_player_properties_decode(s_bitstream *stream, long size, 
 	return false;
 }
 
+// Registers the eight membership messages with their sizes, encoders and decoders.
 // @retail 0xaf680
 void network_message_types_register_session_membership(c_network_message_type_table *collection)
 {

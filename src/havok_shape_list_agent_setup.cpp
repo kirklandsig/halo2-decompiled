@@ -49,25 +49,25 @@ c_havok_shape_list_agent::c_havok_shape_list_agent(
 // The virtual methods share signatures with the agent that takes the list second.
 // The list-first implementations take the list body explicitly and receive the
 // other body's address and the query input address as words.
-void c_havok_shape_list_agent::get_penetrations(void const *list_body, s_havok_shape_list_side const *other, void const *input, void *collector)
+void c_havok_shape_list_agent::get_penetrations(void const *list_body, s_havok_shape_list_body const *other, void const *input, void *collector)
 {
-	havok_shape_list_agent_penetrations((s_havok_shape_list_side const *)list_body, (long)other, (long)input,
+	havok_shape_list_agent_penetrations((s_havok_shape_list_body const *)list_body, (long)other, (long)input,
 		(c_havok_shape_list_stop_collector *)collector);
 }
 
-void c_havok_shape_list_agent::get_closest_points(void const *list_body, s_havok_shape_list_side const *other, void const *input, void *collector)
+void c_havok_shape_list_agent::get_closest_points(void const *list_body, s_havok_shape_list_body const *other, void const *input, void *collector)
 {
-	havok_shape_list_agent_closest_points((s_havok_shape_list_side const *)list_body, (long)other, (long)input, (long)collector);
+	havok_shape_list_agent_closest_points((s_havok_shape_list_body const *)list_body, (long)other, (long)input, (long)collector);
 }
 
-void c_havok_shape_list_agent::cast_pair(void const *list_body, s_havok_shape_list_side const *other, s_havok_shape_list_cast_query const *query, void *collector, void *start_collector)
+void c_havok_shape_list_agent::cast_pair(void const *list_body, s_havok_shape_list_body const *other, s_havok_shape_list_cast_query const *query, void *collector, void *start_collector)
 {
-	havok_shape_list_agent_linear_cast((s_havok_shape_list_side const *)list_body, (long)other, (long)query, (long)collector, (long)start_collector);
+	havok_shape_list_agent_linear_cast((s_havok_shape_list_body const *)list_body, (long)other, (long)query, (long)collector, (long)start_collector);
 }
 
-void c_havok_shape_list_agent::process_contacts(void const *list_body, s_havok_shape_list_side const *other, void const *input, s_havok_shape_list_contact_array **hits)
+void c_havok_shape_list_agent::process_contacts(void const *list_body, s_havok_shape_list_body const *other, void const *input, s_havok_shape_list_contact_array **hits)
 {
-	havok_shape_list_agent_collect_contacts((s_havok_shape_list_side const *)list_body, (long)other, (long)input, (long)hits);
+	havok_shape_list_agent_collect_contacts((s_havok_shape_list_body const *)list_body, (long)other, (long)input, (long)hits);
 }
 
 void c_havok_shape_list_agent::cleanup()
@@ -86,7 +86,7 @@ void c_havok_shape_list_agent::is_swapped(bool *result)
 // The virtual signature uses the swapped agent's argument types.
 // Here the first argument points to the list body and the second to its partner.
 void c_havok_shape_list_agent::update_filter(s_havok_shape_list_dispatch_shape **list_body,
-	s_havok_shape_list_side const *other, s_havok_shape_list_query_input const *context)
+	s_havok_shape_list_body const *other, s_havok_shape_list_query_input const *context)
 {
-	havok_shape_list_agent_update_filter((s_havok_shape_list_side const *)list_body, (s_havok_shape_list_dispatch_shape **)other, context);
+	havok_shape_list_agent_update_filter((s_havok_shape_list_body const *)list_body, (s_havok_shape_list_dispatch_shape **)other, context);
 }

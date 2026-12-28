@@ -36,7 +36,7 @@ def a_scenes_lines_are_held_to_the_profiles():
     assert min(colour) > most       # (then text_set_color darkens it to that)
     colour = [x * most / min(colour) for x in colour]
     drawing, controls = "src/cutscene_draw.cpp", "src/player_control_gamepad_input.cpp"
-    line = re.search(r"s_display_text \*subtitle = &(g_cutscene_globals->\w+);",
+    line = re.search(r"s_cutscene_subtitle \*subtitle = &(g_cutscene_globals->\w+);",
                      source_in_numbers(drawing)).group(1)
     assert place_read(drawing, line, "s_cutscene_globals") == LINE_AT, line
     playing = re.search(r"g_cutscene_globals && (g_cutscene_globals->\w+)",

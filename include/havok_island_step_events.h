@@ -1,4 +1,6 @@
-/* The world notifies separate listener lists after integration and collision detection.
+/* Tells the world's listeners about each island that a physics step processes. An island is a group of
+   bodies that the solver handles together. One list hears of an island after its collision detection.
+   The other hears of it after integration, the pass that advances the bodies.
    Each list runs from last to first, then drops cleared slots. */
 
 #ifndef HAVOK_ISLAND_STEP_EVENTS_H

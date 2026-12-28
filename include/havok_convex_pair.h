@@ -1,8 +1,9 @@
 /* A pair of convex shapes keeps its closest features (vertices, edges or faces), a separating plane and up to four contacts.
    The pair agent stores this state between queries. Near the end, havok_convex_query_cached_contact
    uses the motion of both bodies to decide when to search again.
-   A swept pair also updates each shape's sweep offset and discards the gap while either shape
-   sweeps and when the last sweep stops. */
+   A swept shape is extended by one step of its body's motion while the body is fast enough. The sweep
+   offset is that displacement in the shape's own frame. A swept pair also updates each shape's sweep
+   offset and discards the saved gap while either shape sweeps and when the last sweep stops. */
 
 #ifndef HAVOK_CONVEX_PAIR_H
 #define HAVOK_CONVEX_PAIR_H
@@ -101,11 +102,7 @@ public:
 			float separation_distance;
 		};
 	};
-	union
-	{
-		s_havok_contact_manifold_point points[k_havok_pair_manifold_capacity];
-		s_havok_contact_manifold_point entries[k_havok_pair_manifold_capacity];
-	};
+	s_havok_contact_manifold_point points[k_havok_pair_manifold_capacity];
 
 	c_havok_convex_pair_agent(s_havok_transform_agent_side const *first,
 		s_havok_transform_agent_side const *second, long contact_owner);
@@ -124,8 +121,9 @@ public:
 	virtual void cast_pair(void const *first_body, void const *second_body, void const *input, void *hit_collector,
 		void *start_collector);
 
-	/* Offers the candidate to the contact manager, then reports surviving contacts in world space.
-	   Drops points at least 0.001 world units deeper than the candidate. A miss releases all saved IDs. */
+	/* Updates the saved contacts and reports the survivors in world space. A contact found by the search
+	   updates a saved point near it, or else the contact manager is asked for a new ID.
+	   Drops points at least 0.001 world units deeper than the found contact. A miss releases all saved IDs. */
 	virtual void process_contacts(s_havok_convex_query_body const *first_body,
 		s_havok_convex_query_body const *second_body, void const *input, void *out);
 
@@ -208,7 +206,7 @@ struct s_havok_convex_contact
 {
 	__m128 normal;
 	__m128 point;
-	float distance; // Signed gap in world units, before radius adjustment on extraction
+	float distance; // Signed gap in world units. Extraction leaves both radii in. The queries then subtract them.
 	float weight; // First shape's share of the world point. A lone vertex on the first shape wins ties.
 };
 
@@ -219,11 +217,11 @@ class c_havok_convex_contact_builder
 public:
 	long first_vertex_count;
 	long second_vertex_count;
-	char pad_8[0x18];
+	char previous_b_options_and_side[0x18];
 	__m128 first_point;
-	char pad_30[0x70];
+	char other_vertices_a_and_source_a[0x70];
 	__m128 second_vertex_in_first_frame;
-	char pad_b0[0x80];
+	char other_vertices_b_source_b_and_normal[0x80];
 	__m128 closest_point_on_first_edge;
 
 	void havok_convex_extract_contact(void *unused, s_havok_separating_plane *plane,
@@ -345,15 +343,15 @@ __forceinline s_havok_convex_contact_result havok_convex_query_cached_contact(c_
 	{
 		havok_timer_try_append("StTim");
 		__m128 const moved = _mm_mul_ps(_mm_sub_ps(
-			_mm_sub_ps(second_body->placement->current_position, second_body->placement->previous_position),
-			_mm_sub_ps(first_body->placement->current_position, first_body->placement->previous_position)),
+			_mm_sub_ps(second_body->placement->current_center, second_body->placement->previous_center),
+			_mm_sub_ps(first_body->placement->current_center, first_body->placement->previous_center)),
 			pair->separation);
 		float along;
 		_mm_store_ss(&along, _mm_add_ss(
 			_mm_shuffle_ps(moved, moved, k_pair_shuffle_splat_z),
 			_mm_add_ss(_mm_shuffle_ps(moved, moved, k_pair_shuffle_splat_y), moved)));
-		pair->separation_distance -= second_body->placement->previous_position.m128_f32[3]
-			+ first_body->placement->previous_position.m128_f32[3] + along;
+		pair->separation_distance -= second_body->placement->previous_center.m128_f32[3]
+			+ first_body->placement->previous_center.m128_f32[3] + along;
 		if (pair->separation_distance > 0.0f)
 		{
 			return s_havok_convex_contact_result(false);

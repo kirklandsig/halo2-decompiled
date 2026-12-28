@@ -1,7 +1,9 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
-// Recovery gives selected client copies fixed motion and requests deletion of other selected objects.
-// Bipeds and machines are set aside for reinsertion if a movable body on the island
-// belongs to another kind of object.
+// Frees physics memory by fixing or deleting objects on islands marked for recovery.
+// On a network client, an object linked to a simulation entity is a client copy. It stays, but its
+// bodies become fixed. Recovery requests deletion of the other objects it selects.
+// Bipeds and machines are set aside if a movable body on the island belongs to another kind of object.
+// They leave the physics world and go back in.
 // An island groups bodies that the solver processes together. When the main pool runs short,
 // physics can borrow extra memory. A change in this overflow memory use
 // during collision detection or an island merge marks an island for recovery.
@@ -46,7 +48,7 @@ struct s_havok_pending_island
 	hkRigidBody **bodies;
 	long body_count;
 	byte unknown44[0x6a];
-	bool needs_recovery;
+	bool needs_overflow_recovery;
 };
 
 // These are s_object_attachment_view::has_fixed_motion and s_object_common_datum::physics_active.
@@ -62,9 +64,10 @@ struct s_havok_object_recovery_flags
 	long replication_entity_index;
 };
 
-// Cleans up islands marked for recovery. It gives selected client copies fixed motion
-// and requests deletion of the other selected objects.
-// It returns any objects set aside for reinsertion to the physics world.
+// Fixes or deletes objects on islands marked for recovery to free physics memory.
+// Does nothing if no recovery is pending or a cleanup is already running.
+// Selected client copies get fixed motion. The other selected objects get a deletion request.
+// Objects set aside for reinsertion leave the physics world and go back in.
 // @retail 0x278f00
 void havok_recover_pending_islands()
 {
@@ -84,13 +87,14 @@ void havok_recover_pending_islands()
 			for (long island_index = 0; island_index < island_list->size; island_index++)
 			{
 				s_havok_pending_island *island = (s_havok_pending_island *)island_list->data[island_index];
-				if (!island->needs_recovery)
+				if (!island->needs_overflow_recovery)
 					continue;
 				// Cleanup can change the island list. Check this slot again on the next iteration.
 				island_index--;
+				// The body of this loop runs once.
 				do
 				{
-					island->needs_recovery = false;
+					island->needs_overflow_recovery = false;
 					long cleanup_count = 0;
 					long reinsert_count = 0;
 					long pass_index = _recovery_pass_defer_bipeds_and_machines;
@@ -162,6 +166,7 @@ void havok_recover_pending_islands()
 						else
 						{
 							bool was_physics_active = TEST_FIELD_BIT(((s_havok_object_recovery_flags *)object)->physics_active);
+							// The cleanup flag makes this call return at once.
 							if (was_physics_active)
 								havok_memory_relieve_pressure();
 							object = havok_object_get(object_index);
@@ -189,7 +194,7 @@ void havok_recover_pending_islands()
 							}
 							if (was_physics_active)
 							{
-								// The cleanup flag blocks both calls during recovery.
+								// The cleanup flag makes both calls return at once too.
 								havok_recover_pending_islands();
 								havok_memory_relieve_pressure();
 							}

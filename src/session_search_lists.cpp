@@ -240,16 +240,16 @@ void session_search_end(void)
 
 // Finds the record of a probe by its handle, or returns NULL. The low 16 bits select a slot. The salt in the high bits,
 // a number that changes with each use of the slot, rejects the handle of an earlier probe.
-PRIVATE __forceinline s_qos_handle *search_qos_handle(long handle)
+PRIVATE __forceinline s_qos_lookup *search_qos_lookup_get(long handle)
 {
-	s_qos_handle *result = NULL;
+	s_qos_lookup *result = NULL;
 	if (g_transport_and_bandwidth_globals.are_qos_attempts_available && handle != NONE)
 	{
 		s_record_pool *pool = g_transport_and_bandwidth_globals.qos_attempts;
 		long index = handle & k_record_pool_index_mask;
 		if (index < pool->high_water_index)
 		{
-			s_qos_handle *element = (s_qos_handle *)(pool->data + pool->size * index);
+			s_qos_lookup *element = (s_qos_lookup *)(pool->data + pool->size * index);
 			if (element->salt && element->salt == (handle >> k_record_pool_salt_shift))
 				result = element;
 		}
@@ -325,7 +325,7 @@ void online_search_update(void)
 	if (g_online_search_globals.qos_handle != NONE)
 	{
 		long count = 0;
-		s_qos_handle *lookup = search_qos_handle(g_online_search_globals.qos_handle);
+		s_qos_lookup *lookup = search_qos_lookup_get(g_online_search_globals.qos_handle);
 		if (lookup)
 			count = lookup->qos->cxnqos;
 		for (long i = 0; i < count; i++)

@@ -44,9 +44,9 @@ long havok_component_impact_find(s_havok_component *component, s_impact_data con
 }
 
 // Tries to make room for an impact and returns true if both the component list and global pool have room.
-// A specified body must allow impacts. A full list drops the last entry in list order whose priority
-// exceeds the limit. If only the pool is full, only its last entry in priority order can be dropped
-// under the same condition.
+// A specified body must allow impacts. A larger priority value makes an impact easier to drop.
+// A full list drops the last entry in list order whose priority exceeds replacement_priority_threshold.
+// If only the pool is full, only its last entry in priority order can be dropped under the same condition.
 // @retail 0x1d5500
 bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *component, real replacement_priority_threshold)
 {

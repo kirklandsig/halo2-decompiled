@@ -1,21 +1,27 @@
 // @flags /O2 /GL-
-// A sphere accumulates forces and torques until the next step. The step applies gravity and damping
-// and clears both accumulators. When the solver runs, write_state also supplies the new velocities.
+// How forces change the velocities of a sphere, a body that turns equally easily about any axis.
+// It accumulates forces and torques until the next step. The step applies gravity and damping
+// and clears both accumulators. apply_accumulated only updates the velocities. An island without
+// constraints uses it (havok_island_integrate). write_state makes the same update itself and also
+// writes the new velocities into the record for the solver.
 #include "havok_shuffle_orders.h"
 #include "sphere_motion.h"
 #include <xmmintrin.h>
 
+// Copies a value to all four lanes.
 inline __m128 havok_sphere_step_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, k_shuffle_splat_x);
 }
 
+// Returns the larger of the two.
 inline float havok_sphere_damping_maximum(float a, float b)
 {
 	return a > b ? a : b;
 }
 
+// Returns the cross product of two vectors.
 inline __m128 havok_sphere_force_cross(__m128 const &a, __m128 const &b)
 {
 	return _mm_sub_ps(
@@ -33,12 +39,13 @@ void c_havok_sphere_motion::push_at(const __m128 &applied_force, const __m128 &p
 	add_point_torque(havok_sphere_force_cross(_mm_sub_ps(point, centre_of_mass), applied_force));
 }
 
-// Adds to the torque for the next step. The fourth component becomes one even when the torque is zero.
+// Adds to the torque for the next step. It also sets the mark for waiting torque, even when the torque is zero.
+// Diagonal motion tests that mark. The sphere's velocity updates apply the torque without a test.
 // @retail 0x319ca0
 void c_havok_sphere_motion::add_torque(const __m128 &added_torque)
 {
 	torque = _mm_add_ps(torque, added_torque);
-	torque.components[3] = 1.0f;
+	torque.components[k_havok_pending_torque_lane] = 1.0f;
 }
 
 // Changes the linear velocity by the force and gravity and the angular velocity by the torque, damps both and
@@ -57,7 +64,7 @@ void c_havok_sphere_motion::apply_accumulated(float const *step, __m128 const *g
 	angular_velocity.scale(havok_sphere_step_splat(havok_sphere_damping_maximum(0.0f, 1.0f - delta_time * angular_damping)));
 }
 
-// Add the torque that push_at calculates from the force and its point of application.
+// Adds the torque that push_at calculates from the force and its point of application.
 inline void c_havok_sphere_motion::add_point_torque(__m128 const &added_torque)
 {
 	c_havok_sphere_motion::add_torque(added_torque);

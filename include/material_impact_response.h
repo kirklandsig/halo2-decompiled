@@ -6,7 +6,10 @@
 #include "base_definitions.h"
 #include "tag_links.h"
 
-/* A hit uses the object's impact sound size to select one of the three hit events.
+/* Five of the events that event_index selects in a material effects tag. The others are in
+   e_material_effect_event in material_impact_response.cpp: 0 to 7 for footsteps, 15 to 20 for
+   detonations and projectile responses.
+   A hit uses the object's impact sound size to select one of the three hit events.
    When two objects meet, the smaller sound size wins. Sliding and rolling have separate
    effect events and share the rolling sound. */
 enum
@@ -21,6 +24,11 @@ enum
 enum { _material_sound_variant_melee = 5, k_material_variant_count = 7 };
 
 // Each global material has its own variants and can refer to a table of responses to other materials.
+// A variant is an extra sound or effect that the material supplies when something hits it.
+// Slots 0 to 2 match the impact sound size. Projectiles always use slot 0.
+// Slot 3 holds the sound for sliding and rolling and the effect for rolling.
+// Slot 4 holds the effect for sliding. Slot 5 holds the sound of a melee hit.
+// A physics model names the material by its key. The damage table looks up both armor groups.
 struct s_global_material
 {
 	long key;

@@ -78,7 +78,7 @@ enum
 };
 enum { k_random_unit_vector_count = 1026 };
 
-/* One bit per behavior type, as in s_flag_bits (actor_behavior_choice.h). */
+/* One bit per behavior type, as in s_behavior_type_set (actor_behavior_choice.h). */
 enum { k_actor_behavior_mask_words = 5 };
 
 /* The four edges of the heads-up display (HUD) light up to show where damage came from. */
@@ -687,7 +687,7 @@ struct s_multiplayer_match_state
 	word round_time;  /* Seconds left, or elapsed seconds up to 32767 in an untimed round. */
 	byte unknowne2[2];
 	real local_fades[k_local_player_limit];  /* 0 for clear, 1 for black. */
-	byte fade_flags;  /* One bit per view waiting for geometry. */
+	byte geometry_wait_flags;  /* One bit per view that stays black until its geometry is loaded. */
 	byte geometry_wait_draws[k_local_player_limit];  /* Draws of each view while waiting for geometry. */
 	byte unknownf9;
 	short inactive_ticks;  /* Consecutive ticks outside active play. */
@@ -724,7 +724,7 @@ struct s_multiplayer_match_state
 CHECK_SIZE(s_multiplayer_match_state, 0xc9c);
 CHECK_OFFSET(s_multiplayer_match_state, round_start_time, 0x70);
 CHECK_OFFSET(s_multiplayer_match_state, local_fades, 0xe4);
-CHECK_OFFSET(s_multiplayer_match_state, fade_flags, 0xf4);
+CHECK_OFFSET(s_multiplayer_match_state, geometry_wait_flags, 0xf4);
 CHECK_OFFSET(s_multiplayer_match_state, geometry_wait_draws, 0xf5);
 CHECK_OFFSET(s_multiplayer_match_state, inactive_ticks, 0xfa);
 CHECK_OFFSET(s_multiplayer_match_state, round_transition_ticks, 0xc00);
@@ -1262,7 +1262,7 @@ struct s_loaded_scenario
 	s_cutscene_flag *cutscene_flags;
 	long camera_point_count;
 	s_cutscene_camera_point *camera_points;
-	byte title_count[sizeof(long)];
+	long title_count;
 	s_cutscene_title_definition *cutscene_titles;
 	byte unknown1f8[0x204 - 0x1f8];
 	long title_strings_index;  /* String list for cutscene titles. */
@@ -1690,18 +1690,18 @@ struct s_hud_timed_message_definition
 struct s_hud_warning_icon_definition
 {
 	byte unknown00[0x4];
-	long bitmap_index;
+	long bitmap_tag_index;
 	byte unknown08[0x4];
-	long shader_index;
+	long shader_tag_index;
 	short sequence_index;
 	byte unknown12[0x6];
-	long sound_index;  /* Sound tag, or NONE for a silent warning. */
+	long sound_tag_index;  /* NONE for a silent warning. */
 };
 CHECK_SIZE(s_hud_warning_icon_definition, 0x1c);
-CHECK_OFFSET(s_hud_warning_icon_definition, bitmap_index, 0x4);
-CHECK_OFFSET(s_hud_warning_icon_definition, shader_index, 0xc);
+CHECK_OFFSET(s_hud_warning_icon_definition, bitmap_tag_index, 0x4);
+CHECK_OFFSET(s_hud_warning_icon_definition, shader_tag_index, 0xc);
 CHECK_OFFSET(s_hud_warning_icon_definition, sequence_index, 0x10);
-CHECK_OFFSET(s_hud_warning_icon_definition, sound_index, 0x18);
+CHECK_OFFSET(s_hud_warning_icon_definition, sound_tag_index, 0x18);
 
 struct s_hud_marker_label_definition;
 struct s_hud_marker_icon_definition;
@@ -1841,20 +1841,25 @@ struct s_impulse_sound_slot
 CHECK_SIZE(s_impulse_sound_slot, 0x10);
 CHECK_OFFSET(s_impulse_sound_slot, tracks_unit_animation, 0xe);
 
+/* The stored obstruction of a door that lets no sound through. */
+#define k_portal_obstruction_range 65535.0f
+
 /* The saved game keeps each listener's ambient sound, door obstruction and the sound driver settings. */
 struct s_looping_sound_globals
 {
 	enum
 	{
 		k_ambient_indices_per_listener = 2,
-		k_machine_portal_scale_count = 0x80,
+		k_machine_portal_reference_count = 0x80,
 		k_sound_driver_gain_count = 4
 	};
 
 	long indices[k_local_player_limit * k_ambient_indices_per_listener];  /* Detail loop and environment tag. */
 	long latest_sound_end_time;  /* Latest expected end tick plus 10 for shared voices that extend ambience timers. */
 	long ducking_end_time;  /* Last tick of reduced volume unless cutscene ambience takes precedence. */
-	word scales[k_machine_portal_scale_count];  /* Obstruction per machine portal reference, from 0 to 65535. */
+	/* How much a door blocks sound, from 0 to 65535, by portal reference: a place in the list of the portals that
+	   doors open and close (s_machine_portal_references). */
+	word portal_obstructions[k_machine_portal_reference_count];
 	s_impulse_sound_slot slots[k_impulse_sound_slot_count];
 	real gains[k_sound_driver_gain_count];  /* First four values of s_sound_driver_volumes. */
 	long filter_frequency;  /* Cutoff in hertz. */
@@ -2459,13 +2464,13 @@ struct s_breakable_surface_slot_tables
 		k_instance_breakable_surface_limit = 8
 	};
 
-	long assigned_entry_count;  /* Surfaces assigned to slots. */
+	long assigned_slot_count;  /* Surfaces assigned to slots. */
 	long active_group_count;  /* Counts groups assigned a surface even if entity creation fails.
 	   Distributed clients reset the count to zero after assigning slots. */
-	byte entry_slots[k_surface_slot_count];  /* Slot by surface of the structure. */
-	byte owner_entry_slots[k_structure_instance_limit][k_instance_breakable_surface_limit];
-	long slot_identifiers[k_surface_group_count];  /* Entity or NONE. Clients build with group numbers. */
-	s_breakable_surface_slot slot_pairs[k_surface_slot_count];
+	byte structure_slots[k_surface_slot_count];  /* The slot of each surface of the structure. */
+	byte instance_slots[k_structure_instance_limit][k_instance_breakable_surface_limit];  /* The same for the instances. */
+	long group_identifiers[k_surface_group_count];  /* Entity or NONE. Clients build with group numbers. */
+	s_breakable_surface_slot slot_pairs[k_surface_slot_count];  /* The surface in each slot. */
 };
 
 /* Save and load flags are defined in game_state_modules.h. */

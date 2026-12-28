@@ -69,7 +69,8 @@ void object_type_list_link(void)
 	}
 }
 
-// Tells each of the object's types that a new structure of the map is in use.
+// Tells each of the object's types that a new structure (a section of the map) is in use.
+// The base types come first and the object's own type last.
 // @retail 0x108960
 void object_dispatch_structure_loaded(long object_index)
 {
@@ -88,7 +89,8 @@ void object_dispatch_structure_loaded(long object_index)
 	}
 }
 
-// Tells each of the object's types that the current structure of the map is about to go away.
+// Tells each of the object's types that the current structure (a section of the map) is about to go away.
+// The base types come first and the object's own type last.
 // @retail 0x1089d0
 void object_dispatch_structure_unloading(long object_index)
 {

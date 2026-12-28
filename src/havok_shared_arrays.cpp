@@ -104,6 +104,7 @@ inline s_havok_text_record_buffer::~s_havok_text_record_buffer()
 // @retail 0x3727d0 deleting c_havok_text_record_service
 
 // Makes the service with an empty list of pointers. The library's registration record calls it at startup.
+// That record is not in the source, so neither this function nor the next one has a visible caller.
 // @retail 0x3726f0
 c_havok_pointer_array_service *__cdecl havok_pointer_array_service_create()
 {

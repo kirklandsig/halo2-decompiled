@@ -37,7 +37,8 @@ struct s_share_sightings_slot
 CHECK_OFFSET(s_share_sightings_slot, exit_delay_ticks, 0x1c);
 CHECK_SIZE(s_share_sightings_slot, sizeof(s_slot));
 
-// Copy the entire investigation point along with the mode that selects it.
+// Where to look for the object: an investigation point with its place on the ground, and the mode that says
+// whether to use that point or the last known position. One copy moves the whole record.
 struct s_prop_sighting
 {
 	short search_mode;
@@ -61,6 +62,9 @@ CHECK_SIZE(s_prop_sighting, 0x18);
 CHECK_OFFSET(s_sighting_view, search_target, 0x70);
 CHECK_OFFSET(s_sighting_view, search_direction, 0x94);
 
+// What the actors in one exchange share. The record lies over a joint_state. Some functions below read the same
+// bytes through s_actor_joint_state. There object_index is target.partner_or_object_index and
+// search_target.search_mode is target.search_mode.
 // The sighting and direction have separate times because a newer report may have no direction.
 struct s_shared_sighting_joint
 {
@@ -187,7 +191,8 @@ inline s_ai_prop *prop_get_search_callout_view(long prop_index)
 	return prop_get(prop_index);
 }
 
-// Returns continue while waiting for eligible invitees or counting down the exit delay, then NONE.
+// Decides how long the actor stays in the exchange. Returns continue while waiting for eligible invitees or
+// counting down the exit delay, then NONE.
 // Each actor takes the latest available sighting and direction when it leaves.
 // The actor that ends the exchange skips its exit delay.
 // @retail 0x1b6450
@@ -255,7 +260,7 @@ short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot
 			else
 			{
 				joint->invitation_wait_ticks++;
-				if (joint->state == _joint_running && !joint->has_announced_wait &&
+				if (joint->state == _joint_active && !joint->has_announced_wait &&
 					clump_can_announce_search(node->prop_index, actor_index, actor->clump_index) &&
 					ai_dialogue_request_actor_line(_dialogue_wait_for_sightings, actor_index, NULL, joint->object_index, NONE))
 				{
@@ -353,8 +358,9 @@ void __stdcall actor_behavior_share_sightings_release(long actor_index, s_slot *
 		joint->target.partner_or_object_index = NONE;
 }
 
-// Clears the shared target when the locations stored for the current level geometry are cleared, if the joint
-// searches at a chosen point.
+// Clears the shared target if the shared sighting is an investigation point. Each member then ends the exchange
+// at its next evaluation. actor_clear_bsp_locations calls this when it clears the actor's locations in the
+// loaded section of the level.
 // @retail 0x1b68f0
 void __stdcall actor_behavior_share_sightings_reset(long actor_index, s_slot *slot)
 {
@@ -365,6 +371,7 @@ void __stdcall actor_behavior_share_sightings_reset(long actor_index, s_slot *sl
 		joint->target.partner_or_object_index = NONE;
 }
 
+// The handler of the exchange. Its mask is 0 here and is set at startup to alert states 2 to 9 on foot.
 // The PC version sets the startup mask in port_startup_values.h, included by view_limits.cpp.
 // Invitations last 150 seconds. The exchange waits for outstanding replies only until
 // its own ten-second counter expires.

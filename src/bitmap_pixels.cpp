@@ -2,7 +2,7 @@
 /* Works with the pixels of bitmaps in memory: the sizes of formats and mipmap levels, the address of a pixel,
    reading a pixel as a 32-bit color or a palette index, and allocating bitmaps at run time.
    A mipmap level is a copy at a different resolution. Level zero is the full image.
-   S3TC compression stores pixels in blocks of four rows and four columns.
+   S3TC compression, which Direct3D calls DXT, stores pixels in blocks of four rows and four columns.
    For reading a pixel, start at bitmap_sample_color, at the end. */
 
 #include "bitmap_sequences.h"
@@ -328,6 +328,7 @@ dword g_bitmap_normal_palette_table[k_bitmap_normal_palette_count] =
 	0xff6c26d8, 0xff52d0d8, 0xffd964d7, 0xff2b59d7, 0xffa4d7d6, 0xffa027d6, 0xff2cacd6, 0x008080ff,
 };
 
+// Converts a packed 16-bit number to a real. The body is in visibility_query.cpp.
 inline real real_from_half_float(word value);
 
 // Scales a floating point channel for display and clamps it to [0, 1], even for alpha.
@@ -456,6 +457,7 @@ dword bitmap_decode_pixel(void const *pixels, short format, long index)
 	}
 }
 
+// Set by the first compressed read outside the bitmap memory. Only bitmap_read_pixel looks at it.
 bool g_bitmap_pixel_read_out_of_bounds;
 
 // Reads a color or palette index from a compressed, swizzled or linear mipmap level at pixels. Only the

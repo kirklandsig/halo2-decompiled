@@ -38,7 +38,9 @@ enum e_connection_client_flags
 	_connection_client_priority_flag = 0x20  /* request a priority packet when this client has data */
 };
 
-/* A connection request swaps near and far at the receiving end. At most one may be set.
+/* The flags chosen when a connection is allocated. The observer asks only for the two streams and the
+   connection's own client, so it leaves the near, far and loopback flags clear.
+   A connection request swaps near and far at the receiving end. At most one may be set.
    The two loopback flags distinguish the ends of a connection on the same machine. */
 enum e_link_connection_flags
 {
@@ -91,7 +93,8 @@ enum e_link_connection_close_reason
 	k_link_connection_close_reason_count
 };
 
-/* The send timers restart even if the packet builder reports zero bytes.
+/* The events that a connection times, each with an s_connection_timer of its own.
+   The send timers restart even if the packet builder reports zero bytes.
    Incoming voice restarts its own timer even if the packet has no game data or the clients reject it. */
 enum e_link_connection_timer
 {
@@ -130,7 +133,9 @@ public:
 	virtual void unused_slot(long connection_index) {}
 
 	/* Decides whether to send a packet for the clients and returns true to send it now.
-	   False defers transmission. The reliable argument says whether a client requests a
+	   False defers transmission. The priority argument says whether a client with
+	   _connection_client_priority_flag has data, and ordinary whether a client without
+	   that flag has data. The reliable argument says whether a client requests a
 	   sequence number to track delivery. On success, set send_reliable to say whether
 	   the packet gets one. Choose whether to pad the packet, write up to voice_capacity
 	   bytes of voice and report the voice size and space left for the stream. */
@@ -256,9 +261,9 @@ extern long g_link_connection_capacity;
 extern bool g_network_subsystems_running;
 extern s_connection_counter g_main_time_last_frame_vblank_count;
 
-/* Removes the first route for connection_index and returns true if it finds one.
-   Returns false if there is none. */
-bool link_remove_entry(c_packet_link *link, long connection_index);
+/* Removes the first route for connection_index and returns true if it finds one. The last route takes its place.
+   network_link_add_route in link_endpoints_and_routes.h is the counterpart. */
+bool network_link_remove_route(c_packet_link *link, long connection_index);
 
 /* Encode message_size bytes and queue the checksum, header and body in fragments.
    A full window or an allocation that still fails after compaction sets the stream error.

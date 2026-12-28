@@ -1,5 +1,6 @@
-/* Each player sees an object's last detail level and region choices in the drawing cache. All views
-   share the object's lighting and tint colors. */
+/* The drawing cache keeps what the renderer knows of an object from frame to frame. Each player's view has
+   its own last detail level and region choices. All views share the object's lighting and tint colors.
+   A slot is an s_object_drawing_state in g_object_lighting_cache_pool, also called a render state. */
 
 #ifndef OBJECT_RENDER_CACHE_H
 #define OBJECT_RENDER_CACHE_H
@@ -14,7 +15,7 @@ extern dword g_render_frame_number;
 extern long g_render_cache_view_index;  /* NONE outside player views */
 extern double g_render_time;  /* seconds since reset */
 extern bool g_object_lighting_blend_enabled;
-extern s_lighting_record g_object_lighting_uncached_record;  /* overwritten on the next cache failure */
+extern s_lighting_record g_object_lighting_uncached_record;  /* light for an object without a cache slot, overwritten on the next cache failure */
 extern long g_first_person_fallback_unit_index;  /* NONE to use the local player */
 
 /* Tells whether the current view belongs to one of the four players. */

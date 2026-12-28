@@ -372,7 +372,7 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 		__m128 *target = features.b;
 		for (vertex_index = features.second_vertex_count - 1; vertex_index >= 0; --vertex_index)
 		{
-			*target = search_transform_ordered(transform, source);
+			*target = search_transform_by_pointer(transform, source);
 			++source;
 			++target;
 		}
@@ -470,12 +470,12 @@ __forceinline bool search_new_point(__m128 const &first_corner, __m128 const &se
 // @retail 0x3048a0
 int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pair_support_shape const *first_shape, c_havok_pair_support_shape const *second_shape, c_query_transform const *transform, s_havok_convex_search_state *state, s_havok_convex_search_result *closest)
 {
-	// The four consecutive 16-bit IDs start at state->first_id. The search indexes them as one array,
+	// The four consecutive 16-bit IDs start at state->vertex_id_0. The search indexes them as one array,
 	// with the first shape's IDs first. Separate pointers to the counts and IDs match the original's code.
 	// Keep the second shape's vertices in both frames so their IDs survive the transform.
 	s_havok_convex_search_features &features = *this;
 	s_havok_convex_search_state *counts = state;
-	unsigned short *vertex_ids = &state->first_id;
+	unsigned short *vertex_ids = &state->vertex_id_0;
 	int iteration = 0;
 	float tolerance = k_search_initial_tolerance;
 	features.first_vertex_count = counts->first_count;
@@ -489,7 +489,7 @@ int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pa
 		source = features.source_b;
 		for (int i = features.second_vertex_count - 1; i >= 0; --i)
 		{
-			*target = search_transform_ordered(transform, source);
+			*target = search_transform_by_pointer(transform, source);
 			++source;
 			++target;
 		}

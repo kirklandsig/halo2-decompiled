@@ -35,7 +35,8 @@ struct __declspec(align(16)) s_havok_bounds16
 	unsigned long high[k_havok_sweep_lane_count];
 };
 
-/* Offsets, scales and clamps each coordinate. Adding the bias puts the integer part in bits 7 through 22
+/* Converts a world corner to 16-bit coordinates and writes them to out. Offsets, scales and clamps each
+   coordinate first. Adding the bias of 65536 then puts the integer part in bits 7 through 22
    of the sum. Rounding the sum can carry into the next integer. */
 __forceinline void havok_sweep_quantize_corner(__m128 const &corner, __m128 const &offset, __m128 const &scale,
 	__m128 const &floor, __m128 const &ceiling, s_havok_quantized_corner &out)
@@ -78,8 +79,8 @@ __forceinline void havok_sweep_quantize_box(c_havok_axis_sweep const *sweep,
 	out.high[2] = upper.words[2] | k_havok_sweep_upper_flag;
 }
 
-/* Clears whole 16-byte blocks, including the block starting at the byte count if it is aligned. Callers
-   reserve up to 16 extra bytes for the final store. */
+/* Clears bytes / 16 + 1 whole blocks of 16 bytes. The last block can start right behind the given bytes, so
+   callers reserve up to 16 extra bytes for the final store. */
 __forceinline void havok_sweep_clear_flag_blocks(void *block, long bytes)
 {
 	long blocks = bytes >> k_havok_sweep_block_shift;

@@ -21,12 +21,15 @@ enum
 	k_havok_leaf_shape_buffer_size = 0x100 /* Bytes for a child shape that a collection builds on request. */
 };
 
-/* A command is one byte, followed by its operands. The number that ends a name means something else in each group. */
+/* A command is one byte, followed by its operands. An operand of several bytes starts with its high byte.
+   A distance counts bytes from the end of the operands. The number that ends a name means something else
+   in each group. */
 enum e_havok_tree_command
 {
 	_havok_tree_command_stop = 0x00,
 
-	/* Move to a smaller cell. The number gives the bits of grid precision gained. */
+	/* Move to a smaller cell. Three bytes give its corner along x, y and z in steps of the current cell.
+	   The number gives the bits of grid precision gained. */
 	_havok_tree_command_rescale_1 = 0x01,
 	_havok_tree_command_rescale_2 = 0x02,
 	_havok_tree_command_rescale_3 = 0x03,

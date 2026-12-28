@@ -93,9 +93,10 @@ public:
 		s_havok_child_query_body const *bounded_body, void const *other_body, void const *input);
 
 	c_havok_child_agent *bounding_agent;
-	/* Collision steps, closest-point queries and casts create this agent on the first bounding volume hit,
+	/* The agent for the inner shape, or null while there is none.
+	   Collision steps, closest-point queries and casts create this agent on the first bounding volume hit,
 	   reuse it on further hits and release it when the volume misses. */
-	c_havok_child_agent *child_agent;
+	c_havok_child_agent *inner_agent;
 };
 
 /* The bounded shape comes second. The agent swaps the bodies and returns hits in the caller's order.
@@ -139,7 +140,7 @@ void __cdecl havok_bounding_volume_query_linear_cast(
 	s_havok_child_query_body const *bounded_body, s_havok_child_query_body const *other_body,
 	s_havok_dispatch *const *input, void *collector, void *start_collector);
 
-/* Test the child for closest points only if the other body overlaps the bounding volume. */
+/* Find the closest points of the inner shape only if the other body overlaps the bounding volume. */
 void __cdecl havok_bounding_volume_query_closest_points(
 	s_havok_child_query_body const *bounded_body, s_havok_child_query_body const *other_body,
 	s_havok_dispatch *const *input, void *collector);

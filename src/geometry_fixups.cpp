@@ -15,7 +15,7 @@ enum
 	k_fixup_inline_target_index = 0xFFFF,
 	_fixup_entry_array = 0,
 	_fixup_entry_data = 1,
-	_fixup_entry_resource = 2
+	_fixup_entry_resource = 2  /* A vertex stream. */
 };
 
 #define k_fixup_block_header_size 8
@@ -67,6 +67,7 @@ void fixup_group_apply(s_fixup_group *group, byte *base)
 		case _fixup_entry_array:
 		{
 			s_fixup_pointer *target = (s_fixup_pointer *)(section_data + entry->target_offset);
+			// For an array, target_index holds the size of one element in bytes.
 			target->count = entry->resource_size / entry->target_index;
 			target->pointer = address;
 			break;

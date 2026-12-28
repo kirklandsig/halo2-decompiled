@@ -18,6 +18,17 @@ enum e_flight_point_access
 	_flight_point_access_blocked = 2
 };
 
+/* The side of its cover from which an actor looks out. It selects the cover or peek animation. */
+enum e_cover_side
+{
+	_cover_side_none = 0,
+	_cover_side_right = 1,
+	_cover_side_left = 2,
+	_cover_side_center = 3
+};
+
+/* The size of a mask with one bit per flight group. A search uses it to visit each group only once.
+   Two words hold 64 groups. */
 enum { k_flight_group_mask_words = 2 };
 
 /* One ordered group of flight points (waypoints in the air) in the loaded part of the level
@@ -38,7 +49,8 @@ struct s_flight_group_directory
 CHECK_SIZE(s_flight_group_descriptor, 8);
 CHECK_OFFSET(s_flight_group_directory, groups, 0x44);
 
-/* The structure BSP's pathfinding data holds a single directory of flight groups. */
+/* Reads the flight groups in the same memory as s_pathfinding_data (pathfinding_surfaces.h).
+   The structure BSP's pathfinding data holds a single directory of flight groups. */
 struct s_firing_position_flight_tables
 {
 	byte unknown00[0x6c];
@@ -69,7 +81,8 @@ CHECK_SIZE(s_flight_point_list, 0xb6);
 CHECK_OFFSET(s_flight_point_list, point_count, 0xb4);
 
 /* Returns true if it finds a start for the cover animation that the actor can reach from origin.
-   The path test uses the horizontal offset. pose_type selects the side of the cover,
+   The start is where the actor must stand to begin the animation. It uses only the horizontal part of
+   the animation's offset from cover_point. pose_type selects the side of the cover,
    1 right, 2 left or 3 center. peek selects that side's peek animation.
    With actor_index NONE, it tests the path to cover_point itself.
    On success the optional outputs give the start point at cover_point's height,

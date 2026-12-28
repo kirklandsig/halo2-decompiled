@@ -2,6 +2,8 @@
 // A body with diagonal inertia moves at the mean solver velocities for one step, then takes the final
 // solver velocities for the next step. The sweep is the path between the two poses.
 // Each body axis has its own moment of inertia, the resistance to turning about that axis.
+// MOTION_STEP_LOCAL_MASK makes havok_motion_integration.h define the mask of the three spatial lanes in this file.
+// Without it, the header declares the mask that the other files share.
 #define MOTION_STEP_LOCAL_MASK
 #include "havok_diagonal_motion.h"
 #include "float_rounding.h"
@@ -38,12 +40,12 @@ s_havok_solver_motion_result const *c_havok_diagonal_inertia_motion::havok_diago
 
 	// Integrate the rotation with angular velocity as a quaternion whose scalar part is zero.
 	c_havok_rotation_quaternion spin;
-	havok_motion_as_vector(spin.vector).set_mul(havok_motion_broadcast_scalar(k_havok_half_angular_velocity_factor), world_angular_velocity);
-	havok_clear_w(spin.vector);
+	havok_motion_as_vector(spin.components).set_mul(havok_motion_broadcast_scalar(k_havok_half_angular_velocity_factor), world_angular_velocity);
+	havok_clear_w(spin.components);
 	c_havok_rotation_quaternion change;
 	// Multiplication and normalization use two views of the same four rotation components.
 	change.havok_quaternion_multiply(spin, *(c_havok_rotation_quaternion const *)&rotation);
-	rotation = _mm_add_ps(rotation, _mm_mul_ps(havok_motion_broadcast_scalar(*step), change.vector));
+	rotation = _mm_add_ps(rotation, _mm_mul_ps(havok_motion_broadcast_scalar(*step), change.components));
 	((s_havok_rotation_quaternion *)&rotation)->havok_quaternion_normalize();
 	transform_rotation.havok_rotation_from_quaternion(&rotation);
 	transform_translation = _mm_sub_ps(world_centre_and_fraction,

@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Moves an object: sets its position and orientation, and its physics, nodes and clusters follow. */
+/* Moves an object: sets its position and orientation. The caller chooses whether its physics bodies, nodes
+   and map clusters follow. */
 
 #include "base_definitions.h"
 #include "globals.h"

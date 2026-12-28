@@ -1,5 +1,5 @@
 /* The game keeps two checkpoints in separate cache files. A background write uses a copy of the game state
-   borrowed from the texture cache. */
+   in memory borrowed from the texture cache. */
 
 #ifndef GAME_STATE_CACHE_H
 #define GAME_STATE_CACHE_H
@@ -8,12 +8,12 @@
 #include "game_state_memory.h"
 #include "layout_checks.h"
 
-/* The checkpoint manager tracks the live state, the pending write and the two files here. */
+/* The memory of the live game state, the pending write and the two checkpoint files. */
 struct s_game_state_cache
 {
 	dword memory;                /* the address of the game state */
 	long size;                   /* bytes of CPU and GPU data together */
-	long lock;                   /* address of the borrowed copy being written, or 0 */
+	long lock;                   /* address of the borrowed memory with the copy being written, or 0. It does not lock the live state. */
 	bool volatile write_done;    /* set by the thread that does the file work */
 	byte unknown_d[0x3];
 	dword bytes_written;
@@ -33,7 +33,8 @@ extern bool g_game_state_cache_allocation_attempted;
 /* Opens or creates both files and waits for each open and resize. */
 void __fastcall game_state_cache_files_open(void);
 
-/* Waits for each file to close before requesting the next close, yielding while it waits. */
+/* Closes both checkpoint files.
+   Waits for each file to close before requesting the next close, yielding while it waits. */
 void __fastcall game_state_cache_files_close(void);
 
 /* Waits for the pending write, checks the byte count and returns the borrowed memory to the texture

@@ -96,7 +96,7 @@ static void qos_listen(void)
 /* Checks a lookup of two targets and returns the result for the caller to
    release. One target answers. The other has no listener for its key
    identifier and finishes when its time runs out. Like
-   network_observer_channel_probe 0x77480, the test asks for 8 probes at
+   network_observer_channel_update_qos_lookup 0x77480, the test asks for 8 probes at
    16384 bits a second, the rate qos_lookup uses for NONE. */
 static XNQOS *qos_two_targets(void)
 {

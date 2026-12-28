@@ -275,7 +275,8 @@ bool http_response_check_done(char const *response, bool *complete)
 	return result;
 }
 
-/* Returns true and saves the request path if the connection starts, even if it is still pending.
+/* Starts a connection to a server. Returns true and saves the request path if the connection starts,
+   even if it is still pending.
    The caller supplies the IPv4 address and port in network byte order.
    A pending connection already counts in attempt_count until close.
    With unprotected set, the transport asks for a connection without encryption or proof of who the server is, and
@@ -342,8 +343,8 @@ void transport_register_transition_functions(transport_transition_function start
 	transport_transition_function shutdown, transport_transition_function reset, void *context);
 
 /* Initializes an idle connection and registers a shutdown callback to close an unfinished upload.
-   At startup g_online_result_upload_connection registers this callback before transport initialization
-   clears the registration. */
+   The callback of g_online_result_upload_connection never runs. The constructor registers it at startup,
+   before transport_layer_create clears all registrations. */
 // @retail 0xb5cd0
 s_http_connection::s_http_connection()
 {

@@ -1,7 +1,11 @@
 // @flags /O2 /Gr
-/* The packet link, message handlers and channel observer share one set of network objects.
-   Startup connects them to the sessions used for parties, joining and matchmaking.
-   The observer manages a channel to each remote machine. */
+/* Creates the network at startup: connects the network objects to one another and to the sessions used for parties,
+   joining and matchmaking. Start at network_create_subsystems. The objects and the globals that hold them are
+     the packet link, which sends and receives the packets (g_network_packet_transport),
+     the table of message types (g_network_message_registry),
+     the gateway, for messages outside a connection (g_network_out_of_band_sender),
+     the dispatcher, which passes received messages on (g_session_message_dispatcher), and
+     the observer, which manages a channel to each remote machine (g_network_channel_monitor). */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -45,7 +49,7 @@ struct s_network_gateway_setup : public s_network_message_gateway
 		// The link calls the gateway through its first virtual method, read_packet.
 		link->m_out_of_band_consumer = (c_out_of_band_packet_consumer *)this;
 		codec_table = messages;
-		handler = NULL;
+		dispatcher = NULL;
 		outgoing_packet_pending = false;
 		is_initialized[0] = true;
 		return true;
@@ -60,21 +64,22 @@ void transport_register_transition_functions(transport_transition_function start
 void voice_reset_globals(void);
 
 // Give the subsystems pointers to the network objects and always return true.
-// The objects already have storage.
+// The objects already have storage in g_network_runtime_objects. The caller passes the globals that the rest of the
+// game uses, which the comment at the top pairs with the objects.
 static bool network_memory_base_initialize(
 	c_packet_link **link,
-	c_network_message_type_table **collection,
+	c_network_message_type_table **known_message_types,
 	s_network_message_gateway **gateway,
-	c_session_message_dispatcher **handler,
+	c_session_message_dispatcher **dispatcher,
 	s_network_observer **observer,
 	c_network_game_session **sessions,
 	s_network_session_list **session_list)
 {
 	*link = &g_network_runtime_objects.link;
-	*collection = &g_network_runtime_objects.collection;
+	*known_message_types = &g_network_runtime_objects.known_message_types;
 	*gateway = &g_network_runtime_objects.gateway;
 	// The runtime block stores the dispatcher as an s_network_dispatch_context with the same fields.
-	*handler = (c_session_message_dispatcher *)&g_network_runtime_objects.handler;
+	*dispatcher = (c_session_message_dispatcher *)&g_network_runtime_objects.dispatcher;
 	*observer = &g_network_runtime_objects.observer;
 	*sessions = g_network_runtime_objects.sessions;
 	*session_list = &g_network_runtime_objects.session_list;
@@ -83,19 +88,19 @@ static bool network_memory_base_initialize(
 
 // Connect the dispatcher to the gateway and always return true.
 // Startup connects the observer and session list to the dispatcher later.
-static bool network_message_handler_initialize(
-	c_session_message_dispatcher *handler,
+static bool network_message_dispatcher_initialize(
+	c_session_message_dispatcher *dispatcher,
 	c_packet_link *link,
 	c_network_message_type_table *messages,
 	s_network_gateway_setup *gateway)
 {
-	handler->packet_link = link;
-	handler->messages = messages;
-	handler->gateway = gateway;
-	gateway->handler = handler;
-	handler->observer = NULL;
-	handler->session_list = NULL;
-	handler->initialized = true;
+	dispatcher->packet_link = link;
+	dispatcher->messages = messages;
+	dispatcher->gateway = gateway;
+	gateway->dispatcher = dispatcher;
+	dispatcher->observer = NULL;
+	dispatcher->session_list = NULL;
+	dispatcher->initialized = true;
 	return true;
 }
 
@@ -106,7 +111,7 @@ static bool network_session_list_initialize(s_network_session_list *session_list
 	return true;
 }
 
-/* Sets up the packet link, message handlers, channel observer and sessions for parties, joining and matchmaking.
+/* Sets up the packet link, gateway, dispatcher, observer and sessions for parties, joining and matchmaking.
    Startup marks the subsystems running even if the packet link fails to open: network_link_initialize returns
    true all the same and notes the result only in the link's m_open. If the recent players cache fails to load,
    startup resets it and continues. If initialization stops before startup clears startup_pending, startup calls
@@ -138,7 +143,7 @@ void network_create_subsystems(void)
 		// The setup view adds initialization to the gateway without adding any fields.
 		bool observer_ready = link_initialized &&
 			((s_network_gateway_setup *)g_network_out_of_band_sender)->initialize(g_network_packet_transport, g_network_message_registry) &&
-			network_message_handler_initialize(g_session_message_dispatcher, g_network_packet_transport,
+			network_message_dispatcher_initialize(g_session_message_dispatcher, g_network_packet_transport,
 				g_network_message_registry, (s_network_gateway_setup *)g_network_out_of_band_sender) &&
 			network_observer_initialize(g_network_channel_monitor, g_network_packet_transport,
 				&g_network_configuration.observer, g_network_message_registry, g_network_out_of_band_sender);
@@ -165,6 +170,7 @@ void network_create_subsystems(void)
 			g_online_search_globals.task_index = NONE;
 			g_online_search_globals.qos_handle = NONE;
 
+			// The session manager takes the gateway and the observer as numbers.
 			if (network_session_manager_initialize((long)g_network_out_of_band_sender,
 				(long)g_network_channel_monitor, g_network_session_list,
 				g_network_game_sessions + _network_session_slot_party, g_network_game_sessions + _network_session_slot_joining,
@@ -181,7 +187,8 @@ void network_create_subsystems(void)
 				if (bandwidth_estimate_initialize(g_network_channel_monitor,
 					(s_estimate_configuration *)&g_network_configuration.sample_trim_fraction))
 				{
-					// Losing the connection notifies both the packet link and the sessions.
+					// The transport stops when the Ethernet link goes down. The packet link then closes and the
+					// sessions handle the loss. When the transport starts again, the packet link reopens.
 					transport_register_transition_functions((transport_transition_function)network_link_on_transport_startup,
 						(transport_transition_function)network_link_on_transport_shutdown, NULL, NULL);
 					online_tasks_initialize();
@@ -193,6 +200,7 @@ void network_create_subsystems(void)
 					g_player_configuration_cache_save_enabled = true;
 					pending_messages_reset();
 					voice_reset_globals();
+					// valid is the first field, so this clears the whole cache.
 					memset(&g_online_result_cache.valid, 0, (long)sizeof(g_online_result_cache));
 					g_online_result_cache.server_list_task = NONE;
 					g_online_result_cache.list.registered_index = NONE;

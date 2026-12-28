@@ -85,8 +85,6 @@ enum
 	_vehicle_exit_timer = 5,
 	_vehicle_collect_timer = 6,
 	_dialogue_visit_ally_body = 0x37,
-	_flight_steering_reset = 0,
-	_firing_position_search_combat = 0,
 	k_retreat_path_exclusion_limit = 4,
 	_ignore_firing_direction = 1
 };

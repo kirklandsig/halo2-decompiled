@@ -26,7 +26,8 @@
 #include "window_manager_variables.h"
 
 // Switches to the section of the map (BSP) that was asked for and clears the request.
-// The first local campaign player gets the same message as for a cancelled switch.
+// In the campaign the first local player gets the message for the end of a switch.
+// main_ask_to_change_bsp shows the same message when it cancels a pending switch.
 // Even a failed switch queues the message before recovery tries the main menu.
 // @retail 0x12bd40
 void main_perform_change_bsp(void)

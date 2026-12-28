@@ -27,9 +27,6 @@ enum { k_point_motion_maximum_bounces = 3 };
 #define k_point_mover_wind_apply_damping_flag 0x10
 #define k_point_mover_ignore_gravity_flag 0x20
 
-#define k_wind_keep_direction_flag 1
-#define k_wind_apply_damping_flag 2
-
 #define k_point_motion_result_in_air_flag 1
 #define k_point_motion_result_in_water_flag 2
 #define k_point_motion_result_hit_level_flag 4

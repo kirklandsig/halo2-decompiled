@@ -198,7 +198,7 @@ For work on `online_probes.cpp`. The addresses are those of the console's progra
   `session_listing_update_probe_reply` (0x731d0) starts it too and goes on only on 0. It then gives the data to answer
   with (5) and the rate (9), so 4 marks the data and 8 the rate.
 - It looks up to 64 machines up at once (`qos_lookup`, 0x7b4c0), each by its console address and a key. It asks for 8
-  probes to a channel's machine (`network_observer_channel_probe`, 0x77480), and for none where it wants a session's data
+  probes to a channel's machine (`network_observer_channel_update_qos_lookup`, 0x77480), and for none where it wants a session's data
   alone (`session_state_joining_update_lookup`, 0x6f4b0).
 - It reads the result itself, with no call: how many targets are pending (`qos_is_complete`, 0x7b6c0), then each target's
   flags, probe counts, round trips, rates and data (`qos_target_status`, 0x7b720, and `qos_target_result`, 0x7b7b0).

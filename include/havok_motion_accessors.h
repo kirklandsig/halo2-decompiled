@@ -1,5 +1,7 @@
-/* Keyframed bodies follow prescribed velocities and ignore forces and impulses.
-   Fixed bodies share that interface but keep their pose unchanged during a step. */
+/* The motions of keyframed and fixed bodies. Keyframed bodies follow prescribed velocities and ignore
+   forces and impulses. Fixed bodies share that interface but keep their pose unchanged during a step.
+   src/havok_motion_accessors.cpp also has the setters that all motions inherit. havok_motion_base.h
+   declares those. */
 
 #ifndef HAVOK_MOTION_ACCESSORS_H
 #define HAVOK_MOTION_ACCESSORS_H
@@ -43,6 +45,8 @@ public:
 	   zero inverse mass. A null source clears the saved motion and leaves the copies intact. */
 	virtual void set_source(c_motion_dispatch *new_source);
 
+	/* These two call write_state and read_state with other argument types and return the next record.
+	   Nothing calls them. export_state takes the addresses of the step and of gravity as longs. */
 	char *export_state(long step, long gravity, s_havok_motion_output *out)
 	{
 		return (char *)write_state((s_havok_motion_step const *)step, (__m128 const *)gravity, out);

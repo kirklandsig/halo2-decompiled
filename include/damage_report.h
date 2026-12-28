@@ -29,7 +29,9 @@ enum
 	k_damage_result_stage_selected = 1 << _damage_result_stage_selected_bit
 };
 
-/* The aftermath event sends bits 1 through 7 and bit 9 of the local report. */
+/* Flags of s_damage_report. damage_build_object_report sets them from the event and the results above.
+   The aftermath event is the network message that shows the hit on other machines. It sends bits 1
+   through 7 and bit 9 of the local report. */
 enum
 {
 	k_damage_report_body_depleted = 0x1,
@@ -50,7 +52,9 @@ enum
 	k_damage_report_unscored = 0x800
 };
 
-/* The same indices select the hit animations in unit_animation_control.cpp. */
+/* How a unit reacts to a hit (s_damage_report::reaction_type). unit_choose_damage_reaction makes the choice
+   and never returns 4. _unit_death_over_threshold is a death after more recent body damage than the unit's
+   hard_death_threshold. The same indices select the hit animations in unit_animation_control.cpp. */
 enum
 {
 	_unit_reaction_none = 0,
@@ -65,7 +69,8 @@ enum
 /* This bit in s_unit_record::state_flags suppresses both the flinch and the impulse. */
 enum { _unit_ignore_reaction_bit = 19 };
 
-/* The first three fields match s_effect_owner. Damage reports also read the low player slot
+/* The player, object and team that get credit for the damage.
+   The first three fields match s_effect_owner. Damage reports also read the low player slot
    separately and name the final two bytes. */
 struct s_damage_owner
 {
@@ -87,8 +92,9 @@ CHECK_OFFSET(s_damage_owner, team, 8);
 /* One report per target. The damage code fills it and the unit chooses its reaction before playback. */
 struct s_damage_report
 {
-	byte damage_kind; /* low six bits select the attack. The top two encode one modifier. */
-	/* 0 for none, 1 for a lethal region, 2 for a hit from behind or an attached projectile, 3 for a collision. */
+	/* The low six bits select the attack (e_damage_reporting_kind in damage.h). The top two encode one modifier:
+	   0 for none, 1 for a lethal region, 2 for a hit from behind or an attached projectile, 3 for a collision. */
+	byte damage_kind;
 	byte unknown01[3];
 	union
 	{

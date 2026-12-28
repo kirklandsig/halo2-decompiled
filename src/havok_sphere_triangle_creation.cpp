@@ -1,8 +1,9 @@
 // @flags /O2 /GL- /GX
-// The two factories create agents that track a sphere and triangle in either body order.
-// Each agent caches the barycentric terms for projecting the sphere centre onto the triangle.
+// Creates the collision agents for a sphere and a triangle in either order, and tests such a pair for a contact.
+// Each agent caches the barycentric terms for projecting the sphere center onto the triangle.
 // These terms give the weights of the three corners at the projected point.
-// The welder calls havok_sphere_triangle_get_contact separately for each triangle
+// The contact test is havok_sphere_triangle_get_contact. The sphere welder (havok_sphere_contact_welding.cpp)
+// updates a sphere against a collection of shapes. It calls the test separately for each triangle
 // so it can discard edge and corner hits that duplicate a contact at the same or a smaller distance.
 #include <xmmintrin.h>
 #include "havok_shuffle_orders.h"
@@ -21,7 +22,7 @@ c_havok_sphere_triangle_agent *__cdecl havok_sphere_triangle_agent_create(s_havo
 
 // Creates the triangle-first agent, which reverses the sphere-first results.
 // @retail 0x2f0ef0
-c_havok_triangle_sphere_agent *__cdecl havok_triangle_sphere_agent_create(s_havok_sphere_query_triangle const **triangle_body, c_havok_transform_type_view **sphere_body, s_havok_transform_factory_table **collision_input, long contact_owner)
+c_havok_triangle_sphere_agent *__cdecl havok_triangle_sphere_agent_create(s_havok_sphere_query_triangle const **triangle_body, c_havok_shape_type_view **sphere_body, s_havok_transform_factory_table **collision_input, long contact_owner)
 {
 	return new c_havok_triangle_sphere_agent(triangle_body, contact_owner);
 }
@@ -54,7 +55,8 @@ struct s_havok_sphere_triangle_test_contact
 	s_havok_sphere_triangle_test_point normal;
 };
 
-// Finds the point on the rounded triangle and classifies the hit.
+// Finds the contact of a sphere with a rounded triangle and classifies the hit.
+// A rounded triangle extends by its own radius in every direction. The point lies on that outer surface.
 // The test returns 0 when separation reaches or exceeds the tolerance.
 // A contact returns 1 if all three corner weights of the projected point exceed -0.001.
 // This lets a point just beyond an edge count as a face hit. Other contacts return 2 for an edge or corner.

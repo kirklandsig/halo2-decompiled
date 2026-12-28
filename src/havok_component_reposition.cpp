@@ -115,8 +115,10 @@ void __stdcall havok_component_reposition_bodies(long component_index, s_havok_c
 			matrix4x3_concatenate(&matrices[_reposition_matrix_delta],
 				&matrices[_reposition_matrix_old_body], &matrices[_reposition_matrix_new_body]);
 
-			// The first move sets the flag below. On later moves, remove the forward component of up, then rebuild
-			// left. The order of the axis calculations matches the original's code.
+			// Make the axes perpendicular and of length 1 again, except on the first move after the flag was
+			// cleared. This function sets the flag at its end. object_copy_physics_motion clears it while any of
+			// the bodies is active. Remove the forward component of up, then rebuild left.
+			// The order of the axis calculations matches the original's code.
 			if (component->flags & k_component_normalize_axes)
 			{
 				vector3f *forward = havok_component_normalize_forward(&matrices[_reposition_matrix_new_body]);

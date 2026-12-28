@@ -24,7 +24,8 @@ enum
 
 struct s_saved_game_file_task_view;
 
-/* The game fills in the header at map start and updates the structure index when the loaded
+/* The header at the start of the game state block. The arena in its name is that block.
+   The game fills in the header at map start and updates the structure index when the loaded
    part of the level (the structure BSP) changes.
    The menu reads the level and difficulty in session_options through s_saved_game_header.
    A saved state contains pointers, so its address and allocation checksum must match the live state. */

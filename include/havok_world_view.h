@@ -1,5 +1,7 @@
-/* The game installs filters and listeners on a new world and reserves space for the broad phase.
-   The broad phase searches for bodies whose bounding boxes overlap. */
+/* This header declares the part of c_havok_world, the physics world, that installs its filters and listeners.
+   The game also uses it to reserve space for the broad phase of a new world.
+   The broad phase searches for bodies whose bounding boxes overlap.
+   havok_world.h declares the same class in full. A file cannot include both headers. */
 
 #ifndef HAVOK_WORLD_VIEW_H
 #define HAVOK_WORLD_VIEW_H
@@ -12,6 +14,7 @@ class c_havok_collision_group_filter;
 struct s_havok_world_option;
 struct s_havok_world_settings;
 class c_havok_counted_world_filter;
+class c_havok_world_pair_filter;
 class c_havok_contact_threshold_listener;
 class c_havok_owned_contact_listener;
 class c_havok_collection_collision_filter;
@@ -50,7 +53,7 @@ public:
 
 	/* Install and retain the filter that chooses which pairs get a search for the time of first
 	   contact within a step. The filter must not be null. */
-	void havok_world_set_pair_filter(unsigned char *filter);
+	void havok_world_set_pair_filter(c_havok_world_pair_filter *filter);
 
 	char unknown0[0x78];
 	s_havok_world_callback_array island_activation_listeners;

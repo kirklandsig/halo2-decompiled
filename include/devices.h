@@ -1,5 +1,6 @@
-/* Device groups drive the power and position of machines, controls and light fixtures.
-   Scripts can also animate each channel separately. */
+/* Devices are the machines, controls (switches) and light fixtures of a level. Each follows two device groups, one for
+   its power and one for its position, which several devices can share. The calls here give the groups their targets,
+   operate a device by touch and let a script move the power or the position of one device by itself. */
 
 #ifndef DEVICES_H
 #define DEVICES_H
@@ -7,13 +8,18 @@
 #include "layout_checks.h"
 #include "base_definitions.h"
 
+/* A bit of the device's own flags (s_device in devices.cpp). The tick sets it while the device follows its
+   position group with a speed and acceleration above zero, and clears it otherwise. */
 #define k_device_can_move_flag 0x100
+/* A bit of the separate flags that a control keeps after its device data (s_control in devices.cpp). */
 #define k_control_usable_from_both_sides_flag 1
 
+// A device group holds one target from 0 to 1 for the power or position of all its devices.
 // Devices move toward value. A reset restores the group's initial value.
+// devices.cpp names the bits of flags (k_device_group_single_change_flag and the two after it).
 struct s_device_group
 {
-	short identifier;
+	short salt; /* zero for a free slot, as in every record pool (data_array.h) */
 	word flags;
 	real value;
 	real initial_value;

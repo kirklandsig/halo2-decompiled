@@ -15,14 +15,17 @@ struct s_surface_key_array
 	long count;
 };
 
+/* The lower and the upper corner of an axis-aligned box. */
 struct s_query_bounds
 {
 	__m128 minimum, maximum;
 };
 
-/* A key identifies a child in the collection. Each query appends candidates to keys.
+/* The searches of a tree shape for nearby children. A key identifies a child in the collection. Each query
+   appends candidates to keys. The first three components of sphere give its center and the fourth gives its
+   radius. query_bounds takes a box in tree coordinates.
    This view of c_havok_tree_shape names only the tree. Ray casts use the same pointer at offset 0x10. */
-struct c_surface_query_library
+struct c_havok_tree_shape_query_view
 {
 	char shape_header_and_child[0x10];
 	void const *tree;

@@ -67,7 +67,7 @@ enum
 
 enum
 {
-	/* in export_flags of the object */
+	/* In export_flags of the object, a copy of emblem_flags in s_player_appearance. */
 	k_emblem_appearance_bit_0 = 1,
 	k_emblem_appearance_bit_1 = 2,
 	k_emblem_appearance_bit_2 = 4,
@@ -147,9 +147,11 @@ CHECK_SIZE(s_base_object_header, 0xc);
 long *g_object_indices_by_name;
 s_object_globals *g_object_globals;
 
-// Writes the requested emblem value and returns true if the object exports emblem values.
-// The foreground is a fraction of 64 and the background a fraction of 32. One name gives a constant 1.
-// Three others test individual emblem flags. Campaign maps require the object's export flag.
+// Writes a value that describes the player emblem stored in the object and returns true if the object
+// exports such values, which means that it gives them out. Campaign maps require k_emblem_export_in_campaign
+// in the object's flags. Elsewhere every object exports them.
+// The foreground index is divided by 64 and the background index by 32. _hud_function_appearance_one gives 1.
+// Flag bit 0 gives 0 when set and 1 when clear. Bits 1 and 2 give 1 when set and -1 when clear.
 // An unknown name still succeeds with zero when exported. A missing object or a disabled export
 // gives zero and returns false.
 // @retail 0xbc970

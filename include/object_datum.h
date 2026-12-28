@@ -14,7 +14,9 @@
 /* The low half of an object index is its slot in g_object_headers. */
 #define k_object_pool_index_mask 0xffff
 
-/* Bits of object_flags. See object_lifecycle.h for the activation flags. */
+/* Some of the bits of object_flags. object_lifecycle.h names bits 1, 8 and 17 (always active, in clusters, delete on
+   deactivation). object_memory_and_update.h names bit 16 (no shadow). Other files name the bits they use, such as
+   bit 26 (child created by the model variant) in unit_object_type.h. */
 enum
 {
 	_object_hidden_bit = 0,
@@ -23,8 +25,11 @@ enum
 	k_object_has_attached_light = 1 << _object_has_attached_light_bit,
 	_object_has_looping_sound_bit = 5,
 	k_object_has_looping_sound = 1 << _object_has_looping_sound_bit,
+	_object_removed_from_world_bit = 7,  /* kept out of the level, as while a unit stows it. _object_hidden_bit is separate */
+	k_object_removed_from_world_flag = 1 << _object_removed_from_world_bit,
 	_object_is_collidable_bit = 9,  /* selects the colliding partition when the object enters clusters */
 	_object_is_mirrored_bit = 10,
+	_object_outside_structure_bit = 18,  /* in no cluster of the loaded part of the level */
 	_object_never_fades_bit = 19,
 	_object_collision_exclusion_bit = 20,
 	_object_all_clusters_bit = 21,
@@ -41,9 +46,9 @@ enum
 	k_motion_at_rest = 1 << _object_motion_at_rest_bit
 };
 
-/* The object memory pool holds this part for every kind of object.
+/* The part of an object's data that is the same for every kind of object. The object memory pool holds it.
    s_item_object in items.cpp groups the axes and velocities for rotation. The short views in
-   object_attachments.h and object_default_placement.h expose individual physics and placement bits. */
+   object_attachments.h and object_placement_flags.h name individual physics and placement bits. */
 struct s_object_common_datum
 {
 	long definition_index;  /* object tag */
@@ -54,7 +59,7 @@ struct s_object_common_datum
 		{
 			dword is_hidden : 1;
 			dword : 3;
-			dword has_light_attachments : 1;
+			dword has_attached_light : 1;
 			dword : 1;
 			dword has_node_lights : 1;
 			dword : 25;
@@ -114,10 +119,10 @@ struct s_object_common_datum
 		s_placement_identifier placement_identifier;
 		struct
 		{
-			long identifier;
+			long unique_id;
 			union
 			{
-				long identifier_info;
+				long origin_bsp_type_source;  /* the fields below, copied together */
 				struct
 				{
 					short origin_bsp_index;  /* NONE for a runtime placement */
@@ -133,13 +138,14 @@ struct s_object_common_datum
 	};
 	short name_index;  /* scenario object name, or NONE */
 	byte bsp_index;  /* departure BSP for the next map transition, 0xff if unspecified */
-	char map_item_index;  /* NONE until assigned a map item */
-	/* Which level sections can keep this object when the BSP changes. These are the live object's
-	   values. In the scenario, 0 requests the default and 1 allows transitions. */
+	char map_item_index;  /* index of the multiplayer placement that spawned this item or vehicle, or NONE */
+	/* Which level sections can keep this object when the BSP changes, an e_object_bsp_policy
+	   (scenario_object_placement.cpp). These are the live object's values. In the scenario, 0 requests the
+	   default and 1 allows transitions. */
 	byte bsp_policy;  /* 0 allows transitions, 1 requires the origin BSP, 2 uses the scenario BSP mask */
 	char variant_index;  /* index in the model, or NONE */
 	byte ai_flags;
-	byte awake_ticks;  /* initial countdown for animated objects */
+	byte awake_ticks;  /* ticks left that keep an animated object awake after creation */
 
 	long havok_component_index;  /* NONE without a physics component */
 	long platform_index;  /* carrier object index, used with the current and previous platform contact flags */
@@ -198,6 +204,8 @@ struct s_object_common_datum
 		real shield_vitality;
 		long shield_vitality_bits;
 	};
+	/* A hit adds to both the recent and the lingering amount. Each fades after its own delay and at its own rate
+	   (damage_decay_recent_amounts). */
 	real recent_shield_damage;
 	real recent_body_damage;
 	real lingering_shield_damage;
@@ -229,11 +237,11 @@ struct s_object_common_datum
 	short orientations_offset;
 	short node_matrices_size;
 	short node_matrices_offset;
-	short region_permutations_size;
+	short region_permutations_size;  /* three arrays with one entry per model region, see object_regions.h */
 	short region_permutations_offset;
 	short attachments_size;
 	short attachments_offset;
-	short region_states_size;
+	short region_states_size;  /* one s_object_region_state per damage region, numbered apart from the model regions */
 	short region_states_offset;
 	short change_colors_size;
 	short change_colors_offset;
@@ -288,8 +296,8 @@ CHECK_OFFSET(s_object_common_datum, angular_velocity.j, 0x98);
 CHECK_OFFSET(s_object_common_datum, angular_velocity.k, 0x9c);
 CHECK_OFFSET(s_object_common_datum, scale, 0xa0);
 CHECK_OFFSET(s_object_common_datum, placement_identifier, 0xa4);
-CHECK_OFFSET(s_object_common_datum, identifier, 0xa4);
-CHECK_OFFSET(s_object_common_datum, identifier_info, 0xa8);
+CHECK_OFFSET(s_object_common_datum, unique_id, 0xa4);
+CHECK_OFFSET(s_object_common_datum, origin_bsp_type_source, 0xa8);
 CHECK_OFFSET(s_object_common_datum, origin_bsp_index, 0xa8);
 CHECK_OFFSET(s_object_common_datum, object_type, 0xaa);
 CHECK_OFFSET(s_object_common_datum, signed_object_type, 0xaa);
@@ -346,7 +354,7 @@ CHECK_OFFSET(s_object_common_datum, animation_state_offset, 0x12a);
 
 /* A slot in g_object_headers. The allocator uses s_object_allocation_header to update the
    pointer when the object moves.
-   s_object_attachment_header and s_object_default_placement_header read just this pointer. */
+   s_object_attachment_header and s_object_placement_flags_header read just this pointer. */
 struct s_object_header_datum
 {
 	short identifier;  /* high half of the object index, zero for a free slot */

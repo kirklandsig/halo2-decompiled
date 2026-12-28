@@ -1,14 +1,15 @@
 /* Notifies query volumes (regions that track overlapping bodies) when broad phase pairs start or end,
    and rechecks a volume's overlaps after a collision filter change. The broad phase (the rough search
    for overlapping bounding boxes) filters new pairs but reports removals without checking the filter.
-   Broad phase type 2 identifies a query volume. */
+   Start with c_havok_volume_pair_notifier for the pairs and c_havok_volume_refilter for the recheck. */
 
 #ifndef HAVOK_VOLUME_NOTIFICATIONS_H
 #define HAVOK_VOLUME_NOTIFICATIONS_H
 
 #include "pair_island_recorder.h"
 
-/* New pairs skip the duplicate check. Rechecking overlaps after a filter change enables it.
+/* Tells a volume whether to check if the body is already on its list.
+   New pairs skip the duplicate check. Rechecking overlaps after a filter change enables it.
    Listeners still hear about a detected duplicate, but the volume never adds it again. */
 struct s_havok_overlap_check_flag
 {
@@ -27,7 +28,8 @@ struct s_havok_overlap_check_flag
 
 /* Refiltering passes two independent options in this form. The first requests the
    volume's overlaps_changed callback between removals and additions. The second
-   requests a duplicate check on each addition. */
+   requests a duplicate check on each addition. No volume in the game does anything in
+   overlaps_changed. */
 struct s_havok_refilter_flag
 {
 	bool value;
@@ -40,7 +42,8 @@ struct s_havok_refilter_flag
 
 class c_havok_volume_pair_body;
 
-/* The volume receives the other body on entry and exit. The first seven methods
+/* A view of a query volume's virtual functions, with the names of HAVOK_QUERY_VOLUME_METHODS
+   (havok_virtual_methods.h). The volume receives the other body on entry and exit. The first seven methods
    stand in for c_reference_object's methods and the volume's kind and bounds queries. */
 class c_havok_volume_overlap_receiver
 {
@@ -52,8 +55,8 @@ public:
 	virtual void add_referenced_object_slot() {}
 	virtual void kind_slot() {}
 	virtual void get_bounds_slot() {}
-	virtual void pair_added(c_havok_volume_pair_body *other, s_havok_overlap_check_flag check_duplicates) {}
-	virtual void pair_removed(c_havok_volume_pair_body *other) {}
+	virtual void add_body(c_havok_volume_pair_body *other, s_havok_overlap_check_flag check_duplicates) {}
+	virtual void remove_body(c_havok_volume_pair_body *other) {}
 };
 
 /* A body's collidable (its collision record in the world) starts with the shape, key, placement and
@@ -71,7 +74,7 @@ struct s_havok_overlap_pair_endpoint
 {
 	long sweep_box_index;
 	long object_id;
-	long type; // Broad phase type 2 identifies a volume.
+	long type; // k_havok_broadphase_volume_kind (havok_shape_owner.h) for a volume.
 	long filter; // Collision filter key. The low five bits select the collision layer.
 };
 
@@ -104,7 +107,7 @@ public:
 
 	/* Tells each volume about the new pair without checking for a duplicate. */
 	virtual void pair_added(void const *overlap);
-	/* Reports removal even if a listener refused the body on entry. */
+	/* Tells each volume that the pair has ended, even if a listener refused the body on entry. */
 	virtual void pair_removed(void const *overlap);
 };
 
@@ -112,7 +115,8 @@ class c_havok_overlap_query_volume;
 class c_havok_broad_phase_query;
 struct s_havok_volume_filter_owner;
 
-/* After a filter change the world checks each volume against the bodies in its bounds. */
+/* This view of c_havok_world has what a recheck needs. After a filter change the world checks each volume against
+   the bodies in its bounds. */
 class c_havok_volume_refilter
 {
 public:
@@ -121,14 +125,14 @@ public:
 	char collision_dispatcher_and_tolerance[0xd0 - 0xc8];
 	s_havok_volume_filter_owner *filter_owner;
 	char world_before_pair_capacity[0x234 - 0xd4];
-	// The bounds query uses the world's full pair capacity at 0x234.
-	// Bounds updates use the smaller capacity at 0x238.
+	// The room in pairs for the results of the bounds query. Bounds updates use the smaller
+	// update_pair_capacity, which follows it in the world.
 	long pair_capacity;
 
-	/* Rechecks bodies in the volume against the filter. If call_overlaps_changed is true, the volume
-	   receives the callback after removals and before additions, even if the query finds no pairs. */
+	/* Rechecks bodies in the volume against the filter. If call_overlap_callback is true, the volume
+	   receives empty_overlap_callback after removals and before additions, even if the query finds no pairs. */
 	void havok_world_refilter_volume_overlaps(
-		c_havok_overlap_query_volume *object, s_havok_refilter_flag call_overlaps_changed = true);
+		c_havok_overlap_query_volume *volume, s_havok_refilter_flag call_overlap_callback = true);
 };
 
 #endif

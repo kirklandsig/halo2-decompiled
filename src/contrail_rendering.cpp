@@ -207,24 +207,27 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buf
 		}
 		real half_width = width;
 		half_width *= 0.5f;
-		s_ribbon_vertex *outer = &vertex[1];
+		s_ribbon_vertex *far_vertex = &vertex[1];
 		vertex[0].u = u;
 		vertex[0].v = v;
-		outer->u = u;
-		outer->v = texture_scale.j;
+		far_vertex->u = u;
+		far_vertex->v = texture_scale.j;
 
-		// Use the segment to the newer point, except at the newest point, where only the older neighbor exists.
-		point3f first, second;
+		// The two vertices lie on either side of the trail point. near_edge and far_edge are their positions. Near and
+		// far count across the ribbon, along v, not from the camera.
+		// The direction of the ribbon comes from the segment to the newer point, except at the newest point, where
+		// only the older neighbor exists.
+		point3f near_edge, far_edge;
 		vector3f normal;
 		switch (definition->mode)
 		{
 		case _contrail_upright:
-			second.x = point->position.x;
-			second.y = point->position.y;
-			second.z = point->position.z - half_width;
-			first.x = point->position.x;
-			first.y = point->position.y;
-			first.z = point->position.z + half_width;
+			far_edge.x = point->position.x;
+			far_edge.y = point->position.y;
+			far_edge.z = point->position.z - half_width;
+			near_edge.x = point->position.x;
+			near_edge.y = point->position.y;
+			near_edge.z = point->position.z + half_width;
 			if (input->needs_normals)
 			{
 				if (previous)
@@ -263,12 +266,12 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buf
 				normalize2d_fast(&side);
 				real offset_x = side.i * half_width;
 				real offset_y = side.j * half_width;
-				second.x = point->position.x - offset_x;
-				second.y = point->position.y - offset_y;
-				second.z = point->position.z;
-				first.x = point->position.x + offset_x;
-				first.y = point->position.y + offset_y;
-				first.z = point->position.z;
+				far_edge.x = point->position.x - offset_x;
+				far_edge.y = point->position.y - offset_y;
+				far_edge.z = point->position.z;
+				near_edge.x = point->position.x + offset_x;
+				near_edge.y = point->position.y + offset_y;
+				near_edge.z = point->position.z;
 				if (input->needs_normals)
 					normal = *g_real_math_up3d;
 			}
@@ -299,12 +302,12 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buf
 				}
 				cross3f(&view, &direction, &side);
 				normalize3d(&side);
-				second.x = point->position.x - side.i * half_width;
-				second.y = point->position.y - side.j * half_width;
-				second.z = point->position.z - side.k * half_width;
-				first.x = point->position.x + side.i * half_width;
-				first.y = point->position.y + side.j * half_width;
-				first.z = point->position.z + side.k * half_width;
+				far_edge.x = point->position.x - side.i * half_width;
+				far_edge.y = point->position.y - side.j * half_width;
+				far_edge.z = point->position.z - side.k * half_width;
+				near_edge.x = point->position.x + side.i * half_width;
+				near_edge.y = point->position.y + side.j * half_width;
+				near_edge.z = point->position.z + side.k * half_width;
 				if (input->needs_normals)
 				{
 					cross3f(&direction, &side, &normal);
@@ -315,18 +318,18 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buf
 		default:
 			return false;
 		}
-		vertex[0].position.x = first.x;
-		vertex[0].position.y = first.y;
-		vertex[0].position.z = first.z;
-		outer->position.x = second.x;
-		outer->position.y = second.y;
-		outer->position.z = second.z;
+		vertex[0].position.x = near_edge.x;
+		vertex[0].position.y = near_edge.y;
+		vertex[0].position.z = near_edge.z;
+		far_vertex->position.x = far_edge.x;
+		far_vertex->position.y = far_edge.y;
+		far_vertex->position.z = far_edge.z;
 		// Both edges fade together as the viewing angle changes. The flags passed are the low byte of render_flags,
 		// the first field of the definition.
 		color.alpha *= contrail_point_get_angle_fade(&point->position, &normal, (byte const *)&definition->render_flags,
 			input->shader->angle_fade_mode);
 		color.alpha = PIN(color.alpha, 0.0f, 1.0f);
-		outer->color = vertex[0].color = ribbon_pixel(&color);
+		far_vertex->color = vertex[0].color = ribbon_pixel(&color);
 		vertex += k_contrail_vertices_per_point;
 		u += u_step;
 		previous = point;
@@ -355,7 +358,7 @@ struct s_contrail_draw_input
 {
 	s_ribbon_input vertices;
 	long tag;  /* of the bitmap */
-	long bitmap;
+	long bitmap;  /* its index in the tag */
 };
 
 // Sets the texture and render states for a queued ribbon right before it is drawn. contrail_set_shader does nothing
@@ -363,8 +366,8 @@ struct s_contrail_draw_input
 // @retail 0x43720
 void __stdcall contrail_set_draw_state(s_contrail_draw_input *input)
 {
-	// The shader interface takes the tag fields as bytes.
-	contrail_set_shader(input->bitmap, (byte *)input->vertices.shader, input->tag, false);
+	// The shader interface takes the tag fields as bytes. The last argument holds flags, and none is set.
+	contrail_set_shader(input->bitmap, (byte *)input->vertices.shader, input->tag, 0);
 }
 
 // Queues one ribbon of a contrail for sorted drawing. Each of the object's markers that the contrail follows has a

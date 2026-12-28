@@ -7,9 +7,11 @@ struct s_level_cluster;
 union vector3f;
 struct s_fog_accumulator;
 
-/* Returns a sky tag and writes its scenario slot, or NONE for both if no sky is selected.
+/* Chooses the sky that supplies the fog of a cluster.
+   Returns its tag and writes its scenario slot, or NONE for both if no sky is selected.
    An explicit fog slot in range wins even if its tag is NONE. An out-of-range slot goes straight
-   to the structure fallback. Only a fog slot of NONE lets the visible sky try first, and that sky
+   to the structure fallback, the sky that the scenario names for the loaded structure.
+   Only a fog slot of NONE lets the visible sky try first, and that sky
    must allow use as a default. */
 long __fastcall cluster_choose_fog_sky(s_level_cluster const *cluster, long *sky_index);
 

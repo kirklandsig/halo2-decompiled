@@ -7,8 +7,9 @@
 #include "havok_query_transform.h"
 #include "havok_virtual_methods.h"
 
-/* The factory and constructor share this virtual table. The allocated capsule has the same layout
-   as c_physics_capsule_shape in tag data, so its queries can use that class's methods. */
+/* A capsule on the heap, made by the factory havok_capsule_type_create. It has the same layout
+   as c_physics_capsule_shape in tag data, so its queries can use that class's methods.
+   The factory and constructor share this virtual table. */
 class c_havok_allocated_capsule : public c_havok_rounded_shape_base
 {
 public:

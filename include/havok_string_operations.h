@@ -5,7 +5,8 @@
 
 #include <stdarg.h>
 
-/* Both formatters return the formatted length, or a negative value on overflow. If the output
+/* Both functions write formatted text to buffer, at most count bytes.
+   They return the formatted length, or a negative value on overflow. If the output
    fills all count bytes there is no terminating zero. */
 int __cdecl havok_string_format_argument_list(char *buffer, unsigned int count, char const *format, va_list arguments);
 int __cdecl havok_string_format_with_limit(char *buffer, unsigned int count, char const *format, ...);
@@ -18,7 +19,8 @@ void __cdecl havok_string_copy_bounded(char *destination, char const *source, un
 /* The length counts bytes before the first zero byte. */
 unsigned int __cdecl havok_string_get_length(char const *string);
 
-/* Searches through the terminating zero and returns the last match or null. */
+/* Returns a pointer to the last occurrence of the character in the string, or null if there is none.
+   The search includes the terminating zero. */
 char *__cdecl havok_string_find_last_character(char const *string, int character);
 
 /* Copies count bytes from source to destination. The two regions may overlap. */

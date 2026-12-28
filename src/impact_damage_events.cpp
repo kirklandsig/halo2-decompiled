@@ -112,7 +112,7 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 		entry->position = contact->position;
 		entry->direction = contact->normal;
 		vector3f_normalize_or_default(&entry->direction, g_real_math_forward3d);
-		entry->attack_category = _damage_collision;
+		entry->damage_kind = _damage_collision;
 		// This form stands to match the original's code.
 		s_collision_damage_material material = *(s_collision_damage_material const *)&contact->material_b;
 		*(s_collision_damage_material *)&entry->material_index = material;
@@ -146,7 +146,7 @@ bool havok_component_last_impact_is_recent(s_havok_component const *component)
 }
 
 /* The damage event of a hit that takes effect at once, with the fields of s_damage_event in the same places.
-   This view initializes the material as a short and writes the whole category byte.
+   This view initializes the material as a short and writes the whole damage kind byte.
    Fields that this file leaves as damage_event_initialize set them stand as bytes named for their contents.
    s_collision_damage_entry begins the same way and names each one. */
 struct s_collision_damage_event
@@ -163,8 +163,8 @@ struct s_collision_damage_event
 	byte feedback_scale_through_remaining_vitality[0x7c - 0x58];
 	short material_index;
 	byte shot_identifier_and_material_response[6];
-	byte attack_category;
-	byte unused_after_attack_category[3];
+	byte damage_kind;
+	byte unused_after_damage_kind[3];
 
 	s_collision_damage_event() : material_index(NONE) {}
 };
@@ -179,7 +179,7 @@ CHECK_OFFSET(s_collision_damage_event, feedback_scale_through_remaining_vitality
 	offsetof(s_collision_damage_entry, feedback_scale));
 CHECK_OFFSET(s_collision_damage_event, shot_identifier_and_material_response,
 	offsetof(s_collision_damage_entry, shot_identifier));
-CHECK_OFFSET(s_collision_damage_event, attack_category, 0x84);
+CHECK_OFFSET(s_collision_damage_event, damage_kind, 0x84);
 
 /* True within 0.35 seconds of last_impact_time, rounded to ticks.
    The time test is duplicated to match the original's code. */
@@ -231,7 +231,7 @@ bool havok_collision_apply_speed_damage(long object_index, point3f const *positi
 					((s_collision_damage_globals *)g_globals_tag)->collision_damage->tag_index);
 				real damage_scale = (maximum_impulse - limits->contact_impulse_bounds.lo) * (upper - lower) /
 					(limits->contact_impulse_bounds.hi - limits->contact_impulse_bounds.lo) + lower;
-				event.attack_category = _damage_collision;
+				event.damage_kind = _damage_collision;
 				event.scale = lower > damage_scale ? lower : damage_scale > upper ? upper : damage_scale;
 				event.origin = *position;
 				event.position = *position;
@@ -324,7 +324,7 @@ bool havok_collision_apply_transferred_damage(point3f const *position, long targ
 					{
 						s_collision_damage_event event;
 						damage_event_initialize((s_damage_event *)&event, damage_index);
-						event.attack_category = _damage_collision;
+						event.damage_kind = _damage_collision;
 						if (striker_definition->model_tag_index != NONE)
 						{
 							s_model_tag_view *model = (s_model_tag_view *)
@@ -333,7 +333,7 @@ bool havok_collision_apply_transferred_damage(point3f const *position, long targ
 							{
 								s_collision_damage_info *info = (s_collision_damage_info *)model->damage_info;
 								if (info->collision_category)
-									event.attack_category = info->collision_category |
+									event.damage_kind = info->collision_category |
 										k_damage_collision_modifier_bits;
 							}
 						}

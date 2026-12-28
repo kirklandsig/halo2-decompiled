@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* The priority and the start of the retreat behavior (type 0x3a), in which an actor runs from its threat. Its
+/* The priority and the start of the retreat behavior (_behavior_retreat), in which an actor runs from its threat. Its
    handler, g_actor_behavior_retreat, is in actor_behavior_retreat.cpp. */
 
 #include "base_definitions.h"
@@ -11,9 +11,10 @@
 #include "actor_behavior_retreat.h"
 #include "props.h"
 
-enum { k_retreat_start_callout = 0x42 };
+// The line that the actor speaks as it starts to run.
+enum { _dialogue_retreat_start = 0x42 };
 
-// Gives priority 3 while the actor sees its threat and the threat is one that it can keep track of.
+// Gives k_retreat_priority while the actor sees its threat and can keep track of it, otherwise no priority.
 // @retail 0x1afde0
 short __stdcall actor_behavior_retreat_priority(long actor_index)
 {
@@ -32,8 +33,9 @@ short __stdcall actor_behavior_retreat_priority(long actor_index)
 
 // Starts the retreat and returns true if the actor has a current threat or a remembered threat actor.
 // A remembered actor alone requires an initialized route.
-// Preserves the threat actor and minimum duration set by provoke ally. Otherwise uses the current threat
-// and sets no minimum. Even a failed start stops the actor using search areas.
+// The provoke ally behavior (actor_behavior_provoke_ally.cpp) can fill in the route before the start with
+// the actor to flee from and a minimum duration. The start preserves both. Otherwise it uses the current
+// threat and sets no minimum. Even a failed start stops the actor using search areas.
 // @retail 0x1afe50
 bool __stdcall actor_behavior_retreat_start(long actor_index, s_slot *slot)
 {
@@ -56,11 +58,11 @@ bool __stdcall actor_behavior_retreat_start(long actor_index, s_slot *slot)
 			state->is_initialized = true;
 		}
 		state->dialogue_delay_ticks = 0;
-		state->search_flag_byte = 0;
+		state->unused_search_flag_byte = 0;
 
 		long unit_index = actor_get(actor_index)->unit_index;
 		if (unit_index != NONE)
-			vocalization_request(k_retreat_start_callout, unit_index, NONE, NONE, NONE, NULL);
+			vocalization_request(_dialogue_retreat_start, unit_index, NONE, NONE, NONE, NULL);
 	}
 	return result;
 }

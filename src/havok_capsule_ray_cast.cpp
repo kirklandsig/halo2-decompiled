@@ -3,8 +3,8 @@
 // Its two searches find the closest points of two infinite lines and the point on a segment
 // closest to a given point.
 // The capsule has a cylindrical side and a hemisphere at each end.
-// The shuffle masks 0, 0x55 and 0xaa repeat the first, second and third components respectively
-// in all four lanes.
+// k_shuffle_splat_x, k_shuffle_splat_y and k_shuffle_splat_z repeat the first, second and third
+// components respectively in all four lanes.
 
 #include "havok_shuffle_orders.h"
 #include "havok_shape_type_names.h"
@@ -105,7 +105,8 @@ void c_havok_segment_point_query::havok_segment_closest_point(__m128 const &poin
 static __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
 // The ray meets each end cap as a sphere. This view of c_havok_sphere_shape in havok_sphere_shape.cpp has only the
-// user value, the radius after it and the constructor to match the original's code.
+// user value, the radius after it and the constructor to match the original's code. The define gives the view the
+// real class name, because the constructor it calls is the one defined in that file.
 #define c_havok_end_cap_sphere_view c_havok_sphere_shape
 class c_havok_end_cap_sphere_view : public c_reference_object
 {
@@ -119,7 +120,8 @@ public:
 
 #include "havok_sphere_cast.h"
 
-// a segment cast at an end cap, as the sphere's cast takes it
+// A segment cast at an end cap. The sphere's cast reads only start and end, the two fields of s_havok_segment.
+// The two words after them are the filter fields of s_havok_collection_ray_input. Nothing here reads them.
 struct s_havok_capsule_cap_ray
 {
 	__m128 start;
@@ -266,7 +268,7 @@ s_havok_sphere_cast_answer c_havok_capsule_cast_view::havok_capsule_cast_segment
 	{
 		return s_havok_sphere_cast_answer(false);
 	}
-	// The sphere's cast takes a sphere at the origin, so the segment is moved there with the end point.
+	// The sphere's cast takes a sphere at the origin, so the segment is shifted to bring the end cap's center there.
 	s_havok_capsule_cap_ray cap;
 	cap.filter = 0;
 	if (entry_along <= 0.0f)

@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
-// The multisphere agent reports a point on the rounded triangle for each sphere within tolerance.
+// The agent for a multisphere (up to eight spheres in one shape) and a triangle reports a point on the rounded
+// triangle for each sphere within tolerance.
 // It measures distances in world space using the triangle terms cached at creation.
+// The terms are edge and area measures that turn a point into weights for the three corners.
 
 #include "havok_multisphere_triangle.h"
 #include "havok_timer_marks.h"

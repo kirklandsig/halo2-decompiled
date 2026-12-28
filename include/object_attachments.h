@@ -19,7 +19,7 @@ struct s_object_attachment_view
 	long parent_index;  /* NONE for a root object */
 	signed char attached_node_index;
 	byte unknown19[0x64 - 0x19];
-	point3f position;  /* relative to the selected parent node */
+	point3f position;  /* relative to the parent's node attached_node_index, or in world space without a parent */
 	byte unknown70[0xc0 - 0x70];
 	union
 	{
@@ -43,7 +43,8 @@ CHECK_OFFSET(s_object_attachment_view, attached_node_index, 0x18);
 CHECK_OFFSET(s_object_attachment_view, position, 0x64);
 CHECK_OFFSET(s_object_attachment_view, rigid_body_flags, 0xc0);
 
-/* The object pointer in s_object_header_datum selects the script view above. */
+/* An entry of the object table, the same record as s_object_header_datum. It names only the pointer to the
+   object, which it gives the type of the view above. */
 struct s_object_attachment_header
 {
 	byte unknown00[8];

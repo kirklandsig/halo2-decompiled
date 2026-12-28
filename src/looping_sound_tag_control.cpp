@@ -1,8 +1,11 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Scripts select and stop one active instance of a looping sound by tag.
-   Starting a loop can also request fades for other tags found on ambient or detached
+/* Several loops can play the same looping sound tag. One of them is the active instance, which scripts
+   control by naming the tag. This file marks the active instance, stops it and fades out music.
+   Starting a loop can request fades for other tags found on ambient or detached
    loops with music tracks. The sound mix sets the duration of a timed fade.
-   Without a sound mix the fade lasts four seconds. */
+   Without a sound mix the fade lasts four seconds.
+   The stop commands of scripts use a copy of looping_sound_stop_with_mode in
+   object_looping_sound_playback.cpp. */
 
 #include "base_definitions.h"
 #include "globals.h"

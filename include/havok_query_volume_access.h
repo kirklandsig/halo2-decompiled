@@ -70,7 +70,7 @@ public:
 	virtual void get_bounds_slot() = 0;
 	virtual void add_body_slot() = 0;
 	virtual void remove_body_slot() = 0;
-	virtual void empty_overlap_callback_slot() = 0;
+	virtual void overlaps_changed_slot() = 0;
 	virtual void cast_bodies_slot() = 0;
 	virtual void query_closest_points_slot() = 0;
 	virtual void query_penetrations(c_contact_callback *callback) = 0;

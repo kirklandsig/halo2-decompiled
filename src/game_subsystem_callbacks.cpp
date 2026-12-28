@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Lists the functions each subsystem calls at the start and end of the program, a map or a part of a level.
+/* Lists the functions of each subsystem that the game calls at the start and end of the program, a map or a part
+   of a level.
    The table also lists which subsystems need notice before a level section changes or when the visible
    or active areas change. */
 
@@ -86,6 +87,10 @@
 // for the program, a map and a section of the level called a structure BSP.
 // The last three functions run before a BSP change, when visible clusters change and when active
 // clusters change. Clusters are areas within the section.
+// The row order also fixes the layout of a saved game, because many initialize functions reserve a block of
+// the game state. That memory exists before the first row runs. game_start_subsystems calls
+// game_state_allocate_storage first, so the call from its row below changes nothing.
+// A row that holds only callback_empty and NULL does no work.
 s_subsystem_callbacks const g_game_subsystem_callback_table[k_game_subsystem_count] =
 {
 	{ transport_layer_create, transport_dispose, NULL, NULL, NULL, NULL, NULL, NULL, NULL },

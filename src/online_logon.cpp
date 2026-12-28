@@ -148,6 +148,7 @@ void online_get_service_ids(DWORD *service_ids)
 
 // Gets the accounts stored on the console and its memory units and returns their count.
 // users must have room for k_maximum_stored_users accounts.
+// The two clock reads around the call go unused. They stand to match the original's code.
 // @retail 0x6c800
 DWORD online_get_users(XONLINE_USER *users)
 {
@@ -220,7 +221,7 @@ byte online_passcode_from_button(byte button)
 void online_presence_build(s_online_presence *presence, const s_online_presence_source *source)
 {
 	*(dword *)presence = 0;
-	presence->magic = k_online_presence_signature;
+	presence->signature = k_online_presence_signature;
 
 	byte time = 0;
 	if (source->state_minutes > 0)
@@ -280,7 +281,7 @@ void online_disconnect_from_service_20(void)
 	for (long i = 0; i < k_online_service_count; i++)
 	{
 		if (g_online_logon_service_table[i].service_id == k_online_service_20)
-			found = g_online_logon_service_table[i].connect;
+			found = g_online_logon_service_table[i].is_available;
 	}
 	if (found)
 	{

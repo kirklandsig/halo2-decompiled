@@ -9,6 +9,7 @@
 /* A collision tree (BSP) divides space with planes. The low byte of its key selects the node transform. */
 #define k_bsp_key_node_mask 0xff
 
+struct s_bsp3d;
 struct s_model_tag_view;
 struct s_collision_model_regions_view;
 
@@ -19,8 +20,8 @@ struct s_collision_model_lookup
 	long object_index;
 	s_model_tag_view *model_tag_data;
 	s_collision_model_regions_view *collision_model_definition;
-	void *region_permutations;
-	void *matrices_by_node;
+	signed char *region_permutations; /* one for each region of the model */
+	transform4x3f *matrices_by_node; /* one for each node of the model */
 
 	/* Returns true if it finds both models and fills in the object's region choices and node transforms.
 	   If either model is missing, it returns false and leaves the lookup untouched. */
@@ -44,7 +45,7 @@ struct s_collision_model_walk
 			byte region_index;
 		};
 	};
-	void *current_bsp;
+	s_bsp3d *current_bsp;
 
 	/* Returns true if it selects another BSP and sets current_bsp and bsp_key to identify it.
 	   At the end it clears current_bsp, sets bsp_key to NONE and returns false. */
@@ -56,7 +57,7 @@ struct s_model_collision_mappings;
 
 /* Returns a pointer to the collision BSP selected by the region, permutation and BSP bytes of the key.
    Ignores the node byte. */
-void *__fastcall collision_model_object_resolve_bsp_key(s_collision_model_lookup *lookup, dword bsp_key);
+s_bsp3d *__fastcall collision_model_object_resolve_bsp_key(s_collision_model_lookup *lookup, dword bsp_key);
 
 /* Prepares the iterator to visit the BSPs selected by the object's region permutations.
    The first advance() selects the first BSP.

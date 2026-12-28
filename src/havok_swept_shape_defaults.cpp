@@ -3,7 +3,7 @@
 // The caller must supply the child before creating the shape.
 #include <new>
 #include "havok_swept_shape_defaults.h"
-#include "havok_sweep_settings.h"
+#include "havok_shape_descriptions.h"
 
 // The descriptor builds the same five words as s_havok_sweep_settings with an inline constructor.
 struct s_havok_default_sweep_settings : s_havok_radius_description

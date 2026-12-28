@@ -36,6 +36,8 @@ enum e_material_variant_slot
 	_material_effect_variant_sliding = 4
 };
 
+/* The events of a material effects tag. Each value is an index into s_material_effects_definition::events.
+   Events 10 to 14, for hits, sliding and rolling, are in material_impact_response.h. */
 enum e_material_effect_event
 {
 	_material_effect_footstep_slow = 0,
@@ -66,7 +68,6 @@ enum e_material_effect_slot
 
 enum
 {
-	_camera_distance_unscaled = 0,
 	_impact_effect_non_deterministic = 0
 };
 
@@ -507,7 +508,8 @@ void material_effects_select_tags(
 	}
 }
 
-/* Passing NONE as the source material limits the search to the supplied tag. */
+/* The index that stands for no material. material_effects_play passes it as the source material,
+   which limits the search to the supplied tag. */
 short g_surface_material_none = NONE;
 
 // Plays the sounds and effects for an event on the material that was hit.

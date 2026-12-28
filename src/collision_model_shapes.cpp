@@ -23,14 +23,15 @@ void collision_model_construct_shapes(long tag_index)
 			s_permutation_physics_shapes *permutation = &region->permutations[permutation_index];
 			for (long bsp_index = 0; bsp_index < permutation->bsp_tree_count; bsp_index++)
 			{
-				// This reads permutation->bsps[bsp_index].data. The address is computed in bytes from the
+				// This reads permutation->bsps[bsp_index].bsp. The address is computed in bytes from the
 				// start of the list to match the original's code.
 				byte *bsp_entries = (byte *)permutation->bsps;
 
 				// The builder takes the address of the matching tree storage as a long.
 				collision_bsp_construct_shapes(
-					(long)(permutation->bsp_trees + bsp_index * (long)sizeof(s_bsp_shape_storage)),
-					bsp_entries + bsp_index * k_collision_model_bsp_entry_size + k_collision_model_bsp_data_offset);
+					(long)&permutation->bsp_trees[bsp_index],
+					bsp_entries + bsp_index * (long)sizeof(s_collision_model_bsp_entry) +
+						(long)offsetof(s_collision_model_bsp_entry, bsp));
 			}
 		}
 	}

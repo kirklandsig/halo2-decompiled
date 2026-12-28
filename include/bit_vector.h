@@ -1,5 +1,6 @@
-/* Tests and sets individual flags and intersects two bit vectors. Bits start at zero in the low end of
-   the first dword. Pass false to clear a bit. Indices must be within the storage. */
+/* Tests and sets single bits in a byte, a word, a dword or a bit vector (an array of dwords with one bit per
+   element), and intersects two bit vectors. Bit 0 is the lowest bit of the first dword. A setter clears the bit
+   if value is false. No function checks that the bit lies within the storage. */
 
 #ifndef BIT_VECTOR_H
 #define BIT_VECTOR_H
@@ -10,17 +11,20 @@
 #define k_bit_vector_dword_bits 32
 #define k_bit_vector_dword_mask 31
 
+/* Tells whether a bit of the vector is set. */
 static inline bool bit_vector_test(dword const *vector, long bit)
 {
 	return (vector[bit >> k_bit_vector_dword_shift] & (1 << (bit & k_bit_vector_dword_mask))) != 0;
 }
 
+/* Tells whether a bit of one dword is set. */
 static inline bool field_bit_test(dword flags, long bit)
 {
 	bool result = TEST_FIELD_BIT((flags >> bit) & 1);
 	return result;
 }
 
+/* Sets or clears a bit of the vector. */
 static inline void bit_vector_set(dword *vector, long bit, bool value)
 {
 	dword *word = &vector[bit >> k_bit_vector_dword_shift];
@@ -30,6 +34,7 @@ static inline void bit_vector_set(dword *vector, long bit, bool value)
 		*word &= ~(1 << (bit & k_bit_vector_dword_mask));
 }
 
+/* Sets or clears one of the 8 bits of a byte. */
 static inline void byte_flags_set(byte *flags, long bit, bool value)
 {
 	if (value)
@@ -38,6 +43,7 @@ static inline void byte_flags_set(byte *flags, long bit, bool value)
 		*flags &= ~(1 << bit);
 }
 
+/* Sets or clears one of the 16 bits of a word. */
 static inline void word_flags_set(word *flags, long bit, bool value)
 {
 	if (value)
@@ -50,9 +56,9 @@ static inline void word_flags_set(word *flags, long bit, bool value)
    Either input can also be the result. */
 void __fastcall bit_vector_intersect(dword *result, dword *first_bits, dword *second_bits, long bit_count);
 
-/* The setters set or clear one bit, and bit_vector_has_bit returns true if the bit is set.
-   Bit numbers start at zero. The setters take bits 0 to 31 in a dword or 0 to 15 in a word.
-   The test takes a bit number across an array of dwords. */
+/* dword_flag_set and word_flag_set set or clear one bit. bit_vector_has_bit tells whether a bit of the vector is set.
+   The last two do the same as word_flags_set and bit_vector_test above. They are functions of their own in the
+   original, so both forms stand. All three are defined in object_baked_lighting.cpp. */
 void __fastcall dword_flag_set(dword *flags, long bit, bool value);
 void __fastcall word_flag_set(word *flags, long bit, bool value);
 bool __fastcall bit_vector_has_bit(const dword *flags, long bit);

@@ -177,7 +177,7 @@ bool marker_list_build_for_item(s_marker_list *list, s_color_bits const *color, 
 	list->never_fades = true;
 	list->has_border = false;
 	list->label_index = k_hud_marker_label_index;
-	item_get_carried_position(item_index, &list->position);
+	item_get_position_or_carrier_head(item_index, &list->position);
 	list->base_height = k_ball_marker_height;
 	list->maximum_lift = k_marker_default_maximum_lift;
 	list->screen_height_offset = 0.0f;

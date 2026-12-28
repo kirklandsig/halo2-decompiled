@@ -128,8 +128,9 @@ public:
 		c_havok_shape_collection const *container, long key) const = 0;
 };
 
-/* havok_bounded_ray_cast.cpp transforms the endpoints into the shape's frame.
-   This view gives the optional filter its child test interface. */
+/* The ray of a collection query: two endpoints in the shape's frame, a collision filter key and an
+   optional filter. havok_bounded_ray_cast.cpp transforms the endpoints into that frame.
+   The filter decides which children to test. Without a filter, the ray tests every child. */
 struct s_havok_collection_ray_input
 {
 	__m128 from;

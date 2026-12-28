@@ -1,5 +1,7 @@
-/* Applies collision damage to objects and breakable surfaces. A faster moving object with the
-   strongest qualifying movable-object impulse can also pass its damage owner to the struck object. */
+/* Applies collision damage to objects and breakable surfaces. The struck object can also take over the
+   damage owner of the movable object that hits it with the strongest impulse. The damage owner gets the
+   credit for the damage. The other object must be able to deal collision damage and must move faster
+   than the struck object. */
 
 #ifndef HAVOK_COMPONENT_COLLISION_DAMAGE_H
 #define HAVOK_COMPONENT_COLLISION_DAMAGE_H

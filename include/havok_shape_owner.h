@@ -1,4 +1,6 @@
-/* A world object stores broad-phase information for tracking possible overlaps
+/* A world object is the common base of entities and query volumes. c_havok_world_shape_owner, at the end, is the
+   whole object. The broad phase searches for objects whose bounding boxes overlap.
+   A world object stores broad-phase information for tracking possible overlaps
    and key-value properties.
    If it has a collision shape, it holds a reference to that shape. */
 
@@ -10,9 +12,10 @@
 #include "havok_world_object_descriptions.h"
 #include "havok_collidable_body.h"
 
+/* The broad-phase type of a query volume. A rigid body has type 1, _havok_collidable_kind_rigid_body. */
 enum { k_havok_broadphase_volume_kind = 2 };
 
-/* The object counts properties in elements. The high capacity bit marks storage owned elsewhere. */
+/* The array of an object's properties. The high bit of capacity_and_flags marks storage that the array does not own. */
 class c_havok_object_property_array
 {
 public:
@@ -42,7 +45,8 @@ struct s_havok_owned_property_array : public c_havok_object_property_array
 	}
 };
 
-/* The first three words match s_havok_broadphase_record. This view also includes the filter
+/* An object's broad-phase handle (sweep box index, object ID and type) and its collision filter.
+   The first three words match s_havok_broadphase_record. This view also includes the filter
    that follows the handle and initializes the type directly.
    Contact callbacks read these fields on the root through s_contact_body_view in contact_shape.h. */
 struct s_havok_broadphase_filter_info
@@ -91,10 +95,10 @@ public:
 
 	long world; /* Zero until the object joins a world. */
 	s_havok_world_collidable collidable;
-	s_havok_owned_property_array elements;
+	s_havok_owned_property_array properties;
 
-	/* Drop the shape reference before releasing the property array. If the last reference goes,
-	   shapes in the map's tag data keep a count of one. Other shapes are destroyed. */
+	/* Drops the shape reference before the property array is released. A shape that loses its last reference
+	   is destroyed, except one in the map's tag data, which keeps a count of one. */
 	virtual ~c_havok_world_shape_owner();
 	virtual void *get_type_descriptor();
 };

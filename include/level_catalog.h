@@ -51,8 +51,8 @@ long __fastcall level_first_multiplayer_map();
 /* Returns the first matching entry, or NULL. A map ID of NONE requests the first free slot. */
 s_multiplayer_level_entry *__fastcall level_find_multiplayer_map(long map_id);
 
-/* Return the campaign or multiplayer menu list. Both lookups give NULL if the shared
-   menu definitions are absent. */
+/* Return the campaign or multiplayer menu list, a pool of s_level_datum records (level_definitions.h).
+   Both lookups give NULL if the shared menu definitions are absent. */
 s_record_pool *__fastcall level_get_campaign_list();
 
 s_record_pool *__fastcall level_get_multiplayer_list();

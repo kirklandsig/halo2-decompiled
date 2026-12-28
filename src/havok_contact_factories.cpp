@@ -1,4 +1,7 @@
 // @flags /O2 /GL-
+// The constructor of the factory that makes contact managers with a constraint. Its create function is in
+// havok_contact_constraint_lifetime.cpp. The factory for managers that only report contacts is in
+// havok_contact_manager_operations.cpp.
 
 #include "havok_contact_factories.h"
 

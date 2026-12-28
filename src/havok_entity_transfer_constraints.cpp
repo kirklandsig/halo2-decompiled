@@ -18,7 +18,8 @@ enum
 	k_havok_action_entity_stack_capacity = 0x10
 };
 
-// Both the body's current island and the fixed island track solver storage for their constraints.
+// The island that owns a constraint: the body's current island or the fixed island. Its view stands below.
+// Both islands track solver storage for their constraints.
 class c_havok_constraint_transfer_owner;
 
 // This view of c_havok_constraint in havok_constraint_types.h needs only kind and get_info, which is info there.
@@ -105,6 +106,7 @@ CHECK_OFFSET(c_havok_indexed_island_entity, actions, 0x94);
 HAVOK_GROWABLE_ARRAY(s_havok_pending_detachments, c_havok_indexed_island_entity *);
 
 // This view of c_havok_entity_remover in havok_entity_reinsertion.h has the fixed island and the queue of removals.
+// The macro turns the name of the view into c_havok_entity_remover, so the methods below belong to that class.
 #define c_havok_entity_transfer_view c_havok_entity_remover
 class c_havok_entity_transfer_view
 {
@@ -124,8 +126,8 @@ public:
 };
 #undef c_havok_entity_transfer_view
 
-// Returns true if the world detaches the entity from the broad phase and its island immediately for reinsertion.
-// The broad phase tracks possible collisions by box overlap.
+// Detaches the entity from the broad phase and its island so that the world can reinsert it.
+// Returns true if this happens immediately. The broad phase tracks possible collisions by box overlap.
 // Immediate detachment finishes pending island merges, keeps the world's reference and skips removal notifications.
 // A locked world queues removal and returns false. The queue later runs the usual removal only if the entity
 // still belongs to an island. The queue releases its reference either way.

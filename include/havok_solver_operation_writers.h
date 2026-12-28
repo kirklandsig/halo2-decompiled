@@ -1,5 +1,8 @@
-/* Defines how joint and contact builders address their shared solver rows and operations.
-   It also declares the joint header writer and the type used to store solver callbacks. */
+/* Defines the cursors with which joint and contact builders write rows and operations for the physics solver.
+   A row describes one direction in which two bodies act on each other. An operation tells the solver how to
+   use the rows. havok_solver_rows.h has the layouts of both.
+   This file also declares the joint header writer and the type used to store solver callbacks. The other
+   writers in havok_solver_operation_writers.cpp are declared in havok_constraint_builders.h. */
 
 #ifndef HAVOK_SOLVER_OPERATION_WRITERS_H
 #define HAVOK_SOLVER_OPERATION_WRITERS_H

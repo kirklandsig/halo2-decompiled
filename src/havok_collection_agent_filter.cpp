@@ -39,7 +39,8 @@ void c_havok_collection_agent::havok_collection_agent_update_filter(s_havok_list
 	s_havok_collection_child_buffer buffer;
 	child.placement = collection_body->placement;
 	child.parent = collection_body;
-	// The list interface supplies the parent body. This collection visits children by key.
+	// The body record is shared with the shape list agent, so it types its shape as a shape list.
+	// The shape here is a collection, which gives its children by key and not by index.
 	c_havok_keyed_shape_collection const *shape = (c_havok_keyed_shape_collection const *)collection_body->shape;
 	long count = shape->child_count();
 	long key = shape->first_key();

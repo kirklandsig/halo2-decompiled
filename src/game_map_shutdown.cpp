@@ -33,6 +33,7 @@ void main_unload_current_map(void)
 	}
 
 	// Only a loaded map owns a scenario. The interface can have a texture cache alone.
+	// Lowering heap_depth pops the heap of either one and releases all its allocations at once.
 	switch (g_main_map_state)
 	{
 	case _main_map_no_heap:
@@ -41,7 +42,7 @@ void main_unload_current_map(void)
 		main_map_unload_caches();
 		scenario_release_and_structure();
 		break;
-	// State 4 has the same cleanup, though no map loader selects it.
+	// This state has the same cleanup, though no map loader selects it.
 	case _main_map_unused_with_caches:
 		main_map_unload_caches();
 		scenario_release_and_structure();

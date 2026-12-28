@@ -57,7 +57,7 @@
 #include "game_loop.h"
 #include "render_queue.h"
 #include "render_queue_sources.h"
-#include "flexible_surface_calls.h"
+#include "material_surface_passes.h"
 #include "value_limits.h"
 #include "port_differences.h"
 #include "weapon_objective_type.h"

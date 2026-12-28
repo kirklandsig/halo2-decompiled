@@ -23,7 +23,10 @@ void __fastcall effect_sprite_set_attribute_slots(void);
 bool __fastcall particle_sprite_bind_shader_pass(
 	long tag, transform4x3f const *matrix, long variant, long stage, long pass);
 
-/* Draws four corners with shared attributes and a blend between two texture frames.
+/* Draws one sprite, a quad whose four corners share all attributes.
+   direction is the velocity of a particle or the forward vector of a beam.
+   size scales the quad and angle turns it, in radians.
+   A frame_blend of 0 shows the primary texture frame and 1 the secondary.
    Each bounds array holds four reals in order, the corner's x and y, then width and height.
    A negative texture width or height flips that axis.
    Skips the quad if drawing is disabled or the push buffer has no room. */

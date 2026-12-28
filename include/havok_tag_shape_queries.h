@@ -1,5 +1,6 @@
-/* A sphere, a capsule or a transform in tag data has the layout of the library's own shape. The shapes in
-   physics_part_tables.cpp pass these queries on to the library. */
+/* Declares the library's functions that answer queries about spheres, capsules and transform shapes.
+   A sphere, a capsule or a transform in tag data has the layout of the library's own shape, so the shapes in
+   physics_part_tables.cpp pass their queries on to these functions. */
 
 #ifndef HAVOK_TAG_SHAPE_QUERIES_H
 #define HAVOK_TAG_SHAPE_QUERIES_H

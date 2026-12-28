@@ -1,6 +1,6 @@
 /* A weapon turns the holder's input into shots, reloads and animations. It spends ammunition and builds
    heat during its tick, then fires pending shots after objects move. A replayed network event
-   fires its pending shots immediately. s_weapon_firing_view covers the shared part of the weapon
+   attempts its shot and fires it immediately. s_weapon_firing_view covers the shared part of the weapon
    object. The full s_weapon in weapons.cpp adds the graph, clip and playback time for the
    holder's animation.
    The enumerations before it name its states and those of its magazines, triggers and barrels. */
@@ -138,10 +138,11 @@ enum
 		k_weapon_control_dry_fire | k_weapon_control_third
 };
 
-/* A unit queries its current weapon for these model inputs, translating only the first ID. */
+/* A unit queries its current weapon for these model inputs. Its own ID for the first one is another
+   (_unit_function_weapon_output in unit_object_type.cpp). The second ID serves both. */
 enum
 {
-	_unit_function_shot_or_charge = 0xc000569,
+	_weapon_function_shot_charge_or_heat = 0xc000569,  /* the strongest of the three */
 	_unit_function_barrel_accumulator = 0xb0005a9
 };
 
@@ -216,8 +217,10 @@ struct s_weapon_firing_view
 			word has_pending_shot : 1;
 			word is_overheated : 1;
 			word has_started_overheat_recovery : 1;
-			word fired_second_barrel : 1;
-			word played_switch_effect : 1;
+			/* The second barrel of a _weapon_style_second_barrel_overheat weapon has fired. The next overheat
+			   clears this and leaves the overheat animation to the end of the firing animation. */
+			word second_barrel_overheat_pending : 1;
+			word switch_effect_handled : 1;  /* until the next switch command. Set even if the tag has no effect */
 			word draw_delay_elapsed : 1;
 			word is_objective : 1;
 			word : 9;
@@ -308,8 +311,9 @@ extern s_weapon_type_definition_view g_object_type_weapon;
    reserve suffice. */
 bool __fastcall weapon_has_ammunition(long weapon_index);
 
-/* Cycles from NONE through the available zoom levels and back to NONE.
-   A busy magazine leaves the level unchanged. Other invalid inputs normally give zero. */
+/* Returns the zoom level that follows zoom_level, from NONE through the levels and back to NONE.
+   A busy magazine leaves the level unchanged. Without zoom levels NONE stays NONE. Any other level that
+   the weapon does not have gives zero. */
 short __fastcall weapon_get_next_zoom_level(long weapon_index, short zoom_level);
 
 /* Tells whether the weapon has a zoom level to go to and no magazine is busy. */
@@ -334,7 +338,7 @@ bool __fastcall weapon_is_ready_to_track(long weapon_index);
    still allow the carrier to stow it when entering a vehicle. */
 bool __fastcall weapon_cannot_be_put_away(long weapon_index);
 
-/* Tells whether the weapon has melee reach and can lunge at a distant unit with full aim.
+/* Tells whether the weapon has longer melee reach and lunges when its holder fires at a distant unit with full aim.
    NONE gives false. */
 bool __fastcall weapon_is_melee_weapon(long weapon_index);
 
@@ -386,14 +390,16 @@ void __fastcall weapon_trigger_set_forced_down(long weapon_index, long trigger_i
 bool __fastcall weapon_has_infinite_ammunition(long weapon_index);
 
 /* Counts the reserve rounds for a magazine. Unless weapon_only is set, those of the holder's other weapons
-   of the same kind count too. With unlimited ammunition every weapon counts as having a full reserve. */
+   of the same kind count too. With unlimited ammunition every weapon counts as having a full reserve if its
+   definition has the magazine. */
 long __fastcall weapon_get_reserve_rounds(long magazine_index, long weapon_index, bool weapon_only);
 
 /* Counts the rounds for a magazine, loaded and in reserve. weapon_only has the same meaning as in
    weapon_get_reserve_rounds. */
 long __fastcall weapon_get_total_rounds(long magazine_index, long weapon_index, bool weapon_only);
 
-/* Starts the first stage of recovery after a burst, when the barrel cannot fire. */
+/* Starts the first stage of the barrel's recovery, when it cannot fire. That follows a burst, any attempt to put
+   the weapon away and an attempted shot from the network. */
 void __fastcall weapon_barrel_begin_recovery(long weapon_index, short barrel_index);
 
 /* Sets the holder's commands and trigger pull (0 to 1) for the next tick.
@@ -408,8 +414,9 @@ void __fastcall weapon_set_control_input(long weapon_index, s_weapon_control_fla
    A lookup that reports no matches leaves point unchanged and gives false. */
 bool __fastcall weapon_barrel_get_position(long weapon_index, short barrel_index, point3f *point);
 
-/* Requests streamed weapon animations and, unless unit_index is NONE, the holder's animations.
-   For a local player it also requests any character-specific weapon animation graph. */
+/* Requests streamed weapon animations and the urgent ones that the unit needs to hold the weapon. For a local player
+   it also requests any character-specific weapon animation graph. If unit_index is NONE or the unit has no
+   animation state, only the weapon's own animations are requested. */
 void __fastcall weapon_request_animations(long weapon_index, long unit_index);
 
 /* Requests a weapon effect or sound. Returns the effect index, or NONE for sound or failure.
@@ -422,7 +429,8 @@ long __fastcall weapon_play_effect(
    invalid barrel, no projectile or nonpositive launch speed. */
 real __fastcall weapon_barrel_estimate_time_to_target(long weapon_index, short barrel_index, real distance);
 
-/* Requests the state animation for the local hand holding the weapon.
+/* Requests the first-person animation for a state in the local hand holding the weapon. The request can be ignored.
+   state is an e_held_weapon_view_state from first_person_users.h, not an e_weapon_state.
    Without a local user, the weapon tries to play the holder animation. */
 void __fastcall weapon_notify_player_view(long weapon_index, long state);
 
@@ -452,7 +460,7 @@ bool __fastcall weapon_cancel_stowing(long weapon_index);
 
 /* Tries to reload a magazine and returns true if the reload starts.
    An invalid magazine or a refused reload gives false.
-   Success resets the triggers and, except for interruptible reloads, the barrels. */
+   Success resets the triggers and, unless the weapon's style is an interruptible reload, the barrels. */
 bool __fastcall weapon_reload_and_reset_triggers(long weapon_index, long magazine_index);
 
 /* Looks up the named holder animation in the weapon's graph for the player's character, starting with overlays.
@@ -461,8 +469,9 @@ bool __fastcall weapon_reload_and_reset_triggers(long weapon_index, long magazin
 bool __stdcall weapon_play_holder_animation(long weapon_index, long animation_name);
 
 /* Requests stowing and returns true if the state allows it or immediate bypasses the check.
-   On acceptance, the first-person put-away animation sets the firing delay to its interrupt frame or end, even without playback or a state change.
-   A missing animation gives no delay. Refusal still resets the triggers and starts barrel recovery. */
+   Acceptance blocks firing until the first-person put-away animation would reach its interrupt event or its end, even
+   if it does not play or the state stays unchanged. Without that animation there is no delay.
+   Refusal still resets the triggers and starts barrel recovery. */
 bool __stdcall weapon_begin_stow(long weapon_index, bool immediate);
 
 /* Ends the reloads of a weapon that is interrupted. Only single-stage reloads past halfway to the load event
@@ -499,7 +508,7 @@ bool __stdcall weapon_take_ammunition_from_object(
 
 /* Accounts for a shot attempt and queues successful shots for weapon_fire_pending_barrels.
    Extra shots cost extra rounds. Each accepted attempt adds heat and requests any firing
-   battery cost once. Only player-held weapons pay ammunition costs.
+   battery cost once, unless the weapon drains on hits. Only player-held weapons pay ammunition costs.
    Battery failure prevents the shots without refunding ammunition or heat. */
 void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index);
 

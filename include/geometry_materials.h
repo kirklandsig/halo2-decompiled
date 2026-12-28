@@ -11,14 +11,16 @@
 #include "real_math_types.h"
 #include "tag_function_data.h"
 
-/* The renderer requests compound materials' bitmaps in advance and skips baked lighting for them. */
+/* s_material_shader::flags. The renderer requests compound materials' bitmaps in advance and skips baked lighting
+   for them. */
 enum
 {
 	k_material_is_compound_flag = 1,
 	k_material_draws_transparent_objects_flag = 4,
 };
 
-enum { k_material_template_reads_screen_flag = 1 };  /* its transparent passes read a copy of the screen */
+/* s_material_shader_template::flags. The transparent passes read a copy of the screen. */
+enum { k_material_template_reads_screen_flag = 1 };
 
 /* A lightmap stores lighting calculated in advance for a surface.
    The renderer leaves out parts of the types 0 and 5. */
@@ -34,7 +36,8 @@ enum e_geometry_part_type
 	_geometry_part_not_drawn_without_lightmap = 5,
 };
 
-enum { k_geometry_part_is_list_flag = 8 };  /* its indices are a triangle list even where others are strips */
+/* s_geometry_part_range::low_flags. The part's indices are a triangle list even where others are strips. */
+enum { k_geometry_part_is_list_flag = 8 };
 
 /* Texture properties in the order the shader stores them, starting at the frame. */
 enum e_shader_texture_value
@@ -88,8 +91,9 @@ struct s_shader_animated_value_ranges
 CHECK_SIZE(s_shader_animated_value_ranges, 0xa);
 CHECK_OFFSET(s_shader_animated_value_ranges, vertex_value_range, 8);
 
-/* A shader curve takes an object input. Input 0 gives frame time divided by the period.
-   Only periodic curves keep the whole cycles. Other curves take the fractional part. */
+/* One curve that animates values of a material. input_name is the string handle of the object input
+   that drives it. With input_name 0, frame time divided by the period drives it instead.
+   Only periodic curves keep the whole cycles of that time. Other curves take the fractional part. */
 struct s_shader_animated_parameter
 {
 	long input_name;
@@ -170,9 +174,12 @@ struct s_material_shader
 	byte unknown18[0x24 - 0x18];
 	s_material_shader_data *data;
 	byte unknown28[0x3c - 0x28];
-	word detail_level;
+	word detail_level;  /* e_material_detail_level in render_pass_states.h */
+	/* A shader switch selects a part of the pixel shader program (shader_external_index_get).
+	   secondary_color_mode is the value of switch 4. Any value but 0 also makes the material use the second
+	   color of a light. */
 	word secondary_color_mode;
-	word material_switch;
+	word shader_switch_5;
 	byte unknown42[2];
 	real primary_light_scale;
 	real ambient_light_boost;
@@ -184,7 +191,7 @@ CHECK_OFFSET(s_material_shader, low_flags, 0x16);
 CHECK_OFFSET(s_material_shader, data, 0x24);
 CHECK_OFFSET(s_material_shader, detail_level, 0x3c);
 CHECK_OFFSET(s_material_shader, secondary_color_mode, 0x3e);
-CHECK_OFFSET(s_material_shader, material_switch, 0x40);
+CHECK_OFFSET(s_material_shader, shader_switch_5, 0x40);
 CHECK_OFFSET(s_material_shader, primary_light_scale, 0x44);
 CHECK_OFFSET(s_material_shader, ambient_light_boost, 0x48);
 

@@ -18,7 +18,8 @@ real __fastcall game_get_campaign_modifier(short row);
    Campaign enemies use the campaign modifier.
    Rows 0 through 3 cover damage, body capacity, shield capacity and recharge.
    For teams at peace with the player, these requests use rows 4 through 7 in the same order
-   at the selected difficulty. Requests for rows 4 through 34 use the original row at Normal.
+   at the selected difficulty. For the same teams, requests for rows 4 through 34 use the
+   original row at Normal.
    Outside the campaign all teams use Normal. */
 real __fastcall game_get_allegiance_modifier(short row, short team);
 

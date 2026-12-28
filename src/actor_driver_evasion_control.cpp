@@ -18,10 +18,10 @@
 #define k_minimum_evasion_trace 1.5f
 #define k_evasion_movement_scale 10.0f
 #define k_evasion_boost_cosine 0.8f
-#define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
 // Inlining is off and the sum of squares spans the store to has_direct_movement to match the original's code.
 #pragma inline_depth(0)
+
 // Steers a strafing vehicle away from a hazard. Compares the driver's predicted position half a second
 // ahead with the hazard's current position.
 // Steers away from slow hazards. For a fast hazard, the driver steers sideways toward the side of
@@ -42,6 +42,7 @@ void __stdcall actor_behavior_driver_evasion_control(long actor_index, s_slot *s
 	}
 
 	// Compare the driver's predicted position with the hazard's current position.
+	// direction holds the hazard's velocity here. Further down it becomes the escape direction.
 	vector3f direction = actor->hazard_velocity;
 	vector3f predicted_driver_offset;
 	vector3f hazard_direction;
@@ -93,7 +94,9 @@ void __stdcall actor_behavior_driver_evasion_control(long actor_index, s_slot *s
 		if (vector3f_normalize_get_length(&direction) == 0.0f)
 			direction = *g_real_math_forward3d;
 		evade_distance += actor->hazard_radius;
-		/* The trace distance keeps its sign with a minimum magnitude of 1.5. Zero becomes -1.5. */
+		/* The trace distance keeps its sign with a minimum magnitude of 1.5. Zero becomes -1.5.
+		   With a negative distance the sector trace ends as clear at the first edge it crosses, even a
+		   blocked one. The check below then finds no blockage and the driver keeps its side. */
 		if (evade_distance > 0.0f)
 		{
 			if (!(evade_distance > k_minimum_evasion_trace))

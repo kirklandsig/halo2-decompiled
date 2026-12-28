@@ -195,7 +195,7 @@ struct s_actor_looking_view
 	byte unknown6c0[0x6ce - 0x6c0];
 	short dialogue_animation_ticks;
 	byte unknown6d0;
-	bool can_look_freely;
+	bool can_turn_freely;
 	bool requires_precise_facing;
 	byte unknown6d3;
 	vector3f reference_vector;
@@ -884,7 +884,7 @@ void actor_update_movement_aim(long actor_index)
 }
 
 // Returns true if the requested aim or gaze fits the character's yaw and pitch limits
-// with 0.01 radians of slack. It also returns true if can_look_freely is set, the settings
+// with 0.01 radians of slack. It also returns true if can_turn_freely is set, the settings
 // are missing, the request fails to resolve or either horizontal vector cannot be normalized.
 // @retail 0x297a50
 PRIVATE bool actor_is_within_look_limits(long actor_index, bool aiming, s_actor_direction_specification *specification)
@@ -892,7 +892,7 @@ PRIVATE bool actor_is_within_look_limits(long actor_index, bool aiming, s_actor_
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
 	bool result = true;
 	s_actor_looking_properties *properties = character_looking_settings_get(actor->character_index);
-	if (actor->can_look_freely)
+	if (actor->can_turn_freely)
 		return result;
 	vector3f direction;
 	if (properties && actor_resolve_direction(actor_index, specification, aiming, &direction, NULL, NULL))
@@ -1138,7 +1138,7 @@ PRIVATE bool actor_update_idle_direction(long actor_index, bool looking, bool us
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
 
 	// A successful search sets both directions and requests precise facing, even if the winning ray is blocked.
-	if (use_aiming_limits && actor->can_look_freely && actor->can_update_path &&
+	if (use_aiming_limits && actor->can_turn_freely && actor->can_update_path &&
 		actor_find_open_direction(actor_index, ACTOR_DIRECTION(actor, idle_aiming)))
 	{
 		actor->idle_aiming_timer = actor_choose_idle_look_duration(actor_index, use_aiming_limits, true);
@@ -1285,7 +1285,7 @@ void actor_update_looking(long actor_index)
 
 		// A peeking actor keeps its requested aim even if it must stay in the pose.
 		// Only a failed cone test prompts an exit request. A free turn skips the test.
-		if (has_aim_direction && (actor->can_look_freely || ignore_aim_cone ||
+		if (has_aim_direction && (actor->can_turn_freely || ignore_aim_cone ||
 			actor_direction_is_within_cone(aiming_cosine, &actor->forward, &direction, actor->is_flying)))
 		{
 			actor->aiming_direction = direction;
@@ -1365,10 +1365,10 @@ void actor_update_looking(long actor_index)
 		// A free turn sets the facing reference from aim before horizontal adjustment.
 		if (!using_idle_direction)
 			actor_reset_idle_directions(actor_index);
-		if (actor->can_look_freely)
+		if (actor->can_turn_freely)
 		{
 			actor->reference_vector = actor->aiming_direction;
-			actor->can_look_freely = false;
+			actor->can_turn_freely = false;
 		}
 	}
 

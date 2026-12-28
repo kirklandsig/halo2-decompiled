@@ -13,6 +13,8 @@ void c_shape_contact_listener::get_bounds(s_havok_bounds_transform const &transf
 	out[1] = _mm_setzero_ps();
 }
 
+// Returns how far the shape extends along the direction. The result is always zero, because get_bounds gives
+// a box at the origin without extent.
 float c_shape_contact_listener::reach(__m128 const &direction) const
 {
 	return ((c_havok_bounded_shape const *)this)->havok_shape_reach_from_bounds(direction);

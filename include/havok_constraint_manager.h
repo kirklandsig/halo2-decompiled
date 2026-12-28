@@ -11,8 +11,10 @@
 #include "havok_contact_response.h"
 #include "havok_growable_array.h"
 
-/* The manager saves the lock byte while removing its constraint. The two files that
-   define its methods have views with a typed list at the same offset. */
+/* The part of the physics world that removes constraints.
+   When its last point goes, the contact manager saves the lock byte, clears it to remove the
+   constraint at once, and then restores it. The two files that define the methods of this class
+   have views with a typed list at the same offset. */
 class c_havok_world_constraint_removal_view
 {
 public:
@@ -25,21 +27,6 @@ public:
 	hkBool havok_world_remove_constraint(void *constraint);
 	/* Removes the constraints that were queued while the world was locked. */
 	void havok_world_flush_constraint_removals();
-};
-
-/* The manager and its embedded constraint as seen by a point lookup. Geometry and material properties are stored
-   apart, and the ID map follows each point as the solver slots change. */
-struct s_havok_contact_storage_view
-{
-	unsigned char unknown0[8];
-	s_havok_contact_event_world *world;
-	long remaining; // Updates until the next listener notification
-	unsigned char unknown10[0x20];
-	s_havok_contact_id_array ids;
-	unsigned char inline_ids[k_havok_contact_id_slots];
-	s_havok_solver_contact_point *points;
-	unsigned char unknown48[0x58];
-	s_havok_contact_property *properties;
 };
 
 /* Each pair owns one constraint. Its first point adds it to the world and its last removal takes it out. */
@@ -71,7 +58,9 @@ public:
 	   unlocks the world so the constraint leaves immediately. */
 	virtual void remove(unsigned short id);
 
-	/* Refreshes geometry by ID. Notifications skip the smaller of the two bodies' contact delays. */
+	/* Copies the new positions and normals into the solver's points by ID on every call.
+	   Notifies the world and both bodies less often. The smaller of the two bodies' contact delays
+	   is the number of calls to skip between notifications. */
 	virtual void processed(s_havok_contact_entity_body const *first,
 		s_havok_contact_entity_body const *second, void const *, void const *collision_output);
 	virtual void cleanup() { delete this; }
@@ -86,7 +75,9 @@ public:
 	virtual void collect(s_havok_growable_array *out) const;
 };
 
-// Listeners can reject a new contact by setting rejected to 1.
+// What listeners receive about a new contact. They can reject it by setting rejected to
+// _contact_event_rejected. receiving_entity is null for the world's listeners. For a body's own
+// listeners it is that body.
 struct s_havok_constraint_contact_event
 {
 	unsigned short id;

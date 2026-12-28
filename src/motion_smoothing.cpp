@@ -50,8 +50,9 @@ bool real_approach_with_acceleration(
 		}
 	}
 
-	// The smaller of the speed and acceleration limits on displacement sets the snap distance
-	// on either side of the position predicted at the current velocity.
+	// The snap distance is the smaller of two: the way of one step at the speed limit, and the acceleration limit
+	// times the square of the step. The target is within reach if it lies no farther than this from the position
+	// predicted at the current velocity.
 	real acceleration_margin = time_step * time_step * acceleration_limit;
 	snap_distance = time_step * speed_limit;
 	if (!(acceleration_margin > snap_distance))
@@ -96,7 +97,8 @@ bool real_approach_with_acceleration(
 		{
 			real velocity_change = accel * time_step;
 			next_velocity = velocity_change + initial_velocity;
-			// The original adds half the velocity change to the new velocity for this step.
+			// The average velocity of this step would be the new velocity less half the change.
+			// The original adds the half instead.
 			next_position = (velocity_change * 0.5f + next_velocity) * time_step + initial_position;
 		}
 

@@ -27,7 +27,8 @@ s_havok_sphere_cast_answer c_havok_sphere_cast_view::havok_sphere_cast_segment(s
 	__m128 end = segment->end;
 	__m128 direction = _mm_sub_ps(end, start);
 	float projection = havok_vector_dot3(direction, start);
-	float coefficient = projection;
+	float half_linear_coefficient = projection;
+	// A segment that does not point toward the sphere's center cannot enter the sphere.
 	if (projection >= 0.0f)
 		return s_havok_sphere_cast_answer(false);
 	float length_squared = havok_vector_dot3(direction, direction);
@@ -41,7 +42,7 @@ s_havok_sphere_cast_answer c_havok_sphere_cast_view::havok_sphere_cast_segment(s
 		float fraction = projection / length_squared;
 		__m128 scale = _mm_set_ps1(fraction);
 		origin = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_vector_ones, scale), start), _mm_mul_ps(scale, end));
-		coefficient = 0.0f;
+		half_linear_coefficient = 0.0f;
 	}
 	else
 	{
@@ -49,13 +50,16 @@ s_havok_sphere_cast_answer c_havok_sphere_cast_view::havok_sphere_cast_segment(s
 		origin = start;
 	}
 
-	// The smaller root gives entry. A double root only grazes the sphere.
+	// The fraction t from origin to the surface solves
+	// length_squared * t * t + 2 * half_linear_coefficient * t + origin_squared - radius_squared = 0.
+	// At the shifted origin half_linear_coefficient is zero, because the segment is perpendicular to the line
+	// from the sphere's center. The smaller root gives entry. A double root only grazes the sphere.
 	float origin_squared = havok_vector_dot3(origin, origin);
-	float discriminant = coefficient * coefficient - (origin_squared - radius_squared) * length_squared;
+	float discriminant = half_linear_coefficient * half_linear_coefficient - (origin_squared - radius_squared) * length_squared;
 	if (discriminant <= 0.0f)
 		return s_havok_sphere_cast_answer(false);
-	coefficient = -coefficient;
-	float numerator = coefficient - sqrt(discriminant);
+	half_linear_coefficient = -half_linear_coefficient;
+	float numerator = half_linear_coefficient - sqrt(discriminant);
 	// Add back the shifted origin's segment fraction, scaled by length_squared (zero when unshifted).
 	numerator += projection;
 	if (numerator >= length_squared || numerator < 0.0f)

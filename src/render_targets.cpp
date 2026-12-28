@@ -327,7 +327,7 @@ void render_targets_update(void)
 	bool needed = false;
 	if (g_cutscene_globals && g_cutscene_globals->is_playing)
 		needed = true;
-	else if (g_object_camera[0] != NONE && g_object_camera[0] != 0)
+	else if (g_object_camera[k_object_camera_index_slot] != NONE && g_object_camera[k_object_camera_index_slot] != 0)
 		needed = true;
 	if (!needed)
 	{

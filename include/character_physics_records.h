@@ -34,6 +34,8 @@ enum
    turn its up axis toward a wall. */
 #define _biped_movement_player_speeds_bit 2
 #define k_character_physics_follows_surfaces_bit 3
+/* character_physics_compute_move also moves the object by one tick of velocity. */
+enum { _biped_movement_apply_velocity_bit = 5 };
 
 /* s_biped_movement_input::flags */
 #define k_movement_input_physics_active_flag 1
@@ -44,6 +46,9 @@ enum
 
 /* The motion header starts in this state before the first e_biped_physics_mode is set. */
 enum { _biped_physics_none = 0 };
+
+/* The body that moves the character is the first of its physics component. */
+enum { k_character_root_rigid_body_index = 0 };
 
 struct s_biped_movement;
 struct s_animation_state;

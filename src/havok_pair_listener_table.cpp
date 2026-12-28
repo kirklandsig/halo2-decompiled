@@ -14,5 +14,5 @@ c_havok_pair_dispatch_table::c_havok_pair_dispatch_table()
 {
 	for (long row = 0; row < k_havok_broadphase_kind_count; ++row)
 		for (long column = 0; column < k_havok_broadphase_kind_count; ++column)
-			slots[row][column] = &empty;
+			slots[row][column] = &default_listener;
 }

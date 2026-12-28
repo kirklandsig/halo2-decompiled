@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// A flying actor attacks a vehicle or rider from above in place of ordinary melee.
+// The Sentinel, a flying actor, attacks a vehicle or rider from above in place of ordinary melee.
 // Start at actor_behavior_vehicle_melee_priority for the decision and actor_behavior_vehicle_melee_move
 // for the approach and strikes. The actor can request another strike each time its animation permits.
 // The behavior slot records horizontal range separately from the height test for a strike.
@@ -338,8 +338,9 @@ PRIVATE __forceinline void actor_vehicle_melee_offset2d(point2f const *first, po
 }
 
 // Chooses between powering phantom forces and allowing a flight boost during the attack.
-// Within horizontal range the actor presses the button that powers phantom forces on vehicles.
-// These forces act on bodies overlapping the vehicle's physics shapes. Height matters only for the strike.
+// Within horizontal range the actor presses the phantom power button of its own unit. If that unit is a
+// vehicle with phantom shapes, the button powers the forces these shapes exert on bodies that overlap them.
+// Height matters only for the strike.
 // Farther away the actor can boost only while following a path and facing the target.
 // @retail 0x1c0a30
 void __stdcall actor_behavior_vehicle_melee_control(long actor_index, s_slot *slot)

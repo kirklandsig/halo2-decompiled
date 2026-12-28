@@ -12,7 +12,8 @@ c_havok_placed_query_shape::c_havok_placed_query_shape(s_havok_placed_shape_desc
 	bounds.havok_query_bounds_reset();
 	list.collision_filter = description->collision_filter;
 	s_havok_collidable_body &state = body;
-	// A query placement starts two vectors before its transform. The two bounds occupy those slots here.
+	// Queries read this address as an s_havok_query_placement (havok_query_transform.h), which has two
+	// vectors before its transform. The two bounds occupy those slots here.
 	state.placement = (long)&bounds;
 	// The body holds a general shape reference. The query interface supplies its kind.
 	shape_kind = ((c_havok_query_volume_shape *)body.shape)->shape_kind();

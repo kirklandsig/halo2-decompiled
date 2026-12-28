@@ -13,7 +13,10 @@ struct s_hs_external_global;
 struct s_hs_builtin_signature;
 struct s_hs_three_parameter_function;
 
-/* External global indices select engine bindings here. Unbound strings use the empty string. */
+/* Each entry describes an external global, a script global that belongs to the engine. It gives the
+   type and the address of the engine variable. The index is the global index without
+   k_hs_external_global_flag. The address can be null. A string global then reads as
+   g_hs_empty_string_default. */
 extern s_hs_external_global *g_hs_builtin_global_lookup_table[k_hs_engine_global_count];
 extern char const *g_hs_empty_string_default;
 
@@ -49,8 +52,8 @@ extern s_hs_builtin_signature const g_hs_wake_script_signature;
 extern s_hs_builtin_signature const g_hs_verbose_expression_signature;
 extern s_hs_builtin_signature const g_hs_unit_filter_signature;
 
-/* A discard call evaluates its arguments for their side effects. A no-operation call skips them.
-   Both return zero. The numbered entries retain their places in compiled scripts. */
+/* A discard call evaluates its arguments for their side effects, up to the first of the wrong type.
+   A no-operation call skips them. Both return zero. The numbered entries retain their places in compiled scripts. */
 
 /* [81] Discard an object and an integer */
 extern s_hs_builtin_signature const g_hs_discard_object_integer_signature;
@@ -432,8 +435,8 @@ void __fastcall hs_scheduler_map_begin(void);
 long __stdcall hs_start_expression_thread(long expression_index, bool verbose);
 
 /* Removes references to a deleted object from the script globals if hs_global_commit_value marked the
-   object. Direct references become NONE. Each list global loses the first matching entry. A list that
-   becomes empty is freed and its global set to NONE. */
+   object. Direct references become NONE. Each list global loses the first matching entry. A list whose
+   count drops to zero is freed and its global set to NONE. */
 void __stdcall hs_on_object_deleted(long object_index);
 
 #endif

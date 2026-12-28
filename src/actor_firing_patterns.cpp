@@ -1,7 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // Supplies the firing rules and shot directions used by actor_update_weapon_fire and the weapon.
 // Start with actor_can_attempt_special_fire for special attacks and actor_blend_firing_patterns
-// for burst and recovery settings. The weapon calls actor_get_shot_aim for direction and spread.
+// for burst and recovery settings. In a special attack the actor holds the primary trigger and releases it
+// when the next burst fires, or it fires that burst with the second barrel. special_mode in the
+// weapon settings selects which. The weapon calls actor_get_shot_aim for direction and spread.
 // actor_try_set_grenade_target checks whether the actor can redirect a pending grenade throw.
 
 #include <math.h>
@@ -40,7 +42,6 @@ enum
 {
 	k_initial_fire_delay_row = 13,
 	k_burst_recovery_row = 14,
-	k_vehicle_aim_along_facing_bit = 8,
 	k_gunner_minimum_enemies = 3
 };
 
@@ -149,14 +150,15 @@ bool actor_start_initial_fire_delay(long actor_index, s_character_weapon_setting
 	return !skip_delay;
 }
 
-// Scale the random wait between bursts by the team's difficulty modifier.
+// Starts the wait before the next burst. Draws it at random between the pattern's minimum and maximum
+// separation time, scales it by the team's difficulty modifier and stores it in firing_state_ticks.
 // @retail 0x1fed70
-void actor_set_recovery_time(long actor_index, s_combat_blend_values const *range)
+void actor_set_recovery_time(long actor_index, s_firing_pattern const *pattern)
 {
 	// Keep the movement lookup for code generation. The full actor also gives the team.
 	s_actor_view *actor = (s_actor_view *)actor_moving_get(actor_index);
-	double upper = range->maximum_separation_time;
-	double lower = range->minimum_separation_time;
+	double upper = pattern->maximum_separation_time;
+	double lower = pattern->minimum_separation_time;
 	real seconds = (real)(lower + (upper - lower) * slot_random());
 	seconds *= game_get_allegiance_modifier(k_burst_recovery_row, actor->team);
 	actor->firing_state_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
@@ -195,24 +197,24 @@ void actor_resolve_aim_direction(long actor_index, vector3f *direction)
 // Copies a lone pattern or blends the first two, from the first at blend 0 to the second at 1.
 // Without an active weapon or a matching pattern, returns false and leaves pattern_out alone.
 // @retail 0x1fe1e0
-bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_values *pattern_out)
+bool actor_blend_firing_patterns(long actor_index, real blend, s_firing_pattern *pattern_out)
 {
 	bool result = false;
 	long weapon_index = actor_find_active_weapon(actor_index);
 	if (weapon_index != NONE)
 	{
-		s_character_weapon_extra *block = (s_character_weapon_extra *)actor_get_character_firing_pattern_settings(
+		s_character_weapon_firing_patterns *block = (s_character_weapon_firing_patterns *)actor_get_character_firing_pattern_settings(
 			actor_index, moving_object_get(weapon_index)->tag_index);
 		if (block && block->firing_patterns.count > 0)
 		{
 			// A lone pattern supplies all values without interpolation.
-			s_combat_blend_values const *lower = &block->firing_patterns.values[0];
+			s_firing_pattern const *lower = &block->firing_patterns.values[0];
 			result = true;
 			if (block->firing_patterns.count < 2)
 				*pattern_out = *lower;
 			else
 			{
-				s_combat_blend_values const *upper = &block->firing_patterns.values[1];
+				s_firing_pattern const *upper = &block->firing_patterns.values[1];
 				/* Written this way to match the original's code. */
 				real blended_rate = *(real const volatile *)&upper->firing_rate;
 				blended_rate *= blend;
@@ -278,7 +280,8 @@ bool actor_try_set_grenade_target(s_path_node_position const *target, long actor
 {
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
-	s_character_grenade_settings *ranges = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
+	s_character_grenade_settings *grenade_settings =
+		(s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
 	point3f point;
 	if (target->binding_index != NONE)
 	{
@@ -289,7 +292,8 @@ bool actor_try_set_grenade_target(s_path_node_position const *target, long actor
 	{
 		point = target->point;
 	}
-	if (ranges && actor_is_blast_area_safe(actor_index, &point, ranges->enemy_radius, ranges->friend_radius, NULL))
+	if (grenade_settings && actor_is_blast_area_safe(actor_index, &point, grenade_settings->enemy_radius,
+		grenade_settings->friend_radius, NULL))
 	{
 		actor->planned_destination = *target;
 		result = true;
@@ -297,8 +301,10 @@ bool actor_try_set_grenade_target(s_path_node_position const *target, long actor
 	return result;
 }
 
-// Returns true for a burst or primary-only fire. A burst supplies direction and spread,
-// and a ballistic burst also supplies speed. Primary-only fire and failure leave all three alone.
+// Gives the direction, spread and speed of a shot. Returns true for a burst or primary-only fire.
+// In primary-only fire the actor pulls the primary trigger without a target until a timer runs out.
+// A burst supplies direction and spread, and a ballistic burst also supplies speed.
+// Primary-only fire and failure leave all three alone.
 // The optional object index gets the burst target's object index when available.
 // All other cases set it to NONE, even on failure.
 // @retail 0x1fddd0

@@ -1,7 +1,8 @@
 /* Defines campaign alliances and the tests for allies and enemies in campaign and multiplayer games.
    Campaign allies can turn hostile after repeated incidents and make peace as incidents expire.
    A broken alliance still counts as an alliance, but the teams are hostile.
-   In multiplayer the active game mode decides which teams oppose each other. */
+   In multiplayer the active game engine decides which teams oppose each other. A game engine is the rules
+   of one multiplayer game type, such as Slayer. */
 
 #ifndef GAME_ALLEGIANCES_H
 #define GAME_ALLEGIANCES_H
@@ -16,13 +17,22 @@ enum
 	k_allegiance_word_count = k_allegiance_team_count * k_allegiance_team_count / 32
 };
 
+/* How a provocation changes the incident count of an alliance. */
+enum
+{
+	_incident_single = 0, /* adds one */
+	_incident_triple = 1, /* adds three */
+	_incident_subtract_one = 2
+};
+
 /* Both teams share one incident count. A provocation can add one or three, or subtract one.
    At incident_threshold the teams become hostile but remain allies.
    The count falls by one when the decay timer expires after incident_decay_ticks ticks.
    A counted provocation restarts the timer. While the count is positive, a hit on an allied
    actor by a team allowed to provoke it also restarts the timer.
    NONE disables the corresponding threshold or timer.
-   The provokes flags tell which teams can cause incidents. */
+   The provokes flags tell which teams can cause incidents.
+   Breaking, restoring or removing the alliance sets changed. game_allegiance_set clears it. Nothing reads it. */
 struct s_team_alliance
 {
 	short team_a;
@@ -38,6 +48,10 @@ struct s_team_alliance
 	long last_incident_time;
 };
 
+/* The current alliances and two tables with a bit for each pair of teams. The bit number is the first team
+   times k_allegiance_team_count plus the second team. An alliance sets or clears the bits of both orders.
+   A set bit in ally_bits means that the teams are allies, even while their alliance is broken.
+   A set bit in peace_bits means that they are not enemies. */
 struct s_game_allegiance_globals
 {
 	short allegiance_count;
@@ -72,7 +86,8 @@ bool __fastcall game_has_team_alliance(short team_a, short team_b);
 /* Tells whether two campaign teams are allies whose alliance is broken at the moment. */
 bool __fastcall game_allegiance_has_hostile_allies(short team_a, short team_b);
 
-/* Makes peace between two campaign teams. A ninth distinct alliance is ignored. The provokes
+/* Creates or renews the alliance between two campaign teams and puts them at peace.
+   A ninth distinct alliance is ignored. The provokes
    flags select which teams can cause incidents. NONE disables the threshold or the decay timer.
    Renewal clears the count and timer but keeps the slot's last incident time. */
 void __fastcall game_allegiance_set(
@@ -86,12 +101,13 @@ bool __fastcall game_allegiance_disband_team_alliance(short team_a, short team_b
 /* Adjusts the incident count and returns true only if this act counts and meets an enabled threshold.
    The act must be permitted for team_a against team_b. Both teams share the count and last incident time.
    An act is ignored unless more than 0.2 seconds, rounded to ticks, have passed since the last counted act.
-   Types 0, 1 and 2 add one, add three and subtract one. A count at or above the threshold qualifies
+   incident_type is one of the _incident_ values. A count at or above the threshold qualifies
    even if the alliance was already broken. */
 bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b, short incident_type);
 
-/* Postpones decay only for an alliance with incidents, enabled decay and permission for team_a
-   to provoke team_b. */
+/* Restarts the decay timer of the alliance after team_a hurts team_b, which postpones the next decrease
+   of the incident count. Does this only for an alliance with incidents, enabled decay and permission
+   for team_a to provoke team_b. */
 void __fastcall game_allegiance_restart_decay(short team_a, short team_b);
 
 /* Asks the active game engine whether two teams are enemies. False if no engine is active. */

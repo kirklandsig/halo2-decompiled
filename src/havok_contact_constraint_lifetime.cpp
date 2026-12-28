@@ -31,7 +31,7 @@ static __forceinline void initialize_contact_array(s_havok_growable_array *array
 
 // Initializes an empty contact constraint, its arrays and its shared friction state.
 // The constraint starts without bodies or points. The first eight words of solver_data are zero.
-// The next four set tangent_a in s_havok_contact_friction_state to (1, 2, 3, 3) divided by the
+// The next four are its tangent_a, set to (1, 2, 3, 3) divided by the
 // square root of 14.
 // @retail 0x31c000
 c_havok_default_contact_constraint::c_havok_default_contact_constraint()

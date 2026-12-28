@@ -16,7 +16,8 @@
 #include "vehicle_contact_impacts.h"
 
 // Fills the description of an impact with the two bodies, their materials and the contact position and normal.
-// A vehicle supplies its friction point in friction_point_index. A missing shape clears both parts of the key.
+// A vehicle supplies its friction point in friction_point_index. Only a joint supplies shape, a key with the
+// joint's type and index in the physics model. A null shape sets both parts of the key to NONE.
 // @retail 0x2055f0
 inline void impact_data_set(
 	s_impact_data *impact_data,

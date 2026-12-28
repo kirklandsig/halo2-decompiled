@@ -674,18 +674,19 @@ bool voice_data_is_wave(const long *wave_file, long size)
 	return result;
 }
 
-// Masks floating point exceptions for the voice engine. voice_fpu_leave clears pending exceptions
-// and resets the floating point control word. It leaves the vector exception masks set.
+// Masks floating point exceptions for the voice engine and for two of the physics queries.
+// fpu_clear_exceptions clears pending exceptions and resets the floating point control word. It leaves the
+// vector exception masks set.
 // @retail 0x53f50
-void voice_fpu_enter(void)
+void fpu_mask_exceptions(void)
 {
 	_control87(k_voice_fpu_exceptions, k_fpu_control_mask);
 	_mm_setcsr(_mm_getcsr() | k_sse_exception_masks);
 }
 
-// Clears pending exceptions and resets the floating point control word after voice processing.
+// Clears pending exceptions and resets the floating point control word after voice processing or a physics query.
 // @retail 0x53f80
-void voice_fpu_leave(void)
+void fpu_clear_exceptions(void)
 {
 	_mm_setcsr(_mm_getcsr() & ~k_sse_exception_flags);
 	_clearfp();
@@ -1097,7 +1098,7 @@ void voice_dispose_menu_pool(void)
 	}
 }
 
-// Lets the voice engine work for a frame, with the floating point modes of voice_fpu_enter around it.
+// Lets the voice engine work for a frame, with the floating point modes of fpu_mask_exceptions around it.
 // @retail 0x53580
 void voice_do_work(void)
 {
@@ -1382,9 +1383,9 @@ void voice_submit_incoming_packet(long player_index, void *data, long size)
 {
 	if (voice_is_enabled() && voice_has_remote_talker(player_index))
 	{
-		voice_fpu_enter();
+		fpu_mask_exceptions();
 		voice_xhv_submit_packet(&g_voice_xhv, player_index, data, size);
-		voice_fpu_leave();
+		fpu_clear_exceptions();
 	}
 }
 

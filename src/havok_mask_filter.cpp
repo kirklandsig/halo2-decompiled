@@ -1,8 +1,10 @@
 // @flags /O2 /GL- /GX
-// Bodies, shape children and rays use the same collision rules. Matching nonzero upper 16 bits
-// exclude a pair. Otherwise the low five bits of the first key select a mask, and the low five
-// bits of the second select the bit that allows the pair. A shape key identifies a child
-// within a collection. The child has its own filter key for these tests.
+// The collision group filter decides which bodies, shape children and rays may meet.
+// Each of them has a 32-bit filter key, and every test compares two keys by the same rules.
+// Matching nonzero upper 16 bits exclude a pair. Otherwise the low five bits of the first key
+// select one of the 32 masks, and the low five bits of the second select the bit that allows the pair.
+// A shape key is not a filter key. It identifies a child within a collection.
+// The child has its own filter key for these tests.
 #include "layout_checks.h"
 #include "havok_agent_table.h"
 #include "havok_shape_collection.h"
@@ -86,8 +88,9 @@ CHECK_SIZE(c_contact_rule_fallback, 8);
 CHECK_OFFSET(c_contact_rule_fallback, size_and_flags, 4);
 CHECK_OFFSET(c_contact_rule_fallback, reference_count, 6);
 
-// Returns whether the two filter keys permit contact. The fallback is the base
-// of the group filter that holds the masks.
+// Returns whether the two filter keys permit contact. c_contact_rule_filter in havok_world.cpp
+// falls back on this test when its material test does not exclude the pair.
+// This class is the base of the group filter that holds the masks.
 // @retail 0x2df8a0
 hkBool c_contact_rule_fallback::accepts(long first_key, long second_key)
 {

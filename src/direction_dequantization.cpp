@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Turns the 17-bit index from direction_quantization.cpp back into a unit vector. The index selects
-   an icosahedron face and a grid point in its plane. Rounding down can put the point outside the triangle. */
+   an icosahedron face and a grid point in its plane. The packing rounds both coordinates down, which can put
+   the point outside the triangle. */
 
 #include "base_definitions.h"
 #include "bitstream_vectors.h"
@@ -32,8 +33,8 @@ PRIVATE __forceinline void direction_face_point(s_direction_face const *face, ve
 
 /* Unpacks a direction index into a unit vector and returns its length before normalization.
    The low bits give two coordinates on an icosahedron face. The remaining bits select the face.
-   The PC version replaces an index with an invalid face with the last valid direction index.
-   Other builds require a valid face. */
+   The caller must supply a face from 0 to 19. Only the PC version accepts any other face. It uses the last
+   valid index instead. */
 // @retail 0x24f6b0
 real __fastcall direction_unpack_unit_vector(dword index, vector3f *direction)
 {

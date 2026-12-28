@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
-// Point impulses and angular impulses change a body's velocity immediately. The other two operations
-// apply accumulated force, gravity, torque and damping, either alone or while writing a solver record.
+// Changes the velocities of a body whose inertia is stored as three inverse moments, one per body axis.
+// Point impulses and angular impulses act immediately. havok_diagonal_motion_integrate_forces applies
+// accumulated force, gravity, torque and damping. havok_diagonal_motion_write_solver_record does the same
+// and also writes the body's record for the constraint solver.
 // The body stores angular velocity in world coordinates. Its inverse moments act along the body axes.
 // Each inverse moment tells how much a unit angular impulse changes the spin about that axis.
 // havok_diagonal_motion_write_solver_record shows how the solver gets the updated velocities.
@@ -35,11 +37,12 @@ struct s_havok_body_velocity_vector
 };
 
 // This view of s_havok_motion_output gives the axes a matrix transpose operation.
+// A zero in axes_already_local tells the solver to turn each constraint axis into body coordinates by these axes.
 // The solver receives linear velocity in world coordinates and angular velocity in body coordinates.
 struct s_havok_diagonal_solver_state
 {
 	char kind;
-	char metadata[0xb];
+	char unknown01[0xb];
 	char uses_world_angular_axes;
 	char padding_before_velocities[3];
 	__m128 linear_velocity;
@@ -115,7 +118,7 @@ void c_havok_diagonal_body_dynamics::havok_diagonal_motion_apply_point_impulse(_
 	angular_velocity.add(turn);
 }
 
-// Changes angular velocity in response to a world-space impulse. The transposed axes rotate the impulse
+// Changes angular velocity by an angular impulse in world coordinates. The transposed axes rotate the impulse
 // into body coordinates so each inverse moment acts along its own axis.
 // The body axes rotate the resulting change back into world coordinates.
 // @retail 0x31af90

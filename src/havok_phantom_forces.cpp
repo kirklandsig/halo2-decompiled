@@ -181,9 +181,10 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
 						real point_budget = component_time_step() * rule->point_acceleration;
 						vector3f point_change;
 						vector3f_scale(&point_direction, point_step, &point_change);
-						// With full gravity cancellation off, the point response can still counter gravity.
-						// The upward change is capped at one tick of gravity or the unscaled budget
-						// minus the signed point step, whichever is smaller.
+						// The budget is one tick of the rule's acceleration, before force_scale, distance or mass
+						// scales it. With full gravity cancellation off, the point response can still counter gravity.
+						// The upward change is capped at one tick of gravity or the unscaled budget minus the signed
+						// point step, whichever is smaller.
 						if (!cancel_gravity && point_budget > point_step)
 						{
 							real gravity_step = physics_gravity_get() * component_time_step();

@@ -17,9 +17,11 @@ extern long g_geometry_cache_wait_mode;  /* e_cache_wait_mode */
 /* Milliseconds at the last recovery. A new map or a requested loading wait resets it to zero. */
 extern long g_geometry_cache_last_recovery_time;
 
-/* Marks a valid linked block with a cache slot as used and returns true. Returns false for
-   a null block, a nonpositive section size or a negative resource size. A linked block
-   without a cache slot loses its link and returns false. For an unlinked block, queues a
+/* Returns true if the block is ready to use and marks it as used. Otherwise returns false and can
+   request the block. A block is linked once its pointers are fixed up. A prediction is a request
+   for an optional read that geometry_cache_update tries later.
+   Returns false for a null block, a nonpositive section size or a negative resource size. A linked
+   block without a cache slot loses its link and returns false. For an unlinked block, queues a
    prediction if possible and returns false, even when a profile load prompts an immediate read instead. */
 bool __fastcall geometry_block_touch_or_request(s_geometry_block_info *block);
 

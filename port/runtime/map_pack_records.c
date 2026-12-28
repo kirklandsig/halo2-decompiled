@@ -239,7 +239,7 @@ struct port_pack
 
 /* Returns 1 if the stored checksum matches the game's checksum over
    LENGTH bytes of the record. The calculation treats the checksum field
-   as zero (map_file_checksum_valid and crc32_add_bytes in src/crc.cpp). */
+   as zero (map_package_checksum_valid and crc32_add_bytes in src/crc.cpp). */
 static int port_sum_is_right(const unsigned char *record, long length)
 {
 	uint32_t sum = 0xffffffffu;

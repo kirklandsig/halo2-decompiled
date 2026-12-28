@@ -3,6 +3,8 @@
 // Most times are in milliseconds and most bandwidths are in bits per second.
 // Start at network_configuration_set_defaults near the end. Two of its parts are functions of their own:
 // network_configuration_set_simulation_defaults and network_configuration_set_observer_defaults.
+// The simulation part calls the first three functions, which set the priorities of events and entities.
+// The end of the file describes the online file and the request that downloads it.
 #include "simulation_types.h"
 #include "base_definitions.h"
 #include "network_session_records.h"
@@ -40,8 +42,8 @@ enum
 	k_quality_grade_count = 6,
 	k_join_buffer_limit = 8,
 	k_equal_level_index = k_maximum_matchmaking_level,
-	k_first_variable_score_index = 120, // Seven levels below the opponent.
-	k_first_capped_score_index = 135,   // Eight levels above the opponent.
+	k_first_variable_points_index = 120, // Seven levels below the opponent.
+	k_first_capped_points_index = 135,   // Eight levels above the opponent.
 	k_first_maximum_rating_level = 50,
 	k_first_full_loss_level = 15,
 	k_first_reduced_win_level = 41,
@@ -60,6 +62,7 @@ enum
 
 enum
 {
+	/* The simulation: connection quality, results, joining and recovery. */
 	k_best_delay_ms = 60,
 	k_worst_delay_ms = 800,
 	k_results_update_ms = 10000,
@@ -67,6 +70,7 @@ enum
 	k_state_send_retry_ms = 2000,
 	k_client_recovery_ms = 180000,
 
+	/* The network observer: connecting, timeouts, traffic samples, budgets and probes. */
 	k_no_initial_delay = 0,
 	k_connection_retry_ms = 500,
 	k_second_reconnect_retry_ms = 1000,
@@ -101,6 +105,7 @@ enum
 	k_baseline_delay_step_ms = 10,
 	k_probe_reset_wait_ms = 8000,
 
+	/* The bandwidth estimate, then parties, matchmaking and the registered round. */
 	k_minimum_measurement_ms = 300000,
 	k_session_transfer_and_departure_ms = 10000,
 	k_join_reservation_ms = 3000,
@@ -116,6 +121,7 @@ enum
 	k_missing_player_wait_ms = 10000,
 	k_round_registration_seconds = 300,
 
+	/* Statistics, membership updates, listings, probe replies and irrelevant events. */
 	k_statistics_reread_ms = 5000,
 	k_membership_update_ms = 2000,
 	k_listing_creation_retry_ms = 10000,
@@ -123,6 +129,7 @@ enum
 	k_probe_reply_update_ms = 100,
 	k_irrelevant_event_expiry_ms = 20000,
 
+	/* Joining, leaving, changing hosts, clocks, connecting, acknowledgements and retransmission. */
 	k_join_request_retry_ms = 1000,
 	k_join_wait_ms = 8000,
 	k_join_abort_retry_ms = 200,
@@ -155,6 +162,7 @@ enum
 	k_backoff_decrease_ms = 200,
 	k_late_message_padding_ms = 400,
 
+	/* Betrayals, memory sizes and clan information. */
 	k_betrayal_decay_ms = 600000,
 	k_boot_count_decay_ms = 3600000,
 	k_distributed_heap_bytes = 1048576,
@@ -305,7 +313,11 @@ void network_configuration_set_entity_creation_defaults()
 	ENTITY_DEFAULTS[_simulation_entity_breakable_surface_group].creation_maximum_distance = k_simulation_priority_distance;
 }
 
-// Sets the default distances, periods and weights that rank the updates of each kind of entity.
+// Sets the default distances, periods and priorities that rank the updates of each kind of entity.
+// Relevance is a score from 0 to 1 that falls with distance. It sets the update period: maximum_update_time up to
+// low_relevance_threshold, minimum_update_time from high_relevance_threshold on, and a value between them otherwise.
+// An update is early until the period has passed, then due, and stale from stale_update_time on. Relevance picks
+// the early or due priority between its minimum and maximum. A stale update has a fixed priority.
 // @retail 0x67200
 void network_configuration_set_entity_update_defaults()
 {
@@ -545,7 +557,8 @@ void network_configuration_set_simulation_defaults()
 	g_network_configuration.minimum_facing_cosine = 0.5f;
 	g_network_configuration.nearby_relevance_radius = 5.0f;
 
-	// Grade the connection by its weakest measurement.
+	// Grade the connection by its weakest measurement. Packet rates are per second. The two receive rates are
+	// compared in bits per second, however small they look.
 	g_network_configuration.quality_level_count = k_quality_grade_count;
 	g_network_configuration.best_delay_time = k_best_delay_ms;
 	g_network_configuration.worst_delay_time = k_worst_delay_ms;
@@ -730,7 +743,8 @@ void network_configuration_set_defaults()
 
 	memset(configuration, 0, sizeof(*configuration));
 
-	// Estimate available bandwidth and weigh it against latency when choosing a host.
+	// Estimate available bandwidth and weigh it against latency when choosing a host. A lead of 98,304 bits per
+	// second or of 80 milliseconds is worth one point. The latency lead counts by its square.
 	configuration->sample_trim_fraction = 0.25f;
 	configuration->minimum_sample_count = 2;
 	configuration->bandwidth_reserve = 20480;
@@ -792,7 +806,8 @@ void network_configuration_set_defaults()
 	voice_bandwidth_thresholds_initialize(&configuration->voice_bandwidth_thresholds[_voice_bandwidth_active], 35840);
 	voice_bandwidth_thresholds_initialize(&configuration->voice_bandwidth_thresholds[_voice_bandwidth_passive], 25600);
 
-	// Allow time for parties to gather, transfer and join a session.
+	// Allow time for parties to gather, transfer and join a session. The two extra times are limits for a random
+	// adjustment. The game reads them as signed shorts, so 60000 becomes -5536 and never lengthens the wait.
 	configuration->party_departure_time = k_session_transfer_and_departure_ms;
 	configuration->party_transfer_time = k_session_transfer_and_departure_ms;
 	configuration->join_reservation_time = k_join_reservation_ms;
@@ -811,9 +826,10 @@ void network_configuration_set_defaults()
 	configuration->maximum_search_result_count = 150;
 	configuration->unused_1bc = 3;
 
-	// Score search results by fit, level, age and latency.
-	configuration->initial_search_score = 200;
-	configuration->final_search_score = 100;
+	// Score search results by fit, level, age and latency. A result must reach a minimum score to be chosen.
+	// The minimum moves from the initial to the final one as the search widens its range of levels.
+	configuration->initial_minimum_search_score = 200;
+	configuration->final_minimum_search_score = 100;
 	configuration->rewarded_level_gap = 4;
 	configuration->equal_level_bonus = 100;
 	configuration->level_bonus_baseline = 25;
@@ -864,7 +880,9 @@ void network_configuration_set_defaults()
 		}
 	}
 
-	// Limit the wait for results, probes and missing players.
+	// Limit the wait for results, probes and missing players. Then weigh the parties that ask to join a match:
+	// a bonus for each second spent searching, up to maximum_wait_bonus, a bonus for filling a missing team and
+	// a penalty for each level between the party's average and the match average.
 	configuration->partial_results_wait_time = k_partial_results_wait_ms;
 	configuration->search_probe_bandwidth = 65536;
 	configuration->search_probe_expiry_time = k_search_probe_expiry_ms;
@@ -879,11 +897,11 @@ void network_configuration_set_defaults()
 	   against a better player gives more, a loss against a worse one takes more. From a difference of eight
 	   levels on it stays the same. */
 	memset(configuration->win_points, 0, sizeof(configuration->win_points));
-	for (i = 0; i < k_first_variable_score_index; i++)
+	for (i = 0; i < k_first_variable_points_index; i++)
 	{
 		configuration->win_points[i] = 180;
 	}
-	configuration->win_points[k_first_variable_score_index] = 170;
+	configuration->win_points[k_first_variable_points_index] = 170;
 	configuration->win_points[121] = 160;
 	configuration->win_points[122] = 150;
 	configuration->win_points[123] = 140;
@@ -898,15 +916,15 @@ void network_configuration_set_defaults()
 	configuration->win_points[132] = 50;
 	configuration->win_points[133] = 40;
 	configuration->win_points[134] = 30;
-	for (i = k_first_capped_score_index; i < k_level_difference_count; i++)
+	for (i = k_first_capped_points_index; i < k_level_difference_count; i++)
 	{
 		configuration->win_points[i] = 20;
 	}
-	for (i = 0; i < k_first_variable_score_index; i++)
+	for (i = 0; i < k_first_variable_points_index; i++)
 	{
 		configuration->loss_points[i] = -20;
 	}
-	configuration->loss_points[k_first_variable_score_index] = -30;
+	configuration->loss_points[k_first_variable_points_index] = -30;
 	configuration->loss_points[121] = -40;
 	configuration->loss_points[122] = -50;
 	configuration->loss_points[123] = -60;
@@ -921,7 +939,7 @@ void network_configuration_set_defaults()
 	configuration->loss_points[132] = -150;
 	configuration->loss_points[133] = -160;
 	configuration->loss_points[134] = -170;
-	for (i = k_first_capped_score_index; i < k_level_difference_count; i++)
+	for (i = k_first_capped_points_index; i < k_level_difference_count; i++)
 	{
 		configuration->loss_points[i] = -180;
 	}
@@ -1124,6 +1142,7 @@ PRIVATE bool __stdcall network_configuration_initialize_defaults(s_pending_reque
 	return true;
 }
 
+// Describes the online file that can replace these settings: its name, its version and the callback for the defaults.
 // The version belongs to the file definition. The request receives the settings directly into the live table.
 extern wchar_t const g_network_configuration_filename[];
 s_online_file_definition g_network_configuration_file_definition =

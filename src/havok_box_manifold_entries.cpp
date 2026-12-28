@@ -15,8 +15,9 @@ void c_havok_box_contact_manifold::remove(int index, long first_body, long secon
 	count--;
 }
 
-// Starts an empty manifold. The eight ids are cleared one after another without a loop to match the
-// original's code.
+// Starts an empty manifold. The two normals, has_second_normal and the feature words of the entries stay unset.
+// havok_box_is_normal_stale clears has_second_normal while the manifold has fewer than two contacts.
+// The eight ids are cleared one after another without a loop to match the original's code.
 // @retail 0x3081b0
 c_havok_box_contact_manifold::c_havok_box_contact_manifold()
 {

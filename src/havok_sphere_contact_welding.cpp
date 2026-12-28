@@ -1,6 +1,9 @@
 // @flags /O2 /GL- /GX
-// The sphere welder filters triangle contacts in a wrapped collection. It keeps face hits
-// and discards shallow edge or vertex hits already covered by a closer or equally close contact.
+// The sphere welder updates the contacts of a sphere with a collection of shapes, such as a surface
+// made of triangles. The collection sits in a tree, and the tree in a wrapper. The welder keeps face hits
+// and discards shallow edge or vertex hits covered by a closer or equally close contact.
+// A shallow hit penetrates by at most 0.1. A covered hit lies behind the plane of the other contact,
+// or in front of it by no more than the plane tolerance.
 // Other shapes report their contacts directly. The welder keeps a collision agent for each nearby
 // part to test it against the sphere. Parts rejected by the filter share one empty agent.
 // Start with havok_sphere_welder_update_contacts at the end. It makes three passes.
@@ -37,7 +40,9 @@ public:
 	HAVOK_AGENT_METHODS
 };
 
-// The welder's table, in the order of the original's at 0x412fb0.
+// Defines the welder's virtual methods for the PC version. Each entry is the call that one method makes.
+// The matching build leaves the methods out (havok_virtual_methods.h). They stand in the order of the
+// original's table of virtual functions at 0x412fb0.
 DEFINE_HAVOK_AGENT_METHODS(c_havok_sphere_welder,
 	((c_havok_tree_penetration_query *)this)->havok_welder_agent_penetrations(a, b, input, collector),
 	((c_havok_tree_closest_points *)this)->havok_welder_agent_closest_points(a, b, input, collector),
@@ -82,6 +87,7 @@ public:
 	c_havok_sphere_weld_shape const *child;
 };
 
+// A body as the welder sees it: a shape, its key in the parent's shape, its placement and the parent.
 struct s_havok_sphere_weld_body
 {
 	c_havok_sphere_weld_shape const *shape;
@@ -143,7 +149,7 @@ public:
 	float terms[k_havok_triangle_term_count];
 };
 
-// Gives out the contact IDs and takes them back. An ID of 0xffff refuses a new contact.
+// Gives out the contact IDs and takes them back. The ID k_havok_contact_id_none refuses a new contact.
 class c_havok_triangle_contact_manager
 {
 public:
@@ -167,6 +173,7 @@ public:
 	}
 };
 
+// One contact point in the output, with the ID that the manager gave it.
 struct s_havok_sphere_weld_hit
 {
 	s_havok_triangle_contact_vector point;
@@ -181,10 +188,11 @@ struct s_havok_sphere_triangle_test_body;
 
 class c_havok_sphere_triangle_agent;
 
-class c_havok_repeated_plane_result
+// The answer to whether the welder can discard a contact.
+class c_havok_redundant_contact_result
 {
 public:
-	c_havok_repeated_plane_result(bool value_) : value(value_) {}
+	c_havok_redundant_contact_result(bool value_) : value(value_) {}
 
 	char value;
 };
@@ -208,7 +216,7 @@ __forceinline float havok_sphere_welder_plane_distance(s_havok_triangle_contact_
 	return along;
 }
 
-// Return true if the other contact must survive this comparison with a closer or equally close contact.
+// Returns true if the other contact must survive this comparison with a closer or equally close contact.
 // A penetration deeper than 0.1 always survives. Otherwise the point must lie in front of the
 // retained contact's plane by more than the tolerance.
 __forceinline bool havok_weld_contact_is_distinct(s_havok_triangle_contact_candidate const *other, s_havok_triangle_contact_candidate const *closer, float tolerance)
@@ -224,12 +232,12 @@ __forceinline bool havok_weld_contact_is_distinct(s_havok_triangle_contact_candi
 	return true;
 }
 
-// Return a result whose value is true if the welder can discard the other contact.
+// Tells whether the welder can discard the other contact.
 // Its penetration must be at most 0.1, and it must lie behind the retained contact's plane
 // or no farther in front of it than the tolerance. The two contacts can be equally close.
-__forceinline c_havok_repeated_plane_result havok_weld_contact_is_redundant(s_havok_triangle_contact_candidate const *other, s_havok_triangle_contact_candidate const *closer, float tolerance)
+__forceinline c_havok_redundant_contact_result havok_weld_contact_is_redundant(s_havok_triangle_contact_candidate const *other, s_havok_triangle_contact_candidate const *closer, float tolerance)
 {
-	return c_havok_repeated_plane_result(!havok_weld_contact_is_distinct(other, closer, tolerance));
+	return c_havok_redundant_contact_result(!havok_weld_contact_is_distinct(other, closer, tolerance));
 }
 
 // Returns the function that makes the agent for two kinds of shapes.

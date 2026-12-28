@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// A temporary capsule starts with one reference and stores its radius in the fourth
-// component of both endpoints.
+// A temporary capsule serves one contact test, such as whether a crouching biped has room to stand.
+// It starts with one reference and stores its radius in the fourth component of both endpoints.
 
 #include "counted_reference_objects.h"
 #include "havok_shape_method_bodies.h"

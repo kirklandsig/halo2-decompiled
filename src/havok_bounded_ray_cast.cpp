@@ -42,11 +42,12 @@ public:
 	virtual void collect_hit(s_havok_shape_local_ray const *ray, s_havok_bounded_ray_body const *body, c_query_callback *callback) const {}
 };
 
+// The part of a body in the volume's list that the cast reads: its shape, the shape's key and where the body is.
 struct s_havok_bounded_ray_body
 {
 	c_havok_bounded_ray_target const *shape;
 	long key;
-	s_havok_query_placement const *motion;
+	s_havok_query_placement const *placement;
 };
 
 // the physics world, for its collision filter
@@ -98,7 +99,7 @@ void c_havok_bounds_volume_ray_query::cast_ray(s_bounded_ray const *ray, c_query
 		c_havok_bounded_ray_target const *shape = (*body)->shape;
 		if (shape != 0)
 		{
-			c_query_transform const &transform = (*body)->motion->transform;
+			c_query_transform const &transform = (*body)->placement->transform;
 			local.from = havok_ray_endpoint_to_local(transform, ray->from);
 			local.to = havok_ray_endpoint_to_local(transform, ray->to);
 			shape->collect_hit(&local, *body, callback);

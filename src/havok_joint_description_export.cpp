@@ -64,7 +64,7 @@ void c_havok_limited_hinge::export_description(s_havok_limited_hinge_description
 	description->pivot_b = pivot_b;
 	description->axle_a = axle_a;
 	description->axle_b = axle_b;
-	description->perp_a = perp_a;
+	description->perpendicular_a = perpendicular_a;
 	description->reference_a = reference_a;
 	description->reference_b = reference_b;
 	description->angle_min = angle_min;
@@ -102,7 +102,8 @@ void __cdecl havok_hinge_export_description(c_havok_hinge const *object, s_havok
 	object->export_description(description);
 }
 
-// Sets the ragdoll joint's friction and updates its owner's solver storage totals, if it has an owner.
+// Sets the ragdoll joint's friction. If the joint has an owner, also updates the owner's solver storage totals.
+// The owner is the simulation island, a group of bodies that the solver handles together.
 // Any nonzero friction reserves three extra solver results. Only positive friction uses them.
 // @retail 0x312b80
 void c_havok_ragdoll::set_friction(float friction_strength)

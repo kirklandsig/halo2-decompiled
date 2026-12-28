@@ -11,7 +11,8 @@ union vector3f;
 /* Aim the barrel at the target and return true if the actor has weapon settings and the barrel index is valid.
    Missing settings or an invalid index give false. A barrel without a projectile aims straight ahead
    toward the target. A barrel with a projectile reports success even if the solver falls back to the
-   minimum-speed arc. For a falling projectile, range sets the requested flight time scale.
+   minimum-speed arc. For a falling projectile, the distance to the target and the weapon settings
+   choose a time scale. It multiplies the flight time of the minimum-speed arc.
    The solver can use it to lower the launch speed. For other shots on foot, use the
    actor's horizontal position and the supplied origin's height.
    Flight time is in seconds and speed in world units per second.
@@ -45,7 +46,8 @@ bool __fastcall actor_is_grenade_target_valid(
 	long actor_index, long prop_ref_index, point3f const *point, long *target_vehicle_index);
 
 /* Return true if the search finds no nonhostile actor or player inside friendly_radius.
-   Search actors in nearby groups (clumps) and treat all players as team 1.
+   Search actors in nearby groups (clumps) and treat all players as members of the
+   AI's player team (k_ai_player_team).
    The optional count includes enemies within enemy_radius, counting a nearby swarm in full.
    It can be partial on failure. */
 bool __fastcall actor_is_blast_area_safe(

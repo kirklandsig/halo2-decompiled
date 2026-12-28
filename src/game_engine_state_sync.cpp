@@ -111,7 +111,9 @@ bool game_engine_globals_read_update(c_game_engine_entity_definition const *defi
 	// Taking the address of valid keeps it on the stack through the remaining reads to match the original's code.
 	bool *valid_reference = &valid;
 
-	// Check that playing_teams fits in participating_teams, that in selectable_teams, and that in teams_in_play.
+	// Read the team masks and check them against each other. Every team in playing_teams must also be in
+	// participating_teams, every team in participating_teams also in selectable_teams, and every team in
+	// selectable_teams also in teams_in_play.
 	if (bitstream_read_flag(stream))
 	{
 		update->teams_in_play = (word)bitstream_read_number(stream, k_variant_team_limit);

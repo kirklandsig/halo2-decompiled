@@ -115,11 +115,11 @@ struct s_game_variant;
 /* The session manager owns three sessions. A successful join swaps party_session and joining_session.
    s_session_owner_view in party_and_match_sessions.h names the fields in two blocks here.
    The first block holds the current state, the state table and the session list.
-   The second holds the sender, the channel monitor and the flags for changing and updating states. */
+   The second holds the message gateway, the observer and the flags for changing and updating states. */
 struct s_session_owner
 {
 	/* Start without a session. Each state registers itself in the empty table. */
-	void session_owner_initialize(long out_of_band_sender, long channel_monitor, void *session_list,
+	void session_owner_initialize(long out_of_band_sender, long observer, void *session_list,
 		c_network_game_session *party_session, c_network_game_session *joining_session,
 		c_network_game_session *match_session, void *client);
 
@@ -518,7 +518,7 @@ void session_state_joining_update_alone(c_session_state_joining *self);
 
 /* Return true if the session is live, which means it has a roster and settings.
    A session that has begun leaving can still be live. This inline form of
-   network_session_is_established tests the same range as SESSION_STATE_IS_LIVE. */
+   network_session_is_live tests the same range as SESSION_STATE_IS_LIVE. */
 static inline bool session_state_is_live(c_network_game_session *session)
 {
 	bool result = false;

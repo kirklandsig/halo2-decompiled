@@ -1,5 +1,6 @@
 /* The main loop and the caches use the HUD string list to tell local players
-   about loading, saving and switches between sections of a map (structure BSPs). */
+   about loading, saving and switches between sections of a map (structure BSPs).
+   The file also finds the first local player. The first player camera and the player control use that too. */
 
 #ifndef MAIN_MESSAGES_H
 #define MAIN_MESSAGES_H
@@ -9,7 +10,9 @@
 #include "localized_string_tables.h"
 #include "hud_message_display.h"
 
-/* The messages of the HUD string list that these files show */
+/* String handles (string_handles.h) of the messages that the main loop and the geometry cache show.
+   The HUD's string list supplies the text. _hud_string_bsp_switch_or_cache_recovery appears when a BSP switch
+   ends or is canceled, and when the geometry cache starts to recover from a failed load. */
 enum
 {
 	_hud_string_checkpoint_saving = 0x120006a0,

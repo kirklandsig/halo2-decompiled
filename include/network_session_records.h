@@ -206,11 +206,11 @@ enum { _join_type_matchmaking = 2 };
 #define k_local_user_signature 0xbad00000
 enum { k_user_guest_number_mask = 3 };
 
-/* A member's name and description, with the zero at the end. */
+/* The lengths of the two names that a machine reports, with the zero at the end. */
 enum
 {
-	k_member_name_length = 16,
-	k_member_description_length = 32
+	k_machine_name_length = 16,
+	k_session_name_length = 32
 };
 
 /* The words of a member's latency. A message sends the mask in 16 bits and each round-trip time in 11. */
@@ -296,8 +296,8 @@ CHECK_OFFSET(s_session_member_identity, online_address_data, 0x10);
    and checks playlists by row in s_message_peer_properties. */
 struct s_session_member_properties
 {
-	wchar_t name[k_member_name_length];              /* machine name */
-	wchar_t description[k_member_description_length]; /* session name */
+	wchar_t machine_name[k_machine_name_length];
+	wchar_t session_name[k_session_name_length];  /* The session browser shows the one that the leader reports. */
 	long map_load_status;           /* an e_map_load_status */
 	long map_load_percent;          /* 0 to 100 */
 	long downstream_bandwidth;      /* probe result in bits per second, zero before a result */
@@ -318,17 +318,17 @@ CHECK_SIZE(s_session_member_properties, 0xc8);
    groups for an update. */
 struct s_session_member_properties_update
 {
-	bool name_changed;
-	byte padding_before_name;
+	bool names_changed;             /* one of the two, or both */
+	byte padding_before_machine_name;
 	union
 	{
-		wchar_t name[k_member_name_length];
-		word name_words[k_member_name_length];
+		wchar_t machine_name[k_machine_name_length];
+		word machine_name_words[k_machine_name_length];
 	};
 	union
 	{
-		wchar_t description[k_member_description_length];
-		word description_words[k_member_description_length];
+		wchar_t session_name[k_session_name_length];
+		word session_name_words[k_session_name_length];
 	};
 
 	bool map_status_changed;

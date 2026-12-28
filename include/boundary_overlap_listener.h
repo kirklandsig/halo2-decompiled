@@ -19,6 +19,8 @@ enum { _havok_collidable_kind_rigid_body = 1 };
 // Describes a physics body or query volume for collision detection. The first 0x10 bytes hold the shape,
 // key, placement and parent. The sweep box index and object ID follow. See s_havok_overlap_body_header
 // and s_havok_overlap_pair_endpoint in havok_volume_notifications.h.
+// The sweep box index is the index of the body's box in the broad phase, the rough search for overlapping
+// bounding boxes (havok_axis_sweep.h).
 // An island is a group of bodies simulated together. Each of its pairs points to the sweep box index
 // at offset 0x10 in this record. The filter decides which other bodies this one can meet.
 struct s_havok_overlap_body : s_havok_overlap_body_header, s_havok_overlap_pair_endpoint
@@ -32,7 +34,7 @@ CHECK_OFFSET(s_havok_overlap_body, entity, 0x20);
 struct s_havok_boundary_overlap_event;
 struct s_havok_overlap_removal_event;
 class c_havok_boundary_world_view;
-class c_havok_world_listener_list;
+class c_havok_world_destruction_listener_list;
 
 /* The world calls its registered listeners when it is destroyed. */
 class c_havok_world_removal_listener
@@ -59,7 +61,9 @@ public:
 	c_havok_overlap_listener_base() { reference_count = 1; }
 };
 
-/* The world holds an extra reference until destruction. The six volumes share this listener. */
+/* Marks bodies that enter one of the six volumes and clears the mark when they leave. The constructor creates
+   the volumes, adds them to the world and registers this listener for the destruction of the world.
+   The world holds an extra reference until destruction. The six volumes share this listener. */
 class c_havok_overlap_listener :
 	public c_havok_overlap_listener_base,
 	public c_havok_world_removal_listener,
@@ -82,7 +86,7 @@ public:
 	union
 	{
 		c_havok_boundary_world_view *world;
-		c_havok_world_listener_list *world_listener_list; /* The same world, seen as its list of listeners. */
+		c_havok_world_destruction_listener_list *world_listener_list; /* The same world, seen as its list of listeners. */
 	};
 
 	static void operator delete(void *block)

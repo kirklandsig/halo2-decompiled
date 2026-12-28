@@ -1,12 +1,12 @@
 // @flags /O2 /GL-
+// A multisphere is a shape made of up to eight spheres. Its ray test reports the nearest entry into a sphere
+// before the collector's cutoff. The collector receives the sphere index and a world-space normal.
 #include "sphere_set_shape.h"
 #include "havok_matrix_compare.h"
 #include "havok_shape_hit_report.h"
 
-// A multisphere ray test reports the nearest entry before the collector's cutoff.
-// The collector receives the sphere index and a world-space normal.
-
-// The hit record stores the collector's cutoff fraction as a word.
+// The record that the collector receives. fraction holds the bits of a float. Before the ray test it is the
+// collector's cutoff. After a hit it is the fraction of the ray length at which the ray enters the sphere.
 struct s_havok_multisphere_collected_hit
 {
 	__m128 normal;
@@ -14,11 +14,12 @@ struct s_havok_multisphere_collected_hit
 	long fraction;
 };
 
+// The body whose shape the ray tests, as in s_havok_hit_body_view.
 struct s_havok_multisphere_ray_body
 {
 	long shape;
 	long key;
-	s_havok_query_placement *motion;
+	s_havok_query_placement *placement;
 };
 
 class c_havok_multisphere_hit_collector
@@ -26,7 +27,7 @@ class c_havok_multisphere_hit_collector
 public:
 	virtual void add(s_havok_multisphere_ray_body const *body, s_havok_multisphere_collected_hit const *hit) {}
 
-	long early_out_fraction;
+	long early_out_fraction; // The cutoff as the bits of a float.
 };
 
 // The ray collector receives the nearest sphere hit before its cutoff fraction.
@@ -41,7 +42,7 @@ void c_sphere_set_shape::collect_hit(void const *query, s_havok_multisphere_ray_
 	if (cast_ray(query, &hit.normal).value)
 	{
 		__m128 const local_normal = hit.normal;
-		__m128 const *rotation = body->motion->transform.axes;
+		__m128 const *rotation = body->placement->transform.axes;
 		hit.normal = _mm_add_ps(_mm_add_ps(
 			_mm_mul_ps(rotation[0], _mm_shuffle_ps(local_normal, local_normal, k_havok_splat_x)),
 			_mm_mul_ps(rotation[1], _mm_shuffle_ps(local_normal, local_normal, k_havok_splat_y))),

@@ -15,12 +15,7 @@
 #include "object_memory_and_update.h"
 #include "items.h"
 
-enum
-{
-	k_scenario_equipment_placements_offset = 0x80,
-	k_scenario_equipment_palette_offset = 0x88
-};
-
+/* A bit of object_flags that keeps an object off the garbage list, whose members cleanup can delete. */
 #define k_object_cannot_be_garbage_flag 0x8000
 #define k_equipment_placement_lift_height 0.05f
 
@@ -38,6 +33,7 @@ struct s_equipment_object_view
 CHECK_SIZE(s_equipment_object_view, 0x184);
 CHECK_OFFSET(s_equipment_object_view, item_flags, 0x12c);
 
+/* The placement of equipment in the scenario. */
 struct s_scenario_equipment_view
 {
 	byte unknown00[0x34];
@@ -97,8 +93,10 @@ void equipment_play_tag_pickup_sound(long equipment_definition_index)
 		sound_play_nonspatial(1.0f, definition->pickup_sound_index);
 }
 
-/* The object type definition of equipment: the size of its datum in bytes, its callbacks, of which only the
-   placement from the scenario is set, and the types it consists of: object, item and equipment. */
+/* What the object system knows of equipment: its data size, its place in the scenario and its callbacks. This is
+   s_object_type_definition (object_dispatch.h) with a typed place callback. The other callbacks named there are
+   null here, since those of the base object and of the item also run for equipment. type_hierarchy lists these
+   types. */
 struct s_equipment_type_definition_view
 {
 	char const *name;
@@ -107,17 +105,20 @@ struct s_equipment_type_definition_view
 	short scenario_datums_offset;
 	short scenario_palette_offset;
 	short scenario_datum_size;
-	void *unknown10[8];
+	void *callbacks_before_place[8];
 	void (__stdcall *place)(long, s_scenario_equipment_view *);
-	void *unknown34[20];
-	void *types[3];
-	byte unknown90[0xc8 - 0x90];
+	void *callbacks_after_place[20];
+	void *type_hierarchy[3];
+	byte remaining_hierarchy_and_next[0xc8 - 0x90];  /* 13 empty places of type_hierarchy, then next */
 };
+CHECK_SIZE(s_equipment_type_definition_view, 0xc8);
+CHECK_OFFSET(s_equipment_type_definition_view, place, 0x30);
+CHECK_OFFSET(s_equipment_type_definition_view, type_hierarchy, 0x84);
 
 s_equipment_type_definition_view g_object_type_equipment =
 {
 	"equipment", _tag_code_equipment, sizeof(s_equipment_object_view),
-	k_scenario_equipment_placements_offset, k_scenario_equipment_palette_offset,
+	offsetof(s_loaded_scenario, equipment_placement_count), offsetof(s_loaded_scenario, equipment_palette_count),
 	sizeof(s_scenario_equipment_view),
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL },
 	equipment_apply_scenario_placement,

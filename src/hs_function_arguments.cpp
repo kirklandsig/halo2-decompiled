@@ -1,5 +1,8 @@
 // @flags /O2 /Gr
-/* Built-in evaluators collect one argument per visit to the call frame.
+/* Collects the arguments of a built-in script function for its evaluator, the routine that runs it.
+   Each pass of the loop in hs_thread_run calls the evaluator of the top call frame. One such call
+   is a visit. A visit starts at most one argument, because the argument can itself be a call that
+   has to finish first.
    The frame keeps the values, the next parameter's position and the node that supplies it. */
 
 #include "hs_game_evaluators.h"

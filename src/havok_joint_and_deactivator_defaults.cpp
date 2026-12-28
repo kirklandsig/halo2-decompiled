@@ -1,6 +1,8 @@
 // @flags /O2 /GL- /GX
-// These constructors and callbacks initialize joint descriptions and motion limits in caller-supplied
-// storage. Ball and socket joints and springs start with both pivots at the origin.
+// Sets saved joint descriptions and sleep settings to their defaults in caller-supplied storage.
+// The physics type registry holds the callbacks, and each callback runs a constructor.
+// Ball and socket joints and springs start with both pivots, one in each body, at the origin.
+// The sleep limits say how far a body may move and turn and still fall asleep.
 #include "havok_joint_types.h"
 #include "havok_motion_deactivator.h"
 #include <new>

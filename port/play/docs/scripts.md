@@ -18,7 +18,7 @@ its main loop, which in the menus is once a frame.
 - Start and A act on the first read that sees them down. A timed press can fall
   between reads, so `campaign-timed.txt` holds them for 8 s. A `tap` lasts one read.
 - The direction pad moves on the first read. Held down, it repeats after
-  250 ms (`controller_button_is_repeating` in `src/player_slot_state.cpp`).
+  250 ms (`controller_button_pressed_or_held` in `src/player_slot_state.cpp`).
   Use `tap` for one step or `focus` to move to a particular row.
 - In a level the unit moves by the game's ticks, so a walk timed in ticks goes
   the same way at any pace; one timed in seconds or reads does not.

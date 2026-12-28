@@ -188,7 +188,7 @@ bool c_session_state_pre_game::update()
 		case _network_session_mode_start_game_alternate:
 		case _network_session_mode_in_game:
 			// Even late arrivals wait for their own map to load.
-			if (network_session_is_established(party))
+			if (network_session_is_live(party))
 			{
 				long member_index = party->local_member_index;
 				if (party->members[member_index].properties.map_load_status == _map_load_status_ready ||

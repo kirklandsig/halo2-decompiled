@@ -15,7 +15,9 @@ struct s_havok_world_class
 	c_havok_type_descriptor fields;
 };
 
-// The size field gives the length of a world settings record in bytes.
+// The type descriptor of the world, a child of the base type. A description of a world is an s_havok_world_settings.
+// The four zeros stand for the lists of declared items and members, each with its count. This descriptor declares
+// none.
 s_havok_world_class g_havok_world_type = {
 	c_havok_type_descriptor((long)world_class_name, (long)&g_havok_base_type_descriptor,
 		g_havok_world_callback_table, (long)sizeof(s_havok_world_settings), 0, 0, 0, 0)

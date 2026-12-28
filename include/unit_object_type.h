@@ -42,12 +42,13 @@ enum
 	_unit_input_offhand_secondary_bit = 22
 };
 
-/* Aiming modes, then two more buttons of the control input. Casual aim turns at a speed of its own. */
+/* Aiming modes, then three more buttons of the control input. Casual aim turns at a speed of its own. */
 enum
 {
 	_unit_aim_default = 0,
 	_unit_aim_casual = 1,
 	k_unit_boost_button = 0x800,
+	k_unit_lower_weapon_button = 0x8000000,
 	k_unit_reload_button = 0x10000000
 };
 
@@ -383,8 +384,8 @@ void __stdcall unit_strip_weapons(long unit_index);
 
 /* Weaken camouflage. Try to switch off player camouflage and leave recovery alone.
    In the ready state, subtract amount, keeping active strength at least 0.05.
-   Cap the fade rate at limit per second, using 0.25 for a zero limit. */
-void __fastcall unit_camouflage_weaken(long unit_index, real amount, real limit);
+   Cap the fade rate at fade_rate_limit per second, using 0.25 for zero. */
+void __fastcall unit_camouflage_weaken(long unit_index, real amount, real fade_rate_limit);
 
 /* Record whether the unit holds a primary weapon alone or a weapon in each hand.
    Without a primary weapon, both flags stay false. Report the seat's weapon restriction separately. */
@@ -449,7 +450,7 @@ void __stdcall unit_apply_placement(long unit_index, void const *placement);
 /* Return true if the unit adds the grenade and requests deletion of the pickup.
    Room for another grenade of that type triggers the player hint for a player.
    Distributed clients stop at the hint check and return false. */
-bool __stdcall unit_pick_up_grenade(long unit_index, long grenade_index);
+bool __stdcall unit_pick_up_grenade(long unit_index, long grenade_object_index);
 
 /* Return true if an active unit throws a grenade, attacks in melee or plays an airborne
    or grounded death animation. Frozen clips and held death poses do not count as dying.

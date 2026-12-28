@@ -22,8 +22,9 @@ extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
 /* Fills a screen rectangle with the supplied packed ARGB color. Drawing requires a screen view
-   and a loaded scenario. All four corners sample the top left of the second image in the
-   render globals' default bitmap tag. */
+   and a loaded scenario. interface_quad_draw sets up its pixel shader only for a request with a
+   bitmap, so the fill uses the second image of the render globals' default bitmap tag.
+   All four corners sample its top left, so the color is the same everywhere. */
 // @retail 0x13c050
 void interface_rectangle_fill(short_rectangle2d const *bounds, dword color)
 {

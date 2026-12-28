@@ -5,7 +5,7 @@
 
 #include <xmmintrin.h>
 
-/* The first two rows hold a moving body's previous and current positions or a placed query shape's
+/* The first two rows hold a moving body's previous and current centers of mass or a placed query shape's
    bounds. The last four hold three rotation columns and the translation, as in s_havok_query_placement. */
 enum
 {
@@ -22,7 +22,9 @@ struct s_havok_placement_vectors
 };
 
 /* Sweeps the moving body past the target and reports when they touch.
-   The query direction is the full displacement. Before testing approach, the nearest initial point
+   Each body has the fields of s_havok_collidable_body in havok_collidable_body.h. query has the layout of
+   c_havok_linear_cast_path in havok_linear_cast_path.h.
+   The query's displacement is the full movement of the moving body. Before testing approach, the nearest initial point
    below the query tolerance goes to the optional start collector. The fourth component of its contact
    position holds the signed gap.
    The hit collector gets the fraction of travel in that same component, and only if the sweep closes the gap

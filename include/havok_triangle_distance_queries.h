@@ -10,8 +10,7 @@ enum { k_havok_box_corner_flip_table_size = 7 };
 
 struct s_havok_triangle_measures;
 
-/* Each of the first three columns holds one coordinate of the three edge normals and the face normal.
-   The last column adds the offset for the edge opposite corner zero. */
+/* One column of the matrix in s_havok_triangle_planes. */
 struct s_havok_triangle_plane_column
 {
 	__m128 value;
@@ -19,6 +18,10 @@ struct s_havok_triangle_plane_column
 	void set_cross(__m128 const &a, __m128 const &b);
 };
 
+/* The matrix that havok_triangle_build_plane_matrix makes. It converts an offset from corner 0 into the signed
+   distances from the three edges and the height above the face.
+   Each of the first three columns holds one coordinate of the three edge normals and the face normal.
+   The last column adds the offset for the edge opposite corner zero. */
 struct s_havok_triangle_planes
 {
 	s_havok_triangle_plane_column columns[4];
@@ -31,7 +34,8 @@ struct s_havok_triangle_planes
 extern const unsigned short g_havok_box_corner_flip_table[k_havok_box_corner_flip_table_size];
 
 /* Writes to out the point on the segment closest to point, clamping the line projection to the segment.
-   Returns 8 at the start, 4 at the end and 0 between them. A segment of zero length always selects the start. */
+   Returns k_second_segment_start_flag (8) at the start, k_second_segment_end_flag (4) at the end and 0 between
+   them. The flags are in havok_segment_closest_points.h. A segment of zero length always selects the start. */
 long __cdecl havok_segment_find_closest_point(
 	__m128 const &point, __m128 const &start, __m128 const &end, __m128 &out);
 

@@ -5,7 +5,7 @@
 #include "havok_box_bounds.h"
 
 // @retail 0x2fd8a0
-void c_shape_array_members::get_bounds(const __m128 *matrix, float tolerance, __m128 *output) const
+void c_model_hull_shape::get_bounds(const __m128 *matrix, float tolerance, __m128 *output) const
 {
 	havok_box_compute_bounds(matrix, &half_extents, &centre, tolerance + radius, output);
 }

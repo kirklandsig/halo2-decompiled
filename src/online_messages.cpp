@@ -1,7 +1,9 @@
 // @flags /O2 /Ob1 /Gr
 /* Lists, reads and deletes online messages for the inbox. Sends plain messages, friend requests and
    invitations to games or clans. Start at online_messages_enumerate for the inbox and at
-   online_message_send_to_users or online_message_send_to_gamertag at the end for sending. */
+   online_message_send_to_users or online_message_send_to_gamertag at the end for sending.
+   A draft is an outgoing message held in an s_online_message_block (online_message_entries.h). The comments
+   here call it the draft or the block. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -173,8 +175,9 @@ bool online_message_details_get_property(long task_index, long property, void *b
 	return read_property;
 }
 
-// Starts downloading a property that is stored apart from the message, such as its voice recording, once the
-// details task succeeds. Returns the task, or NONE.
+// Starts downloading a property that is stored apart from the message, such as its voice recording. The details
+// task must already have finished successfully. This function does not wait for it. Returns the task, or NONE if
+// no download starts.
 // @retail 0x8eab0
 long online_message_download_attachment(long details_task_index, long property, void *buffer, DWORD size)
 {
@@ -349,7 +352,7 @@ void online_message_block_set_property(s_online_message_block *block, long prope
 		XOnlineMessageSetProperty((XONLINE_MSG_HANDLE)block->outgoing_message, (WORD)tag, size, contents, 0);
 }
 
-/* Gives a block back to its allocator. This is loop_free, written out here as the original inlines it. */
+/* Gives a memory block back to its allocator. This is loop_free, written out here as the original inlines it. */
 static inline void loop_free_inline(s_loop_allocator *loop, void **pointer)
 {
 	s_loop_block *block = (s_loop_block *)*pointer - 1;

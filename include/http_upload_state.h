@@ -28,8 +28,10 @@ enum
 
 struct s_file_location;
 
-/* The HTTP connection keeps one upload. http_upload_read_next copies the header,
-   part, data and ending in order. position is the byte offset in the whole request. A failed file read
+/* The HTTP connection keeps one upload. The request carries the data as the only part of a multipart form.
+   header is the request header. part is the text before the data, a boundary line and the headers of
+   that part. ending is the closing boundary. http_upload_read_next copies the header, part, data and
+   ending in order. position is the byte offset in the whole request. A failed file read
    advances it by the requested count. A short send backs it up to the first unsent byte.
    path is the path on the server and extra_headers supplies additional header lines. */
 struct s_http_upload

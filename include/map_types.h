@@ -1,9 +1,9 @@
-/* What a map is for, and how the game asks for its copy on the utility drive (a part of the hard disk). */
+/* What a map is for, and how the game asks for its copy on the hard disk. */
 
 #ifndef MAP_TYPES_H
 #define MAP_TYPES_H
 
-/* What a map is for (s_cache_header::type, s_loaded_scenario::type). Other maps use data of the last two. */
+/* What a map is for (s_cache_header::type, s_loaded_scenario::type). Other maps can use data of the last three. */
 enum e_map_type
 {
 	_map_type_campaign,
@@ -25,7 +25,7 @@ enum e_map_copy_state
 	_map_copy_failed
 };
 
-/* The first two modes of map_request_and_wait return immediately. All other modes wait for the copy.
+/* The first two modes of map_copy_request_by_mode return immediately. All other modes wait for the copy.
    Only _map_request_wait_required returns false if the copy has failed. */
 enum e_map_request_mode
 {

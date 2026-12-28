@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
-// A shape list description releases the storage it owns for child pointers and collision filters.
+// Releases the storage that a shape list description owns. The description is the record from which
+// a shape list is built. It has one array of child pointers and one of collision filters.
 // Both arrays use four bytes per entry. The high bit of the capacity marks unowned storage.
 #include "havok_referenced_objects.h"
 #include "havok_shape_list_description_cleanup.h"
@@ -20,7 +21,7 @@ struct s_havok_list_description_array
 	}
 };
 
-// Cleanup needs only the storage owned by each array of s_havok_shape_list_info.
+// This view of s_havok_shape_list_info gives each array a destructor that frees the storage it owns.
 class c_havok_list_description_storage
 {
 public:

@@ -11,5 +11,6 @@ c_havok_diagonal_inertia_motion::c_havok_diagonal_inertia_motion(void const *pos
 	saved_linear = _mm_setzero_ps();
 	saved_angular = _mm_setzero_ps();
 	// This constructor sets the base class's scalar inverse inertia to -1.0 by its bit pattern.
+	// Only the sphere motions read that scalar. This motion keeps its inverse moments in diagonal.
 	scalar_inverse_inertia = (long)0xbf800000;
 }

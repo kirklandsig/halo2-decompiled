@@ -8,7 +8,8 @@
 #include <string.h>
 
 // Sets the player limit and returns true if this machine hosts a live session.
-// The limit counts players who share a machine.
+// The limit is for the whole session, 1 to 16 players on all machines together. Players who share a machine
+// each count.
 // @retail 0x5c490
 bool c_network_game_session::set_max_player_count(long player_limit)
 {

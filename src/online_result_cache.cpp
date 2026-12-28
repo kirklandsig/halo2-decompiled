@@ -35,9 +35,9 @@ s_online_result_cache g_online_result_cache;
 
 long online_result_query_start(void);
 void online_result_query_finish(s_online_operation_record *task);
-bool online_result_register(s_online_cached_result *record, IN_ADDR *address);
-void online_result_shuffle(dword count, s_online_cached_result *records);
-void online_result_describe(s_online_result_text *text, const s_online_cached_result *record);
+bool online_upload_server_register(s_online_upload_server *server, IN_ADDR *address);
+void online_upload_servers_shuffle(dword count, s_online_upload_server *servers);
+void online_upload_server_describe(s_online_result_text *text, const s_online_upload_server *server);
 char *online_result_format(char *text, const char *format, ...);
 char *online_result_append(char *text, const char *format, ...);
 dword online_result_text_length(const char *text);
@@ -64,7 +64,7 @@ bool online_result_service_connected(void)
 		for (long i = 0; i < k_online_service_count; i++)
 		{
 			if (g_online_logon_service_table[i].service_id == k_online_service_result_upload)
-				connected = g_online_logon_service_table[i].connect;
+				connected = g_online_logon_service_table[i].is_available;
 		}
 	}
 	return logon_succeeded && connected;
@@ -103,7 +103,7 @@ bool online_result_get_address(long server_index, IN_ADDR *address)
 	{
 		IN_ADDR converted = { 0 };
 		online_result_registration_clear();
-		if (online_result_register(&g_online_result_cache.list.results[server_index], &converted))
+		if (online_upload_server_register(&g_online_result_cache.list.servers[server_index], &converted))
 		{
 			*address = converted;
 			g_online_result_cache.list.registered_index = server_index;
@@ -121,14 +121,14 @@ enum
 	k_upload_server_query_dataset = 1
 };
 
-/* What the service calls the fields of s_online_cached_result. */
+/* What the service calls the fields of s_online_upload_server. */
 #define k_upload_server_entity_attribute 0
 #define k_upload_server_address_attribute 0x80200001
 #define k_upload_server_key_id_attribute 0x80200002
 #define k_upload_server_key_attribute 0x80200003
 
 // Starts the query for up to k_maximum_upload_servers servers. Returns the task index, or NONE on failure.
-// Each attribute id and size pair requests one field of s_online_cached_result in record order.
+// Each attribute id and size pair requests one field of s_online_upload_server, in the order of the fields.
 // @retail 0xb37f0
 long online_result_query_start(void)
 {
@@ -166,14 +166,14 @@ long online_result_query_start(void)
 // Puts the servers in random order. The caller supplies a nonempty list because the unsigned loop bound subtracts
 // one from count.
 // @retail 0xb38d0
-void online_result_shuffle(dword count, s_online_cached_result *records)
+void online_upload_servers_shuffle(dword count, s_online_upload_server *servers)
 {
 	for (dword i = 0; i < count - 1; i++)
 	{
 		long chosen = sound_random_range((short)i, (short)count);
-		s_online_cached_result temporary = records[i];
-		records[i] = records[chosen];
-		records[chosen] = temporary;
+		s_online_upload_server temporary = servers[i];
+		servers[i] = servers[chosen];
+		servers[chosen] = temporary;
 	}
 }
 
@@ -183,12 +183,12 @@ void online_result_shuffle(dword count, s_online_cached_result *records)
 void online_result_query_finish(s_online_operation_record *task)
 {
 	dword returned_size = 0;
-	dword buffer_size = sizeof(g_online_result_cache.list.results);
+	dword buffer_size = sizeof(g_online_result_cache.list.servers);
 	s_online_result_text text;
 	long result;
 	if (online_result_service_connected())
 		result = XOnlineQuerySearchGetResults(task->handle, &returned_size,
-			&g_online_result_cache.list.count, &buffer_size, g_online_result_cache.list.results);
+			&g_online_result_cache.list.count, &buffer_size, g_online_result_cache.list.servers);
 	else
 		result = E_FAIL;
 	online_task_close(g_online_result_cache.server_list_task);
@@ -201,28 +201,28 @@ void online_result_query_finish(s_online_operation_record *task)
 		for (dword i = 0; i < g_online_result_cache.list.count; i++)
 		{
 			online_result_append(text.text_start(), "|Server %d)  ", i);
-			online_result_describe(&text, &g_online_result_cache.list.results[i]);
+			online_upload_server_describe(&text, &g_online_result_cache.list.servers[i]);
 			online_result_append(text.text_start(), "|  ");
 		}
 		g_online_result_cache.valid = true;
-		online_result_shuffle(g_online_result_cache.list.count, g_online_result_cache.list.results);
+		online_upload_servers_shuffle(g_online_result_cache.list.count, g_online_result_cache.list.servers);
 	}
 }
 
 // Returns true if it registers the server's key and converts the server's address successfully.
-// Returns false if either step fails. A failed conversion also undoes the registration. If an address is still on
-// record from before, it first closes the connection to that address. The only caller has cleared it already.
+// Returns false if either step fails. A failed conversion also undoes the registration. If the address of an earlier
+// server is still kept, it first closes the connection to it. The only caller has cleared it already.
 // The original passes 0 for the error string in the unused diagnostic text.
 // @retail 0xb3a70
-bool online_result_register(s_online_cached_result *record, IN_ADDR *address)
+bool online_upload_server_register(s_online_upload_server *server, IN_ADDR *address)
 {
 	bool result = false;
 	s_online_result_text text;
-	if (XNetRegisterKey(&record->key_id, &record->key) == 0)
+	if (XNetRegisterKey(&server->key_id, &server->key) == 0)
 	{
 		g_online_result_cache.list.key_count++;
-		if (XNetTsAddrToInAddr((TSADDR *)&record->address, k_online_service_result_upload,
-			&record->key_id, address) == 0)
+		if (XNetTsAddrToInAddr((TSADDR *)&server->address, k_online_service_result_upload,
+			&server->key_id, address) == 0)
 		{
 			result = true;
 		}
@@ -234,11 +234,11 @@ bool online_result_register(s_online_cached_result *record, IN_ADDR *address)
 				XNetUnregisterInAddr(g_online_result_cache.list.registered_address);
 				g_online_result_cache.list.registered_address.s_addr = 0;
 			}
-			XNetUnregisterKey(&record->key_id);
+			XNetUnregisterKey(&server->key_id);
 			g_online_result_cache.list.key_count--;
 			online_result_format(text.text_start(),
 				"XNetTsAddrToInAddr() failed in register_ip_and_key() with error code %s.  ", 0);
-			online_result_describe(&text, record);
+			online_upload_server_describe(&text, server);
 		}
 	}
 	return result;
@@ -250,15 +250,15 @@ void online_result_registration_clear(void)
 {
 	if (g_online_result_cache.list.registered_index != NONE)
 	{
-		s_online_cached_result *record =
-			&g_online_result_cache.list.results[g_online_result_cache.list.registered_index];
+		s_online_upload_server *server =
+			&g_online_result_cache.list.servers[g_online_result_cache.list.registered_index];
 		// The connection has to close before the key that protects it goes.
 		if (g_online_result_cache.list.registered_address.s_addr)
 		{
 			XNetUnregisterInAddr(g_online_result_cache.list.registered_address);
 			g_online_result_cache.list.registered_address.s_addr = 0;
 		}
-		XNetUnregisterKey(&record->key_id);
+		XNetUnregisterKey(&server->key_id);
 		g_online_result_cache.list.key_count--;
 		g_online_result_cache.list.registered_index = NONE;
 		g_online_result_cache.list.registered_address.s_addr = 0;
@@ -267,24 +267,24 @@ void online_result_registration_clear(void)
 
 // Appends a server's key id, addresses, key and id to a text, mostly as hexadecimal digits.
 // @retail 0xb3b70
-void online_result_describe(s_online_result_text *text, const s_online_cached_result *record)
+void online_upload_server_describe(s_online_result_text *text, const s_online_upload_server *server)
 {
 	online_result_append(text->text_start(), "SessionID: ");
-	for (dword i = 0; i < sizeof(record->key_id.ab); i++)
-		online_result_append(text->text_start(), "%02X", record->key_id.ab[i]);
+	for (dword i = 0; i < sizeof(server->key_id.ab); i++)
+		online_result_append(text->text_start(), "%02X", server->key_id.ab[i]);
 	online_result_append(text->text_start(), ".  TsAddr: ina %08X, inaOnline %08X, wPortOnline %08X, abEnet ",
-		record->address.ina.s_addr, record->address.inaOnline.s_addr, record->address.wPortOnline);
-	for (dword j = 0; j < sizeof(record->address.abEnet); j++)
-		online_result_append(text->text_start(), "%02X", record->address.abEnet[j]);
+		server->address.ina.s_addr, server->address.inaOnline.s_addr, server->address.wPortOnline);
+	for (dword j = 0; j < sizeof(server->address.abEnet); j++)
+		online_result_append(text->text_start(), "%02X", server->address.abEnet[j]);
 	online_result_append(text->text_start(), ", abOnline ");
-	for (dword k = 0; k < sizeof(record->address.abOnline); k++)
-		online_result_append(text->text_start(), "%02X", record->address.abOnline[k]);
+	for (dword k = 0; k < sizeof(server->address.abOnline); k++)
+		online_result_append(text->text_start(), "%02X", server->address.abOnline[k]);
 	online_result_append(text->text_start(), ".  KEK: ");
-	for (dword l = 0; l < sizeof(record->key.ab); l++)
-		online_result_append(text->text_start(), "%02X", record->key.ab[l]);
+	for (dword l = 0; l < sizeof(server->key.ab); l++)
+		online_result_append(text->text_start(), "%02X", server->key.ab[l]);
 	online_result_append(text->text_start(), ".  EntitiyID: ");
-	for (dword m = 0; m < sizeof(record->entity); m++)
-		online_result_append(text->text_start(), "%02X", ((const byte *)&record->entity)[m]);
+	for (dword m = 0; m < sizeof(server->entity); m++)
+		online_result_append(text->text_start(), "%02X", ((const byte *)&server->entity)[m]);
 	online_result_append(text->text_start(), ".");
 }
 

@@ -1,5 +1,6 @@
 /* Reference-counted base class for physics services and collision agents, with a stored block size for
-   deletion. An instance starts with one reference or can keep a count supplied by its owner. */
+   deletion. An instance starts with one reference, unless its class picks the constructor that leaves the
+   count unset. */
 
 #ifndef HAVOK_SIZED_REFERENCE_H
 #define HAVOK_SIZED_REFERENCE_H
@@ -16,7 +17,8 @@ public:
 
 	c_sized_reference_base() { reference_count = 1; }
 
-	/* The preserve_reference overload leaves both fields as the caller set them. */
+	/* The preserve_reference overload writes neither field. In an allocated object the block size is already
+	   there, stored by operator new. The count keeps whatever the memory held. */
 	explicit c_sized_reference_base(c_havok_referenced_object::preserve_reference) {}
 	virtual ~c_sized_reference_base() {}
 	static void __cdecl operator delete(void *object)

@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 // The main loop tries to restore the selected checkpoint with the requested sound settings.
-// Repeated quick reverts can select the older checkpoint. The checkpoint supplies its own
+// After repeated quick reverts, game_state_count_quick_reverts can select the older checkpoint.
+// The checkpoint supplies its own
 // section of the map (BSP), so a pending switch no longer applies.
 
 #include "base_definitions.h"
@@ -11,8 +12,9 @@
 #define k_revert_preserve_cinematic_music_flag 2
 
 // Cancels any pending BSP switch and tries to restore the selected checkpoint.
-// The first flag keeps ordinary music and looping sounds whose class uses separate front
-// and rear effect levels. Keeping cinematic music requires both flags.
+// preserves_revert_sounds becomes bit 0 of restore_flags. It keeps ordinary music and looping sounds
+// whose class uses separate front and rear effect levels. preserves_cinematic_music becomes bit 1.
+// Keeping cinematic music requires both flags.
 // If the checkpoint fails the checks before loading, game_state_restore_selected_save requests a map restart.
 // @retail 0x12ba30
 void main_perform_revert(void)

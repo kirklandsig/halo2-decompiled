@@ -1,5 +1,6 @@
 /* The input system tracks button presses, stick positions and rumble for four gamepads.
-   It also keeps the drive letters of mounted memory units. */
+   It also tells which drives are mounted. The record has room for the drive letters of eight memory
+   units, but nothing in src/ fills it, so only the built-in drive 0 is ever mounted. */
 
 #ifndef INPUT_GAMEPADS_H
 #define INPUT_GAMEPADS_H
@@ -36,8 +37,9 @@ enum e_gamepad_type
 	_gamepad_type_alternate
 };
 
-/* Input keeps the last successful sample for each port. The button map reads frame counts through
-   values, analog buttons first. Hold times follow in the same order. Both counts saturate. */
+/* Input keeps the last successful sample for each port. Indexed by e_gamepad_button, values gives the
+   number of frames that a button has been down, or zero while it is up. The button map reads frame counts
+   this way, analog buttons first. Hold times follow in the same order. Both counts saturate. */
 struct s_input_controller_sample
 {
 	byte analog_buttons[k_gamepad_analog_button_count]; /* Latest pressures, 0 to 255. */
@@ -80,7 +82,8 @@ struct s_saved_game_drive
 struct s_input_globals
 {
 	bool initialized;
-	/* Connected gamepads return a blank sample while this flag is set. */
+	/* Connected gamepads return a blank sample while this flag is set.
+	   input_update_all clears it, and nothing in src/ sets it. */
 	bool suppressed;
 	bool feedback_suppressed;
 	byte unknown03;
@@ -160,7 +163,7 @@ bool __fastcall memory_unit_get_drive_letter(long memory_unit, char *drive_lette
    signed-in player has disabled vibration. */
 void __fastcall input_set_gamepad_rumble(short gamepad_index, word left, word right);
 
-/* Tells whether a button is held down on any of the four gamepads. */
+/* Tells whether a button is held down on any of the four gamepads. button_index is an e_gamepad_button. */
 bool __fastcall input_is_button_down(long button_index);
 
 #endif

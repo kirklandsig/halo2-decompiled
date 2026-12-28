@@ -1,5 +1,6 @@
-/* Contact calculations use the motion of a point on a component's main body and the material properties of
-   the shape or entity it touches. */
+/* Two separate lookups. A component holds the rigid bodies of one game object. The first function samples the
+   velocity of a point that moves with a component's main body. The walking code uses it for the object that
+   carries a character. The second gives the material index, friction and restitution for one side of a contact. */
 
 #ifndef HAVOK_CONTACT_PROPERTIES_H
 #define HAVOK_CONTACT_PROPERTIES_H

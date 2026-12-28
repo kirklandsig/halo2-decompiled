@@ -1,6 +1,9 @@
 // @flags /O2 /Ob1 /GL- /GX
-// A Havok constraint holds a reference to each body and listens for events from both.
+// A Havok constraint connects two bodies, as a joint or a contact does. This file has the common base class,
+// c_havok_constraint. It holds a reference to each body and listens for events from both.
 // Each setter registers the new body before releasing the old one.
+// c_havok_rigid_constraint, the base of the joints, is another class. It stands in havok_constraint_types.h and
+// havok_pivot_joint_construction.cpp.
 #include "havok_contact_constraint_sizes.h"
 #include "havok_constraint_entities.h"
 #include "havok_reference.h"
@@ -21,7 +24,7 @@ inline void havok_release_entity(void *entity)
 	}
 }
 
-// Return the shared constraint type descriptor. This method occupies virtual slot 3.
+// Returns the type descriptor of constraints. Contacts and each kind of joint have an override.
 // @retail 0x319290
 void *c_havok_constraint::get_type_descriptor() { return &g_havok_constraint_type; }
 
@@ -32,7 +35,7 @@ void c_havok_constraint::set_entity_a(hkEntity *entity)
 	if (entity)
 	{
 		entity->reference_count++;
-		((c_havok_entity_listener_list *)entity)->havok_entity_add_constraint_listener((long)this);
+		((c_havok_entity_constraint_list *)entity)->havok_entity_add_constraint_listener((long)this);
 	}
 	if (body_a)
 	{
@@ -49,7 +52,7 @@ void c_havok_constraint::set_entity_b(hkEntity *entity)
 	if (entity)
 	{
 		entity->reference_count++;
-		((c_havok_entity_listener_list *)entity)->havok_entity_add_constraint_listener((long)this);
+		((c_havok_entity_constraint_list *)entity)->havok_entity_add_constraint_listener((long)this);
 	}
 	if (body_b)
 	{
@@ -59,7 +62,7 @@ void c_havok_constraint::set_entity_b(hkEntity *entity)
 	body_b = entity;
 }
 
-// Ask the island that owns the constraint to remove it when either body leaves the world.
+// Asks the island that owns the constraint to remove it when either body leaves the world.
 // An island groups bodies for simulation. Dropping its reference can destroy the constraint.
 // @retail 0x31b990
 void c_havok_constraint::on_entity_removed(hkEntity *entity)
@@ -67,7 +70,7 @@ void c_havok_constraint::on_entity_removed(hkEntity *entity)
 	if (owner) ((s_havok_constraint_owner *)owner)->remove_constraint(this);
 }
 
-// The constraint detaches from both bodies before the base destructor clears any registered name.
+// Detaches the constraint from both bodies. The base destructor then clears any registered name.
 // @retail 0x31b9e0
 c_havok_constraint::~c_havok_constraint()
 {
@@ -83,6 +86,8 @@ c_havok_constraint::~c_havok_constraint()
 	}
 }
 
+// The compiler makes both functions named here. The first destroys the constraint and can free its storage. The
+// second does the same for a caller that has a pointer to the constraint interface, which lies at offset 8.
 // @retail 0x31bba0 deleting c_havok_constraint
 // @retail 0x31bab0 adjustor c_havok_constraint 8
 

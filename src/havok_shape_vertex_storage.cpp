@@ -5,6 +5,7 @@
 
 #include "sphere_set_shape.h"
 
+// Returns the address of the block. Capsules and allocated sphere sets call this version.
 // @retail 0x2ddcc0
 long *c_shape_first_vector::get_vertex_storage(long index)
 {

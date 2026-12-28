@@ -87,7 +87,7 @@ struct s_unit_actions
 
 	short squad_spawn_ticks; /* Ticks until the squad member emerges, or NONE before timing starts. */
 	short squad_index;
-	short squad_placement_index;
+	short squad_starting_location_index;
 
 	short flinch_ticks; /* Ticks until the flinch checks for weapon loss. */
 	bool weapon_deployment_attempted; /* Set even if creation failed. */

@@ -16,7 +16,7 @@
 enum
 {
 	/* flags of the calls that register and report a round */
-	k_round_register_flags = 0xc,          /* always passed */
+	k_round_register_flags = 0xc,          /* always passed, and nothing tells what the two bits mean */
 	k_round_register_teams_flag = 0x10,
 	k_round_report_host_flag = 0x1,        /* this machine is the host of the game */
 	k_round_report_no_statistics_flag = 0x2,
@@ -141,7 +141,7 @@ bool online_stats_write_succeeded(long task_index)
 	return result;
 }
 
-/* Registers this machine for the given number of seconds. Registration, reporting and extension
+/* Registers this machine for a round for the given number of seconds. Registration, reporting and extension
    share a task type with statistics reads. */
 // @retail 0x924e0
 long online_round_register(bool teams_enabled, XNKID const *session_id, ULONGLONG const *round_key, long seconds)

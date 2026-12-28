@@ -23,18 +23,18 @@ int c_havok_type_descriptor::get_item_count()
 }
 
 // @retail 0x2d9650
-s_havok_type_member *c_havok_type_descriptor::get_entry(int index)
+s_havok_type_member *c_havok_type_descriptor::get_member(int index)
 {
-	int parent_count = parent ? parent->get_entry_count() : 0;
+	int parent_count = parent ? parent->get_member_count() : 0;
 	if (index < parent_count)
 	{
-		return parent->get_entry(index);
+		return parent->get_member(index);
 	}
-	return &entries[index - parent_count];
+	return &declared_members[index - parent_count];
 }
 
 // @retail 0x2d9690
-int c_havok_type_descriptor::get_entry_count()
+int c_havok_type_descriptor::get_member_count()
 {
-	return member_count + (parent ? parent->get_entry_count() : 0);
+	return member_count + (parent ? parent->get_member_count() : 0);
 }

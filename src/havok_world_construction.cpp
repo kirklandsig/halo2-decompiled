@@ -77,7 +77,10 @@ typedef c_havok_volume_pair_notifier c_havok_world_volume_listener;
 #define k_havok_initial_cast_tolerance 0.01f
 enum { k_havok_initial_cast_iterations = 20 };
 
-// Collision queries and simulation steps use the same tolerances for contacts and casts.
+// The contact and cast settings that collision queries and simulation steps share.
+// A new contact point within contact_merge_distance of a saved point with a similar normal keeps that point's ID.
+// A saved point is dropped once it has slid sideways by contact_slide_limit.
+// Contact welding discards contacts hidden by neighboring shapes. Its two fields hold floats, stored as words.
 // collision_step_flag defaults to true. The world copies it from the description and
 // exports it again. Its effect on collision processing is unknown.
 struct s_havok_collision_step_settings
@@ -106,7 +109,8 @@ struct s_havok_collision_step_settings
 };
 CHECK_SIZE(s_havok_collision_step_settings, k_havok_collision_step_settings_bytes);
 
-// This view of s_havok_world_settings copies contact distances and sleep times as words to match the original's code.
+// This view of s_havok_world_settings declares minimum_time_fraction, contact_margin, both weld fields and both
+// sleep test times as words to match the original's code. In s_havok_world_settings they are floats.
 // Their defaults are in havok_world_defaults.cpp.
 #define s_havok_world_construction_settings_view s_havok_world_settings
 struct s_havok_world_construction_settings_view
@@ -160,9 +164,11 @@ enum
 		k_havok_broadphase_volume_kind * k_havok_broadphase_kind_count + k_havok_broadphase_volume_kind
 };
 
+// The solver can solve two contact normals as a pair. This factor scales the term that links the two.
 #define k_havok_solver_coupling_scale 0.99f
 
 // Builds the world's collision system, fixed island, anchor body and solver from the description.
+// The world starts with one reference, the 1 passed to its base.
 // The solver iteration count must be nonzero. The version identifies the caller's Havok build.
 // A mismatch triggers a report before the world sets up collision detection and its fixed island.
 // @retail 0x3101c0

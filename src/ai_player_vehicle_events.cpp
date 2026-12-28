@@ -13,7 +13,7 @@
 
 enum
 {
-	_vocalization_driver_inverted = 0x57
+	_dialogue_vehicle_overturned = 0x57
 };
 
 #define k_seat_reservation_distance 3.0f
@@ -36,6 +36,8 @@ PRIVATE inline real ai_point_distance(point3f const *first_point, point3f const 
 #define AI_PLAYER_BYTE(member) ((byte *)ai_player)[(long)offsetof(s_ai_player, member)]
 
 // Expires seat reservations when players stay away and requests dialogue when a driver's vehicle lands or overturns.
+// A reservation holds a vehicle seat for a player who got out or to whom an actor yielded it.
+// Actors that are not the player's enemies leave a reserved seat free.
 // @retail 0x1c81c0
 void ai_players_update_vehicles()
 {
@@ -50,6 +52,7 @@ void ai_players_update_vehicles()
 			if (player->unit_index != NONE)
 			{
 				// The unit and vehicle views expose the seat and driver fields beyond the common object.
+				// havok_object_get finds any object by its index, with or without a physics body.
 				s_unit_record *unit = (s_unit_record *)havok_object_get(player->unit_index);
 
 				// player->unit_index is the player's body. ai_player->reserved_vehicle_index is the reserved vehicle.
@@ -82,15 +85,15 @@ void ai_players_update_vehicles()
 					object_get_facing_in_world(vehicle_index, &forward, &up);
 					if (vehicle->driver_index == player->unit_index)
 					{
-						// A landing needs more than a second in the air and a tilt under 45 degrees.
-						// The signed test excludes counts from 128 through 255.
+						// A landing requests _dialogue_vehicle_upright. It needs more than a second in the air and a
+						// tilt under 45 degrees. The signed test excludes counts from 128 through 255.
 						if (vehicle->contact_ticks > 0 &&
 							(signed char)AI_PLAYER_BYTE(previous_airborne_ticks) > g_game_time_globals->ticks_per_second &&
 							up.k > k_landing_up_cosine)
 							vocalization_request(_dialogue_vehicle_upright, player->unit_index, NONE, NONE, NONE, NULL);
 						else if (up.k < 0.0f && !AI_PLAYER_BYTE(overturn_line_requested))
 							AI_PLAYER_BYTE(overturn_line_requested) =
-								vocalization_request(_vocalization_driver_inverted, player->unit_index, NONE, NONE, NONE, NULL);
+								vocalization_request(_dialogue_vehicle_overturned, player->unit_index, NONE, NONE, NONE, NULL);
 					}
 					AI_PLAYER_BYTE(previous_airborne_ticks) = vehicle->airborne_ticks;
 				}

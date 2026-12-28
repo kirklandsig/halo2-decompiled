@@ -34,7 +34,7 @@ enum e_biped_physics_mode
 {
 	_biped_physics_walking = 1,
 	_biped_physics_flying = 2,
-	_biped_physics_ragdoll = 3,
+	_biped_physics_fallen = 3,  /* dead or knocked down. ragdoll_mode says whether its ragdoll runs. */
 	_biped_physics_animation = 4,
 	_biped_physics_vertical_animation = 5,
 	_biped_physics_lunge = 6
@@ -124,8 +124,8 @@ struct s_unit_record : s_object_common_datum
 	vector3f throttle;
 	char aiming_mode;
 	byte unknown1bd[3];
-	long primary_trigger_pull; /* Both trigger pulls store the bits of a real. */
-	long secondary_trigger_pull;
+	long main_fire_pull; /* How far the trigger for each hand is pulled, as the bits of a real. */
+	long offhand_fire_pull;
 	union
 	{
 		s_unit_aim_target aim_target;

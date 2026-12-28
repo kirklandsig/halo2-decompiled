@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Releases the array of buffers used to build child shapes unless the high bit of capacity_and_flags
 // (k_havok_array_unowned_flag) marks borrowed storage.
+// havok_weld_shape_arrays.h includes this file to give its users the inline destructor.
 #ifndef HAVOK_PART_BUFFER_RELEASE_INLINE
 #define HAVOK_PART_BUFFER_RELEASE_INLINE
 #include "havok_weld_shape_arrays.h"

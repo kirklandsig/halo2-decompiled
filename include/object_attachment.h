@@ -150,7 +150,7 @@ void __stdcall object_add_to_clusters(long object_index, long supplied_location)
    the kind set and the index at NONE. Beams, lens flares and liquids get only a slot. */
 void __stdcall object_start_attachments(long object_index);
 
-/* Adds parentless objects to the new structure's clusters unless their placement is hidden. Restores baked
+/* Adds parentless objects to the new structure's clusters unless they are kept out of the world. Restores baked
    lighting and reconnects unattached lights after notifying the objects. */
 void objects_enter_structure_bsp();
 

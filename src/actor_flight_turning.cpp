@@ -43,7 +43,9 @@ PRIVATE __forceinline real actor_flight_normalize_heading(vector3f *heading)
 #define FLIGHT_FIELD(type, member) (*(type *)((byte *)actor + (long)offsetof(s_actor_view, member)))
 
 // Turns toward the desired direction within the vehicle's limits on yaw, pitch and their change per tick.
-// Angles in the tag are degrees. The actor keeps its yaw and pitch changes in radians.
+// Yaw and pitch are the angles of the turn away from current_facing, not the attitude of the vehicle.
+// Their change is the difference from the angles of the tick before.
+// Angles in the tag are degrees. The actor keeps yaw and pitch in radians.
 // If either direction has no horizontal heading, the actor keeps its own facing.
 // @retail 0x29b2e0
 void actor_flight_turn_toward(long actor_index, long object_index, vector3f const *current_facing,

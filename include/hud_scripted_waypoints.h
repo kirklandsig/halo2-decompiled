@@ -25,7 +25,7 @@ enum { k_nav_points_per_player = 4 };
 /* One slot in a local player's list of scripted waypoints. */
 struct s_nav_point
 {
-	short type; /* Script navpoint index. Drawing uses the same icon for all types. */
+	short type; /* Navpoint index, the waypoint type that the script passes. Drawing uses the same icon for all types. */
 	short target_type : 4; /* e_nav_point_target or NONE for a free slot. */
 	short occlusion : 4; /* e_nav_point_occlusion after a visibility update. */
 	short unknown : 8;
@@ -44,10 +44,10 @@ extern s_nav_points *g_hud_player_waypoints;
 /* Reserve space for all local players. hud_reset_for_map marks the slots free. */
 void __fastcall hud_nav_points_initialize();
 
-/* Add or update a scripted waypoint for a local player. Use the player datum to find the local slot.
-   Ignore nonlocal players and NONE indices. Match by target type and target index.
-   Update the navpoint index and height in place or use the last free slot.
-   Ignore new targets when full. */
+/* Adds or updates a scripted waypoint for a local player. player_index names a player datum, and its user_index
+   selects the list of waypoints. The function does nothing for nonlocal players and NONE indices.
+   If a slot has the same target type and target index, its navpoint index and height change in place.
+   Otherwise the waypoint takes the last free slot. A new target is ignored when all slots are taken. */
 void __fastcall hud_nav_set_player_waypoint(
 	long player_index, short navpoint_index, short target_type, long target_index, real vertical_offset);
 

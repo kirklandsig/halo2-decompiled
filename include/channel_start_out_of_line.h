@@ -10,7 +10,9 @@
 /* Starts a clip on the channel and returns true if the channel accepts it.
    Without a graph or clip, returns false and leaves the channel alone.
    A new clip starts at frame zero and rate one. The flags can select a variant or delay playback
-   by two ticks. For a clip selected by name, item_index and animation_index are NONE. */
+   by two ticks. set_id, item_index, animation_index and source_kind (e_channel_source_kind) record how the
+   clip was found, so that later lookups can identify it. Each is NONE if unused.
+   For a clip selected by name, item_index and animation_index are NONE. */
 static __forceinline bool channel_start_out_of_line(s_animation_state *state, c_animation_channel *channel,
 	c_animation_in_graph animation_id, long set_id, char item_index, char animation_index, char source_kind,
 	dword channel_flags)

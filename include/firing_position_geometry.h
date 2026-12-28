@@ -1,5 +1,5 @@
 /* Facing and cover at a firing position, including positions on moving objects.
-   An s_reference selects a position in a scenario zone or a set of positions on an object. */
+   An s_reference names one position, either in a scenario zone or in a set of positions around an object. */
 
 #ifndef FIRING_POSITION_GEOMETRY_H
 #define FIRING_POSITION_GEOMETRY_H
@@ -24,7 +24,8 @@ bool __fastcall firing_position_get_world_facing(vector3f *facing, s_reference r
    An invalid edge, a missing horizontal normal or a direction that opposes the edge normal leaves
    the outputs untouched.
    After projection the optional point and normal are in edge coordinates, even on a miss. The optional
-   side is then 0 for a miss, 1 for the start or 2 for the end. Without a direction either hit reports 2. */
+   side is then 0 for a miss, 1 for the start or 2 for the end. For an actor in cover the start is on the
+   right and the end on the left. Without a direction either hit reports 2. */
 bool __fastcall firing_position_find_cover_corner(
 	long edge_index, s_pathfinding_data *pathfinding, s_firing_position_source_record *definition,
 	vector3f const *direction, point3f *point, vector3f *normal, char *side);

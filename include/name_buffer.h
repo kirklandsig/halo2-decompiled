@@ -1,4 +1,5 @@
-/* Menus and HUD messages use these fixed buffers for player names and other display text. */
+/* A name buffer is a fixed text buffer of 256 wide characters. Menus and HUD messages use it for player names and
+   other display text. The message of the day also uses it, for its text and for a list of 32 further lines. */
 
 #ifndef NAME_BUFFER_H
 #define NAME_BUFFER_H
@@ -9,7 +10,7 @@ enum
 {
 	k_name_buffer_length = 256,
 	k_name_buffer_maximum_characters = k_name_buffer_length - 1,
-	k_name_list_capacity = 32
+	k_daily_message_line_capacity = 32
 };
 
 struct s_name_buffer
@@ -17,19 +18,18 @@ struct s_name_buffer
 	wchar_t name[k_name_buffer_length];
 };
 
-// The message of the day can have a list of lines from which the menu picks one at random.
-struct s_name_list
+/* The lines that come with the message of the day. The matchmaking screen shows one of them at random. */
+struct s_daily_message_line_list
 {
-	long count;
-	s_name_buffer names[k_name_list_capacity];
+	long count;  /* lines in use */
+	s_name_buffer lines[k_daily_message_line_capacity];
 };
 
 /* Copy the name into the buffer, truncating it to 255 wide characters if necessary.
    The last slot always holds a terminator. */
 void __fastcall name_buffer_set(s_name_buffer *buffer, const wchar_t *name);
 
-/* Clear the first character of all 32 strings, leave the count unchanged and return list.
-   The message of the day uses this list to offer a random line. */
-s_name_list *__fastcall name_list_clear(s_name_list *list);
+/* Empty all 32 lines and return the same list. The count stays as it was. */
+s_daily_message_line_list *__fastcall daily_message_line_list_clear(s_daily_message_line_list *list);
 
 #endif

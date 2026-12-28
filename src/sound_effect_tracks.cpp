@@ -147,7 +147,7 @@ void sound_effect_tracks_restore(void)
 			switch (i)
 			{
 			case _sound_effect_track_damage:
-				label = damage_track_get_response(track)->label;
+				label = damage_track_get_response(track)->sound_effect_label;
 				break;
 			case _sound_effect_track_script:
 				label = track->script_label;
@@ -202,7 +202,7 @@ void sound_effect_start_damage_track(long tag_index, long response_index)
 	s_damage_screen_response *response = (s_damage_screen_response *)tag_block_entry_address(
 		&((s_damage_responses_view *)g_tag_instances[tag_index & k_tag_index_mask].bytes)->screen_responses,
 		response_index, sizeof(s_damage_screen_response));
-	long handle = sound_platform_playback_from_label(response->label);
+	long handle = sound_platform_playback_from_label(response->sound_effect_label);
 
 	if (handle != NONE)
 	{
@@ -212,7 +212,7 @@ void sound_effect_start_damage_track(long tag_index, long response_index)
 		{
 			sound_effect_stop(track->effect_index);
 		}
-		real scale = damage_response_get_initial_scale(&response->scale);
+		real scale = damage_response_get_initial_scale(&response->sound_effect_scale);
 
 		track->active = true;
 		track->effect_index = sound_effect_start_standalone(handle, scale, _sound_flag_direct_bins);
@@ -300,11 +300,11 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 			case _sound_effect_track_damage:
 				{
 					s_damage_screen_response *response = damage_track_get_response(track);
-					real duration = response->duration > k_minimum_curve_duration_seconds ?
-						response->duration : k_minimum_curve_duration_seconds;
-					update.scale = damage_response_get_scale_at(&response->scale, track->elapsed_time / duration);
-					update.handle = sound_platform_playback_from_label(response->label);
-					finished = track->elapsed_time > response->duration;
+					real duration = response->sound_effect_duration > k_minimum_curve_duration_seconds ?
+						response->sound_effect_duration : k_minimum_curve_duration_seconds;
+					update.scale = damage_response_get_scale_at(&response->sound_effect_scale, track->elapsed_time / duration);
+					update.handle = sound_platform_playback_from_label(response->sound_effect_label);
+					finished = track->elapsed_time > response->sound_effect_duration;
 				}
 				break;
 			case _sound_effect_track_script:

@@ -1,5 +1,6 @@
 /* The world's default collision filter accepts all body pairs and ray hits. Four query interfaces follow
-   its reference count so callers can test whole objects and individual shapes in a collection. */
+   its reference count so callers can test whole objects and individual shapes in a collection.
+   Each test writes its answer to result. Every long argument except child_key is an address. */
 
 #ifndef HAVOK_DEFAULT_FILTER_H
 #define HAVOK_DEFAULT_FILTER_H
@@ -11,7 +12,9 @@
 
 class c_havok_default_collision_filter;
 
-/* The world holds a reference to its current filter. Bit zero of flags requests storage release on destruction. */
+/* The reference-counted start of the filter. The world holds a reference to its current filter.
+   Bit zero of flags requests storage release on destruction. HAVOK_FILTER_METHODS declares the name and type
+   methods in the PC version. In the matching build it is empty. */
 class c_havok_filter_reference_base
 {
 public:
@@ -29,7 +32,7 @@ public:
 	virtual void accept_body_pair(bool *result, long first_body, long second_body) = 0;
 };
 
-/* A collection supplies the key of the child being tested against the other body. */
+/* Tests a body against one child of a collection. The collection supplies the child's key. */
 class c_havok_collection_collision_filter
 {
 public:
@@ -38,7 +41,7 @@ public:
 	virtual c_havok_default_collision_filter *havok_default_filter_destroy(unsigned int flags);
 };
 
-/* A ray through a collection can reject individual children by key. */
+/* Tests a ray against one child of a collection, so the filter can reject individual children by key. */
 class c_havok_ray_child_filter
 {
 public:

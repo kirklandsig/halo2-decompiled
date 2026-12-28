@@ -30,10 +30,10 @@ void __cdecl havok_capsule_sphere_linear_cast(void const *capsule_body, void con
 	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
 	s_havok_swapped_cast_query swapped;
 	havok_pair_reverse_cast_query(&swapped, query);
-	c_havok_reversed_cast_collector flipped_collector(query->direction, collector);
+	c_havok_flip_cast_collector flipped_collector(query->displacement, collector);
 	if (start_collector)
 	{
-		c_havok_reversed_cast_collector flipped_start_collector(query->direction, start_collector);
+		c_havok_flip_cast_collector flipped_start_collector(query->displacement, start_collector);
 		havok_pair_linear_cast(sphere_body, capsule_body, &swapped, &flipped_collector, &flipped_start_collector);
 	}
 	else

@@ -1,5 +1,8 @@
 // @flags /O2 /Gr /arch:SSE
-/* Link an object or light to up to 256 clusters reached by its bounding sphere or named by the mask. */
+/* Links an object or light to the clusters it touches, up to 256. A cluster is a region of the level, joined to
+   its neighbors by portals. The caller names the clusters in a mask, or a search with the item's bounding
+   sphere finds them. The links form two kinds of list (s_data_reference in cluster_reference_lists.h): the item's
+   list of its clusters and each cluster's list of its items. */
 
 #include "object_queries.h"
 #include "cluster_reference_lists.h"
@@ -15,7 +18,7 @@ enum
 	k_maximum_clusters_per_item = 0x100
 };
 
-// Links an item to its clusters in both directions. A supplied mask selects the clusters directly.
+// Links an item, named by data_index, to its clusters in both directions. A supplied mask selects the clusters directly.
 // Without a mask, the search starts at the location's cluster and follows portals touched by the sphere.
 // A nonpositive radius selects only the starting cluster. A missing starting cluster gives no links.
 // Only the first 256 clusters are used. overflow reports truncation, regardless of pool space.
@@ -81,6 +84,7 @@ void cluster_partition_add(dword const *cluster_mask, s_cluster_partition *parti
 			{
 				s_data_reference *reference = (s_data_reference *)cluster_partition_datum(
 					cluster_references, cluster_reference_index);
+				// The item's list reads this as cluster_index. The original stores it as a long through data_index.
 				reference->data_index = cluster;
 				reference->next_reference_index = *first_cluster_reference;
 				*first_cluster_reference = cluster_reference_index;

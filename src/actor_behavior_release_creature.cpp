@@ -1,6 +1,9 @@
 // @flags /O2 /Gr
-// The biped walks on until actor_behavior_release_creature_evaluate tries to release
-// the creature and marks the unit or its swarm to die.
+// The release creature behavior, in which a biped that can neither strike nor fire tries to set free the
+// creature named in its tag and then dies. This file holds the handler, the priority, the random delay and
+// the walk. The biped walks on until actor_behavior_release_creature_evaluate, in
+// actor_behavior_release_creature_spawn.cpp, tries to release the creature and marks the unit or its swarm
+// to die.
 
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -49,7 +52,7 @@ short __stdcall actor_behavior_release_creature_priority(long actor_index)
 	if (actor->unit_index != NONE)
 	{
 		s_object_header_view *header = object_header_get(actor->unit_index);
-		s_handler_object_view *object = handler_object_get(actor->unit_index);
+		s_object_controller_view *object = object_controller_view_get(actor->unit_index);
 
 		if (header->type == _object_kind_biped &&
 			(object->ai_combat_flags & k_combat_restriction_restrict_melee) &&
@@ -71,7 +74,8 @@ bool __stdcall actor_behavior_release_creature_start(long actor_index, s_slot *s
 	return true;
 }
 
-// The actor walks forward while the release timer runs.
+// Makes the actor walk forward while the release timer runs. No script takes part here.
+// _animation_mode_after_script is also the stance of the intermediate activity level.
 // @retail 0x257010
 void __stdcall actor_behavior_release_creature_update_movement(long actor_index, s_slot *slot)
 {

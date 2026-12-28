@@ -18,6 +18,13 @@ enum
 	k_unit_impulse_facing_components = 2
 };
 
+/* animation_impulse.mode: how long the animation blends in. Any other mode asks for no blend. */
+enum
+{
+	_impulse_blend_short = 1, /* 0.1 seconds */
+	_impulse_blend_long = 2 /* 0.2 seconds */
+};
+
 /* The caller sets type and fills only the union member the action needs, if any.
    The handler copies any state needed on later ticks into the unit's action block. */
 struct s_unit_request
@@ -27,8 +34,9 @@ struct s_unit_request
 	{
 		struct
 		{
-			bool leave_hand_empty;
+			bool leave_hand_empty; /* Counts only for the primary hand. The offhand always stays empty after a drop. */
 		} drop_weapon;
+		/* Leave a climb. The exit animation is placed at the point and faces the given way. */
 		struct
 		{
 			byte unknown04[4];
@@ -41,10 +49,12 @@ struct s_unit_request
 			point3f point;
 			vector3f facing;
 		} positioned_pose;
+		/* Start flying. An immediate takeoff skips the animation. */
 		struct
 		{
 			bool immediate;
 		} takeoff;
+		/* Play the animation that comes before a jump. With has_facing, an unattached unit turns toward facing. */
 		struct
 		{
 			bool has_facing;
@@ -64,8 +74,8 @@ struct s_unit_request
 			point3f origin;
 			vector3f direction;
 		} throw_grenade;
-		/* Variants 0 to 3 select the melee animation unless a rising or airborne attack takes precedence. Rising
-		   wins over airborne. */
+		/* A melee blow whose animation events deal area damage. Variants 0 to 3 select the animation unless
+		   a rising or airborne attack takes precedence. Rising wins over airborne. */
 		struct
 		{
 			short animation_variant;
@@ -73,7 +83,7 @@ struct s_unit_request
 			byte unknown07;
 			vector3f facing;
 		} melee_animation;
-		/* On an accepted open or close, finish_immediately equal to 1 finishes matching
+		/* Open or close, as a vehicle does for its riders. On success, finish_immediately equal to 1 finishes matching
 		   animations on the unit and its immediate children. Otherwise, should_hold_animation
 		   equal to 1 pauses the unit's playing transition, base and slow movement channels. */
 		struct
@@ -81,14 +91,15 @@ struct s_unit_request
 			byte finish_immediately;
 			byte should_hold_animation;
 		} playback_options;
-		/* After an animated exit, a biped requests idle if hurried and airborne otherwise.
+		/* Leave a seat. After an animated exit, a biped requests idle if hurried and airborne otherwise.
 		   Both add the animation's motion to the rider's velocity.
 		   Vehicles and immediate exits skip the animation. */
 		struct
 		{
 			bool hurried;
 		} dismount;
-		/* Animated ejection saves request_death. Immediate ejection uses the previously saved value. */
+		/* Throw a rider out of its seat, as a boarder does with the one it replaces. Animated ejection saves
+		   request_death. Immediate ejection uses the previously saved value. */
 		struct
 		{
 			bool request_death;
@@ -167,7 +178,7 @@ struct s_unit_request
 		{
 			long flipper_index;
 		} vehicle_flip;
-		/* An immediate climb skips the entry animation, as does an immediate takeoff. */
+		/* Start to climb at the point, facing the given way. An immediate climb skips the entry animation. */
 		struct
 		{
 			point3f point;
@@ -201,7 +212,8 @@ struct s_unit_request
 				vector3f target_vector;
 			};
 		} leap;
-		/* Variant 0 or 1 selects the revival hold and its required turning marker.
+		/* Hold a unit that a swarm creature took over in its pose for a while after its revival.
+		   Variant 0 or 1 selects the revival hold and its required turning marker.
 		   A nonpositive duration selects two seconds. */
 		struct
 		{
@@ -220,8 +232,8 @@ struct s_unit_request
 			};
 			union
 			{
-				word placement_index;
-				short signed_placement_index;
+				word starting_location_index; /* Among the squad's starting locations in the scenario. */
+				short signed_starting_location_index;
 			};
 		} squad_spawn;
 		byte arguments[k_unit_request_argument_bytes];
@@ -261,8 +273,8 @@ CHECK_OFFSET(s_unit_request, revival.hold_ticks, 0x4);
 CHECK_OFFSET(s_unit_request, revival.animation_variant, 0x6);
 CHECK_OFFSET(s_unit_request, squad_spawn.squad_index, 0x4);
 CHECK_OFFSET(s_unit_request, squad_spawn.squad_index_bits, 0x4);
-CHECK_OFFSET(s_unit_request, squad_spawn.placement_index, 0x6);
-CHECK_OFFSET(s_unit_request, squad_spawn.signed_placement_index, 0x6);
+CHECK_OFFSET(s_unit_request, squad_spawn.starting_location_index, 0x6);
+CHECK_OFFSET(s_unit_request, squad_spawn.signed_starting_location_index, 0x6);
 CHECK_OFFSET(s_unit_request, perch_pose.animation_variant, 0x4);
 CHECK_OFFSET(s_unit_request, perch_pose.point, 0x8);
 CHECK_OFFSET(s_unit_request, perch_pose.facing, 0x14);

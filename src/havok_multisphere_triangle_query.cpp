@@ -85,7 +85,8 @@ void __cdecl havok_multisphere_triangle_closest_points(void const *multisphere_b
 			if (radii + ((s_havok_contact_query_input const *)input)->tolerance > closest.distance)
 			{
 				__m128 const contact_offset = _mm_set_ss(triangle->radius - closest.distance);
-				// The zero mask copies the contact offset into all four components to scale the normal.
+				// The normal points toward the sphere center. The offset steps back to the triangle, then out by
+				// its radius. The shuffle copies the offset into all four components to scale the normal.
 				__m128 const scale = _mm_shuffle_ps(contact_offset, contact_offset, k_havok_splat_x);
 				contact.point = _mm_add_ps(*centre, _mm_mul_ps(scale, closest.normal));
 				contact.point.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] = closest.distance - radii;

@@ -179,7 +179,7 @@ struct s_firing_position_search_context
 	real repeller_radius;
 	bool allows_traversing_repeller;
 	bool checks_hazard_clearance;
-	bool retreat_search_flag;
+	bool unused_search_flag;
 	bool needs_target_path;
 	bool needs_target_path_direction;
 	bool needs_direct_target_direction;

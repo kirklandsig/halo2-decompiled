@@ -35,7 +35,7 @@
 #include "simulation_entity_create.h"
 #include "object_memory_and_update.h"
 #include "object_transforms.h"
-#include "object_default_placement.h"
+#include "object_placement_flags.h"
 #include "game_havok_world.h"
 #include "havok_object_deactivation.h"
 #include "vector_magnitudes.h"
@@ -94,8 +94,6 @@ enum
 	_definition_use_light_sphere_bit = 12,
 
 	/* in object_flags */
-	_object_placement_hidden_bit = 7,
-	_object_outside_structure_bit = 18,
 	k_object_outside_structure_flag = 1 << _object_outside_structure_bit,
 	k_object_variant_child_flag = 1 << _object_variant_child_bit,
 
@@ -121,7 +119,7 @@ struct s_attachment_object_view
 	long definition_index;
 	dword is_hidden : 1;
 	dword : 6;
-	dword is_placement_hidden : 1;
+	dword is_removed_from_world : 1;
 	dword is_in_clusters : 1;
 	dword uses_colliding_partition : 1;
 	dword mirrored : 1;
@@ -1214,7 +1212,7 @@ void __stdcall object_start_attachments(long object_index)
 	}
 }
 
-// Adds parentless objects to the new structure's clusters unless their placement is hidden.
+// Adds parentless objects to the new structure's clusters unless they are kept out of the world.
 // After notifying the objects, matches baked lighting and reconnects unattached lights.
 // @retail 0xb6bb0
 void objects_enter_structure_bsp()
@@ -1234,7 +1232,7 @@ void objects_enter_structure_bsp()
 	while (iteration.object)
 	{
 		long index = iteration.iterator.object_index;
-		if (iteration.object->parent_index == NONE && !((bool)iteration.object->is_placement_hidden))
+		if (iteration.object->parent_index == NONE && !((bool)iteration.object->is_removed_from_world))
 		{
 			s_location location;
 			object_find_location(index, &location);
@@ -1327,7 +1325,7 @@ long __stdcall object_create_by_scenario_name(short name_index, bool force)
 		// The byte store preserves the reload of the identifier counter below.
 		((byte *)object)[offsetof(s_object_common_datum, placement_source)] = _placement_source_created_in_game;
 		object->origin_bsp_index = NONE;
-		object->identifier = g_object_globals->last_identifier;
+		object->unique_id = g_object_globals->last_identifier;
 		object->bsp_policy = _object_bsp_policy_allow_transitions;
 	}
 	else if (existing != NONE)
@@ -1519,10 +1517,10 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 		s_attachment_object_header *header = (s_attachment_object_header *)(pool->data + offset);
 		s_object_common_datum *parent = ((s_object_header_datum *)pool->data)[parent_index & k_object_pool_index_mask].object;
 		bool needs_late_update = (bool)((header->flags >> _object_header_late_update_bit) & 1);
-		// Unhide the child and restore missing cluster links if the structure is loaded.
-		if ((bool)((object->object_flags >> _object_placement_hidden_bit) & 1))
+		// Bring the child back into the world and restore missing cluster links if the structure is loaded.
+		if ((bool)((object->object_flags >> _object_removed_from_world_bit) & 1))
 		{
-			dword_flag_set(&object->object_flags, _object_placement_hidden_bit, false);
+			dword_flag_set(&object->object_flags, _object_removed_from_world_bit, false);
 			if (!(bool)((object->object_flags >> _object_in_clusters_bit) & 1) && g_object_globals &&
 				g_object_globals->structure_loaded)
 				object_add_to_clusters(child_index, 0);

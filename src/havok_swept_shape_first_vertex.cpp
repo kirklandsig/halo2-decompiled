@@ -1,5 +1,7 @@
 // @flags /O2 /GL-
-// The swept shape takes its first vertex directly from the child without adding the sweep offset.
+// The search for the closest points of two convex shapes asks a shape for its first vertex to choose
+// the first direction (havok_convex_search_initialization.cpp).
+// The swept shape takes this vertex directly from the child without adding the sweep offset.
 
 #include "havok_swept_shape.h"
 

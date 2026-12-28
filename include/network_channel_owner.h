@@ -1,12 +1,15 @@
-/* The network observer asks each session which channels it trusts and which connections it may retry.
-   It also tells the session when a connection changes or a channel closes. */
+/* The network observer keeps one channel to each remote machine. The sessions and the simulation's watcher
+   share these channels as their owners. The observer asks each owner which channels it trusts and which
+   connections it may retry. It also tells the owner when a connection changes or a channel closes. */
 
 #ifndef NETWORK_CHANNEL_OWNER_H
 #define NETWORK_CHANNEL_OWNER_H
 
 #include "base_definitions.h"
 
-/* A session owns the observer channels for its members. It leaves channel_closed empty. */
+/* The calls that the observer makes on an owner of channels. A session owns the observer channels for its
+   members. It leaves channel_closed empty. The simulation's c_lifecycle_watcher repeats these functions in
+   the same order. */
 class c_network_channel_owner
 {
 public:
@@ -25,7 +28,9 @@ public:
 	   A peer that has begun leaving still refuses the retry. */
 	virtual bool channel_may_retry_connection(long channel_index, bool was_connected) { return false; }
 
-	/* Notify the owner that a channel's connection opens or closes.
+	/* channel_connection_changed tells the owner that a channel's connection opens or ends. local_sequence is
+	   the sequence number of that connection. channel_closed tells the owner that the observer has closed the
+	   channel. The observer can still retry it later.
 	   A peer announces itself when its connection to the host opens. On disconnect the host forgets
 	   the versions sent to that peer so it can send full updates when the peer returns. */
 	virtual void channel_connection_changed(long channel_index, long local_sequence, bool connected) {}

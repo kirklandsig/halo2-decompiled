@@ -13,7 +13,7 @@
 #include <xmmintrin.h>
 #include "havok_triangle_distance_queries.h"
 
-/* The multisphere agent reads the corners in the triangle frame. */
+/* The triangle shape as the agents below read it. The corners are in the triangle's own frame. */
 struct s_havok_multisphere_triangle_corners
 {
 	char shape_header[0x10]; /* Includes the rounding radius. */
@@ -30,7 +30,9 @@ public:
 	/* Sphere i uses slot sphere_count - 1 - i. An unused slot holds k_havok_contact_id_none. */
 	unsigned short contact_ids[k_havok_multisphere_capacity];
 
-	__forceinline c_havok_multisphere_triangle_agent(s_havok_multisphere_triangle_corners const **triangle,
+	/* The first word of the triangle's body is the address of its shape.
+	   manager is the address of the pair's contact manager. */
+	__forceinline c_havok_multisphere_triangle_agent(s_havok_multisphere_triangle_corners const **triangle_body,
 		long manager) :
 		c_shape_pair_queries(manager)
 	{
@@ -38,7 +40,7 @@ public:
 		{
 			contact_ids[i] = k_havok_contact_id_none;
 		}
-		havok_triangle_prepare_barycentric_terms((*triangle)->corners, terms);
+		havok_triangle_prepare_barycentric_terms((*triangle_body)->corners, terms);
 	}
 
 	/* Report the pair once on strict overlap. The input tolerance is ignored. */
@@ -49,7 +51,8 @@ public:
 	virtual void get_closest_points(void const *multisphere_body, void const *triangle_body, void const *input,
 		void *collector);
 
-	/* Keeps points on the sphere surfaces only for IDs the owner accepts. */
+	/* Updates the contact of each sphere and appends its point on the sphere surface to the output.
+	   A new contact is dropped if the contact manager gives it no ID. */
 	virtual void process_contacts(void const *multisphere_body, void const *triangle_body, void const *input,
 		s_havok_collision_output *output)
 	{
@@ -87,9 +90,9 @@ protected:
 class c_havok_triangle_multisphere_agent : public c_havok_multisphere_triangle_agent
 {
 public:
-	__forceinline c_havok_triangle_multisphere_agent(s_havok_multisphere_triangle_corners const **triangle,
+	__forceinline c_havok_triangle_multisphere_agent(s_havok_multisphere_triangle_corners const **triangle_body,
 		long manager) :
-		c_havok_multisphere_triangle_agent(triangle, manager)
+		c_havok_multisphere_triangle_agent(triangle_body, manager)
 	{
 	}
 

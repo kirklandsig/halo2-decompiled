@@ -61,9 +61,7 @@ enum
 	k_clump_regular_prop_limit = 20,
 	k_clump_exhausted_priority = 4,
 	k_object_had_prop_flag = 2,
-	_unit_ignored_by_ai_bit = 7,
-	_creature_controller_swarm = 0,
-	_creature_controller_flock = 1
+	_unit_ignored_by_ai_bit = 7
 };
 
 #define k_clump_update_slice_seconds 0.1f
@@ -1044,7 +1042,7 @@ short clump_score_prop_candidate(long object_index, s_clump const *clump, long p
 					long swarm_index = *(long *)(creature_ai + (long)offsetof(s_object_ai_data, swarm_handle));
 					if (swarm_index != NONE)
 					{
-						s_ai_object_iterator iterator;
+						s_swarm_creature_iterator iterator;
 						iterator.index = NONE;
 						iterator.next_index = swarm_get(swarm_index)->first_creature_index;
 						while (swarm_creature_iterator_next(&iterator))
@@ -1799,7 +1797,7 @@ void clump_merge_knowledge(long destination_index, long source_index)
 			s_object_ai_data *creature_ai = (s_object_ai_data *)((byte *)object + creature->ai_offset);
 			if (creature_ai && creature_ai->swarm_handle != NONE)
 			{
-				s_ai_object_iterator members;
+				s_swarm_creature_iterator members;
 				members.next_index = swarm_get(creature_ai->swarm_handle)->first_creature_index;
 				while (swarm_creature_iterator_next(&members) != NULL)
 				{
@@ -2089,7 +2087,7 @@ void clump_on_object_deleted(long object_index)
 				has_creature_ai = true;
 				if (swarm_index != NONE)
 				{
-					s_ai_object_iterator members;
+					s_swarm_creature_iterator members;
 					members.next_index = swarm_get(swarm_index)->first_creature_index;
 					while (swarm_creature_iterator_next(&members) != NULL)
 					{
@@ -2249,7 +2247,7 @@ void clump_update_prop_list(long clump_index)
 	{
 		if (actor->is_swarm)
 		{
-			s_ai_object_iterator members;
+			s_swarm_creature_iterator members;
 			members.next_index = swarm_get(actor->swarm_index)->first_creature_index;
 			while (swarm_creature_iterator_next(&members) != NULL)
 			{

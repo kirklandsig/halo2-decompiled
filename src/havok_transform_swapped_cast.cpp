@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
-// When the transform shape comes second, this handler reverses the cast and delegates
-// to the handler for a transform shape in first position.
+// This file casts without a stored agent when the transform shape comes second.
+// The handler reverses the cast and delegates to the handler for a transform shape in first position.
+// havok_transform_agent_swapped_cast.cpp does the same with the stored child agent.
 
 #include "havok_reversed_cast.h"
 #include "havok_transform_swapped_cast.h"
@@ -16,20 +17,20 @@ struct s_havok_transform_cast_table;
 // for the sweep and the signed separation for the optional initial contact collector.
 // Neither collector inherits the caller's initial limit.
 // @retail 0x2ed2a0
-void __cdecl havok_transform_query_linear_cast_swapped(c_havok_typed_shape_view **other_body, s_havok_transform_query_side const *wrapped_body, s_havok_swapped_cast_query const *query, void *collector, void *start_collector)
+void __cdecl havok_transform_query_linear_cast_swapped(c_havok_typed_shape_view **other_body, s_havok_transform_query_side const *transform_body, s_havok_swapped_cast_query const *query, void *collector, void *start_collector)
 {
 	// The child query reads the dispatcher from the first word and takes collector addresses as longs.
 	s_havok_swapped_cast_query swapped;
 	havok_pair_reverse_cast_query(&swapped, query);
-	c_havok_reversed_cast_collector sweep_collector(query->direction, collector);
+	c_havok_flip_cast_collector sweep_collector(query->displacement, collector);
 	if (start_collector)
 	{
-		c_havok_reversed_cast_collector initial_contact_collector(query->direction, start_collector);
-		havok_transform_query_linear_cast(wrapped_body, other_body, (s_havok_transform_cast_table **)&swapped,
+		c_havok_flip_cast_collector initial_contact_collector(query->displacement, start_collector);
+		havok_transform_query_linear_cast(transform_body, other_body, (s_havok_transform_cast_table **)&swapped,
 			(long)&sweep_collector, (long)&initial_contact_collector);
 	}
 	else
 	{
-		havok_transform_query_linear_cast(wrapped_body, other_body, (s_havok_transform_cast_table **)&swapped, (long)&sweep_collector, 0);
+		havok_transform_query_linear_cast(transform_body, other_body, (s_havok_transform_cast_table **)&swapped, (long)&sweep_collector, 0);
 	}
 }

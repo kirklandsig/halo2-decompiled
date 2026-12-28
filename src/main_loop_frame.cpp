@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Each frame starts with pending game requests and background work. These still run
-   when the main loop suspends game updates, drawing and sound. */
+/* Runs one frame of the main loop. Each frame starts with pending game requests and background work.
+   These still run while g_main_loop_suspended stops game updates, drawing and sound.
+   Nothing in src or include sets that flag. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -59,7 +60,8 @@ void main_loop_run_frame(void)
 		xbox_start_disc_demo_menu();
 	}
 
-	// Only an active map or the interface texture cache can stand alone between map changes.
+	// If no map is active and no map change is pending, ask for the main menu. The state with only the
+	// interface texture cache is left alone, because an unload ends in it.
 	if (g_main_map_state != _main_map_caches_active && g_main_map_state != _main_map_texture_cache_only &&
 		!g_main_map_change_pending)
 		main_menu_request(_menu_open_reason_none);
@@ -115,6 +117,7 @@ void main_loop_run_frame(void)
 		real game_seconds = 0.0f;
 		long ticks = 0;
 		real frame_seconds = main_time_advance_frame();
+		// The loop is not suspended here, so this second test always picks frame_seconds.
 		real unscaled_seconds = g_main_loop_suspended ? 0.0f : frame_seconds;
 
 		window_manager_update(frame_seconds);

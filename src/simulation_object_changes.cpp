@@ -268,11 +268,11 @@ bool simulation_object_states_match(long first_address, long second_address, c_o
 	second->scale = 0.0f;
 	first->scale = 0.0f;
 
-	result = result && vectors_match_when_encoded(&first->linear_velocity, &second->linear_velocity,
+	result = result && direction_and_length_match(&first->linear_velocity, &second->linear_velocity,
 		k_motion_minimum_speed, k_motion_maximum_speed, k_linear_speed_bits);
 	second->linear_velocity = *g_real_math_zero_vector3d;
 	first->linear_velocity = *g_real_math_zero_vector3d;
-	result = result && vectors_match_when_encoded(&first->angular_velocity, &second->angular_velocity,
+	result = result && direction_and_length_match(&first->angular_velocity, &second->angular_velocity,
 		k_motion_minimum_speed, k_motion_maximum_angular_speed, k_angular_speed_bits);
 	second->angular_velocity = *g_real_math_zero_vector3d;
 	first->angular_velocity = *g_real_math_zero_vector3d;

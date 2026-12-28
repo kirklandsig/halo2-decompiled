@@ -1,11 +1,14 @@
 // @flags /O2 /GL-
-// The sweep's three sorting routines: endpoint slots, endpoints by their coordinate, and boxes by their lower x.
+// Three of the sweep's sorting routines: endpoint slots, endpoints by their coordinate, and boxes by their lower x.
+// The sort of batch entries by lower x slot is havok_sweep_sort_start_slots in havok_sweep_queries.cpp.
+// Each is a quicksort. It splits the range around the value of its middle entry and then sorts both parts.
+// The order object is empty and only passed on. The alignment of each swap does not affect the result.
 
 #include <xmmintrin.h>
 #include "havok_sweep_search.h"
 #include "havok_sweep_sorting.h"
 
-// Sorts slot numbers in ascending order, including both boundary indices.
+// Sorts the slot numbers entries[low] through entries[high], both included, in ascending order.
 // @retail 0x2e01c0
 void __cdecl havok_sweep_sort_slots(unsigned short *entries, int low, int high, s_havok_slot_order order)
 {
@@ -44,7 +47,7 @@ void __cdecl havok_sweep_sort_slots(unsigned short *entries, int low, int high, 
 	}
 }
 
-// Sorts endpoints by their 16-bit coordinates, including both boundary indices.
+// Sorts the endpoints entries[low] through entries[high], both included, by their 16-bit coordinates.
 // @retail 0x2e0250
 void __cdecl havok_sweep_sort_endpoints(s_havok_sweep_sort_entry *entries, int low, int high, s_havok_endpoint_order order)
 {
@@ -83,10 +86,10 @@ void __cdecl havok_sweep_sort_endpoints(s_havok_sweep_sort_entry *entries, int l
 	}
 }
 
-// Sorts box indices by the lower x coordinate of each box, including both boundary indices.
+// Sorts the box indices in entries[low] through entries[high], both included, by the lower x coordinate of each box.
 // The caller uses the sorted indices to move the boxes.
 // @retail 0x2e02d0
-void __cdecl havok_sweep_sort_box_order(s_havok_sweep_sort_entry *entries, int low, int high, s_havok_endpoint_order context)
+void __cdecl havok_sweep_sort_box_order(s_havok_sweep_sort_entry *entries, int low, int high, s_havok_endpoint_order order)
 {
 	int j = high;
 	int i = low;
@@ -115,10 +118,10 @@ void __cdecl havok_sweep_sort_box_order(s_havok_sweep_sort_entry *entries, int l
 	} while (i <= j);
 	if (low < j)
 	{
-		havok_sweep_sort_box_order(entries, low, j, context);
+		havok_sweep_sort_box_order(entries, low, j, order);
 	}
 	if (i < high)
 	{
-		havok_sweep_sort_box_order(entries, i, high, context);
+		havok_sweep_sort_box_order(entries, i, high, order);
 	}
 }

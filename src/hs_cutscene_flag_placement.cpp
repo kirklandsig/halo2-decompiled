@@ -6,7 +6,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
-#include "object_default_placement.h"
+#include "object_placement_flags.h"
 #include "object_base_type.h"
 #include "unit_record.h"
 #include "player_datum.h"
@@ -20,8 +20,9 @@
 #include "player_control_view.h"
 #include "cutscene_points.h"
 
-// Returns the dot product of one matrix row and a direction.
-// Each row of the inverse transform gives one component of the view direction.
+// Returns one component of a direction after rotation by a transform.
+// left, up and forward are the same component (i, j or k) of the transform's three axes.
+// Three calls with the inverse of the parent node's transform give the view direction in the node's axes.
 // The products follow the original's order of evaluation.
 PRIVATE __forceinline real vector3d_dot_product_components(real left, real direction_y,
 	real up, real direction_z, real forward, real direction_x)
@@ -50,12 +51,12 @@ void __stdcall hs_object_apply_cutscene_flag(long object_index, short cutscene_f
 				object_detach_by_type(object_index);
 			else
 			{
-				// The placement view exposes the hidden and cluster membership bits.
-				s_object_default_placement_view *placement = (s_object_default_placement_view *)object;
-				if (TEST_FIELD_BIT(placement->is_placement_hidden))
+				// The placement view exposes the bits for removal from the world and cluster membership.
+				s_object_placement_flags_view *placement = (s_object_placement_flags_view *)object;
+				if (TEST_FIELD_BIT(placement->is_removed_from_world))
 				{
-					s_object_default_placement_view *placed = object_default_placement_get(object_index);
-					placed->is_placement_hidden = false;
+					s_object_placement_flags_view *placed = object_placement_flags_get(object_index);
+					placed->is_removed_from_world = false;
 					if (!TEST_FIELD_BIT(placed->is_in_clusters) && g_object_globals && g_object_globals->structure_loaded)
 						object_add_to_clusters(object_index, 0);
 				}

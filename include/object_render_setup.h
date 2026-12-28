@@ -1,5 +1,7 @@
-/* The renderer chooses models and detail for the current view, then submits the object and its
-   shield, camouflage and function overlays. */
+/* The records that carry an object from the choice of its models to the visible geometry list.
+   s_object_render_batch holds the models to draw together and their overlays. s_object_render_request adds
+   the object's bounds, opacity and depth group. Start at object_render_batch_setup, which chooses the detail
+   level and the shield, camouflage and function overlays for the current view. */
 
 #ifndef OBJECT_RENDER_SETUP_H
 #define OBJECT_RENDER_SETUP_H
@@ -125,8 +127,9 @@ CHECK_OFFSET(s_object_render_request, distance_opacity, 0x1bc);
    zero for a hidden object, hidden parent or missing model. batch_storage points to an
    s_object_render_batch. Supply both output pointers. ignores_first_person forces first-person use off.
    With models to draw, detail_level gets 4 for first-person models, 5 for objects that never fade,
-   otherwise a level from 0 (least detail, far away) to 5 (most detail, near) based on the scaled camera
-   distance. With no models, detail_level is untouched.
+   otherwise a level from 0 (least detail, far away) upward based on the scaled camera distance. That level
+   stops at 4 if the vertex lighting data is loaded, or else at g_render_object_detail_level_limit (4 for one
+   view, 3 for two or three, 2 for four). With no models, detail_level is untouched.
    Nonzero query_mode skips vertex lighting and all overlays except camouflage. */
 short __fastcall object_render_batch_setup(
 	byte *batch_storage, long object_index, real distance, long query_mode,

@@ -1,5 +1,7 @@
 // @flags /O2 /Gr
-/* Havok uses this table to look up live scenery objects by their scenario mapping indices. */
+/* Havok uses this table to find the live object of a scenery shape in the level's physics.
+   The low 16 bits of the shape's key select a slot. A scenery placement in the scenario names
+   its slot by a mapping index that starts at one. */
 #include "base_definitions.h"
 #include <string.h>
 #include "havok_scenery_map.h"

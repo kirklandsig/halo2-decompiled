@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
-// These queries cast a multiray shape against a convex shape without keeping an agent.
-// Both body orders share the same ray tests.
+// Collision queries between a multiray shape (a set of line segments) and a convex shape, without keeping an agent.
+// The closest point queries test each ray where it stands and report its hit. Both body orders share these ray tests.
+// The linear cast moves the convex body along a path and finds where it meets the rays.
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
 #include "havok_reversed_cast.h"
@@ -150,10 +151,10 @@ void __cdecl havok_convex_multiray_linear_cast(void const *convex_body, void con
 	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
 	s_havok_swapped_cast_query reversed_query;
 	havok_pair_reverse_cast_query(&reversed_query, query);
-	c_havok_reversed_cast_collector reversed_collector(query->direction, collector);
+	c_havok_flip_cast_collector reversed_collector(query->displacement, collector);
 	if (start_collector)
 	{
-		c_havok_reversed_cast_collector reversed_start_collector(query->direction, start_collector);
+		c_havok_flip_cast_collector reversed_start_collector(query->displacement, start_collector);
 		havok_pair_linear_cast(multiray_body, convex_body, &reversed_query, &reversed_collector, &reversed_start_collector);
 	}
 	else

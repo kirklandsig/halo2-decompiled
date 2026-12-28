@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// The convex agent swaps the two bodies so the multiray query receives the rays first.
+// Updates the contacts of a convex body paired with a multiray body, in that order. A multiray shape
+// is a set of line segments. The agent swaps the two bodies so the multiray query receives the rays first.
 
 #include "havok_agent_queries.h"
 

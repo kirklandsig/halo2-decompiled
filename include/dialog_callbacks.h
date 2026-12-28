@@ -26,7 +26,7 @@ bool __stdcall dialog_callback_return_to_main_menu(long controller);
 bool __stdcall dialog_callback_update_title(long controller);
 
 /* Leave the party and match, end online logon and request the main menu. */
-void dialog_callback_leave_sessions_to_main_menu();
+void leave_sessions_and_request_main_menu();
 
 /* Signs out every player slot, requests the main menu and returns true to close the dialog. */
 bool __stdcall dialog_callback_sign_out_to_main_menu(long controller);

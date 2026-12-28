@@ -44,7 +44,11 @@ struct s_havok_refcount_header
 	long reference_count;
 };
 
-/* Fixed buffers and page pools save the scratch stack as four words at a time.
+/* The interface that all Havok allocators share. The game's allocator, the page pool and the fixed buffers
+   implement it.
+   The class also keeps the state of a scratch stack, which holds short-lived memory released in reverse order.
+   The scratch stack is not the scratch pool, which is one of the overflow buffers.
+   A new overflow page saves the four words of the stack state at its start.
    c_havok_memory_allocator in havok_referenced_objects.h names the four words separately. */
 class c_havok_abstract_allocator : public s_havok_refcount_header
 {
@@ -60,7 +64,10 @@ public:
 	}
 
 	/* Allocate ordinary, aligned or raw blocks and release them with the corresponding operation.
-	   Sizes and alignments are in bytes. Release a raw block with its original size and memory class. */
+	   Sizes and alignments are in bytes. memory_class is a tag for the kind of data, such as
+	   k_havok_array_block_tag for arrays. No pool chooses memory by it.
+	   The page pool puts no header in front of a raw block. Release a raw block with its original size
+	   and memory class. */
 	virtual void *allocate(long size, long memory_class) = 0;
 	virtual void deallocate(void *address) = 0;
 	virtual void *allocate_aligned(long alignment, long size, long memory_class) = 0;
@@ -149,7 +156,7 @@ public:
 
 	/* Larger requests up to 0x2000 bytes round up to the next multiple of 0x400 for lookup. */
 	long large_classes[k_havok_large_class_count];
-	long pool_statistics[k_havok_pool_statistics_count]; /* Refills increment the page count in slot zero. */
+	long pool_statistics[k_havok_pool_statistics_count]; /* Refills increment the page count in slot zero. The other slots stay zero. */
 	long page_size; /* Bytes per page. */
 	long page_overhead; /* Extra bytes per page in the statistics report. */
 	s_havok_pool_in_use_count in_use_counts[k_havok_page_class_count];
@@ -256,7 +263,7 @@ extern bool g_havok_cleanup_in_progress;
 
 /* Builds the startup and runtime allocators in the shared block and selects the startup phase.
    havok_memory_allocate_block must have made the block before. The startup buffer begins immediately after
-   its allocator. Only this construction writes the abstract allocator's table pointer, as in the original. */
+   its allocator. Only this construction writes the abstract allocator's virtual table pointer, as in the original. */
 void __fastcall havok_memory_pools_initialize(void);
 
 /* Releases any overflow pools, destroys both main allocators and marks Havok memory inactive. */
@@ -282,6 +289,8 @@ void __fastcall havok_overflow_pools_dispose(void);
    If all requests fail, the function still returns a pool with a null buffer and a size of 512 KiB. */
 c_havok_abstract_allocator *__fastcall havok_physical_pool_get(void);
 
+/* Returns the allocator that havok_set_memory_allocator installed for all Havok blocks.
+   The type declares only release_block with its arguments, so a caller casts it to reach the rest. */
 c_havok_block_release_view *__fastcall havok_get_memory_allocator(void);
 
 #endif

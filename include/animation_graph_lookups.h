@@ -22,7 +22,8 @@ enum e_animation_event_type
 	_animation_event_secondary = 1,  /* in melee, when another attack may start */
 	_animation_event_first_foot = 2,
 	_animation_event_second_foot = 3,
-	/* Event 4 allows some unit actions to be interrupted and also sets weapon animation timing. */
+	/* Some unit actions can be broken off here. Weapons time drawing, putting away and recovery by it. */
+	_animation_event_interrupt = 4,
 	/* Transition kinds 1 through 4 use the following four events. */
 	_animation_event_first_transition = 5,
 	_animation_event_second_transition = 6,
@@ -358,6 +359,9 @@ struct s_animation_first_frame
 	real scale;
 };
 
+/* The first step of both marker pair searches uses the names as they are. */
+enum { _marker_pair_exact = 0 };
+
 /* Walk marker pairs for a mode or its weapon class. step selects which names fall back
    to "any". index is NONE before the first pair. */
 struct s_graph_pair_iterator
@@ -365,7 +369,7 @@ struct s_graph_pair_iterator
 	long marker_name;
 	long target_marker_name;
 	short index;
-	short step;
+	short step; /* _marker_pair_exact, then the fallbacks listed in animation_graph_lookups.cpp */
 	long mode;
 	long weapon_class;
 };

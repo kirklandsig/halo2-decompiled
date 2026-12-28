@@ -32,7 +32,7 @@ EVENTS = STOP + 0x150, STOP + 0x160, STOP + 0x170
 def test_constructed_contact_manager_interface(solver_images, precision):
     retail, compiled, symbols = solver_images
     constructor = member(symbols, '??0c_havok_contact_constraint_manager@@QAE@PAVc_havok_world_constraint_removal_view@@')
-    names = {0x30bdc0: 'c_havok_entity_listener_list::havok_entity_add_constraint_listener',
+    names = {0x30bdc0: 'c_havok_entity_constraint_list::havok_entity_add_constraint_listener',
              0x30bcc0: 'c_havok_constraint_entity_view::havok_entity_remove_constraint_listener',
              0x30d2b0: 's_havok_world_constraint_view::havok_world_add_constraint',
              0x30ca30: 'c_havok_world_constraint_removal_view::havok_world_remove_constraint'}

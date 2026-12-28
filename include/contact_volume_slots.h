@@ -1,4 +1,6 @@
-/* A placed query shape tracks overlapping bodies so it can test distances, penetrations and motion against them. */
+/* This file lists the virtual functions of a placed query shape. Such a volume tracks overlapping bodies so it can
+   test distances, penetrations and motion against them. CONTACT_VOLUME_SLOTS declares the functions in both
+   classes that describe the volume. */
 
 #ifndef CONTACT_VOLUME_SLOTS_H
 #define CONTACT_VOLUME_SLOTS_H
@@ -29,15 +31,15 @@ void __cdecl havok_query_volume_free_block(s_havok_block_header *object);
 	/* Writes minimum and maximum corners expanded by the world tolerance. */ \
 	virtual void get_bounds(__m128 *out) const; \
 	/* Adds a body to the overlap list if it has a shape and the listeners accept it. With check_duplicates set, a duplicate triggers notification without insertion. */ \
-	virtual void add_body(void *item, bool check_duplicates); \
+	virtual void add_body(void *body, bool check_duplicates); \
 	/* Notifies listeners and removes the body's last occurrence from the overlap list. Shapeless bodies are ignored. Other bodies trigger notification even on a miss. */ \
 	virtual void remove_body(void *entry); \
-	virtual void empty_overlap_callback(); /* empty callback */ \
+	virtual void overlaps_changed(); /* Does nothing. HAVOK_QUERY_VOLUME_METHODS in havok_virtual_methods.h tells when the world can call it. */ \
 	/* Casts from start. Reports path hits to collector and initial contacts to the optional start_collector. */ \
 	virtual void cast_bodies(__m128 const *start, s_havok_volume_cast_request const *cast, \
 		void *collector, void *start_collector); \
-	virtual void query_closest_points(long collector); \
-	virtual void query_penetrations(long collector); \
+	virtual void query_closest_points(long collector); /* Sends the closest points to each overlapping body to the collector at this address. */ \
+	virtual void query_penetrations(long collector); /* Reports each overlapping body that penetrates the shape to the collector. */ \
 	/* Replaces the volume's query shape. Refreshes overlaps if the volume already belongs to a world. */ \
 	virtual void set_shape(c_havok_query_volume_shape *shape);
 

@@ -222,16 +222,16 @@ void c_turret_entity_definition::estimate_creation_bits(long entity, long observ
 }
 
 // Writes a score that tells how much the turret matters to the players on the receiving machine.
-// These players are the observers. A positive fixed weight in g_network_configuration.creation_weights
+// These players are the observers. A positive fixed_creation_priority in the network configuration
 // skips the distance test and gives a score of -1. The other types report relevance the same way.
 // @retail 0xa3b20
 void c_turret_entity_definition::describe_creation(s_entity_relevance_request *request, long observers, long size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
-	if (!(entry->weight > g_math_real_zero))
+	s_creation_settings *entry = &g_network_configuration.creation_settings[request->entity_type];
+	if (!(entry->fixed_creation_priority > g_math_real_zero))
 	{
-		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance,
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->creation_maximum_distance,
 			(s_relevance_observers const *)observers, 0);
 	}
 	string_format_bounded(buffer, size, "turret creation: relevance=%5.3f", relevance);
@@ -629,9 +629,9 @@ bool c_generic_type::object_required_for_join(long object_index)
 void c_item_type::describe_creation(s_entity_relevance_request *request, long observers, long size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
-	if (!(entry->weight > g_math_real_zero))
-		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance,
+	s_creation_settings *entry = &g_network_configuration.creation_settings[request->entity_type];
+	if (!(entry->fixed_creation_priority > g_math_real_zero))
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->creation_maximum_distance,
 			(s_relevance_observers const *)observers, 0);
 	string_format_bounded(buffer, size, "item creation: relevance=%5.3f", relevance);
 }
@@ -641,9 +641,9 @@ void c_item_type::describe_creation(s_entity_relevance_request *request, long ob
 void c_generic_type::describe_creation(s_entity_relevance_request *request, long observers, long size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
-	if (!(entry->weight > g_math_real_zero))
-		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance,
+	s_creation_settings *entry = &g_network_configuration.creation_settings[request->entity_type];
+	if (!(entry->fixed_creation_priority > g_math_real_zero))
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->creation_maximum_distance,
 			(s_relevance_observers const *)observers, 0);
 	string_format_bounded(buffer, size, "generic creation: relevance=%5.3f", relevance);
 }
@@ -653,9 +653,9 @@ void c_generic_type::describe_creation(s_entity_relevance_request *request, long
 void c_projectile_type::describe_creation(s_entity_relevance_request *request, long observers, long size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
-	if (!(entry->weight > g_math_real_zero))
-		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance,
+	s_creation_settings *entry = &g_network_configuration.creation_settings[request->entity_type];
+	if (!(entry->fixed_creation_priority > g_math_real_zero))
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->creation_maximum_distance,
 			(s_relevance_observers const *)observers, 0);
 	string_format_bounded(buffer, size, "projectile creation: relevance=%5.3f", relevance);
 }
@@ -665,9 +665,9 @@ void c_projectile_type::describe_creation(s_entity_relevance_request *request, l
 void c_weapon_type::describe_creation(s_entity_relevance_request *request, long observers, long size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
-	if (!(entry->weight > g_math_real_zero))
-		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance,
+	s_creation_settings *entry = &g_network_configuration.creation_settings[request->entity_type];
+	if (!(entry->fixed_creation_priority > g_math_real_zero))
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->creation_maximum_distance,
 			(s_relevance_observers const *)observers, 0);
 	string_format_bounded(buffer, size, "weapon creation: relevance=%5.3f", relevance);
 }
@@ -677,9 +677,9 @@ void c_weapon_type::describe_creation(s_entity_relevance_request *request, long 
 void c_device_type::describe_creation(s_entity_relevance_request *request, long observers, long size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
-	if (!(entry->weight > g_math_real_zero))
-		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance,
+	s_creation_settings *entry = &g_network_configuration.creation_settings[request->entity_type];
+	if (!(entry->fixed_creation_priority > g_math_real_zero))
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->creation_maximum_distance,
 			(s_relevance_observers const *)observers, 0);
 	string_format_bounded(buffer, size, "device creation: relevance=%5.3f", relevance);
 }

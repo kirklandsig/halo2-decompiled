@@ -45,6 +45,7 @@ void s_havok_contact_id_array::collect(s_havok_growable_array *out) const
 // @retail 0x318fa0
 void c_havok_contact_constraint_manager::collect(s_havok_growable_array *out) const
 {
-	// The update view supplies the ID operations. The manager's contacts() requires a writable constraint.
+	// s_havok_contact_constraint_prefix is the view of the constraint whose ID array has collect.
+	// The manager's contacts() gives the same view but requires a writable constraint.
 	((s_havok_contact_constraint_prefix const *)&constraint)->ids.collect(out);
 }

@@ -8,7 +8,7 @@ unsigned long const g_havok_motion_xyz_mask[4] = { 0xffffffff, 0xffffffff, 0xfff
 void c_havok_rotation_quaternion::havok_quaternion_multiply(c_havok_rotation_quaternion const &,
 	c_havok_rotation_quaternion const &)
 {
-	vector = _mm_setzero_ps();
+	components = _mm_setzero_ps();
 }
 void s_havok_rotation_quaternion::havok_quaternion_normalize() {}
 void s_havok_motion_rotation_matrix::havok_rotation_from_quaternion(__m128 const *) {}

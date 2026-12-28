@@ -11,22 +11,26 @@
 #include "animation_graph_lookups.h"
 #include "value_limits.h"
 
+// The effects that this file asks biped_play_footstep_effect for. They number the events of a material effects
+// tag. e_material_effect_event in material_impact_response.cpp has the whole list.
 enum e_footstep_effect
 {
 	_footstep_slow = 0,
 	_footstep_normal = 1,
 	_footstep_boost = 6,
-	_footstep_effect_for_animation_event_10 = 7
+	_footstep_effect_for_animation_event_10 = 7 // nothing in the source shows what event 10 marks
 };
 
+// The contact points of a biped are markers that its definition lists. The first two are the feet, and the third
+// is k_movement_contact_point.
 enum
 {
-	_first_foot_marker = 0,
-	_second_foot_marker = 1,
+	_first_foot_contact_point = 0,
+	_second_foot_contact_point = 1,
 	k_maximum_footstep_scale = 0x7f
 };
 
-#define k_slow_step_speed_squared 2.25f
+#define k_slow_step_speed_squared 2.25f // of 1.5 world units per second
 #define k_minimum_normal_step_strength 0.5f
 #define k_footstep_scale_units 127.0f
 #define k_blend_bias 0.0001f
@@ -74,7 +78,8 @@ void __stdcall biped_on_footstep_event(long biped_index, s_animation_frame_event
 			}
 		}
 
-		// Use the full precision scale now. A timed pivot reads the saved byte in units of 1/127.
+		// Use the full precision scale now. The saved byte, in units of 1/127, is for a timed pivot:
+		// biped_play_pivot_effect plays one 0.1 seconds after steps or airborne motion give way to idle or a turn.
 		saved_strength = (long)(scale * k_footstep_scale_units);
 		biped->footstep_scale = (byte)PIN(saved_strength, 0, k_maximum_footstep_scale);
 
@@ -90,14 +95,14 @@ void __stdcall biped_on_footstep_event(long biped_index, s_animation_frame_event
 			effect = _footstep_slow;
 		}
 
-		// The two additional events use fixed effects at the same contact point.
+		// A foot uses the effect chosen above at its own contact point. The other two events have fixed effects.
 		switch (event->type)
 		{
 		case _animation_event_first_foot:
-			biped_play_footstep_effect(biped_index, effect, scale, _first_foot_marker);
+			biped_play_footstep_effect(biped_index, effect, scale, _first_foot_contact_point);
 			break;
 		case _animation_event_second_foot:
-			biped_play_footstep_effect(biped_index, effect, scale, _second_foot_marker);
+			biped_play_footstep_effect(biped_index, effect, scale, _second_foot_contact_point);
 			break;
 		case _animation_event_pivot:
 			biped_play_footstep_effect(biped_index, _effect_pivot, scale, k_movement_contact_point);

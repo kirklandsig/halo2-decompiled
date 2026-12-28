@@ -9,8 +9,12 @@
 
 enum
 {
+	/* The global_index of the functions below has this bit set for an external global. The other 15 bits
+	   number the external globals and the scenario's globals separately, each from zero. */
 	k_hs_external_global_flag = 0x8000,
 	k_hs_global_index_mask = 0x7fff,
+	/* This is a bit of object_flags in s_object_common_datum, not of a global index.
+	   hs_global_commit_value sets it and hs_on_object_deleted tests it. */
 	_hs_object_referenced_bit = 28,
 	k_hs_object_referenced_flag = 1 << _hs_object_referenced_bit
 };

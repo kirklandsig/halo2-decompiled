@@ -12,6 +12,8 @@ char const *c_havok_fixed_motion::next_result(s_havok_motion_step const *step, f
 
 // Initializes a stationary body at the given position and orientation.
 // Zero inverse mass and inverse inertia keep impulses from changing the motion.
+// The sweep fraction is the part of the current step that the center has covered. A new motion starts at the end
+// of a step, at 1. The keyframed base has already set the same three values.
 // @retail 0x31a6b0
 c_havok_fixed_motion::c_havok_fixed_motion(void const *position, void const *orientation)
 	: c_havok_keyframed_motion(position, orientation)

@@ -20,7 +20,8 @@ void c_havok_axis_sweep::havok_sweep_get_all_bounds(s_havok_aabbs *out)
 }
 
 // Writes the world bounds of the owner's box to bounds.
-// The owner stores the current index, which can change when a batch of boxes is removed.
+// The owner stores the current index, and the parameter index points to it. The index can change when
+// one box or a batch is removed, and when havok_sweep_reorder_boxes sorts the boxes.
 // @retail 0x2e1090
 void c_havok_axis_sweep::havok_sweep_get_owner_bounds(long const *index, s_havok_bounds *bounds)
 {

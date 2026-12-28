@@ -14,8 +14,10 @@
 #include <string.h>
 #include <xtl.h>
 
-/* In the original, messages carrying just a session ID share the code of leave_session_encode.
-   Their decoders share the code of leave_session_decode or session_disband_decode. */
+/* The functions of a message that carries just a session ID. SESSION_ID_ENCODE writes the ID to the stream.
+   LEAVE_DECODE and SESSION_CONTROL_DECODE read it back and return true if it fits in the stream. The two spell
+   the test differently because the original has two copies of the decoder, the code of leave_session_decode and that
+   of session_disband_decode. */
 #define SESSION_ID_ENCODE(name) \
 	void __stdcall name##_encode(s_bitstream *stream, long size, s_session_id const *message) \
 	{ \
@@ -148,7 +150,8 @@ bool __stdcall message_join_abort_decode(s_bitstream *stream, long size, s_netwo
 	return false;
 }
 
-// Packs the host's refusal of a join request, with an e_join_refusal as the reason.
+// Packs the host's refusal of a join request, with an e_join_refusal as the reason. The host also answers
+// a canceled join with this message. The reason then says whether the cancellation succeeded.
 // @retail 0x000ad230
 void __stdcall message_join_refuse_encode(s_bitstream *stream, long size, s_network_message_join_refuse *message)
 {
@@ -209,14 +212,14 @@ bool __stdcall session_disband_decode(s_bitstream *stream, long size, s_session_
 }
 
 // Packs the answer of a machine that declines to act as the host. An outgoing host also sends it to name
-// its successor. With a reason it says whether the machine knows the sender and, if it can, which host
-// the machine follows.
+// its successor. If has_details is set, the message also says whether the machine knows the sender and, if
+// has_identity is set, which host the machine follows or who succeeds it. Otherwise it ends after that flag.
 // @retail 0xad430
 void __stdcall host_decline_encode(s_bitstream *stream, long size, s_network_message_host_decline const *message)
 {
 	bitstream_write_buffer(stream, &message->session_id, k_session_id_bits);
-	stream_write_bit(stream, message->has_reason);
-	if (message->has_reason)
+	stream_write_bit(stream, message->has_details);
+	if (message->has_details)
 	{
 		stream_write_bit(stream, message->recognizes_sender);
 		stream_write_bit(stream, message->has_identity);
@@ -231,8 +234,8 @@ void __stdcall host_decline_encode(s_bitstream *stream, long size, s_network_mes
 bool __stdcall host_decline_decode(s_bitstream *stream, long size, s_network_message_host_decline *message)
 {
 	bitstream_read_buffer(stream, &message->session_id, k_session_id_bits);
-	message->has_reason = bitstream_read_flag(stream);
-	if (message->has_reason)
+	message->has_details = bitstream_read_flag(stream);
+	if (message->has_details)
 	{
 		message->recognizes_sender = bitstream_read_flag(stream);
 		message->has_identity = bitstream_read_flag(stream);
@@ -400,6 +403,15 @@ bool __stdcall time_synchronize_clear(long message_size, void *first, void *seco
 	return true;
 }
 
+/* These messages carry just the session ID. Their type says the rest.
+   leave_acknowledge: the host confirms that a machine leaves.
+   session_disband: the host tells a member that the session has ended for it.
+   session_boot: the host tells a member that it is booted.
+   host_transition: the host orders its chosen successor to take over.
+   host_reestablish: a machine announces that it is the host, after a change or in answer to an election.
+   peer_reestablish: a peer confirms the host that announced itself.
+   peer_establish: a peer announces itself to the host when their channel opens, or to the leader once it
+   has joined. */
 SESSION_ID_ENCODE(leave_acknowledge)
 SESSION_ID_ENCODE(session_disband)
 SESSION_ID_ENCODE(session_boot)

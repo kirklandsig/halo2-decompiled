@@ -10,7 +10,7 @@
 #include "havok_closest_hit_collector.h"
 #include "havok_contact_constraint_sizes.h"
 #include "havok_solver_rows.h"
-#include "havok_constraint_dependencies.h"
+#include "havok_contact_row_builder.h"
 #include "layout_checks.h"
 #include "float_rounding.h"
 #include <math.h>

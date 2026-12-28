@@ -372,9 +372,12 @@ c_havok_box_contact_found *c_havok_box_box_query::havok_box_find_contact(c_havok
 	return found;
 }
 
-// Refreshes saved contacts and skips the search if the manifold is complete and its normal still holds.
-// If the normal is stale, either an existing or a new feature sends the search result to the normal builder.
-// Only a pair with a saved normal in the second box's frame is checked for misaligned contacts.
+// Updates the pair's saved contacts. It rebuilds those that still touch and drops the others. Then it searches for
+// a new contact, unless the manifold is complete and its normal still holds or the boxes fail the overlap test.
+// It tries to add a new contact and then looks for more on the facing sides.
+// If the normal is stale and the search finds a feature, new or already saved, the normal is set again.
+// Contacts that disagree with it are then dropped, but only if the manifold also holds a normal in the
+// second box's frame.
 // @retail 0x3080a0
 void c_havok_box_box_query::havok_box_update_contact_manifold(c_havok_box_contact_manifold *manifold)
 {

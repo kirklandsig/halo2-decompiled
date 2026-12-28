@@ -41,6 +41,14 @@ enum e_signed_in_player
 	_signed_in_player_not_guest
 };
 
+/* The first two values of s_player_slot_view::bungienet_user_level. A level is unknown until the request for the
+   user's settings ends. Guests and users without a stored setting get the default. */
+enum
+{
+	k_unknown_access_level = 0,
+	k_default_access_level = 1
+};
+
 /* One controller's slot in g_player_slots. The constructor initializes only sign_in_profile.
    s_player_slot in globals.h exposes the controller flags without the full profile.
    s_player_slot_sign_in_view in player_slot_sign_in.h skips to the pending sign-in choice.
@@ -81,7 +89,7 @@ struct s_player_slot_view
 	};
 	long team;  /* NONE leaves the team unassigned in the session. */
 	long handicap;  /* 0 to 3. Each step takes a quarter off the shield limit and damage dealt to others. */
-	long bungienet_user_level;  /* Online access level. 0 is unknown and 1 is the default. */
+	long bungienet_user_level;  /* Online access level. k_unknown_access_level without an online user. */
 	s_player_slot_profile sign_in_profile;
 	bool betrayal_limit_reached;
 	/* The user has messages that arrived since the online menu was last opened. */

@@ -61,7 +61,8 @@ void network_memory_dispose(void)
 {
 	network_observer_dispose_connections(&g_network_runtime_objects.observer);
 
-	// Restore both dispatch tables before dropping the distribution and its views.
+	// Put back the virtual tables of the two base classes, as destructors would, before dropping the distribution
+	// and its views. network_memory_initialize.cpp built the objects as classes derived from them.
 	if (g_simulation_distribution)
 	{
 		// Virtual calls need the tables of the two classes. The matching build stores addresses that stand for them.

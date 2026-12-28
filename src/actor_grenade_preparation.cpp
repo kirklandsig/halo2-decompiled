@@ -29,6 +29,7 @@
 
 // Return true if the actor finds a clear grenade trajectory from its head and saves the throw.
 // Save the target, launch direction and speed and start a one-second attempt timer.
+// The solver is asked for the low arc, not the high one.
 // The collision test covers the first 90 percent of flight.
 // @retail 0x1ffa30
 bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *target_point, long actor_index, long prop_ref_index,
@@ -67,7 +68,7 @@ bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *target_po
 			actor->grenade_target_vehicle_index = target_vehicle_index;
 			actor->throw_direction = direction;
 			actor->throw_speed = speed;
-			actor->uses_alternate_throw_arc = false;
+			actor->uses_high_throw_arc = false;
 			actor->tracks_target = tracks_target;
 			result = true;
 		}
@@ -211,6 +212,7 @@ bool actor_has_friend_near_point(
 
 // Return true if the actor saves a throw at the target point and starts the one-second attempt timer.
 // The actor needs a clump, a throw animation, a valid target, a safe blast area and a clear trajectory.
+// The test for friends also counts the enemies near the point, but nothing here reads that count.
 // @retail 0x255b10
 bool actor_plan_grenade_throw(
 	long actor_index, s_path_node_position const *target_point, long prop_ref_index, bool tracks_target)

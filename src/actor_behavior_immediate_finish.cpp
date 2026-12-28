@@ -1,5 +1,7 @@
 // @flags /O2 /Gr
-// The immediate finish behavior ends as soon as it is evaluated. The rally group shares its evaluator.
+// The immediate finish behavior ends as soon as it is evaluated and gives the actor no orders of its own.
+// A command script requests it while its follow order is active (command_scripts.cpp).
+// The rally group shares its evaluator.
 #include "actor_behavior.h"
 #include "actor_behavior_immediate_finish.h"
 

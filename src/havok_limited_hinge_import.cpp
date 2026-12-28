@@ -3,13 +3,28 @@
 // Import leaves both bodies unchanged.
 #include "havok_constraint_types.h"
 #include "havok_limited_hinge_import.h"
+#include "havok_solver_rows.h"
 
+// The space for one step of the solver. The terms are the rows, the operations tell the solver how to use them.
+// The operations start with a header. Each alignment or pivot row has a one-word operation, the angle limit one
+// with its range and friction one with its limit. The pivot rows are linear and the others angular.
+// The limited hinge reserves its friction row even when friction is zero.
 enum
 {
-	k_limited_hinge_operation_bytes = 0x44,
-	k_limited_hinge_term_bytes = 0x110,
-	k_hinge_operation_bytes = 0x2c,
-	k_hinge_term_bytes = 0xd0
+	k_limited_hinge_operation_bytes = k_havok_operation_header_size +
+		c_havok_limited_hinge::k_alignment_row_count * k_havok_plain_operation_size +
+		c_havok_limited_hinge::k_limit_row_count * k_havok_angular_limit_operation_size +
+		c_havok_limited_hinge::k_pivot_row_count * k_havok_plain_operation_size +
+		c_havok_limited_hinge::k_friction_row_count * k_havok_friction_limit_operation_size,
+	k_limited_hinge_angular_row_count = c_havok_limited_hinge::k_alignment_row_count +
+		c_havok_limited_hinge::k_limit_row_count + c_havok_limited_hinge::k_friction_row_count,
+	k_limited_hinge_term_bytes = k_limited_hinge_angular_row_count * (long)sizeof(s_havok_angular_jacobian_row) +
+		c_havok_limited_hinge::k_pivot_row_count * (long)sizeof(s_havok_linear_jacobian_row),
+	k_hinge_operation_bytes = k_havok_operation_header_size +
+		c_havok_hinge::k_alignment_row_count * k_havok_plain_operation_size +
+		c_havok_hinge::k_pivot_row_count * k_havok_plain_operation_size,
+	k_hinge_term_bytes = c_havok_hinge::k_alignment_row_count * (long)sizeof(s_havok_angular_jacobian_row) +
+		c_havok_hinge::k_pivot_row_count * (long)sizeof(s_havok_linear_jacobian_row)
 };
 
 // Copy the priority, pivots, axes, angle limits and friction from the description.
@@ -22,24 +37,28 @@ void c_havok_limited_hinge::import_description(s_havok_limited_hinge_description
 	import_fields(description);
 }
 
+// Imports a description into an existing limited hinge. The type descriptor of the class holds its address.
 // @retail 0x313300
 void __cdecl havok_import_limited_hinge(c_havok_limited_hinge *object, s_havok_limited_hinge_description const *description)
 {
 	object->import_description(description);
 }
 
+// Imports a description into an existing free hinge. The type descriptor of the class holds its address.
 // @retail 0x313b10
 void __cdecl havok_import_hinge(c_havok_hinge *object, s_havok_hinge_description const *description)
 {
 	object->import_description(description);
 }
 
+// Returns the limited hinge's solver results, one for each row.
 // @retail 0x313410
 s_havok_solver_result *c_havok_limited_hinge::runtime()
 {
 	return results;
 }
 
+// Reports the space that the limited hinge needs in the solver.
 // @retail 0x313520
 void c_havok_limited_hinge::info(s_havok_constraint_info *output) const
 {
@@ -49,12 +68,14 @@ void c_havok_limited_hinge::info(s_havok_constraint_info *output) const
 	output->result_count = c_havok_limited_hinge::k_result_count;
 }
 
+// Returns the free hinge's solver results, one for each row.
 // @retail 0x313c40
 s_havok_solver_result *c_havok_hinge::runtime()
 {
 	return results;
 }
 
+// Reports the space that the free hinge needs in the solver.
 // @retail 0x313c90
 void c_havok_hinge::info(s_havok_constraint_info *output) const
 {

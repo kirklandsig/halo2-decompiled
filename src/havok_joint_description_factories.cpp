@@ -43,7 +43,7 @@ s_havok_limited_hinge_defaults::s_havok_limited_hinge_defaults()
 	pivot_b = _mm_setzero_ps();
 	axle_a = _mm_setzero_ps();
 	axle_b = _mm_setzero_ps();
-	perp_a = _mm_setzero_ps();
+	perpendicular_a = _mm_setzero_ps();
 	reference_a = _mm_setzero_ps();
 	reference_b = _mm_setzero_ps();
 	angle_min = -k_pi;

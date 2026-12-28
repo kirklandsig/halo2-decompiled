@@ -18,6 +18,9 @@ static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[k_havo
 	k_havok_float_sign_bit_mask, k_havok_float_sign_bit_mask
 };
 
+// These wrappers swap the bodies of each result and pass it on to output_collector.
+// In the original, the add methods of c_havok_flip_body_pair_collector and c_havok_flip_point_collector
+// do the work. The matching build leaves those methods out here. The PC version forwards to them.
 // Both wrappers store the receiving collector at the same offset as the corresponding flip collector.
 class c_havok_shape_list_pair_swapper : public c_havok_shape_list_stop_collector
 {
@@ -62,7 +65,7 @@ struct s_havok_shape_list_contact_array
 // Tests the list's children for overlap with the other body and reports pairs in the caller's order.
 // The collector ignores the caller's request to stop early.
 // @retail 0x2eded0
-void c_havok_shape_list_agent::havok_shape_list_agent_penetrations_swapped(long other_body, s_havok_shape_list_side const *list_body, long input, long output_collector)
+void c_havok_shape_list_agent::havok_shape_list_agent_penetrations_swapped(long other_body, s_havok_shape_list_body const *list_body, long input, long output_collector)
 {
 	c_havok_shape_list_pair_swapper collector(output_collector);
 	havok_shape_list_agent_penetrations(list_body, other_body, input, &collector);
@@ -72,7 +75,7 @@ void c_havok_shape_list_agent::havok_shape_list_agent_penetrations_swapped(long 
 // The collector moves each point from the other body to the list child.
 // It reverses the normal and keeps the distance.
 // @retail 0x2edf30
-void c_havok_shape_list_agent::havok_shape_list_agent_closest_points_swapped(long other_body, s_havok_shape_list_side const *list_body, long input, long output_collector)
+void c_havok_shape_list_agent::havok_shape_list_agent_closest_points_swapped(long other_body, s_havok_shape_list_body const *list_body, long input, long output_collector)
 {
 	c_havok_shape_list_hit_flipper nearest(output_collector);
 	havok_shape_list_agent_closest_points(list_body, other_body, input, (long)&nearest);
@@ -81,7 +84,7 @@ void c_havok_shape_list_agent::havok_shape_list_agent_closest_points_swapped(lon
 // Appends contacts between the list's children and the other body.
 // Only contacts appended by this query need their normals reversed.
 // @retail 0x2edf90
-void c_havok_shape_list_agent::havok_shape_list_agent_collect_contacts_swapped(long other_body, s_havok_shape_list_side const *list_body, long input, s_havok_shape_list_contact_array **hits)
+void c_havok_shape_list_agent::havok_shape_list_agent_collect_contacts_swapped(long other_body, s_havok_shape_list_body const *list_body, long input, s_havok_shape_list_contact_array **hits)
 {
 	long contact_index = (*hits)->count;
 	havok_shape_list_agent_collect_contacts(list_body, other_body, input, (long)hits);

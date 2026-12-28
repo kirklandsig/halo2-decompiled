@@ -46,14 +46,16 @@ enum
 
 #define k_minimum_particle_spacing 0.0001f
 #define k_default_particle_spacing 0.25f
-#define k_maximum_particle_grid_extent 1000.0f
-#define k_particle_cell_jitter 0.75f
+#define k_maximum_particle_grid_extent 1000.0f // cells to either side of the grid's origin
+#define k_particle_cell_jitter 0.75f // cells to either side of the grid point
 
+// Turns the particles and the sound on. Level scripts can set it (entry 630 of
+// g_hs_external_global_definitions_table in hs_script_execution.cpp).
 bool g_breakable_surface_effects_enabled = true;
 
 // The collision BSP divides space with planes. The walk uses its faces, edges and vertices.
-// This view of s_bsp_collision_tree uses a signed plane index, an array for the edge sides
-// and a long for the vertex's first edge. The walk needs an unsigned first edge on each surface.
+// s_collision_mesh_view and its parts are a view of s_bsp_collision_tree with a signed plane index, an array for
+// the edge sides and a long for the vertex's first edge. The walk needs an unsigned first edge on each surface.
 struct s_collision_surface
 {
 	short plane_index;
@@ -76,7 +78,7 @@ struct s_collision_vertex
 	long first_edge_index;
 };
 
-struct s_bsp_part
+struct s_collision_mesh_view
 {
 	byte nodes_planes_and_leaves[offsetof(s_bsp3d, surface_count)];
 	long surface_count;
@@ -99,6 +101,7 @@ struct s_damage_breaking_effect
 	real outward_exponent;
 };
 
+// The damage effect tag, in which the breaking effect follows the part that damage.h describes.
 struct s_damage_effect_view
 {
 	byte damage_definition[sizeof(s_damage_definition)];
@@ -108,9 +111,11 @@ struct s_damage_effect_view
 CHECK_SIZE(s_collision_surface, 8);
 CHECK_SIZE(s_collision_edge, 0xc);
 CHECK_SIZE(s_collision_vertex, 0x10);
-CHECK_SIZE(s_bsp_part, 0x40);
+CHECK_SIZE(s_collision_mesh_view, 0x40);
 CHECK_OFFSET(s_damage_effect_view, breaking_effect, 0xb0);
 
+// Projects a point to two dimensions by dropping its coordinate on axis. side sets the order of the other two.
+// The function is defined in decal_placement.cpp.
 inline void decal_flatten_point(real const *point, short axis, bool side, point2f *out);
 
 // Emits particles across a shattered surface and plays its optional sound at the center of the combined bounds.
@@ -131,16 +136,16 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 	/* Select the structure or instanced geometry collision BSP and resolve the breakable surface tag. */
 	s_structure_bsp_tag const *structure = g_loaded_level_section;
 	transform4x3f const *matrix;
-	s_bsp_part const *bsp;
+	s_collision_mesh_view const *bsp;
 
 	if (instance_index == NONE)
 	{
-		bsp = (s_bsp_part const *)g_structure_collision_bsp;
+		bsp = (s_collision_mesh_view const *)g_structure_collision_bsp;
 		matrix = NULL;
 	}
 	else
 	{
-		bsp = (s_bsp_part const *)&structure->instance_definitions[structure->instances[instance_index].definition_index].bsp;
+		bsp = (s_collision_mesh_view const *)&structure->instance_definitions[structure->instances[instance_index].definition_index].bsp;
 		matrix = &structure->instances[instance_index].transform;
 	}
 

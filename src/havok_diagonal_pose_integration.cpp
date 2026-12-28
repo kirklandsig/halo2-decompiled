@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
-// Before advancing the pose, the motion saves both velocities for sweep interpolation.
-// Each step advances the centre of mass and rebuilds the transform from the normalized rotation.
+// Advances the pose of a body with diagonal inertia by one step.
+// The macro HAVOK_MOTION_STEP in havok_motion_integration.h holds the calculation. It first saves both velocities
+// for sweep interpolation. Then it advances the center of mass and rebuilds the transform from the
+// normalized rotation.
 
 #include "havok_diagonal_motion.h"
 

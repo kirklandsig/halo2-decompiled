@@ -1,4 +1,6 @@
-/* A collision agent keeps the children of a shape collection paired with the other body.
+/* Declares the collision agent for a shape collection and another shape.
+   An agent tests one pair of shapes and manages its contacts. A collection groups several child
+   shapes in one body. This agent keeps child agents that test the children against the other body.
    Each child has a key so a filter change can add or remove just that child's agent. */
 
 #ifndef HAVOK_COLLECTION_AGENT_H
@@ -128,7 +130,9 @@ public:
 	virtual void havok_collection_agent_closest_points(s_havok_collection_query_side const *body,
 		s_havok_collection_query_side const *other, void const *input, void *collector);
 
-	/* Casts the first stored child once per stored entry. The optional start_collector gets
+	/* Casts the collection against the other body along a straight path, but tests only the
+	   first stored child. As in the original, it does so once per stored entry and never moves
+	   on to the next one. The optional start_collector gets
 	   closest points at the start of the path. */
 	virtual void havok_collection_agent_linear_cast(s_havok_collection_query_side const *body,
 		s_havok_collection_query_side const *other, s_havok_collection_cast_query const *query,
@@ -143,7 +147,8 @@ public:
 	virtual void cleanup();
 	virtual void is_swapped(bool *result) { *result = false; }
 
-	/* Refreshes accepted agents and adds missing entries even if the factory returns null.
+	/* Brings the child agents into line with the collision filter.
+	   Refreshes accepted agents and adds missing entries even if the factory returns null.
 	   Removing a rejected key moves the last entry into its place. */
 	virtual void havok_collection_agent_update_filter(s_havok_list_parent_body const *collection_body,
 		c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context);

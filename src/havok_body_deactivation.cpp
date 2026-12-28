@@ -14,11 +14,6 @@
 #include "biped_airborne_walker.h"
 #include "unit_record.h"
 
-enum
-{
-	_surface_velocity_mode_unsupported = 1
-};
-
 // Gives a deactivator's block back to Havok's allocator with the size stored in its header.
 // @retail 0x1d8dd0
 void __cdecl havok_deactivator_free(void *block)
@@ -52,8 +47,8 @@ c_havok_object_deactivator::c_havok_object_deactivator(hkEntity *entity, long ow
 }
 
 // Returns true if the game requires the body to stay awake.
-// A moving surface without other support, an airborne walker or active vehicle controls
-// designated by the vehicle definition can prevent sleep.
+// A moving surface, such as a conveyor, can prevent sleep if no surface at rest supports the body too.
+// An airborne walker or active vehicle controls designated by the vehicle definition can also prevent sleep.
 // An active biped ragdoll bypasses all these overrides.
 // @retail 0x1d1910
 char havok_body_has_sleep_override(c_havok_object_deactivator *deactivator)
@@ -62,7 +57,7 @@ char havok_body_has_sleep_override(c_havok_object_deactivator *deactivator)
 	s_object_header_datum *object_header = &((s_object_header_datum *)g_object_headers->data)[owner_object_index & k_object_pool_index_mask];
 	s_object_common_datum *object = object_header->object;
 	s_havok_component *component = havok_component_get(object->havok_component_index);
-	bool moving_surface_without_support = component->rigid_bodies.data[deactivator->rigid_body_index].surface_velocity_mode == _surface_velocity_mode_unsupported;
+	bool moving_surface_without_support = component->rigid_bodies.data[deactivator->rigid_body_index].surface_velocity_mode == _surface_velocity_direct;
 	char result = false;
 	switch (object_header->type)
 	{

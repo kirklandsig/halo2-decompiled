@@ -9,6 +9,8 @@
 #include "havok_sphere_triangle_penetrations.h"
 #include "havok_triangle_distance_queries.h"
 
+// The receiver of overlapping pairs. This view of c_havok_collision_body_pair_collector (havok_flip_collectors.h)
+// gives its add method the body type used here.
 class c_havok_sphere_triangle_overlap_collector
 {
 public:
@@ -18,7 +20,8 @@ public:
 };
 
 // Reports the pair if the sphere overlaps the rounded triangle.
-// The agent reuses the barycentric edge terms it computes when the pair forms to locate a point on the triangle.
+// The test uses the barycentric terms that the agent computed once, in its constructor.
+// They tell where on the triangle a point lies.
 // @retail 0x2f1560
 void c_havok_sphere_triangle_agent::get_penetrations(void const *sphere_body, void const *triangle_body, void const *input, void *collector)
 {
@@ -49,8 +52,8 @@ void c_havok_sphere_triangle_agent::get_penetrations(void const *sphere_body, vo
 	havok_timer_try_append("Et");
 }
 
-// Reports the pair on strict overlap.
-// Without an agent, each query computes those barycentric terms from the triangle corners.
+// Reports a pair without an agent if the sphere overlaps the rounded triangle. Exact tangency does not count.
+// With no agent to cache the barycentric terms, each query computes them from the triangle corners.
 // @retail 0x2f1690
 void __cdecl havok_sphere_triangle_penetrations(void const *sphere_body, void const *triangle_body, void const *input, void *collector)
 {

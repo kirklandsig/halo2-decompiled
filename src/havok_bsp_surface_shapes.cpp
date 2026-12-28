@@ -96,7 +96,7 @@ struct s_ray_test_hit
 /* The shape of one collision surface: a polygon of up to eight vertices. material_model_index is the model tag
    that has the surface's material, or NONE for the structure BSP, and material_index is the place of the
    material there. is_structure_surface is 1 for the structure BSP itself and 0 for other polygons. */
-struct c_vertex_shape : c_havok_sweep_radius_base
+struct c_vertex_shape : c_havok_typed_rounded_shape_base
 {
 	enum { k_vertex_capacity = 8, k_vertex_id_lane = 3 };
 
@@ -172,7 +172,7 @@ PRIVATE inline void shape_transform_point(const transform4x3f *matrix, const poi
    The polygon margin is read indirectly to match the original's code. */
 // @retail 0x1edd00
 c_vertex_shape::c_vertex_shape(s_shape_source *source, byte is_structure_surface, long material_model, long index,
-	long user_data, const transform4x3f *matrix) : c_havok_sweep_radius_base(*(real const *)&g_havok_bsp_polygon_margin)
+	long user_data, const transform4x3f *matrix) : c_havok_typed_rounded_shape_base(*(real const *)&g_havok_bsp_polygon_margin)
 {
 	vertex_count = 0;
 	this->is_structure_surface = is_structure_surface;
@@ -349,8 +349,8 @@ void c_vertex_shape::gather_vertices(const word *indices, long count, __m128 *ou
 	}
 }
 
-/* The part of c_vertex_shape that is read here. */
-struct s_lookup_source
+/* The shape of one collision surface (c_vertex_shape) with only the fields that lead to its material. */
+struct s_surface_material_view
 {
 	byte unknown00[0x18];
 	short material_index;
@@ -361,29 +361,31 @@ struct s_lookup_source
 
 short g_havok_default_material_index;
 
-// Writes the surface's global material index and returns result. A tag index selects the model's material table.
-// Otherwise the structure BSP supplies the material, or the default applies if the index is NONE. The record and the
-// comma expression are there to match the original's code.
+// Finds the material of a surface, an index into the materials of the globals tag. Writes it to result and
+// returns result. A tag index selects the model's material table. Otherwise the structure BSP supplies the material,
+// or the default applies if the index is NONE. The record and the comma expression are there to match the
+// original's code.
 // @retail 0x1ee410
-short *havok_surface_get_material_index(const s_lookup_source *source, short *result)
+short *havok_surface_get_material_index(const s_surface_material_view *surface, short *result)
 {
 	struct { short value; } local;
 	long tag_index;
-	local.value = (tag_index = source->material_model_index, g_havok_default_material_index);
+	local.value = (tag_index = surface->material_model_index, g_havok_default_material_index);
 	if (tag_index != NONE)
 	{
 		s_tag_instance *tags = g_tag_instances;
 		local.value = ((s_model_tag_view *)tags[tag_index & k_tag_index_mask].bytes)->
-			materials[source->material_index].material_index;
+			materials[surface->material_index].material_index;
 	}
-	else if (source->material_index != NONE)
+	else if (surface->material_index != NONE)
 	{
-		local.value = g_loaded_level_section->collision_materials[source->material_index].bsp_material_index;
+		local.value = g_loaded_level_section->collision_materials[surface->material_index].bsp_material_index;
 	}
 	*result = local.value;
 	return result;
 }
 
+// Computes the world bounds of a transformed box and grows them by expansion on each side.
 // Writes both corners through the address of the first vector in the bounds record.
 inline void havok_box_compute_bounds(__m128 const *matrix, __m128 const *extent,
 	__m128 const *center, real expansion, s_havok_shape_collection_bounds *output)
@@ -571,6 +573,7 @@ PRIVATE __forceinline void query_remove_key(s_surface_key_array *keys, long inde
 
 // Turns the keys from first on, which are surfaces of one instance, into keys of the whole level
 // (_level_key_kind_instance_surface), and takes out those that are not active.
+// A breakable surface is active only while it is intact.
 PRIVATE __forceinline void query_remap_keys(void const *owner, s_surface_key_array *keys, long first, long instance_index)
 {
 	for (long i = first; i < keys->count; ++i)
@@ -594,7 +597,7 @@ PRIVATE __forceinline void query_remap_keys(void const *owner, s_surface_key_arr
 void c_havok_level_tree_shape::query_box(const c_query_transform *matrix, const __m128 *extent,
 	real tolerance, s_surface_key_array *keys)
 {
-	((c_surface_query_library *)this)->query_box(matrix, extent, tolerance, keys);
+	((c_havok_tree_shape_query_view *)this)->query_box(matrix, extent, tolerance, keys);
 	havok_bsp_filter_surface_keys(keys, this);
 	for (long i = 0; i < keys->count; ++i)
 	{
@@ -629,7 +632,7 @@ void c_havok_level_tree_shape::query_box(const c_query_transform *matrix, const 
 void havok_bsp_query_sphere(c_havok_level_tree_shape *owner, const __m128 *sphere, bool expand_instances,
 	bool filter, s_surface_key_array *keys)
 {
-	((c_surface_query_library *)owner)->query_sphere(sphere, keys);
+	((c_havok_tree_shape_query_view *)owner)->query_sphere(sphere, keys);
 	if (filter)
 		havok_bsp_filter_surface_keys(keys, owner);
 	if (expand_instances)
@@ -669,7 +672,7 @@ void havok_bsp_query_sphere(c_havok_level_tree_shape *owner, const __m128 *spher
 // @retail 0x1eea50
 void c_havok_level_tree_shape::query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys)
 {
-	((c_surface_query_library *)this)->query_bounds(bounds, keys);
+	((c_havok_tree_shape_query_view *)this)->query_bounds(bounds, keys);
 	havok_bsp_filter_surface_keys(keys, this);
 	for (long i = 0; i < keys->count; ++i)
 	{
@@ -713,8 +716,9 @@ void c_havok_level_tree_shape::query_sphere(const __m128 *sphere, s_surface_key_
 	havok_bsp_query_sphere(this, sphere, true, true, keys);
 }
 
-// This view of c_child_transform in child_transform.h copies the axes of scenery through c_query_transform to match
-// the original's code.
+// In this file c_child_transform means the view below, not the full class in child_transform.h.
+// The macro gives the view that name. The view holds the transform as a c_query_transform, through which
+// the axes of scenery are copied to match the original's code.
 #define c_child_transform_axes_view c_child_transform
 struct c_child_transform_axes_view : c_havok_reference_counted
 {
@@ -724,11 +728,12 @@ struct c_child_transform_axes_view : c_havok_reference_counted
 	c_child_transform_axes_view(c_havok_reference_counted *child_shape);
 	float havok_transform_shape_get_reach(__m128 const &direction) const;
 	c_havok_child_ray_result havok_transform_shape_cast_ray(s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const;
-	void havok_transform_shape_collect_hits(s_havok_child_ray const *ray, s_havok_child_collidable const *description, void *collector) const;
+	void havok_transform_shape_collect_hits(s_havok_child_ray const *ray, s_havok_child_collidable const *body, void *collector) const;
 };
 #undef c_child_transform_axes_view
 
-// Builds a scenery shape in the supplied storage and immediately drops the extra child reference.
+// Builds a scenery shape in the supplied storage and returns it. The constructor takes a reference to the
+// child. The function drops it at once, so the shape does not keep its child alive.
 // A _level_key_kind_collision_scenery key places the permutation's first collision BSP at the object's first
 // node. A _level_key_kind_physics_scenery key places the first physics body at its node or uses the object's
 // root transform if the body has no node.
@@ -758,7 +763,7 @@ c_child_transform *havok_scenery_make_shape(dword key, void *storage)
 		s_collision_model_region *group = &collision->regions[region->collision_index];
 		s_permutation_physics_shapes *entry = &group->permutations[choice->collision_index];
 		c_havok_reference_counted *child = (c_havok_reference_counted *)
-			((s_bsp_shape_storage *)entry->bsp_trees)->wrapper;
+			entry->bsp_trees->wrapper;
 		c_child_transform *result = new (storage) c_child_transform(child);
 		havok_reference_remove(child);
 		object = ((s_object_header_datum *)(g_object_headers->data +
@@ -777,7 +782,7 @@ c_child_transform *havok_scenery_make_shape(dword key, void *storage)
 	{
 		s_physics_node_matrices info;
 		object_model_bind_transforms(&info, object_index);
-		s_shape_block_table *physics = (s_shape_block_table *)info.physics_model_data;
+		s_shape_block_table *physics = info.physics_model_data;
 		s_physics_model_region *group = &physics->regions[region->physics_index];
 		s_physics_model_permutation *entry = &group->permutations[choice->physics_index];
 		long index = entry->body_indices[0];
@@ -848,19 +853,19 @@ void c_physics_capsule_shape::get_first_vertex(__m128 *out) const
 // Appends keys of children the sphere may touch.
 void c_physics_model_shape_tree::query_sphere(__m128 const *sphere, s_surface_key_array *keys)
 {
-	((c_surface_query_library *)this)->query_sphere(sphere, keys);
+	((c_havok_tree_shape_query_view *)this)->query_sphere(sphere, keys);
 }
 
 // Appends keys of children that may touch the expanded axis-aligned bounds of the oriented box.
 void c_physics_model_shape_tree::query_box(c_query_transform const *matrix, __m128 const *extent, float tolerance, s_surface_key_array *keys)
 {
-	((c_surface_query_library *)this)->query_box(matrix, extent, tolerance, keys);
+	((c_havok_tree_shape_query_view *)this)->query_box(matrix, extent, tolerance, keys);
 }
 
 // Appends keys of children the axis-aligned box may touch.
 void c_physics_model_shape_tree::query_bounds(s_query_bounds const *bounds, s_surface_key_array *keys)
 {
-	((c_surface_query_library *)this)->query_bounds(bounds, keys);
+	((c_havok_tree_shape_query_view *)this)->query_bounds(bounds, keys);
 }
 
 CHECK_LAYOUT(offsetof(c_child_transform, child) == offsetof(c_physics_transform_shape, child));

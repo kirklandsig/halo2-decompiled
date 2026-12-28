@@ -5,12 +5,14 @@
 #define COLLISION_INSTANCE_MARKERS_H
 
 #include "havok_object_base.h"
+#include "havok_shape_type_names.h"
 
-enum { k_marker_collection_kind = 2 };
+/* The memory tag of these shapes and of the collision filter in contact_rule_filter.h. */
 #define k_havok_collision_allocation_tag 0x22
 
-/* The base of the shapes in this file. The queries that they do not support stop the program at a breakpoint
-   instruction. */
+/* The base of the shapes in this file. c_havok_shape_collection in havok_shape_collection.h and the group filter
+   in pair_filter_class.h also derive from it. The queries that the shapes in this file do not support stop the
+   program at a breakpoint instruction, through unsupported_query or written out. */
 struct c_havok_shape_collection_base : c_havok_object_base
 {
 	virtual void *get_type_descriptor();
@@ -18,11 +20,12 @@ struct c_havok_shape_collection_base : c_havok_object_base
 	static __forceinline __declspec(noreturn) void unsupported_query() { __asm { int 3 } __assume(0); }
 };
 
-/* Each marker starts with one reference and keeps the address of the level section. */
+/* The common base of the collection and the marker. Each starts with one reference and keeps the address of
+   the level section. */
 struct c_marker_base : c_havok_shape_collection_base
 {
-	dword user_value;
-	dword level_section;
+	dword user_value; /* always 0 here */
+	dword level_section; /* address of the loaded s_structure_bsp_tag */
 
 	c_marker_base(dword section_address)
 	{
@@ -38,19 +41,21 @@ struct c_marker_base : c_havok_shape_collection_base
 	}
 };
 
+struct s_node;
 class c_collision_marker_callback;
 
-/* The cluster trace puts one collection in the instance tree for the duration of the query. */
+/* The instances of the level's geometry in one cluster, as the children of one shape. The cluster trace
+   (collision_cluster_trace.cpp) puts one in the instance tree for as long as its query lasts. */
 struct c_marker_collection : c_marker_base
 {
-	dword cluster; /* address of the level cluster */
+	dword cluster; /* address of the s_level_cluster */
 
 	c_marker_collection(dword cluster_address, dword section_address) : c_marker_base(section_address)
 	{
 		cluster = cluster_address;
 	}
 
-	virtual long shape_kind() { return k_marker_collection_kind; }
+	virtual long shape_kind() { return _havok_shape_type_collection; }
 	virtual void get_bounds() { unsupported_query(); }
 	virtual void reach() { __asm { int 3 } __assume(0); }
 	virtual void cast_ray() { __asm { int 3 } __assume(0); }
@@ -61,12 +66,13 @@ struct c_marker_collection : c_marker_base
 
 	struct c_marker_object;
 
-	/* Builds one instance marker in the caller's memory. */
+	/* Builds the marker of one instance in the caller's memory and returns it. */
 	virtual c_marker_object *create(dword instance_index, void *memory);
 	virtual long child_collision_filter_key(long unused) { return 0; }
 };
 
-/* A placeholder child shape that forwards each candidate node from the instance tree to the callback. */
+/* The marker of one instance, a child shape without geometry. It passes the instance that the ray may hit on to the
+   callback, which does the real test. */
 struct c_marker_collection::c_marker_object : c_marker_base
 {
 	dword instance_index;
@@ -82,10 +88,10 @@ struct c_marker_collection::c_marker_object : c_marker_base
 	virtual void reach() { unsupported_query(); }
 	virtual void cast_ray() { unsupported_query(); }
 
-	/* Passes the query node (context) to the callback with a hit fraction of 1. The callback reads the
-	   instance index from that node and tests the actual geometry. query goes unused. */
+	/* Passes the node to the callback with a hit fraction of 1, the end of the ray. The callback reads the
+	   instance index from the node and tests the actual geometry. The ray goes unused. */
 	virtual void collision_marker_report_hit(
-		void const *query, void const *context, c_collision_marker_callback *callback);
+		void const *ray, s_node const *node, c_collision_marker_callback *callback);
 };
 
 #endif
