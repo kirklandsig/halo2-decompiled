@@ -152,7 +152,7 @@ set.
 | `HALO2_PORT_VULKAN_PIPELINES` | how many pipelines are kept, and after a comma for how many seconds an unused one is (unset 2,048 and 20, fewer where the processor draws; `0`: all are) |  |
 | `HALO2_PORT_VULKAN_TEXTURE_ROOM` | how many textures are kept on the card, 8 to 1,024, and after a comma how many megabytes of them (unset 1,024 and 768) |  |
 | `HALO2_PORT_VULKAN_TEXTURE_UNREAD` | `0`: a texture let go waits for the frame the card is at, also when its last draw is long finished | `1` |
-| `HALO2_PORT_VULKAN_LIGHT` | `1`: a lighter way of shading for small graphics chips, whose pixels may lie a step or two beside the exact ones; `0`: the exact way (unset: the lighter one on a phone's small chip) |  |
+| `HALO2_PORT_VULKAN_LIGHT` | `1`: a lighter way of shading for small graphics chips, whose pixels may lie a step or two beside the exact ones; `0`: the exact way (unset: the exact one, but the lighter one on a phone whose chip works on fewer than 64 pixels at once or does not say). The app for Android has both on its page Settings |  |
 | `HALO2_PORT_VULKAN_CARD_WRITES` | `0`: the triangles' corners stay in the PC's memory, also where the card has room the processor can write to | `1` |
 | `HALO2_PORT_BUSY_PAGES` | `0`: each of the game's busy tests looks through every kept texture; `1`: only when one may lie in the memory asked about | `1` |
 | **Finding a fault: the vertices, both ways. All on; none changes a pixel (`graphics/`)** | | |

@@ -11,7 +11,7 @@ import types
 import zipfile
 from pathlib import Path
 
-from .common import COMMIT, LINUX_FILES, ROOT, SYSTEMS, WINDOWS_FILES, first, linux_program, maker, refused, script, windows_program
+from .common import COMMIT, LINUX_FILES, ROOT, SYSTEMS, WINDOWS_FILES, first, linux_program, maker, marks, refused, script, windows_program
 
 
 def written_folders(base):
@@ -260,9 +260,8 @@ def check_needs(check):
 def check_starts(check):
     """the start files as the folders have them"""
     windows, linux = maker.windows_start(), maker.linux_start({})
-    goes = {x.split("goto ")[1].split()[0].lower() for x in windows.split("\n") if "goto " in x and not x.startswith(("rem", "echo"))}
-    marks = {x[1:].lower() for x in windows.split("\n") if x.startswith(":")}
-    check("play.cmd: plain letters, and every mark is gone to", windows.isascii() and goes == marks, goes ^ marks)
+    gone_to, there = marks(windows)
+    check("play.cmd: plain letters, and every mark is gone to", windows.isascii() and gone_to == there, gone_to ^ there)
     named = [maker.windows_start("test build 5"), maker.linux_start({}, "test build 5")]
     check("the start files: the build's name", '=port build: test build 5"\n' in named[0] and "\nbuild='test build 5'\n" in named[1] and
           "test build" not in windows and "build='" not in linux, named)

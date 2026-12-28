@@ -14,7 +14,8 @@ import link_arm
 import made_of
 
 ROOT = made_of.ROOT
-# what each program needs in front of it, and the folder under build/port that it is to refuse
+# each program's command without its last word, and what that word is: the TAG of the link to refuse, or the LIBRARY in its
+# folder. OUT stands for an empty folder.
 PROGRAMS = [
     (["port/compat/not_x86/family_test.py", "--app", "--tag"], "TAG"),
     (["port/compat/not_x86/family_test.py", "qos", "--tag"], "TAG"),
@@ -47,6 +48,12 @@ class ListTest(unittest.TestCase):
         self.assertEqual(sorted(self.made), ["include/deep/inner.h", "include/game.h", "port/host/part.c",
                                              "port/other/records.h", "src/game.cpp"])
         self.assertEqual(made_of.read(self.out), self.made)
+
+    def test_whole_path(self):
+        """A file whose #include line has a header's whole path counts that header."""
+        source = self.root / "tried.c"
+        source.write_text('#include "%s/port/other/records.h"\n' % self.root)
+        self.assertEqual(sorted(made_of.Tree(self.root).read_files([source])), sorted([str(source), "port/other/records.h"]))
 
     def test_unchanged(self):
         """The same contents pass, also written anew, and so does a change of a file that the link does not read."""
@@ -94,6 +101,7 @@ class TreeTest(unittest.TestCase):
                     self.assertEqual(done.returncode, 1)
                     self.assertIn("changed since then: port/compat/not_x86/app_internal.h", done.stderr)
                     self.assertIn("link_arm.py --arm64", done.stderr)
+                    self.assertIn("--tag " + Path(folder).name, done.stderr)
 
     def test_kept_objects_of_the_game(self):
         """--keep-game refuses objects of the game that were made of other files."""
@@ -101,7 +109,7 @@ class TreeTest(unittest.TestCase):
             (Path(folder) / "old-game/obj").mkdir(parents=True)
             made_of.write(Path(folder) / "old-game", {"src/main.cpp": "0" * 40})
             link = link_arm.ArmLink.__new__(link_arm.ArmLink)
-            link.sources, link.out = made_of, Path(folder) / "new"
+            link.sources, link.out = made_of, Path(folder) / "new"          # (link_arm.py loads the module so)
             link.args = unittest.mock.Mock(keep_game="old", tag="new", android=None)
             with patch.object(subprocess, "run") as run, self.assertRaises(SystemExit) as ended:
                 link.make_game_objects()

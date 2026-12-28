@@ -2,8 +2,9 @@
 Start with run_least_test and run_made_test for picture comparisons.
 run_cardless_test checks that the real driver builds enough pipelines without
 drawing. It records how long the slowest pipeline takes to build.
-run_light_test checks shading choices. run_told_test checks what the player
-sees when Vulkan cannot start. run_layer_test checks validation messages.
+run_light_test draws the lighter way, on simulated phones too, and checks
+which way the backend takes. run_told_test checks what the player sees when
+Vulkan cannot start. run_layer_test checks validation messages.
 run_rules_test checks the rules that the stand-in for the Vulkan loader enforces.
 The tables above the runners give the cases and expected results for each test."""
 
@@ -15,8 +16,8 @@ import shutil
 
 import test_settings
 from graphics_tools import (
-    GRAPHICS, LINK, OUT, ROOT, RUNTIME_CC, SOFTWARE_VULKAN_DEVICE, WINDOW, build_test, build_watch, run,
-    run_built, run_test_program, symbols)
+    GRAPHICS, LINK, OUT, ROOT, RUNTIME_CC, SOFTWARE_VULKAN_DEVICE, WINDOW, build_test, build_watch,
+    compile_and_link_test, game_cxx, run, run_built, run_test_program, symbols)
 
 # The checking layer needs 64-bit programs. Build the tests in LAYER_RUNS with 32-bit console words
 # and keep their memory below 4 GB so that the game's addresses still fit.
@@ -66,29 +67,54 @@ CARDLESS_TESTS = {"pixel_test.cpp": 100, "draw_test.cpp": 5, "water_test.cpp": 2
 # one whose first kind of memory the processor sees is not coherent (WATCH_STALE): the same tests, the same pictures
 MADE_CARDS = {"green": {"WATCH_CARD": "green"}, "red": {"WATCH_CARD": "red"}, "blue": {"WATCH_CARD": "blue"},
               "stale": {"WATCH_CARD": "blue", "WATCH_STALE": "1"},
-              # and three phones' chips
-              "power": {"WATCH_CARD": "power"}, "adreno": {"WATCH_CARD": "adreno"}, "mali": {"WATCH_CARD": "mali"}}
+              # and four phones' chips
+              "power": {"WATCH_CARD": "power"}, "adreno": {"WATCH_CARD": "adreno"}, "mali": {"WATCH_CARD": "mali"},
+              "mali-small": {"WATCH_CARD": "mali-small"}}
 # the frame of every blend. A card with no ordered read blends by itself, and may round otherwise than the shaders
 EVERY_BLEND = ("pixel_test.cpp", "10")
 MADE_DEVICE = "watch"                        # prefix of every simulated card's name
 # Simulate division by reciprocal and keep exact shading on for the picture comparisons.
 MADE_CARD = {"HALO2_PORT_VULKAN_DIVISION": "reciprocal", "HALO2_PORT_VULKAN_LIGHT": "0"}
 
-# LIGHT_RUNS requests lighter shading on the software driver and three simulated phones. HALF_RUNS draws HALF_TEST on two
+# LIGHT_RUNS requests lighter shading on the software driver and four simulated phones. HALF_RUNS draws HALF_TEST on two
 # chips that keep in 16-bit floats what a shader marks for half precision: all of it, and the texture reads alone.
-# pixel_test.h gives the allowed differences. LIGHT_CHOICES checks which devices use it by default.
+# pixel_test.h gives the allowed differences.
+# LIGHT_CHOICES checks which way the backend takes in a phone's build (PHONE_BUILD) and in a PC's, by its line for the app's
+# report. Each entry gives the name of the case, whether the build is a phone's, the settings and the expected line.
+# None means no line: a PC's build writes one only when the setting chooses the way. Without WATCH_LANES a card works on as
+# many pixels at once as made_cards says, or else as the driver behind it does (host/vulkan_watch_card.c).
+LIGHT_CHOICE_TEST = "twosided_test.cpp"
 LIGHT_TESTS = ("pixel_test.cpp", "draw_test.cpp", "twosided_test.cpp", "frame_test.cpp")
 LIGHT_RUNS = {"asked": {}, "power": {"WATCH_CARD": "power"}, "adreno": {"WATCH_CARD": "adreno"},
-              "mali": {"WATCH_CARD": "mali"}}
+              "mali": {"WATCH_CARD": "mali"}, "mali-small": {"WATCH_CARD": "mali-small"}}
 HALF_TEST = "pixel_test.cpp"
 HALF_RUNS = {"half": {"WATCH_HALF": "1"}, "half texels": {"WATCH_HALF": "texels"}}
+PHONE_BUILD = ["-DPORT_VK_PHONE=1"]
+LIGHT_NOTE = "graphics: the lighter way of shading, "
+LIGHT_FEW = LIGHT_NOTE + "as the phone's chip works on fewer than 64 pixels at once"
+LIGHT_UNSAID = LIGHT_NOTE + "as the phone's driver does not say how many pixels its chip works on at once"
+LIGHT_CHOSEN = LIGHT_NOTE + "as the player chose (HALO2_PORT_VULKAN_LIGHT=1)"
+EXACT_NOTE = "graphics: the exact way of shading, "
+EXACT_MANY = EXACT_NOTE + "as the phone's chip works on 64 or more pixels at once"
+EXACT_CHOSEN = EXACT_NOTE + "as the player chose (HALO2_PORT_VULKAN_LIGHT=0)"
+# "lacks": a loader without this call, by which a driver says how many pixels its chip works on at once
+LIGHT_LACKS = "vkGetPhysicalDeviceProperties2"
 SMALL_CHIP = {"WATCH_CARD": "adreno", "WATCH_LANES": "8"}
-LIGHT_CHOICES = (("a phone's small chip, no 64-bit integers and 8 pixels at once", SMALL_CHIP, True),
-                 ("the same with the setting at 0", dict(SMALL_CHIP, HALO2_PORT_VULKAN_LIGHT="0"), False),
-                 ("a phone's chip that works on 64 pixels at once", dict(SMALL_CHIP, WATCH_LANES="64"), False),
-                 ("a phone's chip that has 64-bit integers", {"WATCH_CARD": "mali", "WATCH_LANES": "8"}, False),
-                 ("a PC's card", {"WATCH_CARD": "green"}, False), ("the software driver", {}, False))
-LIGHT_NOTE = "graphics: the lighter way of shading"
+WIDE_CHIP = dict(SMALL_CHIP, WATCH_LANES="64")
+LIGHT_CHOICES = (
+    ("a phone's small chip, no 64-bit integers and 8 pixels at once", True, SMALL_CHIP, LIGHT_FEW),
+    ("the same with the setting at 0", True, dict(SMALL_CHIP, HALO2_PORT_VULKAN_LIGHT="0"), EXACT_CHOSEN),
+    ("a phone's chip that works on 64 pixels at once", True, WIDE_CHIP, EXACT_MANY),
+    ("one that works on 64 pixels at once and has 64-bit integers", True, dict(WIDE_CHIP, WATCH_CARD="mali"), EXACT_MANY),
+    ("one that works on 64 pixels at once, with the setting at 1", True, dict(WIDE_CHIP, HALO2_PORT_VULKAN_LIGHT="1"),
+     LIGHT_CHOSEN),
+    ("a phone's chip that has 64-bit integers", True, {"WATCH_CARD": "mali", "WATCH_LANES": "8"}, LIGHT_FEW),
+    ("a phone's chip of one core with a new driver", True, {"WATCH_CARD": "mali-small"}, LIGHT_FEW),
+    ("a phone's chip that draws no tiles", True, {"WATCH_CARD": "red"}, LIGHT_FEW),
+    ("a phone's chip whose driver does not say", True, dict(WIDE_CHIP, lacks=LIGHT_LACKS), LIGHT_UNSAID),
+    ("a PC's card", False, {"WATCH_CARD": "green"}, None), ("the software driver", False, {}, None),
+    ("a PC with a phone's small chip", False, SMALL_CHIP, None),
+    ("the same with the setting at 1", False, dict(SMALL_CHIP, HALO2_PORT_VULKAN_LIGHT="1"), LIGHT_CHOSEN))
 # what a player is told, and what draws, when the drawing cannot start as asked (TOLD_TEST behind the stand-in): the
 # stand-in's and the port's settings, parts of the lines the log must have, and whether a card draws in the end.
 # "empty": the loader's file is there and is no library, as on a PC with no Vulkan at all; "lacks": the loader has no
@@ -517,7 +543,7 @@ def run_with_light(exe, test, name, settings, folder, log):
     """Run one shading test and return the record from run_built with two extra fields.
     faults lists reports from the stand-in Vulkan loader. If WATCH_HALF is set,
     it also lists an error if the loader rounds nothing to half precision.
-    light is true if the program reports that it uses lighter shading."""
+    way is the program's line on its way of shading, or None if it has none."""
     name = re.sub(r"\W", "", name)
     kept = fresh_watch_log(folder, test, name)
     env = test_settings.fresh()
@@ -530,36 +556,53 @@ def run_with_light(exe, test, name, settings, folder, log):
     faults = watch_reports(kept)
     if "WATCH_HALF" in settings and not any(re.match(r"HALF rounded [1-9]", line) for line in watch_lines(kept)):
         faults.append("nothing was rounded to half precision")
-    return dict(result, faults=faults, light=LIGHT_NOTE in result["output"])
+    way = re.search(r"graphics: the (?:lighter|exact) way of shading, .*", result["output"])
+    return dict(result, faults=faults, way=way and way.group())
+
+
+def build_phone_test(test, objs, log):
+    """Build and link one test program over the backend as a phone's build has it. Return its path, or None."""
+    backend = OUT / "phone_graphics_vulkan.o"
+    if run(RUNTIME_CC + PHONE_BUILD + ["-c", str((GRAPHICS / "graphics_vulkan.c").relative_to(ROOT)), "-o", str(backend)],
+           log).returncode:
+        return None
+    objs = [str(backend) if pathlib.Path(obj).name == "graphics_vulkan.o" else obj for obj in objs]
+    return compile_and_link_test(test, objs, log, game_cxx() + ["-I", str(OUT)], "-phone")
 
 
 def run_light_test(objs, log, report):
-    """LIGHT_TESTS in each of LIGHT_RUNS, HALF_TEST in HALF_RUNS, and who takes the lighter way unasked (LIGHT_CHOICES);
-    returns 0 when the requested runs pass without watch reports and the choices hold. Skip with 0 without Vulkan."""
+    """Run LIGHT_TESTS in each of LIGHT_RUNS and HALF_TEST in HALF_RUNS the lighter way, and check which way the backend
+    takes with and without the setting (LIGHT_CHOICES). Return 0 when the requested runs pass without watch reports
+    and the choices hold. Skip with 0 without Vulkan."""
     title = "the lighter way of shading"
     folder = build_watch("light", log, report)
+    lacking = build_watch("light-lacking", log, report, LIGHT_LACKS)
     built = {test: build_test(test, objs, log) for test in LIGHT_TESTS}
-    if folder is None or None in built.values():
+    built["a phone's build"] = build_phone_test(LIGHT_CHOICE_TEST, objs, log)
+    if None in (folder, lacking) or None in built.values():
         report.append("%s: did not build: %s" % (title, ", ".join(t for t, exe in built.items() if exe is None)))
         return 1
     runs = [(test, name, dict(settings, HALO2_PORT_VULKAN_LIGHT="1")) for test in LIGHT_TESTS
             for name, settings in LIGHT_RUNS.items()]
     runs += [(HALF_TEST, name, dict(settings, HALO2_PORT_VULKAN_LIGHT="1")) for name, settings in HALF_RUNS.items()]
-    choices = [("twosided_test.cpp", name, settings) for name, settings, _ in LIGHT_CHOICES]
+    jobs = [(built[test], test, name, settings, folder) for test, name, settings in runs]
+    jobs += [(built["a phone's build" if phone else LIGHT_CHOICE_TEST], LIGHT_CHOICE_TEST, name,
+              {key: value for key, value in settings.items() if key != "lacks"}, lacking if "lacks" in settings else folder)
+             for name, phone, settings, _ in LIGHT_CHOICES]
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        got = list(pool.map(lambda job: run_with_light(built[job[0]], *job, folder, log), runs + choices))
+        got = list(pool.map(lambda job: run_with_light(*job, log), jobs))
     if not vulkan_line(got[0]["output"]):
         report.append("%s: NOT RUN: no Vulkan here" % title)
         return 0
     wrong, good = [], 0
     for (test, name, _), result in zip(runs, got):
-        missing = "" if result["light"] else ", not in the lighter way"
+        missing = "" if result["way"] == LIGHT_CHOSEN else ", not in the lighter way"
         passed, failures = check_results(result, result["faults"], missing)
         good += passed
         wrong.extend("%s, %s: %s" % (test, name, failure) for failure in failures)
-    for (what, _, wanted), result in zip(LIGHT_CHOICES, got[len(runs):]):
-        if result["light"] != wanted or result["status"] != 0:
-            wrong.append("%s: %s the lighter way" % (what, "takes" if result["light"] else "does not take"))
+    for (what, _, _, wanted), result in zip(LIGHT_CHOICES, got[len(runs):]):
+        if result["way"] != wanted or result["status"] != 0:
+            wrong.append("%s: exit %s, its line on the way of shading: %s" % (what, result["status"], result["way"]))
     report.append("%s: %d runs, %d checks pass; %d kinds of card choose their way; %d wrong" % (
         title, len(runs), good, len(LIGHT_CHOICES), len(wrong)))
     report.extend("  FAIL the lighter way: %s" % line for line in wrong)

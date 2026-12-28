@@ -11,7 +11,7 @@ sdk="$platform/android.jar"
 # The gamepads, their buttons and the touch controls, which most of the tests below need.
 gamepads="java/Pad.java java/Slots.java java/Touch.java java/ButtonChoice.java java/ConsoleButton.java"
 # The player's choices on the settings page.
-choices="java/PictureChoice.java java/ControllerChoice.java java/TiltChoice.java"
+choices="java/PictureChoice.java java/ShadingChoice.java java/ControllerChoice.java java/TiltChoice.java"
 if test -f "$platform/data/api-versions.xml"; then
     python3 test/api.py "$out"
     # The two pages. The one of the controller's buttons has stand-ins for its window and for the controller.

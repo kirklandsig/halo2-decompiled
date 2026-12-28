@@ -37,7 +37,8 @@ static void test_card_limits(void)
 {
 	static struct { int card; uint32_t side, images; } const cases[] = {
 		{ GREEN, 32768, 0x02 }, { RED, 16384, 0x0f }, { BLUE, 16384, 0x07 },
-		{ POWER, 8192, 0x06 }, { ADRENO, 16384, 0x0f }, { MALI, 16384, 0x03 }
+		{ POWER, 8192, 0x06 }, { ADRENO, 16384, 0x0f }, { MALI, 16384, 0x03 },
+		{ MALI_SMALL, 16384, 0x03 }
 	};
 	port_vk_physical_device_properties p;
 	port_vk_limits_start const *limits = &p.rest.limits;

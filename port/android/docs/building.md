@@ -19,8 +19,8 @@ when that link is newer than your last change. The second makes `build/port/arm6
     python3 port/compat/not_x86/link_arm.py --arm64 --app --android "$NDK"
 
 - `--pc TAG` takes a PC link that was made with `--tag TAG`.
-- `--keep-game` keeps the game's objects of the last call, for a change in the port's own C files alone. After
-  a change to a file they were made of the link refuses them: leave the option out then.
+- `--keep-game` keeps the game's objects of the last call, for a change in the port's own C files alone. If a file
+  that they were made of has changed, the link refuses them: leave the option out then.
 - The game's files are compiled by the PC's clang and the port's C files by the NDK, which links both against Android's
   C library, Bionic. Android keeps the register x18 for itself, so these objects have a folder of their own.
 - The link ends with an error when the library asks for something that Android 11 (API 30) lacks. It needs no shared C++

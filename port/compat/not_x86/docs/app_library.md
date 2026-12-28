@@ -11,8 +11,8 @@ library's picture with the plain ARM64 program's.
     python3 port/compat/not_x86/link_arm.py --arm64 --app --pc TAG
     python3 port/compat/not_x86/family_test.py --app
 
-Add `--keep-game arm64` to the first command to reuse the plain link's game objects. After a change of a file that is in
-either link, run the link again: the test ends at once and names the changed files. Load
+Add `--keep-game arm64` to the first command to reuse the plain link's game objects. If a file that the plain link or the
+library was made of has changed, the test ends at once and names the changed files and the link to run again. Load
 `build/port/arm64-app/libgame.so` with `dlopen` and `RTLD_NOW | RTLD_LOCAL`.
 `app.h` declares the six calls. Make only one of `port_start`, `port_pause`,
 `port_resume` and `port_stop` at a time. They return zero on success and -1 on

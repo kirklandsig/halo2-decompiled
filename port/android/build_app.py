@@ -167,8 +167,8 @@ def main():
     args = parse_options(parser)
     tools = BuildTools(args)
     game = args.library.resolve()
-    # The bridge is compiled here from the tree. An older library has other records under the same calls.
-    made_of.require_current(game.parent, "python3 port/compat/not_x86/link_arm.py --arm64 --app --android NDK")
+    # The bridge is compiled from the tree. An older library may lay out the records that its calls pass in another way.
+    made_of.require_current(game.parent, "python3 port/compat/not_x86/link_arm.py --arm64 --app --android NDK --tag " + game.parent.name)
     build, decoder = identify_build(parser, tools.cc, game, args.decoder)
     run = tools.make_runner(args.out)
 

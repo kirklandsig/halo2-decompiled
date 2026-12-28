@@ -14,7 +14,7 @@ static const uint64_t WAIT_START_NS = 1000000000;
 static const uint64_t PREPARATION_DUE_NS = 3000000000;
 
 /* Bridge.start supplies the game folder, save folder and online setting.
-   The second start adds the player's choices for tilting, the picture and the controller shown. */
+   The second start adds the player's choices for tilting, the picture, the way of drawing and the controller shown. */
 static const struct port_setting_pair expected_settings[] = {
 	{"HALO2_PORT_DRIVE_D", "/game/🎮"},
 	{"HALO2_PORT_ROOT", "/saves"},
@@ -25,6 +25,7 @@ static const struct port_setting_pair expected_settings[] = {
 	{"HALO2_PORT_TILT_AIM_INVERT_VERTICAL", "1"},
 	{"HALO2_PORT_WIDESCREEN", "1"},
 	{"HALO2_PORT_WINDOW_FIT", "stretch"},
+	{"HALO2_PORT_VULKAN_LIGHT", "0"},
 	{"HALO2_PORT_GAMEPAD_KIND", "slim"}
 };
 enum { bridge_settings = 3, all_settings = sizeof(expected_settings) / sizeof(expected_settings[0]) };
@@ -115,13 +116,16 @@ struct port_motors port_rumble(unsigned slot)
 	return (struct port_motors){0, connected ? 65535 : 0};
 }
 
-/* Mix private paths and an email address with diagnostics the report should keep. */
+/* Mix private paths and an email address with diagnostics the report should keep.
+   Its @ is written as \x40, so that this file holds no address.
+   As in a long run, the line on the way of shading is gone from the log by the end. */
 void port_last(char *text, size_t size)
 {
-	snprintf(text, size, "Private user\nport link: game data: /Private user/maps\ngraphics: /Private/file\n"
+	const char *shading = status.state == PORT_ENDED ? "" : "graphics: the exact way of shading, as the player chose\n";
+	snprintf(text, size, "%sPrivate user\nport link: game data: /Private user/maps\ngraphics: /Private/file\n"
 		"sound: Private" "\x40" "example.org\nport app: no room for fixed place 0x1+2 (/Private file)\n"
 		"low map (hex start+bytes) 123+abc 1000000+2000000(free list - test)\nport app: ended with status 2\n"
-		"port app: tilting aims always, speed 1\n");
+		"port app: tilting aims always, speed 1\n", shading);
 }
 
 /* The number of an open file. Android's ParcelFileDescriptor tells it, and a plain Java file keeps it to itself. */

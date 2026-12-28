@@ -12,6 +12,20 @@
             android:layout_height="wrap_content" android:text="@string/stretched_picture" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:paddingBottom="16dp" android:text="@string/stretched_picture_about" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/shading" android:textSize="18sp" android:textColor="#7DE0CE" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingVertical="8dp" android:text="@string/shading_about" />
+        <!-- In the order of ShadingChoice's constants. -->
+        <RadioGroup android:id="@+id/shading_ways" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:paddingBottom="16dp">
+            <RadioButton android:id="@+id/shading_automatic" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:text="@string/shading_automatic" />
+            <RadioButton android:id="@+id/shading_faster" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:text="@string/shading_faster" />
+            <RadioButton android:id="@+id/shading_exact" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:text="@string/shading_exact" />
+        </RadioGroup>
         <Button android:id="@+id/controller_buttons" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:text="@string/controller_buttons" />
         <CheckBox android:id="@+id/slim_controller" android:layout_width="match_parent"

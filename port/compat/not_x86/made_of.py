@@ -24,6 +24,10 @@ ALWAYS = ["port/compat/msvc.h", "port/probe.py"] + \
 MOST_NAMED = 3
 
 
+def checksum(data):
+    return hashlib.sha1(data).hexdigest()
+
+
 class Tree:
     """The files of a source tree, found by the names that #include lines give them."""
 
@@ -36,13 +40,15 @@ class Tree:
                         self.by_name.setdefault(name, []).append(os.path.relpath(os.path.join(place, name), self.root))
 
     def included(self, text):
-        """Return the files that an #include line may mean. Two files of the same name in two folders both count."""
+        """Return the files that an #include line may mean. Two files of the same name in two folders both count.
+        The second test is for a whole path, which a file given with link_arm.py's --source may have in its line."""
         text = re.sub(r"^(\.\.?/)+", "", text)
         return [path for path in self.by_name.get(os.path.basename(text), ())
                 if ("/" + path).endswith("/" + text) or text.endswith("/" + path)]
 
     def read_files(self, sources):
-        """Return {path from the root: checksum} of the sources, of ALWAYS and of all that they include."""
+        """Return {path from the root: checksum} of the sources, of ALWAYS and of all that they include.
+        A file that cannot be read is left out."""
         made, waiting = {}, [*ALWAYS, *map(str, sources)]
         while waiting:
             path = waiting.pop()
@@ -52,7 +58,7 @@ class Tree:
                 data = (self.root / path).read_bytes()
             except OSError:
                 continue
-            made[path] = hashlib.sha1(data).hexdigest()
+            made[path] = checksum(data)
             for text in INCLUDE_RE.findall(data):
                 waiting += self.included(text.decode("utf-8", "replace"))
         return made
@@ -80,10 +86,10 @@ def changed(made, root=ROOT):
     """Return the files of a list that the tree has no more, or has with other contents."""
     def now(path):
         try:
-            return hashlib.sha1((Path(root) / path).read_bytes()).hexdigest()
+            return checksum((Path(root) / path).read_bytes())
         except OSError:
             return None
-    return sorted(path for path, checksum in made.items() if now(path) != checksum)
+    return sorted(path for path, before in made.items() if now(path) != before)
 
 
 def fault(folder, root=ROOT):

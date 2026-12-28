@@ -5,10 +5,12 @@
                  line into requests.txt there. With PORT_TEST_BROKEN_OFF it copies half a ZIP file and ends with that status.
    tar.exe       unpacks a ZIP file whose files are stored as they are, without the first folder of each name.
    certutil.exe  prints a file's SHA-256 between two lines of words, as Windows's own does.
-   halo2-port.exe  a game that runs until its input ends. With a file's name behind it, it lets nobody else open that file. */
+   any other     a game that runs until its input ends, such as halo2-port.exe. With a file's name behind it, it lets nobody
+                 else open that file while it runs. */
 #include "port/runtime/host_windows.h"
 #include "port/runtime/windows/dlfcn.h"
-enum { NAME_SIZE = 1024, SHA256_SIZE = 32, NO_HOST = 6, BROKEN_ZIP = 1, FOR_NOBODY_ELSE = 0x10 };
+enum { NAME_SIZE = 1024, SHA256_SIZE = 32, FOR_NOBODY_ELSE = 0x10 };
+enum { BROKEN_ZIP = 1, NOT_DONE = 2, NO_HOST = 6 };		/* what the programs end with */
 int __cdecl _sopen(const char *name, int flags, int shared, ...);
 static unsigned char *read_file(const char *name, size_t *size)
 {
@@ -28,7 +30,7 @@ static void write_file(const char *name, const char *mode, const void *data, siz
 {
 	FILE *file = fopen(name, mode);
 	if (!file)
-		exit(2);
+		exit(NOT_DONE);
 	fwrite(data, 1, size, file);
 	fclose(file);
 }
@@ -38,7 +40,7 @@ static const char *option(int argc, char **argv, const char *name)
 	for (i = 1; i + 1 < argc; i++)
 		if (strcmp(argv[i], name) == 0)
 			return argv[i + 1];
-	exit(2);
+	exit(NOT_DONE);
 }
 static int curl(int argc, char **argv)
 {
@@ -64,11 +66,12 @@ static int curl(int argc, char **argv)
 	write_file(option(argc, argv, "--output"), "wb", data, broken_off && !is_list ? size / 2 : size);
 	return broken_off && !is_list ? atoi(broken_off) : 0;
 }
-static unsigned int number(const unsigned char *at, int bytes)
+static unsigned int little_endian(const unsigned char *at, int bytes)
 {
-	return bytes ? at[0] | number(at + 1, bytes - 1) << 8 : 0;
+	return bytes ? at[0] | little_endian(at + 1, bytes - 1) << 8 : 0;
 }
-/* The head of a file in a ZIP file: "PK\3\4", the size at 18, the lengths of the name and of what follows it at 26 and 28 */
+/* Unpacks the ZIP file behind -xf into the folder behind -C. Gives BROKEN_ZIP for one that is none or is cut short.
+   The head of a file in it: "PK\3\4", the size at 18, the lengths of the name and of what follows it at 26 and 28 */
 static int tar(int argc, char **argv)
 {
 	enum { HEAD = 30 };
@@ -81,10 +84,10 @@ static int tar(int argc, char **argv)
 	while (at + HEAD < size && memcmp(zip + at, "PK\3\4", 4) == 0)
 	{
 		const unsigned char *head = zip + at;
-		const unsigned int length = number(head + 18, 4), name_length = number(head + 26, 2);
+		const unsigned int length = little_endian(head + 18, 4), name_length = little_endian(head + 26, 2);
 		char *part;
 		snprintf(name, sizeof(name), "%.*s", (int)name_length, (const char *)head + HEAD);
-		at += HEAD + name_length + number(head + 28, 2);
+		at += HEAD + name_length + little_endian(head + 28, 2);
 		if (at + length > size)
 			return BROKEN_ZIP;
 		part = strchr(name, '/');
@@ -104,17 +107,17 @@ static int tar(int argc, char **argv)
 }
 static int certutil(int argc, char **argv)
 {
-	long (__stdcall *open_kind)(void **kind, const unsigned short *name, const unsigned short *maker, unsigned long flags);
-	long (__stdcall *hash)(void *kind, void *key, unsigned long key_size, void *data, unsigned long size, void *sum, unsigned long sum_size);
-	void *library = dlopen("bcrypt.dll", RTLD_NOW), *kind = NULL;
+	long (__stdcall *open_algorithm)(void **algorithm, const unsigned short *name, const unsigned short *maker, unsigned long flags);
+	long (__stdcall *hash)(void *algorithm, void *key, unsigned long key_size, void *data, unsigned long size, void *sum, unsigned long sum_size);
+	void *library = dlopen("bcrypt.dll", RTLD_NOW), *algorithm = NULL;
 	unsigned char sum[SHA256_SIZE];
 	size_t size, i;
 	unsigned char *data = read_file(option(argc, argv, "-hashfile"), &size);
-	*(void **)&open_kind = dlsym(library, "BCryptOpenAlgorithmProvider");
+	*(void **)&open_algorithm = dlsym(library, "BCryptOpenAlgorithmProvider");
 	*(void **)&hash = dlsym(library, "BCryptHash");
-	if (!data || strcmp(argv[argc - 1], "SHA256") != 0 || open_kind(&kind, L"SHA256", NULL, 0) != 0 ||
-		hash(kind, NULL, 0, data, (unsigned long)size, sum, sizeof(sum)) != 0)
-		return 2;
+	if (!data || strcmp(argv[argc - 1], "SHA256") != 0 || open_algorithm(&algorithm, L"SHA256", NULL, 0) != 0 ||
+		hash(algorithm, NULL, 0, data, (unsigned long)size, sum, sizeof(sum)) != 0)
+		return NOT_DONE;
 	printf("SHA256 hash of %s:\n", argv[2]);
 	for (i = 0; i < sizeof(sum); i++)
 		printf("%02x", sum[i]);
@@ -132,7 +135,7 @@ int main(int argc, char **argv)
 	if (strcmp(name, "certutil.exe") == 0)
 		return certutil(argc, argv);
 	if (argc > 1 && _sopen(argv[1], O_RDONLY, FOR_NOBODY_ELSE) < 0)
-		return 2;
+		return NOT_DONE;
 	printf("the game runs\n");
 	fflush(stdout);
 	while (read(0, &letter, 1) == 1)

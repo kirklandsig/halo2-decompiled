@@ -28,6 +28,7 @@ final class LastRun {
     private final Path file;
     private ScheduledFuture<?> pending;
     private boolean finished;
+    private String shading = "";    // The game's line on its way of shading, from the last log that had one.
 
     LastRun(File folder) {
         file = new File(folder, "last-run.txt").toPath();
@@ -52,10 +53,19 @@ final class LastRun {
         return save(ending, result);
     }
 
+    // Returns the tail with the game's line on its way of shading. The game writes that line once, when it opens the graphics
+    // chip, and the lines on slow pictures soon push it out of the short log. It then goes in front.
+    private String withShading(String tail) {
+        String line = Report.shading(tail);
+        if (!line.isEmpty())
+            shading = line;
+        return line.isEmpty() && !shading.isEmpty() ? shading + "\n" + tail : tail;
+    }
+
     private String save(Ending ending, int result) {
         String log = new String(Bridge.last(), StandardCharsets.UTF_8);
         String line = ending == Ending.INTERRUPTED ? ending.line : ending.line + " (status " + result + ")";
-        String text = line + "\n" + Report.tail(log, result);
+        String text = line + "\n" + withShading(Report.tail(log, result));
         Path next = file.resolveSibling("last-run.new");
         try {
             Files.write(next, text.getBytes(StandardCharsets.UTF_8));

@@ -274,13 +274,15 @@ static void check_kind(const kind *k)
 	HANDLE pad = connect_and_open_pad(k);
 	snprintf(what, sizeof(what), "%s: nothing is pushed or pressed before the pad has said anything", k->name);
 	TEST_CHECK(g_call, what, pad && stays(pad, 0));
-	/* The button goes up only once the game has it down. A game that reads while the backend's thread is at
-	   the press still has the pad at rest, which would pass for the time after the button. */
+	/* Wait until the game has the button down, and only then let it go. Before the press arrives the game still
+	   has the pad at rest, and the check for rest after the button would pass too soon. */
 	report(g_pad, EV_KEY, k->keys[0], 1);
-	const bool alone = wait_for_act(pad, act_of_key(k, k->keys[0]));
+	const bool pressed_alone = wait_for_act(pad, act_of_key(k, k->keys[0]));
+	snprintf(what, sizeof(what), "%s: its first button is what the table says, and nothing else with it", k->name);
+	TEST_CHECK(g_call, what, pressed_alone);
 	report(g_pad, EV_KEY, k->keys[0], 0);
 	snprintf(what, sizeof(what), "%s: nor after a button, with no word on the sticks yet", k->name);
-	TEST_CHECK(g_call, what, alone && wait_for_act(pad, 0) && stays(pad, 0));
+	TEST_CHECK(g_call, what, pressed_alone && wait_for_act(pad, 0) && stays(pad, 0));
 	first_axis_report(k, -1);
 	snprintf(what, sizeof(what), "%s: nor when it has said that all is at rest", k->name);
 	TEST_CHECK(g_call, what, stays(pad, 0));
@@ -303,8 +305,8 @@ static void check_kind(const kind *k)
 	disconnect_and_wait_for_change(pad);
 }
 
-/* the last four kinds in the folder that is searched */
-static void searched(const char *root)
+/* Lays the last four kinds of pads into the folder that is searched. */
+static void lay_down_searched_pads(const char *root)
 {
 	char folder[300];
 	snprintf(folder, sizeof(folder), "%s/input", root);
@@ -320,7 +322,7 @@ int main()
 	test_own_root();
 	setenv("HALO2_PORT_GAMEPAD_MAP", g_line, 1);
 	setenv("HALO2_PORT_WINDOW_LIBRARY", LIBRARY_FILE, 1);
-	searched(getenv("HALO2_PORT_ROOT"));
+	lay_down_searched_pads(getenv("HALO2_PORT_ROOT"));
 	setenv("HALO2_PORT_GAMEPADS", "0", 1); /* (none is searched for yet) */
 #ifdef HOST_IOCTL
 	for (int i = 0; i < PLUGGED; i++)

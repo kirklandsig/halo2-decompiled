@@ -42,13 +42,14 @@ typedef struct
 
 enum { FAMILY_LIMIT = 16 };   /* queue families simulated by WATCH_FAMILIES */
 /* WATCH_CARD: the made-up cards, the phones' last */
-enum { NO_CARD, GREEN, RED, BLUE, POWER, ADRENO, MALI };
+enum { NO_CARD, GREEN, RED, BLUE, POWER, ADRENO, MALI, MALI_SMALL, CARD_COUNT };
 #define PHONE (card_played >= POWER)
 struct made_card
 {
 	char const *word, *name;             /* in WATCH_CARD, and as the card calls itself */
 	uint32_t vendor, device, type;
 	char const *families;                /* its queue families, as WATCH_FAMILIES has them */
+	uint32_t lanes;                      /* how many pixels its shaders work on at once; 0: as the host's own device */
 };
 struct memory_kind { VkFlags flags; uint32_t heap; };
 /* features, by their place in the specification's list. What uses one that was not asked for when the device was opened
@@ -299,7 +300,7 @@ void check_driver_data(char const *call);
 
 /* ---- vulkan_watch_card.c ---- */
 
-extern struct made_card const made_cards[MALI + 1];
+extern struct made_card const made_cards[CARD_COUNT];
 extern port_vk_limits_start own_limits;   /* last limits before the WATCH_LAYERS override */
 int card_named(char const *v);
 void kinds_set(void);

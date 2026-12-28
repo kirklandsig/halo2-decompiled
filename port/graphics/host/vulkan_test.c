@@ -8,6 +8,9 @@
    Run with python3 -B port/graphics/host/vulkan_test.py. Include the backend
    here so the tests can supply driver calls and inspect its private state. */
 #define PORT_VK_CLOCK test_vk_clock
+/* Build the backend as a phone's. With no setting and no subgroup size it then takes the lighter way, which
+   test_device_setup expects. */
+#define PORT_VK_PHONE 1
 #include "../graphics_vulkan.c"
 #include "../graphics_plan.h"
 #include "../graphics_shader_internal.h"
@@ -111,7 +114,7 @@ static void test_device_setup(void)
 	vkCreateDevice = test_open_device;
 	vkGetDeviceQueue = test_device_queue;
 	vkDestroyDevice = test_probe_close;
-	test_check("shading and device setup share one feature and memory query",
+	test_check("device setup asks once for features and once for memory",
 		port_vk_prepare_device() && port_vk_queue && port_vk_light && port_vk_kinds_usable == 1u << TEST_DEVICE_LOCAL_KIND &&
 		feature_queries == 1 && memory_queries == 1);
 	test_check("recovery opens and closes the first graphics queue without requesting features",

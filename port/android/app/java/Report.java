@@ -25,7 +25,10 @@ final class Report {
                 "files [0-9]+, memory [0-9]+, processor [0-9]+, pictures held [0-9]+"),
         Pattern.compile("First picture (pending|[0-9]+ ms), programs [0-9]+")
     };
-    // How every other line of a report begins. A line with a '/', '\' or '@' in it stays out: it may hold a path.
+    // The game's one line on its way of shading and why it takes it (port/graphics/vulkan/device.h).
+    private static final Pattern SHADING = Pattern.compile("(?m)^graphics: the (?:lighter|exact) way of shading,.*$");
+    // How the other lines of a report begin. A line with a '/', '\' or '@' in it stays out, as one on shading does: it may
+    // hold a path.
     private static final String[] KNOWN_STARTS = {
         "port app: heap ", "port app: ended ", "port app: tilting aims ", "port app: no room for ", "port app: abort ",
         "port loader:", "sound: ", "film: ", "graphics: drawing in software", "graphics: a slow frame",
@@ -73,10 +76,19 @@ final class Report {
         for (Pattern times : TIMES)
             if (times.matcher(line).matches())
                 return line;
+        boolean known = SHADING.matcher(line).lookingAt();
         for (String start : KNOWN_STARTS)
-            if (line.startsWith(start))
-                return line.matches(".*[/\\\\@].*") ? null : line;
-        return null;
+            known |= line.startsWith(start);
+        return known && !line.matches(".*[/\\\\@].*") ? line : null;
+    }
+
+    // Returns the last line of the log in which the game says how it shades and why, or an empty text if it has none.
+    static String shading(String log) {
+        Matcher lines = SHADING.matcher(log);
+        String last = "";
+        while (lines.find())
+            last = lines.group();
+        return last;
     }
 
     // Tells whether the text is made of nothing but the pieces of a memory list, so that no path gets through: ranges, each

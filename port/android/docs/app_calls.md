@@ -54,8 +54,9 @@ Link the bridge to the library, as this app does, or open the library with `RTLD
 Hand on `HALO2_PORT_XBE` unchanged when you have one. The library copies the settings before `port_start` returns. Any
 [player's setting](../../docs/settings.md#the-players-settings) can go along in the same way and goes before
 `settings.txt`. This app sends what the player chose on its page Settings, once that was saved: the wide picture
-(`HALO2_PORT_WIDESCREEN`), whether the picture is stretched (`HALO2_PORT_WINDOW_FIT`), which controller the game shows
-(`HALO2_PORT_GAMEPAD_KIND`) and the four for tilting. The controller's buttons are no setting of the game's. The app
+(`HALO2_PORT_WIDESCREEN`), whether the picture is stretched (`HALO2_PORT_WINDOW_FIT`), the way of shading if the player
+took one of the two (`HALO2_PORT_VULKAN_LIGHT`), which controller the game shows (`HALO2_PORT_GAMEPAD_KIND`) and the
+four for tilting. The controller's buttons are no setting of the game's. The app
 itself puts them in their places before `port_pad`.
 
 ## The calls in their order
@@ -192,9 +193,9 @@ its own ([device.h](../../graphics/vulkan/device.h)), so a limit that the report
 - With fewer than 96 components between the shaders it takes a smaller shader.
 - The layout of its descriptors keeps two places for reading the colour and the depth in the order in which pixels are
   drawn. It reads them so only when the driver has the feature and allows that use of the images.
-- Depth is 24 bits with a stencil, or floating point with a stencil when the driver lacks that. The [lighter
-  way](../../docs/settings.md#variables-for-work-on-the-port) of small phone chips (`HALO2_PORT_VULKAN_LIGHT`) tries
-  floating point first.
+- Depth is 24 bits with a stencil, or floating point with a stencil when the driver lacks that. [The lighter
+  way](../../graphics/docs/shaders.md#the-lighter-way), which a phone with a small chip gets by itself, tries floating
+  point first.
 - It uses robust buffer access where there is one. It needs coherent mapped buffers, and BGRA targets that can be
   sampled, blended and copied. Without these the processor draws.
 

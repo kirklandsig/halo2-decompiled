@@ -31,6 +31,11 @@ without a driver, give their own build commands. `vulkan_test.c` runs on 64-bit 
 | `shapes_test.c`, `code_test.c` | the two files kept from run to run, the shapes and the driver's finished code: whole, damaged, cut off, another card's |
 | `slow_test.c` | the log's lines about slow frames |
 | `blank_test.c` | the wait for a vertical blank ends at the requested count and the thread sleeps meanwhile |
+| `vulkan_test.c` | the backend's tables, its device setup and its settings for a draw, with made-up answers from the driver |
+| `threads_test.c` | which sleeping thread the drawing queue wakes for a piece of work, and when it wakes the thread of the device |
+| `storage_test.c` | what the software path keeps between draws, also when two entries want the same place, and what goes into a file of the window's picture |
+| `pixel_checks_test.c` | the software path's room for the brightness curve, its guess that a pixel's alpha is zero, texture coordinates that wrap, and its reports on compared pixels |
+| `texture_cache_test.c` | when the backend copies a target or a texture's bytes again, and when it keeps the copy it has |
 | `host_test.h` | what these share: random numbers, a line for each check, the last line `test.py` reads |
 | **The stand-in for the Vulkan loader** | |
 | `vulkan_watch.c`, `vulkan_watch.h` | its settings, its report, the faults asked for, its start and end; what its files share |
@@ -118,7 +123,7 @@ Unset it to turn it off. Setting it to `0` still turns it on.
 | `WATCH_ADDED=a,b` | the layers the loader lists (unset: the host's own) |
 | `WATCH_BROKEN=name` | a card of `WATCH_CARDS` that cannot be opened |
 | **What a card has** | |
-| `WATCH_CARD=name` | a made-up card, as publicly listed of their drivers: `green`, `red`, `blue` answer as the three big makers' usual ones, `power`, `adreno`, `mali` as three phones' (`vulkan_watch_card.c`). A feature asked of one that has it not fails as a driver's does. The host's own device draws behind it |
+| `WATCH_CARD=name` | a made-up card, as publicly listed of their drivers: `green`, `red`, `blue` answer as the three big makers' usual ones, `power`, `adreno`, `mali` as three phones' (`vulkan_watch_card.c`). `mali-small` answers as the app's report of a phone showed, not as a public list does: a chip with a single core whose new driver offers what a strong one's does. A feature asked of one that has it not fails as a driver's does. The host's own device draws behind it |
 | `WATCH_LEAST=1` | a card with no more than the specification's tables promise: least limits, no feature, no extension |
 | `WATCH_NODRAW=1` | the host's driver open without its card: it makes shaders and pipelines (a line `DRIVER` counts them), nothing is drawn, every fence is over at once |
 | `WATCH_FLOAT=1`, `WATCH_NOORDER=1` | no 24-bit depth; no ordered read of the target |
