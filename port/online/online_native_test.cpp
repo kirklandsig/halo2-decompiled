@@ -401,8 +401,21 @@ static void addresses(void)
 	check(XNetInAddrToXnAddr(in, &back, &back_kid) == 0 && memcmp(&back, &peer, sizeof(peer)) == 0 &&
 		memcmp(&back_kid, &kid, sizeof(kid)) == 0, "back: the peer's console address, whole, and the key");
 	check(XNetConnect(in) == 0 && XNetGetConnectStatus(in) == 2, "a peer's secure address: connected at once");
+	IN_ADDR kept;
+	check(XNetUnregisterInAddr(in) == 0 && XNetInAddrToXnAddr(in, &back, &back_kid) == 0 && XNetGetConnectStatus(in) == 2 &&
+		XNetXnAddrToInAddr(&peer, &kid, &kept) == 0 && kept.s_addr == in.s_addr,
+		"closing the connection to a peer: its address stays, connected and under the same key");
+	XNKID other_kid;
+	XNKEY other_key;
+	check(XNetCreateKey(&other_kid, &other_key) == 0, "another session's key");
+	other_kid.ab[0] = (BYTE)((other_kid.ab[0] & 0xf) | XNET_XNKID_SYSTEM_LINK);
+	check(XNetRegisterKey(&other_kid, &other_key) == 0 && XNetXnAddrToInAddr(&peer, &other_kid, &kept) == 0 &&
+		kept.s_addr == in.s_addr && XNetUnregisterInAddr(in) == 0 && XNetGetConnectStatus(kept) == 2,
+		"another session with the same peer gets the same address, and closing the connection leaves it connected");
+	check(XNetUnregisterKey(&other_kid) == 0 && XNetGetConnectStatus(in) == 2, "the first session keeps the address when the other ends");
 	IN_ADDR unknown;
 	unknown.s_addr = htonl(0x007f7f7fUL);
+	check(XNetUnregisterInAddr(unknown) != 0, "an unknown secure address: no connection to close");
 	memset(&back, 0xff, sizeof(back));
 	memset(&back_kid, 0xff, sizeof(back_kid));
 	check(XNetInAddrToXnAddr(unknown, &back, &back_kid) != 0 && all_zero(&back, sizeof(back)) &&

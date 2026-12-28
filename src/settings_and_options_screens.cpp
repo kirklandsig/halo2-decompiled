@@ -3661,7 +3661,7 @@ enum
 	_text_player_join_game_of_other_title = 0x90002a9,
 	_text_player_make_leader = 0x1300042d,
 	_text_player_invite_to_squad = 0x100002ae,
-	_text_player_send_game_invite = 0x120002af,
+	_text_player_cancel_game_invite = 0x120002af,
 	_text_player_send_friend_request = 0x130002b4,
 	_text_player_cancel_friend_request = 0x150002b8,
 	_text_player_invite_to_clan = 0x110002ba,
@@ -3699,8 +3699,8 @@ void c_y_menu_player_selected_list::bind_item_row(c_ui_widget *item, long unused
 	table[7].string_handle = _text_send_feedback;
 	table[8].item = _player_action_invite_to_squad;
 	table[8].string_handle = _text_player_invite_to_squad;
-	table[9].item = _player_action_send_game_invite;
-	table[9].string_handle = _text_player_send_game_invite;
+	table[9].item = _player_action_cancel_game_invite;
+	table[9].string_handle = _text_player_cancel_game_invite;
 	table[10].item = _player_action_send_friend_request;
 	table[10].string_handle = _text_player_send_friend_request;
 	table[11].item = _player_action_cancel_friend_request;
@@ -5568,8 +5568,8 @@ void c_y_menu_player_selected_list::handle_item(s_controller_reference **control
 		case _player_action_invite_to_squad:
 			y_menu_player_send_squad_invite(controller);
 			break;
-		case _player_action_send_game_invite:
-			online_player_send_game_invite((*controller)->controller_index);
+		case _player_action_cancel_game_invite:
+			online_player_cancel_game_invite((*controller)->controller_index);
 			break;
 		case _player_action_send_friend_request:
 			online_message_open_composer((*controller)->controller_index, _online_message_kind_friend_request);
@@ -6057,7 +6057,7 @@ PRIVATE void y_menu_player_update_actions(c_y_menu_player_selected_list *list)
 		bool can_invite_to_squad = !in_party && !self && ((list->mode == _selected_player_postgame && in_active_session) ||
 			(list->mode != _selected_player_recent && can_send_message));
 		// The user has invited the player to the game, who has not declined yet.
-		bool can_send_game_invite = online_party && !self && (flags & k_friend_sent_game_invite_flag);
+		bool can_cancel_game_invite = online_party && !self && (flags & k_friend_sent_game_invite_flag);
 		bool can_add_friend = !listed_friend && !self;
 		bool can_cancel_friend_request = listed_friend && (flags & k_friend_sent_request_flag) &&
 			(list->mode == _selected_player_friend || list->mode == _selected_player_recent);
@@ -6094,8 +6094,8 @@ PRIVATE void y_menu_player_update_actions(c_y_menu_player_selected_list *list)
 			list_item_add(list, _player_action_make_leader);
 		if (can_invite_to_squad)
 			list_item_add(list, _player_action_invite_to_squad);
-		if (can_send_game_invite)
-			list_item_add(list, _player_action_send_game_invite);
+		if (can_cancel_game_invite)
+			list_item_add(list, _player_action_cancel_game_invite);
 		if (can_add_friend)
 			list_item_add(list, _player_action_send_friend_request);
 		if (can_cancel_friend_request)

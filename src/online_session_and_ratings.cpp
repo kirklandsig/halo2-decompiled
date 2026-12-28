@@ -583,8 +583,8 @@ void online_round_end(long reason)
 	}
 }
 
-// Returns true if Xbox Live supplies a new round ID in created_id.
-// Returns false if this machine is disconnected or the request fails.
+// Makes a new round ID of eight random bytes in created_id and returns true. The console makes it itself and asks no
+// server, but the game wants one only while this machine is connected. Returns false otherwise, or if the call fails.
 // @retail 0x73ae0
 bool online_round_create_id(unsigned __int64 *created_id)
 {

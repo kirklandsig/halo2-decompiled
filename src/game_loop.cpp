@@ -88,6 +88,8 @@ real g_game_loop_frame_seconds;
 
 // Advances effects and looping sounds after the frame's ticks and reconfigures the graphics device if needed.
 // Effects also get a frame when no game time has passed.
+// After an even count of frames the new frame buffer textures would stand for each other's buffer for one frame
+// (frame_apply_parameters waits for an odd one). Nothing changes the settings during play, so it does not happen.
 // @retail 0x137ed0
 void game_loop_frame_update(real seconds)
 {

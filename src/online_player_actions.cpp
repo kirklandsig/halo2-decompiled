@@ -195,11 +195,11 @@ void __stdcall online_message_decline_game_invite(void *message, long controller
 	}
 }
 
-/* Invites the selected player to the current game, even if the player is outside the friends list.
-   While connected, online_friends_game_invite needs a live party with a listing ID or it dereferences
+/* Takes back the selected player's invitation to the current game, even if the player is outside the friends list.
+   While connected, online_friends_cancel_game_invite needs a live party with a listing ID or it dereferences
    a null pointer. Offline it sends nothing. */
 // @retail 0x2390f8
-void online_player_send_game_invite(long controller_index)
+void online_player_cancel_game_invite(long controller_index)
 {
 	s_target_player_selection selection;
 
@@ -217,7 +217,7 @@ void online_player_send_game_invite(long controller_index)
 		break;
 	}
 	}
-	online_friends_game_invite(controller_index, &selection.friend_record);
+	online_friends_cancel_game_invite(controller_index, &selection.friend_record);
 }
 
 // Accepts the selected player's friend request.

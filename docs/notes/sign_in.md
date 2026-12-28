@@ -14,7 +14,8 @@ connection flag on success and clears it on failure. A missing required service 
 the scan and leaves the remaining flags untouched.
 
 Once all required services pass, both paths refresh mute lists for signed-in users who
-are not guests. They then tell friends that these users are in a menu without a session.
+are not guests. They then report an empty state for these users. The service takes that as hidden, so friends
+see them as offline until the game reports what they really do.
 Next the game calls `voice_start_engine`, finds the first eligible non-guest controller
 and requests user settings. Guests get the default access level.
 

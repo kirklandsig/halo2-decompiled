@@ -27,6 +27,7 @@ you find functions and global variables in the original console executable (reta
 | --- | --- |
 | [config/functions.csv](../config/functions.csv) | each retail function's address, size in bytes and source file where available |
 | [config/globals.csv](../config/globals.csv) | named globals, their retail addresses and what they hold |
+| [config/library_versions.csv](../config/library_versions.csv) | library functions that are another version on the disc, and how they differ |
 
 The `calls` column in `config/functions.csv` lists the targets of direct calls
 and jumps that pass control to another function instead of returning.

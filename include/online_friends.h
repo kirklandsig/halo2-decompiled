@@ -85,12 +85,12 @@ dword __fastcall online_friend_get_flags(const XONLINE_FRIEND *friend_record);
    request here. */
 DWORD __fastcall online_friend_flags_get_state(dword flags);
 
-/* Invites a friend to the party's session while connected. Without a live session that has a listing ID, the
-   session lookup gives a null pointer that the invite dereferences. */
-void __fastcall online_friends_game_invite(DWORD controller_index, XONLINE_FRIEND *friend_record);
+/* Takes back the invitation to the party's session that the user sent to a friend. Does nothing while disconnected.
+   Without a live session that has a listing ID, the session lookup gives a null pointer that this dereferences. */
+void __fastcall online_friends_cancel_game_invite(DWORD controller_index, XONLINE_FRIEND *friend_record);
 
 /* Answers a game invitation from an online friend (e_game_invite_answer). Does nothing without a connection or an
-   invitation on record. Here _game_invite_answer_never only removes the invitation. */
+   invitation on record. Here _game_invite_answer_never also removes the friend. */
 void __fastcall online_friends_answer_game_invite(
 	DWORD controller_index, const XONLINE_FRIEND *friend_record, long answer);
 
@@ -110,8 +110,8 @@ void __fastcall online_friend_get_title_name(const XONLINE_FRIEND *friend_record
 void __fastcall online_friend_from_user(XONLINE_FRIEND *friend_record, const XONLINE_USER *user);
 
 /* Reads the friend's activity and the time spent in it into status, which is cleared first. Returns true while
-   connected, for an online friend in this title whose record has at least four bytes and the presence signature.
-   Only the four-byte format supplies privacy and multiplayer mode. */
+   connected, for a friend online in a game of this publisher whose record has at least four bytes and the presence
+   signature. Only the four-byte format supplies privacy and multiplayer mode. */
 bool __fastcall online_friend_get_presence_status(
 	const XONLINE_FRIEND *friend_record, s_friend_presence_status *status);
 

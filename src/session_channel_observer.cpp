@@ -527,7 +527,7 @@ long network_observer_required_bits_per_second(s_network_observer *observer, boo
 }
 
 /* Drops a channel's address. The observer first closes the connection and flushes pending out-of-band messages.
-   It also calls XNetConnect again for a secure address.
+   For a secure address it also closes the network library's connection behind it.
    Marking the owner excludes it from address searches until the channel clears its owner flags. */
 // @retail 0x784a0
 void network_observer_channel_forget_address(s_network_observer *observer, long channel_index, bool mark_owner, long reason)
@@ -549,7 +549,7 @@ void network_observer_channel_forget_address(s_network_observer *observer, long 
 			channel->owner_flags |= 1 << channel->owner_index;
 		dword ipv4_address;
 		if (transport_address_to_secure_xnet_ip(address, &ipv4_address))
-			XNetConnect(*(IN_ADDR *)&ipv4_address);
+			XNetUnregisterInAddr(*(IN_ADDR *)&ipv4_address);
 		memset(address, 0, sizeof(*address));
 	}
 }

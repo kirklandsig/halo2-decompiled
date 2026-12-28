@@ -1288,11 +1288,7 @@ bool __stdcall luminance_filter_set_states(void *context)
 	sampler_state_write(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 	sampler_state_write(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
 	sampler_state_write(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
-	sampler_state_write(0, D3DTSS_MAXANISOTROPY, 0);
-	sampler_state_write(0, D3DTSS_MIPMAPLODBIAS, 0);
-	sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
-	sampler_state_write(0, D3DTSS_COLORSIGN, 0);
-	sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
+	sampler_clear_adjustments(0);
 	memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 	g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_first_only;
 	g_render_pixel_shader_definition.PSCombinerCount = 1 | k_combiner_constant0_per_stage;
@@ -1458,11 +1454,7 @@ void __stdcall render_filter_fade_saved_frame(real strength, real exponent)
 	if (strength > 0.0f)
 	{
 		texture_stage_bind_render_target(0, _render_target_screen_copy);
-		sampler_state_write(0, D3DTSS_MAXANISOTROPY, 0);
-		sampler_state_write(0, D3DTSS_MIPMAPLODBIAS, 0);
-		sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
-		sampler_state_write(0, D3DTSS_COLORSIGN, 0);
-		sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
+		sampler_clear_adjustments(0);
 		sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 		sampler_state_write(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
 		sampler_state_write(0, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
@@ -1497,11 +1489,7 @@ PRIVATE __forceinline void configure_filter_textures(long const &source)
 	for (long stage = 0; stage < k_texture_stage_count; ++stage)
 	{
 		texture_stage_bind_render_target(stage, (short)source);
-		sampler_state_write(stage, D3DTSS_MAXANISOTROPY, 0);
-		sampler_state_write(stage, D3DTSS_MIPMAPLODBIAS, 0);
-		sampler_state_write(stage, D3DTSS_MAXMIPLEVEL, 0);
-		sampler_state_write(stage, D3DTSS_COLORSIGN, 0);
-		sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
+		sampler_clear_adjustments(stage);
 		sampler_state_write(stage, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 		sampler_state_write(stage, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
 		sampler_state_write(stage, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
@@ -1642,11 +1630,7 @@ void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, r
 			sampler_state_write(0, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
 			sampler_state_write(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
 			sampler_state_write(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
-			sampler_state_write(0, D3DTSS_MAXANISOTROPY, 0);
-			sampler_state_write(0, D3DTSS_MIPMAPLODBIAS, 0);
-			sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
-			sampler_state_write(0, D3DTSS_COLORSIGN, 0);
-			sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
+			sampler_clear_adjustments(0);
 			sampler_state_write(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
 			configure_filter_copy();
 			screen_quad_draw_textures(_render_target_half_size_first, _blend_mode_off, k_color_write_all, false, false,

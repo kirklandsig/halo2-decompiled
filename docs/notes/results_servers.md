@@ -15,7 +15,7 @@ task takes `0x268`.
 `online_result_get_address` expects an index into a valid list. On success it writes the
 address through its second argument and returns true. It reuses the cached address for the
 registered index. For a different index it clears the old registration before trying the
-new one. If the old address is nonzero, cleanup calls `XNetConnect` on it and clears it
+new one. If the old address is nonzero, cleanup closes the connection behind it and clears it
 before unregistering the key.
 
 If key registration or address conversion fails, the function returns false and leaves

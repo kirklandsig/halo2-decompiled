@@ -297,8 +297,8 @@ void __fastcall immediate_vertex_set_color(real const *color);
    two x limits followed by two y limits. */
 void __fastcall shadow_map_fit_window(real const *window, real const *bounds);
 
-/* Sets multisampling and polygon offset for the shadow map. Object shadows clamp depths outside the
-   range to its ends. Other shadows discard them. */
+/* Sets the polygon offset for the shadow map. Object shadows clamp depths outside the range to its ends.
+   Other shadows discard them. The multisample mode it sets counts for the back buffer only, not for the map. */
 void __fastcall shadow_map_states_begin(void);
 
 /* Turns the depth clip, polygon offset, multisample and depth bias states of the shadow map off again. */

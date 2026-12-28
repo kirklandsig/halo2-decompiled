@@ -102,6 +102,7 @@ static void secure_layer(void)
 	IN_ADDR in;
 	in.s_addr = LOOPBACK_NETWORK_ORDER;
 	check(XNetConnect(in) != 0, "XNetConnect fails");
+	check(XNetUnregisterInAddr(in) != 0, "no connection to close");
 	check(XNetGetConnectStatus(in) != XNET_CONNECTED, "not connected");
 	check(XNetStartup(NULL) != 0, "XNetStartup fails");
 	/* The offline service lookup fails and returns no result.
@@ -280,6 +281,8 @@ static void tasks(void)
 	memset(&info, 0xff, sizeof(info));
 	check(FAILED(XOnlineGetServiceInfo(0, &info)) && info.serviceIP.s_addr == 0, "service info fails and clears");
 	check(!XOnlineTitleIdIsSameTitle(0), "never this title");
+	check(!XOnlineTitleIdIsSamePublisher(0), "never this publisher");
+	check(FAILED(XOnlineTitleUpdate(0)), "a title update fails and comes back");
 	check(FAILED(XOnlineTaskContinue(none)), "task continue fails");
 	check(XOnlineTaskClose(none) == S_OK, "task close");
 }
@@ -300,7 +303,7 @@ static void friends(void)
 	check(XOnlineFriendsGetLatest(0, 100, &friend_) == 0, "no friends");
 	check(FAILED(XOnlineFriendsRemove(0, &friend_)), "friend remove fails");
 	check(FAILED(XOnlineFriendsAnswerRequest(0, &friend_, (XONLINE_REQUEST_ANSWER_TYPE)0)), "friend answer fails");
-	check(FAILED(XOnlineFriendsGameInvite(0, session, 1, &friend_)), "friend invite fails");
+	check(FAILED(XOnlineFriendsRevokeGameInvite(0, session, 1, &friend_)), "taking back a friend's invitation fails");
 	check(FAILED(XOnlineFriendsAnswerGameInvite(0, &friend_, (XONLINE_GAMEINVITE_ANSWER_TYPE)0)), "friend invite answer fails");
 	check(FAILED(XOnlineFriendsJoinGame(0, &friend_)), "friend join fails");
 	CHECK_NO_TASK(XOnlineFriendsRequestEx(0, xuid, no_message, NULL, &task_), "friend request: no task");
@@ -452,12 +455,12 @@ static void whole_record(void)
 	bool known = recorded_count <= RECORD_CAPACITY;
 	for (int i = 0; i < recorded_count && i < RECORD_CAPACITY; i++)
 		known = known && port_online_service_call_name(functions[i]) != NULL;
-	check(recorded_count == port_online_service_call_count && port_online_service_call_count == 89 && known,
-		"the record holds all 89 online service stand-ins, each once");
+	check(recorded_count == port_online_service_call_count && port_online_service_call_count == 91 && known,
+		"the record holds every online service stand-in, each once");
 	check(recorded((const void *)&XOnlineLogon) == 2 && recorded((const void *)&XOnlineTaskClose) == 1 &&
 		recorded((const void *)&XOnlineGetLogonUsers) == 1,
 		"the record counts each call (XOnlineLogon twice)");
-	check(port_online_offline_calls(NULL, NULL, 0, 1) == 89 && port_online_offline_calls(NULL, NULL, 0, 0) == 0,
+	check(port_online_offline_calls(NULL, NULL, 0, 1) == recorded_count && port_online_offline_calls(NULL, NULL, 0, 0) == 0,
 		"a reset empties the record");
 }
 

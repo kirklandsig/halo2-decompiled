@@ -30,7 +30,7 @@ enum e_selected_player_action
 	_player_action_make_leader,
 	_player_action_send_feedback,
 	_player_action_invite_to_squad,
-	_player_action_send_game_invite,
+	_player_action_cancel_game_invite,
 	_player_action_send_friend_request,
 	_player_action_cancel_friend_request,
 	_player_action_invite_to_clan,

@@ -23,7 +23,7 @@ enum e_transport_endpoint_flags
 {
 	_transport_endpoint_has_connection_flag = 0x1,
 	_transport_endpoint_may_wait_flag = 1 << _transport_endpoint_may_wait_bit,
-	_transport_endpoint_connect_option_flag = 0x40, /* sets its option before it connects */
+	_transport_endpoint_unprotected_flag = 0x40, /* asks for no encryption. No caller sets it */
 
 	/* Connection sets bits 0 and 5. A zero-byte read clears bits 0, 2 and 5. Only bit 0 is tested. */
 	k_transport_endpoint_set_at_connection_flags = 0x20 | _transport_endpoint_has_connection_flag,
@@ -37,7 +37,7 @@ enum e_transport_endpoint_option
 	_transport_endpoint_option_broadcast,
 	_transport_endpoint_option_send_buffer,
 	_transport_endpoint_option_receive_buffer,
-	_transport_endpoint_option_connection_data      /* its value is the address of the data */
+	_transport_endpoint_option_unprotected          /* takes the address of the online library's client */
 };
 
 /* What reading and sending return instead of a count of bytes. */
@@ -72,7 +72,7 @@ bool transport_endpoint_open_at_local_address(
 	s_transport_endpoint *endpoint, s_network_address_and_port const *address);
 
 /* Set an e_transport_endpoint_option and return true if the socket library accepts it.
-   Only the connection data option takes an address in setting. */
+   Only _transport_endpoint_option_unprotected takes an address in setting. */
 bool transport_endpoint_set_option(s_transport_endpoint *endpoint, short option, long setting);
 
 /* Shut down a connected socket before closing. Clear the handle and flags even if transport has stopped. */

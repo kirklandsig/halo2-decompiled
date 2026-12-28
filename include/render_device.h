@@ -112,13 +112,13 @@ __declspec(noinline) bool render_device_show_blank_frame();
    copy for release unless its release is already pending. */
 void render_device_dispose();
 
-/* Gets both back buffers and the depth buffer and returns true if all required surfaces and textures exist.
+/* Gets the back, front and depth buffers and returns true if all required surfaces and textures exist.
    It makes textures that read from the buffers. Allocation failures set the result to false.
-   The first back buffer and the depth surface must exist. The depth setup still reads them
+   The back buffer and the depth surface must exist. The depth setup still reads them
    after a failed surface check. */
 bool __fastcall frame_buffers_create();
 
-/* Releases the back buffers and the depth buffer and frees the textures made on them. */
+/* Releases the back, front and depth buffers and frees the textures made on them. */
 void __fastcall frame_buffers_release(void);
 
 /* Resets timed screen effects, bloom settings, cached glyphs and visibility tests for a new map. */
@@ -174,7 +174,7 @@ void __fastcall render_view_set_constants(bool scaled, byte const *camera, real 
 void __fastcall render_projection_set_constants(bool scaled, real const *projection, real *output);
 
 /* Selects a drawing surface and sets its viewport, with a depth buffer if requested and available.
-   Supply an e_render_target with a drawing surface. _render_target_previous_frame and
+   Supply an e_render_target with a drawing surface. _render_target_current_frame and
    _render_target_exposure_sample supply none here. The viewport setup can read a null surface.
    element selects a level of _render_target_shader_texture. */
 void __fastcall surface_select_with_viewport(short index, short element, bool use_depth);
@@ -263,8 +263,8 @@ bool __fastcall texture_stage_try_typed_bitmap(
 	short stage, long tag, long bitmap_type, short fallback_index, short index);
 
 /* Selects a render target as a texture and records the dimensions reported for the target, which can differ
-   from the texture's. The frame buffer and _render_target_previous_frame both stand for the picture of the
-   previous frame. */
+   from the texture's. _render_target_frame_buffer and _render_target_current_frame both select the frame
+   being drawn. */
 void __fastcall texture_stage_bind_render_target(short stage, short index);
 
 /* Sets the wanted texture of each of the four stages where it differs from the current one. */

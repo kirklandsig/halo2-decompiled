@@ -153,7 +153,7 @@ enum e_engine_texture
 	_engine_texture_water_refraction = 20,
 	_engine_texture_first_shader = 21,         /* what s_material_shader_template::first_shader drew */
 	_engine_texture_second_shader = 22,
-	_engine_texture_previous_frame = 23,
+	_engine_texture_current_frame = 23,        /* what is drawn so far of the frame being drawn */
 	_engine_texture_first_filter = 24,         /* the results of a screen effect's two filters */
 	_engine_texture_second_filter = 25,
 	_engine_texture_material_bitmap = 26,      /* the bitmap of the fifth pair in bitmap_index_table */

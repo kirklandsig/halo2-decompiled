@@ -21,11 +21,11 @@ enum e_dashboard_page
 /* Requests the main menu without signing out and returns true to close the dialog. */
 bool __stdcall dialog_callback_return_to_main_menu(long controller);
 
-/* Signs out through the window manager, requests the main menu and returns true to close the dialog.
-   Yields to other ready threads first. */
-bool __stdcall dialog_callback_leave_sessions(long controller);
+/* Starts the update of the game, for which the console restarts. If that fails, signs out through the window manager,
+   requests the main menu and returns true to close the dialog. */
+bool __stdcall dialog_callback_update_title(long controller);
 
-/* Leave the party and match, end online logon and request the main menu without yielding first. */
+/* Leave the party and match, end online logon and request the main menu. */
 void dialog_callback_leave_sessions_to_main_menu();
 
 /* Signs out every player slot, requests the main menu and returns true to close the dialog. */

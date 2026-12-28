@@ -43,8 +43,9 @@ struct s_http_connection
 
 	/* Start a connection and return true if it starts, even if still pending.
 	   Save the path on success. Supply the IPv4 address and port in network byte order.
-	   With use_connect_option set, the transport sets the socket's connection data before connecting. */
-	bool connect(long address, word port, char const *path, bool use_connect_option);
+	   With unprotected set, ask for a connection without encryption or proof of who the server is.
+	   The transport connects even if the socket refuses that option. */
+	bool connect(long address, word port, char const *path, bool unprotected);
 
 	/* Read the reply and return true while waiting for more data or on success.
 	   Expect Content-Length as the last header, followed by a blank line and the body.

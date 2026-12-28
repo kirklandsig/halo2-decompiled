@@ -1,4 +1,5 @@
 address,name,description
+00386ad8,g_sound_processor_restart_count,Counts how often the sound library had to restart both signal processors of the console.
 00411e1c,g_havok_timing_end_label,Supplies the Fd label written after the last mark in a saved timing stream.
 00411fa8,g_havok_type_descriptor_callback_table,Lists the callbacks that create type descriptors and export their descriptions.
 00412368,g_havok_swept_shape_callback_table,Lists the callbacks for creating swept shapes and reading and applying their settings.
@@ -2016,7 +2017,7 @@ address,name,description
 0047fd10,g_render_current_gamma,Caches the last gamma exponent applied to the Direct3D device gamma ramp.
 0047fd18,g_shadow_light_frame_data,
 0047fda0,g_shadow_light_definition_data,Holds the default light definition record reused when rendering object shadows.
-0047fe84,g_render_shadow_multisample_enabled,Controls whether shadow map rendering enables Direct3D multisampling.
+0047fe84,g_render_shadow_multisample_enabled,"Asks for four samples a pixel while a shadow map is drawn, in the setting for the back buffer, which has no effect on the map."
 0047fe85,g_render_push_buffer_warn_once,Tracks whether an immediate-mode push buffer overflow has not yet been flagged.
 0047fe88,g_simulation_position_nudge_table,Lists fourteen one-quantum neighbor offsets tried when a quantized position leaves the world.
 0047ff30,g_vehicle_hover_turn_boost_scale,Scales the maximum hover vehicle turn rate when the tight-turn control flag is set.
@@ -2110,7 +2111,6 @@ address,name,description
 00480be8,g_havok_entity_deactivator_type,Describes the parent class of the motion deactivator and the shared deactivator.
 00480c10,g_havok_deactivator_base_type,Describes the class at the root of the deactivators.
 00480c38,g_havok_shared_deactivator_type,Describes the class of the deactivator that never lets a body sleep.
-0048480c,g_transport_connect_option_value,Holds the value given to option 5 of a socket before it connects; nothing in the source sets it.
 00484b40,g_havok_pointer_array_service,"Holds the shared object that owns a list of pointers, made at startup."
 00484b44,g_havok_text_record_service,"Holds the shared object that owns a list of text records, made at startup."
 00484b4c,g_havok_default_filter_type,Describes the class of the default collision filter.
@@ -2140,7 +2140,7 @@ address,name,description
 00485a78,g_screen_effect_filter_targets,"Holds the render target that each of the two filters of a screen effect left its result in, or -1."
 00485a80,g_render_globals_definition,"Points to the map's global rendering tag block: default bitmaps, vertex shaders and settings."
 00485a88,g_render_display_setup,
-00485aa0,g_render_frame_count,"Counts the frames shown, from 1; its lowest bit tells which of the two back buffers is in use."
+00485aa0,g_render_frame_count,"Counts the frames shown, from 1; its lowest bit tells which texture reads the frame being drawn."
 00485ab0,g_vertical_blank_counts,
 00485ac0,g_video_refresh_rate,"Holds how many pictures a second the display shows, 50 or 60."
 00485ac2,g_video_widescreen_enabled,Is true when the console is set to a wide screen.
@@ -2515,11 +2515,11 @@ address,name,description
 00509344,g_launch_argument_string,"Holds the launch string, to which the word xdemo is added when a demo disc started the title."
 0050934c,g_bloom_settings,"Points to the bloom fades for play and for cutscenes, and the flag that chooses between them."
 00509350,g_render_device_basic_creation_attempted,"Is set before a device is created with default settings, even if that fails, and cleared on release."
-00509354,g_frame_buffer_textures,Holds the two textures that read from the back buffers.
+00509354,g_frame_buffer_textures,"Holds the textures that read the back buffer and the front buffer, each over memory that every swap exchanges."
 0050935c,g_frame_buffer_surfaces,Holds the surfaces of the two back buffers.
 00509364,g_frame_buffer_depth_surface,Holds the surface of the depth and stencil buffer.
 00509368,g_frame_buffer_depth_texture,Holds a texture that reads the depth buffer as if it were a color image.
-0050936c,g_frame_buffer_depth_alternate_texture,Holds a second texture on the depth buffer that reads it in another color format.
+0050936c,g_frame_buffer_depth_alternate_texture,Holds a second texture on the depth buffer that reads it as colors with red and blue exchanged.
 00509370,g_frame_buffer_depth_color_surface,"Holds a color surface on the memory of the depth buffer, so that passes can draw into it."
 00509374,g_surface_resource_pairs,
 00509384,g_shadow_map_color_surface,Points to a color surface laid over the shadow map memory while the shadow map is the target.

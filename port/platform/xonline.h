@@ -127,7 +127,7 @@ typedef struct port_ld_downloader
 } LD_DOWNLOADER;
 
 /* a service's address: 0xc bytes, its address at +4
-   (online_connect_to_service_20 0x6d220) */
+   (online_disconnect_from_service_20 0x6d220) */
 typedef struct port_xonline_service_info
 {
 	DWORD port_unused00;
@@ -567,12 +567,15 @@ typedef struct port_xonline_feedback_params
      then shows "?".
      XOnlineSaveLogonState: a failure; xbox_launch_content_downloader 0x22387b then tries
      to start the downloader without a saved sign-in.
-     XOnlineTitleIdIsSameTitle: FALSE for every title id.
-     Every caller asks about a friend's, a presence record's or a
-     message's title (online_friend_state_get_flags 0x8cf00,
-     online_friend_get_presence_status 0x8d230, online_presence_get_flags 0x8c280,
-     online_title_is_this_title 0x8c540), and offline there is none, so
-     the stand-in answers FALSE. */
+     XOnlineTitleIdIsSameTitle and XOnlineTitleIdIsSamePublisher: FALSE for
+     every title id. Every caller asks about a friend's, a presence record's
+     or a message's title (online_friend_state_get_flags 0x8cf00,
+     online_presence_get_flags 0x8c280, online_title_is_this_title 0x8c540;
+     online_friend_get_presence_status 0x8d230 about the publisher), and
+     offline there is none, so the stand-ins answer FALSE.
+     XOnlineTitleUpdate: a failure, and nothing else happens. On the console
+     it restarts into the updater and comes back only after an error;
+     dialog_callback_update_title 0x236926 then goes to the main menu. */
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -591,6 +594,8 @@ HRESULT __stdcall XOnlineSaveLogonState(XONLINE_LOGON_STATE *state);
 HRESULT __stdcall XOnlineGetServiceInfo(DWORD service, XONLINE_SERVICE_INFO *info);
 DWORD __stdcall XOnlineGetNatType(void);                            /* 0 for unknown, otherwise XONLINE_NAT_... */
 BOOL __stdcall XOnlineTitleIdIsSameTitle(DWORD title_id);
+BOOL __stdcall XOnlineTitleIdIsSamePublisher(DWORD title_id);
+HRESULT __stdcall XOnlineTitleUpdate(DWORD context);
 
 /* tasks */
 HRESULT __stdcall XOnlineTaskContinue(XONLINETASK_HANDLE task);
@@ -603,7 +608,7 @@ HRESULT __stdcall XOnlineFriendsEnumerateFinish(XONLINETASK_HANDLE task);
 DWORD __stdcall XOnlineFriendsGetLatest(DWORD user, DWORD maximum, XONLINE_FRIEND *friends);  /* a count */
 HRESULT __stdcall XOnlineFriendsRemove(DWORD user, const XONLINE_FRIEND *friend_);
 HRESULT __stdcall XOnlineFriendsAnswerRequest(DWORD user, const XONLINE_FRIEND *friend_, XONLINE_REQUEST_ANSWER_TYPE answer);
-HRESULT __stdcall XOnlineFriendsGameInvite(DWORD user, XNKID session, DWORD count, const XONLINE_FRIEND *friends);
+HRESULT __stdcall XOnlineFriendsRevokeGameInvite(DWORD user, XNKID session, DWORD count, const XONLINE_FRIEND *friends);
 HRESULT __stdcall XOnlineFriendsAnswerGameInvite(DWORD user, const XONLINE_FRIEND *friend_,
 	XONLINE_GAMEINVITE_ANSWER_TYPE answer);
 HRESULT __stdcall XOnlineFriendsJoinGame(DWORD user, const XONLINE_FRIEND *friend_);

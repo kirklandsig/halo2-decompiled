@@ -210,7 +210,8 @@ void online_result_query_finish(s_online_operation_record *task)
 }
 
 // Returns true if it registers the server's key and converts the server's address successfully.
-// Returns false if either step fails. A failed conversion also undoes the registration.
+// Returns false if either step fails. A failed conversion also undoes the registration. If an address is still on
+// record from before, it first closes the connection to that address. The only caller has cleared it already.
 // The original passes 0 for the error string in the unused diagnostic text.
 // @retail 0xb3a70
 bool online_result_register(s_online_cached_result *record, IN_ADDR *address)
@@ -230,7 +231,7 @@ bool online_result_register(s_online_cached_result *record, IN_ADDR *address)
 			text.clear();
 			if (g_online_result_cache.list.registered_address.s_addr)
 			{
-				XNetConnect(g_online_result_cache.list.registered_address);
+				XNetUnregisterInAddr(g_online_result_cache.list.registered_address);
 				g_online_result_cache.list.registered_address.s_addr = 0;
 			}
 			XNetUnregisterKey(&record->key_id);
@@ -251,10 +252,10 @@ void online_result_registration_clear(void)
 	{
 		s_online_cached_result *record =
 			&g_online_result_cache.list.results[g_online_result_cache.list.registered_index];
-		// The original connects to the old address once more before it gives up the key.
+		// The connection has to close before the key that protects it goes.
 		if (g_online_result_cache.list.registered_address.s_addr)
 		{
-			XNetConnect(g_online_result_cache.list.registered_address);
+			XNetUnregisterInAddr(g_online_result_cache.list.registered_address);
 			g_online_result_cache.list.registered_address.s_addr = 0;
 		}
 		XNetUnregisterKey(&record->key_id);

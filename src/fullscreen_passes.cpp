@@ -1555,11 +1555,7 @@ bool __stdcall crosshair_capture_begin(void *context)
 	sampler_state_write(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
 	sampler_state_write(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 	sampler_state_write(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
-	sampler_state_write(0, D3DTSS_MAXANISOTROPY, 0);
-	sampler_state_write(0, D3DTSS_MIPMAPLODBIAS, 0);
-	sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
-	sampler_state_write(0, D3DTSS_COLORSIGN, 0);
-	sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
+	sampler_clear_adjustments(0);
 	device_state_write_cached(D3DRS_COLORWRITEENABLE, k_color_write_rgb);
 	device_state_write_cached(D3DRS_ALPHABLENDENABLE, FALSE);
 	device_state_write_cached(D3DRS_ALPHATESTENABLE, FALSE);
@@ -1588,17 +1584,7 @@ bool __stdcall screen_transition_copy_begin(long context)
 	g_fullscreen_pass_depth = g_render_far_depth;
 	surface_select_with_viewport(g_screen_transition_drawing.state.output_target, 0, false);
 	texture_stage_bind_render_target(0, g_screen_transition_drawing.state.primary_target);
-	sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
-	sampler_state_write(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
-	sampler_state_write(0, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
-	sampler_state_write(0, D3DTSS_MAGFILTER, D3DTEXF_POINT);
-	sampler_state_write(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
-	sampler_state_write(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
-	sampler_state_write(0, D3DTSS_MAXANISOTROPY, 0);
-	sampler_state_write(0, D3DTSS_MIPMAPLODBIAS, 0);
-	sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
-	sampler_state_write(0, D3DTSS_COLORSIGN, 0);
-	sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
+	sampler_clamp_unsmoothed(0);
 	device_state_write_cached(D3DRS_COLORWRITEENABLE, k_color_write_rgb);
 	device_state_write_cached(D3DRS_ALPHABLENDENABLE, FALSE);
 	device_state_write_cached(D3DRS_ALPHATESTENABLE, FALSE);
@@ -1624,17 +1610,7 @@ bool __stdcall fog_sheets_composite_begin(void *context)
 	g_fullscreen_pass_depth = g_render_far_depth;
 	surface_select_with_viewport((short)g_render_main_target_index, 0, false);
 	texture_stage_bind_render_target(0, _render_target_depth_as_color);
-	sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
-	sampler_state_write(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
-	sampler_state_write(0, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
-	sampler_state_write(0, D3DTSS_MAGFILTER, D3DTEXF_POINT);
-	sampler_state_write(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
-	sampler_state_write(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
-	sampler_state_write(0, D3DTSS_MAXANISOTROPY, 0);
-	sampler_state_write(0, D3DTSS_MIPMAPLODBIAS, 0);
-	sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
-	sampler_state_write(0, D3DTSS_COLORSIGN, 0);
-	sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
+	sampler_clamp_unsmoothed(0);
 
 	device_state_write_cached(D3DRS_COLORWRITEENABLE, k_color_write_all);
 	device_state_write_cached(D3DRS_ALPHABLENDENABLE, TRUE);
@@ -1681,17 +1657,7 @@ bool __stdcall screen_transition_distort_begin(long context)
 	// This pass selects a full target index before narrowing it to the low word (alternate_target).
 	texture_stage_bind_render_target(0, (short)(g_screen_transition_drawing.state.is_distortion_enabled ?
 		g_screen_transition_drawing.state.alternate_target_index : _render_target_frame_buffer));
-	sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
-	sampler_state_write(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
-	sampler_state_write(0, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
-	sampler_state_write(0, D3DTSS_MAGFILTER, D3DTEXF_POINT);
-	sampler_state_write(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
-	sampler_state_write(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
-	sampler_state_write(0, D3DTSS_MAXANISOTROPY, 0);
-	sampler_state_write(0, D3DTSS_MIPMAPLODBIAS, 0);
-	sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
-	sampler_state_write(0, D3DTSS_COLORSIGN, 0);
-	sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
+	sampler_clamp_unsmoothed(0);
 
 	if (g_screen_transition_drawing.state.is_distortion_enabled)
 	{
@@ -1702,11 +1668,7 @@ bool __stdcall screen_transition_distort_begin(long context)
 		sampler_state_write(2, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
 		sampler_state_write(2, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 		sampler_state_write(2, D3DTSS_MIPFILTER, D3DTEXF_NONE);
-		sampler_state_write(2, D3DTSS_MAXANISOTROPY, 0);
-		sampler_state_write(2, D3DTSS_MIPMAPLODBIAS, 0);
-		sampler_state_write(2, D3DTSS_MAXMIPLEVEL, 0);
-		sampler_state_write(2, D3DTSS_COLORSIGN, 0);
-		sampler_state_write(2, D3DTSS_ALPHAKILL, 0);
+		sampler_clear_adjustments(2);
 	}
 
 	/* Set blending and disable depth, stencil and alpha tests. */
@@ -1778,11 +1740,7 @@ bool __stdcall exposure_curve_apply_begin(void *context)
 	sampler_state_write(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
 	sampler_state_write(0, D3DTSS_MAGFILTER, D3DTEXF_POINT);
 	sampler_state_write(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
-	sampler_state_write(0, D3DTSS_MAXANISOTROPY, 0);
-	sampler_state_write(0, D3DTSS_MIPMAPLODBIAS, 0);
-	sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
-	sampler_state_write(0, D3DTSS_COLORSIGN, 0);
-	sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
+	sampler_clear_adjustments(0);
 
 	/* Pass 0 maps RGB channels through the tone curve into the scratch target; pass 1 copies it back. */
 	if (!context)
@@ -1796,11 +1754,7 @@ bool __stdcall exposure_curve_apply_begin(void *context)
 		sampler_state_write(1, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 		sampler_state_write(1, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
 		sampler_state_write(1, D3DTSS_MIPFILTER, D3DTEXF_NONE);
-		sampler_state_write(1, D3DTSS_MAXANISOTROPY, 0);
-		sampler_state_write(1, D3DTSS_MIPMAPLODBIAS, 0);
-		sampler_state_write(1, D3DTSS_MAXMIPLEVEL, 0);
-		sampler_state_write(1, D3DTSS_COLORSIGN, 0);
-		sampler_state_write(1, D3DTSS_ALPHAKILL, 0);
+		sampler_clear_adjustments(1);
 		sampler_state_write(2, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 #pragma inline_depth(0)
 		texture_stage_state_write_direct(2, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
@@ -1871,11 +1825,7 @@ bool __stdcall screen_transition_blur_begin(long context)
 		sampler_state_write(stage, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
 		sampler_state_write(stage, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 		sampler_state_write(stage, D3DTSS_MIPFILTER, D3DTEXF_NONE);
-		sampler_state_write(stage, D3DTSS_MAXANISOTROPY, 0);
-		sampler_state_write(stage, D3DTSS_MIPMAPLODBIAS, 0);
-		sampler_state_write(stage, D3DTSS_MAXMIPLEVEL, 0);
-		sampler_state_write(stage, D3DTSS_COLORSIGN, 0);
-		sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
+		sampler_clear_adjustments(stage);
 	}
 	device_state_write_cached(D3DRS_COLORWRITEENABLE, k_color_write_rgb);
 	device_state_write_cached(D3DRS_ALPHABLENDENABLE, TRUE);
@@ -2168,11 +2118,7 @@ bool __stdcall fog_sheets_blend_begin(void *context)
 		sampler_state_write(stage, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
 		sampler_state_write(stage, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 		sampler_state_write(stage, D3DTSS_MIPFILTER, D3DTEXF_NONE);
-		sampler_state_write(stage, D3DTSS_MAXANISOTROPY, 0);
-		sampler_state_write(stage, D3DTSS_MIPMAPLODBIAS, 0);
-		sampler_state_write(stage, D3DTSS_MAXMIPLEVEL, 0);
-		sampler_state_write(stage, D3DTSS_COLORSIGN, 0);
-		sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
+		sampler_clear_adjustments(stage);
 	}
 
 	/* Disable blending, depth, stencil and culling for the fog sheet draw. */
@@ -2538,11 +2484,7 @@ void exposure_update(s_exposure_state *state, real *histogram, short mode)
 // Clamps samples to the texture edges and uses the given filter at the base level.
 PRIVATE __forceinline void screen_quad_set_sampler(long stage, D3DTEXTUREFILTERTYPE filter)
 {
-	sampler_state_write(stage, D3DTSS_MAXANISOTROPY, 0);
-	sampler_state_write(stage, D3DTSS_MIPMAPLODBIAS, 0);
-	sampler_state_write(stage, D3DTSS_MAXMIPLEVEL, 0);
-	sampler_state_write(stage, D3DTSS_COLORSIGN, 0);
-	sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
+	sampler_clear_adjustments(stage);
 	sampler_state_write(stage, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 	sampler_state_write(stage, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
 	sampler_state_write(stage, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
@@ -3026,11 +2968,7 @@ void __stdcall screen_transition_draw_rotating_layers(long tag, long first_bitma
 		sampler_state_write(stage, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
 		sampler_state_write(stage, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 		sampler_state_write(stage, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
-		sampler_state_write(stage, D3DTSS_MAXANISOTROPY, 0);
-		sampler_state_write(stage, D3DTSS_MIPMAPLODBIAS, 0);
-		sampler_state_write(stage, D3DTSS_MAXMIPLEVEL, 0);
-		sampler_state_write(stage, D3DTSS_COLORSIGN, 0);
-		sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
+		sampler_clear_adjustments(stage);
 		++stage;
 	} while (stage < 2);
 	texture_stages_apply();
@@ -3241,11 +3179,7 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
 			sampler_state_write(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
 			sampler_state_write(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 			sampler_state_write(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
-			sampler_state_write(0, D3DTSS_MAXANISOTROPY, 0);
-			sampler_state_write(0, D3DTSS_MIPMAPLODBIAS, 0);
-			sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
-			sampler_state_write(0, D3DTSS_COLORSIGN, 0);
-			sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
+			sampler_clear_adjustments(0);
 			texture_stages_apply();
 			// The strip stays fixed while its picture scrolls.
 			s_scrolling_strip *line = &records[i];
@@ -3441,17 +3375,7 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 		{
 			surface_select_with_viewport((short)g_render_main_target_index, 0, true);
 			texture_stage_bind_render_target(0, _render_target_depth_as_color);
-			sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
-			sampler_state_write(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
-			sampler_state_write(0, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
-			sampler_state_write(0, D3DTSS_MAGFILTER, D3DTEXF_POINT);
-			sampler_state_write(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
-			sampler_state_write(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
-			sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
-			sampler_state_write(0, D3DTSS_MAXANISOTROPY, 0);
-			sampler_state_write(0, D3DTSS_MIPMAPLODBIAS, 0);
-			sampler_state_write(0, D3DTSS_COLORSIGN, 0);
-			sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
+			sampler_clamp_unsmoothed(0);
 			device_state_write_cached(D3DRS_COLORWRITEENABLE, k_color_write_all);
 			device_state_write_cached(D3DRS_ALPHABLENDENABLE, FALSE);
 			device_state_write_cached(D3DRS_ALPHATESTENABLE, FALSE);
@@ -3868,17 +3792,7 @@ bool __stdcall fog_layers_begin(void *context)
 	g_fullscreen_pass_depth = g_render_far_depth;
 	surface_select_with_viewport((short)g_render_main_target_index, 0, true);
 	texture_stage_bind_render_target(0, _render_target_depth_as_color);
-	sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
-	sampler_state_write(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
-	sampler_state_write(0, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
-	sampler_state_write(0, D3DTSS_MAGFILTER, D3DTEXF_POINT);
-	sampler_state_write(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
-	sampler_state_write(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
-	sampler_state_write(0, D3DTSS_MAXANISOTROPY, 0);
-	sampler_state_write(0, D3DTSS_MIPMAPLODBIAS, 0);
-	sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
-	sampler_state_write(0, D3DTSS_COLORSIGN, 0);
-	sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
+	sampler_clamp_unsmoothed(0);
 	texture_stage_bind_tag_bitmap(render_globals_get()->depth_lookup_bitmap.tag_index, 0, 2, 0.0f);
 	sampler_state_write(2, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 	sampler_state_write(2, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
@@ -3886,11 +3800,7 @@ bool __stdcall fog_layers_begin(void *context)
 	sampler_state_write(2, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
 	sampler_state_write(2, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 	sampler_state_write(2, D3DTSS_MIPFILTER, D3DTEXF_NONE);
-	sampler_state_write(2, D3DTSS_MAXANISOTROPY, 0);
-	sampler_state_write(2, D3DTSS_MIPMAPLODBIAS, 0);
-	sampler_state_write(2, D3DTSS_MAXMIPLEVEL, 0);
-	sampler_state_write(2, D3DTSS_COLORSIGN, 0);
-	sampler_state_write(2, D3DTSS_ALPHAKILL, 0);
+	sampler_clear_adjustments(2);
 
 	/* Set blending and depth test states, skipping pixels at far depth unless fog covers the sky. */
 	g_render_state_cache[_render_state_color_write_mask] = k_color_write_all;
@@ -4029,11 +3939,7 @@ bool __stdcall fog_sheets_depth_begin(void *context)
 			sampler_state_write(1, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
 			sampler_state_write(1, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 			sampler_state_write(1, D3DTSS_MIPFILTER, D3DTEXF_NONE);
-			sampler_state_write(1, D3DTSS_MAXANISOTROPY, 0);
-			sampler_state_write(1, D3DTSS_MIPMAPLODBIAS, 0);
-			sampler_state_write(1, D3DTSS_MAXMIPLEVEL, 0);
-			sampler_state_write(1, D3DTSS_COLORSIGN, 0);
-			sampler_state_write(1, D3DTSS_ALPHAKILL, 0);
+			sampler_clear_adjustments(1);
 			return true;
 		}
 	}
@@ -4042,17 +3948,7 @@ bool __stdcall fog_sheets_depth_begin(void *context)
 	g_fullscreen_pass_depth = g_render_far_depth;
 	surface_select_with_viewport((short)(save_coverage ? _render_target_depth_as_color : g_render_main_target_index), 0, false);
 	texture_stage_bind_render_target(0, _render_target_depth_as_color);
-	sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
-	sampler_state_write(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
-	sampler_state_write(0, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
-	sampler_state_write(0, D3DTSS_MAGFILTER, D3DTEXF_POINT);
-	sampler_state_write(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
-	sampler_state_write(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
-	sampler_state_write(0, D3DTSS_MAXANISOTROPY, 0);
-	sampler_state_write(0, D3DTSS_MIPMAPLODBIAS, 0);
-	sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
-	sampler_state_write(0, D3DTSS_COLORSIGN, 0);
-	sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
+	sampler_clamp_unsmoothed(0);
 	texture_stage_bind_tag_bitmap(render_globals_get()->depth_lookup_bitmap.tag_index, 0, 2, 0.0f);
 	sampler_state_write(2, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 	sampler_state_write(2, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
@@ -4060,11 +3956,7 @@ bool __stdcall fog_sheets_depth_begin(void *context)
 	sampler_state_write(2, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
 	sampler_state_write(2, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 	sampler_state_write(2, D3DTSS_MIPFILTER, D3DTEXF_NONE);
-	sampler_state_write(2, D3DTSS_MAXANISOTROPY, 0);
-	sampler_state_write(2, D3DTSS_MIPMAPLODBIAS, 0);
-	sampler_state_write(2, D3DTSS_MAXMIPLEVEL, 0);
-	sampler_state_write(2, D3DTSS_COLORSIGN, 0);
-	sampler_state_write(2, D3DTSS_ALPHAKILL, 0);
+	sampler_clear_adjustments(2);
 	texture_stage_bind_render_target(3, _render_target_fog_sheets);
 	sampler_state_write(3, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 	sampler_state_write(3, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
@@ -4072,11 +3964,7 @@ bool __stdcall fog_sheets_depth_begin(void *context)
 	sampler_state_write(3, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
 	sampler_state_write(3, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 	sampler_state_write(3, D3DTSS_MIPFILTER, D3DTEXF_NONE);
-	sampler_state_write(3, D3DTSS_MAXANISOTROPY, 0);
-	sampler_state_write(3, D3DTSS_MIPMAPLODBIAS, 0);
-	sampler_state_write(3, D3DTSS_MAXMIPLEVEL, 0);
-	sampler_state_write(3, D3DTSS_COLORSIGN, 0);
-	sampler_state_write(3, D3DTSS_ALPHAKILL, 0);
+	sampler_clear_adjustments(3);
 
 	/* Set blending and disable depth, stencil and culling. */
 	device_state_write_cached(D3DRS_COLORWRITEENABLE, k_color_write_all);

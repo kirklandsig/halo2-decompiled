@@ -699,13 +699,17 @@ int __stdcall XNetUnregisterKey(const XNKID *kid)
 
 /* ---- connections --------------------------------------------------------
    transport_security_connect 0x7acc0 asks for a connection to a peer's secure
-   address and goes on only on 0; network_observer_channel_forget_address
-   0x784a0 makes the same call when it forgets an address and ignores the
-   result. The port's associations need nothing set up: a peer's secure address
-   is connected as long as its association is there, and so is 127.0.0.1, the
-   machine itself. Any other address cannot be connected, and its status is 0
-   (network_observer_answer_connect_request 0x785d0 lets a request through only
-   on 2). */
+   address and goes on only on 0. The port's associations need nothing set up:
+   a peer's secure address is connected as long as its association is there, and
+   so is 127.0.0.1, the machine itself. Any other address cannot be connected,
+   and its status is 0 (network_observer_answer_connect_request 0x785d0 lets a
+   request through only on 2).
+   network_observer_channel_forget_address 0x784a0 closes the connection when it
+   forgets an address, and ignores the result. There is nothing to close here,
+   and the association stays: another session with the same machine may use it
+   under a key of its own. When there is no room for a new peer, it takes the
+   place of one that the port has only heard from, or else of one that the game
+   asked for but has not used for port_association_idle milliseconds. */
 
 /* A peer needs a live association. Loopback always reaches this machine. */
 static bool port_connectable(IN_ADDR address, const port_association *entry)
@@ -722,6 +726,11 @@ int __stdcall XNetConnect(IN_ADDR address)
 		entry->used_time = port_net_milliseconds();
 	}
 	return port_connectable(address, entry) ? 0 : 1;
+}
+
+int __stdcall XNetUnregisterInAddr(IN_ADDR address)
+{
+	return port_find_secure(address.s_addr) ? 0 : 1;
 }
 
 DWORD __stdcall XNetGetConnectStatus(IN_ADDR address)

@@ -21,11 +21,11 @@
 #include "vertex_inputs.h"
 #include "bitmap_sequences.h"
 
-/* Values of device states that only the shadow map needs */
+/* Values of device states that are set only for shadow maps */
 enum
 {
 	k_multisample_mode_off = 0,
-	k_multisample_mode_four_samples = 2,  /* for each pixel of the map */
+	k_multisample_mode_four_samples = 2,  /* for each pixel of the back buffer */
 	k_shadow_compare_off = 0x200,  /* in D3DRS_SHADOWFUNC */
 };
 
@@ -157,8 +157,10 @@ void shadow_map_fit_window(real const *window, real const *bounds)
 	D3DDevice_SetVertexShaderConstantFast(_vertex_constant_shadow_map, g_shadow_map_vertex_constants, k_shadow_row_count);
 }
 
-// Sets the states for drawing into the shadow map: multisampling, polygon offset and what happens to depths
-// outside the range. Object shadows clamp them to its ends and other shadows discard them.
+// Sets the states for drawing into the shadow map: polygon offset and what happens to depths outside the range.
+// Object shadows clamp them to its ends and other shadows discard them.
+// Also asks for four samples a pixel, which has no effect: the state counts for the back buffer only, and the shadow
+// map is the target already. Other targets have a state of their own, which the game never sets.
 // @retail 0x495e0
 void shadow_map_states_begin(void)
 {

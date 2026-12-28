@@ -167,12 +167,11 @@ static struct port_passed_rule const port_passed_render_rules[] = {
 	{ D3DRS_CULLMODE, HOW_CULL, 0, "D3DRS_CULLMODE" },
 	{ D3DRS_ZBIAS, HOW_ANY, 0, "D3DRS_ZBIAS" },
 	{ D3DRS_LOGICOP, HOW_FIXED, 0, "D3DRS_LOGICOP" },
-	/* shadow_map_states_begin sets 2 for the pass that draws a light's depth map
-	   (four samples a pixel) and shadow_map_states_end 0 after it. The game's
-	   vertex programs write window places in the target's own texels, so
-	   the mode cannot change the map's size; where in a texel each depth is
-	   taken under it is not settled here, and the device draws the pass as
-	   with 0 */
+	/* shadow_map_states_begin sets 2 (four samples a pixel) for the pass that
+	   draws a light's depth map and shadow_map_states_end 0 after it. The
+	   state counts for the back buffer only, and the map is the target by
+	   then, so the console draws the map with one sample a texel, as the
+	   device does here */
 	{ D3DRS_MULTISAMPLEMODE, HOW_FIXED, 0, "D3DRS_MULTISAMPLEMODE" },
 	{ D3DRS_SHADOWFUNC, HOW_COMPARE, 0, "D3DRS_SHADOWFUNC" },
 	{ D3DRS_LINEWIDTH, HOW_ANY, 0, "D3DRS_LINEWIDTH" },

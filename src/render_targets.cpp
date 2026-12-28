@@ -162,7 +162,7 @@ void *render_target_get_level_surface(long index, long element)
 }
 
 // Writes the target's width and height in pixels and returns true if it supplies a size.
-// Without memory or while pending release, the frame buffer and the two depth textures get the
+// Without memory or while pending release, the frame buffer and the two textures over the depth buffer get the
 // screen size. Other unavailable targets get zero for both dimensions and return false.
 // @retail 0x1dd60
 bool render_target_get_size(long index, long *width, long *height)
@@ -175,7 +175,7 @@ bool render_target_get_size(long index, long *width, long *height)
 		*height = entry->height;
 		result = true;
 	}
-	else if (index == _render_target_frame_buffer || index == _render_target_depth_as_color || index == _render_target_other_depth)
+	else if (index == _render_target_frame_buffer || index == _render_target_depth_as_color || index == _render_target_depth_as_swapped_color)
 	{
 		*width = k_screen_width;
 		*height = k_screen_height;
@@ -411,7 +411,7 @@ bool render_targets_initialize()
 	data = allocate_entry_bytes(_render_target_shadow_map, k_half_size_bytes);
 	if (!render_target_create(_render_target_filter_third, _render_target_memory_shared, 320, 240, false, true, 1, data))
 		goto failure;
-	if (!render_target_create(_render_target_previous_frame, _render_target_memory_shared,
+	if (!render_target_create(_render_target_current_frame, _render_target_memory_shared,
 		320, 240, false, true, 1, g_render_targets[_render_target_offscreen].data))
 		goto failure;
 	if (render_target_create_permanent(_render_target_exposure_curve, 64, 64, 0, false))

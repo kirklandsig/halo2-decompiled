@@ -15,7 +15,7 @@ enum
 
 /* Bits of the word at _device_draw_flags. k_device_primitive_flags combines k_device_fence_wanted_flag
    (0x1000) with bit 0x800, and the end of a primitive clears both bits. If k_device_fence_wanted_flag is
-   set, it also asks for a fence, a number that grows by one each time and marks a place in the device's work. */
+   set, it also asks for a fence, a number that marks a place in the device's work and is two higher each time. */
 enum
 {
 	k_device_fence_wanted_flag = 0x1000,

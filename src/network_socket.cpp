@@ -52,11 +52,16 @@ static inline word byte_swap_word(word word_to_swap)
 bool transport_address_to_socket_address(
 	s_network_address_and_port const *address, long *sockaddr_length, s_socket_address *socket_address);
 
-/* A socket option of the console's network library that has no name there. */
+/* A socket option of the console's network library that has no name there. The socket then sends and receives without
+   encryption and without proof of who the other machine is. */
 enum
 {
-	k_socket_connect_option = 0x4001
+	k_socket_unprotected_option = 0x4001
 };
+
+/* The online library's own pointer to its client object. */
+class CXo;
+extern CXo *g_pXo;
 
 // Translate an endpoint option to the name the socket library accepts.
 // @retail 0xb4da0 standard
@@ -74,8 +79,8 @@ long __stdcall transport_endpoint_option_name(short option)
 		return SO_SNDBUF;
 	case _transport_endpoint_option_receive_buffer:
 		return SO_RCVBUF;
-	case _transport_endpoint_option_connection_data:
-		return k_socket_connect_option;
+	case _transport_endpoint_option_unprotected:
+		return k_socket_unprotected_option;
 	default:
 		return NONE;
 	}
@@ -100,7 +105,7 @@ long transport_endpoint_get_option(s_transport_endpoint *endpoint, short option)
 }
 
 // Set an option on the endpoint's socket and return true if the socket library accepts it.
-// The connect option takes the address of its data. All others take the value itself.
+// The unprotected option takes the address of its data. All others take the value itself.
 // @retail 0xb4e70
 bool transport_endpoint_set_option(s_transport_endpoint *endpoint, short option, long setting)
 {
@@ -111,7 +116,7 @@ bool transport_endpoint_set_option(s_transport_endpoint *endpoint, short option,
 		if (option_name != NONE)
 		{
 			char const *option_value = (char const *)&setting;
-			if (option == _transport_endpoint_option_connection_data)
+			if (option == _transport_endpoint_option_unprotected)
 				option_value = (char const *)setting;
 			if (setsockopt(endpoint->socket, SOL_SOCKET, option_name, option_value, sizeof(setting)))
 				WSAGetLastError();
@@ -341,9 +346,6 @@ short transport_endpoint_send_to(
 	return result;
 }
 
-/* What an endpoint with the connect option flag sets before a connection starts. */
-long g_transport_connect_option_value;
-
 // Start a nonblocking connection to the remote address and return true if it opens or is still pending.
 // The caller polls transport_endpoint_test_connection to check for completion.
 // A failed connection attempt can leave the socket open.
@@ -358,8 +360,9 @@ bool transport_endpoint_begin_connection(s_transport_endpoint *endpoint, s_netwo
 		if (transport_address_to_socket_address(address, &sockaddr_length, &socket_address) &&
 			transport_endpoint_open_for_type(endpoint, address))
 		{
-			if (endpoint->flags & _transport_endpoint_connect_option_flag)
-				transport_endpoint_set_option(endpoint, _transport_endpoint_option_connection_data, g_transport_connect_option_value);
+			// The network library allows this only to a caller that can show it the online library's client.
+			if (endpoint->flags & _transport_endpoint_unprotected_flag)
+				transport_endpoint_set_option(endpoint, _transport_endpoint_option_unprotected, (long)g_pXo);
 			if (!transport_endpoint_set_nonblocking(endpoint))
 				WSAGetLastError();
 			else

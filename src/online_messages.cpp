@@ -28,7 +28,8 @@
 #include "local_clan_info.h"
 #include "friends_and_clan_lists.h"
 
-#define k_online_error_buffer_too_small 0x80155a02
+/* The property is a file stored apart from the message, which has to be downloaded. */
+#define k_online_error_property_stored_apart 0x80155a02
 
 enum
 {
@@ -144,18 +145,18 @@ long online_message_details(DWORD controller_index, const s_online_message_entry
 }
 
 // Reads an e_online_message_property from the finished details task and returns true on success.
-// Clears the buffer before reading. If the buffer is too small, returns false, sets too_small
-// and writes the required byte count to required_size.
+// Clears the buffer before reading. For a property that is stored apart from the message, returns false, sets
+// stored_apart and writes its size in bytes to stored_size.
 // @retail 0x8e9e0
-bool online_message_details_get_property(long task_index, long property, void *buffer, DWORD size, bool *too_small,
-	DWORD *required_size)
+bool online_message_details_get_property(long task_index, long property, void *buffer, DWORD size, bool *stored_apart,
+	DWORD *stored_size)
 {
 	bool read_property = false;
 
 	if (size > 0)
 		memset(buffer, 0, size);
-	*too_small = false;
-	*required_size = 0;
+	*stored_apart = false;
+	*stored_size = 0;
 
 	s_online_operation_record *task = online_task_try_get(task_index);
 	if (task && online_logon_connected())
@@ -163,10 +164,10 @@ bool online_message_details_get_property(long task_index, long property, void *b
 		HRESULT hr = XOnlineMessageDetailsGetResultsProperty((XONLINETASK_HANDLE)task->handle,
 			(WORD)online_message_get_details_tag(property), size, buffer, &size, NULL);
 		read_property = SUCCEEDED(hr);
-		if (!read_property && hr == k_online_error_buffer_too_small)
+		if (!read_property && hr == k_online_error_property_stored_apart)
 		{
-			*too_small = true;
-			*required_size = size;
+			*stored_apart = true;
+			*stored_size = size;
 		}
 	}
 	return read_property;

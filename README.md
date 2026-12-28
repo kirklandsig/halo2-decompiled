@@ -406,6 +406,7 @@ list work, investigate differences and search for matches.
 | `tools/inventory.py` | Finds every function in the XBE and writes `config/functions.csv`, naming library functions by their signatures. |
 | `tools/functions.py` | Function discovery that the inventory uses. |
 | `tools/libsig.py` | Recognises library code by byte signature from the SDK's `.lib` files. |
+| `tools/library_code.py` | Tells `check.py` whether a call into a library reaches the function that retail calls, by comparing the two functions' code. |
 | `tools/build.py` | Builds the whole game as one LTCG image, with each source file's flags. |
 | `tools/check.py` | Compares our functions with retail and records progress. Needs the SDK and capstone. |
 | `tools/game_build.py` | [Whole-game build](#recompiling). With `--stubs --data` it writes `build/game/data.tsv`. |

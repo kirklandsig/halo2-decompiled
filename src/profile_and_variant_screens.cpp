@@ -941,8 +941,8 @@ void c_xbox_live_message_display_screen::update_details()
 }
 
 // Reads the message details when the service finishes sending them. Only a user who may use voice gets
-// text and voice mail. If the service reports that the voice recording does not fit in the buffer,
-// the screen requests a separate download. Only that download supplies the byte count needed for playback.
+// text and voice mail. If the voice recording is stored apart from the message, the screen requests
+// a separate download. Only that download supplies the byte count needed for playback.
 __forceinline void c_xbox_live_message_display_screen::read_details()
 {
 	if (details_task_index != NONE)
@@ -955,16 +955,16 @@ __forceinline void c_xbox_live_message_display_screen::read_details()
 			return;
 		case _online_task_finished:
 		{
-			bool too_small = false;
-			DWORD required_size;
+			bool stored_apart = false;
+			DWORD stored_size;
 
 			if (player_slot_can_use_voice(get_controller_index()) &&
 				online_message_details_get_property(details_task_index, _message_property_text, message_text,
-					sizeof(message_text), &too_small, &required_size))
+					sizeof(message_text), &stored_apart, &stored_size))
 			{
 				parse_replace_private_use_characters(message_text, k_message_text_capacity);
 				if (online_message_details_get_property(details_task_index, _message_property_text_language,
-					&text_language, sizeof(text_language), &too_small, &required_size))
+					&text_language, sizeof(text_language), &stored_apart, &stored_size))
 				{
 					// The original queries the console language and discards the answer.
 					XGetLanguage();
@@ -980,16 +980,16 @@ __forceinline void c_xbox_live_message_display_screen::read_details()
 				shows_voice_status = true;
 			}
 			else if (online_message_details_get_property(details_task_index, _message_property_voice_format,
-				&voice_format, sizeof(voice_format), &too_small, &required_size) &&
+				&voice_format, sizeof(voice_format), &stored_apart, &stored_size) &&
 				voice_format == k_voice_mail_format &&
 				online_message_details_get_property(details_task_index, _message_property_voice_duration,
-					&voice_mail_duration, sizeof(voice_mail_duration), &too_small, &required_size))
+					&voice_mail_duration, sizeof(voice_mail_duration), &stored_apart, &stored_size))
 			{
 				if (online_message_details_get_property(details_task_index, _message_property_voice_mail, attachment,
-					sizeof(attachment), &too_small, &required_size) || too_small)
+					sizeof(attachment), &stored_apart, &stored_size) || stored_apart)
 				{
 					shows_voice_status = true;
-					if (too_small)
+					if (stored_apart)
 					{
 						attachment_task_index = online_message_download_attachment(details_task_index,
 							_message_property_voice_mail, attachment, sizeof(attachment));
@@ -998,7 +998,7 @@ __forceinline void c_xbox_live_message_display_screen::read_details()
 			}
 			session_id = 0;
 			online_message_details_get_property(details_task_index, _message_property_session_id, &session_id,
-				sizeof(session_id), &too_small, &required_size);
+				sizeof(session_id), &stored_apart, &stored_size);
 		}
 		}
 		online_task_close(details_task_index);

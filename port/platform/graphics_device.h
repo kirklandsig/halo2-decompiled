@@ -111,6 +111,8 @@ typedef enum port_d3dtexturestagestatetype
 	D3DTSS_BUMPENVMAT01 = 0x17,
 	D3DTSS_BUMPENVMAT11 = 0x18,
 	D3DTSS_BUMPENVMAT10 = 0x19,
+	D3DTSS_BUMPENVLSCALE = 0x1a,            /* scale and offset of the brightness */
+	D3DTSS_BUMPENVLOFFSET = 0x1b,
 	D3DTSS_TEXCOORDINDEX = 0x1c,
 	D3DTSS_BORDERCOLOR = 0x1d,
 	D3DTSS_COLORKEYCOLOR = 0x1e

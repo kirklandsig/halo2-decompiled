@@ -12,14 +12,14 @@
    texture. Some come from the frame buffers instead of g_render_targets. Sizes are in pixels. */
 enum e_render_target
 {
-	/* The frame buffer that is drawn into. As a texture it is the one of the previous frame. */
+	/* The frame buffer that is drawn into. As a texture too it is the frame being drawn. */
 	_render_target_frame_buffer = 0,
-	/* 640 by 480, with memory of its own. The two half-size targets and _render_target_previous_frame reuse it. */
+	/* 640 by 480, with memory of its own. The two half-size targets and _render_target_current_frame reuse it. */
 	_render_target_offscreen = 1,
 	_render_target_unused_2 = 2,  /* Nothing draws into it. Its viewport would be the view's part of the screen. */
 	/* The depth buffer, written and read as a color */
 	_render_target_depth_as_color = 3,
-	_render_target_other_frame_buffer = 4,  /* as a texture, the current frame */
+	_render_target_front_buffer = 4,  /* the frame buffer on the screen, which holds the previous frame */
 	/* 320 by 240 */
 	_render_target_half_size_first = 5,
 	_render_target_half_size_second = 6,
@@ -50,10 +50,11 @@ enum e_render_target
 	/* Two 512 by 256 textures in the memory of the shadow map */
 	_render_target_sky_reflection = 21,
 	_render_target_water_refraction = 22,
-	/* Its entry shares 320 by 240 pixels of the offscreen target. As a texture it selects the
-	   previous frame buffer, just like _render_target_frame_buffer. */
-	_render_target_previous_frame = 23,
-	_render_target_other_depth = 24,  /* the same depth buffer as _render_target_depth_as_color, read as depths */
+	/* As a texture the frame being drawn, just like _render_target_frame_buffer. It has no surface to draw into.
+	   Its entry shares 320 by 240 pixels of the offscreen target. */
+	_render_target_current_frame = 23,
+	/* As a texture the same as _render_target_depth_as_color, with red and blue exchanged */
+	_render_target_depth_as_swapped_color = 24,
 	/* The results of the filters of a screen effect */
 	_render_target_filter_first = 25,
 	_render_target_filter_second = 26,
@@ -92,7 +93,7 @@ enum
 	k_texture_header_common = 0x40001,
 	k_surface_header_common = 0x50001,
 	k_linear_color_format = 0x11229,  /* one level of 32-bit colors, row after row */
-	k_linear_depth_format = 0x13f29,
+	k_linear_swapped_color_format = 0x13f29,  /* the same with red and blue exchanged */
 	k_screen_packed_size = 0x271df27f,
 	k_shadow_map_packed_size = 0x1f1ff1ff,
 };
