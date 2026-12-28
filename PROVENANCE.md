@@ -56,7 +56,7 @@ retail executable, and names that describe what the code does.
 | --- | --- |
 | Function boundaries and the call graph | `tools/functions.py`, from the retail executable alone |
 | Which code is game code and which is library code | Library byte signatures (`tools/libsig.py`) matched against the contributor's own SDK libraries, plus the rules in `config/owners.json` and the third-party name data described under "Known issues" |
-| Calling conventions, structure layouts, behaviour | Contributors' own analysis of the retail code, checked by `tools/check.py` |
+| Calling conventions, structure layouts, behaviour | Contributors' own analysis of the retail code, for some functions with a debug build as a reference, checked by `tools/check.py` |
 | Function, file, type and field names | Should be descriptive names chosen by contributors from the code's behaviour, or `function_<address>`/`unknown_<address>` placeholders. See "Known issues" for the names that were renamed |
 | Match status | `tools/check.py`, by comparing the build's bytes with the retail executable |
 
@@ -89,12 +89,13 @@ and remediated as described below; item 3 is still under review.
      profile/debug maps");
    - an internal 2007 debug build of Halo 2 (Title Update 1.5) that was not
      publicly released by the rights holder; its assertion strings were used
-     as hints for source file names, parameter names and field names.
+     as hints for source file names, parameter names and field names, and the
+     build itself as a reference for the calling conventions, parameter order
+     and inlined helpers of some functions.
 
    *Done:* the identifiers and file names have been renamed. The recreated
-   code itself was written from the retail executable and is checked against
-   it byte for byte, and the renames left every function's match status
-   unchanged. The method:
+   code itself is checked against the retail executable byte for byte, and the
+   renames left every function's match status unchanged. The method:
    - Every identifier and file name in `src/` and `include/` was compared
      with the names in those sources: the atlas names and the object and
      function names of the 2003 maps (with their class qualifiers and the
