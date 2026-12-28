@@ -76,6 +76,21 @@ one. To see that the new rule keeps what it promises, a fresh reader looks at a
 sample of the finished files, and a reason that holds there opens the file
 again.
 
+**The first sample, 28 December 2026:** one finished file in twenty, 134 in all,
+drawn by lot, went to a reader who had not seen them.
+
+| Mark | Files |
+| --- | ---: |
+| 5, nothing to change | 42 (31%) |
+| 4, one obstacle | 84 (63%) |
+| 3, some work to understand | 8 (6%) |
+| 2 or 1 | 0 |
+
+Most reasons were a sentence that could say a little more. But about one file in
+twenty still had something that made the reader work. So all finished files get
+one more reading, and what holds is mended. That reading is the last one: after
+it the source is as clear as we know how to make it.
+
 ## The game's source
 
 | Date (UTC) | Files | 5 from the first reader | 5 from both |
