@@ -144,9 +144,6 @@ static unsigned long own_made(void)
 	return counts.own;
 }
 
-/* Indices returned by port_vulkan_pipeline_counts, as in levels_test.cpp. */
-enum { RELEASED_USED, RELEASED_UNUSED, REBUILT, HELD_USED, HELD_UNUSED, PIPELINE_COUNTS };
-
 /* Check that materials first drawn after eleven minutes still have their prepared pipelines. */
 static void ahead_part(void)
 {
@@ -164,13 +161,13 @@ static void ahead_part(void)
 		some_frames(0, 0, FIRST_PART, 0, 40);
 	}
 	port_vulkan_pipeline_counts(after);
-	printf("note made ahead and not drawn yet: %lu before the ten minutes, %lu after, %lu given back undrawn\n",
+	printf("note made ahead and not drawn yet: %lu before the eleven minutes, %lu after, %lu given back undrawn\n",
 		before[HELD_UNUSED], after[HELD_UNUSED], after[RELEASED_UNUSED] - before[RELEASED_UNUSED]);
 	/* and into the next */
 	some_frames(0, FIRST_PART, WHOLE, 0, 1);
 	own = own_made() - own;
 	printf("note %lu of %d materials first seen then were compiled by the drawing thread\n", own, WHOLE - FIRST_PART);
-	TEST_CHECK("ahead", "a material first seen after ten minutes of a level finds the shape made ahead of it", own == 0);
+	TEST_CHECK("ahead", "a material first seen after eleven minutes of a level finds the shape made ahead of it", own == 0);
 }
 
 /* Draw with a smaller bitmap again after the device has released its pipeline. */
@@ -959,7 +956,7 @@ static void read_large_depth(D3DPIXELSHADERDEF *program)
 	set_target(back, NULL, WIDTH, HEIGHT);
 	plain_states(program, false);
 	stage_states(D3DTEXF_POINT, D3DTADDRESS_CLAMP);
-	show_register(program, 1, FIRST_TEXTURE_REGISTER);
+	show_register(program, MODE_FLAT, FIRST_TEXTURE_REGISTER);
 	D3DDevice_SetTexture(0, &words);
 	window_quad(0, 0, 64, 64, 0xffffffff);
 	D3DDevice_SetTexture(0, NULL);

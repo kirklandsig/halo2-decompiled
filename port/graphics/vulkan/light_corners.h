@@ -95,7 +95,6 @@ PORT_VK_WIDE int port_vk_light_within(struct port_pixel_state const *pixel, stru
 	float *out)
 {
 	__m128 const w = from->w, scale = _mm_set1_ps(1.0f / (float)PORT_HOST_VIEWPORT_HALF);
-	__m128 const one = _mm_set1_ps(1.0f);
 	__m128 inside = _mm_cmpgt_ps(w, _mm_setzero_ps()), z = _mm_set1_ps(0.5f), clip_w;
 	if (pixel->depth == PORT_VK_DEPTH_W)
 	{
@@ -109,7 +108,7 @@ PORT_VK_WIDE int port_vk_light_within(struct port_pixel_state const *pixel, stru
 		return 0;
 	if (pixel->depth == PORT_VK_DEPTH_W)
 		z = port_vk_light_depth_w(pixel, w);
-	clip_w = port_vk_all_corners(_mm_cmpeq_ps(w, PORT_VK_SPLAT(w, 0))) ? one : w;
+	clip_w = port_vk_equal_w(w) ? _mm_set1_ps(1.0f) : w;
 	port_vk_light_store(from, _mm_mul_ps(from->x, scale), _mm_mul_ps(from->y, scale), z, clip_w, out);
 	return 1;
 }
@@ -117,10 +116,12 @@ PORT_VK_WIDE int port_vk_light_within(struct port_pixel_state const *pixel, stru
 /* Writes one triangle and returns its depth classification from port_vk_light_end.
    Each corner holds its position multiplied by w for the card to divide,
    followed by its colors, texture coordinates and fog factor.
-   If all w values are equal or any is nonpositive, lighter shading uses
-   1 for all three, even with depth on w. A triangle that crosses the far
-   plane then returns PORT_VK_WITHIN because the caller needs the original
-   w values to clip it. */
+   If all w values are equal or any is nonpositive, the card gets a w of 1
+   at each corner. The depth of a draw with depth on w still comes from the
+   corners' own, except that a triangle classified as PORT_VK_FARTHEST gets a
+   depth of 0 at all three. A triangle that crosses the far plane can only be
+   clipped by corners recorded with their own w (port_vk_light_cut), so one
+   that got a w of 1 returns PORT_VK_WITHIN. */
 static inline int port_vk_record_light(struct port_pixel_state const *pixel, struct port_vk_corners const *from, float *out)
 {
 	__m128 const w = from->w;

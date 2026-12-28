@@ -18,7 +18,7 @@
 PORT_GFX_CALL(D3DDevice_SetVerticalBlankCallback);
 
 static volatile long long blanks;
-static volatile long long awaited = -1; /* the count that the test waits for: no blank comes after it */
+static volatile long long awaited = -1; /* the count that the test waits for, at which count_blank holds the blanks */
 
 /* Counts each blank and holds back the next one until the test asks for another.
    A wait that misses its blank could otherwise block forever. All calls share a

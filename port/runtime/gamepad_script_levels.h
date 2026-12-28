@@ -31,15 +31,14 @@ volatile port_game_address port_script_game_time __asm__("?g_game_time_globals@@
 #define PORT_SCRIPT_LEVEL_START_TICKS 30
 
 /* the game's ticks and levels as the script has counted them: whether it has
-   looked for them at all, whether a level runs now, levels begun since its
-   start, ticks since its start, the ticks counted at the level's tick 0, and
-   the level's tick last seen */
+   looked for them at all; whether a level runs now; the levels, with one that
+   ran already at the first look; the ticks since that look; what they were at
+   the level's tick 0; and the level's tick last seen */
 static int port_script_has_looked, port_script_in_level, port_script_levels;
 static double port_script_ticks, port_script_level_base;
 static long port_script_level_tick;
-/* when the script last looked at them (its seconds; below 0 before the
-   first look) */
-static double port_script_last_look = -1.0;
+/* when the script last looked at them, in its seconds */
+static double port_script_last_look;
 
 /* Estimate the most ticks the game can run in SECONDS of host time.
    Follow game_time_compute_frame_ticks in src/game_time.cpp.
@@ -109,7 +108,7 @@ static void port_script_game_look(double now)
 {
 	const port_game_address address = __atomic_load_n(&port_script_game_time, __ATOMIC_ACQUIRE);
 	const unsigned char *globals = PORT_LOAD(const unsigned char *, address);
-	const double since = port_script_last_look >= 0 ? now - port_script_last_look : 0.0;
+	const double since = port_script_has_looked ? now - port_script_last_look : 0.0;
 	enum port_script_beginning how = PORT_SCRIPT_GOES_ON;
 	long tick;
 	port_script_last_look = now;

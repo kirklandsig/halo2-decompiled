@@ -227,6 +227,14 @@ static void port_vk_request_queue(uint32_t family, VkDeviceQueueCreateInfo *queu
 		.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .queueCreateInfoCount = 1, .pQueueCreateInfos = queue };
 }
 
+/* whether the card checks each access to a buffer: on Android, as an extra check. Other builds rely on the range checks
+   before submission and save its cost. */
+#ifdef __ANDROID__
+enum { PORT_VK_CARD_CHECKS_BUFFERS = 1 };
+#else
+enum { PORT_VK_CARD_CHECKS_BUFFERS = 0 };
+#endif
+
 /* Opens the logical device with the selected features and optional extension.
    Gets its queue and records which memory types the backend can use.
    Returns 1 on success. */
@@ -244,11 +252,7 @@ static int port_vk_device_open(port_vk_physical_device_features const *has)
 	wanted.words[PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE] = (VkBool32)port_vk_query_precise;
 	wanted.words[PORT_VK_FEATURE_SAMPLER_ANISOTROPY] = (VkBool32)port_vk_slants;
 	wanted.words[PORT_VK_FEATURE_DEPTH_CLAMP] = (VkBool32)port_vk_clamps;
-#ifdef __ANDROID__
-	/* Request robust buffer access on Android as an extra check.
-	   Other builds rely on the range checks before submission to avoid its cost. */
-	wanted.words[PORT_VK_FEATURE_ROBUST_BUFFER_ACCESS] = 1;
-#endif
+	wanted.words[PORT_VK_FEATURE_ROBUST_BUFFER_ACCESS] = PORT_VK_CARD_CHECKS_BUFFERS;
 	port_vk_request_queue(port_vk_queue_family, &queue, &info);
 	info.pEnabledFeatures = &wanted;
 	if (ordered)
@@ -270,7 +274,8 @@ static int port_vk_device_open(port_vk_physical_device_features const *has)
 	return 1;
 }
 
-/* Choose shading and open the device using one set of features and memory types for this card. */
+/* Choose the card's shading and its depth format and open the device. The card is asked once for its features and once for
+   its kinds of memory, and then for each depth format that would do. Return 1 if the device is open and has its queue. */
 static int port_vk_prepare_device(void)
 {
 	port_vk_physical_device_features has = { 0 };

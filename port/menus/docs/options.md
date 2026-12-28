@@ -18,6 +18,7 @@ The script's value goes before the command line's.
 | `--parallel` | run.py | plays the scripts of each link tag in a thread of its own |
 | `--windows` | run.py, suite.py | plays on the Windows program under Wine (run.py needs `--ready`) |
 | `--relink`, `--no-relink` | run.py, suite.py | run.py: link the Windows image again and end; suite.py: play on the one that is there |
+| `--film-decoder FOLDER` | run.py, suite.py | with `--windows`: puts [the films' decoder](../../library/docs/movies.md#the-windows-decoder) from FOLDER beside the program, if it is not there; without a decoder there, or in the Windows system folder, the program shows none of the game's films |
 | `--times` | run.py | counts the frames from each press to its finished screen and what they went on (needs `--ready` and every frame drawn) |
 | `--pictures FOLDER` | run.py, suite.py | keeps one picture of each screen a press came to (run.py needs `--ready`) |
 | `--look` | run.py | keeps the run's pictures, as PNG |
@@ -29,10 +30,10 @@ The script's value goes before the command line's.
 | `--game-start` | script | the script starts a game from a lobby on purpose |
 | `--campaign` | script | with `--game-start`: the path goes through the campaign's menus on purpose |
 | `--saves NAME`, `--saves-new NAME` | script | starts on the saves another path left; keeps this path's saves for one, empty at first |
-| `--saves-given NAME` | script | starts on a copy of saves that no path makes: lay the `u` and `t` folders of kept saves in `build/menus/saves/NAME`, or for the Windows program in `build/menus/windows/saves/NAME`; the set leaves the path out while they are not there |
 | `--saves-harm KIND` | script | with `--saves`: starts on a copy with one save damaged, the one in the last folder by name (`cut`, `empty`, `zero`, `bit`, `gone`, `unnamed`), or there twice (`twin`) |
 | `--ends SCREEN` | script | the screen the path ends on, when it is not the main menu; `any`, or `dashboard:REASON` for one that leaves the game |
-| `--env NAME=VALUE`, `--link-arg`, `--graphics`, `--port-opt`, `--every` | script | handed on to port/play/run.py (`--every` on run.py too) |
+| `--env NAME=VALUE` | script | a setting of the port's for this path's program |
+| `--every SECONDS` | run.py | how often the newest frame is kept (3) |
 | `--copies N`, `--part PART` | suite.py | copies of the game at once (3); a part of the set: `menus`, `lobbies`, `games`, `campaign`, `link-games` |
 | `--resume`, `--table`, `--list`, `--keep-cache` | suite.py | go on with the last set; its table as far as it went; the groups; leave the map copies for the next set |
 | `--no-guard`, `--play-arg OPTION` | run.py | does not stop a run at a campaign screen or a game start; any other option of port/play/run.py |

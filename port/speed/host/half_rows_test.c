@@ -127,12 +127,7 @@ static void test_as_light(void)
 	p->PSCombinerCount = TEST_SEPARATE_CONSTANTS | 1;
 	p->PSRGBInputs[0] = 0x08200000;        /* the texel by 1, */
 	p->PSRGBOutputs[0] = 0xc0;             /* into R0 */
-	p->PSFinalCombinerInputsABCD = 0x0c;   /* the pixel's color is R0's, */
-	p->PSFinalCombinerInputsEFG = 0x3000;  /* its alpha is 1 */
-	test_pixel.alpha_test = 0;
-	test_pixel.blend = 1;
-	test_pixel.source_factor = test_pixel.destination_factor = D3DBLEND_ONE;
-	test_pixel.operation = D3DBLENDOP_ADD;
+	test_add_light(&test_pixel);
 	test_plain = 0;
 	for (k = 0; k < test_count; k++)
 		for (i = 0; i < 3; i++)

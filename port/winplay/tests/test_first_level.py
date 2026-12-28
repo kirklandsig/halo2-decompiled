@@ -9,7 +9,7 @@ from winplay.player import device, view, volume
 from winplay.player.common import VOLUME_NONE
 from winplay.tests.support import capture, check
 from winplay.tests.stage import Stage
-from winplay.tests.worlds import DEVICE_COLS, DeviceWorld, VOLUME_COLS, VolumeWorld, volume_box
+from winplay.tests.worlds import DEVICE_COLS, DeviceWorld, VOLUME_COLS, VolumeWorld, poll_world, volume_box
 
 
 @check
@@ -32,16 +32,6 @@ class DeviceWatcher:
         if self.gone_at is not None and self.world.t >= self.gone_at:
             return None
         return self.world.power_group if spec[3] == "f32" else 0
-
-
-def poll_world(world, answer, samples, next_read, end, stop=None):
-    """Poll the view every frame, adding readings at least half a second apart until END or an early stop."""
-    while world.t < end and (stop is None or not stop()):
-        world.read()
-        if world.t >= next_read:
-            samples.append((world.t, world.values()))
-            next_read = round(world.t + 0.5, 3)
-        answer.poll(world, world.t, world.t, samples)
 
 
 def device_answer_world(limit=400.0, inverted=False, gone_at=None, **world):

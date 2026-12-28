@@ -74,7 +74,7 @@ static int port_vk_pass_record(struct port_level_pass const *pass, struct port_v
 		DWORD mode = record.shape.modes[stage], bytes = 0;
 		int by_hand;
 		float divisors[4];
-		if (!(record.shape.reads & (1u << stage)) || !port_vk_mode_reads(mode))
+		if (!(record.shape.reads & (1u << stage)) || !port_pixel_mode_reads(mode))
 			continue;
 		if (s->format == PORT_SHADOW_FORMAT && !record.shape.shadow_functions[stage])
 			return 0;                    /* the software path's */
@@ -88,8 +88,7 @@ static int port_vk_pass_record(struct port_level_pass const *pass, struct port_v
 	}
 	if (!pass->one_level)
 		port_vk_open_shape(&record.shape);
-	port_vk_states_of(&pixel, stencils ? PORT_VK_PASS_STENCIL_BYTES : depth_only ? PORT_VK_PASS_DEPTH :
-		pixel.depth || pixel.stencil ? PORT_VK_PASS_COLOUR_DEPTH : PORT_VK_PASS_COLOUR, write,
+	port_vk_states_of(&pixel, port_vk_pass_kind(stencils, depth_only, pixel.depth || pixel.stencil), write,
 		port_vk_light && port_vk_depth_float && pixel.depth == PORT_VK_DEPTH_W, &record.pipeline);
 	*out = record;
 	return 1;

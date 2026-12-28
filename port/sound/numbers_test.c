@@ -61,10 +61,11 @@ ENTRY(IDirectSoundStream_SetPitch, 8);
 ENTRY(IDirectSoundStream_SetVolume, 8);
 ENTRY(IDirectSound_Release, 4);
 
-enum { step_ms = 10, loud = 8000, most_numbers = 11 };
+enum { step_ms = 10, loud = 8000, most_arguments = 11, bin_first_return = 15 /* of the first room (bus.c) */ };
 
-static long number[most_numbers];
-static int numbers;
+/* the numbers behind WHAT, RATE, HZ and MS on the command line */
+static long arguments[most_arguments];
+static int arguments_given; /* of ARGUMENTS */
 
 /* A sine of HZ, sampled RATE times a second, or for 0 one click. */
 static int16_t *make_test_sound(unsigned rate, double hz, unsigned frames)
@@ -83,7 +84,9 @@ static DSFILTERDESC filter_of(const long *n)
     return d;
 }
 
-/* A buffer with no samples of its own: the input a stream feeds. */
+/* Makes and starts a buffer with no samples of its own, which plays what it is fed to the bin OUT at full level. With the
+   flag DSBCAPS_FXIN2 it is fed by all that goes to BIN. With DSBCAPS_MIXIN it is fed by the streams connected to it, and
+   BIN says nothing. Returns NULL if the buffer cannot be made. */
 static LPDIRECTSOUNDBUFFER input(DWORD flags, DWORD bin, DWORD out)
 {
     DSMIXBINVOLUMEPAIR pair = {out, 0};
@@ -101,11 +104,11 @@ static int room_on(void)
     if (!test_load_effects(first_room_effect))
         return 0;
     test_set_room(first_room_effect, &(const port_dsi3dl2reverb){
-        .lRoom = number[0], .lRoomHF = number[1],
-        .flDecayTime = (float)number[2] / 1000, .flDecayHFRatio = (float)number[3] / 1000,
-        .lReflections = number[4], .flReflectionsDelay = (float)number[5] / 1000,
-        .lReverb = number[6], .flReverbDelay = (float)number[7] / 1000,
-        .flDiffusion = (float)number[8], .flDensity = (float)number[9], .flHFReference = (float)number[10]});
+        .lRoom = arguments[0], .lRoomHF = arguments[1],
+        .flDecayTime = (float)arguments[2] / 1000, .flDecayHFRatio = (float)arguments[3] / 1000,
+        .lReflections = arguments[4], .flReflectionsDelay = (float)arguments[5] / 1000,
+        .lReverb = arguments[6], .flReverbDelay = (float)arguments[7] / 1000,
+        .flDiffusion = (float)arguments[8], .flDensity = (float)arguments[9], .flHFReference = (float)arguments[10]});
     return 1;
 }
 
@@ -115,20 +118,24 @@ static int room_on(void)
    numbers the effect stays as the game finds it. */
 static int radio_on(void)
 {
-    enum { radio_effect = 1, distortion_kind = 4, distortion_numbers = 7 };
+    enum { radio_effect = 1, distortion_kind = 4 };
+    struct equalizer { float hz, boost_db, quality; };
     union {
         DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION whole;
-        struct { DWORD kind; float number[distortion_numbers]; } part;
+        struct { DWORD kind; float level; struct equalizer equalizer[2]; } part;
     } description;
     if (!test_load_effects(first_room_effect))
         return 0;
-    if (!numbers)
+    if (!arguments_given)
         return 1;
     memset(&description, 0, sizeof(description));
     description.part.kind = distortion_kind;
-    /* the level and the two qualities, every third number, are in thousandths */
-    for (int i = 0; i < distortion_numbers; ++i)
-        description.part.number[i] = (float)number[i] / (i % 3 ? 1 : 1000);
+    /* the level and the two qualities are given in thousandths */
+    description.part.level = (float)arguments[0] / 1000;
+    for (int i = 0; i < 2; ++i) {
+        const long *given = arguments + 1 + 3 * i;
+        description.part.equalizer[i] = (struct equalizer){(float)given[0], (float)given[1], (float)given[2] / 1000};
+    }
     XAudioSetEffectData(radio_effect, &description.whole, NULL);
     return 1;
 }
@@ -149,26 +156,26 @@ static int apply_voice_settings(const char *what, LPDIRECTSOUNDSTREAM s)
 {
     LPDIRECTSOUNDBUFFER b = NULL;
     if (!strcmp(what, "pitch")) {
-        IDirectSoundStream_SetPitch(s, number[0]);
+        IDirectSoundStream_SetPitch(s, arguments[0]);
     } else if (!strcmp(what, "volume")) {
-        IDirectSoundStream_SetVolume(s, number[0]);
+        IDirectSoundStream_SetVolume(s, arguments[0]);
     } else if (!strcmp(what, "send")) {
-        send_to_bin(s, (DWORD)number[0], number[1]);
+        send_to_bin(s, (DWORD)arguments[0], arguments[1]);
         return 1;
     } else if (!strcmp(what, "filter")) {
-        DSFILTERDESC d = filter_of(number);
+        DSFILTERDESC d = filter_of(arguments);
         IDirectSoundStream_SetFilter(s, &d);
     } else if (!strcmp(what, "both") || !strcmp(what, "vibrato")) {
         DSLFODESC d;
         memset(&d, 0, sizeof(d));
         d.dwLFO = !strcmp(what, "vibrato");
-        d.dwDelay = (DWORD)number[0];
-        d.dwDelta = (DWORD)number[1];
+        d.dwDelay = (DWORD)arguments[0];
+        d.dwDelta = (DWORD)arguments[1];
         if (d.dwLFO) {
-            d.lPitchModulation = number[2];
+            d.lPitchModulation = arguments[2];
         } else {
-            d.lFilterCutOffRange = number[2];
-            d.lAmplitudeModulation = number[3];
+            d.lFilterCutOffRange = arguments[2];
+            d.lAmplitudeModulation = arguments[3];
         }
         IDirectSoundStream_SetLFO(s, &d);
     } else if (!strcmp(what, "envelope")) {
@@ -176,38 +183,38 @@ static int apply_voice_settings(const char *what, LPDIRECTSOUNDSTREAM s)
         memset(&d, 0, sizeof(d));
         d.dwEG = DSEG_AMPLITUDE;
         d.dwMode = DSEG_MODE_ATTACK;
-        d.dwAttack = (DWORD)number[0];
-        d.dwRelease = (DWORD)number[1];
+        d.dwAttack = (DWORD)arguments[0];
+        d.dwRelease = (DWORD)arguments[1];
         d.dwSustain = 255;
         IDirectSoundStream_SetEG(s, &d);
     } else if (!strcmp(what, "room")) {
         send_to_bin(s, bin_rooms, 0);
         /* the front left return alone, so that the front left speaker has one echo */
-        return room_on() && input(DSBCAPS_FXIN2, 15, 6) != NULL;
+        return room_on() && input(DSBCAPS_FXIN2, bin_first_return, bin_front_left) != NULL;
     } else if (!strcmp(what, "radio")) {
         send_to_bin(s, bin_radio, 0);
-        return radio_on() && input(DSBCAPS_FXIN2, bin_radio, 0) != NULL;
+        return radio_on() && input(DSBCAPS_FXIN2, bin_radio, bin_direct_front_left) != NULL;
     } else if (!strcmp(what, "source")) {
-        if ((b = input(DSBCAPS_MIXIN | DSBCAPS_CTRL3D, 0, 0)) == NULL)
+        if ((b = input(DSBCAPS_MIXIN | DSBCAPS_CTRL3D, 0, bin_direct_front_left)) == NULL)
             return 0;
         DSI3DL2BUFFER d;
         memset(&d, 0, sizeof(d));
-        d.lDirect = number[0];
-        d.lDirectHF = number[1];
-        d.lRoom = number[2];
-        d.lRoomHF = number[3];
-        d.Obstruction.lHFLevel = number[4];
-        d.Occlusion.lHFLevel = number[5];
-        d.Occlusion.flLFRatio = (float)number[6] / 1000;
+        d.lDirect = arguments[0];
+        d.lDirectHF = arguments[1];
+        d.lRoom = arguments[2];
+        d.lRoomHF = arguments[3];
+        d.Obstruction.lHFLevel = arguments[4];
+        d.Occlusion.lHFLevel = arguments[5];
+        d.Occlusion.flLFRatio = (float)arguments[6] / 1000;
         IDirectSoundBuffer_SetI3DL2Source(b, &d, DS3D_IMMEDIATE);
-    } else if ((b = input(DSBCAPS_MIXIN, 0, 0)) == NULL) {
+    } else if ((b = input(DSBCAPS_MIXIN, 0, bin_direct_front_left)) == NULL) {
         return 0;
     } else if (!strcmp(what, "bus")) {
-        IDirectSoundBuffer_SetVolume(b, number[0]);
+        IDirectSoundBuffer_SetVolume(b, arguments[0]);
     } else if (!strcmp(what, "headroom")) {
-        IDirectSoundBuffer_SetHeadroom(b, (DWORD)number[0]);
+        IDirectSoundBuffer_SetHeadroom(b, (DWORD)arguments[0]);
     } else if (!strcmp(what, "bus_filter")) {
-        DSFILTERDESC d = filter_of(number);
+        DSFILTERDESC d = filter_of(arguments);
         IDirectSoundBuffer_SetFilter(b, &d);
     } else {
         return 0;
@@ -217,23 +224,21 @@ static int apply_voice_settings(const char *what, LPDIRECTSOUNDSTREAM s)
     if (b) {
         IDirectSoundStream_SetOutputBuffer(s, b);
     } else {
-        DSMIXBINVOLUMEPAIR left = {0, 0};
-        DSMIXBINS bins = {1, &left};
-        IDirectSoundStream_SetMixBins(s, &bins);
+        send_to_bin(s, bin_direct_front_left, 0);
     }
     return 1;
 }
 
 int main(int argc, char **argv)
 {
-    if (argc < 5 || argc > 5 + most_numbers) {
+    if (argc < 5 || argc > 5 + most_arguments) {
         printf("usage: numbers_test WHAT RATE HZ MS [NUMBER ...]\n");
         return 2;
     }
     unsigned rate = (unsigned)atoi(argv[2]), lasts_ms = (unsigned)atoi(argv[4]);
-    numbers = argc - 5;
+    arguments_given = argc - 5;
     for (int i = 5; i < argc; ++i)
-        number[i - 5] = strtol(argv[i], NULL, 0);
+        arguments[i - 5] = strtol(argv[i], NULL, 0);
     /* nine times as long: at the highest pitch a voice reads four times the output's 48,000 frames a second, and the
        lowest rate a sound has is 22,050 */
     unsigned frames = (unsigned)((uint64_t)rate * lasts_ms / 1000 * 9) + 1;
@@ -259,7 +264,7 @@ int main(int argc, char **argv)
         return 1;
     }
     for (unsigned spent = 0; spent < lasts_ms; spent += step_ms) {
-        if (!strcmp(argv[1], "envelope") && (long)spent == number[2])
+        if (!strcmp(argv[1], "envelope") && (long)spent == arguments[2])
             IDirectSoundStream_FlushEx(s, 0, DSSTREAMFLUSHEX_ASYNC | DSSTREAMFLUSHEX_ENVELOPE);
         test_advance(step_ms);
         DirectSoundDoWork();

@@ -94,7 +94,6 @@ class ToyWorld:
         self.lift_up, self.in0_since = False, None
         self.in12 = None
         self.in13_early = 0
-        self.mark_lines = []
         self.made_line = None
 
     # the script
@@ -112,8 +111,7 @@ class ToyWorld:
             number = self.read_to - len(new) + k + 1
             w = l.split()
             if w[0] == "level5":
-                self.mark_lines.append(len(self.queue))
-                self.queue.append(["mark", None, w, number])
+                self.queue.append(["mark", due, w, number])
                 continue
             if re.match(r"^\d+(\.\d+)?$", w[0]):
                 due = max(0, int((float(w[0]) - self.start) * self.RATE))
@@ -127,14 +125,13 @@ class ToyWorld:
         while self.queue:
             kind, due, w, number = self.queue[0]
             if kind == "mark":
-                if self.level != 5 or self.T < self.play_T:
+                if self.level != 3 or self.T < self.play_T:
                     return
                 self.queue.pop(0)
-                # the lines after the mark count from it
-                base = self.T
+                # the lines after the mark count from the tick at which it is passed, not from the lines before it
                 for q in self.queue:
-                    if q[0] == "at" and q[1] is not None:
-                        q[1] = q[1] - self.mark_base + base
+                    if q[0] == "at":
+                        q[1] += self.T - due
                 continue
             if due > self.T:
                 return
@@ -165,7 +162,7 @@ class ToyWorld:
         return any(a <= x <= c and b <= y <= d for a, b, c, d in self.walls()) or \
             self.height(x, y) - self.pos[2] > 0.3
 
-    BOXES5 = {27: ((5, -1, -3), (6, 4, 4)), 28: ((9, 1, -3), (5, 6, 2)), 12: ((18, -5, -5), (12, 16, 4.2)),
+    BOXES3 = {27: ((5, -1, -3), (6, 4, 4)), 28: ((9, 1, -3), (5, 6, 2)), 12: ((18, -5, -5), (12, 16, 4.2)),
               13: ((25, -4, -4.5), (4, 4, 1.5)), 7: ((16.5, 1, -2.5), (2, 3, 1.4)), 8: ((6, 0, -2.5), (2, 0.8, 1.3)),
               9: ((16.5, -7, -5), (3, 3, 3)), 10: ((17, -11, -5), (3, 2, 3)), 0: ((22, -14, -5), (5, 4, 3)),
               15: ((23.5, -13, -5), (2, 2, 3)),
@@ -182,7 +179,7 @@ class ToyWorld:
               3: ((-5.5, 4.0, 3.5), (1.5, 1.5, 1.5))}
 
     def inside(self, n):
-        boxes = self.BOXES2 if self.level == 2 else self.BOXES5
+        boxes = self.BOXES2 if self.level == 2 else self.BOXES3
         if n not in boxes:
             return False
         (cx, cy, cz), (ex, ey, ez) = boxes[n]
@@ -190,7 +187,7 @@ class ToyWorld:
         return cx <= x <= cx + ex and cy <= y <= cy + ey and cz <= z <= cz + ez
 
     def reads(self):
-        boxes = self.BOXES2 if self.level == 2 else self.BOXES5
+        boxes = self.BOXES2 if self.level == 2 else self.BOXES3
         flat = math.cos(self.pitch)
         r = {watches.PLACE: struct.pack("<3f", *self.pos),
              watches.FACING: struct.pack("<3f", flat * math.cos(self.yaw), flat * math.sin(self.yaw),
@@ -198,7 +195,7 @@ class ToyWorld:
              watches.VOLUMES: 7 if self.level == 2 else 52, watches.DEVICE_VALUE: struct.pack("<2f", 0.0, 0.0),
              watches.VITALITY: struct.pack("<4f", 1.0, 1.0, 1.0, 1.0)}
         r.update(box_reads(boxes))
-        if self.level == 5:
+        if self.level == 3:
             g21 = self.in12 is not None and self.T >= self.in12 + 200
             g37 = 0 if self.in12 is not None and self.T >= self.in12 + 800 else 1
             r[watches.global_spec(21)], r[watches.global_spec(37)] = int(g21), g37
@@ -223,55 +220,73 @@ class ToyWorld:
             for _ in range(self.RATE):
                 self.T += 1
                 self.step_queue()
-                side, up = ToyAim.stretched(self.look, self.look_up)
-                self.yaw -= math.radians(100.0 * side / self.RATE)              # (common.py's EVEN_LOOK)
-                self.pitch = max(-1.48, min(1.48, self.pitch + math.radians(100.0 * up / self.RATE)))
-                # Try the full move first. If blocked, try x alone and then y alone so the unit can slide.
-                ahead, side = self.stick[1] * geometry.SPEED, -self.stick[0] * geometry.SPEED
-                vx = ahead * math.cos(self.yaw) - side * math.sin(self.yaw)
-                vy = ahead * math.sin(self.yaw) + side * math.cos(self.yaw)
-                nx, ny = self.pos[0] + vx, self.pos[1] + vy
-                if not self.blocked(nx, ny):
-                    self.pos[0], self.pos[1] = nx, ny
-                elif not self.blocked(nx, self.pos[1]):
-                    self.pos[0] = nx
-                elif not self.blocked(self.pos[0], ny):
-                    self.pos[1] = ny
-                self.pos[2] = self.height(self.pos[0], self.pos[1])
-                if self.level == 2 and not self.lift_up and self.inside(0) and \
-                        driver.s.get("l2", {}).get("phase") in ("wait3", "walk3"):
-                    self.in0_since = self.in0_since or self.T
-                    if self.T >= self.in0_since + 60:
-                        self.lift_up = True
-                        self.pos[2] = self.height(self.pos[0], self.pos[1])
-                if self.level == 5 and self.inside(12) and self.in12 is None:
-                    self.in12 = self.T
-            phase = driver.s.get("l2", {}).get("phase")
-            if self.level == 2 and phase == "wait0" and self.inside5_at_give_back is None:
-                self.inside5_at_give_back = self.inside(5)
-            if self.level == 2 and phase == "wait3" and self.inside0_at_give_back is None:
-                self.inside0_at_give_back = self.inside(0)
-            if self.level == 2 and self.given_back_T is None and not driver.held and phase == "done":
-                self.given_back_T = self.T
-                self.inside3_at_give_back = self.inside(3)
-            if self.level == 2 and self.given_back_T is not None and self.T > self.given_back_T + 400:
-                # the level ends; the next one's opening, then its play
-                self.level, self.level_T, self.play_T = 5, self.T, self.T + 5 * self.RATE
-                self.pos, self.stick = [0.0, 0.0, 0.0], (0.0, 0.0)
-                self.mark_base = self.queue[self.mark_lines[0] if self.mark_lines else 0][1] or 0 \
-                    if self.queue else 0
-            s = driver.s
-            if s.get("goal") is not None and level3.GOALS[s["goal"]] == "last":
+                self.move_a_tick()
+                self.scripts_for_a_tick(driver)
+            if self.level == 2:
+                self.note_the_giving_back(driver)
+            goal = driver.s.get("goal")
+            if goal is not None and level3.GOALS[goal] == "last":
                 return True
         return False
 
+    def move_a_tick(self):
+        """Turn the view and walk for a tick. A blocked move is tried along x alone, then along y alone,
+        so that the unit slides along a wall."""
+        side, up = ToyAim.stretched(self.look, self.look_up)
+        self.yaw -= math.radians(100.0 * side / self.RATE)              # (common.py's EVEN_LOOK)
+        self.pitch = max(-1.48, min(1.48, self.pitch + math.radians(100.0 * up / self.RATE)))
+        nx, ny = walked(self.pos, self.yaw, self.stick, geometry.SPEED)
+        if not self.blocked(nx, ny):
+            self.pos[0], self.pos[1] = nx, ny
+        elif not self.blocked(nx, self.pos[1]):
+            self.pos[0] = nx
+        elif not self.blocked(self.pos[0], ny):
+            self.pos[1] = ny
+        self.pos[2] = self.height(self.pos[0], self.pos[1])
+
+    def scripts_for_a_tick(self, driver):
+        """Do for a tick what the scripts of two levels do. In the second level they send a lift up, and in the third the tick
+        at which the unit first comes into volume 12 is noted.
+        The lift counts only while the driver waits for it or walks to it. The first tick that finds the unit in volume 0 then
+        begins a count of 60 ticks, which goes on when the unit leaves the volume. Once these are over, the lift goes up at the
+        first tick that finds the unit in the volume, and takes it along."""
+        if self.level == 2 and not self.lift_up and self.inside(0) and \
+                driver.s.get("l2", {}).get("phase") in ("wait3", "walk3"):
+            self.in0_since = self.in0_since or self.T
+            if self.T >= self.in0_since + 60:
+                self.lift_up = True
+                self.pos[2] = self.height(self.pos[0], self.pos[1])
+        if self.level == 3 and self.inside(12) and self.in12 is None:
+            self.in12 = self.T
+
+    def note_the_giving_back(self, driver):
+        """Note whether the unit is in the volume that the second level waits for as the driver gives back the script's
+        lines. The third level begins with its opening scene at the first sample more than 400 ticks after the last of
+        them."""
+        phase = driver.s.get("l2", {}).get("phase")
+        if phase == "wait0" and self.inside5_at_give_back is None:
+            self.inside5_at_give_back = self.inside(5)
+        if phase == "wait3" and self.inside0_at_give_back is None:
+            self.inside0_at_give_back = self.inside(0)
+        if self.given_back_T is None and not driver.held and phase == "done":
+            self.given_back_T = self.T
+            self.inside3_at_give_back = self.inside(3)
+        if self.given_back_T is not None and self.T > self.given_back_T + 400:
+            self.level, self.level_T, self.play_T = 3, self.T, self.T + 5 * self.RATE
+            self.pos, self.stick = [0.0, 0.0, 0.0], (0.0, 0.0)
+
+
+def walked(position, yaw, stick, step):
+    """Return the x and y that a unit at this position comes to by a step on foot: the stick's right and forward count
+    from its view, yaw in radians."""
+    right, forward = stick
+    return (position[0] + step * (forward * math.cos(yaw) + right * math.sin(yaw)),
+            position[1] + step * (forward * math.sin(yaw) - right * math.cos(yaw)))
+
 
 def move_on_foot(position, yaw_degrees, stick, step):
-    """Move the unit in the horizontal plane along the stick's right and forward axes relative to its view."""
-    yaw = math.radians(yaw_degrees)
-    right, forward = stick
-    position[0] += step * (forward * math.cos(yaw) + right * math.sin(yaw))
-    position[1] += step * (forward * math.sin(yaw) - right * math.cos(yaw))
+    """Move the unit by a step on foot, with nothing in its way."""
+    position[:2] = walked(position, math.radians(yaw_degrees), stick, step)
 
 
 class ToyAim:
@@ -551,8 +566,12 @@ class ToyRide:
             self.seat = 1
 
     def drive(self):
-        """A tick in the seat: the vehicle turns to its way, tips over on the rock (over on its side the game puts the
-        unit out), stands at the wall, and else goes on along the road's height."""
+        """A tick in the seat. The fourth level's vehicle turns to where the view points and goes forward or backward by the
+        stick. The fifth level's turns to where the stick points, counted from the view, or drives there backward if that
+        is REVERSES_FROM degrees or more from its front.
+        A wall stops it, and so does the rock when it is driven farther onto that, which also tips it a little more each tick.
+        In every other tick it comes back upright by as much as it can. Once on its side it puts the unit out. Else it goes on,
+        at the height of the road."""
         way, push = self.yaw, self.feet[1]
         if self.fifth and any(self.feet):       # (it goes where the stick points, counted from the view; backward too)
             way, push = self.yaw - math.degrees(math.atan2(*self.feet)), math.hypot(*self.feet)

@@ -68,9 +68,6 @@ static void draw_loading_frames(void)
 	}
 }
 
-/* Indices returned by port_vulkan_pipeline_counts. */
-enum { RELEASED_USED, RELEASED_UNUSED, REBUILT, HELD_USED, HELD_UNUSED, PIPELINE_COUNTS };
-
 /* Clear, draw and present a level without reading the pixels back for a hash. */
 static inline __attribute__((always_inline)) void present_level(int level, int small)
 {

@@ -186,7 +186,8 @@ class Stands:
     # ---- the view
 
     def turn_reads(self, degrees):
-        """Return the number of gamepad reads to turn through the given angle in either direction."""
+        """Return for how many gamepad reads the stick is pushed for one turn of so many degrees, to either side. That is
+        STAND_TURN_READS at most, so a wide turn takes more than one push."""
         return reads_for(abs(degrees), max(self.turn_rate, PUSH_RATE_MIN), STAND_TURN_READS)
 
     def turn_view(self, view, pad, now, second, r, point, doing, words):

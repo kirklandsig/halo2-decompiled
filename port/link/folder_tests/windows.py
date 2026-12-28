@@ -125,8 +125,8 @@ class WindowsPlayer:
         if name == "not written down":
             (saves / "data-folder.txt.part").mkdir(parents=True)
 
-    def run(self, start):
-        """One start, by a batch file of its own. Wait for Wine for up to 15 minutes, then stop it."""
+    def batch_of(self, start):
+        """The batch file of one start, as (its lines, its environment)."""
         w, top, at = windows_path, self.base / (start.again or start.name), self.base / start.name
         command = w(top / "halo2 (new)" / ("halo2-port.exe" if start.how == "itself" else "play.cmd"))
         screen, status = w(at.with_name(start.name + ".screen")), w(at.with_name(start.name + ".status"))
@@ -144,9 +144,14 @@ class WindowsPlayer:
             given = ' "%s"' % start.given.replace("%", "%%") if start.given else ""
             lines += ['%s"%s"%s < nul > "%s" 2>&1' % ("" if start.how == "itself" else "call ", command, given, screen),
                       '>"%s" echo %%errorlevel%%' % status]
-        batch = at.with_name(start.name + ".bat")
+        return lines, env
+
+    def run(self, start):
+        """One start, by a batch file of its own. Wait for Wine for up to 15 minutes, then stop it."""
+        lines, env = self.batch_of(start)
+        batch = self.base / (start.name + ".bat")
         batch.write_bytes(("\r\n".join(lines) + "\r\n").encode("ascii"))
-        subprocess.run([self.wine, "cmd", "/c", w(batch)], cwd=str(self.base), env=env, stdin=subprocess.DEVNULL,
+        subprocess.run([self.wine, "cmd", "/c", windows_path(batch)], cwd=str(self.base), env=env, stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=900)
 
     @staticmethod

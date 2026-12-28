@@ -63,7 +63,8 @@ def watch_spec_forms():
 
 @check
 def watch_syntax():
-    """The help and refusal list every step the parser accepts, including mixed decimal and hex offsets."""
+    """The help and the refusal of an unknown step list every step that a watch can have. A watch may have all six, with
+    decimal and hex offsets. A step without an offset, one whose hex offset has no digits and one below 0 are refused."""
     syntax = "NAME[+OFFSET|->OFFSET|@OFFSET|#OFFSET|%OFFSET|!OFFSET...][:KIND]"
     parser = options.parser("")
     assert syntax + "|camera|player|sound-work" in parser.format_help()

@@ -15,7 +15,8 @@ READY_LEAST, READY_MOST = 5.0, 600.0        # how long a press may be told to wa
 # so many presses made without their screen or row end the run: nothing after them can go right
 READY_FAILS = 2
 # After the group's last step, wait at least READY_END seconds for a normal finish.
-# The expected final screen must stay on top for READY_END_SCREEN seconds unless any screen is allowed.
+# The expected final screen must stay on top for a while too, unless any screen is allowed (step_driver.py's
+# READY_END_SCREEN).
 # End the run after READY_END_MOST seconds even if the expected screen never appears.
 READY_END, READY_END_MOST = 12.0, 60.0
 READY_ROOM = 900.0                          # more seconds for the time limit, since the runner ends the run

@@ -43,7 +43,7 @@ from runner.screen_names import screen_names  # noqa: E402
 from runner.script_copies import pace_copy  # noqa: E402
 from runner.scripts import DEFAULTS, check_script, script_paths, script_settings  # noqa: E402
 from runner.tables import kept_table, summary_text, write_whole  # noqa: E402
-from runner.windows_program import build_windows_image  # noqa: E402
+from runner.windows_program import build_windows_image, lay_film_decoder  # noqa: E402
 # names this file makes available for reading a lobby's game options
 from runner.facts import SESSION_VARIANT, TAGS, read_option_rows  # noqa: E402, F401
 from runner.memory import read_word  # noqa: E402, F401
@@ -111,8 +111,11 @@ class Pass:
         return own
 
     def build_windows(self):
-        """Links the Windows image if needed or asked to with --relink."""
+        """Links the Windows image if needed or asked to with --relink, and lays the decoder that --film-decoder names, if
+        any, beside it."""
         problem = build_windows_image(self.args.port_out, self.args.relink)
+        if not problem and self.args.film_decoder:
+            problem = lay_film_decoder(self.args.film_decoder, self.args.port_out)
         if problem:
             raise Refused(problem)
 

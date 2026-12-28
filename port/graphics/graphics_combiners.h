@@ -44,6 +44,20 @@ static inline void port_code_u32_le(struct port_code *c, uint32_t value)
 	port_code_byte(c, (value >> 24) & 0xff);
 }
 
+/* the codes of the x86 instructions that both compilers write */
+enum
+{
+	PORT_CODE_RET = 0xc3,
+	/* The operations on vectors. SSE has the byte 0x0f ahead of these codes. AVX has a prefix of its own there, which says
+	   the same (port_mix_put in graphics_combiners_eight_code.h). */
+	PORT_CODE_LOAD = 0x28, PORT_CODE_STORE = 0x29, PORT_CODE_ADD = 0x58, PORT_CODE_MUL = 0x59, PORT_CODE_SUB = 0x5c,
+	PORT_CODE_MIN = 0x5d, PORT_CODE_MAX = 0x5f, PORT_CODE_XOR = 0x57, PORT_CODE_AND = 0x54, PORT_CODE_AND_NOT = 0x55,
+	PORT_CODE_OR = 0x56,
+	/* With the byte that SSE needs ahead of 0x0f as the high byte: F3 for the truncation to integers, 66 for AND and
+	   equality of integers. The eight-pixel compiler gives port_mix_put that prefix apart from the code. */
+	PORT_CODE_TRUNCATE = 0xf35b, PORT_CODE_INT_AND = 0x66db, PORT_CODE_INT_EQUAL = 0x6676
+};
+
 /* The code check runs the four-pixel compiler against C. The wide check
    compares cached eight-pixel programs and their descriptions with a fresh build. */
 enum { PORT_PIXEL_CODE_CHECK = 2, PORT_PIXEL_WIDE_CHECK = 2 };

@@ -48,7 +48,7 @@ enum { WIDTH = 640, HEIGHT = 480, SLOT = 5, HEAVY_EVERY = 7 };
 /* Select the built-in program and set the window and quad constants that it reads. */
 static void begin_game_program(void)
 {
-	use_game_program(game_program);
+	load_and_select_program(game_program);
 	set_window_registers(WIDTH, HEIGHT);
 }
 
@@ -74,8 +74,7 @@ static void use_own_program(bool writes)
 	words[3] = (0xfu << 12) | (1u << 11) | (3u << 3);
 	words += 4;
 	own_program_end(words);
-	D3DDevice_LoadVertexShaderProgram(own, 0);
-	D3DDevice_SelectVertexShaderDirect(NULL, 0);
+	load_and_select_program(own);
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 }
 
@@ -305,11 +304,13 @@ static int plain_frames(void)
 /* the places of the water's test and of a flare's */
 enum { WAIT_SLOT = SLOT + 20, WATER = SLOT + 40, FLARE = SLOT + 41 };
 
-/* Retry a visibility read until either count arrives. Return the last result on timeout.
+enum { NO_ALTERNATIVE = -1 };
+
+/* Retry a visibility read until the expected count or the alternative one arrives. Return the last result on timeout.
    The caller supplies the initial read because it can come from another index in the slot. */
-static UINT wait_for_count(DWORD index, UINT got, UINT expected, int retries = 1000, int alternative = -1)
+static UINT wait_for_count(DWORD index, UINT got, UINT expected, int alternative = NO_ALTERNATIVE, int retries = 1000)
 {
-	for (int k = 0; k < retries && got != expected && (alternative < 0 || got != (UINT)alternative); k++)
+	for (int k = 0; k < retries && got != expected && (alternative == NO_ALTERNATIVE || got != (UINT)alternative); k++)
 	{
 		usleep(5000);
 		got = answer(index);
@@ -347,7 +348,7 @@ static void one_in_four(void)
 		   then on it is what each frame left out answers */
 		UINT got = answer(index);
 		if (drawn)
-			got = wait_for_count(index, got, pixels_of(frame), 2000);
+			got = wait_for_count(index, got, pixels_of(frame), NO_ALTERNATIVE, 2000);
 		if (got != pixels_of(newest))
 		{
 			printf("frame %lu: %u pixels, not %u\n", (unsigned long)(frame - first), got, pixels_of(newest));
@@ -661,7 +662,7 @@ static void test_given_and_one_not(void)
 	begin_frame();
 	visibility(index, 420);
 	{
-		UINT const got = wait_for_count(index, answer(index + 1), 410, 1000, 420);
+		UINT const got = wait_for_count(index, answer(index + 1), 410, 420);
 		printf("the slot's count with a test given and one not: %u\n", got);
 		TEST_CHECK("frames", "a count that comes after its index went to a later test, itself still out, is the slot's",
 			got == 410 || (got == 420 && !port_vulkan_on()));
@@ -887,7 +888,7 @@ static void waits_of_the_reads(void)
 	port_vulkan_waits_of(&before);
 	own = tests_of_two_frames_before();
 	port_vulkan_waits_of(&after);
-	TEST_CHECK("frames", "480 tests read two frames after, as the game reads them, give each its own count, and none "
+	TEST_CHECK("frames", "456 tests read two frames after, as the game reads them, give each its own count, and none "
 		"has the host finish everything", own && after.drains[QUERY_DRAIN] == before.drains[QUERY_DRAIN] &&
 		after.settles[WAIT_FOR_ALL] == before.settles[WAIT_FOR_ALL]);
 	own = true;

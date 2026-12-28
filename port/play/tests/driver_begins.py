@@ -15,7 +15,7 @@ from driver.watches import Vitality
 from harness import script_copy
 from linker.scripts import Thread
 from tests.common import (AHEAD, HERE, ORIGIN, a_driver, at_third_level_end, box_reads, check, fighter,
-                          framed, in_world, kept_save_reads, load_drive, scratch)
+                          framed, in_world, kept_save_reads, load_drive, pool_handle, scratch)
 from tests.worlds import ToyWorld, read_memory_range
 
 
@@ -667,17 +667,18 @@ def actors_are_read():
         logs[-1] and "squad 60 team 3 5.1 away at +37 degrees, +1.0 high" in logs[-1], logs
     assert all(w in watches.WATCHES for i in range(watches.ACTORS_WATCHED) for w in watches.actor_specs(i))
     # (one that sits in something has its own place counted from there: its middle in the world counts)
-    pool, record, slot, seated = 0x1000, 0x5000, 2, bytearray(0x40)
+    pool, record, salt, slot, seated = 0x1000, 0x5000, 0xe100, 2, bytearray(objects.WORLD_MIDDLE + objects.POSITION_SIZE)
     struct.pack_into("<I", seated, objects.PARENT, 0xe2000007)
     struct.pack_into("<3f", seated, objects.WORLD_MIDDLE, 20.0, 0.0, 2.0)
-    parts = {pool + objects.POOL_HEADER.size * slot: objects.POOL_HEADER.pack(0xe100, 1, 0, 0, record), record: bytes(seated)}
+    entry = objects.POOL_HEADER.pack(salt, 1, objects.UNIT, 0, record)
+    parts = {pool + objects.POOL_HEADER.size * slot: entry, record: bytes(seated)}
     d.memory = lambda at, size: read_memory_range(parts.items(), at, size)
-    ra.update({watches.POOL: pool, watches.actor_specs(0).unit: 0xe1000000 | slot})
-    d.actors(300, ra, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+    ra.update({watches.POOL: pool, watches.actor_specs(0).unit: pool_handle(salt, slot)})
+    d.actors(300, ra, ORIGIN, AHEAD)
     assert [(a.rides, a.place[:2]) for a in d.s["actors"]] == [(True, (20.0, 0.0)), (False, (0.0, -2.0))], d.s["actors"]
     rider = d.s["actors"][0]
-    assert 1.5 < rider.place[2] < 2.0 and d.foes((0.0, 0.0, 0.0), 30.0) == [rider], rider
-    assert not d.to_hunt((0.0, 0.0, 0.0), 30.0), "nobody goes on foot to one in a vehicle"
+    assert 1.5 < rider.place[2] < 2.0 and d.foes(ORIGIN, 30.0) == [rider], rider
+    assert not d.to_hunt(ORIGIN, 30.0), "nobody goes on foot to one in a vehicle"
     del ra[watches.actor_specs(0).unit]
     # (a hit is a drop of more than 0.002 of the shield or body; a rising shield alone is none)
     for k, (body, shield, hit) in enumerate((

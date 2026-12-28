@@ -22,12 +22,16 @@ THREAD_STACK_BYTES = 16384
 SNAPSHOT_TRIES = 25
 WAITID_POLL_SECONDS = 0.0005
 THREAD_STATE_POLL_SECONDS = 0.002
-# what a thread in one of these 32-bit system calls does, in words
-WAIT_WORDS = {240: "waiting (a futex)", 422: "waiting (a futex)", 267: "sleeping", 407: "sleeping",
-              162: "sleeping", 168: "polling", 414: "polling", 309: "polling", 142: "waiting on files",
-              308: "waiting on files", 413: "waiting on files", 3: "reading", 4: "writing",
-              7: "waiting for a child", 114: "waiting for a child", 256: "waiting on events",
-              29: "paused"}
+# The system calls of a 32-bit x86 program in which a thread waits: their numbers, their names, and what the thread does
+WAIT_CALLS = (
+    (3, "read", "reading"), (4, "write", "writing"), (29, "pause", "paused"),
+    (7, "waitpid", "waiting for a child"), (114, "wait4", "waiting for a child"),
+    (162, "nanosleep", "sleeping"), (267, "clock_nanosleep", "sleeping"), (407, "clock_nanosleep_time64", "sleeping"),
+    (168, "poll", "polling"), (309, "ppoll", "polling"), (414, "ppoll_time64", "polling"),
+    (142, "_newselect", "waiting on files"), (308, "pselect6", "waiting on files"),
+    (413, "pselect6_time64", "waiting on files"), (256, "epoll_wait", "waiting on events"),
+    (240, "futex", "waiting (a futex)"), (422, "futex_time64", "waiting (a futex)"))
+WAIT_WORDS = {number: words for number, _, words in WAIT_CALLS}
 
 
 def linux_thread_state(call, stopped):

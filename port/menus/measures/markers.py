@@ -2,6 +2,7 @@
 import struct
 import time
 
+from measures.carrying import taken_by_team
 from measures.game import (
     ARMED, ASSAULT, CTF, FLAG_AWAY, NEUTRAL, ODDBALL, player_at, read_game, settings_of, slot_state)
 from measures.layout import TICKS
@@ -33,7 +34,7 @@ def marker_due(engine, value, side, state, carrier, own):
         if carrier is None:
             return value != 3
         return value in (1, 2) if engine == CTF else value == 0 or value == 2 and bool(state & ARMED)
-    if side == own if engine == ASSAULT else side != own:
+    if taken_by_team(engine, side, own):
         return True                 # The opposing team's flag or the viewer's own team's bomb.
     if engine == CTF:
         return value == 1 or value == 0 and away and carrier is None or value == 2 and away

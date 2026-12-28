@@ -4,8 +4,10 @@ package io.github.kirklandsig.halo2port;
 // Keep them separate until snapshot() so releasing one leaves the other intact.
 final class Pad {
     private static final int DEAD_ZONE = 9000;
-    private static final int LEFT_X = 0, LEFT_Y = 1, RIGHT_X = 2, RIGHT_Y = 3, STICK_AXES = 4;
-    // Pad.key bits 8 through 15 become pressure words in bridge.c. Those below are only up or down.
+    // The sticks' axes, for stick().
+    static final int LEFT_X = 0, LEFT_Y = 1, RIGHT_X = 2, RIGHT_Y = 3;
+    private static final int STICK_AXES = 4;
+    // Pad.key bits 8 through 15 have a word each in snapshot() for how far they are down. Those below are only up or down.
     private static final int FIRST_PRESSURE = 8, PRESSURE_COUNT = 8;
     private static final int BUTTONS = 0, PRESSURES = 1;
     private static final int STICKS = PRESSURES + PRESSURE_COUNT, TOUCH = STICKS + STICK_AXES;
@@ -35,8 +37,7 @@ final class Pad {
                 (x < -.5f ? 1 << Touch.LEFT : x > .5f ? 1 << Touch.RIGHT : 0);
     }
 
-    // Hands a stick's axis on as it is, with Y reversed. The index is one of
-    // LEFT_X, LEFT_Y, RIGHT_X and RIGHT_Y. The game takes a dead zone off each axis, 9000
+    // Hands a stick's axis on as it is, with Y reversed. The game takes a dead zone off each axis, 9000
     // of 32767, so one here would only shorten the stick's travel. A pad that
     // drifts further than that when it is let go is no case the app looks after.
     void stick(int index, float value) {

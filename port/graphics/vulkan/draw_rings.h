@@ -157,6 +157,13 @@ static VkSampler port_vk_the_sampler;    /* every stage's default (draw_states.h
 
 /* These pass numbers are part of the pipeline key saved with each shape. */
 enum { PORT_VK_PASS_COLOUR, PORT_VK_PASS_COLOUR_DEPTH, PORT_VK_PASS_DEPTH, PORT_VK_PASS_STENCIL_BYTES };
+/* The kind of a draw's pass: into the stencil bytes' image, into the depth image alone, or into a color image with a depth
+   image beside it or without one. */
+static int port_vk_pass_kind(int stencil_bytes, int depth_only, int has_depth)
+{
+	return stencil_bytes ? PORT_VK_PASS_STENCIL_BYTES : depth_only ? PORT_VK_PASS_DEPTH :
+		has_depth ? PORT_VK_PASS_COLOUR_DEPTH : PORT_VK_PASS_COLOUR;
+}
 
 /* a pipeline's shape and state */
 struct port_vulkan_pipeline_key

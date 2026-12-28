@@ -5,7 +5,8 @@ The game draws 640 x 480 dots. This page is about how they reach the display.
 ## The picture: resizing and full screen
 
 With nothing set, the window shows the console's picture: the game's own frame, each of
-its pixels as it is, none blended, in the frame's own shape. The settings for the filter,
+its pixels as it is, none blended, in the frame's own shape. (On a phone the pixels' edges
+may be blended, see [below](#sharp-or-smooth-pixels).) The settings for the filter,
 the fit and the display's refresh are there because a PC's display is no television. They
 change how a finished frame is shown and never what the game draws. The wide picture, a
 setting of the console's own, changes both.
@@ -25,7 +26,8 @@ gives the window the size and place it had, maximised or not.
   shape. No bars stay between the picture and the window's edges, and things look wider or
   taller than they are. The bars that the game draws in a story scene are a part of the
   picture and stay. You see a difference wherever the window has another shape than the
-  picture. It opens at the picture's shape, so that is mostly after a resize or in full screen.
+  picture. On a desktop it opens at the picture's shape, so that is mostly after a resize or in
+  full screen. On Android the system gives the window its size.
 - A frame of another size changes the window's size while the window still has the size
   the frames gave it. Once the player has given it another, that stays.
 - A window resized or uncovered shows the last frame again at once.
@@ -74,7 +76,7 @@ pixels come out in two sizes. `HALO2_PORT_WINDOW_FILTER` (`--filter`) chooses:
 
 | Filter | The picture | At a whole scale |
 | --- | --- | --- |
-| `nearest` (default) | each pixel the frame's nearest: sharp, in two sizes | each frame pixel N x N |
+| `nearest` (default, but on Android `sharp` is) | each pixel the frame's nearest: sharp, in two sizes | each frame pixel N x N |
 | `linear` | blended from the four nearest: even and soft | soft too |
 | `sharp` | first enlarged by the largest whole factor, then blended to size: sharp pixels of one size, soft only at their seams | as `nearest` |
 
@@ -135,3 +137,8 @@ after two seconds without a frame, or two seconds of black frames at fewer than 
 second. The message goes away when a frame that is not black comes within half a second
 of the previous frame. Once a running level has had 150 updates (five seconds of game
 time), the window leaves the message off however slowly the PC draws.
+
+When the game waits for a disk that is away, such as a stick that was pulled out, the title
+says `Halo 2 (native port): waiting for the disk with your saves` instead, in a level too.
+While a close waits for a level to be saved or a session to be left, the title tells of that
+alone, whatever else the game waits for.

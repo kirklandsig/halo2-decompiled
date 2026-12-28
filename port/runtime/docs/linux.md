@@ -46,7 +46,7 @@ which older desktops collect every program's lines), the lines go to `log.txt` i
 before is in `log-before.txt`, and a second copy that is refused writes `log-second.txt`. A terminal, a pipe or any
 other file has a reader and is left alone; a reader that goes away does not end the game. The `play.sh` of a player's
 folder keeps a terminal run's log too, and links the last two beside itself. If the disk with `z:` or `n:` goes away
-and the game has waited until it is back, `log.txt` goes on behind the lines it has.
+and the game has waited until it is back, a log that the port keeps itself goes on behind the lines it has.
 
 One of its first lines, on both systems, says which settings the game was started with, and which of them are from
 `settings.txt`; of a folder, a file, an address or any other text, such as a device's name, it says `(given)`

@@ -114,7 +114,8 @@ static inline __attribute__((always_inline)) void port_mix_select_work(struct po
 	}
 }
 
-/* Fold a following add into the multiply if both use constants or both use vectors. */
+/* Take the next step into this multiplication if it is an addition and the only reader of the product. The multiplier and
+   what is added have to be both constants or both vectors. Returns 1 if the instruction now covers the next step too. */
 static inline __attribute__((always_inline)) int port_mix_pair_add(struct port_mix_list *list,
 	int i, struct port_mix_do *made)
 {
@@ -137,7 +138,8 @@ static inline __attribute__((always_inline)) int port_mix_pair_add(struct port_m
 	return 1;
 }
 
-/* Combine an upper bound and the following lower bound when no other step needs the first result. */
+/* Take the next step into this upper bound if it is a lower bound and the only reader of the result. Returns 1 if the
+   instruction now covers the next step too. */
 static inline __attribute__((always_inline)) int port_mix_pair_bounds(struct port_mix const *m,
 	int i, struct port_mix_do *made)
 {
@@ -158,7 +160,9 @@ static inline __attribute__((always_inline)) void port_mix_release_inputs(struct
 	port_mix_let_go(m, step, of, operands);
 }
 
-/* A single instruction or a pair may reuse its inputs' slots for the result. */
+/* Take a slot for the result of an instruction that covers COUNT steps from step I on, and return the number of the vector
+   there. The result is the last step's. First the slots of inputs that no later step reads are freed, and those of the
+   constants put in vectors for this instruction, so the result may take one of these. */
 static inline __attribute__((always_inline)) unsigned short port_mix_reuse_slots(struct port_mix_list *list, int i, int count)
 {
 	struct port_mix *m = list->m;
@@ -171,7 +175,8 @@ static inline __attribute__((always_inline)) unsigned short port_mix_reuse_slots
 	return (unsigned short)(PORT_WIDE_REGISTERS + result->home);
 }
 
-/* Append one instruction and return the number of program steps it covers. */
+/* Append an instruction for step I, or for it and the next one together where the two can be one, behind those that put its
+   constants in vectors. It makes the value of the last step it covers. Returns how many steps that are, 1 or 2. */
 static int port_mix_list_value(struct port_mix_list *list, int i)
 {
 	struct port_mix *m = list->m;
@@ -204,10 +209,9 @@ static unsigned port_mix_write_list(struct port_mix *m, struct port_mix_do *step
 		{
 			unsigned short const from = port_mix_vector(&list, step->value);
 			struct port_mix_do *out = port_mix_do(&list, PORT_DO_OUT);
-			int const of[3] = { step->value };
 			out->a = from;
 			out->into = (unsigned short)step->part;
-			port_mix_let_go(m, step, of, 1);
+			port_mix_release_inputs(m, step);
 			m->kept &= ~list.lent;
 			i++;
 		}

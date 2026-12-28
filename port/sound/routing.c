@@ -205,6 +205,12 @@ static void accumulate_middle(struct sound_pair *dest, const struct sound_pair *
     }
 }
 
+/* Returns whether a corner is one of the two behind the player. */
+static int is_rear(unsigned corner)
+{
+    return corner >= speaker_rear_left;
+}
+
 /* Returns the pair of sums in struct sound_mix that holds SPEAKER's channel in a six-speaker mix.
    Converts the two levels in GAIN to a gain for that channel alone. A corner takes its side's level.
    The center and low-frequency channels take the mean of both.
@@ -217,7 +223,7 @@ static struct sound_pair *own_speaker(struct sound_mix *mix, unsigned speaker, s
             gain->left = 0;
         else
             gain->right = 0;
-        return speaker >= speaker_rear_left ? mix->rear : mix->dry;
+        return is_rear(speaker) ? mix->rear : mix->dry;
     }
     if (speaker == speaker_centre || speaker == speaker_low) {
         double middle = (gain->left + gain->right) / 2;
@@ -403,7 +409,7 @@ static struct sound_pair front_and_rear(const struct voice_settings *v, const st
         unsigned speaker = speaker_for_bin(bin);
         if (!is_corner(speaker))
             continue;
-        unsigned side = speaker % 2, behind = speaker >= speaker_rear_left;
+        unsigned side = speaker % 2, behind = is_rear(speaker);
         double level = v->levels[i] * bin_headroom(sound_device.headroom[bin]);
         if (split && positional_bin(bin))
             level *= behind ? split->rear : split->front;
@@ -469,7 +475,7 @@ static void route_to_speakers(struct route_block *block, unsigned route, enum ou
     unsigned frames = block->frames;
     unsigned speaker = speaker_for_bin(bin);
     if (block->positional && positional_bin(bin)) {
-        double share = speaker >= speaker_rear_left ? block->split.rear : block->split.front;
+        double share = is_rear(speaker) ? block->split.rear : block->split.front;
         gain.left *= share;
         gain.right *= share;
     }

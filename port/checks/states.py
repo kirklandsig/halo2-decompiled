@@ -65,7 +65,8 @@ and over after --levels TICKS.
 With --checked nothing is compared: the same is played once, on a build with
 both checkers of run.py, and their reports are sorted as run.py does. With
 --windows that is the Windows program, with the undefined-behaviour checker
-in its smallest form (undefined.c). --threads does it with the race detector.
+in its smallest form (undefined.c). --threads does it with the race detector,
+on either system's program.
 
 Each run also writes its whole state once, after the tick --whole names, and
 the words in which the two builds' states differ, and the two runs of one
@@ -204,11 +205,11 @@ def windows_image(args, tag):
 
 
 def checked_windows_image(args):
-    """The same with the undefined-behaviour checker in its smallest form."""
-    options, env = checks.minimal_link()
+    """The same with the undefined-behaviour checker in its smallest form, or with the race detector."""
+    options, env = checks.windows_link(args.threads)
     # (the source has one function in two files, once marked inline; with nothing put into its callers both are there)
     return states_windows.program(checked_folder(args).name, SOURCE, NAMES, ["--jobs", args.jobs] + options, env,
-                                  ["/FORCE:MULTIPLE"])
+                                  ["/FORCE:MULTIPLE"], may_differ=args.threads)
 
 
 def windows_settings(args, name, rest, drives, whole=None):
@@ -224,7 +225,9 @@ def windows_settings(args, name, rest, drives, whole=None):
     told["HALO2_PORT_CHECKS_STATES"] = states_windows.wine_path(checks.OUT / args.tag / (name + ".tsv"))
     if whole is not None:
         told["HALO2_PORT_CHECKS_STATES_DUMP"] = str(whole)
-    if args.checked:
+    if args.threads:
+        told[checks.RACES_SETTING] = states_windows.wine_path(checked_folder(args) / "log")
+    elif args.checked:
         told["HALO2_PORT_CHECKS_REPORTS"] = states_windows.wine_path(checked_folder(args) / "log.windows")
         told["WINEDEBUG"] = "warn+heap"     # marked bytes behind each block, which undefined.c has looked at
     return told
@@ -252,7 +255,7 @@ def checked(args, rest):
     checks.clear_reports(folder)
     if args.windows:
         image = checked_windows_image(args)
-        program_map = image.with_suffix(".map")
+        program_map = None if args.threads else image.with_suffix(".map")    # (races.c's log names its program)
         with open(folder / "run.log", "w") as log:
             status = windows_play(args, "checked-windows", rest, image, log)
     else:
@@ -356,8 +359,6 @@ def command_line():
 
 def settled(ap, args):
     """The options with what follows from them; ends the program with a word on two that do not go together."""
-    if args.threads and args.windows:
-        ap.error("--threads: for the Linux program")
     args.checked = args.checked or args.threads
     if args.windows and (args.game_opt or args.flag):
         ap.error("--windows: both programs are the player's, at one level and with no --flag")

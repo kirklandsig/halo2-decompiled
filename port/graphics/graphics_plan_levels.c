@@ -363,7 +363,7 @@ static inline __attribute__((always_inline)) int port_cube_near(float const p[4]
 	__m128 p2 = _mm_setr_ps(p[0][2], p[1][2], p[2][2], 0.0f);
 	__m128 overs = _mm_set1_ps(box->over), allowance = _mm_set1_ps(box->allowance);
 	__m128 q1 = _mm_set1_ps(q[1]), q2 = _mm_set1_ps(q[2]);
-	__m128 sq1 = _mm_and_ps(q1, absolute_value_mask), sq2 = _mm_and_ps(q2, absolute_value_mask);
+	__m128 size_q1 = _mm_and_ps(q1, absolute_value_mask), size_q2 = _mm_and_ps(q2, absolute_value_mask);
 	__m128 x0 = _mm_mul_ps(p1, _mm_set1_ps(x[0])), x1 = _mm_mul_ps(p1, _mm_set1_ps(x[1]));
 	__m128 at_y0 = _mm_add_ps(p0, _mm_mul_ps(p2, _mm_set1_ps(y[0]))),
 		at_y1 = _mm_add_ps(p0, _mm_mul_ps(p2, _mm_set1_ps(y[1])));
@@ -391,8 +391,8 @@ static inline __attribute__((always_inline)) int port_cube_near(float const p[4]
 		port_cube_change_at(p2, q[0] + q[1] * x[0], q2, at_x0, absolute_value_mask),
 		port_cube_change_at(p2, q[0] + q[1] * x[1], q2, at_x1, absolute_value_mask));
 	far = _mm_mul_ps(far, overs);
-	across = _mm_add_ps(_mm_mul_ps(across, overs), _mm_mul_ps(allowance, _mm_add_ps(size1, _mm_mul_ps(far, sq1))));
-	down = _mm_add_ps(_mm_mul_ps(down, overs), _mm_mul_ps(allowance, _mm_add_ps(size2, _mm_mul_ps(far, sq2))));
+	across = _mm_add_ps(_mm_mul_ps(across, overs), _mm_mul_ps(allowance, _mm_add_ps(size1, _mm_mul_ps(far, size_q1))));
+	down = _mm_add_ps(_mm_mul_ps(down, overs), _mm_mul_ps(allowance, _mm_add_ps(size2, _mm_mul_ps(far, size_q2))));
 	_mm_store_ps(change_bounds[0], across);
 	_mm_store_ps(change_bounds[1], down);
 	/* (one over w at the pixel divides both, and so leaves the quotient) */

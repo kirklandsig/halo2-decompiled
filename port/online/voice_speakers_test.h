@@ -15,7 +15,7 @@ struct port_test_speakers
 	unsigned int enables;                   /* sound_voice_enable calls */
 	int on[sound_voice_talkers];            /* each talker on (1) or off (0) */
 	unsigned int fed[sound_voice_talkers];  /* samples fed to each talker while on */
-	unsigned int feeds;                     /* sound_voice_feed calls */
+	unsigned int feeds;                     /* sound_voice_feed calls with a real talker and samples, on or off */
 	unsigned int last_count;                /* the last feed's samples */
 };
 

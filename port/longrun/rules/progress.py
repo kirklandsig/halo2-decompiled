@@ -103,6 +103,7 @@ class Progress:
 
     def goes_on(self, was, now):
         """Check two samples of the same level for a restart, a return to a save or a new save."""
+        earliest_save = was.tick            # the first tick that a save made since the last look can be of
         if now.tick < was.tick:
             if not now.saved:               # (a level read anew has no save: g_game_state_globals's has_selected_save)
                 self.tell("BEGUN AGAIN", "map %s from tick %s to %s, with no save" % (now.where, was.tick, now.tick))
@@ -110,9 +111,10 @@ class Progress:
             wrong = None if was.at <= now.tick <= was.at + self.room(was, now) else "the save is of tick %s" % was.at
             self.pending_setback = "map %s from tick %s to %s, the save at %s: %d ticks lost" % (
                 now.where, was.tick, now.tick, was.at, was.tick - now.tick), wrong, now.where, was.tick
+            earliest_save = min(was.at, now.tick)
         if now.at != was.at or (now.saved and not was.saved):
-            # (set back since the last look, the game can have saved from the time of its last save on)
-            earliest = min(was.at, now.tick) if now.tick < was.tick else was.tick
-            wrong = None if earliest - 1 <= now.at <= now.tick else \
-                "the game time was %s to %s" % (was.tick, now.tick)
+            # A game that went back to its last save since the last look can have made a new one from that save's time on. One
+            # tick less is let pass.
+            wrong = None if earliest_save - 1 <= now.at <= now.tick else \
+                "it can be of tick %s to %s" % (earliest_save - 1, now.tick)
             self.tell("SAVED", "map %s, the save's time %s, now at tick %s" % (now.where, now.at, now.tick), wrong)

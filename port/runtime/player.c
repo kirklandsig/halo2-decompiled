@@ -266,7 +266,8 @@ void port_player_log_back(void)
 		return;
 	taken = port_log_take(PORT_LOG_WAIT_MS);
 	lseek(file, 0, SEEK_END);
-	/* the old opening goes first, with its lock: a log still on its disk has one */
+	/* The new opening takes the old one's place before it asks for the lock: a log that never left its disk is still
+	   locked by the old one. */
 	if (dup2(file, 2) >= 0 && port_player_named == port_player_log)
 		flock(2, LOCK_EX | LOCK_NB);
 	if (taken)
@@ -533,44 +534,49 @@ static int port_player_message_on(void)
 	const char *window = port_setting("HALO2_PORT_WINDOW");
 	return window && strcmp(window, "1") == 0 && !port_setting("HALO2_PORT_DATA_CHECK") && !port_setting_off("HALO2_PORT_LOG");
 }
-#endif
 
 /* how long a program that ends waits for its message window to be closed */
 #define PORT_PLAYER_WAIT_SECONDS 600
 
-/* Writes the line and shows a message window when enabled. The caller
-   sets ends if it plans to end the program after this call. In that case
-   Windows waits for the player to close the window or for the time limit.
-   On Linux the desktop can keep the window open after the game ends. */
+/* Shows the text in a message window, when enabled. If the program ENDS after this, it waits for the player to close the
+   window or for the time limit. */
+static void port_player_show_message(const char *text, int ends)
+{
+	char *message = port_player_message_on() ? strdup(text) : NULL;
+	if (message)
+	{
+		port_player_capitalize(message);
+		port_host_message(message, ends ? PORT_PLAYER_WAIT_SECONDS : 0);
+		free(message);
+	}
+}
+#else
+/* Shows the text in a message of the desktop's, when the game keeps its lines itself, in its log or, without one, in memory.
+   Waits for the shell that starts the desktop's program, but not for the player: that program can keep the message open after
+   this one ENDS. */
+static void port_player_show_message(const char *text, int ends)
+{
+	const size_t most = strlen(text) + PORT_PLAYER_PATH + 64;
+	char *message;
+	(void)ends;
+	if (!port_log_own())
+		return;
+	message = (char *)malloc(most);
+	port_player_keep();
+	if (message)
+	{
+		port_player_message(message, most, text);
+		port_player_show(message);
+		free(message);
+	}
+}
+#endif
+
+/* Writes the line and shows it in a message window when enabled. ENDS: the caller ends the program after this call. */
 static void port_player_say(const char *prefix, const char *text, int ends)
 {
 	port_host_player_note(prefix, text);
-#ifdef _WIN32
-	if (port_player_message_on())
-	{
-		char *message = strdup(text);
-		if (message)
-		{
-			port_player_capitalize(message);
-			port_host_message(message, ends ? PORT_PLAYER_WAIT_SECONDS : 0);
-			free(message);
-		}
-	}
-#else
-	(void)ends; /* the desktop's program stays when this one ends */
-	if (port_log_own())
-	{
-		const size_t most = strlen(text) + PORT_PLAYER_PATH + 64;
-		char *message = (char *)malloc(most);
-		port_player_keep();
-		if (message)
-		{
-			port_player_message(message, most, text);
-			port_player_show(message);
-			free(message);
-		}
-	}
-#endif
+	port_player_show_message(text, ends);
 }
 
 /* what a player can do about a window that does not open */

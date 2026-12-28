@@ -38,7 +38,8 @@ struct registers
 	unsigned char unit[112]; /* the float unit as fnsave writes it, in 108 bytes */
 };
 
-/* Where the assembly finds these. A register's own number is a multiple of 4 or of 16 behind the first one's. */
+/* Where the assembly finds these, in bytes. To a register's place it adds the register's number times 4, or times 16 for a
+   vector register. */
 #define AT_GENERAL 0
 #define AT_STACK 28
 #define AT_FLAGS 32
@@ -88,7 +89,8 @@ __asm__(
 	"\tpushl %ebx\n"
 	"\tpushl %esi\n"
 	"\tpushl %edi\n"
-	/* Behind the four pushes and the return address the arguments begin at 20(%esp). in stays in eax. */
+	/* Behind the four pushes and the return address the arguments begin at 20(%esp). eax has in until the registers of the
+	   test are loaded, its own last. */
 	"\tmovl 20(%esp), %eax\n"
 	"\tmovl 24(%esp), %ecx\n"
 	"\tmovl %ecx, harness_out\n"

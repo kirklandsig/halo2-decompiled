@@ -47,6 +47,7 @@ written against ([Windows](docs/windows.md)).
 | `settings_table.h`, `settings.c`, `settings.py` | [every setting](../docs/settings.md), read by the game and by Python programs |
 | `player.c`, `log_limit.c` | the log, the messages for a player |
 | `launch_windows.c`, `start_beside.c`, `linux/play.sh`, `windows/play.cmd` | the game started by a player |
+| `windows/update.cmd` | a newer build, fetched when a player starts this file ([how](docs/windows.md#the-update-file)) |
 | `windows/start*.c`, `host_windows*.c` | the program's start on Windows; the host layer |
 | `pc_check.py`, `windows/pc_check*.c`, `windows/report.c`, `linux/check-pc.sh`, `linux/make-report.sh` | the checks and the file for a helper |
 | `host_*.h` | the C calls for the port's other folders ([the list](docs/calls.md#c-calls-for-the-ports-host-code)) |
@@ -87,7 +88,7 @@ could not use Wine. For `pc_check_test.py` check for `0 not checked`.
 | `disc_files_test.cpp`, `disc_checks.py` | drive `d:` as a folder and as an image of the same made-up disc: every file call gives the same answer; writing is refused; six threads read at once; an image that goes, comes back or is another one; map packs beside an image |
 | `files_test.cpp`, `game_files_test.cpp`, `game_async_test.cpp` | files, searches, names in another case, two handles on one file, files of the start that another program holds, a mark against writing, times to 100 ns; a user Windows names no folder for; the game's file code |
 | `map_copies_test.cpp` | a map's copy: its length and its flushes on a quick disk, a slow one, one that is held up, that fails or that writes empty room out; the game's waits by their file |
-| `lost_files_test.cpp` | a disk that goes away while the game has files open on it, and its return: what is read on, what is written again and what is not trusted; a disk that is there and fails; another disk in its place; the disc's image on such a disk |
+| `lost_files_test.cpp` | a disk that goes away while the game has files open on it, and its return: what is read on, what is written again and what is not trusted; the player's maps in a folder and in the disc's image; a save written or read just then, also on a full disk; what the window hears of it; a disk that is there and fails; another disk in its place. `lost_files_test_saves.h` has a new profile, another name, the list and a delete, with the disk gone before each of the game's steps in turn |
 | `memory_test.cpp` | blocks, the physical memory, one block at two addresses, written code |
 | `places_test.cpp` | something put into a fixed place before the program's first instruction |
 | `console_test.cpp` | settings, saved games, two copies at one save, signatures, launching |

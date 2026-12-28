@@ -6,7 +6,7 @@
    Part of test.c. */
 
 enum { SMALL_INTEGER_LIMIT = 6 };
-enum { BLOCKS = 60, WORDS_PER_BLOCK = 256 };
+enum { BLOCKS = 60, WORDS_PER_BLOCK = 256, BYTES_PER_BLOCK = WORDS_PER_BLOCK * sizeof(unsigned) };
 enum { PAGE_BYTES = 4096, PAGE_OFFSET_MASK = PAGE_BYTES - 1 };
 enum { BOOL_BYTE_MASK = 0x01010101 };  /* low bit of each byte */
 enum { NUMBER, WHOLE, POINTER }; /* what a word of a block is; WHOLE: a small whole number */
@@ -46,7 +46,7 @@ struct trial
 };
 static size_t trial_size(void)
 {
-	return offsetof(struct trial, words) + sizeof(unsigned) * WORDS_PER_BLOCK * (size_t)shape.blocks;
+	return offsetof(struct trial, words) + BYTES_PER_BLOCK * (size_t)shape.blocks;
 }
 
 /* Each call works on a copy of the input ending at room_end. The memory beyond it
@@ -57,6 +57,7 @@ static unsigned *block_at(int number) { return &working_trial->words[number * WO
 
 static int make_room(void)
 {
+	/* Closed memory lies on both sides of the trial, 32 MB above it, so that also a count that is far too large ends in it. */
 	enum { ROOM = 1 << 26, MIDDLE = ROOM / 2 };
 	char *place = mmap(NULL, ROOM, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
 	const size_t size = (sizeof(struct trial) + PAGE_OFFSET_MASK) & ~(size_t)PAGE_OFFSET_MASK;

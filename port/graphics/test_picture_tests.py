@@ -36,14 +36,13 @@ class PictureTests(unittest.TestCase):
 
     @patch.dict(os.environ, HALO2_PORT_ROOT="build")
     def test_scene_reports_and_skips(self):
-        for name, subject, scene, summary, frames in (
-                ("outside", "triangles outside the draw's rectangle",
+        for name, runner, subject, scene, summary, frames in (
+                ("outside", pictures.run_outside_test, "triangles outside the draw's rectangle",
                  "outside 1: 4 triangles left out, 3 draws\noutside 2: 5 triangles left out, 1 draws",
                  "triangles outside the draw's rectangle left out (outside_test.cpp, %s): "
                  "9 triangles and 4 whole draws; 6 checks pass, 0 fail", 6),
-                ("stipple", "the stipple's holes", "stipple 12 holes",
+                ("stipple", pictures.run_stipple_test, "the stipple's holes", "stipple 12 holes",
                  "the stipple's holes (stipple_test.cpp, %s): 6 checks pass, 0 fail; 12 holes", 60)):
-            runner = getattr(pictures, "run_%s_test" % name)
             for compared, status in ((frames - 1, 1), (frames, 0)):
                 def run(test, objs, log, env, tag):
                     backend = "vulkan" if tag == "vulkan-check" else "headless"

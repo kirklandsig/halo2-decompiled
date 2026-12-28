@@ -143,7 +143,7 @@ struct port_target_counts
 	unsigned long frames_written;    /* frame files written, or handed to the thread that writes them */
 	unsigned long frames_checked;    /* the check: frames whose image was compared with the memory */
 	unsigned long frames_different;  /* and how many of them differed by more than one step in a byte */
-	unsigned long frames_near;       /* Frames with differences of at most one step per byte in at most
+	unsigned long frames_one_step_off;       /* Frames with differences of at most one step per byte in at most
 	                                    width * height / 10000 + 1 pixels. Blended colors can round in
 	                                    opposite directions, but the check counts all such differences. */
 	/* the depth and stencil buffer */

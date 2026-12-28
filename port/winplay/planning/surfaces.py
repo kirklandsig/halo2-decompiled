@@ -1,5 +1,6 @@
 """Read collision surfaces from the loaded level and moving objects, and test lines of sight.
 
+Start at Surfaces.sees. Surfaces.level reads the surfaces of the level itself, Surfaces.carried those of a moving object.
 crosses() takes a five-element surface (low corner, high corner, plane normal, plane distance, vertices)."""
 
 import itertools
@@ -8,7 +9,7 @@ import struct
 
 from winplay.carriers import CARRIER_MATRICES, CARRIER_MATRIX, CARRIER_MODEL
 from winplay.geometry import from_node, to_node
-from winplay.memory import TAG_DEFINITION, TAG_ENTRY_SIZE
+from winplay.memory import TAG_RECORD, record_offset
 
 INSTANCES_MOST = 4096   # maximum number of instances to read per structure
 SIGHT_FAR = 16.0        # half-width of the cube of level surfaces cached around the eye
@@ -153,8 +154,7 @@ class Surfaces:
 
     def definition_address(self, tags, handle):
         """Read the definition pointer for a handle whose low half indexes the tag table."""
-        index = handle & 0xffff
-        return self.memory.word(tags + TAG_ENTRY_SIZE * index + TAG_DEFINITION)
+        return self.memory.word(tags + record_offset(TAG_RECORD, handle))
 
     def shape(self, data, tags):
         """The collision meshes of the object whose definition's data is at DATA: [(node, polygons, their surfaces in the

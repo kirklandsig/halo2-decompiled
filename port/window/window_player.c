@@ -171,12 +171,20 @@ static unsigned port_window_ask_fullscreen_key(void)
 	return PORT_WINDOW_F11;
 }
 
+/* Whether the window may hold the mouse's pointer. A phone has none. */
+static int port_window_ask_capture(void)
+{
+#ifdef __ANDROID__
+	return 0;
+#else
+	const char *capture = port_window_setting("HALO2_PORT_WINDOW_CAPTURE");
+	return !(capture && strcmp(capture, "0") == 0);
+#endif
+}
+
 void port_window_player_ask(void)
 {
-#ifndef __ANDROID__ /* a phone has no pointer to hold */
-	const char *capture = port_window_setting("HALO2_PORT_WINDOW_CAPTURE");
-	port_window_player.may_capture = !(capture && strcmp(capture, "0") == 0);
-#endif
+	port_window_player.may_capture = port_window_ask_capture();
 	port_window_player.fullscreen_key = port_window_ask_fullscreen_key();
 	port_window_player.sensitivity = port_window_ask_number("HALO2_PORT_WINDOW_MOUSE", 0.0, 100.0, 1.0,
 		"HALO2_PORT_WINDOW_MOUSE is not a number from 0 to 100; the mouse's sensitivity is 1");
@@ -837,16 +845,23 @@ static void port_window_plug_in(void)
 	if (port_window_player.port >= 0)
 		port_gamepad_port_calls(port_window_player.port, port_window_before_read);
 }
+
+/* Reads the map and the script of keys, then plugs the window in as a gamepad. */
+static void port_window_connect_controls(void)
+{
+	port_window_map_read(&port_window_player.map, port_window_player.fullscreen_key);
+	port_window_script_read();
+	port_window_plug_in();
+}
+#else
+/* Nothing to connect in the app: it hands on the pads, and there is no window that would be one. */
+static void port_window_connect_controls(void) {}
 #endif
 
 void port_window_player_open(void)
 {
 	pthread_mutex_lock(&port_window_player_lock);
-#ifndef __ANDROID__ /* the app has the screen and the pads of its own */
-	port_window_map_read(&port_window_player.map, port_window_player.fullscreen_key);
-	port_window_script_read();
-	port_window_plug_in();
-#endif
+	port_window_connect_controls();
 	port_window_player.sampled = port_window_clock();
 	pthread_mutex_unlock(&port_window_player_lock);
 }

@@ -126,8 +126,7 @@ static void mode_close(int in_hold)
 	{
 		read_pad();
 		port_window_read_status(&status);
-		ready = status.focused == 1 && status.captured == 1 && test_pad.left_y == 32767 &&
-			test_pad.analog[PAD_RIGHT_TRIGGER] == 255;
+		ready = status.focused == 1 && status.captured == 1 && w_and_left_held();
 		test_sleep(CLOSE_POLL_MS);
 	} while (!ready && ++i < CLOSE_MAX_POLLS);
 	test_check("close", "before the close: focused, the mouse captured, W and the left button held",

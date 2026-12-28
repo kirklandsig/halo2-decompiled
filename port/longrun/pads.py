@@ -37,7 +37,8 @@ FULL_STICK = 32767
 
 
 class ScheduledAction(NamedTuple):
-    """Run at WHEN, in script order for ties. Only a tap or press can delay its release until RELEASE_DEADLINE."""
+    """Run at WHEN. Of those due at one time, the one that was queued first comes first (ORDER). Only a tap or press can delay
+    its release until RELEASE_DEADLINE. Each delay queues the release anew, for a later time."""
     when: float
     order: int
     pad: int

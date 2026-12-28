@@ -90,7 +90,7 @@ def game_names():
     begins = re.search(r"\nvoid cutscene_begin\(void\)\n.*?\n}\n", text, re.S).group(0)
     sets = [what for _, _, what in SCENE_BEGINS]
     return bad + check((begins.count("= true;"), begins.count("= false;"), sets.count(0)) == (sets.count(1), 2, 1),
-                       "a scene's marks are the ones the game's own call sets (but for the one that is clear in a level already)")
+                       "a scene has as many marks as the game's own call sets (but for the one that is clear in a level already)")
 
 
 def sound_places(folder):

@@ -411,12 +411,18 @@ static void holdings(const char *when, int closed)
            heap.uordblks, resident_kb());
 }
 
+/* Stands where an app's link and the Mac's loader put a function of their own: in front of the game's opener. */
+static void *__stdcall front_of_opener(void *device)
+{
+    return sound_opener(device);
+}
+
 /* ---- one film played as the game plays it ---- */
 
 static struct {
     const char *path, *played;
     double speed, pass_ms, close_after;
-    int with_device, game_memory, surround, samples, loop, quiet;
+    int with_device, opener_in_front, game_memory, surround, samples, loop, quiet;
     unsigned refuse_at, skip_at, repeat, fade_at, delay_change_at, new_delay_ms, asleep_at, asleep_ms;
     long pitch, x, y, surface_rows;
 } options = {.speed = 1.0, .with_device = 1, .repeat = 1, .close_after = -1};
@@ -556,7 +562,7 @@ static void apply_playback_events(void *movie, unsigned shown)
 static void report_play(const struct record *r, unsigned shown, int finished, double began,
                         const struct play_times *times)
 {
-    printf("end shown=%u number=%u last=%u finished=%d seconds=%.4f decode_ms=%.4f copy_ms=%.4f passed=%u\n", shown,
+    printf("end shown=%u number=%u last=%u finished=%d seconds=%.4f decode_ms=%.4f advance_and_copy_ms=%.4f passed=%u\n", shown,
            r->number, r->last_number, finished, seconds() - began,
            shown > 1 ? times->decode_seconds * 1e3 / (shown - 1) : 0,
            shown > 1 ? times->advance_and_copy_seconds * 1e3 / (shown - 1) : 0, times->steps_with_skips);
@@ -627,6 +633,8 @@ static int parse_options(int argc, char **argv)
             device.output_off = !atoi(v + 1);
         else if (!strncmp(a, "device=", 7))
             options.with_device = atoi(v + 1);
+        else if (!strncmp(a, "front=", 6))
+            options.opener_in_front = atoi(v + 1);
         else if (!strncmp(a, "memory=", 7))
             options.game_memory = atoi(v + 1);
         else if (!strncmp(a, "refuse=", 7))
@@ -691,7 +699,7 @@ static int setup_fixture(void)
         printf("memory set %d\n", BinkSetMemory(take, give));
     }
     if (options.with_device)
-        select_sound(sound_opener, &the_device);
+        select_sound(options.opener_in_front ? front_of_opener : sound_opener, &the_device);
     return 0;
 }
 

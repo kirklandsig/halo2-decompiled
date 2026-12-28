@@ -438,7 +438,7 @@ def check_options(args):
         raise Refused("--card takes a part of a graphics device's name, and goes with the default --graphics vulkan "
                       "(the software path draws on no device)")
     if args.film_decoder is not None and args.windows_folder is None:
-        raise Refused("--film-decoder goes with --windows-folder: on Linux the films' decoder is the system's")
+        raise Refused("--film-decoder goes with --windows-folder: on Linux the program finds the films' decoder by itself")
     if args.windows_folder is not None and (
             not args.windows_folder or args.data or args.driver or args.map_file or args.root or args.fresh or args.xbe
             or args.sound in ("pulse", "alsa") or windows_run_asked(args.link) is not None):

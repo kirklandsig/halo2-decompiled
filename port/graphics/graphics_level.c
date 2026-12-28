@@ -50,6 +50,10 @@ volatile port_game_address port_level_globals __attribute__((weak)) = 0;    /* g
 #define PORT_LEVEL_SHADER 0x73686164u    /* shad */
 #define PORT_LEVEL_PARTICLE 0x70727433u  /* prt3 */
 #define PORT_LEVEL_TABLES_BYTES 0x38
+#define PORT_LEVEL_DETAIL_BYTES 10
+#define PORT_LEVEL_LAYER_BYTES 2
+#define PORT_LEVEL_PASS_BYTES 10
+#define PORT_LEVEL_LAYOUT_BYTES 6
 #define PORT_LEVEL_STATE_BYTES 5
 #define PORT_LEVEL_IMPLEMENTATION_BYTES 0x132
 #define PORT_LEVEL_PART_BYTES 4
@@ -258,7 +262,7 @@ static void port_level_keep_parts(struct port_level_use const *use, unsigned cha
 		unsigned source;
 		if (!b)
 			return;
-		source = port_level_word(b);
+		source = port_word16(b);
 		blocks = port_level_range_of(b + 2);
 		ways[i] = choice[i] = 0;
 		if (source == 0xffff || !blocks.count)
@@ -353,7 +357,8 @@ static void port_level_material_pass(struct port_level_use *use, unsigned char c
 	records = port_level_table_of(tables);
 	for (i = 0; i < layouts.count && i < records.count; i++)
 	{
-		unsigned char const *layout = port_level_entry_of(port_level_table_of(template_tables + 0x18), layouts.first + i, 6);
+		unsigned char const *layout = port_level_entry_of(port_level_table_of(template_tables + 0x18), layouts.first + i,
+			PORT_LEVEL_LAYOUT_BYTES);
 		use->record = records.at + i * PORT_LEVEL_IMPLEMENTATION_BYTES;
 		if (!layout || !port_level_at(use->record, PORT_LEVEL_IMPLEMENTATION_BYTES))
 			break;
@@ -386,7 +391,8 @@ static void port_level_material(DWORD parameters, unsigned const material_switch
 	use.material_switches = material_switches;
 	for (lod = 0; lod < port_level_dword(template_tables) && lod < 16; lod++)
 	{
-		unsigned char const *detail = port_level_entry_of(port_level_table_of(template_tables), lod, 10);
+		unsigned char const *detail = port_level_entry_of(port_level_table_of(template_tables), lod,
+			PORT_LEVEL_DETAIL_BYTES);
 		struct port_level_range layers;
 		if (!detail)
 			return;
@@ -394,7 +400,7 @@ static void port_level_material(DWORD parameters, unsigned const material_switch
 		for (layer = 0; layer < layers.count; layer++)
 		{
 			unsigned char const *layer_entry = port_level_entry_of(port_level_table_of(template_tables + 8),
-				layers.first + layer, 2);
+				layers.first + layer, PORT_LEVEL_LAYER_BYTES);
 			struct port_level_range passes;
 			if (!layer_entry)
 				return;
@@ -403,7 +409,7 @@ static void port_level_material(DWORD parameters, unsigned const material_switch
 			for (pass = 0; pass < passes.count; pass++)
 			{
 				unsigned char const *pass_entry = port_level_entry_of(port_level_table_of(template_tables + 0x10),
-					passes.first + pass, 10);
+					passes.first + pass, PORT_LEVEL_PASS_BYTES);
 				if (!pass_entry)
 					return;
 				port_level_material_pass(&use, template_tables, pass_entry, lod != 0);
@@ -708,7 +714,7 @@ void port_level_state_of(D3DPIXELSHADERDEF *program, struct D3DBaseTexture *text
 int port_level_menus(void)
 {
 	unsigned char const *kind = port_level_at((DWORD)(uintptr_t)port_level_scenario + 0x10, 2);
-	return kind && port_level_word(kind) == 2;
+	return kind && port_word16(kind) == 2;
 }
 
 int port_level_arrived(void)
@@ -751,8 +757,8 @@ static void port_level_walk(void)
 		if (group == PORT_LEVEL_SHADER && (at = port_level_at(data, 0x4c)))
 		{
 			/* a material, and its secondary color mode and material switch (shader_pass_set) */
-			material_switches[0] = port_level_word(at + 0x3e);
-			material_switches[1] = port_level_word(at + 0x40);
+			material_switches[0] = port_word16(at + 0x3e);
+			material_switches[1] = port_word16(at + 0x40);
 			port_level_material(port_level_dword(at + 0x24), material_switches);
 		}
 		else if (group == PORT_LEVEL_PARTICLE)

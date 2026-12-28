@@ -45,7 +45,7 @@ struct port_file
 	off_t copy_length; /* a map's copy: the length the game gives its file; else 0 */
 	off_t promised;  /* that length, where the file itself is shorter (port_length_costs) */
 	int beside;      /* such a file's descriptor for the flushes beside the game, or -1 */
-	char *lasting_path; /* any file but a save's: its name on the host, */
+	char *lasting_path; /* any file but a save that is written: its name on the host, */
 	int lasting_flags;  /* how to open it anew after its disk was away (lost_files.c), */
 	int returns;     /* and how often a disk had come back when it was opened */
 	uint64_t sum;    /* of what the game wrote to it from its beginning on, */
@@ -66,6 +66,8 @@ struct port_file
 	char *gathered;  /* what one written in place is to hold, until written out; NULL without */
 	off_t gathered_size; /* stays positive until close if the lock was made */
 	pthread_mutex_t gathered_lock;
+	char *kept;      /* what a file of a save is to hold, for a disk that goes away before it is whole; NULL without */
+	off_t kept_size;
 	struct port_file *next_save; /* the open files with a side file */
 };
 
@@ -135,10 +137,21 @@ void port_save_gather(struct port_file *file, const char *host_path);
    to the file first. Return 0 if the caller must now write the current
    buffer to the file, or -1 if writing the gathered bytes fails. */
 int port_save_gathered_write(struct port_file *file, const void *buffer, DWORD size);
-/* what was gathered, into the file; later writes go there too. The memory
-   goes even on failure. 0, or errno's number */
+/* what was gathered, into the file; later writes go there too. 0, or errno's
+   number: then the file is not whole unless port_save_written_again helps */
 int port_save_gathered_out(struct port_file *file);
 int port_save_release_room(struct port_file *file);
+/* puts bytes that were just written to the file into what is kept of it in memory. The file's position is behind them
+   (save_lost_disk.c) */
+void port_save_kept_write(struct port_file *file, const void *bytes, DWORD size);
+/* gives what is kept of the file in memory the file's new length, with zeros at a longer end. Gives it up if it is more than
+   PORT_SAVE_IN_MEMORY or there is no memory for it (save_lost_disk.c) */
+void port_save_kept_length(struct port_file *file, off_t length);
+/* Writes a save out again from what is kept of it in memory, after a call on the file that failed with errno for a lost
+   disk. Waits first if the disk of the maps' copies is away too; else the save's own disk has to be back already. All that
+   the game has written so far goes to a new side file, or over a file that is written in place, and that one is open then
+   at the same position. Returns 1 if the call may be tried again; else 0, with errno as it was. */
+int port_save_written_again(struct port_file *file);
 int port_side_finish(struct port_file *file, int error);
 void port_side_forget(struct port_file *file);
 void port_save_file_end(struct port_file *file, int error);
@@ -148,6 +161,19 @@ void port_save_remove_waiting(const char *host_path);
 void port_save_not_made_forget(void);
 
 /* ---- what the files about the saves ask each other ---- */
+
+/* the largest file of a save that is taken into memory: more than a campaign */
+#define PORT_SAVE_IN_MEMORY 0x400000
+/* An open file's bytes from its beginning, and their number: NULL where they are too many or cannot be read. The caller
+   frees them (save_full_disk.c). */
+char *port_save_read_whole(int from, off_t *size);
+/* writes them to a file from its position on: 0, or errno's number, ENOSPC for a write that takes nothing
+   (save_full_disk.c) */
+int port_save_write_whole(int to, const char *bytes, off_t size);
+/* begins to keep in memory what a new side file holds: the bytes of the open file FROM, or none (-1) (save_lost_disk.c) */
+void port_save_keep(struct port_file *file, int from);
+/* the side file made anew with the bytes kept of it: its descriptor, or -1 with errno set (saves.c) */
+int port_side_make_anew(const struct port_file *file);
 
 /* a save's folder on the host: the newer files that a program that ended has
    left beside the save's own put in their places (saves.c). 0, or -1 where a

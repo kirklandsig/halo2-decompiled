@@ -17,6 +17,10 @@ and saves need 2 GiB beside it. If you move or delete the image, the app says so
 An image in a cloud cannot be played from: copy it into the phone's own storage first. The app also says when a file is
 no image of this game, is packed (ZIP, 7z, CSO, CHD) or is not whole.
 
+The menu shows a film when nobody touches it for 75 seconds. If a small black square stands there for a moment instead,
+the image probably has a short black film in that film's place, as some that were made smaller do. The report
+([Share a report](#share-a-report)) says how long each film is that the game opened.
+
 **Copy the files out of the disc image** makes a copy instead, for example when the image is on a slow card. It takes
 about 4.5 GB and some minutes, and can be stopped and carried on like the copy of a folder. After it you can delete the
 image.
@@ -105,9 +109,9 @@ can only be skipped once the menu has loaded.
   or hold it to use something or get in a vehicle. Hold **Crouch** or tap
   **Zoom**. Labels assume the game's default controls.
 
-The app's first page has a button **Settings** with four choices: the wide picture, the picture stretched over the whole
-screen, the buttons of a controller, and aiming by tilting the phone. All are off or as usual until you change them, and
-a change counts from the next start of the game.
+The app's first page has a button **Settings** with five choices: the wide picture, the picture stretched over the whole
+screen, the buttons of a controller, the controller that the game shows in its pictures, and aiming by tilting the
+phone. All are off or as usual until you change them, and a change counts from the next start of the game.
 
 ### The wide picture
 
@@ -117,7 +121,8 @@ below, and two players on one screen sit side by side. The menus, the letters an
 the console.
 
 The picture is always whole. On a phone that is longer than 16:9 narrow bars stay at the sides, since the game never
-drew anything wider. The touch buttons lie over the edges of the wide picture and leave its middle free.
+drew anything wider, unless you also stretch the picture (below). The touch buttons lie over the edges of the wide
+picture and leave its middle free.
 
 ### Stretch over the whole screen
 
@@ -147,6 +152,12 @@ The console's controller had a white and a black button, and today's controllers
 (L1 or LB) stands for white, which is the light, and the right one (R1 or RB) for black, the next kind of grenade. A
 controller whose buttons Android does not know shows them as Button 1, Button 2 and so on, and you can give it all
 twelve here.
+
+### The controller in the game's pictures
+
+The console came with a big controller first and with a slimmer one later. The sign-in screen and two pages of the
+game's settings show the big one. Tick **Show the slim controller** and tap **OK** to see the slim one there. Nothing
+else changes.
 
 ### Aim by tilting the phone
 
@@ -188,9 +199,11 @@ On the first page, tap **Share report** before starting another game.
 The app opens Android's share sheet with the build, phone model, Android
 version, page size, graphics details and filtered diagnostics from the
 last run. It says what lay on the two places in memory that the game
-needs, and after a start without room for the game it lists the ranges in
-use below 4 GB. File names of yours are left out. Please send the whole
-text: some programs cut a long one. Nothing is sent automatically.
+needs, where the sound goes, and of each film that the game opened its size,
+its length, its sound and how far it was played, or why it did not open.
+After a start without room for the game it lists the ranges in use below
+4 GB. File names of yours are left out. Please send the whole text: some
+programs cut a long one. Nothing is sent automatically.
 
 The app asks for no network access and collects no analytics. Its only
 declared permission is vibration for gamepads. The picker gives it read

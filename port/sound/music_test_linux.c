@@ -22,8 +22,17 @@ enum { music_kind = 0x161 }; /* the format's number in the music's header */
 
 /* An open decoder, whose record music_linux.c does not look into: the block
    that waits for the next one, and the one whose sound can be taken (-1:
-   none). */
-struct context { int channels, rate, bits, block, opened; uint8_t settings[settings_bytes]; long held, ready; };
+   none). LEAVES_OUT counts the blocks at the start whose sound it keeps to
+   itself. After a drain FADING says that READY is not whole. */
+struct context {
+    int channels, rate, bits, block, opened, leaves_out, fading;
+    uint8_t settings[settings_bytes];
+    long held, ready;
+};
+/* In the fifth byte of the settings: a block waits for the next one. */
+enum { settings_options = 4, option_frames_cross_blocks = 2 };
+/* So many blocks at the start FFmpeg 6.1 leaves out by itself. */
+enum { lead_in_blocks = 2 };
 
 enum { media_audio = 1, codec_wma_v2 = 86024 };
 static const struct codec codec = {"wmav2", "stand-in", media_audio, codec_wma_v2};
@@ -45,8 +54,10 @@ EXPORT void *avcodec_alloc_context3(const struct codec *of)
     if (of != &codec)
         return NULL;
     struct context *c = calloc(1, sizeof(*c));
-    if (c)
+    if (c) {
         c->held = c->ready = -1;
+        c->leaves_out = getenv("MUSIC_STAND_IN_OLDER") ? 0 : lead_in_blocks;
+    }
     return c;
 }
 
@@ -94,6 +105,10 @@ EXPORT int av_opt_set_int(struct context *c, const char *name, int64_t number, i
 
 EXPORT int av_opt_set(struct context *c, const char *name, const char *text, int flags)
 {
+    if (!strcmp(name, "flags2") && !strcmp(text, "+skip_manual") && !flags) {
+        c->leaves_out = 0;
+        return 0;
+    }
     if (strcmp(name, "ch_layout") || flags || getenv("MUSIC_STAND_IN_OLDER"))
         return -1; /* the older versions have no such setting: their channels are a number */
     c->channels = !strcmp(text, "stereo") ? 2 : 1;
@@ -133,16 +148,32 @@ EXPORT int av_new_packet(struct block *b, int size)
     return b->data ? 0 : no_memory;
 }
 
-/* Accepts a block and makes the previous block ready for output.
-   Pass NULL at the end to make the last block ready. Returns 0 on
-   success. A wrong size or a fifth byte of 255 returns -1 and leaves
-   both blocks unchanged. */
+/* Whether a block is empty behind its head, which announces one frame. */
+static int is_head_alone(const struct block *b)
+{
+    int empty = b->data[0] == 1;
+    for (int i = 1; i < b->size; ++i)
+        empty &= !b->data[i];
+    return empty;
+}
+
+/* Accepts a block and makes the previous one ready for output. A block that is
+   empty behind its head brings no sound of its own. With settings by which no
+   block waits for the next, its own sound is ready at once. NULL drains the
+   decoder: the held block is lost, and as FFmpeg 6.1 does it gives a fading
+   sound in its place. Returns 0 on success. A wrong size or a fifth
+   byte of 255 returns -1 and leaves both blocks unchanged. */
 EXPORT int avcodec_send_packet(struct context *c, const struct block *b)
 {
     if (b && (b->size != c->block || b->data[4] == 255))
         return -1;
-    c->ready = c->held;
-    c->held = b ? (long)sound_le32(b->data) : -1;
+    c->fading = !b;
+    if (!b && getenv("MUSIC_STAND_IN_OLDER"))
+        c->held = -1;
+    long given = !b || is_head_alone(b) ? -1 : (long)sound_le32(b->data);
+    int waits = c->settings[settings_options] & option_frames_cross_blocks;
+    c->ready = waits || !b ? c->held : given;
+    c->held = given;
     return 0;
 }
 
@@ -166,6 +197,10 @@ EXPORT int avcodec_receive_frame(struct context *c, struct sound *s)
 {
     const char *kind = getenv("MUSIC_STAND_IN_KIND");
     empty(s);
+    if (c->ready >= 0 && c->leaves_out) {
+        --c->leaves_out;
+        c->ready = -1;
+    }
     if (c->ready < 0)
         return no_sound_yet;
     s->kind = kind ? atoi(kind) : format_float_planar;
@@ -178,7 +213,7 @@ EXPORT int avcodec_receive_frame(struct context *c, struct sound *s)
             *data = calloc(block_pairs * 2, sizeof(float));
         for (unsigned k = 0; k < block_pairs; ++k) {
             unsigned at = apart ? k : k * (unsigned)c->channels + (unsigned)channel;
-            int sample = value((unsigned)c->ready, k, channel);
+            int sample = value((unsigned)c->ready, k, channel) / (c->fading ? 2 : 1);
             if (floats)
                 ((float *)*data)[at] = (float)sample / 32768;
             else

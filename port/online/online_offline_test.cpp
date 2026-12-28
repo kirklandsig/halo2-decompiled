@@ -83,7 +83,7 @@ static void random_bytes(void)
 
 #ifndef PORT_ONLINE_NATIVE
 static const DWORD LOOPBACK_NETWORK_ORDER = 0x0100007f;
-enum { XNET_CONNECTED = 2, IPV4_ADDRESS_SIZE = 0x10, SHUTDOWN_BOTH = 2 };
+enum { XNET_CONNECTED = 2, IPV4_SOCKET_ADDRESS_BYTES = 16, SHUTDOWN_BOTH = 2 };
 
 /* no address, no key and no connection, and nothing starts */
 static void secure_layer(void)
@@ -124,11 +124,11 @@ static void socket_calls(void)
 	char bytes[4] = { 0, 0, 0, 0 };
 	int length = (int)sizeof(bytes);
 	check(ioctlsocket(5, FIONBIO, &argument) == -1, "ioctlsocket fails");
-	check(bind(5, NULL, IPV4_ADDRESS_SIZE) == -1, "bind fails");
-	check(connect(5, NULL, IPV4_ADDRESS_SIZE) == -1, "connect fails");
+	check(bind(5, NULL, IPV4_SOCKET_ADDRESS_BYTES) == -1, "bind fails");
+	check(connect(5, NULL, IPV4_SOCKET_ADDRESS_BYTES) == -1, "connect fails");
 	check(send(5, bytes, 4, 0) == -1, "send fails");
 	check(recv(5, bytes, 4, 0) == -1, "recv fails");
-	check(sendto(5, bytes, 4, 0, NULL, IPV4_ADDRESS_SIZE) == -1, "sendto fails");
+	check(sendto(5, bytes, 4, 0, NULL, IPV4_SOCKET_ADDRESS_BYTES) == -1, "sendto fails");
 	check(recvfrom(5, bytes, 4, 0, NULL, &length) == -1, "recvfrom fails");
 	check(setsockopt(5, SOL_SOCKET, SO_BROADCAST, bytes, 4) == -1, "setsockopt fails");
 	check(getsockopt(5, SOL_SOCKET, SO_RCVBUF, bytes, &length) == -1, "getsockopt fails");

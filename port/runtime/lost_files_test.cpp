@@ -2,7 +2,8 @@
    game has files open on it, and of its return (lost_files.c). main, at the
    end, has one function for each kind of file: the copies of the maps, which
    the game reads for as long as it runs, its checkpoints, the player's own
-   maps in a folder and in an image.
+   maps in a folder and in an image, calls that name a file or a save, and a
+   save that is written or read just then (save_lost_disk.c).
 
    The first part of this file is the disk. The linker puts its stand-ins for
    the host's calls in the runtime's way. While the disk is away it has no
@@ -12,19 +13,26 @@
 #include "test.h"
 #include "test_root.h"
 #include "host_paths.h"
+#include "host_waits.h"
+#include "../window/window.h"
 
-enum { HOST_NO_NAME = 2, HOST_FAILS = 5 }; /* ENOENT and EIO on both */
+enum { HOST_NO_NAME = 2, HOST_FAILS = 5, HOST_NO_ROOM = 28 }; /* ENOENT, EIO and ENOSPC on both */
 #ifdef __ELF__
 extern "C" int *__cdecl __errno_location(void);
 #define HOST_OPEN(prefix) prefix##open64
 #define HOST_READ(prefix) prefix##read
+#define HOST_READ_AT(prefix) prefix##pread64
 #define HOST_WRITE(prefix) prefix##write
 #define HOST_FLUSH(prefix) prefix##fsync
+#define HOST_CUT(prefix) prefix##ftruncate64
+#define HOST_CLOSE(prefix) prefix##close
 #ifdef PORT_ARM64_32
 #define HOST_STATUS(prefix) prefix##stat64
+#define HOST_FILE_STATUS(prefix) prefix##fstat64
 typedef long long host_count;
 #else
 #define HOST_STATUS(prefix) prefix##__stat64_time64
+#define HOST_FILE_STATUS(prefix) prefix##__fstat64_time64
 typedef int host_count;
 #endif
 static int host_error(int e)
@@ -37,9 +45,13 @@ extern "C" int *__cdecl _errno(void);
 extern "C" unsigned long *__cdecl __doserrno(void);
 #define HOST_OPEN(prefix) prefix##port_host_open
 #define HOST_READ(prefix) prefix##_read
+#define HOST_READ_AT(prefix) prefix##port_host_read_at
 #define HOST_WRITE(prefix) prefix##_write
 #define HOST_FLUSH(prefix) prefix##_commit
+#define HOST_CUT(prefix) prefix##port_host_ftruncate
+#define HOST_CLOSE(prefix) prefix##_close
 #define HOST_STATUS(prefix) prefix##port_host_stat
+#define HOST_FILE_STATUS(prefix) prefix##port_host_fstat
 typedef int host_count;
 static int host_error(int e)
 {
@@ -62,6 +74,8 @@ static volatile bool g_breaks_off;       /* it goes in the middle of the next wr
 static volatile bool g_loses_the_half;   /* what that write had done by then is not on it */
 static volatile bool g_fails;            /* it is there, and every read and write of its files fails */
 static volatile bool g_lacks_the_file;   /* it is there, and its files are not */
+static volatile bool g_fails_once;       /* it is there, and its next write fails, and nothing after it */
+static volatile bool g_is_full;          /* it is there, and has no room for a second file of a save */
 static volatile bool g_open[FILES], g_dead[FILES]; /* the files on it; those that were open as it went */
 static volatile int g_error = HOST_FAILS; /* what a read of a dead file gives */
 static volatile LONG g_flushes_of_dead;
@@ -97,13 +111,22 @@ extern "C" int __cdecl HOST_OPEN(__wrap_)(const char *path, int flags, unsigned 
 			g_away = g_back_at_once = false;
 		return host_error(HOST_NO_NAME);
 	}
+	if (g_is_full && strstr(path, ".port-new-"))
+		return host_error(HOST_NO_ROOM);
 	const int file = HOST_OPEN(__real_)(path, flags, mode);
 	if (file >= 0 && file < FILES)
-	{
 		g_open[file] = on_the_disk(path) == 1;
-		g_dead[file] = false;
-	}
 	return file;
+}
+
+/* Takes both marks of the file off, that it is open on the disk and that it is dead: the next file that is opened may get the
+   same number. */
+extern "C" int __cdecl HOST_CLOSE(__real_)(int file);
+extern "C" int __cdecl HOST_CLOSE(__wrap_)(int file)
+{
+	if (file >= 0 && file < FILES)
+		g_open[file] = g_dead[file] = false;
+	return HOST_CLOSE(__real_)(file);
 }
 
 extern "C" int __cdecl HOST_STATUS(__real_)(const char *path, void *status);
@@ -131,21 +154,12 @@ extern "C" host_count __cdecl HOST_READ(__wrap_)(int file, void *bytes, unsigned
 	return read_fails(file, size) ? host_error(g_error) : HOST_READ(__real_)(file, bytes, size);
 }
 
-#ifdef __ELF__
-/* (on Windows the runtime makes this call of the one above) */
-extern "C" host_count __cdecl __real_pread64(int file, void *bytes, unsigned int size, long long place);
-extern "C" host_count __cdecl __wrap_pread64(int file, void *bytes, unsigned int size, long long place)
+/* (on Windows the runtime makes pread of the call above, and reads a disc's image by this one) */
+extern "C" host_count __cdecl HOST_READ_AT(__real_)(int file, void *bytes, unsigned int size, long long place);
+extern "C" host_count __cdecl HOST_READ_AT(__wrap_)(int file, void *bytes, unsigned int size, long long place)
 {
-	return read_fails(file, size) ? host_error(HOST_FAILS) : __real_pread64(file, bytes, size, place);
+	return read_fails(file, size) ? host_error(HOST_FAILS) : HOST_READ_AT(__real_)(file, bytes, size, place);
 }
-#else
-/* a file in the image of the disc is read by this call */
-extern "C" host_count __cdecl __real_port_host_read_at(int file, void *bytes, unsigned int size, long long place);
-extern "C" host_count __cdecl __wrap_port_host_read_at(int file, void *bytes, unsigned int size, long long place)
-{
-	return read_fails(file, size) ? host_error(HOST_FAILS) : __real_port_host_read_at(file, bytes, size, place);
-}
-#endif
 
 extern "C" host_count __cdecl HOST_WRITE(__real_)(int file, const void *bytes, unsigned int size);
 extern "C" host_count __cdecl HOST_WRITE(__wrap_)(int file, const void *bytes, unsigned int size)
@@ -159,9 +173,27 @@ extern "C" host_count __cdecl HOST_WRITE(__wrap_)(int file, const void *bytes, u
 		g_dead[file] = true;
 		return half;
 	}
+	if (g_fails_once && g_open[file])
+	{
+		g_fails_once = false;
+		return host_error(HOST_FAILS);
+	}
 	if (!fails(file))
 		return HOST_WRITE(__real_)(file, bytes, size);
 	return g_swallows ? (host_count)size : host_error(HOST_FAILS);
+}
+
+/* a file's length, set and asked for */
+extern "C" int __cdecl HOST_CUT(__real_)(int file, long long length);
+extern "C" int __cdecl HOST_CUT(__wrap_)(int file, long long length)
+{
+	return fails(file) ? host_error(HOST_FAILS) : HOST_CUT(__real_)(file, length);
+}
+
+extern "C" int __cdecl HOST_FILE_STATUS(__real_)(int file, void *status);
+extern "C" int __cdecl HOST_FILE_STATUS(__wrap_)(int file, void *status)
+{
+	return fails(file) ? host_error(HOST_FAILS) : HOST_FILE_STATUS(__real_)(file, status);
 }
 
 extern "C" int __cdecl HOST_FLUSH(__real_)(int file);
@@ -175,17 +207,10 @@ extern "C" int __cdecl HOST_FLUSH(__wrap_)(int file)
 	return host_error(HOST_FAILS);
 }
 
-#ifdef __ELF__
-extern "C" int __cdecl close(int file);
-#define host_close close
-#else
-extern "C" int __cdecl _close(int file);
-#define host_close _close
-#endif
-
 enum {
-	AWAY_MS = 300,           /* how long the disk is away in pull_out_for_a_moment */
-	NO_WAIT_LIMIT_MS = 2000  /* a call that took less did not wait for a disk */
+	AWAY_MS = 300,                 /* how long the disk is away in pull_out_for_a_moment */
+	NO_WAIT_LIMIT_MS = 2000,       /* a call that waits for no disk takes less */
+	SAVE_NO_WAIT_LIMIT_MS = 10000  /* and so does a whole save, which has waits of its own for other programs */
 };
 
 /* the disk goes: every file that is open on it stays dead */
@@ -218,9 +243,17 @@ static void back_again(HANDLE thread)
 	CloseHandle(thread);
 }
 
+/* Puts every drive on one stick: what the test pulls out is no longer the folder of n: but the one that holds all drives'
+   folders. WHOLE gets the name of the first, to go back to it. */
+static void use_one_stick_for_all_drives(char *whole)
+{
+	test_copy(whole, g_folder);
+	g_folder[test_length(g_folder) - test_length("/n")] = 0;
+}
+
 /* ---- the game's files ---- */
 
-enum { HEADER = 0x800, PIECE = 0x1000, MAP = 0x100000 };
+enum { HEADER = 0x800, PIECE = 0x1000, COPY_WRITE_BYTES = 0x100000 };
 static const char g_copy[] = "n:\\cache003.map", g_checkpoint[] = "n:\\savegame0.bin";
 static char g_page[PIECE];
 
@@ -261,26 +294,27 @@ static HANDLE open_lasting(const char *name, DWORD flags)
 	return file;
 }
 
-/* a read of the map's copy after each of Linux's own errors for a network that was down. A Windows program has the
-   error of any lost disk (HOST_FAILS) for all of them */
+#ifdef __ELF__
+/* a read of the map's copy after three of Linux's own errors for a network that was down */
 static void check_network_errors(HANDLE file)
 {
-#ifdef __ELF__
 	static const int network_errors[] = {110, 112, 107}; /* ETIMEDOUT, EHOSTDOWN, ENOTCONN */
 	bool good = true;
-	for (int i = 0; i < 3; i++)
+	for (int error : network_errors)
 	{
 		pull_out();
 		g_away = false;
-		g_error = network_errors[i];
+		g_error = error;
 		good = reads(file, 5 * PIECE, 'f') && good;
 	}
 	g_error = HOST_FAILS;
 	TEST_CHECK("ReadFile", "a network that was down, in Linux's own words for it", good);
-#else
-	(void)file;
-#endif
 }
+#else
+/* Nothing to check on Windows. A program there gets one error for every lost disk, also for one on a network, and the other
+   checks go through that one (HOST_FAILS). */
+static void check_network_errors(HANDLE) {}
+#endif
 
 /* a map's copy that the game reads: right once the disk is back, however it went */
 static void copy_is_read_on()
@@ -314,7 +348,7 @@ static void copy_is_read_on()
 /* the game makes a copy anew when one write of it fails: what was written before may be lost */
 static void copy_in_the_making_begins_anew()
 {
-	static char piece[MAP];
+	static char piece[COPY_WRITE_BYTES];
 	DWORD done;
 	const HANDLE file = open_lasting(g_copy, FILE_FLAG_NO_BUFFERING);
 	HANDLE back = pull_out_for_a_moment();
@@ -360,7 +394,7 @@ static void writes_that_only_seem_to_work()
 /* a disk that goes away can keep a flush for a long time: the game's file thread must not stand still for that */
 static void flush_that_stays_with_the_old_disk()
 {
-	static char piece[MAP];
+	static char piece[COPY_WRITE_BYTES];
 	DWORD done;
 	const HANDLE file = open_lasting(g_copy, FILE_FLAG_NO_BUFFERING);
 	bool good = true;
@@ -386,7 +420,7 @@ static void spoil_the_start(const char *name)
 	port_host_path(name, path, sizeof(path));
 	const int file = HOST_OPEN(__real_)(path, 1 /* to write */, 0);
 	HOST_WRITE(__real_)(file, "lost", 4);
-	host_close(file);
+	HOST_CLOSE(__real_)(file);
 }
 
 /* a checkpoint is not flushed: part of it may be lost, and the game must not go back to half of one */
@@ -420,80 +454,48 @@ static void checkpoint_is_not_trusted()
 	DeleteFileA(g_checkpoint);
 }
 
-/* the player's own maps: the game reads them only to copy one, and plays on without */
-static void own_files_wait_with_the_copies()
+/* the player's own maps: the game reads them only to copy one, and plays on without. The copy of the game is a folder or the
+   image of a disc, both of which disc_checks.py makes on one stick */
+static void own_files_wait_with_the_copies(const char *copy)
 {
-	char data[1200], whole[1100];
-	CreateDirectoryA("n:\\data", NULL);
-	CloseHandle(open_lasting("n:\\data\\own.map", FILE_ATTRIBUTE_NORMAL));
-	test_copy(whole, g_folder);
-	test_copy(data, g_folder);
-	test_copy(data + test_length(data), "/data");
-	setenv("HALO2_PORT_DRIVE_D", data, 1);
-	const HANDLE file = test_open("d:\\own.map", GENERIC_READ, OPEN_EXISTING);
-	const bool before = reads(file, 0, 'a');
-	test_copy(g_folder, data); /* a disk of their own */
-	pull_out();
-	const bool away = reads(file, PIECE, 'b');
-	TEST_CHECK("ReadFile", "one of the player's own maps whose disk alone is away: the read fails, and does not wait for it",
-		before && !away);
-	const HANDLE none = test_open("d:\\own.map", GENERIC_READ, OPEN_EXISTING);
-	TEST_CHECK("CreateFileA", "and so does an open", none == INVALID_HANDLE_VALUE);
-	g_away = false;
-	TEST_CHECK("ReadFile", "and is right once the disk is there", reads(file, PIECE, 'b'));
+	static const char stick[] = "/stick";
+	char whole[1100], own[1200];
+	use_one_stick_for_all_drives(whole);
+	test_copy(own, g_folder);
+	test_copy(own + test_length(own), stick);
+	test_copy(own + test_length(own), copy);
+	setenv("HALO2_PORT_DRIVE_D", own, 1);
+	own[test_length(own) - test_length(copy)] = 0; /* a stick of its own */
+	printf("the player's copy of the game: %s\n", copy);
 
-	test_copy(g_folder, whole); /* the disk of the copies */
+	HANDLE file = test_open("d:\\maps\\own.map", GENERIC_READ, OPEN_EXISTING);
+	const bool before = reads(file, 0, 'a');
 	HANDLE back = pull_out_for_a_moment();
-	TEST_CHECK("ReadFile", "one on the disk of the copies: the read waits for it, and is right", reads(file, 2 * PIECE, 'c'));
+	TEST_CHECK("ReadFile", "one of the player's own maps, on the disk of the copies: the read waits for it, and is right",
+		before && reads(file, 2 * PIECE, 'c'));
 	back_again(back);
+	DWORD done = 0;
+	const bool good = ReadFile(file, g_page, PIECE, &done, NULL) && done == PIECE && page_is('d');
+	TEST_CHECK("ReadFile", "and the next one goes on behind it", good);
 	back = pull_out_for_a_moment();
-	const HANDLE other = test_open("d:\\own.map", GENERIC_READ, OPEN_EXISTING);
-	TEST_CHECK("CreateFileA", "and so does an open", other != INVALID_HANDLE_VALUE && reads(other, 0, 'a'));
+	const HANDLE other = test_open("d:\\maps\\own.map", GENERIC_READ, OPEN_EXISTING);
+	TEST_CHECK("CreateFileA", "an open waits too", other != INVALID_HANDLE_VALUE && reads(other, 0, 'a'));
 	back_again(back);
 	CloseHandle(other);
-	CloseHandle(file);
-	setenv("HALO2_PORT_DRIVE_D", "", 1);
-	DeleteFileA("n:\\data\\own.map");
-	RemoveDirectoryA("n:\\data");
-}
 
-/* whether the next page of the image's map is read, by two of its letters */
-static bool reads_image_page(HANDLE file)
-{
-	DWORD done = 0;
-	test_fill(g_page, 0, sizeof(g_page));
-	return ReadFile(file, g_page, PIECE, &done, NULL) && done == PIECE && g_page[0] == 'd' && g_page[3] == 'h';
-}
-
-/* the same maps in the image of the player's disc, n:\stick\disc.iso, which disc_checks.py has made */
-static void image_waits_with_the_copies()
-{
-	static const char map[] = "d:\\maps\\a.map";
-	char image[1200], stick[1100], whole[1100];
-	test_copy(whole, g_folder);
-	test_copy(stick, g_folder);
-	test_copy(stick + test_length(stick), "/stick");
-	test_copy(image, stick);
-	test_copy(image + test_length(image), "/disc.iso");
-	test_copy(g_folder, stick); /* a disk of its own */
-	setenv("HALO2_PORT_DRIVE_D", image, 1);
-	const HANDLE file = test_open(map, GENERIC_READ, OPEN_EXISTING);
-	const bool before = reads_image_page(file);
+	test_copy(g_folder, own);
 	pull_out();
 	const DWORD begun = GetTickCount();
-	DWORD done;
-	const bool away = SetFilePointer(file, 0, NULL, FILE_BEGIN) == 0 && ReadFile(file, g_page, PIECE, &done, NULL);
-	TEST_CHECK("ReadFile", "a map in the image of the disc whose disk alone is away: the read fails, and does not wait for it",
-		before && !away && GetTickCount() - begun < NO_WAIT_LIMIT_MS);
+	const bool away = reads(file, PIECE, 'b');
+	const HANDLE none = test_open("d:\\maps\\own.map", GENERIC_READ, OPEN_EXISTING);
+	const bool waited = GetTickCount() - begun >= NO_WAIT_LIMIT_MS;
+	TEST_CHECK("ReadFile", "on a disk of its own, which is away: the read fails, and does not wait for it", before && !away && !waited);
+	TEST_CHECK("CreateFileA", "and so does an open", none == INVALID_HANDLE_VALUE);
 	g_away = false;
-	TEST_CHECK("ReadFile", "and is right once the disk is there", reads_image_page(file));
-	test_copy(g_folder, whole); /* the disk of the copies */
-	HANDLE back = pull_out_for_a_moment();
-	const bool good = SetFilePointer(file, 0, NULL, FILE_BEGIN) == 0 && reads_image_page(file);
-	TEST_CHECK("ReadFile", "one on the disk of the copies: the read waits for it, and is right", good);
-	back_again(back);
+	TEST_CHECK("ReadFile", "and is right once the disk is there", reads(file, PIECE, 'b') && reads(file, 7 * PIECE, 'h'));
 	CloseHandle(file);
 	setenv("HALO2_PORT_DRIVE_D", "", 1);
+	test_copy(g_folder, whole);
 }
 
 /* a file such as a font: the system may still answer for a part of it after its disk went */
@@ -510,6 +512,252 @@ static void dead_file_seems_to_work()
 	CloseHandle(copy);
 	DeleteFileA(g_checkpoint);
 	DeleteFileA(g_copy);
+}
+
+/* the window's own part: the times it was asked to answer on the game's thread */
+static DWORD g_game_thread;
+static volatile LONG g_answers;
+
+int PORT_WINDOW_CALL port_window_answer(void)
+{
+	if (GetCurrentThreadId() == g_game_thread)
+		_InterlockedIncrement(&g_answers);
+	return 0;
+}
+
+static volatile bool g_read_done;
+
+static DWORD WINAPI read_beside_the_game(void *file)
+{
+	g_read_done = reads((HANDLE)file, PIECE, 'b');
+	return 0;
+}
+
+/* no frame comes while the game waits for a disk, and without one the window would answer nobody */
+static void window_answers_meanwhile()
+{
+	const HANDLE file = open_lasting(g_copy, FILE_FLAG_NO_BUFFERING);
+	g_game_thread = GetCurrentThreadId();
+	SwitchToThread();
+	TEST_CHECK("SwitchToThread", "with every disk there the game's waits ask nothing of the window", !g_answers &&
+		!port_host_disk_away());
+	HANDLE back = pull_out_for_a_moment();
+	const bool good = reads(file, 0, 'a');
+	TEST_CHECK("ReadFile", "a read of the game's own thread that waits for a disk: the window answers", good && g_answers > 0);
+	back_again(back);
+
+	pull_out();
+	const HANDLE reader = CreateThread(NULL, 0, read_beside_the_game, file, 0, NULL);
+	while (!port_host_disk_away())
+		Sleep(1);
+	g_answers = 0;
+	for (int i = 0; i < 10; i++)
+		SwitchToThread();
+	TEST_CHECK("SwitchToThread", "the game's loop until another thread has read: the window answers at each turn",
+		g_answers == 10 && !g_read_done);
+	g_away = false;
+	WaitForSingleObject(reader, INFINITE);
+	CloseHandle(reader);
+	TEST_CHECK("port_host_disk_away", "with the disk back nothing waits any more", g_read_done && !port_host_disk_away());
+	CloseHandle(file);
+	DeleteFileA(g_copy);
+}
+
+#include "lost_files_test_saves.h"
+
+/* calls that name a file or a folder of a disk that the game waits for */
+static bool folder_is_made() { return CreateDirectoryA("n:\\new", NULL) != 0; }
+static bool folder_is_there() { return GetFileAttributesA("n:\\new") == FILE_ATTRIBUTE_DIRECTORY; }
+static bool folder_is_removed() { return RemoveDirectoryA("n:\\new") != 0; }
+static bool file_is_deleted() { return DeleteFileA(g_copy) != 0; }
+static bool file_is_found()
+{
+	WIN32_FIND_DATA found;
+	const HANDLE search = FindFirstFileA("n:\\cache*.map", &found);
+	return search != INVALID_HANDLE_VALUE && CloseHandle(search);
+}
+static bool room_is_told()
+{
+	ULARGE_INTEGER available, total, room;
+	return GetDiskFreeSpaceExA("n:\\", &available, &total, &room) && total.QuadPart;
+}
+
+/* each of these calls finds nothing while the disk is away, and the game would take that for the truth */
+static void names_wait()
+{
+	static const struct
+	{
+		const char *call;
+		bool (*works)();
+	} calls[] = {{"CreateDirectoryA", folder_is_made}, {"GetFileAttributesA", folder_is_there}, {"FindFirstFileA", file_is_found},
+		{"GetDiskFreeSpaceExA", room_is_told}, {"DeleteFileA", file_is_deleted}, {"RemoveDirectoryA", folder_is_removed}};
+	CloseHandle(open_lasting(g_copy, FILE_ATTRIBUTE_NORMAL));
+	for (const auto &one : calls)
+	{
+		HANDLE back = pull_out_for_a_moment();
+		g_answers = 0;
+		const bool good = one.works() && g_answers > 0;
+		TEST_CHECK(one.call, "a call that names something on a disk that is away: it waits, and has the right answer", good);
+		back_again(back);
+	}
+}
+
+/* ---- a save ---- */
+
+/* where the disk goes away while a save is written, in the game's order (signed_file_write_work, saved_game_file_tasks.cpp) */
+enum { BEFORE_THE_OPEN, BEFORE_THE_BODY, IN_THE_BODY, BEFORE_THE_HEADER, BEFORE_THE_FLUSH, BEFORE_THE_CLOSE, STAYS };
+static char g_campaign[300];
+
+/* writes a save with a header of the letter VALUE and a body of the next one; false where the game hears of a failure */
+static bool save_written(char value, int away)
+{
+	HANDLE back = NULL;
+	if (away == BEFORE_THE_OPEN)
+		back = pull_out_for_a_moment();
+	const HANDLE file = test_open(g_campaign, GENERIC_WRITE, OPEN_ALWAYS);
+	bool good = file != INVALID_HANDLE_VALUE && writes(file, 0, 0);
+	if (away == BEFORE_THE_BODY)
+		back = pull_out_for_a_moment();
+	g_breaks_off = away == IN_THE_BODY;
+	for (int i = 1; i < 8; i++)
+		good = good && writes(file, i * PIECE, (char)(value + 1));
+	if (away == BEFORE_THE_HEADER)
+		back = pull_out_for_a_moment();
+	good = good && writes(file, 0, value);
+	if (away == BEFORE_THE_FLUSH)
+	{
+		back = pull_out_for_a_moment();
+		FlushFileBuffers(file);
+	}
+	if (away == BEFORE_THE_CLOSE)
+		back = pull_out_for_a_moment();
+	if (file != INVALID_HANDLE_VALUE)
+		CloseHandle(file);
+	if (back)
+		back_again(back);
+	return good;
+}
+
+static bool save_is(char value)
+{
+	const HANDLE file = test_open(g_campaign, GENERIC_READ, OPEN_EXISTING);
+	bool good = file != INVALID_HANDLE_VALUE && GetFileSize(file, NULL) == 8 * PIECE && reads(file, 0, value);
+	for (int i = 1; i < 8; i++)
+		good = good && reads(file, i * PIECE, (char)(value + 1));
+	if (file != INVALID_HANDLE_VALUE)
+		CloseHandle(file);
+	return good;
+}
+
+/* Whether the save's folder has two files. So many has a finished save, the campaign's file and the save's name, and one more
+   would be left over from a write. Which files they are is not looked at here. */
+static bool save_has_two_files()
+{
+	char all[300];
+	WIN32_FIND_DATA found;
+	int files = 0;
+	test_copy(all, g_campaign);
+	test_copy(all + test_length(all) - test_length("auxilary.bin"), "*");
+	const HANDLE search = FindFirstFileA(all, &found);
+	if (search == INVALID_HANDLE_VALUE)
+		return false;
+	do
+		files += !(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY);
+	while (FindNextFileA(search, &found));
+	CloseHandle(search);
+	return files == 2;
+}
+
+static const struct
+{
+	int away;
+	const char *what;
+} g_save_steps[] = {
+	{BEFORE_THE_OPEN, "a save on the disk of the copies that goes away before the file is opened: written once it is back"},
+	{BEFORE_THE_BODY, "the same before its body is written"},
+	{IN_THE_BODY, "the same in the middle of a write, and it is back at once"},
+	{BEFORE_THE_HEADER, "the same before its header is written: the body may be lost, and is written again"},
+	{BEFORE_THE_FLUSH, "the same before it is flushed"},
+	{BEFORE_THE_CLOSE, "the same before it is closed"}};
+enum { SAVE_STEPS = sizeof(g_save_steps) / sizeof(g_save_steps[0]) };
+
+/* a disk with no room for a second file: the save is written over the old one, and neither is whole as the disk goes away */
+static void save_over_the_old_one_waits()
+{
+	g_is_full = true;
+	bool all_good = save_written('a', STAYS) && save_is('a');
+	for (int i = 0; i < SAVE_STEPS; i++)
+	{
+		const char value = (char)('c' + 2 * i);
+		const bool good = save_written(value, g_save_steps[i].away) && save_is(value) && save_has_two_files();
+		if (!good)
+			printf("written over the old save: %s: no\n", g_save_steps[i].what);
+		all_good = all_good && good;
+	}
+	g_is_full = false;
+	TEST_CHECK("WriteFile", "the same with no room for a second file, so that the old save is written over", all_good);
+}
+
+/* a disk that is there and fails is not waited for. (output_checks.py looks for the line that tells the player) */
+static void save_over_the_old_one_fails()
+{
+	g_is_full = true;
+	const HANDLE over = test_open(g_campaign, GENERIC_WRITE, OPEN_ALWAYS);
+	const bool taken = writes(over, 0, 'Z');
+	g_fails_once = true;
+	CloseHandle(over);
+	g_is_full = false;
+	TEST_CHECK("CloseHandle", "one to be written over the old save, whose write fails on a disk that is there: it is not tried again",
+		taken && !g_fails_once && !save_is('Z'));
+}
+
+/* the game saves a campaign once, as the player leaves the level, and does not try again */
+static void save_waits_with_the_copies()
+{
+	char whole[1100];
+	use_one_stick_for_all_drives(whole);
+	names_wait_with_the_copies();
+	XCreateSaveGame("u:\\", L"lost", CREATE_NEW, 0, g_campaign, 256);
+	test_copy(g_campaign + test_length(g_campaign), "auxilary.bin");
+	TEST_CHECK("WriteFile", "a save on a disk that stays", save_written('A', STAYS) && save_is('A') && save_has_two_files());
+	for (int i = 0; i < SAVE_STEPS; i++)
+	{
+		const char value = (char)('C' + 2 * i);
+		const bool good = save_written(value, g_save_steps[i].away);
+		TEST_CHECK("WriteFile", g_save_steps[i].what, good && save_is(value) && save_has_two_files());
+	}
+	save_over_the_old_one_waits();
+	save_written('M', STAYS);
+
+	HANDLE file = test_open(g_campaign, GENERIC_WRITE, OPEN_ALWAYS);
+	HANDLE back = pull_out_for_a_moment();
+	const bool part = writes(file, 0, 'M');
+	back_again(back);
+	CloseHandle(file);
+	TEST_CHECK("WriteFile", "one that is written in part keeps the rest of the old one", part && save_is('M'));
+
+	file = test_open(g_campaign, GENERIC_READ, OPEN_EXISTING);
+	const bool before = reads(file, 0, 'M');
+	back = pull_out_for_a_moment();
+	TEST_CHECK("ReadFile", "a save that is read as the disk goes away: the read waits, and is right",
+		before && reads(file, PIECE, 'N') && reads(file, 7 * PIECE, 'N'));
+	back_again(back);
+	CloseHandle(file);
+
+	/* a disk of the saves alone: the game goes on, and has words of its own for a save that failed */
+	port_host_path("u:", g_folder, sizeof(g_folder));
+	const HANDLE other = test_open(g_campaign, GENERIC_WRITE, OPEN_ALWAYS);
+	pull_out();
+	const DWORD begun = GetTickCount();
+	const bool written = writes(other, 0, 'X');
+	CloseHandle(other);
+	TEST_CHECK("WriteFile", "a save whose disk alone is away: the write fails, and does not wait for it",
+		!written && GetTickCount() - begun < SAVE_NO_WAIT_LIMIT_MS);
+	g_away = false;
+	TEST_CHECK("WriteFile", "and the save before it is still there", save_is('M'));
+	save_over_the_old_one_fails();
+	test_copy(g_folder, whole);
+	XDeleteSaveGame("u:\\", L"lost");
 }
 
 /* no call may wait for a disk that is there */
@@ -553,7 +801,7 @@ static bool other_copy_takes_the_folder()
 {
 	const int file = HOST_OPEN(__real_)(g_folder, 0, 0);
 	const bool took = file >= 0 && flock(file, 2 | 4 /* alone, no wait */) == 0;
-	close(file);
+	HOST_CLOSE(__real_)(file);
 	return took;
 }
 
@@ -583,7 +831,7 @@ static void folder_is_locked_again()
 	DeleteFileA(g_copy);
 }
 #else
-/* (the runtime tries the lock again on Linux alone) */
+/* (only the Linux disk of this test loses a lock) */
 static void folder_is_locked_again()
 {
 }
@@ -599,9 +847,12 @@ int main()
 	writes_that_only_seem_to_work();
 	flush_that_stays_with_the_old_disk();
 	checkpoint_is_not_trusted();
-	own_files_wait_with_the_copies();
-	image_waits_with_the_copies();
+	own_files_wait_with_the_copies("/copy");
+	own_files_wait_with_the_copies("/disc.iso");
 	dead_file_seems_to_work();
+	window_answers_meanwhile();
+	names_wait();
+	save_waits_with_the_copies();
 	failing_disk();
 	folder_is_locked_again();
 	printf("done %s\n", test_failures ? "with failures" : "ok");

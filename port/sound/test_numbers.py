@@ -173,9 +173,11 @@ def decay_time(heard, hz):
         if step < steps[0] / 316:  # 25 dB below the first measurement
             break
         levels.append(10 * math.log10(step))
-    middle, mean = (len(levels) - 1) / 2, sum(levels) / len(levels)
+    if len(levels) <= 2:
+        return 0
+    middle = (len(levels) - 1) / 2
     slope = sum((i - middle) * level for i, level in enumerate(levels)) / sum((i - middle) ** 2 for i in range(len(levels)))
-    return -60 * .05 / slope if len(levels) > 2 else 0
+    return -60 * .05 / slope
 
 
 def loop_level(word, inverse, hz):
@@ -188,11 +190,16 @@ def loop_level(word, inverse, hz):
 
 
 def peak_gain(hz, middle, db, quality):
-    """Return the gain at HZ of the cookbook's peaking filter as a complex number."""
+    """Return the gain at HZ of the peaking filter that sound_peak_set (filter.c) makes, as a complex number.
+    It is the one of the Audio EQ Cookbook, with a gain of DB in the middle of its band."""
     turn, height = 2 * math.pi * middle / 48000, 10 ** (db / 40)
     alpha, z = math.sin(turn) / (2 * quality), cmath.exp(-2j * math.pi * hz / 48000)
     around = 1 - 2 * math.cos(turn) * z + z * z
     return (around + alpha * height * (1 - z * z)) / (around + alpha / height * (1 - z * z))
+
+
+TONE_AMPLITUDE = 8000           # of the tones that numbers_test.c makes (loud)
+SMALL = 1 / 256                 # distortion.c's, which bounds the gain: near 0 a sample comes out 16 times as loud
 
 
 def radio_tone(settings, size, hz, harmonic):
@@ -201,7 +208,7 @@ def radio_tone(settings, size, hz, harmonic):
     size *= abs(peak_gain(hz, before[0], before[1], before[2] / 1000)) / 32768
     samples_per_cycle = 4800
     wave = [size * math.sin(2 * math.pi * i / samples_per_cycle) for i in range(samples_per_cycle)]
-    bent = [x / math.sqrt(abs(x) + 1 / 256) for x in wave]
+    bent = [x / math.sqrt(abs(x) + SMALL) for x in wave]
     part = sum(x * math.sin(2 * math.pi * harmonic * i / samples_per_cycle)
                for i, x in enumerate(bent)) / (samples_per_cycle / 2)
     return 32768 * level * part * abs(peak_gain(hz * harmonic, after[0], after[1], after[2] / 1000))
@@ -271,7 +278,7 @@ def pitches(numbers):
 
 def levels(numbers):
     whole = numbers.tone("volume", 1000, 0)
-    numbers.compare("full level", "dB", WITHIN_DB, [(0, 0, tone_db(whole, 8000))])
+    numbers.compare("full level", "dB", WITHIN_DB, [(0, 0, tone_db(whole, TONE_AMPLITUDE))])
     for what, name, more, lost in (("volume", "a stream's volume", (), 0), ("bus", "a buffer's volume", (), 0),
                                    ("send", "a send to one side", (6,), 0),
                                    ("send", "a send to the centre, on two speakers", (2,), 10 * math.log10(.5))):
@@ -357,9 +364,11 @@ def radio(numbers):
     for settings in RADIOS:
         for hz in (300, 1000):
             heard = numbers.heard("radio", 48000, hz, *settings)
-            rows += [(f"{settings[0]} at {hz} Hz, harmonic {harmonic}", tone_db(radio_tone(settings, 8000, hz, harmonic), 8000),
-                      tone_db(tone_level(heard, hz * harmonic), 8000)) for harmonic in (1, 3, 5)]
+            for harmonic in (1, 3, 5):
+                rows.append((f"{settings[0]} at {hz} Hz, harmonic {harmonic}",
+                             tone_db(radio_tone(settings, TONE_AMPLITUDE, hz, harmonic), TONE_AMPLITUDE),
+                             tone_db(tone_level(heard, hz * harmonic), TONE_AMPLITUDE)))
     numbers.compare("the radio's distortion", "dB", WITHIN_DB, rows)
-    plain, unset = (numbers.heard(what, 48000, 1000, *more) for what, *more in (("volume", 0), ("radio",)))
+    plain, unset = numbers.heard("volume", 48000, 1000, 0), numbers.heard("radio", 48000, 1000)
     numbers.check("the radio's bin before the game has set its distortion leaves every sample as it is",
                   [] if plain == unset else ["it does not"])

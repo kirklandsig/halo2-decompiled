@@ -152,11 +152,7 @@ class Menus:
         """Follow the shared menu steps, skipping screens already passed. A press completes when the screen
         changes. For a d-pad press, a change of focus also counts."""
         order, shared = shared_row(self.o["resume"]), shared_steps(self.o["players"])
-        steps = [step for step in shared if (difficulty or not str(step.row).startswith("difficulty")) and
-                 (order is not None or not str(step.row).startswith("level"))]
-        if kept:        # (each takes the list's second row: it leaves out a profile that is signed in already)
-            steps = [step._replace(row=1) if step.screen == PROFILES else step for step in steps
-                     if step.screen not in (KEYBOARD, NEW_PROFILE)]
+        steps = self.steps_to_take(shared, order, difficulty, kept)
         screen, focus = in_front(reads)
         if screen != m["screen"]:
             m.update(screen=screen, since=seconds, row_at=-1e9, moves=0)
@@ -168,11 +164,8 @@ class Menus:
                 m.update(step=m["step"] + 1, made_on=None, at=-1e9)
         up, in_menus = seconds - m["since"] >= MENU_SHOWN, reads.get(watches.GAME_STATE) == watches.MENU_STATE
         if in_menus and screen in MENUS and all(screen != step.screen for step in shared):
-            if up and seconds - m["row_at"] >= MENU_AGAIN:          # (a dialog, or the question whether to sign in)
-                name, button, _ = MENUS[screen]
-                m["row_at"] = seconds
-                self.log("%.1f s: %s (screen 0x%x): %s" % (seconds, name, screen, button))
-                m["line"] = self.send(["+0 tap %s" % button])
+            if up and seconds - m["row_at"] >= MENU_AGAIN:
+                self.answer_dialog(m, seconds, screen)
             return
         k = m["step"]
         if m["made_on"] is None and k < len(steps) and steps[k].screen != screen and up:
@@ -196,6 +189,25 @@ class Menus:
             seconds, SHARED_NAMES.get(screen) or MENUS[screen][0], screen, row, pad, button, ", again"
             if again else ""))
         m["line"] = self.send(["+0 %stap %s" % (word, button)])
+
+    @staticmethod
+    def steps_to_take(shared, order, difficulty, kept):
+        """The steps of the shared menus that this run needs: without those for the difficulty or the level if it gives
+        none, and with kept profiles without the screens that make one."""
+        steps = [step for step in shared if (difficulty or not str(step.row).startswith("difficulty")) and
+                 (order is not None or not str(step.row).startswith("level"))]
+        if not kept:
+            return steps
+        # (each takes the list's second row: it leaves out a profile that is signed in already)
+        return [step._replace(row=1) if step.screen == PROFILES else step for step in steps
+                if step.screen not in (KEYBOARD, NEW_PROFILE)]
+
+    def answer_dialog(self, m, seconds, screen):
+        """Press the known button of a screen that is no step of the way: a dialog, or the question whether to sign in."""
+        name, button, _ = MENUS[screen]
+        m["row_at"] = seconds
+        self.log("%.1f s: %s (screen 0x%x): %s" % (seconds, name, screen, button))
+        m["line"] = self.send(["+0 tap %s" % button])
 
     def menu_taken(self, m, seconds, tick):
         """Return True when the next press can safely follow the last one.

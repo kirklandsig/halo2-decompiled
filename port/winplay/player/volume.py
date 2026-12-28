@@ -236,7 +236,7 @@ class VolumeAnswer(DeviceAnswer):
             self.facts["centre to the flag"] = round(flat(r["flag"], self.centre), 2)
         return True
 
-    def not_inside(self, r):
+    def finish_stay(self, r):
         """Add the completed stay to the time inside the trigger volume."""
         if self.inside_since is not None:
             self.inside_seconds += r["second"] - self.inside_since
@@ -249,7 +249,7 @@ class VolumeAnswer(DeviceAnswer):
         if inside and self.state != "inside":
             self.came_in(second, r, local)
         elif not inside and self.state == "inside":
-            self.not_inside(r)
+            self.finish_stay(r)
             self.came_out(second, r, local)
         if self.state == "carried":
             self.carry_most = max(self.carry_most, flat(r["unit centre"], self.centre))

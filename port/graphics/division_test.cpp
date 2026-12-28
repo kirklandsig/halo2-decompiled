@@ -50,6 +50,9 @@ enum kind
 	COMBINED,
 	KINDS
 };
+/* the two that read the levels of a flat texture */
+static bool reads_flat_levels(DWORD kind) { return kind == LEVEL || kind == FAR_LEVEL; }
+
 static char const *const kind_names[KINDS] = { "flat", "volume", "cube", "shadow", "products", "reflected", "pushed", "one-w",
 	"blended", "level", "far-level", "cube-level", "mirror-level", "combined" };
 
@@ -139,24 +142,6 @@ static inline __attribute__((always_inline)) void sampler_states(DWORD stage, DW
 	D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSW, address);
 }
 
-/* Each stage gets its own pair of constants. R0's high alpha bit chooses between products. */
-enum { STAGE_CONSTANTS = 0x11000, SELECT_BY_HIGH_BIT = 0x100 };
-enum { T0 = FIRST_TEXTURE_REGISTER, T1 = T0 + 1, R0 = 12, R1 = 13 };
-
-/* Show the texel from stage `shown` after mapping texels to vectors for dot products.
-   show_register selects its program immediately, so these stages need their mapping set here first. */
-static inline __attribute__((always_inline)) void show_dot_stage(D3DPIXELSHADERDEF &program, DWORD modes,
-	DWORD mappings, DWORD shown)
-{
-	DWORD const texel_register = T0 + shown;
-	memset(&program, 0, sizeof(program));
-	program.PSTextureModes = modes;
-	program.PSDotMapping = mappings;
-	program.PSCombinerCount = FINAL_COMBINER_ONLY;
-	program.PSFinalCombinerInputsABCD = texel_register;
-	program.PSFinalCombinerInputsEFG = (ALPHA_INPUT | texel_register) << 8;
-	D3DDevice_SetPixelShaderProgram(&program);
-}
 
 /* Returns one random combiner input packed into a byte. The low four bits
    select zero, a constant, a vertex color, a texel or a temporary register.
@@ -164,7 +149,7 @@ static inline __attribute__((always_inline)) void show_dot_stage(D3DPIXELSHADERD
    zero through mappings - 1. */
 static DWORD any_input(DWORD mappings)
 {
-	enum { ZERO = 0, C0 = 1, C1 = 2, V0 = VERTEX_COLOR_REGISTER, V1 = V0 + 1 };
+	enum { ZERO = 0 };
 	static DWORD const registers[] = { ZERO, C0, C1, V0, V1, T0, T1, R0, R1 };
 	DWORD const from = registers[next() % (sizeof(registers) / sizeof(registers[0]))];
 	DWORD const alpha = next() % 4 == 0;
@@ -186,16 +171,14 @@ static void use_any_combiners(void)
 {
 	static D3DPIXELSHADERDEF program;
 	memset(&program, 0, sizeof(program));
-	program.PSTextureModes = 1 | 1 << 5;
+	program.PSTextureModes = pack_texture_modes(MODE_FLAT, MODE_FLAT);
 	enum
 	{
 		STAGES = 3, DOT_PRODUCT_AB = 0x2000, SELECT_PRODUCT = 0x4000, OUTPUT_MAPPING_SHIFT = 15,
-		FINAL_ALPHA_FROM_R0 = (ALPHA_INPUT | R0) << 8,
-		THREE_STAGE_MAPPING = 0xfffff210u,  /* low nibbles map stages 0, 1 and 2 to constants 0, 1 and 2 */
-		FINAL_CONSTANT_SETTINGS = 0x1ff
+		THREE_STAGE_MAPPING = 0xfffff210u   /* low nibbles map stages 0, 1 and 2 to constants 0, 1 and 2 */
 	};
-	DWORD const outputs = (R1 << 4) | (R0 << 8);  /* A*B to R1, sum or selected product to R0 */
-	program.PSCombinerCount = STAGES | STAGE_CONSTANTS | SELECT_BY_HIGH_BIT;
+	DWORD const outputs = (R1 << 4) | SUM_TO_R0;  /* A*B to R1, sum or selected product to R0 */
+	program.PSCombinerCount = STAGES | COMBINER_FLAGS;
 	for (int stage = 0; stage < STAGES; stage++)
 	{
 		DWORD const kind = next() % 6;
@@ -208,7 +191,7 @@ static void use_any_combiners(void)
 		program.PSConstant1[stage] = next();
 	}
 	program.PSC0Mapping = program.PSC1Mapping = THREE_STAGE_MAPPING;
-	program.PSFinalCombinerConstants = FINAL_CONSTANT_SETTINGS;
+	program.PSFinalCombinerConstants = GAME_FINAL_CONSTANTS;
 	program.PSFinalCombinerConstant0 = next();
 	program.PSFinalCombinerConstant1 = next();
 	program.PSFinalCombinerInputsABCD = four_inputs(2);
@@ -216,14 +199,9 @@ static void use_any_combiners(void)
 	D3DDevice_SetPixelShaderProgram(&program);
 }
 
-/* Choose the program and textures for this kind of read.
-   Each stage takes five bits of the texture modes. Mode 1 reads a flat texture, 2 a volume or shadow map, 3 a cube map.
-   Mode 6 offsets flat texture coordinates by the previous texel. Mode 17 saves a dot product without a texture
-   read. Mode 9 uses two dot products as flat texture coordinates. Mode 12 uses three to reflect the eye vector
-   and read a cube map. */
+/* Choose the program and textures for this kind of read. */
 static void use_kind(DWORD kind, DWORD mapping, bool tests_mip_level)
 {
-	enum { MAPPING_1_STAGES_1_TO_3 = 0x111 };
 	static D3DPIXELSHADERDEF program;
 	D3DBaseTexture *read[4] = { NULL, NULL, NULL, NULL };
 	for (DWORD stage = 0; stage < 4; stage++)
@@ -245,31 +223,32 @@ static void use_kind(DWORD kind, DWORD mapping, bool tests_mip_level)
 	{
 	case FLAT: case ONE_W: case BLENDED: case LEVEL: case FAR_LEVEL:
 		read[0] = (D3DBaseTexture *)flat;
-		show_register(&program, 1, T0);
+		show_register(&program, MODE_FLAT, T0);
 		break;
 	case VOLUME:
 		read[0] = (D3DBaseTexture *)volume;
-		show_register(&program, 2, T0);
+		show_register(&program, MODE_VOLUME, T0);
 		break;
 	case CUBE: case CUBE_LEVEL:
 		read[0] = (D3DBaseTexture *)cube;
-		show_register(&program, 3, T0);
+		show_register(&program, MODE_CUBE, T0);
 		break;
 	case SHADOW:
 		read[0] = (D3DBaseTexture *)&map;
-		show_register(&program, 2, T0);
+		show_register(&program, MODE_VOLUME, T0);
 		break;
 	case PRODUCTS:
 		/* stage 0's texel a vector, stage 2 read at the products of stage
 		   1's and its own coordinates with it */
 		read[0] = (D3DBaseTexture *)vectors;
 		read[2] = (D3DBaseTexture *)flat;
-		show_dot_stage(program, 1 | 17 << 5 | 9 << 10, mapping | mapping << 4, 2);
+		show_register(&program, pack_texture_modes(MODE_FLAT, MODE_DOT, MODE_DOT_FLAT), T2, mapping | mapping << 4);
 		break;
 	case REFLECTED: case MIRROR_LEVEL:
 		read[0] = (D3DBaseTexture *)up;
 		read[3] = (D3DBaseTexture *)cube;
-		show_dot_stage(program, 1 | 17 << 5 | 17 << 10 | 12 << 15, MAPPING_1_STAGES_1_TO_3, 3);
+		show_register(&program, pack_texture_modes(MODE_FLAT, MODE_DOT, MODE_DOT, MODE_REFLECTION), T3,
+			THREE_SIGNED_DOTS);
 		break;
 	case COMBINED:
 		read[0] = read[1] = (D3DBaseTexture *)flat;
@@ -286,7 +265,7 @@ static void use_kind(DWORD kind, DWORD mapping, bool tests_mip_level)
 		D3DDevice_SetTextureStageState(1, D3DTSS_BUMPENVMAT01, *(DWORD const *)&numbers[1]);
 		D3DDevice_SetTextureStageState(1, D3DTSS_BUMPENVMAT10, *(DWORD const *)&numbers[2]);
 		D3DDevice_SetTextureStageState(1, D3DTSS_BUMPENVMAT11, *(DWORD const *)&numbers[3]);
-		show_register(&program, 1 | 6 << 5, T1);
+		show_register(&program, pack_texture_modes(MODE_FLAT, MODE_BUMP), T1);
 	}
 	}
 	for (DWORD stage = 0; stage < 4; stage++)
@@ -351,7 +330,7 @@ static void level_corner(draw_numbers const &d, corner_of &c)
 		c.w = d.w * (c.right ? 2.0f : 1.0f) * (c.low ? 1.5f : 1.0f);
 	else
 		c.w = c.right && !c.low ? d.w * 1.0000005f : d.w;
-	if (d.kind == LEVEL || d.kind == FAR_LEVEL)
+	if (reads_flat_levels(d.kind))
 	{
 		float const away = d.kind == FAR_LEVEL ? 8000.0f : 0.0f;
 		s[0] = u + away;
@@ -504,7 +483,7 @@ static void random_draw(DWORD kind)
 {
 	bool const cube_mip = kind == CUBE_LEVEL || kind == MIRROR_LEVEL;
 	bool const starts_at_60 = cube_mip || kind == COMBINED;
-	bool const tests_mip_level = cube_mip || kind == LEVEL || kind == FAR_LEVEL;
+	bool const tests_mip_level = cube_mip || reads_flat_levels(kind);
 	draw_numbers d;
 	corner_of corners[4];
 	d.kind = kind;

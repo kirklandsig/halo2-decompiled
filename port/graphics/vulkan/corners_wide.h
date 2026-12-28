@@ -74,7 +74,6 @@ static float port_vk_past_from(float const numbers[PORT_LOD_FIELDS], int *never)
 	return kept[slot].from;
 }
 
-enum { PORT_VK_X87_ROUND_MASK = 0x0c00u, PORT_VK_SSE_ROUND_MASK = 0x6000u };
 
 /* Prepares the texture stage masks and resets the triangle counts for one draw.
    Enables the wide writer only if requested and both x87 and SSE round to nearest.
@@ -84,20 +83,13 @@ static void port_vk_recording_begin(struct port_vk_recording *draw, struct port_
 	int shape_depth, int wide)
 {
 	DWORD stage;
-	unsigned short control;
 	draw->pixel = pixel;
 	draw->shape_depth = shape_depth;
 	port_vk_record_stages_of(pixel, &draw->stages);
 	draw->past_level0 = draw->wide_triangles = draw->one_triangles = 0;
 	/* the wide form's conversion to steps is lrintf's where both units
-	   round to the nearest (graphics_planes.c's port_raster_both_nearest,
-	   the start-up's rounding, which the game keeps) */
-#if defined(__i386__) || defined(__x86_64__)
-	__asm__ __volatile__("fnstcw %0" : "=m"(control));
-#else
-	control = port_x87_control_word();   /* port/compat/not_x86 */
-#endif
-	draw->wide = wide && !(control & PORT_VK_X87_ROUND_MASK) && !(_mm_getcsr() & PORT_VK_SSE_ROUND_MASK);
+	   round to the nearest */
+	draw->wide = wide && port_raster_both_nearest();
 	if (!draw->wide)
 		return;
 	draw->make = draw->stages.flat_on | draw->stages.needs;
@@ -224,7 +216,7 @@ PORT_VK_WIDE int port_vk_all_corners(__m128 comparison)
 	return (_mm_movemask_ps(comparison) & PORT_VK_ALL_CORNERS) == PORT_VK_ALL_CORNERS;
 }
 
-/* Comparing corners 0 with 1 and 1 with 2 suffices to tell if all three w values are equal. */
+/* Tells whether all three corners have the same w. Corner 0 against 1 and 1 against 2 is enough for that. */
 PORT_VK_WIDE int port_vk_equal_w(__m128 w)
 {
 	__m128 const next = _mm_shuffle_ps(w, w, _MM_SHUFFLE(3, 0, 2, 1));

@@ -35,7 +35,7 @@ def run_command(args, play, path, name, own, follow):
     port/play's run.py; FOLLOW: the runner makes the steps itself."""
     common = {"seconds": float(last_of(own, "--seconds", args.seconds or DEFAULTS["seconds"])),
               "tag": last_of(own, "--tag", args.tag or DEFAULTS["tag"]),
-              "every": last_of(own, "--every", args.every or DEFAULTS["every"])}
+              "every": args.every or DEFAULTS["every"]}
     cmd, settings = (windows_command if args.windows else linux_command)(args, play, path, name, own, follow, common)
     if GAME_START in own:       # (whether the run gets the player's own executable, never its name)
         settings["game start"] = {"executable": bool(os.environ.get("HALO2_PORT_XBE"))}
@@ -48,15 +48,14 @@ def linux_command(args, play, path, name, own, follow, common):
            "--seconds", "%g" % common["seconds"], "--no-trace", "--every", str(common["every"])]
     if args.look:
         cmd.append("--png")
-    for option in ("--graphics", "--port-opt", "--online-loopback", "--cache"):
+    for option in ("--online-loopback", "--cache"):
         if option in own:
             cmd += [option, own[option][-1]]
     if PREFERENCES_OPTIONS.get(preferences_mode(args, own)):
         cmd.append(PREFERENCES_OPTIONS[preferences_mode(args, own)])
     cmd += ["--link-arg=" + word for word in PLAYERS_GAME]
-    cmd += ["%s=%s" % (option, value) for option in ("--env", "--link-arg") for value in own.get(option, [])]
     saves = saves_folder(own, out=args.menus_out)
-    env = saves_env(saves) if saves else []
+    env = own.get("--env", []) + (saves_env(saves) if saves else [])
     env += [FOLLOW_ENV] if follow else []
     env += [draw_frames_env(args.draw_frames)] if args.draw_frames else []
     env += (["%s=%s" % (PARTS_ENV, os.path.abspath(os.path.join(args.menus_out, name + PARTS_KEPT)))] if args.times

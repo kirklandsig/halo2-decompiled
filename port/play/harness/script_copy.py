@@ -116,11 +116,11 @@ def drive_cut(text):
     Hold the steps after each GIVEN_BACK up to the next HAND_OVER. Keep later HAND_OVER markers
     so the driver knows when to take over again. Raise ValueError if the markers do not alternate."""
     lines = text.split("\n")
-    marks = [i for i, l in enumerate(lines) if l.strip().startswith(("# drive: hand", "# drive: given"))]
+    marks = [i for i, l in enumerate(lines) if l.strip().startswith("# drive: ")]
     if not marks:
         return text, [], 0
-    if len(marks) % 2 or any(lines[i].strip().startswith(HAND_OVER) != (k % 2 == 0)
-                             for k, i in enumerate(marks)):
+    if len(marks) % 2 or not all(lines[i].strip().startswith(HAND_OVER) for i in marks[::2]) or \
+            not all(lines[i].strip().startswith(GIVEN_BACK) for i in marks[1::2]):
         raise ValueError("each hand-over line (%s) followed by its end (%s), in turn" % (HAND_OVER, GIVEN_BACK))
 
     def steps(a, b):

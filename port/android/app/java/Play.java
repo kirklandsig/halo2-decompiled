@@ -21,7 +21,7 @@ import java.util.concurrent.*;
 
 public final class Play extends Activity implements SurfaceHolder.Callback {
     // Native game results from app.h and app_internal.h. LOAD_FAILED means Java could not load the library.
-    static final int SUCCESS = 0, ADDRESS_IN_USE = 2, APP_FAILURE = 125, DISPLAY_FAILURE = 126;
+    static final int SUCCESS = 0, ADDRESS_IN_USE = Report.ADDRESS_IN_USE, APP_FAILURE = 125, DISPLAY_FAILURE = 126;
     // IMAGE_LOST means the player's disc image could not be opened any more. HEAP_TOO_NEAR means that the app ended the
     // game as a precaution, because the Java heap may have come close to the game's memory (Bridge.heapTooNear).
     static final int STOP_FAILED = -1, LOAD_FAILED = -2, IMAGE_LOST = -3, HEAP_TOO_NEAR = -4;
@@ -226,7 +226,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     }
 
     // Poll the game, the motors and the gyroscope's use every 50 ms while the activity can play.
-    // End the game before the Java heap can reach its memory.
+    // End the game as well when the Java heap may be growing toward its memory. The closed part of the heap holds until then.
     private void tick() {
         heapTooNear = Bridge.heapTooNear();
         if (heapTooNear || Bridge.stoppingOrEnded()) {
@@ -288,14 +288,22 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
             LastRun.Ending ending = LastRun.Ending.GAME;
             if (started && !heapTooNear && !Bridge.stoppingOrEnded())
                 ending = playerRequestedExit ? LastRun.Ending.PLAYER : LastRun.Ending.INTERRUPTED;
-            int stopped = Bridge.stop();
-            int result = stopped != 0 ? STOP_FAILED : heapTooNear ? HEAP_TOO_NEAR : Bridge.result();
+            int result = stopGame();
             started = false;
             closeImage();
             String log = lastRun.finish(ending, result);
             String packs = Report.packFaults(new String(Bridge.last(), StandardCharsets.UTF_8));
             ui.post(() -> finishGame(result, log, packs));
         });
+    }
+
+    // Stops the game and returns the run's result: a failure to stop counts first, then the app's own reason for the end.
+    private int stopGame() {
+        if (Bridge.stop() != 0)
+            return STOP_FAILED;
+        if (heapTooNear)
+            return HEAP_TOO_NEAR;
+        return Bridge.result();
     }
 
     // Closes the disc image once the game has stopped. The control thread calls it.

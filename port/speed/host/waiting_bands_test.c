@@ -91,7 +91,7 @@ static void test_texture(struct port_sampler *s, DWORD *words, struct test_place
 	memset(s, 0, sizeof(*s));
 	s->on = 1;
 	s->kind = PORT_TEXEL_ARGB8888;
-	s->format = 0x12;
+	s->format = TEST_LINEAR_ARGB8888;
 	s->linear = 1;
 	s->mip_levels = 1;
 	s->mag_filter = s->min_filter = test_next(2) ? D3DTEXF_LINEAR : D3DTEXF_POINT;
@@ -194,7 +194,7 @@ static void test_random_state(struct test_memory *m, struct port_pixel_state *p,
 		struct test_place d = test_place(1);
 		if (d.pitch == target.pitch)
 		{
-			p->depth = 1;
+			p->depth = TEST_DEPTH_Z;
 			p->depth_function = test_next(2) ? D3DCMP_LESSEQUAL : D3DCMP_ALWAYS;
 			p->writes_depth = test_next(3) != 0;
 			test_depth_in(p, m->words + d.at, d.width, d.height);

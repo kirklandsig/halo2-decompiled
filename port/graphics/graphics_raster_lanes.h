@@ -400,13 +400,13 @@ struct PORT_W(left_out)
 	unsigned long clipped, tested, stencil;
 };
 
-/* the depths D as a depth buffer keeps them (DEPTH_KIND 2: on w, clipped at
-   the near and the far end); the lanes of BITS that are left */
+/* the depths D as a depth buffer keeps them (DEPTH_KIND D3DZB_USEW: on w,
+   clipped at the near and the far end); the lanes of BITS that are left */
 PORT_W_INLINE int PORT_W(depths_of)(struct port_pixel_state const *pixel, DWORD depth_kind, wide_vec d, int bits,
 	wide_ivec *depth, struct PORT_W(left_out) *out)
 {
 	wide_ivec inside;
-	if (depth_kind == 2)
+	if (depth_kind == D3DZB_USEW)
 	{
 		int kept;
 		d = (wide_vec)((wide_ivec)(port_w_splat(1.0f) / d) & (d > port_w_splat(0.0f)));
@@ -444,7 +444,7 @@ PORT_W_INLINE wide_ivec PORT_W(words_at)(DWORD const *depths, long column, long 
    so the signed comparison gives unsigned ordering. Depths on w need no flip. */
 PORT_W_INLINE int PORT_W(depth_passes)(unsigned test, DWORD depth_kind, wide_ivec depth, wide_ivec words)
 {
-	wide_ivec const turn = port_w_splati(depth_kind == 2 ? 0 : 0x80000000u);
+	wide_ivec const turn = port_w_splati(depth_kind == D3DZB_USEW ? 0 : 0x80000000u);
 	return port_w_bits(PORT_W(compares)(test, depth ^ turn, port_w_down(words, 8) ^ turn));
 }
 
@@ -533,9 +533,9 @@ PORT_W_INLINE unsigned long PORT_W(whole_out)(struct port_raster_wide const *w, 
 	if (w->still)
 	{
 		/* one colour */
-		if (w->still == 1)
+		if (w->still == PORT_STILL_WANTED)
 			PORT_W(still_begin)(w, whole);
-		if (w->still != 3)
+		if (w->still != PORT_STILL_BLEND_READY)
 			return PORT_W(out_still)(w, whole);
 		if (free)
 			*run = !e->fits ? (int)((end - column + 1) / PORT_WIDE_LANES) :
@@ -781,13 +781,13 @@ PORT_W_INLINE unsigned long PORT_W(rows_of)(struct port_raster_wide const *w, DW
    the comparison for the whole loop. */
 static __attribute__((noinline)) unsigned long PORT_W(rows_w_less_equal)(struct port_raster_wide const *w)
 {
-	return PORT_W(rows_of)(w, 2, PORT_KEEPS_LESS_EQUAL, 0, 0, 1);
+	return PORT_W(rows_of)(w, D3DZB_USEW, PORT_KEEPS_LESS_EQUAL, 0, 0, 1);
 }
 
-/* the same with any other TEST */
+/* Draw the triangle's rows with a depth test on w by any other comparison, TEST, and return the pixel count. */
 static __attribute__((noinline)) unsigned long PORT_W(rows_w)(struct port_raster_wide const *w, unsigned test)
 {
-	return PORT_W(rows_of)(w, 2, test, 0, 0, 1);
+	return PORT_W(rows_of)(w, D3DZB_USEW, test, 0, 0, 1);
 }
 
 /* a draw with a pattern of holes */
@@ -799,12 +799,12 @@ static __attribute__((noinline)) unsigned long PORT_W(rows_holes)(struct port_ra
 /* the even columns alone, and most draws' own form of it */
 static __attribute__((noinline)) unsigned long PORT_W(rows_apart_w)(struct port_raster_wide const *w, unsigned test)
 {
-	return PORT_W(rows_of)(w, 2, test, 0, 0, 2);
+	return PORT_W(rows_of)(w, D3DZB_USEW, test, 0, 0, 2);
 }
 
 static __attribute__((noinline)) unsigned long PORT_W(rows_apart)(struct port_raster_wide const *w, unsigned test)
 {
-	if (w->pixel->depth == 2 && !w->stencil_tests && !w->holes)
+	if (w->pixel->depth == D3DZB_USEW && !w->stencil_tests && !w->holes)
 		return PORT_W(rows_apart_w)(w, test);
 	return PORT_W(rows_of)(w, w->pixel->depth, test, w->stencil_tests, w->holes != NULL, 2);
 }
@@ -817,7 +817,7 @@ static __attribute__((noinline)) unsigned long PORT_W(rows)(struct port_raster_w
 		return PORT_W(rows_apart)(w, test);
 	if (w->holes)
 		return PORT_W(rows_holes)(w, test);
-	if (w->pixel->depth == 2 && !w->stencil_tests)
+	if (w->pixel->depth == D3DZB_USEW && !w->stencil_tests)
 		return test == PORT_KEEPS_LESS_EQUAL ? PORT_W(rows_w_less_equal)(w) : PORT_W(rows_w)(w, test);
 	return PORT_W(rows_of)(w, w->pixel->depth, test, w->stencil_tests, 0, 1);
 }

@@ -55,7 +55,10 @@ static float test_level(void)
 enum test_program { TEST_TEXTURED, TEST_FOG, TEST_COLOUR_ONLY, TEST_BOTH_COLOURS, TEST_PROGRAM_COUNT };
 enum test_variation { TEST_UNIFORM, TEST_VARY_DEPTH, TEST_VARY_FOG, TEST_VARY_COLOUR, TEST_VARY_SPECULAR, TEST_VARIATIONS };
 
-/* Choose the final colour calculation and its constant. */
+/* Choose the final color calculation and its constant. TEST_TEXTURED multiplies the first color with the texel and adds
+   the constant. TEST_FOG goes from the fog's color to the texel by the fog's factor, and TEST_BOTH_COLOURS from the texel
+   to the first color by the second color. In all three the alpha is the texel's. TEST_COLOUR_ONLY takes color and alpha
+   from the first color. */
 static inline __attribute__((always_inline)) void test_make_program(struct port_pixel_state *p, enum test_program program)
 {
 	p->fog = program == TEST_FOG;
@@ -78,14 +81,14 @@ static inline __attribute__((always_inline)) void test_make_program(struct port_
 static inline __attribute__((always_inline)) void test_choose_states(struct port_pixel_state *p)
 {
 	static DWORD const factors[] = {
-		TEST_BLEND_ZERO, D3DBLEND_ONE, TEST_BLEND_SRCCOLOR, TEST_BLEND_INVSRCCOLOR,
+		PORT_BLEND_ZERO, D3DBLEND_ONE, PORT_BLEND_SRC_COLOR, PORT_BLEND_INV_SRC_COLOR,
 		D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA,
-		TEST_BLEND_DESTALPHA, TEST_BLEND_INVDESTALPHA, TEST_BLEND_DESTCOLOR, TEST_BLEND_INVDESTCOLOR,
-		TEST_BLEND_SRCALPHASAT, D3DBLEND_CONSTANTCOLOR, TEST_BLEND_INVCONSTANTCOLOR,
+		PORT_BLEND_DEST_ALPHA, PORT_BLEND_INV_DEST_ALPHA, PORT_BLEND_DEST_COLOR, PORT_BLEND_INV_DEST_COLOR,
+		PORT_BLEND_SRC_ALPHA_SAT, D3DBLEND_CONSTANTCOLOR, PORT_BLEND_INV_CONSTANT_COLOR,
 		D3DBLEND_CONSTANTALPHA, D3DBLEND_INVCONSTANTALPHA };
 	static DWORD const operations[] = {
 		D3DBLENDOP_ADD, D3DBLENDOP_ADD, D3DBLENDOP_ADD, D3DBLENDOP_ADD,
-		TEST_BLEND_MIN, TEST_BLEND_MAX, TEST_BLEND_SUBTRACT, TEST_BLEND_REVSUBTRACT };
+		PORT_BLEND_OP_MIN, PORT_BLEND_OP_MAX, PORT_BLEND_OP_SUBTRACT, PORT_BLEND_OP_REVERSE_SUBTRACT };
 	p->blend = test_next(4) != 0;
 	p->source_factor = factors[test_next(sizeof(factors) / sizeof(factors[0]))];
 	p->destination_factor = factors[test_next(sizeof(factors) / sizeof(factors[0]))];

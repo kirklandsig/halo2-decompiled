@@ -313,7 +313,7 @@ static void port_frame_notes_checks(struct port_notes *file)
 		"written with the notes");
 	PORT_NOTE(file, "frames checked against the memory\t%lu\n", port_target_counts.frames_checked);
 	PORT_NOTE(file, "frames that differed\t%lu\n", port_target_counts.frames_different);
-	PORT_NOTE(file, "frames that differed by one step in a byte, in few pixels\t%lu\n", port_target_counts.frames_near);
+	PORT_NOTE(file, "frames that differed by one step in a byte, in few pixels\t%lu\n", port_target_counts.frames_one_step_off);
 	PORT_NOTE(file, "depth clears in memory\t%lu\n", port_target_counts.depth_software_clears);
 	PORT_NOTE(file, "depth clears by the drawing backend\t%lu\n", port_target_counts.depth_backend_clears);
 	PORT_NOTE(file, "depth clears not done (no depth target, or one not worked on)\t%lu\n",

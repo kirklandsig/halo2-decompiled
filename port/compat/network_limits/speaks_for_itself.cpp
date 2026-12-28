@@ -68,7 +68,8 @@ static c_network_game_session *session_of_three(long state, long own)
 }
 
 /* Returns true if the host passes exactly one join request to its listener.
-   The request names the machine made from identity_byte. The address identifies sender. */
+   The request names the machine made from identity_byte. The address it comes from belongs to sender if sender_known is
+   true, and to no known machine otherwise. */
 static bool host_takes_request_for(byte identity_byte)
 {
 	static c_counting_listener listener;

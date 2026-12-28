@@ -80,19 +80,28 @@ class SetBacks:
             r["said"] = True
             self.log("%.1f s t%d: stood %d ticks after the set back, shield %.2f%s: the walk goes on" % (
                 seconds, tick, since, shield, " and falling" if falling else ""))
-        if r["n"] >= 2 and s.get("hit_by") and r.get("turned", 0) < 8 and not falling:
-            if not self.risen(fw, tick):
-                return True
-            yaw, pitch = self.view(fw)
-            if self.view_turning(tick, yaw, pitch):
-                return True
-            off = half_turn(bearing(pos, s["hit_by"]) - yaw)
-            if abs(off) >= 12.0:
-                r["turned"] = r.get("turned", 0) + 1
-                self.turn_view(off, 0.0, tick, yaw, pitch)
-                return True
-            self.log("t%d the view at where the one stood that hit the unit, %s" % (tick, self.where(s["hit_by"])))
+        if r["n"] >= 2 and s.get("hit_by") and r.get("turned", 0) < 8 and not falling and \
+                self.turns_to_attacker(tick, pos, fw, r):
+            return True
         s.pop("restored", None)
         if "rush" in s:
             s["rush"] = tick                # (a run's time begins with the walk)
+        return False
+
+    def turns_to_attacker(self, tick, pos, fw, r):
+        """Turn the view to the side, to the place of the enemy that most likely fired the last hit (s["hit_by"]). Return True
+        while the turn goes on, the wait for the view to come level or to end an earlier turn included, and False once the
+        place is less than 12 degrees to a side of the view, however high it lies."""
+        if not self.risen(fw, tick):
+            return True
+        yaw, pitch = self.view(fw)
+        if self.view_turning(tick, yaw, pitch):
+            return True
+        by = self.s["hit_by"]
+        off = half_turn(bearing(pos, by) - yaw)
+        if abs(off) >= 12.0:
+            r["turned"] = r.get("turned", 0) + 1
+            self.turn_view(off, 0.0, tick, yaw, pitch)
+            return True
+        self.log("t%d the view at where the one stood that hit the unit, %s" % (tick, self.where(by)))
         return False

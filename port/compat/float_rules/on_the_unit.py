@@ -6,7 +6,7 @@ For files that also use SSE, follow Beside.held. It assigns whole expressions to
 and repeats the analysis as it finds more values that must be stored or used only on the float unit."""
 
 import float_order
-from float_rules.forms import EDGE, FIELD, IN_DOUBLES, LOADED, RESULT, STORE, TOKEN, VARIABLE, plain
+from float_rules.forms import EDGE, FIELD, IN_DOUBLES, LOADED, OF_A_COPY, RESULT, STORE, TOKEN, VARIABLE, plain
 from float_rules.waiting import reaches
 
 
@@ -128,7 +128,8 @@ class Beside:
             self.only |= more
 
     def expression(self, root):
-        """(the lines of the expression that ends at line root, what kinds of value it starts from)"""
+        """Return the lines of the expression that ends at line root, and what it starts from: the kind of value by the line that
+        gives it and the line that uses it."""
         f = self.f
         lines, todo = {root}, [root]
         while todo:
@@ -137,7 +138,7 @@ class Beside:
                 if d is not None and d not in lines and f.block[d] == f.block[root] and self.arithmetic(d) and self.once(d):
                     lines.add(d)
                     todo.append(d)
-        return lines, {self.start(d, i, root) for i in lines for d in map(f.defined.get, f.operands(i))
+        return lines, {(d, i): self.start(d, i, root) for i in lines for d in map(f.defined.get, f.operands(i))
                        if d is not None and d not in lines}
 
     def start(self, d, i, root):
@@ -148,13 +149,20 @@ class Beside:
         if not here and self.reads_stored_field(i):
             return None
         if (self.arithmetic(d) or self.joined(d)) and d not in self.on:
-            return "sse"
+            return "sse" if here or not self.left_in_memory(d) else None
         # (what the float unit made or what lay in memory another basic block reads from there, as it does a parameter, but
         # for a loop)
         if (self.arithmetic(d) or d in self.sources or d in self.shared or d in f.rounded) and (
                 here or f.block[root] in f.loops(f.block[d], False)):
             return "sse"
         return None
+
+    def left_in_memory(self, d):
+        """whether the console leaves the value that SSE gave line d in memory for the other basic blocks: a field of a record, or
+        a variable that is widened to double somewhere, as for a root"""
+        f = self.f
+        return self.arithmetic(d) and (FIELD in f.steps[d][1].group(1) or any(
+            f.steps.get(u, ("",))[0] == "widen" for u in f.reads(d)))
 
     def reads_stored_field(self, i):
         """whether line i works with a value of the float unit and a field that the function has stored: behind a branch the float
@@ -164,12 +172,11 @@ class Beside:
         return kind == "binary" and float_order.READS_FIELD in m.group(3) and any(
             f.defined.get(x) in self.unit for x in f.operands(i))
 
-    def starts_in_sse(self, i, in_memory):
-        """whether the expression that ends at line i starts from a value that SSE has at hand: not one that the float unit can
-        read from memory, which IN_MEMORY says of a value and the line that uses it"""
-        f, lines = self.f, self.expression(i)[0]
-        return any(d is not None and d not in lines and self.start(d, k, i) == "sse" and not in_memory(d, k)
-                   for k in lines for d in map(f.defined.get, f.operands(k)))
+    @staticmethod
+    def starts_in_sse(starts, in_memory):
+        """Return true if some start of the expression is a value that SSE has at hand and the float unit cannot read from memory.
+        in_memory(d, k) tells whether line k can read the value that line d gives from there."""
+        return any(kind == "sse" and not in_memory(d, k) for (d, k), kind in starts.items())
 
     def is_stored(self, d, k):
         """whether the result of line d has been stored ahead of line k: in a variable of the function only if a branch lies between,
@@ -185,21 +192,37 @@ class Beside:
         of_a_variable = ".sroa." in RESULT.match(self.f.lines[d]).group(1)
         return self.is_stored(d, k) or bool(self.joined(d)) or d in self.shared and not of_a_variable
 
+    def can_be_read(self, d, k):
+        """whether line k can take the value of line d from memory: it is stored, or a variable that the arms of a branch set, or
+        the source reads it anew each time, from a field, a global variable or a parameter. A copy of one of these in a variable
+        of the function is SSE's."""
+        f = self.f
+        return self.is_stored(d, k) or bool(self.joined(d)) or d in self.shared and not any(
+            f.steps[u][0] == "binary" and OF_A_COPY in f.steps[u][1].group(1) for u in f.reads(d))
+
+    def is_on_the_unit(self, i, starts, ends_in_variable):
+        """Return true if the float unit computes the expression that ends at line i and has these starts (expression).
+        ends_in_variable is true when the result goes into a variable that SSE may hold."""
+        kinds = set(starts.values())
+        if i in self.only or "fresh" in kinds:
+            return True
+        if ends_in_variable or "float unit" not in kinds:
+            return False
+        # If it reads the unit's numbers twice, or goes to memory itself, it reads the fields there too that SSE has at hand.
+        twice = list(starts.values()).count("float unit") > 1
+        return not self.starts_in_sse(starts, self.can_be_read if twice or self.goes_to_memory(i) else self.is_stored)
+
     def settle(self, i, ends_in_variable):
         """Choose which unit computes the expression ending at line i.
         Mark the expression's lines when the float unit computes it. If SSE computes it, record
-        which inputs from the float unit need a store. ends_in_variable is true when the result
-        goes into a variable that SSE may hold."""
-        f = self.f
+        which inputs from the float unit need a store."""
         lines, starts = self.expression(i)
-        if i in self.only or "fresh" in starts or not ends_in_variable and "float unit" in starts and \
-                not self.starts_in_sse(i, self.is_stored):
-            self.make_there(lines)
+        if self.is_on_the_unit(i, starts, ends_in_variable):
+            self.put_on_the_unit(lines)
         else:
-            self.to_sse.update(d for k in lines for d in map(f.defined.get, f.operands(k))
-                               if d in self.unit and d not in lines and f.block[d] == f.block[i])
+            self.to_sse.update(d for d, _ in starts if d in self.unit and self.f.block[d] == self.f.block[i])
 
-    def make_there(self, lines):
+    def put_on_the_unit(self, lines):
         """these lines are worked out on the float unit"""
         self.on |= lines
         self.unit |= lines - self.stored
@@ -212,10 +235,10 @@ class Beside:
             return not self.f.rounds_result
         return kind == "widen" or kind == "intrinsic" and i in self.sources or self.f.narrowed(i) or self.f.cut_on_the_unit(i)
 
-    def set_in_arm(self, i):
-        """whether line i gives a variable its value in one arm of a branch: it goes to memory, where the arms meet"""
-        reads = self.f.reads(i)
-        return len(reads) == 1 and self.f.steps.get(reads[0], ("",))[0] == "phi" and bool(self.joined(reads[0]))
+    def goes_to_memory(self, i):
+        """whether the console stores the variable of line i as soon as it is made: only other basic blocks read it, or the place
+        where the arms of a branch meet, for one that is set in an arm"""
+        return not any(self.f.used_in_block(i, u) for u in self.f.reads(i))
 
     def settle_steps(self):
         """the expressions that end in a variable, a comparison, a conversion, a return or a root"""
@@ -223,28 +246,33 @@ class Beside:
         for i in sorted(f.steps):
             kind = f.steps[i][0]
             if self.arithmetic(i) and not self.once(i):
-                self.settle(i, ends_in_variable=not self.set_in_arm(i))
+                self.settle(i, ends_in_variable=not self.goes_to_memory(i))
             elif self.takes_from_the_unit(i):
                 # what stands there is worked out on the float unit in any case, but for a variable of SSE
                 operand = f.operands(i)[0]
                 d = f.defined.get(operand)
-                if kind == "widen" and operand in f.asked and d in f.steps and self.arithmetic(d) and "sse" in self.expression(d)[1]:
+                if kind == "widen" and operand in f.asked and d in f.steps and self.arithmetic(d) and \
+                        "sse" in self.expression(d)[1].values():
                     self.settle(d, ends_in_variable=False)
                     continue
-                self.make_there(self.expression(i)[0] - {i})
+                self.put_on_the_unit(self.expression(i)[0] - {i})
                 continue
-            for x in f.operands(i) if not self.arithmetic(i) else ():
-                d = f.defined.get(x)
-                if d is not None and self.arithmetic(d) and self.once(d):
-                    if kind == "compare" and (IN_DOUBLES in x or self.beside_the_unit(i, x)):
-                        self.make_there(self.expression(d)[0])
+            if not self.arithmetic(i):
+                ends = [d for d in map(f.defined.get, f.operands(i)) if d is not None and self.arithmetic(d) and self.once(d)]
+                on_the_unit = kind == "compare" and self.compares_on_the_unit(i, ends)
+                for d in ends:
+                    if on_the_unit:
+                        self.put_on_the_unit(self.expression(d)[0])
                     else:
                         self.settle(d, ends_in_variable=False)
 
-    def beside_the_unit(self, i, x):
-        """whether comparison i has the float unit's own result beside x: then it is made there"""
-        others = {self.f.defined.get(y) for y in self.f.operands(i) if y != x} - {None}
-        return any(d in self.sources and d in self.unit and self.f.used_in_block(d, i) for d in others)
+    def compares_on_the_unit(self, i, ends):
+        """whether comparison i is made on the float unit, with both its sides: the source compares doubles, or one side is a value
+        of the unit. ENDS: the sides that are expressions"""
+        f, sides = self.f, self.f.operands(i)
+        return any(IN_DOUBLES in x for x in sides) or any(
+            self.is_on_the_unit(d, self.expression(d)[1], ends_in_variable=False) for d in ends) or \
+            any(d in self.unit and f.used_in_block(d, i) for d in map(f.defined.get, sides))
 
     def settle_other_ends(self):
         """the expressions that end in a store, a call or a vector"""
@@ -276,7 +304,7 @@ class Beside:
         for i in variables - self.only:
             beside = [u for u in f.reads(i) if f.used_in_block(i, u)]
             if beside and all(u in self.on or widens(u) for u in beside) and (
-                    i in self.shared or not self.starts_in_sse(i, self.lies_in_memory)):
+                    i in self.shared or not self.starts_in_sse(self.expression(i)[1], self.lies_in_memory)):
                 more.add(i)
         # one that the arms of a branch set, if the float unit made what one of them gives it
         for i, (kind, m) in f.steps.items():

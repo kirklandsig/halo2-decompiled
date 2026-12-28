@@ -41,7 +41,7 @@ from runner.memory import read_word
 from runner.source_numbers import source_in_numbers
 from tests.common import check, deed, hold_places, place_read, read_file, replaced
 from tests.made_up import (
-    INDEPENDENTLY, IN_WAVES, LIVES, RESPAWN_DELAY, ROUND_FORMAT, SUICIDE_PENALTY, TEAM_RESPAWN, TIME_LIMIT,
+    HILL_SECONDS, INDEPENDENTLY, IN_WAVES, LIVES, RESPAWN_DELAY, ROUND_FORMAT, SUICIDE_PENALTY, TEAM_RESPAWN, TIME_LIMIT,
     WITH_FIRST_TEAMMATE, FakeMemory, PlayedGame, walking_sticks)
 
 
@@ -79,7 +79,7 @@ def the_games_readings_are_where_the_source_keeps_them():
     records = {"game_engine_shared_rules": [
         ("offsetof(s_current_game, game_type)", STATE_AT), ("offsetof(s_current_game, simulation_mode)", MODE_AT),
         ("offsetof(s_current_game, difficulty)", DIFFICULTY), ("offsetof(s_current_game, map_path)", MAP_NAME),
-        ("offsetof(s_current_game, mode_setting)", VARIANT_AT + FIELDS[0x28][1]),
+        ("offsetof(s_current_game, mode_setting)", VARIANT_AT + FIELDS[HILL_SECONDS][1]),
         ("offsetof(s_game_engine_globals, round_state)", ROUND_STATE),
         ("offsetof(s_game_engine_globals, current_round_index)", ROUND_NUMBER),
         ("offsetof(s_game_engine_globals, round_start_time)", ROUND_BEGAN),
@@ -213,8 +213,8 @@ def the_things_of_a_type_are_those_its_variant_sets():
     assert judge_setup(TERRITORIES, waits, lambda game: game.put(own + TERRITORIES_AT, "<3H", 210, 270, 3)) == []
     wrong = judge_setup(TERRITORIES, waits, lambda game: game.put(own + TERRITORIES_AT, "<3H", 210, 30, 3))
     assert wrong == ["territories"], wrong
-    assert judge_setup(KING, {0x28: 15}, lambda game: game.put(own + HILL_AT, "<ii", 1, 400)) == []
-    assert judge_setup(KING, {0x28: 15}, lambda game: game.put(own + HILL_AT, "<ii", 1, 900)) == ["the hill"]
+    assert judge_setup(KING, {HILL_SECONDS: 15}, lambda game: game.put(own + HILL_AT, "<ii", 1, 400)) == []
+    assert judge_setup(KING, {HILL_SECONDS: 15}, lambda game: game.put(own + HILL_AT, "<ii", 1, 900)) == ["the hill"]
     assert judge_setup(ODDBALL, {0x2b: 3}, with_things(0, 1, 2)) == []
     assert judge_setup(ODDBALL, {0x2b: 3}, with_things(0)) == ["balls"]
     for engine, setting, what in ((CTF, 0x32, "flags"), (ASSAULT, 0x3b, "bombs")):
@@ -722,7 +722,7 @@ def check_hill_timing():
     """Compare the observed hill moves with the configured interval."""
     hills = {"hills": [[0, 0, 3, 298], [0, 1, 301, 300], [0, 2, 603, 298]]}
     for seconds, right in ((10, True), (15, False), (0, False)):
-        (_, _, shown, holds), = judge_hills(types.SimpleNamespace(values={0x28: seconds}, game=hills))
+        (_, _, shown, holds), = judge_hills(types.SimpleNamespace(values={HILL_SECONDS: seconds}, game=hills))
         assert holds == right, (seconds, shown)
 
 
@@ -830,3 +830,36 @@ def who_may_come_back_and_when_is_held_to_the_variant():
         wrong = game.wrongs("menu")
         assert wrong == ([] if right else ["players at once"]), (variant, most, hurries,
                                                                  judge_end(game.seen.games[-1], "menu"))
+
+
+@check
+def a_look_that_was_held_up_does_not_count():
+    """A look reads the level's clock again after the game, and does not count if the clock went on too far or back
+    (GamesSeen.was_held_up). With that second reading a hill that moves each 15 seconds is found to do so, although the
+    PC stops the runner for a fifth of a second within one look, or another level begins within one. Without it either
+    look counts, and the verdict is wrong."""
+    seconds = 15
+    interval, delay = seconds * int(TICKS), int(TICKS / 5)
+    looks = range(2, 3 * interval + 10, 3)
+    before_second_hill = next(tick for tick in looks if tick + delay >= interval)
+    within_second_hill = next(tick for tick in looks if tick > 1.5 * interval)
+
+    def simulate_hill_moves(check_clock, odd_look, odd_clock):
+        """Look at a game with four hills every three ticks. The look at tick odd_look reads the game as it stands when its
+        clock is at odd_clock. Return the verdict on the hills' times and its words."""
+        game = PlayedGame(KING, {HILL_SECONDS: seconds})
+        clock = 0
+        game.seen.clock = (lambda: clock) if check_clock else None
+        for tick in looks:
+            clock = odd_clock if tick == odd_look else tick
+            moved, elapsed = divmod(clock, interval)
+            game.put(game.ENGINE + OWN_AT + HILL_AT, "<2i", moved % 4, interval - elapsed)
+            game.seen.look(game, tick)
+        (_, _, shown, right), = judge_hills(types.SimpleNamespace(values={HILL_SECONDS: seconds}, game=game.seen.games[-1]))
+        assert len(game.seen.games) == 1, shown
+        return right, shown
+    for what, odd_look, odd_clock in (("the runner was stopped", before_second_hill, before_second_hill + delay),
+                                      ("another level began", within_second_hill, 0)):
+        checked, unchecked = (simulate_hill_moves(check_clock, odd_look, odd_clock) for check_clock in (True, False))
+        assert checked == (True, "4 hills in 1 rounds, each for 15.0 15.0 15.0 s"), (what, checked)
+        assert not unchecked[0], (what, unchecked)

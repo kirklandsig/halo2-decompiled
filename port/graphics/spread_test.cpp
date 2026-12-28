@@ -37,11 +37,10 @@ static void use_pixel_program(DWORD one, DWORD two)
 {
 	static D3DPIXELSHADERDEF program;
 	memset(&program, 0, sizeof(program));
-	for (DWORD stage = 0; stage < 4; stage++)
-		program.PSTextureModes |= PROJECT_2D << (TEXTURE_MODE_BITS * stage);
+	program.PSTextureModes = pack_texture_modes(MODE_FLAT, MODE_FLAT, MODE_FLAT, MODE_FLAT);
 	program.PSCombinerCount = FINAL_COMBINER_ONLY;
 	DWORD const a = FIRST_TEXTURE_REGISTER + one, b = FIRST_TEXTURE_REGISTER + two;
-	program.PSFinalCombinerInputsABCD = one == two ? a : (a << 24) | (b << 16);
+	program.PSFinalCombinerInputsABCD = one == two ? a : combiner_inputs(a, b);
 	program.PSFinalCombinerInputsEFG = (ALPHA_INPUT | a) << 8;
 	D3DDevice_SetPixelShaderProgram(&program);
 }

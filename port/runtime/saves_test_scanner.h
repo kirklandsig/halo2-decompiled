@@ -70,7 +70,7 @@ static void scanner()
 		list() == 1 && campaign_is(number) && !left_over());
 
 	good = leave_campaign_for_restart(++number);
-	host_age(beside(g_campaign_host, g_other_suffix), OLD_SAVE_TIME - 100000000);
+	host_age(beside(g_campaign_host, g_other_suffix), EARLIER_SAVE_TIME);
 	TEST_CHECK("XFindFirstSaveGame", "one older than the save there does not",
 		good && list() == 1 && campaign_is(number - 1));
 	HOST_UNLINK(__real_)(beside(g_campaign_host, g_other_suffix));

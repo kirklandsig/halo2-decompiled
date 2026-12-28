@@ -21,9 +21,14 @@ DECK_DOWN = [(4.0, 0.0, 2.96), (2.0, 0.0, 2.96), (-0.6, 0.0, 2.96), (-1.2, 0.0, 
              (-4.0, 0.0, 1.2)]
 LOWER_FLOOR = ((-4.91, -1.74, 1.18), (1.98, 3.41, 1.84))
 ACROSS = 4.7
-# How far west of LEDGE the unit may jump from, in the order in which the places are tried. A friend stands in the way of a
-# jump if it is at most BLOCKER_RADIUS from the place and MAX_PATH_OFFSET beside the line to the platform.
-BESIDE_LEDGE, BLOCKER_RADIUS, MAX_PATH_OFFSET = (0.0, -0.9, -1.8, -2.7), 1.5, 0.5
+# BESIDE_LEDGE lists the places the unit may jump from as offsets in x from LEDGE, negative to the west, in the order in
+# which it tries them. They leave out what stands along the rim west of LEDGE: a crate 0.9 from it, a mounted gun 2.0 and
+# another crate 3.1. A friend blocks the jump if it is within BLOCKER_RADIUS of the start and within MAX_PATH_OFFSET of the
+# line to the platform, unless it stands 0.3 or more behind the start.
+BESIDE_LEDGE, BLOCKER_RADIUS, MAX_PATH_OFFSET = (0.0, -0.5, -3.9), 1.5, 0.45
+RIM_REACH = 0.35            # so far back from the ledge's rim the unit still stands at it
+WEST_OF_LEDGE = 0.35        # a unit at the rim farther west than this may jump from where it stands
+RIM_HELD_FOR = 600          # ticks for which a place is left out after something held the unit before it
 # The passage from the slope to the front is 0.8 wide, so enemies come one at a time.
 # QUIET is the wait in ticks at the front after arrival, a fight or a hit. The rim has a separate wait.
 DECK_FRONT = [(0.8, 1.6, 2.96), (3.4, 1.5, 2.96), (3.7, 0.6, 2.96), (4.0, 0.0, 2.96)]
@@ -172,15 +177,18 @@ class Platform:
                 tuple(q)) for n, squad, left, q in self.crew(0.4, 5.6)) or "nobody"))
         low, high = DECK
         to = self.on_platform([min(max(at[k], low[k] + 0.6), high[k] - 0.6) for k in (0, 1)] + [3.2])
-        rim = self.free_rim(pos, to)
+        pend = s.get("pending")
+        waits = bool(pend) and tick < pend["t0"] + pend["n"] + 40
+        if pend and not waits:
+            self.note_held_rim(tick, pos, pend)
+        rim = self.free_rim(tick, pos, to)
         far, back = flat(to, pos), flat(self.frame(pos), rim)
         if tick - s["platform"]["still"] < 120 or not -0.8 <= pos[2] - to[2] <= 5.0 or far > ACROSS and back > 1.6:
             return False
-        pend = s.get("pending")
-        if pend and tick < pend["t0"] + pend["n"] + 40:
+        if waits:
             return True
         s.pop("pending", None)
-        if back > 0.35 and abs(self.frame(pos)[2] - LEDGE[2]) <= 0.5:       # (a jump from farther back falls short)
+        if back > RIM_REACH and abs(self.frame(pos)[2] - LEDGE[2]) <= 0.5:       # (a jump from farther back falls short)
             self.to_rim(tick, pos, fw, rim)
         elif not self.fights_from_rim(seconds, tick, pos, fw, to):
             s["crossings"] = s.get("crossings", 0) + 1
@@ -190,19 +198,34 @@ class Platform:
             s["pending"]["jump"] = far > 1.5            # (allowed to end before a fight, as every jump that has begun)
         return True
 
-    def free_rim(self, pos, to):
+    def behind_crates(self, pos):
+        """Whether a grenade that the unit throws on its way to the platform could come back from the crates on the ledge:
+        as long as it is not on board and stands more than RIM_REACH behind the ledge's rim."""
+        return self.goal == "aboard5" and self.s.get("on_deck") is None and self.frame(pos)[1] - LEDGE[1] > RIM_REACH
+
+    def note_held_rim(self, tick, pos, pend):
+        """Note in s["rims_held"] the place along the rim that a push went for, if something held the unit: it moved less
+        than 0.1."""
+        if pend["why"] == "rim" and flat(pos, pend["from"]) < 0.1:
+            x_offset = self.frame(pend["target"])[0] - LEDGE[0]
+            self.s.setdefault("rims_held", {})[round(x_offset, 1)] = tick
+            self.log("t%d held at %s, before the place %.1f west of the ledge's end" % (tick, self.where(pos), -x_offset))
+
+    def free_rim(self, tick, pos, to):
         """Choose a starting point for the jump to the platform.
         A unit that hits a friend falls short, and the game may save a checkpoint there.
         If the unit is already at the rim west of LEDGE and within jumping distance,
-        try its current position first. Then try LEDGE and the remaining offsets in
-        BESIDE_LEDGE in order. Return the first clear point, or LEDGE if all are blocked."""
+        try the point of the rim just there first. Then try LEDGE and the remaining offsets in
+        BESIDE_LEDGE in order, but none before which something held the unit in the last
+        RIM_HELD_FOR ticks. Return the first clear point, or LEDGE if there is none."""
+        held = [x_offset for x_offset, at in self.s.get("rims_held", {}).items() if 0 <= tick - at < RIM_HELD_FOR]
         friends = [self.frame(a.place) for a in self.s.get("actors") or () if not self.enemy(a.team) and
                    math.dist(a.place, pos) <= 6.0]
         here = self.frame(pos)
-        west = here[0] - LEDGE[0]
-        stands = BESIDE_LEDGE[-1] <= west < -0.35 and here[1] - LEDGE[1] <= 0.35 and flat(to, pos) <= ACROSS
-        for west in ((west,) if stands else ()) + BESIDE_LEDGE:
-            rim = (LEDGE[0] + west, *LEDGE[1:])
+        here_x = here[0] - LEDGE[0]
+        stands = BESIDE_LEDGE[-1] <= here_x < -WEST_OF_LEDGE and here[1] - LEDGE[1] <= RIM_REACH and flat(to, pos) <= ACROSS
+        for x_offset in ((here_x,) if stands else ()) + tuple(x for x in BESIDE_LEDGE if x not in held):
+            rim = (LEDGE[0] + x_offset, *LEDGE[1:])
             if not any(flat(rim, f) <= BLOCKER_RADIUS and f[1] < rim[1] + 0.3 and
                        off_line(rim, self.frame(to), f).beside <= MAX_PATH_OFFSET for f in friends):
                 return rim

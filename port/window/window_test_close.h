@@ -308,12 +308,12 @@ static void answer_long_frame()
 	printf("NOTE answer: unanswered: the longest stretch between two takings so far %lu us, %lu of half a second or "
 		"more; the test's longest turn in the answered frame %.0f us\n", status.unanswered_longest_microseconds,
 		status.unanswered_half_seconds, longest_turn * 1e6);
-	/* Excuse a 500 ms gap between polls if the host delayed a single
-	   turn of this loop by more than 400 ms. */
-	const double host_delay_allowance = 0.4; /* seconds */
+	/* A turn of this loop asks for 20 ms of sleep and does little else. Where one took more than 400 ms, a busy host has
+	   most likely held up the test itself, so a stretch of half a second is let pass then. */
+	const double longest_fair_turn = 0.4; /* seconds */
 	TEST_CHECK("answer", "a frame of 2.5 s answered every 20 ms: the window counts no stretch of half a second "
 		"unanswered in it (unless this host held the test itself up that long)",
-		status.unanswered_half_seconds == halves || longest_turn > host_delay_allowance);
+		status.unanswered_half_seconds == halves || longest_turn > longest_fair_turn);
 	printf("NOTE answer: the first rate within the frame counted %ld frames, of %lu handed before it%s\n",
 		first_update_frames,
 		handed, updates > 1 ? " (two rates given before it: not checked)" : "");

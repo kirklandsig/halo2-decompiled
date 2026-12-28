@@ -208,14 +208,14 @@ static void look_at_files(const char *folder)
 			slowest = took;
 	}
 	if (failed)
-		result(FAILED, "%d of 200 small files could not be written, renamed or deleted (the last error %d): another program "
+		result(FAILED, "%d of %d small files could not be written, renamed or deleted (the last error %d): another program "
 			"holds them. End programs that copy or sync the folder, or copy it to a place of your own. A virus scanner can do it "
-			"too: leave that one on, and send this file when you ask for help.", failed, errno);
+			"too: leave that one on, and send this file when you ask for help.", failed, SMALL_FILE_COUNT, errno);
 	else if (slowest > SLOW_FILE_MS)
-		result(TO_KNOW, "200 small files were written, but one took %ld ms: a virus scanner may be looking at each. That "
-			"is no fault; the game may stand still for a moment when it saves.", slowest);
+		result(TO_KNOW, "%d small files were written, but one took %ld ms: a virus scanner may be looking at each. That "
+			"is no fault; the game may stand still for a moment when it saves.", SMALL_FILE_COUNT, slowest);
 	else
-		result(PASSED, "200 small files were written, renamed and deleted, none in more than %ld ms.", slowest);
+		result(PASSED, "%d small files were written, renamed and deleted, none in more than %ld ms.", SMALL_FILE_COUNT, slowest);
 	unlink(one);
 	unlink(two);
 }

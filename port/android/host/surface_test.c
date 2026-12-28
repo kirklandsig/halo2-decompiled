@@ -282,15 +282,18 @@ static void check(int window_width, int window_height, unsigned width, unsigned 
 enum shown { NORMAL, WIDE };
 enum shape { FITTED, STRETCHED };
 
+/* The size of the game's frame. */
+enum { FRAME_WIDTH = 640, FRAME_HEIGHT = 480 };
+
 /* Draw the game's frame on one screen in the shape that the player chose, and check where its picture lies. */
 static void check_choice(enum shown shown, enum shape shape, const struct port_window_picture *expected)
 {
 	struct port_window_picture place;
 	port_window_view.wide = shown == WIDE;
 	port_window_view.stretched = shape == STRETCHED;
-	port_window_fit(640, 480, expected->area_width, expected->area_height, &place);
+	port_window_fit(FRAME_WIDTH, FRAME_HEIGHT, expected->area_width, expected->area_height, &place);
 	assert(!memcmp(&place, expected, sizeof(place)));
-	check(expected->area_width, expected->area_height, 640, 480);
+	check(expected->area_width, expected->area_height, FRAME_WIDTH, FRAME_HEIGHT);
 	port_window_view.wide = port_window_view.stretched = 0;
 }
 
@@ -343,7 +346,7 @@ int main(void)
 	preferred = VK_FORMAT_R8G8B8A8_UNORM;
 	check(192, 72, 32, 24);
 	check(43, 29, 79, 59);
-	check(2992, 1344, 640, 480);
+	check(2992, 1344, FRAME_WIDTH, FRAME_HEIGHT);
 	choices();
 	port_window_view.whole = 1;
 	check(173, 121, 40, 30);

@@ -259,26 +259,28 @@ static void channel_rounding(void)
 	test_check("distance uses the same alpha byte", port_pixel_alpha_close(&state, color) == PORT_CLOSE_ALPHA_FOUR);
 }
 
-/* Classify each five-bit mode by where the sampler gets its coordinates. */
+/* Say of each five-bit mode whether it reads a texel, and whether each pixel has a level of its own. */
 static void texture_modes(void)
 {
-	enum { NO_READ, DIRECT, PER_PIXEL };
+	enum { NO_READ, LEVEL_OF_STAGE, LEVEL_PER_PIXEL };
 	static BYTE const expected[32] = {
-		[1] = DIRECT, [2] = DIRECT, [3] = PER_PIXEL, [6] = DIRECT,
-		[9] = PER_PIXEL, [11] = PER_PIXEL, [12] = PER_PIXEL
+		[PORT_MODE_FLAT] = LEVEL_OF_STAGE, [PORT_MODE_VOLUME] = LEVEL_OF_STAGE, [PORT_MODE_CUBE] = LEVEL_PER_PIXEL,
+		[PORT_MODE_BUMP] = LEVEL_OF_STAGE, [PORT_MODE_DOT_FLAT] = LEVEL_PER_PIXEL, [PORT_MODE_DOT_CUBE] = LEVEL_PER_PIXEL,
+		[PORT_MODE_REFLECTION] = LEVEL_PER_PIXEL
 	};
 	DWORD mode;
-	int reads = 1, lookups = 1;
+	int reads = 1, levels = 1;
 	for (mode = 0; mode < sizeof(expected) / sizeof(expected[0]); mode++)
 	{
 		reads &= port_pixel_mode_reads(mode) == (expected[mode] != NO_READ);
-		lookups &= port_pixel_mode_looks_up(mode) == (expected[mode] == PER_PIXEL);
+		levels &= port_pixel_mode_uses_lookup_lod(mode) == (expected[mode] == LEVEL_PER_PIXEL);
 	}
 	test_check("only texture sampling modes read texels", reads && !port_pixel_mode_reads(~0u));
-	test_check("cube and dot product reads compute positions at each pixel", lookups && !port_pixel_mode_looks_up(~0u));
+	test_check("cube and dot product reads have a level at each pixel", levels && !port_pixel_mode_uses_lookup_lod(~0u));
 }
 
-/* At a tie, both the position and the change in texels must use the X face. */
+/* Where X and Y tie for the largest part of a direction, both the place on the cube and the change in texels take the X face.
+   A direction of zero has a finite place and no change. */
 static void cube_projection(void)
 {
 	float const direction[3][3] = {{2, 2, -1}, {1, 0, 0}, {0, 0, 0}};

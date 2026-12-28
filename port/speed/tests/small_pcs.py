@@ -165,7 +165,8 @@ def frames_by_their_times():
     """Checks how frame_times.py places frames in time and summarizes them by scene and time interval.
     The frame rate drops, other programs briefly use a processor, and the last timing row is incomplete."""
     folder = scratch("times")
-    busy_seconds = 2
+    busy_from, busy_seconds = 5, 2      # when other programs work, in seconds on the looks' own clock
+    looks_begin = 3                     # and when that clock starts in the run
     steady_fps = 30
     frames = [(33333, 13333, 700)] * 300 + [(50000, 0, 100)] * 40
     folders.write(os.path.join(folder, frame_times.TIMES),
@@ -173,10 +174,10 @@ def frames_by_their_times():
         "%d\t%d\t2000\t%d\t%d\t0\t%d\t9\n" % (n, us, us - pace - 2000, pace, draws)
         for n, (us, pace, draws) in enumerate(frames, 1)) + "341\t50")
     looks = []
-    for t in range(13):         # (the first look comes three seconds after the start)
+    for t in range(13):
         done = min(t * steady_fps if t <= 10 else 300 + (t - 10) * 20, len(frames))
-        other_work = max(0, min(t - 5, busy_seconds))
-        looks.append(observation_row(seconds=t + 3, frames=done, ran=2 * t, waited=0,
+        other_work = max(0, min(t - busy_from, busy_seconds))
+        looks.append(observation_row(seconds=t + looks_begin, frames=done, ran=2 * t, waited=0,
                                      busy=2 * t + other_work, main=t, memory=100, addresses=400, load=43 + t))
     write_looks(folder, looks)
     parts, rows = frame_times.read_times(os.path.join(folder, frame_times.TIMES))
@@ -201,9 +202,12 @@ def frames_by_their_times():
     check("small_pc.py: a slow one: 20 a second, all late, its longest part first",
           close(slow["fps"], 20, 0.01) and slow["late"] == 1.0 and slow["parts"][0] == (48.0, "raster"), slow)
     expected_quiet = len(frames) - busy_seconds * steady_fps
+    busy_begins = looks_begin + busy_from
     quiet = frame_times.quiet_frames(rows, looks, 0.2)
+    either = 0.05       # seconds: a frame so near to where the busy time begins or ends may count as quiet or not
     check("small_pc.py: only the frames of seconds in which other programs left the processors alone",
-          abs(len(quiet) - expected_quiet) <= 2 and not [r for r in quiet if 8.05 < r["at"] < 9.95], len(quiet))
+          abs(len(quiet) - expected_quiet) <= 2 and
+          not [r for r in quiet if busy_begins + either < r["at"] < busy_begins + busy_seconds - either], len(quiet))
     text = frame_times.frame_table(folder, [scenes.parse_window("slow:13.02-16")], by=5)
     check("small_pc.py: the table: a line for every five seconds and one for the window",
           len([row for row in text.splitlines() if row.startswith("| ")]) == 2 + 3 + 1 and "| slow | 13 to 15 |" in text, text)

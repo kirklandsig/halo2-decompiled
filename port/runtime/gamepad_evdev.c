@@ -181,7 +181,7 @@ static void port_evdev_tell_added(const struct port_evdev_pad *pad, const char *
 			"twice, as Steam can show it. If it is another, press a button on it, and it plays.\n", pad->who.id.vendor, pad->who.id.product);
 	else if (pad->binds)
 	{
-		const char *name = map + 33; /* (behind the 32 digits) */
+		const char *name = strchr(map, ',') + 1; /* (behind the pad's identifier) */
 		fprintf(stderr, "port runtime: gamepads: the gamepad in port %d follows the map for \"%.*s\" (%d elements)\n",
 			port + 1, (int)strcspn(name, ","), name, pad->bind_count);
 	}
@@ -196,6 +196,8 @@ static void port_evdev_set_up(struct port_evdev_pad *pad, int fd, enum port_evde
 	const struct port_evdev_description *description, const char *map, int given)
 {
 	const char *swap = port_setting("HALO2_PORT_GAMEPAD_SWAP_XY");
+	unsigned short buttons;
+	unsigned char analog[PORT_ANALOG_COUNT];
 	memset(pad, 0, sizeof(*pad));
 	pad->fd = fd;
 	pad->half = half;
@@ -208,7 +210,7 @@ static void port_evdev_set_up(struct port_evdev_pad *pad, int fd, enum port_evde
 		port_evdev_init_map(pad, description, map);
 	pad->swap_mapped = map && !given && swap && swap[0] == '1';
 	port_evdev_sync(pad);
-	pad->down = port_evdev_down(pad);
+	pad->down = port_evdev_down(pad, &buttons, analog);
 }
 
 int port_evdev_add(int fd, dev_t device, int is_virtual)

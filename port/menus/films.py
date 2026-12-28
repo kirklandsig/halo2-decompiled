@@ -22,6 +22,8 @@ FILM = "g_movie_player_state"                   # the film's record (s_bink_glob
 FILM_CAN_SKIP, FILM_FLAGS, FILM_PLAYS = 0x3, 0x8, 0xc
 SKIPPABLE, ALLOW_DURING_MAP_COPY = 0x2, 0x100
 BUTTON = "x-button"                 # one that no screen behind a film has a use for
+# how the program's line begins when it can show none of the films; the reason follows (port/library/movie.c)
+NO_FILMS = "film: the game's films are skipped: "
 AGAIN = 2.0                         # seconds until a film that still plays is tapped once more
 
 

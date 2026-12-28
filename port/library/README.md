@@ -8,12 +8,13 @@ which the game calls it. The files are C99.
 
 | Files | What they do |
 | --- | --- |
-| `movie.c`, `film_file.h`, `movie_decoder.h` | the film player; the reader of a film's file; the decoder, loaded by name as the game runs |
+| `movie.c`, `film_file.h`, `movie_decoder.h`, `film_report.h` | the film player; the reader of a film's file; the decoder, loaded by name as the game runs; what the log and the app's report say of a film |
 | `blocks.c`, `checksum.c`, `encode.c`, `format.h` | the reader of compressed blocks, their checksum, the writer, and what they share |
 | `pages.c` | the allocator over the network's page heap |
 | `startup.c` | the physics' start-up values |
 | `film_decoder_build.sh` | builds the films' decoder for Windows, Linux and Android from FFmpeg's release archive |
 | `test.py`, `movie_test.py`, `startup_test.py`, `movie_*_test.*`, `checks.h` | the tests |
+| `film_test_decoder.c` | stands in for the decoder where the tests of the app's library play a film |
 
 ## Physics start-up
 
@@ -50,6 +51,6 @@ setting of yours reaches a test, so none can write in a player's folders.
 
 | Page | What it has |
 | --- | --- |
-| [Movies](docs/movies.md) | the game's eleven film calls; [The record](docs/movies.md#the-record), [The clock](docs/movies.md#the-clock), [The sound](docs/movies.md#the-sound), [The picture](docs/movies.md#the-picture), [The memory](docs/movies.md#the-memory), [The file](docs/movies.md#the-file), [The decoder's files](docs/movies.md#the-decoders-files), [The Windows decoder](docs/movies.md#the-windows-decoder), [The Android decoder](docs/movies.md#the-android-decoder), [The buttons](docs/movies.md#the-buttons), [Lines on standard error](docs/movies.md#lines-on-standard-error), [Not done](docs/movies.md#not-done), [The tests](docs/movies.md#the-tests) |
+| [Movies](docs/movies.md) | the game's eleven film calls; [The record](docs/movies.md#the-record), [The clock](docs/movies.md#the-clock), [The sound](docs/movies.md#the-sound), [The picture](docs/movies.md#the-picture), [The memory](docs/movies.md#the-memory), [The file](docs/movies.md#the-file), [The decoder's files](docs/movies.md#the-decoders-files), [The Windows decoder](docs/movies.md#the-windows-decoder), [The Android decoder](docs/movies.md#the-android-decoder), [The buttons](docs/movies.md#the-buttons), [Lines on standard error](docs/movies.md#lines-on-standard-error), [Lines in the app's report](docs/movies.md#lines-in-the-apps-report), [Not done](docs/movies.md#not-done), [The tests](docs/movies.md#the-tests) |
 | [Compressed blocks](docs/compressed_blocks.md) | the three calls, what the writer supports |
 | [Network pages](docs/network_pages.md) | the allocator's arguments and its interface |

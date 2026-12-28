@@ -6,8 +6,8 @@
 #include <dlfcn.h>
 
 enum { wma_tag = 0x161, pcm_tag = 1, wave_header_bytes = 18 };
-enum { wave_channels = 2, wave_sample_rate = 4, wave_bytes_per_second = 8,
-       wave_block_alignment = 12, wave_extra_size = 16 };
+/* Where a wave header has its fields, in bytes from its beginning. */
+enum { channels_at = 2, sample_rate_at = 4, bytes_per_second_at = 8, block_alignment_at = 12, extra_size_at = 16 };
 enum { block_whole = 1, more_output = 0x1000000 };
 
 /* The stand-in checks the first word of each identifier supplied by music_windows.c. */
@@ -61,11 +61,11 @@ static long __stdcall input_type(struct decoder *d, unsigned long stream,
     const unsigned char *f = t->format;
     if (getenv("MUSIC_STAND_IN_REFUSE") || stream || flags ||
         sound_le16(t->minor) != wma_tag || sound_le16(f) != wma_tag ||
-        t->format_bytes != wave_header_bytes + settings_bytes || sound_le16(f + wave_extra_size) != settings_bytes)
+        t->format_bytes != wave_header_bytes + settings_bytes || sound_le16(f + extra_size_at) != settings_bytes)
         return media_type_rejected;
-    d->channels = (int)sound_le16(f + wave_channels);
-    d->block = (int)sound_le16(f + wave_block_alignment);
-    record_open(d->channels, (int)sound_le32(f + wave_sample_rate), (int)sound_le32(f + wave_bytes_per_second),
+    d->channels = (int)sound_le16(f + channels_at);
+    d->block = (int)sound_le16(f + block_alignment_at);
+    record_open(d->channels, (int)sound_le32(f + sample_rate_at), (int)sound_le32(f + bytes_per_second_at),
                 d->block, f + wave_header_bytes);
     d->input_type_accepted = 1;
     return 0;
@@ -78,8 +78,8 @@ static long __stdcall output_type(struct decoder *d, unsigned long stream,
     int step = 2 * d->channels;
     return stream || flags || !d->input_type_accepted ||
            sound_le16(t->minor) != pcm_tag || sound_le16(f) != pcm_tag ||
-           (int)sound_le16(f + wave_channels) != d->channels || (int)sound_le16(f + wave_block_alignment) != step ||
-           sound_le32(f + wave_bytes_per_second) != sound_le32(f + wave_sample_rate) * (unsigned)step
+           (int)sound_le16(f + channels_at) != d->channels || (int)sound_le16(f + block_alignment_at) != step ||
+           sound_le32(f + bytes_per_second_at) != sound_le32(f + sample_rate_at) * (unsigned)step
                ? media_type_rejected : 0;
 }
 

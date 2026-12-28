@@ -287,6 +287,10 @@ def test_menus(checks, log):
     check(p.returncode == 0 and "--port-out %s" % (folder / "programs") in p.stdout and "--out %s" % folder in p.stdout,
           "menus: with --windows a path is played on the checked Windows program, and its reports have a folder of their own",
           "exit %d: %s" % (p.returncode, (p.stdout + p.stderr)[-300:]))
+    _, plain = checks.windows_link()
+    options, threads = checks.windows_link(threads=True)
+    check("-fsanitize=thread" in threads[checks.OVERRIDE_SETTING] and "-fsanitize=thread" not in plain[checks.OVERRIDE_SETTING] and
+          checks.MINIMAL_DEFINE not in options, "menus: a Windows program has the race detector or the other checker, not both")
     p = run([sys.executable, CHECKS / "menus.py", "--list"], log, timeout=60)
     check(p.returncode == 0 and re.search(r"\d+ paths in \d+ groups", p.stdout) and "checks:" not in p.stdout,
           "menus: the set's own words reach it", p.stdout[-300:])
@@ -300,11 +304,10 @@ def test_menus_image():
     made = [folder / "linked.exe", folder / "linked.map"]
     for path in made:
         path.write_text(path.suffix)
-    with mock.patch.object(menus_runner, "WINDOWS_PROGRAMS", folder / "programs"), \
-            mock.patch.object(menus_runner.image, "build_image", return_value=1) as linked:
-        menus_runner.lay_windows(made)
-        problem = menus_runner.menus_windows.build_windows_image(str(menus_runner.WINDOWS_PROGRAMS))
-        with open(menus_runner.windows_map()) as f:
+    with mock.patch.object(menus_runner.image, "build_image", return_value=1) as linked:
+        menus_runner.lay_windows(folder, made)
+        problem = menus_runner.menus_windows.build_windows_image(str(folder / "programs"))
+        with open(menus_runner.windows_files(folder)[1]) as f:
             laid = f.read()
     check(problem is None and not linked.called and laid == ".map",
           "menus: port/menus' runner takes the checked Windows program for the image it asked for", str(problem))

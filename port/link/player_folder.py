@@ -94,7 +94,7 @@ BUILT_OF, NOT_BUILT = ("port", "src", "include"), re.compile(r"\.md$|_test[._]|(
 PAGE, LICENCE, BUILT_FROM = "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt"
 WINDOWS_IMAGE = "image-msvcrt.exe"         # as the link names it
 WINDOWS_PROGRAM, LINUX_PROGRAM = "halo2-port.exe", "halo2-port"
-WINDOWS_START, WINDOWS_REPORT = "play.cmd", "make-report.cmd"
+WINDOWS_START, WINDOWS_REPORT, WINDOWS_UPDATE = "play.cmd", "make-report.cmd", "update.cmd"
 # port_folder_settings in runtime/launch_windows.c includes the marker and terminating zero.
 WINDOWS_SETTINGS_CAPACITY = 1024
 LAUNCHER = ROOT / "recomplauncher.json"    # the folder as RecompLauncher installs it (port/window/docs/demo.md)
@@ -279,7 +279,7 @@ Where things are
 
 @PLACES@
 A newer version
-
+@UPDATE@
 Unpack it into a new folder, anywhere, and start it there. It finds your copy of
 the game and your saved games by itself. Then you can delete this folder. (When
 you made a folder named drives here, move it into the new one first.)
@@ -415,7 +415,7 @@ it stays and says what. (A start by play.cmd is the same, and keeps it open alwa
 Double-click check-pc.exe. In half a minute it says what this PC lacks and what to
 do about it, and leaves the same in pc-check.txt.
 
-""" + report_instructions("double-click make-report.cmd") + """
+""" + report_instructions("double-click " + WINDOWS_REPORT) + """
 
 If a virus scanner takes the program away: this is a new program that few PCs
 have, so a scanner may guess. Leave the scanner on. Before you take anything back
@@ -454,6 +454,13 @@ The first test version kept the saved games in a folder named drives beside its
 play.cmd. Unpack this version near that one, in the same folder for example, and
 the first start copies them. Or move that drives folder here, beside
 halo2-port.exe: then they are used where they are.
+""",
+    "UPDATE": """
+Double-click update.cmd. It says which build this folder has and which one is the
+newest, and asks. If you type yes, it fetches the newest and puts it in this folder,
+where your saves, settings and map packs stay as they are. When it was stopped in the
+middle, start it again: it puts the build from before back. The game itself never looks
+for a newer build. You can do it by hand too:
 """,
     "FIREWALL": """\
 when Windows asks at the first start, allow private networks.
@@ -510,7 +517,7 @@ To put the game into the desktop's menu, type sh play.sh --menu in a terminal in
 this folder. If you move the folder later, start the game once from its new place,
 and the menu's entry starts it there too.
 """,
-    "OLD_SAVES": "",
+    "OLD_SAVES": "", "UPDATE": "",
     "FIREWALL": """\
 where one is on, type one of these in a terminal:
 
@@ -764,6 +771,12 @@ def encode_player_texts(words, programs, commit, command, build, newline):
     return {name: (text.replace("\n", newline).encode("utf-8"), False) for name, text in texts.items()}
 
 
+def windows_update():
+    """update.cmd, which fetches a newer build when the player starts it. The game knows nothing of it."""
+    text = (ROOT / "port" / "runtime" / "windows" / WINDOWS_UPDATE).read_text(encoding="ascii")
+    return text.replace("\n", "\r\n").encode("ascii")
+
+
 def windows_scripts(start, folder=None):
     """Encode play.cmd and include make-report.cmd when given the Windows PC check folder."""
     play = start.replace("\n", "\r\n").encode("utf-8")
@@ -776,7 +789,7 @@ def windows_files(program, check, listed, commit, command, films=None, build=Non
     programs = [(WINDOWS_PROGRAM, stamped(program, commit.time)), (WINDOWS_CHECK, stamped(check, commit.time))]
     music = WINDOWS_PAGE["MUSIC"].replace("@FILMS@", FILMS[bool(films)])
     play, report = scripts if scripts is not None else windows_scripts(windows_start(build))
-    files = {WINDOWS_START: (play, False)}
+    files = {WINDOWS_START: (play, False), WINDOWS_UPDATE: (windows_update(), False)}
     files.update(encode_player_texts(dict(WINDOWS_PAGE, MUSIC=music), programs, commit, command, build, "\r\n"))
     files[BY_HAND] = (listed, False)
     if report is not None:

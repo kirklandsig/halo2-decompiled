@@ -47,7 +47,7 @@ enum { ON_Z = 1, ON_W = D3DZB_USEW };
 static void vertex(float x, float y, float z, float w, DWORD color)
 {
 	D3DDevice_SetVertexDataColor(9, color);
-	window_vertex(x, y, z * w, w);
+	set_window_vertex(x, y, z * w, w);
 }
 
 struct corner

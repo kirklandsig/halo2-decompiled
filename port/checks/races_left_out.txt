@@ -5,3 +5,5 @@
 # a test of its own for its threads, under the compiler's checker (port/graphics/second_tests.py).
 src:*port/graphics/*
 src:*port/speed/*
+# The start of a Windows program is called for each thread before the detector knows it and after it is over.
+src:*port/runtime/windows/start*

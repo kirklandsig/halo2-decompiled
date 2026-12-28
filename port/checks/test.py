@@ -2,6 +2,7 @@
 """port/checks/test.py: the tests of port/checks. None needs the game's data and none starts the game.
 
     python3 port/checks/test.py
+    python3 port/checks/test.py --windows       # and the race detector in a Windows program, under Wine
 
 Its parts are the pools under the address checker (pools_test.py), the race detector (races_test.py), the command, the
 reports and the list (command_test.py) and the two builds compared (states_test.py). Here are the three that are left:
@@ -119,8 +120,10 @@ def rows_of_parts(checks, states, probe, log):
     return (
         [(pools_test.test_pools, checks, probe, log)],
         [(test_thread, log), (command_test.test_other_command, log)],
-        [(races_test.test_races, checks, reports, log), (races_test.test_no_room, checks, reports, log),
-         (races_test.test_races_command, log), (races_test.test_waits_followed, checks)],
+        [(races_test.test_races, checks, reports, log), (races_test.test_at_once, checks, reports, log),
+         (races_test.test_no_room, checks, reports, log),
+         (races_test.test_races_command, log), (races_test.test_waits_followed, checks),
+         (races_test.test_windows_waits_followed, checks), (races_test.test_entries, checks, log)],
         [(test_faults, checks, probe, log), (test_promises, checks, probe, log)],
         [(command_test.test_names, checks, states), (command_test.test_checkers, checks),
          (command_test.test_reports, reports), (command_test.test_function_names, reports), (command_test.test_list, reports),
@@ -140,7 +143,9 @@ def in_turn(row):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.parse_args()
+    ap.add_argument("--windows", action="store_true", help="also the race detector's program as a Windows one, under Wine in "
+                    "port/winplay's prefix")
+    args = ap.parse_args()
     os.chdir(ROOT)
     OUT.mkdir(parents=True, exist_ok=True)
     test_settings.own(OUT / "root")
@@ -148,7 +153,11 @@ def main():
     states = load("port_checks_states", CHECKS / "states.py")
     probe = load("port_checks_probe", ROOT / "port" / "probe.py")
     with open(OUT / "test.log", "w") as log, concurrent.futures.ThreadPoolExecutor() as side_by_side:
-        rows = [side_by_side.submit(in_turn, row) for row in rows_of_parts(checks, states, probe, log)]
+        parts = [*rows_of_parts(checks, states, probe, log)]
+        if args.windows:
+            parts.append([(races_test.test_races_windows, checks, checks.reports, library, log)
+                          for library in ("msvcrt", "ucrtbase")])
+        rows = [side_by_side.submit(in_turn, row) for row in parts]
         for row in rows:
             try:
                 row.result()

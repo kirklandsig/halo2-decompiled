@@ -31,6 +31,7 @@ void heap_loan_take(const struct low_map *map, FILE *report);
 int heap_loan_too_near(void);
 
 /* Gives the addresses back to the heap as empty pages. Call it when port_stop has returned zero, or when port_start has
-   failed. If the system refuses, the loan stays open, and the next heap_loan_take says so in its report. */
+   failed. If the addresses are taken or the system refuses pages there, the loan stays open, and the next heap_loan_take
+   says so in its report. */
 void heap_loan_return(void);
 #endif

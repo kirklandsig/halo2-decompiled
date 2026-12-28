@@ -51,7 +51,7 @@ static int learn_pointer(struct function const *f, unsigned number)
 	for (at = 0; next_pointer(f, &at); at++)
 	{
 		const unsigned char kind = shape.kind[at];
-		const int after = before + 1 + (int)((was - learning.words[at]) / (WORDS_PER_BLOCK * sizeof(unsigned)));
+		const int after = before + 1 + (int)((was - learning.words[at]) / BYTES_PER_BLOCK);
 		if (after >= BLOCKS)
 			continue;
 		shape.blocks = after;
@@ -149,9 +149,9 @@ static int learn_index(struct function const *f, unsigned number)
 static int learn_length(void)
 {
 	const unsigned past = fault_at - (unsigned)room_end;
-	if (past >= (BLOCKS - 1 - shape.blocks) * WORDS_PER_BLOCK * sizeof(unsigned))
+	if (past >= (BLOCKS - 1 - shape.blocks) * BYTES_PER_BLOCK)
 		return 0;
-	shape.blocks += 1 + past / (WORDS_PER_BLOCK * sizeof(unsigned));
+	shape.blocks += 1 + past / BYTES_PER_BLOCK;
 	return 1;
 }
 

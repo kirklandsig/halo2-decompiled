@@ -31,8 +31,8 @@ def signed_byte(value):
 
 
 def write_memory(pid, at, data):
-    """Puts DATA at address AT of the process PID (for the one measurement whose value no menu offers: {variant puts
-    ...})."""
+    """Puts DATA at address AT of the process PID (for the two steps whose value no menu offers: {variant puts ...}
+    and {campaign opens N})."""
     with open("/proc/%d/mem" % pid, "r+b", buffering=0) as mem:
         mem.seek(at)
         mem.write(data)

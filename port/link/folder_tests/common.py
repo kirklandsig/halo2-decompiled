@@ -16,7 +16,7 @@ from first_start_tests import common as first
 ROOT = Path(__file__).resolve().parents[3]
 COMMIT = types.SimpleNamespace(name="0123456789" * 4, time=1800000000, changes=[])
 WINDOWS_FILES = {"halo2-port.exe", "play.cmd", "check-pc.exe", "by-hand.txt", "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt",
-                 "recomplauncher.json", "make-report.cmd", "version.txt"}
+                 "recomplauncher.json", "make-report.cmd", "update.cmd", "version.txt"}
 LINUX_FILES = {"halo2-port", "play.sh", "check-pc.sh", "by-hand.txt", "make-report.sh", "version.txt", "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt"}
 GIVEN_NONE = "The game needs your copy of its files, so it did not start."
 NAME = "a \"b\" $c `d` 100% \\e '\u0418'"                       # a folder's name that a careless script trips over

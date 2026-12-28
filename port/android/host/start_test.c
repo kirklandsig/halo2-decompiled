@@ -1,11 +1,12 @@
 /* Test startup, pause, resume, shutdown and restart under QEMU with static Bionic.
-   The last two starts have the wide picture and the one that is stretched over the screen,
-   as a player chooses them in the app.
+   Two starts have the wide picture and the one that is stretched over the screen, as a player
+   chooses them in the app. In the last start the game plays a film with sound.
    Also check that Bionic lets only one writer at a time enter the shared log callback.
    Stand-ins supply the log and window calls without Android services. */
 #define _GNU_SOURCE
 #include "app.h"
 #include "screen.h"
+#include "../../sound/output.h"
 #include "../../window/window_backend.h"
 #include <assert.h>
 #include <pthread.h>
@@ -13,6 +14,7 @@
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 int __android_log_print(int priority, const char *tag, const char *format, ...)
@@ -78,8 +80,9 @@ static void check_log_stream(void)
 	puts("PASS Bionic serializes log callbacks from four writers");
 }
 
-/* Return 1 once the menu appears in the log and enough frames have passed, or 0 on early exit. */
-static int wait_for_menu(uint64_t minimum_frames, char *log, size_t size)
+/* Wait until the log speaks of the menu's map, which the empty drive of this test does not have, and enough frames have
+   passed. Return 1 then, or 0 if the game ends first. */
+static int wait_for_menu_map(uint64_t minimum_frames, char *log, size_t size)
 {
 	for (;;)
 	{
@@ -95,15 +98,15 @@ static int wait_for_menu(uint64_t minimum_frames, char *log, size_t size)
 
 /* Start the game with the supplied settings and check the picture's width and horizontal position on the phone.
    The test leaves the graphics driver at its default. It has no Vulkan driver or window, so nothing is shown.
-   Return 1 if the game reaches the menu, the picture has the expected width and is centered horizontally,
-   and the game stops successfully. Return 0 otherwise. */
+   Return 1 if the game asks for the menu's map, hands over a frame and stops with the result 0, and the frame's picture
+   has the expected width and is centered horizontally. Return 0 otherwise. */
 static int start_and_place(const struct port_setting_pair *settings, size_t count, unsigned width)
 {
-	char log[4096];
+	char log[PORT_LAST_BYTES];
 	atomic_store(&picture_width, 0);
 	if (port_start(settings, count))
 		return 0;
-	int runs = wait_for_menu(1, log, sizeof(log));
+	int runs = wait_for_menu_map(1, log, sizeof(log));
 	while (runs && !atomic_load(&picture_width) && port_status().state != PORT_ENDED)
 		usleep(POLL_INTERVAL_US);
 	if (port_stop() || !runs || port_status().result)
@@ -111,9 +114,37 @@ static int start_and_place(const struct port_setting_pair *settings, size_t coun
 	return atomic_load(&picture_width) == width && atomic_load(&picture_left) == (PHONE_WIDTH - width) / 2;
 }
 
+/* Play the film of film_in_app.py until SOUND_SECONDS of its sound are in the wave file, a minute at most, and stop the game
+   in the middle of it. Return 1 if so much sound came, the app was told that a film plays, the game stopped with the result
+   0 and nothing of its memory left, and the report tells of a stereo track and of no silence. Return 0 otherwise. */
+static int play_film(const struct port_setting_pair *settings, size_t count, const char *wave)
+{
+	enum { SOUND_SECONDS = 3, STEREO_FRAME_BYTES = 2 * sizeof(int16_t), MOST_SECONDS = 60 };
+	enum { sound_bytes = SOUND_SECONDS * sound_output_rate * STEREO_FRAME_BYTES };
+	enum { most_looks = MOST_SECONDS * 1000000 / POLL_INTERVAL_US };
+	static char report[PORT_LAST_BYTES];
+	struct stat file = {0};
+	int shown = 0, looks = 0;
+	if (port_start(settings, count))
+		return 0;
+	for (; looks < most_looks && port_status().state != PORT_ENDED && file.st_size < sound_bytes; looks++)
+	{
+		usleep(POLL_INTERVAL_US);
+		shown |= port_film(0);
+		if (stat(wave, &file))
+			file.st_size = 0;
+	}
+	if (port_stop())
+		return 0;
+	const struct port_progress end = port_status();
+	port_last(report, sizeof(report));
+	return shown && !end.result && !end.stacks && !end.mappings && file.st_size >= sound_bytes &&
+		strstr(report, "sound at 44100 Hz in 2 channels; it plays\n") && !strstr(report, "the film is silent");
+}
+
 int main(int argc, char **argv)
 {
-	if (argc != 4)
+	if (argc != 6)
 		return 2;
 	check_log_stream();
 	struct port_setting_pair settings[] = {
@@ -123,11 +154,11 @@ int main(int argc, char **argv)
 		{"HALO2_PORT_RASTER_THREADS", "4"}, {"HALO2_PORT_SOUND_OUTPUT", ""},
 		{"PORT_ONLINE_ADDRESS", "off"}
 	};
-	char log[4096];
+	char log[PORT_LAST_BYTES];
 	fprintf(stderr, "Bionic page size %ld\n", sysconf(_SC_PAGESIZE));
 	if (port_start(settings, sizeof(settings) / sizeof(*settings)))
 		return 1;
-	if (!wait_for_menu(150, log, sizeof(log)))
+	if (!wait_for_menu_map(150, log, sizeof(log)))
 	{
 		fprintf(stderr, "%s\n", log);
 		port_stop();
@@ -153,5 +184,11 @@ int main(int argc, char **argv)
 	if (!start_and_place(chosen, 3, PHONE_WIDTH))
 		return 1;
 	puts("PASS restart with the picture stretched over the phone");
+
+	const struct port_setting_pair film[] = {settings[0], {"HALO2_PORT_DRIVE_D", argv[4]}, {"HALO2_PORT_SOUND_WAV", argv[5]},
+		{"HALO2_PORT_WINDOW", "0"}, {"HALO2_PORT_GRAPHICS", "software"}, {"PORT_ONLINE_ADDRESS", "off"}};
+	if (!play_film(film, sizeof(film) / sizeof(*film), argv[5]))
+		return 1;
+	puts("PASS a film with sound, and the report tells of both");
 	return 0;
 }

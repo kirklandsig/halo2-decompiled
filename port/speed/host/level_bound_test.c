@@ -80,7 +80,8 @@ static unsigned long test_levels(struct port_lod_planes const *planes, long cons
 		if (test_cubes)
 		{
 			float const *numbers = test_plan.textures[0].numbers;
-			float rho = port_lodc_lookup_rho(0, 3, (float const (*)[3][4])test_pixel.point, NULL, numbers[0], numbers[1]);
+			float rho = port_lodc_lookup_rho(0, PORT_MODE_CUBE, (float const (*)[3][4])test_pixel.point, NULL,
+				numbers[0], numbers[1]);
 			lods[0] = port_stage_lod(rho, 0.5f * port_log2(rho), numbers);
 		}
 		failures += lods[0] != 0.0f;
@@ -124,7 +125,7 @@ static void test_prepare_sampler(void)
 	s->min_filter = D3DTEXF_POINT;
 	s->mag_filter = D3DTEXF_LINEAR;
 	s->lod_bias = test_next(2) ? 0.0f : (float)((int)test_next(257) - 128) / 32.0f;
-	test_pixel.texture_modes[0] = test_cubes ? 3 : 1;
+	test_pixel.texture_modes[0] = test_cubes ? PORT_MODE_CUBE : PORT_MODE_FLAT;
 	test_plan.wide = PORT_WIDE_PLAIN;
 	port_stage_lod_numbers(s, t->numbers);
 	t->any_level = 0;

@@ -294,7 +294,9 @@ static void check_competing_bind(int second, const struct port_net_address *here
 
 enum { PACKET_ROOM = 16 };
 
-/* Read one packet without waiting. Only the payload matters to this check. */
+/* Read one packet without waiting. Return how many bytes behind its header went into DATA, PACKET_ROOM at most, or 0 for a
+   packet shorter than a header. Return a negative number if there is none or the read failed: port_net_host_last_reason gives
+   PORT_NET_ERROR_WOULD_BLOCK for the first, and else the reason. Who sent it does not matter to this check. */
 static int read_packet(int socket, char data[PACKET_ROOM])
 {
 	struct port_net_address from;
@@ -302,10 +304,13 @@ static int read_packet(int socket, char data[PACKET_ROOM])
 	return port_net_host_read_frame(socket, &frame, data, PACKET_ROOM, &from, 1);
 }
 
+/* how many packets go to the copy that has left, how long their errors may take to come back, and how often the check looks
+   for one */
+enum { SENDS_AFTER_CLOSE = 5, ERROR_DELAY_MS = 50, ERROR_READ_LIMIT = 8 };
+
 /* Count errors after sending to the departed copy. An empty receive queue is normal. */
 static int errors_after_close(int stays, const struct port_net_frame *frame, const struct port_net_address *there)
 {
-	enum { SENDS_AFTER_CLOSE = 5, ERROR_DELAY_MS = 50, ERROR_READ_LIMIT = 8 };
 	char data[PACKET_ROOM];
 	int i, bad = 0;
 	for (i = 0; i < SENDS_AFTER_CLOSE; i++)

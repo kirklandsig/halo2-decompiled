@@ -45,6 +45,9 @@ def parser(summary):
                     "build/menus/windows)")
     ap.add_argument("--relink", action="store_true", help="with --windows: link the image again, from the files as "
                     "they are now, and end (a Linux run always does; a Windows run takes the image that is there)")
+    ap.add_argument("--film-decoder", metavar="FOLDER", help="with --windows: copy the films' decoder "
+                    "from FOLDER (port/library/film_decoder_build.sh makes one) to the program if it is not there; the "
+                    "program shows no films unless it finds one beside itself or in the Windows system folder")
     ap.add_argument("--tags", metavar="TAG[,TAG...]", help="the link tag of each script in the order given, in place "
                     "of its own (port/menus/suite.py's places)")
     ap.add_argument("--caches", metavar="NAME[,NAME...]", help="the kept cache of each script in the order given, in "
@@ -84,6 +87,8 @@ def problem(args):
         return "--times needs --ready SECONDS and every frame drawn (no --draw-frames)"
     if args.windows and args.play_arg:
         return "--windows takes no --play-arg (it is port/play's)"
+    if args.film_decoder and not args.windows:
+        return "--film-decoder goes with --windows: on Linux the program finds the films' decoder by itself"
     if args.draw_frames is not None and draw_frames_env(args.draw_frames) is None:
         return ("--draw-frames takes one frame in N (1 to 1000) or a number of seconds with an s after it "
                 "(up to %gs)" % DRAW_FRAMES_MOST)

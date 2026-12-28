@@ -31,8 +31,8 @@ once. Such a run shows what the program does there, and not that the driver can 
 **More than one player on one screen,** by the driver, nobody helped. Two have won the third, fourth and fifth level in
 one sitting, and in another went on from the fifth to the vehicle in the sixth's last hall. Three and four have gone
 into the third. The others only walk after the first one and never fire. A player who falls comes back beside another
-one when no enemy threatens that one. If the first player is down for ten seconds, the follower walks back over the last
-80 points of its trail. If the enemies can still see it there, both fall or the sitting ends there.
+one when no enemy threatens that one. If the first player is down for ten seconds, the follower walks back along
+its trail, over 80 points of it at most. If the enemies can still see it there, both fall or the sitting ends there.
 
 **Games of two people.** Both split screen and network play were tried. In one sitting a game ended by
 its score, one by its time limit and one from the pause screen. In the network runs both programs showed

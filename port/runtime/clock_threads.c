@@ -42,8 +42,12 @@
 
 #include "runtime.h"
 #include "game_waits.h"
+#include "lost_files.h"
 #include "monotonic.h"
 #include "host_faults.h" /* port_host_fault_stack */
+
+/* null in a test's program without lost_files.c */
+#pragma weak port_away_turn
 
 /* ---- the clock ---- */
 
@@ -158,6 +162,8 @@ PORT_EXPORT(SwitchToThread, "_SwitchToThread@0");
 void WINAPI port_SwitchToThread(void)
 {
 	port_wait_turn(__builtin_return_address(0));
+	if (port_away_turn)
+		port_away_turn();
 }
 
 PORT_EXPORT(Sleep, "_Sleep@4");

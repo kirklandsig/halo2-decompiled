@@ -28,6 +28,7 @@ the last message to go out.
 | an active system link session with other machines | leaves the session first, even in a lobby |
 | anywhere else, including a local split screen game or a [cooperative campaign](../../docs/saves.md) | ends at once. A cooperative campaign keeps no checkpoint in the profile |
 | a second close before a frame has handled the first | ignored for 30 seconds after the first close. After that it ends the game at once |
+| a second close while the game waits for a disk that is away, with the [folder of your saves](../../docs/saves.md) on it | ignored for the first half second after the first close. After that it ends the game at once: no frame may ever come. If the disk comes back before the second close, the first one goes on and leaves the level or the session, as in the first two rows |
 | a second close after a frame has handled the first | ignored for the first half second after the first close. After that it ends the game at once, even during a save |
 | the level has not ended after 30 seconds or the session after 12 seconds | ends anyway. The log says whether the save was missed or the other machines may not have been told |
 | the user signs out of Windows or Windows shuts down | skips the save and session waits. Windows gets up to 4 seconds for the program's exit functions |

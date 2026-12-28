@@ -23,7 +23,6 @@
 #include "host_input.h"
 
 extern "C" int __cdecl close(int fd);
-extern "C" int __cdecl open(const char *path, int flags, ...);
 extern "C" char *__cdecl getenv(const char *name);
 extern "C" int __cdecl mkdir(const char *path, unsigned int mode);
 extern "C" int __cdecl unlink(const char *path);
@@ -36,13 +35,9 @@ typedef long long host_time;
 typedef long host_time;
 #endif
 extern "C" int __cdecl clock_gettime(int clock, host_time time[2]);
-extern "C" int __cdecl unlockpt(int fd);
-extern "C" int __cdecl ptsname_r(int fd, char *buffer, unsigned long size);
 extern "C" int __cdecl creat(const char *path, unsigned int mode);
 extern "C" int __cdecl access(const char *path, int mode);
 
-/* Linux open flags. */
-enum { HOST_O_RDWR = 02, HOST_O_NOCTTY = 0400 };
 enum { EV_SYN = 0, EV_KEY = 1, EV_ABS = 3, BTN_A = 0x130, BTN_B = 0x131, ABS_X = 0, ABS_HAT0Y = 0x11, WAITS = -2 };
 
 /* a stand-in: a socket's end, or the pty its descriptor names */
@@ -235,9 +230,7 @@ static void made_folders(const char *root)
 static void lay_down(const char *root, stand_in *pad, const char *name, const char *place)
 {
 	char path[300];
-	pad->end = open("/dev/ptmx", HOST_O_RDWR | HOST_O_NOCTTY);
-	unlockpt(pad->end);
-	ptsname_r(pad->end, pad->file, sizeof(pad->file));
+	pad->end = open_test_terminal(pad->file, sizeof(pad->file));
 	snprintf(path, sizeof(path), "%s/sys/class/input/%s", root, name);
 	symlink(place, path);
 	snprintf(path, sizeof(path), "%s/dev/input/%s", root, name);

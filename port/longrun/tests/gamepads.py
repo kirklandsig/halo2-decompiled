@@ -33,17 +33,22 @@ def gamepads(folder):
         check(again == SAYS and not list(place.glob("event*")), "the same gamepad put back", again)
 
 
+POLL_SECONDS, MOST_SECONDS = 0.01, 10
+
+
 def wait_until(ready):
-    """Poll every 10 ms for up to ten seconds, leaving the result for the caller to check."""
-    end = time.time() + 10
+    """Wait until READY() is true, or for ten seconds. Return whether it is true in the end."""
+    end = time.time() + MOST_SECONDS
     while time.time() < end and not ready():
-        time.sleep(0.01)
+        time.sleep(POLL_SECONDS)
+    return bool(ready())
 
 
 def plugged_and_pulled(hands, asker, env, place):
     """What the program hears of a gamepad from its coming to its end."""
     hands.do("+0 plug")
-    wait_until(lambda: list(place.glob("event*")))
+    if not wait_until(lambda: list(place.glob("event*"))):
+        return ["no gamepad came"]
     p = subprocess.Popen([str(asker), str(sorted(place.glob("event*"))[-1])], env=env, stdout=subprocess.PIPE,
                          stderr=subprocess.DEVNULL, text=True)
     lines = [p.stdout.readline().strip()]

@@ -697,7 +697,7 @@ static size_t hex_bytes_length(const port_wide *line, size_t length, size_t at)
 
 enum { MAC_PAIRS = 6, MAC_LENGTH = MAC_PAIRS * 3 - 1 };
 
-/* Match six hexadecimal byte pairs with any of the given separators.
+/* Whether six pairs of hexadecimal digits begin at AT, with any of these separators between them.
    The caller decides what may follow the address. */
 static int matches_mac(const port_wide *line, size_t length, size_t at, const char *separators)
 {

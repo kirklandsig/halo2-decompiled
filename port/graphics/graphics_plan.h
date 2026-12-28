@@ -363,6 +363,11 @@ struct port_plan_stage
 /* a final combiner input: a slot's colour (or alpha in each part), zero,
    V1 + R0 or E times F; inverted or not */
 enum { PORT_PLAN_FINAL_SLOT, PORT_PLAN_FINAL_ZERO, PORT_PLAN_FINAL_SUM, PORT_PLAN_FINAL_EF };
+/* The final combiner's inputs in the plan's order: E and F come first, since A to D can read their product. */
+enum
+{
+	PORT_FINAL_E, PORT_FINAL_F, PORT_FINAL_A, PORT_FINAL_B, PORT_FINAL_C, PORT_FINAL_D, PORT_FINAL_INPUTS
+};
 
 struct port_plan_final_input
 {
@@ -588,15 +593,15 @@ struct port_pixel_plan
 	DWORD used[PORT_TEXTURE_STAGES], used_count;
 	port_vec fog_color, blend_color;
 	struct port_plan_stage stages[8];
-	struct port_plan_final_input final[6];   /* E, F, A, B, C, D */
+	struct port_plan_final_input final[PORT_FINAL_INPUTS];
 	unsigned g_slot, g_lane, g_invert;
 	int v1_invert, r0_invert, sum_clamp;
 	/* the final combiner's inputs that read constants alone, worked out
 	   once a draw (as port_plan_known_of's), A times B plus (1 - A) times C
 	   when all three are such, and whether any input reads V1 + R0 or E
 	   times F */
-	port_vec final_value[6], abc_value;
-	int final_known[6], abc_known, needs_sum, needs_ef;
+	port_vec final_value[PORT_FINAL_INPUTS], abc_value;
+	int final_known[PORT_FINAL_INPUTS], abc_known, needs_sum, needs_ef;
 	struct port_plan_texture textures[PORT_TEXTURE_STAGES];
 	/* the draw's constants in their slots (the slots from PORT_PLAN_C0(0)
 	   on), which each band copies into its own */
@@ -610,7 +615,7 @@ struct port_pixel_plan
 	   whole; R0 always, whose alpha alone they set) */
 	int spans;
 	unsigned span_zero;
-	port_vec span_final[6][4], span_abc[4];
+	port_vec span_final[PORT_FINAL_INPUTS][4], span_abc[4];
 	/* how the draw's spans go (PORT_WIDE_PLAIN and so on), the inputs they read
 	   (PORT_WIDE_READS_...), the texture registers no stage sets, which
 	   start at 0; and the draw's program for eight pixels, from the span's
@@ -852,16 +857,19 @@ static inline __attribute__((always_inline)) uint32_t port_wide_word(struct port
 		memcpy(&v, p, sizeof(v));
 		return v | 0xff000000u;
 	case PORT_TEXEL_ARGB4444:
-		v = p[0] | ((uint32_t)p[1] << 8);
+		v = port_word16(p);
 		return ((v & 0xf) | ((v & 0xf0) << 4) | ((v & 0xf00) << 8) | ((v & 0xf000) << 12)) * 17;
 	case PORT_TEXEL_Y8: return p[0] * 0x010101u | 0xff000000u;
 	case PORT_TEXEL_AY8: return p[0] * 0x01010101u;
 	case PORT_TEXEL_A8: return ((uint32_t)p[0] << 24) | 0xffffffu;
 	case PORT_TEXEL_A8Y8: return p[0] * 0x010101u | ((uint32_t)p[1] << 24);
-	case PORT_TEXEL_PAIR: return (p[0] | ((uint32_t)p[1] << 8)) * 0x10001u;
+	case PORT_TEXEL_PAIR: return port_word16(p) * 0x10001u;
 	default: return s->palette ? s->palette[p[0]] : 0;   /* PORT_TEXEL_P8 */
 	}
 }
+
+/* the colors among the four parts of a texel or a register, red the lowest bit; alpha is 8 */
+enum { PORT_PARTS_RGB = 7 };
 
 static inline __attribute__((always_inline)) DWORD port_wide_bytes(int kind)
 {

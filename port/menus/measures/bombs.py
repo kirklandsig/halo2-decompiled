@@ -4,7 +4,8 @@
 {game arms N} waits for the blast and checks that the planter gains N points."""
 import math
 
-from measures.carrying import goals, let_fall, nearest_goal, set_out, step_aside, way_home
+from measures.carrying import (
+    WALK_CLEAR, goals, let_fall, nearest_goal, reach_of, set_out, step_aside, way_home)
 from measures.game import (
     ARMED, CARRIED_POSITION, FLAG_AWAY, PLANTED, Level, carries_something, held_by, player_at,
     read_game, settings_of, slot_state)
@@ -15,6 +16,10 @@ from measures.walking import Walker
 AFTER_APPROACH = 80
 PLANT_SECONDS = 60
 BLAST_SECONDS = 60
+# What charge_bomb begins with: no tick at which the charge began, no charge, and no distance from the goal yet. The distance
+# is read on the way, also for a bomb that never charges.
+NOTHING_READ_YET = None, -1, (math.inf, 0.0)
+CLEAR = 1       # The least distance beyond the reach that counts as out of it. The player aims for WALK_CLEAR.
 
 
 def arm_bomb(probe, asked, ends):
@@ -31,17 +36,22 @@ def arm_bomb(probe, asked, ends):
     me, values = player_at(probe), settings_of(got)[0]
     thing, side = held_by(got, me)
     points = got["players"][me]["score"]
-    first, charge, near = None, -1, math.inf
+    first, charge, near = NOTHING_READ_YET
     if thing != -1:
         most = asked * TICKS if ends == "falls" else math.inf
         first, charge, near = yield from charge_bomb(probe, walker, me, side, most)
-    out = [("the bomb", "its carrier comes to the other side's goal",
-            "after %.0f s" % ((probe.tick - began) / TICKS) if first is not None else "no bomb" if thing == -1
-            else "%.1f from it at the nearest" % near,
-            first is not None)]
-    if first is not None and ends == "falls":
+    charged = first is not None
+    if charged:
+        approach = "after %.0f s" % ((probe.tick - began) / TICKS)
+    elif thing == -1:
+        approach = "no bomb"
+    else:
+        distance, height = near
+        approach = "%.1f from it at the nearest, %.1f %s it" % (distance, abs(height), "above" if height > 0 else "below")
+    out = [("the bomb", "its carrier comes to the other side's goal", approach, charged)]
+    if charged and ends == "falls":
         out += yield from drop_charged_bomb(probe, walker, me, thing, side, charge)
-    elif first is not None:
+    elif charged:
         read, planted = yield from plant_bomb(probe, walker, me, side, first, values[0x3f])
         out += read
         if ends == "planted":
@@ -55,11 +65,12 @@ def arm_bomb(probe, asked, ends):
 
 def charge_bomb(probe, walker, me, side, most):
     """Brings SIDE's bomb to the other side's goal and stands there until it is armed, or has MOST ticks of its charge.
-    Gives (the tick at which its charge began, or None; the charge; how near the player came)."""
+    Gives (the tick at which its charge began, or None; the charge; (how near the
+    player came, how far above the goal it was then))."""
     level, late, aside = Level(probe), probe.now + WALK_MOST - AFTER_APPROACH, {}
     got = read_game(probe.mem, probe.at)
     team = got["players"][me]["team"]
-    first, charge, near = None, -1, math.inf
+    first, charge, near = NOTHING_READ_YET
     yield from set_out(probe, me, goals(probe, got, team, False))
     while probe.now < late:
         got = read_game(probe.mem, probe.at)
@@ -81,7 +92,7 @@ def charge_bomb(probe, walker, me, side, most):
             continue
         position = mine[CARRIED_POSITION]
         place, reach, down, up = nearest_goal(places, position)
-        near = min(near, math.dist(place, position))
+        near = min(near, (math.dist(place, position), position[2] - place[2]))
         step_aside(probe, got, me, place, aside)
         if math.dist(place[:2], position[:2]) < 0.6 * reach and -down < position[2] - place[2] < up:
             walker.stop()
@@ -98,7 +109,9 @@ def drop_charged_bomb(probe, walker, me, thing, side, charge):
     got = read_game(probe.mem, probe.at)
     values, engine = settings_of(got) if got else ({}, None)
     home = goals(probe, got, got["players"][me]["team"], True) if got else []
-    fell, lay, off = yield from let_fall(probe, walker, me, thing, side, 6, back=home[0][0] if home else None)
+    reach = reach_of(probe)
+    fell, lay, off = yield from let_fall(probe, walker, me, thing, side, reach + WALK_CLEAR,
+                                         back=home[0][0] if home else None)
     _, _, charge_ticks = slot_state(probe, side)
     keeps = bool(values[0x61])
     return [("the bomb", "it falls", "it lies there" if fell else "the player still has it", fell),
@@ -106,7 +119,8 @@ def drop_charged_bomb(probe, walker, me, thing, side, charge):
              "%s where it had %d ticks" % ("none" if charge_ticks < 0 else "%d ticks" % charge_ticks, charge),
              fell and (charge_ticks >= charge if keeps else charge_ticks == -1)),
             way_home(values, engine, lay),
-            ("the player", "walks 6 units away from it", "%.1f" % off, fell and off >= 6)]
+            ("the player", "walks out of its reach, %.1f units or more" % (reach + CLEAR), "%.1f away" % off,
+             fell and off >= reach + CLEAR)]
 
 
 def plant_bomb(probe, walker, me, side, first, asks):

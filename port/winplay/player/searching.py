@@ -120,11 +120,11 @@ class Searching:
         Return True only if begin_way() installs a way to walk."""
         count, u = (self.box or {}).get("volume count"), r.get("unit centre")
         ways = self.ways_here(count)
-        if u is None or not ways or not ways["ways"].get(self.index) or self.frame is None or \
+        if u is None or not ways or self.frame is None or \
                 self.index in self.shut_out or self.search_joins.get(self.target, 0) >= SEARCH_JOINS or \
                 second - self.search_note["from"] < SEARCH_JOIN_AFTER:
             return False
-        places = [frame_to_world(self.frame, q) for q in ways["ways"][self.index][:-1]]
+        places = self.way_places(self.index)[:-1]
         if not any(flat(u, q) <= SEARCH_TO_WAY and abs(u[2] - q[2]) <= WAY_HIGH for q in places):
             return False
         self.search_joins[self.target] = self.search_joins.get(self.target, 0) + 1

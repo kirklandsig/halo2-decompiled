@@ -192,7 +192,7 @@ static int __stdcall fake_send(test_socket s, const char *buffer, int length, in
 #define ENTRY_OWN 4
 #define ENTRY_BROADCAST 28
 #define ENTRY_MASK 52
-#define IPV4_ADDRESS_SIZE 16
+#define IPV4_SOCKET_ADDRESS_BYTES 16
 #define ADDRESS_OFFSET 4		/* where an address's own bytes are, behind its family and port */
 
 struct adapter
@@ -292,13 +292,13 @@ static int __stdcall fake_own(test_socket s, void *address, int *length)
 	const unsigned short family = IPV4;
 	(void)s;
 	set_error(0);
-	memset(address, 0, IPV4_ADDRESS_SIZE);
+	memset(address, 0, IPV4_SOCKET_ADDRESS_BYTES);
 	memcpy(address, &family, 2);
 	const unsigned char *source = way_out;
 	if (private_peer_source && !memcmp(last_destination, private_peer, sizeof(private_peer)))
 		source = private_peer_source;
 	memcpy((char *)address + ADDRESS_OFFSET, source, sizeof(last_destination));
-	*length = IPV4_ADDRESS_SIZE;
+	*length = IPV4_SOCKET_ADDRESS_BYTES;
 	return 0;
 }
 

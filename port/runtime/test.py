@@ -51,9 +51,10 @@ RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g",
 # runtime's files for Windows and for both systems.
 WINDOWS_HOST_LAYER = ["host_windows.c", "host_windows_files.c", "host_windows_threads.c"]
 WINDOWS_RUNTIME = ["clock_threads.c", "game_waits.c", "errors.c", "handles.c", "files.c", "file_search.c", "lost_files.c",
-                   "map_copies.c", "disc_files.c", "disc_image.c", "paths.c", "drives.c", "times.c", "memory.c", "code_memory.c", "console.c",
-                   "map_packs.c", "map_pack_records.c", "saves.c", "save_full_disk.c", "save_folders.c", "save_contents.c",
-                   "save_renames.c", "save_names.c", "save_search.c", "save_signatures.c", "input.c", "gamepad_script.c",
+                   "map_copies.c", "disc_files.c", "disc_image.c", "paths.c", "drives.c", "times.c", "memory.c", "code_memory.c",
+                   "console.c", "map_packs.c", "map_pack_records.c", "saves.c", "save_full_disk.c", "save_lost_disk.c",
+                   "save_folders.c", "save_contents.c", "save_renames.c", "save_names.c", "save_search.c", "save_signatures.c",
+                   "input.c", "gamepad_script.c",
                    "gamepad_windows.c", "gamepad_windows_maps.c", "gamepad_reports.c", "gamepad_reports_send.c",
                    "gamepad_reports_halves.c", "gamepad_reports_twice.c", "gamepad_playstation.c", "gamepad_nintendo.c",
                    "places_windows.c",
@@ -207,7 +208,8 @@ LINUX_TEST_WRAPS = {"gamepad_script_test.cpp": CLOCK_WRAPS,
                     # (the clock's name with 32 and with 64 bits)
                     "map_copies_test.cpp": ["write", "fsync", "ftruncate64", "__clock_gettime64", "clock_gettime"],
                     # (a file's status with 32 and with 64 bits)
-                    "lost_files_test.cpp": ["open64", "read", "pread64", "write", "fsync", "__stat64_time64", "stat64"],
+                    "lost_files_test.cpp": ["open64", "read", "pread64", "write", "fsync", "close", "ftruncate64",
+                                            "__stat64_time64", "stat64", "__fstat64_time64", "fstat64"],
                     "gamepad_kinds_test.cpp": ["dlopen", "dl_iterate_phdr"], "saves_test.cpp": saves_test.LINUX_WRAPS}
 
 

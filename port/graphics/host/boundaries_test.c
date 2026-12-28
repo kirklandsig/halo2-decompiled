@@ -295,10 +295,11 @@ static void level_magnitudes(void)
 {
 	static struct port_pixel_plan plan;
 	struct port_lod_planes planes = {0};
+	enum { FLAT_STAGE_BIT = 1 << 0, CUBE_STAGE_BIT = 1 << 1 };
 	int axis, sign, good = 1;
 	planes.q[0] = 1.0f;
-	planes.stages = 1;
-	planes.needs = plan.cube_lods = 2;
+	planes.stages = FLAT_STAGE_BIT;
+	planes.needs = plan.cube_lods = CUBE_STAGE_BIT;
 	planes.p[1][2][0] = 1.0f;
 	plan.textures[0].near_most = plan.textures[1].near_most = 1.0f;
 	plan.textures[0].numbers[PORT_LOD_U_SCALE] = 1.0f;
@@ -307,7 +308,7 @@ static void level_magnitudes(void)
 		for (sign = -1; sign <= 1; sign += 2)
 		{
 			planes.p[0][0][axis] = planes.p[1][0][axis] = sign * 0.25f;
-			good &= port_pixel_plan_near(&plan, &planes, 0, 1, 0, 1) == (1u | (2u << PORT_LOD_NEAR_CUBES));
+			good &= port_pixel_plan_near(&plan, &planes, 0, 1, 0, 1) == (FLAT_STAGE_BIT | CUBE_STAGE_BIT << PORT_LOD_NEAR_CUBES);
 			planes.p[0][0][axis] = planes.p[1][0][axis] = sign * 2.0f;
 			good &= !port_pixel_plan_near(&plan, &planes, 0, 1, 0, 1);
 			planes.p[0][0][axis] = planes.p[1][0][axis] = 0.0f;
@@ -338,26 +339,36 @@ static void depth_blocks(void)
 	test_check("the farthest depth in any lane keeps a block visible", good);
 }
 
-/* Select V1 + R0 with the inverted zero alpha of E times F. The sum's own alpha adds zero. */
+/* The final color for every choice of the sum's three flags: V1 inverted, R0 inverted, the sum held to 1.
+   The final stage makes A*B + (1-A)*C + D. A is one less the alpha of E times F, which is zero, so A is one. B is the sum of V1
+   and R0 as the flags have them, C is zero, and so is D, the sum's own alpha. That leaves the sum, which the stage holds to
+   the range from 0 to 1 at its end whatever the flags say. */
 static void final_sum(void)
 {
 	static struct port_pixel_plan plan;
+	enum
+	{
+		INVERTED = 1 << 5,
+		A = INVERTED | PORT_INPUT_ALPHA | PORT_REG_EF, B = PORT_REG_V1R0, C = PORT_REG_ZERO,
+		D = PORT_INPUT_ALPHA | PORT_REG_V1R0,
+		EVERY_FLAG = PORT_FINAL_INVERT_R0 | PORT_FINAL_INVERT_V1 | PORT_FINAL_CLAMP_SUM
+	};
 	struct port_pixel_state state = {0};
 	port_vec pixel[PORT_PLAN_SLOTS] = {0}, span[PORT_PLAN_SLOTS][4] = {0}, out[4];
 	float colour[4];
 	unsigned flags;
 	int good = 1;
-	state.definition.PSFinalCombinerInputsABCD = 0x3f0e001eu;
+	state.definition.PSFinalCombinerInputsABCD = (DWORD)A << 24 | B << 16 | C << 8 | D;
 	pixel[PORT_REG_V1] = span[PORT_REG_V1][0] = port_vsplat(0.75f);
 	pixel[PORT_REG_R0] = span[PORT_REG_R0][0] = port_vsplat(0.375f);
-	for (flags = 0; flags <= 0xe0; flags += 0x20)
+	for (flags = 0; flags <= EVERY_FLAG; flags += PORT_FINAL_INVERT_R0)
 	{
-		float expected = (flags & 0x40 ? 0.25f : 0.75f) + (flags & 0x20 ? 0.625f : 0.375f);
+		float expected = (flags & PORT_FINAL_INVERT_V1 ? 0.25f : 0.75f) + (flags & PORT_FINAL_INVERT_R0 ? 0.625f : 0.375f);
 		state.definition.PSFinalCombinerInputsEFG = flags;
 		port_plan_program_of(&plan, &state);
 		port_plan_combine(&plan, pixel, colour);
 		port_span_combine(&plan, span, out);
-		good &= plan.final_known[2] && plan.final_known[5] && plan.needs_sum &&
+		good &= plan.final_known[PORT_FINAL_A] && plan.final_known[PORT_FINAL_D] && plan.needs_sum &&
 			colour[0] == (expected > 1 ? 1 : expected) && out[0][0] == colour[0];
 	}
 	test_check("both layouts invert each source before adding and precompute the two zero alphas", good);

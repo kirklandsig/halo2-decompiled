@@ -42,7 +42,7 @@ if HERE not in sys.path:
 from runner import MENUS_OUT, PLAY_OUT, ROOT  # noqa: E402
 from runner.loading import load_play_run  # noqa: E402
 from runner.presses import black_presses  # noqa: E402
-from runner.saves_folders import given_saves, saves_folder  # noqa: E402
+from runner.saves_folders import saves_folder  # noqa: E402
 from runner.screens import row_words  # noqa: E402
 from runner.scripts import script_paths, script_settings  # noqa: E402
 from runner.tables import kept_table  # noqa: E402
@@ -129,8 +129,7 @@ def all_groups():
     """Every path's group, the ones that need most places first, then the
     longest: {names, part, game, seconds}. A script no line of GROUPS
     names is a group of its own. One that plays on kept saves "needs" the
-    name of what another "makes" (run.py's --saves and --saves-new), and one
-    on saves that no path makes is "given" once they are there."""
+    name of what another "makes" (run.py's --saves and --saves-new)."""
     paths = dict((os.path.splitext(os.path.basename(p))[0], p) for p in script_paths([]))
     named = [n for g in GROUPS for n in g]
     out = []
@@ -138,21 +137,14 @@ def all_groups():
         own = [script_settings(paths[n])[0] for n in names]
         out.append({"names": names, "part": part_of(own[0]), "game": any("--game-start" in o for o in own),
                     "makes": own[0].get("--saves-new", [None])[-1], "needs": own[0].get("--saves", [None])[-1],
-                    "given": all("--saves-given" not in o or given_saves(o) for o in own),
                     "seconds": max(float(o.get("--seconds", ["300"])[-1]) for o in own)})
     return sorted(out, key=lambda g: (-len(g["names"]), not g["game"], -g["seconds"]))
 
 
 def chosen(groups, names, parts):
     """The groups that hold a path of NAMES (patterns) or of PARTS; every
-    group with neither, but for those whose saves (--saves-given) nobody has
-    laid there. A path is played with its partners, and with the path that
+    group with neither. A path is played with its partners, and with the path that
     makes the saves it needs. Raises SystemExit for a name that fits none."""
-    for g in groups:
-        if not g["given"] and not set(names) & set(g["names"]) and (not (names or parts) or g["part"] in parts or any(
-                fnmatch.fnmatch(x, n) for x in g["names"] for n in names)):
-            print("menus/suite.py: %s is left out: its saves are not there (--saves-given)" % " ".join(g["names"]))
-    groups = [g for g in groups if g["given"] or set(names) & set(g["names"])]
     if not names and not parts:
         return groups
     for n in names:
@@ -199,7 +191,7 @@ def run_command(group, places, args):
                                                   "--pace", "%g" % pace_of(group, args), "--preferences", "frozen",
                                                   "--caches", ",".join(CACHES[p] for p in places)]
     if args.windows:
-        cmd.append("--windows")
+        cmd += ["--windows"] + (["--film-decoder", args.film_decoder] if args.film_decoder else [])
     else:
         cmd += ["--tags", ",".join(TAGS[p] for p in places)]
     if len(names) > 1:
@@ -517,6 +509,7 @@ def arguments(argv):
     ap.add_argument("--keep-cache", action="store_true", help="leave the filled map caches for the next set (about "
                     "2 GB; run.py --clean deletes them)")
     ap.add_argument("--no-relink", action="store_true", help="with --windows: the image that is there")
+    ap.add_argument("--film-decoder", metavar="FOLDER", help="run.py's --film-decoder, for --windows")
     ap.add_argument("--data", help="the data folder (default: $HALO2_PORT_DRIVE_D)")
     ap.add_argument("--runner", default=os.path.join(HERE, "run.py"), help=argparse.SUPPRESS)
     ap.add_argument("--menus-out", help=argparse.SUPPRESS)
@@ -549,6 +542,8 @@ def check_playable(args, groups):
     if any(g["game"] for g in groups) and not os.environ.get("HALO2_PORT_XBE"):
         raise Refused("a path that starts a game needs the player's own executable, named by HALO2_PORT_XBE "
                       "(port/menus/docs/options.md); --part menus --part lobbies play without it")
+    if args.film_decoder and not args.windows:
+        raise Refused("--film-decoder goes with --windows: on Linux the program finds the films' decoder by itself")
     if not (args.data or os.environ.get("HALO2_PORT_DRIVE_D")):
         raise Refused("no data folder: --data, or HALO2_PORT_DRIVE_D")
 

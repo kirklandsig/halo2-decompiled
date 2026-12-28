@@ -112,6 +112,19 @@ class ObjectBodies:
         length = max(n for at, n in self.placed[shndx] if at == start)
         return off, self.holds(shndx, start, length, way + ((shndx, start),))
 
+    def text_at(self, section, at):
+        """The bytes of the string that starts there, without its end. Sections of wide strings have a 2 in their names."""
+        text = self.bytes_at(section, at, MAX_STRING_BYTES)
+        if self.names[section].startswith(".rodata.str2"):
+            end = next((i for i in range(0, len(text), 2) if text[i:i + 2] == b"\0\0"), len(text))
+            return text[:end]
+        return text.split(b"\0", 1)[0]
+
+    def constant_at(self, section, at):
+        """Describe a reference into a section of constants of one width: how far into which constant."""
+        width = int(re.match(r"\d+", self.names[section][len(CONSTANT_SECTION_PREFIX):]).group(0))
+        return "constant", at % width, self.bytes_at(section, at - at % width, width)
+
     def refers(self, symbol, addend, how, shndx, at, size, way):
         """Describe a relocation target for comparison. symbol is its symbol index and how is the relocation type.
         shndx, at and size describe the definition containing the reference, so a target inside it can be
@@ -129,14 +142,9 @@ class ObjectBodies:
         if flags & SHF_WRITE:
             return "its own variable", self.own, target_section_name, to
         if target_section_name.startswith(".rodata.str"):
-            text = self.bytes_at(target, to, MAX_STRING_BYTES)
-            if target_section_name.startswith(".rodata.str2"):
-                end = next((i for i in range(0, len(text), 2) if text[i:i + 2] == b"\0\0"), len(text))
-                return "text", text[:end]
-            return "text", text.split(b"\0", 1)[0]
+            return "text", self.text_at(target, to)
         if target_section_name.startswith(CONSTANT_SECTION_PREFIX):
-            width = int(re.match(r"\d+", target_section_name[len(CONSTANT_SECTION_PREFIX):]).group(0))
-            return "constant", to % width, self.bytes_at(target, to - to % width, width)
+            return self.constant_at(target, to)
         for start, length in self.placed[target]:
             if start <= to < start + length:
                 return self.local(target, start, to - start, way)

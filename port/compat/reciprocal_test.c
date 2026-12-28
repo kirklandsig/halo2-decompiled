@@ -20,20 +20,6 @@ static void check(int good, const char *what)
 	failed += !good;
 }
 
-/* The 32 bits of a float, and the float with given bits */
-static unsigned int bits(float x)
-{
-	unsigned int word;
-	memcpy(&word, &x, sizeof(word));
-	return word;
-}
-static float real_of(unsigned int word)
-{
-	float x;
-	memcpy(&x, &word, sizeof(x));
-	return x;
-}
-
 /* Hands a float on in a way that the compiler cannot see through. It would work out an instruction with a known input by
    itself otherwise. */
 static float unknown_to_compiler(float x)
@@ -65,7 +51,7 @@ static void test_error_bound(void)
 	for (unsigned int exponent = 126; exponent <= 128; exponent++)
 		for (unsigned int place = 0; place < intervals * points; place++)
 		{
-			float x = real_of(exponent << 23 | (place / points) << 12 | (place % points * between_points));
+			float x = port_reciprocal_real(exponent << 23 | (place / points) << 12 | (place % points * between_points));
 			double root = fabs(port_reciprocal_root(x) * sqrt((double)x) - 1.0);
 			double reciprocal = fabs(port_reciprocal(x) * (double)x - 1.0);
 
@@ -100,8 +86,11 @@ static void test_special_arguments(void)
 	const int count = (int)(sizeof(special) / sizeof(special[0]));
 	int wrong = 0;
 	for (int i = 0; i < count; i++)
-		wrong += bits(port_reciprocal_root(real_of(special[i].argument))) != special[i].root ||
-			bits(port_reciprocal(real_of(special[i].argument))) != special[i].reciprocal;
+	{
+		const float argument = port_reciprocal_real(special[i].argument);
+		wrong += port_reciprocal_bits(port_reciprocal_root(argument)) != special[i].root ||
+			port_reciprocal_bits(port_reciprocal(argument)) != special[i].reciprocal;
+	}
 	printf("%d of %d special arguments otherwise than the instruction's rules\n", wrong, count);
 	check(!wrong, "nought, the infinite, the tiny and what is not a number");
 }
@@ -115,15 +104,17 @@ static void test_flag(void)
 	for (unsigned int i = 0; i < 4096; i++)
 	{
 		/* (from 1/8 up, in uneven steps) */
-		__m128 x = _mm_set_ps(3.0f, 2.0f, 1.0f, unknown_to_compiler(real_of(0x3e000000 + i * 0x12345))), r;
+		__m128 x = _mm_set_ps(3.0f, 2.0f, 1.0f, unknown_to_compiler(port_reciprocal_real(0x3e000000 + i * 0x12345))), r;
 
 		port_reciprocal_by_table = 1;
 		r = _mm_rsqrt_ss(x);
-		wrong += bits(r.m128_f32[0]) != bits(port_reciprocal_root(x.m128_f32[0])) || r.m128_f32[1] != 1.0f ||
+		wrong += port_reciprocal_bits(r.m128_f32[0]) != port_reciprocal_bits(port_reciprocal_root(x.m128_f32[0])) ||
+			r.m128_f32[1] != 1.0f ||
 			r.m128_f32[2] != 2.0f || r.m128_f32[3] != 3.0f;
 		port_reciprocal_by_table = 0;
 		r = _mm_rsqrt_ss(x);
-		wrong += bits(r.m128_f32[0]) != bits(instruction_rsqrt(x.m128_f32[0])) || r.m128_f32[1] != 1.0f;
+		wrong += port_reciprocal_bits(r.m128_f32[0]) != port_reciprocal_bits(instruction_rsqrt(x.m128_f32[0])) ||
+			r.m128_f32[1] != 1.0f;
 	}
 	check(!wrong, "the game's reciprocal root takes the table's word with the flag and the instruction's without");
 }
@@ -142,10 +133,10 @@ static void test_instruction(unsigned int step)
 	}
 	for (unsigned long long word = 0; word < 0x100000000ull; word += step, tried++)
 	{
-		float x = real_of((unsigned int)word);
+		float x = port_reciprocal_real((unsigned int)word);
 
-		roots += bits(port_reciprocal_root(x)) != bits(instruction_rsqrt(x));
-		reciprocals += bits(port_reciprocal(x)) != bits(instruction_reciprocal(x));
+		roots += port_reciprocal_bits(port_reciprocal_root(x)) != port_reciprocal_bits(instruction_rsqrt(x));
+		reciprocals += port_reciprocal_bits(port_reciprocal(x)) != port_reciprocal_bits(instruction_reciprocal(x));
 	}
 	printf("of %llu arguments the table differs from this processor's instruction in %llu roots and %llu reciprocals\n",
 		tried, roots, reciprocals);

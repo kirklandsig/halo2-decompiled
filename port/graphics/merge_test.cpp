@@ -142,12 +142,14 @@ static void counted_quad(DWORD index)
 	D3DDevice_EndVisibilityTest(index);
 }
 
-/* Return the visibility test's pixel count, or 0xfffffffe if the call fails. */
+enum : UINT { FAILED_PIXEL_COUNT = 0xfffffffeu };
+
+/* Return the visibility test's pixel count, or FAILED_PIXEL_COUNT if the call fails. */
 static UINT count_of(DWORD index)
 {
 	UINT pixels = 0xffffffffu;
 	ULONGLONG timestamp = 0;
-	return D3DDevice_GetVisibilityTestResult(index, &pixels, &timestamp) == S_OK ? pixels : 0xfffffffeu;
+	return D3DDevice_GetVisibilityTestResult(index, &pixels, &timestamp) == S_OK ? pixels : FAILED_PIXEL_COUNT;
 }
 
 /* Replay the scene selected by number. Return how many draws can merge
@@ -665,7 +667,7 @@ static constexpr bool valid_pixel_count(UINT pixels)
 }
 
 static_assert(!valid_pixel_count(0) && valid_pixel_count(1) && valid_pixel_count(WIDTH * HEIGHT) &&
-	!valid_pixel_count(WIDTH * HEIGHT + 1) && !valid_pixel_count(0xfffffffeu), "Visibility count bounds and failed query");
+	!valid_pixel_count(WIDTH * HEIGHT + 1) && !valid_pixel_count(FAILED_PIXEL_COUNT), "Visibility count bounds and failed query");
 
 static void counted_draws(bool counts)
 {

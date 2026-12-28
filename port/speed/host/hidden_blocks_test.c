@@ -58,7 +58,7 @@ static void test_make_draw(struct test_draw *d)
 	static DWORD const compare[] = { D3DCMP_LESSEQUAL, D3DCMP_LESSEQUAL, D3DCMP_LESSEQUAL, TEST_CMP_LESS,
 		D3DCMP_EQUAL, D3DCMP_GREATER, D3DCMP_ALWAYS, D3DCMP_GREATEREQUAL };
 	static DWORD const steps[] = { D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP,
-		D3DSTENCILOP_REPLACE, TEST_STENCIL_INCRSAT, TEST_STENCIL_INVERT };
+		D3DSTENCILOP_REPLACE, PORT_PIXEL_STENCIL_INCREMENT_SATURATE, PORT_PIXEL_STENCIL_INVERT };
 	struct port_pixel_state *p = &d->pixel;
 	unsigned size_class = test_next(4), k, i, part;
 	float size = size_class == 0 ? 400.0f : size_class == 1 ? 60.0f : 14.0f, near = test_far(2.0f, 6.5f);

@@ -100,7 +100,10 @@ def card(folder):
         p.wait()
         ended = "timed out"
     return bad + check(early is None and ended == -signal.SIGKILL and not ask.exists(),
-                       "a program that is gone in the middle of a save", "%s, then %s" % (early, ended))
+                       "a program that is gone in the middle of a save, and not before",
+                       "before the save it had %s; it ended with %s; its request %s" % (
+                           "not ended" if early is None else "ended with %s" % early, ended,
+                           "is still there" if ask.exists() else "is gone"))
 
 
 def a_start(folder, case):

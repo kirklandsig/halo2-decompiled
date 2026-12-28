@@ -4,7 +4,7 @@ import os
 
 from test_discs import FAR, SECTOR, WHOLE_DISC, game_files, made_map, make_folder, make_image
 
-from .common import IN_PLACE, NO_IMAGE, ended, image_cases, listed, listing, Place, ran
+from .common import IN_PLACE, NO, NO_IMAGE, YES, chosen, ended, image_cases, listed, listing, Place, ran
 
 NO_FILMS = "the image of your disc has no films"
 
@@ -20,12 +20,13 @@ def check_in_place(check, image):
         iso = p.base / "my disc (1).iso"
         make_image(iso, held, base, far=far)
         before = iso.stat().st_mtime_ns
+        # (a folder that is there in two spellings, as with these capitals, is one)
+        wanted = {row.lower() for row in listed(held)}
         for start, setting in (("", "ask:%s" % iso), (", the next start", "ask"), (", by its plain name", iso)):
             got = p.start(setting, PORT_TEST_LIST="1")
             rows = got[1].splitlines()
-            # (a folder that is there in two spellings, as with these capitals, is one)
-            check(name + start, got[0] == 0 and rows[:1] == ["main ran [%s]" % iso] and len(rows) == len(listed(held)) + 1 and
-                  {row.lower() for row in rows[1:]} == {row.lower() for row in listed(held)}, got)
+            check(name + start, got[0] == 0 and rows[:1] == ["main ran [%s]" % iso] and len(rows) == len(wanted) + 1 and
+                  {row.lower() for row in rows[1:]} == wanted, got)
             said = got[2].splitlines()
             check(name + start + ": what it says", said == [IN_PLACE % iso] + [
                 "port link: %s, and the game leaves them out." % NO_FILMS] * (not has_films), said)
@@ -51,7 +52,7 @@ def check_image_gone(check, p, iso, files):
     got = p.start()
     check("an image that is gone", ended(got, "The image of your disc is not what or where it was last time", "There is no file %s." % iso,
                                          "If it is on a drive that is not connected"), got)
-    got = p.start(**p.desktop(["0", "0 %s" % moved, "1"]))
+    got = p.start(**p.desktop([YES, chosen(moved), NO]))
     check("an image that was moved, chosen again", ran(got, moved) and p.memory().startswith("%s\nimage " % moved), got, p.asked())
     os.truncate(moved, moved.stat().st_size - SECTOR)
     got = p.start()
@@ -59,7 +60,7 @@ def check_image_gone(check, p, iso, files):
     make_image(moved, dict(files, **{"maps/b.map": made_map(80, 1, seed=6)}), WHOLE_DISC, far=FAR)
     got = p.start()
     check("another image of the same name", ended(got, "%s is another image than last time" % moved), got)
-    got = p.start(**p.desktop(["0", "0 %s" % moved, "1"]))
+    got = p.start(**p.desktop([YES, chosen(moved), NO]))
     check("the other image, chosen once more", ran(got, moved), got, p.asked())
     got = p.start()
     check("and the next start with it", ran(got, moved), got)

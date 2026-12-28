@@ -12,6 +12,7 @@
      save_renames.c     a save that takes another's place, and one that goes
      saves.c            the files inside a save, written and mended
      save_full_disk.c   the same on a disk with no room for a second file
+     save_lost_disk.c   the same on a disk that goes away meanwhile
      save_signatures.c  the signature the main file and campaign end in */
 #ifndef PORT_RUNTIME_SAVE_FOLDERS_H
 #define PORT_RUNTIME_SAVE_FOLDERS_H
@@ -40,6 +41,9 @@ int port_save_directory(const char *root, const char *folder_name, char *path, s
    copy that a file manager made beside its original is a save for the game
    where that fits ("00000001 - Copy"), and else none ("00000001 - Kopie") */
 #define PORT_SAVE_DIRECTORY_KEPT 19
+/* Whether the game can list a save in a folder of this name under ROOT; if so, its console directory is in DIRECTORY.
+   The game asks for no other save. */
+int port_save_is_listed(const char *root, const char *folder_name, char directory[PORT_SAVE_DIRECTORY_KEPT + 1]);
 
 /* ---- save_names.c ---- */
 
@@ -54,12 +58,17 @@ int port_save_file_make(const char *folder, const char *file_name, const void *b
    the one that the game has had longer, else the first by folder name; under
    the lock. */
 int port_save_comes_first(const char *folder_a, const char *folder_b);
-/* Each of these saves that the game does not have yet gets a name of its own,
-   the same beside its file and inside, on the disk; under the lock. The others
-   keep theirs, which the game remembers. ALL_READ: these are all saves, with
-   none whose name cannot be read now. Else two of one name keep it until the
-   next start. */
-void port_save_names_apart(XGAME_FIND_DATA *saves, size_t count, int all_read, const char *host_root);
+/* Tries to give each of these saves that the game does not have yet a name of
+   its own, the same beside its file and inside, on the disk; under the lock.
+   The saves that the game has keep their names, which it remembers. ALL_READ:
+   these are all saves, with none whose name cannot be read now. Else none gets
+   a new name.
+   Returns how many saves are left in the list. At the start that is all of
+   them: one that still has the name of another keeps it until the next start,
+   since the game has it from then on. Once the game runs (LATE) a new save that
+   still has the name of another is taken out of the list, and each later search
+   tries again to give it a name. */
+size_t port_save_names_apart(XGAME_FIND_DATA *saves, size_t count, int all_read, int late, const char *host_root);
 
 /* ---- save_search.c ---- */
 

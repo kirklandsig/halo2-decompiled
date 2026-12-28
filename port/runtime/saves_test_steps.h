@@ -340,10 +340,10 @@ static void left_by_ended_programs()
 static void rights_and_links()
 {
 	char aim[1100], found[1100];
-	/* access checks only whether this caller can write the replacement. */
+	/* access tells only whether this test's own user may write the new file, not which permission bits it has */
 	chmod(g_campaign_host, 0640);
 	bool good = save_campaign(++g_number) && campaign_is(g_number);
-	TEST_CHECK("CloseHandle", "the file's rights stay", good && access(g_campaign_host, HOST_WRITE_ACCESS) == 0);
+	TEST_CHECK("CloseHandle", "the user can still write the file", good && access(g_campaign_host, HOST_WRITE_ACCESS) == 0);
 	test_copy(aim, beside(g_campaign_host, ".elsewhere"));
 	HOST_RENAME(__real_)(g_campaign_host, aim);
 	symlink(aim, g_campaign_host);
@@ -418,20 +418,27 @@ static void profile()
 	TEST_CHECK("CloseHandle", "a profile is written in the same way", good);
 }
 
-/* Delete the unfinished save and return true if the original profile and campaign reappear together. */
-static bool delete_unfinished_save(DWORD campaign, bool hold_names)
+/* Delete the unfinished save and return true if the original save is back with the profile and the campaign of these
+   numbers. HOLD_NAMES: another program holds the old name meanwhile. */
+static bool delete_unfinished_save(DWORD profile, DWORD campaign, bool hold_names)
 {
 	const bool renamed = rename_save(g_name, g_other_name, 0, true);
 	g_hold_names = hold_names;
 	XDeleteSaveGame("u:\\", g_other_name);
 	g_hold_names = false;
 	return renamed && list() == 1 && open_save(OPEN_EXISTING) &&
-		read_back(g_profile, PROFILE) == 4 && campaign_is(campaign);
+		read_back(g_profile, PROFILE) == profile && campaign_is(campaign);
+}
+
+/* Finish the new profile and check that the old profile disappears. */
+static bool finish_rename(const wchar_t *to, DWORD number, const char *old)
+{
+	return open_save(OPEN_EXISTING, to) && save_profile(number) && !host_there(old);
 }
 
 static void new_name_for_a_save()
 {
-	const DWORD kept = g_number;
+	const DWORD kept = g_number, last_profile = 4;
 	bool good = rename_save(g_name, g_other_name, 3) && list() == 1 &&
 		!open_save(OPEN_EXISTING) && open_save(OPEN_EXISTING, g_other_name) &&
 		read_back(g_profile, PROFILE) == 3 && campaign_is(kept);
@@ -447,12 +454,12 @@ static void new_name_for_a_save()
 	other_drive();
 	good = good && list() == 1 && !open_save(OPEN_EXISTING, g_other_name) && host_there(old);
 	TEST_CHECK("XDeleteSaveGame", "the old one stays on the disk until the new one's file is written, but not in the list", good);
-	good = open_save(OPEN_EXISTING) && save_profile(4) && !host_there(old) && read_back(g_profile, PROFILE) == 4;
+	good = finish_rename(g_name, last_profile, old) && read_back(g_profile, PROFILE) == last_profile;
 	TEST_CHECK("CloseHandle", "and goes then", good && list() == 1);
 	TEST_CHECK("XDeleteSaveGame", "a new name that was never written goes: the old save is back",
-		delete_unfinished_save(kept, false));
+		delete_unfinished_save(last_profile, kept, false));
 	TEST_CHECK("XDeleteSaveGame", "the old name held for a moment then: it is back at the next search",
-		delete_unfinished_save(kept, true));
+		delete_unfinished_save(last_profile, kept, true));
 }
 
 /* Interrupt a rename while the selected operation is blocked. Return true
@@ -464,12 +471,6 @@ static bool interrupt_rename(const wchar_t *from, const wchar_t *to, bool &block
 	const bool kept = rename_save(from, to, 0, true) && host_there(old);
 	blocked = false;
 	return kept;
-}
-
-/* Finish the new profile and check that the old profile disappears. */
-static bool finish_rename(const wchar_t *to, DWORD number, const char *old)
-{
-	return open_save(OPEN_EXISTING, to) && save_profile(number) && !host_there(old);
 }
 
 /* Check that the old save stays until the new profile is complete and then
@@ -511,7 +512,7 @@ static void deleted_to_make_room()
 	XDeleteSaveGame("u:\\", g_other_name);
 	open_save(CREATE_NEW);
 	save_campaign(++g_number);
-	CloseHandle(test_open(g_profile, GENERIC_WRITE, CREATE_ALWAYS, 0));
+	create_empty_profile();
 	save_profile(1);
 }
 

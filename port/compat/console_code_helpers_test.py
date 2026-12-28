@@ -57,7 +57,8 @@ def check_program(folder):
     with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, listing)):
         console = comparison.console_program.Console(program, comparison.same_code.Names([], []))
     assert (console.base, console.size) == (0x100000, 0x4000)
-    # read_function returns the called functions, the variables used, the float instructions and the stack words popped.
+    # read_function returns the called functions, the variables used, how many instructions do float arithmetic and how many
+    # words of the stack the return pops.
     assert console.parts == [(0x101000, 300, 80, 0), (0x102000, 400, 16, 1)]
     assert console.read_function(0x101000) == ({0x101040}, set(), 0, 2)
     assert console.works_on(0x101000) == {0x102000: 31}

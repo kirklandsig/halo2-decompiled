@@ -31,6 +31,7 @@
 #include "host_player.h"
 #include "monotonic.h"
 #include "save_folders.h"
+#include "lost_files.h"
 
 /* ---- one call at a time ---- */
 
@@ -92,11 +93,9 @@ void port_save_end(void)
 
 /* ---- a save by its name ---- */
 
-/* Whether the game can list a save in a folder of this name under ROOT. It asks for no other. */
-static int port_save_is_listed(const char *root, const char *folder_name)
+int port_save_is_listed(const char *root, const char *folder_name, char directory[PORT_SAVE_DIRECTORY_KEPT + 1])
 {
-	char directory[PORT_SAVE_DIRECTORY_KEPT + 1];
-	return folder_name[0] != '.' && port_save_directory(root, folder_name, directory, sizeof(directory)) == 0;
+	return folder_name[0] != '.' && port_save_directory(root, folder_name, directory, PORT_SAVE_DIRECTORY_KEPT + 1) == 0;
 }
 
 /* Finds a save by its display name: 1 with its folder in FOLDER_NAME, even if another name cannot be read; 0 where none has
@@ -107,7 +106,7 @@ static int port_save_is_listed(const char *root, const char *folder_name)
    A copied or unfinished save can leave two folders with the same display
    name. port_save_comes_first says which of them is meant, regardless of the
    host's order. The next search or the next start of the game tries to
-   rename the second save (save_names.c). */
+   rename the other one (save_names.c). */
 static int port_save_find(const char *root, const char *host_root, const WCHAR *name, const char *skip, char *folder_name,
 	size_t size)
 {
@@ -119,10 +118,10 @@ static int port_save_find(const char *root, const char *host_root, const WCHAR *
 		return -1;
 	for (entry = names; *entry; entry = port_next_name(entry))
 	{
-		char folder[PORT_PATH_SIZE + 256];
+		char folder[PORT_PATH_SIZE + 256], directory[PORT_SAVE_DIRECTORY_KEPT + 1];
 		WCHAR stored[PORT_SAVE_NAME_LENGTH];
 		int named;
-		if (!port_save_is_listed(root, entry) || (skip && strcmp(entry, skip) == 0) ||
+		if (!port_save_is_listed(root, entry, directory) || (skip && strcmp(entry, skip) == 0) ||
 			(found && !port_save_comes_first(entry, folder_name)))
 			continue;
 		snprintf(folder, sizeof(folder), "%s/%s", host_root, entry);
@@ -251,6 +250,7 @@ DWORD WINAPI port_XCreateSaveGame(const char *root, const WCHAR *name, DWORD cre
 {
 	DWORD result;
 	(void)flags; /* the game passes 0 */
+	port_name_waits(port_path_drive(root));
 	port_writing_begin(1);
 	port_save_begin(root);
 	errno = 0;
@@ -295,6 +295,7 @@ void WINAPI port_XDeleteSaveGame(const char *root, const WCHAR *name)
 	char host_root[PORT_PATH_SIZE], folder_name[64], folder[PORT_PATH_SIZE + 64];
 	const int not_made = name && *name && port_save_same_name(name, port_save_not_made);
 	int found, fault = 0;
+	port_name_waits(port_path_drive(root));
 	port_save_not_made_forget();
 	if (!name || port_save_root(root, host_root, sizeof(host_root)) != 0)
 		return;

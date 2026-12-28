@@ -238,7 +238,7 @@ static void port_packs_say(const struct port_packs *found)
 	free(said);
 	said = text;
 #ifdef PORT_APP
-	port_app_keep(text); /* the app's log is short, and a match would push these lines out */
+	port_app_keep(PORT_KEPT_PACKS, text); /* the app's log is short, and a match would push these lines out */
 #else
 	fputs(text, stderr);
 #endif

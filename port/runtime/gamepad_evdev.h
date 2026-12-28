@@ -294,8 +294,9 @@ void port_evdev_state(const struct port_evdev_pad *pad, unsigned short *buttons,
 
 /* ---- gamepad_evdev_twice.c ---- */
 
-/* what a pad has down, a bit each */
-unsigned port_evdev_down(const struct port_evdev_pad *pad);
+/* Returns what a pad has down, a bit for each button and each direction in which a stick is pushed far enough. The buttons'
+   own bits also go into *buttons, and how far each analog button is pressed into analog. */
+unsigned port_evdev_down(const struct port_evdev_pad *pad, unsigned short *buttons, unsigned char analog[PORT_ANALOG_COUNT]);
 /* looks at what a pad's last report has pressed */
 void port_evdev_look(struct port_evdev_pad *pad);
 /* Tries to claim a port for each virtual pad that has none once its press

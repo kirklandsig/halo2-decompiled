@@ -613,7 +613,8 @@ static void aim_choices(void)
 	g_object_headers = g_player_records = NULL;
 }
 
-/* Check that both headset configurations need a running voice engine. */
+/* Check that the lobby's look at the voice passes with a headset and with speakers alone, and that it fails with speakers
+   alone if the voice engine does not run. */
 static void check_lobby_headsets(void)
 {
 	begin_as("(host) ");

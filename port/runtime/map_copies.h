@@ -40,7 +40,9 @@ DWORD port_promised_read(struct port_file *file, char *buffer, DWORD size);
 
 /* ---- its way to the disk ---- */
 
-/* the descriptor for the flushes beside the game, of an unbuffered file that is open for writing; -1 without one */
+/* Returns the descriptor by which an unbuffered file that is open for writing is flushed beside the game. On Windows it is
+   a second one, or -1 if there is none to be had, and the caller closes it with the file. Elsewhere it is DESCRIPTOR
+   itself, which is closed once. */
 int port_behind_open(const char *host_path, int descriptor);
 /* puts a new opening of the file in the place of the one it has, whose disk was away (lost_files.c) */
 void port_behind_move(struct port_file *file, int descriptor);

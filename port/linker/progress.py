@@ -9,6 +9,7 @@ import time
 
 from .commands import PORT_C_FLAGS, folder_c_command
 from .common import ROOT, find_tool, from_root, plural, run
+from .objects import NM_WRITABLE_DATA_TYPES
 from .run_threads import (
     MAPS_INTERVAL, THREAD_COUNTERS, THREAD_LABELS, THREAD_LIBRARY_COUNTERS, THREAD_LIBRARY_LABELS, read_maps
 )
@@ -36,7 +37,7 @@ def progress_fields(image, out):
     objects = {}
     for line in p.stdout.splitlines():
         parts = line.split()
-        if len(parts) == 3 and parts[1] in "BbDdGgSs":
+        if len(parts) == 3 and parts[1] in NM_WRITABLE_DATA_TYPES:
             objects[parts[2]] = int(parts[0], 16)
     got, missing = [], []
     hdir = out / "progress"

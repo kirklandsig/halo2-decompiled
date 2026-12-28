@@ -120,7 +120,7 @@ struct port_script_step
 	unsigned wanted;
 	int wait_row, maybe;
 	double waits_since; /* the first look at it, in seconds; 0 before */
-	int told;           /* how often the log has said what it waits for */
+	int intervals_told; /* the half minutes of that wait that the log has told of */
 	int waited;      /* it was due before a tap was over (port_script_step_waits) */
 	int made;
 	int dropped;     /* made by a drop, or passed over: nothing done */

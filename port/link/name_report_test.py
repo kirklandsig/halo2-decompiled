@@ -241,7 +241,7 @@ def check_links_lines(folder, program):
 def check_standstill(folder, program, code):
     """A game that showed no new picture any more: where its threads were, on either system."""
     windows, inside, by_pointer = code != LINUX_CODE, place("made_crashes", 1, code), place("made_by_pointer", 2, code)
-    system, base = ("windows", " (image base 0x%08x)" % (0x400000 + MOVED)) if windows else ("runtime", "")
+    system, base = ("windows", " (image base 0x%08x)" % (WINDOWS_IMAGE_BASE + MOVED)) if windows else ("runtime", "")
     middle, outer, user = (place(name, 5, code) for name in ("made_middle", "made_outer", "made_library_user"))
 
     def thread(name, at, *callers):

@@ -11,7 +11,7 @@ from driver.enemies import Actor, SWARM
 from driver.later_steps import NO_ANSWER
 from driver.levels import BY_NUMBER, later, thousand
 from driver.objects import POOL_HEADER, POSITION_SIZE, WORLD_MIDDLE
-from tests.common import AHEAD, ORIGIN, box_reads, check, load_drive
+from tests.common import AHEAD, ORIGIN, box_reads, check, load_drive, pool_handle
 from tests.worlds import MADE_UP, NoPlanner, made_up_level, one_wait
 
 # A 1 means the step takes a first argument before any other arguments or conditions.
@@ -62,7 +62,7 @@ def enemy_car_preference():
         cars = [near, (2, (distance, 0.0, 0.0))]
         d.to_car(1.0, 100, {}, ORIGIN, AHEAD, cars)
         assert d.s["later_car"] == expected
-        assert targets[-1] == (("foe", expected), cars[expected - 1][1])
+        assert targets[-1] == (("foe", expected), dict(cars)[expected])
 
 
 @check
@@ -70,12 +70,12 @@ def seated_actor_position():
     """Follow the unit handle to its world center. Fall back to the actor position on either failed read."""
     d = load_drive().Driver(lambda lines: None, lambda: "", lambda text: None)
     actor = Actor(2, 3, 4, ORIGIN)
-    pool, unit, slot = 1000, 2000, 3
-    reads = {watches.actor_specs(2).unit: 0xabcd0000 | slot, watches.POOL: pool}
+    pool, unit, salt, slot = 1000, 2000, 0xabcd, 3
+    reads = {watches.actor_specs(2).unit: pool_handle(salt, slot), watches.POOL: pool}
     parts = {}
     d.memory = lambda at, size: parts.get((at, size))
     assert d.middle_of_actor(reads, actor) == ORIGIN
-    parts[pool + slot * POOL_HEADER.size, POOL_HEADER.size] = POOL_HEADER.pack(0xabcd, 1, 0, 0, unit)
+    parts[pool + slot * POOL_HEADER.size, POOL_HEADER.size] = POOL_HEADER.pack(salt, 1, 0, 0, unit)
     assert d.middle_of_actor(reads, actor) == ORIGIN
     parts[unit + WORLD_MIDDLE, POSITION_SIZE] = struct.pack("<3f", 3, 4, 5)
     assert d.middle_of_actor(reads, actor) == (3, 4, 5)
@@ -276,12 +276,13 @@ def lift_that_is_up_already():
     """Check that the driver advances past the fourteenth level's lift from a checkpoint at the top.
     Keep the unit at the shaft's head with the lift up. Disable the approach to the foot
     so the test checks whether the height and lift readings let the driver advance."""
-    d, _, logs = begun(74, "lift14", (401.8, -89.6, 112.2))
+    shaft_top = 401.8, -89.6, 112.2
+    d, _, logs = begun(74, "lift14", shaft_top)
     d.stand_near = lambda *a: None
     up = {watches.device_specs(158).position: 0.0}
     for tick in range(200, 260, 4):
         if d.goal == "lift14":
-            d.one_step(2.0, tick, up, (401.8, -89.6, 112.2), AHEAD, "lift14")
+            d.one_step(2.0, tick, up, shaft_top, AHEAD, "lift14")
     assert d.goal == 11050, logs
 
 

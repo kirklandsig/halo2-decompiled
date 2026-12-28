@@ -316,9 +316,13 @@ static unsigned long field(struct cursor *c, unsigned width)
 
 /* Reads one payload and skips its data if it belongs to another stream.
    EXTRA_HEADER_BYTES gives the length of the extra header. One of eight
-   bytes or more has the size of the whole block, which block_part needs at
-   a block's first payload; a shorter one stands for a size of 0. Only packets
-   with several payloads give each length explicitly, using LENGTH_WIDTH. */
+   bytes or more begins with the size of the whole block. block_part refuses
+   a block whose first payload comes without it. The later payloads need none,
+   as the size is known by then. A header of one byte stands before small
+   blocks packed together in one payload. They are not taken apart: the
+   payload goes on without a size, as one with any other short header does.
+   Only packets with several payloads give each length explicitly, using
+   LENGTH_WIDTH. */
 static void payload(struct sound_music *m, struct cursor *c, unsigned widths, int several, unsigned length_width)
 {
     enum { min_block_header_bytes = 8 }; /* block size and presentation time */

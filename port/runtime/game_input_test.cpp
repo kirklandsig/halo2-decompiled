@@ -187,6 +187,20 @@ static void check_keyboard_and_four()
 		input_current_buttons_and_sticks(0)->analog_buttons[0] == 0xff);
 }
 
+/* Checks that a gamepad that is plugged in once the player has asked for the slim kind is of the game's other type, and
+   that one which stayed plugged in keeps its type. The game's screens choose their pictures by it. */
+static void check_slim_kind()
+{
+	port_gamepad_disconnect(3);
+	input_update_all();
+	setenv("HALO2_PORT_GAMEPAD_KIND", "slim", 1);
+	port_gamepad_connect(3);
+	input_update_all();
+	TEST_CHECK("input_gamepads.cpp", "for a player who asks for the slim one it is the game's other kind (2)",
+		input_get_gamepad_type(3) == _gamepad_type_alternate && input_get_gamepad_type(2) == _gamepad_type_standard);
+	setenv("HALO2_PORT_GAMEPAD_KIND", "", 1);
+}
+
 int main()
 {
 	test_own_root();
@@ -198,6 +212,7 @@ int main()
 	check_rumble();
 	check_unplugged(stream);
 	check_keyboard_and_four();
+	check_slim_kind();
 
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;

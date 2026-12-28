@@ -65,18 +65,19 @@ def build_windows(port, defines=()):
         [compile_one(rt.WINDOWS_CC, runtime / "settings.c"),
          compile_one(rt.WINDOWS_CC + list(defines), runtime / "launch_windows.c")]
     starts, bad = probe.windows_start_objects(out, run)
+    if bad:
+        sys.exit("the start-up's %s does not compile" % bad)
     c_library = probe.windows_import_libraries(tools, dll_dir, out, run)["msvcrt"][0]
     system = probe.windows_decorated_libraries(tools, dll_dir, out, run, [test_dialogs] + objects + list(starts.values()))[0]
     exe = out / "first.exe"
-    calls = [obj for obj in host if "host_windows" in obj.stem]      # (the host layer's own part of the C library)
     begin = ["/ENTRY:" + rt.WINDOWS_ENTRY, starts["start"], starts["msvcrt"]]
     wrap = ["/WRAP:port_host_rename"]
     for words in (begin + wrap + ["/OUT:" + str(exe), test_dialogs] + objects,
                   begin + wrap + ["/OUT:" + str(out / "real.exe"), system_dialogs] + objects,
-                  begin + ["/OUT:" + str(out / "player.exe"), player] + calls,
+                  begin + ["/OUT:" + str(out / "player.exe"), player] + host,
                   ["/DLL", "/NOENTRY", "/FORCE:UNRESOLVED", "/OUT:" + str(out / "ask-test.dll"), "/EXPORT:MessageBoxA=_MessageBoxA@16",
                    "/EXPORT:GetOpenFileNameA=_GetOpenFileNameA@4", "/EXPORT:CommDlgExtendedError=_CommDlgExtendedError@0",
-                   dialog_library] + calls + [starts["msvcrt"]]):
+                   dialog_library] + host + [starts["msvcrt"]]):
         q = run([tools["lld"]] + probe.WINDOWS_LINK_FLAGS + words + [c_library] + list(system))
         if q.returncode:
             print("the Windows program does not link:\n" + (q.stdout + q.stderr)[-3000:])
@@ -86,7 +87,8 @@ def build_windows(port, defines=()):
 
 class WindowsStarts:
     """Starts of a Windows program one after another, each with settings of its own: Wine runs them all as one file of commands.
-    What each left lies in base under its name. roots has the folder of each one's saves, if the test chose one."""
+    What each left lies in base under its name. roots has the folder for the saves that check_windows gives each. A case can
+    choose another by its settings, and the starts with the system's own dialogs have none here."""
 
     def __init__(self, base):
         self.base, self.count, self.batch, self.roots = base, 0, ["@echo off"], {}
@@ -113,10 +115,10 @@ class WindowsStarts:
             return path.read_bytes().replace(b"\r", b"").decode("utf-8", "replace") if path.exists() else ""
         return int(text(".status").strip() or -1), text(".out"), text(".err"), text(".asked") or text(".notes")
 
-    def went(self, name, folder):
-        """whether a start went on to the game with its files in this folder"""
+    def went(self, name, place):
+        """whether a start went on to the game with its files in this place, a folder or an image"""
         status, out = self.got(name)[:2]
-        return status == 0 and out.replace("\\", "/") == "main ran [%s]\n" % windows_path(folder).replace("\\", "/")
+        return status == 0 and out.replace("\\", "/") == "main ran [%s]\n" % windows_path(place).replace("\\", "/")
 
 
 def windows_discs(base):

@@ -100,9 +100,12 @@ def at_peace(team, other_team, mask):
     return mask is not None and other_team < TEAMS and bool(mask >> other_team & 1)
 
 
+UNIT_DISTANCES = (5, 10, 20)        # the report tells how many enemies and how many friends are within each of these
+
+
 def counts_within(units):
-    """Count units within each of the report's three distance limits."""
-    return [sum(1 for unit in units if unit["distance"] <= limit) for limit in (5.0, 10.0, 20.0)]
+    """Count the units within each of UNIT_DISTANCES."""
+    return [sum(1 for unit in units if unit["distance"] <= limit) for limit in UNIT_DISTANCES]
 
 
 class Vitals:
@@ -268,8 +271,7 @@ class Vitals:
             if me else (None, None)
         if raw is None or vitality is None:
             return
-        records = (STRIKE_RECORD.unpack_from(raw, STRIKE_RECORD.size * k) for k in range(STRIKE_COUNT))
-        got = sorted(((time, amount, handle, player) for time, amount, handle, player in records
+        got = sorted(((time, amount, handle, player) for time, amount, handle, player in STRIKE_RECORD.iter_unpack(raw)
                       if time > 0 and 0.0 < amount < 1e6), reverse=True)
         newest = got[0][0] if got else 0
         known, by = {o["index"]: o for o in self.others}, []

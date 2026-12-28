@@ -501,9 +501,10 @@ def without_headers(text, source):
 
 
 def scan(job):
-    """Read one file. Return its functions' effects, the pairs of parts that may conflict, the classes' bases, the virtual
-    functions, and the file's name if clang refuses it, else None. In a job stand clang's command, the file, and whether to
-    read the functions of its headers too. The results are plain sets, since they come from a process of their own."""
+    """Read one file for its functions' effects and the pairs of parts that may conflict. In a job stand clang's command, the
+    file, and whether to read the functions of its headers too. Return the effects by function, the pairs, the classes'
+    bases, the set of virtual functions, and the file's name if clang refuses it, else None. The effects come back from the
+    worker as frozen sets of reads, writes and calls."""
     command, source, headers = job
     done = subprocess.run(command + ["-Xclang", "-ast-dump"], capture_output=True, text=True, errors="replace")
     declared, functions, pairs = Declarations(done.stdout), {}, []
@@ -515,14 +516,14 @@ def scan(job):
     def sets_of(effects):
         return frozenset(effects.reads), frozenset(effects.writes), frozenset(effects.calls)
     return ({name: sets_of(effects) for name, effects in functions.items()},
-            [(*place, sets_of(left), sets_of(right)) for *place, left, right in pairs],
+            [(*expression, sets_of(left), sets_of(right)) for *expression, left, right in pairs],
             declared.bases, declared.virtual, source if done.returncode else None)
 
 
 def relatives(bases):
     """Return {class: the classes above and below it}, from {class: those it is directly derived from}."""
     found = collections.defaultdict(set)
-    for name in list(bases):
+    for name in bases:
         above, todo = set(), [name]
         while todo:
             for base in bases.get(todo.pop(), ()):
@@ -539,7 +540,7 @@ class Program:
     """The whole program: each function's effects with those of all it calls.
 
     The places of Effects are kept as {owner: names}. There the names are one whole number with a bit for each, since the
-    largest functions reach thousands of them. bit has each name's bit, and names the names in the order of the bits."""
+    largest functions reach thousands of them. self.bit gives the bit of a name, and self.names[i] the name of bit i."""
 
     def __init__(self, functions, bases, virtual):
         self.functions, self.virtual, self.relatives = functions, virtual, relatives(bases)
@@ -596,8 +597,12 @@ class Program:
 
     def add_what_is_called(self):
         """Pass effects up the call graph. A function's own locals cannot affect its callers.
-        In a group whose functions call one another, go round until nothing is added any more."""
-        for group in components(self.edges, lambda name: {called for called, _ in self.edges[name]}):
+        In a group whose functions call one another, or for one that calls itself, go round until nothing is added any more."""
+        def callees(name):
+            return {called for called, _ in self.edges[name]}
+
+        for group in components(self.edges, callees):
+            goes_round = len(group) > 1 or group[0] in callees(group[0])
             grew = True
             while grew:
                 grew = False
@@ -606,7 +611,7 @@ class Program:
                         for side, owner, names in self.call_effects(self.total[name], target, given):
                             if owner is None or owner[0] != "local":
                                 side[owner] = names
-                                grew = len(group) > 1
+                                grew = goes_round
 
     def whole(self, effects):
         """Include calls in an expression's reads and writes, keeping locals shared by its parts."""
@@ -642,10 +647,10 @@ def join(results):
         for name, above in file_bases.items():
             bases[name] |= above
     program, conflicts = Program(functions, bases, virtual), {}
-    for *place, left, right in pairs:
+    for *expression, left, right in pairs:
         both = program.shared(left, right)
         if both:
-            conflicts.setdefault(tuple(place), set()).update(both)
+            conflicts.setdefault(tuple(expression), set()).update(both)
     return len(functions), len(pairs), conflicts
 
 
@@ -727,7 +732,7 @@ def check_source(command, pool, files, every_file, list_known):
         print("FAIL: clang does not read %s" % ", ".join(unread))
     functions, pairs, found = join(results)
     new = 0
-    for (file, line, function, what), places in sorted(found.items(), key=lambda conflict: conflict[0]):
+    for (file, line, function, what), places in sorted(found.items()):
         reason = KNOWN.get(function)
         new += reason is None
         if reason is None or list_known:
@@ -747,7 +752,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=6, help="files read at once (default 6)")
     ap.add_argument("--list", action="store_true", help="print the known conflicts too")
     args = ap.parse_args()
-    sys.setrecursionlimit(20000)        # (the tree of a long expression is deep, and the pool's processes inherit this)
+    sys.setrecursionlimit(20000)        # (the tree of a long expression is deep; workers that are forked have this too)
     os.chdir(ROOT)
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(ROOT / "port"))

@@ -2,6 +2,7 @@
 """Headless tests of the Android link and its device adapters."""
 
 import argparse
+import contextlib
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import os
@@ -14,6 +15,8 @@ import tempfile
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "port/compat/not_x86"))
+import film_in_app
+import made_of
 from link_arm import HERE, IMAGE_PAGES, load
 
 HOST = "port/android/host/"
@@ -90,6 +93,19 @@ def run_surface_test(out, common):
         print("SKIP Vulkan surface test (need vulkaninfo and llvmpipe with VK_EXT_headless_surface)")
 
 
+def require_current_links(base, linux):
+    """End the program if one of the two libraries is not what the tree would give, or a picture to compare with is of an
+    older library than the Linux one. This test compiles its own part from the tree."""
+    link = "python3 " + HERE + "/link_arm.py --arm64 --app"
+    made_of.require_current(base, link + " --android NDK")
+    made_of.require_current(linux, link)
+    for _, name in PAGE_SIZES:
+        picture = linux / "tests" / ("link-%s.bmp" % name)
+        if not picture.is_file() or picture.stat().st_mtime < (linux / "libgame.so").stat().st_mtime:
+            sys.exit("%s is missing or of an older library. Run first: python3 %s/family_test.py --app" % (
+                os.path.relpath(picture, ROOT), HERE))
+
+
 def check_exports(tools, base):
     """Require exactly the eleven calls the Android app expects from the game library."""
     exports = subprocess.check_output([tools / "bin/llvm-nm", "-D", "--defined-only", base / "libgame.so"], text=True)
@@ -99,78 +115,91 @@ def check_exports(tools, base):
     print("PASS eleven app exports")
 
 
-def same_picture(frame, linux, name, what):
+def same_picture(frame, linux, name, picture_label):
     """Return the picture that a start has written, or exit if it is not the one of family_test.py's start called name.
-    linux is the folder of the Linux library, and what says in the message which picture it was."""
+    linux is the folder of the Linux library. The message calls the picture picture_label."""
     picture = frame.read_bytes()
     if picture != (linux / "tests" / ("link-%s.bmp" % name)).read_bytes():
-        sys.exit("%s differs from Linux" % what)
+        sys.exit("%s differs from Linux" % picture_label)
     return picture
 
 
-def play_on_loan(out, answers):
+@contextlib.contextmanager
+def empty_game_root(out):
+    """Yield a new folder below out with an empty d: in it. It is deleted afterwards."""
+    with tempfile.TemporaryDirectory(dir=out) as folder:
+        root = Path(folder)
+        (root / "d").mkdir()
+        yield root
+
+
+def play_on_loan(out, linux, answers):
     """Play the game's start in addresses on loan from a stand-in Java heap, at both page sizes at once.
-    The pictures have to be family_test.py's.
+    The pictures have to be family_test.py's, which lie in the folder of the Linux library, linux.
     """
     _, cc, flags, qemu = answers.KINDS["arm64-32"]
     program = out / "heap-loan"
     subprocess.run(["clang", *cc, *flags, IMAGE_PAGES, "-O2", "-Wall", "-Wextra", "-fPIE", "-pie", "-I" + HERE,
                     HOST + "heap_loan_game_test.c", "port/android/app/heap_loan.c", "port/android/app/low_map.c",
                     "-pthread", "-ldl", "-o", program], check=True)
-    linux = out.parents[1] / "arm64-app"
 
-    def play(size, name):
+    def play(page_size):
         """Play at one page size and compare the picture."""
-        with tempfile.TemporaryDirectory(dir=out) as folder:
-            root = Path(folder)
-            (root / "d").mkdir()
+        size, name = page_size
+        with empty_game_root(out) as root:
             frame = root / "frame.bmp"
             run_test(out, "heap-loan-%d" % size, answers.one_processor() + qemu +
                      ["-p", str(size), program, linux / "libgame.so", root, root / "d", frame])
             same_picture(frame, linux, name, "the picture on loan")
 
     with ThreadPoolExecutor() as pool:
-        list(pool.map(play, *zip(*PAGE_SIZES)))
+        list(pool.map(play, PAGE_SIZES))
     print("PASS the picture in addresses on loan, at both page sizes")
 
 
-def compare_bionic_pictures(tools, base, out, answers):
-    """Compare pictures from Android's C library (Bionic) with Linux at each page size."""
+def compare_bionic_pictures(tools, base, out, linux, answers):
+    """Compare pictures from Android's C library (Bionic) with Linux at each page size, and listen to a film."""
     # Link the same image.s and imports.s into a static Bionic test program.
-    # Stand-ins supply the Android services that QEMU lacks.
+    # Stand-ins supply the Android services that QEMU lacks, and the films' decoder.
     program = out / "bionic"
     subprocess.run([tools / "bin/clang", "--target=aarch64-linux-android30", "-static", "-O2", "-DPORT_APP",
                     "-I" + HERE, "-Wall", "-Wextra", IMAGE_PAGES, "-Xassembler", "-I" + str(base),
                     HERE + "/app.c", HERE + "/loader.c", HOST + "start_test.c", HOST + "audio_test.c",
+                    "-DPORT_TEST_FILM_LINKED", "port/library/film_test_decoder.c",
                     base / "image.s", base / "imports.s", "-lm", "-ldl", "-o", program], check=True)
 
     # An empty drive gives a reproducible error picture. Compare it with
     # family_test.py's Linux run at the same page size.
-    linux = base.parent / "arm64-app"
     for size, name in PAGE_SIZES:
-        with tempfile.TemporaryDirectory(dir=out) as folder:
-            root = Path(folder)
-            (root / "d").mkdir()
-            frame = out / ("bionic-%d.bmp" % size)
+        with empty_game_root(out) as root:
+            film_in_app.make_drive(root / "film")
+            frame, wave = out / ("bionic-%d.bmp" % size), root / "film.wav"
             frame.unlink(missing_ok=True)
             lines = run_test(out, frame.stem, answers.one_processor() +
-                             ["qemu-aarch64", "-p", str(size), program, root, root / "d", frame])
+                             ["qemu-aarch64", "-p", str(size), program, root, root / "d", frame, root / "film", wave])
             if "Bionic page size %d\n" % size not in lines or "there is no mainmenu.map " not in lines:
                 sys.exit("missing page size or disc diagnostic")
             picture = same_picture(frame, linux, name, "the picture")
             print("PASS same BMP sha256", hashlib.sha256(picture).hexdigest())
+            wrong = film_in_app.heard(wave)
+            if wrong:
+                sys.exit("the film's sound does not arrive: " + wrong)
+            print("PASS the film's own tones arrive on both sides")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ndk", type=Path)
     parser.add_argument("--tag", default="arm64-android")
-    parser.add_argument("--devices", action="store_true", help="only the parts that need no library: the device stand-ins and the window on this PC")
+    parser.add_argument("--devices", action="store_true",
+                        help="only the parts that need no game library: the device stand-ins and the window on this PC")
     args = parser.parse_args()
     tools = args.ndk.resolve() / "toolchains/llvm/prebuilt/linux-x86_64"
     os.chdir(ROOT)
     base = ROOT / "build/port" / args.tag
-    out = base / "tests"
+    out, linux = base / "tests", base.parent / "arm64-app"
+    if not args.devices:
+        require_current_links(base, linux)
     out.mkdir(parents=True, exist_ok=True)
 
     answers = load("answers", HERE + "/same_answers.py")
@@ -181,8 +210,8 @@ def main():
     run_surface_test(out, common)
     if not args.devices:
         check_exports(tools, base)
-        play_on_loan(out, answers)
-        compare_bionic_pictures(tools, base, out, answers)
+        play_on_loan(out, linux, answers)
+        compare_bionic_pictures(tools, base, out, linux, answers)
 
 
 if __name__ == "__main__":

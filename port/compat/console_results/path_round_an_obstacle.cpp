@@ -8,8 +8,9 @@
 /* Each row holds 15 inputs and 13 console results in the field order below.
    The console takes the square root of the sum of the two squares before rounding that sum to float.
    Some lengths use an unrounded y difference in one factor of the square. The corner choice also
-   depends on comparing unrounded path lengths. The port rounds these lengths and differences where the
-   source stores them, so some results are off by the steps in port_paths_off. */
+   depends on comparing unrounded path lengths. The port rounds some of these lengths and differences where
+   the source stores them, and all of them without optimization. Its results may be off by the steps in
+   port_paths_off, where U marks those of the unoptimized port alone. */
 struct s_port_path_inputs
 {
 	point2f corners[2], center, previous;
@@ -18,10 +19,13 @@ struct s_port_path_inputs
 	real obstacle_scale;
 };
 
+/* How the results name the corner that the actor goes to. */
+static real const k_right_corner = 1.0f, k_left_corner = 2.0f;
+
 struct s_port_path_results
 {
 	point2f waypoint, left_point, right_point;
-	real preferred, mirrored;
+	real preferred, mirrored;                   /* k_right_corner or k_left_corner */
 	point2f right_direction, left_direction;
 	real tangent_length;
 };
@@ -79,6 +83,18 @@ real vector2f_signed_angle_between(vector2f const *a, vector2f const *b) { retur
 
 static s_obstacle_list port_obstacles;
 
+/* The choice between the two mirrored paths, which are equally long, given the console's. The console and the optimized port
+   keep the right one's differences unrounded. An unoptimized port rounds both alike, so there the right one is never the
+   shorter. */
+static real port_expected_mirrored(real console)
+{
+#ifdef __OPTIMIZE__
+	return console;
+#else
+	return k_left_corner;
+#endif
+}
+
 static void port_test(void)
 {
 	int const rows = NUMBEROF(port_paths);
@@ -98,20 +114,17 @@ static void port_test(void)
 		path_corner_get_tangent_point(&start, &end, path.tangent_scale * 0.25f, false, &result.left_point);
 		path_corner_get_tangent_point(&start, &end, 4.0f, true, &result.right_point);
 
-		/* Record 1 for right and 2 for left. First try five arbitrary points.
+		/* Which corner does the actor go to? First try five arbitrary points.
 		   Then use end and its reflection across the x axis as the two corners.
 		   The other three points lie on that axis, so the paths have equal lengths before
 		   rounding. Only the right path keeps its coordinate differences unrounded. */
 		result.preferred = path_is_right_corner_preferred(&start, &end, &path.center, &path.previous,
-			&path.current) ? 1.0f : 2.0f;
+			&path.current) ? k_right_corner : k_left_corner;
 		point2f origin = { start.x, 0.0f }, endpoint = { start.y, 0.0f };
 		point2f reflected = { end.x, 0.0f - end.y }, current_on_axis = { path.center.x, 0.0f };
 		result.mirrored = path_is_right_corner_preferred(&origin, &endpoint, &end, &reflected,
-			&current_on_axis) ? 1.0f : 2.0f;
-#ifndef __OPTIMIZE__
-		/* The mirrored ways are equally long. Here both are rounded alike, so the right one is never the shorter. */
-		expected.mirrored = 2.0f;
-#endif
+			&current_on_axis) ? k_right_corner : k_left_corner;
+		expected.mirrored = port_expected_mirrored(expected.mirrored);
 
 		/* Record both tangent directions and the tangent length for one circular obstacle. */
 		port_obstacles.count = 1;

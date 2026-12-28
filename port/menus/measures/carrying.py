@@ -24,11 +24,18 @@ CARRIER_SPEEDS = {0: 0.75, 1: 1.0, 2: 1.25}
 BASE_SIDES, MARKERS, MARKER_SIZE = 0x10, 0x11c, 0x20
 # in the rules' constants (NEAR_RULES): from how far off a thing is taken
 REACH = 0xd8
-# a type's setting for the seconds a flag or a bomb that lies about has, and for extra time
-LIES_FOR, EXTRA = {CTF: 0x36, ASSAULT: 0x3d}, {CTF: 0x33, ASSAULT: 0x3c}
+# the number of a type's setting for the seconds until a flag or a bomb that lies about goes home, and of that for extra time
+RETURN_SETTING, EXTRA_SETTING = {CTF: 0x36, ASSAULT: 0x3d}, {CTF: 0x33, ASSAULT: 0x3c}
 # c_game_engine_markers::get_round_ticks_remaining: what is left, for as long as somebody has a thing
 EXTRA_SECONDS = 5
 IN_THE_OPEN = 22.0         # how far from the place where it was taken a thing is let fall
+WALK_CLEAR = 3             # how far beyond a thing's reach a player walks who has let it fall
+
+
+def taken_by_team(engine, side, own):
+    """Whether a player of team OWN picks up the flag or the bomb of team SIDE: a flag of another team, but the bomb of
+    their own. The caller deals with things that nobody owns."""
+    return side == own if engine == ASSAULT else side != own
 
 
 def may_take(engine, side, own):
@@ -36,7 +43,7 @@ def may_take(engine, side, own):
     bomb."""
     if engine == ODDBALL or side in (NEUTRAL, -1):
         return True
-    return side == own if engine == ASSAULT else side != own
+    return taken_by_team(engine, side, own)
 
 
 def pick_up(probe, seconds):
@@ -117,6 +124,13 @@ def nearest_goal(places, position):
     return min(places, key=lambda goal: math.dist(goal[0], position))
 
 
+def reach_of(probe):
+    """From how far off a player takes a flag, a bomb or a ball. As long as somebody who may take it is that near, its
+    time stands still (ctf_has_eligible_player_nearby)."""
+    rules = read_word(probe.mem, Level(probe).rules + NEAR_RULES)
+    return struct.unpack("<f", read_block(probe.mem, rules + REACH, 4))[0]
+
+
 def let_fall(probe, walker, me, thing, side, units, look=lambda: False, back=None):
     """The player ME lets THING fall and walks UNITS away from it: (whether it fell, the seconds it was given until it
     goes home by itself or None, how far off the player came). A true word from LOOK ends the wait for a drop or the
@@ -163,8 +177,8 @@ def let_fall(probe, walker, me, thing, side, units, look=lambda: False, back=Non
 
 def way_home(values, engine, seconds):
     """The verdict on the SECONDS a flag or a bomb has as it falls."""
-    asks = max(values[LIES_FOR[engine]], 0)
-    return ("its way home", "setting 0x%x: %d s until it goes by itself" % (LIES_FOR[engine], asks),
+    asks = max(values[RETURN_SETTING[engine]], 0)
+    return ("its way home", "setting 0x%x: %d s until it goes by itself" % (RETURN_SETTING[engine], asks),
             "none shown" if seconds is None else "%d s" % seconds, seconds is not None and asks - 2 <= seconds <= asks)
 
 
@@ -249,8 +263,7 @@ class HeldRound:
         got = read_game(probe.mem, probe.at)
         self.values, self.engine = settings_of(got)
         self.number, self.due = got["round"], got["began"] + int(self.values[0xa] * TICKS)
-        near = read_word(probe.mem, self.level.rules + NEAR_RULES) + REACH
-        self.reach, = struct.unpack("<f", read_block(probe.mem, near, 4))
+        self.reach = reach_of(probe)
         self.last = self.ended = None
         self.clocks = set()
 
@@ -285,14 +298,14 @@ class HeldRound:
         SECONDS is how long the player tries to hold the flag or bomb past the time limit.
         With extra time enabled, the round should end five seconds after the last observation
         that counts as holding it. Otherwise the round should end at the time limit."""
-        due, last, ended, on = self.due, self.last, self.ended, bool(self.values[EXTRA[self.engine]])
+        due, last, ended, on = self.due, self.last, self.ended, bool(self.values[EXTRA_SETTING[self.engine]])
         more = max(0, last + EXTRA_SECONDS * TICKS - due) / TICKS if on and last is not None else 0.0
         past = None if ended is None else (ended - due) / TICKS
         out = [("the thing", "it is held as the time runs out", "no" if last is None else "until %.1f s %s" % (
             abs(last - due) / TICKS, "past it" if last > due else "before"),
                 last is not None and last >= due - 2 * TICKS),
                ("the round", "setting 0x%x %s: %s" % (
-                   EXTRA[self.engine], "on" if on else "off",
+                   EXTRA_SETTING[self.engine], "on" if on else "off",
                    "over %.1f s past its %d s, five after nobody has it or is near it" % (more, self.values[0xa]) if on
                    else "over with its %d s" % self.values[0xa]),
                 "it goes on" if past is None else "over %.1f s past them" % past,
@@ -318,7 +331,7 @@ def outlast_round(probe, seconds):
     while not held.over() and probe.tick < held.due + seconds * TICKS:
         yield probe.ticks(2)
     if not held.over():
-        yield from let_fall(probe, Walker(probe, probe.pad), me, thing, side, held.reach + 3, held.over)
+        yield from let_fall(probe, Walker(probe, probe.pad), me, thing, side, held.reach + WALK_CLEAR, held.over)
         end = probe.now + 40
         while not held.over() and probe.now < end:
             yield probe.ticks(2)

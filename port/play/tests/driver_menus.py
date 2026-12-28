@@ -80,7 +80,6 @@ def menus_by_their_screens():
 def menus_back_from_a_new_profile():
     """If selecting a saved profile opens the name keyboard, press B to return to the title. On the next
     attempt, wait longer for the profile list to settle."""
-    screen_transition = 9.0  # Seconds from a successful press until Screens shows the next menu.
     kept = (PROFILES, 1, 1, 2, A)
     screens = tuple("screen 0x%x," % screen for screen in (PROFILES, KEYBOARD))
     for way, after in (("saved", [AT_MAIN, GOES_ON]), ("levels:easy", [AT_MAIN, TO_LEVELS, AT_LEVELS])):
@@ -88,7 +87,7 @@ def menus_back_from_a_new_profile():
         assert m.done() and not m.wrong, (m.wrong, m.logs)
         assert m.sent[1:5] == [(PROFILES, A), (KEYBOARD, B), (TITLE, START), (PROFILES, A)], m.sent
         pressed = [float(l.split()[1]) for l in m.logs if any(screen in l for screen in screens)]
-        assert len(pressed) == 3 and pressed[2] - pressed[1] >= screen_transition + menus.MENU_LATE, m.logs
+        assert len(pressed) == 3 and pressed[2] - pressed[1] >= Screens.TRANSITION + menus.MENU_LATE, m.logs
         assert sum(", back:" in l for l in m.logs) == 1, m.logs
 
 

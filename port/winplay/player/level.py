@@ -373,7 +373,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             # (on the way on already, the wait not yet seen gone)
             if not seen or self.follow_through(view, pad, now, second, r):
                 return
-            self.not_inside(r)
+            self.finish_stay(r)
             self.state = "scene"
         if self.state == "scene":
             # (at the end of that way: nothing until WAIT_GONE reads have shown the wait gone; one still tested is gone for)
@@ -429,7 +429,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
 
     def came_out(self, second, r, local):
         """Out of the box: moved by a set back, carried by the level, or walked."""
-        self.not_inside(r)
+        self.finish_stay(r)
         if self.back_at is not None and second - self.back_at < BACK_SETTLE:
             self.state = "walk"
             self.walk_straight(second, r)

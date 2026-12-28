@@ -20,6 +20,16 @@ EYE_ABOVE_CENTRE = 0.6         # height of the simulated camera above the unit's
 SHORT_INTEGER, LONG_INTEGER = 7, 8
 
 
+def poll_world(world, answer, samples, next_read, end, stop=None):
+    """Poll the view every frame, adding readings at least half a second apart until END or an early stop."""
+    while world.t < end and (stop is None or not stop()):
+        world.read()
+        if world.t >= next_read:
+            samples.append((world.t, world.values()))
+            next_read = round(world.t + 0.5, 3)
+        answer.poll(world, world.t, world.t, samples)
+
+
 class ScriptMemory:
     """A made-up process memory for script_reader: bytes at addresses, read through a file-like object as the watcher's /proc
     memory is (seek, then read). A read stops at the first missing byte and leaves the address unchanged."""

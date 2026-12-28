@@ -43,15 +43,6 @@ static void port_vk_reduce(struct port_pixel_state const *pixel, struct port_pix
 	}
 }
 
-enum { PORT_VK_PROJECT_2D = 1, PORT_VK_PROJECT_3D = 2 };
-
-/* the texture modes that read a texel */
-static int port_vk_mode_reads(DWORD mode)
-{
-	return mode == PORT_VK_PROJECT_2D || mode == PORT_VK_PROJECT_3D || mode == PORT_VK_BUMP_ENV_MAP ||
-		port_pixel_mode_looks_up(mode);
-}
-
 /* Build the pipeline key for a PORT_VK_PASS_* pass, leaving the shader for the caller.
    write selects color channels. With over_w, the lighter path stores reciprocal depth,
    so nearer pixels have larger values and ordered comparisons reverse. */

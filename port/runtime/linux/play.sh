@@ -257,11 +257,11 @@ kept_a_log()
 	[ -r "$log" ] && [ "$(ls -i "$log")" != "$log_before" ]
 }
 
-# Tells the player that the game's pictures had stopped when it was ended.
-# Succeeds once that is said. Fails where the pictures went on or this game
-# kept no log, so the caller can say something else. The log's lines are those
-# of port/link/standstill.c. A player ends such a game by Ctrl+C, in the
-# desktop's list of programs or by force.
+# If the game's pictures had stopped when it was ended, tells the player so
+# and returns what say returns. Fails without a word where the pictures went on
+# or this game kept no log, so the caller can say something else.
+# port/link/standstill.c writes the two lines looked for. A player ends such a
+# game by Ctrl+C, in the desktop's list of programs or by force.
 told_of_standstill()
 {
 	kept_a_log && [ "$(grep -a -c '^port link: no new picture for ' "$log")" -gt \

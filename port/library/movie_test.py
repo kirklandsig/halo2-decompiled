@@ -395,8 +395,9 @@ def find_playback_problems(said, count, squares=True):
 
 
 def picture_timing(pictures, late, sound_until=None):
-    """Return display and sound offsets in seconds. The output delay adds late seconds to each due time.
-    Stop comparing sound when the device runs out of samples."""
+    """Return two lists of offsets in seconds from the time when each picture is due: when it was shown, and how much sound
+    had played by then. A picture is due late seconds after its place in the film, for a delay of the output. With
+    sound_until, the time when the device has no more samples, only pictures due before it are in the second list."""
     display, sound = [], []
     for picture in pictures:
         due = (int(picture["number"]) - 1) * PERIOD + late
@@ -407,7 +408,7 @@ def picture_timing(pictures, late, sound_until=None):
 
 
 def timing(said, late=0.0):
-    """Measure playback after the first picture, which appears before the clock starts."""
+    """Return picture_timing's two lists for a play, without its first picture, which is shown before the film's clock starts."""
     return picture_timing(said["pictures"][1:], late)
 
 
@@ -444,7 +445,8 @@ def amplitude_matches(loud, size):
 
 
 def tone_step_fits(step, loud, hertz):
-    """Allow the tone's steepest slope plus 25 percent and two sample units for rounding."""
+    """Return whether the largest step between two samples is no larger than the tone's steepest slope allows.
+    The limit is that slope and 25 percent of it, and two units more for the rounding of the two samples."""
     return step <= loud * 2 * math.pi * hertz / SOUND_RATE * 1.25 + 2
 
 
@@ -779,12 +781,15 @@ def check_refused_allocation_leaves_nothing_open(cases, plain, refuse):
 
 # Compare files, threads and memory after the first play and fifty more.
 def check_repeated_plays_release_resources(cases, plain):
-    said = cases.play(plain, "repeat=51", "speed=-1", "skip=6", "quiet=1", "memory=1", "clock=host")
+    # The C library counts the freed blocks in its threads' caches as in use, and how many those are is chance. Without the
+    # caches its count is exact.
+    said = cases.play(plain, "repeat=51", "speed=-1", "skip=6", "quiet=1", "memory=1", "clock=host",
+                      environment={"GLIBC_TUNABLES": "glibc.malloc.tcache_count=0"})
     before, after = said["holds"].get("before", {}), said["holds"].get("after", {})
     cases.check("opened and closed fifty times: no file, no thread and no memory more than after the first (%s, %s)"
                 % (before, after),
                 said["done"] and before and after and after["files"] == before["files"] and
-                after["threads"] == before["threads"] and after["heap"] - before["heap"] <= 4096 and
+                after["threads"] == before["threads"] and after["heap"] <= before["heap"] and
                 after["resident_kb"] - before["resident_kb"] <= 1024 and said["device"]["streams"] == "51" and
                 said["device"]["releases"] == "51" and
                 said["memory"]["taken"] == "102" and said["memory"]["held"] == "0")
@@ -809,6 +814,18 @@ def check_film_keeps_time_without_a_device(cases, plain):
     said = cases.play(plain, "device=0", "samples=1")
     cases.judged("a game without a sound device sees the film silent, at its rate by the clock",
                  find_silent_playback_problems(said))
+    cases.check("and one line says that there is no device",
+                said["errors"].count("the game has no sound device for it: the film is silent") == 1)
+
+
+# Check that the opener's own address does not matter. An app's link puts a function in front of it.
+def check_opener_behind_another_function_has_sound(cases, plain):
+    said = cases.play(plain, "front=1", "samples=1")
+    device = said.get("device", {})
+    cases.check("the game's opener behind another function, as in an app: the film has all of its sound, and no line says "
+                "that it is silent",
+                not find_playback_problems(said, PLAIN_COUNT) and device.get("streams") == "1" and
+                device.get("frames") == str(PLAIN_COUNT * BLOCK) and "silent" not in said["errors"])
 
 
 # Check that playback without a device resumes where it left off.
@@ -1206,8 +1223,9 @@ def real_films(cases, drive):
 
 
 def check_film_in_a_disc_image(cases, plain, sound_file):
-    """Play a film out of the image of a disc: the same pictures at the same times and the same sound as from its own file.
-    Another file follows it in the image, so that a read past its end would show."""
+    """Play a film out of the image of a disc: it shows the same pictures and plays the same sound as from its own file, and
+    the game is told at the same points that a film begins and ends. A name that is not in the image is told of.
+    Another file follows the film in the image, so that a read past its end would show."""
     disc = cases.films / "disc.iso"
     test_discs.make_image(disc, dict(test_discs.game_files(), **{"bink/plain.bik": plain, "bink/plain.bik2": b"\xff" * 9000}),
                           test_discs.WHOLE_DISC)
@@ -1215,7 +1233,7 @@ def check_film_in_a_disc_image(cases, plain, sound_file):
     said, sounds = [], []
     for path, settings in ((plain, {}), (disc / "bink" / "PLAIN.bik", {"HALO2_PORT_DRIVE_D": str(disc)}), (disc / "bink" / "none.bik", {
             "HALO2_PORT_DRIVE_D": str(disc)})):
-        said.append(cases.play(path, "played=%s" % sound_file, environment=settings))
+        said.append(cases.play(path, "played=%s" % sound_file, "samples=1", environment=settings))
         sounds.append(sound_file.read_bytes() if sound_file.exists() else b"")
     own, inside, none = said
     cases.check("a film in the image of a disc plays as from its own file", own["done"] and len(own["pictures"]) == PLAIN_COUNT and
@@ -1250,6 +1268,7 @@ def run_cases(cases, drive, mac):
     check_repeated_plays_release_resources(cases, plain)
 
     check_film_keeps_time_without_a_device(cases, plain)
+    check_opener_behind_another_function_has_sound(cases, plain)
     check_silent_playback_resumes_after_sleep(cases, plain)
     check_disabled_output_leaves_the_clock_in_charge(cases, plain)
     check_stream_refusal(cases, plain)

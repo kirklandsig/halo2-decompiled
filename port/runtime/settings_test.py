@@ -41,8 +41,9 @@ import tempfile
 import textwrap
 
 PORT = pathlib.Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PORT / "runtime"))
+sys.path[:0] = [str(PORT / "runtime"), str(PORT)]
 import settings     # noqa: E402  (this folder's)
+import test_programs    # noqa: E402  (port/test_programs.py)
 
 BEGINNINGS = r"(?:HALO2_PORT|PORT_ONLINE|PORT_PC_CHECK)_"
 NAME = re.compile(BEGINNINGS + r"[A-Z0-9_]*[A-Z0-9]")
@@ -55,8 +56,8 @@ TESTS_OWN = ("HALO2_PORT_TEST_",)
 PLAYERS = {"HALO2_PORT_" + name for name in (
     "DRIVE_D COPY_IMAGE CONTENT XBE ROOT DRIVE_U DRIVE_Z WINDOW_FULLSCREEN WIDESCREEN WINDOW_FIT SPLIT_SCREEN_DETAIL "
     "GRAPHICS VULKAN_DEVICE SOUND_OUTPUT SOUND_ALSA_DEVICE WINDOW_MOUSE WINDOW_MOUSE_AIM WINDOW_FULLSCREEN_KEY WINDOW_MAP "
-    "WINDOW_MAP_FILE WINDOW_PLAYER GAMEPADS GAMEPAD_SWAP_XY GAMEPAD_MAP GAMEPAD_MAP_FILE TILT_AIM TILT_AIM_SPEED "
-    "TILT_AIM_INVERT_HORIZONTAL TILT_AIM_INVERT_VERTICAL CAMPAIGN_PLAYERS LOG LOG_MB").split()} | {
+    "WINDOW_MAP_FILE WINDOW_PLAYER GAMEPADS GAMEPAD_SWAP_XY GAMEPAD_KIND GAMEPAD_MAP GAMEPAD_MAP_FILE TILT_AIM "
+    "TILT_AIM_SPEED TILT_AIM_INVERT_HORIZONTAL TILT_AIM_INVERT_VERTICAL CAMPAIGN_PLAYERS LOG LOG_MB").split()} | {
         "PORT_ONLINE_HEADSET", "PORT_ONLINE_HEADSET_MICROPHONE", "PORT_ONLINE_HEADSET_EARPIECE", "PORT_ONLINE_ADDRESS",
         "PORT_ONLINE_BROADCAST"}
 # the page with every setting, below port/, and its parts with a table made from settings_table.h: whether those are the player's
@@ -517,7 +518,7 @@ def program_for(extra, root, program):
     (folder / settings.FILE_NAME).write_bytes(beside)
     for part in (program, pathlib.Path(str(program) + ".arm")):     # (what arm_test.py's program starts)
         if part.exists():
-            shutil.copy(part, folder)
+            test_programs.ready_to_start(shutil.copy(part, folder))
     return folder / program.name
 
 

@@ -150,8 +150,8 @@ static void lines_by_rule(void)
 	}
 	D3DDevice_SetRenderState(D3DRS_LINEWIDTH, lines_width);
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, cull_mode);
-	bool read = read_backend_frame();
-	for (int i = 0; i < 48; i++)
+	bool const read = read_backend_frame();
+	for (int i = 0; read && i < 48; i++)
 	{
 		double dx = (double)(lines[i].x[1] - lines[i].x[0]), dy = (double)(lines[i].y[1] - lines[i].y[0]);
 		double across = dx < 0 ? -dx : dx, down = dy < 0 ? -dy : dy,
@@ -218,7 +218,7 @@ static bool shown_holds_expected(void)
 struct draw_counts
 {
 	unsigned long software, backend, undrawn, triangles, pixels, runs, faults;
-	unsigned long frames_one_step_apart, push_words_read, push_words_skipped;
+	unsigned long frames_one_step_off, push_words_read, push_words_skipped;
 };
 
 static draw_counts read_draw_counts(void)
@@ -531,7 +531,7 @@ static void load_point_size_program(void)
 	own_program_move(sized + 5, 3, 6);
 	own_program_move(sized + 9, 0, 0);
 	sized[9 + 3] |= 1u;  /* last instruction */
-	use_game_program(sized);
+	load_and_select_program(sized);
 }
 
 /* a point of that program */
@@ -610,7 +610,7 @@ static void points(void)
 		backend_holds_expected() && draws_made(before, 2));
 	points_above_the_largest();
 	points_at_a_corner();
-	use_game_program(game_program);
+	load_and_select_program(game_program);
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, cull_mode);
 }
 
@@ -1012,7 +1012,7 @@ static void draw_by_a_paired_result(void)
 	own[9 + 1] = MULTIPLY | XYZW;
 	own[9 + 2] = INPUT_A | TEMPORARY_1_B | (WWWW << 17);
 	own[9 + 3] = OUTPUT_XYZW | OUTPUT_REGISTER | LAST;
-	use_game_program(own);
+	load_and_select_program(own);
 	DWORD const own_color = 0xffc040a0;
 	static float const own_corners[4][2] = { { 480, 40 }, { 600, 40 }, { 600, 100 }, { 480, 100 } };
 	D3DDevice_Begin(D3DPT_QUADLIST);
@@ -1023,7 +1023,7 @@ static void draw_by_a_paired_result(void)
 	}
 	D3DDevice_End();
 	expect_rectangle(480, 40, 600, 100, 0xffffffffu, own_color);
-	use_game_program(game_program);
+	load_and_select_program(game_program);
 }
 
 /* a draw from a header whose data word cannot be the game's memory: not drawn */
@@ -1090,14 +1090,14 @@ static void totals_and_release(void)
 	draw_counts total = read_draw_counts();
 	printf("draws software %lu backend %lu undrawn %lu triangles %lu pixels %lu vertices %lu faults %lu near %lu\n",
 		total.software, total.backend, total.undrawn, total.triangles, total.pixels, total.runs, total.faults,
-		total.frames_one_step_apart);
+		total.frames_one_step_off);
 	TEST_CHECK("draw", "the drawing backend drew the primitives (it is on), or the memory did (headless)",
 		g_drawing ? total.backend > 300 && total.software == (g_checking ? total.backend : 0)
 			: total.backend == 0 && total.software > 300 && total.pixels > 300000);
 	unsigned long counts[8];
 	port_backend_counts(counts);
 	TEST_CHECK("draw", "with the check, every presented frame's image was compared with the memory: none differed",
-		counts[6] == (g_checking ? (unsigned long)g_frames : 0) && counts[7] == 0 && total.frames_one_step_apart == 0);
+		counts[6] == (g_checking ? (unsigned long)g_frames : 0) && counts[7] == 0 && total.frames_one_step_off == 0);
 	D3DResource_Release(g_back);
 	D3DResource_Release(g_depth);
 	D3DDevice_Release();
@@ -1128,7 +1128,7 @@ int main()
 	set_viewport(0, 0, g_width, g_height);
 
 	no_program_yet();
-	use_game_program(game_program);
+	load_and_select_program(game_program);
 	set_window_registers(g_width, g_height);
 
 	first_frame();

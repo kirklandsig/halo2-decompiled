@@ -142,11 +142,12 @@ def send_home(probe, seconds):
 
 def wait_for_way_home(probe, side, away, seconds):
     """Waits until a flag or a bomb of SIDE that is AWAY goes home by itself, SECONDS from now; the verdict."""
-    start = probe.tick
+    start, left = probe.tick, seconds
     while away and probe.tick < start + (max(seconds, 0) + 15) * TICKS:
         yield probe.ticks(5)
         got = read_game(probe.mem, probe.at)
-        away = got["flags"][side][0] if got else False
+        away, left = got["flags"][side] if got else (False, 0)
     took = (probe.tick - start) / TICKS
     return ("its way home", "by itself, once its %d s are over" % seconds,
-            "still away" if away else "after %.1f s" % took, not away and abs(took - seconds) <= 2.5)
+            "still away, with %d s left" % left if away else "after %.1f s" % took,
+            not away and abs(took - seconds) <= 2.5)

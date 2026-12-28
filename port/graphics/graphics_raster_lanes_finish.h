@@ -196,6 +196,17 @@ PORT_W_INLINE void PORT_W(locate_pixels)(struct port_raster_wide const *w, struc
 		}
 }
 
+/* a word from a place of its own for each lane */
+PORT_W_INLINE wide_ivec PORT_W(words_one_by_one)(DWORD *const *places)
+{
+#if PORT_WIDE_LANES == 8
+	return (wide_ivec){ (int)*places[0], (int)*places[1], (int)*places[2], (int)*places[3], (int)*places[4],
+		(int)*places[5], (int)*places[6], (int)*places[7] };
+#else
+	return (wide_ivec){ (int)*places[0], (int)*places[1], (int)*places[2], (int)*places[3] };
+#endif
+}
+
 /* the words at a span's places: side by side from the first (ADJACENT, or two columns APART), or one a lane */
 PORT_W_INLINE wide_ivec PORT_W(words_of)(struct PORT_W(writing) const *span, DWORD *const *places)
 {
@@ -203,12 +214,7 @@ PORT_W_INLINE wide_ivec PORT_W(words_of)(struct PORT_W(writing) const *span, DWO
 		return PORT_W(evens)(places[0]);
 	if (span->adjacent)
 		return port_w_load(places[0]);
-#if PORT_WIDE_LANES == 8
-	return (wide_ivec){ (int)*places[0], (int)*places[1], (int)*places[2], (int)*places[3], (int)*places[4],
-		(int)*places[5], (int)*places[6], (int)*places[7] };
-#else
-	return (wide_ivec){ (int)*places[0], (int)*places[1], (int)*places[2], (int)*places[3] };
-#endif
+	return PORT_W(words_one_by_one)(places);
 }
 
 /* Blend the span's colors with the target and count the lanes that survived both alpha checks. */
@@ -248,7 +254,7 @@ PORT_W_INLINE void PORT_W(blend)(struct port_raster_wide const *w, struct PORT_W
 }
 
 /* Write the surviving lanes' depths, and in the low byte of the same words what the stencil's pass operation makes of it. */
-PORT_W_INLINE void PORT_W(write_depth)(struct port_pixel_state const *pixel, struct PORT_W(writing) const *span,
+PORT_W_INLINE void PORT_W(write_depth_stencil)(struct port_pixel_state const *pixel, struct PORT_W(writing) const *span,
 	DWORD *const *depths, int const *depth)
 {
 	int const new_depth = pixel->depth && pixel->writes_depth;
@@ -333,7 +339,7 @@ PORT_W_INLINE unsigned long PORT_W(finish)(struct port_raster_wide const *w, int
 	PORT_W(locate_pixels)(w, &span, column, row, &to);
 	if (pixel->blend)
 		PORT_W(blend)(w, &span, to.pixels, out);
-	PORT_W(write_depth)(pixel, &span, to.depths, depth);
+	PORT_W(write_depth_stencil)(pixel, &span, to.depths, depth);
 	if (w->mask)
 		PORT_W(write_colour)(w, &span, to.pixels, out);
 	if (span.apart)
@@ -362,7 +368,7 @@ PORT_W_INLINE unsigned long PORT_W(finish_shaded)(struct port_raster_wide const 
 		struct PORT_W(targets) to;
 		struct PORT_W(writing) const span = { lanes, (1 << lanes) - 1, adjacent, 0 };
 		PORT_W(locate_pixels)(w, &span, column, row, &to);
-		PORT_W(write_depth)(w->pixel, &span, to.depths, depth);
+		PORT_W(write_depth_stencil)(w->pixel, &span, to.depths, depth);
 	}
 	w->pixel->counts->blended += lanes;
 	return lanes;

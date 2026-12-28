@@ -277,7 +277,6 @@ unsigned long port_raster_queued_pixels(void)
 static unsigned long port_raster_epoch;
 static int port_raster_moved;   /* it had, at the last draw */
 
-/* one more draw, clear or copy that writes the memory */
 void port_raster_epoch_own(void)
 {
 	port_raster_moved = port_memory_epoch != port_raster_epoch;
@@ -459,17 +458,6 @@ static void port_raster_held_out(void)
 	}
 }
 
-unsigned short port_raster_x87_control(void)
-{
-	unsigned short word;
-#if defined(__i386__) || defined(__x86_64__)
-	__asm__ __volatile__("fnstcw %0" : "=m"(word));
-#else
-	word = port_x87_control_word();
-#endif
-	return word;
-}
-
 /* in the SSE unit's control word, the marks of exceptions so far:
    no part of a draw's rounding */
 #define PORT_SSE_MARKS 0x3fu
@@ -478,7 +466,8 @@ unsigned short port_raster_x87_control(void)
    the device's (port_pixel_push_words); the first stage cannot be */
 static int port_raster_reads_pushed(struct port_pixel_state const *pixel)
 {
-	return pixel->texture_modes[1] == 6 || pixel->texture_modes[2] == 6 || pixel->texture_modes[3] == 6;
+	return pixel->texture_modes[1] == PORT_MODE_BUMP || pixel->texture_modes[2] == PORT_MODE_BUMP ||
+		pixel->texture_modes[3] == PORT_MODE_BUMP;
 }
 
 /* a small draw put behind the one held, where all but its triangles is the
@@ -664,6 +653,26 @@ static unsigned long port_raster_alone(struct port_target const *target, struct 
 	return written;
 }
 
+/* each stage's copy of the texture bytes that a draw both reads and writes (port_raster_own_read), and its size */
+static BYTE *port_raster_own_copy[PORT_TEXTURE_STAGES];
+static size_t port_raster_own_room[PORT_TEXTURE_STAGES];
+
+/* Returns 1 if each pixel of the draw is known to read its own texel alone at this stage. A list of more than
+   PORT_OWN_TRIANGLES triangles is not looked at and gives 0. */
+static int port_raster_list_own_texel(struct port_target const *target, struct port_pixel_state const *pixel, unsigned stage,
+	struct port_triangle_list const *list)
+{
+	struct port_triangle written[PORT_OWN_TRIANGLES];
+	unsigned t;
+	if (list->count > PORT_OWN_TRIANGLES)
+		return 0;
+	if (list->triangles)
+		return port_raster_own_texel(target, pixel, stage, list->triangles, list->count);
+	for (t = 0; t < list->count; t++)
+		port_triangle_of_places(&written[t], list->vertices, list->corners[t]);
+	return port_raster_own_texel(target, pixel, stage, written, list->count);
+}
+
 /* Returns the pixel state for this draw. It returns PIXEL unless it
    copies at least one texture. Then it returns OWN, a copy of PIXEL
    whose affected stages point to the saved texture bytes.
@@ -680,22 +689,6 @@ static unsigned long port_raster_alone(struct port_target const *target, struct 
    Before reusing the storage, this thread waits for all earlier draws
    to finish so none still reads it. If allocation fails for a stage,
    that stage reads the original memory as it stands. */
-static BYTE *port_raster_own_copy[PORT_TEXTURE_STAGES];
-static size_t port_raster_own_room[PORT_TEXTURE_STAGES];
-
-/* whether each pixel of the draw reads its own texel alone at this stage */
-static int port_raster_list_own_texel(struct port_target const *target, struct port_pixel_state const *pixel, unsigned stage,
-	struct port_triangle_list const *list)
-{
-	struct port_triangle written[PORT_OWN_TRIANGLES];
-	unsigned t;
-	if (list->count > PORT_OWN_TRIANGLES)
-		return 0;
-	for (t = 0; t < list->count && !list->triangles; t++)
-		port_triangle_of_places(&written[t], list->vertices, list->corners[t]);
-	return port_raster_own_texel(target, pixel, stage, list->triangles ? list->triangles : written, list->count);
-}
-
 static struct port_pixel_state *port_raster_own_read(struct port_target const *target, struct port_triangle_list const *list,
 	DWORD mask, struct port_pixel_state *pixel, struct port_pixel_state *own)
 {

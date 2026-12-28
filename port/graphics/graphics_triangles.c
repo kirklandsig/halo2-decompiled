@@ -84,30 +84,27 @@ static inline __attribute__((always_inline)) unsigned port_write_quad(struct por
 
 #define PORT_LINE_WIDTH_LIMIT 4096.0f
 
-/* A line from a to b, as two triangles: a rectangle about the line, its two
-   ends square to it and on the line's ends. The rule is read out of public
-   pictures of lines of widths from an eighth of a pixel to 8, made on the
-   console's hardware: an end's place is cut down to a sixteenth of a pixel;
-   the rectangle is not the width across but the width times (long + short /
-   2) / length, for the line's extents along its longer and its shorter axis
-   and its own length (a quick stand-in for the length: right for a line
-   along an axis, up to an eighth more for a slanting one); and a pixel's
-   centre right on the right-hand side is drawn, on the left-hand side not,
-   the other way round from a triangle's (above and below as a triangle's:
-   the top is drawn, the bottom not). Hence the step of the rasteriser to
-   the right, which turns its rule for a left and a right side round. With
-   these a picture's sixteen lines have their pixels but for one or two in a
-   thousand. Each end's two corners carry that end's vertex (its place in
-   the depth, colours, coordinates and fog), so a value changes along the
-   line alone. Both paths draw the same triangles, so the drawing backend
-   and the software path give a line the same pixels. The width is the line
-   width state's float (D3DRS_LINEWIDTH: immediate_primitive_begin sets 1.0 for its
-   lines and immediate_primitive_end sets it back to 1.0; the weather's
-   streaks, weather_particles_render, set their tag's width). A width of
-   zero or less, a width of 4096 pixels or more, or NaN selects the device's
-   initial width of one pixel. The game never sets NaN. If the endpoints
-   coincide after rounding down to sixteenths of a pixel, the function
-   writes no triangles and returns 0. */
+/* Writes a line from a to b as two triangles into OUT and returns how many, 2 or 0. Both paths draw these same triangles, so
+   the drawing backend and the software path give a line the same pixels.
+
+   The two make a rectangle about the line, whose ends are square to it and lie on the line's ends. The rule for it is read out
+   of public pictures of lines from an eighth of a pixel to 8 pixels wide, made on the console's hardware:
+   - An end's place is cut down to a sixteenth of a pixel.
+   - The rectangle is width times (long + short / 2) / length wide, for the line's extents along its longer and its shorter
+     axis and its own length. That is a quick stand-in for the width across: right for a line along an axis, and up to an
+     eighth more for a slanting one.
+   - A pixel whose center lies right on the right-hand side is drawn, and on the left-hand side not. That is the other way
+     round from a triangle, so the corners are a step of the rasterizer to the right. Above and below it is as for a triangle:
+     the top is drawn, the bottom not.
+   With these rules the sixteen lines of a picture have their pixels but for one or two in a thousand.
+
+   The two corners at an end carry that end's vertex, its depth, colors, coordinates and fog, so a value changes along the line
+   alone.
+
+   The width is the line width state's float (D3DRS_LINEWIDTH). immediate_primitive_begin and immediate_primitive_end set 1.0,
+   and the weather's streaks (weather_particles_render) their tag's width. A width of zero or less, of 4096 pixels or more, or
+   NaN, which the game never sets, selects the device's initial width of one pixel. If the ends come to one place after they
+   are cut down, there is no triangle. */
 static unsigned port_line_triangles(struct port_triangle *out, struct port_vertex_out const *a,
 	struct port_vertex_out const *b, float width)
 {

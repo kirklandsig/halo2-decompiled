@@ -16,6 +16,7 @@ the made-up data names a kind, a curve or a side that the game does not have, an
 	character_physics_update_ground_contact
 	collision_find_deepest_penetration
 	collision_trace_prism
+	collision_trace_shapes
 	decal_copy_to_cluster
 	dialogue_sound_get_duration_ticks
 	game_can_start_ragdoll
@@ -114,13 +115,11 @@ last digits: the console keeps a number unrounded on the float unit, or rounds i
 	actor_behavior_cover_wait_start
 	actor_behavior_ranged_attack_start
 	actor_solve_grenade_trajectory
-	c_triangle_shape::cast_ray
-	camera_free_on_update
+	camera_effects_apply_motion
 	camera_view_update_projection
 	cloth_get_wind
 	collision_trace_shapes
 	light_build_projection_constants
-	light_shape_compute_extents
 	looping_sound_choose_offset
 	looping_sound_pitch_attenuation
 	new_hud_apply_widget_transform
@@ -156,8 +155,6 @@ last digits: the cause has not been looked for
 	beam_get_facing_stretch
 	bitstream_read_direction_and_length
 	c_havok_box_box_query::havok_box_find_contact
-	c_havok_box_contact_generator::havok_box_select_contact_feature
-	camera_effects_apply_motion
 	character_physics_orient_flyer
 	character_physics_steer_flight
 	frustum_project_onto_view

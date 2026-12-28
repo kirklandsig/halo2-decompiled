@@ -182,13 +182,20 @@ static bool backend_holds_expected(void)
 	return port_backend_read_back_buffer(g_read, bytes) == bytes && memcmp(g_read, g_expected, bytes) == 0;
 }
 
+/* A surface's memory, as a lock gives it, against a copy. ADDRESS_BITS are set in the address at which it is read. */
+static bool locked_rows_match(D3DSurface *surface, DWORD const *expected, DWORD address_bits)
+{
+	D3DLOCKED_RECT locked;
+	D3DSurface_LockRect(surface, &locked, NULL, 0);
+	bool const same = rows_match((BYTE const *)((DWORD)locked.pBits | address_bits), locked.Pitch, expected);
+	D3DSurface_UnlockRect(surface);
+	return same;
+}
+
 /* the back buffer's memory, as a lock gives it, against the copy */
 static bool memory_holds_expected(void)
 {
-	D3DLOCKED_RECT locked;
-	D3DSurface_LockRect(g_back, &locked, NULL, 0);
-	BYTE *bits = (BYTE *)((DWORD)locked.pBits | PORT_VIDEO_WRITE_COMBINED);
-	return rows_match(bits, locked.Pitch, g_expected);
+	return locked_rows_match(g_back, g_expected, PORT_VIDEO_WRITE_COMBINED);
 }
 
 /* the front buffer's memory, as a lock gives it (any newer pixels from the backend's image
@@ -196,14 +203,10 @@ static bool memory_holds_expected(void)
 static bool shown_holds_expected(void)
 {
 	D3DSurface *front = NULL;
-	D3DLOCKED_RECT locked;
 	D3DDevice_GetBackBuffer(-1, D3DBACKBUFFER_TYPE_MONO, &front);
 	if (!front)
 		return false;
-	D3DSurface_LockRect(front, &locked, NULL, 0);
-	BYTE *bits = (BYTE *)((DWORD)locked.pBits | PORT_VIDEO_WRITE_COMBINED);
-	bool same = rows_match(bits, locked.Pitch, g_shown);
-	D3DSurface_UnlockRect(front);
+	bool const same = locked_rows_match(front, g_shown, PORT_VIDEO_WRITE_COMBINED);
 	D3DResource_Release(front);
 	return same;
 }
@@ -219,9 +222,7 @@ static bool depth_holds_expected(void)
 /* the depth buffer's memory, as a lock gives it, against the copy */
 static bool depth_memory_holds_expected(void)
 {
-	D3DLOCKED_RECT locked;
-	D3DSurface_LockRect(g_depth, &locked, NULL, 0);
-	return rows_match((BYTE *)locked.pBits, locked.Pitch, g_depth_expected);
+	return locked_rows_match(g_depth, g_depth_expected, 0);
 }
 
 struct depth_counts

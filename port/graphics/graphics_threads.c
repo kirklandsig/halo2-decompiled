@@ -43,16 +43,23 @@ unsigned long long port_thread_ns(void)
 
 /* ---- how many ---- */
 
+/* the processors the host lets this thread run on, or 0 where it does not say */
+static long port_allowed_processors(void)
+{
+#ifdef CPU_COUNT
+	cpu_set_t allowed;
+	if (sched_getaffinity(0, sizeof(allowed), &allowed) == 0)
+		return CPU_COUNT(&allowed);
+#endif
+	return 0;
+}
+
 /* the processors this thread may run on (a run held to 8 of 32 has 8),
    or the host's online processors where its allowance is unknown */
 long port_raster_processors(void)
 {
-#ifdef CPU_COUNT
-	cpu_set_t allowed;
-	if (sched_getaffinity(0, sizeof(allowed), &allowed) == 0 && CPU_COUNT(&allowed) > 0)
-		return CPU_COUNT(&allowed);
-#endif
-	return sysconf(_SC_NPROCESSORS_ONLN);
+	long const allowed = port_allowed_processors();
+	return allowed > 0 ? allowed : sysconf(_SC_NPROCESSORS_ONLN);
 }
 
 /* how many of the processors have at least half the pace of the fastest */
@@ -319,8 +326,9 @@ static unsigned port_pipe_number(char const *name, unsigned usual)
 	return number < 0 ? 0 : (unsigned)number;
 }
 
-/* With port_pipe_lock held, count the worker removed from the idle list as
-   looking for work immediately, even if the host takes a while to run it. */
+/* Mark worker SELF as called: one idle worker fewer, and one more that looks for work, from now on, even if the host takes a
+   while to run it. The caller holds port_pipe_lock. This shortens the idle list by its last entry, so SELF has to be that one,
+   or the caller has moved the later entries over it. */
 static inline __attribute__((always_inline)) void port_pipe_mark_called(unsigned self)
 {
 	__atomic_store_n(&port_pipe_idle, port_pipe_idle - 1, __ATOMIC_SEQ_CST);

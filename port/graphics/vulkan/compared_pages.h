@@ -1,6 +1,6 @@
 /* port/graphics/vulkan/compared_pages.h: which pages of the video memory a compared texture may lie in, a bit for each
    page of 4,096 bytes. The game's memory pools ask at each allocation of every block whether it is busy, and a busy test
-   of memory without such a page need not look through the textures (counts.h's port_vulkan_memory_marked).
+   of memory without such a page need not look through the textures (textures.h's port_vulkan_memory_marked).
    Part of graphics_vulkan.c.
 
    The rule: a texture whose compared_epoch is not 0 has the bit of every page of the video memory that its kept range or

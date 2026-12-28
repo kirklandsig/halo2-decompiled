@@ -257,11 +257,12 @@ class Readings(unittest.TestCase):
         player, memory = Things(), Mock()
         player.game = SimpleNamespace(memory=memory)
         table, address = 100, 200
-        headers = bytes(12) + struct.pack("<HxB4xI", 7, body.WEAPON, address)
+        header, identifier, slot = struct.Struct("<HxB4xI"), 7, 1
+        headers = bytes(header.size) + header.pack(identifier, body.WEAPON, address)
         memory.pointed.side_effect = [table, 2]
         memory.bytes.side_effect = lambda at, size: headers[at - table:at - table + size] if at < address else b"weapon"
         memory.word.side_effect = lambda at: struct.unpack_from("<I", headers, at - table)[0]
-        handle = 7 << 16 | 1
+        handle = identifier << 16 | slot
         self.assertEqual(list(player.things(body.WEAPON)), [(handle, address, b"weapon")])
         self.assertEqual(body.thing(memory, table, handle), address)
         self.assertIsNone(body.thing(memory, table, -1))
@@ -270,9 +271,11 @@ class Readings(unittest.TestCase):
     def test_definition_address(self):
         """The low half of the index selects the tag whose data pointer the object uses."""
         memory = Mock()
-        memory.word.side_effect = [100, 200]
-        self.assertEqual(body.definition(memory, struct.pack("<I", 0x80000003)), 200)
-        memory.word.assert_called_with(100 + 3 * 16 + 8)
+        table, data, index = 100, 200, 3
+        record_bytes, data_offset = 16, 8       # a tag's record, and the pointer to its data in it
+        memory.word.side_effect = [table, data]
+        self.assertEqual(body.definition(memory, struct.pack("<I", 0x80000000 | index)), data)
+        memory.word.assert_called_with(table + index * record_bytes + data_offset)
 
     def test_watched_object(self):
         """Check that the roof and switch readings use the same address for the watched object.
@@ -420,12 +423,13 @@ class Readings(unittest.TestCase):
 
     def test_gamepad_polling(self):
         """Stop on the first ready reading or at the deadline, without another poll."""
-        for times, answers in (([0, 0, 0.01], [False, True]), ([0, 0, 10], [False])):
+        poll, most = 0.01, 10
+        for times, answers in (([0, 0, poll], [False, True]), ([0, 0, most], [False])):
             ready = Mock(side_effect=answers)
             with patch.object(gamepads.time, "time", side_effect=times), patch.object(gamepads.time, "sleep") as sleep:
                 gamepads.wait_until(ready)
             self.assertEqual(ready.call_count, len(answers))
-            sleep.assert_called_once_with(0.01)
+            sleep.assert_called_once_with(poll)
 
     def test_card_timeout(self):
         """A kill during cleanup cannot prove that the card stopped the save."""

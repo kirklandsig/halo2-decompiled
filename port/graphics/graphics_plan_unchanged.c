@@ -9,9 +9,12 @@
    PORT_W(textures_dark) tests these inputs as it reads a span. If every
    live lane passes a zero test and PORT_W(numbers) accepts its inputs,
    the span skips the remaining optional texture reads and the combiners.
-   The rasterizer skips the blend but still writes depth and stencil
-   where required. When one row supplies two rows, it runs the usual
-   finishing steps with a source color of zero.
+   PORT_W(finish_shaded) skips the blend but still writes depth and
+   stencil where required. When one row supplies two rows, the usual
+   finishing steps run with a source color of zero, since the copy takes
+   the color words along. A triangle of a single color runs them so too
+   (PORT_W(out_still)), or has whole runs of groups blended with that
+   zero (PORT_W(still_run)).
 
    For a screen pass, PORT_W(even_unchanged) finds whole runs of spans
    whose colors stay unchanged. A pass that caches filtered rows can
@@ -48,7 +51,7 @@ static unsigned port_plan_dark_of(struct port_pixel_plan const *plan, unsigned f
 	unsigned second_slot, unsigned second_mask)
 {
 	unsigned char zero[PORT_PLAN_SLOTS] = { 0 };
-	unsigned begins = plan->span_zero | plan->wide_zero, final[6] = { 0 }, one = 0, sum, ef, out = 0;
+	unsigned begins = plan->span_zero | plan->wide_zero, final[PORT_FINAL_INPUTS] = { 0 }, one = 0, sum, ef, out = 0;
 	DWORD i;
 	int k, p, w;
 	for (i = 0; i < 16; i++)
@@ -102,24 +105,24 @@ static unsigned port_plan_dark_of(struct port_pixel_plan const *plan, unsigned f
 	   RGB is A*B + (1-A)*C + D. The mask one marks channels where
 	   A is known to be 1, so the term containing C vanishes. */
 	sum = plan->v1_invert || plan->r0_invert ? 0 : zero[PORT_REG_V1] & zero[PORT_REG_R0] & 7;
-	for (ef = 0, k = 0; k < 6; k++)
+	for (ef = 0, k = 0; k < PORT_FINAL_INPUTS; k++)
 	{
 		struct port_plan_final_input const *in = &plan->final[k];
 		if (plan->final_known[k])
 			for (p = 0; p < 3; p++)
 			{
 				final[k] |= plan->final_value[k][p] == 0.0f ? 1u << p : 0;
-				one |= k == 2 && plan->final_value[k][p] == 1.0f ? 1u << p : 0;
+				one |= k == PORT_FINAL_A && plan->final_value[k][p] == 1.0f ? 1u << p : 0;
 			}
 		else if (!in->invert)
 			final[k] = in->kind == PORT_PLAN_FINAL_SUM ? sum : in->kind == PORT_PLAN_FINAL_EF ? ef :
 				in->alpha ? (zero[in->slot] & 8 ? 7 : 0) : zero[in->slot] & 7;
-		if (k == 1)
-			ef = final[0] | final[1];
+		if (k == PORT_FINAL_F)
+			ef = final[PORT_FINAL_E] | final[PORT_FINAL_F];
 	}
 	for (p = 0; p < 3; p++)
-		if ((final[5] >> p & 1) && (plan->abc_known ? plan->span_abc[p][0] == 0.0f :
-				((final[2] | final[3]) >> p & 1) && ((final[4] | one) >> p & 1)))
+		if ((final[PORT_FINAL_D] >> p & 1) && (plan->abc_known ? plan->span_abc[p][0] == 0.0f :
+				((final[PORT_FINAL_A] | final[PORT_FINAL_B]) >> p & 1) && ((final[PORT_FINAL_C] | one) >> p & 1)))
 			out |= 1u << p;
 	if (!plan->g_invert && (zero[plan->g_slot] >> plan->g_lane & 1))
 		out |= 8;
@@ -209,7 +212,8 @@ void port_pixel_plan_dark(struct port_pixel_plan *plan, struct port_pixel_state 
 		for (pass = u + 1; pass < plan->used_count; pass++)
 		{
 			DWORD a = plan->used[u], b = plan->used[pass];
-			unsigned held_a = (unsigned)plan->textures[a].held & 7, held_b = (unsigned)plan->textures[b].held & 7;
+			unsigned held_a = (unsigned)plan->textures[a].held & PORT_PARTS_RGB;
+			unsigned held_b = (unsigned)plan->textures[b].held & PORT_PARTS_RGB;
 			if (((plan->alike >> a | plan->alike >> b) & 1) ||
 				plan->dark_parts[a] || plan->dark_parts[b] || !held_a || !held_b ||
 				!port_plan_dark_blend(state, mask,

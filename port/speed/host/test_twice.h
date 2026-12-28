@@ -83,13 +83,11 @@ static int test_depth_differs(void)
 	return memcmp(test_depth_first, test_depth, sizeof(test_depth_first)) != 0;
 }
 
-enum { TEST_ADDRESS_MIRROR = 2 };
-
 /* Set the magnification filter, usually match it for minification, then choose level filtering and bias. */
 static inline __attribute__((always_inline)) void test_set_filters(struct port_sampler *s, DWORD magnification)
 {
 	s->mag_filter = magnification;
-	s->min_filter = test_next(4) ? s->mag_filter : D3DTEXF_POINT + D3DTEXF_LINEAR - s->mag_filter;
+	s->min_filter = test_next(4) ? magnification : magnification == D3DTEXF_POINT ? D3DTEXF_LINEAR : D3DTEXF_POINT;
 	s->mip_reads = s->mip_levels > 1 && test_next(4);
 	s->mip_filter = s->mip_reads ? D3DTEXF_POINT + test_next(2) : D3DTEXF_NONE;
 	s->lod_bias = test_next(3) ? 0.0f : 3.0f * test_part() - 0.5f;
@@ -131,8 +129,8 @@ static void test_weighing_program(unsigned way)
 		p->PSConstant0[i] = test_word();
 		p->PSConstant1[i] = test_word();
 	}
-	p->PSFinalCombinerInputsABCD = way == 2 ? 0x8 : 0xc;
-	p->PSFinalCombinerInputsEFG = way == 2 ? 0x3000 : 0x1c00;
+	p->PSFinalCombinerInputsABCD = way == 2 ? 0x8 : TEST_FINAL_COLOR_R0;
+	p->PSFinalCombinerInputsEFG = way == 2 ? TEST_FINAL_ALPHA_1 : 0x1c00;
 	if (way == 2)
 		p->PSCombinerCount = TEST_SEPARATE_CONSTANTS | 1;
 	if (way == 3)

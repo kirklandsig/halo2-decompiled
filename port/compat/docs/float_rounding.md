@@ -21,18 +21,21 @@ object there.
 | may use SSE | x87 takes square roots, sines and the like, unrounded float returns and conversions from double or unsigned integer to float. It also takes arithmetic that starts from one of these in the same basic block, or serves only one of these operations or a return |
 | has a variable that nothing but the float unit reads where it is made (`real m = a * b; ... sin(x) * m ... cos(x) * m`) | it is on the float unit too, unless it starts from what SSE has worked out. Numbers in memory do not count as that: the float unit reads them from there |
 | stores a result, or sets a variable with it in an arm of a branch, and a value of the float unit is in it (`x *= limit / sqrt(s)`) | it is worked out on the float unit from the unrounded value, unless SSE has another part of it at hand |
+| sets a variable that only other basic blocks read, or uses values of the float unit twice in one expression (`v->x * cosine - v->y * sine`) | it is worked out on the float unit from the unrounded value, unless SSE has another part of it at hand. A field counts as memory here even where SSE has read it already; a copy of it (`real x = v->x`) is a variable, which SSE has at hand |
+| reads, behind a branch, a value that SSE made ahead of it | the float unit reads it from memory if it is a field of a record, or a variable that is widened to double somewhere, as for a root; SSE has any other variable at hand |
 | puts a result through a field of a record (`scaled.i = v.i * k; w.i += scaled.i`) | the field is a variable, though clang takes the record apart |
 | copies a record as a whole after its fields were set | the fields are read from memory, so rounded; so is, behind a branch, a field that was stored at once |
-| compares with a result of the float unit, or compares doubles (`a - b > 0.0`) | both sides are worked out on the float unit |
+| compares with what is worked out on the float unit, or compares doubles (`a - b > 0.0`) | both sides are worked out there |
 | works a value out in double (`(real)(1.0 / x)`) | that is on the float unit, though clang does it in float |
 | works a value out ahead of a branch, for one arm (`real d = a - b; if (c) e = sqrt(d * d)`) | it is worked out there. clang's optimiser would move it into the arm, so that is switched off until the roundings are settled |
 | multiplies by a sign that a branch chose (`sign = c ? 1.0f : -1.0f; ... x * sign`) | it does that multiplication. clang chooses between `x` and `-x` instead, which the step turns back |
 | calls `fmod`, `pow`, `acos` or `asin` | that is a function, called at its place. A number that it gets from ahead of a branch is stored, so rounded. A root or a sine is an instruction and is worked out where its only reader stands |
+| calls `floor` or `ceil` (`(long)floor(seconds * ticks_per_second)`) | the function gets the unrounded number. Rounded to a float first, a product just below a whole number would become that number, and `floor` would give one more. One just above it would too, and `ceil` would give one less |
 | has a loop with a few turns of a step or two each (`for (i = 0; i < 3; i++) d[i] = a[i] - b[i]`) | the loop is written out, so what follows it can find the last turn's value unrounded. A longer loop stays one |
 | reads such a value with SSE, in a loop, or behind a call of another function | it is stored, so rounded, where it is made; a step right behind the store that begins with it still has it unrounded, though a comparison reads the stored one, and a sum of squares (`sqrt(x * x + y * y)`) begins with the square of the value made last |
 | adds up in a loop that calls a function (`total += part->mass`), in a file without SSE | the total is stored in each turn, and what follows the loop reads the rounded one |
 | takes the root of a vector (`_mm_sqrt_ss`) while such a value waits | it goes on waiting, but for one that has to last over a branch as well |
-| comes to a choice between two floats, to a step in one arm of a branch (`if (c) t *= x`, also for several variables with one factor), or to the truth of a comparison that is kept or is one part of a condition | that is a branch, though clang folds it: a basic block ends there |
+| comes to a choice between two floats, to a step in one arm of a branch (`if (c) t *= x`, also for several variables with one factor), or to the truth of a comparison that is kept or is one part of a condition | that is a branch, though clang folds it: a basic block ends there. Of `a \|\| b` a true `a` goes straight to the arm, without a look at `b` |
 | has a variable that the arms of a branch set, in a file with SSE | it is in memory where they meet, each arm rounds what it sets |
 | reads a field behind a branch that the function itself has stored ahead of it | the float unit reads it from memory, so the arithmetic with it is the unit's; a variable would be SSE's |
 | makes a value of what a call returned, and calls another function before the value is used | it is stored, so rounded, ahead of the second call |
@@ -78,11 +81,11 @@ comparison found, with the cause where somebody has looked for it.
 - **To see the rounding rules at work**, take the clang++ command from the file's
   [probe log](compiler.md#running-the-probe), starting at `clang++`. Use an optimised PC
   object build. Replace `-c -o FILE.o` with
-  `-S -emit-llvm -fno-discard-value-names -fno-builtin-fabs -o FILE.ll`.
+  `-S -emit-llvm -fno-discard-value-names -fno-builtin-fabs -fno-builtin-floor -fno-builtin-ceil -o FILE.ll`.
   Run `python3 port/compat/float_unit.py --list FILE.ll`. Add `--whole` if the source's
   `@flags` line lacks `/arch:SSE`. The command prints the rewritten LLVM text and a count
   of results. What is done ahead of the optimiser is missing there: the order of sums, and the names that
-  tell a field and a comparison in double.
+  tell a field, a copy of one in a variable, and a comparison in double.
 - **To leave out both steps**, add `--plain-floats` to a clang probe or
   `--flag=-DPORT_PLAIN_FLOATS` to `python3 port/link.py`. Both steps are skipped at
   `-O0` and with clang's `-fsanitize=` checks.

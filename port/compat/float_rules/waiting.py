@@ -7,7 +7,7 @@ also checks when an update to a field forces the game to read it again from memo
 
 import re
 
-from float_rules.forms import EDGE, EDGES, FIELD, IN_DOUBLE, LIBRARY, LOAD, MATHS, NAME, STORE
+from float_rules.forms import EDGE, EDGES, FIELD, IN_DOUBLE, LIBRARY, LOADED_PLACE, MATHS, NAME, STORE
 
 
 def find_expression_end(f, i):
@@ -277,7 +277,7 @@ def read_back(function, on):
         """the addresses that the expression of line i reads floats from"""
         for x in f.operands(i):
             d = f.defined.get(x)
-            m = LOAD.match(f.lines[d]) if d is not None else None
+            m = LOADED_PLACE.match(f.lines[d]) if d is not None else None
             if m:
                 yield m.group(1)
             elif d in f.steps and f.of_the_source(d) and f.block[d] == f.block[i]:

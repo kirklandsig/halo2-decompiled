@@ -98,18 +98,6 @@ static port_ivec const port_code_bit_msb = { 0x80, 0x80, 0x80, 0x80 };
 static port_ivec const port_code_bit_lsb = { 1, 1, 1, 1 };
 static port_ivec const port_code_int_zero = { 0, 0, 0, 0 };
 
-enum
-{
-	PORT_CODE_RET = 0xc3,
-	/* Packed operations follow the 0x0f escape byte. */
-	PORT_CODE_LOAD = 0x28, PORT_CODE_STORE = 0x29, PORT_CODE_ADD = 0x58, PORT_CODE_MUL = 0x59, PORT_CODE_SUB = 0x5c,
-	PORT_CODE_MIN = 0x5d, PORT_CODE_MAX = 0x5f, PORT_CODE_XOR = 0x57, PORT_CODE_AND = 0x54, PORT_CODE_AND_NOT = 0x55,
-	PORT_CODE_OR = 0x56,
-	/* The high byte holds the optional prefix. F3 selects truncation
-	   to integers, 66 selects integer AND or equality. */
-	PORT_CODE_TRUNCATE = 0xf35b, PORT_CODE_INT_AND = 0x66db, PORT_CODE_INT_EQUAL = 0x6676
-};
-
 /* where a value is: at an address of its own (a constant, a number of
    the plan's), or at an offset from the span's registers (a register's
    part, a working value) */

@@ -127,35 +127,12 @@ static int port_vk_texture_create(struct port_vulkan_texture *texture, struct po
 		port_vk_texture_view(texture, format);
 }
 
-/* Give the stage and access mask for the two ways a command uses a texture. */
-PORT_VK_INLINE VkFlags port_vk_texture_stage(uint32_t layout, VkFlags *access)
-{
-	if (layout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
-	{
-		*access = VK_ACCESS_TRANSFER_WRITE_BIT;
-		return VK_PIPELINE_STAGE_TRANSFER_BIT;
-	}
-	*access = VK_ACCESS_SHADER_READ_BIT;
-	return VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-}
-
 /* Prepare the texture for a copy into it or a read by a fragment shader. */
 static void port_vk_texture_layout(VkCommandBuffer commands, struct port_vulkan_texture *texture, uint32_t layout)
 {
-	VkImageMemoryBarrier barrier;
-	VkFlags source_stage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, target_stage;
-	memset(&barrier, 0, sizeof(barrier));
-	barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-	/* Only the old layout can be undefined. A new texture has no earlier access to wait for. */
-	if (texture->layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ||
-		texture->layout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
-		source_stage = port_vk_texture_stage(texture->layout, &barrier.srcAccessMask);
-	target_stage = port_vk_texture_stage(layout, &barrier.dstAccessMask);
-	barrier.oldLayout = texture->layout;
-	barrier.newLayout = layout;
-	barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	barrier.image = texture->image;
+	VkFlags source_stage, target_stage;
+	VkImageMemoryBarrier barrier = port_vk_layout_barrier(texture->image, texture->layout, layout, &source_stage,
+		&target_stage);
 	barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	barrier.subresourceRange.levelCount = texture->levels ? texture->levels : 1;
 	barrier.subresourceRange.layerCount = texture->layers ? texture->layers : 1;
@@ -670,4 +647,46 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 	texture = port_vk_texture_filled(s, texture, &upload, draw);
 	port_time_leave();
 	return texture;
+}
+
+/* Marks textures whose bytes or palette overlap this memory and returns the number newly marked.
+   Clearing a texture's comparison epoch makes its next draw compare its bytes with the saved copy, or fill it again if
+   there was no memory for a copy (port_vk_texture_unchanged).
+   Textures whose epoch is already clear do not count again. */
+unsigned port_vulkan_memory_marked(void const *bits, size_t bytes)
+{
+	BYTE const *low = (BYTE const *)bits, *high = low + bytes;
+	unsigned marked = 0;
+	size_t from, to;
+	int inside, i;
+	pthread_mutex_lock(&port_vulkan_lock);
+	/* no compared texture in any page asked (compared_pages.h): none to mark */
+	inside = port_vk_video_part(low, high, &from, &to);
+	if (inside && port_vk_busy_pages_wanted() &&
+		!port_vk_pages(from / PORT_VK_PAGE, (to - 1) / PORT_VK_PAGE + 1, PORT_VK_PAGES_LOOK))
+	{
+		pthread_mutex_unlock(&port_vulkan_lock);
+		return 0;
+	}
+	if (port_vulkan_state > 0)
+	{
+		for (i = 0; i < port_vk_texture_top; i++)
+		{
+			struct port_vulkan_texture *texture = &port_vk_textures[i];
+			BYTE const *palette = (BYTE const *)texture->palette;
+			if (!texture->used || !texture->compared_epoch)
+				continue;
+			if ((texture->kept_low < high && low < texture->kept_high) ||
+				(palette && palette < high && low < palette + PORT_VK_PALETTE_BYTES))
+			{
+				texture->compared_epoch = 0;
+				marked++;
+			}
+		}
+		/* no compared texture is left on a page that was asked about as a whole */
+		if (from < to)
+			port_vk_pages((from + PORT_VK_PAGE - 1) / PORT_VK_PAGE, to / PORT_VK_PAGE, PORT_VK_PAGES_CLEAR);
+	}
+	pthread_mutex_unlock(&port_vulkan_lock);
+	return marked;
 }

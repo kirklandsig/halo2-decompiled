@@ -41,18 +41,9 @@ def the_set_has_every_path_with_its_partners():
         for n in g["names"]:
             # (a host that waits for more than one guest in turn does not name each)
             assert len(g["names"]) == 1 or any(x in said[n] or n in said[x] for x in g["names"] if x != n), (n, g)
-    # (a path on saves that nobody has laid out is left out, unless it is asked for by its name)
-    apart = [g["names"][0] for g in groups for o in [script_settings(os.path.join(SCRIPTS, g["names"][0] + ".txt"))[0]]
-             if "--saves-given" in o]
-    assert apart
-    for there in (False, True):
-        for g in groups:
-            g["given"] = there or g["names"][0] not in apart
-        parts = dict((part, suite.chosen(groups, [], [part])) for part in suite.PARTS)
-        left = 0 if there else len(apart)
-        assert (sum(g["part"] == part for part, v in parts.items() for g in v) == len(groups) - left
-                and all(parts.values())), parts
-        assert [g["names"] for g in suite.chosen(groups, apart[:1], [])] == [apart[:1]]
+    parts = dict((part, suite.chosen(groups, [], [part])) for part in suite.PARTS)
+    assert (sum(g["part"] == part for part, v in parts.items() for g in v) == len(groups)
+            and all(parts.values())), parts
     # a path on kept saves brings the one that makes them, from any part
     for g in (g for g in groups if g["needs"]):
         maker = [x for x in groups if x["makes"] == g["needs"]]
@@ -150,7 +141,7 @@ def the_set_plays_every_path_three_copies_at_most():
         p = play_stand_in_set(d, {"settings": "wg", "game-link-guest": "ww", "online": "wg"})
         assert p.returncode == 1, p.stdout[-3000:] + p.stderr
         log = set_log(d)
-        groups = [g for g in suite.all_groups() if g["given"]]
+        groups = suite.all_groups()
         starts = [e for e in log if e[0] == "start"]
         want = sorted([g["names"] for g in groups] + [["settings"], ["online"], ["game-link-host", "game-link-guest"]])
         assert sorted(e[2] for e in starts) == want, len(starts)

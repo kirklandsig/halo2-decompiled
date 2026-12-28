@@ -6,6 +6,11 @@
 
 extern "C" int __cdecl socketpair(int domain, int type, int protocol, int fds[2]);
 extern "C" int __cdecl write(int fd, const void *data, unsigned int size);
+extern "C" int __cdecl open(const char *path, int flags, ...);
+extern "C" int __cdecl close(int fd);
+extern "C" int __cdecl unlockpt(int fd);
+extern "C" int __cdecl ptsname_r(int fd, char *buffer, unsigned long size);
+enum { HOST_O_RDWR = 02, HOST_O_NOCTTY = 0400 }; /* Linux open flags */
 #define HOST_AF_UNIX 1
 #define HOST_SOCK_STREAM 1
 
@@ -33,6 +38,19 @@ struct host_input_event
 	unsigned short type, code;
 	long value;
 };
+
+/* Make a pseudo-terminal, a file with a path of its own that stands in for a device. Put the path in SLAVE and return the
+   other end, which has to stay open, or -1. */
+static inline int open_test_terminal(char *slave, unsigned long size)
+{
+	const int master = open("/dev/ptmx", HOST_O_RDWR | HOST_O_NOCTTY);
+	if (master < 0)
+		return -1;
+	if (unlockpt(master) == 0 && ptsname_r(master, slave, size) == 0)
+		return master;
+	close(master);
+	return -1;
+}
 
 /* Return the backend's end of a stream and give the test the other end.
    On failure both descriptors are -1. */

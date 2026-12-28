@@ -19,18 +19,14 @@
 #include "host_input.h"
 
 extern "C" int __cdecl close(int fd);
-extern "C" int __cdecl open(const char *path, int flags, ...);
 extern "C" int __cdecl mkdir(const char *path, unsigned int mode);
 extern "C" int __cdecl symlink(const char *target, const char *path);
 extern "C" long __cdecl readlink(const char *path, char *buffer, unsigned long size);
 extern "C" char *__cdecl getenv(const char *name);
 extern "C" int __cdecl snprintf(char *buffer, unsigned long size, const char *format, ...);
-extern "C" int __cdecl unlockpt(int fd);
-extern "C" int __cdecl ptsname_r(int fd, char *buffer, unsigned long size);
 
 enum
 {
-	HOST_O_RDWR = 02, HOST_O_NOCTTY = 0400,
 	EV_SYN = 0, EV_KEY = 1, EV_ABS = 3, EV_FF = 0x15, FF_RUMBLE = 0x50,
 	KEY_ENTER = 28, KEY_A = 30, KEY_UP = 103, KEY_DOWN = 108, KEY_BACK = 158, KEY_HOMEPAGE = 172,
 	BTN_LEFT = 0x110, BTN_TRIGGER = 0x120, BTN_THUMB, BTN_THUMB2, BTN_BASE6 = 0x12b,
@@ -99,7 +95,8 @@ static const axis *axis_of(const kind *k, int code)
 	return 0;
 }
 
-/* Match a pseudoterminal by its path and a socket by its descriptor, even if readlink fails. */
+/* The pad behind a descriptor, or 0. A pseudoterminal is found by its path, a socket by the descriptor itself, for which
+   it does not matter if readlink fails. */
 static stand_in *stand_in_of(int fd)
 {
 	char path[32], file[64];
@@ -271,9 +268,7 @@ static void lay_down(stand_in *pad, const kind *k, const char *folder, int index
 	char path[300];
 	test_fill(pad, 0, sizeof(*pad));
 	pad->model = k;
-	pad->other = open("/dev/ptmx", HOST_O_RDWR | HOST_O_NOCTTY);
-	unlockpt(pad->other);
-	ptsname_r(pad->other, pad->file, sizeof(pad->file));
+	pad->other = open_test_terminal(pad->file, sizeof(pad->file));
 	snprintf(path, sizeof(path), "%s/event%d", folder, index);
 	symlink(pad->file, path);
 }

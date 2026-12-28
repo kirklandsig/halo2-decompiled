@@ -85,6 +85,8 @@ def check_changes(trial):
     trial.after("a header's header with another text, though an older time", 1)
     trial.write("second/inner.h", FILES["second/inner.h"])
     trial.after("and with the first text again", 0)
+    # Adding a header in an earlier -I directory changes the cache key.
+    # The quoted include in second/outer.h still finds second/inner.h beside it.
     trial.write("first/inner.h", "#define NUMBER 7.0f\n")
     trial.after("a new header ahead of it in the search", 1)
     (trial.tree / "first/inner.h").unlink()
@@ -96,6 +98,7 @@ def check_changes(trial):
 
 
 def check_another_tree(trial):
+    """The place of the tree does not count: moved elsewhere, it takes the kept object all the same."""
     beside = trial.tree.with_name("another tree")
     trial.tree.rename(beside)
     trial.after("the same files in another place", 0, tree=beside)
@@ -103,6 +106,7 @@ def check_another_tree(trial):
 
 
 def check_what_is_not_kept(trial):
+    """Nothing is kept of a compile that failed or whose files may have changed on the way."""
     trial.write("second/inner.h", "#define NUMBER 9.0f\n", ago=-1)
     trial.after("a header that may have changed during the compile is not kept", 0)
     trial.write("second/inner.h", "#define NUMBER nothing\n")
@@ -127,6 +131,7 @@ def check_folders(trial):
 
 
 def check_trim(trial):
+    """Trimming deletes kept objects down to a size, and the next compile still gives the right one."""
     left = kept_objects.trim(trial.kept, 3000)
     trial.check("a trim keeps to its size and leaves an object", left <= 3000 and trial.objects() != [])
     trial.check("and a compile after it gives the same object", trial.compile() == trial.compile(kept=False))
@@ -137,7 +142,7 @@ def check_trim(trial):
 def main():
     with tempfile.TemporaryDirectory(prefix="kept-objects-") as folder:
         trial = Trial(folder)
-        # each goes on with the objects that those before it kept, and leaves the tree as it found it
+        # Each check uses the objects that those before it kept, and puts the source and the headers back as it found them.
         for check in (check_finding, check_changes, check_another_tree, check_what_is_not_kept, check_folders, check_trim):
             check(trial)
     print("kept objects: %s" % ("everything passes" if not trial.bad else "%d FAIL" % trial.bad))

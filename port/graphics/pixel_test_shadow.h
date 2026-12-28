@@ -169,12 +169,6 @@ static void test_shadow_map_drawn_again(shadow_target *target, D3DTexture *map)
 		targets_after[COPIES_BACK] - targets_before[COPIES_BACK]);
 }
 
-/* Locate a row of the locked map, allowing for padding after the last pixel. */
-static inline __attribute__((always_inline)) DWORD const *shadow_row(D3DLOCKED_RECT const &locked, int y)
-{
-	return (DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch);
-}
-
 /* A shadow map, as the level's light passes make and read one */
 static void test_shadow_map(void)
 {
@@ -194,8 +188,8 @@ static void test_shadow_map(void)
 	{
 		D3DLOCKED_RECT locked;
 		D3DTexture_LockRect(memory, 0, &locked, NULL, 0);
-		DWORD const *row10 = shadow_row(locked, 10);
-		DWORD const *row20 = shadow_row(locked, 20);
+		DWORD const *row10 = locked_row(locked, 10);
+		DWORD const *row20 = locked_row(locked, 20);
 		words = row10[10] == (4000u << 8) && row10[31] == (4000u << 8) && row10[32] == CLEARED_DEPTH &&
 			row20[50] == CLEARED_DEPTH;
 		D3DTexture_UnlockRect(memory, 0);
@@ -218,7 +212,7 @@ static DWORD locked_pixel_word(D3DTexture *texture, int x, int y)
 		return 0;
 	D3DLOCKED_RECT locked;
 	D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
-	DWORD word = shadow_row(locked, y)[x];
+	DWORD word = locked_row(locked, y)[x];
 	D3DTexture_UnlockRect(texture, 0);
 	return word;
 }
@@ -340,7 +334,7 @@ static bool slanted_depths_match(D3DTexture *texture)
 	int drawn = 0, cleared = 0;
 	for (int y = 0; y < 32; y++)
 	{
-		DWORD const *row = shadow_row(locked, y);
+		DWORD const *row = locked_row(locked, y);
 		for (int x = 0; x < 64; x++)
 		{
 			DWORD const word = row[x];
@@ -385,14 +379,14 @@ static bool eye_pixels_match(D3DTexture *texture)
 	bool clear_above = true;
 	for (int y = 0; y < 18; y++)
 	{
-		DWORD const *row = shadow_row(locked, y);
+		DWORD const *row = locked_row(locked, y);
 		for (int x = 0; x < 64; x++)
 			if (row[x] != 0)
 				clear_above = false;
 	}
-	bool const match = clear_above && shadow_row(locked, 22)[48] == 0xffffffffu &&
-		shadow_row(locked, 30)[48] == 0xffffffffu && shadow_row(locked, 31)[30] == 0xffffffffu &&
-		shadow_row(locked, 26)[8] == 0 && shadow_row(locked, 30)[20] == 0;
+	bool const match = clear_above && locked_row(locked, 22)[48] == 0xffffffffu &&
+		locked_row(locked, 30)[48] == 0xffffffffu && locked_row(locked, 31)[30] == 0xffffffffu &&
+		locked_row(locked, 26)[8] == 0 && locked_row(locked, 30)[20] == 0;
 	D3DTexture_UnlockRect(texture, 0);
 	return match;
 }

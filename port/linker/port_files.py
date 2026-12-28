@@ -179,6 +179,8 @@ def scratch_lines(port_results):
 
 LEFT_OUT_COLUMNS = ("link", "file", "left out because", "fails the link", "where",
                     "the compiler's first error", "log")
+# a row of port-left-out.tsv: FAILS is yes or no, and the others are as the columns say
+LeftOut = collections.namedtuple("LeftOut", "link file why fails where error log")
 LEFT_OUT_TEST = "a test, by its name (*_test.*, *_test_*.*)"
 LEFT_OUT_FOLDER = "outside the link's folders (port/<folder>/ only, not deeper)"
 LEFT_OUT_COMPILE = "does not compile"
@@ -209,23 +211,23 @@ def left_out_unbuilt(result, compiler):
     The failure counts against the link unless GCC reports its first error under include/."""
     where = result.get("where", "")
     theirs = compiler == "gcc" and where.startswith("include/")
-    return ("linux", result["file"], LEFT_OUT_HEADER if theirs else LEFT_OUT_COMPILE, "no" if theirs else "yes", where,
-            result["error"], result.get("log", ""))
+    return LeftOut("linux", result["file"], LEFT_OUT_HEADER if theirs else LEFT_OUT_COMPILE, "no" if theirs else "yes", where,
+                   result["error"], result.get("log", ""))
 
 
 def left_out_failing(rows, link=None):
     """Of port-left-out.tsv's rows, the ones that fail a link (a file that does not compile), of one link or of every link."""
-    return [r for r in rows if r[3] == "yes" and (link is None or r[0] == link)]
+    return [r for r in map(LeftOut._make, rows) if r.fails == "yes" and (link is None or r.link == link)]
 
 
 def left_out_named(rows):
-    """The failing rows in words: each file with the place and text of the compiler's first error."""
-    return "; ".join("%s (%s%s)" % (r[1], r[4] + ": " if r[4] else "", (r[5] or "?")[:200]) for r in rows)
+    """The failing rows (left_out_failing) in words: each file with the place and text of the compiler's first error."""
+    return "; ".join("%s (%s%s)" % (r.file, r.where + ": " if r.where else "", (r.error or "?")[:200]) for r in rows)
 
 
 def left_out_rules(rows, link):
     """A link's files left out by rule, counted by rule, in words."""
-    rules = collections.Counter(r[2] for r in rows if r[0] == link and r[3] != "yes")
+    rules = collections.Counter(r.why for r in map(LeftOut._make, rows) if r.link == link and r.fails != "yes")
     return "; ".join("%d %s" % (n, why) for why, n in sorted(rules.items())) or "none"
 
 
@@ -245,6 +247,6 @@ def left_out_line(rows, link, allowed):
 
 def write_left_out(path, rows):
     """port-left-out.tsv: every port file a link of this run leaves out, the failing ones first."""
-    ordered = sorted(rows, key=lambda row: (row[3] != "yes", row[0], row[1]))
+    ordered = sorted(map(LeftOut._make, rows), key=lambda row: (row.fails != "yes", row.link, row.file))
     write_table(path, LEFT_OUT_COLUMNS, (
         [str(cell).replace("\t", " ").replace("\n", " ") for cell in row] for row in ordered))

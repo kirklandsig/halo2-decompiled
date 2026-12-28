@@ -9,6 +9,9 @@
 #ifndef PORT_LIBRARY_FILM_FILE_H
 #define PORT_LIBRARY_FILM_FILE_H
 
+#include <errno.h>
+#include <stdint.h>
+#include <string.h>
 #include "../runtime/disc_files.h"
 
 /* Width and height follow the decoder's limits. The frame size limit applies

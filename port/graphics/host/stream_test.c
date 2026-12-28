@@ -277,7 +277,7 @@ int main(void)
 	/* The total shows that some registers went unrequested. Matching outputs
 	   check the effect of spoiling them, but cannot show that every request was needed. */
 	test_check("random programs in blocks of 1 to 16 vertices with their inputs filled into the rows: each vertex "
-		"the same bits as from the registers, a register the program does not read never asked for or used",
+		"the same bits as from the registers, also where registers that were not asked for hold something else",
 		counts.programs > TEST_PROGRAMS / 2 && inputs.filled == counts.programs * TEST_ROUNDS && inputs.asked > 0 &&
 		inputs.asked < inputs.filled * PORT_VERTEX_REGISTERS && counts.out_different == 0);
 	printf("random streams %d: %lu attributes (%lu ending where the memory does), %lu vertices read both ways, "

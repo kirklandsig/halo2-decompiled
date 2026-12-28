@@ -54,8 +54,8 @@ Link the bridge to the library, as this app does, or open the library with `RTLD
 Hand on `HALO2_PORT_XBE` unchanged when you have one. The library copies the settings before `port_start` returns. Any
 [player's setting](../../docs/settings.md#the-players-settings) can go along in the same way and goes before
 `settings.txt`. This app sends what the player chose on its page Settings, once that was saved: the wide picture
-(`HALO2_PORT_WIDESCREEN`), whether the picture is stretched (`HALO2_PORT_WINDOW_FIT`) and the four for tilting. The
-controller's buttons are no setting of the game's. The app
+(`HALO2_PORT_WIDESCREEN`), whether the picture is stretched (`HALO2_PORT_WINDOW_FIT`), which controller the game shows
+(`HALO2_PORT_GAMEPAD_KIND`) and the four for tilting. The controller's buttons are no setting of the game's. The app
 itself puts them in their places before `port_pad`.
 
 ## The calls in their order
@@ -129,7 +129,8 @@ port_last(tail, sizeof tail);
   comes down: it returns true when a film takes the tap, and the game reads one press of A.
 * **`port_tilt`** takes how far the phone was turned since the last call and returns whether the game takes such turns
   now. Poll it with two zeros, run the gyroscope only while it returns true, and stop that at a pause.
-* **`port_last`** can be read at any time. Save what it gives before the next start. The same lines go to logcat under
+* **`port_last`** can be read at any time. First come the lines that stay for the whole run: where the sound goes, the
+  films, the map packs. Save what it gives before the next start. The same lines go to logcat under
   `halo2-port`.
 
 Before `port_start` this app frees the game's fixed addresses where [the Java heap covers them](java_heap.md), and it gives

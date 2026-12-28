@@ -170,7 +170,7 @@ class Structures:
         self._row(second, "inside volume %d for %.0f s and the structure index still %d: this row is left alone" % (
             self.index, inside, change["from"]), r)
         self.end_search("the structure did not change", second)
-        self.not_inside(r)
+        self.finish_stay(r)
         self.drop_wait()
         return True
 

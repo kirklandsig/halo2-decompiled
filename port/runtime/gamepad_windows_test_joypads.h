@@ -14,7 +14,7 @@ static fake_joypad *g_joypads;
 #define TWO_STICKS (FAKE_HAS_Z | FAKE_HAS_R | FAKE_HAS_DIRECTION)
 
 /* a press that is seen and over before its pad gets a port: longer than the 8 ms between two looks at the pads, shorter
-   than the 150 ms in which a press may still prove to be a copy (gamepad_reports_twice.c) */
+   than the 150 ms in which a press may still prove to be a copy (both in gamepad_windows.c) */
 enum { TAP_BEFORE_CLAIM_MS = 60 };
 
 /* Windows measures clockwise from up in hundredths of a degree. */
@@ -199,7 +199,7 @@ static HANDLE check_dualsense_returns()
 static void check_library_pad_comes()
 {
 	g_fake[0].plugged_in = 1;
-	TEST_CHECK("XGetDeviceChanges", "a gamepad of the library's that comes while they play waits for a button", nothing_changes(1800));
+	TEST_CHECK("XGetDeviceChanges", "a gamepad of the library's that comes while they play waits for a button", nothing_changes(PAST_A_SEARCH_MS));
 	set_buttons(0, FAKE_A);
 	Sleep(TAP_BEFORE_CLAIM_MS);
 	set_buttons(0, 0);
@@ -220,7 +220,7 @@ static void check_joypad_comes()
 {
 	joypad_in(7, 0x046d, 0xc216, TWO_STICKS);
 	*g_listed |= FAKE_LIST_TWO_STICKS;
-	const bool waited = nothing_changes(1800);
+	const bool waited = nothing_changes(PAST_A_SEARCH_MS);
 	g_joypads[7].buttons = 2; /* its second one, the game's A */
 	TEST_CHECK("XGetDeviceChanges", "a pad of the other kind waits for a button too", waited && changes_are(8, 0));
 	HANDLE pad = open_port(3);
@@ -510,7 +510,7 @@ static int run_with_maps(const char *, void *library)
 {
 	if (!joypads_there(library))
 		return 1;
-	joypad_in(0, 0x1234, 0x0003, FAKE_HAS_Z | FAKE_HAS_R | FAKE_HAS_DIRECTION);
+	joypad_in(0, 0x1234, 0x0003, TWO_STICKS);
 	*g_listed = FAKE_LIST_MIXED;
 	XInitDevices(3, g_device_types);
 	TEST_CHECK("XGetDeviceChanges", "a pad with a line of the player's is in a port", changes_are(1, 0));

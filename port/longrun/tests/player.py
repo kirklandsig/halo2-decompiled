@@ -171,7 +171,9 @@ def shared_starts(folder):
         game.state, game.tick = reading.SHARED, 100
 
         game.memory = SimpleNamespace(pid=-1)
-        game.sounds = lambda: (0, 0, 2, 1, 0, 7)
+        audible = looping = buffers = 0
+        playing_streams, paused_streams, streams = 2, 1, 7      # the first two have sound that waits to be played
+        game.sounds = lambda: (audible, looping, playing_streams, paused_streams, buffers, streams)
 
         def start(p):
             return p.shared_game([1, 2], 0, "round") if plan == "shared" else p.party_game([1, 2], 0, True)

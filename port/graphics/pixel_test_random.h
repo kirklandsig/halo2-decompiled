@@ -8,13 +8,13 @@
 #define PORT_GRAPHICS_PIXEL_TEST_RANDOM_H
 
 #include "pixel_test_stages.h"    /* sample_address_modes */
-#include "test_scenes.h"    /* next_scene_seed and use_game_program */
+#include "test_scenes.h"    /* next_scene_seed */
 
 /* a cleared frame, drawn on through the game's own vertex program with every test and the blend off */
 static void begin_plain_frame(void)
 {
 	clear(0xff000000);
-	use_game_program(game_program);
+	load_and_select_program(game_program);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
@@ -304,7 +304,7 @@ enum
 	LINEAR_A8 = 0x1f, LINEAR_Y8 = 0x13, LINEAR_AY8 = 0x1b, LINEAR_A8Y8 = 0x20,
 	LINEAR_RGB565 = 0x11, LINEAR_ARGB1555 = 0x10, LINEAR_XRGB8888 = 0x1e
 };
-static DWORD const random_formats[] = {
+static constexpr DWORD random_formats[] = {
 	SWIZZLED_A8, SWIZZLED_Y8, SWIZZLED_AY8, SWIZZLED_A8Y8,
 	SWIZZLED_RGB565, SWIZZLED_ARGB1555, SWIZZLED_ARGB4444, SWIZZLED_XRGB8888, D3DFMT_A8R8G8B8,
 	FORMAT_DXT1, FORMAT_DXT3, FORMAT_DXT5, FORMAT_P8,
@@ -317,6 +317,8 @@ enum
 	SWIZZLED_FORMATS = 13, FORMAT_COUNT = sizeof(random_formats) / sizeof(random_formats[0]),
 	FORMAT_QUADS = 2 * FORMAT_COUNT, MIN_AVERAGE_LIT_PER_QUAD = 64 * 60
 };
+static_assert(random_formats[SWIZZLED_FORMATS - 1] == FORMAT_P8 && random_formats[SWIZZLED_FORMATS] == LINEAR_A8,
+	"The formats in rows follow all others");
 
 /* Fill the palette first so the textures continue the same random sequence. */
 static D3DPalette *make_random_palette(DWORD &seed)

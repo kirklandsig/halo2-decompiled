@@ -158,7 +158,9 @@ def picture_check_results(result, test, expected):
 
 
 def run_scene_test(objs, log, report, test, modes, expected, subject, summary):
-    """Run each available mode and check the scene's results and minimum number of compared frames."""
+    """Run a scene in each mode and return 0 if every run passes, or 1. A mode of the drawing backend is left out where there is
+    no Vulkan. A run passes if it goes to its end with exit status 0, has exactly the expected number of checks, all of them
+    good, and no frame that differs. In the mode vulkan-check it also has to compare at least min_frames frames."""
     checks, min_frames = expected
     status = 0
     for mode in modes:
@@ -196,7 +198,7 @@ def outside_summary(lines, mode, good, failed):
 
 
 def run_outside_test(objs, log, report):
-    """Check the pictures with triangles outside the draw's rectangle discarded."""
+    """Check that a picture stays the same when triangles outside the draw's rectangle are left out. Returns as run_scene_test."""
     return run_scene_test(objs, log, report, OUTSIDE_TEST, OUTSIDE_MODES, (OUTSIDE_CHECKS, OUTSIDE_FRAMES),
                           "triangles outside the draw's rectangle", outside_summary)
 
@@ -208,7 +210,7 @@ def stipple_summary(lines, mode, good, failed):
 
 
 def run_stipple_test(objs, log, report):
-    """Check the holes left by the stipple pattern in each drawing mode."""
+    """Check the holes left by the stipple pattern in each drawing mode. Returns as run_scene_test."""
     return run_scene_test(objs, log, report, STIPPLE_TEST, STIPPLE_MODES, (STIPPLE_CHECKS, STIPPLE_FRAMES),
                           "the stipple's holes", stipple_summary)
 

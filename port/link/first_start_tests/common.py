@@ -17,7 +17,10 @@ OUT = ROOT / "build" / "port" / "first-start-test"
 
 NO_COPY = 6
 
-# the titles of the two windows (first_start.c)
+# The player's answers to the desktop's windows, as zenity.sh takes them: the status with which the window's program ends.
+YES, NO, CANNOT_OPEN = "0", "1", "255"
+
+# the titles of the two windows (TITLE and FILE_CHOOSER_TITLE in ask_player.c)
 QUESTION, CHOOSER = "Halo 2 (native port)", "Your copy of the game: its disc image, or default.xbe in its folder"
 
 SAID = "port link: disc image: "
@@ -33,8 +36,14 @@ SOURCES = ("link/first_start.c", "link/ask_player.c", "link/disc_copy.c", "link/
 COPIED = {"HALO2_PORT_COPY_IMAGE": "1"}     # a start that copies an image's files and does not play from the image
 
 
+def chosen(path):
+    """The answer to the window that asks for a file: the player picks PATH."""
+    return "%s %s" % (YES, path)
+
+
 def image_cases(files):
-    """The images that hold the whole game: [(name, the files in it, make_image's base, its far)]"""
+    """The disc images that a start has to take, to copy them or to play from them: [(name, the files in it, the byte at which
+    the game's partition begins, the sectors left empty before its files)]"""
     capitals = {name.upper() if name.count("/") < 2 else name: data for name, data in files.items()}
     without_films = {name: data for name, data in files.items() if not name.startswith("bink/")}
     return [("the game's part", files, 0, 0), ("a whole disc", files, WHOLE_DISC, 0), ("capitals", capitals, 0, 0),

@@ -3,7 +3,8 @@
    with an f at the end, for float; the C++ overloads; and sqrt as a macro for clang. The
    overloads that take a float return a double, since the console keeps such results on the
    x87 stack: a product of two cosines, for example, rounds only once, when the game stores
-   it. Functions of the host's library are called with __cdecl. */
+   it. Only pow(float, int) and abs(float) return a float. Functions of the host's library
+   are called with __cdecl. */
 
 #ifndef PORT_MATH_H
 #define PORT_MATH_H

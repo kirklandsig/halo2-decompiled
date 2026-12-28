@@ -2,7 +2,7 @@
 run of the first has to leave of them.
 
 make_disc_folder makes them before each run (port/test_discs.py): for disc_files_test.cpp one set of files as a folder and
-as images, for lost_files_test.cpp one image on the drive that it pulls out. After disc_files_test.cpp image_file_checks
+as images, for lost_files_test.cpp a folder and an image on the stick that it pulls out. After disc_files_test.cpp image_file_checks
 looks at the images, which nobody may have changed, and image_line_checks at the one line for the player. Each gives a list
 of (PASS or FAIL, the call, what)."""
 
@@ -20,11 +20,19 @@ IMAGES = {"disc.iso": 0, "whole.iso": test_discs.WHOLE_DISC, "other.iso": 0}
 WHEN = 1_700_000_000        # when every file was changed: an image has one time for all of its files
 
 
+def make_stick(root):
+    """Make two copies of the game with one map each, a folder and a disc's image, in the folder "stick", which
+    lost_files_test.cpp pulls out like a stick. The map has a page of 4096 bytes for each letter from a to h."""
+    files = {"default.xbe": b"XBEH", "maps/own.map": b"".join(bytes([letter]) * 0x1000 for letter in b"abcdefgh")}
+    test_discs.make_folder(root / "stick" / "copy", files)
+    test_discs.make_image(root / "stick" / "disc.iso", files)
+
+
 def make_disc_folder(root, stem):
-    """The folder copy and the images, and map packs in the two places beside an image."""
+    """Make what the test STEM needs in ROOT: for disc_files_test the folder copy, the images, and map packs in the two
+    places beside an image; for lost_files_test the stick; for any other test nothing."""
     if stem == LOST_STEM:
-        (root / "n" / "stick").mkdir(parents=True)
-        test_discs.make_image(root / "n" / "stick" / "disc.iso", test_discs.game_files())
+        make_stick(root)
     if stem != STEM:
         return
     files = test_discs.game_files()

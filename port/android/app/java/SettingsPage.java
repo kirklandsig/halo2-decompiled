@@ -14,6 +14,7 @@ import java.util.*;
 final class SettingsPage {
     private static final String WIDE_PICTURE = "wide-picture";
     private static final String STRETCHED_PICTURE = "stretched-picture";
+    private static final String SLIM_CONTROLLER = "slim-controller";
     private static final String TILT_MODE = "tilt";
     private static final String TILT_SPEED = "tilt-speed";
     private static final String INVERT_HORIZONTAL = "tilt-invert-horizontal";
@@ -32,16 +33,18 @@ final class SettingsPage {
         List<String> settings = new ArrayList<>();
         if (preferences.contains(WIDE_PICTURE))
             Collections.addAll(settings, picture().settings());
+        if (preferences.contains(SLIM_CONTROLLER))
+            Collections.addAll(settings, controller().settings());
         if (preferences.contains(TILT_MODE))
             Collections.addAll(settings, tilt().settings());
         return settings.toArray(new String[0]);
     }
 
     // What the player chose, for the report. Tilting always has a line, since the game's own line about it is soon pushed
-    // out of the short log. The picture and the controller's buttons have one each where they differ from the start.
+    // out of the short log. The other choices have one each where they differ from the start.
     String forReport() {
         StringBuilder lines = new StringBuilder(tilt().words());
-        for (String words : new String[] {picture().words(), ButtonsPage.saved(preferences).words()})
+        for (String words : new String[] {picture().words(), controller().words(), ButtonsPage.saved(preferences).words()})
             if (!words.isEmpty())
                 lines.append('\n').append(words);
         return lines.toString();
@@ -63,6 +66,16 @@ final class SettingsPage {
         preferences.edit().putBoolean(WIDE_PICTURE, choice.wide).putBoolean(STRETCHED_PICTURE, choice.stretched).apply();
     }
 
+    private ControllerChoice controller() {
+        ControllerChoice choice = new ControllerChoice();
+        choice.slim = preferences.getBoolean(SLIM_CONTROLLER, false);
+        return choice;
+    }
+
+    void keep(ControllerChoice choice) {
+        preferences.edit().putBoolean(SLIM_CONTROLLER, choice.slim).apply();
+    }
+
     private TiltChoice tilt() {
         TiltChoice choice = new TiltChoice();
         choice.mode = preferences.getInt(TILT_MODE, choice.mode);
@@ -81,20 +94,41 @@ final class SettingsPage {
     // Opens the page. Only OK keeps the changes. The page of the controller's buttons opens over it and keeps its own.
     void show() {
         View page = activity.getLayoutInflater().inflate(R.layout.settings, null);
-        PictureChoice picture = picture();
-        CheckBox wide = page.findViewById(R.id.wide_picture);
-        CheckBox stretched = page.findViewById(R.id.stretched_picture);
-        wide.setChecked(picture.wide);
-        stretched.setChecked(picture.stretched);
-        page.findViewById(R.id.controller_buttons).setOnClickListener(v -> new ButtonsPage(activity, preferences).show());
+        Runnable keepPicture = showPicture(page);
+        Runnable keepController = showController(page);
         Runnable keepTilt = showTilt(page);
         new AlertDialog.Builder(activity).setTitle(R.string.settings).setView(page)
                 .setNegativeButton(R.string.cancel, null).setPositiveButton(android.R.string.ok, (shown, which) -> {
-                    picture.wide = wide.isChecked();
-                    picture.stretched = stretched.isChecked();
-                    keep(picture);
+                    keepPicture.run();
+                    keepController.run();
                     keepTilt.run();
                 }).show();
+    }
+
+    // Fills in the page's part about the picture and returns what keeps the player's changes there.
+    private Runnable showPicture(View page) {
+        PictureChoice choice = picture();
+        CheckBox wide = page.findViewById(R.id.wide_picture);
+        CheckBox stretched = page.findViewById(R.id.stretched_picture);
+        wide.setChecked(choice.wide);
+        stretched.setChecked(choice.stretched);
+        return () -> {
+            choice.wide = wide.isChecked();
+            choice.stretched = stretched.isChecked();
+            keep(choice);
+        };
+    }
+
+    // Fills in the page's part about the controller and returns what keeps the choice of its pictures.
+    private Runnable showController(View page) {
+        ControllerChoice choice = controller();
+        page.findViewById(R.id.controller_buttons).setOnClickListener(v -> new ButtonsPage(activity, preferences).show());
+        CheckBox slim = page.findViewById(R.id.slim_controller);
+        slim.setChecked(choice.slim);
+        return () -> {
+            choice.slim = slim.isChecked();
+            keep(choice);
+        };
     }
 
     // Fills in the page's part about tilting and returns what keeps the player's changes there.

@@ -260,19 +260,18 @@ static void stale_handles()
 	}
 
 	g_round_done = CreateSemaphoreA(NULL, 0, 2, NULL);
-	HANDLE a = start(closing_thread, (void *)0), b = start(closing_thread, (void *)1);
+	const HANDLE closers[] = {start(closing_thread, (void *)0), start(closing_thread, (void *)1)};
+	bool one_each_round = true;
 	for (long round = 1; round <= CLOSE_ROUNDS; round++)
 	{
 		g_shared_handle = CreateMutexA(NULL, FALSE, NULL);
 		g_go = round;
 		WaitForSingleObject(g_round_done, INFINITE);
 		WaitForSingleObject(g_round_done, INFINITE);
+		one_each_round = one_each_round && g_closed[0] + g_closed[1] == round;
 	}
-	WaitForSingleObject(a, INFINITE);
-	WaitForSingleObject(b, INFINITE);
-	TEST_CHECK("CloseHandle", "of two threads that close one handle, one succeeds (2000 times)", g_closed[0] + g_closed[1] == CLOSE_ROUNDS);
-	CloseHandle(a);
-	CloseHandle(b);
+	wait_and_close_threads(closers, 2, INFINITE);
+	TEST_CHECK("CloseHandle", "of two threads that close one handle, one succeeds in each round", one_each_round);
 	CloseHandle(g_round_done);
 }
 

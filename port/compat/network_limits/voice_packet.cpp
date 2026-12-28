@@ -20,7 +20,7 @@ static void port_test(void)
 
 	channels.initialized = true;
 	packet[k_voice_header_size + offsetof(s_voice_channel_header, entry_count)] = 1;
-	check_talkers(packet, 1, "a packet with one talker is read to its end");
-	check_talkers(packet, 2, "one that promises a second talker is not read on past its end");
-	check_talkers(packet, k_voice_player_slots - 1, "nor one that promises 15");
+	check_talkers(packet, 1, "the reader returns from a packet with one talker without a read past its end");
+	check_talkers(packet, 2, "and from one that promises a second talker");
+	check_talkers(packet, k_voice_player_slots - 1, "and from one that promises 15");
 }

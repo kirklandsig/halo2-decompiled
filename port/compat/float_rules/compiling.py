@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 import float_order
-from float_rules.forms import FIELD, IN_DOUBLES, NAME, TOKEN, VALUE, WIDENED, gives_rounded
+from float_rules.forms import FIELD, IN_DOUBLES, NAME, OF_A_COPY, TOKEN, VALUE, WIDENED, gives_rounded
 from float_rules.unrounded import convert
 
 
@@ -45,24 +45,43 @@ def free_to_inline(text):
     return re.sub(r"^attributes #(\d+) =(.*)", group, text, flags=re.M)
 
 
-# in what clang reads out of the source: a float that a step or a cast makes, a store of one, the place of a field, a
+# in what clang reads out of the source: a float that a step or a cast makes, a store of one, the place of a field, a float
+# variable of the function (or a parameter: NAME.addr), a float and the place it is loaded from, a step and its two sides, a
 # comparison of doubles
 MADE = re.compile(r"^  (%[A-Za-z][-\w$.]*) = f(?:add|sub|mul|div|neg|ptrunc) ", re.M)
 PLACED = re.compile(r"^  store float (%s), ptr (%s)," % (NAME, NAME), re.M)
 MEMBER = re.compile(r"^  (%s) = getelementptr " % NAME, re.M)
+OWN_FLOAT = re.compile(r"^  (%s) = alloca float," % NAME, re.M)
+LOADED_FROM = re.compile(r"^  (%s) = load float, ptr ([^,]+)," % NAME, re.M)
+STEP_AND_SIDES = re.compile(r"^  (%[A-Za-z][-\w$.]*) = f(?:add|sub|mul|div) (.*)$", re.M)
 COMPARED = re.compile(r"^  %s = fcmp [^\n]*\bdouble (%s), (%s)" % (NAME, VALUE, VALUE), re.M)
 
 
+def of_copies(body):
+    """The steps of a function that read a variable to which the source has copied a number from memory: from a field
+    (real x = v->x), a global variable or a parameter. Behind the optimiser nothing tells them from steps that read that
+    memory itself."""
+    own = {name for name in OWN_FLOAT.findall(body) if not name.endswith(".addr")}
+    loaded = dict(LOADED_FROM.findall(body))
+    copies = {place for value, place in PLACED.findall(body)
+              if place in own and value in loaded and loaded[value] not in own}
+    return {name for name, sides in STEP_AND_SIDES.findall(body)
+            if any(loaded.get(x) in copies for x in TOKEN.findall(sides))}
+
+
 def with_uses_named(text):
-    """Return LLVM text with two uses of float results marked in their names before optimization.
+    """Return LLVM text with three uses of float results marked in their names before optimization.
     FIELD marks a result stored in a record field. The optimizer can split the record into separate values.
+    OF_A_COPY marks a result made with a variable that is a copy of a number in memory (of_copies).
     IN_DOUBLES marks a result compared as a double, as in a - b > 0.0. The optimizer can compare floats instead."""
     def one(m):
         body = m.group(0)
         members, wide = set(MEMBER.findall(body)), dict(WIDENED.findall(body))
         stored = {value for value, place in PLACED.findall(body) if place in members}
         compared = {wide.get(value) for pair in COMPARED.findall(body) for value in pair}
-        names = {x: x + FIELD * (x in stored) + IN_DOUBLES * (x in compared) for x in MADE.findall(body)}
+        copied = of_copies(body)
+        names = {x: x + FIELD * (x in stored) + OF_A_COPY * (x in copied) + IN_DOUBLES * (x in compared)
+                 for x in MADE.findall(body)}
         return TOKEN.sub(lambda t: names.get(t.group(0), t.group(0)), body)
 
     return re.sub(r"^define [^\n]*\{\n.*?^\}", one, text, flags=re.M | re.S)
@@ -70,7 +89,9 @@ def with_uses_named(text):
 
 # These flags control how clang reads the source. Without -fno-builtin-fabs, clang gives fabs and
 # a sign bit cleared in memory the same form. Keep fabs as a call so the pass can tell them apart.
-READING = ["-fno-discard-value-names", "-finline-hint-functions", "-fno-builtin-fabs"]
+# Keep floor and ceil as calls too. Clang would give them a rounded float, and the console's float
+# unit hands them the unrounded number.
+READING = ["-fno-discard-value-names", "-finline-hint-functions", "-fno-builtin-fabs", "-fno-builtin-floor", "-fno-builtin-ceil"]
 # what its optimiser is told ahead of the roundings: compile_rounded says why
 FIRST_RUN = ("-inline-threshold=1000", "-inlinehint-threshold=1000", "-unroll-full-max-count=4", "-unroll-threshold=24",
              "-unroll-allow-partial=false", "-unroll-runtime=false", "-disable-vector-combine", "-instcombine-code-sinking=0")

@@ -82,7 +82,7 @@ static struct
 };
 
 void const *port_game_piece_addresses[PORT_PIECES];
-DWORD port_looked_streams[PORT_CALL_STREAMS][PORT_CALL_STREAM_WORDS];
+DWORD port_looked_streams[PORT_CALL_STREAMS][PORT_STREAM_WORDS];
 /* the pieces as they were sent last */
 static struct port_looked_at port_looked_sent;
 /* the device's: the copies its draws read, and the textures' headers they stand for */
@@ -101,19 +101,16 @@ void const *port_calls_header_of(void const *header)
 	return at < sizeof(port_looked_copy.textures) ? port_looked_textures[at / sizeof(port_looked_copy.textures[0])] : header;
 }
 
-/* As in graphics_streams.c, smaller values cannot point to a buffer header. */
-#define PORT_STREAM_HEADER_MIN 0x10000u
-
 /* a stream's three words: the first names its buffer's header, or nothing the device can read.
    Replace the header's address with the copy's */
-static void port_calls_stream(unsigned stream, DWORD words[PORT_CALL_STREAM_WORDS])
+static void port_calls_stream(unsigned stream, DWORD words[PORT_STREAM_WORDS])
 {
-	DWORD const address = words[PORT_CALL_STREAM_BUFFER];
+	DWORD const address = words[PORT_STREAM_BUFFER];
 	void const *header = address < PORT_STREAM_HEADER_MIN ? NULL : (void const *)PORT_LOAD(void const *, address);
 	memcpy(port_looked_streams[stream], words, sizeof(port_looked_streams[stream]));
 	port_game_piece_addresses[PORT_PIECE_STREAM + stream] = header;
 	if (header)
-		words[PORT_CALL_STREAM_BUFFER] = (DWORD)PORT_STORE(port_piece_copy(PORT_PIECE_STREAM + stream, header));
+		words[PORT_STREAM_BUFFER] = (DWORD)PORT_STORE(port_piece_copy(PORT_PIECE_STREAM + stream, header));
 }
 
 struct port_call_piece
@@ -253,7 +250,7 @@ void port_calls_finish(void)
 	port_graphics.stipple = (DWORD *)port_game_piece_addresses[PORT_PIECE_PATTERN];
 	for (i = 0; i < port_graphics.stream_count; i++)
 		if (port_game_piece_addresses[PORT_PIECE_STREAM + i])
-			port_graphics.streams[i][PORT_CALL_STREAM_BUFFER] =
+			port_graphics.streams[i][PORT_STREAM_BUFFER] =
 				(DWORD)PORT_STORE(port_game_piece_addresses[PORT_PIECE_STREAM + i]);
 	if (port_second_mode() == PORT_SECOND_CHECK)
 		port_calls_check_done();
@@ -591,7 +588,7 @@ struct port_call_streams
 {
 	D3DVERTEXATTRIBUTEFORMAT *table;
 	UINT count;
-	DWORD streams[][PORT_CALL_STREAM_WORDS];
+	DWORD streams[][PORT_STREAM_WORDS];
 };
 
 static void port_run_streams(void const *at)

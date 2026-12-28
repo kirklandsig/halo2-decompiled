@@ -26,6 +26,7 @@ STRONG_TYPES = set("TDBRGSCui")      # nm: defined, global, not weak
 WEAK_TYPES = set("WV")               # nm: defined weak (inline, templates)
 UNDEF_TYPES = set("Uwv")             # nm: undefined (w, v: weak undefined)
 NM_DATA_TYPES = "BbDdRrGgSsVv"      # nm: data symbols, including local and weak definitions
+NM_WRITABLE_DATA_TYPES = "BbDdGgSs"  # nm: of those, the ones that a program can write to, but for the weak ones
 OWN_TYPES = {"W": "t", "V": "d"}     # nm: a weak definition once it is a file's own; a strong one takes the small letter
 
 GROUP_RE = re.compile(r"^COMDAT group section \[\s*\d+\] `[^']*' \[([^\]]+)\]", re.M)

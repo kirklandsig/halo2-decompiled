@@ -11,6 +11,7 @@ import types
 
 from winplay import geometry, memory
 from winplay.player import arms, common, device, look, scripts_read, structures, weapons
+from winplay.player.riding import OBJECT_BIPED
 from winplay.tests.worlds import DEFAULT_BOXES, DeviceWorld, script_call
 from winplay.tests.level_worlds import BackWorld, LevelWatcher, answer_of, play, waiting_thread
 
@@ -427,7 +428,7 @@ def track_east(count, start=0.0):
 
 def enemy_to_east(away, shield, body):
     """Build the reading for enemy 4 standing AWAY units east of the player on the same floor."""
-    return {"distance": away, "kind": 0, "same team": False, "index": 4, "team": 0, "peace": False,
+    return {"distance": away, "kind": OBJECT_BIPED, "same team": False, "index": 4, "team": 0, "peace": False,
             "height": 0.0, "at": [away, 0.0, 1.0], "body": body, "shield": shield}
 
 

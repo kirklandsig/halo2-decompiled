@@ -103,10 +103,8 @@ static void port_test_address(unsigned char *address, unsigned int host, unsigne
 	memset(address, 0, PORT_TEST_IPV4_SOCKET_ADDRESS_BYTES);
 	memcpy(address, &family, 2);
 	port_write_be16(address + 2, port);
-	address[4] = (unsigned char)(host >> 24);
-	address[5] = (unsigned char)(host >> 16);
-	address[6] = (unsigned char)(host >> 8);
-	address[7] = (unsigned char)host;
+	port_write_be16(address + PORT_TEST_IPV4_ADDRESS_OFFSET, host >> 16);
+	port_write_be16(address + PORT_TEST_IPV4_ADDRESS_OFFSET + 2, host);
 }
 
 /* a socket as the number the test knows it by; -1 for none */

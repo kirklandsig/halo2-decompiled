@@ -66,7 +66,8 @@ int main(int argc, char **argv)
 		}
 		else if (strncmp(line, "press ", 6) == 0)
 		{
-			post(window, WM_COMMAND, (unsigned int)atoi(line + 6), dialog_item(window, atoi(line + 6)));
+			int const button = atoi(line + 6);
+			post(window, WM_COMMAND, (unsigned int)button, dialog_item(window, button));
 			for (waited = 0; waited < DIALOG_POLLS && is_window(window); waited++)
 				nanosleep(&moment, NULL);
 			lost = waited == DIALOG_POLLS;

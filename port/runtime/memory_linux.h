@@ -1,7 +1,9 @@
 /* port/runtime/memory_linux.h implements the Linux page operations
    that memory.c describes. A mapping can start at any page and replace
-   part of another mapping in one step. linux/mapping_test.c also includes
-   this header to test how older kernels handle fixed addresses. */
+   part of another mapping in one step. Start with port_pages_new for the
+   game's pages and port_twin_map_views for the two views of graphics memory.
+   linux/mapping_test.c also includes this header to test how older kernels
+   handle fixed addresses. */
 #ifndef PORT_MEMORY_LINUX_H
 #define PORT_MEMORY_LINUX_H
 

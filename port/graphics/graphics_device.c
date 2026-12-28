@@ -165,6 +165,16 @@ static void port_app_blank(void *argument)
 }
 #endif
 
+/* Tells the game of a blank. In the app the game's code runs on its own side of the library (port_app_callback). */
+static void port_blank_tell(port_d3dvblankcallback callback)
+{
+#ifdef PORT_APP
+	port_app_callback(port_app_blank, callback);
+#else
+	callback(&port_vblank_data);
+#endif
+}
+
 static void *port_vblank_main(void *unused)
 {
 	struct timespec next;
@@ -197,11 +207,7 @@ static void *port_vblank_main(void *unused)
 		port_vblank_data.port_swaps = (DWORD)port_graphics.swaps;
 		callback = port_vblank_callback;
 		if (callback && given && !port_vblank_stopping)
-#ifdef PORT_APP
-			port_app_callback(port_app_blank, callback);
-#else
-			callback(&port_vblank_data);
-#endif
+			port_blank_tell(callback);
 		pthread_mutex_lock(&port_blank_lock);
 		pthread_cond_broadcast(&port_blank_told);
 		pthread_mutex_unlock(&port_blank_lock);
@@ -343,7 +349,7 @@ static int port_frame_buffers_create(D3DPRESENT_PARAMETERS const *parameters)
 	DWORD width = parameters->BackBufferWidth ? parameters->BackBufferWidth : 640;
 	DWORD height = parameters->BackBufferHeight ? parameters->BackBufferHeight : 480;
 	DWORD format = port_format_linear_of(parameters->BackBufferFormat ? parameters->BackBufferFormat : D3DFMT_A8R8G8B8);
-	if (width > 4096 || height > 4096)
+	if (width > PORT_FRAME_SIDE_MOST || height > PORT_FRAME_SIDE_MOST)
 		return 0;
 	port_graphics.back_buffer = port_frame_buffer(format, width, height);
 	port_graphics.front_buffer = port_frame_buffer(format, width, height);

@@ -112,9 +112,15 @@ static inline __attribute__((always_inline)) int port_pixel_blend_known(DWORD op
 		operation == PORT_BLEND_OP_SUBTRACT || operation == PORT_BLEND_OP_REVERSE_SUBTRACT;
 }
 
-/* The console's texture modes in which a stage uses its own coordinates: they read a flat texture, a volume or a cube map,
-   or are the stage's answer themselves. The higher modes go by an earlier stage's texel. */
-enum port_texture_mode { PORT_MODE_FLAT = 1, PORT_MODE_VOLUME, PORT_MODE_CUBE, PORT_MODE_COORDINATES };
+/* The console's texture modes. In the first four a stage uses its own coordinates: they read a flat texture, a volume or a
+   cube map, or are the stage's answer themselves. The others go by an earlier stage's texel: PORT_MODE_BUMP moves the place
+   in a flat texture by it, and the rest work with dot products. Two give the place in a flat texture, three a direction in a
+   cube map or the direction about which the eye is reflected there, and PORT_MODE_DOT is a product alone, without a read. */
+enum port_texture_mode
+{
+	PORT_MODE_FLAT = 1, PORT_MODE_VOLUME, PORT_MODE_CUBE, PORT_MODE_COORDINATES, PORT_MODE_BUMP = 6,
+	PORT_MODE_DOT_FLAT = 9, PORT_MODE_DOT_CUBE = 11, PORT_MODE_REFLECTION = 12, PORT_MODE_DOT = 17
+};
 
 /* what a draw's pixels go through, taken from the device's state when the
    draw starts */
@@ -124,7 +130,7 @@ struct port_pixel_state
 	int program;                 /* a pixel program is set */
 	D3DPIXELSHADERDEF definition;
 	DWORD final_constants[2];
-	DWORD texture_modes[PORT_TEXTURE_STAGES];   /* enum port_texture_mode, and higher ones */
+	DWORD texture_modes[PORT_TEXTURE_STAGES];   /* enum port_texture_mode, or 0 for a stage that is off or unsupported */
 	/* the dot-product modes: how each stage maps the texel it reads to a
 	   vector (PSDotMapping), and which earlier stage's texel it reads
 	   (PSInputTexture) */
@@ -243,19 +249,39 @@ int port_pixel_lods(struct port_pixel_state const *state, float const dtdx[4][4]
 /* the same, kept in the state for the triangle's pixels */
 int port_pixel_triangle(struct port_pixel_state *state, float const dtdx[4][4], float const dtdy[4][4]);
 
-/* Return 1 for modes that compute the lookup position at each pixel.
-   A cube map uses the stage's coordinates (3), three dot products (11)
-   or the eye's reflection (12). A flat texture uses two dot products (9). */
-static inline __attribute__((always_inline)) int port_pixel_mode_looks_up(DWORD mode)
+/* Return 1 for the modes that read a flat texture: at the stage's coordinates, at these moved, or at two dot products.
+   port_plan_texture_begin prepares the levels for them. */
+static inline __attribute__((always_inline)) int port_pixel_mode_reads_flat(DWORD mode)
 {
-	return mode == 3 || mode == 9 || mode == 11 || mode == 12;
+	return mode == PORT_MODE_FLAT || mode == PORT_MODE_BUMP || mode == PORT_MODE_DOT_FLAT;
 }
 
-/* Return 1 if the stage reads a texel. Mode 0 disables the stage,
-   mode 4 gives the coordinates and mode 17 gives only a dot product. */
+/* Return 1 for the modes that read a cube map: along the stage's coordinates, along three dot products or along the eye's
+   reflection about these. */
+static inline __attribute__((always_inline)) int port_pixel_mode_reads_cube(DWORD mode)
+{
+	return mode == PORT_MODE_CUBE || mode == PORT_MODE_DOT_CUBE || mode == PORT_MODE_REFLECTION;
+}
+
+/* Return 1 for modes whose level of detail comes from the lookup itself (port_lookup_lod): from the direction in a cube map
+   or from the dot products. The other modes take the level of the stage's own coordinates. So does PORT_MODE_BUMP, although
+   its place moves at each pixel. */
+static inline __attribute__((always_inline)) int port_pixel_mode_uses_lookup_lod(DWORD mode)
+{
+	return port_pixel_mode_reads_cube(mode) || mode == PORT_MODE_DOT_FLAT;
+}
+
+/* Return 1 if a dot product with this mapping (PSDotMapping) takes a texel's alpha too, and 0 if it takes its color alone. */
+static inline __attribute__((always_inline)) int port_dot_mapping_takes_alpha(DWORD mapping)
+{
+	return mapping >= 4;
+}
+
+/* Return 1 if the stage reads a texel. Mode 0 disables the stage. */
 static inline __attribute__((always_inline)) int port_pixel_mode_reads(DWORD mode)
 {
-	return mode == 1 || mode == 2 || mode == 6 || port_pixel_mode_looks_up(mode);
+	return mode == PORT_MODE_FLAT || mode == PORT_MODE_VOLUME || mode == PORT_MODE_BUMP ||
+		port_pixel_mode_uses_lookup_lod(mode);
 }
 
 /* Returns 1 if a general combiner stage reads the fog register (3) in
@@ -280,10 +306,11 @@ static inline __attribute__((always_inline)) int port_pixel_reads_fog(D3DPIXELSH
 	return 0;
 }
 
-/* the stages whose coordinates such reads need at the pixel (a bit a
-   stage), from the four texture modes and the stages that read a texture
-   (a bit a stage): the stage itself for mode 3, stages 1 and 2 for mode
-   9, stages 1 to 3 for modes 11 and 12 */
+/* Return the stages whose coordinates the reads of cube maps and at dot
+   products need at the pixel. READS has the stages that read a texture.
+   Both have a bit for each stage. A cube map needs its own stage, a flat
+   texture at two dot products stages 1 and 2, and a cube map at three dot
+   products or along the eye's reflection stages 1 to 3. */
 static inline __attribute__((always_inline)) DWORD port_pixel_lookup_needs(DWORD const modes[PORT_TEXTURE_STAGES],
 	DWORD reads)
 {
@@ -294,9 +321,9 @@ static inline __attribute__((always_inline)) DWORD port_pixel_lookup_needs(DWORD
 			continue;
 		switch (modes[stage])
 		{
-		case 3: needs |= 1u << stage; break;
-		case 9: needs |= 6u; break;
-		case 11: case 12: needs |= 14u; break;
+		case PORT_MODE_CUBE: needs |= 1u << stage; break;
+		case PORT_MODE_DOT_FLAT: needs |= 6u; break;
+		case PORT_MODE_DOT_CUBE: case PORT_MODE_REFLECTION: needs |= 14u; break;
 		default: break;
 		}
 	}

@@ -465,7 +465,7 @@ class CaseRun:
                 self.problems.append("no line \"%s: %s\"" % (label, words))
         for key, words in GOOD.items():
             if key == "free":
-                words %= (self.first_port, self.first_port + PORTS_PER_CASE - 1)
+                words %= (self.first_port, last_port(self.first_port))
             there = any(words in w and label == "passed" for label, w in found)
             slow = key == "files" and any("200 small files were written, but" in w for _, w in found)
             if there == (key in self.unwanted) and not slow:
@@ -678,12 +678,17 @@ def claim_ports(first):
     return claim
 
 
+def last_port(first):
+    """The last of the ports of a case that begin at FIRST."""
+    return first + PORTS_PER_CASE - 1
+
+
 def wait_for_ports(end):
     """waits until no other game or test on this host holds the game's own ports: a run that needs them would tell of that one,
     not of its case. Whether they are free before the time END"""
     if not ports_free(FIRST_PORT) and time.time() < end:
         print("waiting, %.0f seconds at most: another program on this PC has the game's own ports, %d to %d" % (
-            end - time.time(), FIRST_PORT, FIRST_PORT + PORTS_PER_CASE - 1), flush=True)
+            end - time.time(), FIRST_PORT, last_port(FIRST_PORT)), flush=True)
     while not ports_free(FIRST_PORT):
         if time.time() > end:
             return False
@@ -822,7 +827,7 @@ def main():
             print("    " + problem)
     for name in suite.unchecked:
         print("%s: NOT CHECKED: another program on this PC, a game most likely, has the game's own ports, %d to %d. End it, and "
-              "start this case again (--case)" % (name, FIRST_PORT, FIRST_PORT + PORTS_PER_CASE - 1))
+              "start this case again (--case)" % (name, FIRST_PORT, last_port(FIRST_PORT)))
     good, total = sum(1 for run in ran if not run.problems), len(ran) + len(suite.unchecked)
     print("%d of %d runs pass, %d not checked, %d cases with %s (load %.0f)" % (
         good, total, len(suite.unchecked), total // len(libraries), " and ".join(libraries), os.getloadavg()[0]))

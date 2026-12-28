@@ -54,7 +54,7 @@ dword voice_get_local_player_mask(void);
 dword voice_get_player_mask(void);
 long voice_get_connected_members(void);
 
-enum	/* milliseconds, but for the number of turns */
+enum	/* milliseconds, but for the frame rate and the number of turns */
 {
 	/* Both deadlines run from the start of the lobby wait. */
 	VOICE_LOCAL_READY_MS = 10000,
@@ -65,6 +65,7 @@ enum	/* milliseconds, but for the number of turns */
 	VOICE_TALK_FROM = 1000,
 	VOICE_TALK_TO = 5000,
 	VOICE_MAP_TALK = VOICE_TALK_TO - VOICE_TALK_FROM,
+	VOICE_LEAST_FRAME_RATE = 20,	/* the game's frames a second while somebody talks, for a turn that can be judged */
 	VOICE_TURNS = 24,		/* the turns that are judged, and no later ones */
 	VOICE_RADIO_AROUND = 300	/* the white button goes down this long before a talk, and up after */
 };

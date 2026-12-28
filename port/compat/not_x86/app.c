@@ -114,7 +114,7 @@ static int start_monitor(const struct port_setting_pair *settings, size_t count)
 	if (!copy_settings(settings, count))
 		return 0;
 	app.progress = (struct port_progress){.state = PORT_STARTING};
-	app.last[0] = app.kept[0] = 0;
+	app.last[0] = app.kept.sound[0] = app.kept.films[0] = app.kept.packs[0] = 0;
 	app.pause = app.stop = app.worker_failed = 0;
 	app.began = port_monotonic_ns();
 	app.pause_start = app.paused_duration = 0;
@@ -165,6 +165,9 @@ static void forget_tilt(void)
 	app.tilt = (struct port_tilt_turn){0};
 	pthread_mutex_unlock(&app.input);
 }
+#else
+/* Only a phone is turned. */
+static void forget_tilt(void) {}
 #endif
 
 /* Requests a pause or a resume and returns zero when the game reaches the requested state.
@@ -172,10 +175,8 @@ static void forget_tilt(void)
    The game acknowledges a pause at a frame boundary. The host serializes control calls. */
 static int set_paused(int pause)
 {
-#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
 	if (!pause)
 		forget_tilt();
-#endif
 	pthread_mutex_lock(&app.lock);
 	if (!started || app.stop || app.progress.state == PORT_ENDED)
 	{
@@ -188,10 +189,8 @@ static int set_paused(int pause)
 		pthread_cond_wait(&app.changed, &app.lock);
 	int result = app.stop || app.progress.state == PORT_ENDED ? -1 : 0;
 	pthread_mutex_unlock(&app.lock);
-#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
 	if (pause)
 		forget_tilt();
-#endif
 	return result;
 }
 
@@ -238,11 +237,13 @@ int port_stop(void)
 
 void port_last(char *text, size_t size)
 {
-	const char *parts[] = {app.kept, app.last};
+	const char *parts[] = {app.kept.sound, app.kept.films, app.kept.packs, app.last};
 	pthread_mutex_lock(&app.lock);
 	if (size)
 	{
-		size_t skip = strlen(app.kept) + strlen(app.last);
+		size_t skip = 0;
+		for (size_t i = 0; i < sizeof(parts) / sizeof(*parts); i++)
+			skip += strlen(parts[i]);
 		skip = skip < size ? 0 : skip - size + 1;
 		for (size_t i = 0; i < sizeof(parts) / sizeof(*parts); i++)
 		{

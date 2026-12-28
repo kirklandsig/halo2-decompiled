@@ -32,7 +32,7 @@
 456   tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
 468   press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
 493   press b-button 8        # the score and rounds [0xdd 1/?]: B back to the variant editing
-518   press b-button 8        # variant editing [0xb2 1/?]: B saves the variant, back to the variant list {variant puts 5c-1 61-1 3d-78 3f-5 3b-0 3c-0 11-5 12-0 0-0 a-708 13-0 9-5}
+518   press b-button 8        # variant editing [0xb2 1/?]: B saves the variant, back to the variant list: a bomb takes 5 s to arm, and one that was dropped goes home after 300 s, or as the other side touches it {variant puts 5c-1 61-1 3d-12c 3f-5 3b-0 3c-0 11-5 12-0 0-0 a-708 13-0 9-5}
 543   press b-button 8        # the game type's variants [0xf ?/?]: B back to the game types
 568   press a-button 8        # game variants, the game types [0x3c 6/7]: A on the game type
 593   press a-button 8        # the game type's variants [0xf 1/?]: A on its first entry (a new variant)
@@ -42,7 +42,7 @@
 693   tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
 705   press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
 730   press b-button 8        # the score and rounds [0xdd 1/?]: B back to the variant editing
-755   press b-button 8        # variant editing [0xb2 1/?]: B saves the variant, back to the variant list {variant puts 5c-0 61-0 3d-b4 3f-a 3b-0 3c-0 11-5 12-0 0-0 a-708 13-0 9-5}
+755   press b-button 8        # variant editing [0xb2 1/?]: B saves the variant, back to the variant list: 10 s to arm, home after 180 s {variant puts 5c-0 61-0 3d-b4 3f-a 3b-0 3c-0 11-5 12-0 0-0 a-708 13-0 9-5}
 780   press b-button 8        # the game type's variants [0xf ?/?]: B back to the game types
 805   press b-button 8        # game variants, the game types [0x3c 6/7]: B back to the settings
 830   press b-button 8        # settings [0x13 2/2]: B back to the main menu

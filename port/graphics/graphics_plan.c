@@ -223,8 +223,8 @@ static int port_plan_kill_of(struct port_pixel_state const *state)
 	if (!port_pixel_kill_value || !state->program || !port_pixel_wide_mode())
 		return 0;
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-		if ((state->kill >> stage & 1) && ((state->texture_modes[stage] != 1 && state->texture_modes[stage] != 6) ||
-			!state->samplers[stage].on || state->samplers[stage].kind == PORT_TEXEL_DEPTH24))
+		if ((state->kill >> stage & 1) && ((state->texture_modes[stage] != PORT_MODE_FLAT &&
+			state->texture_modes[stage] != PORT_MODE_BUMP) || !state->samplers[stage].on || state->samplers[stage].kind == PORT_TEXEL_DEPTH24))
 			return 0;
 	return 1;
 }
@@ -241,17 +241,16 @@ static void port_plan_texture_begin(struct port_pixel_plan *plan, struct port_pi
 	DWORD level, face;
 	port_stage_lod_numbers(s, t->numbers);
 	t->most = spreads ? port_sampler_spread(s) : 1;
-	if (mode == 3 && s->on)
+	if (mode == PORT_MODE_CUBE && s->on)
 		plan->cube_lods |= 1u << stage;
-	/* port_pixel_textures' cases (any other mode leaves the stage's register as
-	   it is) */
-	if ((mode >= 1 && mode <= 4) || mode == 6 || mode == 9 || mode == 11 || mode == 12 || mode == 17)
+	/* (any other mode leaves the stage's register as it is) */
+	if (port_pixel_mode_reads(mode) || mode == PORT_MODE_COORDINATES || mode == PORT_MODE_DOT)
 		plan->used[plan->used_count++] = stage;
-	t->fast = own && (mode == 1 || mode == 6 || mode == 9) && !s->cube;
+	t->fast = own && port_pixel_mode_reads_flat(mode) && !s->cube;
 	if (t->fast)
 		for (level = 0; level < s->mip_levels && level < PORT_SAMPLER_LEVELS; level++)
 			port_plan_level_of(&t->level[level], s, level);
-	t->cube_fast = own && (mode == 3 || mode == 11 || mode == 12) && s->cube;
+	t->cube_fast = own && port_pixel_mode_reads_cube(mode) && s->cube;
 	if (t->cube_fast)
 		for (face = 0; face < 6; face++)
 			for (level = 0; level < s->mip_levels && level < PORT_SAMPLER_LEVELS; level++)

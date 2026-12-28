@@ -43,28 +43,32 @@ static struct {
 	void (*messages)(int);
 } film_library;
 
-static const struct { void *call; const char *name; } film_calls[] = {
-	{&film_library.find, "avcodec_find_decoder_by_name"},
-	{&film_library.allocate_context, "avcodec_alloc_context3"},
-	{&film_library.free_context, "avcodec_free_context"},
-	{&film_library.allocate_parameters, "avcodec_parameters_alloc"},
-	{&film_library.free_parameters, "avcodec_parameters_free"},
-	{&film_library.apply_parameters, "avcodec_parameters_to_context"},
-	{&film_library.open, "avcodec_open2"},
-	{&film_library.allocate_packet, "av_packet_alloc"},
-	{&film_library.free_packet, "av_packet_free"},
-	{&film_library.new_packet, "av_new_packet"},
-	{&film_library.unref_packet, "av_packet_unref"},
-	{&film_library.send, "avcodec_send_packet"},
-	{&film_library.receive, "avcodec_receive_frame"},
-	{&film_library.flush, "avcodec_flush_buffers"},
-	{&film_library.allocate_frame, "av_frame_alloc"},
-	{&film_library.free_frame, "av_frame_free"},
-	{&film_library.memory, "av_mallocz"},
-	{&film_library.set_number, "av_opt_set_int"},
-	{&film_library.set_text, "av_opt_set"},
-	{&film_library.messages, "av_log_set_level"},
-};
+/* Each call's field of film_library and its name in FFmpeg. film_test_decoder.c makes its own table of them. */
+#define FILM_LIBRARY_CALLS(CALL) \
+	CALL(find, avcodec_find_decoder_by_name) \
+	CALL(allocate_context, avcodec_alloc_context3) \
+	CALL(free_context, avcodec_free_context) \
+	CALL(allocate_parameters, avcodec_parameters_alloc) \
+	CALL(free_parameters, avcodec_parameters_free) \
+	CALL(apply_parameters, avcodec_parameters_to_context) \
+	CALL(open, avcodec_open2) \
+	CALL(allocate_packet, av_packet_alloc) \
+	CALL(free_packet, av_packet_free) \
+	CALL(new_packet, av_new_packet) \
+	CALL(unref_packet, av_packet_unref) \
+	CALL(send, avcodec_send_packet) \
+	CALL(receive, avcodec_receive_frame) \
+	CALL(flush, avcodec_flush_buffers) \
+	CALL(allocate_frame, av_frame_alloc) \
+	CALL(free_frame, av_frame_free) \
+	CALL(memory, av_mallocz) \
+	CALL(set_number, av_opt_set_int) \
+	CALL(set_text, av_opt_set) \
+	CALL(messages, av_log_set_level)
+
+#define FILM_CALL(field, ffmpeg_name) {&film_library.field, #ffmpeg_name},
+static const struct { void *call; const char *name; } film_calls[] = {FILM_LIBRARY_CALLS(FILM_CALL)};
+#undef FILM_CALL
 
 /* The decoders' names; a film's track says which of the two for sound it needs. */
 static const char film_picture_name[] = "binkvideo";

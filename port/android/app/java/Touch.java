@@ -109,8 +109,8 @@ final class Touch {
                 dx += x - p.lastX;
                 dy += y - p.lastY;
             } else if (i == MOVE) {
-                pad.stick(0, (x - p.x) / p.radius);
-                pad.stick(1, (y - p.y) / p.radius);
+                pad.stick(Pad.LEFT_X, (x - p.x) / p.radius);
+                pad.stick(Pad.LEFT_Y, (y - p.y) / p.radius);
             }
             p.lastX = x;
             p.lastY = y;
@@ -129,10 +129,8 @@ final class Touch {
                 p.owner = -1;
                 if (canceled)
                     p.until = 0;
-                if (p == places[MOVE]) {
-                    pad.stick(0, 0);
-                    pad.stick(1, 0);
-                }
+                if (p == places[MOVE])
+                    centerMovement();
             }
         }
     }
@@ -178,8 +176,12 @@ final class Touch {
         fingers = 0;
         turning = false;
         dx = dy = 0;
-        pad.stick(0, 0);
-        pad.stick(1, 0);
+        centerMovement();
         pad.look(0, 0);
+    }
+
+    private void centerMovement() {
+        pad.stick(Pad.LEFT_X, 0);
+        pad.stick(Pad.LEFT_Y, 0);
     }
 }

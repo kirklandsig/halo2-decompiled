@@ -64,7 +64,7 @@ static const unsigned long copy_32bit_high_bit = 0x80000000ul | 3;
 
 int main()
 {
-	/* Both opens use the same missing film. The "large" case sets the map-copy flags. */
+	/* Two opens ask for the same missing film, the "large" one with the map-copy flags. A third one gives no name. */
 	bink_playback_register_memory_callbacks();
 	CHECK("initialized without a movie", g_movie_player_state.initialized && !bink_playback_has_open_movie());
 	CHECK("callbacks taken", BinkSetMemory(get_memory, put_memory) == 0);

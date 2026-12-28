@@ -25,6 +25,7 @@
 #include "../runtime/host_input.h"
 #include "film_file.h"
 #include "movie_decoder.h"
+#include "film_report.h"
 
 #define FILM_DEVICE_CALL(name, bytes) extern __typeof__(name) name PORT_SYMBOL(name, "_" #name "@" #bytes) FILM_OPTIONAL
 FILM_DEVICE_CALL(IDirectSound_CreateSoundStream, 16);
@@ -35,7 +36,6 @@ extern __typeof__(port_host_fault_stack) port_host_fault_stack FILM_OPTIONAL;
 extern __typeof__(sound_output_active) sound_output_active FILM_OPTIONAL;
 extern __typeof__(sound_output_behind) sound_output_behind FILM_OPTIONAL;
 extern __typeof__(port_gamepad_film) port_gamepad_film FILM_OPTIONAL;
-extern __typeof__(port_gamepad_down) port_gamepad_down FILM_OPTIONAL;
 
 /* Keep the unused entries so the stream methods occupy the same
    slots as in the game. On x86 each call takes the stream in ECX. */
@@ -159,46 +159,6 @@ static struct film *film_from_handle(void *movie)
     return movie && film_replace_handle(movie, movie) ? movie : NULL;
 }
 
-/* Reports each failure once per film name and limits the total number of reports.
-   The idle menu keeps trying to open the same film. */
-static void film_report_once(const char *name, const char *why)
-{
-    static struct { uint32_t name; const char *why; } said[32];
-    static unsigned count;
-    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-    uint32_t hash = 2166136261u;
-    const char *p;
-    unsigned i;
-    int fresh = 1;
-    for (p = name; *p; ++p)
-        hash = (hash ^ (uint8_t)*p) * 16777619u;
-    pthread_mutex_lock(&lock);
-    for (i = 0; i < count; ++i)
-        if (said[i].name == hash && said[i].why == why)
-            fresh = 0;
-    if (fresh && count < sizeof(said) / sizeof(said[0])) {
-        said[count].name = hash;
-        said[count].why = why;
-        ++count;
-    } else {
-        fresh = 0;
-    }
-    pthread_mutex_unlock(&lock);
-    if (fresh)
-        fprintf(stderr, "film: %s: %s\n", name, why);
-}
-
-/* Explains the loading screen and dark picture at startup if the first call reports a missing film
-   or unavailable decoders. */
-static void film_report_start(int missing)
-{
-    static int said;
-    if (!__atomic_exchange_n(&said, 1, __ATOMIC_RELAXED) && missing)
-        fprintf(stderr,
-                "film: with no film to show, each start has the game's loading screen for some seconds, and then "
-                "a dark picture before the title: that is as it should be\n");
-}
-
 enum { film_alignment = 16 };
 
 /* Allocates zeroed, aligned memory for the film player.
@@ -223,20 +183,18 @@ static double film_host_seconds(void)
     return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
 }
 
-/* For an early close, record the last buttons the game saw.
-   Limit reports because the menu plays its film repeatedly. */
-static void film_report_early_close(const struct film *film)
+/* Reports how far the game played the film, as it closes it. */
+static void film_report_close(struct film *film)
 {
-    static unsigned said;
-    char down[200] = "";
-    int count = 0;
-    if (film->ended || film->wrapped || __atomic_fetch_add(&said, 1, __ATOMIC_RELAXED) >= 20)
-        return;
-    if (film_has(port_gamepad_down))
-        count = port_gamepad_down(down, sizeof(down));
-    fprintf(stderr, "film: %s: the game closed it at picture %u of %u, %.1f s after it opened it; buttons down: %s\n",
-            film->name, film->record.number, film->record.frames, film_host_seconds() - film->opened,
-            count ? down : "none");
+    double seconds = film_host_seconds() - film->opened, sound = -1;
+    if (film->stream) {
+        pthread_mutex_lock(&film->lock);
+        sound = (double)film->played / film->file.track_rate;
+        pthread_mutex_unlock(&film->lock);
+    }
+    if (!film->ended && !film->wrapped)
+        film_report_early_close(film->name, film->record.number, film->record.frames, seconds);
+    film_note_closed(film->name, film->wrapped ? film->record.frames : film->record.number, seconds, sound);
 }
 
 /* ---- Sound queue and device ---- */
@@ -444,9 +402,6 @@ static LONG film_level(long volume)
     return level < -10000.0 ? -10000 : (LONG)(level - 0.5);
 }
 
-void *__stdcall bink_on_direct_sound_open(void *device)
-    __asm__("?bink_on_direct_sound_open@@Y" PORT_CC("G") "PAXPAX@Z");
-
 /* Send the selected speakers to the stream. Keep PORT_STORE in each caller so the app
    names that caller if the address does not fit. */
 static void film_apply_outputs(struct film *film, PORT_ADDRESS(DSMIXBINVOLUMEPAIR *) pairs)
@@ -455,33 +410,35 @@ static void film_apply_outputs(struct film *film, PORT_ADDRESS(DSMIXBINVOLUMEPAI
     IDirectSoundStream_SetMixBins(film->stream, &outputs);
 }
 
-/* Opens the first track's decoder and sound stream and adds the space
-   for the sound queue to *buffer_bytes.
-   If either fails to open, the film plays without sound and the queue
-   takes no space. */
-static void film_sound_make(struct film *film, size_t *buffer_bytes)
+/* Returns 1 if the player can try to open the film's sound. That takes a sound track, an output the mixer's sound goes to,
+   and a device and an opener from the game, with the device's stream calls in the program. The app's report says why a film
+   with a track is silent.
+   The game has one opener, bink_on_direct_sound_open. In an app and on the Mac it gives the address of a function
+   in front of that one, so any address stands for the game's sound. */
+static int film_may_sound(const struct film *film)
+{
+    if (!film->file.tracks)
+        return 0;
+    /* Without an output the mixer counts time asleep. Keep the pictures
+       on the film's clock alone. */
+    if (film_has(sound_output_active) && !sound_output_active()) {
+        film_note(film->name, "the game's sound goes nowhere: the film is silent");
+        return 0;
+    }
+    if (film_sound_device && film_sound_opener &&
+        film_has(IDirectSound_CreateSoundStream) && film_has(IDirectSoundStream_Pause) &&
+        film_has(IDirectSoundStream_SetMixBins) && film_has(IDirectSoundStream_SetMixBinVolumes))
+        return 1;
+    film_report_once(film->name, "the game has no sound device for it: the film is silent");
+    return 0;
+}
+
+/* Makes the stream for the film's sound, which film_sound_start pauses. Returns 1 if the device gives one. */
+static int film_stream_make(struct film *film)
 {
     WAVEFORMATEX format;
     DSSTREAMDESC description;
-#ifdef __aarch64__
-    DWORD stream = 0;
-#endif
-    const char *why = NULL;
-    /* Without an output the mixer counts time asleep. Keep the pictures
-       on the film's clock alone. */
-    if (film_has(sound_output_active) && !sound_output_active())
-        return;
-    film->channels = film->file.track_flags & film_track_stereo ? 2 : 1;
-#ifdef __APPLE__
-    /* On the Mac the game passes the address of a stub for bink_on_direct_sound_open.
-       It registers no other opener, so a non-NULL address is enough. */
-    if (!film->file.tracks || !film_sound_device || !film_sound_opener ||
-#else
-    if (!film->file.tracks || !film_sound_device || film_sound_opener != (void *)bink_on_direct_sound_open ||
-#endif
-        !film_has(IDirectSound_CreateSoundStream) || !film_has(IDirectSoundStream_Pause) ||
-        !film_has(IDirectSoundStream_SetMixBins) || !film_has(IDirectSoundStream_SetMixBinVolumes))
-        return; /* a film without sound, or a game without a sound device */
+    PORT_ADDRESS(LPDIRECTSOUNDSTREAM) stream = 0;
     memset(&format, 0, sizeof(format));
     format.wFormatTag = WAVE_FORMAT_PCM;
     format.nChannels = (WORD)film->channels;
@@ -492,27 +449,32 @@ static void film_sound_make(struct film *film, size_t *buffer_bytes)
     memset(&description, 0, sizeof(description));
     description.dwMaxAttachedPackets = film_slots;
     description.lpwfxFormat = PORT_STORE(&format);
+    if (IDirectSound_CreateSoundStream((LPDIRECTSOUND)film_sound_device, &description, &stream, NULL) != S_OK)
+        return 0;
+    film->stream = PORT_LOAD(LPDIRECTSOUNDSTREAM, stream);
+    return film->stream != NULL;
+}
+
+/* Opens the first track's decoder and sound stream and adds the space
+   for the sound queue to *buffer_bytes.
+   If either fails to open, the film plays without sound and the queue
+   takes no space. */
+static void film_sound_make(struct film *film, size_t *buffer_bytes)
+{
+    const char *why = NULL;
+    if (!film_may_sound(film))
+        return;
+    film->channels = film->file.track_flags & film_track_stereo ? 2 : 1;
     if (!film_sound_open(&film->sounds, film->file.tag, film->file.track_rate, film->channels,
                          film->file.track_flags & film_track_cosine))
         why = "the decoder does not take its sound: the film is silent";
-#ifdef __aarch64__
-    else if (IDirectSound_CreateSoundStream((LPDIRECTSOUND)film_sound_device, &description, &stream, NULL) != S_OK ||
-             !stream)
-#else
-    else if (IDirectSound_CreateSoundStream((LPDIRECTSOUND)film_sound_device, &description,
-                                             &film->stream, NULL) != S_OK ||
-             !film->stream)
-#endif
+    else if (!film_stream_make(film))
         why = "the sound device does not take its sound: the film is silent";
     if (why) {
-        film->stream = NULL;
         film_decoder_close(&film->sounds);
         film_report_once(film->name, why);
         return;
     }
-#ifdef __aarch64__
-    film->stream = PORT_LOAD(LPDIRECTSOUNDSTREAM, stream);
-#endif
     /* the two front speakers at full level until the game says otherwise */
     film->outputs[0].dwMixBin = 0;
     film->outputs[1].dwMixBin = 1;
@@ -653,6 +615,22 @@ static void film_rewind(struct film *film)
     film_sound_start(film);
 }
 
+/* Gives the film's memory back by the callback that the game had registered when the film opened. */
+static void film_release_game_memory(struct film *film)
+{
+    void (__stdcall *release)(void *) = film->release;
+    void *buffers = film->buffers_block, *block = film->block;
+#ifdef PORT_APP
+    PORT_APP_WORD(buffers);
+    PORT_APP_WORD(block);
+#endif
+    if (!release)
+        return;
+    if (buffers)
+        release(buffers);
+    release(block);
+}
+
 /* Stops the sound and releases the stream, decoders, files, lock and film memory.
    It also handles a partially opened film. */
 static void film_end(struct film *film)
@@ -666,16 +644,7 @@ static void film_end(struct film *film)
     if (film->lock_ready)
         pthread_mutex_destroy(&film->lock);
     if (film->from_game) {
-        void (__stdcall *release)(void *) = film->release;
-        void *buffers = film->buffers_block, *block = film->block;
-#ifdef PORT_APP
-		PORT_APP_WORD(buffers);
-		PORT_APP_WORD(block);
-#endif
-        if (release && buffers)
-            release(buffers);
-        if (release)
-            release(block);
+        film_release_game_memory(film);
     } else {
         free(film->buffers_block);
         free(film->block);
@@ -707,6 +676,8 @@ void __stdcall bink_register_sound_opener(void *open, void *device)
 
 /* The game passes this address to select the sound device.
    film_sound_make opens the stream when the film opens. */
+void *__stdcall bink_on_direct_sound_open(void *device)
+    __asm__("?bink_on_direct_sound_open@@Y" PORT_CC("G") "PAXPAX@Z");
 void *__stdcall bink_on_direct_sound_open(void *device)
 {
     (void)device;
@@ -785,6 +756,7 @@ void *__stdcall bink_open_movie(const char *name, DWORD flags)
     film->release = film_releaser;
     film->file = file;
     snprintf(film->name, sizeof(film->name), "%s", name);
+    film_note_file(film->name, &film->file);
     why = film_prepare(film);
     if (why)
         goto bad;
@@ -793,6 +765,7 @@ void *__stdcall bink_open_movie(const char *name, DWORD flags)
         goto bad;
     film->opened = film_host_seconds();
     film_report_start(0);
+    film_note_opened(film->name);
     if (film_has(port_gamepad_film))
         port_gamepad_film(1);
     film_sound_start(film);
@@ -975,7 +948,7 @@ void __stdcall bink_close_decoder(void *movie) __asm__("?bink_close_decoder@@Y" 
 void __stdcall bink_close_decoder(void *movie)
 {
     if (movie && film_replace_handle(movie, NULL)) {
-        film_report_early_close(movie);
+        film_report_close(movie);
         if (film_has(port_gamepad_film))
             port_gamepad_film(0);
         film_end(movie);

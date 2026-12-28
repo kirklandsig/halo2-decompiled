@@ -21,9 +21,10 @@ import menu_plans
 import menu_report
 import menu_screens
 import online_host_test
-from menu_copies import Copy, png_of_bmp, profile_accounts
+from menu_copies import PROFILE_FILE_ACCOUNT, PROFILE_FILE_NAME, Copy, png_of_bmp, profile_accounts
 from menu_planner import Planner
-from menu_screens import DIALOG_END_GAME, DIALOG_LEAVE, PROFILE_LIST, RESULTS_SCREEN, SESSION_POST_GAME
+from menu_screens import (
+    DIALOG_END_GAME, DIALOG_LEAVE, PROFILE_LIST, RESULTS_SCREEN, SESSION_IN_GAME, SESSION_MARK, SESSION_POST_GAME)
 
 
 class OnlineTools(unittest.TestCase):
@@ -116,15 +117,17 @@ class OnlineTools(unittest.TestCase):
                                     ("c", "last\0ignored", b"\xff\0".ljust(16, b"x"))):
             folder = self.folder / "u" / slot
             folder.mkdir(parents=True)
-            (folder / "profile").write_bytes(bytes(8) + name.encode("utf-16-le").ljust(64, b"\0") + account)
+            settings = bytes(PROFILE_FILE_NAME)
+            name_field = name.encode("utf-16-le").ljust(PROFILE_FILE_ACCOUNT - PROFILE_FILE_NAME, b"\0")
+            (folder / "profile").write_bytes(settings + name_field + account)
         self.assertEqual(profile_accounts(self.folder), [("é" * 32, "0123456789abcdef"), ("last", "\ufffd")])
 
     def test_profile_file_changes_in_drive_order(self):
-        self.copy.profiles_start = [("same", "A"), ("lost", "B"), ("changed", "C")]
+        self.copy.profiles_start = [("same", "A"), ("deleted", ""), ("lost", "B"), ("changed", "C")]
         end = [("lost", ""), ("new", ""), ("same", "A"), ("changed", "D")]
         with patch.object(menu_report, "profile_accounts", return_value=end):
             line, = menu_report.summarise_profile_files(self.copy)
-            self.assertTrue(line.endswith("(lost forgot B; new is new; changed now remembers D)"), line)
+            self.assertTrue(line.endswith("(lost forgot B; new is new; changed now remembers D; deleted is gone)"), line)
             self.copy.profiles_start = end
             self.assertTrue(menu_report.summarise_profile_files(self.copy)[0].endswith(", the same"))
 
@@ -202,19 +205,20 @@ class OnlineTools(unittest.TestCase):
         self.assertEqual(self.pad.read_text(), "press a-button 2\n")
 
     def test_list_move_limits(self):
-        # Profiles can scroll through the pool. Accounts count only visible rows.
+        # Two moves for each item, and two more. Profiles can scroll through the pool. Accounts count only visible rows.
+        limit_for_four_profiles, limit_for_two_accounts = 10, 6
         items = [dict(index=i, name=str(i), account="", kind="account") for i in range(2)]
         view = dict(items=items, focus=0, data=4)
         self.plan.read_list = lambda: view
         self.plan.profile_name = "1"
-        self.plan.profile_moves = 9
+        self.plan.profile_moves = limit_for_four_profiles - 1
         self.plan.profile_read(1, [PROFILE_LIST])
-        self.assertEqual(self.plan.profile_moves, 10)
+        self.assertEqual(self.plan.profile_moves, limit_for_four_profiles)
         self.plan.profile_read(2, [PROFILE_LIST])
         self.assertEqual(self.plan.stopped, 1)
         plan = Planner(self.copy, [("accounts", 2, "a-button", 2)], self.pad)
         plan.read_accounts = lambda: view
-        plan.account_moves = 6
+        plan.account_moves = limit_for_two_accounts
         plan.accounts_step(3, [menu_screens.PROFILE_ACCOUNTS], True, 2, {})
         self.assertEqual(plan.stopped, 1)
         self.assertEqual(self.pad.read_text(), "tap dpad-down\n")
@@ -238,15 +242,15 @@ class OnlineTools(unittest.TestCase):
         self.assertEqual(self.plan.stopped, 1)
 
     def test_results_taps(self):
-        history = {"client": {"=state 4": 0, RESULTS_SCREEN: 0}}
+        history = {"client": {SESSION_MARK % SESSION_POST_GAME: 0, RESULTS_SCREEN: 0}}
         for i in range(4):
             self.plan.results_step(i * menu_plans.CHANGE_WAIT, [RESULTS_SCREEN], history, 0)
         self.assertEqual(self.pad.read_text(), "tap b-button\n" * 3)
         self.assertEqual(self.plan.stopped, 1)
 
     def test_play_times_and_early_results(self):
-        playing = {"client": {"=state 3": 0}}
-        ended = {"client": {"=state 4": 9}}
+        playing = {"client": {SESSION_MARK % SESSION_IN_GAME: 0}}
+        ended = {"client": {SESSION_MARK % SESSION_POST_GAME: 9}}
         for step, following, advanced in [(("in-game", 60), [], 1), (("in-game", 60), [("end-game",)], 2),
                                           (("in-game", 60), [("results", 0)], 1), (("fight",), [], 1)]:
             plan = Planner(self.copy, [step] + following, self.pad)
@@ -301,26 +305,40 @@ class OnlineTools(unittest.TestCase):
             self.assertIn("not the results' question", plan.notes[-1][1])
             self.assertFalse(self.pad.exists())
 
+    def browser_plan(self):
+        """A plan that chooses system link in the main menu and expects its browser."""
+        return Planner(self.copy, [("menu", 3), ("expect", "browser", 2)], self.pad)
+
+    @staticmethod
+    def miss_browser(plan, t):
+        """Take the plan to the step that expects the browser, with the main menu still on the screen."""
+        plan.index = 1
+        plan.expect_step(t, ["c_main_menu_screen"], True, "browser", 2)
+
     def test_menu_choice_retries_are_shared(self):
         main = ["c_main_menu_screen"]
-        plan = Planner(self.copy, [("menu", 3), ("expect", "browser", 2)], self.pad)
-        for _ in range(3):
-            plan.index = 1
-            plan.expect_step(1, main, True, "browser", 2)
+        plan = self.browser_plan()
+        for _ in range(menu_plans.MENU_CHOICE_RETRIES):
+            self.miss_browser(plan, 1)
             self.assertEqual(plan.index, 0)
             self.assertIsNone(plan.stopped)
         plan.menu = ["chosen", main, 1]
         plan.menu_step(2, ["c_settings_screen"], {}, 3, True)
+        failures = menu_plans.MENU_CHOICE_RETRIES + 1
         self.assertEqual(plan.stopped, 1)
-        self.assertEqual(plan.menu_choice_failures, 4)
+        self.assertEqual(plan.menu_choice_failures, failures)
+        self.assertEqual(plan.notes[-1][1], "main menu: item 4 chosen in place of 3, the menu's failure number %d: "
+                                            "the plan stops at step 1" % failures)
 
     def test_expected_screen_exhausts_retries(self):
-        plan = Planner(self.copy, [("menu", 3), ("expect", "browser", 2)], self.pad)
-        for attempt in range(4):
-            plan.index = 1
-            plan.expect_step(attempt, ["c_main_menu_screen"], True, "browser", 2)
+        plan = self.browser_plan()
+        failures = menu_plans.MENU_CHOICE_RETRIES + 1
+        for attempt in range(failures):
+            self.miss_browser(plan, attempt)
         self.assertEqual(plan.stopped, 2)
-        self.assertEqual(plan.menu_choice_failures, 4)
+        self.assertEqual(plan.menu_choice_failures, failures)
+        self.assertEqual(plan.notes[-1][1],
+                         "browser not shown, the menu's failure number %d: the plan stops at step 2" % failures)
         self.assertFalse(self.pad.exists())
 
     def test_retry_last_menu(self):
@@ -351,7 +369,7 @@ class OnlineTools(unittest.TestCase):
 
     def test_session_marks(self):
         self.assertIsNone(menu_screens.session_state({"=leads": 0}))
-        self.assertEqual(menu_screens.session_state({"=leads": 0, "=state 3": 5}), 3)
+        self.assertEqual(menu_screens.session_state({"=leads": 0, SESSION_MARK % SESSION_IN_GAME: 5}), SESSION_IN_GAME)
 
     def test_linux_stack_and_steps(self):
         frame = "port link: frame 0x%08x"

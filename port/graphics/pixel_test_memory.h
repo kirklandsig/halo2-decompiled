@@ -192,14 +192,13 @@ static void test_depth_buffer_read_as_colours(void)
 	for (long y = 0; y < 32; y++)
 		for (long x = 0; x < 64; x++)
 		{
-			DWORD wanted = ((DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch))[x];
+			DWORD const wanted = locked_row(locked, y)[x];
 			DWORD const got = read_pixel(200 + x, 100 + y);
 			if (got != wanted)
 				record_depth_mismatch(&errors, got, wanted);
 		}
 	/* the two cleared values are both in the corner read */
-	bool const read = errors.wrong == 0 && ((DWORD const *)locked.pBits)[0] != ((DWORD const *)((BYTE const *)locked.pBits +
-		10 * locked.Pitch))[20];
+	bool const read = errors.wrong == 0 && locked_row(locked, 0)[0] != locked_row(locked, 10)[20];
 	TEST_CHECK("pixel", g_computing ? "the depth buffer's memory read as a 32-bit colour texture: each pixel holds the "
 		"depth buffer's word, the words made from the depth image on the host device, with no image copied to "
 		"the memory for the read" : "the depth buffer's memory read as a 32-bit colour texture: each pixel holds "
@@ -296,7 +295,7 @@ static bool strip_preserves_depth_words(D3DTexture *memory, DWORD const *depth_w
 	for (int y = 0; y < 32; y++)
 		for (int x = 0; x < 64; x++)
 		{
-			DWORD got = ((DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch))[x];
+			DWORD got = locked_row(locked, y)[x];
 			bool in_quad = x >= 8 && x < 24 && y >= 2 && y < 6;
 			DWORD wanted = in_quad ? 0xff3366ccu : depth_words[y * 64 + x];
 			bool const same = in_quad ? words_near(got, wanted) : got == wanted;
@@ -454,15 +453,11 @@ static void test_texture_written_between_draws(void)
 static void fill_busy_textures(D3DTexture *a, D3DTexture *b, D3DLOCKED_RECT *locked_a)
 {
 	D3DLOCKED_RECT locked_b;
-	D3DTexture_LockRect(a, 0, locked_a, NULL, 0);
+	*locked_a = fill_xy_texture(a, 0x20);
 	D3DTexture_LockRect(b, 0, &locked_b, NULL, 0);
 	for (long y = 0; y < 32; y++)
 		for (long x = 0; x < 64; x++)
-		{
-			((DWORD *)((BYTE *)locked_a->pBits + y * locked_a->Pitch))[x] = xy_texel(x, y, 0x20);
 			((DWORD *)((BYTE *)locked_b.pBits + y * locked_b.Pitch))[x] = yx_texel(x, y, 0x80);
-		}
-	D3DTexture_UnlockRect(a, 0);
 	D3DTexture_UnlockRect(b, 0);
 }
 
@@ -829,8 +824,7 @@ static void test_picture_averaged_often(void)
 	D3DTexture_LockRect(textures[AVERAGE_PASSES % 2], 0, &locked, NULL, 0);
 	for (DWORD y = 0; y < 32; y++)
 		for (DWORD x = 0; x < 64 - AVERAGE_PASSES; x++)
-			stays = stays && words_near(((DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch))[x],
-				0xff202020u + 0x010101u * x);
+			stays = stays && words_near(locked_row(locked, y)[x], 0xff202020u + 0x010101u * x);
 	D3DTexture_UnlockRect(textures[AVERAGE_PASSES % 2], 0);
 	for (int i = 0; i < 2; i++)
 	{

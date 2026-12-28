@@ -37,11 +37,6 @@ DWORD port_level_dword(unsigned char const *at)
 	return value;
 }
 
-unsigned port_level_word(unsigned char const *at)
-{
-	return at[0] | (unsigned)at[1] << 8;
-}
-
 struct port_level_table port_level_table_of(unsigned char const *at)
 {
 	struct port_level_table t;
@@ -61,7 +56,7 @@ unsigned char const *port_level_entry_of(struct port_level_table t, DWORD index,
 struct port_level_range port_level_range_of(unsigned char const *at)
 {
 	struct port_level_range r;
-	unsigned packed = port_level_word(at);
+	unsigned packed = port_word16(at);
 	r.first = packed & 0x1ff;
 	r.count = packed >> 9;
 	return r;
@@ -207,12 +202,12 @@ int port_level_bitmap(DWORD tag, DWORD index, DWORD *header, DWORD *size)
 	int width, height, depth, type, format, flags, extra_levels, most, side, linear, device_format;
 	if (!b)
 		return 0;
-	width = (short)port_level_word(b + 4);
-	height = (short)port_level_word(b + 6);
+	width = (short)port_word16(b + 4);
+	height = (short)port_word16(b + 6);
 	depth = (signed char)b[8];
-	type = (short)port_level_word(b + 0xa);
-	format = (short)port_level_word(b + 0xc);
-	flags = (int)port_level_word(b + 0xe);
+	type = (short)port_word16(b + 0xa);
+	format = (short)port_word16(b + 0xc);
+	flags = (int)port_word16(b + 0xe);
 	linear = (flags & PORT_BITMAP_LINEAR) != 0;
 	device_format = port_format_of_bitmap(format, linear);
 	if (width <= 0 || height <= 0 || device_format < 0)
@@ -234,7 +229,7 @@ int port_level_bitmap(DWORD tag, DWORD index, DWORD *header, DWORD *size)
 			side /= 4;
 		most = port_level_log(side > depth ? side : depth);
 	}
-	extra_levels = (short)port_level_word(b + 0x14);
+	extra_levels = (short)port_word16(b + 0x14);
 	if (extra_levels > most)
 		extra_levels = most;
 	if (extra_levels < 0)
@@ -248,7 +243,7 @@ int port_level_bitmap(DWORD tag, DWORD index, DWORD *header, DWORD *size)
    each need their own group. All other formats share group 0. */
 static int port_level_precision_group(unsigned char const *b)
 {
-	switch ((short)port_level_word(b + 0xc))
+	switch ((short)port_word16(b + 0xc))
 	{
 	case PORT_BITMAP_RGB565: return 1;
 	case PORT_BITMAP_ARGB1555: return 2;

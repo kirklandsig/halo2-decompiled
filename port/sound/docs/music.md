@@ -32,6 +32,16 @@ Then install the package for your release. For example, on Ubuntu 24.04:
 | openSUSE Tumbleweed; Leap 15.6 | `libavcodec62-32bit`; `libavcodec58_134-32bit` |
 | Arch | `lib32-ffmpeg` from the AUR |
 
+**Where a piece begins and ends.** The encoder put two empty frames, 0.093 s
+together, in front of each of the game's 485 pieces. The console's decoder left
+them out (0x38c440, as read by
+[halo2-xbox-libs](https://github.com/andrewnakas/halo2-xbox-libs)). A version
+of libavcodec may leave them out too, as those of FFmpeg 6.1 and 8.1 do, so
+`music_linux.c` asks for every frame and leaves the two out itself. At the end of
+a piece it sends one empty block, because the library keeps the last frame until
+another block comes. With
+`wmadmod.dll` the port takes what Windows gives.
+
 **Where the game switches music off.** The list of system link games and the
 lobby ask for silence (`main_menu_music_check_screen`). The game normally
 waits six seconds between changes, so a brief visit can leave the music playing.

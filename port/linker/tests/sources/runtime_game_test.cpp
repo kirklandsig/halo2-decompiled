@@ -476,6 +476,14 @@ static void t_strncmp(void)
 	}
 }
 
+/* Closes the game's file and then the host's, which it is compared with. If the game's fails to close, the host's stays open. */
+static void close_file_pair(FILE *mine, FILE *host)
+{
+	int r;
+	GAME_CALL(n_fclose, r = fclose(mine));
+	CHECK(n_fclose, r == 0 && port_test_host_fclose(host) == 0);
+}
+
 /* the launch file (src/game_loop.cpp): two words skipped, the third line
    read with its end; then a number scanned, a short read, and the end */
 static void t_launch_file(void)
@@ -515,14 +523,12 @@ static void t_launch_file(void)
 	CHECK(n_fgets, g == 0 && port_test_host_fgets(host_line, 255, host) == 0);
 	GAME_CALL(n_fscanf, r = fscanf(mine, skip));         /* the end: EOF, not 0 */
 	CHECK(n_fscanf, r == -1 && r == port_test_host_fscanf_none(host, skip));
-	GAME_CALL(n_fclose, r = fclose(mine));
-	CHECK(n_fclose, r == 0 && port_test_host_fclose(host) == 0);
+	close_file_pair(mine, host);
 	FILE *empty = port_test_host_fopen("runtime-empty.txt", "r");
 	FILE *host_empty = port_test_host_fopen("runtime-empty.txt", "r");
 	GAME_CALL(n_fscanf, r = fscanf(empty, skip));
 	CHECK(n_fscanf, r == -1 && r == port_test_host_fscanf_none(host_empty, skip));
-	GAME_CALL(n_fclose, r = fclose(empty));
-	CHECK(n_fclose, r == 0 && port_test_host_fclose(host_empty) == 0);
+	close_file_pair(empty, host_empty);
 	/* a file that ends before its third line: whatever the skip answers,
 	   the game's whole test finds no line, so it reads no name */
 	static const char *const shorts[] = { "", "map_name", "map_name\r\n", "map_name\r\nscenario", "map_name\r\nscenario\r\n" };
@@ -590,6 +596,9 @@ static void check_flushed_bytes(FILE *mine, FILE *host)
 	CHECK(n_fflush, r == 0 && r == port_test_host_fflush(host));
 	FILE *peek = port_test_host_fopen("runtime-debug-a.bin", "rb");
 	char bytes[16];
+	CHECK(n_fflush, peek != 0);
+	if (!peek)
+		return;
 	GAME_CALL(n_fread, n = fread(bytes, 1, 16, peek));
 	CHECK(n_fflush, n == 10 && same_bytes(bytes, "01XY456789", 10));
 	GAME_CALL(n_fclose, r = fclose(peek));
@@ -637,14 +646,14 @@ static void t_debug_files(void)
 		return;
 	write_and_seek(mine, host);
 	check_flushed_bytes(mine, host);
-	int r;
-	GAME_CALL(n_fclose, r = fclose(mine));
-	CHECK(n_fclose, r == 0 && port_test_host_fclose(host) == 0);
+	close_file_pair(mine, host);
 	mine = port_test_host_fopen("runtime-debug-a.bin", "rb");
 	host = port_test_host_fopen("runtime-debug-b.bin", "rb");
+	CHECK(n_fread, mine != 0 && host != 0);
+	if (!mine || !host)
+		return;
 	check_debug_reads(mine, host);
-	GAME_CALL(n_fclose, r = fclose(mine));
-	CHECK(n_fclose, r == 0 && port_test_host_fclose(host) == 0);
+	close_file_pair(mine, host);
 }
 
 /* Formats text in a buffer by passing a variable argument list to vsprintf, as the game
@@ -961,6 +970,17 @@ static void t_divide(void)
 	LINUX_CHECK(l_udivdi3, u == 0x5555555555555555ULL);
 }
 
+/* Whether the report has a line for this name of Linux's. floorf has one with clang alone, since GCC writes the function out
+   in place and never calls it (t_floorf). */
+static bool linux_name_is_reported(int n)
+{
+#if defined(__clang__)
+	return true;
+#else
+	return n != l_floorf;
+#endif
+}
+
 static void t_linux_names(void)
 {
 	t_floorf();
@@ -972,10 +992,8 @@ static void t_linux_names(void)
 	linux_calls[l_cxa_atexit] = 2;
 	LINUX_CHECK(l_cxa_atexit, first_static.name[0] == 'f' && second_static.name[0] == 's');
 	for (int n = 0; n < l_count; n++) {
-#if !defined(__clang__)
-		if (n == l_floorf)
-			continue;       /* not this compiler's call (t_floorf) */
-#endif
+		if (!linux_name_is_reported(n))
+			continue;
 		bool counted = n == l_pure_virtual ? linux_calls[n] == 0 : linux_calls[n] > 0;
 		char status[96];
 		const char *success = 0;

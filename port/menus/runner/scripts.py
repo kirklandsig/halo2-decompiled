@@ -11,10 +11,8 @@ from runner.screens import MAIN_MENU
 from saves import HARMS
 
 # the options that a script's '# menus:' line may give, and how many values each takes
-SCRIPT_OPTIONS = {"--seconds": 1, "--tag": 1, "--env": 1, "--link-arg": 1, "--graphics": 1,
-                  "--port-opt": 1, "--every": 1, "--online-loopback": 1, "--cache": 1,
-                  "--game-start": 0, "--preferences": 1, "--ends": 1, "--saves": 1, "--saves-new": 1,
-                  "--saves-harm": 1, "--saves-given": 1, "--campaign": 0}
+SCRIPT_OPTIONS = {"--seconds": 1, "--tag": 1, "--env": 1, "--online-loopback": 1, "--cache": 1, "--game-start": 0,
+                  "--preferences": 1, "--ends": 1, "--saves": 1, "--saves-new": 1, "--saves-harm": 1, "--campaign": 0}
 DEFAULTS = {"seconds": 300.0, "tag": "menus", "every": 3.0}
 # --ends gives the expected final screen, by default the main menu (0x6).
 # 'any' skips the screen check. 'dashboard:REASON' expects the game to request the dashboard and exit.

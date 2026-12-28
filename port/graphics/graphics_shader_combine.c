@@ -292,9 +292,9 @@ static void port_fragment_dot_stage(struct port_fragment *f, DWORD stage, int re
 	int c;
 	port_shader_dot_vector(s, f->regs[PORT_REG_T0 + key->input_textures[stage]], key->dot_mappings[stage], vectors[stage]);
 	dots[stage] = port_shader_dot3(s, f->loaded[2 + stage], vectors[stage]);
-	if (!reads || mode == 17)
+	if (!reads || mode == PORT_MODE_DOT)
 		return;
-	if (mode == 9)
+	if (mode == PORT_MODE_DOT_FLAT)
 	{
 		f->lods[stage] = port_shader_lookup_lod(f, stage, mode, (uint32_t const (*)[3])vectors);
 		port_shader_sample_flat(f, stage, dots[1], dots[2], t);
@@ -302,7 +302,7 @@ static void port_fragment_dot_stage(struct port_fragment *f, DWORD stage, int re
 	}
 	normal[0] = dots[1];
 	normal[1] = dots[2];
-	if (mode == 11)
+	if (mode == PORT_MODE_DOT_CUBE)
 	{
 		port_shader_dot_vector(s, f->regs[PORT_REG_T0 + key->input_textures[3]], key->dot_mappings[3], vectors[3]);
 		normal[2] = port_shader_dot3(s, f->loaded[5], vectors[3]);
@@ -327,6 +327,19 @@ static void port_fragment_dot_stage(struct port_fragment *f, DWORD stage, int re
 	}
 }
 
+/* Write the read of a volume at the stage's first three coordinates times OVER, which port_fragment_over_q makes: one over q,
+   or 1 where q is 0. The IDs of the texel's four parts go into T. */
+static void port_shader_sample_volume(struct port_fragment *f, DWORD stage, uint32_t const coord[4], uint32_t over,
+	uint32_t t[4])
+{
+	struct port_spirv *s = &f->s;
+	uint32_t const place[3] = { port_mul(s, coord[0], over), port_mul(s, coord[1], over), port_mul(s, coord[2], over) };
+	if (port_light_filters(f, stage))
+		port_light_sample(f, stage, place, PORT_LIGHT_VOLUME, t);
+	else
+		port_shader_sample_lod(f, stage, PORT_LIGHT_VOLUME, place[0], place[1], place[2], t);
+}
+
 /* a texture stage (port_pixel_shade): its texel into its register. dots and
    vectors: the dot products and the vectors of the stages so far */
 static void port_fragment_stage(struct port_fragment *f, DWORD stage, uint32_t dots[PORT_TEXTURE_STAGES],
@@ -340,39 +353,32 @@ static void port_fragment_stage(struct port_fragment *f, DWORD stage, uint32_t d
 	int c;
 	switch (mode)
 	{
-	case 1:   /* flat */
-	case 2:   /* volume */
+	case PORT_MODE_FLAT:
+	case PORT_MODE_VOLUME:
 		if (reads)
 		{
 			/* Both modes use a flat shadow map for depth comparisons. */
 			uint32_t over = port_fragment_over_q(s, coord[3]);
 			if (key->shadow_functions[stage])
 				port_shader_sample_shadow(f, stage, coord, over, t);
-			else if (mode == 1)
+			else if (mode == PORT_MODE_FLAT)
 				port_shader_sample_flat(f, stage, port_mul(s, coord[0], over), port_mul(s, coord[1], over), t);
-			else if (port_light_filters(f, stage))
-			{
-				uint32_t const place[3] = { port_mul(s, coord[0], over), port_mul(s, coord[1], over),
-					port_mul(s, coord[2], over) };
-				port_light_sample(f, stage, place, PORT_LIGHT_VOLUME, t);
-			}
 			else
-				port_shader_sample_lod(f, stage, PORT_LIGHT_VOLUME, port_mul(s, coord[0], over),
-					port_mul(s, coord[1], over), port_mul(s, coord[2], over), t);
+				port_shader_sample_volume(f, stage, coord, over, t);
 		}
 		break;
-	case 3:
+	case PORT_MODE_CUBE:
 		if (reads)
 		{
 			f->lods[stage] = port_shader_lookup_lod(f, stage, mode, (uint32_t const (*)[3])vectors);
 			port_shader_sample_cube(f, stage, coord, t);
 		}
 		break;
-	case 4:
+	case PORT_MODE_COORDINATES:
 		for (c = 0; c < 4; c++)
 			t[c] = port_clamp_between(s, coord[c], 0.0f, 1.0f);
 		break;
-	case 6:
+	case PORT_MODE_BUMP:
 		/* the water (graphics_pixel.c's port_pixel_push): a flat texture at the stage's own
 		   place over q, moved by the pair an earlier stage read (its blue the first, its
 		   green the second) turned by the stage's four numbers */
@@ -393,7 +399,7 @@ static void port_fragment_stage(struct port_fragment *f, DWORD stage, uint32_t d
 			f->level_place[0] = f->level_place[1] = 0;
 		}
 		break;
-	case 17: case 9: case 11: case 12:
+	case PORT_MODE_DOT: case PORT_MODE_DOT_FLAT: case PORT_MODE_DOT_CUBE: case PORT_MODE_REFLECTION:
 		port_fragment_dot_stage(f, stage, reads, dots, vectors);
 		break;
 	default:

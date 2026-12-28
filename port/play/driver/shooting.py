@@ -196,10 +196,10 @@ class Shooting:
     def throw(self, f, tick, pos, d, a):
         """The button for a grenade, at two enemies or more together or at a strong one, 2.5 to 7 away and no friend by
         them. Else None. On the platform, 4.5 to 7 away. None at a swarm, which runs out from under it, nor with a
-        weapon in the left hand, whose trigger it is."""
+        weapon in the left hand, whose trigger it is, nor where it would come back from the crates before the unit."""
         s, others = self.s, self.s.get("actors") or ()
         if s.get("left") or a.squad == SWARM or not (2.5 if s.get("on_deck") is None else 4.5) <= d <= 7.0 or \
-                f.get("throws", 0) >= THROWS or not due(s, "threw", tick, THROW_EVERY):
+                f.get("throws", 0) >= THROWS or not due(s, "threw", tick, THROW_EVERY) or self.behind_crates(pos):
             return None
         crowd = sum(1 for b in others if self.enemy(b.team) and b.squad != SWARM and math.dist(b.place, a.place) <= 2.0)
         strong = d >= 3.0 and (self.left_of(a) or 0.0) >= 1.5

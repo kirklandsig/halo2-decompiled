@@ -72,8 +72,7 @@ static uint32_t word_of_bits(uint32_t bits)
 	uint32_t const exponent = bits >> 23 & 255;
 	uint32_t const significand = (bits & 0x7fffffu) | 0x800000u;
 	uint32_t const shift_count = 126 - exponent;
-	uint32_t const shift = shift_count <= 24 ? shift_count : 31;
-	uint32_t const depth = shift_count <= 24 ? (significand + ((1u << shift) >> 1)) >> shift : 0;
+	uint32_t const depth = shift_count <= 24 ? (significand + ((1u << shift_count) >> 1)) >> shift_count : 0;
 	if (bits == 0 || bits > 0x7f800000u)
 		return 0;
 	return exponent >= 127 ? PORT_DEPTH_MAX : depth;

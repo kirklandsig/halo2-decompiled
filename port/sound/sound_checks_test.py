@@ -15,7 +15,9 @@ from test_bench import Recording, c_source_names, linux_link_command
 from test_build import LINK
 from test_clock import device_problems, sound_problems, split_devices, threads_match
 from test_levels import first_audible_frame
-from test_lost_hosts import LOST_FRAMES, UNANSWERED, Steps, found_line, left_behind, lost_device, lost_line, write_held_up
+from test_lost_hosts import (
+    BEFORE_SECOND_WRITE_FRAMES, LOST_FRAMES, UNANSWERED, Steps, found_line, left_behind, lost_device, lost_line,
+    write_held_up)
 from test_numbers import count_returns, decay_time
 from test_outputs import check_silent_outputs, mixer_through, replay_problems, start_follow_tests
 from test_queue import Drifted, reported, sent_in_order, split_dry_spells
@@ -89,9 +91,12 @@ class SoundChecks(unittest.TestCase):
         self.assertEqual(steps.problems, ["opened, then active: [True, True, False], not [True, True, True]"])
 
     def test_playback_through_second_write(self):
-        writes = ["WROTE 1 0 48001 1", "WROTE 1 48001 48003 1"]
-        for frames, whole, passes in (([], False, False), ([0, 48002], False, False), ([1, 48002], False, True),
-                                      ([1, 48002], True, False), ([48001], False, False), ([48001, 48002], True, True)):
+        # The second write has two frames. Frame 0 is one too early to be heard with them, and frame 1 is not.
+        first = BEFORE_SECOND_WRITE_FRAMES + 1
+        last = first + 1
+        writes = [f"WROTE 1 0 {first} 1", f"WROTE 1 {first} {last + 1} 1"]
+        for frames, whole, passes in (([], False, False), ([0, last], False, False), ([1, last], False, True),
+                                      ([1, last], True, False), ([first], False, False), ([first, last], True, True)):
             run = SimpleNamespace(stdout=writes, numbers=lambda: frames, counts=lambda kind: (0, 0), stderr=[])
             steps = Steps(run, "alsa")
             steps.plays_through_second_write(whole)

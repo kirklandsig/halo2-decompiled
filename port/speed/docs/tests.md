@@ -35,7 +35,7 @@ finds a difference or had nothing to compare.
 
 | Test | What it proves |
 | --- | --- |
-| `host/level_bound_test.c` | where the bound says "level 0 over the whole triangle", the pixels' own levels are 0: all of a small box, 600 of a larger one; each case stands at the bound's very edge; flat textures and cube maps |
+| `host/level_bound_test.c` | where the bound says "level 0 over the whole triangle", the pixels' own levels are 0: every pixel of a box of fewer than 600, else 600 looks along the edges and across it; each case stands at the bound's very edge; flat textures and cube maps |
 | `host/wide_reads_test.c` | eight reads at once give the bits of eight single ones, for every format, address mode and filter; volumes in every address mode, inside and past their borders, against the plain read; a cube map's reads are counted by their levels; a kept level is worked out again when its bytes change and is never stale; a notice that some memory may change marks the kept levels over it and no others |
 | `host/card_bytes_test.c` | a texture's level straight to bytes for the graphics card, each of the 14 kinds, against the decoded values over their divisors, and four neighbours together; with `time` it says how long a texel takes each way |
 | `host/several_reads_test.c` | several reads a pixel, and a texel's alpha that leaves the pixel out, against the rule worked out again in double precision |
@@ -49,7 +49,7 @@ finds a difference or had nothing to compare.
 | `host/row_reads_test.c` | passes of a texel a pixel, of the other powers of two and of any other step, begun on the grid or off it, over textures whose bytes change between two draws; passes in which one picture moves another, with and without a depth test; textures of one colour; coordinates millions of texels away: against each pixel's own reads |
 | `host/one_colour_test.c` | triangles of one colour under every blend, mask, test and rounding, against each pixel's own colour |
 | `host/hidden_blocks_test.c` | scenes with every depth function and stencil, with and without the hidden blocks left out: the same colours, depths and stencils |
-| `host/queued_corners_test.c` | a queued draw's triangles, kept as vertices and corners' numbers, against the same written out: each vertex once, small draws put behind it, the numbers begun again at their end, the memory given back at its bound, a draw refused without memory |
+| `host/queued_corners_test.c` | a queued draw's triangles, kept as vertices and corners' numbers, against the same written out: each vertex that an indexed draw names once, small draws put behind it, the numbering of the vertices begun again before its numbers run out, with no triangle changed, the memory given back at its bound, a draw refused without memory |
 | `host/joined_draws_test.c` | small draws joined, and half of all given by their corners, against the same draws apart and written out, with one thing after another changed or put between them |
 | `host/waiting_bands_test.c` | draws, clears and copies over pictures that overlap in one memory, draws whose pixels are asked for there and then, and a second thread that waits: the same memory and pixels counted at once and through the queue, under thirteen settings of the queue |
 | `host/stipple_test.c` | the stipple pattern's holes keep what was there, on every path, and a queued draw keeps its pattern |

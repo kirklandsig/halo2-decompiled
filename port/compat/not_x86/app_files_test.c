@@ -28,6 +28,7 @@ int port_drive_lost(char drive, int e) { abort(); }
 void port_drive_back(char drive) { abort(); }
 char port_path_drive(const char *path) { return 'u'; }
 const char *port_setting(const char *name) { return NULL; }
+unsigned long port_host_process_id(void) { return (unsigned long)getpid(); }
 int port_host_path(const char *path, char *out, size_t size)
 {
 	return snprintf(out, size, "./" TEST_SAVE_FOLDER "/%s", path) >= size;

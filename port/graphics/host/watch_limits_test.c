@@ -542,7 +542,7 @@ static void test_unmap_memory(VkDevice device, VkDeviceMemory m)
 /* Missing and invisible allocations fail. Hollow allocations succeed without calling the driver. */
 static void test_mapping_paths(void)
 {
-	enum { TEST_MAP_FAILED = -5 };
+	enum { TEST_MAP_FAILED = -5, DEVICE_ONLY_KIND = 0, HOST_VISIBLE_KIND = 1 };   /* (vulkan_watch_card.c's order) */
 	struct object *memory = object_make(MEMORY, 1);
 	void *p = NULL;
 	real_vkMapMemory = test_map_memory;
@@ -550,10 +550,11 @@ static void test_mapping_paths(void)
 	option_kinds = 1;
 	kinds_set();
 	memory->size = 64;
+	memory->memory_kind = DEVICE_ONLY_KIND;
 	test_check("gone and device-only memory cannot be mapped",
 		vkMapMemory(NULL, 2, 0, VK_WHOLE_SIZE, 0, &p) == TEST_MAP_FAILED &&
 		vkMapMemory(NULL, 1, 0, VK_WHOLE_SIZE, 0, &p) == TEST_MAP_FAILED && !memory->mapped && !maps);
-	memory->memory_kind = 1;
+	memory->memory_kind = HOST_VISIBLE_KIND;
 	memory->hollow = 1;
 	test_check("hollow memory has no usable address", !vkMapMemory(NULL, 1, 16, VK_WHOLE_SIZE, 0, &p) &&
 		p == (void *)(uintptr_t)-1 && memory->mapped && memory->mapped_end == 64 && !maps);
@@ -577,11 +578,12 @@ static VkResult test_shader_module(VkDevice device, VkShaderModuleCreateInfo con
 	return VK_SUCCESS;
 }
 
-/* Fill both tables and offer one extra entry to each. Only member 33 of block 8 should
-   count as writable. The watch tracks 32 read-only members and ignores block 9. */
+/* Fill both tables of the watch and offer each one entry more. It keeps 32 read-only members, so the last of block 8's 33
+   counts as writable, and it leaves out block 9. */
 static void test_shader_capacity(char const *path)
 {
-	enum { ENTRY = 15, STRUCTURE = 30, MEMBER_DECORATE = 72, BUFFER_BLOCK = 3, NON_WRITABLE = 24 };
+	enum { ENTRY = 15, STRUCTURE = 30, MEMBER_DECORATE = 72, BUFFER_BLOCK = 3, NON_WRITABLE = 24,
+		MEMBERS = 33 };
 	uint32_t words[256] = { 0 }, n = WORDS_HEAD, i;
 	VkShaderModuleCreateInfo info = { .pCode = words };
 	VkShaderModule module;
@@ -595,16 +597,16 @@ static void test_shader_capacity(char const *path)
 		words[n++] = i;
 		words[n++] = BUFFER_BLOCK;
 	}
-	for (i = 0; i < 33; i++)
+	for (i = 0; i < MEMBERS; i++)
 	{
 		words[n++] = 4u << 16 | MEMBER_DECORATE;
 		words[n++] = 8;
 		words[n++] = i;
 		words[n++] = NON_WRITABLE;
 	}
-	words[n++] = 35u << 16 | STRUCTURE;
+	words[n++] = (uint32_t)(2 + MEMBERS) << 16 | STRUCTURE;
 	words[n++] = 8;
-	n += 33;
+	n += MEMBERS;
 	words[n++] = 3u << 16 | STRUCTURE;
 	words[n++] = 9;
 	n++;

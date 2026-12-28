@@ -86,8 +86,7 @@ static int __cdecl sort_by_first_byte(const void *a, const void *b)
 	return x < y ? -1 : x > y;
 }
 
-/* Hands a comparison for qsort to array_quicksort, as its context.
-   array_quicksort asks whether a goes after b. */
+/* Whether a goes after b, for array_quicksort, by a comparison for qsort, which is the context. */
 typedef int (__cdecl *sort_compare)(const void *, const void *);
 static bool __stdcall sort_goes_after(const void *a, const void *b, const void *context)
 {
@@ -116,13 +115,13 @@ static unsigned char sort_odd_game[SORT_ODD_BYTES * SORT_ODD_MOST];
 /* With this many different keys most elements have equals. */
 enum { SORT_FEW_KEYS = 4 };
 
-/* Fills the ordinary array with random keys from 0 to keys - 1, and the guards around it. */
-static void sort_fill(long count, long keys)
+/* Fills the ordinary array with random keys from 0 to SORT_FEW_KEYS - 1, and the guards around it. */
+static void sort_fill(long count)
 {
 	memset(sort_storage, SORT_GUARD_BYTE, SORT_ITEM_GUARD_BYTES);
 	memset(sort_array + count, SORT_GUARD_BYTE, SORT_ITEM_GUARD_BYTES);
 	for (long i = 0; i < count; i++) {
-		sort_array[i].key = (long)(sort_random() % (unsigned long)keys);
+		sort_array[i].key = (long)(sort_random() % SORT_FEW_KEYS);
 		sort_array[i].order = i;
 	}
 }
@@ -138,7 +137,7 @@ static int sort_guard_bytes_whole(const void *array, size_t bytes, size_t guard_
 	return 1;
 }
 
-/* The same for the ordinary array. */
+/* Whether both guards around the ordinary array still contain the fill byte. */
 static int sort_guards_whole(long count)
 {
 	return sort_guard_bytes_whole(sort_array, count * sizeof(sort_item), SORT_ITEM_GUARD_BYTES);
@@ -158,13 +157,18 @@ static int sort_elements_whole(long count)
 	return 1;
 }
 
-/* Chooses a random length for a test array. Nine of ten arrays have 2 to 39
-   elements. The tenth can be as long as the game's network priority list. */
+/* A random length for a test array, from least to most, both included. */
+static long sort_length(long least, long most)
+{
+	return least + (long)(sort_random() % (most - least + 1));
+}
+
+/* A random length for the ordinary array. Nine of ten have 2 to 39 elements. The tenth can be as long as the game's
+   network priority list. */
 static long sort_count(long round)
 {
-	enum { least = 2, most_of_short = 39 };
-	const long most = round % 10 == 9 ? SORT_MOST : most_of_short;
-	return least + (long)(sort_random() % (most - least + 1));
+	enum { most_of_short = 39 };
+	return sort_length(2, round % 10 == 9 ? SORT_MOST : most_of_short);
 }
 
 /* ---- the tests ---- */
@@ -220,7 +224,7 @@ static void test_sort_against_game(void)
 		long same = 0, rounds = 14000;
 		for (long round = 0; round < rounds; round++) {
 			long count = round & 1 ? 2 + round / 2 % 7 : sort_count(round / 2);
-			sort_fill(count, SORT_FEW_KEYS);
+			sort_fill(count);
 			same += sort_matches_game(sort_array, sort_array_game, count, sizeof(sort_item), compares[kind],
 			                          SORT_ITEM_GUARD_BYTES);
 		}
@@ -236,7 +240,7 @@ static void test_sort_by_key(void)
 	for (long round = 0; round < rounds; round++) {
 		long count = sort_count(round);
 		int in_order = 1;
-		sort_fill(count, SORT_FEW_KEYS);
+		sort_fill(count);
 		qsort(sort_array, count, sizeof(sort_item), sort_by_key);
 		for (long i = 1; i < count; i++)
 			if (sort_array[i - 1].key > sort_array[i].key)
@@ -255,7 +259,7 @@ static void test_sort_at_random(void)
 	long whole = 0, rounds = 10000;
 	for (long round = 0; round < rounds; round++) {
 		long count = sort_count(round);
-		sort_fill(count, SORT_FEW_KEYS);
+		sort_fill(count);
 		qsort(sort_array, count, sizeof(sort_item), sort_at_random);
 		whole += sort_elements_whole(count) && sort_guards_whole(count);
 	}
@@ -265,7 +269,7 @@ static void test_sort_at_random(void)
 /* With no element or one the comparison is not called. */
 static void test_sort_nothing(void)
 {
-	sort_fill(1, SORT_FEW_KEYS);
+	sort_fill(1);
 	sort_calls = 0;
 	qsort(sort_array, 0, sizeof(sort_item), sort_by_key);
 	qsort(sort_array, 1, sizeof(sort_item), sort_by_key);
@@ -277,7 +281,7 @@ static void test_sort_wide(void)
 {
 	long right = 0, rounds = 200;
 	for (long round = 0; round < rounds; round++) {
-		long count = 100 + (long)(sort_random() % (SORT_WIDE_MOST - 100 + 1));
+		long count = sort_length(100, SORT_WIDE_MOST);
 		sort_wide *wide = sort_wide_storage + SORT_WIDE_GUARD;
 		memset(sort_wide_storage, SORT_GUARD_BYTE, sizeof(sort_wide_storage));
 		for (long i = 0; i < count; i++) {
@@ -297,7 +301,7 @@ static void test_sort_odd_size(void)
 {
 	long right = 0, rounds = 1000;
 	for (long round = 0; round < rounds; round++) {
-		long count = 2 + (long)(sort_random() % (SORT_ODD_MOST - 1));
+		long count = sort_length(2, SORT_ODD_MOST);
 		unsigned char *array = sort_odd_storage + SORT_ODD_GUARD;
 		memset(sort_odd_storage, SORT_GUARD_BYTE, sizeof(sort_odd_storage));
 		for (long i = 0; i < count; i++) {

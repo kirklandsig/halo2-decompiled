@@ -21,7 +21,8 @@ static int known_file(const char *path)
 	return 0;
 }
 
-/* Copies the length bytes at from as a mapping's name. Letters that the report's filter would refuse become dashes. */
+/* Gives a mapping its name from the length bytes at from, cut to fit. "dalvik-" at the front marks a part of the Java
+   runtime and is left out of the name. Letters that the report's filter would refuse become dashes. */
 static void set_name(struct low_mapping *mapping, const char *from, size_t length)
 {
 	static const char java[] = "dalvik-";
@@ -102,7 +103,7 @@ void low_map_free(struct low_map *map)
 	*map = (struct low_map){NULL, 0};
 }
 
-static int has_own_entry(const struct low_mapping *mapping)
+static int shows_java_name(const struct low_mapping *mapping)
 {
 	return mapping->java && mapping->end - mapping->start >= NAMED_BYTES;
 }
@@ -112,7 +113,7 @@ static int same_range(const struct low_mapping *first, const struct low_mapping 
 {
 	if (first->end != second->start)
 		return 0;
-	if (!has_own_entry(first) && !has_own_entry(second))
+	if (!shows_java_name(first) && !shows_java_name(second))
 		return 1;
 	return first->java && second->java && !strcmp(first->name, second->name);
 }
@@ -128,14 +129,19 @@ char *low_map_line(const struct low_map *map)
 	for (size_t i = 0; i < map->count; i++)
 	{
 		uintptr_t start = map->mappings[i].start;
-		const char *name = has_own_entry(&map->mappings[i]) ? map->mappings[i].name : NULL;
+		const char *name = shows_java_name(&map->mappings[i]) ? map->mappings[i].name : NULL;
 		for (; i + 1 < map->count && same_range(&map->mappings[i], &map->mappings[i + 1]); i++)
-			if (has_own_entry(&map->mappings[i + 1]))
+			if (shows_java_name(&map->mappings[i + 1]))
 				name = map->mappings[i + 1].name;
 		fprintf(out, " %lx+%lx", (unsigned long)start, (unsigned long)(map->mappings[i].end - start));
 		if (name)
 			fprintf(out, "(%s)", name);
 	}
 	fprintf(out, "%s\n", map->count ? "" : " unknown");
-	return fclose(out) ? (free(text), NULL) : text;
+	if (fclose(out))
+	{
+		free(text);
+		return NULL;
+	}
+	return text;
 }

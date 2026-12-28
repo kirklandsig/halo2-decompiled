@@ -188,7 +188,8 @@ def blade_is_fetched_and_a_part_is_struck():
     assert w.presses("press x-button") == 1, w.lines_sent
 
     def cut(tick, at=level7_top.STANDS[378][0]):
-        """Return the controls pressed in one sample at the part's stand or the given position."""
+        """Return the buttons and sticks that one sample's commands name, in their order. The unit is at the part's stand,
+        or at AT."""
         w.lines_sent.clear()
         w.walked.clear()
         d.cut7(1.0, tick, reads, at, NORTH)

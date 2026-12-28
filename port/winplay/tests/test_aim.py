@@ -16,13 +16,15 @@ from winplay.tests.fight_worlds import ClimbWorld, FightWatcher, FightWorld, Rul
 
 @check
 def look_reading_limits():
-    """Ignore invalid view angles and clamp each axis's held time independently."""
+    """Clamp each axis's held time independently, and refuse a reading of the view if one of its two angles is NaN or as
+    large as its limit, to either side."""
     player = aim.Aim()
     for value, expected in ((None, [0.0, 0.0]), ([], [0.0, 0.0]), ([math.nan, 2.0], [0.0, 2.0]),
                             ([-math.inf, math.inf], [0.0, 5.0]), ([-1.0, 5.1], [0.0, 5.0])):
         player.watch_value = lambda spec: value
         assert player.look_held() == expected, value
-    for value in ([10.0, 0.0], [0.0, -1.6], [math.nan, 0.0], [0.0, math.nan]):
+    yaw_limit, pitch_limit = 10.0, 1.6      # in radians: no view has angles so large
+    for value in ([yaw_limit, 0.0], [0.0, -pitch_limit], [math.nan, 0.0], [0.0, math.nan]):
         player.watch_value = lambda spec: value
         assert player.look_now() is None, value
 

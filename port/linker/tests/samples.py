@@ -242,6 +242,11 @@ class MadeUpScripts:
     def name_script(self, index, name):
         self.put(self.SCRIPTS + index * self.link.HS_SCRIPT_SIZE, name)
 
+    def body(self, index):
+        """The body of a script, as the link's reader has it."""
+        _, bodies, _ = self.link.read_script_bodies(self.read, self.addresses, [index])
+        return bodies[index]
+
     def set_real(self, value):
         """Script 0's real gets another value."""
         self.put(self.NODE_DATA + 2 * self.link.HS_NODE_SIZE + self.link.HS_NODE_VALUE, struct.pack("<f", value))
@@ -877,8 +882,8 @@ def check_sample_frames(link, out):
     memory.put(data, struct.pack("<hBBiiiI", 1, 0, 0, 0, 0, 0, frame))
     memory.put(frame, struct.pack("<IiIiIi", frame + 8, 0, frame + 16, 4, 0, 2))
     tick, threads = link.read_scripts(memory.read, memory.addresses)
-    body = link.read_script_bodies(memory.read, memory.addresses, [0])[1][0]
-    expected = [("function", 9, memory.EVALUATOR, body[4]), ("script", 0), ("value",)]
+    body = memory.body(0)
+    expected = [("function", 9, memory.EVALUATOR, body.expression), ("script", 0), ("value",)]
     if tick != -1 or len(threads) != 1 or threads[0].frames != expected:
         return failed("sample frames: %s, %s" % (tick, threads))
     sampler = link.MemorySampler(0.25, None, memory.addresses, link.ScriptBodies([0]))
@@ -950,17 +955,18 @@ def check_script_links(link):
     memory.load()
 
     def expression():
-        return link.read_script_bodies(memory.read, memory.addresses, [0])[1][0][4]
+        return memory.body(0).expression
 
-    second = memory.NODE_DATA + 2 * link.HS_NODE_SIZE
-    first = ("value", 6, 0x40200000)
-    memory.word(second + link.HS_NODE_NEXT, 2)
-    if expression()[-1] != [first]:
+    first_argument, missing_node = 2, 8     # places in the list of nodes that load() makes, which has six
+    first_argument_address = memory.NODE_DATA + first_argument * link.HS_NODE_SIZE
+    first_value = ("value", 6, 0x40200000)
+    memory.word(first_argument_address + link.HS_NODE_NEXT, first_argument)
+    if expression()[-1] != [first_value]:
         return failed("script links: repeated argument")
-    memory.word(second + link.HS_NODE_NEXT, 8)
-    if expression()[-1] != [first, ("...",)]:
+    memory.word(first_argument_address + link.HS_NODE_NEXT, missing_node)
+    if expression()[-1] != [first_value, ("...",)]:
         return failed("script links: unreadable argument")
-    memory.word(memory.NODE_DATA + link.HS_NODE_VALUE, 8)
+    memory.word(memory.NODE_DATA + link.HS_NODE_VALUE, missing_node)
     if expression() != ("call", 9, memory.EVALUATOR, []):
         return failed("script links: unreadable name")
     return passed("script links: missing names, missing arguments and cycles")

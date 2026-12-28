@@ -32,7 +32,6 @@ extern volatile port_game_address port_level_globals __asm__("?g_render_globals_
 /* the bytes at an address of the game's, or NULL where they do not all lie in its memory */
 unsigned char const *port_level_at(DWORD address, DWORD bytes);
 DWORD port_level_dword(unsigned char const *at);
-unsigned port_level_word(unsigned char const *at);
 
 /* a table: how many, and where (the game keeps the two together) */
 struct port_level_table
@@ -97,8 +96,8 @@ int port_level_own(int mode, int way, DWORD *header, DWORD *size);
 struct port_level_trail
 {
 	DWORD format, size;                  /* the texture's header */
-	/* twice selects the bright core. Bits 0 and 1 of clamped select u and v. */
-	unsigned char blend, twice, clamped, nearest;
+	/* Bits 0 and 1 of clamped stand for u and v. */
+	unsigned char blend, bright_core, clamped, nearest;
 };
 extern struct port_level_trail port_level_trails[PORT_LEVEL_TRAILS];
 extern int port_level_trail_count;

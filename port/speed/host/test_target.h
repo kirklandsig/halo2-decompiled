@@ -12,19 +12,28 @@
 enum { TEST_DEPTH_OFF = 0, TEST_DEPTH_Z = 1 };
 enum { TEST_LINEAR_ARGB8888 = 0x12 };
 enum { TEST_CMP_NEVER = 0x200, TEST_CMP_LESS = 0x201 };
-enum { TEST_STENCIL_ZERO = 0, TEST_STENCIL_INCRSAT = 0x1e02, TEST_STENCIL_INVERT = 0x150a };
-
-enum
-{
-	TEST_BLEND_ZERO = 0, TEST_BLEND_SRCCOLOR = 0x300, TEST_BLEND_INVSRCCOLOR,
-	TEST_BLEND_DESTALPHA = 0x304, TEST_BLEND_INVDESTALPHA, TEST_BLEND_DESTCOLOR, TEST_BLEND_INVDESTCOLOR,
-	TEST_BLEND_SRCALPHASAT, TEST_BLEND_INVCONSTANTCOLOR = 0x8002,
-	TEST_BLEND_MIN = 0x8007, TEST_BLEND_MAX, TEST_BLEND_UNUSED, TEST_BLEND_SUBTRACT, TEST_BLEND_REVSUBTRACT
-};
+enum { TEST_STENCIL_ZERO = 0 };
+enum { TEST_ADDRESS_MIRROR = 2 };
 
 /* In PSCombinerCount: each stage of the color program has a first and a second constant of its own. The low byte gives
    the number of stages */
 enum { TEST_SEPARATE_CONSTANTS = 0x1000 | 0x10000 };
+
+/* The final step's two words: the first gives register R0's color, as its input D alone is set, and the second the
+   alpha 1, as its input G is register 0 with its alpha turned over */
+enum { TEST_FINAL_COLOR_R0 = 0x0c, TEST_FINAL_ALPHA_1 = 0x3000 };
+
+/* Has a draw add the color of its program to the picture, as a light does: every pixel's color is register R0's and its
+   alpha is 1. */
+static inline __attribute__((always_inline)) void test_add_light(struct port_pixel_state *p)
+{
+	p->definition.PSFinalCombinerInputsABCD = TEST_FINAL_COLOR_R0;
+	p->definition.PSFinalCombinerInputsEFG = TEST_FINAL_ALPHA_1;
+	p->alpha_test = 0;
+	p->blend = 1;
+	p->source_factor = p->destination_factor = D3DBLEND_ONE;
+	p->operation = D3DBLENDOP_ADD;
+}
 
 /* WORDS as a target of 32-bit colours in rows */
 static struct port_target test_target_of(DWORD *words, unsigned width, unsigned height)

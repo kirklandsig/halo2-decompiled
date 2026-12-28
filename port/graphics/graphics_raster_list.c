@@ -108,15 +108,14 @@ static void port_corners_check(struct port_band_triangles const *triangles,
 	for (t = 0; t < triangles->count; t++)
 	{
 		struct port_raster_corners const *listed = &list[t];
+		struct port_triangle walked;    /* its corners as a band's walk has them */
 		long x[3], y[3], left, right, top, bottom;
 		long long area = 0;
 		int ok = 1, i, kind, same;
 		unsigned long long tests = 0, wrong = 0, before;
+		port_band_triangle_places(&walked, triangles, t);
 		for (i = 0; i < 3; i++)
-		{
-			struct port_band_vertex const *v = &triangles->vertices[triangles->corners[t][i]];
-			ok &= port_snap_with(v->x, &x[i], snap_fast) & port_snap_with(v->y, &y[i], snap_fast);
-		}
+			ok &= port_snap_with(walked.x[i], &x[i], snap_fast) & port_snap_with(walked.y[i], &y[i], snap_fast);
 		left = right = top = bottom = 0;
 		if (!ok)
 			kind = PORT_CORNERS_NO_STEP;

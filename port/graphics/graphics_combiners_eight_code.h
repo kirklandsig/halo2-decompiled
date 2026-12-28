@@ -74,7 +74,7 @@ static int port_mix_register(struct port_mix *m, unsigned keep)
 	{
 		int place = port_mix_keep(m);
 		/* store best in kept[place] relative to eax */
-		port_mix_put(m, 0x29, 0, -1);
+		port_mix_put(m, PORT_CODE_STORE, 0, -1);
 		v->held = -1;
 		v->home = (short)place;
 		port_mix_place(m, best, m->in[best]);
@@ -95,12 +95,12 @@ static int port_mix_load(struct port_mix *m, int at, unsigned keep)
 	if (at == 0)
 	{
 		/* 0: vxorps r, r, r */
-		port_mix_put(m, 0x57, 0, r);
+		port_mix_put(m, PORT_CODE_XOR, 0, r);
 		port_code_byte(&m->code, 0xc0 | ((unsigned)r << 3) | (unsigned)r);
 	}
 	else
 	{
-		port_mix_put(m, 0x28, 0, -1);
+		port_mix_put(m, PORT_CODE_LOAD, 0, -1);
 		port_mix_place(m, r, at);
 	}
 	v->held = (signed char)r;
@@ -117,8 +117,14 @@ static unsigned port_mix_held(struct port_mix const *m, int at)
    their first operand */
 static void port_mix_copy(struct port_mix *m, int into, int from)
 {
-	port_mix_put(m, 0x28, 0, -1);
+	port_mix_put(m, PORT_CODE_LOAD, 0, -1);
 	port_code_byte(&m->code, 0xc0 | ((unsigned)into << 3) | (unsigned)from);
+}
+
+/* the registers that hold any of three operands, one bit each */
+static unsigned port_mix_held_of(struct port_mix const *m, int const of[3])
+{
+	return port_mix_held(m, of[0]) | port_mix_held(m, of[1]) | port_mix_held(m, of[2]);
 }
 
 /* The next three write one step whose operands are the values OF; each gives the
@@ -127,7 +133,7 @@ static void port_mix_copy(struct port_mix *m, int into, int from)
 /* all ones where the bit is clear: vcvttps2dq, vpand, vpcmpeqd */
 static int port_mix_write_bit(struct port_mix *m, int const of[3])
 {
-	int const into = port_mix_register(m, port_mix_held(m, of[0]) | port_mix_held(m, of[1]) | port_mix_held(m, of[2]));
+	int const into = port_mix_register(m, port_mix_held_of(m, of));
 	port_mix_put(m, 0x5b, 2, -1);
 	port_mix_place(m, into, of[0]);
 	port_mix_put(m, 0xdb, 1, into);
@@ -141,7 +147,7 @@ static int port_mix_write_bit(struct port_mix *m, int const of[3])
    AVX uses vblendvps into, CD, AB, mask. */
 static int port_mix_write_pick(struct port_mix *m, int const of[3])
 {
-	unsigned keep = port_mix_held(m, of[0]) | port_mix_held(m, of[1]) | port_mix_held(m, of[2]);
+	unsigned keep = port_mix_held_of(m, of);
 	int const mask = port_mix_load(m, of[0], keep);
 	int other, into, rest;
 	keep |= 1u << mask;
@@ -163,11 +169,11 @@ static int port_mix_write_pick(struct port_mix *m, int const of[3])
 	rest = port_mix_register(m, keep | 1u << into);
 	port_mix_copy(m, into, mask);
 	port_mix_copy(m, rest, into);
-	port_mix_put(m, 0x55, 0, -1);
+	port_mix_put(m, PORT_CODE_AND_NOT, 0, -1);
 	port_code_byte(&m->code, 0xc0 | (unsigned)rest << 3 | (unsigned)other);
-	port_mix_put(m, 0x54, 0, -1);
+	port_mix_put(m, PORT_CODE_AND, 0, -1);
 	port_mix_place(m, into, of[1]);
-	port_mix_put(m, 0x56, 0, -1);
+	port_mix_put(m, PORT_CODE_OR, 0, -1);
 	port_code_byte(&m->code, 0xc0 | (unsigned)into << 3 | (unsigned)rest);
 	return into;
 }
@@ -176,8 +182,8 @@ static int port_mix_write_pick(struct port_mix *m, int const of[3])
 static int port_mix_write_arithmetic(struct port_mix *m, struct port_mix_step const *step, unsigned op, int const of[3])
 {
 	static unsigned char const codes[] = {
-		[PORT_MIX_ADD] = 0x58, [PORT_MIX_SUB] = 0x5c, [PORT_MIX_MUL] = 0x59,
-		[PORT_MIX_LEAST] = 0x5d, [PORT_MIX_MOST] = 0x5f
+		[PORT_MIX_ADD] = PORT_CODE_ADD, [PORT_MIX_SUB] = PORT_CODE_SUB, [PORT_MIX_MUL] = PORT_CODE_MUL,
+		[PORT_MIX_LEAST] = PORT_CODE_MIN, [PORT_MIX_MOST] = PORT_CODE_MAX
 	};
 	signed char before, after;
 	unsigned keep;
@@ -232,7 +238,7 @@ static void port_mix_write(struct port_mix *m)
 		{
 			/* vmovaps [edx + 32 * part], first */
 			int const first = port_mix_load(m, of[0], 0);
-			port_mix_put(m, 0x29, 0, -1);
+			port_mix_put(m, PORT_CODE_STORE, 0, -1);
 			port_code_byte(&m->code, 0x42 | ((unsigned)first << 3));
 			port_code_byte(&m->code, 32u * (unsigned)step->part);
 		}
@@ -313,7 +319,7 @@ static unsigned port_mix_write_code(struct port_mix *m, unsigned char *region, s
 	port_mix_write(m);
 	/* ret, with vzeroupper first for AVX */
 	if (twice)
-		port_code_byte(&m->code, 0xc3);
+		port_code_byte(&m->code, PORT_CODE_RET);
 	else
 		port_code_u32_le(&m->code, 0xc377f8c5u);
 	return m->failed || m->code.failed ? 0 : (unsigned)(m->code.at - region);

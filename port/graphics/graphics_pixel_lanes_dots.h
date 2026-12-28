@@ -131,15 +131,15 @@ PORT_W_INLINE wide_vec PORT_W(lookup_lod)(struct port_pixel_state const *state, 
 	return lod;
 }
 
-/* the place mode 6 reads, by port_pixel_push's steps: AT, the stage's coordinates, over q and moved by the TEXEL's
+/* the place that PORT_MODE_BUMP reads, by port_pixel_push's steps: AT, the stage's coordinates, over q and moved by the TEXEL's
    blue and green */
 PORT_W_INLINE void PORT_W(push)(DWORD stage, wide_vec const at[4], wide_vec const texel[4], wide_vec place[3])
 {
-	wide_vec const one = port_w_splat(1.0f), over = one / port_w_select(at[3] != port_w_splat(0.0f), at[3], one);
 	float m[4];
 	port_pixel_push_numbers(stage, m);
-	place[0] = at[0] * over + (port_w_splat(m[0]) * texel[2] + port_w_splat(m[2]) * texel[1]);
-	place[1] = at[1] * over + (port_w_splat(m[1]) * texel[2] + port_w_splat(m[3]) * texel[1]);
+	(void)PORT_W(project)(at, place);
+	place[0] += (port_w_splat(m[0]) * texel[2] + port_w_splat(m[2]) * texel[1]);
+	place[1] += (port_w_splat(m[1]) * texel[2] + port_w_splat(m[3]) * texel[1]);
 	place[2] = place[1];
 }
 
@@ -197,14 +197,14 @@ static __attribute__((noinline)) int PORT_W(dots)(struct port_pixel_plan const *
 		struct port_plan_texture const *t = r->texture;
 		wide_vec *out = s[PORT_REG_T0 + stage];
 		wide_vec lod = zero;
-		if (mode <= 4)
+		if (mode <= PORT_MODE_COORDINATES)
 		{
 			odd |= PORT_W(texture)(r, in, lods, live, s);
 			if (r->gets != PORT_GETS_NOTHING)
 				made |= 1u << stage;
 			continue;
 		}
-		if (mode == 6)
+		if (mode == PORT_MODE_BUMP)
 		{
 			wide_vec place[3];
 			if (!r->sampler->on)
@@ -216,16 +216,16 @@ static __attribute__((noinline)) int PORT_W(dots)(struct port_pixel_plan const *
 		}
 		PORT_W(dot_vector)(PORT_W_SOURCE(stage), state->dot_mappings[stage], odd, vectors[stage]);
 		dots[stage] = PORT_W(dot)(&in[8 + 4 * stage], vectors[stage]);
-		if (mode == 17)
+		if (mode == PORT_MODE_DOT)
 			continue;
 		state->counts->dot_lookups += (unsigned long)__builtin_popcount((unsigned)live);
 		if (!r->sampler->on)
 			continue;
-		if (mode == 9)
+		if (mode == PORT_MODE_DOT_FLAT)
 		{
 			wide_vec const place[3] = { dots[1], dots[2], dots[2] };
 			if (point)
-				lod = PORT_W(lookup_lod)(state, t->numbers, stage, 9, point,
+				lod = PORT_W(lookup_lod)(state, t->numbers, stage, PORT_MODE_DOT_FLAT, point,
 					(wide_vec const (*)[3])vectors, live);
 			odd |= PORT_W(placed)(r, place, &lod, live, out);
 		}
@@ -233,18 +233,18 @@ static __attribute__((noinline)) int PORT_W(dots)(struct port_pixel_plan const *
 		{
 			/* Keep each mode constant so the compiler can specialize its level calculation. */
 			wide_vec direction[3];
-			if (mode == 11)
+			if (mode == PORT_MODE_DOT_CUBE)
 			{
 				PORT_W(dot_normal)(in, dots, PORT_W_SOURCE(3), state->dot_mappings[3], odd, vectors[3], direction);
 				if (point)
-					lod = PORT_W(lookup_lod)(state, t->numbers, stage, 11, point,
+					lod = PORT_W(lookup_lod)(state, t->numbers, stage, PORT_MODE_DOT_CUBE, point,
 						(wide_vec const (*)[3])vectors, live);
 			}
 			else
 			{
 				PORT_W(reflect_eye)(in, dots, direction);
 				if (point)
-					lod = PORT_W(lookup_lod)(state, t->numbers, stage, 12, point,
+					lod = PORT_W(lookup_lod)(state, t->numbers, stage, PORT_MODE_REFLECTION, point,
 						(wide_vec const (*)[3])vectors, live);
 			}
 			odd |= PORT_W(cube)(r, direction, &lod, live, out);

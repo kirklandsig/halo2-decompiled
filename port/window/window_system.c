@@ -42,7 +42,8 @@
 #define PORT_SYSTEM_ACTIVATE_AND_EAT 2 /* the answer to a press on a window that is not active */
 #define PORT_SYSTEM_ROOT_OWNER 3u      /* for owner: past those between them */
 #define PORT_SYSTEM_ARROW ((const char *)(uintptr_t)32512)
-/* Windows identifies a raw input device by two numbers, the device category (usage page) and the device type (usage). */
+/* A program asks Windows for the raw input of a kind of device by two numbers, its category (usage page) and its type in
+   that (usage). These are the mouse's. */
 #define PORT_SYSTEM_GENERIC_DESKTOP_PAGE 1
 #define PORT_SYSTEM_MOUSE_USAGE 2
 #define PORT_SYSTEM_EACH_DISPLAY ((void *)(intptr_t)-4) /* aware of each display's density, the frame drawn for it */

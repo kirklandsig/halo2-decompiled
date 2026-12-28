@@ -3,9 +3,9 @@
 for their reports. menus.py names it to port/menus/suite.py, which calls it in the place of port/menus/run.py; what follows
 it is that file's own.
 
-On Linux the game has both checkers, or the race detector where menus.py was asked for it. On Windows it has the one that
-undefined.c is for, in a program that is laid where port/menus looks for its own; the suite asks for it by --relink before the
-first path."""
+On Linux the game has both checkers, on Windows the one that undefined.c is for, and on either the race detector instead where
+menus.py was asked for it. The Windows program is laid where port/menus looks for its own; the suite asks for it by --relink
+before the first path."""
 
 import argparse
 import json
@@ -26,38 +26,41 @@ FOLDER = checks.OUT / "menus"           # the reports of a group: in the folder 
 THREADS = checks.OUT / "menus-threads"  # the same from a game with the race detector,
 THREADS_SETTING = "PORT_CHECKS_MENUS_THREADS"   # which menus.py asks for by this, since the suite's words are its own
 WINDOWS = checks.OUT / "menus-windows"  # those of a path: in what its program wrote to the standard error
-WINDOWS_PROGRAMS = WINDOWS / "programs"
-WINDOWS_TAG = "checks-menus-windows"
+WINDOWS_THREADS = checks.OUT / "menus-threads-windows"
 
 sys.path.append(str(RUNNER.parent))
 from runner import PLAYERS_GAME, windows_program as menus_windows  # noqa: E402
+from linker.common import DIFFER_STATUS  # noqa: E402
 from winplay import image  # noqa: E402
 
 
-def build_windows():
-    """Links the checked Windows program and lays it out for port/menus; the exit status."""
-    options, env = checks.minimal_link()
-    status = subprocess.run([sys.executable, str(checks.LINK), *image.AS_PLAYERS_GET_IT, "--tag", WINDOWS_TAG, "--jobs", "6",
+def build_windows(folder, threads):
+    """Links the checked Windows program and lays it out for port/menus in the folder of its reports; the exit status."""
+    options, env = checks.windows_link(threads)
+    tag = "checks-" + folder.name
+    status = subprocess.run([sys.executable, str(checks.LINK), *image.AS_PLAYERS_GET_IT, "--tag", tag, "--jobs", "6",
                              "--port-opt", image.DEFAULT_PORT_OPT, *options, "--windows"], cwd=checks.ROOT, env=env).returncode
-    if not status:
-        lay_windows(image.image_files(str(checks.ROOT / "build" / "port"), WINDOWS_TAG, menus_windows.WINDOWS_LIBRARY))
-    return status
+    # (port/link.py finds the detector's calls in the Windows form of some functions alone)
+    if status and not (threads and status == DIFFER_STATUS):
+        return status
+    lay_windows(folder, image.image_files(str(checks.ROOT / "build" / "port"), tag, menus_windows.WINDOWS_LIBRARY))
+    return 0
 
 
-def lay_windows(made):
+def windows_files(folder):
+    """Where port/menus looks for its Windows image, its map and the note on it, when it is told the folder's programs."""
+    return image.image_files(str(folder / "programs"), menus_windows.WINDOWS_TAG, menus_windows.WINDOWS_LIBRARY)
+
+
+def lay_windows(folder, made):
     """Copies a linked image and its map to where port/menus looks for its Windows image, with the note by which it knows
     one that will do."""
-    laid = image.image_files(str(WINDOWS_PROGRAMS), menus_windows.WINDOWS_TAG, menus_windows.WINDOWS_LIBRARY)
+    laid = windows_files(folder)
     Path(laid[0]).parent.mkdir(parents=True, exist_ok=True)
     for source, target in zip(made[:2], laid):
         shutil.copy(source, target)
     asked = argparse.Namespace(port_opt=image.DEFAULT_PORT_OPT, define=[], link_arg=list(PLAYERS_GAME))
     Path(laid[2]).write_text(json.dumps(image.build_settings(asked)))
-
-
-def windows_map():
-    """The map of the checked Windows program, by which its reports are read."""
-    return image.image_files(str(WINDOWS_PROGRAMS), menus_windows.WINDOWS_TAG, menus_windows.WINDOWS_LIBRARY)[1]
 
 
 def linux_words(group):
@@ -74,13 +77,14 @@ def linux_words(group):
 
 
 def main():
-    words = sys.argv[1:]
+    words, threads = sys.argv[1:], THREADS_SETTING in os.environ
+    folder = WINDOWS_THREADS if threads else WINDOWS
     if "--windows" not in words:
         words += linux_words(words[0])
     elif "--relink" in words:
-        return build_windows()
+        return build_windows(folder, threads)
     else:
-        words += ["--port-out", str(WINDOWS_PROGRAMS), "--winplay-out", str(WINDOWS)]
+        words += ["--port-out", str(folder / "programs"), "--winplay-out", str(folder)]
     # (this process becomes the runner, so that the suite's signals reach it)
     os.execv(sys.executable, [sys.executable, str(RUNNER)] + words)
 

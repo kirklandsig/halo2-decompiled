@@ -76,9 +76,11 @@ THREAD_START = ("port/link/thread_start.c", "port/checks/host/thread_start.c")
 
 # --threads. The driver refuses the checker for a 32-bit program, so its words go past it to the compiler
 RACES = CHECKS / "races.c"
+RACES_SYSTEMS = {"linux": CHECKS / "races_linux.h", "windows": CHECKS / "races_windows.h"}
 RACES_WORDS = ["-Xclang", "-fsanitize=thread", "-mllvm", "-tsan-distinguish-volatile=1",
                "-Xclang", "-fsanitize-ignorelist=%s" % (CHECKS / "races_left_out.txt")]
 RACES_SETTING = "RACES_LOG"
+WINDOWS_LINK_SETTING = "_LINK_"     # what the linker for Windows programs adds to its own words
 
 # --undefined's words: clang's name for the check, and what it finds
 UNDEFINED = collections.OrderedDict([
@@ -152,8 +154,8 @@ def marked_names():
 
 
 def host_calls():
-    """The host's calls that the linker is to bring to races.c."""
-    return re.findall(r"^RACES_HOST\([^,]+, (\w+),", RACES.read_text(), re.M)
+    """The host's calls that the linker is to bring to races_linux.h."""
+    return re.findall(r"^RACES_HOST\([^,]+, (\w+),", RACES_SYSTEMS["linux"].read_text(), re.M)
 
 
 def link_name(name):
@@ -178,8 +180,12 @@ def minimal_words():
             "-fsanitize-recover=all", "-fno-sanitize-link-runtime"]
 
 
-def minimal_link():
-    """port/link.py's words for a Windows program with that form, and the environment that goes with them."""
+def windows_link(threads=False):
+    """port/link.py's words for a Windows program with that form, or with the race detector, and the environment that goes with
+    them."""
+    if threads:
+        found = settings(threads=True)
+        return found["link_args"], dict(os.environ, **{OVERRIDE_SETTING: found["override"]})
     words = minimal_words() + ["-Wno-unused-command-line-argument"]
     options = ["--game-opt", CHECKED_GAME_OPT, "--define", MINIMAL_DEFINE]
     options += ["--flag=" + flag for flag in CHECKED_GAME_FLAGS + ["-fno-wrapv"]]
@@ -254,6 +260,8 @@ def command_environment(address, undefined, folder, threads=False):
     found = settings(address, kinds, pools=False, threads=threads)
     added = (ADDRESS_GAME_FLAGS if address else []) + (races_for_command(folder) if threads else []) + COMMAND_WORDS
     env = dict(os.environ, **{OVERRIDE_SETTING: " ".join([found["override"]] + ["+" + word for word in added])})
+    if threads:
+        env[WINDOWS_LINK_SETTING] = "%s /MAP" % (folder / "races.obj")  # (the map has the names for the reports)
     for setting, value in (line.split("=", 1) for line in run_settings(found, folder)):
         env[setting] = value + (COMMAND_RUN if setting != RACES_SETTING else "")
     return env
@@ -262,11 +270,14 @@ def command_environment(address, undefined, folder, threads=False):
 def races_for_command(folder):
     """races.c made ready for the programs of a command, which do not have the port's files, and the words by which each link
     takes it in: the linker's own, which a call that only compiles leaves alone. A library that such a program loads gets it
-    too, and uses the program's (races.c), but for dlsym: what that finds depends on who asks."""
+    too, and uses the program's (races_linux.h), but for dlsym: what that finds depends on who asks. A Windows program's link
+    is told by WINDOWS_LINK_SETTING."""
     made = folder / "races.o"
     folder.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["clang", "--target=i686-linux-gnu", "-O2", "-w", "-fPIC", "-ftls-model=initial-exec", "-mstackrealign",
-                    *RACES_WORDS, "-c", str(RACES), "-o", str(made)], check=True)
+    common = ["-O2", "-w", *RACES_WORDS, "-c", str(RACES), "-o"]
+    subprocess.run(["clang", "--target=i686-linux-gnu", "-fPIC", "-ftls-model=initial-exec", "-mstackrealign", *common,
+                    str(made)], check=True)
+    subprocess.run(["clang", "--target=i686-pc-windows-msvc", *common, str(made.with_suffix(".obj"))], check=True)
     shared = ["__tsan_*"] + ["__wrap_" + name for name in host_calls() if name != "dlsym"]
     return ["-Wl,%s" % made, *("-Wl,--export-dynamic-symbol=" + name for name in shared), "-ldl", "-lpthread"]
 

@@ -30,6 +30,7 @@ static void port_test(void)
 	int const pattern_count = NUMBEROF(stack_patterns);
 	static vector3f const forward = { 0.0f, 1.0f, 0.0f }, up = { 0.0f, 0.0f, 1.0f };
 	static point3f const position = { 0.0f, 0.0f, 0.0f };
+	bool each_once = true;
 
 	for (int i = 0; i < pattern_count; i++)
 	{
@@ -37,14 +38,13 @@ static void port_test(void)
 
 		port_fill_stack<dword, 0x3e0>(stack_patterns[i]);
 		render_scene_in_rectangle(0, 0, 640, 240, &forward, 1.0f, &up, &position);
+		each_once = each_once && port_frame_activations == i + 1 && g_render_view_stack_top == NONE;
 		for (int j = 0; j < (int)sizeof(port_frame.fog_state); j++)
 			nonzero_fog_bytes += port_frame.fog_state[j] != 0;
-		printf("over %08x: fog of its own %d, bytes of it that are not 0: %d; the whole picture cleared %d\n", stack_patterns[i],
+		printf("over %08x: fog of its own %d, bytes of it that are not 0: %d; scaled, which clears the whole picture: %d\n", stack_patterns[i],
 			port_frame.effects.sets_fog, nonzero_fog_bytes, port_frame.scaled);
 		port_check(port_frame.effects.sets_fog != 0 && !nonzero_fog_bytes, "the view has fog of its own, and that is none");
-		port_check(!port_frame.scaled, "and only its own part of a picture is cleared");
+		port_check(!port_frame.scaled, "and it is not scaled, which would clear the whole picture");
 	}
-	/* Count frame activations across all patterns and check that the view stack is empty. */
-	port_check(port_frame_activations == pattern_count && g_render_view_stack_top == NONE,
-		"each view was drawn once");
+	port_check(each_once, "each view's frame was made the current one once, and the view stack was empty again");
 }

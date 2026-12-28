@@ -781,8 +781,8 @@ static void drown(void)
 		cn_wait(child[i]);
 		sent += cn_sent(i);
 	}
-	printf("  %u sent to the four ports in 2.5 s, %u read; %u frames, the longest %u ms (%u ms without its wait for a processor)\n",
-		sent, datagrams_read, frames, longest_clock / 1000, longest / 1000);
+	printf("  %u sent to the four ports in %.1f s, %u read; %u frames, the longest %u ms (%u ms without its wait for a processor)\n",
+		sent, DROWN_SEND_MS / 1000.0, datagrams_read, frames, longest_clock / 1000, longest / 1000);
 	check(sent > 0 && datagrams_read > 0, "what the four send comes to the game");
 	check(longest < 60000 && frames > 2, "a frame always ends, soon");
 }
@@ -835,9 +835,8 @@ static void probes(void)
 	}
 	busy = cn_processor_microseconds() - busy - socket_time;
 	const unsigned request_bytes = asked * (length + PROBE_PAYLOAD_BYTES);
-	printf("  asked %u times (%u bytes); answered %u times with %u bytes, %u.%u times as many; %u us of the processor a frame, the longest %u ms\n",
-		asked, request_bytes, answered, bytes, bytes / request_bytes,
-		bytes * 10 / request_bytes % 10, busy / frames, longest / 1000);
+	printf("  asked %u times (%u bytes); answered %u times with %u bytes, %.1f times as many; %u us of the processor a frame, the longest %u ms\n",
+		asked, request_bytes, answered, bytes, request_bytes ? (double)bytes / request_bytes : 0.0, busy / frames, longest / 1000);
 	check(answered > 0, "a probe is answered");
 	check(bytes < request_bytes * 2, "the answers are not many times what was asked with");
 	/* and a real lookup afterwards is answered in full */

@@ -532,7 +532,7 @@ static void game_environment()
 static void filtered_send()
 {
     const DWORD input = _mixbin_reverb_send;
-    LPDIRECTSOUNDBUFFER b = voice_in_a_room(), send = effect_return(input, 0);
+    LPDIRECTSOUNDBUFFER b = voice_in_a_room(), send = effect_return(input, _mixbin_direct_front_left);
     route_to_left_and_room(send);
     route_to(b, input);
     DSFILTERDESC d = description(DSFILTER_MODE_DLS2);

@@ -64,7 +64,8 @@ static void render_buses(struct sound_mix *mix, unsigned frames,
     for (LPDIRECTSOUNDBUFFER b = first; b != end; b = b->bus.next) {
         b->bus.consumed = 1;
         if (b->bus.pending || b->bus.tail) {
-            /* (what reads the radio's bin plays to the speakers alone) */
+            /* The buffer that reads the radio's bin plays to the speakers alone, so its way to the rooms
+               needs no distortion. */
             struct sound_distortion *distortion = effect_before(b);
             if (distortion)
                 sound_distortion_apply(distortion, b->bus.samples, frames);

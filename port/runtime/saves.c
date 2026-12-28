@@ -10,7 +10,8 @@
    port_save_settle checks a folder for both kinds of leftover files, and
    port_new_is_last decides whether a leftover file should replace the target.
 
-   See save_full_disk.c for saves on a disk with no room for a second file.
+   See save_full_disk.c for saves on a disk with no room for a second file, and
+   save_lost_disk.c for those on a disk that goes away meanwhile.
    save_folders.h lists the files that manage save folders. */
 
 #ifdef _WIN32
@@ -69,12 +70,7 @@ static void port_side_name(const char *host_path, char *side, size_t size)
 		struct timespec now;
 		unsigned long made, none = 0;
 		clock_gettime(CLOCK_REALTIME, &now);
-#ifdef _WIN32
-		made = port_host_process_id();
-#else
-		made = (unsigned long)getpid();
-#endif
-		made = ((made * 2654435761ul) ^ (unsigned long)now.tv_nsec ^ ((unsigned long)now.tv_sec << 12)) & 0xfffffffful;
+		made = ((port_host_process_id() * 2654435761ul) ^ (unsigned long)now.tv_nsec ^ ((unsigned long)now.tv_sec << 12)) & 0xfffffffful;
 		__atomic_compare_exchange_n(&number, &none, made ? made : 1, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED);
 	}
 	snprintf(side, size, "%s" PORT_SAVE_SIDE "%08lx", host_path, __atomic_load_n(&number, __ATOMIC_RELAXED));
@@ -82,8 +78,7 @@ static void port_side_name(const char *host_path, char *side, size_t size)
 
 /* ---- the new file in the place of the old one ---- */
 
-/* Copy from the current file positions, returning zero or the first error number.
-   A short write leaves the rest of the block to write. A zero write means a full disk. */
+/* Copy from the current file positions, returning zero or the first error number. */
 static int port_file_copy(int from, int to)
 {
 	const size_t block_size = 0x100000;
@@ -91,19 +86,13 @@ static int port_file_copy(int from, int to)
 	int e = block ? 0 : ENOMEM;
 	while (!e)
 	{
-		ssize_t got = read(from, block, block_size), at = 0;
+		const ssize_t got = read(from, block, block_size);
 		if (got == 0)
 			break;
-		if (got < 0 && errno != EINTR)
+		if (got > 0)
+			e = port_save_write_whole(to, block, got);
+		else if (errno != EINTR)
 			e = errno;
-		while (!e && at < got)
-		{
-			const ssize_t n = write(to, block + at, (size_t)(got - at));
-			if (n > 0)
-				at += n;
-			else if (n == 0 || errno != EINTR)
-				e = n == 0 ? ENOSPC : errno;
-		}
 	}
 	free(block);
 	return e;
@@ -441,9 +430,26 @@ static int port_old_open(const char *host_path, unsigned int mode)
 	}
 }
 
-/* makes the side file SIDE of a save, with what FROM holds in it (-1: empty):
-   its descriptor, or -1. On a full disk it tries once more with the room kept
-   for a save, where the file may have that */
+#ifdef _WIN32
+/* Does nothing on Windows, where a file has no permission bits for its owner, its group and all others. */
+static void port_side_copy_mode(const char *host_path, int to)
+{
+	(void)host_path;
+	(void)to;
+}
+#else
+/* Gives a side file the access rights of the save's file, if there is one. */
+static void port_side_copy_mode(const char *host_path, int to)
+{
+	struct stat status;
+	if (lstat(host_path, &status) == 0)
+		(void)!fchmod(to, status.st_mode & 0777);
+}
+#endif
+
+/* Makes the side file SIDE of a save and returns its descriptor, at its beginning, or -1 with errno set. It holds the bytes
+   that are kept of the save in memory; without them what FROM holds, or nothing (-1). On a full disk it tries once more with
+   the room kept for a save, where the file may have that. */
 static int port_side_make(const struct port_file *file, const char *host_path, const char *side, int from)
 {
 	for (;;)
@@ -452,21 +458,38 @@ static int port_side_make(const struct port_file *file, const char *host_path, c
 		int e = to < 0 ? errno : 0;
 		if (!e)
 			port_side_clear(host_path, to);
-		if (!e && from >= 0)
+		if (!e && file->kept)
+			e = port_save_write_whole(to, file->kept, file->kept_size);
+		else if (!e && from >= 0)
 			e = port_file_copy(from, to);
-		if (!e && lseek(to, 0, SEEK_SET) == 0)
+		if (!e && lseek(to, 0, SEEK_SET) != 0)
+			e = errno;
+		if (!e)
+		{
+			port_side_copy_mode(host_path, to);
 			return to;
+		}
 		if (to >= 0)
 			close(to);
 		if (e != ENOSPC || !file->may_have_room || !port_save_room_give(host_path))
 		{
 			if (to >= 0)
 				unlink(side);
+			errno = e;
 			return -1;
 		}
 		if (from >= 0)
 			lseek(from, 0, SEEK_SET);
 	}
+}
+
+/* Makes the side file of a save anew with the bytes kept of it in memory (save_lost_disk.c). Returns its descriptor, at its
+   beginning, or -1 with errno set. */
+int port_side_make_anew(const struct port_file *file)
+{
+	char side[PORT_SAVE_PATH_SIZE];
+	port_side_name(file->side_target, side, sizeof(side));
+	return port_side_make(file, file->side_target, side, -1);
 }
 
 /* Opens a side file for writing and returns its descriptor, or -1 for
@@ -500,13 +523,12 @@ static int port_side_open(struct port_file *file, const char *host_path, const c
 		to = -1;
 	else
 	{
+		const int old = open_flags & O_TRUNC ? -1 : from;
 		port_side_name(host_path, side, sizeof(side));
-		to = port_side_make(file, host_path, side, open_flags & O_TRUNC ? -1 : from);
+		to = port_side_make(file, host_path, side, old);
+		if (to >= 0)
+			port_save_keep(file, old);
 	}
-#ifndef _WIN32
-	if (to >= 0 && there)
-		(void)!fchmod(to, status.st_mode & 0777);
-#endif
 	if (from >= 0)
 		close(from);
 	return to;

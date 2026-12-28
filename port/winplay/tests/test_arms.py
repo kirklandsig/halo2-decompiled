@@ -290,8 +290,9 @@ def planner_wait():
 
 @check
 def blade_weapon_switch():
-    """Check that the player switches to the weapon with the fewest rounds before picking up a blade.
-    Check the switch message and the pickup when a switch is too soon or the player has no spare."""
+    """Check that the player asks for a switch to the weapon with the fewest rounds before it asks to take up a blade, and
+    what it says at each switch. Where a switch would be too soon or there is no other weapon, it asks for the blade at
+    once. (Only what it asks for is checked: nothing here changes the weapon in hand.)"""
     lv = still_answer()
     full = {"slot": 0, "loaded": 7, "spare": 3}
     low = {"slot": 1, "loaded": 2, "spare": 0}

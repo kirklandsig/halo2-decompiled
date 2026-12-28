@@ -47,14 +47,34 @@ static void finish_first(LPDIRECTSOUNDSTREAM s, DWORD result, DWORD bytes)
     }
 }
 
-#ifdef PORT_APP
-/* Calls the game's completion function for one packet.
-   In an app the game needs a stack whose address fits in four bytes. */
-static void port_notify(void *argument)
+/* Calls the game's completion function for one packet. */
+static void invoke_completion(struct sound_packet *p)
 {
-    struct sound_packet *p = argument;
-    PORT_APP_WORD(p->context);
     p->callback(p->context, PORT_LOAD(HANDLE, p->packet.hCompletionEvent), p->result);
+}
+
+#ifdef PORT_APP
+/* invoke_completion as port_app_callback calls it. */
+static void invoke_in_app(void *packet)
+{
+    struct sound_packet *p = packet;
+    PORT_APP_WORD(p->context);
+    invoke_completion(p);
+}
+
+/* Tells the game that a packet is over. In an app the game's code needs a
+   stack whose address fits in four bytes. Where the thread has none,
+   port_app_callback supplies one, and leaves the call out if the game is
+   ending or there is no memory for the stack. */
+static void deliver(struct sound_packet *p)
+{
+    port_app_callback(invoke_in_app, p);
+}
+#else
+/* Tells the game that a packet is over. */
+static void deliver(struct sound_packet *p)
+{
+    invoke_completion(p);
 }
 #endif
 
@@ -67,11 +87,7 @@ void sound_stream_notify(void)
         notifications = p->next;
         if (!notifications)
             notification_tail = &notifications;
-#ifdef PORT_APP
-        port_app_callback(port_notify, p);
-#else
-        p->callback(p->context, PORT_LOAD(HANDLE, p->packet.hCompletionEvent), p->result);
-#endif
+        deliver(p);
         free(p);
     }
 }
@@ -329,6 +345,23 @@ struct stream_methods {
 static const struct stream_methods methods = {NULL, release, NULL, status, submit, discontinuity, flush};
 #endif
 
+/* Gives a new stream the methods that the game calls. */
+static void set_methods(LPDIRECTSOUNDSTREAM s)
+{
+#ifdef __aarch64__
+    /* The game's table has four bytes for each method. It is complete
+       before any other thread can see the stream. */
+    s->methods = PORT_STORE(s->slots);
+    s->slots[1] = PORT_STORE(PORT_CALL_SLOT(release));
+    s->slots[3] = PORT_STORE(PORT_CALL_SLOT(status));
+    s->slots[4] = PORT_STORE(PORT_CALL_SLOT(submit));
+    s->slots[5] = PORT_STORE(PORT_CALL_SLOT(discontinuity));
+    s->slots[6] = PORT_STORE(PORT_CALL_SLOT(flush));
+#else
+    s->methods = &methods;
+#endif
+}
+
 /* Creates a stream and puts it in OUT on success. Returns S_OK on success
    or E_FAIL on failure. On failure, OUT holds NULL if supplied.
    sound_driver_create_channel supplies the format, room for two packets
@@ -345,18 +378,7 @@ HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, const DSSTREA
     LPDIRECTSOUNDSTREAM s = calloc(1, sizeof(*s));
     if (!s)
         return E_FAIL;
-#ifdef __aarch64__
-    /* The game's table has four bytes for each method. It is complete
-       before any other thread can see the stream. */
-    s->methods = PORT_STORE(s->slots);
-    s->slots[1] = PORT_STORE(PORT_CALL_SLOT(release));
-    s->slots[3] = PORT_STORE(PORT_CALL_SLOT(status));
-    s->slots[4] = PORT_STORE(PORT_CALL_SLOT(submit));
-    s->slots[5] = PORT_STORE(PORT_CALL_SLOT(discontinuity));
-    s->slots[6] = PORT_STORE(PORT_CALL_SLOT(flush));
-#else
-    s->methods = &methods;
-#endif
+    set_methods(s);
     sound_copy_format(&s->format, PORT_LOAD(LPWAVEFORMATEX, desc->lpwfxFormat));
     if (!sound_format_supported(&s->format)) {
         free(s);

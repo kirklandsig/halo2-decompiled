@@ -137,20 +137,13 @@ ends with status 0 and the table names the reason.
 
 ### The campaign's menus (`--part campaign`)
 
-`campaign-later` needs a solo save from a later level on the first difficulty. It also plays the
-level before that one, which has to open with a scene and save by itself early on. A save in the
-tenth level will do; one in the third will not, for the second level is the tutorial. On Linux,
-use `port/play/run.py` with `--keep-saves NAME` for that game. Copy the `u` and `t` folders from
-`build/play/saves/NAME/` into `build/menus/saves/later/`. The script's `--saves-given later` makes
-a fresh copy for the run.
-
 | Script | What it plays |
 | --- | --- |
 | `campaign-one` | a new campaign, its difficulty, the pause screen's five entries, save and quit, the saved game, the list of levels |
 | `campaign-two` | two players: the cooperative game's sign-in, its lobby with level and difficulty, each player's pause screen, quit |
 | `campaign-four` | the same with four players, which `HALO2_PORT_CAMPAIGN_PLAYERS=4` allows, up to the fourth player's way back to the last save |
 | `campaign-two-saves` | what is kept of one player's campaign and of one with two players |
-| `campaign-later` | a profile that has come to a later level (`--saves-given later`): its saved game, the list of levels, the level before it from its start and the save its own script makes |
+| `campaign-later` | a profile that has come to the tenth level (the runner puts it there): the list of ten levels, the tenth from its start and its saved game, the ninth from its start and the save its own script makes |
 
 ### Two and three copies, a game (`--part link-games`)
 
@@ -238,8 +231,10 @@ Both programs can read the same kept map copies. The program handles the end of 
 handles Ctrl+C.
 
 A player's copy has [the film decoder's two files](../../library/docs/movies.md#the-windows-decoder) beside
-the program. Put them in `build/port/menus-win/windows/`. Without them the game skips its films: the table
-says so, and `idle-film` goes wrong.
+the program, but every link empties the program's folder. `--film-decoder FOLDER` names a folder that
+holds the two files. Before each run the runner looks beside the program, and copies each file from
+FOLDER that is not there. Without a decoder the game skips its films: the table says so, and
+`idle-film` goes wrong.
 
 ## A picture of each screen
 

@@ -203,7 +203,8 @@ static int port_report_there;
 
 /* Finds the callers of a thread that is held still, or of the one that crashed: puts up to PORT_REPORT_FRAMES return
    addresses into CALLERS and returns how many. crash_frames.h follows the thread's stack frames. For a thread inside a
-   library, port_library_caller looks for the program's call into that library, and its return address comes first.
+   library, port_library_caller looks for the program's call into that library. If it finds the return address, that one
+   comes first.
    REGISTERS belong to that thread. STACK_LIMIT and STACK_UPPER have the same meaning as in port_crash_line. */
 #define PORT_REPORT_FRAMES 32
 static int port_thread_callers(const struct port_registers *registers, unsigned long stack_limit,

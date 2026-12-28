@@ -1,7 +1,9 @@
-"""Check the link's file readers and decisions on small inputs without running a game.
+"""Check the link's file readers and decisions, the player's folder and the first start on small inputs, without a game.
 
-Start at program_of, which makes such an input, and at test_walk_resolves_entry_points_and_references, which follows what
-a program can come to."""
+For the link start at program_of, which makes the graph of references of one made-up object, and at
+test_walk_resolves_entry_points_and_references: the link follows the references from the entry points and tells which
+names it misses. For the player's folder start at test_prepared_player_scripts, and for the check of a first start at
+test_random_start_keeps_failure_evidence."""
 
 import struct
 import sys

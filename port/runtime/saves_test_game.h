@@ -68,10 +68,11 @@ static void name_inside(BYTE *at, const wchar_t *name)
 		((wchar_t *)at)[i] = name[i];
 }
 
-/* Create the empty profile that the game opens again to write the save. */
-static void create_empty_profile()
+/* Create the empty profile that the game opens again to write the save. Return true if it could be created and closed. */
+static bool create_empty_profile()
 {
-	CloseHandle(test_open(g_profile, GENERIC_WRITE, CREATE_ALWAYS, 0));
+	const HANDLE file = test_open(g_profile, GENERIC_WRITE, CREATE_ALWAYS, 0);
+	return file != INVALID_HANDLE_VALUE && CloseHandle(file);
 }
 
 /* Write a numbered profile in the game's order. Put the open save's name

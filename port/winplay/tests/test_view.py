@@ -9,7 +9,7 @@ from winplay import memory, player_report
 from winplay.player import common, device, look_tests, reverts, view, volume
 from winplay.tests.support import capture, check
 from winplay.tests.stage import Stage
-from winplay.tests.worlds import DEVICE_COLS, DeviceWorld, stick_response
+from winplay.tests.worlds import DEVICE_COLS, DeviceWorld, poll_world, stick_response
 
 
 # LookWorld appends two counts to DeviceWorld.values(). RevertWorld adds time and volume count.
@@ -74,14 +74,7 @@ def run_view(w, limit, *, revert_cols=None, until=lambda answer: False):
     a.revert_cols = revert_cols
     a.frame_time = DeviceWorld.FRAME
     a.phase, a.next_at = "look", 0.0
-    samples, next_read = [], 0.0
-    while w.t < limit and not until(a):
-        w.read()
-        t = w.t
-        if t >= next_read:
-            samples.append((t, w.values()))
-            next_read = round(t + 0.5, 3)
-        a.poll(w, t, t, samples)
+    poll_world(w, a, [], next_read=0.0, end=limit, stop=lambda: until(a))
     return w, a
 
 

@@ -125,14 +125,14 @@ def auto_takes(runs, wanted, **settings):
 
 def start_follow_tests(bench):
     """Start each clock test and keep its case with the process for follow_check."""
-    counted = []
+    follow_runs = []
     for case in FOLLOW_CASES:
         ppm, seconds, mode, change = case
         arguments = [ppm, seconds, mode]
         if change:
             arguments.append(change)
-        counted.append((case, bench.start("follow_test", arguments)))
-    return counted
+        follow_runs.append((case, bench.start("follow_test", arguments)))
+    return follow_runs
 
 
 def check_silent_outputs(runs):
@@ -166,7 +166,7 @@ def linux_outputs(bench, check):
     runs.later("auto", "pulse", *silent_server_run())
     for arguments, settings, judge, comes in auto_waits_runs():
         runs.later("auto", comes, arguments, settings, judge)
-    counted = start_follow_tests(bench)
+    follow_runs = start_follow_tests(bench)
 
     for kind in bench.outputs:
         mixer_through(bench, check, kind)
@@ -183,7 +183,7 @@ def linux_outputs(bench, check):
     installed_library(runs)
 
     def rest():
-        for case, started in counted:
+        for case, started in follow_runs:
             check(*follow_check(*case, "\n".join(started.finish().stdout)))
         runs.finish()
     return rest

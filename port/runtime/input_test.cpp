@@ -705,6 +705,15 @@ static void test_first_state(HANDLE pad)
 		g_state.Gamepad.sThumbLX == 1000 && g_state.Gamepad.sThumbLY == -1000 && g_state.Gamepad.sThumbRX == 32767 && g_state.Gamepad.sThumbRY == -32768);
 }
 
+/* whether the game is told this kind of gamepad when the player's setting has this value */
+static bool kind_is(HANDLE pad, const char *setting, BYTE kind)
+{
+	XINPUT_CAPABILITIES capabilities;
+	capabilities.SubType = 0;
+	setenv("HALO2_PORT_GAMEPAD_KIND", setting, 1);
+	return XInputGetCapabilities(pad, &capabilities) == ERROR_SUCCESS && capabilities.SubType == kind;
+}
+
 static HANDLE open_gamepad()
 {
 	port_gamepad_connect(2);
@@ -713,10 +722,12 @@ static HANDLE open_gamepad()
 	TEST_CHECK("XGetDeviceChanges", "reported once", !XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals));
 	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 2, XDEVICE_NO_SLOT, NULL);
 	TEST_CHECK("XInputOpen", "opens a plugged-in gamepad", pad != NULL);
-	XINPUT_CAPABILITIES capabilities;
-	capabilities.SubType = 0;
-	TEST_CHECK("XInputGetCapabilities", "a gamepad (sub-type 1)",
-		XInputGetCapabilities(pad, &capabilities) == ERROR_SUCCESS && capabilities.SubType == XINPUT_DEVSUBTYPE_GC_GAMEPAD);
+	TEST_CHECK("XInputGetCapabilities", "a gamepad (sub-type 1)", kind_is(pad, "", XINPUT_DEVSUBTYPE_GC_GAMEPAD));
+	TEST_CHECK("XInputGetCapabilities", "the slim one (sub-type 2) for a player who asks for it",
+		kind_is(pad, "slim", XINPUT_DEVSUBTYPE_GC_GAMEPAD_ALT));
+	TEST_CHECK("XInputGetCapabilities", "and the big one for a player who asks for that",
+		kind_is(pad, "big", XINPUT_DEVSUBTYPE_GC_GAMEPAD));
+	setenv("HALO2_PORT_GAMEPAD_KIND", "", 1);
 	return pad;
 }
 

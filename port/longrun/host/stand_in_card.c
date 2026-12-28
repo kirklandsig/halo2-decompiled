@@ -73,10 +73,10 @@ static int is_new(const char *name, int keep)
 /* Return 1 if the folder contains a save in progress whose name is not
    already on the list of files left behind. With keep set, record such
    names up to MAX_LEFTOVER_NAMES so later checks ignore them. */
+#ifdef STAND_IN_WAVE
 static int being_written(int keep)
 {
 	int found = 0;
-#ifdef STAND_IN_WAVE
 	enum { NAME_AT = 44 };  /* in the system's record of a file, which has 320 bytes */
 	char pattern[640];
 	unsigned long data[96];
@@ -89,15 +89,44 @@ static int being_written(int keep)
 		found |= is_new((const char *)data + NAME_AT, keep);
 	while (FindNextFileA(search, data));
 	FindClose(search);
+	return found;
+}
 #else
+static int being_written(int keep)
+{
+	int found = 0;
 	DIR *folder = opendir(end_folder);
 	struct dirent *entry;
 	while (folder && (entry = readdir(folder)) != NULL)
 		found |= is_new(entry->d_name, keep);
 	if (folder)
 		closedir(folder);
-#endif
 	return found;
+}
+#endif
+
+/* Ends this process as a forced end does, without a word to anyone. */
+static void end_this_process(void)
+{
+#ifdef STAND_IN_WAVE
+	enum { simulated_kill_status = 137 };  /* UnderWine.killed_end in starts/wine.py */
+	TerminateProcess(GetCurrentProcess(), simulated_kill_status);
+#else
+	kill(getpid(), SIGKILL);
+#endif
+}
+
+/* Sets what the stand-in card says of its speakers from its next start on, or that it refuses to say it. The words are those of
+   SOUND_STAND_IN_SPEAKERS (outputs_test_host.h). */
+static void set_speakers(const char *speakers)
+{
+#ifdef STAND_IN_WAVE
+	char setting[160];
+	snprintf(setting, sizeof(setting), "SOUND_STAND_IN_SPEAKERS=%s", speakers);
+	_putenv(setting);
+#else
+	setenv("SOUND_STAND_IN_SPEAKERS", speakers, 1);
+#endif
 }
 
 static void *end_in_a_save(void *unused)
@@ -110,12 +139,7 @@ static void *end_in_a_save(void *unused)
 	pause.tv_sec = (time_t)(end_after_ms / 1000);
 	pause.tv_nsec = (long)(end_after_ms % 1000) * 1000000;
 	nanosleep(&pause, NULL);
-#ifdef STAND_IN_WAVE
-	enum { simulated_kill_status = 137 };  /* UnderWine.killed_end in starts/wine.py */
-	TerminateProcess(GetCurrentProcess(), simulated_kill_status);
-#else
-	kill(getpid(), SIGKILL);
-#endif
+	end_this_process();
 	return NULL;
 }
 
@@ -158,15 +182,7 @@ static void process_card_or_save_request(void)
 	gone = 0;
 	gone_until = 0;
 	if (*speakers == ' ')
-	{
-#ifdef STAND_IN_WAVE
-		char setting[160];
-		snprintf(setting, sizeof(setting), "SOUND_STAND_IN_SPEAKERS=%s", speakers + 1);
-		_putenv(setting);
-#else
-		setenv("SOUND_STAND_IN_SPEAKERS", speakers + 1, 1);
-#endif
-	}
+		set_speakers(speakers + 1);
 }
 
 /* ---- the library's write, which looks for it first ---- */

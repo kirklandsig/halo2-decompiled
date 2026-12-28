@@ -3,7 +3,7 @@
 import math
 from unittest.mock import Mock
 
-from winplay.player import common, look_tests, plans, structures, view, vitals, volume, way_files
+from winplay.player import common, look_tests, plans, structures, view, vitals, volume, walking, way_files
 from winplay.tests.fight_worlds import at_east, quiet_answer
 from winplay.tests.support import check
 
@@ -118,7 +118,7 @@ def player_detour_wait():
     end = 1.0 + common.PLAN_WAIT
     asked = {"id": 7, "at": 1.0, "from": [0, 0, 1]}
     for problem, second in ((None, end), ("stopped", 2.0)):
-        lv.detour = {"asked": asked, "volume": 9, "tries": 10}
+        lv.detour = {"asked": asked, "volume": 9, "tries": len(walking.DETOUR_ON)}      # no other place to ask for
         lv.planner.problem = None
         assert lv.detour_step(end - 0.1, {}) and lv.detour["asked"] == asked
         lv.planner.problem = problem
@@ -156,15 +156,18 @@ def player_stand_turns():
     """A turn to either side and a look around respect the same rate floor and read limit."""
     lv = quiet_answer()
     lv.look_push = Mock()
+
+    def last_turn_reads():
+        return lv.look_push.call_args.args[-2]
     for rate, expected in ((0, 12), (10, 4)):
         lv.turn_rate = rate
         for angle in (-40, 40):
             point = [1, math.tan(math.radians(angle)), 1]
             lv.turn_view(None, None, 0, 1, at_east(0), point, "standing", "target")
-            assert lv.look_push.call_args.args[-2] == expected
+            assert last_turn_reads() == expected
         lv.looked_at = 0
         lv.look_round(None, None, 0, 100, at_east(0), 0)
-        assert lv.look_push.call_args.args[-2] == expected
+        assert last_turn_reads() == expected
     assert lv.look_push.call_count == 6
 
 
@@ -237,10 +240,11 @@ def player_flight_delay():
     """After a turn, wait at least one tick and substitute a short frame at the slow-frame cutoff."""
     lv = quiet_answer()
     lv.flight = {"way": [(10, 0, 0)], "at": 0, "back": 0, "told": 0}
+    turn_seconds = 0.25
     lv.rule, lv.look_lag = Mock(), 0.1
-    lv.rule.push.return_value = ((1, 0), 0.25)
+    lv.rule.push.return_value = ((1, 0), turn_seconds)
     lv.look_stick = lambda view, stick: stick
     lv.look_held = lambda: [0, 0]
     for frame, delay in ((0, 1 / 30), (0.19, 0.19), (0.2, 0.05), (math.nan, 0.05)):
         lv.fly_on(Mock(frame_time=frame), None, 0, 0, (0, 0, 0), (0, 0))
-        assert lv.flight["till"] == 0.35 + delay, lv.flight
+        assert lv.flight["till"] == turn_seconds + lv.look_lag + delay, lv.flight

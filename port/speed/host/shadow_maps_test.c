@@ -48,8 +48,6 @@
 #define TEST_HEIGHT 64
 #define TEST_NEAR 0.004   /* of a texel: as near an edge as the pixel stage's single precision can stand from the double here */
 
-enum { TEST_ADDRESS_MIRROR = 2 };
-
 struct test_draw
 {
 	DWORD target[TEST_WIDTH * TEST_HEIGHT];

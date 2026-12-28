@@ -58,7 +58,7 @@ The drawing's own files, in the order a draw goes through them:
 | `graphics_pixel.c`, `graphics_samplers.c`, `graphics_texel_reads.c`, `graphics_pixel_colour.c` | a draw's state, a pixel's tests and blend; the draw's textures; a pixel's texture reads; its colour program: one pixel at a time, the plain way (the *pixel stage*, with the rows down to `graphics_kept.c`) |
 | `graphics_plan.c` | what is worked out once a draw for all its pixels, its *plan* |
 | `graphics_plan_colour.c`, `graphics_plan_levels.c`, `graphics_plan_unchanged.c` | from the plan: a pixel's color program, its levels of detail, and which pixels a draw leaves as they were |
-| `graphics_wide.c`, `graphics_wide_*.h`, `graphics_pixel_lanes*.h` | from the plan: four or eight pixels side by side, the way nearly every draw goes: what a band keeps of a draw, texels as words, what a pass over the screen keeps, and the steps themselves |
+| `graphics_wide.c`, `graphics_wide_*.h`, `graphics_pixel_lanes*.h` | from the plan: four or eight pixels side by side, the way nearly every draw goes. `graphics_wide*` prepares a draw for that: what a band keeps of it, its texels as words, what a pass over the screen can use again. `graphics_pixel_lanes*` has the steps for the pixels themselves |
 | `graphics_combiners.c`, `graphics_combiners_eight.c` with `graphics_combiners_eight_*.h` | a draw's color program as machine code for four pixels; for eight, as code or as a list of steps |
 | `graphics_kept.c` | textures' levels kept worked out |
 | `graphics_texels.c` | a whole level as bytes, for the graphics card |

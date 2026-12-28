@@ -17,9 +17,10 @@ system. It calls each one and the port's function of the same name on the same m
 what comes back and what they write. Returned pointers are left out, and two NaNs count as equal in memory and in a float
 result. So it finds the last digit of a float that the port rounds elsewhere than the console.
 
-The input is numbers, for the records that a function is given and for the game's variables that it uses. Which words of
-these are pointers or counts is learnt by trying (console_code/learn.h and truths.h). The console's code shows in which
-registers a function takes its arguments (registers.py). Which argument is in which is tried too (ways.h).
+The input is numbers, for the records that a function is given and for the game's variables that it uses. What a word has to
+be is learnt by trying: console_code/learn.h finds the pointers, counts and indices, truths.h the bytes that have to be 0 or
+1. The console's code shows in which registers a function takes its arguments (registers.py). Which argument is in which is
+tried too (ways.h).
 
 The port's functions are those of a linked game, optimized as the player's:
 
@@ -46,7 +47,7 @@ import console_program                                    # noqa: E402
 
 # A function whose results change less often than this while its inputs change is not compared: agreeing would say little.
 MIN_OUTPUT_CHANGES = 20
-# Without --all, only functions with this many float instructions of their own are compared.
+# A function needs this many instructions of float arithmetic of its own to be compared, unless --all or --show asks for it.
 MIN_FLOAT_OPERATIONS = 2
 # What console_code/test.c says instead of a count of differences
 NO_WAY, SEVERAL_WAYS, NOT_LEARNT, NO_TIME = -1, -2, -3, -4
@@ -91,19 +92,19 @@ class Signature:
             self.result = "P"
             arguments += "P"
         else:
-            self.result = self.next_type(nothing="@")
+            self.result = self.next_type(no_type="@")
         self.seen.clear()                                # (the digits count from the first argument)
         while self.at < len(self.text) and self.text[self.at] not in "@Z":
             arguments += self.next_type()
         self.arguments = arguments.replace("v", "")
 
-    def next_type(self, nothing=""):
+    def next_type(self, no_type=""):
         """Read the next type from the decorated name and return its type code.
-        A digit refers to a type already read. The letter nothing, if given, stands for no type at all:
-        a constructor has it in the place of its result."""
+        A digit refers to a type already read. The letter no_type, if the caller names one, stands for no type at all and
+        gives "v": a constructor has "@" in the place of its result."""
         start, letter = self.at, self.text[self.at]
         self.at += 1
-        if letter == nothing:
+        if letter == no_type:
             return "v"
         if letter.isdigit():
             return self.seen[int(letter)]
@@ -175,7 +176,8 @@ def variables_of(console, port, start):
 
 def choose(console, port, every, only):
     """Return the functions that a test can call on both sides, as Function records.
-    Take the names in only, if there are any. Otherwise take those that work with floats, or all if every is set."""
+    Take the names in only, if there are any. Otherwise take all if every is set, or those that have at least
+    MIN_FLOAT_OPERATIONS instructions of float arithmetic of their own."""
     chosen, names = [], collections.Counter(console.name[start] for start in console.starts)
     for start in console.starts:
         name = console.name[start]

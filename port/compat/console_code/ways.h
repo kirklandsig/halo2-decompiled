@@ -34,10 +34,10 @@ static int near_word(unsigned a, unsigned b)
 
 static int show; /* so many differences are still to be told */
 
-/* Print a word's one-based block number and byte offset within the block. */
-static void tell_block_position(int word)
+/* Print the start of a line, a word's one-based block number and its byte offset within the block. */
+static void tell_block_position(char const *line_start, int word)
 {
-	printf("# block %d, +0x%x: ", word / WORDS_PER_BLOCK + 1, word % WORDS_PER_BLOCK * 4);
+	printf("%sblock %d, +0x%x: ", line_start, word / WORDS_PER_BLOCK + 1, word % WORDS_PER_BLOCK * 4);
 }
 
 static void tell(int word, unsigned console, unsigned port)
@@ -45,7 +45,7 @@ static void tell(int word, unsigned console, unsigned port)
 	if (word < 0)
 		printf("# result: ");
 	else
-		tell_block_position(word);
+		tell_block_position("# ", word);
 	printf("the console %08x (%.9g), the port %08x (%.9g)\n",
 		console, *(float const *)&console, port, *(float const *)&port);
 }

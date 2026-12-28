@@ -36,7 +36,7 @@ def difficulty_by_its_screen():
 
 
 def find_timed_choice(text, name, opens=script_copy.DIFFICULTY_DEFAULT):
-    """Return the changed lines and the index of the original difficulty press among them."""
+    """Return all lines of the script for difficulty NAME, and the index of the kept script's difficulty press in them."""
     press = for_difficulty(text)[0]
     lines = script_copy.with_difficulty(text, name, opens).split("\n")
     return lines, lines.index(press)

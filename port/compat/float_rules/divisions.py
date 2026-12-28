@@ -122,8 +122,9 @@ class Quotients:
             own += self.product(i, m, inverse)
 
     def product(self, i, m, inverse):
-        """The lines of what line i divides, times the inverse. Where that is a product itself, what is worked out or read comes
-        first, then the inverse, parameters and constants."""
+        """Return the lines that stand in the place of the division on line i: what it divides, times the inverse.
+        If what it divides is a product itself (factors), its factors that are worked out or read come first, then the
+        inverse, the parameters in the order of their declaration, and constants."""
         parts, steps = self.factors(m.group(4), i)
         if len(parts) == 1:
             return [replacement_product(m, m.group(4), inverse)]

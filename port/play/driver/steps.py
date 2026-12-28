@@ -67,6 +67,15 @@ class Steps:
         """Return True if the unit has stood near the proposed endpoint at about the same height."""
         return any(flat(to, p) <= 0.5 and abs(p[2] - to[2]) <= 0.6 for p in self.s.get("trail") or ())
 
+    def has_floor(self, place):
+        """Whether there is floor at a place of the world, and for a push that goes a little too far: on the towers' narrow
+        floors and on the ledge before the fifth level's platform. True elsewhere."""
+        if self.level in (6, 7):
+            return self.tower_footing(place)
+        if self.goal == "aboard5" and self.s.get("on_deck") is None:
+            return self.platform_footing(place, 1.0) is not False
+        return True
+
     def footing(self, pos, way, reach=STEP_WIDE):
         """Whether a step from pos along way (radians, in the world) has footing where an edge is near. The level's
         floors are checked at reach, the unit's trail usually at STEP_WIDE."""

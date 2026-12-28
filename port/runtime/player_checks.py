@@ -205,7 +205,8 @@ class Ways:
                    run.lines() == lines_of_play("fourth") and run.lines("log-before.txt") == lines_of_play("third"), run)
 
     def log_back(self):
-        """The log's disk is away for one line: the lines after it go on in the same log, and nowhere else."""
+        """The log's disk is away for one line, which is lost. The lines after it go behind those that the log has. In a
+        second run, whose lines somebody reads, there is no log before or after."""
         run = self.new("log-back").start("log-back").end()
         yield said("port_player_log_back", "a log whose disk was away gets the lines from its return on, behind those before",
                    run.status == 0 and run.lines() == ["a run: " + line for line in (
@@ -403,7 +404,7 @@ class Ways:
         """a run of a copy of the program with make-report.sh beside it"""
         run = self.new(name, **desktop)
         run.exe = run.folder / "a game"
-        shutil.copy(str(self.exe), str(run.exe))
+        test_programs.ready_to_start(shutil.copy(str(self.exe), str(run.exe)))
         (run.folder / "make-report.sh").write_text("#!/bin/sh\n")
         return run
 

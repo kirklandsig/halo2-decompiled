@@ -10,6 +10,7 @@ show what the game does with an extra player who takes no part in combat."""
 import collections
 import math
 
+from driver.flying import reverse_if_stalled
 from driver.geometry import DEEP, TO_THE_RIM, bearing, flat, half_turn, heading
 from driver.look import move_stick
 from driver.watches import other_specs, triple
@@ -214,7 +215,9 @@ class OtherPlayer:
             self.last = first
 
     def come_to(self, at):
-        """The trail's places up to the last one that it is at now are behind it."""
+        """Find the last place of the trail that the follower, who stands at AT, has reached: less than REACHED away on the
+        floor and less than LEVEL higher or lower. That place and all before it go from the trail to the past, the way that
+        go_back walks."""
         came = [i for i, p in enumerate(self.trail) if flat(at, p) < REACHED and abs(at[2] - p[2]) < LEVEL]
         if came:
             self.come_by(came[-1] + 1)
@@ -527,9 +530,7 @@ class OtherPlayer:
             a["until"] = tick + 2 + self.turn_view(turn, max(-60.0, min(60.0, side)), max(-40.0, min(40.0, up)))
         ahead = 0.0 if abs(side) > 70.0 or not over and math.dist(at, first) < AIR_NEAR else 0.5 if over and \
                 off < 10.0 else 1.0
-        a["slow"] = a["slow"] + ticks if ahead and moved < 0.02 * ticks else 0
-        if a["slow"] >= 60:
-            a["slow"], a["back"] = 0, tick + 45
+        reverse_if_stalled(a, tick, ticks, moved, ahead)
         self.push(0.0, -1.0 if a["back"] > tick else ahead)
 
     def words(self):

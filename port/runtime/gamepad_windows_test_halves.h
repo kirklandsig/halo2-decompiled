@@ -477,7 +477,7 @@ static int run_halves_beside(const char *, void *library)
 	bool changed = changes_are(0, 1);
 	g_fake[2].plugged_in = 1;
 	changed = changes_are(1, 0) && changed;
-	/* (a busy host may hold a press back so long that the count begins anew) */
+	/* (a busy host may hold a press back so long that the count starts over) */
 	seen_in = seen_out = 0;
 	int presses = 0;
 	for (; presses < 40 && !seen_in; presses++)

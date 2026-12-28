@@ -1,5 +1,5 @@
 """The folders and the archives: what is in them and what must not be, two builds with the same bytes, what the command
-refuses, the libraries that the Linux program needs, and the build's name and settings in the start files."""
+refuses, the libraries that the Linux program needs, and the build's name and settings in the start files. Start at check_folders."""
 
 import io
 import json
@@ -78,6 +78,9 @@ def check_windows_folder(check, folder, packed, files):
     texts = [n for n in WINDOWS_FILES if not n.endswith((".exe", ".json"))]
     check("windows: line ends", files["make-report.cmd"] == b"@rem a line\r\n" and
           all(files[n].count(b"\n") == files[n].count(b"\r\n") > 0 for n in texts))
+    check("windows: no folders in it, which update.cmd does not put in place", not any("/" in name for name in files), sorted(files))
+    check("windows: the page on a newer version", "Double-click update.cmd. It says which build this folder has" in
+          " ".join(files[maker.PAGE].decode().split()))
     # the launcher starts the start file with the folder it puts the copy in and the saves' given, and nobody at a keyboard
     launcher = json.loads(files["recomplauncher.json"])
     begins, drives = launcher["start"], launcher["start"]["env"].get("HALO2_PORT_ROOT", "")

@@ -210,7 +210,8 @@ static int port_kept_is_written(struct port_kept_level const *k)
    because 0 marks a level that still needs a check. */
 void port_pixel_kept_moved(void)
 {
-	__atomic_store_n(&port_kept_epoch, port_kept_epoch + 1 ? port_kept_epoch + 1 : 1, __ATOMIC_RELEASE);
+	__typeof__(port_kept_epoch) const next = port_kept_epoch + 1;
+	__atomic_store_n(&port_kept_epoch, next ? next : 1, __ATOMIC_RELEASE);
 	__atomic_store_n(&port_kept_beats, port_kept_beats + PORT_KEPT_MOVE, __ATOMIC_RELEASE);
 }
 

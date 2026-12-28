@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { PORT_LAST_BYTES = 24576 };
+enum { PORT_LAST_BYTES = 28672 };
 
 struct port_setting_pair
 {
@@ -66,8 +66,9 @@ extern "C" {
    Pause, resume and stop return 0 on success, -1 on failure.
    Pause, resume and stop can wait for a frame or join. Run these on a
    control thread. Stop wakes a paused game. Stop before restarting.
-   Status and last are safe throughout. last writes the lines on the
-   player's map packs and then the log's tail, with a zero, when size > 0.
+   Status and last are safe throughout. last writes the lines on where
+   the sound goes, on each film and on the player's map packs, and then
+   the log's tail, with a zero, when size > 0.
    PORT_LAST_BYTES get all of it, and fewer its end. Save it before
    another start. The Android log tag is halo2-port. */
 int port_start(const struct port_setting_pair *settings, size_t count);

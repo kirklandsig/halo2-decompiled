@@ -373,8 +373,8 @@ class Goals:
     # ---- the ways against the place of the unit
 
     def way_places(self, vol):
-        """The places of the file's own way to volume VOL, in the world."""
-        return [frame_to_world(self.frame, q) for q in self.ways["ways"].get(vol, ())]
+        """The places of the file's own way to volume VOL, in the world: an empty list where the file has no way there."""
+        return [frame_to_world(self.frame, q) for q in self.ways["ways"].get(vol) or ()]
 
     def way_distance(self, vol, u):
         """Return the horizontal distance to the nearest point on VOL's way within WAY_HIGH, or infinity."""

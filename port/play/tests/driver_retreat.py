@@ -7,9 +7,10 @@ import struct
 from driver import levels, walk, watches
 from driver.enemies import Actor
 from driver.geometry import level_box
-from driver.levels import level3, level4, level7
+from driver.levels import level3, level4, level5, level7
 from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, a_driver, box_reads, check, fighter, framed, in_world, load_drive
+from tests.driver_levels import at4
 
 
 @check
@@ -54,6 +55,25 @@ def retreat_along_the_trail():
     d.s.update({"return": [(7.0, 0.0, 1.3), (8.0, 0.0, 1.3)], "return_from": 400})
     d.s.pop("pending", None)
     assert not d.returning(410, (6.0, 0.0, 0.0), AHEAD) and "return" not in d.s
+
+
+@check
+def no_way_forward_over_an_edge():
+    """A unit that slips off the sixth level's narrow lane beside a hole, and turns back there, does not go forward again to
+    that place. The walk goes on along the known way from the last place with floor. The same at the rim of the ledge
+    before the fifth level's platform."""
+    d, _, _ = a_driver()
+    d.begin_level(1.0, 4000, (0.0, 0.0, 70.0), 3012, "a check")
+    retreated_to, lane, over_the_hole = (138.1, 5.9, 66.7), (138.2, 4.75, 65.9), (138.3, 3.8, 65.5)
+    for level, forward in ((6, [lane]), (4, [lane, over_the_hole])):
+        d.s.update(level=level, retreat=4000, retreat_back=[retreated_to, lane, over_the_hole], pending=None)
+        assert not d.on_retreat(3.0, 4100, retreated_to, AHEAD, Vitality(1.0, 1.0, 1.0, 1.0))
+        assert d.s["return"] == forward, (level, d.s["return"])
+    d.begin_level(1.0, 9000, at4(*level5.LEDGE), "aboard5", "a check")
+    retreated_to, behind, rim = (at4(x, y, -7.16) for x, y in ((1075.3, 640.6), (1077.3, 639.4), (1077.3, 637.2)))
+    d.s.update(retreat=9000, retreat_back=[retreated_to, behind, rim], pending=None)
+    assert not d.on_retreat(3.0, 9100, retreated_to, AHEAD, Vitality(1.0, 1.0, 1.0, 1.0))
+    assert d.s["return"] == [behind], d.s["return"]
 
 
 def low_on_shield(goal, foes, trail, **more):

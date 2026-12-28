@@ -52,6 +52,7 @@ echo If you opened this file inside a ZIP file, unpack the whole ZIP file into a
 echo first, and start the game there. If the program was here before, a virus scanner may
 echo have taken it away: leave the scanner on, and look at 31 in by-hand.txt, which says
 echo what to compare before you take the file back.
+echo If update.cmd was stopped in the middle, start it again: it puts the program back.
 set "STATUS=2"
 :done
 echo.

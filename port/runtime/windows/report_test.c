@@ -9,6 +9,8 @@
 #include "report.c"
 
 #define CHECK(condition) do { if (!(condition)) return __LINE__; } while (0)
+/* A line of text as two arguments: its wide letters and how many they are. */
+#define WIDE_TEXT(text) L##text, sizeof(L##text) / sizeof(port_wide) - 1
 
 port_wide RtlUpcaseUnicodeChar(port_wide letter)
 {
@@ -53,7 +55,7 @@ static int test_replacement_labels(void)
 	const size_t length = sizeof(id) / sizeof(id[0]) - 1;
 	const port_wide expected[] = L"(map file 1)(number 1)(number)";
 
-	CHECK(clean_identifier_at(&out, L"test.map", 8, 0, 1) == 8);
+	CHECK(clean_identifier_at(&out, WIDE_TEXT("test.map"), 0, 1) == 8);
 	for (unsigned i = 0; i < MAX_REPLACEMENTS - 1; ++i)
 	{
 		id[length - 3] = '0' + i / 100;
@@ -62,7 +64,7 @@ static int test_replacement_labels(void)
 		CHECK(clean_identifier_at(&out, id, length, 0, 1) == length);
 	}
 	out.length = 0;
-	CHECK(clean_identifier_at(&out, L"TEST.map", 8, 0, 1) == 8);
+	CHECK(clean_identifier_at(&out, WIDE_TEXT("TEST.map"), 0, 1) == 8);
 	CHECK(clean_identifier_at(&out, L"XYZABCD000", length, 0, 1) == length);
 	CHECK(clean_identifier_at(&out, L"XYZABCD999", length, 0, 1) == length);
 	CHECK(!out.failed && out.length == sizeof(expected) / sizeof(expected[0]) - 1);
@@ -78,17 +80,17 @@ int main(void)
 	char *bytes;
 	CHECK(folded('/') == '\\' && folded('a') == 'A' && folded('z') == 'Z' && folded('[') == '[');
 	CHECK(folded(0xe9) == 0xc9);
-	CHECK(serial_words(L"serial :=# 7", 12, 0) == 11);
-	CHECK(serial_words(L"serial is 7", 11, 0) == 10);
-	CHECK(serial_words(L"serial 7", 8, 0) == 0 && serial_words(L"sn 7", 4, 0) == 3);
-	CHECK(capitals_number(L"XYZABCD123", 10, 0) == 10 && capitals_number(L"XYZABC123", 9, 0) == 0);
-	CHECK(capitals_number(L"XYZABCDE12", 10, 0) == 0 && capitals_number(L"R32G32B32A32", 12, 0) == 0);
-	CHECK(ipv6_or_mac_length(L"00:11:22:33:44:55:", 18, 0) == 17);
-	CHECK(ipv6_or_mac_length(L"00:11:22:33:44:55a", 18, 0) == 0);
-	CHECK(ipv6_or_mac_length(L"00-11_22-33_44-55.", 18, 0) == 17);
-	CHECK(ipv6_or_mac_length(L"00-11_22-33_44-55z", 18, 0) == 0);
-	CHECK(ipv6_or_mac_length(L"00-11-22-33-44-5", 16, 0) == 0);
-	CHECK(ipv6_or_mac_length(L"00:11:22:33:44:55:66:77", 23, 0) == 23);
+	CHECK(serial_words(WIDE_TEXT("serial :=# 7"), 0) == 11);
+	CHECK(serial_words(WIDE_TEXT("serial is 7"), 0) == 10);
+	CHECK(serial_words(WIDE_TEXT("serial 7"), 0) == 0 && serial_words(WIDE_TEXT("sn 7"), 0) == 3);
+	CHECK(capitals_number(WIDE_TEXT("XYZABCD123"), 0) == 10 && capitals_number(WIDE_TEXT("XYZABC123"), 0) == 0);
+	CHECK(capitals_number(WIDE_TEXT("XYZABCDE12"), 0) == 0 && capitals_number(WIDE_TEXT("R32G32B32A32"), 0) == 0);
+	CHECK(ipv6_or_mac_length(WIDE_TEXT("00:11:22:33:44:55:"), 0) == 17);
+	CHECK(ipv6_or_mac_length(WIDE_TEXT("00:11:22:33:44:55a"), 0) == 0);
+	CHECK(ipv6_or_mac_length(WIDE_TEXT("00-11_22-33_44-55."), 0) == 17);
+	CHECK(ipv6_or_mac_length(WIDE_TEXT("00-11_22-33_44-55z"), 0) == 0);
+	CHECK(ipv6_or_mac_length(WIDE_TEXT("00-11-22-33-44-5"), 0) == 0);
+	CHECK(ipv6_or_mac_length(WIDE_TEXT("00:11:22:33:44:55:66:77"), 0) == 23);
 
 	bytes = file_parts("", &first, &last, &omitted, &age);
 	CHECK(bytes && !first && !last && !omitted && age == 1);

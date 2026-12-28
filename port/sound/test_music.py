@@ -1,5 +1,6 @@
 """Build ASF files and check the samples that music_test.c reads through the game's decoder interface.
-A stand-in decoder produces known samples one block late (music_test_decoder.h).
+A stand-in decoder produces known samples one block late (music_test_decoder.h). On Linux the first two blocks of a piece
+are the encoder's lead-in, which must not be heard.
 The tests need neither game files nor an installed decoder.
 """
 import array
@@ -22,8 +23,14 @@ MULTIPLE_PAYLOADS = 0x01
 PAYLOAD_WIDTHS = 0x5d  # stream, block number, offset and extra header length take 1, 1, 4 and 1 bytes
 KEY_FRAME = 0x80       # high bit of the stream number
 PAYLOAD_LENGTH_16 = 0x80  # high two bits of the payload count
+# Where music_packets puts things in a packet of several payloads, and the bytes before each payload's data.
+PADDING_AT, FIRST_PAYLOAD, PAYLOAD_HEAD = 5, 14, 17
+OFFSET_AT = 2                   # the place of a payload's data in its block, behind the stream's and the block's number
+FIRST_CUT, SECOND_CUT = 300, 500        # where "parts" cuts a block in three
 INTERLEAVED_S16, INTERLEAVED_FLOAT, PLANAR_S16 = "1", "3", "6"
 SETTINGS = bytes.fromhex("00880000170000000000")
+WHOLE_FRAME_SETTINGS = bytes.fromhex("00880000150000000000")  # no frame begins in one block and ends in the next
+LEAD_IN_BLOCKS = {"linux": 2, "windows": 0}
 SILENT_PAIRS = BLOCK_BYTES * 44100 // BYTES_A_SECOND       # the time of a block that is left out
 LASTS_MS, BEFORE_MS = 1857, 1579        # a length that a header gives, and the time it counts before the start
 ASF_OBJECT_IDS = {name: bytes.fromhex(text) for name, text in {
@@ -51,7 +58,7 @@ def music_packets(blocks, layout, size):
     """
     parts = []
     for number, block in enumerate(blocks):
-        cuts = [0, 300, 500, len(block)] if layout == "parts" else [0, len(block)]
+        cuts = [0, FIRST_CUT, SECOND_CUT, len(block)] if layout == "parts" else [0, len(block)]
         parts += [(1, number, len(block), a, block[a:b]) for a, b in zip(cuts, cuts[1:])]
         if layout == "streams":
             parts.append((2, number, 40, 0, bytes(40)))
@@ -78,13 +85,14 @@ def music_packets(blocks, layout, size):
     return b"".join(packets)
 
 
-def music_file(blocks, layout="whole", channels=2, rate=44100, span=1, kind=0x161, lasts=0, lead_ms=BEFORE_MS):
+def music_file(blocks, layout="whole", channels=2, rate=44100, span=1, kind=0x161, lasts=0, lead_ms=BEFORE_MS,
+               settings=SETTINGS):
     """Return an ASF file as bytes. LAYOUT controls packet contents. SPAN sets the header's spread field.
     LASTS gives the playback duration in ms after subtracting LEAD_MS. Zero leaves the duration unspecified.
     """
     size = PACKET_BYTES[layout]
     packets = music_packets(blocks, layout, size)
-    wave = struct.pack("<HHIIHHH", kind, channels, rate, BYTES_A_SECOND, BLOCK_BYTES, 16, len(SETTINGS)) + SETTINGS
+    wave = struct.pack("<HHIIHHH", kind, channels, rate, BYTES_A_SECOND, BLOCK_BYTES, 16, len(settings)) + settings
     spread = struct.pack("<BHHHB", span, BLOCK_BYTES, BLOCK_BYTES, 1, 0)
 
     def piece(name, body):
@@ -103,16 +111,48 @@ def music_file(blocks, layout="whole", channels=2, rate=44100, span=1, kind=0x16
     return header + body + data + struct.pack("<QH", len(packets) // size, 0x101) + packets
 
 
-def music_pairs(numbers, channels=2):
+def whole_blocks(blocks, lost):
+    return [n for n in range(len(blocks)) if n not in lost]
+
+
+def music_with_lost_parts(blocks):
+    """Return an ASF file of blocks in parts with two faults, and the numbers of the blocks that are still whole.
+    Two blocks have six parts in three packets. The packet in the middle of the pair at CUT is missing, with the end of the
+    one block and the start of the next. The second part of block MISPLACED says that it begins a byte later than it does."""
+    cut, misplaced, packets_a_pair = 6, 14, 3           # (even numbers: each is the first block of its pair)
+    data, size = bytearray(music_file(blocks, "parts")), PACKET_BYTES["parts"]
+    start = len(data) - (len(blocks) * packets_a_pair + 1) // 2 * size
+    missing_packet, misplaced_packet = cut // 2 * packets_a_pair + 1, misplaced // 2 * packets_a_pair
+    second_part = FIRST_PAYLOAD + PAYLOAD_HEAD + FIRST_CUT
+    struct.pack_into("<I", data, start + misplaced_packet * size + second_part + OFFSET_AT, FIRST_CUT + 1)
+    del data[start + missing_packet * size:start + (missing_packet + 1) * size]
+    return bytes(data), whole_blocks(blocks, (cut, cut + 1, misplaced))
+
+
+def music_with_wrong_ends(blocks):
+    """Return an ASF file with three blocks in a packet, in which three packets give a false length for their padding, and
+    the numbers of the blocks that are still whole: those that lie before the end which that length gives the packet."""
+    size = PACKET_BYTES["several"]
+    data = bytearray(music_file(blocks, "several"))
+    start = len(data) - (len(blocks) + 2) // 3 * size
+    end_of_last_block = FIRST_PAYLOAD + 3 * (PAYLOAD_HEAD + BLOCK_BYTES)
+    for packet, padding in ((2, 65535),                             # more than the packet has: all three are lost
+                            (5, size - FIRST_PAYLOAD - 2),          # an end in the first payload's head: the same
+                            (8, size - end_of_last_block + 100)):   # an end in the last block: the first two are whole
+        struct.pack_into("<H", data, start + packet * size + PADDING_AT, padding)
+    return bytes(data), whole_blocks(blocks, (6, 7, 8, 15, 16, 17, 26))
+
+
+def music_pairs(numbers, channels=2, lead_in=0):
     """Return the expected stereo samples as bytes. The decoder holds each block until the next one or the end.
-    None inserts silence for a refused block without releasing the held block.
+    None inserts silence for a refused block without releasing the held block. The first LEAD_IN blocks are not heard.
     """
     out, held = array.array("h"), None
     for number in list(numbers) + ["end"]:
         if number is None:
             out.extend([0, 0] * SILENT_PAIRS)
             continue
-        if held is not None:
+        if held is not None and held >= lead_in:
             for k in range(BLOCK_PAIRS):
                 v = (held * BLOCK_PAIRS + k) % 30000 + 1
                 out.extend((v, -v if channels == 2 else v))
@@ -149,7 +189,8 @@ class Case:
 
 
 def music_cases(bench):
-    blocks, sound = [music_block(n) for n in range(40)], music_pairs(range(40))
+    lead_in = LEAD_IN_BLOCKS[bench.system]
+    blocks, sound = [music_block(n) for n in range(40)], music_pairs(range(40), lead_in=lead_in)
     silent = bytes(4 * (LASTS_MS * 44100 // 1000))
     whole = music_file(blocks, lasts=LASTS_MS)
     # Leave the twelfth packet 100 bytes short.
@@ -157,15 +198,21 @@ def music_cases(bench):
     truncated = whole[:len(whole) - trailing_packets * PACKET_BYTES["whole"] - 100]
     opened = f"open 2 44100 {BYTES_A_SECOND} {BLOCK_BYTES} {SETTINGS.hex()}"
     refused = [music_block(n, n == 7) for n in range(40)]
+    lost_parts, wrong_ends = music_with_lost_parts(blocks), music_with_wrong_ends(blocks)
     cases = [Case("one block a packet, as the game's own", whole, sound, opened),
              Case("asked for 1,000 bytes at a time", whole, sound, opened, request=1000),
              Case("three blocks a packet", music_file(blocks, "several"), sound, opened),
              Case("blocks in three parts over packets", music_file(blocks, "parts"), sound, opened),
              Case("another stream's packets between", music_file(blocks, "streams"), sound, opened),
-             Case("one channel", music_file(blocks, channels=1), music_pairs(range(40), 1), opened.replace("open 2", "open 1")),
-             Case("cut short in its 12th packet", truncated, music_pairs(range(11)), opened),
-             Case("a block the decoder refuses", music_file(refused), music_pairs([None if n == 7 else n for n in range(40)]),
-                  opened),
+             Case("one channel", music_file(blocks, channels=1), music_pairs(range(40), 1, lead_in),
+                  opened.replace("open 2", "open 1")),
+             Case("cut short in its 12th packet", truncated, music_pairs(range(11), lead_in=lead_in), opened),
+             Case("lost and misplaced parts: the blocks that are whole play on", lost_parts[0],
+                  music_pairs(lost_parts[1], lead_in=lead_in), opened),
+             Case("packets with a wrong end: the blocks that are whole play on", wrong_ends[0],
+                  music_pairs(wrong_ends[1], lead_in=lead_in), opened),
+             Case("a block the decoder refuses", music_file(refused),
+                  music_pairs([None if n == 7 else n for n in range(40)], lead_in=lead_in), opened),
              Case("no output playing", whole, silent, MUSIC_TEST_NO_OUTPUT="1"),
              # Both times need their high words. The duration counts 100 ns ticks, the lead-in counts ms.
              Case("64-bit duration and lead-in", music_file(blocks, lasts=LASTS_MS, lead_ms=2**32 + 750000),
@@ -190,6 +237,8 @@ def music_cases(bench):
         for kind in (INTERLEAVED_S16, INTERLEAVED_FLOAT, PLANAR_S16):
             cases.append(Case(f"samples of kind {kind}", whole, sound, opened, MUSIC_STAND_IN_KIND=kind))
         cases.append(Case("the older versions' channel setting", whole, sound, opened, MUSIC_STAND_IN_OLDER="1"))
+        cases.append(Case("a form whose frames end with their block", music_file(blocks, settings=WHOLE_FRAME_SETTINGS), sound,
+                          opened.replace(SETTINGS.hex(), WHOLE_FRAME_SETTINGS.hex())))
         cases += library_cases(bench.folder, whole, sound, opened, silent)
     return cases
 

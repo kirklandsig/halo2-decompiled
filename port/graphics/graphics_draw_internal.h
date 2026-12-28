@@ -21,6 +21,9 @@ void port_draw_end(void);
    immediately or on a block of saved registers. */
 void port_vertex_end(void);
 
+/* A stream's PORT_STREAM_BUFFER is the address of its buffer's header. A smaller number than this cannot be one. */
+#define PORT_STREAM_HEADER_MIN 0x10000u
+
 /* the game's attribute entry (vertex_shader_build_inputs's output) */
 struct port_attribute_entry
 {

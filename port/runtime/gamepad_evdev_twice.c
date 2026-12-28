@@ -5,6 +5,7 @@
 
 #define _GNU_SOURCE
 #include <stdio.h>
+#include <string.h>
 
 #include "gamepad_evdev.h"
 #include "monotonic.h"
@@ -21,17 +22,16 @@
 
 /* The bits of what is down: sixteen for the digital buttons, eight for the analog
    ones past a quarter, and for the sticks' four axes past half way four to the
-   one side and four to the other */
+   one side and four to the other. Also gives the digital buttons and how far
+   each analog one is pressed */
 #define PORT_EVDEV_BUTTONS 0x00ffffffu /* all but the sticks */
-unsigned port_evdev_down(const struct port_evdev_pad *pad)
+unsigned port_evdev_down(const struct port_evdev_pad *pad, unsigned short *buttons, unsigned char analog[PORT_ANALOG_COUNT])
 {
-	unsigned short buttons;
-	unsigned char analog[PORT_ANALOG_COUNT];
 	short sticks[4];
 	unsigned down;
 	int i;
-	port_evdev_state(pad, &buttons, analog, sticks);
-	down = buttons;
+	port_evdev_state(pad, buttons, analog, sticks);
+	down = *buttons;
 	for (i = 0; i < PORT_ANALOG_COUNT; i++)
 		down |= analog[i] > 0x40 ? 0x10000u << i : 0;
 	for (i = 0; i < 4; i++)
@@ -156,7 +156,9 @@ static int port_evdev_try_share(struct port_evdev_pad *copy, struct port_evdev_p
    one. It may join halves or move pads between ports. Called with the lock. */
 void port_evdev_look(struct port_evdev_pad *pad)
 {
-	const unsigned down = port_evdev_down(pad), fresh = down & ~pad->down;
+	unsigned short buttons;
+	unsigned char analog[PORT_ANALOG_COUNT];
+	const unsigned down = port_evdev_down(pad, &buttons, analog), fresh = down & ~pad->down;
 	uint64_t when = pad->when;
 	struct port_evdev_pad *other;
 	pad->down = down;
@@ -196,9 +198,9 @@ void port_evdev_look(struct port_evdev_pad *pad)
 			return;
 	if (!pad->pressed)
 	{
-		short sticks[4];
 		pad->pressed = when;
-		port_evdev_state(pad, &pad->press_buttons, pad->press_analog, sticks);
+		pad->press_buttons = buttons;
+		memcpy(pad->press_analog, analog, sizeof(analog));
 	}
 }
 

@@ -10,7 +10,6 @@ import re
 import shutil
 import subprocess
 import time
-from operator import itemgetter
 
 from card_tests import watch_library_path, watch_lines
 from graphics_tools import (
@@ -48,7 +47,8 @@ def build_program(name, objs, log):
     parts = [str(OUT / ("code_%s_%s" % (name, pathlib.Path(o).name)))
              if pathlib.Path(o).stem in files else str(o) for o in objs]
     exe = OUT / ("code_" + name)
-    # link_test prints errors immediately. These parallel builds report a single failure after all variants finish.
+    # compile_and_link_test would print errors at once. These builds go side by side: what the compiler says of each goes into
+    # the log, and run_code_test reports once, when all are through, if one of them failed.
     p = run(LINK + [str(OUT / (test + ".o"))] + parts + LINK_LIBS + ["-o", str(exe)], log)
     return exe if p.returncode == 0 else None
 
@@ -59,12 +59,17 @@ def recovery_args(*, losses, reopenings, backend_active, pause_ms):
 
 
 class DriverCounts(list):
-    """Name the watch's CODE fields. Keep the list for failure reports, even for an interrupted line."""
+    """The numbers of the watch's CODE line, with names for the four that the tests read. A line that breaks off has
+    fewer: the names of those that are missing read as 0. CodeRuns.go() reports such a line, except for a run that the test
+    itself stops, which may break off anywhere."""
 
-    compiled = property(itemgetter(0))
-    hits = property(itemgetter(1))
-    initial_bytes = property(itemgetter(2))  # bytes given to the first device
-    requests = property(itemgetter(3))       # requests for cache data
+    def number(self, index):
+        return self[index] if index < len(self) else 0
+
+    compiled = property(lambda self: self.number(0))
+    hits = property(lambda self: self.number(1))
+    initial_bytes = property(lambda self: self.number(2))   # bytes given to the first device
+    requests = property(lambda self: self.number(3))        # requests for cache data
 
 
 class CodeRuns:
@@ -123,6 +128,8 @@ class CodeRuns:
         code = DriverCounts(map(int, re.findall(r"\d+", code_line))) if code_line else DriverCounts([0] * 4)
         if status != 0 and until is None:
             self.wrong.append("%s: ended with %s" % (name, status))
+        if len(code) < 4 and until is None:
+            self.wrong.append("%s: the CODE line breaks off after %s" % (name, code))
         self.wrong.extend("%s: %s" % (name, line) for line in found if line.startswith("REPORT "))
         self.wrong.extend("%s: %s" % (name, line) for line in lines if line.startswith("FAIL"))
         self.runs.append(name)

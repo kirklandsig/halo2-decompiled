@@ -111,23 +111,25 @@ static long length_now()
    cut any more */
 static const long LOG_LIMIT_BYTES = 1 << 20;
 
-/* Writes lines numbered from from through to, including both ends.
-   Each line has 100 bytes before any Windows newline conversion.
+/* a line of the test, before any Windows newline conversion */
+enum { LINE_BYTES = 100 };
+
+/* Writes the lines with the numbers FROM to TO, both ends included.
    It starts with the writer's letter and seven digits. In two-thread
    mode each writer pauses after every 200th line. */
 static void lines(char who, long from, long to)
 {
-	char text[101];
+	char text[LINE_BYTES + 1];
 	for (long i = from; i <= to; i++)
 	{
 		long rest = i;
 		text[0] = who;
 		for (int at = 7; at > 0; at--, rest /= 10)
 			text[at] = (char)('0' + rest % 10);
-		for (int at = 8; at < 99; at++)
+		for (int at = 8; at < LINE_BYTES - 1; at++)
 			text[at] = at == 8 ? ' ' : (char)('a' + (at + i) % 26);
-		text[99] = '\n';
-		text[100] = 0;
+		text[LINE_BYTES - 1] = '\n';
+		text[LINE_BYTES] = 0;
 		put(text);
 		if (mode_is("two") && i % 200 == 0)
 			Sleep(20);
@@ -197,7 +199,9 @@ int main()
 		lines('a', 1, 30000);
 		TEST_CHECK("port_log_watch", "the log is short again within seconds", short_again());
 		lines('a', 30001, 30010);
-		TEST_CHECK("port_log_watch", "and the next lines come right after", length_now() <= LOG_LIMIT_BYTES + 2000);
+		/* twice their length, for a line that the runtime itself may add */
+		TEST_CHECK("port_log_watch", "and the next lines come right after",
+			length_now() <= LOG_LIMIT_BYTES + 2 * 10 * LINE_BYTES);
 		lines('a', 30011, 60000);
 		if (mode_is("crash"))
 			crash_during_cut(true);

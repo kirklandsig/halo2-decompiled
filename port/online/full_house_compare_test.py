@@ -97,7 +97,8 @@ def format_objective(notes):
 
 
 def judged_right(expected_agreement, change):
-    """Compare the host's objective list with a changed copy."""
+    """Compare the host's objective list with a copy that CHANGE makes of it.
+    Return whether the verdict was EXPECTED_AGREEMENT, and the printed report."""
     notes = game()
     client = change(notes)
     return lists_judged_right("-objective", (format_objective(notes), format_objective(client)),
@@ -345,7 +346,8 @@ ROOFS = (
 
 
 def format_rides(notes):
-    """Record the empty seat, changes in the vehicle's orientation and the end of the trial."""
+    """A copy's list: player 0 rides in no vehicle, then each change of the vehicle between upright (0) and on its roof
+    (1), then the end of the trial."""
     key = compare.BOARD_VEHICLE + VEHICLE_SLOT
     changes = "".join("%d 0 %d %d\n" % (clock, key, value) for clock, value in notes)
     return "0 0 0 -1\n" + changes + "50000 0 -1 0\n"

@@ -944,7 +944,8 @@ def check_declarations(link):
 
 
 def check_aggregate_declarations(link):
-    """Keep the names after a type body, including array bounds and brace initializers."""
+    """The index keeps the variables declared after a type body, with their pointer marks and array bounds and without the values
+    they begin with."""
     index = link.SourceIndex()
     src = "src/types.cpp"
     index.scan_file(src, """struct Forward;

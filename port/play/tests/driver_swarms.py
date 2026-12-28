@@ -4,17 +4,12 @@ import struct
 
 from driver import aim, objects, swarms, watches
 from driver.enemies import Actor, SWARM
-from tests.common import ORIGIN, check, fighter
+from tests.common import ORIGIN, check, fighter, pool_handle
 from tests.worlds import read_memory_range
 
 ENEMY = Actor(3, 60, 3, (5.0, 0.0, 0.0), 2, 2.0)
 RECORD = 0x150                                          # where these creatures' record of the swarm begins
 CREATURE_SALT, ACTOR_SALT = 0xe100, 0xe4a2
-
-
-def pool_handle(salt, slot):
-    """Combine the pool entry's salt (the high half of a handle) with its slot number."""
-    return (salt << 16) | slot
 
 
 class Creatures:

@@ -7,13 +7,12 @@ recorded waits and a table of the walk."""
 from winplay.player.common import LEVEL_VITALS_EVERY
 from winplay.player.doors import DOOR_NOT_ITSELF, DOOR_ONE_SIDE, DOOR_ONE_SIDE_PLAYER, DOOR_STAYS
 from winplay.player.vitals import LEVEL_NEAR_UNITS, VEHICLE_NEAR, strike_words
+from winplay.player.vitals import UNIT_DISTANCES
 from winplay.player.volume import VOLUME_ROW_KEYS
 from winplay.player.way_files import way_name
 from winplay.report_words import ROWS_SHOWN, listed, place, plural, shown, table
 
 WALK_HEADS = ("Run second", "What", "Turned", "Moved", "To the way point", "To the centre", "Way point", "Inside")
-# Distances in the order of the counts from player.vitals.counts_within.
-ENEMY_DISTANCES = (5, 10, 20)
 # These limits apply only to the text report. The run keeps its full summary in report.json.
 NEAREST_UNITS_SHOWN, DEATHS_SHOWN, HITS_SHOWN = 3, 12, 8
 DODGES_SHOWN, HUNTS_SHOWN, FIGHTS_SHOWN, RETREATS_SHOWN = 16, 20, 30, 10
@@ -76,13 +75,13 @@ def vitality_text(vt):
     lines = ["  the player's unit (normally every %g s, more often in fights, while aiming or near fast-moving vehicles): "
              "body and shield vitality, and the enemies within %g, %g and %g, flat: %d reads kept, %d hits, %d deaths "
              "(set backs after its reads), %d retreats%s" % (
-                 LEVEL_VITALS_EVERY, *ENEMY_DISTANCES, len(vt["reads kept"]), len(hits), len(deaths), len(vt["retreats"]),
+                 LEVEL_VITALS_EVERY, *UNIT_DISTANCES, len(vt["reads kept"]), len(hits), len(deaths), len(vt["retreats"]),
                  "" if vt["retreat"] else " (the retreat off)")]
     if last:
         lines.append("    the last read at %.1f s: body %.2f of %.2f, shield %.2f of %.2f at %s in the start frame; enemies "
                      "within %s: %s; units at peace with it: %s; units in all %s" % (
                          last["second"], last["body"], last["max body"], last["shield"], last["max shield"], place(last["place"]),
-                         listed(ENEMY_DISTANCES), listed(last["others within"]), listed(last["team within"]), last["units"]))
+                         listed(UNIT_DISTANCES), listed(last["others within"]), listed(last["team within"]), last["units"]))
     lines += [death_line(d) for d in deaths[:DEATHS_SHOWN]]
     if hits:
         lines.append("    the first hits (run second, body, shield, the fall, place, the nearest enemies):")
@@ -126,7 +125,7 @@ def death_line(d):
             "" if not way else ", way %s place %d" % (
                 "to " + way_name(None, d.get("way aim")) if way[0] is None else way[0], way[1]),
             near_lowest["second"], near_lowest["body"], near_lowest["shield"], place(near_lowest["place"]),
-            d["hits in the last 30 s"], listed(ENEMY_DISTANCES), listed(near_lowest["others within"]),
+            d["hits in the last 30 s"], listed(UNIT_DISTANCES), listed(near_lowest["others within"]),
             nearest_words(near_lowest["nearest"]), strike_words(d.get("struck")))
 
 

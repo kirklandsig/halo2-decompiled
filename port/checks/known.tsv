@@ -1,10 +1,10 @@
 # port/checks/known.tsv: what the checkers find that is known, for port/checks/run.py.
 # One line for a place: the checker (address, undefined or threads), the kind of finding, the
 # file, the function (of a race both: "one and other"), what it is (console: the console does
-# the same; harmless: harmless on a PC;
-# port: the port's own code, for its folder; open: the port answers differently from the
-# console and nothing is mended yet) and the reason. Tabs between them. A row holds for its
-# kind of finding in its function alone: there is no row for a kind or for a file.
+# the same; harmless: harmless on a PC; port: the port's own code, for its folder; open: the
+# port answers differently from the console and nothing is mended yet) and the reason. Tabs
+# between them. A row holds for its kind of finding in its function alone: there is no row for
+# a kind or for a file.
 undefined	bounds	src/fullscreen_passes.cpp	fog_sheets_blend_vertex	console	the address of the table's row for the mode is formed before the mode is looked at (15 came); only modes 1 to 4, rows of the table, read through it
 undefined	overflow	src/dynamic_lights.cpp	light_animation_apply	console	a seed times 4999 for a light's own start time: the product wraps and its top bit is masked off, on the console and here
 undefined	bounds	src/physical_memory.cpp	physical_memory_allocator_reserve	console	index 8 of 8 limits (the animation cache's first priority) reads the word behind the table, the address of the manager's own blocks; the game's page allocator gives that below 0x80000000 on the console and here, so it is a limit that never refuses, on both
@@ -66,11 +66,13 @@ threads	race	src/async_file_tasks.cpp	async_read_task_step and async_task_should
 threads	race	src/scenario_structure_change.cpp	render_device_count_vblanks and structure_change	console	the count of the display's blanks, copied while the display's thread counts on (on the console an interrupt did): one blank more or less. The two halves of the 64-bit count could only be read apart once in two years of blanks
 threads	race	src/game_state_memory.cpp	game_state_write_next_copy and render_device_count_vblanks	console	the same copy of the count of blanks
 threads	race	src/main_frame_timing.cpp	main_frame_timing_reset and main_vblank_callback	console	the start clears the history of 15 blank intervals after it has given the display's thread the function that writes it: at worst one interval of the start is in it, always inside the table
+threads	race	src/settings_and_options_screens.cpp	campaign_options_read_progress and signed_file_read_work	console	how much of a saved game the file thread has read, a number of four bytes that is written and read whole: the screen fills its progress bar by it, and nothing else hangs on it
 threads	race	port/link/start.cpp	cache_files_reset_and_open and look_at_maps	port	the look, now and then, at which maps the game gave up reads a record that the game's thread may be writing: a record that is just taken over for another map could name that one once in the log, and nothing else reads it here
 threads	race	port/runtime/gamepad_script_levels.h	game_time_globals_allocate and port_script_game_look	port	a script of gamepad presses that counts the level's ticks looks at the game's clock from its own thread; the look is an atomic one, and what it may see too early or too late is one tick, which the next look puts right. No player's program reads a script
 threads	race	port/runtime/gamepad_script_levels.h	game_time_globals_initialize and port_script_game_look	port	the same look of a script's at the game's clock, as a level begins
 threads	race	port/runtime/gamepad_script_levels.h	game_loop_tick and port_script_game_look	port	the same look of a script's at the game's clock, as a tick is counted
 threads	race	port/runtime/gamepad_script_levels.h	game_time_stop and port_script_game_look	port	the same look of a script's at the game's clock, as a level ends
+threads	race	port/runtime/gamepad_script_levels.h	port_memcpy_forward and port_script_game_look	port	the same look of a script's at the game's clock, as a saved game is put back
 threads	race	port/runtime/test_rumble.h	__wrap___ioctl_time64 and main	port	the test's stand-in for a gamepad counts what the port's thread sends it, and the test reads the counts once the event behind them has come through a socket, which the race detector does not follow (run.py --command)
 threads	race	port/sound/observe_test.c	__wrap_sound_now and test_advance	port	the tests of the sound move their made-up clock on while the mixer's thread may read it (run.py --command)
 threads	race	port/sound/clock_test.c	main and sound_mix_update	port	the test reads the device's place in time without its lock, to see that it moves by itself (run.py --command)

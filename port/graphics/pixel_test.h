@@ -14,10 +14,6 @@ enum
 {
 	/* Device formats shared by the font, palette, block and random texture tests. */
 	LINEAR_A4R4G4B4 = 0x1d, FORMAT_P8 = 0x0b, FORMAT_DXT1 = 0x0c,
-	/* PSCombinerCount adds these flags to the stage count. Select by the high alpha bit
-	   and give each stage its own C0 and C1 constants. */
-	MUX_ALPHA_MSB = 0x100, PER_STAGE_C0 = 0x1000, PER_STAGE_C1 = 0x10000,
-	COMBINER_FLAGS = MUX_ALPHA_MSB | PER_STAGE_C0 | PER_STAGE_C1,
 	/* D3DRS_COLORWRITEENABLE has one bit per byte. Blue shares the stencil byte when depth is read as color. */
 	WRITE_COLORS = 0x10101, WRITE_BLUE = 1,
 	/* port_backend_counts's place for the images copied back to the memory */
@@ -167,6 +163,12 @@ static void read_frame(void)
 	printf("drawn %d %08lx\n", g_frames + 1, (unsigned long)checksum(g_read, bytes));
 }
 
+/* A row's words in a locked surface or texture. There may be padding behind its last pixel. */
+static inline __attribute__((always_inline)) DWORD const *locked_row(D3DLOCKED_RECT const &locked, long y)
+{
+	return (DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch);
+}
+
 /* how many pixels of the frame read back (read_frame) differ from the memory, as a lock gives it, and by how much at
    most in a byte; the first eight are told */
 static unsigned long frame_apart(int *most)
@@ -178,7 +180,7 @@ static unsigned long frame_apart(int *most)
 	for (DWORD y = 0; y < g_height; y++)
 		for (DWORD x = 0; x < g_width; x++)
 		{
-			DWORD a = ((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x], b = read_pixel(x, y);
+			DWORD a = locked_row(locked, y)[x], b = read_pixel(x, y);
 			if (a == b)
 				continue;
 			if (apart < 8)
@@ -301,41 +303,6 @@ static void text_states(void)
 static void sampler_states(DWORD stage, DWORD filter, DWORD address = D3DTADDRESS_CLAMP)
 {
 	set_sampler_states(stage, filter, 0, filter, address, address);
-}
-
-/* PSTextureModes selects how each stage reads its texture. Mode 2 also reads shadow maps.
-   Mode 4 returns the coordinates themselves as color. */
-enum
-{
-	MODE_FLAT = 1, MODE_VOLUME = 2, MODE_CUBE = 3, MODE_COORDINATES = 4,
-	MODE_DOT_FLAT = 9, MODE_DOT_CUBE = 11, MODE_REFLECTION = 12, MODE_DOT = 17
-};
-
-/* Pack the four five-bit modes in stage order, starting at the low end. */
-static inline __attribute__((always_inline)) constexpr DWORD pack_texture_modes(DWORD first, DWORD second,
-	DWORD third = 0, DWORD fourth = 0)
-{
-	return first | (second << 5) | (third << 10) | (fourth << 15);
-}
-
-/* C0 and C1 hold constants, V0 the vertex color, T0 through T3 the texture samples and R0 a temporary result.
-   Each input byte selects a register, its channel and a mapping. In the general stages below,
-   the output word names the destinations of C*D, A*B and their sum in successive four-bit fields
-   starting at the low end. The final stage uses A*B + (1-A)*C + D for color and G for alpha.
-   See graphics_pixel_colour.c. */
-enum
-{
-	C0 = 1, C1 = 2, FOG_REGISTER = 3, V0 = VERTEX_COLOR_REGISTER,
-	T0 = FIRST_TEXTURE_REGISTER, T1, T2, T3, R0 = 12,
-	INVERT_INPUT = 1 << 5, SIGNED_INPUT = 6 << 5, INPUT_ONE = INVERT_INPUT,  /* inverted zero */
-	AB_TO_R0 = R0 << 4, SUM_TO_R0 = R0 << 8, DOUBLE_OUTPUT = 2 << 15, HALF_OUTPUT = 6 << 15,
-	R0_ALPHA = ALPHA_INPUT | R0, FINAL_ALPHA_FROM_R0 = R0_ALPHA << 8
-};
-
-/* Pack the four input bytes in the order the pixel program reads them. */
-static inline __attribute__((always_inline)) constexpr DWORD combiner_inputs(DWORD a, DWORD b, DWORD c = 0, DWORD d = 0)
-{
-	return (a << 24) | (b << 16) | (c << 8) | d;
 }
 
 /* Select R0 for both the final color (D) and alpha (G). */

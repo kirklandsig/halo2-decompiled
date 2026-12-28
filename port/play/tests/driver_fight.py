@@ -318,6 +318,18 @@ def fight_leaves_alone():
 
 
 @check
+def fight_passes_over_one_past_harm():
+    """An enemy whose body and shield together are just above zero is no target, since a script must be keeping it alive, and
+    the fight goes to the next one. One with nothing left at all is on its way out of the list and stays a target until
+    then. One whose body and shield could not be read stays a target too."""
+    d, _, _ = fighter([])
+    for left, target in ((0.0001, 1), (0.1, 0), (0.0, 0), (None, 0)):
+        d.s["actors"] = [Actor(0, 60, 3, (3.0, 0.0, 0.0), 3, left), Actor(1, 60, 3, (5.0, 0.0, 0.0), 3, 1.0)]
+        foes, _, _ = d.fight_with(1000, ORIGIN, {})
+        assert foes[0].actor.record == target, (left, foes)
+
+
+@check
 def left_alone_until_it_hits():
     """A hit makes the nearest enemy that sees the unit an enemy again if left alone nearby, not one far off."""
     for far, sight, again in ((2.9, 3, True), (6.0, 3, False), (2.9, 0, False)):

@@ -304,52 +304,56 @@ def write_script(folder, name, text):
     return path
 
 
-@check
-def scripts_runtime_reader():
-    """Build the runtime's C reader and compare its step count with the Python reader's for each script.
-    Include files that mix valid and invalid lines. A press counts as two runtime steps."""
+def runtime_reader(work):
+    """Build the runtime's C reader in the folder work, with a main that prints how many steps it makes of each file.
+    Return the program's path. Skip the check if it does not build here."""
     clang = shutil.which("clang")
     src = os.path.join(ROOT, "port", "runtime", "gamepad_script.c")
     if not clang or not os.path.exists(src):
         raise Skip("no clang or no port/runtime/gamepad_script.c")
+    cc = [clang, "--target=i686-linux-gnu", "-std=c99", "-O1", "-w", "-D_FILE_OFFSET_BITS=64",
+          "-Iport/platform", "-Iport/runtime"]
+    obj, main, exe = (os.path.join(work, name) for name in ("gamepad_script.o", "check.c", "check"))
+    p = subprocess.run(cc + ["-c", src, "-o", obj], cwd=ROOT, capture_output=True, text=True)
+    if p.returncode:
+        raise Skip("the runtime's reader does not build here: %s" % p.stderr.strip()[-200:])
+    nm = subprocess.run(["nm", "-u", obj], capture_output=True, text=True).stdout.split()
+    with open(main, "w") as f:
+        f.write("/* the runtime's script reader on each file named; the gamepad calls the\n"
+                "   reader never makes are empty */\n#include <stdio.h>\n"
+                "int port_gamepad_script_check(const char *path);\n")
+        for stub in sorted(n for n in nm if n.startswith("port_")):
+            f.write("void %s(void) {}\n" % stub)
+        f.write("int main(int argc, char **argv)\n{\n\tint i;\n\tfor (i = 1; i < argc; i++)\n"
+                "\t\tprintf(\"%d\\n\", port_gamepad_script_check(argv[i]));\n\treturn 0;\n}\n")
+    p = subprocess.run(cc + [main, obj, "-o", exe, "-pthread"], cwd=ROOT, capture_output=True, text=True)
+    if p.returncode:
+        raise Skip("the reader's check does not link here: %s" % p.stderr.strip()[-200:])
+    return exe
+
+
+BAD_LINES = "1 press a-button\n2 press z-button\nlater press a-button\n3 press a-button 0\n" \
+            "4 stick left 2 0\n5 jump\n6 down left-trigger 0.5\n+1 up left-trigger\n"
+
+
+@check
+def scripts_runtime_reader():
+    """Compare the step count of the runtime's C reader with the Python reader's for each script.
+    Include files that mix valid and invalid lines. A press counts as two runtime steps."""
     with tempfile.TemporaryDirectory(prefix="reader-", dir=scratch()) as work:
-        cc = [clang, "--target=i686-linux-gnu", "-std=c99", "-O1", "-w", "-D_FILE_OFFSET_BITS=64",
-              "-Iport/platform", "-Iport/runtime"]
-        obj = os.path.join(work, "gamepad_script.o")
-        p = subprocess.run(cc + ["-c", src, "-o", obj], cwd=ROOT, capture_output=True, text=True)
-        if p.returncode:
-            raise Skip("the runtime's reader does not build here: %s" % p.stderr.strip()[-200:])
-        nm = subprocess.run(["nm", "-u", obj], capture_output=True, text=True).stdout.split()
-        stubs = sorted(n for n in nm if n.startswith("port_"))
-        with open(os.path.join(work, "check.c"), "w") as f:
-            f.write("/* the runtime's script reader on each file named; the gamepad calls the\n"
-                    "   reader never makes are empty */\n#include <stdio.h>\n"
-                    "int port_gamepad_script_check(const char *path);\n")
-            for n in stubs:
-                f.write("void %s(void) {}\n" % n)
-            f.write("int main(int argc, char **argv)\n{\n\tint i;\n\tfor (i = 1; i < argc; i++)\n"
-                    "\t\tprintf(\"%d\\n\", port_gamepad_script_check(argv[i]));\n\treturn 0;\n}\n")
-        exe = os.path.join(work, "check")
-        p = subprocess.run(cc + [os.path.join(work, "check.c"), obj, "-o", exe, "-pthread"], cwd=ROOT,
-                           capture_output=True, text=True)
-        if p.returncode:
-            raise Skip("the reader's check does not link here: %s" % p.stderr.strip()[-200:])
-        bad = write_script(work, "bad.txt",
-                           "1 press a-button\n2 press z-button\nlater press a-button\n3 press a-button 0\n"
-                           "4 stick left 2 0\n5 jump\n6 down left-trigger 0.5\n+1 up left-trigger\n")
-        reads = write_script(work, "reads.txt", READ_FORMS_GOOD)
-        pads = write_script(work, "pads.txt", PAD_FORMS_GOOD)
-        waits = write_script(work, "waits.txt", WAIT_FORMS_GOOD + WAIT_FORMS_BAD)
-        paths = scripts() + [bad, reads, pads, waits]
+        exe = runtime_reader(work)
+        bad = write_script(work, "bad.txt", BAD_LINES)
+        paths = scripts() + [bad] + [write_script(work, name + ".txt", text) for name, text in (
+            ("reads", READ_FORMS_GOOD), ("pads", PAD_FORMS_GOOD), ("waits", WAIT_FORMS_GOOD + WAIT_FORMS_BAD))]
         p = subprocess.run([exe] + paths, capture_output=True, text=True)
         assert p.returncode == 0, "the runtime reader exited with %d: %s" % (p.returncode, p.stderr)
         counts = [int(x) for x in p.stdout.split()]
         assert len(counts) == len(paths), "expected %d step counts, got %d" % (len(paths), len(counts))
         for path, count in zip(paths, counts):
-            steps, problems = pad_script.read_script(path)
+            steps, _ = pad_script.read_script(path)
             assert count == runtime_steps(steps), "%s: the runtime makes %d steps, run.py counts %d" % (
                 os.path.relpath(path, ROOT), count, runtime_steps(steps))
-        steps, problems = pad_script.read_script(bad)
+        _, problems = pad_script.read_script(bad)
         assert [n for n, _ in problems] == [2, 3, 4, 5, 6], problems
 
 

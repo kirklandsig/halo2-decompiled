@@ -69,23 +69,14 @@ static int start(void)
 	return 1;
 }
 
+/* What port_vulkan_pipeline_counts counts, by its places. Two counts are of pipelines given back, with a draw and without one
+   since they were made. REBUILT is of shapes asked for that this run had made a pipeline for before. The last two are of the
+   pipelines that are kept, with a draw and without. */
+enum { RELEASED_USED, RELEASED_UNUSED, REBUILT, HELD_USED, HELD_UNUSED, PIPELINE_COUNTS };
+
 /* ---- a level's materials ---- */
 
 enum { MATERIALS = 24, TEXTURE_SLOT = 7 };
-
-/* Pixel program registers and input mappings as read by graphics_pixel_colour.c. */
-enum
-{
-	CONSTANT1_REGISTER = 2, RESULT_REGISTER = 12,
-	MAPPING_SHIFT = 5, INVERT_INPUT = 1 << MAPPING_SHIFT, INPUT_ONE = INVERT_INPUT,  /* inverted zero */
-	SUM_TO_RESULT = RESULT_REGISTER << 8, DOUBLE_OUTPUT = 1 << 16
-};
-
-/* Pack the four inputs to A * B + C * D in order from the high byte. */
-static inline __attribute__((always_inline)) DWORD combiner_inputs(DWORD a, DWORD b, DWORD c, DWORD d)
-{
-	return a << 24 | b << 16 | c << 8 | d;
-}
 
 /* Write the RGB inputs, RGB outputs, alpha inputs and alpha outputs of one
    combiner step, in that order. The level and material numbers determine
@@ -93,24 +84,24 @@ static inline __attribute__((always_inline)) DWORD combiner_inputs(DWORD a, DWOR
 static void material_step(int level, int m, int step, DWORD out[4])
 {
 	int const which = level * MATERIALS + m;
-	out[1] = out[3] = SUM_TO_RESULT;
+	out[1] = out[3] = SUM_TO_R0;
 	if (step == 0)
 	{
 		/* Multiply mapped colour by mapped texture, then add the colour with its own mapping.
 		   Each group of three bits selects one mapping. Odd materials double the RGB sum. */
-		DWORD const a = VERTEX_COLOR_REGISTER | (DWORD)(which & 7) << MAPPING_SHIFT;
-		DWORD const b = FIRST_TEXTURE_REGISTER | (DWORD)(which >> 3 & 7) << MAPPING_SHIFT;
-		DWORD const c = VERTEX_COLOR_REGISTER | (DWORD)(which >> 6 & 7) << MAPPING_SHIFT;
+		DWORD const a = V0 | (DWORD)(which & 7) << MAPPING_SHIFT;
+		DWORD const b = T0 | (DWORD)(which >> 3 & 7) << MAPPING_SHIFT;
+		DWORD const c = V0 | (DWORD)(which >> 6 & 7) << MAPPING_SHIFT;
 		out[0] = combiner_inputs(a, b, c, INPUT_ONE);
 		if (m & 1)
 			out[1] |= DOUBLE_OUTPUT;
-		out[2] = combiner_inputs(ALPHA_INPUT | VERTEX_COLOR_REGISTER, ALPHA_INPUT | FIRST_TEXTURE_REGISTER, 0, 0);
+		out[2] = combiner_inputs(ALPHA_INPUT | V0, ALPHA_INPUT | T0);
 		return;
 	}
 	/* Add the vertex colour or texture times constant C1, keeping the previous alpha. */
-	DWORD const source = step == 1 ? VERTEX_COLOR_REGISTER : FIRST_TEXTURE_REGISTER;
-	out[0] = combiner_inputs(RESULT_REGISTER, INPUT_ONE, source, CONSTANT1_REGISTER);
-	out[2] = combiner_inputs(ALPHA_INPUT | RESULT_REGISTER, ALPHA_INPUT | INPUT_ONE, 0, 0);
+	DWORD const source = step == 1 ? V0 : T0;
+	out[0] = combiner_inputs(R0, INPUT_ONE, source, C1);
+	out[2] = combiner_inputs(R0_ALPHA, ALPHA_INPUT | INPUT_ONE);
 }
 
 /* a material's bitmap, and how its stage reads it: the filters (the
@@ -132,11 +123,10 @@ static bool of_parts(int m) { return m >= MATERIALS - 4; }
 
 static void material_program(int level, int m, int way, D3DPIXELSHADERDEF *p)
 {
-	enum { MUX_ALPHA_MSB = 0x100, PER_STAGE_C0 = 0x1000, PER_STAGE_C1 = 0x10000 };
 	int const steps = of_parts(m) ? 2 : 1;
 	memset(p, 0, sizeof(*p));
-	p->PSTextureModes = 1;
-	p->PSCombinerCount = MUX_ALPHA_MSB | PER_STAGE_C0 | PER_STAGE_C1 | steps;
+	p->PSTextureModes = MODE_FLAT;
+	p->PSCombinerCount = COMBINER_FLAGS | steps;
 	for (int i = 0; i < steps; i++)
 	{
 		DWORD v[4];
@@ -146,9 +136,9 @@ static void material_program(int level, int m, int way, D3DPIXELSHADERDEF *p)
 		p->PSAlphaInputs[i] = v[2];
 		p->PSAlphaOutputs[i] = v[3];
 	}
-	p->PSFinalCombinerInputsABCD = RESULT_REGISTER;
+	p->PSFinalCombinerInputsABCD = R0;
 	/* (with no last part of its own a program from parts has an alpha of one) */
-	p->PSFinalCombinerInputsEFG = (of_parts(m) ? INPUT_ONE : ALPHA_INPUT | RESULT_REGISTER) << 8;
+	p->PSFinalCombinerInputsEFG = (of_parts(m) ? INPUT_ONE : R0_ALPHA) << 8;
 }
 
 /* the render states a pass has of its own, five bytes each in its table */

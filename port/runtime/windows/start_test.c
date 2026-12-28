@@ -747,7 +747,8 @@ static unsigned int port_play_status(void)
 	return status ? (unsigned int)atoi(status) : 0;
 }
 
-/* the system ends the program */
+/* A game that the system ends with port_play_status. The start first runs the program for a look at the game data, and that
+   run ends well by itself. */
 static int mode_play_status(void)
 {
 	if (!getenv("HALO2_PORT_DATA_CHECK"))
@@ -755,7 +756,7 @@ static int mode_play_status(void)
 	return 0;
 }
 
-/* one whose pictures had stopped once, came again and stopped once more, and that the player then ended */
+/* A game whose pictures stop, come again and stop once more. The player ends it then. */
 static int mode_play_standstill(void)
 {
 	static const char lines[] = "port link: no new picture for 10 s\n"

@@ -73,6 +73,26 @@ program, where the game does not read it. Then it says so and stays until Enter 
 time. The program is linked as one for a text window, since the copy's progress is read there too, Ctrl+C ends a game
 whose window never came, and the tests, a launcher and the command interpreter wait for its end.
 
+### The update file
+
+`windows/update.cmd` is one text file that a player starts to get the newest build. The game never starts it, and it leaves
+nothing behind that runs later. It needs Windows 10 from version 1803 on, which brings `curl`, `tar` and `certutil`.
+
+- **What is newest.** It reads this repository's releases from GitHub's API and takes the last tag, by name, that begins
+  with `port-test-windows-` and has a ZIP file. The build in the folder is the release whose `target_commitish` is the
+  commit in `version.txt`. So a release needs such a tag, its full commit as the target, and a ZIP file with one folder
+  that has no folders in it.
+- **What it trusts.** The ZIP file must have the size and the SHA-256 that the API states. A release without one is not
+  taken.
+- **The exchange.** The new files are unpacked in `halo2-port-update`, on the same disk, so putting them in place only
+  renames them. `halo2-port.exe` leaves first and comes last: no game starts from half an update. A start of `update.cmd`
+  that finds the old program there and none in the game's folder puts the old files back.
+- **Itself.** Windows reads a batch file while it runs, so `update.cmd` is replaced last, in a block that ends the run.
+- **Under RecompLauncher** (`RECOMPLAUNCHER` is set) it only says that the launcher does the updates. Started by hand in
+  the launcher's folder it cannot know that. Where a folder `game` with `maps` lies beside it, it says to answer no.
+
+`python3 port/link/player_folder_test.py update` runs it under Wine with stand-ins for `curl`, `tar` and `certutil`.
+
 ## The host layer for the port's other folders
 
 Host code for graphics, sound, the window and the network is written against C and POSIX names. `windows/` has one small

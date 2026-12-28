@@ -3,7 +3,8 @@
 #include <stddef.h>
 #include <stdlib.h>
 
-/* The effect that takes the radio's bin, and how the game names its kind (sound_effect_build_component_block). */
+/* The effect that takes the radio's bin (_image_effect_extra_voice), and the kind of effect that
+   sound_effect_build_component_block gives it. */
 enum { radio_effect = 1, distortion_kind = 4 };
 
 void sound_image_dispose(void)
@@ -108,7 +109,8 @@ void WINAPI IDirectSound_SetEffectData(LPDIRECTSOUND sound, DWORD effect, DWORD 
    distorts the radio, that changes immediately. sound_driver_set_reverb
    builds type 12 and its reverb values on the stack.
    sound_driver_apply_effect_blocks sends the radio's distortion, once a
-   frame while such a line plays. Both descriptions have the same size. */
+   frame while such a line plays. DESC has to be a whole description for
+   either: all of it is saved. */
 ENTRY(XAudioSetEffectData, 12);
 void WINAPI XAudioSetEffectData(DWORD effect, LPCDSFX_HIGH_LEVEL_EFFECT_DESCRIPTION desc, void *reserved)
 {

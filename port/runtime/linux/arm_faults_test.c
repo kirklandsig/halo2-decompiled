@@ -24,6 +24,16 @@ static ssize_t capture_line(int fd, const void *text, size_t length)
 
 enum { page_bytes = 4096, page_words = page_bytes / sizeof(uintptr_t) };
 static uintptr_t words[2 * page_words] __attribute__((aligned(page_bytes)));
+enum { MOST_REPORTED = 40 }; /* the handler's limit for one report */
+
+static void set_stack_pointer(ucontext_t *context, const uintptr_t *stack)
+{
+#ifdef __arm__
+	context->uc_mcontext.arm_sp = (uintptr_t)stack;
+#else
+	context->uc_mcontext.sp = (uintptr_t)stack;
+#endif
+}
 
 /* Give the handler a stack pointer and count the code addresses it reports. */
 static int reported(uintptr_t *stack)
@@ -32,11 +42,7 @@ static int reported(uintptr_t *stack)
 	ucontext_t context = {0};
 	const char *next;
 	int count = 0;
-#ifdef __arm__
-	context.uc_mcontext.arm_sp = (uintptr_t)stack;
-#else
-	context.uc_mcontext.sp = (uintptr_t)stack;
-#endif
+	set_stack_pointer(&context, stack);
 	port_fault_handler(SIGABRT, &info, &context);
 	assert(strstr(last_line, "on the stack:"));
 	next = last_line;
@@ -55,8 +61,8 @@ int main(void)
 	assert(reported(words) == 2);
 	assert(reported(words + 1) == 1);
 	assert(reported(words + page_words - 1) == 1);
-	for (int i = 0; i < 41; i++)
+	for (int i = 0; i < MOST_REPORTED + 1; i++)
 		words[i] = code;
-	assert(reported(words) == 40);
+	assert(reported(words) == MOST_REPORTED);
 	return 0;
 }

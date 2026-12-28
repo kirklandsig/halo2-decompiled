@@ -105,13 +105,16 @@ class Fight:
             reach = min(reach, 1.2)
         foes = sorted(Near(math.dist(a.place, pos), a) for a in self.wanted(self.foes()))
         foes = [x for x in foes if x.away <= reach and abs(x.actor.place[2] - pos[2]) <= high and
-                not self.left_alone(x.actor)]
+                not self.left_alone(x.actor) and not self.past_harm(x.actor)]
         ambush = self.ambush(pos)
         hidden = [x for x in foes if not (ambush and x.away <= AMBUSH_REACH) and self.hidden(x.actor, x.away, tick)]
         no_use = tuple(levels.ARMOURED.get(goal, ()))
         if goal in level3.UNDYING and not any((self.device(n) or 0.0) >= DOOR_OPENING for n in UNDYING_DOORS):
             no_use += tuple(level3.UNDYING_SQUADS)
         foes = [x for x in foes if x not in hidden and (x.away <= arm or x.actor.squad not in no_use)]
+        if goal in levels.SHELTER:
+            # (a shot would only tell a vehicle's crew where the unit hides)
+            foes = [x for x in foes if not x.actor.rides]
         if goal in levels.DASH:
             foes = [x for x in foes if x.actor.place[2] - pos[2] <= levels.DASH[goal][0]]
         # (a sight reads nothing for a sample and is back at the next: the target of now counts on for a while)

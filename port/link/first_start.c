@@ -173,7 +173,8 @@ static void mark_image(const struct port_disc_image *image, char *mark, size_t s
 	snprintf(mark, size, "image %lld %llx", image->length, image->list_sum);
 }
 
-/* the first line of the file is the copy's name, the second an image's mark */
+/* Reads the copy of last time. The first line of the file is its name, the second an image's mark. Returns true if the file has
+   a name. */
 static int remembered(struct game_copy *copy)
 {
 	char path[NAME + 32], text[NAME + 80], *end;
@@ -263,17 +264,23 @@ static void make_whole(char *name, size_t size)
 #endif
 }
 
+/* Puts the copy's name into the environment, where the runtime looks for drive D. */
+static void set_drive_d_setting(const char *name)
+{
+#ifdef _WIN32
+	char setting[NAME + 32];
+	snprintf(setting, sizeof(setting), DATA_SETTING "=%s", name);
+	_putenv(setting);
+#else
+	setenv(DATA_SETTING, name, 1);
+#endif
+}
+
 /* Use the chosen copy as drive D, making its name absolute when possible. */
 static void set_drive_d(struct game_copy *chosen)
 {
 	make_whole(chosen->name, sizeof(chosen->name));
-#ifdef _WIN32
-	char setting[NAME + 32];
-	snprintf(setting, sizeof(setting), DATA_SETTING "=%s", chosen->name);
-	_putenv(setting);
-#else
-	setenv(DATA_SETTING, chosen->name, 1);
-#endif
+	set_drive_d_setting(chosen->name);
 }
 
 /* a file's name without its folder */

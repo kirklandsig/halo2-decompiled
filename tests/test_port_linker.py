@@ -1,4 +1,7 @@
-"""Check linker decisions and report text without starting a game or running target code."""
+"""Check linker decisions and report text without starting a game or running target code.
+
+Start at test_indirect_call_lengths for the calls that a report finds on a stack, at test_game_defines for what the link
+is given, and at test_frame_chain_stops for what is read out of a run."""
 
 import io
 import signal
@@ -19,10 +22,11 @@ from port.linker import (
 
 def test_indirect_call_lengths():
     """A scale-index-base byte needs space of its own and may require a four-byte displacement."""
+    longest_call = 7        # bytes: the code before a return address is read back so far
     code = call_chains.ImageCode.__new__(call_chains.ImageCode)
     for sequence, valid in (("ff14", False), ("ff1424", True), ("ff1425", False),
                             ("ff142500000000", True), ("ff942400000000", True), ("ff9424000000", False)):
-        window = bytes.fromhex(sequence).rjust(7, b"\0")
+        window = bytes.fromhex(sequence).rjust(longest_call, b"\0")
         code.read = lambda address, size: window
         assert code.call_before(100) == (("indirect", None) if valid else None), sequence
 
@@ -138,7 +142,8 @@ def test_left_out_cells(tmp_path):
 
 
 def test_work_call_names():
-    """Accept all three spellings and require the entire name to match."""
+    """A call's name is found as plain C, as Microsoft's stdcall and fastcall and as C++ on Linux spell it, and only as a
+    whole."""
     for name in ("work", "_work@0", "@work@8", "_Z4workv"):
         assert runtime_calls.work_call_name(name, "work")
     for name in ("", "_work@", "_Z5workv", "worker"):
@@ -158,7 +163,8 @@ def test_frame_chain_stops(monkeypatch):
 
 
 def test_library_frames(monkeypatch):
-    """Keep distinct exports in order until the same stand-in that ends the frame chain."""
+    """Keep each different address in a library's code once and in order, also two in one exported function, until the
+    stand-in that ends the frame chain. One with no exported name just before it is left out."""
     monkeypatch.setattr(run_names, "dynamic_symbols", lambda path: [(2, "entry")])
     names = run_names.RunNames.__new__(run_names.RunNames)
     names.syms, names.ranges, names.image = [(20, "port_link_test")], [(20, 30)], "image"
@@ -169,7 +175,8 @@ def test_library_frames(monkeypatch):
 
 
 def test_trace_completion_order(tmp_path, monkeypatch):
-    """An unfinished call counts only when it resumes, even if another thread opens its file again."""
+    """The files come in the order in which their first call ends, also one that fails. An unfinished call ends where it
+    resumes: a file whose call ended meanwhile comes before it."""
     monkeypatch.setattr(run_files, "drive_folders", lambda root: {"a": str(root)})
     trace = tmp_path / "trace"
     trace.write_text('1 openat(AT_FDCWD, "%s/later", O_RDONLY <unfinished ...>\n'
@@ -190,12 +197,13 @@ def test_poll_thread_state(monkeypatch):
     sleeps = []
     monkeypatch.setattr(run_threads, "time", SimpleNamespace(monotonic=lambda: sum(sleeps), sleep=sleeps.append))
     run_threads.stand_still(9)
-    assert sleeps == [0.0005, 0.002]
+    assert sleeps == [run_threads.WAITID_POLL_SECONDS, run_threads.THREAD_STATE_POLL_SECONDS]
 
 
 def test_thread_descriptions():
     """Only the stopped state differs between the two Linux reports. Windows supplies its own words."""
-    states = [None, -1, 240, 999]
+    stopped, futex, unknown_call = -1, 240, 999     # beside None: the thread runs
+    states = [None, stopped, futex, unknown_call]
     threads = [(n, False, call, None, None, b"") for n, call in enumerate(states)]
     report = run_report.Report(SimpleNamespace(args=SimpleNamespace(run=1), run_note=""),
                                SimpleNamespace(ended={}, err="", census=None, threads=threads), None, (None,) * 3)

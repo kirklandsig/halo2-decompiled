@@ -1,4 +1,4 @@
-// Lists of texts, long enough for every button of a controller, each text with its place.
+// Lists of made-up texts, each with its place in the list. They are long enough for the buttons that have a name, A to Mode.
 package android.content.res;
 
 import android.view.KeyEvent;
