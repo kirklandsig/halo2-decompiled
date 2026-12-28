@@ -225,8 +225,9 @@ Matching is done. What goes on is making it all easy to read, and the port:
 **Full marks is a high bar:** a strict reader who has never seen the project
 would not change a single thing in the file. The percentage says how many files
 are there. It does not say how much of the port works, and a file without full
-marks is mostly clear already, with one place that made the reader stop. We
-want every file there, and the bar stays where it is.
+marks is mostly clear already, with one place that made the reader stop. A file
+is finished when two such readers have gone through it and every remark that
+holds is mended ([the rule](docs/TRACKER.md#when-a-file-is-finished)).
 
 **[docs/TRACKER.md](docs/TRACKER.md) follows this from batch to batch,** and
 [How to help](#how-to-help) has what is left to do.

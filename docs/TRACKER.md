@@ -37,8 +37,8 @@ stop for a moment is enough to miss it.
 | **Average** | **4.89 of 5** | **4.04 of 5** |
 
 We set the bar there on purpose. This is meant to be the lasting record of the
-game, so "good enough" is not the goal: the goal is a 5 for every file, and we
-do not lower the bar to get there sooner.
+game, so "good enough" is not the goal: no remark that holds stays open, in any
+file ([when a file is finished](#when-a-file-is-finished)).
 
 ## How a file is marked
 
@@ -54,14 +54,26 @@ its last, as somebody who wants to understand and change it, and gives a mark:
 | 1 | I did not understand it |
 
 A mark below 5 needs a reason that somebody can act on: the line, what stands
-there and what should stand there. The next batch works on those reasons, and
-then a new reader marks the file again.
+there and what should stand there. The next batch works on those reasons.
 
-**A file is finished when two different readers give it a 5.** The readers are
-AI models, not people, and each starts without any memory of the work: the
-first is OpenAI's, the second Google's or Anthropic's. A file that is changed
-later is read again, so a number here can also go down. Ten files of
-the source and 74 of the port are not in the counts yet.
+The readers are AI models, not people, and each starts without any memory of
+the work: the first is OpenAI's, the second Google's or Anthropic's. A file that
+is changed later can lose its mark, so a number here can also go down. Ten files
+of the source and 74 of the port are not in the counts yet.
+
+### When a file is finished
+
+**Two different readers have gone through it from the first line to the last,
+every reason they gave has been checked against the code, and every reason that
+holds has been mended.**
+
+Until 28 December 2026 the rule was a 5 from both, so a file was read anew until
+it got one. That had no end: a strict reader nearly always finds one more thing
+to say, and in the last two rounds only about one open file in six reached its
+5. So the marks are still counted and shown here, but a file no longer waits for
+one. To see that the new rule keeps what it promises, a fresh reader looks at a
+sample of the finished files, and a reason that holds there opens the file
+again.
 
 ## The game's source
 
